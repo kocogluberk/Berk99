@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildCircuit, Circuit } from '../src/circuit.js';
+
+const close = (a, b, tol = 1e-3) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} ≉ ${b}`);
+const byLabel = (c, l) => c.components.find((x) => x.label === l);
+
+test('seri dirençler: eşdeğer direnç toplamdır', () => {
+  const c = buildCircuit({
+    voltage: 12,
+    hasSwitch: true,
+    components: [
+      { type: 'resistor', value: 100, ratedPower: 5 },
+      { type: 'resistor', value: 200, ratedPower: 5 },
+    ],
+  });
+  const r = c.solve();
+  close(r.summary.Req, 300, 1e-3);
+  close(r.summary.current, 0.04);
+  close(r.comp.get(byLabel(c, 'R1').id).V, 4);
+  close(r.comp.get(byLabel(c, 'R2').id).V, 8);
+});
+
+test('paralel dirençler', () => {
+  const c = buildCircuit({
+    voltage: 10,
+    components: [
+      { type: 'resistor', value: 100, branch: 1, ratedPower: 5 },
+      { type: 'resistor', value: 100, branch: 2, ratedPower: 5 },
+      { type: 'resistor', value: 50, branch: 3, ratedPower: 5 },
+    ],
+  });
+  const r = c.solve();
+  close(r.summary.Req, 25);
+  close(r.comp.get(byLabel(c, 'R3').id).I, 0.2);
+});
+
+test('karma devre ve iç direnç', () => {
+  const c = buildCircuit({
+    voltage: 9,
+    internalR: 1,
+    components: [
+      { type: 'resistor', value: 10, ratedPower: 50 },
+      { type: 'resistor', value: 20, branch: 1, ratedPower: 50 },
+      { type: 'resistor', value: 20, branch: 2, ratedPower: 50 },
+    ],
+  });
+  const r = c.solve();
+  close(r.summary.Req, 20);
+  close(r.summary.current, 9 / 21);
+});
+
+test('açık anahtar akımı keser', () => {
+  const c = buildCircuit({ voltage: 9, hasSwitch: true, components: [{ type: 'lamp', value: 30 }] });
+  byLabel(c, 'S1').props.closed = false;
+  const r = c.solve();
+  assert.ok(Math.abs(r.summary.current) < 1e-6);
+  assert.ok(r.warnings.some((w) => w.includes('akım geçmiyor')));
+});
+
+test('aşırı güçte ampul yanar', () => {
+  const c = buildCircuit({ voltage: 24, components: [{ type: 'lamp', value: 10, ratedPower: 3 }] });
+  const r = c.solve();
+  assert.equal(byLabel(c, 'L1').props.burned, true);
+  assert.equal(r.events.length, 1);
+});
+
+test('kısa devre algılanır', () => {
+  const c = buildCircuit({ voltage: 9, components: [] });
+  const r = c.solve();
+  assert.ok(r.shortCircuit);
+});
+
+test('pil yoksa uyarı verir', () => {
+  const c = new Circuit();
+  c.addComponent('resistor');
+  const r = c.solve();
+  assert.equal(r.ok, false);
+});

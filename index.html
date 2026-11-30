@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Devre 3B</title>
+    <meta name="description" content="Bilgileri girin, elektrik devreniz oluşsun ve 3B olarak üzerinde oynayın." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M18 2 6 18h8l-2 12 12-16h-8z' fill='%23facc15'/></svg>" />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <aside id="setup" class="panel">
+        <header class="brand">
+          <span class="logo">⚡</span>
+          <div>
+            <h1>Devre 3B</h1>
+            <p>Bilgileri gir, devreni oluştur, 3B olarak oyna.</p>
+          </div>
+        </header>
+
+        <form id="spec-form" novalidate>
+          <fieldset>
+            <legend>Güç kaynağı</legend>
+            <div class="field-row">
+              <label>Gerilim (V)
+                <input id="f-voltage" type="number" min="0.1" max="1000" step="0.1" value="9" required />
+              </label>
+              <label>İç direnç (Ω)
+                <input id="f-internal" type="number" min="0" max="1000" step="0.1" value="0" />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Bağlantı şekli</legend>
+            <div class="seg" role="radiogroup" id="f-topology">
+              <label><input type="radio" name="topology" value="series" checked /><span>Seri</span></label>
+              <label><input type="radio" name="topology" value="parallel" /><span>Paralel</span></label>
+              <label><input type="radio" name="topology" value="mixed" /><span>Karma</span></label>
+            </div>
+            <p class="hint" id="topology-hint"></p>
+            <label class="check"><input id="f-switch" type="checkbox" checked /> Devreye anahtar ekle</label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Bileşenler</legend>
+            <div id="rows"></div>
+            <button type="button" id="add-row" class="ghost">+ Bileşen ekle</button>
+          </fieldset>
+
+          <p id="form-error" class="error" role="alert"></p>
+          <button type="submit" class="primary">Devreyi oluştur</button>
+
+          <div class="presets">
+            <span>Hazır örnekler</span>
+            <div id="preset-list"></div>
+          </div>
+        </form>
+      </aside>
+
+      <main id="stage">
+        <div id="toolbar" role="toolbar" aria-label="Araçlar">
+          <div class="group" id="modes">
+            <button data-mode="select" class="active" title="Seç ve taşı (1)">✋ Seç / Taşı</button>
+            <button data-mode="wire" title="Kablo çek (2)">〰 Kablo çek</button>
+            <button data-mode="probe" title="Voltmetre (3)">🔍 Voltmetre</button>
+          </div>
+          <div class="group" id="adders">
+            <span class="group-label">Ekle:</span>
+            <button data-add="resistor" title="Direnç ekle">Direnç</button>
+            <button data-add="lamp" title="Ampul ekle">Ampul</button>
+            <button data-add="motor" title="Motor ekle">Motor</button>
+            <button data-add="switch" title="Anahtar ekle">Anahtar</button>
+            <button data-add="battery" title="Pil ekle">Pil</button>
+          </div>
+          <div class="group" id="toggles">
+            <label class="check"><input type="checkbox" id="t-flow" checked /> Akım</label>
+            <label class="check"><input type="checkbox" id="t-labels" checked /> Etiketler</label>
+            <label class="check"><input type="checkbox" id="t-volt" /> Gerilim rengi</label>
+            <button id="fit" title="Görünümü sığdır (F)">⤢ Sığdır</button>
+          </div>
+        </div>
+        <div id="viewport"></div>
+        <div id="status" aria-live="polite"></div>
+        <div id="tooltip" hidden></div>
+        <div id="probe-readout" hidden></div>
+        <div id="toasts" aria-live="assertive"></div>
+        <div id="empty" class="empty">
+          <h2>Henüz devre yok</h2>
+          <p>Soldaki formu doldurup <b>Devreyi oluştur</b>'a basın ya da hazır bir örnek seçin.</p>
+        </div>
+      </main>
+
+      <aside id="info" class="panel">
+        <section id="props">
+          <h2>Seçili bileşen</h2>
+          <div id="props-body" class="muted">Bir bileşene ya da kabloya tıklayın.</div>
+        </section>
+        <section id="analysis">
+          <h2>Devre analizi</h2>
+          <div id="analysis-body" class="muted">Devre oluşturulduğunda hesaplamalar burada görünür.</div>
+        </section>
+        <section id="help">
+          <h2>Nasıl oynanır?</h2>
+          <ul>
+            <li><b>Sol tık + sürükle</b> boş alanda: kamerayı döndür. <b>Sağ tık</b>: kaydır. <b>Tekerlek</b>: yakınlaş.</li>
+            <li><b>Bileşeni sürükle</b>: tahtada taşı, kablolar takip eder.</li>
+            <li><b>Anahtara iki kez tıkla</b>: aç / kapat.</li>
+            <li><b>Kablo çek</b>: iki uç (metal terminal) seç. Boş tahtaya tıklarsan köşe noktası oluşur.</li>
+            <li><b>Voltmetre</b>: iki noktaya tıkla, aradaki gerilimi ölç.</li>
+            <li>Kısayollar: <kbd>R</kbd> döndür, <kbd>Del</kbd> sil, <kbd>Esc</kbd> iptal, <kbd>1</kbd>–<kbd>3</kbd> araçlar.</li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
