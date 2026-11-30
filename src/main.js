@@ -16,6 +16,8 @@ import { drawScopeCanvas } from './models/extra.js';
 import { KEYPAD_KEYS, NEC_KEYS } from './parts/modules2.js';
 import { FaultGame } from './ui/faults.js';
 import { runBode, cutoff, drawBode } from './ui/bode.js';
+import { toSpice } from './export/spice.js';
+import { t, setLang, savedLang, lang } from './i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
@@ -1207,14 +1209,37 @@ $('#btn-shot').addEventListener('click', async () => {
   await saveBlob({ name: 'devre-3b.png', data: url.split(',')[1], encoding: 'base64', mime: 'image/png', filters: [{ name: 'PNG resmi', extensions: ['png'] }] });
 });
 
+// Tahmini birim fiyatlar (TL). Piyasaya göre değişir; kullanıcı tabloda düzenleyebilir.
+const PRICES = {
+  battery: 40, dcsupply: 0, ground: 0, note: 0, resistor: 1, potentiometer: 15, ldr: 5, ntc: 8, capacitor: 2, electrolytic: 4,
+  inductor: 10, fuse: 5, switch: 12, button: 3, relay: 45, lamp: 15, motor: 35, buzzer: 12, ammeter: 0, voltmeter: 0, solar: 150,
+  diode: 2, schottky: 3, zener: 3, led: 2, rgbled: 8, sevenseg: 12, npn: 2, pnp: 2, nmos: 25, ne555: 10, lm358: 12,
+  hc00: 15, hc08: 15, hc32: 15, hc86: 15, hc04: 15, hc595: 15, lm7805: 12, ams1117: 10, pc817: 6, logicprobe: 0,
+  servo: 70, lcd: 160, hcsr04: 55, dht11: 60, pir: 60, neopixel: 120, joystick: 45, stepper: 120, soil: 30, oled: 150,
+  keypad: 45, encoder: 40, irrecv: 60, tm1637: 60, max7219: 90, mpu6050: 90, hc05: 220, funcgen: 0, acsource: 0,
+  transformer: 180, bridge: 10, multimeter: 0, scope: 0, logic8: 0, breadboard: 60, uno: 650, nano: 350, esp32: 300,
+  rpi4: 3200, pico: 250,
+};
+const PRICE_KEY = 'devre3b.prices';
+let priceOverrides = {};
+try {
+  priceOverrides = JSON.parse(localStorage.getItem(PRICE_KEY) || '{}') || {};
+} catch {
+  priceOverrides = {};
+}
+function priceOf(r) {
+  const o = priceOverrides[r.key];
+  return Number.isFinite(o) ? o : PRICES[r.type] ?? 0;
+}
+
 function bomRows() {
   const map = new Map();
   for (const c of circuit.components) {
     if (c.type === 'junction') continue;
     const def = getPart(c.type);
     const val = componentValueText(c);
-    const key = `${def.name}|${val}`;
-    if (!map.has(key)) map.set(key, { name: def.name, value: val, labels: [] });
+    const key = `${c.type}|${val}`;
+    if (!map.has(key)) map.set(key, { key, type: c.type, name: def.name, value: val, labels: [] });
     map.get(key).labels.push(c.label);
   }
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
@@ -1233,13 +1258,38 @@ function renderBOM() {
     return;
   }
   body.className = '';
-  body.innerHTML = `<table class="tbl"><thead><tr><th>Adet</th><th>Parça</th><th>Değer</th><th>Etiketler</th></tr></thead><tbody>${rows
-    .map((r) => `<tr><td>${r.labels.length}</td><td>${esc(r.name)}</td><td>${esc(r.value)}</td><td>${esc(r.labels.join(', '))}</td></tr>`)
-    .join('')}</tbody></table>`;
+  const total = rows.reduce((a, r) => a + r.labels.length * priceOf(r), 0);
+  body.innerHTML = `<table class="tbl"><thead><tr><th>Adet</th><th>Parça</th><th>Değer</th><th>Etiketler</th><th title="Tahmini birim fiyat — düzenlenebilir">TL</th></tr></thead><tbody>${rows
+    .map(
+      (r) =>
+        `<tr><td>${r.labels.length}</td><td>${esc(r.name)}</td><td>${esc(r.value)}</td><td>${esc(r.labels.join(', '))}</td><td><input class="bom-price" type="number" min="0" step="0.5" data-key="${esc(r.key)}" value="${priceOf(r)}" aria-label="Birim fiyat" /></td></tr>`,
+    )
+    .join('')}</tbody></table><p class="bom-total hint">Toplam (tahmini): <b>${total.toFixed(2)} TL</b> — fiyatlar tahminidir, değişebilir.</p>`;
+  body.querySelectorAll('.bom-price').forEach((inp) =>
+    inp.addEventListener('change', () => {
+      const v = parseFloat(inp.value);
+      if (Number.isFinite(v) && v >= 0) priceOverrides[inp.dataset.key] = v;
+      else delete priceOverrides[inp.dataset.key];
+      try {
+        localStorage.setItem(PRICE_KEY, JSON.stringify(priceOverrides));
+      } catch {
+        /* depolama yok */
+      }
+      bomKey = '';
+      renderBOM();
+    }),
+  );
 }
 
 function bomText(sep) {
-  return [['Adet', 'Parça', 'Değer', 'Etiketler'], ...bomRows().map((r) => [r.labels.length, r.name, r.value, r.labels.join(' ')])]
+  const rows = bomRows();
+  const total = rows.reduce((a, r) => a + r.labels.length * priceOf(r), 0);
+  const num = (v) => (sep === ';' ? v.toFixed(2).replace('.', ',') : v.toFixed(2));
+  return [
+    ['Adet', 'Parça', 'Değer', 'Etiketler', 'Birim fiyat (TL, tahmini)', 'Tutar (TL)'],
+    ...rows.map((r) => [r.labels.length, r.name, r.value, r.labels.join(' '), num(priceOf(r)), num(priceOf(r) * r.labels.length)]),
+    ['', '', '', '', 'Toplam', num(total)],
+  ]
     .map((cols) => cols.map((v) => (sep === ';' ? `"${String(v).replace(/"/g, '""')}"` : v)).join(sep))
     .join('\n');
 }
@@ -1254,6 +1304,64 @@ $('#bom-copy').addEventListener('click', async () => {
 $('#bom-csv').addEventListener('click', () =>
   saveBlob({ name: 'malzeme-listesi.csv', data: '\ufeff' + bomText(';'), mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] }),
 );
+
+// ------------------------------------------------------------------ dışa aktarma (SVG / PDF / SPICE)
+
+function schematicSVG() {
+  sim.ensureNet();
+  return schematic.toSVGString(circuit, sim, t('Devre 3B şema'));
+}
+
+async function exportAs(kind) {
+  if (!circuit.components.length) return toast(t('Devre boş.'), 'bad');
+  if (kind === 'svg') {
+    const svg = schematicSVG();
+    if (svg) await saveBlob({ name: 'devre-sema.svg', data: svg, mime: 'image/svg+xml', filters: [{ name: 'SVG', extensions: ['svg'] }] });
+  } else if (kind === 'spice') {
+    await saveBlob({ name: 'devre.cir', data: toSpice(circuit), mime: 'text/plain', filters: [{ name: 'SPICE netlist', extensions: ['cir', 'net', 'sp'] }] });
+  } else if (kind === 'pdf') {
+    const svg = schematicSVG().replace(/^<\?xml[^>]*>\s*/, '');
+    const rows = bomRows();
+    const total = rows.reduce((a, r) => a + r.labels.length * priceOf(r), 0);
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t('Devre 3B şema'))}</title><style>
+      body { font: 12px system-ui, sans-serif; color: #0f172a; margin: 0; }
+      h1 { font-size: 18px; margin: 0 0 8px; }
+      .sheet { page-break-after: always; }
+      .sheet svg { width: 100%; height: 165mm; border: 1px solid #cbd5e1; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: left; }
+      th { background: #f1f5f9; }
+      .foot { color: #64748b; margin-top: 6px; }
+    </style></head><body>
+    <div class="sheet"><h1>${esc(t('Devre şeması'))}</h1>${svg}<div class="foot">Devre 3B · ${new Date().toLocaleDateString(lang() === 'en' ? 'en-GB' : 'tr-TR')}</div></div>
+    <h1>${esc(t('Malzeme listesi'))}</h1>
+    <table><thead><tr><th>${t('Adet')}</th><th>${t('Parça')}</th><th>${t('Değer')}</th><th>${t('Etiketler')}</th><th>${t('Birim fiyat (TL)')}</th><th>${t('Tutar (TL)')}</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td>${r.labels.length}</td><td>${esc(r.name)}</td><td>${esc(r.value)}</td><td>${esc(r.labels.join(', '))}</td><td>${priceOf(r).toFixed(2)}</td><td>${(priceOf(r) * r.labels.length).toFixed(2)}</td></tr>`).join('')}
+    </tbody></table>
+    <p class="foot">${t('Toplam (tahmini)')}: <b>${total.toFixed(2)} TL</b> — ${t('fiyatlar tahminidir, değişebilir.')}</p>
+    </body></html>`;
+    if (window.devre?.htmlToPdf) {
+      try {
+        const b64 = await window.devre.htmlToPdf(html);
+        await saveBlob({ name: 'devre-sema.pdf', data: b64, encoding: 'base64', mime: 'application/pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+      } catch (err) {
+        toast(`PDF: ${err.message}`, 'bad');
+      }
+    } else {
+      const w = window.open('', '_blank');
+      if (!w) return toast(t('Açılır pencere engellendi.'), 'bad');
+      w.document.write(html);
+      w.document.close();
+      w.focus();
+      w.print();
+    }
+  }
+}
+$('#export-menu').addEventListener('change', (e) => {
+  const v = e.target.value;
+  e.target.value = '';
+  if (v) exportAs(v);
+});
 
 // ------------------------------------------------------------------ arıza oyunu ve Bode
 
@@ -1615,8 +1723,35 @@ if (window.devre) {
     if (action === 'save') saveCircuit();
     else if (action === 'open') openCircuit();
     else if (action === 'fit') view.fitView();
+    else if (action.startsWith('export-')) exportAs(action.slice(7));
   });
 }
+
+// ------------------------------------------------------------------ tema ve dil
+
+const THEME_KEY = 'devre3b.theme';
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  view.setTheme(theme);
+  $('#btn-theme').title = theme === 'light' ? 'Koyu tema' : 'Açık tema';
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    /* depolama yok */
+  }
+}
+$('#btn-theme').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
+try {
+  applyTheme(localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark');
+} catch {
+  applyTheme('dark');
+}
+$('#lang').value = savedLang();
+$('#lang').addEventListener('change', (e) => {
+  setLang(e.target.value);
+  bomKey = '';
+  renderBOM();
+});
 
 // ------------------------------------------------------------------ başlangıç
 
@@ -1629,6 +1764,7 @@ setStatus('Hoş geldin! Projeler’den birini aç, Malzemeler’den parça sür�
 hist.clear();
 updateUndoButtons();
 offerRestore();
+if (savedLang() === 'en') setLang('en');
 window.__app = {
   get circuit() {
     return circuit;

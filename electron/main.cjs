@@ -84,6 +84,10 @@ function buildMenu() {
         { label: 'Devre aç…', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
         { label: 'Devreyi kaydet…', accelerator: 'CmdOrCtrl+S', click: () => send('save') },
         { type: 'separator' },
+        { label: 'Şemayı SVG olarak dışa aktar…', click: () => send('export-svg') },
+        { label: 'Şemayı PDF olarak dışa aktar…', click: () => send('export-pdf') },
+        { label: 'SPICE netlist (.cir) dışa aktar…', click: () => send('export-spice') },
+        { type: 'separator' },
         { label: 'Çıkış', role: 'quit', accelerator: 'Alt+F4' },
       ],
     },
@@ -128,6 +132,19 @@ function registerIpc() {
     const buf = opts.encoding === 'base64' ? Buffer.from(opts.data, 'base64') : Buffer.from(opts.data, 'utf8');
     await fs.writeFile(filePath, buf);
     return { canceled: false, filePath };
+  });
+
+  // Şema PDF'i: gizli pencerede HTML'i yükleyip yazdır
+  ipcMain.handle('pdf:fromHTML', async (_e, html) => {
+    if (typeof html !== 'string' || html.length > 20 * 1024 * 1024) throw new Error('Geçersiz veri');
+    const pw = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+    try {
+      await pw.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(html, 'utf8').toString('base64')}`);
+      const pdf = await pw.webContents.printToPDF({ landscape: true, printBackground: true, pageSize: 'A4', margins: { marginType: 'default' } });
+      return pdf.toString('base64');
+    } finally {
+      pw.destroy();
+    }
   });
 
   ipcMain.handle('circuit:open', async () => {

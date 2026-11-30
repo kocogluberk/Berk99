@@ -1,0 +1,221 @@
+// Dil desteği (Türkçe / İngilizce).
+// Arayüz Türkçe yazılmıştır; İngilizce seçildiğinde DOM'daki metin düğümleri ve
+// title/aria-label/placeholder öznitelikleri sözlükten çevrilir. Yeni eklenen
+// düğümler MutationObserver ile otomatik çevrilir. Sözlükte bulunmayan (ör. içinde
+// sayı geçen) dinamik iletiler Türkçe kalır.
+import { allParts, CATEGORIES } from './parts/index.js';
+
+const KEY = 'devre3b.lang';
+
+const PART_EN = {
+  battery: 'Battery', dcsupply: 'Bench power supply', ground: 'Ground (GND)', junction: 'Junction', note: 'Note card',
+  resistor: 'Resistor', potentiometer: 'Potentiometer', ldr: 'LDR (light sensor)', ntc: 'NTC thermistor',
+  capacitor: 'Capacitor (ceramic)', electrolytic: 'Electrolytic capacitor', inductor: 'Inductor', fuse: 'Fuse',
+  switch: 'Switch', button: 'Push button', relay: 'Relay (5 V)', lamp: 'Lamp', motor: 'DC motor', buzzer: 'Buzzer',
+  ammeter: 'Ammeter', voltmeter: 'Voltmeter', solar: 'Solar panel', diode: 'Diode (1N4007)', schottky: 'Schottky diode (1N5819)',
+  zener: 'Zener diode', led: 'LED', rgbled: 'RGB LED', sevenseg: '7-segment display', npn: 'NPN transistor (BC547)',
+  pnp: 'PNP transistor (BC557)', nmos: 'N-MOSFET (IRLZ44N)', ne555: '555 timer', lm358: 'Op-amp (LM358, dual)',
+  hc00: 'NAND (74HC00)', hc08: 'AND (74HC08)', hc32: 'OR (74HC32)', hc86: 'XOR (74HC86)', hc04: 'NOT (74HC04)',
+  hc595: 'Shift register (74HC595)', lm7805: 'Regulator 7805 (5 V)', ams1117: 'Regulator AMS1117 (3.3 V)',
+  pc817: 'Optocoupler (PC817)', logicprobe: 'Logic probe', servo: 'Servo motor (SG90)', lcd: 'LCD 16x2 (I2C)',
+  hcsr04: 'Distance sensor (HC-SR04)', dht11: 'Temperature/humidity sensor (DHT11)', pir: 'Motion sensor (PIR)',
+  neopixel: 'NeoPixel RGB LED strip', joystick: 'Joystick module', stepper: 'Stepper motor (28BYJ-48 + ULN2003)',
+  soil: 'Soil moisture sensor', oled: 'OLED display 128×64 (SSD1306)', keypad: 'Keypad 4×4', encoder: 'Rotary encoder (KY-040)',
+  irrecv: 'IR receiver + remote', tm1637: '4-digit display (TM1637)', max7219: 'LED matrix 8×8 (MAX7219)',
+  mpu6050: 'Accelerometer/gyro (MPU6050)', hc05: 'Bluetooth module (HC-05)', funcgen: 'Function generator',
+  acsource: 'AC source (mains)', transformer: 'Transformer', bridge: 'Bridge rectifier', multimeter: 'Multimeter',
+  scope: 'Oscilloscope', logic8: 'Logic analyzer (8 ch)', breadboard: 'Breadboard', uno: 'Arduino Uno', nano: 'Arduino Nano',
+  esp32: 'ESP32 DevKit', rpi4: 'Raspberry Pi 4', pico: 'Raspberry Pi Pico',
+};
+
+const CAT_EN = {
+  Kaynaklar: 'Sources', Pasif: 'Passive', 'Yarı iletken': 'Semiconductors', Entegre: 'ICs', Giriş: 'Input', Çıkış: 'Output',
+  Modüller: 'Modules', Ölçü: 'Instruments', Montaj: 'Assembly', Kartlar: 'Boards', Diğer: 'Other',
+};
+
+const DICT = {
+  // üst menü ve sekmeler
+  'Devre 3B': 'Circuit 3D', 'Devreni kur, kodla, 3B olarak oyna.': 'Build, code and play with circuits in 3D.',
+  Malzemeler: 'Parts', Oluştur: 'Create', Projeler: 'Projects', Dersler: 'Lessons', 'Devre oluştur': 'Create circuit',
+  'Yeni boş devre': 'New empty circuit', Yeni: 'New', Aç: 'Open', Kaydet: 'Save', 'Devre aç (Ctrl+O)': 'Open circuit (Ctrl+O)',
+  'Devreyi kaydet (Ctrl+S)': 'Save circuit (Ctrl+S)', 'Geri al (Ctrl+Z)': 'Undo (Ctrl+Z)', 'Yinele (Ctrl+Y)': 'Redo (Ctrl+Y)',
+  'Seç / Taşı': 'Select / Move', 'Seç ve taşı (1)': 'Select and move (1)', Kablo: 'Wire', 'Kablo çek (2)': 'Draw wire (2)',
+  Ölç: 'Measure', 'Voltmetre probu (3)': 'Voltmeter probe (3)', 'Simülasyonu duraklat / sürdür': 'Pause / resume simulation',
+  'Simülasyon hızı': 'Simulation speed', 'Simülasyonu sıfırla (kondansatörler boşalır, programlar yeniden başlar)': 'Reset simulation (capacitors discharge, programs restart)',
+  Akım: 'Current', Etiket: 'Labels', 'Gerilim rengi': 'Voltage colors', Ses: 'Sound', 'Görünümü sığdır (F)': 'Fit view (F)',
+  Şema: 'Schematic', '2B şema görünümü (Tab)': '2D schematic view (Tab)', 'Ekran görüntüsü kaydet': 'Save screenshot',
+  'Dışa aktar': 'Export', 'Şema (SVG)': 'Schematic (SVG)', 'Şema + malzeme listesi (PDF)': 'Schematic + bill of materials (PDF)',
+  'SPICE netlist (.cir)': 'SPICE netlist (.cir)', 'Açık / koyu tema': 'Light / dark theme', Araçlar: 'Tools',
+  'Son çalışman otomatik kaydedildi. Geri yüklensin mi?': 'Your last work was autosaved. Restore it?', 'Geri yükle': 'Restore', Yoksay: 'Dismiss',
+  'Boş tezgâh': 'Empty bench', Soldan: 'Drag', '’i sahneye sürükle,': ' from the left onto the bench,', '’den hazır bir devre aç ya da': ' to open a ready circuit, or use the',
+  'formunu kullan.': 'form.',
+  // sağ panel
+  'Seçili parça': 'Selected part', 'Bir parçaya ya da kabloya tıklayın.': 'Click a part or a wire.', 'Devre analizi': 'Circuit analysis',
+  'Devre kurulduğunda hesaplamalar burada görünür.': 'Calculations appear here once the circuit is built.', 'Malzeme listesi': 'Bill of materials',
+  Kopyala: 'Copy', 'Seri port': 'Serial monitor', 'Seri çizici': 'Serial plotter', Metin: 'Text', Grafik: 'Plot', Pinler: 'Pins',
+  Gönder: 'Send', 'Karta gönder… (Enter)': 'Send to board… (Enter)', 'Seri porta gönderilecek metin': 'Text to send to the serial port',
+  'Satır sonu': 'Line ending', 'Yeni satır': 'Newline', Yok: 'None', 'Kodu düzenle': 'Edit code', 'Kodu göster': 'Show code',
+  'Hata ayıklayıcı': 'Debugger', 'Devam (F8)': 'Continue (F8)', 'Adım (F10)': 'Step (F10)', Durdu: 'Paused', 'Kesme noktalarını sil': 'Clear breakpoints',
+  'Mantık analizörü': 'Logic analyzer', 'Zamanlama diyagramı': 'Timing diagram', 'Osiloskop ekranı': 'Oscilloscope screen',
+  'Frekans taraması (Bode)': 'Frequency sweep (Bode)', 'Bode grafiği': 'Bode plot',
+  'Sarı: HIGH, gri: LOW. Kod ile üretilen hızlı darbeler (ör. shiftOut) zaman ekseninde ayrı ayrı görünür.': 'Yellow: HIGH, grey: LOW. Fast pulses produced by code (e.g. shiftOut) show up separately on the time axis.',
+  'Nasıl oynanır?': 'How to play?', 'Kısayollar:': 'Shortcuts:', 'Parçayı sürükle': 'Drag a part', 'Boş alanda sürükle': 'Drag on empty space',
+  'Sağ tık': 'Right click', Tekerlek: 'Wheel', ': kamerayı döndür.': ': rotate camera.', ': kaydır.': ': pan.', ': yakınlaş.': ': zoom.',
+  'Butona basılı tut': 'Hold a button', 'anahtara iki kez tıkla': 'click a switch twice', Boşluk: 'Space', 'duraklat.': 'pause.',
+  'döndür,': 'rotate,', 'sil,': 'delete,', 'iptal,': 'cancel,', 'geri al/yinele,': 'undo/redo,', 'kopyala/yapıştır/çoğalt,': 'copy/paste/duplicate,',
+  'araçlar,': 'tools,', '2B şema,': '2D schematic,', ': kartı seç →': ': select the board →',
+  ': taşı. Breadboard deliklerine bırakınca bacaklar otomatik takılır.': ': move. Dropping onto breadboard holes inserts the legs automatically.',
+  ': iki uca (metal uç, delik veya pin) tıkla. Boş yere tıklarsan köşe noktası oluşur.': ': click two ends (metal tip, hole or pin). Clicking empty space creates a corner point.',
+  ': osiloskop, multimetre ve sinyal jeneratörü Malzemeler › Ölçü’de. Osiloskobu seçince büyük ekran açılır.': ': the oscilloscope, multimeter and function generator are under Parts › Instruments. Selecting the scope opens a large screen.',
+  '. Arduino C, Raspberry Pi/Pico Python.': '. Arduino C, Raspberry Pi/Pico Python.',
+  // oluştur formu
+  'Güç kaynağı': 'Power supply', 'Gerilim (V)': 'Voltage (V)', 'İç direnç (Ω)': 'Internal resistance (Ω)', 'Devreye anahtar ekle': 'Add a switch to the circuit',
+  'Bağlantı şekli': 'Topology', Seri: 'Series', Paralel: 'Parallel', Karma: 'Mixed', Bileşenler: 'Components', '+ Bileşen ekle': '+ Add component',
+  'Devreyi oluştur': 'Build circuit', Ölçüm: 'Measurement',
+  'Hazır projeler breadboard üzerinde kurulu gelir. Kartlı projelerde kod hazırdır; kartı seçip': 'Ready projects come assembled on a breadboard. Board projects include code; select the board and use',
+  'ile değiştirebilirsin.': 'to change it.',
+  // özellik paneli
+  Gerilim: 'Voltage', Güç: 'Power', Besleme: 'Supply', Döndür: 'Rotate', Sil: 'Delete', Çoğalt: 'Duplicate', 'Kabloyu sil': 'Delete wire',
+  'Bükümleri kaldır': 'Remove bends', 'Yenisiyle değiştir': 'Replace with new',
+  'Kabloya çift tıklayarak büküm noktası ekle; sarı tutamakları sürükle, seçili tutamağı Del ile sil.': 'Double-click a wire to add a bend; drag the yellow handles, press Del to remove the selected one.',
+  'Seçili parçalardan birini sürükleyerek grubu taşı. Shift+tık ile seçime ekle/çıkar, Shift+sürükle ile kutu seç.': 'Drag any selected part to move the group. Shift+click adds/removes, Shift+drag box-selects.',
+  'Pil modeli': 'Battery model', Özel: 'Custom', 'İç direnç': 'Internal resistance', 'Gerçekçi boşalma': 'Realistic discharge', Kapasite: 'Capacity',
+  Renk: 'Color', Sarı: 'Yellow', Mavi: 'Blue', Yeşil: 'Green', Pembe: 'Pink', Kırmızı: 'Red', Turuncu: 'Orange', Beyaz: 'White',
+  Direnç: 'Resistance', 'Standart değer': 'Standard value', 'Anma gücü': 'Power rating', Tolerans: 'Tolerance', Konum: 'Position',
+  'Toplam direnç': 'Total resistance', 'Ortam ışığı': 'Ambient light', Sıcaklık: 'Temperature', 'Dayanma gerilimi': 'Voltage rating',
+  Endüktans: 'Inductance', 'Sargı direnci': 'Winding resistance', 'Atma akımı': 'Trip current', 'Sigortayı değiştir': 'Replace fuse',
+  Kapalı: 'Closed', 'Anahtarı aç': 'Open switch', 'Anahtarı kapat': 'Close switch', 'Basılı tut': 'Hold down', 'Ampulü değiştir': 'Replace lamp',
+  'Güneş ışığı': 'Sunlight', 'Panel gücü': 'Panel power', 'Açık devre gerilimi': 'Open-circuit voltage', 'Zener gerilimi': 'Zener voltage',
+  'LED’i değiştir': 'Replace LED', 'I2C adresi': 'I2C address', Boyut: 'Size', 'Engel mesafesi': 'Obstacle distance', Nem: 'Humidity',
+  'Hareket var': 'Motion detected', 'Tutma süresi': 'Hold time', 'LED sayısı': 'LED count', Biçim: 'Shape', Şerit: 'Strip', Halka: 'Ring',
+  'X ekseni': 'X axis', 'Y ekseni': 'Y axis', 'Kola bas (SW)': 'Press stick (SW)', 'Düğmeye bas (SW)': 'Press knob (SW)', 'X eğimi': 'X tilt',
+  'Y eğimi': 'Y tilt', Dalga: 'Waveform', Sinüs: 'Sine', Kare: 'Square', Üçgen: 'Triangle', Testere: 'Sawtooth', Frekans: 'Frequency',
+  'Genlik (tepe)': 'Amplitude (peak)', 'DC kayma': 'DC offset', 'Gerilim (RMS)': 'Voltage (RMS)', 'Sarım oranı (Ns/Np)': 'Turns ratio (Ns/Np)',
+  Kademe: 'Range', 'Zaman / bölme': 'Time / div', 'CH1 V / bölme': 'CH1 V / div', 'CH2 V / bölme': 'CH2 V / div',
+  'Program çalışıyor': 'Program running', 'Program hatası': 'Program error', Adet: 'Qty', Parça: 'Part', Değer: 'Value', Etiketler: 'Labels',
+  'Birim fiyat (TL)': 'Unit price (TL)', 'Tutar (TL)': 'Amount (TL)', 'Toplam (tahmini)': 'Total (estimated)',
+  'fiyatlar tahminidir, değişebilir.': 'prices are estimates and may vary.', 'Devre 3B şema': 'Circuit 3D schematic', 'Devre şeması': 'Circuit schematic',
+  'Devre boş.': 'The circuit is empty.', 'Açılır pencere engellendi.': 'Pop-up was blocked.', 'Şema boş': 'Schematic empty',
+  'Arıza bul': 'Find the fault', 'Arıza bulma oyunu': 'Fault-finding game', 'Bu bozuk!': 'This one is faulty!', 'İpucu': 'Hint', 'Yeni tur': 'New round',
+  'Kodu düzenle (Ctrl+Enter ile kaydet)': 'Edit code (Ctrl+Enter to save)', Kapat: 'Close', 'Kaydet ve çalıştır': 'Save and run', Örnekler: 'Examples',
+  'Koyu tema': 'Dark theme', 'Açık tema': 'Light theme',
+};
+
+const PATTERNS = [
+  [/^(\d+) parça seçili$/, (m) => `${m[1]} parts selected`],
+  [/^(.+) kopyalandı\. Ctrl\+V ile yapıştır\.$/, (m) => `${m[1]} copied. Paste with Ctrl+V.`],
+  [/^Kaydedildi: (.+)$/, (m) => `Saved: ${m[1]}`],
+];
+
+let current = 'tr';
+let full = null;
+const originals = new WeakMap();
+let observer = null;
+
+function dict() {
+  if (full) return full;
+  full = new Map(Object.entries(DICT));
+  for (const p of allParts()) if (PART_EN[p.type]) full.set(p.name, PART_EN[p.type]);
+  for (const c of CATEGORIES) if (CAT_EN[c]) full.set(c, CAT_EN[c]);
+  full.set('Diğer', 'Other');
+  return full;
+}
+
+/** Türkçe metni geçerli dile çevirir (bulunamazsa aynen döner). */
+export function t(s) {
+  if (current === 'tr' || s == null) return s;
+  return en(s);
+}
+
+/** Dilden bağımsız İngilizce karşılık. */
+function en(s) {
+  const str = String(s);
+  const d = dict();
+  if (d.has(str)) return d.get(str);
+  // baştaki simge/emoji ile sondaki boşlukları ayırıp çekirdeği çevir
+  const m = str.match(/^([^A-Za-zÇĞİÖŞÜçğıöşü0-9+’:.]*)(.*?)(\s*)$/s);
+  if (m && m[2] && d.has(m[2])) return m[1] + d.get(m[2]) + m[3];
+  for (const [re, f] of PATTERNS) {
+    const r = m?.[2]?.match(re);
+    if (r) return m[1] + f(r) + m[3];
+  }
+  return str;
+}
+
+export function lang() {
+  return current;
+}
+
+export function partName(def) {
+  return current === 'en' && PART_EN[def.type] ? PART_EN[def.type] : def.name;
+}
+
+const ATTRS = ['title', 'aria-label', 'placeholder'];
+
+function translateNode(node) {
+  if (node.nodeType === 3) {
+    const raw = node.nodeValue;
+    if (!raw.trim()) return;
+    let orig = originals.get(node);
+    // kod bu düğümün metnini değiştirdiyse yeni metin özgün sayılır
+    if (orig == null || (raw !== orig && raw !== en(orig))) orig = raw;
+    originals.set(node, orig);
+    const want = current === 'tr' ? orig : t(orig);
+    if (want !== raw) node.nodeValue = want;
+    return;
+  }
+  if (node.nodeType !== 1) return;
+  const tag = node.tagName;
+  if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'CODE' || tag === 'PRE') return;
+  if (node.closest?.('.editor, .code, #serial-out, .no-i18n, svg')) return;
+  for (const a of ATTRS) {
+    if (!node.hasAttribute?.(a)) continue;
+    const key = `data-tr-${a}`;
+    const raw = node.getAttribute(a);
+    let orig = node.getAttribute(key);
+    if (orig == null || (raw !== orig && raw !== en(orig))) {
+      orig = raw;
+      node.setAttribute(key, orig);
+    }
+    const want = current === 'tr' ? orig : t(orig);
+    if (want !== raw) node.setAttribute(a, want);
+  }
+  for (const ch of node.childNodes) translateNode(ch);
+}
+
+/** Dili uygular (kalıcı kaydeder) ve tüm sayfayı çevirir. */
+export function setLang(l) {
+  current = l === 'en' ? 'en' : 'tr';
+  try {
+    localStorage.setItem(KEY, current);
+  } catch {
+    /* depolama yok */
+  }
+  document.documentElement.lang = current;
+  translateNode(document.body);
+  if (!observer) {
+    observer = new MutationObserver((muts) => {
+      if (current === 'tr') return;
+      observer.disconnect();
+      for (const m of muts) {
+        if (m.type === 'characterData') translateNode(m.target);
+        else if (m.type === 'attributes') translateNode(m.target);
+        else for (const n of m.addedNodes) translateNode(n);
+      }
+      observe();
+    });
+    observe();
+  }
+}
+
+function observe() {
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+}
+
+export function savedLang() {
+  try {
+    return localStorage.getItem(KEY) || 'tr';
+  } catch {
+    return 'tr';
+  }
+}

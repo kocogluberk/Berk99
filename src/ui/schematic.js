@@ -44,6 +44,22 @@ const SYMBOLS = {
   logicprobeCircle: [0, 0, 0.4, 'L'],
 };
 
+const SVG_STYLE = `
+.sch-bg { fill: #ffffff; stroke: none; }
+path, circle, rect { fill: none; stroke: #0f172a; stroke-width: 2; }
+.sch-wire { stroke: #2563eb; stroke-width: 2.2; }
+.sch-net { stroke: #16a34a; stroke-dasharray: 5 4; stroke-width: 1.8; }
+.sch-bb { stroke: #cbd5e1; stroke-dasharray: 3 3; fill: #f1f5f9; }
+.sch-dot, .sch-pin { fill: #0f172a; stroke: none; }
+text { fill: #0f172a; font: 11px system-ui, sans-serif; stroke: none; }
+.sch-lbl { font-weight: 700; }
+.sch-val { fill: #475569; }
+.sch-sym { font-weight: 700; font-size: 11px; fill: #334155; }
+.sch-pinname { font-size: 8px; fill: #64748b; }
+.sch-note rect { fill: #fef3c7; stroke: #d97706; }
+.sch-note text { fill: #1f2937; }
+.sch-bg { fill: #ffffff; stroke: none; }`;
+
 export class SchematicView {
   constructor(container, { onSelect }) {
     this.container = container;
@@ -66,6 +82,30 @@ export class SchematicView {
 
   render(circuit, sim, selected) {
     if (!this.visible) return;
+    const m = this.markup(circuit, sim, selected);
+    if (!m) {
+      this.svg.removeAttribute('viewBox');
+      this.svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="#6b7280">Şema boş</text>';
+      return;
+    }
+    this.svg.setAttribute('viewBox', m.viewBox);
+    this.svg.innerHTML = m.out;
+  }
+
+  /** Bağımsız SVG dosyası metni (stiller gömülü). */
+  toSVGString(circuit, sim, title = 'Devre 3B şema') {
+    const m = this.markup(circuit, sim, null);
+    if (!m) return null;
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" class="schematic" viewBox="${m.viewBox}" width="${Math.round(m.W)}" height="${Math.round(m.H)}">
+<title>${esc(title)}</title>
+<style>${SVG_STYLE}</style>
+<rect class="sch-bg" x="${m.viewBox.split(' ')[0]}" y="${m.viewBox.split(' ')[1]}" width="${m.W}" height="${m.H}"/>
+${m.out}
+</svg>`;
+  }
+
+  markup(circuit, sim, selected) {
     const comps = circuit.components.filter((c) => !getPart(c.type).breadboard);
     const bbs = circuit.components.filter((c) => getPart(c.type).breadboard);
     const pts = [];
@@ -74,17 +114,14 @@ export class SchematicView {
       if (c.type === 'note') pts.push(c.pos);
     }
     for (const w of circuit.wires) for (const p of w.via || []) pts.push(p);
-    if (!pts.length) {
-      this.svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="#6b7280">Şema boş</text>';
-      return;
-    }
+    if (!pts.length) return null;
     const minX = Math.min(...pts.map((p) => p.x)) - 3;
     const maxX = Math.max(...pts.map((p) => p.x)) + 3;
     const minZ = Math.min(...pts.map((p) => p.z)) - 3;
     const maxZ = Math.max(...pts.map((p) => p.z)) + 3;
     const W = (maxX - minX) * S;
     const H = (maxZ - minZ) * S;
-    this.svg.setAttribute('viewBox', `${minX * S} ${minZ * S} ${W} ${H}`);
+    const viewBox = `${minX * S} ${minZ * S} ${W} ${H}`;
     const sel = selected?.kind === 'comp' ? selected.id : null;
     const selW = selected?.kind === 'wire' ? selected.id : null;
     let out = '';
@@ -133,7 +170,7 @@ export class SchematicView {
       const p = circuit.terminalPos(c, Number(t));
       out += `<circle class="sch-dot" cx="${p.x * S}" cy="${p.z * S}" r="3.5"/>`;
     }
-    this.svg.innerHTML = out;
+    return { viewBox, W, H, out };
   }
 
   part(c, circuit, selected) {

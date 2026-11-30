@@ -117,6 +117,7 @@ export class CircuitView {
     table.position.y = -0.2;
     table.receiveShadow = true;
     scene.add(table);
+    this.table = table;
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
     this.circuitGroup = new THREE.Group();
@@ -257,6 +258,15 @@ export class CircuitView {
     this.clearProbe();
     this.rebuild();
     if (!keepCamera) this.fitView();
+  }
+
+  /** Açık / koyu tema: sahne arka planı ve masa tonu. */
+  setTheme(theme) {
+    const light = theme === 'light';
+    const bg = light ? 0xdfe5ec : 0x0e1116;
+    this.scene.background.setHex(bg);
+    this.scene.fog.color.setHex(bg);
+    this.table.material.color.setHex(light ? 0xf2f4f7 : 0xffffff);
   }
 
   /** Görünümün PNG ekran görüntüsü (data URL). */
