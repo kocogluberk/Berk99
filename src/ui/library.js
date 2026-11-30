@@ -9,6 +9,7 @@ export const ICONS = {
   funcgen: '〰️', acsource: '∿', transformer: '🧲', bridge: '◈', multimeter: '📟', scope: '📈', logicprobe: '🖊️',
   ne555: '⏱️', lm358: '△', hc00: '⊼', hc08: '∧', hc32: '∨', hc86: '⊕', hc04: '¬', hc595: '⇶', lm7805: '⎓', ams1117: '⎓', pc817: '💡',
   servo: '🦾', lcd: '🖥️', hcsr04: '🦇', dht11: '🌡️', pir: '🚶', neopixel: '🌈', joystick: '🕹️', stepper: '⚙️', soil: '🌱',
+  oled: '🖼️', keypad: '🔢', encoder: '🎚️', irrecv: '📡', tm1637: '⏲️', max7219: '🔳', mpu6050: '🧭', hc05: '📱', solar: '☀️',
 };
 
 export function renderLibrary(root, { onAdd }) {

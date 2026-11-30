@@ -31,11 +31,25 @@ export function moduleHelpers(rt) {
       if (!sim) return true;
       return sim.circuit.components.some((c) => c.type === 'lcd' && c.props.addr === addr && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 3));
     },
+    /** Modülün i2c hattı bu karta bağlı mı? */
+    i2cFind(type, sdaT, sclT, pred = () => true) {
+      if (!sim) return null;
+      return sim.circuit.components.find((c) => c.type === type && pred(c) && i2cBoard(sim, c, sdaT, sclT)?.board.id === rt.comp.id && powered(c, 3)) || null;
+    },
+    stateOf(c) {
+      let st = sim.states.get(c.id);
+      if (!st) sim.states.set(c.id, (st = {}));
+      return st;
+    },
     i2cAddresses() {
       if (!sim) return [];
-      return sim.circuit.components
-        .filter((c) => c.type === 'lcd' && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 3))
-        .map((c) => c.props.addr);
+      const out = [];
+      for (const c of sim.circuit.components) {
+        if (c.type === 'lcd' && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 3)) out.push(c.props.addr);
+        if (c.type === 'oled' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 3)) out.push(c.props.addr);
+        if (c.type === 'mpu6050' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 3)) out.push(0x68);
+      }
+      return out;
     },
   };
 }
@@ -145,7 +159,11 @@ export { C_CLASSES } from './cparser.js';
 export function cLibraries(rt, fmtPrint) {
   const M = moduleHelpers(rt);
   const L = (n) => n?.line ?? rt.line;
-  const consts = { DHT11: 11, DHT22: 22, DHT21: 21, NEO_GRB: 0x52, NEO_RGB: 0x06, NEO_GRBW: 0xd2, NEO_KHZ800: 0, NEO_KHZ400: 0x100 };
+  const consts = {
+    DHT11: 11, DHT22: 22, DHT21: 21, NEO_GRB: 0x52, NEO_RGB: 0x06, NEO_GRBW: 0xd2, NEO_KHZ800: 0, NEO_KHZ400: 0x100,
+    SSD1306_SWITCHCAPVCC: 2, SSD1306_EXTERNALVCC: 1, SSD1306_WHITE: 1, SSD1306_BLACK: 0, SSD1306_INVERSE: 2, WHITE: 1, BLACK: 0, INVERSE: 2,
+    NO_KEY: 0, ENABLE_LED_FEEDBACK: 1, DISABLE_LED_FEEDBACK: 0, SEG_A: 1, SEG_B: 2, SEG_C: 4, SEG_D: 8, SEG_E: 16, SEG_F: 32, SEG_G: 64, SEG_DP: 128,
+  };
 
   const classes = {
     Servo: () => {
@@ -272,9 +290,184 @@ export function cLibraries(rt, fmtPrint) {
       };
     },
     TwoWire: () => ({ begin: () => {}, setClock: () => {} }),
+    SoftwareSerial: ([rxPin, txPin]) => ({
+      begin: () => {},
+      ...rt.streamReader(rxPin),
+      print: (args, n) => {
+        uartWrite(rt, M, txPin, fmtPrint(args, n));
+        return 0;
+      },
+      println: (args, n) => {
+        uartWrite(rt, M, txPin, `${args.length ? fmtPrint(args, n) : ''}\n`);
+        return 0;
+      },
+      write: ([ch]) => {
+        uartWrite(rt, M, txPin, typeof ch === 'number' ? String.fromCharCode(ch) : ch);
+        return 1;
+      },
+      listen: () => 1,
+      isListening: () => 1,
+    }),
+    Adafruit_SSD1306: ([w = 128, h = 64]) => oledDevice(rt, M, w, h, fmtPrint),
+    Keypad: ([keymap, rowPins, colPins, nr = 4, nc = 4]) => {
+      for (const p of [...(rowPins || []), ...(colPins || [])]) rt.checkPin(p, rt.line);
+      const take = () => {
+        const kp = M.find('keypad', 0, rowPins[0], -1) || findKeypadByNet(rt, rowPins[0]);
+        if (!kp) return 0;
+        const st = M.stateOf(kp);
+        const key = kp.props.key;
+        if (key == null) {
+          st.reported = null;
+          return 0;
+        }
+        if (st.reported === key) return 0;
+        st.reported = key;
+        const idx = KEYPAD_LAYOUT.indexOf(key);
+        const r = Math.floor(idx / 4);
+        const col = idx % 4;
+        const v = keymap?.[r]?.[col];
+        return typeof v === 'number' ? v : key.charCodeAt(0);
+      };
+      return {
+        getKey: () => take(),
+        waitForKey: () => take(),
+        setDebounceTime: () => {},
+        setHoldTime: () => {},
+        getState: () => 0,
+      };
+    },
+    TM1637Display: ([clk, dio]) => {
+      rt.checkPin(clk, rt.line);
+      if (!rt.st.tm1637) rt.st.tm1637 = new Map();
+      const dev = { segs: [0, 0, 0, 0], bright: 7, on: true };
+      rt.st.tm1637.set(clk, dev);
+      const showDec = (num, leading = 0, len = 4, pos = 0, dots = 0) => {
+        num = Math.trunc(num);
+        const neg = num < 0;
+        let v = Math.abs(num);
+        const out = [];
+        for (let i = 0; i < len; i++) {
+          const d = v % 10;
+          v = Math.floor(v / 10);
+          out.unshift(i === 0 || v > 0 || d > 0 || leading ? SEG_DIGITS[d] : 0);
+        }
+        if (!leading) {
+          for (let i = 0; i < len - 1 && out[i] === SEG_DIGITS[0]; i++) out[i] = 0;
+        }
+        if (neg) {
+          const i = out.findIndex((x) => x !== 0);
+          if (i > 0) out[i - 1] = 0x40;
+        }
+        for (let i = 0; i < len && pos + i < 4; i++) dev.segs[pos + i] = out[i] | (dots & (0x80 >> i) ? 0x80 : 0);
+      };
+      return {
+        setBrightness: ([b, on = 1]) => {
+          dev.bright = clamp(b, 0, 7);
+          dev.on = !!on;
+        },
+        showNumberDec: ([num, leading = 0, len = 4, pos = 0]) => showDec(num, leading, len, pos),
+        showNumberDecEx: ([num, dots = 0, leading = 0, len = 4, pos = 0]) => showDec(num, leading, len, pos, dots),
+        setSegments: ([arr, len = 4, pos = 0]) => {
+          for (let i = 0; i < len && pos + i < 4; i++) dev.segs[pos + i] = (Array.isArray(arr) ? arr[i] : 0) & 0xff;
+        },
+        clear: () => (dev.segs = [0, 0, 0, 0]),
+        encodeDigit: ([d]) => SEG_DIGITS[d & 15],
+      };
+    },
+    LedControl: ([din, clk, cs, n = 1]) => {
+      rt.checkPin(din, rt.line);
+      if (!rt.st.max7219) rt.st.max7219 = new Map();
+      const devs = Array.from({ length: n }, () => ({ rows: [0, 0, 0, 0, 0, 0, 0, 0], shutdown: true, intensity: 8 }));
+      rt.st.max7219.set(din, { devs });
+      const d = (a) => devs[a] || devs[0];
+      return {
+        shutdown: ([a, b]) => (d(a).shutdown = !!b),
+        setIntensity: ([a, v]) => (d(a).intensity = clamp(v, 0, 15)),
+        clearDisplay: ([a]) => (d(a).rows = [0, 0, 0, 0, 0, 0, 0, 0]),
+        setLed: ([a, r, c, on]) => {
+          if (r < 0 || r > 7 || c < 0 || c > 7) return;
+          const m = 0x80 >> c;
+          d(a).rows[r] = on ? d(a).rows[r] | m : d(a).rows[r] & ~m;
+        },
+        setRow: ([a, r, v]) => {
+          if (r >= 0 && r < 8) d(a).rows[r] = v & 0xff;
+        },
+        setColumn: ([a, c, v]) => {
+          for (let r = 0; r < 8; r++) {
+            const m = 0x80 >> c;
+            d(a).rows[r] = (v >> (7 - r)) & 1 ? d(a).rows[r] | m : d(a).rows[r] & ~m;
+          }
+        },
+        getDeviceCount: () => n,
+      };
+    },
+    MPU6050: () => {
+      let ax = 0;
+      let ay = 0;
+      let temp = 25;
+      const read = () => {
+        const m = M.i2cFind('mpu6050', 3, 2);
+        if (!m) return false;
+        ax = m.props.tiltX;
+        ay = m.props.tiltY;
+        temp = m.props.temp;
+        return true;
+      };
+      const rad = (d) => (d * Math.PI) / 180;
+      return {
+        begin: () => (read() ? 0 : 2),
+        calcOffsets: () => {},
+        calcGyroOffsets: () => {},
+        update: () => {
+          read();
+        },
+        getAngleX: () => ax,
+        getAngleY: () => ay,
+        getAngleZ: () => 0,
+        getAccX: () => -Math.sin(rad(ay)),
+        getAccY: () => Math.sin(rad(ax)),
+        getAccZ: () => Math.cos(rad(ax)) * Math.cos(rad(ay)),
+        getGyroX: () => 0,
+        getGyroY: () => 0,
+        getGyroZ: () => 0,
+        getTemp: () => temp,
+      };
+    },
   };
-  const objects = { Wire: classes.TwoWire() };
+  // IRremote (yeni API): global IrReceiver nesnesi
+  let irPin = null;
+  const decoded = { command: 0, address: 0, protocol: 0, decodedRawData: 0, flags: 0 };
+  const IrReceiver = {
+    begin: ([p]) => {
+      rt.checkPin(p, rt.line);
+      irPin = p;
+    },
+    enableIRIn: () => {},
+    decode: () => {
+      if (irPin == null) return 0;
+      const m = M.find('irrecv', 0, irPin, 3);
+      if (!m) return 0;
+      const st = M.stateOf(m);
+      if (!st.queue?.length) return 0;
+      const cmd = st.queue[0];
+      decoded.command = cmd;
+      decoded.address = 0;
+      decoded.protocol = 8; // NEC
+      decoded.decodedRawData = ((~cmd & 0xff) << 24) | ((cmd & 0xff) << 16) | 0xff00;
+      st.pending = true;
+      return 1;
+    },
+    resume: () => {
+      if (irPin == null) return;
+      const m = M.find('irrecv', 0, irPin, 3);
+      if (m) M.stateOf(m).queue?.shift();
+    },
+    decodedIRData: decoded,
+  };
+  const objects = { Wire: classes.TwoWire(), IrReceiver };
+  if (rt.spec.family === 'arduino' || rt.spec.family === 'esp32') rt.onSerialOut = (t) => uartWrite(rt, M, 1, t);
   const builtins = {
+    makeKeymap: ([k]) => k,
     pulseIn: ([g, state = 1, timeout = 1000000], n) => {
       rt.checkPin(g, L(n));
       const d = state ? echoDuration(rt, M, g) : 0;
@@ -480,4 +673,157 @@ export function machineI2C(rt, fn, gpioOf) {
       writeto: fn(() => 1),
     });
   });
+}
+
+
+// ---------------------------------------------------------------- v4 yardımcıları
+
+const KEYPAD_LAYOUT = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'];
+const SEG_DIGITS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71];
+
+function findKeypadByNet(rt, g) {
+  const sim = rt.sim;
+  if (!sim) return null;
+  const gt = gpioTerminals(rt.spec);
+  const n = sim.netOfTerm(rt.comp, gt.get(g));
+  return sim.circuit.components.find((c) => c.type === 'keypad' && sim.netOfTerm(c, 0) === n) || null;
+}
+
+/** Karttan bir TX pinine yazılan metni, o pine bağlı HC-05'e (telefona) iletir. */
+function uartWrite(rt, M, txPin, text) {
+  if (!rt.sim) return;
+  const m = M.find('hc05', 1, txPin, 3.3);
+  if (!m) return;
+  const st = M.stateOf(m);
+  if (!st.log) st.log = [];
+  st.rxPartial = (st.rxPartial || '') + text;
+  const parts = st.rxPartial.split('\n');
+  st.rxPartial = parts.pop();
+  for (const p of parts) st.log.push({ dir: 'in', text: p.replace(/\r$/, '') });
+  if (st.log.length > 200) st.log.splice(0, st.log.length - 200);
+}
+
+/** SSD1306 OLED: çizim işlemleri listesi olarak tutulur; display() ile ekrana aktarılır. */
+function oledDevice(rt, M, w, h, fmtPrint) {
+  let addr = 0x3c;
+  let ops = [];
+  let cx = 0;
+  let cy = 0;
+  let size = 1;
+  let color = 1;
+  let invert = false;
+  const dev = () => {
+    if (!rt.st.oled) rt.st.oled = new Map();
+    let d = rt.st.oled.get(addr);
+    if (!d) rt.st.oled.set(addr, (d = { shown: [], invert: false }));
+    return d;
+  };
+  const text = (s) => {
+    for (const line of String(s).split(/(\n)/)) {
+      if (line === '\n') {
+        cx = 0;
+        cy += 8 * size;
+        continue;
+      }
+      if (!line) continue;
+      ops.push({ op: 'text', x: cx, y: cy, size, color, s: line });
+      cx += line.length * 6 * size;
+    }
+  };
+  return {
+    begin: ([vcc, a = 0x3c]) => {
+      addr = a;
+      dev();
+      if (!M.i2cFind('oled', 3, 2, (c) => c.props.addr === addr)) {
+        rt.serialWrite(`⚠ OLED (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL bağlı mı?\n`);
+        return 0;
+      }
+      return 1;
+    },
+    clearDisplay: () => {
+      ops = [];
+    },
+    display: () => {
+      dev().shown = ops.slice();
+    },
+    invertDisplay: ([v]) => {
+      invert = !!v;
+      dev().invert = invert;
+    },
+    setTextSize: ([s]) => {
+      size = Math.max(1, Math.trunc(s));
+    },
+    setTextColor: ([c]) => {
+      color = c;
+    },
+    setCursor: ([x, y]) => {
+      cx = x;
+      cy = y;
+    },
+    print: (args, n) => {
+      text(fmtPrint(args, n));
+      return 0;
+    },
+    println: (args, n) => {
+      text(`${args.length ? fmtPrint(args, n) : ''}\n`);
+      return 0;
+    },
+    write: ([ch]) => {
+      text(typeof ch === 'number' ? String.fromCharCode(ch) : ch);
+      return 1;
+    },
+    drawPixel: ([x, y, c = 1]) => ops.push({ op: 'pixel', x, y, color: c }),
+    drawLine: ([x0, y0, x1, y1, c = 1]) => ops.push({ op: 'line', x0, y0, x1, y1, color: c }),
+    drawFastHLine: ([x, y, len, c = 1]) => ops.push({ op: 'line', x0: x, y0: y, x1: x + len - 1, y1: y, color: c }),
+    drawFastVLine: ([x, y, len, c = 1]) => ops.push({ op: 'line', x0: x, y0: y, x1: x, y1: y + len - 1, color: c }),
+    drawRect: ([x, y, ww, hh, c = 1]) => ops.push({ op: 'rect', x, y, w: ww, h: hh, color: c }),
+    fillRect: ([x, y, ww, hh, c = 1]) => ops.push({ op: 'fillrect', x, y, w: ww, h: hh, color: c }),
+    drawRoundRect: ([x, y, ww, hh, r, c = 1]) => ops.push({ op: 'rect', x, y, w: ww, h: hh, color: c }),
+    fillRoundRect: ([x, y, ww, hh, r, c = 1]) => ops.push({ op: 'fillrect', x, y, w: ww, h: hh, color: c }),
+    drawCircle: ([x, y, r, c = 1]) => ops.push({ op: 'circle', x, y, r, color: c }),
+    fillCircle: ([x, y, r, c = 1]) => ops.push({ op: 'fillcircle', x, y, r, color: c }),
+    drawTriangle: ([x0, y0, x1, y1, x2, y2, c = 1]) => {
+      ops.push({ op: 'line', x0, y0, x1, y1, color: c }, { op: 'line', x0: x1, y0: y1, x1: x2, y1: y2, color: c }, { op: 'line', x0: x2, y0: y2, x1: x0, y1: y0, color: c });
+    },
+    width: () => w,
+    height: () => h,
+    setRotation: () => {},
+    dim: () => {},
+    ssd1306_command: () => {},
+  };
+}
+
+/** MicroPython ssd1306 modülü (Pico). */
+export function microSsd1306(rt, fn) {
+  const M = moduleHelpers(rt);
+  const ident = (args) => args;
+  const mk = fn(([w, h, i2c], kw) => {
+    const d = oledDevice(rt, M, w, h, (a) => String(a[0]));
+    d.begin([2, kw.addr ?? 0x3c]);
+    return pyObj('SSD1306_I2C', {
+      width: w,
+      height: h,
+      fill: fn(([c]) => (c ? d.fillRect([0, 0, w, h, 1]) : d.clearDisplay(), null)),
+      text: fn(([s, x, y, c = 1]) => {
+        d.setCursor([x, y]);
+        d.setTextColor([c]);
+        d.print([String(s)], { args: [] });
+        return null;
+      }),
+      pixel: fn(([x, y, c = 1]) => (d.drawPixel([x, y, c]), null)),
+      line: fn(([x0, y0, x1, y1, c]) => (d.drawLine([x0, y0, x1, y1, c]), null)),
+      hline: fn(([x, y, l, c]) => (d.drawFastHLine([x, y, l, c]), null)),
+      vline: fn(([x, y, l, c]) => (d.drawFastVLine([x, y, l, c]), null)),
+      rect: fn(([x, y, ww, hh, c, f]) => ((f ? d.fillRect : d.drawRect)([x, y, ww, hh, c]), null)),
+      fill_rect: fn(([x, y, ww, hh, c]) => (d.fillRect([x, y, ww, hh, c]), null)),
+      ellipse: fn(([x, y, rx, ry, c, f]) => ((f ? d.fillCircle : d.drawCircle)([x, y, rx, c]), null)),
+      show: fn(() => (d.display(), null)),
+      invert: fn(([v]) => (d.invertDisplay([v]), null)),
+      poweron: fn(() => null),
+      poweroff: fn(() => null),
+      contrast: fn(() => null),
+    });
+  });
+  void ident;
+  return pyObj('module', { SSD1306_I2C: mk });
 }

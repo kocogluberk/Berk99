@@ -6,7 +6,7 @@ import { CInterp, coerce } from './cinterp.js';
 import { parsePy } from './pyparser.js';
 import { PyInterp, pyObj, str as pyStr, rangeIter, truthy as pyTruthy, typeName } from './pyinterp.js';
 import { piPhysicalToBcm } from './boards.js';
-import { cLibraries, pyLibraries, machineI2C, C_CLASSES } from './libs.js';
+import { cLibraries, pyLibraries, machineI2C, microSsd1306, C_CLASSES } from './libs.js';
 
 export { C_CLASSES };
 
@@ -349,6 +349,7 @@ export class Runtime {
   // ---------------------------------------------------------------- seri port
 
   serialWrite(text) {
+    if (this.onSerialOut) this.onSerialOut(text);
     this.partial += text;
     const parts = this.partial.split('\n');
     this.partial = parts.pop();
@@ -603,7 +604,9 @@ export class Runtime {
     if (spec.family === 'pico') {
       const machine = this.machine(fn);
       machine.I2C = machineI2C(rt, fn, lib.gpioOf);
+      machine.SoftI2C = machine.I2C;
       modules.machine = machine;
+      modules.ssd1306 = microSsd1306(rt, fn);
     }
     return {
       modules,

@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { MODELS as PART_MODELS } from './parts.js';
 import { MODELS as BOARD_MODELS } from './boards.js';
 import { MODELS as EXTRA_MODELS } from './extra.js';
+import { MODELS as MOD2_MODELS } from './modules2.js';
 import { getPart, localTerminals } from '../parts/index.js';
 import { WIRE_Y } from './common.js';
 
-const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS };
+const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS };
 
 const markerGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.08, 14);
 const pinGeo = new THREE.BoxGeometry(0.2, 0.06, 0.2);

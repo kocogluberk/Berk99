@@ -456,7 +456,12 @@ export function parseC(src, opts = {}) {
         const e = unary();
         return { k: 'Cast', to: ty, e, ty, line: t.line };
       }
-      if (t.v === '&' || t.v === '*') throw err('İşaretçiler (pointer) desteklenmiyor.');
+      if (t.v === '&') {
+        // adres alma (&Wire, &Serial): nesnenin kendisi geçirilir
+        next();
+        return unary();
+      }
+      if (t.v === '*') throw err('İşaretçiler (pointer) desteklenmiyor.');
     }
     if (t.t === 'id' && t.v === 'sizeof') {
       next();

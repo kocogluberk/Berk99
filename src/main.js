@@ -13,6 +13,7 @@ import { SchematicView } from './ui/schematic.js';
 import { LessonPanel } from './ui/lessons.js';
 import { drawPlot } from './ui/plotter.js';
 import { drawScopeCanvas } from './models/extra.js';
+import { KEYPAD_KEYS, NEC_KEYS } from './parts/modules2.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
@@ -452,13 +453,24 @@ function renderProps() {
     ${(c.type === 'resistor' || c.type === 'lamp' || c.type === 'motor') && R ? `<p class="hint formula">V = I · R → ${fmt(Math.abs(r.I), 'A')} × ${fmt(R, 'Ω')} = ${fmt(Math.abs(r.I) * R, 'V')}</p>` : ''}
     ${c.type === 'led' ? `<p class="hint formula">Önerilen seri direnç (5 V, 15 mA): R = (5 − ${(LED_COLORS[c.props.color] || LED_COLORS.red).vf}) / 0,015 ≈ ${Math.round((5 - (LED_COLORS[c.props.color] || LED_COLORS.red).vf) / 0.015)} Ω</p>` : ''}
     ${c.type === 'multimeter' || c.type === 'logicprobe' ? '<div class="big-reading" id="big-read">—</div>' : ''}
+    ${(c.props.burned || c.props.blown) && !(def.schema || []).some((f) => f.action === 'repair') ? '<button type="button" class="primary small wide" data-generic-repair="1">🔧 Yenisiyle değiştir</button>' : ''}
+    ${c.type === 'battery' && c.props.realistic ? `<div class="big-reading" id="soc-read">🔋 %${Math.round((c.props.soc ?? 1) * 100)}</div>` : ''}
     <div class="pfields">${fields}</div>
+    ${modulePanelHTML(c)}
     <div class="actions">
       ${c.type !== 'junction' ? '<button id="p-rot" title="R">⟳ Döndür</button>' : ''}
       <button id="p-del" class="danger" title="Del">Sil</button>
     </div>`;
   bindFields(body, c, def);
   $('#p-rot')?.addEventListener('click', rotateSelected);
+  body.querySelector('[data-generic-repair]')?.addEventListener('click', () => {
+    record();
+    c.props.burned = false;
+    c.props.blown = false;
+    toast(`${c.label} yenisiyle değiştirildi.`);
+    changed();
+  });
+  bindModulePanel(body, c);
   $('#p-del').addEventListener('click', deleteSelected);
 }
 
@@ -559,6 +571,17 @@ function bindFields(body, c, def) {
       return;
     }
     b.addEventListener('click', () => {
+      if (act === 'encLeft' || act === 'encRight') {
+        const st = sim.states.get(c.id);
+        if (st) def.turn(c, st, act === 'encRight' ? 1 : -1);
+        return;
+      }
+      if (act === 'freshBattery') {
+        record();
+        c.props.soc = 1;
+        changed();
+        return;
+      }
       if (act === 'repair') {
         c.props.burned = false;
         c.props.blown = false;
@@ -577,6 +600,80 @@ function bindFields(body, c, def) {
       }
     });
   });
+}
+
+// ------------------------------------------------------------------ modül panelleri (tuş takımı, kumanda, telefon)
+
+function modulePanelHTML(c) {
+  if (c.type === 'keypad') {
+    return `<div class="keygrid" aria-label="Tuş takımı">${KEYPAD_KEYS.map((k) => `<button type="button" data-key="${k}" class="${'ABCD'.includes(k) ? 'kred' : '*#'.includes(k) ? 'kblue' : ''}">${k}</button>`).join('')}</div><p class="hint">Tuşa basılı tutunca tuş basılı kalır.</p>`;
+  }
+  if (c.type === 'irrecv') {
+    return `<div class="remote" aria-label="IR kumanda">${NEC_KEYS.map(([n, code]) => `<button type="button" data-ir="${code}" title="0x${code.toString(16).toUpperCase().padStart(2, '0')}">${n}</button>`).join('')}</div><p class="hint" id="ir-last">Son tuş: —</p>`;
+  }
+  if (c.type === 'hc05') {
+    return `<div class="phone"><div class="phone-head">📱 Telefon (Bluetooth terminal)</div><div class="phone-log" id="phone-log"></div><div class="phone-in"><input id="phone-text" placeholder="Mesaj yaz… (ör. 1 veya 0)" /><button type="button" id="phone-send" class="primary small">Gönder</button></div></div>`;
+  }
+  return '';
+}
+
+function bindModulePanel(body, c) {
+  if (c.type === 'keypad') {
+    body.querySelectorAll('[data-key]').forEach((b) => {
+      const down = () => {
+        c.props.key = b.dataset.key;
+        sim.needSolve = true;
+      };
+      const up = () => {
+        if (c.props.key === b.dataset.key) c.props.key = null;
+      };
+      b.addEventListener('pointerdown', down);
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointerleave', up);
+    });
+  }
+  if (c.type === 'irrecv') {
+    body.querySelectorAll('[data-ir]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const st = sim.states.get(c.id) || {};
+        if (!sim.states.has(c.id)) sim.states.set(c.id, st);
+        (st.queue ||= []).push(Number(b.dataset.ir));
+        st.flash = 0.25;
+        st.last = b.textContent;
+        $('#ir-last').textContent = `Son tuş: ${b.textContent} (0x${Number(b.dataset.ir).toString(16).toUpperCase()})`;
+      }),
+    );
+  }
+  if (c.type === 'hc05') {
+    const send = () => {
+      const inp = $('#phone-text');
+      const text = inp.value;
+      if (!text) return;
+      const st = sim.states.get(c.id);
+      if (!st) return;
+      st.outbox.push(text);
+      (st.log ||= []).push({ dir: 'out', text });
+      inp.value = '';
+      renderPhone(c);
+    };
+    $('#phone-send').addEventListener('click', send);
+    $('#phone-text').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') send();
+    });
+    renderPhone(c);
+  }
+}
+
+function renderPhone(c) {
+  const el = document.getElementById('phone-log');
+  if (!el) return;
+  const log = sim.states.get(c.id)?.log || [];
+  const html = log.slice(-60).map((l) => `<div class="msg ${l.dir}">${esc(l.text)}</div>`).join('') || '<div class="muted">Bağlantı bekleniyor… Kartın kodunda Serial/SoftwareSerial ile yazdıkları burada görünür.</div>';
+  if (el.dataset.html !== html) {
+    el.innerHTML = html;
+    el.dataset.html = html;
+    el.scrollTop = el.scrollHeight;
+  }
 }
 
 function renderWireProps(body, id) {
@@ -609,6 +706,12 @@ function refreshReadings() {
   if (!sel || sel.kind !== 'comp') return;
   const c = circuit.getComponent(sel.id);
   const r = sim.result?.comp.get(sel.id);
+  const soc = document.getElementById('soc-read');
+  if (soc && c?.type === 'battery') {
+    const h = r?.hoursLeft;
+    soc.textContent = `🔋 %${Math.round((c.props.soc ?? 1) * 100)}${Number.isFinite(h) ? ` · ~${h >= 1 ? `${h.toFixed(1)} saat` : `${Math.round(h * 60)} dk`} kaldı` : ''}`;
+  }
+  if (c?.type === 'hc05') renderPhone(c);
   const big = document.getElementById('big-read');
   if (big && r) {
     if (c?.type === 'logicprobe') big.textContent = r.level === 1 ? 'HIGH (1)' : r.level === 0 ? 'LOW (0)' : 'belirsiz / boşta';
@@ -1087,6 +1190,19 @@ function drawScopePanel() {
   $('#scope-stats').innerHTML = cell('CH1', a) + cell('CH2', b);
 }
 
+$('#serial-send').addEventListener('click', sendSerial);
+$('#serial-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') sendSerial();
+});
+function sendSerial() {
+  const c = selectedBoard();
+  if (!c) return;
+  const inp = $('#serial-input');
+  const st = sim.states.get(c.id);
+  if (!st) return;
+  st.rx = (st.rx || '') + inp.value + $('#serial-eol').value.replace('\\n', '\n').replace('\\r', '\r');
+  inp.value = '';
+}
 $('#st-text').addEventListener('click', () => setSerialTab('text'));
 $('#st-plot').addEventListener('click', () => setSerialTab('plot'));
 function setSerialTab(t) {
