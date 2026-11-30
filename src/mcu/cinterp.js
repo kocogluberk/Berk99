@@ -63,7 +63,10 @@ export class CInterp {
   }
 
   *main() {
-    for (const d of this.prog.globals) this.declare(d, this.globals);
+    for (const d of this.prog.globals) {
+      if (d.k === 'ObjDecl') this.createObj(d, this.globals);
+      else this.declare(d, this.globals);
+    }
     const setup = this.prog.funcs.get('setup');
     const loop = this.prog.funcs.get('loop');
     if (!setup) throw new CodeError("'void setup()' fonksiyonu bulunamadı.", 1);
@@ -87,6 +90,16 @@ export class CInterp {
       val = d.init ? coerce(d.ty, this.ev(d.init, scope)) : d.ty === 's' ? '' : 0;
     }
     scope.vars.set(d.name, { ty: d.ty, val, arr: d.isArr });
+  }
+
+  createObj(d, scope) {
+    const cls = this.hw.classes?.[d.cls];
+    if (!cls) throw new CodeError(`${d.cls} kütüphanesi bu kartta desteklenmiyor.`, d.line);
+    const obj = cls(
+      d.args.map((a) => this.ev(a, scope)),
+      d,
+    );
+    scope.vars.set(d.name, { ty: 'obj', val: obj, arr: false });
   }
 
   *callUser(fn, args, line) {
@@ -126,6 +139,9 @@ export class CInterp {
           const v = yield* this.evG(s.init, scope);
           scope.vars.set(s.name, { ty: s.ty, val: coerce(s.ty, v), arr: false });
         } else this.declare(s, scope);
+        return null;
+      case 'ObjDecl':
+        this.createObj(s, scope);
         return null;
       case 'Block':
         return yield* this.execBlock(s.body, scope);

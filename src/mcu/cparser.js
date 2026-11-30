@@ -8,6 +8,10 @@ const TYPE_WORDS = new Set([
 ]);
 const QUALIFIERS = new Set(['const', 'static', 'volatile', 'inline', 'extern', 'register', 'constexpr']);
 
+/** Desteklenen Arduino kütüphane sınıfları (nesne bildirimi: Servo s; LiquidCrystal_I2C lcd(0x27, 16, 2);) */
+export const C_CLASSES = ['Servo', 'LiquidCrystal_I2C', 'DHT', 'Adafruit_NeoPixel', 'Stepper', 'TwoWire'];
+const CLASS_SET = new Set(C_CLASSES);
+
 export const FLOAT_FUNCS = new Set(['sqrt', 'pow', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'log', 'log10', 'fabs', 'floor', 'ceil', 'round', 'fmod', 'radians', 'degrees', 'float']);
 const STRING_FUNCS = new Set(['String']);
 
@@ -36,6 +40,30 @@ export function parseC(src, opts = {}) {
   };
 
   // ---------------------------------------------------------------- türler
+  const isClassStart = () => peek().t === 'id' && CLASS_SET.has(peek().v) && peek(1).t === 'id';
+  const objDecl = () => {
+    const line = peek().line;
+    const cls = next().v;
+    const out = [];
+    for (;;) {
+      const name = ident('nesne adı');
+      const args = [];
+      if (at('(')) {
+        next();
+        while (!at(')')) {
+          args.push(assign());
+          if (!at(')')) expect(',', 'argüman ayırıcı');
+        }
+        next();
+      }
+      declare(name, { ty: 'obj' });
+      out.push({ k: 'ObjDecl', cls, name, args, line });
+      if (!at(',')) break;
+      next();
+    }
+    expect(';', 'bildirim sonu');
+    return out;
+  };
   const isTypeStart = (o = 0) => {
     const t = peek(o);
     return t && t.t === 'id' && (TYPE_WORDS.has(t.v) || QUALIFIERS.has(t.v));
@@ -95,6 +123,10 @@ export function parseC(src, opts = {}) {
   while (peek().t !== 'eof') {
     if (at(';')) {
       next();
+      continue;
+    }
+    if (isClassStart()) {
+      globals.push(...objDecl());
       continue;
     }
     if (!isTypeStart()) throw err(`Bildirim bekleniyordu (ör. 'int x = 0;' ya da 'void setup() {'), '${peek().v}' bulundu.`);
@@ -304,6 +336,7 @@ export function parseC(src, opts = {}) {
         default:
           break;
       }
+      if (isClassStart()) return objDecl();
       if (isTypeStart()) {
         const ty = parseType();
         const d = declRest(ty.ty, ty.isConst, ident('değişken adı'), line);

@@ -5,11 +5,12 @@ import { PARTS as BB } from './breadboard.js';
 import { PARTS as BOARDS } from './boards.js';
 import { PARTS as INSTR } from './instruments.js';
 import { PARTS as ICS } from './ics.js';
+import { PARTS as MODULES } from './modules.js';
 
-export const CATEGORIES = ['Kaynaklar', 'Pasif', 'Yarı iletken', 'Entegre', 'Giriş', 'Çıkış', 'Ölçü', 'Montaj', 'Kartlar'];
+export const CATEGORIES = ['Kaynaklar', 'Pasif', 'Yarı iletken', 'Entegre', 'Giriş', 'Çıkış', 'Modüller', 'Ölçü', 'Montaj', 'Kartlar'];
 
 const REGISTRY = new Map();
-for (const def of [...BASIC, ...SEMI, ...ICS, ...INSTR, ...BB, ...BOARDS]) {
+for (const def of [...BASIC, ...SEMI, ...ICS, ...MODULES, ...INSTR, ...BB, ...BOARDS]) {
   if (REGISTRY.has(def.type)) throw new Error(`Yinelenen parça türü: ${def.type}`);
   if (!def.category) def.category = 'Diğer';
   REGISTRY.set(def.type, def);

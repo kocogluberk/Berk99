@@ -75,6 +75,8 @@ export class Simulation {
       if (!this.result || this.needSolve) this.refresh();
       return this.result;
     }
+    // İlk adımdan önce başlangıç çalışma noktası (programlar modüllerin beslemesini görebilsin)
+    if (!this.x) this._solve(this.h, false);
     const fine = net.maxFreq > 0;
     const base = fine ? Math.min(this.h, Math.max(1e-5, 1 / (40 * net.maxFreq))) : this.h;
     let steps = Math.ceil(simDt / base - 1e-9);
@@ -112,6 +114,29 @@ export class Simulation {
       const def = getPart(c.type);
       def.onEdge(c, stateOf(this.states, c), ct, level, this, time);
     }
+  }
+
+  /** Bir parça terminalinin bağlı olduğu ağ (kablolarla birleşmiş düğüm). */
+  netOfTerm(comp, t) {
+    const net = this.ensureNet();
+    return net.netOf(net.nodeOfKey(termKey(comp.id, t)));
+  }
+
+  /** Bir ağa bağlı kart pinleri: [{board, st, spec, g, ps}] */
+  boardPinsOnNet(n) {
+    const out = [];
+    if (n === FLOAT || n == null) return out;
+    for (const b of this.circuit.components) {
+      const def = getPart(b.type);
+      if (!def.board) continue;
+      const st = this.states.get(b.id);
+      def.spec.pins.forEach((p, t) => {
+        if (p.kind !== 'gpio') return;
+        if (this.netOfTerm(b, t) !== n) return;
+        out.push({ board: b, st, spec: def.spec, g: p.gpio, ps: st?.pins?.get(p.gpio), t });
+      });
+    }
+    return out;
   }
 
   /** Bir düğümün dijital seviyesi: kod tarafından sürülüyorsa o seviye, değilse gerilim eşikleri. */

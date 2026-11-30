@@ -6,6 +6,9 @@ import { CInterp, coerce } from './cinterp.js';
 import { parsePy } from './pyparser.js';
 import { PyInterp, pyObj, str as pyStr, rangeIter, truthy as pyTruthy, typeName } from './pyinterp.js';
 import { piPhysicalToBcm } from './boards.js';
+import { cLibraries, pyLibraries, machineI2C, C_CLASSES } from './libs.js';
+
+export { C_CLASSES };
 
 const STMT_COST = 4e-6; // s — her deyim için harcanan simülasyon süresi
 const MAX_SERIAL_LINES = 400;
@@ -278,6 +281,7 @@ export class Runtime {
     const num = (v) => (typeof v === 'string' ? Number(v) : v);
     const fmtNum = (v, base) => {
       if (typeof v === 'string') return v;
+      if (Number.isNaN(v)) return 'nan';
       if (base === undefined) return Number.isInteger(v) ? String(v) : v.toFixed(2);
       if (base === 16) return (v >>> 0).toString(16).toUpperCase();
       if (base === 2) return (v >>> 0).toString(2);
@@ -289,7 +293,7 @@ export class Runtime {
       const [v, base] = args;
       const a0 = node.args[0];
       if (typeof v === 'number' && base === undefined && a0) {
-        if (a0.ty === 'f') return v.toFixed(2);
+        if (a0.ty === 'f') return Number.isNaN(v) ? 'nan' : v.toFixed(2);
         if (a0.ty === 'i8') return String.fromCharCode(v);
       }
       return fmtNum(v, base);
@@ -409,9 +413,13 @@ export class Runtime {
         yield: () => undefined,
       }),
     );
+    const lib = cLibraries(rt, printArg);
+    for (const [k, f] of Object.entries(lib.builtins)) b.set(k, f);
+    Object.assign(consts, lib.consts);
     return {
       builtins: b,
-      objects: { Serial, Serial1: Serial, Serial2: Serial },
+      objects: { Serial, Serial1: Serial, Serial2: Serial, ...lib.objects },
+      classes: lib.classes,
       consts,
       intBits: spec.intBits,
       tick: (n, line) => rt.tick(n, line),
@@ -460,8 +468,12 @@ export class Runtime {
       modules.RPi = pyObj('module', { GPIO });
       modules.gpiozero = this.gpiozero(fn);
     }
+    const lib = pyLibraries(rt, fn);
+    if (spec.family === 'rpi') Object.assign(modules.gpiozero, lib.mods.gpiozero_extra);
+    for (const [k, m] of Object.entries(lib.mods)) if (k !== 'gpiozero_extra') modules[k] = m;
     if (spec.family === 'pico') {
       const machine = this.machine(fn);
+      machine.I2C = machineI2C(rt, fn, lib.gpioOf);
       modules.machine = machine;
     }
     return { modules, builtins, tick: (n, line) => rt.tick(n, line) };
@@ -731,6 +743,7 @@ function pyBuiltins(rt) {
       if (Array.isArray(v) || typeof v === 'string') return v.length;
       if (v && v.__type === 'range') return rangeIter(v).length;
       if (v && v.__type === 'dict') return v.map.size;
+      if (v && typeof v.__len === 'function') return v.__len();
       throw new CodeError(`${typeName(v)} için len() kullanılamaz.`, n.line);
     }),
     int: fn(([v, base], kw, n) => {

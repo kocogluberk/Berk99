@@ -185,6 +185,10 @@ export class PyInterp {
         obj.map.set(idx, v);
         return;
       }
+      if (obj && typeof obj.__setitem === 'function') {
+        obj.__setitem(idx, v);
+        return;
+      }
       throw new PyError('Bu değere indeksle atama yapılamaz.', t.line);
     }
     if (t.k === 'Attr') {
@@ -309,6 +313,7 @@ export class PyInterp {
           if (!obj.map.has(idx)) throw new PyError(`Anahtar bulunamadı: ${repr(idx)}`, e.line);
           return obj.map.get(idx);
         }
+        if (obj && typeof obj.__getitem === 'function') return obj.__getitem(idx);
         throw new PyError('Bu değer indekslenemez.', e.line);
       }
       case 'Attr': {

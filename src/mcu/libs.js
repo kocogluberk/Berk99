@@ -1,0 +1,483 @@
+// Modül kütüphaneleri: Arduino (Servo, LiquidCrystal_I2C, DHT, Adafruit_NeoPixel, Stepper, Wire)
+// ve Python (gpiozero, MicroPython dht/neopixel/machine.I2C/i2c_lcd, RPLCD, adafruit_dht).
+// Modüller protokol taklidiyle değil, ağ bağlantısıyla bulunur: kartın pini hangi modülün pinine bağlıysa o modül.
+import { CodeError } from './lexer.js';
+import { gpioTerminals } from './boards.js';
+import { i2cBoard } from '../parts/modules.js';
+import { pyObj, truthy as pyTruthy } from './pyinterp.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/** Kart çalışma zamanına modül arama yardımcıları ekler. */
+export function moduleHelpers(rt) {
+  const sim = rt.sim;
+  const gt = gpioTerminals(rt.spec);
+  const netOfGpio = (g) => (sim && rt.comp && gt.has(g) ? sim.netOfTerm(rt.comp, gt.get(g)) : null);
+  const powered = (comp, minV) => (sim?.result?.comp.get(comp.id)?.V ?? 0) >= minV;
+  return {
+    /** Kart pini g ile aynı ağda, modülün t numaralı terminali olan ilk modül. */
+    find(type, t, g, minV = 3) {
+      if (!sim) return null;
+      const n = netOfGpio(g);
+      if (n == null || n < -1) return null;
+      for (const c of sim.circuit.components) {
+        if (c.type !== type) continue;
+        if (sim.netOfTerm(c, t) === n && powered(c, minV)) return c;
+      }
+      return null;
+    },
+    /** Kartın I2C hattına bağlı, beslenen ve adresi uyan LCD var mı? */
+    lcdPresent(addr) {
+      if (!sim) return true;
+      return sim.circuit.components.some((c) => c.type === 'lcd' && c.props.addr === addr && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 3));
+    },
+    i2cAddresses() {
+      if (!sim) return [];
+      return sim.circuit.components
+        .filter((c) => c.type === 'lcd' && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 3))
+        .map((c) => c.props.addr);
+    },
+  };
+}
+
+// ---------------------------------------------------------------- ortak cihaz mantığı
+
+function lcdDevice(rt, addr, cols, rows) {
+  if (!rt.st.lcd) rt.st.lcd = new Map();
+  const blank = () => ' '.repeat(cols);
+  const dev = { rows: Array.from({ length: rows }, blank), bl: false, cx: 0, cy: 0, cols };
+  rt.st.lcd.set(addr, dev);
+  return {
+    dev,
+    write(text) {
+      for (const ch of String(text)) {
+        if (ch === '\n') {
+          dev.cx = 0;
+          dev.cy = (dev.cy + 1) % rows;
+          continue;
+        }
+        if (dev.cx < cols && dev.cy < rows) {
+          const r = dev.rows[dev.cy];
+          dev.rows[dev.cy] = r.slice(0, dev.cx) + ch + r.slice(dev.cx + 1);
+        }
+        dev.cx++;
+      }
+    },
+    clear() {
+      dev.rows = Array.from({ length: rows }, blank);
+      dev.cx = 0;
+      dev.cy = 0;
+    },
+    move(c, r) {
+      dev.cx = clamp(Math.trunc(c), 0, cols - 1);
+      dev.cy = clamp(Math.trunc(r), 0, rows - 1);
+    },
+    backlight(on) {
+      dev.bl = !!on;
+    },
+  };
+}
+
+function setServo(rt, g, angle, line) {
+  rt.checkPin(g, line, { output: true });
+  const ps = rt.pin(g);
+  ps.mode = 'out';
+  ps.servo = clamp(angle, 0, 180);
+  ps.freq = 50;
+  ps.duty = (0.0005 + (ps.servo / 180) * 0.002) * 50;
+  ps.value = 0;
+}
+
+function neoShow(rt, g, colors, brightness) {
+  if (!rt.st.neo) rt.st.neo = new Map();
+  const k = brightness == null ? 1 : (brightness + 1) / 256;
+  rt.st.neo.set(
+    g,
+    colors.map(([r, gg, b]) => [Math.round(r * k), Math.round(gg * k), Math.round(b * k)]),
+  );
+}
+
+function hsv(h, s = 255, v = 255) {
+  h = ((h % 65536) + 65536) % 65536;
+  const hh = (h / 65536) * 6;
+  const i = Math.floor(hh);
+  const f = hh - i;
+  const sv = s / 255;
+  const vv = v;
+  const p = vv * (1 - sv);
+  const q = vv * (1 - sv * f);
+  const t = vv * (1 - sv * (1 - f));
+  const [r, g, b] = [
+    [vv, t, p],
+    [q, vv, p],
+    [p, vv, t],
+    [p, q, vv],
+    [t, p, vv],
+    [vv, p, q],
+  ][i % 6];
+  return [Math.round(r), Math.round(g), Math.round(b)];
+}
+
+const pack = (r, g, b) => ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
+const unpack = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+
+function readDht(rt, M, g, what, line) {
+  const m = M.find('dht11', 1, g, 3);
+  if (!m) return NaN;
+  const v = what === 't' ? m.props.temperature : m.props.humidity;
+  return m.props.model === 'DHT11' ? Math.round(v) : Math.round(v * 10) / 10;
+}
+
+function echoDuration(rt, M, g) {
+  const m = M.find('hcsr04', 2, g, 4);
+  if (!m) return 0;
+  const sim = rt.sim;
+  // TRIG bir kart pinine bağlı mı?
+  const trigOk = sim.boardPinsOnNet(sim.netOfTerm(m, 1)).length > 0;
+  if (!trigOk || m.props.distance > 400) return 0;
+  return Math.round(m.props.distance * 58.2);
+}
+
+// ---------------------------------------------------------------- Arduino C sınıfları
+
+export { C_CLASSES } from './cparser.js';
+
+export function cLibraries(rt, fmtPrint) {
+  const M = moduleHelpers(rt);
+  const L = (n) => n?.line ?? rt.line;
+  const consts = { DHT11: 11, DHT22: 22, DHT21: 21, NEO_GRB: 0x52, NEO_RGB: 0x06, NEO_GRBW: 0xd2, NEO_KHZ800: 0, NEO_KHZ400: 0x100 };
+
+  const classes = {
+    Servo: () => {
+      let pin = null;
+      let angle = 90;
+      return {
+        attach: ([p], n) => {
+          pin = p;
+          setServo(rt, p, angle, L(n));
+          return 1;
+        },
+        write: ([a], n) => {
+          angle = clamp(a < 500 ? a : ((a - 500) / 2000) * 180, 0, 180);
+          if (pin != null) setServo(rt, pin, angle, L(n));
+        },
+        writeMicroseconds: ([us], n) => {
+          angle = clamp(((us - 500) / 2000) * 180, 0, 180);
+          if (pin != null) setServo(rt, pin, angle, L(n));
+        },
+        read: () => Math.round(angle),
+        attached: () => (pin != null ? 1 : 0),
+        detach: () => {
+          if (pin != null) {
+            const ps = rt.pin(pin);
+            ps.servo = null;
+            ps.duty = null;
+            ps.value = 0;
+          }
+          pin = null;
+        },
+      };
+    },
+    LiquidCrystal_I2C: ([addr = 0x27, cols = 16, rows = 2]) => {
+      const lcd = lcdDevice(rt, addr, cols, rows);
+      let warned = false;
+      const check = () => {
+        if (!warned && !M.lcdPresent(addr)) {
+          warned = true;
+          rt.serialWrite(`⚠ LCD (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL (Uno: A4/A5) bağlı mı?\n`);
+        }
+      };
+      return {
+        init: () => check(),
+        begin: () => check(),
+        backlight: () => lcd.backlight(true),
+        noBacklight: () => lcd.backlight(false),
+        clear: () => lcd.clear(),
+        home: () => lcd.move(0, 0),
+        setCursor: ([c, r]) => lcd.move(c, r),
+        print: (args, n) => {
+          lcd.write(fmtPrint(args, n));
+          return 0;
+        },
+        write: ([ch]) => {
+          lcd.write(typeof ch === 'number' ? String.fromCharCode(ch) : ch);
+          return 1;
+        },
+        display: () => {},
+        noDisplay: () => {},
+        cursor: () => {},
+        noCursor: () => {},
+        blink: () => {},
+        noBlink: () => {},
+      };
+    },
+    DHT: ([pin, type]) => ({
+      begin: () => {},
+      readTemperature: ([f]) => {
+        const t = readDht(rt, M, pin, 't');
+        return f ? (t * 9) / 5 + 32 : t;
+      },
+      readHumidity: () => readDht(rt, M, pin, 'h'),
+      computeHeatIndex: ([t]) => t,
+    }),
+    Adafruit_NeoPixel: ([n = 8, pin = 6]) => {
+      const px = Array.from({ length: n }, () => [0, 0, 0]);
+      let br = null;
+      return {
+        begin: (a, node) => {
+          rt.setMode(pin, 'out', L(node));
+        },
+        show: () => neoShow(rt, pin, px, br),
+        setPixelColor: ([i, r, g, b]) => {
+          if (i < 0 || i >= n) return;
+          px[i] = g === undefined ? unpack(r) : [r & 255, g & 255, b & 255];
+        },
+        getPixelColor: ([i]) => (i >= 0 && i < n ? pack(...px[i]) : 0),
+        Color: ([r, g, b]) => pack(r, g, b),
+        ColorHSV: ([h, s, v]) => pack(...hsv(h, s ?? 255, v ?? 255)),
+        gamma32: ([c]) => c,
+        fill: ([c = 0, first = 0, count = 0]) => {
+          const end = count ? Math.min(n, first + count) : n;
+          for (let i = first; i < end; i++) px[i] = unpack(c);
+        },
+        clear: () => px.forEach((p, i) => (px[i] = [0, 0, 0])),
+        setBrightness: ([b]) => {
+          br = clamp(b, 0, 255);
+        },
+        numPixels: () => n,
+      };
+    },
+    Stepper: ([stepsPerRev, p1, p2, p3, p4]) => {
+      const pins = [p1, p2, p3, p4];
+      for (const p of pins) rt.setMode(p, 'out');
+      let rpm = 10;
+      let k = 0;
+      const seq = ['1010', '0110', '0101', '1001'];
+      const apply = (node) => {
+        const s = seq[((k % 4) + 4) % 4];
+        pins.forEach((p, i) => rt.write(p, s[i] === '1' ? 1 : 0, L(node)));
+      };
+      return {
+        setSpeed: ([r]) => {
+          rpm = Math.max(0.1, r);
+        },
+        step: ([n], node) => {
+          const dir = Math.sign(n);
+          for (let i = 0; i < Math.abs(n); i++) {
+            k += dir;
+            apply(node);
+            rt.time += 60 / (rpm * stepsPerRev);
+          }
+        },
+      };
+    },
+    TwoWire: () => ({ begin: () => {}, setClock: () => {} }),
+  };
+  const objects = { Wire: classes.TwoWire() };
+  const builtins = {
+    pulseIn: ([g, state = 1, timeout = 1000000], n) => {
+      rt.checkPin(g, L(n));
+      const d = state ? echoDuration(rt, M, g) : 0;
+      rt.time += (d || timeout) / 1e6;
+      return d;
+    },
+  };
+  return { classes, objects, builtins, consts };
+}
+
+// ---------------------------------------------------------------- Python modülleri
+
+export function pyLibraries(rt, fn) {
+  const M = moduleHelpers(rt);
+  const spec = rt.spec;
+  const mods = {};
+  const gpioOf = (p, line) => {
+    if (typeof p === 'number') return p;
+    if (p && p.__type === 'Pin') return p.__gpio;
+    if (typeof p === 'string') {
+      const m = /(\d+)$/.exec(p);
+      if (m) return Number(m[1]);
+    }
+    throw new CodeError(`Geçersiz pin: ${p}`, line);
+  };
+
+  const lcdObj = (type, addr, cols, rows, line) => {
+    const lcd = lcdDevice(rt, addr, cols, rows);
+    lcd.backlight(true);
+    if (!M.lcdPresent(addr)) rt.serialWrite(`⚠ LCD (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL bağlı mı?\n`);
+    return lcd;
+  };
+
+  if (spec.family === 'rpi') {
+    const servoDev = (kind) =>
+      fn(([p], kw, n) => {
+        const g = gpioOf(p, n.line);
+        const minA = kw.min_angle ?? -90;
+        const maxA = kw.max_angle ?? 90;
+        let val = 0;
+        const setVal = (v) => {
+          val = v;
+          const frac = kind === 'angle' ? (v - minA) / (maxA - minA) : (v + 1) / 2;
+          setServo(rt, g, clamp(frac, 0, 1) * 180, n.line);
+        };
+        setVal(kind === 'angle' ? (minA + maxA) / 2 : 0);
+        const obj = pyObj(kind === 'angle' ? 'AngularServo' : 'Servo', {
+          min: fn(() => (setVal(kind === 'angle' ? minA : -1), null)),
+          mid: fn(() => (setVal(kind === 'angle' ? (minA + maxA) / 2 : 0), null)),
+          max: fn(() => (setVal(kind === 'angle' ? maxA : 1), null)),
+          detach: fn(() => null),
+          close: fn(() => null),
+          __setattr: (attr, v) => {
+            if (attr === 'value' || attr === 'angle') setVal(Number(v));
+            else throw new CodeError(`'${attr}' ayarlanamaz.`, rt.line);
+          },
+        });
+        Object.defineProperty(obj, kind === 'angle' ? 'angle' : 'value', { get: () => val, enumerable: true });
+        return obj;
+      });
+    Object.assign(mods.gpiozero_extra = {}, {
+      Servo: servoDev('value'),
+      AngularServo: servoDev('angle'),
+      DistanceSensor: fn((a, kw, n) => {
+        const echo = gpioOf(kw.echo ?? a[0], n.line);
+        const trig = gpioOf(kw.trigger ?? a[1], n.line);
+        rt.setMode(echo, 'in', n.line);
+        rt.setMode(trig, 'out', n.line);
+        const maxD = kw.max_distance ?? 1;
+        const obj = pyObj('DistanceSensor', { close: fn(() => null) });
+        Object.defineProperty(obj, 'distance', {
+          get: () => {
+            const d = echoDuration(rt, M, echo);
+            return d ? Math.min(maxD, d / 58.2 / 100) : maxD;
+          },
+          enumerable: true,
+        });
+        return obj;
+      }),
+      MotionSensor: fn(([p], kw, n) => {
+        const g = gpioOf(p, n.line);
+        rt.setMode(g, 'in', n.line);
+        const obj = pyObj('MotionSensor', {
+          wait_for_motion: fn(() => {
+            throw new CodeError('wait_for_motion desteklenmiyor; "while not pir.motion_detected: sleep(0.1)" kullanın.', n.line);
+          }),
+          close: fn(() => null),
+        });
+        Object.defineProperty(obj, 'motion_detected', { get: () => rt.digital(g, n.line) === 1, enumerable: true });
+        Object.defineProperty(obj, 'value', { get: () => rt.digital(g, n.line), enumerable: true });
+        return obj;
+      }),
+    });
+    // RPLCD
+    const CharLCD = fn((a, kw, n) => {
+      const addr = kw.address ?? 0x27;
+      const lcd = lcdObj('CharLCD', addr, kw.cols ?? 16, kw.rows ?? 2, n.line);
+      const obj = pyObj('CharLCD', {
+        write_string: fn(([s]) => (lcd.write(String(s)), null)),
+        clear: fn(() => (lcd.clear(), null)),
+        home: fn(() => (lcd.move(0, 0), null)),
+        close: fn(() => null),
+        __setattr: (attr, v) => {
+          if (attr === 'cursor_pos') lcd.move(v[1], v[0]);
+          else if (attr === 'backlight_enabled') lcd.backlight(pyTruthy(v));
+        },
+      });
+      return obj;
+    });
+    mods['RPLCD.i2c'] = pyObj('module', { CharLCD });
+    mods.RPLCD = pyObj('module', { i2c: mods['RPLCD.i2c'] });
+    // adafruit_dht + board
+    const board = pyObj('module', {});
+    for (let i = 0; i <= 27; i++) board[`D${i}`] = i;
+    mods.board = board;
+    const dhtCls = (model) =>
+      fn(([p], kw, n) => {
+        const g = gpioOf(p, n.line);
+        const obj = pyObj(model, { exit: fn(() => null) });
+        const rd = (w) => {
+          const v = readDht(rt, M, g, w);
+          if (Number.isNaN(v)) throw new CodeError('DHT okunamadı (RuntimeError): sensör bağlı/beslemeli mi?', rt.line);
+          return v;
+        };
+        Object.defineProperty(obj, 'temperature', { get: () => rd('t'), enumerable: true });
+        Object.defineProperty(obj, 'humidity', { get: () => rd('h'), enumerable: true });
+        return obj;
+      });
+    mods.adafruit_dht = pyObj('module', { DHT11: dhtCls('DHT11'), DHT22: dhtCls('DHT22') });
+  }
+
+  if (spec.family === 'pico') {
+    mods.dht = pyObj('module', {
+      DHT11: fn(([p], kw, n) => dhtMicro(p, n)),
+      DHT22: fn(([p], kw, n) => dhtMicro(p, n)),
+    });
+    function dhtMicro(p, n) {
+      const g = gpioOf(p, n.line);
+      let t = NaN;
+      let h = NaN;
+      return pyObj('DHT', {
+        measure: fn(() => {
+          t = readDht(rt, M, g, 't');
+          h = readDht(rt, M, g, 'h');
+          if (Number.isNaN(t)) throw new CodeError('OSError: [Errno 110] ETIMEDOUT — DHT sensörü yanıt vermiyor (bağlantıyı kontrol et).', rt.line);
+          rt.sleep(0.02);
+          return null;
+        }),
+        temperature: fn(() => t),
+        humidity: fn(() => h),
+      });
+    }
+    mods.neopixel = pyObj('module', {
+      NeoPixel: fn(([p, n0], kw, node) => {
+        const g = gpioOf(p, node.line);
+        rt.setMode(g, 'out', node.line);
+        const px = Array.from({ length: n0 }, () => [0, 0, 0]);
+        const obj = pyObj('NeoPixel', {
+          n: n0,
+          write: fn(() => (neoShow(rt, g, px, null), null)),
+          fill: fn(([c]) => {
+            for (let i = 0; i < n0; i++) px[i] = [c[0], c[1], c[2]];
+            return null;
+          }),
+          __setitem: (i, v) => {
+            const k = i < 0 ? n0 + i : i;
+            if (k < 0 || k >= n0) throw new CodeError(`NeoPixel indeksi aralık dışında: ${i}`, rt.line);
+            px[k] = [v[0] & 255, v[1] & 255, v[2] & 255];
+          },
+          __getitem: (i) => px[i < 0 ? n0 + i : i].slice(),
+        });
+        obj.__len = () => n0;
+        return obj;
+      }),
+    });
+    mods.i2c_lcd = pyObj('module', {
+      I2cLcd: fn(([i2c, addr, rows, cols], kw, n) => {
+        const lcd = lcdObj('I2cLcd', addr, cols ?? 16, rows ?? 2, n.line);
+        return pyObj('I2cLcd', {
+          putstr: fn(([s]) => (lcd.write(String(s)), null)),
+          clear: fn(() => (lcd.clear(), null)),
+          move_to: fn(([c, r]) => (lcd.move(c, r), null)),
+          backlight_on: fn(() => (lcd.backlight(true), null)),
+          backlight_off: fn(() => (lcd.backlight(false), null)),
+          hide_cursor: fn(() => null),
+          show_cursor: fn(() => null),
+        });
+      }),
+    });
+  }
+  return { mods, M, gpioOf };
+}
+
+/** MicroPython machine.I2C sınıfı (Pico). */
+export function machineI2C(rt, fn, gpioOf) {
+  const M = moduleHelpers(rt);
+  return fn((a, kw, n) => {
+    const sda = gpioOf(kw.sda ?? 4, n.line);
+    const scl = gpioOf(kw.scl ?? 5, n.line);
+    rt.st.i2cPins = { sda, scl };
+    return pyObj('I2C', {
+      scan: fn(() => M.i2cAddresses()),
+      writeto: fn(() => 1),
+    });
+  });
+}

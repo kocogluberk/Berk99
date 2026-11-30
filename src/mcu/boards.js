@@ -36,6 +36,7 @@ const AVR = {
   intBits: 16,
   builtinLed: 13,
   pwmPins: [3, 5, 6, 9, 10, 11],
+  i2c: { sda: 18, scl: 19 },
 };
 
 export const BOARDS = {
@@ -82,6 +83,7 @@ export const BOARDS = {
     intBits: 32,
     builtinLed: 2,
     pwmPins: 'all',
+    i2c: { sda: 21, scl: 22 },
     pins: [
       ...row(['EN', 'VP', 'VN', 'D34', 'D35', 'D32', 'D33', 'D25', 'D26', 'D27', 'D14', 'D12', 'D13', 'GND', 'VIN'], -2.5, -3.5, espPin),
       ...row(['D23', 'D22', 'TX0', 'RX0', 'D21', 'D19', 'D18', 'D5', 'D17', 'D16', 'D4', 'D2', 'D15', 'GND', '3V3'], 2.5, -3.5, espPin),
@@ -102,6 +104,7 @@ export const BOARDS = {
     intBits: 64,
     builtinLed: null,
     pwmPins: 'all',
+    i2c: { sda: 2, scl: 3 },
     pins: piHeader(),
   },
   pico: {
@@ -120,6 +123,7 @@ export const BOARDS = {
     intBits: 64,
     builtinLed: 25,
     pwmPins: 'all',
+    i2c: { sda: 4, scl: 5 },
     pins: [
       ...row(
         ['GP0', 'GP1', 'GND', 'GP2', 'GP3', 'GP4', 'GP5', 'GND', 'GP6', 'GP7', 'GP8', 'GP9', 'GND', 'GP10', 'GP11', 'GP12', 'GP13', 'GND', 'GP14', 'GP15'],
