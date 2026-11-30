@@ -278,3 +278,56 @@ export const PARTS = [
     },
   },
 ];
+
+// ---------------------------------------------------------------- mantık analizörü
+
+const LA_CH = 8;
+PARTS.push({
+  type: 'logic8',
+  name: 'Mantık analizörü (8 kanal)',
+  prefix: 'LA',
+  category: 'Ölçü',
+  desc: '8 dijital kanalın zamanla değişimini çizer. Kodla yazılan hızlı sinyaller (shiftOut, servo darbeleri) bile kaydedilir. Seçince zamanlama diyagramı açılır.',
+  terminals: [...Array.from({ length: LA_CH }, (_, i) => ({ x: -2 + i * 0.5, z: 1.5, name: `D${i}` })), { x: 2.5, z: 1.5, name: 'GND' }],
+  dynamic: true,
+  prunable: true,
+  defaults: () => ({ timeDiv: 0.01 }),
+  schema: [
+    {
+      key: 'timeDiv',
+      label: 'Zaman / bölme',
+      kind: 'select',
+      options: [[0.0001, '0,1 ms'], [0.0005, '0,5 ms'], [0.001, '1 ms'], [0.005, '5 ms'], [0.01, '10 ms'], [0.05, '50 ms'], [0.1, '100 ms'], [0.5, '0,5 s']],
+    },
+  ],
+  initState: () => ({ ev: [], lv: Array(LA_CH).fill(null) }),
+  edgeInputs: () => Array.from({ length: LA_CH }, (_, i) => i),
+  onEdge(c, st, t, level, sim, time) {
+    record(st, t, level, time ?? sim.time);
+  },
+  stamp(ctx, c, st, e) {
+    for (let i = 0; i < LA_CH; i++) ctx.g(e.nodes[i], e.nodes[LA_CH], 1e-7);
+  },
+  commit(c, st, S, dt) {
+    st.t = (st.t || 0) + dt;
+    for (let i = 0; i < LA_CH; i++) {
+      if (S.floating(i)) continue;
+      const v = S.v(i) - S.v(LA_CH);
+      const lv = v > 2 ? 1 : v < 0.8 ? 0 : st.lv[i];
+      record(st, i, lv, st.simTime ?? st.t);
+    }
+  },
+  tick(c, st, sim, t) {
+    st.simTime = t;
+  },
+  report(c, st) {
+    return { V: 0, I: 0, P: 0, levels: st.lv.slice() };
+  },
+});
+
+function record(st, ch, lv, time) {
+  if (lv == null || st.lv[ch] === lv) return;
+  st.lv[ch] = lv;
+  st.ev.push([time, ch, lv]);
+  if (st.ev.length > 20000) st.ev.splice(0, st.ev.length - 20000);
+}

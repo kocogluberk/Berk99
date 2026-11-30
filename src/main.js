@@ -3,7 +3,7 @@ import { getPart, hasPart, localTerminals } from './parts/index.js';
 import { CircuitView, WIRE_COLORS } from './scene.js';
 import { fmt, componentValueText } from './format.js';
 import { renderLibrary, ICONS } from './ui/library.js';
-import { openEditor, editorOpen } from './ui/editor.js';
+import { openEditor, editorOpen, setEditorExecLine } from './ui/editor.js';
 import { updateBuzzers, setMuted, click as clickSound } from './ui/audio.js';
 import { PRESETS } from './presets.js';
 import { LED_COLORS } from './parts/semi.js';
@@ -82,6 +82,8 @@ const view = new CircuitView($('#viewport'), {
 function frame(dt) {
   if (!circuit) return;
   drawScopePanel();
+  drawLogicPanel();
+  checkDebugger();
   if (running) sim.advance(dt * speed);
   else if (sim.needSolve || !sim.result) sim.refresh();
   const res = sim.result;
@@ -786,6 +788,11 @@ function editCode(c) {
     spec: def.spec,
     code: c.props.code,
     error: st?.error,
+    breakpoints: c.props.breakpoints || [],
+    execLine: st?.rt?.paused ? st.rt.pauseLine : null,
+    onBreakpoints: (lines) => {
+      c.props.breakpoints = lines;
+    },
     onRun: (code) => {
       record();
       c.props.code = code;
@@ -1149,6 +1156,155 @@ $('#bom-copy').addEventListener('click', async () => {
 $('#bom-csv').addEventListener('click', () =>
   saveBlob({ name: 'malzeme-listesi.csv', data: '\ufeff' + bomText(';'), mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] }),
 );
+
+// ------------------------------------------------------------------ hata ayıklayıcı
+
+let debugBoard = null;
+function pausedBoard() {
+  for (const c of circuit.components) {
+    if (!getPart(c.type).board) continue;
+    const rt = sim.states.get(c.id)?.rt;
+    if (rt?.paused) return { c, rt };
+  }
+  return null;
+}
+
+function checkDebugger() {
+  const p = pausedBoard();
+  const panel = $('#debug-panel');
+  if (!p) {
+    if (!panel.hidden) {
+      panel.hidden = true;
+      setEditorExecLine(null);
+    }
+    debugBoard = null;
+    return;
+  }
+  if (debugBoard !== p.c.id || panel.hidden) {
+    debugBoard = p.c.id;
+    if (running) {
+      running = false;
+      updateRunButton();
+      updateBuzzers(new Map());
+    }
+    panel.hidden = false;
+    setStatus(`${p.c.label}: satır ${p.rt.pauseLine}’de durdu. F10 adım, F8 devam.`);
+  }
+  const key = `${p.c.id}:${p.rt.pauseLine}:${p.rt.time}`;
+  if (panel.dataset.key === key) return;
+  panel.dataset.key = key;
+  $('#debug-info').textContent = `⏸ ${p.c.label} · satır ${p.rt.pauseLine} · ${(p.rt.millis() / 1000).toFixed(3).replace('.', ',')} s`;
+  const vars = p.rt.snapshotVars();
+  $('#debug-vars').innerHTML = vars.length
+    ? `<table class="tbl"><thead><tr><th>Değişken</th><th>Tür</th><th>Değer</th><th></th></tr></thead><tbody>${vars
+        .map((v) => `<tr><td><b>${esc(v.name)}</b></td><td>${esc(v.type)}</td><td>${esc(String(v.value))}</td><td class="muted">${v.scope}</td></tr>`)
+        .join('')}</tbody></table>`
+    : '<p class="muted">Görünür değişken yok.</p>';
+  setEditorExecLine(p.rt.pauseLine);
+}
+
+function debugResume(step) {
+  const p = pausedBoard();
+  if (!p) return;
+  p.rt.paused = false;
+  p.rt.stepping = !!step;
+  if (step) {
+    // bir sonraki deyime kadar simülasyonu ilerlet (delay varsa onu da bekler)
+    for (let i = 0; i < 2000 && !p.rt.paused && !p.rt.done && !sim.states.get(p.c.id)?.error; i++) sim.advance(i < 50 ? sim.h : 0.01);
+    view.setResult(sim.result, sim.states);
+    refreshUI();
+  } else {
+    running = true;
+    updateRunButton();
+  }
+  $('#debug-panel').dataset.key = '';
+}
+
+$('#dbg-continue').addEventListener('click', () => debugResume(false));
+$('#dbg-step').addEventListener('click', () => debugResume(true));
+$('#dbg-code').addEventListener('click', () => {
+  const p = pausedBoard();
+  if (p) editCode(p.c);
+});
+$('#dbg-clear').addEventListener('click', () => {
+  const p = pausedBoard();
+  if (!p) return;
+  p.c.props.breakpoints = [];
+  debugResume(false);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'F8' || e.key === 'F10') {
+    if (!pausedBoard()) return;
+    e.preventDefault();
+    debugResume(e.key === 'F10');
+  }
+});
+
+// ------------------------------------------------------------------ mantık analizörü paneli
+
+function drawLogicPanel() {
+  const c = selectedOf('logic8');
+  const panel = $('#la-panel');
+  panel.hidden = !c;
+  if (!c) return;
+  const cv = $('#la-canvas');
+  const ctx = cv.getContext('2d');
+  const W = cv.width;
+  const H = cv.height;
+  ctx.fillStyle = '#05080c';
+  ctx.fillRect(0, 0, W, H);
+  const st = sim.states.get(c.id);
+  const ev = st?.ev || [];
+  const span = c.props.timeDiv * 10;
+  const tEnd = Math.max(sim.time, ev.at(-1)?.[0] ?? 0);
+  const t0 = tEnd - span;
+  const left = 54;
+  const rowH = (H - 24) / 8;
+  const X = (t) => left + ((t - t0) / span) * (W - left - 8);
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  for (let i = 0; i <= 10; i++) {
+    const x = left + (i / 10) * (W - left - 8);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H - 20);
+    ctx.stroke();
+  }
+  // kanal adları: kart pinine bağlıysa pin adı
+  const names = [];
+  for (let i = 0; i < 8; i++) {
+    const pins = sim.net ? sim.boardPinsOnNet(sim.netOfTerm(c, i)) : [];
+    names.push(pins.length ? `D${i} ${pins[0].spec.pins[pins[0].t]?.name ?? ''}` : `D${i}`);
+  }
+  ctx.font = '11px ui-monospace, monospace';
+  for (let ch = 0; ch < 8; ch++) {
+    const yHi = 8 + ch * rowH + 4;
+    const yLo = 8 + (ch + 1) * rowH - 6;
+    ctx.fillStyle = '#9ca3af';
+    ctx.fillText(names[ch], 4, (yHi + yLo) / 2 + 4);
+    const list = ev.filter((e) => e[1] === ch);
+    let lv = null;
+    for (const e of list) if (e[0] <= t0) lv = e[2];
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    let x = left;
+    const y = (v) => (v ? yHi : yLo);
+    if (lv != null) ctx.moveTo(x, y(lv));
+    for (const e of list) {
+      if (e[0] <= t0) continue;
+      const xe = X(e[0]);
+      if (lv != null) ctx.lineTo(xe, y(lv));
+      ctx.moveTo(xe, y(lv ?? e[2]));
+      ctx.lineTo(xe, y(e[2]));
+      lv = e[2];
+      x = xe;
+    }
+    if (lv != null) ctx.lineTo(W - 8, y(lv));
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#6b7280';
+  ctx.fillText(`${(c.props.timeDiv * 1000).toString().replace('.', ',')} ms/bölme · son ${(span * 1000).toFixed(1).replace('.', ',')} ms`, left, H - 6);
+}
 
 // ------------------------------------------------------------------ osiloskop paneli ve seri çizici
 

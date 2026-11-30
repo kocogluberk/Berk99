@@ -49,6 +49,19 @@ export function coerce(ty, v) {
   }
 }
 
+const TYPE_NAMES = { i8: 'char', u8: 'byte', i16: 'int', u16: 'unsigned int', i32: 'long', u32: 'unsigned long', f: 'float', b: 'bool', s: 'String', obj: 'nesne' };
+
+function showValue(v) {
+  if (Array.isArray(v)) {
+    const items = v.slice(0, 12).map(showValue);
+    return `{${items.join(', ')}${v.length > 12 ? ', …' : ''}}`;
+  }
+  if (typeof v === 'string') return JSON.stringify(v);
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(3);
+  if (v && typeof v === 'object') return '(nesne)';
+  return String(v);
+}
+
 const SIZES = { b: 1, i8: 1, u8: 1, i16: 2, u16: 2, i32: 4, u32: 4, f: 4, s: 6 };
 
 /**
@@ -139,6 +152,7 @@ export class CInterp {
   }
 
   *exec(s, scope) {
+    this.curScope = scope;
     yield* this.hw.tick(1, s.line);
     switch (s.k) {
       case 'Expr':
@@ -244,6 +258,23 @@ export class CInterp {
     } finally {
       this.hw.syncExit?.();
     }
+  }
+
+  /** Hata ayıklayıcı için görünür değişkenler (yerel → global). */
+  snapshotVars() {
+    const out = [];
+    const seen = new Set();
+    let sc = this.curScope;
+    while (sc) {
+      const isGlobal = sc === this.globals;
+      for (const [name, v] of sc.vars) {
+        if (seen.has(name)) continue;
+        seen.add(name);
+        out.push({ name, type: TYPE_NAMES[v.ty] || v.ty, value: showValue(v.val), scope: isGlobal ? 'global' : 'yerel' });
+      }
+      sc = sc.parent;
+    }
+    return out;
   }
 
   /** Kesme hizmet fonksiyonunu (ISR) eşzamanlı çalıştırır. */

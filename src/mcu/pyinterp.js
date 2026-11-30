@@ -45,6 +45,7 @@ export class PyInterp {
   }
 
   *exec(s, frame) {
+    this.curFrame = frame;
     yield* this.hw.tick(1, s.line);
     switch (s.k) {
       case 'Expr':
@@ -261,6 +262,22 @@ export class PyInterp {
     } finally {
       this.hw.syncExit?.();
     }
+  }
+
+  /** Hata ayıklayıcı için değişkenler (yerel → global; modül ve fonksiyonlar hariç). */
+  snapshotVars() {
+    const out = [];
+    const add = (map, scope) => {
+      for (const [name, v] of map) {
+        if (name.startsWith('__') || out.some((o) => o.name === name)) continue;
+        if (v && typeof v === 'object' && (v.__type === 'module' || v.__type === 'function')) continue;
+        if (typeof v === 'function') continue;
+        out.push({ name, type: typeName(v), value: repr(v), scope });
+      }
+    };
+    if (this.curFrame) add(this.curFrame.vars, 'yerel');
+    add(this.globals, 'global');
+    return out;
   }
 
   /** Python fonksiyon nesnesini (geri çağırma) eşzamanlı çalıştırır. */

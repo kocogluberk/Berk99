@@ -131,6 +131,22 @@
           <h2>Seçili parça</h2>
           <div id="props-body" class="muted">Bir parçaya ya da kabloya tıklayın.</div>
         </section>
+        <section id="debug-panel" hidden>
+          <h2>🐞 Hata ayıklayıcı</h2>
+          <div id="debug-info" class="big-reading">⏸ Durdu</div>
+          <div class="actions">
+            <button id="dbg-continue" class="primary small" title="F8">▶ Devam (F8)</button>
+            <button id="dbg-step" title="F10">⤼ Adım (F10)</button>
+            <button id="dbg-code">Kodu göster</button>
+            <button id="dbg-clear" class="small">Kesme noktalarını sil</button>
+          </div>
+          <div id="debug-vars"></div>
+        </section>
+        <section id="la-panel" hidden>
+          <h2>Mantık analizörü</h2>
+          <canvas id="la-canvas" width="620" height="330" aria-label="Zamanlama diyagramı"></canvas>
+          <p class="hint">Sarı: HIGH, gri: LOW. Kod ile üretilen hızlı darbeler (ör. shiftOut) zaman ekseninde ayrı ayrı görünür.</p>
+        </section>
         <section id="scope-panel" hidden>
           <h2>Osiloskop ekranı</h2>
           <canvas id="scope-canvas" width="620" height="400" aria-label="Osiloskop ekranı"></canvas>

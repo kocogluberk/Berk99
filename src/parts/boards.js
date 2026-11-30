@@ -60,6 +60,7 @@ function boardPart(key, spec) {
           if (t != null) sim.notifyDigital(c, t, lv, st.rt.time);
         };
       }
+      st.rt.breakpoints = c.props.breakpoints?.length ? new Set(c.props.breakpoints) : null;
       st.rt.runUntil(tEnd);
       // Kodla sürülen pinlerin dijital seviyesi (entegreler için)
       const net = sim.net;

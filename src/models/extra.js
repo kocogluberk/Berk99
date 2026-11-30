@@ -485,7 +485,20 @@ const fmtV = (v, u) => {
   return `${v.toFixed(2)} ${u}`;
 };
 
+function logic8(c) {
+  const g = new THREE.Group();
+  g.add(box(4.2, 0.6, 1.6, mat(0x1f2937, 0.2, 0.5), 0, 0.4, -0.6));
+  labelOn(g, 'LOGIC 8CH', 2.6, 0.4, 0, 0.71, -0.6, '#facc15', 'bold 60px sans-serif');
+  const cols = [0x111111, 0x7c2d12, 0xdc2626, 0xf97316, 0xfacc15, 0x16a34a, 0x2563eb, 0x9333ea, 0x6b7280];
+  localTerminals(c).forEach((p, i) => {
+    const m = mat(i === 8 ? 0x111111 : cols[i % cols.length], 0.1, 0.5);
+    g.add(wireSeg([p.x * 0.8, 0.3, 0.1], [p.x, 0.2, p.z], 0.03, m), wireSeg([p.x, 0.2, p.z], [p.x, 0, p.z], 0.03, m));
+  });
+  return g;
+}
+
 export const MODELS = {
+  logic8: { build: logic8 },
   funcgen: {
     build: funcgen,
     update(obj, c, r, dt) {

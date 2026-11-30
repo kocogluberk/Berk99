@@ -63,6 +63,7 @@ export class Runtime {
     if (this.st.error) return;
     this.limit = t;
     // Olay geri çağırmaları ana program bittikten sonra da çalışır (ör. signal.pause())
+    if (this.paused) return;
     this.pollWatchers();
     if (this.done) return;
     if (this.time >= t) return;
@@ -75,6 +76,11 @@ export class Runtime {
     } catch (e) {
       this.fail(e);
     }
+  }
+
+  /** Hata ayıklayıcı: değişkenlerin anlık görüntüsü. */
+  snapshotVars() {
+    return this.interp?.snapshotVars ? this.interp.snapshotVars() : [];
   }
 
   /** Kesme/olay izleyicileri: pin kenarlarını yakalayıp geri çağırmayı çalıştırır. */
@@ -195,6 +201,16 @@ export class Runtime {
   }
 
   *tick(n, line) {
+    if (line && line !== this.line && !this.syncDepth) {
+      // hata ayıklayıcı: kesme noktası veya adım adım çalıştırma
+      if (this.stepping || this.breakpoints?.has(line)) {
+        this.line = line;
+        this.paused = true;
+        this.stepping = false;
+        this.pauseLine = line;
+        while (this.paused) yield;
+      }
+    }
     if (line) this.line = line;
     this.time += n * STMT_COST;
     while (this.time >= this.limit && !this.syncDepth) yield;
