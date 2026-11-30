@@ -1,0 +1,256 @@
+// Zaman tabanlı simülasyon: derleme, adım atma, parça durumları ve sonuç raporu.
+import { compile, solveNet, stateOf, termKey, I_EPS, FLOAT } from './solver.js';
+import { getPart } from '../parts/index.js';
+
+const SHORT_CIRCUIT_CURRENT = 20; // A
+const MAX_STEPS_PER_ADVANCE = 80;
+
+export class Simulation {
+  constructor(circuit) {
+    this.h = 0.5e-3; // s — temel zaman adımı
+    this.setCircuit(circuit);
+  }
+
+  setCircuit(circuit) {
+    this.circuit = circuit;
+    this.states = new Map();
+    this.time = 0;
+    this.net = null;
+    this.x = null;
+    this.dirty = true;
+    this.result = null;
+    this.toneByNode = new Map();
+  }
+
+  /** Yapı, konum veya özellik değiştiğinde çağrılır. */
+  changed() {
+    this.dirty = true;
+  }
+
+  /** Kondansatörleri boşaltır, programları yeniden başlatır, süreyi sıfırlar. */
+  reset() {
+    for (const c of this.circuit.components) {
+      const def = getPart(c.type);
+      if (def.onReset) def.onReset(c, this.states.get(c.id));
+    }
+    this.states = new Map();
+    this.time = 0;
+    this.x = null;
+    this.dirty = true;
+  }
+
+  ensureNet() {
+    if (!this.dirty && this.net) return this.net;
+    this.net = compile(this.circuit);
+    this.circuit.elev = this.net.elev;
+    this.circuit.inserted = this.net.inserted;
+    const ids = new Set(this.circuit.components.map((c) => c.id));
+    for (const id of [...this.states.keys()]) if (!ids.has(id)) this.states.delete(id);
+    if (this.x && this.x.length !== this.net.size) this.x = null;
+    this.dirty = false;
+    return this.net;
+  }
+
+  get dynamic() {
+    return this.ensureNet().dynamic;
+  }
+
+  /** Süreyi ilerletmeden mevcut durumu çözer (düzenleme sonrası anlık görünüm). */
+  refresh() {
+    const net = this.ensureNet();
+    return this._solve(net.dynamic ? this.h : null, false);
+  }
+
+  /** Simülasyonu simDt saniye ilerletir. */
+  advance(simDt) {
+    const net = this.ensureNet();
+    if (!net.dynamic) {
+      if (!this.result) this.refresh();
+      return this.result;
+    }
+    let steps = Math.ceil(simDt / this.h - 1e-9);
+    let h = this.h;
+    if (steps > MAX_STEPS_PER_ADVANCE) {
+      steps = MAX_STEPS_PER_ADVANCE;
+      h = Math.min(simDt / steps, 5e-3);
+    }
+    const allEvents = [];
+    for (let k = 0; k < Math.max(1, steps); k++) {
+      const r = this._step(h);
+      allEvents.push(...r.events);
+    }
+    this.result.events = allEvents;
+    return this.result;
+  }
+
+  _step(h) {
+    const comps = this.circuit.components;
+    for (const c of comps) {
+      const def = getPart(c.type);
+      if (def.tick) def.tick(c, stateOf(this.states, c), this, this.time + h);
+    }
+    const r = this._solve(h, true);
+    this.time += h;
+    r.time = this.time;
+    return r;
+  }
+
+  _solve(dt, commit) {
+    const net = this.ensureNet();
+    const events = [];
+    let sol;
+    let reports;
+    for (let pass = 0; pass < 12; pass++) {
+      sol = solveNet(net, this.states, { dt, time: this.time, x0: this.x, sim: this });
+      if (!sol.ok) break;
+      reports = this._reports(net, sol.x, dt);
+      let changed = false;
+      for (const e of net.compNodes.values()) {
+        if (!e.def.check) continue;
+        const st = stateOf(this.states, e.comp);
+        if (e.def.check(e.comp, st, reports.get(e.comp.id), view(e, sol.x, dt), { dt, commit, events })) changed = true;
+      }
+      if (!changed) break;
+      this.x = sol.x;
+    }
+
+    if (!sol.ok) {
+      const res = emptyResult(this.circuit, 'Devre çözülemedi (birbirine kısa devre edilmiş kaynaklar olabilir).');
+      res.events = events;
+      this.result = res;
+      return res;
+    }
+
+    if (commit) {
+      for (const e of net.compNodes.values()) {
+        if (e.def.commit) e.def.commit(e.comp, stateOf(this.states, e.comp), view(e, sol.x, dt), dt);
+      }
+    }
+    this.x = sol.x;
+    const res = this._buildResult(net, sol, reports);
+    res.events = events;
+    this.result = res;
+    return res;
+  }
+
+  _reports(net, x, dt) {
+    const reports = new Map();
+    for (const e of net.compNodes.values()) {
+      const st = stateOf(this.states, e.comp);
+      const S = view(e, x, dt);
+      let rep;
+      if (e.def.report) rep = e.def.report(e.comp, st, S);
+      else if (e.nodes.length === 2) {
+        const V = S.v(0) - S.v(1);
+        const I = e.def.current ? snap(e.def.current(e.comp, st, S)) : 0;
+        rep = { V, I, P: Math.abs(V * I) };
+      } else rep = { V: 0, I: 0, P: 0 };
+      reports.set(e.comp.id, rep);
+    }
+    return reports;
+  }
+
+  _buildResult(net, sol, reports) {
+    const x = sol.x;
+    const circuit = this.circuit;
+    const res = {
+      ok: true,
+      converged: sol.converged !== false,
+      comp: reports,
+      wire: new Map(),
+      warnings: [],
+      summary: null,
+      time: this.time,
+      dynamic: net.dynamic,
+      nodeV: {
+        get: (key) => {
+          const n = net.nodeOfKey(key);
+          return n === FLOAT ? null : n >= 0 ? x[n] : 0;
+        },
+        values: () => [0, ...x.subarray(0, net.nodeCount)],
+      },
+    };
+    for (const w of net.wires) {
+      const v1 = w.n1 >= 0 ? x[w.n1] : 0;
+      const v2 = w.n2 >= 0 ? x[w.n2] : 0;
+      res.wire.set(w.id, w.n1 === FLOAT || w.n2 === FLOAT ? 0 : snap((v1 - v2) / 1e-3));
+    }
+    for (const c of circuit.components) if (!res.comp.has(c.id)) res.comp.set(c.id, { V: 0, I: 0, P: 0 });
+
+    if (!sol.converged) res.warnings.push('Çözüm tam yakınsamadı; gösterilen değerler yaklaşık olabilir.');
+
+    // Özet: ilk güç kaynağına göre
+    const src = circuit.components.find((c) => getPart(c.type).source);
+    if (src) {
+      const r = reports.get(src.id);
+      const def = getPart(src.type);
+      const V = def.source(src);
+      const Iout = r.output ?? 0;
+      const Req = Iout !== 0 ? V / Iout - (src.props.internalR || 0) : Infinity;
+      let power = 0;
+      for (const c of circuit.components) {
+        const d = getPart(c.type);
+        if (d.source || d.board) continue;
+        power += reports.get(c.id)?.P || 0;
+      }
+      res.summary = { voltage: V, current: Iout, Req, power, source: src.label };
+      if (Math.abs(Iout) > SHORT_CIRCUIT_CURRENT) {
+        res.warnings.push(`Kısa devre! ${src.label} kaynağından ${Math.abs(Iout).toFixed(1)} A çekiliyor. Bir direnç veya yük ekleyin.`);
+        res.shortCircuit = true;
+      } else if (Iout === 0 && !net.dynamic) {
+        res.warnings.push('Devreden akım geçmiyor: devre açık (anahtar açık, kopuk kablo ya da yanmış parça olabilir).');
+      }
+    } else if (!circuit.components.some((c) => getPart(c.type).board)) {
+      res.ok = false;
+      res.warnings.push('Devrede güç kaynağı (pil, güç kaynağı veya kart) yok.');
+    }
+
+    for (const e of net.compNodes.values()) {
+      if (!e.def.warn) continue;
+      const w = e.def.warn(e.comp, stateOf(this.states, e.comp), reports.get(e.comp.id));
+      if (w) res.warnings.push(w);
+    }
+    return res;
+  }
+
+  /** Bir parçanın t numaralı terminalinin anlık gerilimi (kartların giriş pinleri için). */
+  terminalVoltage(comp, t) {
+    if (!this.x || !this.net) return 0;
+    const n = this.net.nodeOfKey(termKey(comp.id, t));
+    if (n === FLOAT) return null;
+    return n >= 0 ? this.x[n] : 0;
+  }
+}
+
+function view(e, x, dt) {
+  const vn = (n) => (n >= 0 ? x[n] : 0);
+  return {
+    dt,
+    v: (t) => vn(e.nodes[t]),
+    floating: (t) => e.nodes[t] === FLOAT,
+    vn,
+    int: (k) => vn(e.internal[k]),
+    br: (k) => x[e.branches[k]],
+  };
+}
+
+function snap(I) {
+  return Math.abs(I) < I_EPS ? 0 : I;
+}
+
+function emptyResult(circuit, msg) {
+  const comp = new Map();
+  for (const c of circuit.components) comp.set(c.id, { V: 0, I: 0, P: 0 });
+  const wire = new Map();
+  for (const w of circuit.wires) wire.set(w.id, 0);
+  return {
+    ok: false,
+    comp,
+    wire,
+    warnings: [msg],
+    summary: null,
+    nodeV: { get: () => 0, values: () => [0] },
+  };
+}
+
+export { snap };

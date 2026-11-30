@@ -1,0 +1,352 @@
+// Devre derleyici (düğüm eşleme) ve MNA + Newton-Raphson çözücüsü.
+import { getPart } from '../parts/index.js';
+
+export const WIRE_RESISTANCE = 1e-3; // Ω
+export const GMIN = 1e-11;
+export const I_EPS = 1e-9;
+export const FLOAT = -2; // hiçbir şeye bağlı olmayan (budanmış) düğüm
+const GROUND = -1;
+
+export function termKey(id, t) {
+  return `${id}:${t}`;
+}
+
+/**
+ * Devreyi çözülebilir bir ağ listesine derler:
+ * - Terminaller birleşim-bul (union-find) ile düğümlere eşlenir (breadboard şeritleri, takılı bacaklar, iç bağlantılar).
+ * - Hiçbir şeye bağlı olmayan kart pinleri / breadboard delikleri budanır.
+ */
+export function compile(circuit) {
+  const keyIdx = new Map();
+  const parent = [];
+  const info = []; // { solid, attach, hole }
+  const add = (key, kind) => {
+    let i = keyIdx.get(key);
+    if (i === undefined) {
+      i = parent.length;
+      keyIdx.set(key, i);
+      parent.push(i);
+      info.push({ solid: false, attach: 0, hole: false });
+    }
+    if (kind === 'hole') info[i].hole = true;
+    else if (kind === 'solid') {
+      info[i].solid = true;
+      info[i].attach++;
+    } else if (kind === 'soft') info[i].attach++;
+    return i;
+  };
+  const find = (i) => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  const union = (a, b) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+
+  const comps = circuit.components;
+  const holeHash = new Map(); // "x,z" -> anahtar indeksi (breadboard delikleri)
+  const boardTops = new Map(); // breadboard id -> üst yüzey yüksekliği
+
+  // 1) Terminaller
+  for (const c of comps) {
+    const def = getPart(c.type);
+    const terms = circuit.terminalsOf(c);
+    const kind = def.breadboard ? 'hole' : def.prunable ? 'soft' : 'solid';
+    terms.forEach((p, t) => {
+      const i = add(termKey(c.id, t), kind);
+      if (def.breadboard) holeHash.set(posKey(p.x, p.z), { i, comp: c });
+    });
+    if (def.breadboard) boardTops.set(c.id, def.topY);
+  }
+
+  // 2) İç bağlantılar (breadboard şeritleri, ortak katotlar, kart GND pinleri)
+  for (const c of comps) {
+    const def = getPart(c.type);
+    const groups = def.links ? def.links(c) : null;
+    if (!groups) continue;
+    for (const g of groups) {
+      const first = keyIdx.get(termKey(c.id, g[0]));
+      for (let k = 1; k < g.length; k++) union(first, keyIdx.get(termKey(c.id, g[k])));
+    }
+  }
+
+  // 3) Breadboard'a takılı bacaklar
+  const elev = new Map();
+  const inserted = new Map(); // termKey -> delik anahtarı
+  if (holeHash.size) {
+    for (const c of comps) {
+      const def = getPart(c.type);
+      if (def.breadboard) continue;
+      const terms = circuit.terminalsOf(c);
+      let top = 0;
+      terms.forEach((p, t) => {
+        const h = holeHash.get(posKey(p.x, p.z));
+        if (!h) return;
+        const i = keyIdx.get(termKey(c.id, t));
+        union(i, h.i);
+        inserted.set(termKey(c.id, t), h.comp.id);
+        top = Math.max(top, boardTops.get(h.comp.id) || 0);
+      });
+      if (top > 0) elev.set(c.id, top);
+    }
+  }
+
+  // 4) Kablo uçları
+  for (const w of circuit.wires) {
+    const ia = keyIdx.get(termKey(w.a.id, w.a.t));
+    const ib = keyIdx.get(termKey(w.b.id, w.b.t));
+    if (ia === undefined || ib === undefined) continue;
+    info[ia].attach++;
+    info[ib].attach++;
+  }
+
+  // 5) Sınıf bilgilerini topla
+  const cls = new Map(); // kök -> { solid, attach }
+  for (let i = 0; i < parent.length; i++) {
+    const r = find(i);
+    let s = cls.get(r);
+    if (!s) cls.set(r, (s = { solid: false, attach: 0 }));
+    if (info[i].solid) s.solid = true;
+    s.attach += info[i].attach;
+  }
+  const live = (r) => {
+    const s = cls.get(r);
+    return s.solid || s.attach >= 2;
+  };
+
+  // 6) Toprak seçimi
+  let groundRoot = null;
+  const pickGround = (pred) => {
+    for (const c of comps) {
+      const def = getPart(c.type);
+      const gt = pred(def, c);
+      if (gt == null) continue;
+      groundRoot = find(keyIdx.get(termKey(c.id, gt)));
+      return true;
+    }
+    return false;
+  };
+  pickGround((d) => (d.isGround ? 0 : null)) ||
+    pickGround((d, c) => {
+      if (d.groundTerm == null) return null;
+      const t = typeof d.groundTerm === 'function' ? d.groundTerm(c) : d.groundTerm;
+      return live(find(keyIdx.get(termKey(c.id, t)))) ? t : null;
+    }) ||
+    pickGround((d) => (d.sourceNeg != null ? d.sourceNeg : null)) ||
+    pickGround((d, c) => (d.groundTerm != null ? (typeof d.groundTerm === 'function' ? d.groundTerm(c) : d.groundTerm) : null));
+
+  // 7) Düğüm numaraları
+  const rootNode = new Map();
+  let n = 0;
+  for (const r of cls.keys()) {
+    if (r === groundRoot) rootNode.set(r, GROUND);
+    else if (live(r)) rootNode.set(r, n++);
+    else rootNode.set(r, FLOAT);
+  }
+  const nodeOfKey = (key) => {
+    const i = keyIdx.get(key);
+    return i === undefined ? FLOAT : rootNode.get(find(i));
+  };
+
+  // 8) Parça başına düğüm, iç düğüm ve kol (voltaj kaynağı) atamaları
+  const compNodes = new Map();
+  let nInternal = 0;
+  const pending = [];
+  for (const c of comps) {
+    const def = getPart(c.type);
+    if (def.breadboard) continue;
+    const terms = circuit.terminalsOf(c);
+    const nodes = terms.map((_, t) => nodeOfKey(termKey(c.id, t)));
+    const ni = def.internalNodes ? def.internalNodes(c) : 0;
+    const nb = def.branches ? def.branches(c) : 0;
+    const entry = { nodes, internal: [], branches: [], def, comp: c };
+    pending.push([entry, ni, nb]);
+    compNodes.set(c.id, entry);
+    nInternal += ni;
+  }
+  let next = n;
+  let nBranches = 0;
+  for (const [entry, ni] of pending) for (let k = 0; k < ni; k++) entry.internal.push(next++);
+  const nodeCount = next;
+  for (const [entry, , nb] of pending) for (let k = 0; k < nb; k++) entry.branches.push(nodeCount + nBranches++);
+
+  const wires = [];
+  for (const w of circuit.wires) {
+    wires.push({ id: w.id, n1: nodeOfKey(termKey(w.a.id, w.a.t)), n2: nodeOfKey(termKey(w.b.id, w.b.t)) });
+  }
+
+  const hasGroundRoot = groundRoot != null;
+  return {
+    size: nodeCount + nBranches,
+    nodeCount,
+    compNodes,
+    wires,
+    nodeOfKey,
+    elev,
+    inserted,
+    hasGround: hasGroundRoot,
+    nonlinear: [...compNodes.values()].some((e) => e.def.nonlinear),
+    dynamic: [...compNodes.values()].some((e) => e.def.dynamic),
+  };
+}
+
+function posKey(x, z) {
+  return `${Math.round(x * 4)},${Math.round(z * 4)}`;
+}
+
+/**
+ * Tek bir zaman adımını (veya dt=null ile DC çalışma noktasını) Newton-Raphson ile çözer.
+ * states: parça id -> durum nesnesi. env: { dt, time, x0, sim }.
+ */
+export function solveNet(net, states, env) {
+  const N = net.size;
+  let x = env.x0 && env.x0.length === N ? Float64Array.from(env.x0) : new Float64Array(N);
+  const maxIter = net.nonlinear ? 150 : 1;
+  let converged = !net.nonlinear;
+  let iters = 0;
+  for (; iters < maxIter; iters++) {
+    const A = Array.from({ length: N }, () => new Float64Array(N));
+    const z = new Float64Array(N);
+    const ctx = makeCtx(A, z, x, env);
+    for (let i = 0; i < net.nodeCount; i++) A[i][i] += GMIN;
+    for (const w of net.wires) ctx.g(w.n1, w.n2, 1 / WIRE_RESISTANCE);
+    for (const e of net.compNodes.values()) {
+      if (!e.def.stamp) continue;
+      ctx.cur = e;
+      e.def.stamp(ctx, e.comp, stateOf(states, e.comp), e);
+    }
+    // Hiçbir şeye bağlanmamış kol denklemleri tekil kalmasın
+    for (let i = net.nodeCount; i < N; i++) if (rowEmpty(A[i])) A[i][i] = 1;
+    const xn = gaussSolve(A, z);
+    if (!xn) return { ok: false, x, iters };
+    if (net.nonlinear) {
+      let maxd = 0;
+      for (let i = 0; i < N; i++) {
+        const d = Math.abs(xn[i] - x[i]) / (1 + Math.abs(xn[i]) * 1e-3);
+        if (d > maxd) maxd = d;
+      }
+      x = xn;
+      if (maxd < 1e-7 && iters > 0 && !ctx.limited) {
+        converged = true;
+        break;
+      }
+    } else {
+      x = xn;
+    }
+  }
+  return { ok: true, x, iters, converged };
+}
+
+function rowEmpty(row) {
+  for (let i = 0; i < row.length; i++) if (row[i] !== 0) return false;
+  return true;
+}
+
+export function stateOf(states, comp) {
+  let s = states.get(comp.id);
+  if (!s) {
+    const def = getPart(comp.type);
+    s = def.initState ? def.initState(comp) : {};
+    states.set(comp.id, s);
+  }
+  return s;
+}
+
+function makeCtx(A, z, x, env) {
+  const ok = (a) => a !== FLOAT;
+  return {
+    dt: env.dt,
+    time: env.time,
+    sim: env.sim,
+    cur: null,
+    limited: false,
+    v(n) {
+      return n >= 0 ? x[n] : 0;
+    },
+    /** a ile b arasına iletkenlik */
+    g(a, b, G) {
+      if (!ok(a) || !ok(b) || !(G > 0)) return;
+      if (a >= 0) A[a][a] += G;
+      if (b >= 0) A[b][b] += G;
+      if (a >= 0 && b >= 0) {
+        A[a][b] -= G;
+        A[b][a] -= G;
+      }
+    },
+    /** a'dan b'ye eleman içinden akan I akım kaynağı */
+    i(a, b, I) {
+      if (!ok(a) || !ok(b)) return;
+      if (a >= 0) z[a] -= I;
+      if (b >= 0) z[b] += I;
+    },
+    /** np(+) ile nn(−) arasında V voltaj kaynağı, br kol indeksi */
+    vsrc(br, np, nn, V) {
+      if (ok(np) && np >= 0) {
+        A[np][br] += 1;
+        A[br][np] += 1;
+      }
+      if (ok(nn) && nn >= 0) {
+        A[nn][br] -= 1;
+        A[br][nn] -= 1;
+      }
+      z[br] = V;
+    },
+    /** Doğrusallaştırılmış çok uçlu eleman: I0[k] düğümden elemana giren akım, J[k][j] = dI_k/dv_j, Jv0[k] = Σ J v0 */
+    nl(nodes, I0, J, Jv0) {
+      for (let k = 0; k < nodes.length; k++) {
+        const nk = nodes[k];
+        if (nk < 0) continue;
+        for (let j = 0; j < nodes.length; j++) {
+          const nj = nodes[j];
+          if (nj < 0) continue;
+          A[nk][nj] += J[k][j];
+        }
+        z[nk] -= I0[k] - Jv0[k];
+      }
+    },
+  };
+}
+
+/** Kısmi pivotlamalı Gauss eliminasyonu. Tekil matriste null döner. */
+export function gaussSolve(A, b) {
+  const n = b.length;
+  const M = A.map((row) => Float64Array.from(row));
+  const x = Float64Array.from(b);
+  for (let col = 0; col < n; col++) {
+    let piv = col;
+    let best = Math.abs(M[col][col]);
+    for (let r = col + 1; r < n; r++) {
+      const v = Math.abs(M[r][col]);
+      if (v > best) {
+        best = v;
+        piv = r;
+      }
+    }
+    if (best < 1e-15) return null;
+    if (piv !== col) {
+      [M[piv], M[col]] = [M[col], M[piv]];
+      [x[piv], x[col]] = [x[col], x[piv]];
+    }
+    const d = M[col][col];
+    const Mc = M[col];
+    for (let r = col + 1; r < n; r++) {
+      const f = M[r][col] / d;
+      if (f === 0) continue;
+      const Mr = M[r];
+      for (let k = col; k < n; k++) Mr[k] -= f * Mc[k];
+      x[r] -= f * x[col];
+    }
+  }
+  for (let r = n - 1; r >= 0; r--) {
+    let s = x[r];
+    const Mr = M[r];
+    for (let k = r + 1; k < n; k++) s -= Mr[k] * x[k];
+    x[r] = s / Mr[r];
+  }
+  return x;
+}

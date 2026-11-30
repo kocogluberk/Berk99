@@ -1,0 +1,86 @@
+// Parça tanımları için ortak yardımcılar ve yarı iletken denklemleri.
+
+export const VT = 0.02585; // 25 °C termal gerilim
+
+/** Simetrik iki uçlu parça terminalleri (yerel x ekseni boyunca). */
+export function twoTerm(half, names = ['1', '2']) {
+  return [
+    { x: -half, z: 0, name: names[0] },
+    { x: half, z: 0, name: names[1] },
+  ];
+}
+
+/** Taşmaya karşı korumalı üstel fonksiyon (80'in üstünde doğrusal devam eder). */
+export function sexp(a) {
+  if (a > 80) return Math.exp(80) * (1 + a - 80);
+  return Math.exp(a);
+}
+
+/** SPICE pnjlim: Newton adımında p-n eklem gerilimini sınırlar. */
+export function pnjlim(vnew, vold, vt, vcrit) {
+  if (vnew > vcrit && Math.abs(vnew - vold) > 2 * vt) {
+    if (vold > 0) {
+      const arg = 1 + (vnew - vold) / vt;
+      vnew = arg > 0 ? vold + vt * Math.log(arg) : vcrit;
+    } else {
+      vnew = vt * Math.log(vnew / vt);
+    }
+  }
+  return vnew;
+}
+
+export function vcritOf(Is, nVt) {
+  return nVt * Math.log(nVt / (Math.SQRT2 * Is));
+}
+
+/**
+ * Diyot modeli: p = { Is, nVt, bv?, Isb?, nb? } (bv: ters kırılma gerilimi, zener).
+ * Dönüş: { I, G } — anottan katoda akım ve türevi.
+ */
+export function diodeIV(vd, p) {
+  const e = sexp(vd / p.nVt);
+  let I = p.Is * (e - 1);
+  let G = (p.Is * e) / p.nVt;
+  if (p.bv) {
+    const eb = sexp(-(vd + p.bv) / p.nb);
+    I -= p.Isb * eb;
+    G += (p.Isb * eb) / p.nb;
+  }
+  return { I, G: G + 1e-12 };
+}
+
+/** Newton sınırlaması uygulanmış diyot gerilimi. */
+export function limitDiode(vd, vold, p) {
+  let v = pnjlim(vd, vold, p.nVt, p.vcrit);
+  if (p.bv) {
+    // ters kırılma bölgesi için aynı sınırlamayı aynalanmış gerilime uygula
+    const u = pnjlim(-v - p.bv, -vold - p.bv, p.nb, p.vcritb);
+    v = -u - p.bv;
+  }
+  return v;
+}
+
+/** Diyot parametrelerini ileri gerilim (Vf, If'de) üzerinden üretir. */
+export function diodeParams({ vf = 0.7, ifwd = 0.01, n = 1.8, bv = 0, izt = 0.005, nb = 0.02 }) {
+  const nVt = n * VT;
+  const Is = ifwd / Math.exp(vf / nVt);
+  const p = { Is, nVt, vcrit: vcritOf(Is, nVt) };
+  if (bv) Object.assign(p, { bv, Isb: izt, nb, vcritb: vcritOf(izt, nb) });
+  return p;
+}
+
+/** Diyotu (anot a, katot c) devreye damgalar. st.vd Newton durumunu tutar. */
+export function stampDiode(ctx, a, c, st, key, p) {
+  const raw = ctx.v(a) - ctx.v(c);
+  const old = st[key] ?? 0;
+  const vd = limitDiode(raw, old, p);
+  if (Math.abs(vd - raw) > 1e-9 + 1e-6 * Math.abs(raw)) ctx.limited = true;
+  st[key] = vd;
+  const { I, G } = diodeIV(vd, p);
+  ctx.g(a, c, G);
+  ctx.i(a, c, I - G * vd);
+}
+
+export function clamp(v, a, b) {
+  return Math.max(a, Math.min(b, v));
+}
