@@ -60,8 +60,11 @@ export class Runtime {
   runUntil(t) {
     this.updateBlinkers(t);
     this.checkTones(t);
-    if (this.done) return;
+    if (this.st.error) return;
     this.limit = t;
+    // Olay geri çağırmaları ana program bittikten sonra da çalışır (ör. signal.pause())
+    this.pollWatchers();
+    if (this.done) return;
     if (this.time >= t) return;
     try {
       const r = this.gen.next();
@@ -74,10 +77,127 @@ export class Runtime {
     }
   }
 
+  /** Kesme/olay izleyicileri: pin kenarlarını yakalayıp geri çağırmayı çalıştırır. */
+  pollWatchers() {
+    if (!this.watchers?.length || !this.interp) return;
+    for (const w of this.watchers) {
+      let lv;
+      try {
+        lv = this.digital(w.g, this.line);
+      } catch {
+        continue;
+      }
+      const prev = w.last;
+      w.last = lv;
+      if (prev == null || prev === lv) continue;
+      const rising = lv === 1;
+      if (w.mode === 'change' || (w.mode === 'rising' && rising) || (w.mode === 'falling' && !rising)) {
+        try {
+          w.run(rising);
+        } catch (e) {
+          this.fail(e);
+          return;
+        }
+      }
+    }
+  }
+
+  addWatcher(g, mode, run) {
+    if (!this.watchers) this.watchers = [];
+    this.watchers = this.watchers.filter((w) => !(w.g === g && w.key === run.key && run.key));
+    let last = null;
+    try {
+      last = this.digital(g, this.line);
+    } catch {
+      /* pin yok */
+    }
+    this.watchers.push({ g, mode, run, last, key: run.key });
+  }
+
+  removeWatchers(g) {
+    if (this.watchers) this.watchers = this.watchers.filter((w) => w.g !== g);
+  }
+
+  /** Seri port girişi (seri ekran / Bluetooth). */
+  rxBuf(g = 'usb') {
+    if (!this.st.rx) this.st.rx = '';
+    if (g === 'usb') return this.st.rx;
+    return this.st.uartRx?.get(g) ?? '';
+  }
+
+  rxSet(v, g = 'usb') {
+    if (g === 'usb') this.st.rx = v;
+    else {
+      if (!this.st.uartRx) this.st.uartRx = new Map();
+      this.st.uartRx.set(g, v);
+    }
+  }
+
+  /** Bekleyen satırı alır (\n ile biten); yoksa null. */
+  readLine(g = 'usb') {
+    const b = this.rxBuf(g);
+    const i = b.indexOf('\n');
+    if (i < 0) return null;
+    this.rxSet(b.slice(i + 1), g);
+    return b.slice(0, i).replace(/\r$/, '');
+  }
+
+  *waitStep() {
+    if (this.syncDepth) throw new CodeError('Bu işlem bir geri çağırma (kesme) fonksiyonu içinde beklenemez.', this.line);
+    this.time = Math.max(this.time, this.limit);
+    yield;
+  }
+
+  /** Arduino Stream okuma metotları (Serial, SoftwareSerial). */
+  streamReader(src) {
+    const rt = this;
+    const get = () => rt.rxBuf(src);
+    const set = (v) => rt.rxSet(v, src);
+    const parseNum = (re) => {
+      const b = get();
+      const m = re.exec(b);
+      if (!m) {
+        rt.time += 1; // gerçek kart 1 s zaman aşımı bekler
+        set('');
+        return 0;
+      }
+      set(b.slice(m.index + m[0].length));
+      return Number(m[0]);
+    };
+    return {
+      available: () => get().length,
+      read: () => {
+        const b = get();
+        if (!b.length) return -1;
+        set(b.slice(1));
+        return b.charCodeAt(0);
+      },
+      peek: () => (get().length ? get().charCodeAt(0) : -1),
+      readString: () => {
+        const b = get();
+        set('');
+        return b;
+      },
+      readStringUntil: ([ch]) => {
+        const c = typeof ch === 'number' ? String.fromCharCode(ch) : String(ch);
+        const b = get();
+        const i = b.indexOf(c);
+        if (i < 0) {
+          set('');
+          return b;
+        }
+        set(b.slice(i + 1));
+        return b.slice(0, i);
+      },
+      parseInt: () => parseNum(/-?\d+/),
+      parseFloat: () => parseNum(/-?\d+(?:\.\d+)?/),
+    };
+  }
+
   *tick(n, line) {
     if (line) this.line = line;
     this.time += n * STMT_COST;
-    while (this.time >= this.limit) yield;
+    while (this.time >= this.limit && !this.syncDepth) yield;
   }
 
   sleep(seconds) {
@@ -328,9 +448,7 @@ export class Runtime {
         );
         return 0;
       },
-      available: () => 0,
-      read: () => -1,
-      peek: () => -1,
+      ...rt.streamReader('usb'),
       flush: () => undefined,
       setTimeout: () => undefined,
     };
@@ -397,9 +515,18 @@ export class Runtime {
         highByte: ([v]) => (v >> 8) & 0xff,
         String: ([v, base]) => (v === undefined ? '' : typeof v === 'string' ? v : fmtNum(v, base)),
         isDigit: ([c]) => (c >= 48 && c <= 57 ? 1 : 0),
-        attachInterrupt: () => {
-          throw new CodeError('attachInterrupt (kesmeler) desteklenmiyor; loop() içinde digitalRead ile kontrol edin.', rt.line);
+        attachInterrupt: ([intr, isr, mode], n) => {
+          // AVR: 0 → pin 2, 1 → pin 3; digitalPinToInterrupt() pin numarasını döndürür
+          const g = avr && (intr === 0 || intr === 1) ? intr + 2 : intr;
+          rt.checkPin(g, L(n));
+          const m = mode === 3 ? 'rising' : mode === 2 ? 'falling' : 'change';
+          const run = () => rt.interp.callFunction(isr);
+          run.key = 'isr';
+          rt.addWatcher(g, m, run);
         },
+        detachInterrupt: ([intr]) => rt.removeWatchers(avr && (intr === 0 || intr === 1) ? intr + 2 : intr),
+        interrupts: () => undefined,
+        noInterrupts: () => undefined,
         digitalPinToInterrupt: ([g]) => g,
         shiftOut: ([dataPin, clockPin, order, val], n) => {
           for (let i = 0; i < 8; i++) {
@@ -423,6 +550,8 @@ export class Runtime {
       consts,
       intBits: spec.intBits,
       tick: (n, line) => rt.tick(n, line),
+      syncEnter: () => (rt.syncDepth = (rt.syncDepth || 0) + 1),
+      syncExit: () => (rt.syncDepth -= 1),
       coerce,
     };
   }
@@ -476,7 +605,16 @@ export class Runtime {
       machine.I2C = machineI2C(rt, fn, lib.gpioOf);
       modules.machine = machine;
     }
-    return { modules, builtins, tick: (n, line) => rt.tick(n, line) };
+    return {
+      modules,
+      builtins,
+      tick: (n, line) => rt.tick(n, line),
+      syncEnter: () => (rt.syncDepth = (rt.syncDepth || 0) + 1),
+      syncExit: () => (rt.syncDepth -= 1),
+      print: (t) => rt.serialWrite(t),
+      readLine: () => rt.readLine('usb'),
+      waitStep: () => rt.waitStep(),
+    };
   }
 
   rpiGpio(fn) {
@@ -615,7 +753,19 @@ export class Runtime {
         const bit = rt.digital(g, n.line);
         return pullUp ? bit === 0 : bit === 1;
       };
+      const handlers = {};
       const obj = pyObj('Button', {
+        __setattr: (attr, v) => {
+          if (attr !== 'when_pressed' && attr !== 'when_released') throw new CodeError(`'${attr}' ayarlanamaz.`, rt.line);
+          handlers[attr] = v;
+          const run = (rising) => {
+            const isPress = pullUp ? !rising : rising;
+            const cb = isPress ? handlers.when_pressed : handlers.when_released;
+            if (cb) rt.interp.callFunction(cb, []);
+          };
+          run.key = 'btn';
+          rt.addWatcher(g, 'change', run);
+        },
         close: fn(() => null),
         wait_for_press: fn((a, k, nn) => {
           throw new CodeError('wait_for_press desteklenmiyor; "while not buton.is_pressed: sleep(0.01)" kullanın.', nn.line);
@@ -667,8 +817,14 @@ export class Runtime {
         low: fn(() => (rt.write(g, 0, n.line), null)),
         toggle: fn(() => (rt.write(g, rt.pin(g).value ? 0 : 1, n.line), null)),
         init: fn(([mm]) => (rt.setMode(g, mm === 1 ? 'out' : 'in', n.line), null)),
-        irq: fn(() => {
-          throw new CodeError('Pin.irq (kesmeler) desteklenmiyor.', n.line);
+        irq: fn((a, k) => {
+          const trig = k.trigger ?? a[1] ?? 12;
+          const handler = k.handler ?? a[0];
+          const mode = trig === 4 ? 'rising' : trig === 8 ? 'falling' : 'change';
+          const run = () => rt.interp.callFunction(handler, [obj]);
+          run.key = 'irq';
+          rt.addWatcher(g, mode, run);
+          return null;
         }),
       });
       obj.__repr = () => `Pin(GPIO${g})`;
@@ -774,9 +930,12 @@ function pyBuiltins(rt) {
     bin: fn(([v]) => `0b${Math.trunc(v).toString(2)}`),
     chr: fn(([v]) => String.fromCharCode(v)),
     ord: fn(([v]) => String(v).charCodeAt(0)),
-    input: fn((a, k, n) => {
-      throw new CodeError('input() desteklenmiyor (klavyeden giriş yok). Bunun yerine buton veya sensör kullanın.', n.line);
-    }),
+    input: Object.assign(
+      fn(() => {
+        throw new CodeError('input() burada kullanılamaz; ayrı bir satırda kullanın (ör. x = input()).', rt.line);
+      }),
+      { __input: true },
+    ),
     Exception: exc('Exception'),
     KeyboardInterrupt: exc('KeyboardInterrupt'),
     RuntimeError: exc('RuntimeError'),

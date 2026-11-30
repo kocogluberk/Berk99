@@ -244,9 +244,11 @@ export function solveNet(net, states, env) {
   const maxIter = net.nonlinear ? 150 : 1;
   let converged = !net.nonlinear;
   let iters = 0;
+  const A = Array.from({ length: N }, () => new Float64Array(N));
+  const z = new Float64Array(N);
   for (; iters < maxIter; iters++) {
-    const A = Array.from({ length: N }, () => new Float64Array(N));
-    const z = new Float64Array(N);
+    for (let i = 0; i < N; i++) A[i].fill(0);
+    z.fill(0);
     const ctx = makeCtx(A, z, x, env);
     for (let i = 0; i < net.nodeCount; i++) A[i][i] += GMIN;
     for (const w of net.wires) if (!w.broken) ctx.g(w.n1, w.n2, 1 / WIRE_RESISTANCE);
@@ -263,7 +265,7 @@ export function solveNet(net, states, env) {
     }
     // Hiçbir şeye bağlanmamış kol denklemleri tekil kalmasın
     for (let i = net.nodeCount; i < N; i++) if (rowEmpty(A[i])) A[i][i] = 1;
-    const xn = gaussSolve(A, z);
+    const xn = gaussSolve(A, z, true);
     if (!xn) return { ok: false, x, iters };
     if (net.nonlinear) {
       let maxd = 0;
@@ -366,9 +368,9 @@ function makeCtx(A, z, x, env) {
 }
 
 /** Kısmi pivotlamalı Gauss eliminasyonu. Tekil matriste null döner. */
-export function gaussSolve(A, b) {
+export function gaussSolve(A, b, inPlace = false) {
   const n = b.length;
-  const M = A.map((row) => Float64Array.from(row));
+  const M = inPlace ? A.slice() : A.map((row) => Float64Array.from(row));
   const x = Float64Array.from(b);
   let scale = 0;
   for (const row of M) for (let k = 0; k < n; k++) scale = Math.max(scale, Math.abs(row[k]));

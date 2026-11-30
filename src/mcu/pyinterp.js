@@ -209,6 +209,16 @@ export class PyInterp {
   *evG(e, frame) {
     if (e.k === 'Call') {
       const fn = this.ev(e.fn, frame);
+      if (fn && fn.__input) {
+        // input(): seri port ekranından satır gelene kadar bekle
+        const prompt = e.args.length ? this.ev(e.args[0], frame) : '';
+        if (prompt !== '') this.hw.print(String(prompt));
+        for (;;) {
+          const line = this.hw.readLine();
+          if (line != null) return line;
+          yield* this.hw.waitStep();
+        }
+      }
       if (fn && fn.__type === 'function') {
         const args = [];
         for (const a of e.args) args.push(yield* this.evG(a, frame));
@@ -242,9 +252,22 @@ export class PyInterp {
   }
 
   runSync(gen) {
-    let r = gen.next();
-    while (!r.done) r = gen.next();
-    return r.value;
+    // Eşzamanlı çalıştırırken zaman sınırında beklenmez (aksi halde sonsuz döngü olur)
+    this.hw.syncEnter?.();
+    try {
+      let r = gen.next();
+      while (!r.done) r = gen.next();
+      return r.value;
+    } finally {
+      this.hw.syncExit?.();
+    }
+  }
+
+  /** Python fonksiyon nesnesini (geri çağırma) eşzamanlı çalıştırır. */
+  callFunction(fn, args = []) {
+    if (fn && fn.__type === 'function') return this.runSync(this.callUser(fn, args.slice(0, fn.def.params.length), {}, 0));
+    if (typeof fn === 'function') return fn(args, {}, { line: 0 });
+    throw new PyError('Geri çağırma bir fonksiyon değil.', 0);
   }
 
   ev(e, frame) {

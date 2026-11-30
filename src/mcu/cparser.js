@@ -9,7 +9,7 @@ const TYPE_WORDS = new Set([
 const QUALIFIERS = new Set(['const', 'static', 'volatile', 'inline', 'extern', 'register', 'constexpr']);
 
 /** Desteklenen Arduino kütüphane sınıfları (nesne bildirimi: Servo s; LiquidCrystal_I2C lcd(0x27, 16, 2);) */
-export const C_CLASSES = ['Servo', 'LiquidCrystal_I2C', 'DHT', 'Adafruit_NeoPixel', 'Stepper', 'TwoWire'];
+export const C_CLASSES = ['Servo', 'LiquidCrystal_I2C', 'DHT', 'Adafruit_NeoPixel', 'Stepper', 'TwoWire', 'SoftwareSerial', 'Adafruit_SSD1306', 'Keypad', 'TM1637Display', 'LedControl', 'MPU6050', 'IRrecv'];
 const CLASS_SET = new Set(C_CLASSES);
 
 export const FLOAT_FUNCS = new Set(['sqrt', 'pow', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'log', 'log10', 'fabs', 'floor', 'ceil', 'round', 'fmod', 'radians', 'degrees', 'float']);
@@ -48,6 +48,11 @@ export function parseC(src, opts = {}) {
     for (;;) {
       const name = ident('nesne adı');
       const args = [];
+      if (at('=')) {
+        next();
+        if (peek().t === 'id' && peek().v === cls) next();
+        else throw err(`'${cls}(...)' bekleniyordu.`);
+      }
       if (at('(')) {
         next();
         while (!at(')')) {
@@ -174,27 +179,32 @@ export function parseC(src, opts = {}) {
   function declRest(ty, isConst, firstName, line) {
     const out = [];
     let name = firstName;
+    const initList = () => {
+      expect('{');
+      const items = [];
+      while (!at('}')) {
+        items.push(at('{') ? initList() : assign());
+        if (!at('}')) expect(',');
+      }
+      next();
+      return { k: 'List', items, line };
+    };
     for (;;) {
       let size = null;
+      const dims = [];
       let isArr = false;
-      if (at('[')) {
+      while (at('[')) {
         next();
         isArr = true;
-        if (!at(']')) size = expr();
+        dims.push(at(']') ? null : expr());
         expect(']');
       }
+      size = dims[0] ?? null;
       let init = null;
       if (at('=')) {
         next();
         if (at('{')) {
-          next();
-          const items = [];
-          while (!at('}')) {
-            items.push(assign());
-            if (!at('}')) expect(',');
-          }
-          next();
-          init = { k: 'List', items, line };
+          init = initList();
           isArr = true;
         } else init = assign();
       } else if (at('(') && !isArr) {
@@ -202,7 +212,7 @@ export function parseC(src, opts = {}) {
         throw err('Nesne oluşturma (sınıflar) desteklenmiyor.');
       }
       declare(name, { ty, arr: isArr, isConst });
-      out.push({ k: 'Decl', name, ty, isArr, size, init, isConst, line });
+      out.push({ k: 'Decl', name, ty, isArr, size, dims, init, isConst, line });
       if (!at(',')) break;
       next();
       name = ident('değişken adı');

@@ -80,7 +80,17 @@ export class CInterp {
 
   declare(d, scope) {
     let val;
-    if (d.isArr) {
+    if (d.isArr && d.dims && d.dims.length > 1) {
+      const build = (dims, init) => {
+        const items = init && init.k === 'List' ? init.items : [];
+        const n = dims[0] ? Math.trunc(this.ev(dims[0], scope)) : items.length;
+        if (!(n >= 0) || n > 4096) throw new CodeError(`Geçersiz dizi boyutu: ${n}`, d.line);
+        return Array.from({ length: n }, (_, i) =>
+          dims.length > 1 ? build(dims.slice(1), items[i]) : i < items.length ? coerce(d.ty, this.ev(items[i], scope)) : 0,
+        );
+      };
+      val = build(d.dims, d.init);
+    } else if (d.isArr) {
       let items = d.init && d.init.k === 'List' ? d.init.items.map((e) => coerce(d.ty, this.ev(e, scope))) : [];
       if (d.init && d.init.k === 'Str') items = [...d.init.v].map((ch) => ch.charCodeAt(0)).concat([0]);
       const n = d.size ? Math.trunc(this.ev(d.size, scope)) : items.length;
@@ -225,9 +235,23 @@ export class CInterp {
   }
 
   runSync(gen) {
-    let r = gen.next();
-    while (!r.done) r = gen.next();
-    return r.value;
+    // Eşzamanlı çalıştırırken zaman sınırında beklenmez (aksi halde sonsuz döngü olur)
+    this.hw.syncEnter?.();
+    try {
+      let r = gen.next();
+      while (!r.done) r = gen.next();
+      return r.value;
+    } finally {
+      this.hw.syncExit?.();
+    }
+  }
+
+  /** Kesme hizmet fonksiyonunu (ISR) eşzamanlı çalıştırır. */
+  callFunction(ref, args = []) {
+    const name = ref && ref.fnName ? ref.fnName : ref;
+    const fn = this.prog.funcs.get(name);
+    if (!fn) throw new CodeError(`Kesme fonksiyonu bulunamadı: ${name}`, this.hw.line?.() ?? 0);
+    return this.runSync(this.callUser(fn, args.slice(0, fn.params.length), 0));
   }
 
   // ---------------------------------------------------------------- eşzamanlı ifade değerlendirme
@@ -326,7 +350,15 @@ export class CInterp {
     }
     if (e.fn.k === 'Member') {
       const obj = this.ev(e.fn.obj, scope);
-      if (typeof obj === 'string') return stringMethod(obj, e.fn.prop, args, e);
+      if (typeof obj === 'string') {
+        const r = stringMethod(obj, e.fn.prop, args, e);
+        // Arduino String'in yerinde değiştiren metotları
+        if (['trim', 'toUpperCase', 'toLowerCase', 'replace'].includes(e.fn.prop) && e.fn.obj.k === 'Name') {
+          this.write(e.fn.obj, scope, r);
+          return undefined;
+        }
+        return r;
+      }
       const m = obj && obj[e.fn.prop];
       if (typeof m === 'function') return m(args, e);
       throw new CodeError(`'${e.fn.prop}' metodu bulunamadı.`, e.line);
@@ -356,7 +388,9 @@ export class CInterp {
       const i = Math.trunc(this.ev(t.idx, scope));
       if (!Array.isArray(arr)) throw new CodeError('Yalnızca diziler indekslenebilir.', t.line);
       if (i < 0 || i >= arr.length) throw new CodeError(`Dizi sınırı aşıldı: indeks ${i}, dizi boyutu ${arr.length}.`, t.line);
-      const v = t.obj.k === 'Name' ? scope.find(t.obj.name) : null;
+      let root = t.obj;
+      while (root.k === 'Index') root = root.obj;
+      const v = root.k === 'Name' ? scope.find(root.name) : null;
       arr[i] = coerce(v ? v.ty : 'f', value);
       return arr[i];
     }
@@ -426,6 +460,8 @@ function stringMethod(s, name, args, e) {
       return s.substring(args[0], args[1]);
     case 'indexOf':
       return s.indexOf(typeof args[0] === 'number' ? String.fromCharCode(args[0]) : args[0]);
+    case 'concat':
+      return s + String(args[0]);
     case 'charAt':
       return s.charCodeAt(args[0]) || 0;
     case 'toUpperCase':
@@ -436,6 +472,14 @@ function stringMethod(s, name, args, e) {
       return s === args[0] ? 1 : 0;
     case 'trim':
       return s.trim();
+    case 'replace':
+      return s.split(String(args[0])).join(String(args[1]));
+    case 'startsWith':
+      return s.startsWith(args[0]) ? 1 : 0;
+    case 'endsWith':
+      return s.endsWith(args[0]) ? 1 : 0;
+    case 'c_str':
+      return s;
     default:
       throw new CodeError(`String.${name}() desteklenmiyor.`, e.line);
   }
