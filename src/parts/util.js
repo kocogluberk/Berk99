@@ -84,3 +84,34 @@ export function stampDiode(ctx, a, c, st, key, p) {
 export function clamp(v, a, b) {
   return Math.max(a, Math.min(b, v));
 }
+
+/**
+ * Sayısal türevli genel doğrusal olmayan eleman damgası.
+ * fn(v[]) → I[]: her düğümden elemana giren akımlar (toplamı 0 olmalı).
+ */
+export function stampNumeric(ctx, nodes, fn) {
+  const v0 = nodes.map((n) => ctx.v(n));
+  const I0 = fn(v0);
+  const J = nodes.map(() => new Array(nodes.length).fill(0));
+  for (let j = 0; j < nodes.length; j++) {
+    if (nodes[j] < 0) continue; // toprak / boşta: türev gerekmez
+    const h = 1e-6 * Math.max(1, Math.abs(v0[j]));
+    const v1 = v0.slice();
+    v1[j] += h;
+    const I1 = fn(v1);
+    for (let k = 0; k < nodes.length; k++) J[k][j] = (I1[k] - I0[k]) / h;
+  }
+  const Jv0 = J.map((row) => row.reduce((s, x, j) => s + x * v0[j], 0));
+  ctx.nl(nodes, I0, J, Jv0);
+  return I0;
+}
+
+/** Yumuşak minimum (Newton için türevlenebilir). */
+export function softmin(a, b, k = 0.05) {
+  const m = Math.min(a, b);
+  return m - k * Math.log(Math.exp((m - a) / k) + Math.exp((m - b) / k));
+}
+
+export function softmax(a, b, k = 0.05) {
+  return -softmin(-a, -b, k);
+}

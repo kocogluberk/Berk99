@@ -180,6 +180,38 @@ export function compile(circuit) {
     wires.push({ id: w.id, n1: nodeOfKey(termKey(w.a.id, w.a.t)), n2: nodeOfKey(termKey(w.b.id, w.b.t)) });
   }
 
+  // Kablolarla birleşen düğümler aynı "ağ"dır (kablolar küçük dirençtir ama dijital olarak aynı noktadır)
+  const wp = new Map();
+  const wfind = (a) => {
+    while (wp.has(a) && wp.get(a) !== a) a = wp.get(a);
+    return a;
+  };
+  for (const w of wires) {
+    if (w.n1 === FLOAT || w.n2 === FLOAT) continue;
+    const a = wfind(w.n1);
+    const b = wfind(w.n2);
+    if (a !== b) {
+      // toprak (−1) her zaman kök kalsın
+      if (a === GROUND) wp.set(b, a);
+      else wp.set(a, b);
+    }
+  }
+  const netOf = (n) => (n === FLOAT || n == null ? FLOAT : wfind(n));
+
+  // Kod kenarlarını dinleyen dijital girişler: ağ -> [{comp, t}]
+  const listeners = new Map();
+  let maxFreq = 0;
+  for (const e of compNodes.values()) {
+    if (e.def.maxFreq) maxFreq = Math.max(maxFreq, e.def.maxFreq(e.comp) || 0);
+    if (!e.def.onEdge || !e.def.edgeInputs) continue;
+    for (const t of e.def.edgeInputs(e.comp)) {
+      const n = netOf(e.nodes[t]);
+      if (n === FLOAT) continue;
+      if (!listeners.has(n)) listeners.set(n, []);
+      listeners.get(n).push({ comp: e.comp, t });
+    }
+  }
+
   const hasGroundRoot = groundRoot != null;
   return {
     size: nodeCount + nBranches,
@@ -190,6 +222,9 @@ export function compile(circuit) {
     elev,
     inserted,
     hasGround: hasGroundRoot,
+    listeners,
+    netOf,
+    maxFreq,
     nonlinear: [...compNodes.values()].some((e) => e.def.nonlinear),
     dynamic: [...compNodes.values()].some((e) => e.def.dynamic),
   };
@@ -296,6 +331,10 @@ function makeCtx(A, z, x, env) {
       }
       z[br] = V;
     },
+    /** Matrise doğrudan katkı (kontrollü kaynaklar için) */
+    addA(r, c, v) {
+      if (r >= 0 && c >= 0) A[r][c] += v;
+    },
     /** Doğrusallaştırılmış çok uçlu eleman: I0[k] düğümden elemana giren akım, J[k][j] = dI_k/dv_j, Jv0[k] = Σ J v0 */
     nl(nodes, I0, J, Jv0) {
       for (let k = 0; k < nodes.length; k++) {
@@ -317,6 +356,9 @@ export function gaussSolve(A, b) {
   const n = b.length;
   const M = A.map((row) => Float64Array.from(row));
   const x = Float64Array.from(b);
+  let scale = 0;
+  for (const row of M) for (let k = 0; k < n; k++) scale = Math.max(scale, Math.abs(row[k]));
+  const tiny = Math.max(1e-300, scale * 1e-22);
   for (let col = 0; col < n; col++) {
     let piv = col;
     let best = Math.abs(M[col][col]);
@@ -327,7 +369,7 @@ export function gaussSolve(A, b) {
         piv = r;
       }
     }
-    if (best < 1e-15) return null;
+    if (!(best > tiny)) return null;
     if (piv !== col) {
       [M[piv], M[col]] = [M[col], M[piv]];
       [x[piv], x[col]] = [x[col], x[piv]];

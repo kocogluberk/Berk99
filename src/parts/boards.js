@@ -54,9 +54,24 @@ function boardPart(key, spec) {
         st.pins = new Map();
         st.error = null;
         st.serial = [];
-        st.rt = new Runtime({ code: c.props.code, lang, spec, st, startTime: sim.time, read: (g) => readGpio(sim, c, gpioT, g) });
+        st.rt = new Runtime({ code: c.props.code, lang, spec, st, startTime: sim.time, read: (g) => readGpio(sim, c, gpioT, g), sim, comp: c });
+        st.rt.onWrite = (g, lv) => {
+          const t = gpioT.get(g);
+          if (t != null) sim.notifyDigital(c, t, lv, st.rt.time);
+        };
       }
       st.rt.runUntil(tEnd);
+      // Kodla sürülen pinlerin dijital seviyesi (entegreler için)
+      const net = sim.net;
+      if (net) {
+        for (const [g, t] of gpioT) {
+          const ps = st.pins.get(g);
+          const n = net.netOf(net.nodeOfKey(`${c.id}:${t}`));
+          if (n < 0) continue;
+          if (ps && ps.mode === 'out') sim.driven.set(n, ps.duty != null ? (ps.duty >= 0.5 ? 1 : 0) : ps.value);
+          else sim.driven.delete(n);
+        }
+      }
     },
     stamp(ctx, c, st, e) {
       const ng = e.nodes[gnd[0]];

@@ -4,10 +4,13 @@ import { getPart } from '../parts/index.js';
 
 const SHORT_CIRCUIT_CURRENT = 20; // A
 const MAX_STEPS_PER_ADVANCE = 80;
+const MAX_FINE_STEPS = 4000;
 
 export class Simulation {
   constructor(circuit) {
     this.h = 0.5e-3; // s — temel zaman adımı
+    this.timeBudget = Infinity; // ms — bir advance() çağrısında harcanabilecek en uzun süre (arayüz 14 ms verir)
+    this.slowed = false;
     this.setCircuit(circuit);
   }
 
@@ -19,7 +22,7 @@ export class Simulation {
     this.x = null;
     this.dirty = true;
     this.result = null;
-    this.toneByNode = new Map();
+    this.driven = new Map();
   }
 
   /** Yapı, konum veya özellik değiştiğinde çağrılır. */
@@ -38,6 +41,7 @@ export class Simulation {
     this.time = 0;
     this.x = null;
     this.dirty = true;
+    this.driven = new Map();
   }
 
   ensureNet() {
@@ -48,6 +52,7 @@ export class Simulation {
     const ids = new Set(this.circuit.components.map((c) => c.id));
     for (const id of [...this.states.keys()]) if (!ids.has(id)) this.states.delete(id);
     if (this.x && this.x.length !== this.net.size) this.x = null;
+    this.driven = new Map();
     this.dirty = false;
     return this.net;
   }
@@ -70,19 +75,52 @@ export class Simulation {
       if (!this.result || this.needSolve) this.refresh();
       return this.result;
     }
-    let steps = Math.ceil(simDt / this.h - 1e-9);
-    let h = this.h;
-    if (steps > MAX_STEPS_PER_ADVANCE) {
+    const fine = net.maxFreq > 0;
+    const base = fine ? Math.min(this.h, Math.max(1e-5, 1 / (40 * net.maxFreq))) : this.h;
+    let steps = Math.ceil(simDt / base - 1e-9);
+    let h = base;
+    if (!fine && steps > MAX_STEPS_PER_ADVANCE) {
       steps = MAX_STEPS_PER_ADVANCE;
       h = Math.min(simDt / steps, 5e-3);
     }
+    if (fine) steps = Math.min(steps, MAX_FINE_STEPS);
     const allEvents = [];
+    const t0 = performance.now();
+    this.slowed = fine && Math.ceil(simDt / base - 1e-9) > MAX_FINE_STEPS;
     for (let k = 0; k < Math.max(1, steps); k++) {
       const r = this._step(h);
       allEvents.push(...r.events);
+      if (k > 0 && performance.now() - t0 > this.timeBudget) {
+        this.slowed = true;
+        break;
+      }
     }
     this.result.events = allEvents;
+    this.result.slowed = this.slowed;
     return this.result;
+  }
+
+  /** Bir programın pine yazdığı anda (adım beklemeden) aynı ağdaki dijital entegrelere kenar bildirir. */
+  notifyDigital(comp, t, level, time) {
+    const net = this.ensureNet();
+    const n = net.netOf(net.nodeOfKey(termKey(comp.id, t)));
+    if (n === FLOAT) return;
+    this.driven.set(n, level);
+    const ls = net.listeners.get(n);
+    if (!ls) return;
+    for (const { comp: c, t: ct } of ls) {
+      const def = getPart(c.type);
+      def.onEdge(c, stateOf(this.states, c), ct, level, this, time);
+    }
+  }
+
+  /** Bir düğümün dijital seviyesi: kod tarafından sürülüyorsa o seviye, değilse gerilim eşikleri. */
+  nodeLevel(n, vcc) {
+    if (n === FLOAT || n == null) return null;
+    const w = this.net ? this.net.netOf(n) : n;
+    if (this.driven.has(w)) return this.driven.get(w);
+    const v = n >= 0 ? this.x?.[n] ?? 0 : 0;
+    return v > 0.6 * vcc ? 1 : v < 0.3 * vcc ? 0 : null;
   }
 
   _step(h) {
@@ -125,7 +163,7 @@ export class Simulation {
       const parts = [];
       for (const ph of phases) {
         this.pwmPhase = ph.m;
-        const sol = solveNet(net, this.states, { dt, time: this.time, x0: this.x, sim: this });
+        const sol = solveNet(net, this.states, { dt, time: commit && dt ? this.time + dt : this.time, x0: this.x, sim: this });
         if (!sol.ok) {
           ok = false;
           break;

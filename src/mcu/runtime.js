@@ -11,7 +11,9 @@ const STMT_COST = 4e-6; // s — her deyim için harcanan simülasyon süresi
 const MAX_SERIAL_LINES = 400;
 
 export class Runtime {
-  constructor({ code, lang, spec, st, startTime = 0, read }) {
+  constructor({ code, lang, spec, st, startTime = 0, read, sim = null, comp = null }) {
+    this.sim = sim;
+    this.comp = comp;
     this.code = code;
     this.lang = lang;
     this.spec = spec;
@@ -130,9 +132,12 @@ export class Runtime {
     }
     if (p.mode !== 'out') this.checkPin(g, line, { output: true });
     p.mode = 'out';
-    p.value = v ? 1 : 0;
+    const lv = v ? 1 : 0;
+    const edge = p.value !== lv || p.duty != null;
+    p.value = lv;
     p.duty = null;
     p.tone = 0;
+    if (edge && this.onWrite) this.onWrite(g, lv);
   }
 
   pwm(g, duty, line, freq) {
@@ -392,6 +397,15 @@ export class Runtime {
           throw new CodeError('attachInterrupt (kesmeler) desteklenmiyor; loop() içinde digitalRead ile kontrol edin.', rt.line);
         },
         digitalPinToInterrupt: ([g]) => g,
+        shiftOut: ([dataPin, clockPin, order, val], n) => {
+          for (let i = 0; i < 8; i++) {
+            const bit = order === 0 ? (val >> i) & 1 : (val >> (7 - i)) & 1;
+            rt.write(dataPin, bit, L(n));
+            rt.write(clockPin, 1, L(n));
+            rt.write(clockPin, 0, L(n));
+          }
+          rt.time += 8 * 3 * STMT_COST;
+        },
         yield: () => undefined,
       }),
     );
