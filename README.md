@@ -4,16 +4,17 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 
 ## Özellikler
 
-### Malzeme kütüphanesi (35 parça)
+### Malzeme kütüphanesi (70+ parça)
 
 | Kategori | Parçalar |
 | --- | --- |
-| Kaynaklar | Pil (AA, AAA, 9 V, CR2032, Li-ion 18650, 4×AA veya özel), ayarlı DC güç kaynağı, toprak (GND) |
-| Pasif | Direnç (renk bantlı), potansiyometre, LDR (ışık sensörü), NTC termistör, seramik ve elektrolitik kondansatör, bobin, sigorta |
-| Yarı iletken | Diyot (1N4007), Schottky (1N5819), zener, LED (6 renk), RGB LED, NPN (BC547) ve PNP (BC557) transistör, N-MOSFET |
-| Giriş | Anahtar, buton (basılı tut), 5 V röle |
-| Çıkış | Ampul, DC motor, buzzer (sesli), 7 segment gösterge |
-| Ölçü | Ampermetre, voltmetre (3B ekranlı), prob ile ölçüm aracı |
+| Kaynaklar | Pil (AA, AAA, 9 V, CR2032, Li-ion 18650, 4×AA veya özel), ayarlı DC güç kaynağı, AC kaynak (6–230 V, 50/60 Hz), toprak (GND) |
+| Pasif | Direnç (renk bantlı), potansiyometre, LDR, NTC termistör, seramik ve elektrolitik kondansatör, bobin, sigorta, transformatör |
+| Yarı iletken | Diyot, Schottky, zener, LED (6 renk), RGB LED, köprü diyot, NPN/PNP transistör, N-MOSFET |
+| Entegre | 555 zamanlayıcı, LM358 op-amp, 74HC00/08/32/86/04 mantık kapıları, 74HC595 kaydırma yazmacı, 7805 ve AMS1117 regülatör, PC817 optokuplör |
+| Modüller | Servo (SG90), 16×2 / 20×4 LCD (I2C), HC-SR04 mesafe, DHT11/22 sıcaklık-nem, PIR hareket, NeoPixel şerit/halka, joystick, step motor (28BYJ-48 + ULN2003), toprak nem sensörü |
+| Giriş / Çıkış | Anahtar, buton, röle, ampul, DC motor, buzzer (sesli), 7 segment gösterge |
+| Ölçü | Osiloskop (2 kanal, büyük ekran, Vpp/frekans), sinyal jeneratörü, multimetre (V⎓, V∿, A, Ω, süreklilik), ampermetre, voltmetre, mantık probu |
 | Montaj | Breadboard (yarım / tam) — parçaları deliklere sürükleyince bacaklar otomatik takılır |
 | Kartlar | Arduino Uno, Arduino Nano, ESP32 DevKit, Raspberry Pi 4, Raspberry Pi Pico |
 
@@ -25,22 +26,29 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 
 ### Kartları kodla programlama
 
-- **Arduino Uno / Nano / ESP32:** Arduino C/C++ — `setup()`, `loop()`, `pinMode`, `digitalWrite/Read`, `analogWrite/Read`, `delay`, `millis`, `tone`, `map`, `Serial.print/println/printf`, diziler, fonksiyonlar, `switch`, `#define`…
-- **Raspberry Pi 4:** Python — `RPi.GPIO` (BCM/BOARD, PWM) ve `gpiozero` (`LED`, `PWMLED`, `Button`, `Buzzer`), `time.sleep`.
-- **Raspberry Pi Pico:** MicroPython — `machine.Pin`, `PWM`, `ADC`, `time.sleep_ms`.
+- **Arduino Uno / Nano / ESP32:** Arduino C/C++ — `setup()`, `loop()`, `pinMode`, `digitalWrite/Read`, `analogWrite/Read`, `delay`, `millis`, `tone`, `map`, `pulseIn`, `shiftOut`, `Serial.print/println/printf`, diziler, fonksiyonlar, `switch`, `#define`. Kütüphaneler: `Servo`, `LiquidCrystal_I2C`, `DHT`, `Adafruit_NeoPixel`, `Stepper`, `Wire`.
+- **Raspberry Pi 4:** Python — `RPi.GPIO` (BCM/BOARD, PWM), `gpiozero` (`LED`, `PWMLED`, `Button`, `Buzzer`, `Servo`, `AngularServo`, `DistanceSensor`, `MotionSensor`), `RPLCD`, `adafruit_dht`, `time.sleep`.
+- **Raspberry Pi Pico:** MicroPython — `machine.Pin`, `PWM`, `ADC`, `I2C`, `dht`, `neopixel`, `i2c_lcd`, `time.sleep_ms`.
+- **Seri çizici:** `Serial.println(deger)` ile yazdırılan sayılar grafik olarak çizilir (Metin / Grafik sekmesi).
 - Kod düzenleyicide satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
 - Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
 
-### Hazır projeler
+### Hazır projeler (34 adet)
 
-LED + direnç, RC şarj/deşarj, transistörle motor, zener regülatör, Arduino Blink, trafik ışığı, butonla LED, potansiyometre, kayan ışık, 7 segment sayaç, buzzer melodisi, Raspberry Pi LED ve buton, Pico Blink ve potansiyometre — hepsi breadboard üzerinde kurulu.
+Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu ve RC filtre (osiloskop).
+
+### Dersler
+
+Adım adım, devre üzerinde otomatik kontrol edilen 6 ders: Ohm yasası, seri/paralel, LED ve direnç, kondansatör şarjı, Arduino Blink, mantık kapıları.
 
 ### Etkileşim
 
 - Kamerayı döndür / kaydır / yakınlaştır; parçaları sürükle, `R` ile döndür, `Del` ile sil.
 - **Kablo** aracıyla uçlar, breadboard delikleri ve kart pinleri arasında kablo çek; kablo rengini seç.
 - Butona basılı tut, anahtara iki kez tıkla, potansiyometre / LDR / sıcaklık kaydırıcılarıyla oyna.
-- `Ctrl+S` / `Ctrl+O` ile devreyi `.devre` dosyasına kaydet / aç.
+- `Ctrl+S` / `Ctrl+O` ile devreyi `.devre` dosyasına kaydet / aç; çalışma her 10 saniyede otomatik kaydedilir.
+- `Ctrl+Z` / `Ctrl+Y` geri al / yinele, `Ctrl+C` / `Ctrl+V` / `Ctrl+D` kopyala / yapıştır / çoğalt.
+- **📐 Şema** (veya `Tab`): devrenin 2B şematik çizimi. **📷**: ekran görüntüsü. **Malzeme listesi**: kopyala veya CSV olarak kaydet.
 
 ## Windows programı (.exe)
 
@@ -77,10 +85,10 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/circuit.js` | Devre modeli, kaydet/aç, formdan devre üretme |
 | `src/sim/` | Derleyici (union-find), MNA + Newton-Raphson çözücü, zaman adımlı simülasyon |
 | `src/parts/` | Parça tanımları (elektriksel modeller, terminaller, özellik şemaları) |
-| `src/mcu/` | Kart pin haritaları, Arduino C ve Python ayrıştırıcıları/yorumlayıcıları, örnek programlar |
+| `src/mcu/` | Kart pin haritaları, Arduino C ve Python ayrıştırıcıları/yorumlayıcıları, modül kütüphaneleri, örnek programlar |
 | `src/models/` | Parçaların prosedürel 3B modelleri |
 | `src/presets.js` | Breadboard üzerinde hazır projeler |
-| `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, ses |
+| `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, ses, 2B şema, osiloskop/seri çizici, dersler, geri al |
 | `src/scene.js` | Sahne, kamera, akım animasyonu, fare etkileşimi |
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |

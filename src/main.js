@@ -8,6 +8,11 @@ import { updateBuzzers, setMuted, click as clickSound } from './ui/audio.js';
 import { PRESETS } from './presets.js';
 import { LED_COLORS } from './parts/semi.js';
 import { gpioTerminals } from './mcu/boards.js';
+import { History } from './ui/history.js';
+import { SchematicView } from './ui/schematic.js';
+import { LessonPanel } from './ui/lessons.js';
+import { drawPlot } from './ui/plotter.js';
+import { drawScopeCanvas } from './models/extra.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
@@ -18,6 +23,16 @@ let running = true;
 let speed = 1;
 let uiClock = 0;
 let lastSerialKey = '';
+let serialTab = 'text';
+let clipboard = null;
+const hist = new History();
+const AUTOSAVE_KEY = 'devre3b.autosave';
+
+/** Değişiklikten önce geri alma noktası kaydeder. */
+function record() {
+  hist.record(circuit.toJSON());
+  updateUndoButtons();
+}
 
 // ------------------------------------------------------------------ 3B görünüm
 
@@ -34,6 +49,7 @@ const view = new CircuitView($('#viewport'), {
     c.props.pressed = down;
     changed();
   },
+  onDragStart: () => record(),
   onDragMove: (id) => {
     sim.changed();
     sim.ensureNet();
@@ -45,6 +61,7 @@ const view = new CircuitView($('#viewport'), {
     view.refreshPositions();
   },
   onConnect: (a, b) => {
+    record();
     if (circuit.addWire(a, b)) {
       view.rebuild();
       changed();
@@ -63,6 +80,7 @@ const view = new CircuitView($('#viewport'), {
 
 function frame(dt) {
   if (!circuit) return;
+  drawScopePanel();
   if (running) sim.advance(dt * speed);
   else if (sim.needSolve || !sim.result) sim.refresh();
   const res = sim.result;
@@ -100,15 +118,19 @@ function refreshUI() {
   renderAnalysis();
   refreshReadings();
   renderBoardPanel(false);
-  $('#sim-time').textContent = `${(sim.time || 0).toFixed(1).replace('.', ',')} s`;
+  $('#sim-time').textContent = `${(sim.time || 0).toFixed(1).replace('.', ',')} s${sim.result?.slowed ? ' 🐢' : ''}`;
+  $('#sim-time').title = sim.result?.slowed ? 'Devre çok hızlı değişiyor; simülasyon gerçek zamandan yavaş çalışıyor.' : 'Simülasyon zamanı';
   updateAudio();
+  schematic.render(circuit, sim, view.selected);
+  renderBOM();
+  if (!$('#pane-lessons').hidden && lessons.update({ circuit, sim })) toast('✓ Ders adımı tamamlandı!');
 }
 
-function loadCircuit(c, { fit = true } = {}) {
+function loadCircuit(c, { keepCamera = false } = {}) {
   circuit = c;
   sim = c.sim;
-  view.setCircuit(c);
-  if (!fit) view.fitView();
+  sim.timeBudget = 14;
+  view.setCircuit(c, { keepCamera });
   $('#empty').hidden = c.components.length > 0;
   changed();
   view.select(null);
@@ -117,14 +139,16 @@ function loadCircuit(c, { fit = true } = {}) {
 // ------------------------------------------------------------------ sol panel: sekmeler
 
 function selectTab(id) {
-  for (const t of ['lib', 'form', 'presets']) {
+  for (const t of ['lib', 'form', 'presets', 'lessons']) {
     const on = t === id;
     $(`#tab-${t}`).classList.toggle('active', on);
     $(`#tab-${t}`).setAttribute('aria-selected', on);
     $(`#pane-${t}`).hidden = !on;
   }
 }
-for (const t of ['lib', 'form', 'presets']) $(`#tab-${t}`).addEventListener('click', () => selectTab(t));
+for (const t of ['lib', 'form', 'presets', 'lessons']) $(`#tab-${t}`).addEventListener('click', () => selectTab(t));
+const lessons = new LessonPanel($('#pane-lessons'));
+const schematic = new SchematicView($('#viewport'), { onSelect: (sel) => view.select(sel) });
 
 renderLibrary($('#pane-lib'), { onAdd: (type) => addPart(type) });
 
@@ -232,6 +256,7 @@ function generate() {
     $('#form-error').textContent = e.message;
     return;
   }
+  record();
   loadCircuit(buildCircuit(spec));
   setStatus('Devre oluşturuldu. Parçaları sürükleyebilir, anahtara iki kez tıklayabilirsiniz.');
 }
@@ -271,6 +296,7 @@ document.querySelectorAll('input[name="topology"]').forEach((r) => r.addEventLis
           fillForm(p.form);
           generate();
         } else {
+          record();
           loadCircuit(p.build());
           setStatus(`“${p.name}” projesi yüklendi.`);
         }
@@ -283,7 +309,8 @@ document.querySelectorAll('input[name="topology"]').forEach((r) => r.addEventLis
 
 // ------------------------------------------------------------------ parça ekleme
 
-function addPart(type, pos) {
+function addPart(type, pos, props = {}, rot = 0) {
+  record();
   const def = getPart(type);
   if (!pos) {
     const t = view.controls.target;
@@ -304,7 +331,7 @@ function addPart(type, pos) {
       }
     }
   }
-  const comp = circuit.addComponent(type, {}, pos, 0);
+  const comp = circuit.addComponent(type, structuredClone(props), pos, rot);
   $('#empty').hidden = true;
   view.rebuild();
   changed();
@@ -424,6 +451,7 @@ function renderProps() {
     }
     ${(c.type === 'resistor' || c.type === 'lamp' || c.type === 'motor') && R ? `<p class="hint formula">V = I · R → ${fmt(Math.abs(r.I), 'A')} × ${fmt(R, 'Ω')} = ${fmt(Math.abs(r.I) * R, 'V')}</p>` : ''}
     ${c.type === 'led' ? `<p class="hint formula">Önerilen seri direnç (5 V, 15 mA): R = (5 − ${(LED_COLORS[c.props.color] || LED_COLORS.red).vf}) / 0,015 ≈ ${Math.round((5 - (LED_COLORS[c.props.color] || LED_COLORS.red).vf) / 0.015)} Ω</p>` : ''}
+    ${c.type === 'multimeter' || c.type === 'logicprobe' ? '<div class="big-reading" id="big-read">—</div>' : ''}
     <div class="pfields">${fields}</div>
     <div class="actions">
       ${c.type !== 'junction' ? '<button id="p-rot" title="R">⟳ Döndür</button>' : ''}
@@ -461,6 +489,7 @@ function fieldHTML(f, c, i) {
 function bindFields(body, c, def) {
   const schema = (def.schema || []).filter((f) => !f.when || f.when(c));
   const set = (f, v, { rebuild = false } = {}) => {
+    record();
     c.props[f.key] = v;
     if (f.apply) f.apply(c, v);
     if (f.custom && c.props.model && c.props.model !== 'custom') c.props.model = 'custom';
@@ -487,6 +516,8 @@ function bindFields(body, c, def) {
     }),
   );
   body.querySelectorAll('input.slider').forEach((inp) => {
+    inp.addEventListener('pointerdown', () => record());
+    inp.addEventListener('keydown', () => record());
     inp.addEventListener('input', () => {
       const f = schema[inp.dataset.i];
       let v = parseFloat(inp.value);
@@ -564,6 +595,7 @@ function renderWireProps(body, id) {
     <div class="actions"><button id="p-del" class="danger">Kabloyu sil</button></div>`;
   body.querySelectorAll('.sw').forEach((s) =>
     s.addEventListener('click', () => {
+      record();
       w.color = Number(s.dataset.c);
       view.refreshLabels();
       renderProps();
@@ -577,6 +609,15 @@ function refreshReadings() {
   if (!sel || sel.kind !== 'comp') return;
   const c = circuit.getComponent(sel.id);
   const r = sim.result?.comp.get(sel.id);
+  const big = document.getElementById('big-read');
+  if (big && r) {
+    if (c?.type === 'logicprobe') big.textContent = r.level === 1 ? 'HIGH (1)' : r.level === 0 ? 'LOW (0)' : 'belirsiz / boşta';
+    else if (r.reading) {
+      const { value, unit } = r.reading;
+      big.textContent = value == null ? 'OL' : unit === 'Ω' ? fmt(value, 'Ω') : unit === 'V~' ? `${fmt(value, 'V')} AC` : fmt(value, unit);
+      if (r.beep) big.textContent += ' 🔊';
+    }
+  }
   const vals = document.querySelectorAll('#props-body .readings b');
   if (!c || !r || vals.length < 3) return;
   const def = getPart(c.type);
@@ -604,6 +645,7 @@ function renderBoardPanel(force) {
   const key = `${c.id}:${lines.length}:${lines[lines.length - 1] ?? ''}`;
   if (force || key !== lastSerialKey) {
     lastSerialKey = key;
+    if (serialTab === 'plot') drawPlot($('#plotter'), lines);
     const pre = $('#serial');
     pre.textContent = lines.length ? lines.slice(-200).join('\n') : '(henüz çıktı yok — Serial.println / print kullan)';
     pre.scrollTop = pre.scrollHeight;
@@ -642,6 +684,7 @@ function editCode(c) {
     code: c.props.code,
     error: st?.error,
     onRun: (code) => {
+      record();
       c.props.code = code;
       c.props.running = true;
       const s2 = sim.states.get(c.id);
@@ -687,6 +730,7 @@ function updateAudio() {
 // ------------------------------------------------------------------ düzenleme işlemleri
 
 function toggleSwitch(id) {
+  record();
   const c = circuit.getComponent(id);
   c.props.closed = !c.props.closed;
   changed();
@@ -698,6 +742,7 @@ function rotateSelected() {
   if (s?.kind !== 'comp') return;
   const c = circuit.getComponent(s.id);
   if (!c || c.type === 'junction') return;
+  record();
   c.rot = (c.rot + 1) % 4;
   sim.changed();
   sim.ensureNet();
@@ -708,6 +753,7 @@ function rotateSelected() {
 function deleteSelected() {
   const s = view.selected;
   if (!s) return;
+  record();
   if (s.kind === 'comp') circuit.removeComponent(s.id);
   else circuit.removeWire(s.id);
   view.selected = null;
@@ -830,7 +876,8 @@ $('#btn-reset').addEventListener('click', () => {
   setStatus('Simülasyon sıfırlandı: kondansatörler boşaldı, programlar baştan başladı.');
 });
 $('#btn-new').addEventListener('click', () => {
-  if (circuit.components.length && !confirm('Mevcut devre silinsin ve boş tezgâh açılsın mı?')) return;
+  if (circuit.components.length && !confirm('Mevcut devre silinsin ve boş tezgâh açılsın mı? (Ctrl+Z ile geri alabilirsin)')) return;
+  record();
   loadCircuit(new Circuit());
   $('#empty').hidden = false;
   selectTab('lib');
@@ -838,6 +885,25 @@ $('#btn-new').addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   if (editorOpen() || e.target.closest('input, select, textarea')) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod) {
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) undo();
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) redo();
+    else if (k === 'c') copySelected();
+    else if (k === 'v') paste();
+    else if (k === 'd') {
+      copySelected();
+      paste();
+    } else return;
+    e.preventDefault();
+    return;
+  }
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    toggleSchematic();
+    return;
+  }
   if (e.key === 'Escape') {
     view.cancel();
     if (view.mode === 'select') view.select(null);
@@ -852,6 +918,227 @@ window.addEventListener('keydown', (e) => {
     $('#btn-run').click();
   }
 });
+
+// ------------------------------------------------------------------ geri al / yinele, kopyala / yapıştır
+
+function updateUndoButtons() {
+  $('#btn-undo').disabled = !hist.canUndo();
+  $('#btn-redo').disabled = !hist.canRedo();
+}
+
+function restoreSnapshot(snap) {
+  if (!snap) return;
+  const sel = view.selected;
+  loadCircuit(Circuit.fromJSON(snap), { keepCamera: true });
+  if (sel?.kind === 'comp' && circuit.getComponent(sel.id)) view.select(sel);
+  updateUndoButtons();
+}
+
+function undo() {
+  const snap = hist.undo(circuit.toJSON());
+  if (!snap) return setStatus('Geri alınacak işlem yok.');
+  restoreSnapshot(snap);
+  setStatus('Geri alındı.');
+}
+
+function redo() {
+  const snap = hist.redo(circuit.toJSON());
+  if (!snap) return setStatus('Yinelenecek işlem yok.');
+  restoreSnapshot(snap);
+  setStatus('Yinelendi.');
+}
+
+function copySelected() {
+  const s = view.selected;
+  if (s?.kind !== 'comp') return;
+  const c = circuit.getComponent(s.id);
+  if (!c || c.type === 'junction') return;
+  clipboard = { type: c.type, props: structuredClone(c.props), rot: c.rot, pos: { ...c.pos } };
+  setStatus(`${c.label} kopyalandı. Ctrl+V ile yapıştır.`);
+}
+
+function paste() {
+  if (!clipboard) return;
+  const pos = { x: clipboard.pos.x + 2, z: clipboard.pos.z + 2 };
+  clipboard.pos = pos;
+  const props = structuredClone(clipboard.props);
+  delete props.burned;
+  delete props.blown;
+  addPart(clipboard.type, pos, props, clipboard.rot);
+}
+
+$('#btn-undo').addEventListener('click', undo);
+$('#btn-redo').addEventListener('click', redo);
+
+// ------------------------------------------------------------------ 2B şema, ekran görüntüsü, malzeme listesi
+
+function toggleSchematic() {
+  const on = !schematic.visible;
+  schematic.setVisible(on);
+  $('#btn-2d').classList.toggle('on', on);
+  view.labelRenderer.domElement.style.visibility = on ? 'hidden' : '';
+  if (on) schematic.render(circuit, sim, view.selected);
+  setStatus(on ? '2B şema görünümü. Parçaya tıklayarak seçebilirsin; 3B’ye dönmek için Tab.' : '3B görünüm.');
+}
+$('#btn-2d').addEventListener('click', toggleSchematic);
+
+async function saveBlob({ name, data, encoding = 'utf8', mime, filters }) {
+  if (window.devre?.saveFile) {
+    const r = await window.devre.saveFile({ defaultPath: name, data, encoding, filters });
+    if (!r.canceled) toast(`Kaydedildi: ${r.filePath}`);
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = encoding === 'base64' ? `data:${mime};base64,${data}` : URL.createObjectURL(new Blob([data], { type: mime }));
+  a.download = name;
+  a.click();
+}
+
+$('#btn-shot').addEventListener('click', async () => {
+  const url = view.screenshot();
+  await saveBlob({ name: 'devre-3b.png', data: url.split(',')[1], encoding: 'base64', mime: 'image/png', filters: [{ name: 'PNG resmi', extensions: ['png'] }] });
+});
+
+function bomRows() {
+  const map = new Map();
+  for (const c of circuit.components) {
+    if (c.type === 'junction') continue;
+    const def = getPart(c.type);
+    const val = componentValueText(c);
+    const key = `${def.name}|${val}`;
+    if (!map.has(key)) map.set(key, { name: def.name, value: val, labels: [] });
+    map.get(key).labels.push(c.label);
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+}
+
+let bomKey = '';
+function renderBOM() {
+  const rows = bomRows();
+  const key = JSON.stringify(rows);
+  if (key === bomKey) return;
+  bomKey = key;
+  const body = $('#bom-body');
+  if (!rows.length) {
+    body.className = 'muted';
+    body.textContent = '—';
+    return;
+  }
+  body.className = '';
+  body.innerHTML = `<table class="tbl"><thead><tr><th>Adet</th><th>Parça</th><th>Değer</th><th>Etiketler</th></tr></thead><tbody>${rows
+    .map((r) => `<tr><td>${r.labels.length}</td><td>${esc(r.name)}</td><td>${esc(r.value)}</td><td>${esc(r.labels.join(', '))}</td></tr>`)
+    .join('')}</tbody></table>`;
+}
+
+function bomText(sep) {
+  return [['Adet', 'Parça', 'Değer', 'Etiketler'], ...bomRows().map((r) => [r.labels.length, r.name, r.value, r.labels.join(' ')])]
+    .map((cols) => cols.map((v) => (sep === ';' ? `"${String(v).replace(/"/g, '""')}"` : v)).join(sep))
+    .join('\n');
+}
+$('#bom-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(bomText('\t'));
+    toast('Malzeme listesi panoya kopyalandı.');
+  } catch {
+    toast('Panoya kopyalanamadı.', 'bad');
+  }
+});
+$('#bom-csv').addEventListener('click', () =>
+  saveBlob({ name: 'malzeme-listesi.csv', data: '\ufeff' + bomText(';'), mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] }),
+);
+
+// ------------------------------------------------------------------ osiloskop paneli ve seri çizici
+
+function selectedOf(type) {
+  const s = view.selected;
+  if (s?.kind !== 'comp') return null;
+  const c = circuit.getComponent(s.id);
+  return c && c.type === type ? c : null;
+}
+
+function drawScopePanel() {
+  const c = selectedOf('scope');
+  const panel = $('#scope-panel');
+  panel.hidden = !c;
+  if (!c) return;
+  const cv = $('#scope-canvas');
+  const st = sim.states.get(c.id);
+  drawScopeCanvas(cv.getContext('2d'), cv.width, cv.height, c, st, true);
+  if ((uiClock || 0) > 0.15) return;
+  const buf = st?.buf || [];
+  const span = c.props.timeDiv * 10;
+  const tEnd = buf.at(-1)?.[0] ?? 0;
+  const stats = (ch) => {
+    const vs = buf.filter((b) => b[0] >= tEnd - span && b[ch] != null).map((b) => b[ch]);
+    if (!vs.length) return null;
+    const mx = Math.max(...vs);
+    const mn = Math.min(...vs);
+    const mid = (mx + mn) / 2;
+    let cross = [];
+    const win = buf.filter((b) => b[0] >= tEnd - span && b[ch] != null);
+    for (let i = 1; i < win.length; i++) if (win[i - 1][ch] < mid && win[i][ch] >= mid) cross.push(win[i][0]);
+    const f = cross.length > 1 && mx - mn > 0.05 ? (cross.length - 1) / (cross.at(-1) - cross[0]) : null;
+    return { mx, mn, f };
+  };
+  const a = stats(1);
+  const b = stats(2);
+  const cell = (n, s2) =>
+    s2 ? `<div><span>${n} Vpp / Vmaks</span><b>${fmt(s2.mx - s2.mn, 'V')} / ${fmt(s2.mx, 'V')}</b></div><div><span>${n} frekans</span><b>${s2.f ? fmt(s2.f, 'Hz') : '—'}</b></div>` : `<div><span>${n}</span><b>bağlı değil</b></div>`;
+  $('#scope-stats').innerHTML = cell('CH1', a) + cell('CH2', b);
+}
+
+$('#st-text').addEventListener('click', () => setSerialTab('text'));
+$('#st-plot').addEventListener('click', () => setSerialTab('plot'));
+function setSerialTab(t) {
+  serialTab = t;
+  $('#st-text').classList.toggle('active', t === 'text');
+  $('#st-plot').classList.toggle('active', t === 'plot');
+  $('#serial').hidden = t !== 'text';
+  $('#plotter').hidden = t !== 'plot';
+  renderBoardPanel(true);
+}
+
+// ------------------------------------------------------------------ otomatik kayıt
+
+function autosave() {
+  try {
+    if (!circuit.components.length) return;
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ app: 'devre-3b', version: 2, circuit: circuit.toJSON(), at: Date.now() }));
+  } catch {
+    /* depolama kapalı olabilir */
+  }
+}
+setInterval(autosave, 10000);
+window.addEventListener('beforeunload', autosave);
+
+function offerRestore() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(AUTOSAVE_KEY);
+  } catch {
+    return;
+  }
+  if (!saved) return;
+  let loaded;
+  try {
+    loaded = parseCircuitFile(saved);
+  } catch {
+    return;
+  }
+  if (!loaded.components.length) return;
+  const banner = $('#restore-banner');
+  banner.hidden = false;
+  $('#restore-yes').onclick = () => {
+    banner.hidden = true;
+    record();
+    loadCircuit(loaded);
+    setStatus('Son çalışman geri yüklendi.');
+  };
+  $('#restore-no').onclick = () => {
+    banner.hidden = true;
+  };
+  setTimeout(() => (banner.hidden = true), 20000);
+}
 
 // ------------------------------------------------------------------ masaüstü (Electron): kaydet / aç
 
@@ -872,7 +1159,9 @@ async function openCircuit() {
   try {
     const r = await window.devre.openCircuit();
     if (r.canceled) return;
-    loadCircuit(parseCircuitFile(r.content));
+    const loaded = parseCircuitFile(r.content);
+    record();
+    loadCircuit(loaded);
     toast(`Açıldı: ${r.filePath}`);
   } catch (e) {
     toast(`Dosya açılamadı: ${e.message}`, 'bad');
@@ -925,7 +1214,10 @@ updateTopologyUI();
 updateRunButton();
 loadCircuit(PRESETS.find((p) => p.name === 'Trafik ışığı').build());
 selectTab('presets');
-setStatus('Hoş geldin! Projeler’den birini aç, Malzemeler’den parça sürükle ya da kartı seçip kodunu değiştir.');
+setStatus('Hoş geldin! Projeler’den birini aç, Malzemeler’den parça sürükle ya da Dersler ile adım adım öğren.');
+hist.clear();
+updateUndoButtons();
+offerRestore();
 window.__app = {
   get circuit() {
     return circuit;

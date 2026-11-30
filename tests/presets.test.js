@@ -154,3 +154,93 @@ test('Pico Blink ve Pico potansiyometre', () => {
   t.run(0.5);
   assert.ok(t.I(t.find('led')) > 1e-4, `I=${t.I(t.find('led'))}`);
 });
+
+test('v3 projeleri: 555, gece lambası, AND, 595, 7805, modüller, ölçüm', () => {
+  let t = setup('555 yanıp sönen LED');
+  const s = [];
+  for (let k = 0; k < 16; k++) {
+    t.run(0.25);
+    s.push(t.I(t.find('led')));
+  }
+  assert.ok(s.some((x) => x > 0.005) && s.some((x) => x < 1e-4), `555: ${s.map((x) => x.toFixed(4)).join(',')}`);
+
+  t = setup('Gece lambası (LDR + LM358)');
+  t.run(0.1);
+  assert.ok(t.I(t.find('led')) < 1e-4, 'aydınlıkta sönük');
+  t.find('ldr').props.lux = 2;
+  t.sim.changed();
+  t.run(0.1);
+  assert.ok(t.I(t.find('led')) > 0.005, `karanlıkta yanar: ${t.I(t.find('led'))}`);
+
+  t = setup('AND kapısı');
+  t.run(0.1);
+  assert.ok(t.I(t.find('led')) < 1e-4);
+  t.find('button', 0).props.pressed = true;
+  t.sim.changed();
+  t.run(0.1);
+  assert.ok(t.I(t.find('led')) < 1e-4, 'tek butonla yanmaz');
+  t.find('button', 1).props.pressed = true;
+  t.sim.changed();
+  t.run(0.1);
+  assert.ok(t.I(t.find('led')) > 0.004, `iki butonla yanar: ${t.I(t.find('led'))}`);
+
+  t = setup('74HC595 ile 8 LED');
+  t.run(1.0);
+  const on = t.c.components.filter((x) => x.type === 'led').map((l) => (t.I(l) > 0.004 ? 1 : 0));
+  assert.ok(on.some((x) => x), `595 LED'leri: ${on.join('')}`);
+
+  t = setup('7805 regülatör');
+  t.run(0.2);
+  const mm = t.sim.result.comp.get(t.find('multimeter').id).reading.value;
+  assert.ok(Math.abs(mm - 5) < 0.15, `7805: ${mm}`);
+
+  t = setup('Servo + potansiyometre');
+  t.run(1);
+  const ang = t.sim.result.comp.get(t.find('servo').id).angle;
+  assert.ok(Math.abs(ang - 54) < 4, `servo açı: ${ang}`);
+
+  t = setup('LCD hava durumu (DHT11)');
+  t.run(2.5);
+  const rows = t.sim.result.comp.get(t.find('lcd').id).rows;
+  assert.match(rows[0], /Sicaklik: 23 C/);
+  assert.match(rows[1], /Nem: %48/);
+
+  t = setup('Park sensörü');
+  t.run(1);
+  const ser = t.sim.states.get(t.find('uno').id).serial;
+  assert.ok(ser.some((l) => l === 'Mesafe: 60 cm'), ser.slice(-3).join('|'));
+
+  t = setup('NeoPixel gökkuşağı');
+  t.run(0.5);
+  const cols = t.sim.result.comp.get(t.find('neopixel').id).colors;
+  assert.equal(cols.length, 12);
+  assert.ok(cols.some((c) => c[0] + c[1] + c[2] > 0));
+
+  t = setup('Step motor');
+  t.run(1.5);
+  assert.ok(Math.abs(t.sim.result.comp.get(t.find('stepper').id).angle) > 45);
+
+  t = setup('Pico servo');
+  t.run(1);
+  const a2 = t.sim.result.comp.get(t.find('servo').id).angle;
+  assert.ok(a2 > 5, `pico servo açı: ${a2}`);
+
+  t = setup('Pi mesafe uyarısı');
+  t.run(0.5);
+  assert.ok(t.I(t.find('led')) < 1e-4);
+  t.find('hcsr04').props.distance = 20;
+  t.run(0.6);
+  assert.ok(t.I(t.find('led')) > 0.003, `pi mesafe LED: ${t.I(t.find('led'))}`);
+
+  t = setup('Trafo + doğrultucu (osiloskop)');
+  t.run(0.5);
+  const vdc = t.sim.result.comp.get(t.find('electrolytic').id).V;
+  assert.ok(vdc > 13 && vdc < 17, `doğrultucu: ${vdc}`);
+  assert.ok(t.sim.states.get(t.find('scope').id).buf.length > 100);
+
+  t = setup('RC filtre (jeneratör + osiloskop)');
+  t.run(0.5);
+  const buf = t.sim.states.get(t.find('scope').id).buf;
+  const ch2 = buf.map((b) => b[2]).filter((v) => v != null);
+  assert.ok(Math.max(...ch2) > 5 && Math.min(...ch2) < 3, `RC: ${Math.min(...ch2)}..${Math.max(...ch2)}`);
+});

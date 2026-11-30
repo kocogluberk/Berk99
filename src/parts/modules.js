@@ -318,6 +318,7 @@ function stepUpdate(c, st, sim) {
   if (!e) return;
   const bits = [0, 1, 2, 3].map((i) => sim.nodeLevel(e.nodes[i], 5) ?? 0);
   st.active = bits.reduce((a, b) => a + b, 0);
+  st.bits = bits;
   if (st.pw < 4) return;
   const idx = HALF.indexOf(bits.join(''));
   if (idx < 0) return;

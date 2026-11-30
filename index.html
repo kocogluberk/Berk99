@@ -21,8 +21,9 @@
 
         <div class="tabs" role="tablist">
           <button role="tab" id="tab-lib" aria-controls="pane-lib" aria-selected="true" class="active">Malzemeler</button>
-          <button role="tab" id="tab-form" aria-controls="pane-form" aria-selected="false">Devre oluştur</button>
+          <button role="tab" id="tab-form" aria-controls="pane-form" aria-selected="false">Oluştur</button>
           <button role="tab" id="tab-presets" aria-controls="pane-presets" aria-selected="false">Projeler</button>
+          <button role="tab" id="tab-lessons" aria-controls="pane-lessons" aria-selected="false">Dersler</button>
         </div>
 
         <div id="pane-lib" role="tabpanel" aria-labelledby="tab-lib"></div>
@@ -63,6 +64,8 @@
           </form>
         </div>
 
+        <div id="pane-lessons" role="tabpanel" aria-labelledby="tab-lessons" hidden></div>
+
         <div id="pane-presets" role="tabpanel" aria-labelledby="tab-presets" hidden>
           <p class="hint">Hazır projeler breadboard üzerinde kurulu gelir. Kartlı projelerde kod hazırdır; kartı seçip <b>Kodu düzenle</b> ile değiştirebilirsin.</p>
           <div id="preset-list"></div>
@@ -75,6 +78,8 @@
             <button id="btn-new" title="Yeni boş devre">🗋 Yeni</button>
             <button id="btn-open" title="Devre aç (Ctrl+O)" hidden>📂 Aç</button>
             <button id="btn-save" title="Devreyi kaydet (Ctrl+S)" hidden>💾 Kaydet</button>
+            <button id="btn-undo" title="Geri al (Ctrl+Z)" disabled>↶</button>
+            <button id="btn-redo" title="Yinele (Ctrl+Y)" disabled>↷</button>
           </div>
           <div class="group" id="modes">
             <button data-mode="select" class="active" title="Seç ve taşı (1)">✋ Seç / Taşı</button>
@@ -99,6 +104,8 @@
             <label class="check"><input type="checkbox" id="t-volt" /> Gerilim rengi</label>
             <label class="check"><input type="checkbox" id="t-sound" checked /> Ses</label>
             <button id="fit" title="Görünümü sığdır (F)">⤢</button>
+            <button id="btn-2d" title="2B şema görünümü (Tab)">📐 Şema</button>
+            <button id="btn-shot" title="Ekran görüntüsü kaydet">📷</button>
           </div>
         </div>
         <div id="viewport"></div>
@@ -106,6 +113,11 @@
         <div id="tooltip" hidden></div>
         <div id="probe-readout" hidden></div>
         <div id="toasts" aria-live="assertive"></div>
+        <div id="restore-banner" class="banner" hidden>
+          <span>Son çalışman otomatik kaydedildi. Geri yüklensin mi?</span>
+          <button id="restore-yes" class="primary small">Geri yükle</button>
+          <button id="restore-no" class="small">Yoksay</button>
+        </div>
         <div id="empty" class="empty" hidden>
           <h2>Boş tezgâh</h2>
           <p>Soldan <b>Malzemeler</b>’i sahneye sürükle, <b>Projeler</b>’den hazır bir devre aç ya da <b>Devre oluştur</b> formunu kullan.</p>
@@ -117,15 +129,33 @@
           <h2>Seçili parça</h2>
           <div id="props-body" class="muted">Bir parçaya ya da kabloya tıklayın.</div>
         </section>
+        <section id="scope-panel" hidden>
+          <h2>Osiloskop ekranı</h2>
+          <canvas id="scope-canvas" width="620" height="400" aria-label="Osiloskop ekranı"></canvas>
+          <div id="scope-stats" class="stats"></div>
+        </section>
         <section id="board-panel" hidden>
-          <h2>Seri port ekranı</h2>
+          <div class="mini-tabs" role="tablist">
+            <h2>Seri port</h2>
+            <button id="st-text" class="active">Metin</button>
+            <button id="st-plot">Grafik</button>
+          </div>
           <pre id="serial" class="serial" aria-live="polite"></pre>
+          <canvas id="plotter" width="620" height="260" hidden aria-label="Seri çizici"></canvas>
           <h2>Pinler</h2>
           <div id="pins"></div>
         </section>
         <section id="analysis">
           <h2>Devre analizi</h2>
           <div id="analysis-body" class="muted">Devre kurulduğunda hesaplamalar burada görünür.</div>
+        </section>
+        <section id="bom">
+          <h2>Malzeme listesi</h2>
+          <div id="bom-body" class="muted">—</div>
+          <div class="actions">
+            <button id="bom-copy" class="small">📋 Kopyala</button>
+            <button id="bom-csv" class="small">⬇ CSV</button>
+          </div>
         </section>
         <section id="help">
           <h2>Nasıl oynanır?</h2>
@@ -135,7 +165,8 @@
             <li><b>Kablo</b>: iki uca (metal uç, delik veya pin) tıkla. Boş yere tıklarsan köşe noktası oluşur.</li>
             <li><b>Butona basılı tut</b>, <b>anahtara iki kez tıkla</b>.</li>
             <li><b>Kartlar</b>: kartı seç → <b>Kodu düzenle</b>. Arduino C, Raspberry Pi/Pico Python.</li>
-            <li>Kısayollar: <kbd>R</kbd> döndür, <kbd>Del</kbd> sil, <kbd>Esc</kbd> iptal, <kbd>1</kbd>–<kbd>3</kbd> araçlar, <kbd>Boşluk</kbd> duraklat.</li>
+            <li><b>Ölçüm</b>: osiloskop, multimetre ve sinyal jeneratörü Malzemeler › Ölçü’de. Osiloskobu seçince büyük ekran açılır.</li>
+            <li>Kısayollar: <kbd>R</kbd> döndür, <kbd>Del</kbd> sil, <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> geri al/yinele, <kbd>Ctrl+C</kbd>/<kbd>Ctrl+V</kbd>/<kbd>Ctrl+D</kbd> kopyala/yapıştır/çoğalt, <kbd>Tab</kbd> 2B şema, <kbd>Esc</kbd> iptal, <kbd>1</kbd>–<kbd>3</kbd> araçlar, <kbd>Boşluk</kbd> duraklat.</li>
           </ul>
         </section>
       </aside>

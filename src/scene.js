@@ -165,13 +165,19 @@ export class CircuitView {
 
   // ---------------------------------------------------------------- yapı
 
-  setCircuit(circuit) {
+  setCircuit(circuit, { keepCamera = false } = {}) {
     this.circuit = circuit;
     this.selected = null;
     this.pendingTerm = null;
     this.clearProbe();
     this.rebuild();
-    this.fitView();
+    if (!keepCamera) this.fitView();
+  }
+
+  /** Görünümün PNG ekran görüntüsü (data URL). */
+  screenshot() {
+    this.renderer.render(this.scene, this.camera);
+    return this.renderer.domElement.toDataURL('image/png');
   }
 
   rebuild() {
@@ -566,6 +572,7 @@ export class CircuitView {
       const dist = Math.hypot(e.clientX - this.downInfo.x, e.clientY - this.downInfo.y);
       if (!this.drag.moved && dist < 5) return;
       if (nx !== c.pos.x || nz !== c.pos.z) {
+        if (!this.drag.moved) this.cb.onDragStart?.(c.id);
         c.pos.x = nx;
         c.pos.z = nz;
         this.drag.moved = true;

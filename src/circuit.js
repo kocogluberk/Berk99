@@ -26,11 +26,17 @@ export class Circuit {
 
   addComponent(type, props = {}, pos = { x: 0, z: 0 }, rot = 0) {
     const def = getPart(type);
-    this.counters[type] = (this.counters[type] || 0) + 1;
+    // Aynı ön eki paylaşan türler (ör. tüm entegreler "U") ortak sayaç kullanır
+    const key = `#${def.prefix}`;
+    const used = new Set(this.components.map((c) => c.label));
+    let n = Math.max(this.counters[key] || 0, this.counters[type] || 0) + 1;
+    while (used.has(`${def.prefix}${n}`)) n++;
+    this.counters[key] = n;
+    this.counters[type] = n;
     const comp = {
       id: `c${this.nextId++}`,
       type,
-      label: `${def.prefix}${this.counters[type]}`,
+      label: `${def.prefix}${n}`,
       props: { ...def.defaults(), ...props },
       pos: { x: pos.x, z: pos.z },
       rot: ((rot % 4) + 4) % 4,

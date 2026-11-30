@@ -120,6 +120,16 @@ function registerIpc() {
     return { canceled: false, filePath };
   });
 
+  ipcMain.handle('file:save', async (_e, opts) => {
+    if (!opts || typeof opts.data !== 'string' || typeof opts.defaultPath !== 'string') throw new Error('Geçersiz veri');
+    const filters = Array.isArray(opts.filters) ? opts.filters : [];
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: opts.title || 'Kaydet', defaultPath: opts.defaultPath, filters });
+    if (canceled || !filePath) return { canceled: true };
+    const buf = opts.encoding === 'base64' ? Buffer.from(opts.data, 'base64') : Buffer.from(opts.data, 'utf8');
+    await fs.writeFile(filePath, buf);
+    return { canceled: false, filePath };
+  });
+
   ipcMain.handle('circuit:open', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
       title: 'Devre aç',

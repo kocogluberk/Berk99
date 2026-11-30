@@ -11,8 +11,8 @@ const code = (id) => EXAMPLES.find((e) => e.id === id).code;
 
 /** Breadboard üzerinde kurulum yardımcıları. */
 class Bench {
-  constructor(size = 'half', pos = { x: 0, z: 0 }) {
-    this.c = new Circuit();
+  constructor(size = 'half', pos = { x: 0, z: 0 }, circuit = null) {
+    this.c = circuit || new Circuit();
     this.bb = this.c.addComponent('breadboard', { size }, pos);
     this.terms = this.c.terminalsOf(this.bb);
     this.byName = new Map(this.terms.map((t, i) => [t.name, i]));
@@ -312,6 +312,283 @@ function picoPot() {
   return B.c;
 }
 
+// ---------------------------------------------------------------- v3: entegreler, modüller, ölçüm
+
+/** Pil + rayları besleyen ortak kurulum (üst ve alt raylar bağlı). */
+function powered(V = 9, size = 'half', model) {
+  const B = new Bench(size);
+  const props = model ? { model, voltage: V, internalR: model === 'pack4aa' ? 0.6 : 1.5 } : { voltage: V };
+  const bat = B.c.addComponent('battery', props, { x: size === 'full' ? -19 : -11, z: 0 }, 1);
+  B.wire(B.pin(bat, '+'), B.rail('top+', 1), 'red');
+  B.wire(B.pin(bat, '−'), B.rail('top-', 1), 'black');
+  const last = size === 'full' ? 62 : 29;
+  B.wire(B.rail('top+', last), B.rail('bot+', last), 'red');
+  B.wire(B.rail('top-', last - 1), B.rail('bot-', last - 1), 'black');
+  return B;
+}
+
+function timer555() {
+  const B = powered(9);
+  B.putAt('ne555', {}, 'h10'); // 1 GND h10, 2 TRIG h11, 3 OUT h12, 4 RESET h13 | 8 VCC d10, 7 DIS d11, 6 THR d12, 5 CTRL d13
+  B.wire('a10', B.rail('top+', 10), 'red');
+  B.wire('j10', B.rail('bot-', 10), 'black');
+  B.wire('j13', B.rail('bot+', 13), 'red');
+  B.put('resistor', { resistance: 1000 }, 'b11', 'b15'); // R1: DIS – +
+  B.wire('a15', B.rail('top+', 15), 'red');
+  B.put('resistor', { resistance: 47000 }, 'c8', 'c12'); // R2: DIS – THR
+  B.wire('a8', 'a11', 'orange');
+  B.wire('e12', 'g11', 'orange'); // THR – TRIG
+  B.put('electrolytic', { capacitance: 10, ratedVoltage: 16 }, 'i11', 'i9');
+  B.wire('j9', B.rail('bot-', 9), 'black');
+  B.put('resistor', { resistance: 330 }, 'j12', 'j16');
+  B.put('led', { color: 'red' }, 'i16', 'i18');
+  B.wire('j18', B.rail('bot-', 18), 'black');
+  return B.c;
+}
+
+function nightLight() {
+  const B = powered(9);
+  B.putAt('lm358', {}, 'h10'); // OUT1 h10, IN1− h11, IN1+ h12, GND h13 | VCC d10
+  B.wire('a10', B.rail('top+', 10), 'red');
+  B.wire('j13', B.rail('bot-', 13), 'black');
+  // referans: potansiyometre (orta uç → IN1−)
+  B.putAt('potentiometer', { resistance: 10000, position: 50 }, 'g3'); // g3, g5, g7
+  B.wire('j3', B.rail('bot+', 3), 'red');
+  B.wire('j7', B.rail('bot-', 7), 'black');
+  B.wire('i5', 'i11', 'yellow');
+  // ışık bölücüsü: 10 kΩ (+ → IN1+), LDR (IN1+ → GND). Karanlıkta IN1+ yükselir.
+  B.put('resistor', { resistance: 10000 }, 'g12', 'g16');
+  B.wire('i16', B.rail('bot+', 16), 'red');
+  B.put('ldr', { lux: 300 }, 'i12', 'i14');
+  B.wire('j14', B.rail('bot-', 14), 'black');
+  // çıkış: 470 Ω + beyaz LED
+  B.put('resistor', { resistance: 470 }, 'i10', 'i6');
+  B.put('led', { color: 'white' }, 'g6', 'g4');
+  B.wire('j4', B.rail('bot-', 4), 'black');
+  return B.c;
+}
+
+function andGate() {
+  const B = powered(6, 'half', 'pack4aa');
+  B.putAt('hc08', {}, 'h10'); // 1A h10, 1B h11, 1Y h12, 2A h13, 2B h14, 2Y h15, GND h16 | VCC d10, 4B d11, 4A d12, 4Y d13, 3B d14, 3A d15, 3Y d16
+  B.wire('a10', B.rail('top+', 10), 'red');
+  B.wire('j16', B.rail('bot-', 16), 'black');
+  // kullanılmayan girişler GND'ye
+  for (const h of ['j13', 'j14']) B.wire(h, B.rail('bot-', Number(h.slice(1))), 'black');
+  for (const h of ['a11', 'a12', 'a14', 'a15']) B.wire(h, B.rail('top-', Number(h.slice(1))), 'black');
+  // A ve B butonları (+ → giriş) ve 10 kΩ aşağı çekme dirençleri
+  const inputs = [
+    ['i10', 'g10', -6],
+    ['i11', 'g11', -1],
+  ];
+  for (const [hb, hr, x] of inputs) {
+    const btn = B.c.addComponent('button', {}, { x, z: 8 });
+    const r = B.c.addComponent('resistor', { resistance: 10000 }, { x, z: 11 });
+    B.wire(B.rail('bot+', x < 0 ? 4 : 8), { id: btn.id, t: 0 }, 'red');
+    B.wire({ id: btn.id, t: 1 }, hb, 'yellow');
+    B.wire({ id: r.id, t: 0 }, hr, 'yellow');
+    B.wire({ id: r.id, t: 1 }, B.rail('bot-', x < 0 ? 6 : 9), 'black');
+  }
+  const r = B.c.addComponent('resistor', { resistance: 330 }, { x: 6, z: 8 });
+  const led = B.c.addComponent('led', { color: 'green' }, { x: 6, z: 11 }, 3);
+  B.wire('i12', { id: r.id, t: 0 }, 'green');
+  B.wire({ id: r.id, t: 1 }, { id: led.id, t: 0 }, 'green');
+  B.wire({ id: led.id, t: 1 }, B.rail('bot-', 24), 'black');
+  const probe = B.c.addComponent('logicprobe', {}, { x: 11, z: 8 });
+  B.wire({ id: probe.id, t: 0 }, 'g12', 'blue');
+  B.wire({ id: probe.id, t: 1 }, B.rail('bot-', 26), 'black');
+  return B.c;
+}
+
+function shiftRegister() {
+  const B = new Bench('full');
+  const uno = B.c.addComponent('uno', { code: code('shift595') }, { x: -27, z: 0 }, 1);
+  B.wire(B.pin(uno, '5V'), B.rail('top+', 2), 'red');
+  B.wire(B.pin(uno, 'GND'), B.rail('top-', 3), 'black');
+  B.wire(B.rail('top+', 62), B.rail('bot+', 62), 'red');
+  B.wire(B.rail('top-', 61), B.rail('bot-', 61), 'black');
+  B.putAt('hc595', {}, 'h20'); // QB..QH h20–h26, GND h27 | VCC d20, QA d21, SER d22, OE d23, RCLK d24, SRCLK d25, SRCLR d26, QH' d27
+  B.wire('a20', B.rail('top+', 20), 'red');
+  B.wire('j27', B.rail('bot-', 27), 'black');
+  B.wire('a26', B.rail('top+', 26), 'red');
+  B.wire('a23', B.rail('top-', 23), 'black');
+  B.wire(B.pin(uno, '2'), 'b22', 'yellow');
+  B.wire(B.pin(uno, '3'), 'b25', 'green');
+  B.wire(B.pin(uno, '4'), 'b24', 'blue');
+  // LED'ler ikinci breadboard'da
+  const L = new Bench('full', { x: 0, z: 13 }, B.c);
+  B.wire(B.rail('bot-', 40), L.rail('top-', 40), 'black');
+  const outs = ['c21', 'i20', 'i21', 'i22', 'i23', 'i24', 'i25', 'i26'];
+  const colors = ['red', 'orange', 'yellow', 'green', 'blue', 'white', 'red', 'green'];
+  outs.forEach((h, k) => {
+    const col = 4 + 7 * k;
+    B.wire(h, L.hole(`a${col}`).ref, 'purple');
+    L.put('resistor', { resistance: 220 }, `c${col}`, `c${col + 4}`);
+    L.put('led', { color: colors[k] }, `d${col + 4}`, `d${col + 6}`);
+    L.wire(`e${col + 6}`, `f${col + 6}`, 'black');
+    L.wire(`j${col + 6}`, L.rail('bot-', col + 6), 'black');
+  });
+  L.wire(L.rail('top-', 60), L.rail('bot-', 60), 'black');
+  return B.c;
+}
+
+/** Breadboard'suz kart + modül kurulumu. */
+function desk(board, codeId, pos = { x: 0, z: 0 }) {
+  const c = new Circuit();
+  const b = c.addComponent(board, { code: code(codeId) }, pos);
+  const P = (comp, name) => ({ id: comp.id, t: c.terminalsOf(comp).findIndex((p) => p.name === name) });
+  const W = (a, bb, col) => c.addWire(a, bb, COLORS[col] ?? col);
+  return { c, b, P, W };
+}
+
+function servoPot() {
+  const { c, b, P, W } = desk('uno', 'servo-pot');
+  const sv = c.addComponent('servo', {}, { x: 9, z: -9 });
+  const pot = c.addComponent('potentiometer', { resistance: 10000, position: 30 }, { x: 4, z: 9 });
+  W(P(b, '5V'), P(sv, '5V'), 'red');
+  W(P(b, 'GND'), P(sv, 'GND'), 'black');
+  W(P(b, '9'), P(sv, 'SİNYAL'), 'orange');
+  W(P(b, 'GND'), { id: pot.id, t: 0 }, 'black');
+  W(P(b, '5V'), { id: pot.id, t: 2 }, 'red');
+  W(P(b, 'A0'), { id: pot.id, t: 1 }, 'green');
+  return c;
+}
+
+function lcdWeather() {
+  const { c, b, P, W } = desk('uno', 'lcd-dht');
+  const lcd = c.addComponent('lcd', {}, { x: 3, z: 10 });
+  const dht = c.addComponent('dht11', { temperature: 23, humidity: 48 }, { x: 10, z: -9 });
+  W(P(b, '5V'), P(lcd, 'VCC'), 'red');
+  W(P(b, 'GND'), P(lcd, 'GND'), 'black');
+  W(P(b, 'A4'), P(lcd, 'SDA'), 'blue');
+  W(P(b, 'A5'), P(lcd, 'SCL'), 'yellow');
+  W(P(b, '5V'), P(dht, 'VCC'), 'red');
+  W(P(b, 'GND'), P(dht, 'GND'), 'black');
+  W(P(b, '2'), P(dht, 'DATA'), 'green');
+  return c;
+}
+
+function parking() {
+  const { c, b, P, W } = desk('uno', 'parking');
+  const us = c.addComponent('hcsr04', { distance: 60 }, { x: 4, z: -9 });
+  const bz = c.addComponent('buzzer', {}, { x: 11, z: -8 });
+  const r = c.addComponent('resistor', { resistance: 220 }, { x: -6, z: -9 });
+  const led = c.addComponent('led', { color: 'red' }, { x: -10, z: -9 });
+  W(P(b, '5V'), P(us, 'VCC'), 'red');
+  W(P(b, 'GND'), P(us, 'GND'), 'black');
+  W(P(b, '9'), P(us, 'TRIG'), 'yellow');
+  W(P(b, '10'), P(us, 'ECHO'), 'green');
+  W(P(b, '8'), { id: bz.id, t: 0 }, 'orange');
+  W(P(b, 'GND'), { id: bz.id, t: 1 }, 'black');
+  W(P(b, '13'), { id: r.id, t: 1 }, 'red');
+  W({ id: r.id, t: 0 }, { id: led.id, t: 1 }, 'red');
+  W({ id: led.id, t: 0 }, P(b, 'GND'), 'black');
+  return c;
+}
+
+function rainbow() {
+  const { c, b, P, W } = desk('uno', 'rainbow');
+  const np = c.addComponent('neopixel', { count: 12, shape: 'ring' }, { x: 6, z: -8 });
+  W(P(b, '5V'), P(np, '5V'), 'red');
+  W(P(b, 'GND'), P(np, 'GND'), 'black');
+  W(P(b, '6'), P(np, 'DIN'), 'green');
+  return c;
+}
+
+function stepperDemo() {
+  const { c, b, P, W } = desk('uno', 'stepper');
+  const st = c.addComponent('stepper', {}, { x: 4, z: -7 });
+  W(P(b, '5V'), P(st, '+5V'), 'red');
+  W(P(b, 'GND'), P(st, 'GND'), 'black');
+  ['8', '9', '10', '11'].forEach((pin, i) => W(P(b, pin), P(st, `IN${i + 1}`), ['blue', 'purple', 'yellow', 'orange'][i]));
+  return c;
+}
+
+function rectifier() {
+  const c = new Circuit();
+  const ac = c.addComponent('acsource', { vrms: 230 }, { x: -12, z: 0 }, 1);
+  const tr = c.addComponent('transformer', { ratio: 0.0522 }, { x: -6, z: 0 });
+  const br = c.addComponent('bridge', {}, { x: 0, z: -4 }, 0);
+  const cap = c.addComponent('electrolytic', { capacitance: 470, ratedVoltage: 25 }, { x: 5, z: 0 }, 1);
+  const load = c.addComponent('resistor', { resistance: 1000, ratedPower: 1 }, { x: 9, z: 0 }, 1);
+  const led = c.addComponent('led', { color: 'green' }, { x: 13, z: 0 }, 1);
+  const rl = c.addComponent('resistor', { resistance: 1000 }, { x: 13, z: 4 }, 1);
+  const sc = c.addComponent('scope', { timeDiv: 0.01, vDiv1: 5, vDiv2: 5 }, { x: 3, z: 9 });
+  const w = (a, b2, col) => c.addWire(a, b2, COLORS[col]);
+  w({ id: ac.id, t: 0 }, { id: tr.id, t: 0 }, 'red');
+  w({ id: ac.id, t: 1 }, { id: tr.id, t: 1 }, 'blue');
+  w({ id: tr.id, t: 2 }, { id: br.id, t: 1 }, 'yellow');
+  w({ id: tr.id, t: 3 }, { id: br.id, t: 2 }, 'yellow');
+  w({ id: br.id, t: 0 }, { id: cap.id, t: 0 }, 'red');
+  w({ id: br.id, t: 3 }, { id: cap.id, t: 1 }, 'black');
+  w({ id: cap.id, t: 0 }, { id: load.id, t: 0 }, 'red');
+  w({ id: cap.id, t: 1 }, { id: load.id, t: 1 }, 'black');
+  w({ id: cap.id, t: 0 }, { id: led.id, t: 0 }, 'red');
+  w({ id: led.id, t: 1 }, { id: rl.id, t: 0 }, 'green');
+  w({ id: rl.id, t: 1 }, { id: cap.id, t: 1 }, 'black');
+  w({ id: sc.id, t: 0 }, { id: cap.id, t: 0 }, 'yellow');
+  w({ id: sc.id, t: 1 }, { id: tr.id, t: 2 }, 'blue');
+  w({ id: sc.id, t: 2 }, { id: cap.id, t: 1 }, 'black');
+  return c;
+}
+
+function rcFilter() {
+  const c = new Circuit();
+  const fg = c.addComponent('funcgen', { waveform: 'square', freq: 20, amplitude: 4, offset: 4 }, { x: -9, z: 0 }, 1);
+  const r = c.addComponent('resistor', { resistance: 1000 }, { x: -3, z: -4 });
+  const cap = c.addComponent('electrolytic', { capacitance: 10, ratedVoltage: 16 }, { x: 2, z: 0 }, 1);
+  const sc = c.addComponent('scope', { timeDiv: 0.01, vDiv1: 2, vDiv2: 2 }, { x: 0, z: 8 });
+  const w = (a, b2, col) => c.addWire(a, b2, COLORS[col]);
+  w({ id: fg.id, t: 0 }, { id: r.id, t: 0 }, 'yellow');
+  w({ id: r.id, t: 1 }, { id: cap.id, t: 0 }, 'yellow');
+  w({ id: cap.id, t: 1 }, { id: fg.id, t: 1 }, 'black');
+  w({ id: sc.id, t: 0 }, { id: fg.id, t: 0 }, 'yellow');
+  w({ id: sc.id, t: 1 }, { id: cap.id, t: 0 }, 'blue');
+  w({ id: sc.id, t: 2 }, { id: fg.id, t: 1 }, 'black');
+  return c;
+}
+
+function regulator7805() {
+  const B = powered(12);
+  B.putAt('lm7805', {}, 'c10'); // GİRİŞ c10, GND c11, ÇIKIŞ c12
+  B.wire('a10', B.rail('top+', 10), 'red');
+  B.wire('a11', B.rail('top-', 11), 'black');
+  B.put('electrolytic', { capacitance: 100, ratedVoltage: 25 }, 'e12', 'e14');
+  B.wire('d14', 'd11', 'black');
+  B.wire('b12', 'b18', 'orange');
+  B.put('resistor', { resistance: 330 }, 'c18', 'c22');
+  B.put('led', { color: 'blue' }, 'd22', 'd24');
+  B.wire('a24', B.rail('top-', 24), 'black');
+  const mm = B.c.addComponent('multimeter', { mode: 'vdc' }, { x: 0, z: 9 });
+  B.wire({ id: mm.id, t: 0 }, 'a18', 'red');
+  B.wire({ id: mm.id, t: 1 }, B.rail('bot-', 18), 'black');
+  return B.c;
+}
+
+function picoServo() {
+  const { c, b, P, W } = desk('pico', 'pico-servo');
+  const sv = c.addComponent('servo', {}, { x: 3, z: -7 });
+  W(P(b, 'VBUS'), P(sv, '5V'), 'red');
+  W(P(b, 'GND'), P(sv, 'GND'), 'black');
+  W(P(b, 'GP15'), P(sv, 'SİNYAL'), 'orange');
+  return c;
+}
+
+function piDistance() {
+  const { c, b, P, W } = desk('rpi4', 'pi-distance');
+  const us = c.addComponent('hcsr04', { distance: 50 }, { x: -3, z: -11 });
+  const r = c.addComponent('resistor', { resistance: 220 }, { x: 6, z: -11 });
+  const led = c.addComponent('led', { color: 'red' }, { x: 10, z: -11 });
+  W(P(b, '5V'), P(us, 'VCC'), 'red');
+  W(P(b, 'GND'), P(us, 'GND'), 'black');
+  W(P(b, 'GPIO23'), P(us, 'TRIG'), 'yellow');
+  W(P(b, 'GPIO24'), P(us, 'ECHO'), 'green');
+  W(P(b, 'GPIO17'), { id: r.id, t: 0 }, 'orange');
+  W({ id: r.id, t: 1 }, { id: led.id, t: 0 }, 'orange');
+  W({ id: led.id, t: 1 }, P(b, 'GND'), 'black');
+  return c;
+}
+
 // ---------------------------------------------------------------- liste
 
 export const PRESETS = [
@@ -357,6 +634,20 @@ export const PRESETS = [
   { group: 'Raspberry Pi', name: 'Pi buton (gpiozero)', build: piButton },
   { group: 'Raspberry Pi', name: 'Pico Blink', build: picoBlink },
   { group: 'Raspberry Pi', name: 'Pico potansiyometre', build: picoPot },
+  { group: 'Raspberry Pi', name: 'Pico servo', build: picoServo },
+  { group: 'Raspberry Pi', name: 'Pi mesafe uyarısı', build: piDistance },
+  { group: 'Entegreler', name: '555 yanıp sönen LED', build: timer555 },
+  { group: 'Entegreler', name: 'Gece lambası (LDR + LM358)', build: nightLight },
+  { group: 'Entegreler', name: 'AND kapısı', build: andGate },
+  { group: 'Entegreler', name: '74HC595 ile 8 LED', build: shiftRegister },
+  { group: 'Entegreler', name: '7805 regülatör', build: regulator7805 },
+  { group: 'Modüller', name: 'Servo + potansiyometre', build: servoPot },
+  { group: 'Modüller', name: 'LCD hava durumu (DHT11)', build: lcdWeather },
+  { group: 'Modüller', name: 'Park sensörü', build: parking },
+  { group: 'Modüller', name: 'NeoPixel gökkuşağı', build: rainbow },
+  { group: 'Modüller', name: 'Step motor', build: stepperDemo },
+  { group: 'Ölçüm', name: 'Trafo + doğrultucu (osiloskop)', build: rectifier },
+  { group: 'Ölçüm', name: 'RC filtre (jeneratör + osiloskop)', build: rcFilter },
 ];
 
 export function buildPreset(p) {

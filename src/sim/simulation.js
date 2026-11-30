@@ -76,7 +76,7 @@ export class Simulation {
       return this.result;
     }
     // İlk adımdan önce başlangıç çalışma noktası (programlar modüllerin beslemesini görebilsin)
-    if (!this.x) this._solve(this.h, false);
+    const initEvents = !this.x ? this._solve(this.h, false).events : [];
     const fine = net.maxFreq > 0;
     const base = fine ? Math.min(this.h, Math.max(1e-5, 1 / (40 * net.maxFreq))) : this.h;
     let steps = Math.ceil(simDt / base - 1e-9);
@@ -86,7 +86,7 @@ export class Simulation {
       h = Math.min(simDt / steps, 5e-3);
     }
     if (fine) steps = Math.min(steps, MAX_FINE_STEPS);
-    const allEvents = [];
+    const allEvents = [...initEvents];
     const t0 = performance.now();
     this.slowed = fine && Math.ceil(simDt / base - 1e-9) > MAX_FINE_STEPS;
     for (let k = 0; k < Math.max(1, steps); k++) {
