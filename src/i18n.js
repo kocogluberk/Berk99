@@ -26,6 +26,10 @@ const PART_EN = {
   acsource: 'AC source (mains)', transformer: 'Transformer', bridge: 'Bridge rectifier', multimeter: 'Multimeter',
   scope: 'Oscilloscope', logic8: 'Logic analyzer (8 ch)', breadboard: 'Breadboard', uno: 'Arduino Uno', nano: 'Arduino Nano',
   esp32: 'ESP32 DevKit', rpi4: 'Raspberry Pi 4', pico: 'Raspberry Pi Pico',
+  spdt: 'SPDT switch', dipswitch: 'DIP switch (4×)', reed: 'Reed switch (magnetic)', tilt: 'Tilt switch (ball)', speaker: 'Speaker (8 Ω)',
+  bargraph: 'LED bar graph (10)', irled: 'Infrared LED (IR, 940 nm)', phototr: 'Phototransistor', lm35: 'Temperature sensor (LM35)',
+  pmos: 'P-MOSFET (IRF9540)', tip120: 'Darlington transistor (TIP120)', lm317: 'Adjustable regulator (LM317)', supercap: 'Supercapacitor (5.5 V)',
+  cd4017: 'Decade counter (CD4017)', hc74: 'D flip-flop (74HC74)', l293d: 'Motor driver (L293D)',
 };
 
 const CAT_EN = {

@@ -2,7 +2,7 @@
 import { allParts, CATEGORIES } from '../parts/index.js';
 
 export const ICONS = {
-  note: '📝', battery: '🔋', dcsupply: '🔌', ground: '⏚', resistor: '▭', potentiometer: '🎛️', ldr: '☀️', ntc: '🌡️', capacitor: '🟡', electrolytic: '🥫',
+  note: '📝', spdt: '🔀', dipswitch: '🎚️', reed: '🧲', tilt: '📐', speaker: '🔈', bargraph: '📶', irled: '🟣', phototr: '👁️', lm35: '🌡', pmos: '🔻', tip120: '💪', lm317: '🔧', supercap: '🔋', cd4017: '🔟', hc74: '💾', l293d: '⚙️', battery: '🔋', dcsupply: '🔌', ground: '⏚', resistor: '▭', potentiometer: '🎛️', ldr: '☀️', ntc: '🌡️', capacitor: '🟡', electrolytic: '🥫',
   inductor: '🌀', fuse: '🧯', switch: '🔀', button: '🔘', relay: '🧲', lamp: '💡', motor: '⚙️', buzzer: '🔔', ammeter: 'Ⓐ', voltmeter: 'Ⓥ',
   diode: '▶|', schottky: '▶|', zener: '▶⌐', led: '🔴', rgbled: '🌈', sevenseg: '8️⃣', npn: '⊲', pnp: '⊳', nmos: '⧩', breadboard: '▦',
   uno: '🟦', nano: '🔷', esp32: '📶', rpi4: '🍓', pico: '🟩',
@@ -34,6 +34,7 @@ export function renderLibrary(root, { onAdd }) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'lib-card';
+        b.dataset.type = p.type;
         b.draggable = true;
         b.title = p.desc || p.name;
         b.innerHTML = `<span class="lib-ico" aria-hidden="true">${ICONS[p.type] || '◻'}</span><span class="lib-name">${p.name}</span>`;

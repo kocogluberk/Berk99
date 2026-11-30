@@ -58,6 +58,22 @@ export function componentValueText(c) {
       return `${p.lux} lx`;
     case 'ntc':
       return `${p.temperature} °C`;
+    case 'supercap':
+      return fmt(p.capacitance * 1e-6, 'F');
+    case 'spdt':
+      return p.toB ? '→B' : '→A';
+    case 'reed':
+      return p.magnet ? 'kapalı' : 'açık';
+    case 'tilt':
+      return p.tilted ? 'eğik (açık)' : 'dik (kapalı)';
+    case 'speaker':
+      return '8 Ω';
+    case 'lm35':
+      return `${p.temperature} °C`;
+    case 'phototr':
+      return `${p.lux} lx`;
+    case 'dipswitch':
+      return [1, 2, 3, 4].map((k) => (p[`s${k}`] ? '1' : '0')).join('');
     case 'switch':
       return p.closed ? 'Kapalı' : 'Açık';
     case 'button':

@@ -477,7 +477,7 @@ function sevenseg(c) {
   return g;
 }
 
-function to92(label) {
+export function to92(label) {
   return () => {
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.65, 24, 1, false, 0, Math.PI), mat(0x111111, 0.1, 0.5));

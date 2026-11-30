@@ -45,7 +45,7 @@ function drawText(disp, lines, { bg = '#0b1410', fg = '#22c55e', font = 'ui-mono
 
 // ---------------------------------------------------------------- DIP entegre
 
-function dipModel(label) {
+export function dipModel(label) {
   return (c) => {
     const g = new THREE.Group();
     const terms = localTerminals(c);

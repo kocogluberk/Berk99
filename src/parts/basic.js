@@ -504,7 +504,7 @@ PARTS.push({
   },
 });
 
-function capacitor(polar) {
+export function capacitor(polar) {
   return {
     dynamic: true,
     initState: () => ({ v: 0 }),

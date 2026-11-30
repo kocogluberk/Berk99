@@ -127,6 +127,25 @@ export function toSpice(circuit, { title = 'Devre 3B', tran } = {}) {
         if (two()) lines.push(`${id('R', c)} ${ns[0]} ${ns[1]} ${on ? '10m' : '1G'} ; ${def.name} (${on ? 'kapalı' : 'açık'})`);
         break;
       }
+      case 'spdt':
+        if (ns[1] && ns[p.toB ? 2 : 0]) lines.push(`${id('R', c)} ${ns[1]} ${ns[p.toB ? 2 : 0]} 10m ; SPDT COM→${p.toB ? 'B' : 'A'}`);
+        break;
+      case 'reed':
+      case 'tilt': {
+        const on = c.type === 'reed' ? p.magnet : !p.tilted;
+        if (two()) lines.push(`${id('R', c)} ${ns[0]} ${ns[1]} ${on ? '10m' : '1G'} ; ${def.name}`);
+        break;
+      }
+      case 'speaker':
+        if (two()) lines.push(`${id('R', c)} ${ns[0]} ${ns[1]} 8 ; hoparlör`);
+        break;
+      case 'supercap':
+        if (two()) lines.push(`${id('C', c)} ${ns[0]} ${ns[1]} ${spiceNum(p.capacitance * 1e-6)}`);
+        break;
+      case 'irled':
+        if (two()) lines.push(`${id('D', c)} ${ns[0]} ${ns[1]} LED_IR`);
+        models.add('.model LED_IR D(Is=1e-12 N=1.8 Rs=1 BV=5)');
+        break;
       case 'fuse':
         if (two()) lines.push(`${id('R', c)} ${ns[0]} ${ns[1]} 50m ; sigorta ${p.rating} A`);
         break;

@@ -333,7 +333,7 @@ function bjt(type, name, pol, desc) {
 
 // ---------------------------------------------------------------- MOSFET (kare yasası)
 
-function mosI(vG, vD, vS, p) {
+export function mosI(vG, vD, vS, p) {
   let swap = false;
   if (vD < vS) {
     [vD, vS] = [vS, vD];

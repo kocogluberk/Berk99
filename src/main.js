@@ -858,8 +858,8 @@ function updateAudio() {
   const res = sim.result;
   if (res && running) {
     for (const c of circuit.components) {
-      if (c.type !== 'buzzer' || !res.comp.get(c.id)?.sounding) continue;
-      let f = 2300;
+      if ((c.type !== 'buzzer' && c.type !== 'speaker') || !res.comp.get(c.id)?.sounding) continue;
+      let f = c.type === 'speaker' ? 440 : 2300;
       const n = sim.net?.nodeOfKey(termKey(c.id, 0));
       for (const b of circuit.components) {
         const def = getPart(b.type);
@@ -881,6 +881,13 @@ function updateAudio() {
 function toggleSwitch(id) {
   record();
   const c = circuit.getComponent(id);
+  const key = getPart(c.type).toggleKey;
+  if (key) {
+    c.props[key] = !c.props[key];
+    changed();
+    setStatus(`${c.label}: ${componentValueText(c)}`);
+    return;
+  }
   c.props.closed = !c.props.closed;
   changed();
   setStatus(`${c.label} ${c.props.closed ? 'kapatıldı — akım geçebilir.' : 'açıldı — devre kesildi.'}`);
@@ -1218,7 +1225,7 @@ const PRICES = {
   servo: 70, lcd: 160, hcsr04: 55, dht11: 60, pir: 60, neopixel: 120, joystick: 45, stepper: 120, soil: 30, oled: 150,
   keypad: 45, encoder: 40, irrecv: 60, tm1637: 60, max7219: 90, mpu6050: 90, hc05: 220, funcgen: 0, acsource: 0,
   transformer: 180, bridge: 10, multimeter: 0, scope: 0, logic8: 0, breadboard: 60, uno: 650, nano: 350, esp32: 300,
-  rpi4: 3200, pico: 250,
+  rpi4: 3200, pico: 250, spdt: 8, dipswitch: 10, reed: 15, tilt: 8, speaker: 35, bargraph: 30, irled: 3, phototr: 6, lm35: 45, pmos: 30, tip120: 20, lm317: 15, supercap: 60, cd4017: 15, hc74: 15, l293d: 45,
 };
 const PRICE_KEY = 'devre3b.prices';
 let priceOverrides = {};

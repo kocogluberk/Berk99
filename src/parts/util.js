@@ -89,8 +89,8 @@ export function clamp(v, a, b) {
  * Sayısal türevli genel doğrusal olmayan eleman damgası.
  * fn(v[]) → I[]: her düğümden elemana giren akımlar (toplamı 0 olmalı).
  */
-export function stampNumeric(ctx, nodes, fn) {
-  const v0 = nodes.map((n) => ctx.v(n));
+export function stampNumeric(ctx, nodes, fn, v0In) {
+  const v0 = v0In || nodes.map((n) => ctx.v(n));
   const I0 = fn(v0);
   const J = nodes.map(() => new Array(nodes.length).fill(0));
   for (let j = 0; j < nodes.length; j++) {

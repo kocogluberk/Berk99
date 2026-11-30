@@ -958,7 +958,7 @@ export class CircuitView {
         const c = this.circuit.getComponent(hit.id);
         const already = this.selected?.kind === 'comp' && this.selected.id === hit.id;
         this.select({ kind: 'comp', id: hit.id });
-        if (c.type === 'switch' && already) this.cb.onToggleSwitch?.(c.id);
+        if ((c.type === 'switch' || getPart(c.type).toggleKey) && already) this.cb.onToggleSwitch?.(c.id);
       } else this.select({ kind: 'wire', id: hit.id });
     } else if (this.mode === 'wire') {
       let term = this._termFromHit(hit);
