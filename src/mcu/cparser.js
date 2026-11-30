@@ -387,6 +387,7 @@ export function parseC(src, opts = {}) {
         value,
         ty: left.ty,
         intDiv: op === '/' && isInt(left.ty) && isInt(value.ty),
+        chrR: op === '+' && left.ty === 's' && value.ty === 'i8',
         line: t.line,
       };
     }
@@ -431,7 +432,10 @@ export function parseC(src, opts = {}) {
     else if (op === '+' && (l.ty === 's' || r.ty === 's')) ty = 's';
     else if (l.ty === 'f' || r.ty === 'f') ty = 'f';
     else ty = wider(l.ty, r.ty);
-    return { k: 'Bin', op, l, r, ty, intDiv: (op === '/' || op === '%') && isInt(l.ty) && isInt(r.ty), line };
+    // String + char: karakter kodu değil karakterin kendisi eklenir
+    const chrL = op === '+' && r.ty === 's' && l.ty === 'i8';
+    const chrR = op === '+' && l.ty === 's' && r.ty === 'i8';
+    return { k: 'Bin', op, l, r, ty, intDiv: (op === '/' || op === '%') && isInt(l.ty) && isInt(r.ty), chrL, chrR, line };
   }
 
   function unary() {

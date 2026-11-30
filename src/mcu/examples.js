@@ -527,6 +527,322 @@ while True:
     sleep(0.3)
 `,
   },
+  {
+    id: 'oled-dht',
+    name: 'OLED sıcaklık göstergesi (DHT11)',
+    boards: ['arduino'],
+    code: `// DHT11 DATA -> pin 2, OLED (SSD1306, I2C 0x3C) SDA -> A4, SCL -> A5
+#include <Adafruit_SSD1306.h>
+#include <DHT.h>
+Adafruit_SSD1306 ekran(128, 64, &Wire, -1);
+DHT dht(2, DHT11);
+
+void setup() {
+  ekran.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  dht.begin();
+}
+
+void loop() {
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  ekran.clearDisplay();
+  ekran.setTextSize(1);
+  ekran.setTextColor(SSD1306_WHITE);
+  ekran.setCursor(0, 0);
+  ekran.println("Hava durumu");
+  ekran.drawLine(0, 10, 127, 10, SSD1306_WHITE);
+  ekran.setTextSize(2);
+  ekran.setCursor(0, 18);
+  ekran.print((int)t);
+  ekran.println(" C");
+  ekran.setCursor(0, 42);
+  ekran.print("%");
+  ekran.print((int)h);
+  // sıcaklık çubuğu
+  ekran.drawRect(80, 18, 40, 10, SSD1306_WHITE);
+  ekran.fillRect(80, 18, constrain((int)t, 0, 40), 10, SSD1306_WHITE);
+  ekran.display();
+  delay(1000);
+}
+`,
+  },
+  {
+    id: 'keypad-lock',
+    name: 'Tuş takımı şifreli kilit',
+    boards: ['arduino'],
+    code: `// Şifreyi yaz ve # ile onayla (doğru şifre: 1234). * ile sil.
+// Tuş takımı satırlar 9,8,7,6 — sütunlar 5,4,3,2. Servo -> 10, yeşil LED -> A0, kırmızı LED -> A1
+#include <Keypad.h>
+#include <Servo.h>
+const byte S = 4, K = 4;
+char tuslar[S][K] = { {'1','2','3','A'}, {'4','5','6','B'}, {'7','8','9','C'}, {'*','0','#','D'} };
+byte satir[S] = {9, 8, 7, 6};
+byte sutun[K] = {5, 4, 3, 2};
+Keypad tk = Keypad(makeKeymap(tuslar), satir, sutun, S, K);
+Servo kilit;
+String giris = "";
+const String SIFRE = "1234";
+
+void setup() {
+  Serial.begin(9600);
+  kilit.attach(10);
+  kilit.write(0);
+  pinMode(A0, OUTPUT);
+  pinMode(A1, OUTPUT);
+  digitalWrite(A1, HIGH);
+  Serial.println("Sifreyi girin, # ile onaylayin");
+}
+
+void loop() {
+  char t = tk.getKey();
+  if (t) {
+    if (t == '#') {
+      if (giris == SIFRE) {
+        Serial.println("Kapi acildi!");
+        digitalWrite(A1, LOW);
+        digitalWrite(A0, HIGH);
+        kilit.write(90);
+        delay(3000);
+        kilit.write(0);
+        digitalWrite(A0, LOW);
+        digitalWrite(A1, HIGH);
+      } else {
+        Serial.println("Yanlis sifre");
+      }
+      giris = "";
+    } else if (t == '*') {
+      giris = "";
+      Serial.println("Silindi");
+    } else {
+      giris += t;
+      Serial.print("*");
+    }
+  }
+  delay(10);
+}
+`,
+  },
+  {
+    id: 'encoder-led',
+    name: 'Enkoderle LED parlaklığı (kesme)',
+    boards: ['arduino'],
+    code: `// Enkoder CLK -> 2 (kesme), DT -> 4, SW -> 5. LED (PWM) -> 9
+// Düğmeyi çevir: parlaklık değişir. Düğmeye bas: sıfırlanır.
+volatile int seviye = 5;
+
+void donus() {
+  if (digitalRead(4) != digitalRead(2)) seviye++;
+  else seviye--;
+  if (seviye > 10) seviye = 10;
+  if (seviye < 0) seviye = 0;
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(2, INPUT);
+  pinMode(4, INPUT);
+  pinMode(5, INPUT_PULLUP);
+  pinMode(9, OUTPUT);
+  attachInterrupt(digitalPinToInterrupt(2), donus, FALLING);
+}
+
+void loop() {
+  if (digitalRead(5) == LOW) seviye = 0;
+  analogWrite(9, seviye * 25);
+  Serial.println(seviye);
+  delay(100);
+}
+`,
+  },
+  {
+    id: 'ir-led',
+    name: 'IR kumandayla LED',
+    boards: ['arduino'],
+    code: `// IR alıcı OUT -> 11. Kumandada 1/2/3 tuşları kırmızı/sarı/yeşil LED'i (5, 6, 7) aç/kapat yapar, 0 hepsini söndürür.
+#include <IRremote.hpp>
+
+void setup() {
+  Serial.begin(9600);
+  IrReceiver.begin(11, ENABLE_LED_FEEDBACK);
+  pinMode(5, OUTPUT);
+  pinMode(6, OUTPUT);
+  pinMode(7, OUTPUT);
+}
+
+void loop() {
+  if (IrReceiver.decode()) {
+    int k = IrReceiver.decodedIRData.command;
+    Serial.println(k, HEX);
+    if (k == 0x0C) digitalWrite(5, !digitalRead(5));
+    if (k == 0x18) digitalWrite(6, !digitalRead(6));
+    if (k == 0x5E) digitalWrite(7, !digitalRead(7));
+    if (k == 0x16) {
+      digitalWrite(5, LOW);
+      digitalWrite(6, LOW);
+      digitalWrite(7, LOW);
+    }
+    IrReceiver.resume();
+  }
+  delay(20);
+}
+`,
+  },
+  {
+    id: 'tm1637-clock',
+    name: 'TM1637 saat / sayaç',
+    boards: ['arduino'],
+    code: `// TM1637 CLK -> 2, DIO -> 3. Dakika:saniye sayacı (iki nokta yanıp söner).
+#include <TM1637Display.h>
+TM1637Display ekran(2, 3);
+
+void setup() {
+  ekran.setBrightness(5);
+  ekran.clear();
+}
+
+void loop() {
+  unsigned long s = millis() / 1000;
+  int dk = (s / 60) % 60;
+  int sn = s % 60;
+  int nokta = (millis() / 500) % 2 ? 0b01000000 : 0;
+  ekran.showNumberDecEx(dk * 100 + sn, nokta, true);
+  delay(100);
+}
+`,
+  },
+  {
+    id: 'max7219-scroll',
+    name: 'LED matris kayan kalp',
+    boards: ['arduino'],
+    code: `// MAX7219 DIN -> 12, CLK -> 11, CS -> 10. Kalp deseni sağdan sola kayar.
+#include <LedControl.h>
+LedControl lc = LedControl(12, 11, 10, 1);
+byte kalp[8] = {
+  0b00000000,
+  0b01100110,
+  0b11111111,
+  0b11111111,
+  0b01111110,
+  0b00111100,
+  0b00011000,
+  0b00000000
+};
+int kayma = 0;
+
+void setup() {
+  lc.shutdown(0, false);
+  lc.setIntensity(0, 8);
+  lc.clearDisplay(0);
+}
+
+void loop() {
+  for (int r = 0; r < 8; r++) {
+    int satir = kalp[r];
+    int k = kayma % 16 - 8;
+    int v = k >= 0 ? (satir << k) : (satir >> -k);
+    lc.setRow(0, r, v & 0xFF);
+  }
+  kayma++;
+  delay(120);
+}
+`,
+  },
+  {
+    id: 'mpu-level',
+    name: 'MPU6050 su terazisi',
+    boards: ['arduino'],
+    code: `// MPU6050 SDA -> A4, SCL -> A5. LED'ler: sol 5, orta 6, sağ 7.
+// Panelden X eğimini değiştir: ortadaki yeşil LED terazi düzken yanar.
+#include <MPU6050_light.h>
+MPU6050 mpu(Wire);
+
+void setup() {
+  Serial.begin(9600);
+  Wire.begin();
+  mpu.begin();
+  pinMode(5, OUTPUT);
+  pinMode(6, OUTPUT);
+  pinMode(7, OUTPUT);
+}
+
+void loop() {
+  mpu.update();
+  float a = mpu.getAngleX();
+  digitalWrite(5, a < -3);
+  digitalWrite(6, a >= -3 && a <= 3);
+  digitalWrite(7, a > 3);
+  Serial.println((int)a);
+  delay(100);
+}
+`,
+  },
+  {
+    id: 'bt-led',
+    name: 'Bluetooth ile LED (HC-05)',
+    boards: ['arduino'],
+    code: `// HC-05 TXD -> 10, RXD -> 11. Telefondan "1" gönder: LED (13) yanar, "0": söner.
+#include <SoftwareSerial.h>
+SoftwareSerial bt(10, 11);
+
+void setup() {
+  bt.begin(9600);
+  pinMode(13, OUTPUT);
+  bt.println("Hazir. 1 = ac, 0 = kapat");
+}
+
+void loop() {
+  if (bt.available()) {
+    char k = bt.read();
+    if (k == '1') {
+      digitalWrite(13, HIGH);
+      bt.println("LED acik");
+    }
+    if (k == '0') {
+      digitalWrite(13, LOW);
+      bt.println("LED kapali");
+    }
+  }
+  delay(10);
+}
+`,
+  },
+  {
+    id: 'serial-cmd',
+    name: 'Seri porttan komut',
+    boards: ['arduino'],
+    code: `// Seri port kutusuna komut yaz ve Gönder:
+//   ac          -> LED (9) yanar
+//   kapat       -> LED söner
+//   parlak 0-255 -> PWM parlaklığı
+void setup() {
+  Serial.begin(9600);
+  pinMode(9, OUTPUT);
+  Serial.println("Komutlar: ac, kapat, parlak <0-255>");
+}
+
+void loop() {
+  if (Serial.available()) {
+    String komut = Serial.readStringUntil('\\n');
+    komut.trim();
+    if (komut == "ac") {
+      digitalWrite(9, HIGH);
+      Serial.println("LED acildi");
+    } else if (komut == "kapat") {
+      digitalWrite(9, LOW);
+      Serial.println("LED kapandi");
+    } else if (komut.startsWith("parlak")) {
+      int p = komut.substring(7).toInt();
+      analogWrite(9, constrain(p, 0, 255));
+      Serial.print("Parlaklik: ");
+      Serial.println(p);
+    } else {
+      Serial.print("Bilinmeyen komut: ");
+      Serial.println(komut);
+    }
+  }
+}
+`,
+  },
 ];
 
 const DEFAULT = { arduino: 'blink', esp32: 'esp-blink', rpi: 'pi-led', pico: 'pico-blink' };

@@ -589,6 +589,157 @@ function piDistance() {
   return c;
 }
 
+// ---------------------------------------------------------------- v4 projeleri
+
+/** Kart pininden direnç + LED + GND. */
+function ledOut(c, W, P, b, pin, color, pos) {
+  const r = c.addComponent('resistor', { resistance: 220 }, { x: pos.x, z: pos.z }, 0);
+  const led = c.addComponent('led', { color }, { x: pos.x + 3, z: pos.z }, 0);
+  W(P(b, pin), { id: r.id, t: 0 }, 'orange');
+  W({ id: r.id, t: 1 }, { id: led.id, t: 0 }, 'orange');
+  W({ id: led.id, t: 1 }, P(b, 'GND'), 'black');
+  return led;
+}
+
+function i2c(c, W, P, b, m) {
+  W(P(b, '5V'), P(m, 'VCC'), 'red');
+  W(P(b, 'GND'), P(m, 'GND'), 'black');
+  W(P(b, 'A4'), P(m, 'SDA'), 'blue');
+  W(P(b, 'A5'), P(m, 'SCL'), 'yellow');
+}
+
+function oledDht() {
+  const { c, b, P, W } = desk('uno', 'oled-dht');
+  const o = c.addComponent('oled', {}, { x: 3, z: 10 });
+  const dht = c.addComponent('dht11', { temperature: 24, humidity: 52 }, { x: 10, z: -9 });
+  i2c(c, W, P, b, o);
+  W(P(b, '5V'), P(dht, 'VCC'), 'red');
+  W(P(b, 'GND'), P(dht, 'GND'), 'black');
+  W(P(b, '2'), P(dht, 'DATA'), 'green');
+  return c;
+}
+
+function keypadLock() {
+  const { c, b, P, W } = desk('uno', 'keypad-lock');
+  const kp = c.addComponent('keypad', {}, { x: 4, z: -11 });
+  ['9', '8', '7', '6', '5', '4', '3', '2'].forEach((pin, i) => W(P(b, pin), { id: kp.id, t: i }, i < 4 ? 'blue' : 'green'));
+  const sv = c.addComponent('servo', {}, { x: -10, z: -9 });
+  W(P(b, '5V'), P(sv, '5V'), 'red');
+  W(P(b, 'GND'), P(sv, 'GND'), 'black');
+  W(P(b, '10'), P(sv, 'SİNYAL'), 'orange');
+  ledOut(c, W, P, b, 'A0', 'green', { x: -4, z: 9 });
+  ledOut(c, W, P, b, 'A1', 'red', { x: 3, z: 9 });
+  return c;
+}
+
+function encoderLed() {
+  const { c, b, P, W } = desk('uno', 'encoder-led');
+  const enc = c.addComponent('encoder', {}, { x: 4, z: -9 });
+  W(P(b, '5V'), P(enc, '+'), 'red');
+  W(P(b, 'GND'), P(enc, 'GND'), 'black');
+  W(P(b, '2'), P(enc, 'CLK'), 'yellow');
+  W(P(b, '4'), P(enc, 'DT'), 'green');
+  W(P(b, '5'), P(enc, 'SW'), 'blue');
+  ledOut(c, W, P, b, '9', 'white', { x: -10, z: -9 });
+  return c;
+}
+
+function irLed() {
+  const { c, b, P, W } = desk('uno', 'ir-led');
+  const ir = c.addComponent('irrecv', {}, { x: 10, z: -9 });
+  W(P(b, '5V'), P(ir, 'VCC'), 'red');
+  W(P(b, 'GND'), P(ir, 'GND'), 'black');
+  W(P(b, '11'), P(ir, 'OUT'), 'yellow');
+  ledOut(c, W, P, b, '5', 'red', { x: -10, z: -10 });
+  ledOut(c, W, P, b, '6', 'yellow', { x: -4, z: -10 });
+  ledOut(c, W, P, b, '7', 'green', { x: 2, z: -10 });
+  return c;
+}
+
+function tm1637Clock() {
+  const { c, b, P, W } = desk('uno', 'tm1637-clock');
+  const tm = c.addComponent('tm1637', {}, { x: 4, z: -9 });
+  W(P(b, '5V'), P(tm, 'VCC'), 'red');
+  W(P(b, 'GND'), P(tm, 'GND'), 'black');
+  W(P(b, '2'), P(tm, 'CLK'), 'yellow');
+  W(P(b, '3'), P(tm, 'DIO'), 'green');
+  return c;
+}
+
+function matrixScroll() {
+  const { c, b, P, W } = desk('uno', 'max7219-scroll');
+  const mx = c.addComponent('max7219', {}, { x: 4, z: -10 });
+  W(P(b, '5V'), P(mx, 'VCC'), 'red');
+  W(P(b, 'GND'), P(mx, 'GND'), 'black');
+  W(P(b, '12'), P(mx, 'DIN'), 'blue');
+  W(P(b, '11'), P(mx, 'CLK'), 'yellow');
+  W(P(b, '10'), P(mx, 'CS'), 'green');
+  return c;
+}
+
+function mpuLevel() {
+  const { c, b, P, W } = desk('uno', 'mpu-level');
+  const m = c.addComponent('mpu6050', { tiltX: 8 }, { x: 6, z: 10 });
+  i2c(c, W, P, b, m);
+  ledOut(c, W, P, b, '5', 'red', { x: -10, z: -10 });
+  ledOut(c, W, P, b, '6', 'green', { x: -4, z: -10 });
+  ledOut(c, W, P, b, '7', 'red', { x: 2, z: -10 });
+  return c;
+}
+
+function btLed() {
+  const { c, b, P, W } = desk('uno', 'bt-led');
+  const h = c.addComponent('hc05', {}, { x: 8, z: -9 });
+  W(P(b, '5V'), P(h, 'VCC'), 'red');
+  W(P(b, 'GND'), P(h, 'GND'), 'black');
+  W(P(b, '10'), P(h, 'TXD'), 'green');
+  W(P(b, '11'), P(h, 'RXD'), 'yellow');
+  ledOut(c, W, P, b, '13', 'blue', { x: -8, z: -9 });
+  return c;
+}
+
+function serialCmd() {
+  const { c, b, P, W } = desk('uno', 'serial-cmd');
+  ledOut(c, W, P, b, '9', 'yellow', { x: 2, z: -9 });
+  return c;
+}
+
+function solarCharge() {
+  const c = new Circuit();
+  const pv = c.addComponent('solar', { irradiance: 800, voc: 6, watts: 1 }, { x: -9, z: 0 }, 1);
+  const d = c.addComponent('schottky', {}, { x: -3, z: -5 });
+  const am = c.addComponent('ammeter', {}, { x: 3, z: -5 });
+  const bat = c.addComponent('battery', { model: 'liion', voltage: 3.7, internalR: 0.08, capacity: 3000, rechargeable: true, realistic: true, soc: 0.4 }, { x: 8, z: 0 }, 1);
+  const mm = c.addComponent('multimeter', { mode: 'vdc' }, { x: 13, z: 0 });
+  const note = c.addComponent('note', { text: 'Güneş ışığını değiştir: şarj akımı ampermetrede görünür. Schottky diyot geceleri pilin panele boşalmasını önler.', color: 'yellow' }, { x: 0, z: 7 });
+  void note;
+  const w = (a, b2, col) => c.addWire(a, b2, COLORS[col]);
+  w({ id: pv.id, t: 0 }, { id: d.id, t: 0 }, 'red');
+  w({ id: d.id, t: 1 }, { id: am.id, t: 0 }, 'red');
+  w({ id: am.id, t: 1 }, { id: bat.id, t: 0 }, 'red');
+  w({ id: bat.id, t: 1 }, { id: pv.id, t: 1 }, 'black');
+  w({ id: mm.id, t: 0 }, { id: bat.id, t: 0 }, 'red');
+  w({ id: mm.id, t: 1 }, { id: bat.id, t: 1 }, 'black');
+  return c;
+}
+
+function bodeRC() {
+  const c = new Circuit();
+  const fg = c.addComponent('funcgen', { waveform: 'sine', freq: 1000, amplitude: 1, offset: 0 }, { x: -9, z: 0 }, 1);
+  const r = c.addComponent('resistor', { resistance: 1000 }, { x: -3, z: -4 });
+  const cap = c.addComponent('capacitor', { capacitance: 0.1 }, { x: 2, z: 0 }, 1);
+  const sc = c.addComponent('scope', { timeDiv: 0.0005, vDiv1: 0.5, vDiv2: 0.5 }, { x: 0, z: 8 });
+  c.addComponent('note', { text: 'RC alçak geçiren: fc = 1/(2πRC) ≈ 1,6 kHz. Osiloskobu seç ve “Frekans taraması (Bode)” düğmesine bas.', color: 'blue' }, { x: 9, z: -3 });
+  const w = (a, b2, col) => c.addWire(a, b2, COLORS[col]);
+  w({ id: fg.id, t: 0 }, { id: r.id, t: 0 }, 'yellow');
+  w({ id: r.id, t: 1 }, { id: cap.id, t: 0 }, 'yellow');
+  w({ id: cap.id, t: 1 }, { id: fg.id, t: 1 }, 'black');
+  w({ id: sc.id, t: 0 }, { id: fg.id, t: 0 }, 'yellow');
+  w({ id: sc.id, t: 1 }, { id: cap.id, t: 0 }, 'blue');
+  w({ id: sc.id, t: 2 }, { id: fg.id, t: 1 }, 'black');
+  return c;
+}
+
 // ---------------------------------------------------------------- liste
 
 export const PRESETS = [
@@ -648,6 +799,17 @@ export const PRESETS = [
   { group: 'Modüller', name: 'Step motor', build: stepperDemo },
   { group: 'Ölçüm', name: 'Trafo + doğrultucu (osiloskop)', build: rectifier },
   { group: 'Ölçüm', name: 'RC filtre (jeneratör + osiloskop)', build: rcFilter },
+  { group: 'Ölçüm', name: 'Bode: RC alçak geçiren filtre', build: bodeRC },
+  { group: 'Ölçüm', name: 'Güneş paneli ile pil şarjı', build: solarCharge },
+  { group: 'Modüller 2', name: 'OLED sıcaklık göstergesi', build: oledDht },
+  { group: 'Modüller 2', name: 'Tuş takımı şifreli kilit', build: keypadLock },
+  { group: 'Modüller 2', name: 'Enkoderle LED parlaklığı', build: encoderLed },
+  { group: 'Modüller 2', name: 'IR kumandayla LED', build: irLed },
+  { group: 'Modüller 2', name: 'TM1637 saat / sayaç', build: tm1637Clock },
+  { group: 'Modüller 2', name: 'LED matris kayan kalp', build: matrixScroll },
+  { group: 'Modüller 2', name: 'MPU6050 su terazisi', build: mpuLevel },
+  { group: 'Modüller 2', name: 'Bluetooth ile LED (HC-05)', build: btLed },
+  { group: 'Modüller 2', name: 'Seri porttan komut', build: serialCmd },
 ];
 
 export function buildPreset(p) {

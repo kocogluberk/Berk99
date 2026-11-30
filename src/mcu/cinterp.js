@@ -438,6 +438,8 @@ export class CInterp {
 function binop(op, a, b, e) {
   switch (op) {
     case '+':
+      if (e?.chrL && typeof a === 'number') a = String.fromCharCode(a);
+      if (e?.chrR && typeof b === 'number') b = String.fromCharCode(b);
       return typeof a === 'string' || typeof b === 'string' ? String(a) + String(b) : a + b;
     case '-':
       return a - b;
