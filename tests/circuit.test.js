@@ -77,3 +77,22 @@ test('pil yoksa uyarı verir', () => {
   const r = c.solve();
   assert.equal(r.ok, false);
 });
+
+test('JSON ile kaydet / aç aynı sonucu verir', () => {
+  const c = buildCircuit({
+    voltage: 12,
+    hasSwitch: true,
+    components: [
+      { type: 'resistor', value: 10, ratedPower: 50 },
+      { type: 'lamp', value: 20, branch: 1 },
+      { type: 'motor', value: 15, branch: 2 },
+    ],
+  });
+  const r1 = c.solve();
+  const c2 = Circuit.fromJSON(JSON.parse(JSON.stringify(c.toJSON())));
+  const r2 = c2.solve();
+  close(r2.summary.current, r1.summary.current);
+  assert.equal(c2.components.length, c.components.length);
+  const added = c2.addComponent('resistor');
+  assert.ok(!c.components.some((x) => x.id === added.id));
+});

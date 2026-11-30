@@ -54,3 +54,4 @@ dkms.conf
 # Node
 node_modules/
 dist/
+release/

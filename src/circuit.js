@@ -279,10 +279,18 @@ export class Circuit {
 
   static fromJSON(data) {
     const c = new Circuit();
-    c.components = data.components.map((x) => ({ ...x, pos: { ...x.pos }, props: { ...x.props } }));
-    c.wires = data.wires.map((w) => ({ id: w.id, a: { ...w.a }, b: { ...w.b } }));
-    c.nextId = data.nextId;
-    c.counters = { ...data.counters };
+    c.components = data.components.map((x) => ({
+      id: x.id,
+      type: x.type,
+      label: String(x.label ?? x.id),
+      props: { ...DEFAULT_PROPS[x.type](), ...x.props },
+      pos: { x: x.pos.x, z: x.pos.z },
+      rot: (((x.rot | 0) % 4) + 4) % 4,
+    }));
+    c.wires = data.wires.map((w) => ({ id: w.id, a: { id: w.a.id, t: w.a.t | 0 }, b: { id: w.b.id, t: w.b.t | 0 } }));
+    const maxId = Math.max(0, ...[...c.components, ...c.wires].map((o) => parseInt(String(o.id).slice(1), 10) || 0));
+    c.nextId = Math.max(Number(data.nextId) || 0, maxId + 1);
+    c.counters = { ...(data.counters || {}) };
     return c;
   }
 }

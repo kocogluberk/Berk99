@@ -1,0 +1,135 @@
+// Electron ana süreci: Devre 3B masaüstü penceresi, menü ve dosya kaydet/aç.
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const DEV_URL = process.env.VITE_DEV_SERVER_URL;
+const isDev = !!DEV_URL;
+const FILE_FILTERS = [
+  { name: 'Devre dosyası', extensions: ['devre'] },
+  { name: 'JSON', extensions: ['json'] },
+];
+
+let win = null;
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+  app.whenReady().then(() => {
+    registerIpc();
+    createWindow();
+  });
+  app.on('window-all-closed', () => app.quit());
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 650,
+    title: 'Devre 3B',
+    backgroundColor: '#0b0e13',
+    show: false,
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  win.once('ready-to-show', () => win.show());
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win.webContents.getURL()) e.preventDefault();
+  });
+
+  if (isDev) win.loadURL(DEV_URL);
+  else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+
+  Menu.setApplicationMenu(buildMenu());
+}
+
+function send(channel) {
+  win?.webContents.send('menu', channel);
+}
+
+function buildMenu() {
+  const viewItems = [
+    { label: 'Görünümü sığdır', accelerator: 'F', registerAccelerator: false, click: () => send('fit') },
+    { type: 'separator' },
+    { label: 'Yakınlaştır', role: 'zoomIn' },
+    { label: 'Uzaklaştır', role: 'zoomOut' },
+    { label: 'Gerçek boyut', role: 'resetZoom' },
+    { type: 'separator' },
+    { label: 'Tam ekran', role: 'togglefullscreen', accelerator: 'F11' },
+  ];
+  if (isDev) viewItems.push({ type: 'separator' }, { label: 'Geliştirici araçları', role: 'toggleDevTools' }, { label: 'Yeniden yükle', role: 'reload' });
+
+  return Menu.buildFromTemplate([
+    {
+      label: 'Dosya',
+      submenu: [
+        { label: 'Devre aç…', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
+        { label: 'Devreyi kaydet…', accelerator: 'CmdOrCtrl+S', click: () => send('save') },
+        { type: 'separator' },
+        { label: 'Çıkış', role: 'quit', accelerator: 'Alt+F4' },
+      ],
+    },
+    { label: 'Görünüm', submenu: viewItems },
+    {
+      label: 'Yardım',
+      submenu: [
+        {
+          label: 'Hakkında',
+          click: () =>
+            dialog.showMessageBox(win, {
+              type: 'info',
+              title: 'Devre 3B hakkında',
+              message: `Devre 3B ${app.getVersion()}`,
+              detail:
+                'Girilen bilgilere göre elektrik devresi oluşturan ve 3B olarak etkileşime izin veren program.\n\nHesaplamalar düğüm gerilimi yöntemiyle (Ohm ve Kirchhoff yasaları) yapılır.',
+            }),
+        },
+      ],
+    },
+  ]);
+}
+
+function registerIpc() {
+  ipcMain.handle('circuit:save', async (_e, json) => {
+    if (typeof json !== 'string') throw new Error('Geçersiz veri');
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'Devreyi kaydet',
+      defaultPath: 'devre.devre',
+      filters: FILE_FILTERS,
+    });
+    if (canceled || !filePath) return { canceled: true };
+    await fs.writeFile(filePath, json, 'utf8');
+    return { canceled: false, filePath };
+  });
+
+  ipcMain.handle('circuit:open', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: 'Devre aç',
+      properties: ['openFile'],
+      filters: FILE_FILTERS,
+    });
+    if (canceled || !filePaths?.length) return { canceled: true };
+    const stat = await fs.stat(filePaths[0]);
+    if (stat.size > 5 * 1024 * 1024) throw new Error('Dosya çok büyük');
+    const content = await fs.readFile(filePaths[0], 'utf8');
+    return { canceled: false, filePath: filePaths[0], content };
+  });
+}

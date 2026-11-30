@@ -2,18 +2,61 @@
   "name": "devre-3d",
   "version": "1.0.0",
   "private": true,
-  "description": "Girilen bilgilere göre elektrik devresi oluşturan ve 3B olarak etkileşime izin veren web uygulaması",
+  "description": "Girilen bilgilere göre elektrik devresi oluşturan ve 3B olarak etkileşime izin veren masaüstü programı",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.js"
-  },
-  "dependencies": {
-    "three": "^0.170.0"
+    "test": "node --test tests/*.test.js",
+    "start": "vite build && electron .",
+    "dev:desktop": "node scripts/dev.mjs",
+    "dist:win": "vite build && electron-builder --win portable nsis --x64",
+    "dist:win:nowine": "vite build && electron-builder --win portable nsis --x64 -c.win.signAndEditExecutable=false"
   },
   "devDependencies": {
-    "vite": "^5.4.11"
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "vite": "^5.4.11",
+    "three": "^0.170.0"
+  },
+  "main": "electron/main.cjs",
+  "author": "Devre 3B",
+  "build": {
+    "appId": "com.devre3b.app",
+    "productName": "Devre 3B",
+    "copyright": "Devre 3B",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable",
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "Devre3B-${version}-portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Devre 3B",
+      "installerLanguages": [
+        "tr_TR"
+      ],
+      "language": "1055",
+      "artifactName": "Devre3B-${version}-kurulum.exe"
+    }
   }
 }

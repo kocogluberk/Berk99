@@ -511,6 +511,71 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// ------------------------------------------------------------------ masaüstü (Electron): kaydet / aç
+
+async function saveCircuit() {
+  if (!window.devre) return;
+  if (!circuit || circuit.components.length === 0) return toast('Kaydedilecek bir devre yok.', 'bad');
+  try {
+    const json = JSON.stringify({ app: 'devre-3b', version: 1, circuit: circuit.toJSON() }, null, 2);
+    const r = await window.devre.saveCircuit(json);
+    if (!r.canceled) toast(`Kaydedildi: ${r.filePath}`);
+  } catch (e) {
+    toast(`Kaydedilemedi: ${e.message}`, 'bad');
+  }
+}
+
+async function openCircuit() {
+  if (!window.devre) return;
+  try {
+    const r = await window.devre.openCircuit();
+    if (r.canceled) return;
+    const loaded = parseCircuitFile(r.content);
+    circuit = loaded;
+    view.setCircuit(circuit);
+    $('#empty').hidden = true;
+    update();
+    toast(`Açıldı: ${r.filePath}`);
+  } catch (e) {
+    toast(`Dosya açılamadı: ${e.message}`, 'bad');
+  }
+}
+
+function parseCircuitFile(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('dosya geçerli bir devre dosyası değil');
+  }
+  const c = data?.circuit;
+  if (data?.app !== 'devre-3b' || !c || !Array.isArray(c.components) || !Array.isArray(c.wires)) {
+    throw new Error('dosya geçerli bir devre dosyası değil');
+  }
+  const ids = new Set();
+  for (const comp of c.components) {
+    if (!TYPES[comp?.type] || typeof comp.id !== 'string' || !comp.pos || !Number.isFinite(comp.pos.x) || !Number.isFinite(comp.pos.z)) {
+      throw new Error('bileşen verisi bozuk');
+    }
+    ids.add(comp.id);
+  }
+  for (const w of c.wires) {
+    if (!ids.has(w?.a?.id) || !ids.has(w?.b?.id)) throw new Error('kablo verisi bozuk');
+  }
+  return Circuit.fromJSON(c);
+}
+
+if (window.devre) {
+  $('#fileops').hidden = false;
+  $('#btn-save').addEventListener('click', saveCircuit);
+  $('#btn-open').addEventListener('click', openCircuit);
+  window.devre.onMenu((action) => {
+    if (action === 'save') saveCircuit();
+    else if (action === 'open') openCircuit();
+    else if (action === 'fit') view.fitView();
+  });
+}
+
 // Başlangıç: ilk hazır örnek ile aç
 loadPreset(PRESETS[3]);
 setStatus('Hoş geldiniz! Soldan kendi devrenizi oluşturun ya da bu örnekle oynayın.');

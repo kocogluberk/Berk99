@@ -138,6 +138,7 @@ button.danger:hover { background: rgba(248, 113, 113, 0.12); }
   align-items: center;
   z-index: 3;
 }
+#toolbar .group[hidden] { display: none; }
 #toolbar .group { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 #toolbar button { padding: 5px 9px; font-size: 13px; }
 #toolbar .check { margin: 0 6px 0 0; }
@@ -179,7 +180,7 @@ button.danger:hover { background: rgba(248, 113, 113, 0.12); }
   padding: 6px 9px; border-radius: 7px; font-size: 12px;
 }
 #probe-readout {
-  position: absolute; top: 60px; right: 14px; z-index: 4;
+  position: absolute; bottom: 64px; right: 14px; z-index: 4;
   background: rgba(18, 22, 29, 0.95); border: 1px solid var(--accent);
   border-radius: var(--radius); padding: 10px 14px; min-width: 200px;
   display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted);
@@ -188,8 +189,8 @@ button.danger:hover { background: rgba(248, 113, 113, 0.12); }
 #probe-readout b { color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; }
 #probe-readout .big { color: var(--text); font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-#toasts { position: absolute; top: 60px; left: 14px; display: flex; flex-direction: column; gap: 8px; z-index: 6; max-width: 360px; }
-.toast { background: var(--panel-2); border: 1px solid var(--line); border-left: 4px solid var(--blue); padding: 9px 12px; border-radius: 8px; font-size: 13px; animation: slide 0.25s ease-out; }
+#toasts { position: absolute; bottom: 64px; left: 14px; display: flex; flex-direction: column; gap: 8px; z-index: 6; max-width: 360px; }
+.toast { overflow-wrap: anywhere; background: var(--panel-2); border: 1px solid var(--line); border-left: 4px solid var(--blue); padding: 9px 12px; border-radius: 8px; font-size: 13px; animation: slide 0.25s ease-out; }
 .toast.bad { border-left-color: var(--bad); }
 @keyframes slide { from { opacity: 0; transform: translateX(-10px); } }
 
