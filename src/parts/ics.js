@@ -264,6 +264,7 @@ function regulator(type, name, vnom, drop, desc) {
     ],
     nonlinear: true,
     defaults: () => ({}),
+    pRated: () => 2,
     stamp(ctx, c, st, e) {
       const [vin, g, vout] = e.nodes;
       if (vin === -2 || vout === -2) return;

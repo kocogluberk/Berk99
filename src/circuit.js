@@ -17,6 +17,7 @@ export class Circuit {
     this.wires = [];
     this.nextId = 1;
     this.counters = {};
+    this.settings = { tolerances: false };
     this.result = null;
     this.elev = new Map();
     this.inserted = new Map();
@@ -136,6 +137,7 @@ export class Circuit {
       wires: this.wires,
       nextId: this.nextId,
       counters: this.counters,
+      settings: this.settings,
     };
   }
 
@@ -156,11 +158,13 @@ export class Circuit {
     c.wires = data.wires.map((w) => {
       const o = { id: w.id, a: { id: w.a.id, t: w.a.t | 0 }, b: { id: w.b.id, t: w.b.t | 0 } };
       if (typeof w.color === 'number') o.color = w.color;
+      if (Array.isArray(w.via)) o.via = w.via.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.z)).map((p) => ({ x: p.x, z: p.z }));
       return o;
     });
     const maxId = Math.max(0, ...[...c.components, ...c.wires].map((o) => parseInt(String(o.id).slice(1), 10) || 0));
     c.nextId = Math.max(Number(data.nextId) || 0, maxId + 1);
     c.counters = { ...(data.counters || {}) };
+    c.settings = { tolerances: !!data.settings?.tolerances };
     return c;
   }
 }

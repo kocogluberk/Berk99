@@ -73,6 +73,7 @@ export const PARTS = [
   ),
   {
     type: 'led',
+    handlesBurn: true,
     name: 'LED',
     prefix: 'LED',
     category: 'Yarı iletken',
@@ -103,6 +104,7 @@ export const PARTS = [
   },
   {
     type: 'rgbled',
+    handlesBurn: true,
     name: 'RGB LED',
     prefix: 'RGB',
     category: 'Yarı iletken',
@@ -208,6 +210,7 @@ export const PARTS = [
     ],
     nonlinear: true,
     defaults: () => ({ vth: 2, k: 10 }),
+    pRated: () => 3,
     stamp(ctx, c, st, e) {
       const [g, d, s] = e.nodes;
       stampMos(ctx, g, d, s, st, c.props);
@@ -253,6 +256,7 @@ function snapI(I) {
 // ---------------------------------------------------------------- BJT (Ebers–Moll taşıma modeli)
 
 function bjt(type, name, pol, desc) {
+  const pRated = () => 0.5;
   const P = { Is: 1e-14, bf: 250, br: 3 };
   const vcrit = vcritOf(P.Is, VT);
   const calc = (vbe, vbc) => {
@@ -322,6 +326,7 @@ function bjt(type, name, pol, desc) {
       if (Math.abs(Ib) > 1e-7) region = pol * Vce < 0.3 ? 'doyum' : 'aktif';
       return { V: Vce, I: Ic, Ib, P: Math.abs(Vce * Ic) + Math.abs(vbe * Ib), region };
     },
+    pRated,
     warn: (c, st, r) => (r.P > 0.5 ? `${c.label} aşırı ısınıyor (${r.P.toFixed(2)} W > 0,5 W).` : null),
   };
 }

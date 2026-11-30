@@ -177,7 +177,7 @@ export function compile(circuit) {
 
   const wires = [];
   for (const w of circuit.wires) {
-    wires.push({ id: w.id, n1: nodeOfKey(termKey(w.a.id, w.a.t)), n2: nodeOfKey(termKey(w.b.id, w.b.t)) });
+    wires.push({ id: w.id, n1: nodeOfKey(termKey(w.a.id, w.a.t)), n2: nodeOfKey(termKey(w.b.id, w.b.t)), broken: !!w.broken });
   }
 
   // Kablolarla birleşen düğümler aynı "ağ"dır (kablolar küçük dirençtir ama dijital olarak aynı noktadır)
@@ -226,7 +226,7 @@ export function compile(circuit) {
     netOf,
     maxFreq,
     nonlinear: [...compNodes.values()].some((e) => e.def.nonlinear),
-    dynamic: [...compNodes.values()].some((e) => e.def.dynamic),
+    dynamic: [...compNodes.values()].some((e) => (typeof e.def.dynamic === 'function' ? e.def.dynamic(e.comp) : e.def.dynamic)),
   };
 }
 
@@ -249,9 +249,15 @@ export function solveNet(net, states, env) {
     const z = new Float64Array(N);
     const ctx = makeCtx(A, z, x, env);
     for (let i = 0; i < net.nodeCount; i++) A[i][i] += GMIN;
-    for (const w of net.wires) ctx.g(w.n1, w.n2, 1 / WIRE_RESISTANCE);
+    for (const w of net.wires) if (!w.broken) ctx.g(w.n1, w.n2, 1 / WIRE_RESISTANCE);
     for (const e of net.compNodes.values()) {
       if (!e.def.stamp) continue;
+      const f = faultOf(e);
+      if (f === 'open') continue;
+      if (f === 'short') {
+        ctx.g(e.nodes[0], e.nodes[e.nodes.length - 1], 1 / WIRE_RESISTANCE);
+        continue;
+      }
       ctx.cur = e;
       e.def.stamp(ctx, e.comp, stateOf(states, e.comp), e);
     }
@@ -275,6 +281,14 @@ export function solveNet(net, states, env) {
     }
   }
   return { ok: true, x, iters, converged };
+}
+
+/** Parçanın arıza durumu: 'open' (kopuk/yanmış), 'short' (kısa devre) ya da null. */
+export function faultOf(e) {
+  const p = e.comp.props;
+  if (p.fault === 'open' || p.fault === 'short') return p.fault;
+  if (p.burned && !e.def.handlesBurn) return 'open';
+  return null;
 }
 
 function rowEmpty(row) {

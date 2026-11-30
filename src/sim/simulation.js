@@ -1,5 +1,7 @@
 // Zaman tabanlı simülasyon: derleme, adım atma, parça durumları ve sonuç raporu.
-import { compile, solveNet, stateOf, termKey, I_EPS, FLOAT } from './solver.js';
+import { compile, solveNet, stateOf, termKey, I_EPS, FLOAT, faultOf, WIRE_RESISTANCE } from './solver.js';
+import { tolerance } from '../parts/util.js';
+import { thermalStep } from './thermal.js';
 import { getPart } from '../parts/index.js';
 
 const SHORT_CIRCUIT_CURRENT = 20; // A
@@ -63,6 +65,7 @@ export class Simulation {
 
   /** Süreyi ilerletmeden mevcut durumu çözer (düzenleme sonrası anlık görünüm). */
   refresh() {
+    tolerance.on = !!this.circuit.settings?.tolerances;
     const net = this.ensureNet();
     this.needSolve = false;
     return this._solve(net.dynamic ? this.h : null, false);
@@ -73,6 +76,11 @@ export class Simulation {
     const net = this.ensureNet();
     if (!net.dynamic) {
       if (!this.result || this.needSolve) this.refresh();
+      const ev = thermalStep(this, simDt);
+      if (ev.length) {
+        this.refresh();
+        this.result.events = [...(this.result.events || []), ...ev];
+      }
       return this.result;
     }
     // İlk adımdan önce başlangıç çalışma noktası (programlar modüllerin beslemesini görebilsin)
@@ -83,7 +91,7 @@ export class Simulation {
     let h = base;
     if (!fine && steps > MAX_STEPS_PER_ADVANCE) {
       steps = MAX_STEPS_PER_ADVANCE;
-      h = Math.min(simDt / steps, 5e-3);
+      h = Math.min(simDt / steps, simDt > 1 ? 0.25 : 5e-3);
     }
     if (fine) steps = Math.min(steps, MAX_FINE_STEPS);
     const allEvents = [...initEvents];
@@ -150,6 +158,7 @@ export class Simulation {
 
   _step(h) {
     const comps = this.circuit.components;
+    tolerance.on = !!this.circuit.settings?.tolerances;
     for (const c of comps) {
       const def = getPart(c.type);
       if (def.tick) def.tick(c, stateOf(this.states, c), this, this.time + h);
@@ -157,6 +166,8 @@ export class Simulation {
     const r = this._solve(h, true);
     this.time += h;
     r.time = this.time;
+    const ev = thermalStep(this, h);
+    if (ev.length) r.events.push(...ev);
     return r;
   }
 
@@ -244,6 +255,13 @@ export class Simulation {
       const st = stateOf(this.states, e.comp);
       const S = view(e, x, dt, this);
       let rep;
+      const f = faultOf(e);
+      if (f && e.nodes.length >= 2) {
+        const V = S.v(0) - S.v(e.nodes.length - 1);
+        const I = f === 'short' ? snap(V / WIRE_RESISTANCE) : 0;
+        reports.set(e.comp.id, { V, I, P: 0, fault: f });
+        continue;
+      }
       if (e.def.report) rep = e.def.report(e.comp, st, S);
       else if (e.nodes.length === 2) {
         const V = S.v(0) - S.v(1);
@@ -278,9 +296,13 @@ export class Simulation {
     for (const w of net.wires) {
       const v1 = w.n1 >= 0 ? x[w.n1] : 0;
       const v2 = w.n2 >= 0 ? x[w.n2] : 0;
-      res.wire.set(w.id, w.n1 === FLOAT || w.n2 === FLOAT ? 0 : snap((v1 - v2) / 1e-3));
+      res.wire.set(w.id, w.broken || w.n1 === FLOAT || w.n2 === FLOAT ? 0 : snap((v1 - v2) / 1e-3));
     }
     for (const c of circuit.components) if (!res.comp.has(c.id)) res.comp.set(c.id, { V: 0, I: 0, P: 0 });
+    for (const [id, r] of res.comp) {
+      const h = this.states.get(id)?.heat;
+      if (h) r.heat = h;
+    }
 
     if (!sol.converged) res.warnings.push('Çözüm tam yakınsamadı; gösterilen değerler yaklaşık olabilir.');
 

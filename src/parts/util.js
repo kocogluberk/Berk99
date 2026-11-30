@@ -115,3 +115,24 @@ export function softmin(a, b, k = 0.05) {
 export function softmax(a, b, k = 0.05) {
   return -softmin(-a, -b, k);
 }
+
+// ---------------------------------------------------------------- toleranslar
+
+/** Simülasyon toleransları uygularken true (Simulation ayarlar). */
+export const tolerance = { on: false };
+
+function hash01(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 100000) / 100000;
+}
+
+/** Parçanın gerçek değeri: tolerans açıksa id'ye bağlı sabit sapma uygulanır. */
+export function actual(c, key) {
+  const v = c.props[key];
+  if (!tolerance.on || !c.props.tolerance) return v;
+  return v * (1 + (c.props.tolerance / 100) * (2 * hash01(`${c.id}:${key}`) - 1));
+}

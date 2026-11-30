@@ -1,5 +1,5 @@
 // Kaynaklar, pasif parçalar, giriş/çıkış ve ölçü aletleri.
-import { twoTerm, clamp } from './util.js';
+import { twoTerm, clamp, actual, diodeIV, stampDiode, vcritOf } from './util.js';
 
 const SW_R = 1e-3;
 
@@ -20,12 +20,12 @@ function resistive(getR) {
 
 const BATTERY_MODELS = {
   custom: null,
-  aa: { voltage: 1.5, internalR: 0.15, name: 'AA kalem pil (1,5 V)' },
-  aaa: { voltage: 1.5, internalR: 0.25, name: 'AAA ince pil (1,5 V)' },
-  '9v': { voltage: 9, internalR: 1.5, name: '9 V pil' },
-  cr2032: { voltage: 3, internalR: 15, name: 'CR2032 düğme pil (3 V)' },
-  liion: { voltage: 3.7, internalR: 0.08, name: 'Li-ion 18650 (3,7 V)' },
-  pack4aa: { voltage: 6, internalR: 0.6, name: '4×AA pil yuvası (6 V)' },
+  aa: { voltage: 1.5, internalR: 0.15, capacity: 2500, name: 'AA kalem pil (1,5 V)' },
+  aaa: { voltage: 1.5, internalR: 0.25, capacity: 1000, name: 'AAA ince pil (1,5 V)' },
+  '9v': { voltage: 9, internalR: 1.5, capacity: 500, name: '9 V pil' },
+  cr2032: { voltage: 3, internalR: 15, capacity: 220, name: 'CR2032 düğme pil (3 V)' },
+  liion: { voltage: 3.7, internalR: 0.08, capacity: 3000, rechargeable: true, name: 'Li-ion 18650 (3,7 V, şarj edilebilir)' },
+  pack4aa: { voltage: 6, internalR: 0.6, capacity: 2500, name: '4×AA pil yuvası (6 V)' },
 };
 
 function voltageSource(extra) {
@@ -38,8 +38,9 @@ function voltageSource(extra) {
     stamp(ctx, c, st, e) {
       const [p, n] = e.nodes;
       const inner = e.internal[0];
-      ctx.g(p, inner, 1 / Math.max(c.props.internalR || 0, 1e-4));
-      ctx.vsrc(e.branches[0], inner, n, c.props.voltage);
+      const { V, R } = batteryState(c);
+      ctx.g(p, inner, 1 / Math.max(R, 1e-4));
+      ctx.vsrc(e.branches[0], inner, n, V);
     },
     report(c, st, S) {
       const out = snapI(-S.br(0)); // + uçtan dış devreye çıkan akım
@@ -54,6 +55,17 @@ function snapI(I) {
   return Math.abs(I) < 1e-9 ? 0 : I;
 }
 
+/** Gerçekçi boşalma açıksa şarj durumuna (soc) göre açık devre gerilimi ve iç direnç. */
+export function batteryState(c) {
+  const p = c.props;
+  const R0 = p.internalR || 0;
+  if (!p.realistic || c.type !== 'battery') return { V: p.voltage, R: R0 };
+  const soc = clamp(p.soc ?? 1, 0, 1);
+  const curve = soc > 0.08 ? 0.86 + 0.14 * soc : (0.86 + 0.14 * 0.08) * (soc / 0.08);
+  if (p.fault === 'dead') return { V: p.voltage * 0.05, R: R0 * 20 + 5 };
+  return { V: p.voltage * curve, R: (R0 + 0.01) * (1 + 3 * (1 - soc)) };
+}
+
 export const PARTS = [
   {
     type: 'battery',
@@ -61,7 +73,7 @@ export const PARTS = [
     prefix: 'V',
     desc: 'Doğru akım kaynağı. Hazır pil modellerinden birini seçebilir ya da gerilimi kendin girebilirsin.',
     terminals: twoTerm(1.5, ['+', '−']),
-    defaults: () => ({ voltage: 9, internalR: 0, model: 'custom' }),
+    defaults: () => ({ voltage: 9, internalR: 0, model: 'custom', realistic: false, capacity: 500, soc: 1 }),
     schema: [
       {
         key: 'model',
@@ -70,13 +82,38 @@ export const PARTS = [
         options: [['custom', 'Özel'], ...Object.entries(BATTERY_MODELS).filter(([, v]) => v).map(([k, v]) => [k, v.name])],
         apply: (c, v) => {
           const m = BATTERY_MODELS[v];
-          if (m) Object.assign(c.props, { voltage: m.voltage, internalR: m.internalR });
+          if (m) Object.assign(c.props, { voltage: m.voltage, internalR: m.internalR, capacity: m.capacity, rechargeable: !!m.rechargeable, soc: 1 });
         },
       },
       { key: 'voltage', label: 'Gerilim', kind: 'number', unit: 'V', min: 0.1, max: 1000, slider: [0.5, 48, 0.5], custom: true },
       { key: 'internalR', label: 'İç direnç', kind: 'number', unit: 'Ω', min: 0, max: 1000, custom: true },
+      { key: 'realistic', label: 'Gerçekçi boşalma', kind: 'toggle', on: '🔋 Gerçekçi boşalma: AÇIK', off: '🔋 Gerçekçi boşalmayı aç' },
+      { key: 'capacity', label: 'Kapasite', kind: 'number', unit: 'mAh', min: 1, max: 100000, when: (c) => c.props.realistic },
+      { kind: 'action', label: '🔄 Yeni pil tak (%100)', action: 'freshBattery', when: (c) => c.props.realistic },
     ],
-    ...voltageSource({}),
+    ...voltageSource({
+      dynamic: (c) => !!c.props.realistic,
+      commit(c, st, S, dt) {
+        if (!c.props.realistic) return;
+        const out = -S.br(0);
+        const cap = Math.max(c.props.capacity || 1000, 1) * 3.6; // coulomb
+        const rech = c.props.rechargeable || c.props.model === 'liion';
+        let soc = (c.props.soc ?? 1) - (out * dt) / cap;
+        if (!rech) soc = Math.min(soc, c.props.soc ?? 1);
+        c.props.soc = clamp(soc, 0, 1);
+      },
+      report(c, st, S) {
+        const out = snapI(-S.br(0));
+        const V = S.v(0) - S.v(1);
+        const r = { V, I: -out, P: V * out, output: out };
+        if (c.props.realistic) {
+          r.soc = c.props.soc ?? 1;
+          r.hoursLeft = out > 1e-6 ? (r.soc * (c.props.capacity || 1000)) / 1000 / out : Infinity;
+        }
+        return r;
+      },
+      warn: (c, st, r) => (c.props.realistic && (c.props.soc ?? 1) < 0.05 ? `${c.label}: pil bitti (%${Math.round((c.props.soc ?? 0) * 100)}).` : null),
+    }),
   },
   {
     type: 'dcsupply',
@@ -114,7 +151,7 @@ export const PARTS = [
     category: 'Pasif',
     desc: 'Akımı sınırlar. Renk bantları değerini gösterir. Anma gücü aşılırsa ısınır.',
     terminals: twoTerm(1),
-    defaults: () => ({ resistance: 220, ratedPower: 0.25 }),
+    defaults: () => ({ resistance: 220, ratedPower: 0.25, tolerance: 5 }),
     schema: [
       { key: 'resistance', label: 'Direnç', kind: 'number', unit: 'Ω', min: 0.001, log: [0, 6.5] },
       {
@@ -124,8 +161,9 @@ export const PARTS = [
         options: [10, 47, 100, 220, 330, 470, 1000, 2200, 4700, 10000, 47000, 100000, 1000000].map((v) => [v, ohm(v)]),
       },
       { key: 'ratedPower', label: 'Anma gücü', kind: 'number', unit: 'W', min: 0.01 },
+      { key: 'tolerance', label: 'Tolerans', kind: 'select', options: [[1, '±%1 (kahverengi)'], [2, '±%2 (kırmızı)'], [5, '±%5 (altın)'], [10, '±%10 (gümüş)']] },
     ],
-    ...resistive((c) => c.props.resistance),
+    ...resistive((c) => actual(c, 'resistance')),
     warn: (c, st, r) => (r.P > c.props.ratedPower ? `${c.label} aşırı ısınıyor: ${r.P.toFixed(2)} W > ${c.props.ratedPower} W anma gücü.` : null),
   },
   {
@@ -197,7 +235,7 @@ export const PARTS = [
     category: 'Pasif',
     desc: 'Elektrik yükü depolar. Kutupsuzdur.',
     terminals: twoTerm(0.5),
-    defaults: () => ({ capacitance: 0.1, ratedVoltage: 50 }),
+    defaults: () => ({ capacitance: 0.1, ratedVoltage: 50, tolerance: 10 }),
     schema: [
       { key: 'capacitance', label: 'Kapasite', kind: 'number', unit: 'µF', min: 1e-6, log: [-6, 4] },
       { key: 'ratedVoltage', label: 'Dayanma gerilimi', kind: 'number', unit: 'V', min: 1 },
@@ -211,7 +249,7 @@ export const PARTS = [
     category: 'Pasif',
     desc: 'Büyük kapasiteli, kutuplu kondansatör. Ters bağlanırsa veya gerilimi aşılırsa patlar!',
     terminals: twoTerm(0.5, ['+', '−']),
-    defaults: () => ({ capacitance: 100, ratedVoltage: 16, blown: false }),
+    defaults: () => ({ capacitance: 100, ratedVoltage: 16, blown: false, tolerance: 20 }),
     schema: [
       { key: 'capacitance', label: 'Kapasite', kind: 'number', unit: 'µF', min: 0.1, log: [-1, 4.5] },
       { key: 'ratedVoltage', label: 'Dayanma gerilimi', kind: 'number', unit: 'V', min: 1 },
@@ -336,6 +374,7 @@ export const PARTS = [
   },
   {
     type: 'lamp',
+    handlesBurn: true,
     name: 'Ampul',
     prefix: 'L',
     category: 'Çıkış',
@@ -409,6 +448,47 @@ export const PARTS = [
   },
 ];
 
+/** Güneş paneli: ışık akımı kaynağı + paralel diyot (fotovoltaik model). */
+const PV_A = 0.35; // n · Ns · Vt
+function pvParams(c) {
+  const isc = (c.props.watts / c.props.voc) * 1.25;
+  const Is = isc / Math.exp(c.props.voc / PV_A);
+  return { isc, d: { Is, nVt: PV_A, vcrit: vcritOf(Is, PV_A) } };
+}
+
+PARTS.push({
+  type: 'solar',
+  name: 'Güneş paneli',
+  prefix: 'PV',
+  category: 'Kaynaklar',
+  desc: 'Işıkla elektrik üretir. Akım ışık şiddetiyle (W/m²) orantılıdır; açık devre gerilimi ~6 V. Diyotla bir pili (Li-ion) şarj edebilir.',
+  terminals: twoTerm(1.5, ['+', '−']),
+  nonlinear: true,
+  sourceNeg: 1,
+  source: (c) => c.props.voc,
+  defaults: () => ({ irradiance: 800, voc: 6, watts: 1 }),
+  schema: [
+    { key: 'irradiance', label: 'Güneş ışığı', kind: 'range', unit: 'W/m²', min: 0, max: 1000, step: 10 },
+    { key: 'watts', label: 'Panel gücü', kind: 'select', options: [[0.5, '0,5 W'], [1, '1 W'], [2, '2 W'], [5, '5 W']] },
+    { key: 'voc', label: 'Açık devre gerilimi', kind: 'select', options: [[5, '5 V'], [6, '6 V'], [12, '12 V'], [18, '18 V']] },
+  ],
+  stamp(ctx, c, st, e) {
+    const [p, n] = e.nodes;
+    const { isc, d } = pvParams(c);
+    const iph = (isc * clamp(c.props.irradiance, 0, 1200)) / 1000;
+    ctx.i(n, p, iph);
+    stampDiode(ctx, p, n, st, 'vd', d);
+    ctx.g(p, n, 1 / 2000);
+  },
+  report(c, st, S) {
+    const { isc, d } = pvParams(c);
+    const V = S.v(0) - S.v(1);
+    const iph = (isc * clamp(c.props.irradiance, 0, 1200)) / 1000;
+    const out = snapI(iph - diodeIV(V, d).I - V / 2000);
+    return { V, I: -out, P: V * out, output: out };
+  },
+});
+
 function capacitor(polar) {
   return {
     dynamic: true,
@@ -420,22 +500,22 @@ function capacitor(polar) {
       if (polar && c.props.blown) return;
       const [a, b] = e.nodes;
       if (ctx.dt) {
-        const G = (c.props.capacitance * 1e-6) / ctx.dt;
+        const G = (actual(c, 'capacitance') * 1e-6) / ctx.dt;
         ctx.g(a, b, G);
         ctx.i(a, b, -G * st.v);
       }
     },
     current(c, st, S) {
       if (!S.dt || (polar && c.props.blown)) return 0;
-      return ((c.props.capacitance * 1e-6) / S.dt) * (S.v(0) - S.v(1) - st.v);
+      return ((actual(c, 'capacitance') * 1e-6) / S.dt) * (S.v(0) - S.v(1) - st.v);
     },
     report(c, st, S) {
       const V = S.v(0) - S.v(1);
-      const I = S.dt && !(polar && c.props.blown) ? snapI(((c.props.capacitance * 1e-6) / S.dt) * (V - st.v)) : 0;
+      const I = S.dt && !(polar && c.props.blown) ? snapI(((actual(c, 'capacitance') * 1e-6) / S.dt) * (V - st.v)) : 0;
       return { V, I, P: Math.abs(V * I), energy: 0.5 * c.props.capacitance * 1e-6 * V * V };
     },
     commit(c, st, S, dt) {
-      st.iLast = ((c.props.capacitance * 1e-6) / dt) * (S.v(0) - S.v(1) - st.v);
+      st.iLast = ((actual(c, 'capacitance') * 1e-6) / dt) * (S.v(0) - S.v(1) - st.v);
       st.v = polar && c.props.blown ? 0 : S.v(0) - S.v(1);
     },
     check(c, st, r, S, env) {
