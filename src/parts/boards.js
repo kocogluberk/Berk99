@@ -1,7 +1,7 @@
 // Mikrodenetleyici kartları: pin elektriksel modeli ve programın simülasyona bağlanması.
 import { BOARDS, gpioTerminals } from '../mcu/boards.js';
 import { Runtime } from '../mcu/runtime.js';
-import { EXAMPLES } from '../mcu/examples.js';
+import { defaultExample } from '../mcu/examples.js';
 
 const SUPPLY_R = 0.05;
 const PULL_R = 35000;
@@ -21,7 +21,7 @@ function boardPart(key, spec) {
   const links = [gnd, ...[...byGpio.values()].filter((g) => g.length > 1)];
   const gpioT = gpioTerminals(spec);
   const lang = spec.lang;
-  const firstExample = EXAMPLES.find((e) => e.boards.includes(spec.family));
+  const firstExample = defaultExample(spec.family);
 
   return {
     type: key,

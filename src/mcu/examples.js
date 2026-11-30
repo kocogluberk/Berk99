@@ -23,7 +23,7 @@ void loop() {
   {
     id: 'traffic',
     name: 'Trafik ışığı',
-    boards: ['arduino', 'esp32'],
+    boards: ['arduino'],
     code: `// Kırmızı: 13, Sarı: 12, Yeşil: 11 numaralı pinler (her LED'e 220 Ω direnç)
 const int KIRMIZI = 13;
 const int SARI = 12;
@@ -110,7 +110,7 @@ void loop() {
   {
     id: 'chaser',
     name: 'Kayan ışık',
-    boards: ['arduino', 'esp32'],
+    boards: ['arduino'],
     code: `// 8, 9, 10, 11, 12, 13 numaralı pinlerdeki LED'ler sırayla yanar
 int ledler[] = {8, 9, 10, 11, 12, 13};
 const int ADET = sizeof(ledler) / sizeof(ledler[0]);
@@ -167,7 +167,7 @@ void loop() {
   {
     id: 'melody',
     name: 'Buzzer melodisi',
-    boards: ['arduino', 'esp32'],
+    boards: ['arduino'],
     code: `// Buzzer (+) 8 numaralı pine, (−) GND'ye bağlı
 int notalar[] = {262, 294, 330, 349, 392, 440, 494, 523};
 
@@ -309,6 +309,13 @@ while True:
 `,
   },
 ];
+
+const DEFAULT = { arduino: 'blink', esp32: 'esp-blink', rpi: 'pi-led', pico: 'pico-blink' };
+
+/** Kart ailesi için varsayılan program. */
+export function defaultExample(family) {
+  return EXAMPLES.find((e) => e.id === DEFAULT[family]) || EXAMPLES.find((e) => e.boards.includes(family));
+}
 
 export function examplesFor(family) {
   return EXAMPLES.filter((e) => e.boards.includes(family));

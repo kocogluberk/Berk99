@@ -142,12 +142,23 @@ test('Pico machine.Pin toggle', () => {
   assert.equal(trace[700], 0);
 });
 
-test('tüm örnek programlar hatasız ayrışır ve çalışır', () => {
+test('tüm örnek programlar listelendikleri her kartta hatasız çalışır', () => {
+  const boardsOf = { arduino: ['uno', 'nano'], esp32: ['esp32'], rpi: ['rpi4'], pico: ['pico'] };
   for (const ex of EXAMPLES) {
-    const fam = ex.boards[0];
-    const board = { arduino: 'uno', esp32: 'esp32', rpi: 'rpi4', pico: 'pico' }[fam];
-    const { st } = run(ex.code, board, 0.3, () => 0);
-    assert.equal(st.error, null, `${ex.id}: ${st.error?.message} (satır ${st.error?.line})`);
+    for (const fam of ex.boards) {
+      for (const board of boardsOf[fam]) {
+        const { st } = run(ex.code, board, 0.3, () => 0);
+        assert.equal(st.error, null, `${ex.id} @ ${board}: ${st.error?.message} (satır ${st.error?.line})`);
+      }
+    }
+  }
+});
+
+test('her kartın varsayılan programı hatasız çalışır', async () => {
+  const { getPart } = await import('../src/parts/index.js');
+  for (const key of Object.keys(BOARDS)) {
+    const { st } = run(getPart(key).defaults().code, key, 0.3, () => 0);
+    assert.equal(st.error, null, `${key}: ${st.error?.message}`);
   }
 });
 

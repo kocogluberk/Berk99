@@ -4,20 +4,43 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 
 ## Özellikler
 
-- **Form ile devre oluşturma:** gerilim, pilin iç direnci, bağlantı şekli (seri / paralel / karma), anahtar ve bileşen listesi (direnç, ampul, motor; direnç ve anma gücü değerleriyle).
-- **Gerçek hesaplama:** devre düğüm gerilimi yöntemiyle (Ohm + Kirchhoff) çözülür. Her bileşenin gerilimi, akımı ve gücü; toplam akım ve eşdeğer direnç gösterilir.
-- **3B sahne (Three.js):**
-  - Döndür, kaydır, yakınlaştır.
-  - Kablolarda akımı gösteren hareketli parçacıklar; hız akımla orantılı.
-  - Ampuller güce göre parlar, anma gücünün 2 katı aşılırsa **yanar**. Motor pervanesi akımla döner. Aşırı yüklenen direnç kızarır.
-  - Dirençlerin renk bantları gerçek değerine göre çizilir.
-- **Etkileşim:**
-  - Bileşenleri sürükleyip taşıyın, kablolar takip eder. `R` ile döndürün, `Del` ile silin.
-  - Anahtara iki kez tıklayarak açın/kapatın.
-  - Araç çubuğundan yeni bileşen ekleyin, **Kablo çek** aracıyla istediğiniz gibi bağlayın (boş tahtaya tıklamak köşe noktası oluşturur).
-  - **Voltmetre** ile iki nokta arasındaki gerilimi ölçün.
-  - Sağ panelden değerleri (kaydırıcılarla) değiştirin; sonuçlar anında güncellenir.
-  - "Gerilim rengi" ile kabloları potansiyele göre renklendirin (mavi 0 V → kırmızı yüksek).
+### Malzeme kütüphanesi (35 parça)
+
+| Kategori | Parçalar |
+| --- | --- |
+| Kaynaklar | Pil (AA, AAA, 9 V, CR2032, Li-ion 18650, 4×AA veya özel), ayarlı DC güç kaynağı, toprak (GND) |
+| Pasif | Direnç (renk bantlı), potansiyometre, LDR (ışık sensörü), NTC termistör, seramik ve elektrolitik kondansatör, bobin, sigorta |
+| Yarı iletken | Diyot (1N4007), Schottky (1N5819), zener, LED (6 renk), RGB LED, NPN (BC547) ve PNP (BC557) transistör, N-MOSFET |
+| Giriş | Anahtar, buton (basılı tut), 5 V röle |
+| Çıkış | Ampul, DC motor, buzzer (sesli), 7 segment gösterge |
+| Ölçü | Ampermetre, voltmetre (3B ekranlı), prob ile ölçüm aracı |
+| Montaj | Breadboard (yarım / tam) — parçaları deliklere sürükleyince bacaklar otomatik takılır |
+| Kartlar | Arduino Uno, Arduino Nano, ESP32 DevKit, Raspberry Pi 4, Raspberry Pi Pico |
+
+### Gerçekçi simülasyon
+
+- Düğüm gerilimi analizi (Ohm + Kirchhoff). Diyot, LED, transistör ve MOSFET için Newton-Raphson; kondansatör ve bobin için zaman adımlı çözüm.
+- LED seri direnç olmadan **yanar**, elektrolitik kondansatör ters bağlanınca **patlar**, sigorta **atar**, ampul aşırı güçte **yanar**, direnç ısınır.
+- Kablolarda akım parçacıkları, gerilime göre renklendirme, duraklatma / hızlandırma (0,1×–10×) ve sıfırlama.
+
+### Kartları kodla programlama
+
+- **Arduino Uno / Nano / ESP32:** Arduino C/C++ — `setup()`, `loop()`, `pinMode`, `digitalWrite/Read`, `analogWrite/Read`, `delay`, `millis`, `tone`, `map`, `Serial.print/println/printf`, diziler, fonksiyonlar, `switch`, `#define`…
+- **Raspberry Pi 4:** Python — `RPi.GPIO` (BCM/BOARD, PWM) ve `gpiozero` (`LED`, `PWMLED`, `Button`, `Buzzer`), `time.sleep`.
+- **Raspberry Pi Pico:** MicroPython — `machine.Pin`, `PWM`, `ADC`, `time.sleep_ms`.
+- Kod düzenleyicide satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
+- Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
+
+### Hazır projeler
+
+LED + direnç, RC şarj/deşarj, transistörle motor, zener regülatör, Arduino Blink, trafik ışığı, butonla LED, potansiyometre, kayan ışık, 7 segment sayaç, buzzer melodisi, Raspberry Pi LED ve buton, Pico Blink ve potansiyometre — hepsi breadboard üzerinde kurulu.
+
+### Etkileşim
+
+- Kamerayı döndür / kaydır / yakınlaştır; parçaları sürükle, `R` ile döndür, `Del` ile sil.
+- **Kablo** aracıyla uçlar, breadboard delikleri ve kart pinleri arasında kablo çek; kablo rengini seç.
+- Butona basılı tut, anahtara iki kez tıkla, potansiyometre / LDR / sıcaklık kaydırıcılarıyla oyna.
+- `Ctrl+S` / `Ctrl+O` ile devreyi `.devre` dosyasına kaydet / aç.
 
 ## Windows programı (.exe)
 
@@ -51,10 +74,15 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 
 | Dosya | Görev |
 | --- | --- |
-| `src/circuit.js` | Devre modeli, MNA çözücü, formdan devre yerleşimi üretme |
-| `src/models.js` | Bileşenlerin prosedürel 3B modelleri |
+| `src/circuit.js` | Devre modeli, kaydet/aç, formdan devre üretme |
+| `src/sim/` | Derleyici (union-find), MNA + Newton-Raphson çözücü, zaman adımlı simülasyon |
+| `src/parts/` | Parça tanımları (elektriksel modeller, terminaller, özellik şemaları) |
+| `src/mcu/` | Kart pin haritaları, Arduino C ve Python ayrıştırıcıları/yorumlayıcıları, örnek programlar |
+| `src/models/` | Parçaların prosedürel 3B modelleri |
+| `src/presets.js` | Breadboard üzerinde hazır projeler |
+| `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, ses |
 | `src/scene.js` | Sahne, kamera, akım animasyonu, fare etkileşimi |
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |
 | `electron/preload.cjs` | Arayüze güvenli kaydet/aç API'si |
-| `tests/` | Çözücü birim testleri (`node --test`) |
+| `tests/` | Çözücü, parça fiziği, yorumlayıcı ve hazır proje testleri (`node --test`) |

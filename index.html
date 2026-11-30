@@ -15,74 +15,90 @@
           <span class="logo">⚡</span>
           <div>
             <h1>Devre 3B</h1>
-            <p>Bilgileri gir, devreni oluştur, 3B olarak oyna.</p>
+            <p>Devreni kur, kodla, 3B olarak oyna.</p>
           </div>
         </header>
 
-        <form id="spec-form" novalidate>
-          <fieldset>
-            <legend>Güç kaynağı</legend>
-            <div class="field-row">
-              <label>Gerilim (V)
-                <input id="f-voltage" type="number" min="0.1" max="1000" step="0.1" value="9" required />
-              </label>
-              <label>İç direnç (Ω)
-                <input id="f-internal" type="number" min="0" max="1000" step="0.1" value="0" />
-              </label>
-            </div>
-          </fieldset>
+        <div class="tabs" role="tablist">
+          <button role="tab" id="tab-lib" aria-controls="pane-lib" aria-selected="true" class="active">Malzemeler</button>
+          <button role="tab" id="tab-form" aria-controls="pane-form" aria-selected="false">Devre oluştur</button>
+          <button role="tab" id="tab-presets" aria-controls="pane-presets" aria-selected="false">Projeler</button>
+        </div>
 
-          <fieldset>
-            <legend>Bağlantı şekli</legend>
-            <div class="seg" role="radiogroup" id="f-topology">
-              <label><input type="radio" name="topology" value="series" checked /><span>Seri</span></label>
-              <label><input type="radio" name="topology" value="parallel" /><span>Paralel</span></label>
-              <label><input type="radio" name="topology" value="mixed" /><span>Karma</span></label>
-            </div>
-            <p class="hint" id="topology-hint"></p>
-            <label class="check"><input id="f-switch" type="checkbox" checked /> Devreye anahtar ekle</label>
-          </fieldset>
+        <div id="pane-lib" role="tabpanel" aria-labelledby="tab-lib"></div>
 
-          <fieldset>
-            <legend>Bileşenler</legend>
-            <div id="rows"></div>
-            <button type="button" id="add-row" class="ghost">+ Bileşen ekle</button>
-          </fieldset>
+        <div id="pane-form" role="tabpanel" aria-labelledby="tab-form" hidden>
+          <form id="spec-form" novalidate>
+            <fieldset>
+              <legend>Güç kaynağı</legend>
+              <div class="field-row">
+                <label>Gerilim (V)
+                  <input id="f-voltage" type="number" min="0.1" max="1000" step="0.1" value="9" required />
+                </label>
+                <label>İç direnç (Ω)
+                  <input id="f-internal" type="number" min="0" max="1000" step="0.1" value="0" />
+                </label>
+              </div>
+            </fieldset>
 
-          <p id="form-error" class="error" role="alert"></p>
-          <button type="submit" class="primary">Devreyi oluştur</button>
+            <fieldset>
+              <legend>Bağlantı şekli</legend>
+              <div class="seg" role="radiogroup" id="f-topology">
+                <label><input type="radio" name="topology" value="series" checked /><span>Seri</span></label>
+                <label><input type="radio" name="topology" value="parallel" /><span>Paralel</span></label>
+                <label><input type="radio" name="topology" value="mixed" /><span>Karma</span></label>
+              </div>
+              <p class="hint" id="topology-hint"></p>
+              <label class="check"><input id="f-switch" type="checkbox" checked /> Devreye anahtar ekle</label>
+            </fieldset>
 
-          <div class="presets">
-            <span>Hazır örnekler</span>
-            <div id="preset-list"></div>
-          </div>
-        </form>
+            <fieldset>
+              <legend>Bileşenler</legend>
+              <div id="rows"></div>
+              <button type="button" id="add-row" class="ghost">+ Bileşen ekle</button>
+            </fieldset>
+
+            <p id="form-error" class="error" role="alert"></p>
+            <button type="submit" class="primary">Devreyi oluştur</button>
+          </form>
+        </div>
+
+        <div id="pane-presets" role="tabpanel" aria-labelledby="tab-presets" hidden>
+          <p class="hint">Hazır projeler breadboard üzerinde kurulu gelir. Kartlı projelerde kod hazırdır; kartı seçip <b>Kodu düzenle</b> ile değiştirebilirsin.</p>
+          <div id="preset-list"></div>
+        </div>
       </aside>
 
       <main id="stage">
         <div id="toolbar" role="toolbar" aria-label="Araçlar">
-          <div class="group" id="fileops" hidden>
-            <button id="btn-open" title="Devre aç (Ctrl+O)">📂 Aç</button>
-            <button id="btn-save" title="Devreyi kaydet (Ctrl+S)">💾 Kaydet</button>
+          <div class="group" id="fileops">
+            <button id="btn-new" title="Yeni boş devre">🗋 Yeni</button>
+            <button id="btn-open" title="Devre aç (Ctrl+O)" hidden>📂 Aç</button>
+            <button id="btn-save" title="Devreyi kaydet (Ctrl+S)" hidden>💾 Kaydet</button>
           </div>
           <div class="group" id="modes">
             <button data-mode="select" class="active" title="Seç ve taşı (1)">✋ Seç / Taşı</button>
-            <button data-mode="wire" title="Kablo çek (2)">〰 Kablo çek</button>
-            <button data-mode="probe" title="Voltmetre (3)">🔍 Voltmetre</button>
+            <button data-mode="wire" title="Kablo çek (2)">〰 Kablo</button>
+            <button data-mode="probe" title="Voltmetre probu (3)">🔍 Ölç</button>
           </div>
-          <div class="group" id="adders">
-            <span class="group-label">Ekle:</span>
-            <button data-add="resistor" title="Direnç ekle">Direnç</button>
-            <button data-add="lamp" title="Ampul ekle">Ampul</button>
-            <button data-add="motor" title="Motor ekle">Motor</button>
-            <button data-add="switch" title="Anahtar ekle">Anahtar</button>
-            <button data-add="battery" title="Pil ekle">Pil</button>
+          <div class="group" id="simctl">
+            <button id="btn-run" title="Simülasyonu duraklat / sürdür">⏸</button>
+            <select id="sim-speed" aria-label="Simülasyon hızı">
+              <option value="0.1">0,1×</option>
+              <option value="0.25">0,25×</option>
+              <option value="1" selected>1×</option>
+              <option value="3">3×</option>
+              <option value="10">10×</option>
+            </select>
+            <button id="btn-reset" title="Simülasyonu sıfırla (kondansatörler boşalır, programlar yeniden başlar)">⟲</button>
+            <span id="sim-time" class="mono">0,0 s</span>
           </div>
           <div class="group" id="toggles">
             <label class="check"><input type="checkbox" id="t-flow" checked /> Akım</label>
-            <label class="check"><input type="checkbox" id="t-labels" checked /> Etiketler</label>
+            <label class="check"><input type="checkbox" id="t-labels" checked /> Etiket</label>
             <label class="check"><input type="checkbox" id="t-volt" /> Gerilim rengi</label>
-            <button id="fit" title="Görünümü sığdır (F)">⤢ Sığdır</button>
+            <label class="check"><input type="checkbox" id="t-sound" checked /> Ses</label>
+            <button id="fit" title="Görünümü sığdır (F)">⤢</button>
           </div>
         </div>
         <div id="viewport"></div>
@@ -90,30 +106,36 @@
         <div id="tooltip" hidden></div>
         <div id="probe-readout" hidden></div>
         <div id="toasts" aria-live="assertive"></div>
-        <div id="empty" class="empty">
-          <h2>Henüz devre yok</h2>
-          <p>Soldaki formu doldurup <b>Devreyi oluştur</b>'a basın ya da hazır bir örnek seçin.</p>
+        <div id="empty" class="empty" hidden>
+          <h2>Boş tezgâh</h2>
+          <p>Soldan <b>Malzemeler</b>’i sahneye sürükle, <b>Projeler</b>’den hazır bir devre aç ya da <b>Devre oluştur</b> formunu kullan.</p>
         </div>
       </main>
 
       <aside id="info" class="panel">
         <section id="props">
-          <h2>Seçili bileşen</h2>
-          <div id="props-body" class="muted">Bir bileşene ya da kabloya tıklayın.</div>
+          <h2>Seçili parça</h2>
+          <div id="props-body" class="muted">Bir parçaya ya da kabloya tıklayın.</div>
+        </section>
+        <section id="board-panel" hidden>
+          <h2>Seri port ekranı</h2>
+          <pre id="serial" class="serial" aria-live="polite"></pre>
+          <h2>Pinler</h2>
+          <div id="pins"></div>
         </section>
         <section id="analysis">
           <h2>Devre analizi</h2>
-          <div id="analysis-body" class="muted">Devre oluşturulduğunda hesaplamalar burada görünür.</div>
+          <div id="analysis-body" class="muted">Devre kurulduğunda hesaplamalar burada görünür.</div>
         </section>
         <section id="help">
           <h2>Nasıl oynanır?</h2>
           <ul>
-            <li><b>Sol tık + sürükle</b> boş alanda: kamerayı döndür. <b>Sağ tık</b>: kaydır. <b>Tekerlek</b>: yakınlaş.</li>
-            <li><b>Bileşeni sürükle</b>: tahtada taşı, kablolar takip eder.</li>
-            <li><b>Anahtara iki kez tıkla</b>: aç / kapat.</li>
-            <li><b>Kablo çek</b>: iki uç (metal terminal) seç. Boş tahtaya tıklarsan köşe noktası oluşur.</li>
-            <li><b>Voltmetre</b>: iki noktaya tıkla, aradaki gerilimi ölç.</li>
-            <li>Kısayollar: <kbd>R</kbd> döndür, <kbd>Del</kbd> sil, <kbd>Esc</kbd> iptal, <kbd>1</kbd>–<kbd>3</kbd> araçlar.</li>
+            <li><b>Boş alanda sürükle</b>: kamerayı döndür. <b>Sağ tık</b>: kaydır. <b>Tekerlek</b>: yakınlaş.</li>
+            <li><b>Parçayı sürükle</b>: taşı. Breadboard deliklerine bırakınca bacaklar otomatik takılır.</li>
+            <li><b>Kablo</b>: iki uca (metal uç, delik veya pin) tıkla. Boş yere tıklarsan köşe noktası oluşur.</li>
+            <li><b>Butona basılı tut</b>, <b>anahtara iki kez tıkla</b>.</li>
+            <li><b>Kartlar</b>: kartı seç → <b>Kodu düzenle</b>. Arduino C, Raspberry Pi/Pico Python.</li>
+            <li>Kısayollar: <kbd>R</kbd> döndür, <kbd>Del</kbd> sil, <kbd>Esc</kbd> iptal, <kbd>1</kbd>–<kbd>3</kbd> araçlar, <kbd>Boşluk</kbd> duraklat.</li>
           </ul>
         </section>
       </aside>
