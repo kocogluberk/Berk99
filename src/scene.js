@@ -440,7 +440,7 @@ export class CircuitView {
     const r = this.result?.comp.get(c.id);
     const def = getPart(c.type);
     let extra = '';
-    if (r && !def.board && c.type !== 'switch' && c.type !== 'button' && c.type !== 'ground') extra = `<span class="lbl-live">${fmt(Math.abs(def.source ? r.output ?? 0 : r.I), 'A')}</span>`;
+    if (r && !def.board && c.type !== 'switch' && c.type !== 'button' && c.type !== 'ground' && c.type !== 'note') extra = `<span class="lbl-live">${fmt(Math.abs(def.source ? r.output ?? 0 : r.I), 'A')}</span>`;
     if (def.board) {
       const st = this.states?.get(c.id);
       extra = st?.error ? '<span class="lbl-bad">HATA</span>' : c.props.running ? '<span class="lbl-ok">● çalışıyor</span>' : '<span class="lbl-live">durdu</span>';

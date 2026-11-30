@@ -98,6 +98,8 @@ const DICT = {
   'Devre boş.': 'The circuit is empty.', 'Açılır pencere engellendi.': 'Pop-up was blocked.', 'Şema boş': 'Schematic empty',
   'Arıza bul': 'Find the fault', 'Arıza bulma oyunu': 'Fault-finding game', 'Bu bozuk!': 'This one is faulty!', 'İpucu': 'Hint', 'Yeni tur': 'New round',
   'Kodu düzenle (Ctrl+Enter ile kaydet)': 'Edit code (Ctrl+Enter to save)', Kapat: 'Close', 'Kaydet ve çalıştır': 'Save and run', Örnekler: 'Examples',
+  'Çoklu seçim': 'Multi-select', ': ekle/çıkar,': ': add/remove,', 'Kablo bükümü': 'Wire bends', ': kabloya çift tıkla, sarı tutamağı sürükle.': ': double-click a wire, drag the yellow handle.',
+  'Hata ayıklama': 'Debugging', ': kod düzenleyicide satır numarasına tıkla (kesme noktası),': ': click a line number in the code editor (breakpoint),', adım: 'step', devam: 'continue',
   'Koyu tema': 'Dark theme', 'Açık tema': 'Light theme',
 };
 

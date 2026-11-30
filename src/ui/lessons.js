@@ -1,6 +1,14 @@
 // Dersler (öğretici mod): adım adım görevler, devre durumu kontrol edilerek işaretlenir.
 const comps = (ctx, type) => ctx.circuit.components.filter((c) => c.type === type);
 const rep = (ctx, c) => ctx.sim.result?.comp.get(c.id);
+const BOARD_TYPES = ['uno', 'nano', 'esp32', 'rpi4', 'pico'];
+const boards = (ctx) => ctx.circuit.components.filter((c) => BOARD_TYPES.includes(c.type));
+const serialOf = (ctx) => boards(ctx).flatMap((b) => ctx.sim.states.get(b.id)?.serial || []);
+const serialHas = (ctx, s) => serialOf(ctx).some((l) => String(l).includes(s));
+const serialLast = (ctx) => {
+  const b = boards(ctx)[0];
+  return b ? ctx.sim.states.get(b.id)?.serial?.at(-1) : undefined;
+};
 
 export const LESSONS = [
   {
@@ -121,6 +129,73 @@ export const LESSONS = [
       {
         text: 'İki butona birlikte basınca (ya da girişleri 5 V’a bağlayınca) LED yansın.',
         check: (x) => comps(x, 'hc08').some((u) => x.sim.states.get(u.id)?.out?.[0] === 1) && comps(x, 'led').some((l) => (rep(x, l)?.I || 0) > 0.002),
+      },
+    ],
+  },
+  {
+    id: 'serial',
+    title: '7. Seri port ile konuşma',
+    intro: 'Bilgisayar ile kart seri port üzerinden metin alıp verir. Kart Serial.available() ile gelen veri olup olmadığına bakar, Serial.readStringUntil() ile satırı okur.',
+    steps: [
+      {
+        text: 'Projeler › Modüller 2 › **Seri porttan komut** projesini aç.',
+        check: (x) => boards(x).some((b) => /Serial\.available/.test(b.props.code)),
+        sticky: true,
+      },
+      {
+        text: 'Kartı seç; sağdaki Seri port kutusuna `ac` yaz ve **Gönder**: LED yansın.',
+        hint: 'Satır sonu “Yeni satır” olmalı; kod satırı \\n karakterine kadar okur.',
+        check: (x) => serialHas(x, 'LED acildi'),
+      },
+      {
+        text: '`parlak 40` gönder: LED PWM ile kısılsın.',
+        check: (x) => serialHas(x, 'Parlaklik: 40'),
+      },
+      {
+        text: 'Kodu düzenle ve yeni bir komut ekle (ör. `yanson` ile LED’i 5 kez yakıp söndür). Kod hatasız çalışsın.',
+        check: (x) => boards(x).some((b) => (b.props.code.match(/komut ==/g) || []).length >= 3 && !x.sim.states.get(b.id)?.error),
+      },
+    ],
+  },
+  {
+    id: 'interrupt',
+    title: '8. Kesmeler (interrupt)',
+    intro: 'Kesme, bir pinin seviyesi değiştiği anda ana programı durdurup küçük bir fonksiyonu (ISR) çalıştırır. Hızlı olayları kaçırmamak için kullanılır.',
+    steps: [
+      {
+        text: 'Projeler › Modüller 2 › **Enkoderle LED parlaklığı** projesini aç.',
+        check: (x) => boards(x).some((b) => /attachInterrupt/.test(b.props.code)),
+        sticky: true,
+      },
+      {
+        text: 'Enkoderi seç ve **⟳ Sağa çevir** ile parlaklığı 8’e çıkar.',
+        hint: 'Her tık CLK pininde bir düşen kenar üretir; donus() fonksiyonu bu anda çalışır.',
+        check: (x) => serialLast(x) === '8' || serialLast(x) === '9' || serialLast(x) === '10',
+      },
+      {
+        text: 'Enkoderin düğmesine (SW) bas: seviye 0’a dönsün.',
+        check: (x) => serialLast(x) === '0',
+      },
+    ],
+  },
+  {
+    id: 'debug',
+    title: '9. Hata ayıklama (breakpoint)',
+    intro: 'Kesme noktası (breakpoint) programı istediğin satırda durdurur; değişkenleri inceler, satır satır ilerlersin.',
+    steps: [
+      { text: 'Bir **Arduino** kartı olan bir proje aç (ör. Arduino › Potansiyometre).', check: (x) => boards(x).length > 0, sticky: true },
+      {
+        text: 'Kartı seç → **Kodu düzenle** → `loop` içindeki bir satırın numarasına tıklayıp kırmızı nokta (kesme noktası) koy, kaydet.',
+        check: (x) => boards(x).some((b) => b.props.breakpoints?.length > 0),
+      },
+      {
+        text: 'Program o satırda **dursun**; Hata ayıklayıcı panelinde değişkenleri gör.',
+        check: (x) => boards(x).some((b) => x.sim.states.get(b.id)?.rt?.paused),
+        sticky: true,
+      },
+      {
+        text: '**⤼ Adım (F10)** ile birkaç satır ilerle, sonra **Kesme noktalarını sil** ve **▶ Devam (F8)**.',
+        check: (x) => boards(x).every((b) => !b.props.breakpoints?.length) && boards(x).some((b) => !x.sim.states.get(b.id)?.rt?.paused),
       },
     ],
   },
