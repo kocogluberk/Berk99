@@ -1,6 +1,7 @@
 // 2B şema görünümü: devreyi standart sembollerle SVG olarak çizer (yukarıdan, parça konumlarına göre).
 import { getPart, localTerminals } from '../parts/index.js';
 import { componentValueText } from '../format.js';
+import { wirePath2D } from '../circuit.js';
 
 const S = 26; // piksel / birim
 const NS = 'http://www.w3.org/2000/svg';
@@ -68,7 +69,11 @@ export class SchematicView {
     const comps = circuit.components.filter((c) => !getPart(c.type).breadboard);
     const bbs = circuit.components.filter((c) => getPart(c.type).breadboard);
     const pts = [];
-    for (const c of circuit.components) for (const p of circuit.terminalsOf(c)) pts.push(p);
+    for (const c of circuit.components) {
+      for (const p of circuit.terminalsOf(c)) pts.push(p);
+      if (c.type === 'note') pts.push(c.pos);
+    }
+    for (const w of circuit.wires) for (const p of w.via || []) pts.push(p);
     if (!pts.length) {
       this.svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="#6b7280">Şema boş</text>';
       return;
@@ -110,9 +115,9 @@ export class SchematicView {
     }
     // kablolar
     for (const w of circuit.wires) {
-      const a = circuit.terminalPos(circuit.getComponent(w.a.id), w.a.t);
-      const b = circuit.terminalPos(circuit.getComponent(w.b.id), w.b.t);
-      const d = `M${a.x * S} ${a.z * S} L${b.x * S} ${a.z * S} L${b.x * S} ${b.z * S}`;
+      const d = wirePath2D(circuit, w)
+        .map((p, i) => `${i ? 'L' : 'M'}${p.x * S} ${p.z * S}`)
+        .join(' ');
       out += `<path class="sch-wire${w.id === selW ? ' sel' : ''}" data-id="${w.id}" data-kind="wire" d="${d}"/>`;
     }
     // parçalar
@@ -137,6 +142,14 @@ export class SchematicView {
     const cls = `sch-part${selected ? ' sel' : ''}`;
     const label = `<tspan class="sch-lbl">${esc(c.label)}</tspan> <tspan class="sch-val">${esc(componentValueText(c))}</tspan>`;
     if (c.type === 'junction') return '';
+    if (c.type === 'note') {
+      const x = c.pos.x * S;
+      const y = c.pos.z * S;
+      const lines = String(c.props.text || '').split('\n').slice(0, 6);
+      const w = Math.max(60, Math.max(...lines.map((l) => l.length)) * 6.2 + 16);
+      const h = lines.length * 14 + 12;
+      return `<g class="${cls} sch-note" data-id="${c.id}"><rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="3"/>${lines.map((l, i) => `<text x="${x - w / 2 + 8}" y="${y - h / 2 + 18 + i * 14}">${esc(l)}</text>`).join('')}</g>`;
+    }
     if (c.type === 'ground') {
       const p = terms[0];
       return `<g class="${cls}" data-id="${c.id}"><path d="M${p.x * S} ${p.z * S} v10 M${p.x * S - 10} ${p.z * S + 10} h20 M${p.x * S - 6} ${p.z * S + 15} h12 M${p.x * S - 2} ${p.z * S + 20} h4"/></g>`;

@@ -136,6 +136,14 @@ export class CircuitView {
     this.selRing.rotation.x = -Math.PI / 2;
     this.selRing.visible = false;
     scene.add(this.selRing);
+    this.selRings = [this.selRing];
+    // Kablo büküm noktası tutamakları
+    this.viaGroup = new THREE.Group();
+    scene.add(this.viaGroup);
+    this.viaGeo = new THREE.SphereGeometry(0.16, 14, 10);
+    this.viaMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, roughness: 0.4 });
+    this.viaSelMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, roughness: 0.4 });
+    this.selectedVia = null;
 
     // Fare altındaki terminal vurgusu
     this.termHalo = new THREE.Mesh(
@@ -312,8 +320,13 @@ export class CircuitView {
     const b = this.terminalPoint(w.b.id, w.b.t);
     const lift = Math.max(a.y, b.y) + 0.12;
     const raw = [a, new THREE.Vector3(a.x, lift, a.z)];
-    if (Math.abs(a.x - b.x) > 1e-3 && Math.abs(a.z - b.z) > 1e-3) raw.push(new THREE.Vector3(b.x, lift, a.z));
-    raw.push(new THREE.Vector3(b.x, lift, b.z), b);
+    let prev = a;
+    for (const v of [...(w.via || []), b]) {
+      if (Math.abs(prev.x - v.x) > 1e-3 && Math.abs(prev.z - v.z) > 1e-3) raw.push(new THREE.Vector3(v.x, lift, prev.z));
+      raw.push(new THREE.Vector3(v.x, lift, v.z));
+      prev = v;
+    }
+    raw.push(b);
     const pts = [raw[0]];
     for (let i = 1; i < raw.length; i++) if (raw[i].distanceTo(pts[pts.length - 1]) > 1e-3) pts.push(raw[i]);
     if (pts.length === 1) pts.push(b.clone().add(new THREE.Vector3(0.001, 0, 0)));
@@ -426,7 +439,7 @@ export class CircuitView {
     if (c.props.blown) extra = `<span class="lbl-bad">${c.type === 'fuse' ? 'ATTI' : 'PATLADI'}</span>`;
     const html = `<b>${c.label}</b> ${componentValueText(c)} ${extra}`;
     if (lbl.element.innerHTML !== html) lbl.element.innerHTML = html;
-    lbl.element.classList.toggle('selected', this.selected?.kind === 'comp' && this.selected.id === c.id);
+    lbl.element.classList.toggle('selected', this.selectedIds().includes(c.id));
   }
 
   _updateWireColors() {
@@ -486,29 +499,122 @@ export class CircuitView {
   }
 
   select(sel) {
+    if (sel?.kind === 'multi') {
+      const ids = [...new Set(sel.ids)].filter((id) => this.circuit?.getComponent(id));
+      sel = ids.length === 0 ? null : ids.length === 1 ? { kind: 'comp', id: ids[0] } : { kind: 'multi', ids };
+    }
+    if (sel?.kind !== 'wire' || sel.id !== this.selected?.id) this.selectedVia = null;
     this.selected = sel;
     this._updateSelectionVisual();
     this.cb.onSelect?.(sel);
   }
 
-  _updateSelectionVisual() {
+  /** Seçili parça kimlikleri (tekli ya da çoklu seçim). */
+  selectedIds() {
     const s = this.selected;
-    const obj = s?.kind === 'comp' ? this.compObjs.get(s.id) : null;
-    if (obj) {
+    if (s?.kind === 'comp') return [s.id];
+    if (s?.kind === 'multi') return s.ids;
+    return [];
+  }
+
+  _updateSelectionVisual() {
+    const ids = this.selectedIds();
+    ids.forEach((id, i) => {
+      const obj = this.compObjs.get(id);
+      if (!this.selRings[i]) {
+        const r = this.selRing.clone();
+        this.selRings.push(r);
+        this.scene.add(r);
+      }
+      const ring = this.selRings[i];
+      if (!obj) {
+        ring.visible = false;
+        return;
+      }
       const b = obj.userData.bounds;
       const local = b.getCenter(new THREE.Vector3());
       obj.updateMatrixWorld(true);
       const world = local.clone().applyMatrix4(obj.matrixWorld);
       const size = b.getSize(new THREE.Vector3());
       const r = Math.max(0.45, Math.hypot(size.x, size.z) / 2 + 0.3);
-      this.selRing.visible = true;
-      this.selRing.position.set(world.x, obj.position.y + 0.03, world.z);
-      this.selRing.scale.setScalar(r);
-    } else this.selRing.visible = false;
+      ring.visible = true;
+      ring.position.set(world.x, obj.position.y + 0.03, world.z);
+      ring.scale.setScalar(r);
+    });
+    for (let i = ids.length; i < this.selRings.length; i++) this.selRings[i].visible = false;
+    this._updateViaHandles();
     if (this.circuit) {
       for (const c of this.circuit.components) this._updateLabel(c);
       this._updateWireColors();
     }
+  }
+
+  _updateViaHandles() {
+    const s = this.selected;
+    const w = s?.kind === 'wire' ? this.circuit?.getWire(s.id) : null;
+    const vias = w?.via || [];
+    while (this.viaGroup.children.length < vias.length) {
+      const m = new THREE.Mesh(this.viaGeo, this.viaMat);
+      this.viaGroup.add(m);
+    }
+    this.viaGroup.children.forEach((m, i) => {
+      m.visible = i < vias.length;
+      if (!m.visible) return;
+      const a = this.terminalPoint(w.a.id, w.a.t);
+      const b = this.terminalPoint(w.b.id, w.b.t);
+      m.position.set(vias[i].x, Math.max(a.y, b.y) + 0.12, vias[i].z);
+      m.material = this.selectedVia === i ? this.viaSelMat : this.viaMat;
+      m.userData.viaIndex = i;
+    });
+  }
+
+  /** Kabloya, tıklanan noktaya en yakın bacağa büküm noktası ekler. */
+  addVia(wireId, point) {
+    const w = this.circuit.getWire(wireId);
+    if (!w) return;
+    const a = this.circuit.terminalPos(this.circuit.getComponent(w.a.id), w.a.t);
+    const b = this.circuit.terminalPos(this.circuit.getComponent(w.b.id), w.b.t);
+    const stops = [a, ...(w.via || []), b];
+    const segD = (p, q, r) => {
+      const dx = q.x - p.x;
+      const dz = q.z - p.z;
+      const L = dx * dx + dz * dz;
+      const t = L ? clamp(((r.x - p.x) * dx + (r.z - p.z) * dz) / L, 0, 1) : 0;
+      return Math.hypot(p.x + t * dx - r.x, p.z + t * dz - r.z);
+    };
+    let best = 0;
+    let bd = Infinity;
+    for (let i = 0; i + 1 < stops.length; i++) {
+      const corner = { x: stops[i + 1].x, z: stops[i].z };
+      const d = Math.min(segD(stops[i], corner, point), segD(corner, stops[i + 1], point));
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    const v = { x: snap(point.x), z: snap(point.z) };
+    w.via = [...(w.via || [])];
+    w.via.splice(best, 0, v);
+    this._refreshWire(w);
+    this._rebuildConductors();
+    this.selectedVia = best;
+    this.select({ kind: 'wire', id: w.id });
+    this.selectedVia = best;
+    this._updateViaHandles();
+  }
+
+  /** Seçili büküm noktasını siler; silindiyse true. */
+  removeSelectedVia() {
+    const s = this.selected;
+    const w = s?.kind === 'wire' ? this.circuit.getWire(s.id) : null;
+    if (!w || this.selectedVia == null || !w.via?.[this.selectedVia]) return false;
+    w.via.splice(this.selectedVia, 1);
+    if (!w.via.length) delete w.via;
+    this.selectedVia = null;
+    this._refreshWire(w);
+    this._rebuildConductors();
+    this._updateViaHandles();
+    return true;
   }
 
   clearProbe() {
@@ -544,6 +650,19 @@ export class CircuitView {
       this.cb.onHover?.(null);
       this.termHalo.visible = false;
     });
+    el.addEventListener('dblclick', (e) => {
+      if (this.mode !== 'select' || !this.circuit) return;
+      this._setPointer(e);
+      const hit = this._pick();
+      if (hit?.kind !== 'wire') return;
+      this.cb.onBeforeEdit?.();
+      this.addVia(hit.id, hit.point);
+      this.cb.onEdited?.();
+    });
+    this.boxEl = document.createElement('div');
+    this.boxEl.className = 'select-box';
+    this.boxEl.hidden = true;
+    this.container.appendChild(this.boxEl);
     el.addEventListener('dragover', (e) => e.preventDefault());
     el.addEventListener('drop', (e) => {
       e.preventDefault();
@@ -620,8 +739,28 @@ export class CircuitView {
     if (e.button !== 0 || !this.circuit) return;
     this._setPointer(e);
     const hit = this._pick();
-    this.downInfo = { x: e.clientX, y: e.clientY, hit };
-    if (this.mode !== 'select' || hit?.kind !== 'comp') return;
+    this.downInfo = { x: e.clientX, y: e.clientY, hit, shift: e.shiftKey };
+    if (this.mode !== 'select') return;
+    // büküm tutamağı
+    if (this.viaGroup.children.some((m) => m.visible)) {
+      const vh = this.raycaster.intersectObjects(this.viaGroup.children.filter((m) => m.visible), false)[0];
+      if (vh) {
+        this.selectedVia = vh.object.userData.viaIndex;
+        this._updateViaHandles();
+        this.drag = { via: this.selectedVia, wireId: this.selected.id, moved: false };
+        this.controls.enabled = false;
+        this.renderer.domElement.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    if (!hit && e.shiftKey) {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      this.box = { x0: e.clientX - rect.left, y0: e.clientY - rect.top, rect };
+      this.controls.enabled = false;
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (hit?.kind !== 'comp') return;
     const c = this.circuit.getComponent(hit.id);
     if (c.type === 'button') {
       this.pressing = c.id;
@@ -632,6 +771,18 @@ export class CircuitView {
     const gp = this._groundPoint();
     if (gp) {
       this.drag = { id: c.id, offX: c.pos.x - gp.x, offZ: c.pos.z - gp.z, moved: false };
+      const ids = this.selectedIds();
+      if (ids.length > 1 && ids.includes(c.id) && !e.shiftKey) {
+        const set = new Set(ids);
+        this.drag.group = ids.map((id) => {
+          const k = this.circuit.getComponent(id);
+          return { c: k, x: k.pos.x, z: k.pos.z };
+        });
+        this.drag.vias = this.circuit.wires
+          .filter((w) => w.via?.length && set.has(w.a.id) && set.has(w.b.id))
+          .map((w) => ({ w, pts: w.via.map((p) => ({ ...p })) }));
+        this.drag.start = { x: c.pos.x, z: c.pos.z };
+      }
       this.controls.enabled = false;
       this.renderer.domElement.setPointerCapture(e.pointerId);
     }
@@ -640,6 +791,57 @@ export class CircuitView {
   _onMove(e) {
     if (!this.circuit) return;
     this._setPointer(e);
+    if (this.box) {
+      const b = this.box;
+      const x1 = e.clientX - b.rect.left;
+      const y1 = e.clientY - b.rect.top;
+      Object.assign(this.boxEl.style, {
+        left: `${Math.min(b.x0, x1)}px`,
+        top: `${Math.min(b.y0, y1)}px`,
+        width: `${Math.abs(x1 - b.x0)}px`,
+        height: `${Math.abs(y1 - b.y0)}px`,
+      });
+      this.boxEl.hidden = false;
+      b.x1 = x1;
+      b.y1 = y1;
+      return;
+    }
+    if (this.drag?.via != null) {
+      const gp = this._groundPoint();
+      const w = this.circuit.getWire(this.drag.wireId);
+      if (!gp || !w?.via?.[this.drag.via]) return;
+      const nx = snap(gp.x);
+      const nz = snap(gp.z);
+      const v = w.via[this.drag.via];
+      if (nx === v.x && nz === v.z) return;
+      if (!this.drag.moved) this.cb.onBeforeEdit?.();
+      this.drag.moved = true;
+      w.via[this.drag.via] = { x: nx, z: nz };
+      this._refreshWire(w);
+      this._updateViaHandles();
+      return;
+    }
+    if (this.drag?.group) {
+      const gp = this._groundPoint();
+      if (!gp) return;
+      const dist = Math.hypot(e.clientX - this.downInfo.x, e.clientY - this.downInfo.y);
+      if (!this.drag.moved && dist < 5) return;
+      const dx = snap(gp.x + this.drag.offX) - this.drag.start.x;
+      const dz = snap(gp.z + this.drag.offZ) - this.drag.start.z;
+      const lead = this.circuit.getComponent(this.drag.id);
+      if (lead.pos.x === this.drag.start.x + dx && lead.pos.z === this.drag.start.z + dz) return;
+      if (!this.drag.moved) this.cb.onDragStart?.(lead.id);
+      this.drag.moved = true;
+      for (const g of this.drag.group) {
+        g.c.pos.x = g.x + dx;
+        g.c.pos.z = g.z + dz;
+      }
+      for (const v of this.drag.vias) v.w.via = v.pts.map((p) => ({ x: p.x + dx, z: p.z + dz }));
+      this.cb.onDragMove?.(null);
+      this.refreshPositions();
+      this.cb.onHover?.(null);
+      return;
+    }
     if (this.drag) {
       const gp = this._groundPoint();
       if (!gp) return;
@@ -693,13 +895,42 @@ export class CircuitView {
       this.downInfo = null;
       return;
     }
+    if (this.box) {
+      const b = this.box;
+      this.box = null;
+      this.boxEl.hidden = true;
+      this.controls.enabled = true;
+      this.downInfo = null;
+      if (b.x1 == null) return;
+      const [xa, xb] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1)];
+      const [ya, yb] = [Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)];
+      const ids = [];
+      for (const c of this.circuit.components) {
+        const obj = this.compObjs.get(c.id);
+        if (!obj) continue;
+        const p = new THREE.Vector3(c.pos.x, obj.position.y + 0.2, c.pos.z).project(this.camera);
+        const sx = ((p.x + 1) / 2) * b.rect.width;
+        const sy = ((1 - p.y) / 2) * b.rect.height;
+        if (sx >= xa && sx <= xb && sy >= ya && sy <= yb) ids.push(c.id);
+      }
+      this.select({ kind: 'multi', ids: [...this.selectedIds(), ...ids] });
+      return;
+    }
     if (!this.circuit || !this.downInfo) return;
     const moved = Math.hypot(e.clientX - this.downInfo.x, e.clientY - this.downInfo.y) > 5;
     const hit = this.downInfo.hit;
+    const shift = this.downInfo.shift;
     const drag = this.drag;
     this.drag = null;
     this.controls.enabled = true;
     this.downInfo = null;
+    if (drag?.via != null) {
+      if (drag.moved) {
+        this._rebuildConductors();
+        this.cb.onEdited?.();
+      }
+      return;
+    }
     if (drag?.moved) {
       this.cb.onMoved?.(drag.id);
       return;
@@ -708,6 +939,11 @@ export class CircuitView {
 
     if (this.mode === 'select') {
       if (!hit) return this.select(null);
+      if (shift && hit.kind === 'comp') {
+        const ids = this.selectedIds();
+        return this.select({ kind: 'multi', ids: ids.includes(hit.id) ? ids.filter((i) => i !== hit.id) : [...ids, hit.id] });
+      }
+      if (hit.kind === 'comp' && this.selected?.kind === 'multi' && this.selected.ids.includes(hit.id)) return this.select({ kind: 'comp', id: hit.id });
       if (hit.kind === 'comp') {
         const c = this.circuit.getComponent(hit.id);
         const already = this.selected?.kind === 'comp' && this.selected.id === hit.id;
@@ -792,6 +1028,7 @@ export class CircuitView {
     this._updateEffects(dt);
     const t = performance.now() / 1000;
     this.selRing.material.opacity = 0.6 + 0.3 * Math.sin(t * 4);
+    for (const r of this.selRings) r.material = this.selRing.material;
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
   }

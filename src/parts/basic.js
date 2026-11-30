@@ -146,6 +146,20 @@ export const PARTS = [
     defaults: () => ({}),
   },
   {
+    type: 'note',
+    name: 'Not kartı',
+    prefix: 'N',
+    category: 'Montaj',
+    desc: 'Devreye açıklama yazmak için not. Elektriksel olarak devreye katılmaz.',
+    terminals: [],
+    labelY: 1.4,
+    defaults: () => ({ text: 'Not: buraya açıklama yaz', color: 'yellow' }),
+    schema: [
+      { key: 'text', label: 'Metin', kind: 'text' },
+      { key: 'color', label: 'Renk', kind: 'select', options: [['yellow', 'Sarı'], ['blue', 'Mavi'], ['green', 'Yeşil'], ['pink', 'Pembe']] },
+    ],
+  },
+  {
     type: 'resistor',
     name: 'Direnç',
     prefix: 'R',

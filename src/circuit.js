@@ -169,6 +169,26 @@ export class Circuit {
   }
 }
 
+/**
+ * Kablonun üstten görünüşteki yolu: uçlar ve büküm noktaları (via) arasında
+ * önce x sonra z boyunca giden dik açılı parçalar. [{x, z}] döner.
+ */
+export function wirePath2D(circuit, w) {
+  const a = circuit.terminalPos(circuit.getComponent(w.a.id), w.a.t);
+  const b = circuit.terminalPos(circuit.getComponent(w.b.id), w.b.t);
+  const stops = [a, ...(w.via || []), b].map((p) => ({ x: p.x, z: p.z }));
+  const out = [stops[0]];
+  const push = (p) => {
+    const q = out[out.length - 1];
+    if (Math.abs(q.x - p.x) > 1e-6 || Math.abs(q.z - p.z) > 1e-6) out.push(p);
+  };
+  for (let i = 1; i < stops.length; i++) {
+    push({ x: stops[i].x, z: stops[i - 1].z });
+    push(stops[i]);
+  }
+  return out;
+}
+
 /** Form satırından parça özellikleri. */
 export function rowProps(s) {
   if (s.props) return { ...s.props };

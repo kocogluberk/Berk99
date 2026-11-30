@@ -53,10 +53,12 @@ const view = new CircuitView($('#viewport'), {
     changed();
   },
   onDragStart: () => record(),
+  onBeforeEdit: () => record(),
+  onEdited: () => changed(),
   onDragMove: (id) => {
     sim.changed();
     sim.ensureNet();
-    if (getPart(circuit.getComponent(id).type).breadboard) view.refreshPositions();
+    if (id == null || getPart(circuit.getComponent(id).type).breadboard) view.refreshPositions();
     else view.refreshComponent(id);
   },
   onMoved: () => {
@@ -435,13 +437,14 @@ function renderProps() {
   }
   body.className = '';
   if (sel.kind === 'wire') return renderWireProps(body, sel.id);
+  if (sel.kind === 'multi') return renderMultiProps(body, sel.ids);
   const c = circuit.getComponent(sel.id);
   if (!c) return view.select(null);
   const def = getPart(c.type);
   const r = sim.result?.comp.get(c.id) || { V: 0, I: 0, P: 0 };
   const fields = (def.schema || []).filter((f) => !f.when || f.when(c)).map((f, i) => fieldHTML(f, c, i)).join('');
   const I = def.source ? r.output ?? 0 : r.I;
-  const showReadings = !def.breadboard && c.type !== 'junction' && c.type !== 'ground';
+  const showReadings = !def.breadboard && c.type !== 'junction' && c.type !== 'ground' && c.type !== 'note';
   const R = c.props.resistance;
   body.innerHTML = `
     <div class="ptitle"><span class="pico">${ICONS[c.type] || ''}</span><b>${c.label}</b><span>${esc(def.name)}</span></div>
@@ -478,6 +481,25 @@ function renderProps() {
   $('#p-del').addEventListener('click', deleteSelected);
 }
 
+function renderMultiProps(body, ids) {
+  const comps = ids.map((id) => circuit.getComponent(id)).filter(Boolean);
+  body.innerHTML = `
+    <div class="ptitle"><span class="pico">▣</span><b>${comps.length} parça seçili</b></div>
+    <p class="hint desc">${comps.map((c) => esc(c.label)).join(', ')}</p>
+    <p class="hint">Seçili parçalardan birini sürükleyerek grubu taşı. Shift+tık ile seçime ekle/çıkar, Shift+sürükle ile kutu seç.</p>
+    <div class="actions">
+      <button id="p-rot" title="R">⟳ Döndür</button>
+      <button id="p-dup" title="Ctrl+D">⧉ Çoğalt</button>
+      <button id="p-del" class="danger" title="Del">Sil</button>
+    </div>`;
+  $('#p-rot').addEventListener('click', rotateSelected);
+  $('#p-dup').addEventListener('click', () => {
+    copySelected();
+    paste();
+  });
+  $('#p-del').addEventListener('click', deleteSelected);
+}
+
 function fieldHTML(f, c, i) {
   const v = c.props[f.key];
   switch (f.kind) {
@@ -493,6 +515,8 @@ function fieldHTML(f, c, i) {
       return `<label class="pfield">${f.label}<select data-i="${i}">${f.options.map(([ov, on]) => `<option value="${ov}" ${String(ov) === String(v) ? 'selected' : ''}>${on}</option>`).join('')}${
         f.options.some(([ov]) => String(ov) === String(v)) ? '' : `<option value="" selected>—</option>`
       }</select></label>`;
+    case 'text':
+      return `<label class="pfield wide">${f.label}<textarea data-i="${i}" rows="3" class="note-text">${esc(v ?? '')}</textarea></label>`;
     case 'toggle':
       return `<button type="button" class="primary small wide" data-i="${i}" data-toggle="1">${v ? f.on : f.off}</button>`;
     case 'action':
@@ -530,6 +554,9 @@ function bindFields(body, c, def) {
       const numeric = typeof f.options[0][0] === 'number';
       set(f, numeric ? parseFloat(s.value) : s.value);
     }),
+  );
+  body.querySelectorAll('textarea[data-i]').forEach((ta) =>
+    ta.addEventListener('change', () => set(schema[ta.dataset.i], ta.value)),
   );
   body.querySelectorAll('input.slider').forEach((inp) => {
     inp.addEventListener('pointerdown', () => record());
@@ -693,7 +720,15 @@ function renderWireProps(body, id) {
     <div class="swatches" role="radiogroup" aria-label="Kablo rengi">
       ${WIRE_COLORS.map((col) => `<button type="button" class="sw ${col === cur ? 'on' : ''}" data-c="${col}" style="background:#${col.toString(16).padStart(6, '0')}" aria-label="Renk"></button>`).join('')}
     </div>
-    <div class="actions"><button id="p-del" class="danger">Kabloyu sil</button></div>`;
+    <p class="hint">Kabloya çift tıklayarak büküm noktası ekle; sarı tutamakları sürükle, seçili tutamağı Del ile sil.</p>
+    <div class="actions">${w.via?.length ? '<button id="p-straight">Bükümleri kaldır</button>' : ''}<button id="p-del" class="danger">Kabloyu sil</button></div>`;
+  $('#p-straight')?.addEventListener('click', () => {
+    record();
+    delete w.via;
+    view.selectedVia = null;
+    view.refreshPositions();
+    changed();
+  });
   body.querySelectorAll('.sw').forEach((s) =>
     s.addEventListener('click', () => {
       record();
@@ -851,6 +886,26 @@ function toggleSwitch(id) {
 
 function rotateSelected() {
   const s = view.selected;
+  if (s?.kind === 'multi') {
+    // grup, merkezi etrafında 90° döner
+    const comps = s.ids.map((id) => circuit.getComponent(id)).filter(Boolean);
+    if (!comps.length) return;
+    record();
+    const cx = Math.round((comps.reduce((a, c) => a + c.pos.x, 0) / comps.length) * 2) / 2;
+    const cz = Math.round((comps.reduce((a, c) => a + c.pos.z, 0) / comps.length) * 2) / 2;
+    const rot = (p) => ({ x: cx + (p.z - cz), z: cz - (p.x - cx) });
+    const set = new Set(s.ids);
+    for (const c of comps) {
+      Object.assign(c.pos, rot(c.pos));
+      if (c.type !== 'junction') c.rot = (c.rot + 1) % 4;
+    }
+    for (const w of circuit.wires) if (w.via && set.has(w.a.id) && set.has(w.b.id)) w.via = w.via.map(rot);
+    sim.changed();
+    sim.ensureNet();
+    view.refreshPositions();
+    changed();
+    return;
+  }
   if (s?.kind !== 'comp') return;
   const c = circuit.getComponent(s.id);
   if (!c || c.type === 'junction') return;
@@ -867,6 +922,7 @@ function deleteSelected() {
   if (!s) return;
   record();
   if (s.kind === 'comp') circuit.removeComponent(s.id);
+  else if (s.kind === 'multi') s.ids.forEach((id) => circuit.removeComponent(id));
   else circuit.removeWire(s.id);
   view.selected = null;
   sim.changed();
@@ -1019,7 +1075,14 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     view.cancel();
     if (view.mode === 'select') view.select(null);
-  } else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
+  } else if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (view.selectedVia != null) {
+      record();
+      if (view.removeSelectedVia()) changed();
+      return;
+    }
+    deleteSelected();
+  }
   else if (e.key === 'r' || e.key === 'R') rotateSelected();
   else if (e.key === 'f' || e.key === 'F') view.fitView();
   else if (e.key === '1') setMode('select');
@@ -1062,6 +1125,17 @@ function redo() {
 
 function copySelected() {
   const s = view.selected;
+  if (s?.kind === 'multi') {
+    const set = new Set(s.ids);
+    const comps = s.ids.map((id) => circuit.getComponent(id)).filter(Boolean);
+    clipboard = {
+      group: comps.map((c) => ({ id: c.id, type: c.type, props: structuredClone(c.props), rot: c.rot, pos: { ...c.pos } })),
+      wires: circuit.wires.filter((w) => set.has(w.a.id) && set.has(w.b.id)).map((w) => structuredClone(w)),
+      off: 0,
+    };
+    setStatus(`${comps.length} parça kopyalandı. Ctrl+V ile yapıştır.`);
+    return;
+  }
   if (s?.kind !== 'comp') return;
   const c = circuit.getComponent(s.id);
   if (!c || c.type === 'junction') return;
@@ -1071,6 +1145,28 @@ function copySelected() {
 
 function paste() {
   if (!clipboard) return;
+  if (clipboard.group) {
+    record();
+    clipboard.off += 2;
+    const d = clipboard.off;
+    const map = new Map();
+    for (const g of clipboard.group) {
+      const props = structuredClone(g.props);
+      delete props.burned;
+      delete props.blown;
+      const c = circuit.addComponent(g.type, props, { x: g.pos.x + d, z: g.pos.z + d }, g.rot);
+      map.set(g.id, c.id);
+    }
+    for (const w of clipboard.wires) {
+      const nw = circuit.addWire({ id: map.get(w.a.id), t: w.a.t }, { id: map.get(w.b.id), t: w.b.t }, w.color);
+      if (nw && w.via) nw.via = w.via.map((p) => ({ x: p.x + d, z: p.z + d }));
+    }
+    $('#empty').hidden = true;
+    view.rebuild();
+    changed();
+    view.select({ kind: 'multi', ids: [...map.values()] });
+    return;
+  }
   const pos = { x: clipboard.pos.x + 2, z: clipboard.pos.z + 2 };
   clipboard.pos = pos;
   const props = structuredClone(clipboard.props);
