@@ -1,0 +1,63 @@
+// Model kaydı: parça türüne göre 3B nesne oluşturma ve güncelleme.
+import * as THREE from 'three';
+import { MODELS as PART_MODELS } from './parts.js';
+import { MODELS as BOARD_MODELS } from './boards.js';
+import { getPart, localTerminals } from '../parts/index.js';
+import { WIRE_Y } from './common.js';
+
+const MODELS = { ...PART_MODELS, ...BOARD_MODELS };
+
+const markerGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.08, 14);
+const pinGeo = new THREE.BoxGeometry(0.2, 0.06, 0.2);
+const junctionGeo = new THREE.SphereGeometry(0.17, 16, 12);
+const markerMat = new THREE.MeshStandardMaterial({ color: 0xd9dde3, metalness: 0.9, roughness: 0.25 });
+const pinMat = new THREE.MeshStandardMaterial({ color: 0xe5c158, metalness: 0.9, roughness: 0.3 });
+const junctionMat = new THREE.MeshStandardMaterial({ color: 0xb0b6bf, metalness: 0.8, roughness: 0.3 });
+
+/** Parça için 3B nesne. Alt nesnelerin userData.compId'si tıklama tespiti içindir. */
+export function buildModel(comp) {
+  const def = getPart(comp.type);
+  const entry = MODELS[comp.type];
+  const g = entry ? entry.build(comp) : new THREE.Group();
+  if (!def.breadboard) {
+    const termY = def.termY ?? WIRE_Y;
+    localTerminals(comp).forEach((p, t) => {
+      let m;
+      if (comp.type === 'junction') m = new THREE.Mesh(junctionGeo, junctionMat);
+      else if (def.board) m = new THREE.Mesh(pinGeo, pinMat);
+      else m = new THREE.Mesh(markerGeo, markerMat);
+      m.position.set(p.x, termY - (def.board ? 0 : 0.03), p.z);
+      m.userData.terminal = t;
+      m.name = 'terminal';
+      g.add(m);
+    });
+  }
+  g.traverse((o) => {
+    o.userData.compId = comp.id;
+    if (o.isMesh) {
+      o.castShadow = !o.material.transparent && !def.breadboard;
+      o.receiveShadow = true;
+    }
+  });
+  g.userData.compId = comp.id;
+  return g;
+}
+
+export function updateModel(obj, comp, rep, dt, env) {
+  const entry = MODELS[comp.type];
+  if (entry && entry.update) entry.update(obj, comp, rep, dt, env);
+}
+
+/** Yerel sınır kutusu (seçim halkası ve etiket yüksekliği için). */
+export function modelBounds(obj) {
+  const box = new THREE.Box3();
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  obj.updateMatrixWorld(true);
+  obj.traverse((o) => {
+    if (!o.isMesh || o.name === 'terminal' || !o.geometry) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    const b = o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    box.union(b);
+  });
+  return box;
+}

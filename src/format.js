@@ -29,16 +29,41 @@ function trim(n, digits) {
   return s.replace('.', ',');
 }
 
+const LED_NAMES = { red: 'kırmızı', orange: 'turuncu', yellow: 'sarı', green: 'yeşil', blue: 'mavi', white: 'beyaz' };
+
 export function componentValueText(c) {
+  const p = c.props;
   switch (c.type) {
     case 'battery':
-      return fmt(c.props.voltage, 'V');
+    case 'dcsupply':
+      return fmt(p.voltage, 'V');
     case 'resistor':
     case 'lamp':
     case 'motor':
-      return fmt(c.props.resistance, 'Ω');
+    case 'potentiometer':
+      return fmt(p.resistance, 'Ω');
+    case 'capacitor':
+    case 'electrolytic':
+      return fmt(p.capacitance * 1e-6, 'F');
+    case 'inductor':
+      return fmt(p.inductance * 1e-3, 'H');
+    case 'fuse':
+      return fmt(p.rating, 'A');
+    case 'zener':
+      return `${String(p.vz).replace('.', ',')} V`;
+    case 'led':
+    case 'sevenseg':
+      return LED_NAMES[p.color] || '';
+    case 'ldr':
+      return `${p.lux} lx`;
+    case 'ntc':
+      return `${p.temperature} °C`;
     case 'switch':
-      return c.props.closed ? 'Kapalı' : 'Açık';
+      return p.closed ? 'Kapalı' : 'Açık';
+    case 'button':
+      return p.pressed ? 'Basılı' : '';
+    case 'breadboard':
+      return p.size === 'full' ? 'tam' : 'yarım';
     default:
       return '';
   }

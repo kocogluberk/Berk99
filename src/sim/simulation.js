@@ -25,6 +25,7 @@ export class Simulation {
   /** Yapı, konum veya özellik değiştiğinde çağrılır. */
   changed() {
     this.dirty = true;
+    this.needSolve = true;
   }
 
   /** Kondansatörleri boşaltır, programları yeniden başlatır, süreyi sıfırlar. */
@@ -58,6 +59,7 @@ export class Simulation {
   /** Süreyi ilerletmeden mevcut durumu çözer (düzenleme sonrası anlık görünüm). */
   refresh() {
     const net = this.ensureNet();
+    this.needSolve = false;
     return this._solve(net.dynamic ? this.h : null, false);
   }
 
@@ -65,7 +67,7 @@ export class Simulation {
   advance(simDt) {
     const net = this.ensureNet();
     if (!net.dynamic) {
-      if (!this.result) this.refresh();
+      if (!this.result || this.needSolve) this.refresh();
       return this.result;
     }
     let steps = Math.ceil(simDt / this.h - 1e-9);
@@ -95,26 +97,66 @@ export class Simulation {
     return r;
   }
 
+  /** PWM fazları: farklı doluluk oranlarına göre zaman dilimleri [{m: faz ortası, w: ağırlık}]. */
+  _phases() {
+    const duties = new Set();
+    for (const c of this.circuit.components) {
+      if (!getPart(c.type).board || !c.props.running) continue;
+      const st = this.states.get(c.id);
+      if (!st?.pins) continue;
+      for (const p of st.pins.values()) if (p.mode === 'out' && p.duty != null && p.duty > 0 && p.duty < 1) duties.add(p.duty);
+    }
+    if (!duties.size) return [{ m: null, w: 1 }];
+    const b = [0, ...[...duties].sort((x, y) => x - y), 1];
+    const out = [];
+    for (let i = 0; i < b.length - 1; i++) if (b[i + 1] - b[i] > 1e-9) out.push({ m: (b[i] + b[i + 1]) / 2, w: b[i + 1] - b[i] });
+    return out;
+  }
+
   _solve(dt, commit) {
     const net = this.ensureNet();
     const events = [];
-    let sol;
+    let x;
     let reports;
+    let ok = true;
+    let converged = true;
     for (let pass = 0; pass < 12; pass++) {
-      sol = solveNet(net, this.states, { dt, time: this.time, x0: this.x, sim: this });
-      if (!sol.ok) break;
-      reports = this._reports(net, sol.x, dt);
+      const phases = this._phases();
+      const parts = [];
+      for (const ph of phases) {
+        this.pwmPhase = ph.m;
+        const sol = solveNet(net, this.states, { dt, time: this.time, x0: this.x, sim: this });
+        if (!sol.ok) {
+          ok = false;
+          break;
+        }
+        if (sol.converged === false) converged = false;
+        parts.push({ x: sol.x, reports: this._reports(net, sol.x, dt), w: ph.w });
+      }
+      this.pwmPhase = null;
+      if (!ok) break;
+      if (parts.length === 1) {
+        x = parts[0].x;
+        reports = parts[0].reports;
+      } else {
+        x = new Float64Array(net.size);
+        for (const p of parts) for (let i = 0; i < x.length; i++) x[i] += p.w * p.x[i];
+        reports = new Map();
+        for (const id of parts[0].reports.keys()) {
+          reports.set(id, blend(parts.map((p) => p.reports.get(id)), parts.map((p) => p.w)));
+        }
+      }
       let changed = false;
       for (const e of net.compNodes.values()) {
         if (!e.def.check) continue;
         const st = stateOf(this.states, e.comp);
-        if (e.def.check(e.comp, st, reports.get(e.comp.id), view(e, sol.x, dt), { dt, commit, events })) changed = true;
+        if (e.def.check(e.comp, st, reports.get(e.comp.id), view(e, x, dt), { dt, commit, events })) changed = true;
       }
       if (!changed) break;
-      this.x = sol.x;
+      this.x = x;
     }
 
-    if (!sol.ok) {
+    if (!ok) {
       const res = emptyResult(this.circuit, 'Devre çözülemedi (birbirine kısa devre edilmiş kaynaklar olabilir).');
       res.events = events;
       this.result = res;
@@ -123,11 +165,11 @@ export class Simulation {
 
     if (commit) {
       for (const e of net.compNodes.values()) {
-        if (e.def.commit) e.def.commit(e.comp, stateOf(this.states, e.comp), view(e, sol.x, dt), dt);
+        if (e.def.commit) e.def.commit(e.comp, stateOf(this.states, e.comp), view(e, x, dt), dt);
       }
     }
-    this.x = sol.x;
-    const res = this._buildResult(net, sol, reports);
+    this.x = x;
+    const res = this._buildResult(net, { x, converged }, reports);
     res.events = events;
     this.result = res;
     return res;
@@ -137,7 +179,7 @@ export class Simulation {
     const reports = new Map();
     for (const e of net.compNodes.values()) {
       const st = stateOf(this.states, e.comp);
-      const S = view(e, x, dt);
+      const S = view(e, x, dt, this);
       let rep;
       if (e.def.report) rep = e.def.report(e.comp, st, S);
       else if (e.nodes.length === 2) {
@@ -222,16 +264,34 @@ export class Simulation {
   }
 }
 
-function view(e, x, dt) {
+function view(e, x, dt, sim) {
   const vn = (n) => (n >= 0 ? x[n] : 0);
   return {
     dt,
+    sim,
     v: (t) => vn(e.nodes[t]),
     floating: (t) => e.nodes[t] === FLOAT,
     vn,
     int: (k) => vn(e.internal[k]),
     br: (k) => x[e.branches[k]],
   };
+}
+
+/** Faz sonuçlarını ağırlıklı ortalama ile birleştirir. */
+function blend(vals, ws) {
+  const v0 = vals[0];
+  if (typeof v0 === 'number') return vals.reduce((s, v, i) => s + (v ?? 0) * ws[i], 0);
+  if (typeof v0 === 'boolean') return vals.reduce((s, v, i) => s + (v ? ws[i] : 0), 0) >= 0.25;
+  if (v0 === null || v0 === undefined || typeof v0 !== 'object') return v0;
+  if (Array.isArray(v0)) return v0.map((_, k) => blend(vals.map((v) => v[k]), ws));
+  if (v0 instanceof Map) {
+    const m = new Map();
+    for (const key of v0.keys()) m.set(key, blend(vals.map((v) => v.get(key)), ws));
+    return m;
+  }
+  const o = {};
+  for (const key of Object.keys(v0)) o[key] = blend(vals.map((v) => v[key]), ws);
+  return o;
 }
 
 function snap(I) {

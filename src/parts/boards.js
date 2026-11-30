@@ -33,7 +33,9 @@ function boardPart(key, spec) {
     spec,
     prunable: true,
     dynamic: true,
-    terminals: spec.pins.map((p) => ({ x: p.x, z: p.z, name: p.name })),
+    termY: spec.breadboardFriendly ? 0.6 : spec.family === 'rpi' ? 1.05 : 0.9,
+    labelY: 2.2,
+    terminals: spec.pins.map((p) => ({ ...p })),
     links: () => links,
     groundTerm: gnd[0],
     defaults: () => ({ code: firstExample ? firstExample.code : '', running: true }),
@@ -70,7 +72,7 @@ function boardPart(key, spec) {
         if (!ps) continue;
         const n = e.nodes[t];
         if (ps.mode === 'out') {
-          const V = (ps.duty != null ? ps.duty : ps.value ? 1 : 0) * spec.vcc;
+          const V = level(ps, ctx.sim) * spec.vcc;
           ctx.g(n, ng, 1 / spec.rout);
           ctx.i(ng, n, V / spec.rout);
         } else if (ps.mode === 'pullup') {
@@ -95,7 +97,7 @@ function boardPart(key, spec) {
         const v = S.floating(t) ? null : S.v(t) - vg;
         let i = 0;
         if (ps && c.props.running && ps.mode === 'out' && v != null) {
-          const V = (ps.duty != null ? ps.duty : ps.value ? 1 : 0) * spec.vcc;
+          const V = level(ps, S.sim) * spec.vcc;
           i = (V - v) / spec.rout;
         }
         pins.set(g, { v, i: Math.abs(i) < 1e-9 ? 0 : i, mode: ps?.mode || 'in', value: ps?.value ?? 0, duty: ps?.duty ?? null, tone: ps?.tone || 0 });
@@ -116,6 +118,13 @@ function boardPart(key, spec) {
       return null;
     },
   };
+}
+
+/** Pin seviyesi: PWM fazına göre 0/1 (faz yoksa ortalama). */
+function level(ps, sim) {
+  if (ps.duty == null) return ps.value ? 1 : 0;
+  const ph = sim?.pwmPhase;
+  return ph == null ? ps.duty : ph < ps.duty ? 1 : 0;
 }
 
 function supply(ctx, n, ng, V) {

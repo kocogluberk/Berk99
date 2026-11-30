@@ -66,6 +66,7 @@ export const PARTS = [
     desc: 'Lehimsiz devre tahtası. Aynı sütundaki 5 delik (a–e, f–j) birbirine bağlıdır; kenardaki + / − rayları boydan boya bağlıdır. Parçaları deliklere sürükleyerek tak.',
     breadboard: true,
     topY: BB_TOP,
+    termY: BB_TOP,
     terminals: (c) => breadboardLayout(c.props.size).terms,
     links: (c) => breadboardLayout(c.props.size).groups,
     defaults: () => ({ size: 'half' }),

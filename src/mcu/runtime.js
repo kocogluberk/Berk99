@@ -54,6 +54,7 @@ export class Runtime {
   /** Programı simülasyon zamanı t'ye kadar çalıştırır. */
   runUntil(t) {
     this.updateBlinkers(t);
+    this.checkTones(t);
     if (this.done) return;
     this.limit = t;
     if (this.time >= t) return;
@@ -71,7 +72,6 @@ export class Runtime {
   *tick(n, line) {
     if (line) this.line = line;
     this.time += n * STMT_COST;
-    this.checkTones();
     while (this.time >= this.limit) yield;
   }
 
@@ -198,8 +198,9 @@ export class Runtime {
     p.toneEnd = null;
   }
 
-  checkTones() {
-    for (const [g, p] of this.st.pins) if (p.toneEnd && this.time >= p.toneEnd) this.noTone(g);
+  /** Süresi verilen tone() çağrılarını simülasyon zamanı t'de bitirir. */
+  checkTones(t) {
+    for (const [g, p] of this.st.pins) if (p.toneEnd && t >= p.toneEnd) this.noTone(g);
   }
 
   updateBlinkers(t) {

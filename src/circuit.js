@@ -41,6 +41,10 @@ export class Circuit {
 
   addWire(a, b, color) {
     if (a.id === b.id && a.t === b.t) return null;
+    for (const e of [a, b]) {
+      const c = this.getComponent(e.id);
+      if (!c || !(e.t >= 0 && e.t < localTerminals(c).length)) throw new Error(`Geçersiz kablo ucu: ${e.id}:${e.t}`);
+    }
     const same = (p, q) => p.id === q.id && p.t === q.t;
     if (this.wires.some((w) => (same(w.a, a) && same(w.b, b)) || (same(w.a, b) && same(w.b, a)))) return null;
     const wire = { id: `w${this.nextId++}`, a: { id: a.id, t: a.t }, b: { id: b.id, t: b.t } };
