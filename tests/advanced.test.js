@@ -70,3 +70,17 @@ test('gizli arızalar: kopuk ve kısa devre parça, kopuk kablo', () => {
   t.c.wires[0].broken = true;
   assert.equal(t.c.solve().comp.get(t.r.id).I, 0);
 });
+
+test('arıza oyunu davranışı değiştiren bir arıza yerleştirir', async () => {
+  const { PRESETS } = await import('../src/presets.js');
+  const { injectFault } = await import('../src/ui/faults.js');
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (const name of ['LED + direnç', '555 yanıp sönen LED', '7805 regülatör']) {
+    const c = PRESETS.find((p) => p.name === name).build();
+    const f = injectFault(c, rnd);
+    assert.ok(f, `${name}: arıza yok`);
+    const target = f.target === 'wire' ? c.getWire(f.id) : c.getComponent(f.id);
+    assert.ok(f.target === 'wire' ? target.broken : target.props.fault, name);
+  }
+});

@@ -396,3 +396,7 @@ kbd { background: #222938; border: 1px solid var(--line); border-bottom-width: 2
 #debug-panel[hidden], #la-panel[hidden] { display: none; }
 #debug-panel .actions { flex-wrap: wrap; }
 #la-canvas { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #05080c; display: block; }
+#bode-canvas { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #05080c; display: block; margin-top: 8px; }
+#bode-canvas[hidden] { display: none; }
+#fault-game { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 6px; }
+#fault-game h3 { color: var(--accent); }

@@ -14,6 +14,8 @@ import { LessonPanel } from './ui/lessons.js';
 import { drawPlot } from './ui/plotter.js';
 import { drawScopeCanvas } from './models/extra.js';
 import { KEYPAD_KEYS, NEC_KEYS } from './parts/modules2.js';
+import { FaultGame } from './ui/faults.js';
+import { runBode, cutoff, drawBode } from './ui/bode.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
@@ -1156,6 +1158,47 @@ $('#bom-copy').addEventListener('click', async () => {
 $('#bom-csv').addEventListener('click', () =>
   saveBlob({ name: 'malzeme-listesi.csv', data: '\ufeff' + bomText(';'), mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] }),
 );
+
+// ------------------------------------------------------------------ arıza oyunu ve Bode
+
+const faultGame = new FaultGame($('#fault-game'), {
+  presets: PRESETS,
+  load: (c) => {
+    record();
+    loadCircuit(c);
+  },
+  toast: (m, k) => toast(m, k),
+  getSelection: () => view.selected,
+  onChange: () => changed(),
+});
+void faultGame;
+
+$('#bode-run').addEventListener('click', async () => {
+  const sc = selectedOf('scope');
+  const fg = circuit.components.find((x) => x.type === 'funcgen');
+  if (!sc || !fg) return toast('Bode taraması için devrede bir sinyal jeneratörü ve osiloskop gerekir (CH1: giriş, CH2: çıkış).', 'bad');
+  const btn = $('#bode-run');
+  btn.disabled = true;
+  const cv = $('#bode-canvas');
+  cv.hidden = false;
+  try {
+    const pts = await runBode(circuit.toJSON(), {
+      fgId: fg.id,
+      scopeId: sc.id,
+      fmin: 10,
+      fmax: 5000,
+      points: 24,
+      onProgress: (p) => ($('#bode-prog').textContent = `%${Math.round(p * 100)}`),
+    });
+    const fc = cutoff(pts);
+    drawBode(cv, pts, fc);
+    $('#bode-prog').textContent = fc ? `−3 dB ≈ ${fmt(fc, 'Hz')}` : 'tamamlandı';
+  } catch (e) {
+    toast(`Tarama başarısız: ${e.message}`, 'bad');
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // ------------------------------------------------------------------ hata ayıklayıcı
 

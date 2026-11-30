@@ -154,6 +154,8 @@ export class CircuitView {
     this.previewLine.visible = false;
     scene.add(this.previewLine);
 
+    this._initEffects(scene);
+
     this.probeMarkers = [0xef4444, 0x111827].map((c) => {
       const m = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 16), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.4 }));
       m.rotation.x = Math.PI;
@@ -161,6 +163,81 @@ export class CircuitView {
       scene.add(m);
       return m;
     });
+  }
+
+  // ---------------------------------------------------------------- duman / ateş efektleri
+
+  _initEffects(scene) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    this.fx = [];
+    for (let i = 0; i < 160; i++) {
+      const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 });
+      const sp = new THREE.Sprite(m);
+      sp.visible = false;
+      scene.add(sp);
+      this.fx.push({ sp, life: 0, max: 1, vel: new THREE.Vector3(), kind: 'smoke' });
+    }
+    this.fxNext = 0;
+  }
+
+  _emit(pos, kind) {
+    const p = this.fx[this.fxNext];
+    this.fxNext = (this.fxNext + 1) % this.fx.length;
+    p.kind = kind;
+    p.life = 0;
+    p.max = kind === 'fire' ? 0.6 + Math.random() * 0.4 : 1.6 + Math.random();
+    p.sp.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.4));
+    p.vel.set((Math.random() - 0.5) * 0.3, kind === 'fire' ? 1.6 : 0.9 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3);
+    p.sp.visible = true;
+  }
+
+  _updateEffects(dt) {
+    if (this.circuit && this.result) {
+      for (const c of this.circuit.components) {
+        const r = this.result.comp.get(c.id);
+        const st = this.states?.get(c.id);
+        const obj = this.compObjs.get(c.id);
+        if (!obj) continue;
+        const heat = r?.heat || 0;
+        const fire = st?.fire || 0;
+        if (heat < 1.2 && fire <= 0) continue;
+        const b = obj.userData.bounds;
+        const top = new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y + 0.1, (b.min.z + b.max.z) / 2).applyMatrix4(obj.matrixWorld);
+        if (fire > 0) {
+          st.fire = Math.max(0, fire - dt * 0.5);
+          for (let k = 0; k < 3; k++) this._emit(top, 'fire');
+          if (Math.random() < 0.5) this._emit(top, 'smoke');
+        } else if (Math.random() < Math.min(1, (heat - 1.1) * 0.6)) this._emit(top, 'smoke');
+      }
+    }
+    for (const p of this.fx) {
+      if (!p.sp.visible) continue;
+      p.life += dt;
+      const k = p.life / p.max;
+      if (k >= 1) {
+        p.sp.visible = false;
+        continue;
+      }
+      p.sp.position.addScaledVector(p.vel, dt);
+      const m = p.sp.material;
+      if (p.kind === 'fire') {
+        m.color.setHSL(0.08 - k * 0.07, 1, 0.55);
+        m.opacity = 0.9 * (1 - k);
+        p.sp.scale.setScalar(0.5 + k * 0.4);
+      } else {
+        m.color.setRGB(0.35, 0.35, 0.37);
+        m.opacity = 0.45 * (1 - k);
+        p.sp.scale.setScalar(0.4 + k * 1.6);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- yapı
@@ -712,6 +789,7 @@ export class CircuitView {
     }
     this._assignLights(emitters);
     this._updateParticles(dt, res);
+    this._updateEffects(dt);
     const t = performance.now() / 1000;
     this.selRing.material.opacity = 0.6 + 0.3 * Math.sin(t * 4);
     this.renderer.render(this.scene, this.camera);

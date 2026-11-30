@@ -69,6 +69,7 @@
         <div id="pane-presets" role="tabpanel" aria-labelledby="tab-presets" hidden>
           <p class="hint">Hazır projeler breadboard üzerinde kurulu gelir. Kartlı projelerde kod hazırdır; kartı seçip <b>Kodu düzenle</b> ile değiştirebilirsin.</p>
           <div id="preset-list"></div>
+          <section id="fault-game" class="preset-group"></section>
         </div>
       </aside>
 
@@ -151,6 +152,8 @@
           <h2>Osiloskop ekranı</h2>
           <canvas id="scope-canvas" width="620" height="400" aria-label="Osiloskop ekranı"></canvas>
           <div id="scope-stats" class="stats"></div>
+          <div class="actions"><button id="bode-run" class="small">📈 Frekans taraması (Bode)</button><span id="bode-prog" class="muted"></span></div>
+          <canvas id="bode-canvas" width="620" height="320" hidden aria-label="Bode grafiği"></canvas>
         </section>
         <section id="board-panel" hidden>
           <div class="mini-tabs" role="tablist">

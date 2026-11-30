@@ -59,6 +59,7 @@ function snapI(I) {
 export function batteryState(c) {
   const p = c.props;
   const R0 = p.internalR || 0;
+  if (p.fault === 'dead') return { V: p.voltage * 0.05, R: R0 * 20 + 5 };
   if (!p.realistic || c.type !== 'battery') return { V: p.voltage, R: R0 };
   const soc = clamp(p.soc ?? 1, 0, 1);
   const curve = soc > 0.08 ? 0.86 + 0.14 * soc : (0.86 + 0.14 * 0.08) * (soc / 0.08);
