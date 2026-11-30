@@ -1,0 +1,516 @@
+// Arduino C/C++ alt kümesi için ayrıştırıcı (parser). Tür bilgisi taşıyan AST üretir.
+import { lexC, CodeError } from './lexer.js';
+
+// Tür kodları: i8 u8 i16 u16 i32 u32 f(float) b(bool) s(String) v(void)
+const TYPE_WORDS = new Set([
+  'int', 'long', 'short', 'char', 'byte', 'word', 'bool', 'boolean', 'float', 'double', 'void', 'String', 'unsigned', 'signed',
+  'uint8_t', 'int8_t', 'uint16_t', 'int16_t', 'uint32_t', 'int32_t', 'uint64_t', 'int64_t', 'size_t',
+]);
+const QUALIFIERS = new Set(['const', 'static', 'volatile', 'inline', 'extern', 'register', 'constexpr']);
+
+export const FLOAT_FUNCS = new Set(['sqrt', 'pow', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'log', 'log10', 'fabs', 'floor', 'ceil', 'round', 'fmod', 'radians', 'degrees', 'float']);
+const STRING_FUNCS = new Set(['String']);
+
+export function parseC(src, opts = {}) {
+  const intBits = opts.intBits || 16;
+  const toks = lexC(src);
+  let p = 0;
+  const peek = (o = 0) => toks[p + o];
+  const at = (v, o = 0) => {
+    const t = toks[p + o];
+    return t && (t.t === 'op' || t.t === 'id') && t.v === v;
+  };
+  const next = () => toks[p++];
+  const err = (msg, t = peek()) => new CodeError(msg, t.line);
+  const expect = (v, what) => {
+    if (!at(v)) {
+      const t = peek();
+      throw err(`'${v}' bekleniyordu${what ? ` (${what})` : ''}, '${t.v ?? 'dosya sonu'}' bulundu.`);
+    }
+    return next();
+  };
+  const ident = (what = 'isim') => {
+    const t = peek();
+    if (t.t !== 'id') throw err(`${what} bekleniyordu, '${t.v ?? 'dosya sonu'}' bulundu.`);
+    return next().v;
+  };
+
+  // ---------------------------------------------------------------- türler
+  const isTypeStart = (o = 0) => {
+    const t = peek(o);
+    return t && t.t === 'id' && (TYPE_WORDS.has(t.v) || QUALIFIERS.has(t.v));
+  };
+  const parseType = () => {
+    const words = [];
+    while (isTypeStart()) words.push(next().v);
+    while (at('*') || at('&')) next(); // işaretçi/referans: değer gibi ele alınır
+    return typeOf(words.filter((w) => !QUALIFIERS.has(w)), words.includes('const'));
+  };
+  function typeOf(words, isConst) {
+    const has = (w) => words.includes(w);
+    const unsigned = has('unsigned');
+    let ty;
+    if (has('void')) ty = 'v';
+    else if (has('float') || has('double')) ty = 'f';
+    else if (has('bool') || has('boolean')) ty = 'b';
+    else if (has('String')) ty = 's';
+    else if (has('char')) ty = unsigned ? 'u8' : 'i8';
+    else if (has('byte') || has('uint8_t')) ty = 'u8';
+    else if (has('int8_t')) ty = 'i8';
+    else if (has('word') || has('uint16_t')) ty = 'u16';
+    else if (has('int16_t') || has('short')) ty = unsigned ? 'u16' : 'i16';
+    else if (has('long') || has('int32_t') || has('uint32_t') || has('size_t') || has('int64_t') || has('uint64_t')) ty = unsigned || has('uint32_t') || has('size_t') || has('uint64_t') ? 'u32' : 'i32';
+    else ty = intBits === 16 ? (unsigned ? 'u16' : 'i16') : unsigned ? 'u32' : 'i32';
+    return { ty, isConst };
+  }
+
+  // Fonksiyon dönüş türlerini önceden topla (tanımdan önce çağrılabilsinler)
+  const funcTypes = new Map();
+  {
+    let depth = 0;
+    for (let k = 0; k < toks.length; k++) {
+      const t = toks[k];
+      if (t.t === 'op' && t.v === '{') depth++;
+      else if (t.t === 'op' && t.v === '}') depth--;
+      else if (depth === 0 && t.t === 'id' && toks[k + 1]?.t === 'op' && toks[k + 1].v === '(' && k > 0) {
+        const words = [];
+        let j = k - 1;
+        while (j >= 0 && toks[j].t === 'id' && (TYPE_WORDS.has(toks[j].v) || QUALIFIERS.has(toks[j].v))) words.unshift(toks[j--].v);
+        if (words.length) funcTypes.set(t.v, typeOf(words, false).ty);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- kapsamlar
+  const scopes = [new Map()];
+  const declare = (name, info) => scopes[scopes.length - 1].set(name, info);
+  const lookup = (name) => {
+    for (let i = scopes.length - 1; i >= 0; i--) if (scopes[i].has(name)) return scopes[i].get(name);
+    return null;
+  };
+
+  // ---------------------------------------------------------------- program
+  const globals = [];
+  const funcs = new Map();
+  while (peek().t !== 'eof') {
+    if (at(';')) {
+      next();
+      continue;
+    }
+    if (!isTypeStart()) throw err(`Bildirim bekleniyordu (ör. 'int x = 0;' ya da 'void setup() {'), '${peek().v}' bulundu.`);
+    const startLine = peek().line;
+    const { ty, isConst } = parseType();
+    const name = ident('isim');
+    if (at('(')) {
+      next();
+      const params = [];
+      if (!at(')')) {
+        if (at('void') && peek(1).t === 'op' && peek(1).v === ')') next();
+        else {
+          do {
+            const pt = parseType();
+            const pn = ident('parametre adı');
+            let arr = false;
+            if (at('[')) {
+              next();
+              while (!at(']')) next();
+              next();
+              arr = true;
+            }
+            params.push({ name: pn, ty: pt.ty, arr });
+          } while (at(',') && next());
+        }
+      }
+      expect(')');
+      if (at(';')) {
+        next(); // prototip
+        continue;
+      }
+      if (funcs.has(name)) throw err(`'${name}' fonksiyonu iki kez tanımlanmış.`);
+      scopes.push(new Map(params.map((q) => [q.name, { ty: q.ty, arr: q.arr }])));
+      const body = block();
+      scopes.pop();
+      funcs.set(name, { name, ty, params, body, line: startLine });
+    } else {
+      globals.push(...declRest(ty, isConst, name, startLine));
+      expect(';', 'bildirim sonu');
+    }
+  }
+  return { globals, funcs };
+
+  // ---------------------------------------------------------------- bildirimler
+  function declRest(ty, isConst, firstName, line) {
+    const out = [];
+    let name = firstName;
+    for (;;) {
+      let size = null;
+      let isArr = false;
+      if (at('[')) {
+        next();
+        isArr = true;
+        if (!at(']')) size = expr();
+        expect(']');
+      }
+      let init = null;
+      if (at('=')) {
+        next();
+        if (at('{')) {
+          next();
+          const items = [];
+          while (!at('}')) {
+            items.push(assign());
+            if (!at('}')) expect(',');
+          }
+          next();
+          init = { k: 'List', items, line };
+          isArr = true;
+        } else init = assign();
+      } else if (at('(') && !isArr) {
+        // Servo s(…) gibi yapıcı çağrıları desteklenmez
+        throw err('Nesne oluşturma (sınıflar) desteklenmiyor.');
+      }
+      declare(name, { ty, arr: isArr, isConst });
+      out.push({ k: 'Decl', name, ty, isArr, size, init, isConst, line });
+      if (!at(',')) break;
+      next();
+      name = ident('değişken adı');
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- deyimler
+  function block() {
+    expect('{', 'blok başlangıcı');
+    scopes.push(new Map());
+    const body = [];
+    while (!at('}')) {
+      if (peek().t === 'eof') throw err("'}' eksik: blok kapanmamış.");
+      body.push(...stmt());
+    }
+    next();
+    scopes.pop();
+    return { k: 'Block', body };
+  }
+
+  function stmtAsBlock() {
+    if (at('{')) return block();
+    scopes.push(new Map());
+    const body = stmt();
+    scopes.pop();
+    return { k: 'Block', body };
+  }
+
+  function stmt() {
+    const t = peek();
+    const line = t.line;
+    if (at('{')) return [block()];
+    if (at(';')) {
+      next();
+      return [];
+    }
+    if (t.t === 'id') {
+      switch (t.v) {
+        case 'if': {
+          next();
+          expect('(');
+          const cond = expr();
+          expect(')');
+          const then = stmtAsBlock();
+          let els = null;
+          if (at('else')) {
+            next();
+            els = stmtAsBlock();
+          }
+          return [{ k: 'If', cond, then, els, line }];
+        }
+        case 'while': {
+          next();
+          expect('(');
+          const cond = expr();
+          expect(')');
+          return [{ k: 'While', cond, body: stmtAsBlock(), line }];
+        }
+        case 'do': {
+          next();
+          const body = stmtAsBlock();
+          expect('while');
+          expect('(');
+          const cond = expr();
+          expect(')');
+          expect(';');
+          return [{ k: 'DoWhile', cond, body, line }];
+        }
+        case 'for': {
+          next();
+          expect('(');
+          scopes.push(new Map());
+          let init = [];
+          if (!at(';')) {
+            if (isTypeStart()) {
+              const ty = parseType();
+              init = declRest(ty.ty, ty.isConst, ident(), line);
+            } else init = [{ k: 'Expr', e: expr(), line }];
+          }
+          expect(';');
+          const cond = at(';') ? null : expr();
+          expect(';');
+          const update = at(')') ? null : expr();
+          expect(')');
+          const body = stmtAsBlock();
+          scopes.pop();
+          return [{ k: 'For', init, cond, update, body, line }];
+        }
+        case 'switch': {
+          next();
+          expect('(');
+          const disc = expr();
+          expect(')');
+          expect('{');
+          const cases = [];
+          scopes.push(new Map());
+          while (!at('}')) {
+            if (at('case')) {
+              next();
+              const test = cond();
+              expect(':');
+              cases.push({ test, body: [] });
+            } else if (at('default')) {
+              next();
+              expect(':');
+              cases.push({ test: null, body: [] });
+            } else {
+              if (!cases.length) throw err("switch içinde 'case' bekleniyordu.");
+              cases[cases.length - 1].body.push(...stmt());
+            }
+          }
+          next();
+          scopes.pop();
+          return [{ k: 'Switch', disc, cases, line }];
+        }
+        case 'break':
+          next();
+          expect(';');
+          return [{ k: 'Break', line }];
+        case 'continue':
+          next();
+          expect(';');
+          return [{ k: 'Continue', line }];
+        case 'return': {
+          next();
+          const e = at(';') ? null : expr();
+          expect(';', 'return sonu');
+          return [{ k: 'Return', e, line }];
+        }
+        default:
+          break;
+      }
+      if (isTypeStart()) {
+        const ty = parseType();
+        const d = declRest(ty.ty, ty.isConst, ident('değişken adı'), line);
+        expect(';', 'bildirim sonu');
+        return d;
+      }
+    }
+    const e = expr();
+    if (!at(';')) throw err(`';' eksik (satır sonunda noktalı virgül unutulmuş olabilir).`, toks[p - 1]);
+    next();
+    return [{ k: 'Expr', e, line }];
+  }
+
+  // ---------------------------------------------------------------- ifadeler
+  function expr() {
+    let e = assign();
+    while (at(',')) {
+      next();
+      const r = assign();
+      e = { k: 'Seq', a: e, b: r, ty: r.ty, line: e.line };
+    }
+    return e;
+  }
+
+  function assign() {
+    const left = cond();
+    const t = peek();
+    if (t.t === 'op' && ['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>='].includes(t.v)) {
+      next();
+      if (!['Name', 'Index'].includes(left.k)) throw new CodeError('Atamanın sol tarafı bir değişken olmalı.', t.line);
+      checkConst(left, t.line);
+      const value = assign();
+      const op = t.v.slice(0, -1);
+      return {
+        k: 'Assign',
+        op,
+        target: left,
+        value,
+        ty: left.ty,
+        intDiv: op === '/' && isInt(left.ty) && isInt(value.ty),
+        line: t.line,
+      };
+    }
+    return left;
+  }
+
+  function checkConst(target, line) {
+    if (target.k === 'Name') {
+      const info = lookup(target.name);
+      if (info?.isConst) throw new CodeError(`'${target.name}' sabit (const) olduğu için değiştirilemez.`, line);
+    }
+  }
+
+  function cond() {
+    const c = binary(0);
+    if (at('?')) {
+      const line = next().line;
+      const a = assign();
+      expect(':');
+      const b = assign();
+      return { k: 'Cond', c, a, b, ty: a.ty === 'f' || b.ty === 'f' ? 'f' : a.ty === 's' || b.ty === 's' ? 's' : a.ty, line };
+    }
+    return c;
+  }
+
+  function binary(minPrec) {
+    let left = unary();
+    for (;;) {
+      const t = peek();
+      const prec = t.t === 'op' ? PREC[t.v] : undefined;
+      if (prec === undefined || prec < minPrec) break;
+      next();
+      const right = binary(prec + 1);
+      left = mkBinary(t.v, left, right, t.line);
+    }
+    return left;
+  }
+
+  function mkBinary(op, l, r, line) {
+    let ty;
+    if (['==', '!=', '<', '>', '<=', '>=', '&&', '||'].includes(op)) ty = 'b';
+    else if (op === '+' && (l.ty === 's' || r.ty === 's')) ty = 's';
+    else if (l.ty === 'f' || r.ty === 'f') ty = 'f';
+    else ty = wider(l.ty, r.ty);
+    return { k: 'Bin', op, l, r, ty, intDiv: (op === '/' || op === '%') && isInt(l.ty) && isInt(r.ty), line };
+  }
+
+  function unary() {
+    const t = peek();
+    if (t.t === 'op') {
+      if (t.v === '!' || t.v === '-' || t.v === '+' || t.v === '~') {
+        next();
+        const e = unary();
+        return { k: 'Un', op: t.v, e, ty: t.v === '!' ? 'b' : e.ty === 'b' ? 'i32' : e.ty, line: t.line };
+      }
+      if (t.v === '++' || t.v === '--') {
+        next();
+        const e = unary();
+        checkConst(e, t.line);
+        return { k: 'Upd', op: t.v, prefix: true, target: e, ty: e.ty, line: t.line };
+      }
+      if (t.v === '(' && isTypeStart(1)) {
+        // tür dönüşümü: (float) x
+        next();
+        const { ty } = parseType();
+        expect(')');
+        const e = unary();
+        return { k: 'Cast', to: ty, e, ty, line: t.line };
+      }
+      if (t.v === '&' || t.v === '*') throw err('İşaretçiler (pointer) desteklenmiyor.');
+    }
+    if (t.t === 'id' && t.v === 'sizeof') {
+      next();
+      expect('(');
+      let target;
+      if (isTypeStart()) target = { k: 'TypeSize', ty: parseType().ty };
+      else target = expr();
+      expect(')');
+      return { k: 'Sizeof', target, ty: 'u32', line: t.line };
+    }
+    return postfix(primary());
+  }
+
+  function postfix(e) {
+    for (;;) {
+      const t = peek();
+      if (at('(')) {
+        next();
+        const args = [];
+        while (!at(')')) {
+          args.push(assign());
+          if (!at(')')) expect(',', 'argüman ayırıcı');
+        }
+        next();
+        let ty = 'i32';
+        if (e.k === 'Name') {
+          if (funcTypes.has(e.name)) ty = funcTypes.get(e.name);
+          else if (FLOAT_FUNCS.has(e.name)) ty = e.name === 'round' ? 'i32' : 'f';
+          else if (STRING_FUNCS.has(e.name)) ty = 's';
+          else if (e.name === 'millis' || e.name === 'micros') ty = 'u32';
+        } else if (e.k === 'Member' && ['readString', 'readStringUntil', 'substring', 'toUpperCase', 'toLowerCase'].includes(e.prop)) ty = 's';
+        else if (e.k === 'Member' && ['toFloat', 'parseFloat'].includes(e.prop)) ty = 'f';
+        e = { k: 'Call', fn: e, args, ty, line: t.line, user: e.k === 'Name' && funcTypes.has(e.name) };
+      } else if (at('[')) {
+        next();
+        const idx = expr();
+        expect(']');
+        e = { k: 'Index', obj: e, idx, ty: e.ty, line: t.line };
+      } else if (at('.') || at('->')) {
+        next();
+        const prop = ident('özellik adı');
+        e = { k: 'Member', obj: e, prop, ty: 'i32', line: t.line };
+      } else if (at('::')) {
+        next();
+        const prop = ident('isim');
+        e = { k: 'Name', name: `${e.name}::${prop}`, ty: 'i32', line: t.line };
+      } else if (at('++') || at('--')) {
+        next();
+        checkConst(e, t.line);
+        e = { k: 'Upd', op: t.v, prefix: false, target: e, ty: e.ty, line: t.line };
+      } else return e;
+    }
+  }
+
+  function primary() {
+    const t = next();
+    if (t.t === 'num') return { k: 'Num', v: t.v, ty: t.isFloat ? 'f' : t.isChar ? 'i8' : 'i32', line: t.line };
+    if (t.t === 'str') {
+      let s = t.v;
+      while (peek().t === 'str') s += next().v; // bitişik metinler birleşir
+      return { k: 'Str', v: s, ty: 's', line: t.line };
+    }
+    if (t.t === 'id') {
+      if (t.v === 'true' || t.v === 'false') return { k: 'Num', v: t.v === 'true' ? 1 : 0, ty: 'b', line: t.line };
+      if (TYPE_WORDS.has(t.v) && at('(')) {
+        // fonksiyon biçimli dönüşüm: float(x), int(x), String(x)
+        const { ty } = typeOf([t.v], false);
+        if (ty === 's') return { k: 'Name', name: 'String', ty: 's', line: t.line };
+        next();
+        const e = expr();
+        expect(')');
+        return { k: 'Cast', to: ty, e, ty, line: t.line };
+      }
+      const info = lookup(t.v);
+      return { k: 'Name', name: t.v, ty: info ? info.ty : CONST_TYPES[t.v] || 'i32', line: t.line };
+    }
+    if (t.t === 'op' && t.v === '(') {
+      const e = expr();
+      expect(')');
+      return e;
+    }
+    if (t.t === 'eof') throw new CodeError('Beklenmeyen dosya sonu: kapanmamış parantez veya süslü parantez olabilir.', t.line);
+    throw new CodeError(`Beklenmeyen '${t.v}'.`, t.line);
+  }
+}
+
+const CONST_TYPES = { PI: 'f', HALF_PI: 'f', TWO_PI: 'f', DEG_TO_RAD: 'f', RAD_TO_DEG: 'f' };
+
+const PREC = {
+  '||': 1, '&&': 2, '|': 3, '^': 4, '&': 5, '==': 6, '!=': 6, '<': 7, '>': 7, '<=': 7, '>=': 7, '<<': 8, '>>': 8, '+': 9, '-': 9, '*': 10, '/': 10, '%': 10,
+};
+
+export function isInt(ty) {
+  return ty !== 'f' && ty !== 's';
+}
+
+function wider(a, b) {
+  const rank = { b: 0, i8: 1, u8: 1, i16: 2, u16: 3, i32: 4, u32: 5 };
+  return (rank[a] ?? 4) >= (rank[b] ?? 4) ? (a === 'b' ? 'i32' : a) : b === 'b' ? 'i32' : b;
+}
