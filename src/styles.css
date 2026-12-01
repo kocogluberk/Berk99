@@ -674,3 +674,16 @@ a.gl-term:hover, a.gl-term:focus { color: var(--accent); outline: none; }
 .ch-checks li.ok { color: #22c55e; }
 .ch-checks li.no { color: #f59e0b; }
 .lib-filter { background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 6px; padding: 6px 9px; font-size: 12px; margin-bottom: 8px; }
+
+/* ---------------------------------------------------------------- rehberli kurulum */
+.chip-pair { display: inline-flex; white-space: nowrap; }
+.chip-pair .chip:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.chip-pair .chip-guide { padding: 2px 7px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none; }
+.guide-card { position: absolute; top: 12px; left: 12px; width: min(340px, calc(100% - 24px)); z-index: 20; background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 12px; box-shadow: 0 10px 28px rgba(0,0,0,0.4); font-size: 12.5px; }
+.guide-card p { margin: 6px 0; line-height: 1.45; }
+.gc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.gc-bar { height: 4px; background: var(--line); border-radius: 2px; margin: 6px 0; overflow: hidden; }
+.gc-bar div { height: 100%; background: var(--accent); transition: width 0.3s; }
+.gc-title { font-weight: 600; font-size: 13px; }
+.gc-why { color: var(--muted); }
+.gc-actions { display: flex; gap: 6px; margin-top: 8px; }

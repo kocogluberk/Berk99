@@ -125,6 +125,9 @@ export class CircuitView {
 
     this.circuitGroup = new THREE.Group();
     scene.add(this.circuitGroup);
+    // rehberli kurulum: hedef parçanın hayaleti ve bağlanacak uç işaretleri
+    this.guideGroup = new THREE.Group();
+    scene.add(this.guideGroup);
 
     const pg = new THREE.SphereGeometry(0.07, 8, 6);
     this.particles = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: 0x5fd3dc }), MAX_PARTICLES);
@@ -1026,9 +1029,76 @@ export class CircuitView {
 
   // ---------------------------------------------------------------- animasyon
 
+  /**
+   * Rehber işaretleri. g = null | { part: comp (hedef), y } | { points: [{x,y,z}, {x,y,z}] }
+   * Parça hayaleti yarı saydam, uç işaretleri yanıp söner.
+   */
+  setGuide(g) {
+    this.guideGroup.traverse((o) => {
+      if ((o.isMesh || o.isLine) && o.userData.ghostMat) o.material.dispose();
+    });
+    this.guideGroup.clear();
+    if (!g) return;
+    if (g.part) {
+      const obj = buildModel(g.part);
+      obj.position.set(g.part.pos.x, (g.y || 0) + 0.02, g.part.pos.z);
+      obj.rotation.y = (g.part.rot * Math.PI) / 2;
+      obj.traverse((o) => {
+        if (!o.isMesh) return;
+        const m = new THREE.MeshBasicMaterial({ color: 0x5fb0ff, transparent: true, opacity: 0.38, depthWrite: false });
+        o.material = m;
+        o.userData.ghostMat = true;
+        o.castShadow = false;
+        o.receiveShadow = false;
+        o.renderOrder = 5;
+      });
+      // altına hedef çerçevesi
+      obj.updateMatrixWorld(true);
+      const b = modelBounds(obj);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.1, 0.16, 24),
+        new THREE.MeshBasicMaterial({ color: 0x3d8bfd, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      ring.userData.ghostMat = true;
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set((b.min.x + b.max.x) / 2, (g.y || 0) + 0.03, (b.min.z + b.max.z) / 2);
+      ring.scale.setScalar(Math.max(b.max.x - b.min.x, b.max.z - b.min.z, 1) * 4);
+      ring.userData.pulse = true;
+      this.guideGroup.add(obj, ring);
+    }
+    if (g.points) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95, depthWrite: false });
+      for (const p of g.points) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), mat.clone());
+        m.userData.ghostMat = true;
+        m.userData.pulse = true;
+        m.position.set(p.x, p.y + 0.1, p.z);
+        m.renderOrder = 6;
+        this.guideGroup.add(m);
+      }
+      if (g.points.length === 2) {
+        const [a, b] = g.points;
+        const lift = Math.max(a.y, b.y) + 0.5;
+        const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x, a.y + 0.1, a.z), new THREE.Vector3(a.x, lift, a.z), new THREE.Vector3(b.x, lift, b.z), new THREE.Vector3(b.x, b.y + 0.1, b.z)]);
+        const line = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: 0xffd34d, dashSize: 0.25, gapSize: 0.15, transparent: true, opacity: 0.9, depthWrite: false }));
+        line.computeLineDistances();
+        line.material.userData = {};
+        line.userData.ghostMat = true;
+        this.guideGroup.add(line);
+      }
+      mat.dispose();
+    }
+  }
+
   _tick() {
     const dt = Math.min(0.05, this.clock.getDelta());
     this.cb.onFrame?.(dt);
+    if (this.guideGroup.children.length) {
+      const k = 0.55 + 0.45 * Math.sin(performance.now() / 260);
+      this.guideGroup.children.forEach((o) => {
+        if (o.userData.pulse && o.material) o.material.opacity = 0.35 + 0.6 * k;
+      });
+    }
     this.controls.update();
     const res = this.result;
     const emitters = [];

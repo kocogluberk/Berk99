@@ -22,6 +22,7 @@ import { setIcon } from './ui/icons.js';
 import { openDatasheet } from './ui/datasheet.js';
 import { explainHTML } from './ui/explain.js';
 import { ToolsPanel } from './ui/calculators.js';
+import { Guide } from './ui/guide.js';
 import { PRICES } from './prices.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 
@@ -139,7 +140,18 @@ function changed() {
   r.events = [];
   refreshUI();
   renderProps();
+  // rehberli kurulum: tamamlanan adımları denetle (yeniden giriş korumalı)
+  if (guideRef?.active && !guideBusy) {
+    guideBusy = true;
+    try {
+      guideRef.check();
+    } finally {
+      guideBusy = false;
+    }
+  }
 }
+let guideRef = null;
+let guideBusy = false;
 
 function refreshUI() {
   $('#empty').hidden = circuit.components.length > 0;
@@ -177,6 +189,8 @@ function updateStatusBar() {
 }
 
 function loadCircuit(c, { keepCamera = false } = {}) {
+  // başka bir devre yüklendi: açık rehberli kurulumu kapat
+  if (guideRef?.active && !guideRef.loading) guideRef.stop();
   circuit = c;
   sim = c.sim;
   sim.timeBudget = 14;
@@ -241,6 +255,42 @@ var tools = new ToolsPanel($('#pane-tools'), {
     toast(`${c.label} güncellendi.`);
   },
 });
+// Rehberli kurulum
+const guide = new Guide({
+  view,
+  loadCircuit: (c) => {
+    loadCircuit(c);
+    view.select(null);
+  },
+  getCtx: () => ({ circuit, sim }),
+  record: () => record(),
+  toast: (m, k) => toast(m, k),
+  changed: (rebuild) => {
+    if (rebuild) view.setCircuit(circuit, { keepCamera: true });
+    changed();
+  },
+  render: (st) => renderGuideCard(st),
+});
+guideRef = guide;
+function renderGuideCard(st) {
+  const el = $('#guide-card');
+  if (!st) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  const pct = Math.round((st.i / Math.max(1, st.n)) * 100);
+  el.innerHTML = `<div class="gc-head"><b>🧭 ${esc(st.name)}</b><span class="muted">${st.done ? 'Bitti' : `Adım ${st.i + 1} / ${st.n}`}</span></div>
+    <div class="gc-bar"><div style="width:${pct}%"></div></div>
+    ${st.done ? '<p>🎉 Devreyi baştan sona kendin kurdun! Simülasyonu izleyebilir, Neden? panelinden parçaları inceleyebilirsin.</p>' : `<p class="gc-title">${esc(st.title)}</p><p>${mdInline(st.text)}</p>${st.why ? `<p class="gc-why">💡 ${esc(st.why)}</p>` : ''}`}
+    <div class="gc-actions">${st.done ? '' : '<button type="button" class="small" data-gc="do" title="Bu adımı benim yerime yap">👁 Göster / yap</button>'}<button type="button" class="small" data-gc="stop">${st.done ? 'Kapat' : 'Rehberi bitir'}</button></div>`;
+  el.querySelector('[data-gc="do"]')?.addEventListener('click', () => guide.doStep());
+  el.querySelector('[data-gc="stop"]').addEventListener('click', () => guide.stop());
+}
+function mdInline(s) {
+  return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+}
+
 installTermPopovers(document);
 setGlossaryHooks({
   openLesson: (id) => {
@@ -391,6 +441,20 @@ document.querySelectorAll('input[name="topology"]').forEach((r) => r.addEventLis
       b.type = 'button';
       b.className = 'chip';
       b.textContent = p.name;
+      if (p.build) {
+        // 🧭 rehberli kurulum: projeyi adım adım kendin kur
+        const g = document.createElement('button');
+        g.type = 'button';
+        g.className = 'chip chip-guide';
+        g.title = `“${p.name}” projesini adım adım kendin kur (rehberli)`;
+        g.textContent = '🧭';
+        g.addEventListener('click', () => {
+          record();
+          guide.start(p.name, p.build);
+          setStatus(`Rehberli kurulum: “${p.name}”. Sahnedeki işaretleri takip et.`);
+        });
+        b.guideBtn = g;
+      }
       b.addEventListener('click', () => {
         if (p.form) {
           fillForm(p.form);
@@ -401,7 +465,12 @@ document.querySelectorAll('input[name="topology"]').forEach((r) => r.addEventLis
           setStatus(`“${p.name}” projesi yüklendi.`);
         }
       });
-      sec.querySelector('.chips').appendChild(b);
+      if (b.guideBtn) {
+        const pair = document.createElement('span');
+        pair.className = 'chip-pair';
+        pair.append(b, b.guideBtn);
+        sec.querySelector('.chips').appendChild(pair);
+      } else sec.querySelector('.chips').appendChild(b);
     }
     list.appendChild(sec);
   }
