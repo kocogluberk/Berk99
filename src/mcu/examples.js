@@ -1061,7 +1061,7 @@ void loop() {
     id: "sevseg4-count",
     name: "4 haneli gösterge (çoklama)",
     boards: ["arduino"],
-    code: `// Segmentler a..g, dp → 2..9 (her birine 220 Ω), haneler D1..D4 → 10..13 (ortak katot)
+    code: `// Segmentler a..g, dp → 2..9 (her birine 1 kΩ: hane pini 8 segmentin akımını taşır), haneler D1..D4 → 10..13 (ortak katot)
 const int SEG[8] = {2, 3, 4, 5, 6, 7, 8, 9};
 const int DIG[4] = {10, 11, 12, 13};
 const byte RAKAM[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
@@ -1084,6 +1084,42 @@ void loop() {
   if (millis() - son >= 100) { son = millis(); sayi = (sayi + 1) % 10000; }
   int v = sayi;
   for (int d = 3; d >= 0; d--) { hane(d, v % 10); v /= 10; }
+}
+`,
+  },
+  {
+    id: "gas-alarm",
+    name: "Gaz alarmı (MQ-2 + röle + buzzer)",
+    boards: ["arduino"],
+    code: `// MQ-2 AO→A0, buzzer→8, röle modülü IN→7 (LOW ile çeker) → havalandırma fanı
+const int ESIK = 400;          // analog eşik (0-1023)
+bool alarm = false;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(8, OUTPUT);
+  pinMode(7, OUTPUT);
+  digitalWrite(7, HIGH);        // röle kapalı
+  Serial.println("Sensor isiniyor...");
+  delay(1000);
+}
+
+void loop() {
+  int gaz = analogRead(A0);
+  Serial.print("Gaz: ");
+  Serial.println(gaz);
+  if (gaz > ESIK && !alarm) {
+    alarm = true;
+    Serial.println("!!! GAZ ALGILANDI - fan acildi");
+    digitalWrite(7, LOW);       // fan çalışsın
+  } else if (gaz < ESIK - 50 && alarm) {
+    alarm = false;
+    Serial.println("Hava temiz - fan kapandi");
+    digitalWrite(7, HIGH);
+    noTone(8);
+  }
+  if (alarm) tone(8, millis() % 500 < 250 ? 2000 : 1500);
+  delay(200);
 }
 `,
   },

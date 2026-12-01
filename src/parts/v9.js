@@ -1,9 +1,18 @@
 // v9 malzemeleri: sensörler, motor ve güç modülleri, ekran ve kullanıcı arayüzü parçaları.
 // (Haberleşme / IoT modülleri: iot.js)
-import { twoTerm, clamp, diodeParams, diodeIV, stampDiode, stampNumeric, softmin, softmax } from './util.js';
-import { ledParams, LED_COLORS } from './semi.js';
-import { dip } from './digital.js';
-import { PARTS as BASIC } from './basic.js';
+import {
+  twoTerm,
+  clamp,
+  diodeParams,
+  diodeIV,
+  stampDiode,
+  stampNumeric,
+  softmin,
+  softmax,
+} from "./util.js";
+import { ledParams, LED_COLORS } from "./semi.js";
+import { dip } from "./digital.js";
+import { PARTS as BASIC } from "./basic.js";
 
 const row = (names, z = 0, x0 = null) => {
   const start = x0 ?? -Math.floor(names.length / 2) * 0.5;
@@ -36,10 +45,12 @@ export function inputOf(sim, c, t, vcc = 5) {
   if (!e) return { level: null, duty: null };
   for (const d of sim.boardPinsOnNet(sim.netOfTerm(c, t))) {
     const ps = d.ps;
-    if (ps && ps.mode === 'out') return { level: ps.value ? 1 : 0, duty: ps.duty ?? null };
+    if (ps && ps.mode === "out")
+      return { level: ps.value ? 1 : 0, duty: ps.duty ?? null };
   }
   // hiçbir şeye bağlı olmayan uç: boşta (ör. L298N'de jumper takılı ENA)
-  if ((net.nodeUse?.get(e.nodes[t]) ?? 2) <= 1) return { level: null, duty: null };
+  if ((net.nodeUse?.get(e.nodes[t]) ?? 2) <= 1)
+    return { level: null, duty: null };
   return { level: sim.nodeLevel(e.nodes[t], vcc), duty: null };
 }
 
@@ -53,18 +64,42 @@ const phaseLevel = (ctx, inp, dflt = 0) => {
 };
 
 /** Analog + dijital çıkışlı sensör modülü (VCC, GND, DO, AO) — çoğu ucuz sensör kartı böyledir */
-function analogSensor({ type, name, prefix, desc, prop, label, unit, min, max, step, def, aoFrac, trig, doActiveLow = true, current = 0.005 }) {
+function analogSensor({
+  type,
+  name,
+  prefix,
+  desc,
+  prop,
+  label,
+  unit,
+  min,
+  max,
+  step,
+  def,
+  aoFrac,
+  trig,
+  doActiveLow = true,
+  current = 0.005,
+}) {
   return {
     type,
     name,
     prefix,
-    category: 'Modüller',
+    category: "Modüller",
     desc,
-    terminals: row(['VCC', 'GND', 'DO', 'AO']),
+    terminals: row(["VCC", "GND", "DO", "AO"]),
     defaults: () => ({ [prop]: def, threshold: 50 }),
     schema: [
-      { key: prop, label, kind: 'range', unit, min, max, step },
-      { key: 'threshold', label: 'Eşik (kart üstü trimpot)', kind: 'range', unit: '%', min: 0, max: 100, step: 1 },
+      { key: prop, label, kind: "range", unit, min, max, step },
+      {
+        key: "threshold",
+        label: "Eşik (kart üstü trimpot)",
+        kind: "range",
+        unit: "%",
+        min: 0,
+        max: 100,
+        step: 1,
+      },
     ],
     stamp(ctx, c, st, e) {
       const [vcc, gnd, dO, aO] = e.nodes;
@@ -75,9 +110,18 @@ function analogSensor({ type, name, prefix, desc, prop, label, unit, min, max, s
     },
     report(c, st, S) {
       const pw = power(S, 0, 1);
-      return { V: pw, I: pw > 0 ? current : 0, P: 0, ao: S.v(3) - S.v(1), detect: trig(c.props[prop], c.props.threshold, c) };
+      return {
+        V: pw,
+        I: pw > 0 ? current : 0,
+        P: 0,
+        ao: S.v(3) - S.v(1),
+        detect: trig(c.props[prop], c.props.threshold, c),
+      };
     },
-    warn: (c, st, r) => (r.V > 0 && r.V < 3 ? `${c.label}: besleme ${r.V.toFixed(1)} V — modül en az 3,3 V ister.` : null),
+    warn: (c, st, r) =>
+      r.V > 0 && r.V < 3
+        ? `${c.label}: besleme ${r.V.toFixed(1)} V — modül en az 3,3 V ister.`
+        : null,
   };
 }
 
@@ -87,13 +131,13 @@ const pct = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
 
 const SENSORS = [
   analogSensor({
-    type: 'mq2',
-    name: 'Gaz / duman sensörü (MQ-2)',
-    prefix: 'MQ',
-    desc: 'LPG, metan, duman algılar. AO gaz yoğunluğuyla artar; DO, trimpot eşiği aşılınca LOW olur. Isıtıcısı ~150 mA çeker ve ısınması bir süre alır.',
-    prop: 'ppm',
-    label: 'Gaz yoğunluğu',
-    unit: 'ppm',
+    type: "mq2",
+    name: "Gaz / duman sensörü (MQ-2)",
+    prefix: "MQ",
+    desc: "LPG, metan, duman algılar. AO gaz yoğunluğuyla artar; DO, trimpot eşiği aşılınca LOW olur. Isıtıcısı ~150 mA çeker ve ısınması bir süre alır.",
+    prop: "ppm",
+    label: "Gaz yoğunluğu",
+    unit: "ppm",
     min: 200,
     max: 10000,
     step: 50,
@@ -103,13 +147,13 @@ const SENSORS = [
     current: 0.15,
   }),
   analogSensor({
-    type: 'soundsensor',
-    name: 'Ses sensörü (KY-038)',
-    prefix: 'MIC',
-    desc: 'Mikrofonlu modül: AO ses şiddetine göre değişir, DO eşik aşılınca HIGH olur (alkışla lamba yakma gibi).',
-    prop: 'db',
-    label: 'Ses şiddeti',
-    unit: 'dB',
+    type: "soundsensor",
+    name: "Ses sensörü (KY-038)",
+    prefix: "MIC",
+    desc: "Mikrofonlu modül: AO ses şiddetine göre değişir, DO eşik aşılınca HIGH olur (alkışla lamba yakma gibi).",
+    prop: "db",
+    label: "Ses şiddeti",
+    unit: "dB",
     min: 30,
     max: 110,
     step: 1,
@@ -119,13 +163,13 @@ const SENSORS = [
     doActiveLow: false,
   }),
   analogSensor({
-    type: 'rain',
-    name: 'Yağmur sensörü',
-    prefix: 'YS',
-    desc: 'Plaka ıslandıkça direnci düşer: AO azalır, eşik aşılınca DO LOW olur.',
-    prop: 'wet',
-    label: 'Islaklık',
-    unit: '%',
+    type: "rain",
+    name: "Yağmur sensörü",
+    prefix: "YS",
+    desc: "Plaka ıslandıkça direnci düşer: AO azalır, eşik aşılınca DO LOW olur.",
+    prop: "wet",
+    label: "Islaklık",
+    unit: "%",
     min: 0,
     max: 100,
     step: 1,
@@ -134,13 +178,13 @@ const SENSORS = [
     trig: (v, th) => v > th,
   }),
   analogSensor({
-    type: 'flame',
-    name: 'Alev sensörü',
-    prefix: 'AL',
-    desc: 'Kızılötesi fotodiyotla alevi algılar (~760–1100 nm). Alev yaklaştıkça AO düşer; eşik aşılınca DO LOW olur.',
-    prop: 'flame',
-    label: 'Alev şiddeti',
-    unit: '%',
+    type: "flame",
+    name: "Alev sensörü",
+    prefix: "AL",
+    desc: "Kızılötesi fotodiyotla alevi algılar (~760–1100 nm). Alev yaklaştıkça AO düşer; eşik aşılınca DO LOW olur.",
+    prop: "flame",
+    label: "Alev şiddeti",
+    unit: "%",
     min: 0,
     max: 100,
     step: 1,
@@ -149,15 +193,29 @@ const SENSORS = [
     trig: (v, th) => v > th,
   }),
   {
-    type: 'acs712',
-    name: 'Akım sensörü (ACS712)',
-    prefix: 'CS',
-    category: 'Modüller',
-    desc: 'Hall etkili akım sensörü: ölçülecek akım IP+ → IP− arasından geçer; OUT = VCC/2 + duyarlılık × akım. 5 A modelde 185 mV/A.',
-    terminals: [...row(['IP+', 'IP−'], -1, -0.25), ...row(['VCC', 'OUT', 'GND'], 1, -0.5)],
+    type: "acs712",
+    name: "Akım sensörü (ACS712)",
+    prefix: "CS",
+    category: "Modüller",
+    desc: "Hall etkili akım sensörü: ölçülecek akım IP+ → IP− arasından geçer; OUT = VCC/2 + duyarlılık × akım. 5 A modelde 185 mV/A.",
+    terminals: [
+      ...row(["IP+", "IP−"], -1, -0.25),
+      ...row(["VCC", "OUT", "GND"], 1, -0.5),
+    ],
     dynamic: true,
     defaults: () => ({ range: 5 }),
-    schema: [{ key: 'range', label: 'Model', kind: 'select', options: [[5, 'ACS712-05B (±5 A, 185 mV/A)'], [20, 'ACS712-20A (±20 A, 100 mV/A)'], [30, 'ACS712-30A (±30 A, 66 mV/A)']] }],
+    schema: [
+      {
+        key: "range",
+        label: "Model",
+        kind: "select",
+        options: [
+          [5, "ACS712-05B (±5 A, 185 mV/A)"],
+          [20, "ACS712-20A (±20 A, 100 mV/A)"],
+          [30, "ACS712-30A (±30 A, 66 mV/A)"],
+        ],
+      },
+    ],
     initState: () => ({ i: 0 }),
     stamp(ctx, c, st, e) {
       const [ip, im, vcc, out, gnd] = e.nodes;
@@ -171,23 +229,55 @@ const SENSORS = [
     },
     report(c, st, S) {
       st.i = (S.v(0) - S.v(1)) / 0.0012;
-      return { V: power(S, 2, 4), I: st.i, P: Math.abs(st.i * st.i * 0.0012), out: S.v(3) - S.v(4) };
+      return {
+        V: power(S, 2, 4),
+        I: st.i,
+        P: Math.abs(st.i * st.i * 0.0012),
+        out: S.v(3) - S.v(4),
+      };
     },
-    warn: (c, st, r) => (Math.abs(r.I) > c.props.range ? `${c.label}: ${Math.abs(r.I).toFixed(1)} A ölçüm sınırını (${c.props.range} A) aşıyor.` : null),
+    warn: (c, st, r) =>
+      Math.abs(r.I) > c.props.range
+        ? `${c.label}: ${Math.abs(r.I).toFixed(1)} A ölçüm sınırını (${c.props.range} A) aşıyor.`
+        : null,
   },
   {
-    type: 'bmp280',
-    name: 'Basınç ve sıcaklık sensörü (BMP280)',
-    prefix: 'BMP',
-    category: 'Modüller',
-    desc: 'Hava basıncı (300–1100 hPa) ve sıcaklık ölçer; basınçtan yükseklik hesaplanır. I2C (0x76/0x77). Adafruit_BMP280 kütüphanesiyle okunur.',
-    terminals: row(['VCC', 'GND', 'SCL', 'SDA']),
+    type: "bmp280",
+    name: "Basınç ve sıcaklık sensörü (BMP280)",
+    prefix: "BMP",
+    category: "Modüller",
+    desc: "Hava basıncı (300–1100 hPa) ve sıcaklık ölçer; basınçtan yükseklik hesaplanır. I2C (0x76/0x77). Adafruit_BMP280 kütüphanesiyle okunur.",
+    terminals: row(["VCC", "GND", "SCL", "SDA"]),
     prunable: true,
     defaults: () => ({ temp: 22, pressure: 1013, addr: 0x76 }),
     schema: [
-      { key: 'temp', label: 'Sıcaklık', kind: 'range', unit: '°C', min: -20, max: 60, step: 0.5 },
-      { key: 'pressure', label: 'Basınç', kind: 'range', unit: 'hPa', min: 850, max: 1080, step: 1 },
-      { key: 'addr', label: 'I2C adresi', kind: 'select', options: [[0x76, '0x76'], [0x77, '0x77']] },
+      {
+        key: "temp",
+        label: "Sıcaklık",
+        kind: "range",
+        unit: "°C",
+        min: -20,
+        max: 60,
+        step: 0.5,
+      },
+      {
+        key: "pressure",
+        label: "Basınç",
+        kind: "range",
+        unit: "hPa",
+        min: 850,
+        max: 1080,
+        step: 1,
+      },
+      {
+        key: "addr",
+        label: "I2C adresi",
+        kind: "select",
+        options: [
+          [0x76, "0x76"],
+          [0x77, "0x77"],
+        ],
+      },
     ],
     stamp(ctx, c, st, e) {
       ctx.g(e.nodes[0], e.nodes[1], 0.001 / 3.3);
@@ -195,18 +285,31 @@ const SENSORS = [
     report(c, st, S) {
       return { V: power(S, 0, 1), I: 0, P: 0 };
     },
-    warn: (c, st, r) => (r.V > 3.8 ? `${c.label}: ${r.V.toFixed(1)} V — çıplak BMP280 3,3 V’tur (regülatörlü kart değilse yanar).` : null),
+    warn: (c, st, r) =>
+      r.V > 3.8
+        ? `${c.label}: ${r.V.toFixed(1)} V — çıplak BMP280 3,3 V’tur (regülatörlü kart değilse yanar).`
+        : null,
   },
   {
-    type: 'bh1750',
-    name: 'Işık şiddeti sensörü (BH1750)',
-    prefix: 'LUX',
-    category: 'Modüller',
-    desc: 'Işığı doğrudan lüks olarak ölçen dijital sensör (1–65535 lx, I2C 0x23). LDR’den farklı olarak kalibrasyon gerektirmez.',
-    terminals: row(['VCC', 'GND', 'SCL', 'SDA', 'ADDR']),
+    type: "bh1750",
+    name: "Işık şiddeti sensörü (BH1750)",
+    prefix: "LUX",
+    category: "Modüller",
+    desc: "Işığı doğrudan lüks olarak ölçen dijital sensör (1–65535 lx, I2C 0x23). LDR’den farklı olarak kalibrasyon gerektirmez.",
+    terminals: row(["VCC", "GND", "SCL", "SDA", "ADDR"]),
     prunable: true,
     defaults: () => ({ lux: 300 }),
-    schema: [{ key: 'lux', label: 'Ortam ışığı', kind: 'range', unit: 'lx', min: 0, max: 20000, step: 10 }],
+    schema: [
+      {
+        key: "lux",
+        label: "Ortam ışığı",
+        kind: "range",
+        unit: "lx",
+        min: 0,
+        max: 20000,
+        step: 10,
+      },
+    ],
     stamp(ctx, c, st, e) {
       ctx.g(e.nodes[0], e.nodes[1], 0.0002 / 3.3);
     },
@@ -215,15 +318,23 @@ const SENSORS = [
     },
   },
   {
-    type: 'hall',
-    name: 'Hall manyetik sensör (A3144)',
-    prefix: 'HL',
-    category: 'Modüller',
-    desc: 'Mıknatısın güney kutbu yaklaşınca OUT LOW olur (açık kollektör, kart üstü pull-up’lı). Devir sayma, kapı/pencere algılama. Çift tıkla: mıknatıs yaklaştır/uzaklaştır.',
-    terminals: row(['VCC', 'GND', 'OUT']),
+    type: "hall",
+    name: "Hall manyetik sensör (A3144)",
+    prefix: "HL",
+    category: "Modüller",
+    desc: "Mıknatısın güney kutbu yaklaşınca OUT LOW olur (açık kollektör, kart üstü pull-up’lı). Devir sayma, kapı/pencere algılama. Çift tıkla: mıknatıs yaklaştır/uzaklaştır.",
+    terminals: row(["VCC", "GND", "OUT"]),
     defaults: () => ({ magnet: false }),
-    toggleKey: 'magnet',
-    schema: [{ key: 'magnet', label: 'Mıknatıs', kind: 'toggle', on: '🧲 Mıknatısı uzaklaştır', off: '🧲 Mıknatıs yaklaştır' }],
+    toggleKey: "magnet",
+    schema: [
+      {
+        key: "magnet",
+        label: "Mıknatıs",
+        kind: "toggle",
+        on: "🧲 Mıknatısı uzaklaştır",
+        off: "🧲 Mıknatıs yaklaştır",
+      },
+    ],
     stamp(ctx, c, st, e) {
       const [vcc, gnd, out] = e.nodes;
       ctx.g(vcc, gnd, 0.004 / 5);
@@ -235,15 +346,23 @@ const SENSORS = [
     },
   },
   {
-    type: 'irobstacle',
-    name: 'Kızılötesi engel sensörü',
-    prefix: 'IR',
-    category: 'Modüller',
-    desc: 'IR LED + alıcı: önünde (2–30 cm) cisim varsa OUT LOW olur ve kart üstündeki LED yanar. Çizgi izleyen ve engelden kaçan robotlarda kullanılır. Çift tıkla: engel koy/kaldır.',
-    terminals: row(['VCC', 'GND', 'OUT']),
+    type: "irobstacle",
+    name: "Kızılötesi engel sensörü",
+    prefix: "IR",
+    category: "Modüller",
+    desc: "IR LED + alıcı: önünde (2–30 cm) cisim varsa OUT LOW olur ve kart üstündeki LED yanar. Çizgi izleyen ve engelden kaçan robotlarda kullanılır. Çift tıkla: engel koy/kaldır.",
+    terminals: row(["VCC", "GND", "OUT"]),
     defaults: () => ({ obstacle: false, threshold: 50 }),
-    toggleKey: 'obstacle',
-    schema: [{ key: 'obstacle', label: 'Engel', kind: 'toggle', on: '✋ Engeli kaldır', off: '✋ Önüne engel koy' }],
+    toggleKey: "obstacle",
+    schema: [
+      {
+        key: "obstacle",
+        label: "Engel",
+        kind: "toggle",
+        on: "✋ Engeli kaldır",
+        off: "✋ Önüne engel koy",
+      },
+    ],
     stamp(ctx, c, st, e) {
       const [vcc, gnd, out] = e.nodes;
       ctx.g(vcc, gnd, 0.02 / 5);
@@ -254,22 +373,35 @@ const SENSORS = [
     },
   },
   {
-    type: 'touch',
-    name: 'Dokunmatik sensör (TTP223)',
-    prefix: 'TCH',
-    category: 'Modüller',
-    desc: 'Kapasitif dokunmatik buton: parmak değince SIG HIGH olur. Mekanik buton gibi sıçrama yapmaz. Basılı tut ya da çift tıkla.',
-    terminals: row(['VCC', 'GND', 'SIG']),
+    type: "touch",
+    name: "Dokunmatik sensör (TTP223)",
+    prefix: "TCH",
+    category: "Modüller",
+    desc: "Kapasitif dokunmatik buton: parmak değince SIG HIGH olur. Mekanik buton gibi sıçrama yapmaz. Basılı tut ya da çift tıkla.",
+    terminals: row(["VCC", "GND", "SIG"]),
     defaults: () => ({ touched: false }),
-    toggleKey: 'touched',
-    schema: [{ key: 'touched', label: 'Dokunma', kind: 'toggle', on: '👆 Parmağı çek', off: '👆 Dokun' }],
+    toggleKey: "touched",
+    schema: [
+      {
+        key: "touched",
+        label: "Dokunma",
+        kind: "toggle",
+        on: "👆 Parmağı çek",
+        off: "👆 Dokun",
+      },
+    ],
     stamp(ctx, c, st, e) {
       const [vcc, gnd, sig] = e.nodes;
       ctx.g(vcc, gnd, 0.002 / 5);
       digitalOut(ctx, sig, gnd, vcc, !!(c.props.touched || c.props.pressed));
     },
     report(c, st, S) {
-      return { V: power(S, 0, 1), I: 0, P: 0, detect: !!(c.props.touched || c.props.pressed) };
+      return {
+        V: power(S, 0, 1),
+        I: 0,
+        P: 0,
+        detect: !!(c.props.touched || c.props.pressed),
+      };
     },
   },
 ];
@@ -280,15 +412,20 @@ const L298_R = 1.6; // Ω — çıkış transistörleri (Darlington) ~2 V düş�
 
 const MOTOR_POWER = [
   {
-    type: 'l298n',
-    name: 'Motor sürücü (L298N)',
-    prefix: 'MD',
-    category: 'Modüller',
-    desc: 'İki DC motoru (ya da bir step motoru) yön ve hız kontrolüyle sürer. IN1/IN2 yönü, ENA (PWM) hızı belirler. Motor beslemesi 12V ucuna; kart üstü regülatör 5V verir. ENA/ENB boşta bırakılırsa (jumper takılı) tam hız.',
-    terminals: [...row(['OUT1', 'OUT2', '12V', 'GND', '5V', 'OUT3', 'OUT4'], -1.5, -1.5), ...row(['ENA', 'IN1', 'IN2', 'IN3', 'IN4', 'ENB'], 1.5, -1.25)],
+    type: "l298n",
+    name: "Motor sürücü (L298N)",
+    prefix: "MD",
+    category: "Modüller",
+    desc: "İki DC motoru (ya da bir step motoru) yön ve hız kontrolüyle sürer. IN1/IN2 yönü, ENA (PWM) hızı belirler. Motor beslemesi 12V ucuna; kart üstü regülatör 5V verir. ENA/ENB boşta bırakılırsa (jumper takılı) tam hız.",
+    terminals: [
+      ...row(["OUT1", "OUT2", "12V", "GND", "5V", "OUT3", "OUT4"], -1.5, -1.5),
+      ...row(["ENA", "IN1", "IN2", "IN3", "IN4", "ENB"], 1.5, -1.25),
+    ],
     dynamic: true,
     defaults: () => ({}),
-    initState: () => ({ in: [{ level: null, duty: null }, {}, {}, {}, {}, {}] }),
+    initState: () => ({
+      in: [{ level: null, duty: null }, {}, {}, {}, {}, {}],
+    }),
     tick(c, st, sim) {
       st.in = [7, 8, 9, 10, 11, 12].map((t) => inputOf(sim, c, t, 5));
     },
@@ -328,28 +465,44 @@ const MOTOR_POWER = [
       const b = S.v(5) - S.v(6);
       return { V: vs, I: 0, P: 0, motorA: a, motorB: b, v5: S.v(4) - S.v(3) };
     },
-    warn: (c, st, r) => (r.V > 0 && r.V < 6 ? `${c.label}: motor beslemesi ${r.V.toFixed(1)} V — L298N transistörlerinde ~2 V düşer, en az 7 V önerilir.` : null),
+    warn: (c, st, r) =>
+      r.V > 0 && r.V < 6
+        ? `${c.label}: motor beslemesi ${r.V.toFixed(1)} V — L298N transistörlerinde ~2 V düşer, en az 7 V önerilir.`
+        : null,
   },
   {
-    type: 'relaymod',
-    name: 'Röle modülü (5 V, 1 kanal)',
-    prefix: 'RL',
-    category: 'Modüller',
-    desc: 'Arduino pininden 230 V’a kadar yükleri açıp kapatır (optokuplörlü, transistörlü, diyot korumalı). Çoğu modül LOW ile tetiklenir. Kontaklar: COM ile NO (normalde açık) / NC (normalde kapalı).',
-    terminals: [...row(['IN', 'VCC', 'GND'], 1.5, -0.5), ...row(['NO', 'COM', 'NC'], -1.5, -0.5)],
+    type: "relaymod",
+    name: "Röle modülü (5 V, 1 kanal)",
+    prefix: "RL",
+    category: "Modüller",
+    desc: "Arduino pininden 230 V’a kadar yükleri açıp kapatır (optokuplörlü, transistörlü, diyot korumalı). Çoğu modül LOW ile tetiklenir. Kontaklar: COM ile NO (normalde açık) / NC (normalde kapalı).",
+    terminals: [
+      ...row(["IN", "VCC", "GND"], 1.5, -0.5),
+      ...row(["NO", "COM", "NC"], -1.5, -0.5),
+    ],
     dynamic: true,
-    defaults: () => ({ trigger: 'low' }),
-    schema: [{ key: 'trigger', label: 'Tetikleme', kind: 'select', options: [['low', 'LOW ile çeker (çoğu modül)'], ['high', 'HIGH ile çeker']] }],
+    defaults: () => ({ trigger: "low" }),
+    schema: [
+      {
+        key: "trigger",
+        label: "Tetikleme",
+        kind: "select",
+        options: [
+          ["low", "LOW ile çeker (çoğu modül)"],
+          ["high", "HIGH ile çeker"],
+        ],
+      },
+    ],
     initState: () => ({ on: false }),
     tick(c, st, sim) {
       const inp = inputOf(sim, c, 0, 5);
       const lvl = inp.level;
-      st.on = c.props.trigger === 'low' ? lvl === 0 : lvl === 1;
+      st.on = c.props.trigger === "low" ? lvl === 0 : lvl === 1;
     },
     stamp(ctx, c, st, e) {
       const [inN, vcc, gnd, no, com, nc] = e.nodes;
       // giriş: optokuplör LED'i (LOW tetiklemede VCC'den 1 kΩ üzerinden), boşta kapalı kalır
-      if (c.props.trigger === 'low') ctx.g(inN, vcc, 1 / 1000);
+      if (c.props.trigger === "low") ctx.g(inN, vcc, 1 / 1000);
       else ctx.g(inN, gnd, 1 / 1000);
       if (st.on) ctx.g(vcc, gnd, 0.07 / 5); // bobin ~70 mA
       ctx.g(com, st.on ? no : nc, 1 / 0.05);
@@ -360,15 +513,28 @@ const MOTOR_POWER = [
     },
   },
   {
-    type: 'lm2596',
-    name: 'DC-DC düşürücü (LM2596)',
-    prefix: 'DC',
-    category: 'Modüller',
-    desc: 'Anahtarlamalı gerilim düşürücü: 4–40 V girişten ayarlı 1,25–35 V çıkış, ~%85 verim. Doğrusal regülatörden farkı: fazla gerilimi ısıya değil, akım kazancına çevirir (giriş akımı çıkıştan azdır).',
-    terminals: [...row(['IN+', 'IN−'], -0.5, -2), ...row(['OUT+', 'OUT−'], -0.5, 1.5)],
+    type: "lm2596",
+    name: "DC-DC düşürücü (LM2596)",
+    prefix: "DC",
+    category: "Modüller",
+    desc: "Anahtarlamalı gerilim düşürücü: 4–40 V girişten ayarlı 1,25–35 V çıkış, ~%85 verim. Doğrusal regülatörden farkı: fazla gerilimi ısıya değil, akım kazancına çevirir (giriş akımı çıkıştan azdır).",
+    terminals: [
+      ...row(["IN+", "IN−"], -0.5, -2),
+      ...row(["OUT+", "OUT−"], -0.5, 1.5),
+    ],
     nonlinear: true,
     defaults: () => ({ vout: 5 }),
-    schema: [{ key: 'vout', label: 'Çıkış (trimpot)', kind: 'range', unit: 'V', min: 1.25, max: 30, step: 0.05 }],
+    schema: [
+      {
+        key: "vout",
+        label: "Çıkış (trimpot)",
+        kind: "range",
+        unit: "V",
+        min: 1.25,
+        max: 30,
+        step: 0.05,
+      },
+    ],
     stamp(ctx, c, st, e) {
       const [inp, inm, outp, outm] = e.nodes;
       ctx.g(inm, outm, 1 / 0.01); // ortak toprak
@@ -389,17 +555,37 @@ const MOTOR_POWER = [
       const vo = S.v(2) - S.v(3);
       return { V: vo, I: 0, P: 0, vin, vout: vo };
     },
-    warn: (c, st, r) => (r.vin > 40 ? `${c.label}: giriş ${r.vin.toFixed(1)} V > 40 V sınırı!` : r.vin > 0.5 && r.vin < c.props.vout + 1.5 ? `${c.label}: giriş (${r.vin.toFixed(1)} V) ayarlı çıkıştan en az 1,5 V yüksek olmalı.` : null),
+    warn: (c, st, r) =>
+      r.vin > 40
+        ? `${c.label}: giriş ${r.vin.toFixed(1)} V > 40 V sınırı!`
+        : r.vin > 0.5 && r.vin < c.props.vout + 1.5
+          ? `${c.label}: giriş (${r.vin.toFixed(1)} V) ayarlı çıkıştan en az 1,5 V yüksek olmalı.`
+          : null,
   },
   {
-    type: 'tp4056',
-    name: 'Li-ion şarj modülü (TP4056)',
-    prefix: 'CH',
-    category: 'Modüller',
-    desc: 'Tek hücre Li-ion/LiPo pili 5 V’tan (USB) güvenle şarj eder: önce sabit akım (~1 A), 4,2 V’a yaklaşınca sabit gerilim. Kırmızı LED şarj oluyor, mavi/yeşil LED doldu. B+/B− pile, OUT+/OUT− devreye.',
-    terminals: [...row(['IN+', 'IN−'], 1, -2), ...row(['B+', 'B−'], -1, 1.5), ...row(['OUT+', 'OUT−'], 1, 1.5)],
+    type: "tp4056",
+    name: "Li-ion şarj modülü (TP4056)",
+    prefix: "CH",
+    category: "Modüller",
+    desc: "Tek hücre Li-ion/LiPo pili 5 V’tan (USB) güvenle şarj eder: önce sabit akım (~1 A), 4,2 V’a yaklaşınca sabit gerilim. Kırmızı LED şarj oluyor, mavi/yeşil LED doldu. B+/B− pile, OUT+/OUT− devreye.",
+    terminals: [
+      ...row(["IN+", "IN−"], 1, -2),
+      ...row(["B+", "B−"], -1, 1.5),
+      ...row(["OUT+", "OUT−"], 1, 1.5),
+    ],
     defaults: () => ({ iset: 1 }),
-    schema: [{ key: 'iset', label: 'Şarj akımı (Rprog)', kind: 'select', options: [[1, '1 A (1,2 kΩ)'], [0.5, '0,5 A (2,4 kΩ)'], [0.13, '130 mA (10 kΩ)']] }],
+    schema: [
+      {
+        key: "iset",
+        label: "Şarj akımı (Rprog)",
+        kind: "select",
+        options: [
+          [1, "1 A (1,2 kΩ)"],
+          [0.5, "0,5 A (2,4 kΩ)"],
+          [0.13, "130 mA (10 kΩ)"],
+        ],
+      },
+    ],
     nonlinear: true,
     stamp(ctx, c, st, e) {
       const [inp, inm, bp, bm, op, om] = e.nodes;
@@ -419,18 +605,28 @@ const MOTOR_POWER = [
     report(c, st, S) {
       const vin = S.v(0) - S.v(1);
       const vb = S.v(2) - S.v(3);
-      const i = vin >= 4.4 ? c.props.iset * Math.tanh(Math.max(0, 4.2 - vb) / 0.15) : 0;
-      return { V: vb, I: i, P: Math.max(0, (vin - vb) * i), charging: i > 0.02, done: vin >= 4.4 && i <= 0.02 };
+      const i =
+        vin >= 4.4 ? c.props.iset * Math.tanh(Math.max(0, 4.2 - vb) / 0.15) : 0;
+      return {
+        V: vb,
+        I: i,
+        P: Math.max(0, (vin - vb) * i),
+        charging: i > 0.02,
+        done: vin >= 4.4 && i <= 0.02,
+      };
     },
-    warn: (c, st, r) => (r.P > 1.5 ? `${c.label}: çip ${r.P.toFixed(1)} W ısı üretiyor; şarj akımı otomatik düşer (sıcak yüzey).` : null),
+    warn: (c, st, r) =>
+      r.P > 1.5
+        ? `${c.label}: çip ${r.P.toFixed(1)} W ısı üretiyor; şarj akımı otomatik düşer (sıcak yüzey).`
+        : null,
   },
   {
-    type: 'vibmotor',
-    name: 'Titreşim motoru',
-    prefix: 'VM',
-    category: 'Çıkış',
-    desc: 'Telefonlardaki para tipi titreşim motoru (3 V, ~70 mA). Pinden doğrudan değil, transistörle sür.',
-    terminals: twoTerm(0.5, ['+', '−']),
+    type: "vibmotor",
+    name: "Titreşim motoru",
+    prefix: "VM",
+    category: "Çıkış",
+    desc: "Telefonlardaki para tipi titreşim motoru (3 V, ~70 mA). Pinden doğrudan değil, transistörle sür.",
+    terminals: twoTerm(0.5, ["+", "−"]),
     defaults: () => ({}),
     stamp(ctx, c, st, e) {
       ctx.g(e.nodes[0], e.nodes[1], 1 / 40);
@@ -438,12 +634,12 @@ const MOTOR_POWER = [
     current: (c, st, S) => (S.v(0) - S.v(1)) / 40,
   },
   {
-    type: 'fan',
-    name: 'Fan (12 V)',
-    prefix: 'FAN',
-    category: 'Çıkış',
-    desc: 'Fırçasız DC soğutma fanı (12 V, ~0,15 A). Hız gerilimle artar; PWM ile transistör/MOSFET üzerinden kontrol edilir.',
-    terminals: twoTerm(1, ['+', '−']),
+    type: "fan",
+    name: "Fan (12 V)",
+    prefix: "FAN",
+    category: "Çıkış",
+    desc: "Fırçasız DC soğutma fanı (12 V, ~0,15 A). Hız gerilimle artar; PWM ile transistör/MOSFET üzerinden kontrol edilir.",
+    terminals: twoTerm(1, ["+", "−"]),
     defaults: () => ({}),
     stamp(ctx, c, st, e) {
       const [a, b] = e.nodes;
@@ -458,16 +654,21 @@ const MOTOR_POWER = [
     report(c, st, S) {
       const u = S.v(0) - S.v(1);
       const i = u > 0 ? (softmax(u - 3.5, 0, 0.3) + u * 0.02) / 80 : u / 5000;
-      return { V: u, I: i, P: Math.abs(u * i), speed: clamp((u - 3.5) / 8.5, 0, 1.2) };
+      return {
+        V: u,
+        I: i,
+        P: Math.abs(u * i),
+        speed: clamp((u - 3.5) / 8.5, 0, 1.2),
+      };
     },
   },
   {
-    type: 'solenoid',
-    name: 'Solenoid kilit (12 V)',
-    prefix: 'SOL',
-    category: 'Çıkış',
-    desc: 'Elektromıknatıs pistonu çeker (kapı kilidi, valf). 12 V’ta ~0,4 A. Bobin olduğu için kapanırken gerilim sıçraması yapar: mutlaka ters paralel diyot koy.',
-    terminals: twoTerm(1, ['+', '−']),
+    type: "solenoid",
+    name: "Solenoid kilit (12 V)",
+    prefix: "SOL",
+    category: "Çıkış",
+    desc: "Elektromıknatıs pistonu çeker (kapı kilidi, valf). 12 V’ta ~0,4 A. Bobin olduğu için kapanırken gerilim sıçraması yapar: mutlaka ters paralel diyot koy.",
+    terminals: twoTerm(1, ["+", "−"]),
     defaults: () => ({}),
     stamp(ctx, c, st, e) {
       ctx.g(e.nodes[0], e.nodes[1], 1 / 30);
@@ -475,12 +676,15 @@ const MOTOR_POWER = [
     current: (c, st, S) => (S.v(0) - S.v(1)) / 30,
   },
   {
-    type: 'mosfetmod',
-    name: 'MOSFET sürücü modülü (IRF520)',
-    prefix: 'MF',
-    category: 'Modüller',
-    desc: 'Arduino PWM pininden 24 V’a kadar yükleri (LED şerit, motor, fan) sürer. SIG HIGH → V− ucu toprağa bağlanır. VIN/GND’ye güç kaynağı, V+/V− ye yük.',
-    terminals: [...row(['SIG', 'VCC', 'GND'], 1.5, -0.5), ...row(['VIN', 'GNDP', 'V+', 'V−'], -1.5, -0.75)],
+    type: "mosfetmod",
+    name: "MOSFET sürücü modülü (IRF520)",
+    prefix: "MF",
+    category: "Modüller",
+    desc: "Arduino PWM pininden 24 V’a kadar yükleri (LED şerit, motor, fan) sürer. SIG HIGH → V− ucu toprağa bağlanır. VIN/GND’ye güç kaynağı, V+/V− ye yük.",
+    terminals: [
+      ...row(["SIG", "VCC", "GND"], 1.5, -0.5),
+      ...row(["VIN", "GNDP", "V+", "V−"], -1.5, -0.75),
+    ],
     dynamic: true,
     defaults: () => ({}),
     initState: () => ({ in: { level: null, duty: null } }),
@@ -505,16 +709,16 @@ const MOTOR_POWER = [
 
 // ---------------------------------------------------------------- ekran ve arayüz
 
-const TL_COLORS = ['red', 'yellow', 'green'];
+const TL_COLORS = ["red", "yellow", "green"];
 
 const DISPLAY_UI = [
   {
-    type: 'trafficmod',
-    name: 'Trafik ışığı modülü',
-    prefix: 'TL',
-    category: 'Çıkış',
-    desc: 'Kırmızı, sarı, yeşil LED; dirençleri kartın üzerinde. R, Y, G uçlarını doğrudan Arduino pinlerine, GND’yi toprağa bağla.',
-    terminals: row(['R', 'Y', 'G', 'GND'], 0, -0.75),
+    type: "trafficmod",
+    name: "Trafik ışığı modülü",
+    prefix: "TL",
+    category: "Çıkış",
+    desc: "Kırmızı, sarı, yeşil LED; dirençleri kartın üzerinde. R, Y, G uçlarını doğrudan Arduino pinlerine, GND’yi toprağa bağla.",
+    terminals: row(["R", "Y", "G", "GND"], 0, -0.75),
     internalNodes: () => 3,
     defaults: () => ({}),
     stamp(ctx, c, st, e) {
@@ -526,25 +730,42 @@ const DISPLAY_UI = [
     },
     report(c, st, S) {
       const I = [0, 1, 2].map((k) => Math.max(0, (S.v(k) - S.int(k)) / 220));
-      return { V: Math.max(...[0, 1, 2].map((k) => S.v(k) - S.v(3))), I: I.reduce((a, b) => a + b, 0), P: 0, lights: I.map((i) => clamp(i / 0.012, 0, 1.4)) };
+      return {
+        V: Math.max(...[0, 1, 2].map((k) => S.v(k) - S.v(3))),
+        I: I.reduce((a, b) => a + b, 0),
+        P: 0,
+        lights: I.map((i) => clamp(i / 0.012, 0, 1.4)),
+      };
     },
   },
   {
-    type: 'rgbstrip',
-    name: 'RGB LED şerit (12 V)',
-    prefix: 'LS',
-    category: 'Çıkış',
-    desc: 'Ortak anotlu analog RGB şerit: +12V ucuna besleme, R/G/B uçları MOSFET’lerle toprağa çekilince o renk yanar. PWM ile renk karışımı yapılır. Her 3 LED’lik bölüm ~20 mA/renk çeker.',
-    terminals: row(['+12V', 'G', 'R', 'B'], 0, -0.75),
+    type: "rgbstrip",
+    name: "RGB LED şerit (12 V)",
+    prefix: "LS",
+    category: "Çıkış",
+    desc: "Ortak anotlu analog RGB şerit: +12V ucuna besleme, R/G/B uçları MOSFET’lerle toprağa çekilince o renk yanar. PWM ile renk karışımı yapılır. Her 3 LED’lik bölüm ~20 mA/renk çeker.",
+    terminals: row(["+12V", "G", "R", "B"], 0, -0.75),
     internalNodes: () => 3,
     nonlinear: true,
     defaults: () => ({ segments: 5 }),
-    schema: [{ key: 'segments', label: 'Uzunluk', kind: 'select', options: [[3, '3 bölüm (15 cm)'], [5, '5 bölüm (25 cm)'], [10, '10 bölüm (50 cm)']], rebuild: true }],
+    schema: [
+      {
+        key: "segments",
+        label: "Uzunluk",
+        kind: "select",
+        options: [
+          [3, "3 bölüm (15 cm)"],
+          [5, "5 bölüm (25 cm)"],
+          [10, "10 bölüm (50 cm)"],
+        ],
+        rebuild: true,
+      },
+    ],
     stamp(ctx, c, st, e) {
       const [vp, g, r, b] = e.nodes;
       const n = c.props.segments;
       const ch = [r, g, b];
-      ['red', 'green', 'blue'].forEach((col, k) => {
+      ["red", "green", "blue"].forEach((col, k) => {
         const vf = 3 * LED_COLORS[col].vf;
         const p = stripParams(vf, n);
         ctx.g(vp, e.internal[k], n / 150);
@@ -553,26 +774,71 @@ const DISPLAY_UI = [
     },
     report(c, st, S) {
       const n = c.props.segments;
-      const I = [2, 1, 3].map((t, k) => Math.max(0, ((S.v(0) - S.int(k)) * n) / 150));
+      const I = [2, 1, 3].map((t, k) =>
+        Math.max(0, ((S.v(0) - S.int(k)) * n) / 150),
+      );
       const tot = I.reduce((a, b) => a + b, 0);
-      return { V: S.v(0) - Math.min(S.v(1), S.v(2), S.v(3)), I: tot, P: tot * Math.max(0, S.v(0) - Math.min(S.v(1), S.v(2), S.v(3))), rgb: I.map((i) => clamp(i / (0.02 * n), 0, 1.3)) };
+      return {
+        V: S.v(0) - Math.min(S.v(1), S.v(2), S.v(3)),
+        I: tot,
+        P: tot * Math.max(0, S.v(0) - Math.min(S.v(1), S.v(2), S.v(3))),
+        rgb: I.map((i) => clamp(i / (0.02 * n), 0, 1.3)),
+      };
     },
   },
   {
-    type: 'sevseg4',
-    name: '4 haneli 7 segment gösterge',
-    prefix: 'DSP',
-    category: 'Çıkış',
-    desc: 'Ortak katotlu, çoklamalı (multiplex) 4 hane: a–g ve dp segment uçları tüm hanelerde ortaktır, D1–D4 hangi hanenin yanacağını seçer. Haneleri sırayla çok hızlı yakınca göz hepsini aynı anda görür. Segmentlere 220 Ω direnç koy.',
-    terminals: dip(['e', 'd', 'dp', 'c', 'g', 'D4', 'b', 'D3', 'D2', 'f', 'a', 'D1']),
+    type: "sevseg4",
+    name: "4 haneli 7 segment gösterge",
+    prefix: "DSP",
+    category: "Çıkış",
+    desc: "Ortak katotlu, çoklamalı (multiplex) 4 hane: a–g ve dp segment uçları tüm hanelerde ortaktır, D1–D4 hangi hanenin yanacağını seçer. Haneleri sırayla çok hızlı yakınca göz hepsini aynı anda görür. Segmentlere 1 kΩ direnç koy: bir hane pini 8 segmentin akımını birden taşır (220 Ω ile ~50 mA, Uno pin sınırı 40 mA).",
+    terminals: dip([
+      "e",
+      "d",
+      "dp",
+      "c",
+      "g",
+      "D4",
+      "b",
+      "D3",
+      "D2",
+      "f",
+      "a",
+      "D1",
+    ]),
     dynamic: true,
     nonlinear: true,
-    defaults: () => ({ color: 'red' }),
-    schema: [{ key: 'color', label: 'Renk', kind: 'select', options: [['red', 'Kırmızı'], ['green', 'Yeşil'], ['blue', 'Mavi']], rebuild: true }],
-    initState: () => ({ acc: new Float64Array(32), win: 0, lit: new Array(32).fill(0) }),
+    defaults: () => ({ color: "red" }),
+    schema: [
+      {
+        key: "color",
+        label: "Renk",
+        kind: "select",
+        options: [
+          ["red", "Kırmızı"],
+          ["green", "Yeşil"],
+          ["blue", "Mavi"],
+        ],
+        rebuild: true,
+      },
+    ],
+    initState: () => ({
+      acc: new Float64Array(32),
+      win: 0,
+      lit: new Array(32).fill(0),
+    }),
     stamp(ctx, c, st, e) {
       const p = ledParams(c.props.color);
-      for (let d = 0; d < 4; d++) for (let s = 0; s < 8; s++) stampDiode(ctx, e.nodes[SEG_T[s]], e.nodes[DIG_T[d]], st, `x${d}${s}`, p);
+      for (let d = 0; d < 4; d++)
+        for (let s = 0; s < 8; s++)
+          stampDiode(
+            ctx,
+            e.nodes[SEG_T[s]],
+            e.nodes[DIG_T[d]],
+            st,
+            `x${d}${s}`,
+            p,
+          );
     },
     tick(c, st, sim, t) {
       // görüntü kalıcılığı: 20 ms pencere boyunca her segmentin ortalama akımı
@@ -583,7 +849,8 @@ const DISPLAY_UI = [
       for (let i = 0; i < 32; i++) st.acc[i] += r.inst[i] * dt;
       st.win += dt;
       if (st.win >= 0.02) {
-        for (let i = 0; i < 32; i++) st.lit[i] = clamp(st.acc[i] / st.win / 0.008, 0, 1.4);
+        for (let i = 0; i < 32; i++)
+          st.lit[i] = clamp(st.acc[i] / st.win / 0.0025, 0, 1.4);
         st.acc.fill(0);
         st.win = 0;
       }
@@ -603,10 +870,23 @@ const DISPLAY_UI = [
   },
 ];
 // segment ve hane uçlarının terminal sırası (dip() sırası: e d dp c g D4 b D3 D2 f a D1)
-const SEG_NAMES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'];
-const DIP_NAMES = ['e', 'd', 'dp', 'c', 'g', 'D4', 'b', 'D3', 'D2', 'f', 'a', 'D1'];
+const SEG_NAMES = ["a", "b", "c", "d", "e", "f", "g", "dp"];
+const DIP_NAMES = [
+  "e",
+  "d",
+  "dp",
+  "c",
+  "g",
+  "D4",
+  "b",
+  "D3",
+  "D2",
+  "f",
+  "a",
+  "D1",
+];
 const SEG_T = SEG_NAMES.map((n) => DIP_NAMES.indexOf(n));
-const DIG_T = ['D1', 'D2', 'D3', 'D4'].map((n) => DIP_NAMES.indexOf(n));
+const DIG_T = ["D1", "D2", "D3", "D4"].map((n) => DIP_NAMES.indexOf(n));
 export const SEVSEG4 = { SEG_NAMES, SEG_T, DIG_T };
 
 const stripCache = new Map();
@@ -620,21 +900,21 @@ function stripParams(vf, n) {
 }
 
 // sürgülü potansiyometre: döner potla aynı elektrik modeli, farklı gövde ve bacak aralığı
-const POT = BASIC.find((p) => p.type === 'potentiometer');
+const POT = BASIC.find((p) => p.type === "potentiometer");
 DISPLAY_UI.push({
   ...POT,
-  type: 'slidepot',
-  name: 'Sürgülü potansiyometre',
-  prefix: 'SP',
-  category: 'Giriş',
-  desc: 'Doğrusal (kaydırmalı) potansiyometre: sürgü bir uçtan diğerine kaydıkça orta uç gerilimi doğrusal değişir. Ses masalarındaki fader gibi.',
+  type: "slidepot",
+  name: "Sürgülü potansiyometre",
+  prefix: "SP",
+  category: "Giriş",
+  desc: "Doğrusal (kaydırmalı) potansiyometre: sürgü bir uçtan diğerine kaydıkça orta uç gerilimi doğrusal değişir. Ses masalarındaki fader gibi.",
   terminals: [
-    { x: -2, z: 0, name: '1' },
-    { x: -1.5, z: 0, name: 'Orta' },
-    { x: 2, z: 0, name: '3' },
+    { x: -2, z: 0, name: "1" },
+    { x: -1.5, z: 0, name: "Orta" },
+    { x: 2, z: 0, name: "3" },
   ],
   defaults: () => ({ resistance: 10000, position: 50 }),
-  schema: POT.schema.filter((f) => f.key !== 'style'),
+  schema: POT.schema.filter((f) => f.key !== "style"),
 });
 
 export const PARTS = [...SENSORS, ...MOTOR_POWER, ...DISPLAY_UI];

@@ -7,10 +7,11 @@ import { MODELS as MOD2_MODELS } from './modules2.js';
 import { MODELS as NOTE_MODELS } from './note.js';
 import { MODELS as V5_MODELS } from './v5.js';
 import { MODELS as DETAIL_MODELS } from './detail.js';
+import { MODELS as V9_MODELS } from './v9.js';
 import { getPart, localTerminals } from '../parts/index.js';
 import { WIRE_Y } from './common.js';
 
-const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS };
+const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS };
 
 const markerGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.08, 14);
 const pinGeo = new THREE.BoxGeometry(0.2, 0.06, 0.2);

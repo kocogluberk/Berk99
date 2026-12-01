@@ -292,3 +292,48 @@ test("gerçek karta aktarım: yeni kütüphaneler için doğru #include ve küt�
     prepareSketch(exCode("weather-bmp"), "uno").libs.includes("BH1750"),
   );
 });
+
+test("IoT ve güç projeleri hatasız kurulur ve çalışır", async () => {
+  const { PRESETS, buildPreset } = await import("../src/presets.js");
+  const list = PRESETS.filter((p) => p.group === "IoT ve güç");
+  assert.equal(list.length, 8);
+  for (const p of list) {
+    const c = buildPreset(p);
+    const s = new Simulation(c);
+    steps(s, 1.5);
+    assert.ok(s.result.converged !== false, `${p.name}: yakınsamadı`);
+    for (const comp of c.components.filter((x) => x.type === "uno")) {
+      const st = s.states.get(comp.id);
+      assert.equal(st.error, null, `${p.name}: ${st.error?.message}`);
+    }
+  }
+});
+
+test("gaz alarmı projesi: gaz artınca röle fanı çalıştırır", async () => {
+  const { PRESETS, buildPreset } = await import("../src/presets.js");
+  const c = buildPreset(PRESETS.find((p) => p.name.startsWith("Gaz alarmı")));
+  const s = new Simulation(c);
+  steps(s, 1.5);
+  const fan = c.components.find((x) => x.type === "fan");
+  const mq = c.components.find((x) => x.type === "mq2");
+  assert.ok(Math.abs(s.result.comp.get(fan.id).I) < 0.01, "başta fan durmalı");
+  mq.props.ppm = 6000;
+  s.changed();
+  steps(s, 1);
+  assert.ok(s.result.comp.get(fan.id).speed > 0.5, "gaz varken fan dönmeli");
+  const uno = c.components.find((x) => x.type === "uno");
+  assert.match(s.states.get(uno.id).serial.join("\n"), /GAZ ALGILANDI/);
+});
+
+test("L298N projesi: motorlar ileri döner", async () => {
+  const { PRESETS, buildPreset } = await import("../src/presets.js");
+  const c = buildPreset(PRESETS.find((p) => p.name === "L298N ile iki motor"));
+  const s = new Simulation(c);
+  steps(s, 1);
+  const motors = c.components.filter((x) => x.type === "motor");
+  for (const m of motors)
+    assert.ok(
+      s.result.comp.get(m.id).I > 0.05,
+      `motor akımı ${s.result.comp.get(m.id).I}`,
+    );
+});
