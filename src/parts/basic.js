@@ -80,6 +80,7 @@ export const PARTS = [
         key: 'model',
         label: 'Pil modeli',
         kind: 'select',
+        rebuild: true,
         options: [['custom', 'Özel'], ...Object.entries(BATTERY_MODELS).filter(([, v]) => v).map(([k, v]) => [k, v.name])],
         apply: (c, v) => {
           const m = BATTERY_MODELS[v];
