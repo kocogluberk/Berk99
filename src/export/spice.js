@@ -2,7 +2,7 @@
 // Toprak düğümü 0'dır. Desteklenmeyen parçalar (entegreler, modüller, kartlar) yorum satırı olarak yazılır.
 import { compile } from '../sim/solver.js';
 import { getPart } from '../parts/index.js';
-import { LED_COLORS } from '../parts/semi.js';
+import { LED_COLORS, BJT_MODELS, NMOS_MODELS } from '../parts/semi.js';
 
 const GROUND = -1;
 const FLOAT = -2;
@@ -159,9 +159,12 @@ export function toSpice(circuit, { title = 'Devre 3B', tran } = {}) {
       case 'logicprobe':
         lines.push(`* ${c.label}: ölçü aleti (${def.name}) — netlist'e katılmaz`);
         break;
-      case 'diode':
-        if (two()) lines.push(`${id('D', c)} ${ns[0]} ${ns[1]} D1N4007`), models.add('D1N4007');
+      case 'diode': {
+        const m = `D${p.model || '1N4007'}`;
+        if (two()) lines.push(`${id('D', c)} ${ns[0]} ${ns[1]} ${m}`);
+        models.add(MODELS[m] || (m === 'D1N4148' ? '.model D1N4148 D(Is=2.5n Rs=0.6 N=1.75 BV=100 Cjo=4p TT=6n)' : '.model D1N5408 D(Is=63n Rs=0.014 N=1.7 BV=1000 Cjo=53p)'));
         break;
+      }
       case 'schottky':
         if (two()) lines.push(`${id('D', c)} ${ns[0]} ${ns[1]} D1N5819`), models.add('D1N5819');
         break;
@@ -185,16 +188,18 @@ export function toSpice(circuit, { title = 'Devre 3B', tran } = {}) {
       case 'npn':
       case 'pnp':
         if (ns[0] && ns[1] && ns[2]) {
-          const m = c.type === 'npn' ? 'BC547' : 'BC557';
-          lines.push(`${id('Q', c)} ${ns[0]} ${ns[1]} ${ns[2]} ${m}`);
-          models.add(m);
+          const m = p.model || (c.type === 'npn' ? 'BC547' : 'BC557');
+          const P = BJT_MODELS[c.type][m] || Object.values(BJT_MODELS[c.type])[0];
+          lines.push(`${id('Q', c)} ${ns[0]} ${ns[1]} ${ns[2]} Q${m}`);
+          models.add(`.model Q${m} ${c.type.toUpperCase()}(Is=${P.Is} Bf=${P.bf} Br=${P.br} Vaf=60)`);
         }
         break;
       case 'nmos':
         if (ns[0] && ns[1] && ns[2]) {
           // D G S B sırası
-          lines.push(`${id('M', c)} ${ns[1]} ${ns[0]} ${ns[2]} ${ns[2]} NMOS_${c.label}`);
-          models.add(`.model NMOS_${c.label} NMOS(Vto=${p.vth} Kp=${spiceNum(p.k * 2)})`);
+          const mm = NMOS_MODELS[p.model] ? p.model : 'IRLZ44N';
+          lines.push(`${id('M', c)} ${ns[1]} ${ns[0]} ${ns[2]} ${ns[2]} M${mm}`);
+          models.add(`.model M${mm} NMOS(Vto=${p.vth} Kp=${spiceNum(p.k)})`);
         }
         break;
       default: {

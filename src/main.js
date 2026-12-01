@@ -578,7 +578,7 @@ function bindFields(body, c, def) {
     c.props[f.key] = v;
     if (f.apply) f.apply(c, v);
     if (f.custom && c.props.model && c.props.model !== 'custom') c.props.model = 'custom';
-    if (rebuild || f.key === 'color' || f.key === 'size') {
+    if (rebuild || f.rebuild || f.key === 'color' || f.key === 'size') {
       view.rebuildComponent(c.id);
       view.select({ kind: 'comp', id: c.id });
     }
@@ -1824,4 +1824,6 @@ window.__app = {
     return sim;
   },
   view,
+  Circuit,
+  load: (c) => loadCircuit(c),
 };

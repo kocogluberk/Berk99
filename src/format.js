@@ -45,6 +45,11 @@ export function componentValueText(c) {
     case 'capacitor':
     case 'electrolytic':
       return fmt(p.capacitance * 1e-6, 'F');
+    case 'npn':
+    case 'pnp':
+    case 'nmos':
+    case 'diode':
+      return p.model || '';
     case 'inductor':
       return fmt(p.inductance * 1e-3, 'H');
     case 'fuse':

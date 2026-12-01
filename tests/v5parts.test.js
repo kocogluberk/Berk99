@@ -318,3 +318,44 @@ test('L293D motoru iki yönde döndürür', () => {
   sim.refresh();
   assert.ok(R(sim, m).I < -0.25, `geri ${R(sim, m).I}`);
 });
+
+test('Parça varyantları: transistör, MOSFET, diyot modelleri', async () => {
+  const { getPart } = await import('../src/parts/index.js');
+  // 2N2222 ile BC547'den farklı kazanç
+  const gain = (model) => {
+    const { c, add, w } = mk();
+    const b = add('battery', { voltage: 9 });
+    const rb = add('resistor', { resistance: 470000 });
+    const q = add('npn', { model });
+    const rc = add('resistor', { resistance: 100 });
+    w(b, 0, rb, 0);
+    w(rb, 1, q, 1);
+    w(b, 0, rc, 0);
+    w(rc, 1, q, 0);
+    w(q, 2, b, 1);
+    const sim = new Simulation(c);
+    sim.refresh();
+    return R(sim, q).I / R(sim, q).Ib;
+  };
+  near(gain('BC547'), 250, 15, 'BC547 β');
+  near(gain('2N2222'), 150, 10, '2N2222 β');
+  // 2N7000: küçük sinyal MOSFET, IRLZ44N'den çok daha az akım
+  const nm = getPart('nmos');
+  const props = { model: '2N7000' };
+  nm.schema[0].apply({ props }, '2N7000');
+  assert.equal(props.vth, 2.1);
+  // diyot modelleri parametre değiştirir
+  const vd = (model) => {
+    const { c, add, w } = mk();
+    const b = add('battery', { voltage: 5 });
+    const r = add('resistor', { resistance: 470 });
+    const d = add('diode', { model });
+    w(b, 0, r, 0);
+    w(r, 1, d, 0);
+    w(d, 1, b, 1);
+    const sim = new Simulation(c);
+    sim.refresh();
+    return R(sim, d).V ?? (R(sim, r).V ? 5 - R(sim, r).V : 0);
+  };
+  assert.ok(vd('1N4148') !== vd('1N5408'));
+});

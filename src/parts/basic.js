@@ -166,8 +166,20 @@ export const PARTS = [
     category: 'Pasif',
     desc: 'Akımı sınırlar. Renk bantları değerini gösterir. Anma gücü aşılırsa ısınır.',
     terminals: twoTerm(1),
-    defaults: () => ({ resistance: 220, ratedPower: 0.25, tolerance: 5 }),
+    defaults: () => ({ resistance: 220, ratedPower: 0.25, tolerance: 5, kind: 'carbon' }),
     schema: [
+      {
+        key: 'kind',
+        label: 'Tip',
+        kind: 'select',
+        rebuild: true,
+        options: [['carbon', 'Karbon film (bej, ±%5)'], ['metal', 'Metal film (mavi, ±%1)'], ['wire', 'Tel sargılı (seramik gövde, yüksek güç)']],
+        apply: (c, v) => {
+          c.props.tolerance = v === 'metal' ? 1 : 5;
+          if (v === 'wire' && c.props.ratedPower < 2) c.props.ratedPower = 5;
+          if (v !== 'wire' && c.props.ratedPower > 2) c.props.ratedPower = 0.25;
+        },
+      },
       { key: 'resistance', label: 'Direnç', kind: 'number', unit: 'Ω', min: 0.001, log: [0, 6.5] },
       {
         key: 'resistance',
@@ -175,7 +187,7 @@ export const PARTS = [
         kind: 'select',
         options: [10, 47, 100, 220, 330, 470, 1000, 2200, 4700, 10000, 47000, 100000, 1000000].map((v) => [v, ohm(v)]),
       },
-      { key: 'ratedPower', label: 'Anma gücü', kind: 'number', unit: 'W', min: 0.01 },
+      { key: 'ratedPower', label: 'Anma gücü', kind: 'select', rebuild: true, options: [[0.125, '⅛ W (küçük)'], [0.25, '¼ W (standart)'], [0.5, '½ W'], [1, '1 W'], [2, '2 W'], [5, '5 W (tel sargılı)'], [10, '10 W (tel sargılı)']] },
       { key: 'tolerance', label: 'Tolerans', kind: 'select', options: [[1, '±%1 (kahverengi)'], [2, '±%2 (kırmızı)'], [5, '±%5 (altın)'], [10, '±%10 (gümüş)']] },
     ],
     ...resistive((c) => actual(c, 'resistance')),
@@ -192,9 +204,10 @@ export const PARTS = [
       { x: 0, z: 0, name: 'Orta' },
       { x: 1, z: 0, name: '3' },
     ],
-    defaults: () => ({ resistance: 10000, position: 50 }),
+    defaults: () => ({ resistance: 10000, position: 50, style: 'rotary' }),
     schema: [
       { key: 'position', label: 'Konum', kind: 'range', unit: '%', min: 0, max: 100, step: 1 },
+      { key: 'style', label: 'Tip', kind: 'select', rebuild: true, options: [['rotary', 'Döner potansiyometre (milli)'], ['trimmer', 'Trimpot (tornavidayla ayarlı)']] },
       { key: 'resistance', label: 'Toplam direnç', kind: 'number', unit: 'Ω', min: 1, log: [1, 6] },
     ],
     stamp(ctx, c, st, e) {
@@ -245,13 +258,15 @@ export const PARTS = [
   },
   {
     type: 'capacitor',
-    name: 'Kondansatör (seramik)',
+    name: 'Kondansatör (kutupsuz)',
     prefix: 'C',
     category: 'Pasif',
-    desc: 'Elektrik yükü depolar. Kutupsuzdur.',
+    desc: 'Elektrik yükü depolar. Kutupsuzdur: iki yönde de takılabilir. Seramik (pF–µF, küçük, ucuz) ya da film/polyester (kararlı, ses ve zamanlama devreleri) tipleri vardır.',
     terminals: twoTerm(0.5),
-    defaults: () => ({ capacitance: 0.1, ratedVoltage: 50, tolerance: 10 }),
+    defaults: () => ({ capacitance: 0.1, ratedVoltage: 50, tolerance: 10, kind: 'ceramic' }),
     schema: [
+      { key: 'kind', label: 'Tip', kind: 'select', rebuild: true, options: [['ceramic', 'Seramik disk'], ['film', 'Polyester film (MKT kutu)']], apply: (c, v) => (c.props.tolerance = v === 'film' ? 5 : 10) },
+      { key: 'capacitance', label: 'Standart değer', kind: 'select', rebuild: true, options: [[0.0001, '100 pF (101)'], [0.001, '1 nF (102)'], [0.01, '10 nF (103)'], [0.022, '22 nF (223)'], [0.1, '100 nF (104)'], [0.47, '470 nF (474)'], [1, '1 µF (105)']] },
       { key: 'capacitance', label: 'Kapasite', kind: 'number', unit: 'µF', min: 1e-6, log: [-6, 4] },
       { key: 'ratedVoltage', label: 'Dayanma gerilimi', kind: 'number', unit: 'V', min: 1 },
     ],
@@ -266,8 +281,8 @@ export const PARTS = [
     terminals: twoTerm(0.5, ['+', '−']),
     defaults: () => ({ capacitance: 100, ratedVoltage: 16, blown: false, tolerance: 20 }),
     schema: [
-      { key: 'capacitance', label: 'Kapasite', kind: 'number', unit: 'µF', min: 0.1, log: [-1, 4.5] },
-      { key: 'ratedVoltage', label: 'Dayanma gerilimi', kind: 'number', unit: 'V', min: 1 },
+      { key: 'capacitance', label: 'Kapasite', kind: 'number', unit: 'µF', min: 0.1, log: [-1, 4.5], rebuild: true },
+      { key: 'ratedVoltage', label: 'Dayanma gerilimi', kind: 'select', rebuild: true, options: [6.3, 10, 16, 25, 35, 50, 63, 100].map((v) => [v, `${String(v).replace('.', ',')} V`]) },
       { kind: 'action', label: 'Yenisiyle değiştir', action: 'repair', when: (c) => c.props.blown },
     ],
     ...capacitor(true),

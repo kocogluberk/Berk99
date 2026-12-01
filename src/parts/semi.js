@@ -43,6 +43,38 @@ function diodePart(type, name, prefix, desc, params, extra = {}) {
 }
 
 const D1N4007 = diodeParams({ vf: 0.72, ifwd: 0.1, n: 1.9 });
+export const DIODE_MODELS = {
+  '1N4007': { name: '1N4007 (1 A, 1000 V doğrultma)', p: D1N4007, imax: 1, vrrm: 1000, pkg: 'DO-41' },
+  '1N4148': { name: '1N4148 (hızlı sinyal, 200 mA)', p: diodeParams({ vf: 0.72, ifwd: 0.01, n: 1.9 }), imax: 0.2, vrrm: 100, pkg: 'DO-35' },
+  '1N5408': { name: '1N5408 (3 A, 1000 V doğrultma)', p: diodeParams({ vf: 0.75, ifwd: 0.5, n: 1.9 }), imax: 3, vrrm: 1000, pkg: 'DO-201' },
+};
+const diodeModel = (c) => DIODE_MODELS[c.props.model] || DIODE_MODELS['1N4007'];
+
+export const BJT_MODELS = {
+  npn: {
+    BC547: { name: 'BC547 (genel amaçlı, 100 mA)', Is: 1e-14, bf: 250, br: 3, icmax: 0.1, vceo: 45, pRated: 0.5, pkg: 'TO-92' },
+    '2N2222': { name: '2N2222 (anahtarlama, 800 mA)', Is: 2e-14, bf: 150, br: 6, icmax: 0.8, vceo: 40, pRated: 0.625, pkg: 'TO-92' },
+    '2N3904': { name: '2N3904 (genel amaçlı, 200 mA)', Is: 7e-15, bf: 200, br: 4, icmax: 0.2, vceo: 40, pRated: 0.625, pkg: 'TO-92' },
+    BD139: { name: 'BD139 (orta güç, 1,5 A)', Is: 1e-13, bf: 100, br: 4, icmax: 1.5, vceo: 80, pRated: 1.25, pkg: 'TO-126' },
+  },
+  pnp: {
+    BC557: { name: 'BC557 (genel amaçlı, 100 mA)', Is: 1e-14, bf: 250, br: 3, icmax: 0.1, vceo: 45, pRated: 0.5, pkg: 'TO-92' },
+    '2N2907': { name: '2N2907 (anahtarlama, 600 mA)', Is: 2e-14, bf: 150, br: 6, icmax: 0.6, vceo: 60, pRated: 0.625, pkg: 'TO-92' },
+    '2N3906': { name: '2N3906 (genel amaçlı, 200 mA)', Is: 7e-15, bf: 200, br: 4, icmax: 0.2, vceo: 40, pRated: 0.625, pkg: 'TO-92' },
+    BD140: { name: 'BD140 (orta güç, 1,5 A)', Is: 1e-13, bf: 100, br: 4, icmax: 1.5, vceo: 80, pRated: 1.25, pkg: 'TO-126' },
+  },
+};
+export const bjtModel = (c) => {
+  const m = BJT_MODELS[c.type];
+  return m[c.props.model] || Object.values(m)[0];
+};
+
+export const NMOS_MODELS = {
+  IRLZ44N: { name: 'IRLZ44N (mantık seviyeli, 47 A)', vth: 2, k: 10, idmax: 47, vds: 55, rds: 0.022, pRated: 3, pkg: 'TO-220' },
+  IRF540N: { name: 'IRF540N (güç, 33 A, Vgs ≥ 10 V)', vth: 4, k: 8, idmax: 33, vds: 100, rds: 0.044, pRated: 3, pkg: 'TO-220' },
+  '2N7000': { name: '2N7000 (küçük sinyal, 200 mA)', vth: 2.1, k: 0.3, idmax: 0.2, vds: 60, rds: 5, pRated: 0.4, pkg: 'TO-92' },
+};
+
 const D1N5819 = diodeParams({ vf: 0.35, ifwd: 0.1, n: 1.4 });
 const zenerCache = new Map();
 const zenerParams = (vz) => {
@@ -51,7 +83,11 @@ const zenerParams = (vz) => {
 };
 
 export const PARTS = [
-  diodePart('diode', 'Diyot (1N4007)', 'D', 'Akımı yalnızca anottan katoda geçirir. İletimde ~0,7 V düşürür. Gri bant katot tarafıdır.', D1N4007),
+  diodePart('diode', 'Diyot', 'D', 'Akımı yalnızca anottan katoda geçirir. İletimde ~0,7 V düşürür. Gövdedeki bant katot tarafıdır.', (c) => diodeModel(c).p, {
+    defaults: () => ({ model: '1N4007' }),
+    schema: [{ key: 'model', label: 'Model', kind: 'select', options: Object.entries(DIODE_MODELS).map(([k, v]) => [k, v.name]), rebuild: true }],
+    warn: (c, st, r) => (Math.abs(r.I) > diodeModel(c).imax ? `${c.label}: ${Math.abs(r.I).toFixed(2)} A, ${c.props.model} için en fazla ${diodeModel(c).imax} A.` : null),
+  }),
   diodePart('schottky', 'Schottky diyot (1N5819)', 'D', 'Düşük ileri gerilimli (~0,3 V) hızlı diyot.', D1N5819),
   diodePart(
     'zener',
@@ -80,9 +116,11 @@ export const PARTS = [
     desc: 'Işık yayan diyot. Uzun bacak (+) anot. Mutlaka seri direnç ile kullan; ~40 mA üstünde yanar.',
     terminals: twoTerm(0.5, ['Anot (+)', 'Katot (−)']),
     nonlinear: true,
-    defaults: () => ({ color: 'red', burned: false }),
+    defaults: () => ({ color: 'red', burned: false, size: 5, lens: 'diffused' }),
     schema: [
       { key: 'color', label: 'Renk', kind: 'select', options: Object.entries(LED_COLORS).map(([k, v]) => [k, v.name]) },
+      { key: 'size', label: 'Boyut', kind: 'select', rebuild: true, options: [[3, '3 mm'], [5, '5 mm (standart)'], [10, '10 mm (büyük)']] },
+      { key: 'lens', label: 'Lens', kind: 'select', rebuild: true, options: [['diffused', 'Difüz (renkli, geniş açı)'], ['clear', 'Şeffaf (parlak, dar açı)']] },
       { kind: 'action', label: 'LED’i değiştir', action: 'repair', when: (c) => c.props.burned },
     ],
     stamp(ctx, c, st, e) {
@@ -195,11 +233,11 @@ export const PARTS = [
       return { V: 0, I, P, segs };
     },
   },
-  bjt('npn', 'NPN transistör (BC547)', 1, 'Küçük bir baz akımıyla büyük kollektör akımını kontrol eder. Bacaklar: C B E.'),
-  bjt('pnp', 'PNP transistör (BC557)', -1, 'NPN’in tersi: baz emitere göre düşük olunca iletir. Bacaklar: C B E.'),
+  bjt('npn', 'NPN transistör', 1, 'Küçük bir baz akımıyla büyük kollektör akımını kontrol eder. Bacaklar: C B E.'),
+  bjt('pnp', 'PNP transistör', -1, 'NPN’in tersi: baz emitere göre düşük olunca iletir. Bacaklar: C B E.'),
   {
     type: 'nmos',
-    name: 'N-MOSFET (IRLZ44N)',
+    name: 'N-MOSFET',
     prefix: 'Q',
     category: 'Yarı iletken',
     desc: 'Gerilimle kontrol edilen anahtar. Gate–Source arası ~2 V üstünde iletir. Bacaklar: G D S. Gövde diyotu vardır.',
@@ -209,8 +247,13 @@ export const PARTS = [
       { x: 0.5, z: 0, name: 'Source' },
     ],
     nonlinear: true,
-    defaults: () => ({ vth: 2, k: 10 }),
-    pRated: () => 3,
+    defaults: () => ({ model: 'IRLZ44N', vth: 2, k: 10 }),
+    schema: [{ key: 'model', label: 'Model', kind: 'select', options: Object.entries(NMOS_MODELS).map(([k, v]) => [k, v.name]), rebuild: true, apply: (c, v) => Object.assign(c.props, { vth: NMOS_MODELS[v].vth, k: NMOS_MODELS[v].k }) }],
+    pRated: (c) => (NMOS_MODELS[c.props.model] || NMOS_MODELS.IRLZ44N).pRated,
+    warn: (c, st, r) => {
+      const m = NMOS_MODELS[c.props.model] || NMOS_MODELS.IRLZ44N;
+      return Math.abs(r.I) > m.idmax ? `${c.label} (${c.props.model}): ${Math.abs(r.I).toFixed(2)} A, sınır ${m.idmax} A.` : null;
+    },
     stamp(ctx, c, st, e) {
       const [g, d, s] = e.nodes;
       stampMos(ctx, g, d, s, st, c.props);
@@ -256,10 +299,8 @@ function snapI(I) {
 // ---------------------------------------------------------------- BJT (Ebers–Moll taşıma modeli)
 
 function bjt(type, name, pol, desc) {
-  const pRated = () => 0.5;
-  const P = { Is: 1e-14, bf: 250, br: 3 };
-  const vcrit = vcritOf(P.Is, VT);
-  const calc = (vbe, vbc) => {
+  const pRated = (c) => bjtModel(c).pRated;
+  const calc = (P, vbe, vbc) => {
     const ef = sexp(vbe / VT);
     const er = sexp(vbc / VT);
     const Icc = P.Is * (ef - 1);
@@ -287,8 +328,11 @@ function bjt(type, name, pol, desc) {
       { x: 0.5, z: 0, name: 'E (emiter)' },
     ],
     nonlinear: true,
-    defaults: () => ({}),
+    defaults: () => ({ model: Object.keys(BJT_MODELS[type])[0] }),
+    schema: [{ key: 'model', label: 'Model', kind: 'select', options: Object.entries(BJT_MODELS[type]).map(([k, v]) => [k, v.name]), rebuild: true }],
     stamp(ctx, c, st, e) {
+      const P = bjtModel(c);
+      const vcrit = vcritOf(P.Is, VT);
       const [nc, nb, ne] = e.nodes;
       const vC = ctx.v(nc);
       const vB = ctx.v(nb);
@@ -300,7 +344,7 @@ function bjt(type, name, pol, desc) {
       if (Math.abs(vbe - rbe) > 1e-9 || Math.abs(vbc - rbc) > 1e-9) ctx.limited = true;
       st.vbe = vbe;
       st.vbc = vbc;
-      const r = calc(vbe, vbc);
+      const r = calc(P, vbe, vbc);
       const Ie = -(r.Ic + r.Ib);
       const dIe_be = -(r.dIc_be + r.dIb_be);
       const dIe_bc = -(r.dIc_bc + r.dIb_bc);
@@ -318,7 +362,7 @@ function bjt(type, name, pol, desc) {
     report(c, st, S) {
       const vbe = pol * (S.v(1) - S.v(2));
       const vbc = pol * (S.v(1) - S.v(0));
-      const r = calc(clamp(vbe, -50, 1.2), clamp(vbc, -50, 1.2));
+      const r = calc(bjtModel(c), clamp(vbe, -50, 1.2), clamp(vbc, -50, 1.2));
       const Ic = snapI(pol * r.Ic);
       const Ib = snapI(pol * r.Ib);
       const Vce = S.v(0) - S.v(2);
@@ -327,7 +371,11 @@ function bjt(type, name, pol, desc) {
       return { V: Vce, I: Ic, Ib, P: Math.abs(Vce * Ic) + Math.abs(vbe * Ib), region };
     },
     pRated,
-    warn: (c, st, r) => (r.P > 0.5 ? `${c.label} aşırı ısınıyor (${r.P.toFixed(2)} W > 0,5 W).` : null),
+    warn: (c, st, r) => {
+      const m = bjtModel(c);
+      if (Math.abs(r.I) > m.icmax) return `${c.label} (${c.props.model}): kollektör akımı ${(Math.abs(r.I) * 1000).toFixed(0)} mA, sınır ${m.icmax * 1000} mA.`;
+      return r.P > m.pRated ? `${c.label} aşırı ısınıyor (${r.P.toFixed(2)} W > ${m.pRated} W).` : null;
+    },
   };
 }
 
