@@ -140,13 +140,13 @@ export const L2 = [
       L.wire(L.T(b, '+'), L.T(am, '+'), 'red');
       L.wire(L.T(am, '−'), L.T(j1, 0), 'red');
       L.wire(L.T(b, '−'), L.T(j2, 0), 'black');
-      let pa = j1;
-      let pb = j2;
+      let pa = L.T(j1, 0);
+      let pb = L.T(j2, 0);
       lamps.forEach((lp) => {
-        L.wire(L.T(pa, 0), L.T(lp, 0), 'red');
-        L.wire(L.T(pb, 0), L.T(lp, 1), 'black');
-        pa = lp;
-        pb = lp;
+        L.wire(pa, L.T(lp, 0), 'red');
+        L.wire(pb, L.T(lp, 1), 'black');
+        pa = L.T(lp, 0);
+        pb = L.T(lp, 1);
       });
       return L.c;
     },

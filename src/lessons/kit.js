@@ -1,7 +1,32 @@
 // Ders yazımı için yardımcılar: devre sorguları, başlangıç devresi kurucusu, SVG şekil ve grafikler.
 import { Circuit } from '../circuit.js';
 import { getPart } from '../parts/index.js';
-import { COLORS } from '../presets.js';
+import { COLORS, PRESETS } from '../presets.js';
+
+/** Hazır projeyi adıyla kurar. */
+export function preset(name) {
+  const p = PRESETS.find((q) => q.name === name);
+  if (!p?.build) throw new Error(`Hazır proje yok: ${name}`);
+  return p.build();
+}
+
+/** Osiloskop kaydından son pencerenin tepe-tepe gerilimi (ch: 1 ya da 2). */
+export function scopePP(x, scope, ch = 1) {
+  const buf = x.sim.states.get(scope?.id)?.buf;
+  if (!buf?.length) return null;
+  const t1 = buf[buf.length - 1][0];
+  const win = scope.props.timeDiv * 10;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const s of buf) {
+    if (s[0] < t1 - win) continue;
+    const v = s[ch];
+    if (v == null) continue;
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  return hi >= lo ? hi - lo : null;
+}
 
 // ---------------------------------------------------------------- devre sorguları (x = { circuit, sim })
 

@@ -1,0 +1,200 @@
+// Ders çözüm testleri: başlangıç devresi kurulur, öğrencinin yapacağı işlem uygulanır, adım kontrolü doğrulanır.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { LESSONS } from '../src/lessons/index.js';
+import { Simulation } from '../src/sim/simulation.js';
+
+function open(id) {
+  const l = LESSONS.find((q) => q.id === id);
+  assert.ok(l, id);
+  const c = l.setup();
+  const sim = new Simulation(c);
+  const ctx = { circuit: c, sim };
+  const run = (s) => {
+    for (let k = 0; k < Math.round(s * 60); k++) sim.advance(1 / 60);
+  };
+  const find = (type, i = 0) => c.components.filter((x) => x.type === type)[i];
+  const set = (comp, props) => {
+    Object.assign(comp.props, props);
+    sim.changed();
+  };
+  const ok = (i, msg) => assert.ok(l.steps[i].check(ctx), `${id} adım ${i + 1} ${msg || ''}`);
+  const not = (i) => assert.ok(!l.steps[i].check(ctx), `${id} adım ${i + 1} erken geçti`);
+  const ans = (i) => (typeof l.steps[i].answer === 'function' ? l.steps[i].answer(ctx) : l.steps[i].answer);
+  const wire = (a, ta, b, tb) => c.addWire({ id: a.id, t: ta }, { id: b.id, t: tb });
+  const unwire = (pred) => {
+    c.wires = c.wires.filter((w) => !pred(w));
+    sim.changed();
+  };
+  run(0.1);
+  return { l, c, sim, ctx, run, find, set, ok, not, ans, wire, unwire };
+}
+const near = (a, b, tol, m = '') => assert.ok(Math.abs(a - b) <= tol, `${m} ${a} ≉ ${b}`);
+
+test('1.1 elektrik nedir', () => {
+  const t = open('l1-elektrik');
+  t.not(0);
+  t.set(t.find('switch'), { closed: true });
+  t.run(0.1);
+  t.ok(0);
+  near(t.ans(2), 300, 3, 'ampermetre');
+  t.set(t.find('battery'), { voltage: 4.5 });
+  t.run(0.1);
+  t.ok(4);
+});
+
+test('1.2 kısa devre ve sigorta', () => {
+  const t = open('l1-kisadevre');
+  const [s1, s2] = t.c.components.filter((x) => x.type === 'switch');
+  t.set(s1, { closed: true });
+  t.run(0.1);
+  t.ok(0);
+  t.set(s1, { closed: false });
+  t.run(0.1);
+  t.ok(1);
+  t.set(s1, { closed: true });
+  t.set(s2, { closed: true });
+  t.run(0.2);
+  t.ok(3, 'sigorta attı');
+  t.set(s2, { closed: false });
+  t.set(t.find('fuse'), { blown: false });
+  t.run(0.1);
+  t.ok(4);
+});
+
+test('1.3 multimetre', () => {
+  const t = open('l1-multimetre');
+  const mm = t.find('multimeter');
+  const b = t.find('battery');
+  t.wire(mm, 0, b, 0);
+  t.wire(mm, 1, b, 1);
+  t.sim.changed();
+  t.run(0.2);
+  t.ok(0);
+  near(t.ans(1), 9 * 2200 / 3200, 0.05);
+});
+
+test('2.1 Ohm yasası', () => {
+  const t = open('l2-ohm');
+  near(t.ans(0), (3 / 220) * 1000, 0.2);
+  t.set(t.find('dcsupply'), { voltage: 6 });
+  t.run(0.1);
+  t.ok(1);
+  t.set(t.find('resistor'), { resistance: 600 });
+  t.run(0.1);
+  t.ok(4);
+  near(t.ans(5), 6, 0.05);
+});
+
+test('2.2 seri, 2.3 paralel, 2.6 güç', () => {
+  const s = open('l2-seri');
+  const [, r2] = s.c.components.filter((x) => x.type === 'resistor');
+  const mm = s.find('multimeter');
+  s.wire(mm, 0, r2, 0);
+  s.wire(mm, 1, r2, 1);
+  s.sim.changed();
+  s.run(0.2);
+  s.ok(2);
+  near(s.ans(3), 6, 0.05);
+  s.set(r2, { resistance: 600 });
+  s.run(0.1);
+  s.ok(5);
+
+  const p = open('l2-paralel');
+  near(p.ans(0), 0.5 + 0.25 + 1 / 6, 0.01);
+  const last = p.c.components.filter((x) => x.type === 'lamp')[2];
+  p.c.removeComponent(last.id);
+  p.sim.changed();
+  p.run(0.1);
+  p.ok(4);
+
+  const g = open('l2-guc');
+  g.set(g.find('dcsupply'), { voltage: 10 });
+  g.run(6);
+  g.ok(3, 'direnç yandı');
+  g.set(g.find('resistor'), { burned: false, ratedPower: 2 });
+  g.run(0.5);
+  g.ok(4);
+});
+
+test('2.4 gerilim bölücü (potansiyometre)', () => {
+  const t = open('l2-bolucu');
+  near(t.ans(1), (9 * 4.7) / 14.7, 0.05);
+  const pot = t.find('potentiometer');
+  const vm = t.find('voltmeter');
+  const b = t.find('battery');
+  t.unwire((w) => w.a.id === vm.id || w.b.id === vm.id);
+  for (const r of t.c.components.filter((x) => x.type === 'resistor')) t.c.removeComponent(r.id);
+  t.wire(pot, 0, b, 1);
+  t.wire(pot, 2, b, 0);
+  t.wire(vm, 0, pot, 1);
+  t.wire(vm, 1, b, 1);
+  t.sim.changed();
+  t.run(0.1);
+  t.ok(3);
+  t.set(pot, { position: 36.7 });
+  t.run(0.1);
+  t.ok(4);
+});
+
+test('3.3 LED, 3.4 kondansatör, 3.5 bobin', () => {
+  const led = open('l3-led');
+  led.set(led.find('resistor'), { resistance: 390 });
+  led.run(0.1);
+  led.ok(1);
+  led.set(led.find('resistor'), { resistance: 10 });
+  led.run(0.2);
+  led.ok(4);
+  led.set(led.find('resistor'), { resistance: 470 });
+  led.set(led.find('led'), { burned: false });
+  led.run(0.1);
+  led.ok(5);
+
+  const k = open('l3-kondansator');
+  k.not(1);
+  k.set(k.find('spdt'), { toB: false });
+  k.run(5);
+  k.ok(1);
+  k.set(k.find('spdt'), { toB: true });
+  k.run(12);
+  k.ok(4);
+
+  const b = open('l3-bobin');
+  b.set(b.find('switch'), { closed: true });
+  b.run(0.3);
+  b.not(2);
+  b.run(3);
+  b.ok(2);
+  b.run(3);
+  near(b.ans(3), 455, 10);
+});
+
+test('3.6 sensörler, 3.7 anahtarlar', () => {
+  const s = open('l3-sensor');
+  s.set(s.find('ldr'), { lux: 5 });
+  s.run(0.1);
+  s.ok(0);
+  s.set(s.find('ldr'), { lux: 1200 });
+  s.run(0.1);
+  s.ok(1);
+  s.set(s.find('lm35'), { temperature: 37 });
+  s.run(0.1);
+  s.ok(3);
+  near(s.ans(4), 0.37, 0.01);
+
+  const a = open('l3-anahtar');
+  const [s1, s2] = a.c.components.filter((x) => x.type === 'spdt');
+  a.not(0);
+  a.set(s1, { toB: false });
+  a.run(0.1);
+  a.ok(0);
+  a.set(s2, { toB: true });
+  a.run(0.1);
+  a.ok(1);
+  a.set(a.find('reed'), { magnet: true });
+  a.run(0.1);
+  a.ok(3);
+  a.set(a.find('tilt'), { tilted: true });
+  a.run(0.1);
+  a.ok(4);
+});

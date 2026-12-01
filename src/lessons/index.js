@@ -1,6 +1,7 @@
 // Ders kataloğu: seviyeler ve tüm dersler.
 import { L1 } from './l1.js';
 import { L2 } from './l2.js';
+import { L3 } from './l3.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -11,4 +12,4 @@ export const LEVELS = [
   { n: 6, title: 'Dijital elektronik ve mikrodenetleyiciler', desc: 'Mantık kapıları, flip-flop ve sayıcılar; Arduino ile çıkış, giriş, ADC, PWM, seri port, kesmeler, sensörler, hata ayıklama ve Raspberry Pi.' },
 ];
 
-export const LESSONS = [...L1, ...L2];
+export const LESSONS = [...L1, ...L2, ...L3];
