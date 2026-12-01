@@ -125,6 +125,9 @@ export const PARTS = [
       const k = c.props.ratio;
       ctx.g(p1, pi, 1 / 0.5);
       ctx.g(s1, si, 1 / 0.2);
+      // sargılar arası yalıtım direnci (~100 MΩ): yalıtık sekonderin ortak mod gerilimi tanımlı olsun
+      // (yoksa yalnızca sızıntılarla belirlenir ve Newton yuvarlama gürültüsünde gezinir)
+      ctx.g(s2, p2, 1e-8);
       // mıknatıslanma endüktansı (2 H) primerde
       if (ctx.dt) {
         const G = ctx.dt / 2;

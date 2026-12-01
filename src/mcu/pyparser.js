@@ -260,7 +260,6 @@ export function parsePy(src) {
         case 'del':
         case 'assert':
         case 'yield':
-        case 'lambda':
         case 'async':
         case 'await':
           throw err(`'${t.v}' desteklenmiyor.`);
@@ -329,6 +328,24 @@ export function parsePy(src) {
   }
 
   function expr() {
+    if (isKw('lambda')) {
+      // lambda x, y=1: ifade  → tek ifadeli isimsiz fonksiyon
+      const line = next().line;
+      const params = [];
+      while (!isOp(':')) {
+        const pn = name('parametre adı');
+        let def = null;
+        if (isOp('=')) {
+          next();
+          def = orExpr();
+        }
+        params.push({ name: pn, def });
+        if (!isOp(':')) expectOp(',');
+      }
+      next();
+      const body = expr();
+      return { k: 'Lambda', params, body: [{ k: 'Return', e: body, line }], name: '<lambda>', line };
+    }
     const e = orExpr();
     if (isKw('if')) {
       const line = next().line;
@@ -451,16 +468,18 @@ export function parsePy(src) {
       } else if (isOp('[')) {
         const line = next().line;
         let idx;
+        // a[i], a[x:y], a[x:y:adım] (her parça isteğe bağlı)
+        const a = isOp(':') ? null : expr();
         if (isOp(':')) {
           next();
-          idx = { k: 'Slice', a: null, b: isOp(']') ? null : expr() };
-        } else {
-          const a = expr();
+          const b = isOp(']') || isOp(':') ? null : expr();
+          let c = null;
           if (isOp(':')) {
             next();
-            idx = { k: 'Slice', a, b: isOp(']') ? null : expr() };
-          } else idx = a;
-        }
+            c = isOp(']') ? null : expr();
+          }
+          idx = { k: 'Slice', a, b, c };
+        } else idx = a;
         expectOp(']');
         e = { k: 'Index', obj: e, idx, line };
       } else if (isOp('.')) {

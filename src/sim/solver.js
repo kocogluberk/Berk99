@@ -225,6 +225,17 @@ export function compile(circuit) {
     listeners,
     netOf,
     maxFreq,
+    nodeUse: (() => {
+      // her düğüme kaç eleman ucu / kablo ucu bağlı (kullanılmayan IC kanallarını atlamak için)
+      const use = new Map();
+      const add = (k) => k >= 0 && use.set(k, (use.get(k) || 0) + 1);
+      for (const e of compNodes.values()) for (const k of e.nodes) add(k);
+      for (const w of wires) {
+        add(w.n1);
+        add(w.n2);
+      }
+      return use;
+    })(),
     nonlinear: [...compNodes.values()].some((e) => e.def.nonlinear),
     dynamic: [...compNodes.values()].some((e) => (typeof e.def.dynamic === 'function' ? e.def.dynamic(e.comp) : e.def.dynamic)),
   };
@@ -246,10 +257,11 @@ export function solveNet(net, states, env) {
   let iters = 0;
   const A = Array.from({ length: N }, () => new Float64Array(N));
   const z = new Float64Array(N);
+  const envN = { ...env, nodeUse: net.nodeUse };
   for (; iters < maxIter; iters++) {
     for (let i = 0; i < N; i++) A[i].fill(0);
     z.fill(0);
-    const ctx = makeCtx(A, z, x, env);
+    const ctx = makeCtx(A, z, x, envN);
     for (let i = 0; i < net.nodeCount; i++) A[i][i] += GMIN;
     for (const w of net.wires) if (!w.broken) ctx.g(w.n1, w.n2, 1 / WIRE_RESISTANCE);
     for (const e of net.compNodes.values()) {
@@ -268,13 +280,17 @@ export function solveNet(net, states, env) {
     const xn = gaussSolve(A, z, true);
     if (!xn) return { ok: false, x, iters };
     if (net.nonlinear) {
-      let maxd = 0;
+      // SPICE tarzı ölçüt: |Δ| ≤ mutlak (1 µV / 1 µA) + göreli (1e-3·|x|, SPICE RELTOL varsayılanı). Daha sıkı bir ölçüt,
+      // 1 mΩ kablolarla pA sızıntıların yan yana olduğu düğümlerde yuvarlama gürültüsünü "yakınsamadı" sayar.
+      let ok = true;
       for (let i = 0; i < N; i++) {
-        const d = Math.abs(xn[i] - x[i]) / (1 + Math.abs(xn[i]) * 1e-3);
-        if (d > maxd) maxd = d;
+        if (Math.abs(xn[i] - x[i]) > 1e-6 + 1e-3 * Math.max(Math.abs(xn[i]), Math.abs(x[i]))) {
+          ok = false;
+          break;
+        }
       }
       x = xn;
-      if (maxd < 1e-7 && iters > 0 && !ctx.limited) {
+      if (ok && iters > 0 && !ctx.limited) {
         converged = true;
         break;
       }
@@ -314,6 +330,10 @@ function makeCtx(A, z, x, env) {
     dt: env.dt,
     time: env.time,
     sim: env.sim,
+    /** düğüme bağlı uç sayısı (bilinmiyorsa çok sayılır) */
+    uses(n) {
+      return n === GROUND ? 99 : (env.nodeUse?.get(n) ?? 99);
+    },
     cur: null,
     limited: false,
     v(n) {

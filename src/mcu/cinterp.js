@@ -377,6 +377,18 @@ export class CInterp {
       if (fn) return this.runSync(this.callUser(fn, args, e.line));
       const b = this.hw.builtins.get(name);
       if (b) return b(args, e);
+      if (C_STR_FUNCS[name]) {
+        const r = C_STR_FUNCS[name](args, e);
+        // sprintf/strcpy/strcat/itoa/dtostrf: sonuç ilk (ya da belirtilen) argüman değişkenine yazılır
+        if (r && r.out !== undefined) {
+          const ti = r.target ?? 0;
+          const t = e.args[ti];
+          if (!t || (t.k !== 'Name' && t.k !== 'Index')) throw new CodeError(`${name}: hedef bir metin değişkeni olmalı (ör. char buf[20];).`, e.line);
+          this.write(t, scope, r.out);
+          return r.ret;
+        }
+        return r;
+      }
       throw new CodeError(`'${name}' fonksiyonu tanımlı değil.`, e.line);
     }
     if (e.fn.k === 'Member') {
@@ -417,6 +429,14 @@ export class CInterp {
     if (t.k === 'Index') {
       const arr = this.ev(t.obj, scope);
       const i = Math.trunc(this.ev(t.idx, scope));
+      if (typeof arr === 'string') {
+        // char buf[..] metin olarak tutulur: buf[i] = 'x' karakteri değiştirir, buf[i] = 0 ('\0') metni keser
+        if (i < 0 || i > 255) throw new CodeError(`Metin sınırı aşıldı: indeks ${i}.`, t.line);
+        const ch = Math.trunc(Number(value)) & 0xff;
+        const s = ch === 0 ? arr.slice(0, i) : arr.padEnd(i, ' ').slice(0, i) + String.fromCharCode(ch) + arr.slice(i + 1);
+        this.write(t.obj, scope, s);
+        return ch;
+      }
       if (!Array.isArray(arr)) throw new CodeError('Yalnızca diziler indekslenebilir.', t.line);
       if (i < 0 || i >= arr.length) throw new CodeError(`Dizi sınırı aşıldı: indeks ${i}, dizi boyutu ${arr.length}.`, t.line);
       let root = t.obj;
@@ -434,6 +454,74 @@ export class CInterp {
     return this.write(e.target, scope, binop(e.op, old, value, e));
   }
 }
+
+/** printf biçimlendirmesi (%d %i %u %ld %lu %f %.2f %s %c %x %X %o %%, genişlik ve 0 doldurma) */
+export function cFormat(fmt, vals) {
+  let i = 0;
+  return String(fmt).replace(/%([-+0 #]*)(\d*)(?:\.(\d+))?(?:ll|l|h|hh)?([diufFeEsxXoc%])/g, (_, flags, w, prec, t) => {
+    if (t === '%') return '%';
+    const v = vals[i++];
+    let out;
+    if (t === 'f' || t === 'F') out = Number(v).toFixed(prec ? Number(prec) : 6);
+    else if (t === 'e' || t === 'E') out = Number(v).toExponential(prec ? Number(prec) : 6);
+    else if (t === 'x' || t === 'X') out = (Number(v) >>> 0).toString(16)[t === 'X' ? 'toUpperCase' : 'toString']();
+    else if (t === 'o') out = (Number(v) >>> 0).toString(8);
+    else if (t === 'c') out = typeof v === 'string' ? v[0] || '' : String.fromCharCode(v);
+    else if (t === 's') out = String(v ?? '');
+    else if (t === 'u') out = String(Math.trunc(Number(v)) >>> 0);
+    else out = String(Math.trunc(Number(v)));
+    if (flags.includes('+') && /^[0-9]/.test(out) && 'difFeE'.includes(t)) out = `+${out}`;
+    const width = Number(w) || 0;
+    if (out.length < width) {
+      if (flags.includes('-')) out = out.padEnd(width);
+      else if (flags.includes('0') && t !== 's' && t !== 'c') out = out[0] === '-' || out[0] === '+' ? out[0] + out.slice(1).padStart(width - 1, '0') : out.padStart(width, '0');
+      else out = out.padStart(width);
+    }
+    return out;
+  });
+}
+
+/** C metin (char dizisi) fonksiyonları: char buf[] metin olarak tutulduğundan basit karşılıklar. */
+const C_STR_FUNCS = {
+  sprintf: (a) => {
+    const out = cFormat(a[1], a.slice(2));
+    return { out, ret: out.length };
+  },
+  snprintf: (a) => {
+    const out = cFormat(a[2], a.slice(3)).slice(0, Math.max(0, Number(a[1]) - 1));
+    return { out, ret: out.length };
+  },
+  strcpy: (a) => ({ out: String(a[1]), ret: 0 }),
+  strncpy: (a) => ({ out: String(a[1]).slice(0, Number(a[2])), ret: 0 }),
+  strcat: (a) => ({ out: String(a[0]) + String(a[1]), ret: 0 }),
+  strncat: (a) => ({ out: String(a[0]) + String(a[1]).slice(0, Number(a[2])), ret: 0 }),
+  strlen: (a) => String(a[0]).length,
+  strcmp: (a) => {
+    const x = String(a[0]);
+    const y = String(a[1]);
+    return x < y ? -1 : x > y ? 1 : 0;
+  },
+  strncmp: (a) => {
+    const x = String(a[0]).slice(0, Number(a[2]));
+    const y = String(a[1]).slice(0, Number(a[2]));
+    return x < y ? -1 : x > y ? 1 : 0;
+  },
+  strstr: (a) => (String(a[0]).includes(String(a[1])) ? String(a[0]).slice(String(a[0]).indexOf(String(a[1]))) : ''),
+  atoi: (a) => parseInt(String(a[0]), 10) || 0,
+  atol: (a) => parseInt(String(a[0]), 10) || 0,
+  atof: (a) => parseFloat(String(a[0])) || 0,
+  // itoa(deger, buf, taban)
+  itoa: (a) => ({ out: Math.trunc(Number(a[0])).toString(Number(a[2]) || 10), target: 1, ret: 0 }),
+  // dtostrf(deger, genislik, ondalik, buf)
+  dtostrf: (a) => ({ out: Number(a[0]).toFixed(Number(a[2])).padStart(Number(a[1]) || 0), target: 3, ret: 0 }),
+  isDigit: (a) => (a[0] >= 48 && a[0] <= 57 ? 1 : 0),
+  isAlpha: (a) => (/[A-Za-z]/.test(String.fromCharCode(a[0])) ? 1 : 0),
+  isSpace: (a) => (/\s/.test(String.fromCharCode(a[0])) ? 1 : 0),
+  isUpperCase: (a) => (a[0] >= 65 && a[0] <= 90 ? 1 : 0),
+  isLowerCase: (a) => (a[0] >= 97 && a[0] <= 122 ? 1 : 0),
+  toupper: (a) => String.fromCharCode(a[0]).toUpperCase().charCodeAt(0),
+  tolower: (a) => String.fromCharCode(a[0]).toLowerCase().charCodeAt(0),
+};
 
 function binop(op, a, b, e) {
   switch (op) {

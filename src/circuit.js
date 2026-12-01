@@ -7,6 +7,24 @@ export { termKey, gaussSolve, WIRE_RESISTANCE };
 export const FILE_VERSION = 2;
 export const WIRE_Y = 0.18;
 
+/** Dosyadan gelen metinlerden HTML'e karışabilecek karakterleri at (etiketler arayüzde HTML olarak çizilir). */
+function cleanText(v) {
+  return String(v).replace(/[<>&"'`]/g, '');
+}
+
+/** Dosyadan gelen özellikleri varsayılanların türüne göre temizle (kod ve not metni olduğu gibi kalır). */
+function cleanProps(defaults, props) {
+  const out = { ...defaults };
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    const d = defaults[k];
+    if (typeof v === 'string' && k !== 'code' && k !== 'text') out[k] = typeof d === 'number' ? Number(v) || d : cleanText(v);
+    else if (typeof d === 'number' && typeof v !== 'number') out[k] = d;
+    else out[k] = v;
+  }
+  return out;
+}
+
 export class Circuit {
   constructor() {
     this.clear();
@@ -146,17 +164,19 @@ export class Circuit {
     c.components = data.components.map((x) => {
       if (!hasPart(x.type)) throw new Error(`bilinmeyen parça türü: ${x.type}`);
       const def = getPart(x.type);
+      if (!/^[\w-]{1,64}$/.test(String(x.id))) throw new Error(`geçersiz parça kimliği: ${String(x.id).slice(0, 20)}`);
       return {
-        id: x.id,
+        id: String(x.id),
         type: x.type,
-        label: String(x.label ?? x.id),
-        props: { ...def.defaults(), ...x.props },
+        label: cleanText(x.label ?? x.id).slice(0, 24) || def.prefix,
+        props: cleanProps(def.defaults(), x.props),
         pos: { x: x.pos.x, z: x.pos.z },
         rot: (((x.rot | 0) % 4) + 4) % 4,
       };
     });
     c.wires = data.wires.map((w) => {
-      const o = { id: w.id, a: { id: w.a.id, t: w.a.t | 0 }, b: { id: w.b.id, t: w.b.t | 0 } };
+      if (![w.id, w.a?.id, w.b?.id].every((v) => /^[\w-]{1,64}$/.test(String(v)))) throw new Error('geçersiz kablo kaydı');
+      const o = { id: String(w.id), a: { id: String(w.a.id), t: w.a.t | 0 }, b: { id: String(w.b.id), t: w.b.t | 0 } };
       if (typeof w.color === 'number') o.color = w.color;
       if (Array.isArray(w.via)) o.via = w.via.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.z)).map((p) => ({ x: p.x, z: p.z }));
       return o;

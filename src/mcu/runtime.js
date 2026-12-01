@@ -2,7 +2,7 @@
 // Arduino / RPi.GPIO / gpiozero / MicroPython API'lerini pin durumlarına bağlar.
 import { CodeError } from './lexer.js';
 import { parseC } from './cparser.js';
-import { CInterp, coerce } from './cinterp.js';
+import { CInterp, coerce, cFormat } from './cinterp.js';
 import { parsePy } from './pyparser.js';
 import { PyInterp, pyObj, str as pyStr, rangeIter, truthy as pyTruthy, typeName } from './pyinterp.js';
 import { piPhysicalToBcm } from './boards.js';
@@ -451,18 +451,7 @@ export class Runtime {
         return 1;
       },
       printf: (args) => {
-        let i = 1;
-        rt.serialWrite(
-          String(args[0]).replace(/%(-?\d*)(?:\.(\d+))?(?:ll|l|h)?([dfsuixXc%])/g, (_, w, p, t) => {
-            if (t === '%') return '%';
-            const v = args[i++];
-            if (t === 'f') return Number(v).toFixed(p ? Number(p) : 6);
-            if (t === 'x' || t === 'X') return (v >>> 0).toString(16)[t === 'X' ? 'toUpperCase' : 'toString']();
-            if (t === 'c') return String.fromCharCode(v);
-            if (t === 's') return String(v);
-            return String(Math.trunc(v));
-          }),
-        );
+        rt.serialWrite(cFormat(args[0], args.slice(1)));
         return 0;
       },
       ...rt.streamReader('usb'),
@@ -894,6 +883,15 @@ export class Runtime {
   }
 }
 
+/** Python sıralaması: key= ve reverse= destekli, kararlı. */
+export function pySort(arr, kw = {}, call) {
+  const keyOf = kw.key ? (x) => call(kw.key, [x]) : (x) => x;
+  const keyed = arr.map((v, i) => ({ v, k: keyOf(v), i }));
+  keyed.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i));
+  if (pyTruthy(kw.reverse ?? false)) keyed.reverse();
+  return keyed.map((x) => x.v);
+}
+
 function pyBuiltins(rt) {
   const fn = (f) => (args, kw, node) => f(args, kw || {}, node || { line: rt.line });
   const toNum = (v, line) => {
@@ -903,6 +901,7 @@ function pyBuiltins(rt) {
   };
   const seq = (args) => (args.length === 1 && (Array.isArray(args[0]) || args[0]?.__type === 'range') ? (Array.isArray(args[0]) ? args[0] : rangeIter(args[0])) : args);
   const exc = (name) => pyObj('exception', { __name: name });
+  const call = (f, args) => rt.interp.callFunction(f, args);
   return {
     print: fn((args, kw) => {
       const sep = kw.sep ?? ' ';
@@ -943,7 +942,17 @@ function pyBuiltins(rt) {
       const n = Math.min(...ls.map((l) => l.length));
       return Array.from({ length: n }, (_, i) => ls.map((l) => l[i]));
     }),
-    sorted: fn(([l]) => [...l].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))),
+    sorted: fn(([l], kw) => pySort([...(Array.isArray(l) ? l : l?.__type === 'range' ? rangeIter(l) : typeof l === 'string' ? [...l] : l?.__type === 'dict' ? [...l.map.keys()] : l)], kw, call)),
+    map: fn(([f, ...ls]) => {
+      const arrs = ls.map((l) => (Array.isArray(l) ? l : l?.__type === 'range' ? rangeIter(l) : typeof l === 'string' ? [...l] : l));
+      const n = Math.min(...arrs.map((a) => a.length));
+      return Array.from({ length: n }, (_, i) => call(f, arrs.map((a) => a[i])));
+    }),
+    filter: fn(([f, l]) => (Array.isArray(l) ? l : l?.__type === 'range' ? rangeIter(l) : typeof l === 'string' ? [...l] : l).filter((x) => pyTruthy(f == null ? x : call(f, [x])))),
+    any: fn(([l]) => (Array.isArray(l) ? l : rangeIter(l)).some((x) => pyTruthy(x))),
+    all: fn(([l]) => (Array.isArray(l) ? l : rangeIter(l)).every((x) => pyTruthy(x))),
+    divmod: fn(([a, b]) => [Math.floor(a / b), a - Math.floor(a / b) * b]),
+    pow: fn(([a, b]) => a ** b),
     reversed: fn(([l]) => [...(Array.isArray(l) ? l : rangeIter(l))].reverse()),
     hex: fn(([v]) => `0x${Math.trunc(v).toString(16)}`),
     bin: fn(([v]) => `0b${Math.trunc(v).toString(2)}`),

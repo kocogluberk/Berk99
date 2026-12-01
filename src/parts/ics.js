@@ -92,7 +92,25 @@ const LM358 = {
       [6, 5, 4],
     ]) {
       if (n[o] === -2) continue;
-      stampNumeric(ctx, [n[o], n[p], n[m], n[7], n[3]], (v) => opampCurrents(v[0], v[1], v[2], v[3], v[4]));
+      // tamamen kullanılmayan yarı (çıkış ve iki giriş de boşta): boşta girişler Newton'u kilitlemesin
+      if (ctx.uses && ctx.uses(n[o]) <= 1 && ctx.uses(n[p]) <= 1 && ctx.uses(n[m]) <= 1) continue;
+      const nodes = [n[o], n[p], n[m], n[7], n[3]];
+      const v0 = nodes.map((k) => ctx.v(k));
+      // Newton sınırlaması: tanh'ın argümanı (u) bir yinelemede en fazla ±2 değişsin;
+      // yoksa yüksek açık çevrim kazancı yüzünden çıkış iki değer arasında gidip gelir.
+      const span = Math.max(v0[3] - 1.5 - (v0[4] + 0.02), 0.1);
+      const key = `u${o}`;
+      // |u| > 20'de tanh tamamen düz: bu bölgeyi kırpmak sonucu değiştirmez, sınırlamayı hızlandırır
+      const uRaw = clamp((A_OL * (v0[1] - v0[2])) / span, -20, 20);
+      const uOld = clamp(st[key] ?? 0, -20, 20);
+      let u = uRaw;
+      if (Math.abs(uRaw - uOld) > 2) {
+        u = uOld + Math.sign(uRaw - uOld) * 2;
+        ctx.limited = true;
+      }
+      st[key] = u;
+      v0[1] = v0[2] + (u * span) / A_OL;
+      stampNumeric(ctx, nodes, (v) => opampCurrents(v[0], v[1], v[2], v[3], v[4]), v0);
     }
   },
   report(c, st, S) {

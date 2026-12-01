@@ -7,6 +7,8 @@ import { getPart, localTerminals } from './parts/index.js';
 import { buildModel, updateModel, modelBounds } from './models/index.js';
 import { fmt, componentValueText } from './format.js';
 
+const escHtml = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+
 export const WIRE_COLORS = [0xe63946, 0x1d3557, 0xf4a261, 0x2a9d8f, 0x8338ec, 0xffbe0b, 0x3a86ff, 0x06d6a0, 0x111111, 0xf8fafc];
 const MAX_PARTICLES = 5000;
 const PARTICLE_SPACING = 0.55;
@@ -453,7 +455,7 @@ export class CircuitView {
     }
     if (c.props.burned) extra = '<span class="lbl-bad">YANDI</span>';
     if (c.props.blown) extra = `<span class="lbl-bad">${c.type === 'fuse' ? 'ATTI' : 'PATLADI'}</span>`;
-    const html = `<b>${c.label}</b> ${componentValueText(c)} ${extra}`;
+    const html = `<b>${escHtml(c.label)}</b> ${escHtml(componentValueText(c))} ${extra}`;
     if (lbl.element.innerHTML !== html) lbl.element.innerHTML = html;
     lbl.element.classList.toggle('selected', this.selectedIds().includes(c.id));
   }

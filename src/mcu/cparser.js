@@ -69,15 +69,63 @@ export function parseC(src, opts = {}) {
     expect(';', 'bildirim sonu');
     return out;
   };
+  const enumTypes = new Set(); // enum Durum {...} sonrası 'Durum' bir tamsayı türü gibi kullanılabilir
   const isTypeStart = (o = 0) => {
     const t = peek(o);
-    return t && t.t === 'id' && (TYPE_WORDS.has(t.v) || QUALIFIERS.has(t.v));
+    return t && t.t === 'id' && (TYPE_WORDS.has(t.v) || QUALIFIERS.has(t.v) || enumTypes.has(t.v));
+  };
+  /** enum [Ad] { A, B = 5, C }; → tamsayı sabitleri */
+  const enumDecl = () => {
+    const line = peek().line;
+    next(); // enum
+    if (at('class') || at('struct')) next();
+    if (peek().t === 'id' && !at('{')) enumTypes.add(next().v);
+    if (at(':')) {
+      next();
+      parseType();
+    }
+    expect('{', 'enum gövdesi');
+    const out = [];
+    let val = 0;
+    while (!at('}')) {
+      const tok = peek();
+      const name = ident('enum sabiti');
+      if (at('=')) {
+        next();
+        let neg = false;
+        if (at('-')) (neg = true), next();
+        const v = peek();
+        if (v.t !== 'num') throw err('enum değeri bir tamsayı olmalı (ör. KIRMIZI = 2).');
+        next();
+        val = neg ? -v.v : v.v;
+      }
+      declare(name, { ty: 'i32', arr: false, isConst: true });
+      out.push({ k: 'Decl', name, ty: 'i32', isArr: false, size: null, dims: [], init: { k: 'Num', v: val, ty: 'i32', line: tok.line }, isConst: true, line });
+      val++;
+      if (!at('}')) expect(',', 'enum ayırıcı');
+    }
+    next();
+    // enum Durum { ... } d; biçimi
+    while (peek().t === 'id') {
+      const vn = next().v;
+      let init = null;
+      if (at('=')) (next(), (init = assign()));
+      declare(vn, { ty: 'i32', arr: false });
+      out.push({ k: 'Decl', name: vn, ty: 'i32', isArr: false, size: null, dims: [], init, isConst: false, line });
+      if (at(',')) next();
+    }
+    expect(';', 'enum sonu');
+    return out;
   };
   const parseType = () => {
     const words = [];
     while (isTypeStart()) words.push(next().v);
-    while (at('*') || at('&')) next(); // işaretçi/referans: değer gibi ele alınır
-    return typeOf(words.filter((w) => !QUALIFIERS.has(w)), words.includes('const'));
+    let ptr = false;
+    while (at('*') || at('&')) ptr = next().v === '*' || ptr; // işaretçi/referans: değer gibi ele alınır
+    const r = typeOf(words.filter((w) => !QUALIFIERS.has(w)), words.includes('const'));
+    // char* metin demektir: String gibi ele al
+    if (ptr && words.includes('char')) r.ty = 's';
+    return r;
   };
   function typeOf(words, isConst) {
     const has = (w) => words.includes(w);
@@ -108,8 +156,10 @@ export function parseC(src, opts = {}) {
       else if (depth === 0 && t.t === 'id' && toks[k + 1]?.t === 'op' && toks[k + 1].v === '(' && k > 0) {
         const words = [];
         let j = k - 1;
+        let ptr = false;
+        while (j >= 0 && toks[j].t === 'op' && toks[j].v === '*') (ptr = true), j--;
         while (j >= 0 && toks[j].t === 'id' && (TYPE_WORDS.has(toks[j].v) || QUALIFIERS.has(toks[j].v))) words.unshift(toks[j--].v);
-        if (words.length) funcTypes.set(t.v, typeOf(words, false).ty);
+        if (words.length) funcTypes.set(t.v, ptr && words.includes('char') ? 's' : typeOf(words, false).ty);
       }
     }
   }
@@ -134,6 +184,12 @@ export function parseC(src, opts = {}) {
       globals.push(...objDecl());
       continue;
     }
+    if (at('typedef')) next();
+    if (at('enum')) {
+      globals.push(...enumDecl());
+      continue;
+    }
+    if (at('struct') || at('class') || at('union')) throw err(`'${peek().v}' tanımları desteklenmiyor — bunun yerine ayrı değişkenler ya da diziler kullan (ör. int x[3], y[3];).`);
     if (!isTypeStart()) throw err(`Bildirim bekleniyordu (ör. 'int x = 0;' ya da 'void setup() {'), '${peek().v}' bulundu.`);
     const startLine = peek().line;
     const { ty, isConst } = parseType();
@@ -211,8 +267,22 @@ export function parseC(src, opts = {}) {
         // Servo s(…) gibi yapıcı çağrıları desteklenmez
         throw err('Nesne oluşturma (sınıflar) desteklenmiyor.');
       }
-      declare(name, { ty, arr: isArr, isConst });
-      out.push({ k: 'Decl', name, ty, isArr, size, dims, init, isConst, line });
+      let dty = ty;
+      let ddims = dims;
+      if (ty === 'i8' && dims.length === 1 && (!init || init.k === 'Str')) {
+        // char m[] = "selam";  char buf[20];  → metin (String) olarak tutulur
+        dty = 's';
+        isArr = false;
+        size = null;
+        ddims = [];
+      } else if (ty === 'i8' && dims.length === 2 && init?.k === 'List' && init.items.every((x) => x.k === 'Str')) {
+        // char adlar[3][10] = {"a", "b", "c"};  → metin dizisi
+        dty = 's';
+        ddims = [dims[0]];
+        size = dims[0];
+      }
+      declare(name, { ty: dty, arr: isArr, isConst });
+      out.push({ k: 'Decl', name, ty: dty, isArr, size, dims: ddims, init, isConst, line });
       if (!at(',')) break;
       next();
       name = ident('değişken adı');
@@ -498,12 +568,14 @@ export function parseC(src, opts = {}) {
           else if (e.name === 'millis' || e.name === 'micros') ty = 'u32';
         } else if (e.k === 'Member' && ['readString', 'readStringUntil', 'substring', 'toUpperCase', 'toLowerCase'].includes(e.prop)) ty = 's';
         else if (e.k === 'Member' && ['toFloat', 'parseFloat'].includes(e.prop)) ty = 'f';
+        else if (e.k === 'Member' && e.prop === 'charAt') ty = 'i8';
         e = { k: 'Call', fn: e, args, ty, line: t.line, user: e.k === 'Name' && funcTypes.has(e.name) };
       } else if (at('[')) {
         next();
         const idx = expr();
         expect(']');
-        e = { k: 'Index', obj: e, idx, ty: e.ty, line: t.line };
+        // String'in bir karakteri char'dır (Serial.print harf basar); String dizisinin elemanı ise String
+        e = { k: 'Index', obj: e, idx, ty: e.ty === 's' && !e.arr ? 'i8' : e.ty, line: t.line };
       } else if (at('.') || at('->')) {
         next();
         const prop = ident('özellik adı');
@@ -540,7 +612,7 @@ export function parseC(src, opts = {}) {
         return { k: 'Cast', to: ty, e, ty, line: t.line };
       }
       const info = lookup(t.v);
-      return { k: 'Name', name: t.v, ty: info ? info.ty : CONST_TYPES[t.v] || 'i32', line: t.line };
+      return { k: 'Name', name: t.v, ty: info ? info.ty : CONST_TYPES[t.v] || 'i32', arr: !!info?.arr, line: t.line };
     }
     if (t.t === 'op' && t.v === '(') {
       const e = expr();

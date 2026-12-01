@@ -46,7 +46,9 @@ export function diodeIV(vd, p) {
     I -= p.Isb * eb;
     G += (p.Isb * eb) / p.nb;
   }
-  return { I, G: G + 1e-12 };
+  // GMIN gerçek bir paralel iletkenlik olarak eklenir (yalnız türeve değil akıma da): yalnızca sızıntıyla
+  // bağlı düğümlerin gerilimi böylece belirli olur ve Newton gürültüde gezinmez.
+  return { I: I + 1e-12 * vd, G: G + 1e-12 };
 }
 
 /** Newton sınırlaması uygulanmış diyot gerilimi. */

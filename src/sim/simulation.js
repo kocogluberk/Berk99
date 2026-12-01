@@ -329,6 +329,7 @@ export class Simulation {
       }
     } else if (!circuit.components.some((c) => getPart(c.type).board)) {
       res.ok = false;
+      res.noSource = true;
       res.warnings.push('Devrede güç kaynağı (pil, güç kaynağı veya kart) yok.');
     }
 

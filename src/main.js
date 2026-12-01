@@ -158,6 +158,7 @@ function updateStatusBar() {
   let cls = 'ok';
   let txt = 'Çözüm OK';
   if (!r) (cls = ''), (txt = '—');
+  else if (r.noSource) (cls = ''), (txt = 'Kaynak yok');
   else if (r.ok === false) (cls = 'bad'), (txt = 'Çözülemedi');
   else if (r.converged === false) (cls = 'warn'), (txt = 'Yakınsamadı');
   else if (r.slowed) (cls = 'warn'), (txt = 'Yavaşlatıldı');
@@ -1109,6 +1110,8 @@ $('#btn-new').addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   if (editorOpen() || e.target.closest('input, select, textarea')) return;
+  // açık bir pencere (teknik bilgi kartı vb.) varken arkadaki sahneye kısayol gitmesin (Delete parçayı silerdi)
+  if (document.querySelector('.modal:not([hidden])')) return;
   const mod = e.ctrlKey || e.metaKey;
   if (mod) {
     const k = e.key.toLowerCase();

@@ -234,7 +234,7 @@ export class PyInterp {
   *callUser(fn, args, kw, line) {
     const d = fn.def;
     if (++this.depth > 200) throw new PyError('Çok derin özyineleme.', line);
-    const frame = { vars: new Map(), globals: new Set() };
+    const frame = { vars: new Map(fn.closure || []), globals: new Set() };
     d.params.forEach((p, i) => {
       let v;
       if (i < args.length) v = args[i];
@@ -302,6 +302,11 @@ export class PyInterp {
         return e.items.map((x) => this.ev(x, frame));
       case 'Dict':
         return { __type: 'dict', map: new Map(e.items.map(([k, v]) => [this.ev(k, frame), this.ev(v, frame)])) };
+      case 'Lambda': {
+        const defaults = e.params.map((p) => (p.def ? this.ev(p.def, frame) : undefined));
+        // kapanış: tanımlandığı yerdeki yerel değişkenlerin anlık kopyası
+        return { __type: 'function', def: e, defaults, closure: frame ? new Map(frame.vars) : null };
+      }
       case 'Comp': {
         const out = [];
         for (const v of this.iterate(this.ev(e.iter, frame), e.line)) {
@@ -344,8 +349,10 @@ export class PyInterp {
         if (e.idx.k === 'Slice') {
           const a = e.idx.a ? this.ev(e.idx.a, frame) : undefined;
           const b = e.idx.b ? this.ev(e.idx.b, frame) : undefined;
-          if (Array.isArray(obj) || typeof obj === 'string') return obj.slice(a, b);
-          throw new PyError('Dilimleme yalnızca liste ve metinlerde yapılabilir.', e.line);
+          const c = e.idx.c ? this.ev(e.idx.c, frame) : undefined;
+          if (!Array.isArray(obj) && typeof obj !== 'string') throw new PyError('Dilimleme yalnızca liste ve metinlerde yapılabilir.', e.line);
+          if (c === undefined || c === 1) return obj.slice(a, b);
+          return pySlice(obj, a, b, c, e.line);
         }
         const idx = this.ev(e.idx, frame);
         if (Array.isArray(obj) || typeof obj === 'string') return obj[normIndex(obj, idx, e.line)];
@@ -358,7 +365,7 @@ export class PyInterp {
       }
       case 'Attr': {
         const obj = this.ev(e.obj, frame);
-        return getAttr(obj, e.attr, e.line);
+        return getAttr(obj, e.attr, e.line, this);
       }
       case 'Call': {
         const fn = this.ev(e.fn, frame);
@@ -482,6 +489,21 @@ export function rangeIter(r) {
   return out;
 }
 
+/** Adımlı dilim (Python semantiği; negatif adım dahil). */
+function pySlice(obj, a, b, step, line) {
+  if (!Number.isInteger(step) || step === 0) throw new PyError('Dilim adımı sıfır olmayan bir tamsayı olmalı.', line);
+  const n = obj.length;
+  const norm = (v, def, lo, hi) => {
+    if (v === undefined || v === null) return def;
+    if (v < 0) v += n;
+    return Math.max(lo, Math.min(hi, v));
+  };
+  const out = [];
+  if (step > 0) for (let i = norm(a, 0, 0, n); i < norm(b, n, 0, n); i += step) out.push(obj[i]);
+  else for (let i = norm(a, n - 1, -1, n - 1); i > norm(b, -1, -1, n - 1); i += step) out.push(obj[i]);
+  return typeof obj === 'string' ? out.join('') : out;
+}
+
 export function truthy(v) {
   if (v === null || v === undefined || v === false || v === 0 || v === '') return false;
   if (Array.isArray(v)) return v.length > 0;
@@ -489,13 +511,26 @@ export function truthy(v) {
   return true;
 }
 
-function getAttr(obj, attr, line) {
+function getAttr(obj, attr, line, interp) {
   if (typeof obj === 'string') {
     const m = STR_METHODS[attr];
-    if (m) return (args) => m(obj, args);
+    if (m) return (args) => m(obj, args, line);
   }
   if (Array.isArray(obj)) {
+    if (attr === 'sort')
+      return (args, kw = {}) => {
+        const keyOf = kw.key ? (x) => interp.callFunction(kw.key, [x]) : (x) => x;
+        const keyed = obj.map((v, i) => ({ v, k: keyOf(v), i }));
+        keyed.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i));
+        if (truthy(kw.reverse ?? false)) keyed.reverse();
+        keyed.forEach((x, i) => (obj[i] = x.v));
+        return null;
+      };
     const m = LIST_METHODS[attr];
+    if (m) return (args) => m(obj, args, line);
+  }
+  if (obj && obj.__type === 'dict') {
+    const m = DICT_METHODS[attr];
     if (m) return (args) => m(obj, args, line);
   }
   if (obj && (typeof obj === 'object' || typeof obj === 'function') && attr in obj) return obj[attr];
@@ -516,9 +551,80 @@ const STR_METHODS = {
   },
   join: (s, a) => a[0].map(String).join(s),
   find: (s, a) => s.indexOf(a[0]),
+  rfind: (s, a) => s.lastIndexOf(a[0]),
+  index: (s, a, line) => {
+    const i = s.indexOf(a[0]);
+    if (i < 0) throw new PyError('Alt metin bulunamadı (ValueError).', line);
+    return i;
+  },
+  count: (s, a) => (a[0] === '' ? s.length + 1 : s.split(a[0]).length - 1),
+  lstrip: (s, a) => (a[0] == null ? s.replace(/^\s+/, '') : s.replace(new RegExp(`^[${escRe(a[0])}]+`), '')),
+  rstrip: (s, a) => (a[0] == null ? s.replace(/\s+$/, '') : s.replace(new RegExp(`[${escRe(a[0])}]+$`), '')),
+  isdigit: (s) => s.length > 0 && /^[0-9]+$/.test(s),
+  isalpha: (s) => s.length > 0 && /^\p{L}+$/u.test(s),
+  isalnum: (s) => s.length > 0 && /^[\p{L}0-9]+$/u.test(s),
+  isspace: (s) => s.length > 0 && /^\s+$/.test(s),
+  isupper: (s) => /\p{L}/u.test(s) && s === s.toUpperCase(),
+  islower: (s) => /\p{L}/u.test(s) && s === s.toLowerCase(),
+  title: (s) => s.toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_, p, c) => p + c.toUpperCase()),
+  capitalize: (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(),
+  zfill: (s, a) => (s[0] === '-' || s[0] === '+' ? s[0] + s.slice(1).padStart(a[0] - 1, '0') : s.padStart(a[0], '0')),
+  center: (s, a) => {
+    const w = a[0];
+    const f = a[1] ?? ' ';
+    if (s.length >= w) return s;
+    const left = Math.floor((w - s.length) / 2);
+    return f.repeat(left) + s + f.repeat(w - s.length - left);
+  },
+  ljust: (s, a) => s.padEnd(a[0], a[1] ?? ' '),
+  rjust: (s, a) => s.padStart(a[0], a[1] ?? ' '),
+  encode: (s) => s,
+};
+
+const escRe = (x) => String(x).replace(/[\]\\^-]/g, '\\$&');
+
+const DICT_METHODS = {
+  get: (d, a) => (d.map.has(a[0]) ? d.map.get(a[0]) : (a[1] ?? null)),
+  keys: (d) => [...d.map.keys()],
+  values: (d) => [...d.map.values()],
+  items: (d) => [...d.map.entries()].map(([k, v]) => [k, v]),
+  pop: (d, a, line) => {
+    if (d.map.has(a[0])) {
+      const v = d.map.get(a[0]);
+      d.map.delete(a[0]);
+      return v;
+    }
+    if (a.length > 1) return a[1];
+    throw new PyError(`Anahtar bulunamadı: ${repr(a[0])} (KeyError)`, line);
+  },
+  update: (d, a, line) => {
+    const o = a[0];
+    if (o && o.__type === 'dict') for (const [k, v] of o.map) d.map.set(k, v);
+    else if (Array.isArray(o)) for (const [k, v] of o) d.map.set(k, v);
+    else throw new PyError('update() bir sözlük bekler.', line);
+    return null;
+  },
+  setdefault: (d, a) => {
+    if (!d.map.has(a[0])) d.map.set(a[0], a[1] ?? null);
+    return d.map.get(a[0]);
+  },
+  clear: (d) => {
+    d.map.clear();
+    return null;
+  },
+  copy: (d) => ({ __type: 'dict', map: new Map(d.map) }),
 };
 
 const LIST_METHODS = {
+  extend: (l, a) => {
+    l.push(...a[0]);
+    return null;
+  },
+  clear: (l) => {
+    l.length = 0;
+    return null;
+  },
+  copy: (l) => l.slice(),
   append: (l, a) => {
     l.push(a[0]);
     return null;

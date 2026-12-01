@@ -26,6 +26,7 @@ const ESC = { n: '\n', t: '\t', r: '\r', '0': '\0', '\\': '\\', "'": "'", '"': '
 export function lexC(src) {
   const toks = [];
   const macros = new Map();
+  const pmacros = new Map(); // parametreli makrolar: KARE(x) ((x)*(x))
   let i = 0;
   let line = 1;
   const push = (t, v, extra) => toks.push({ t, v, line, ...extra });
@@ -57,9 +58,19 @@ export function lexC(src) {
       const text = src.slice(i, j);
       const m = /^#\s*define\s+([A-Za-z_]\w*)(\([^)]*\))?\s*(.*)$/.exec(text);
       if (m) {
-        if (m[2]) throw new CodeError('Parametreli #define makroları desteklenmiyor; bunun yerine fonksiyon yazın.', line);
         const body = lexC(m[3].replace(/\/\/.*$/, '')).filter((t) => t.t !== 'eof');
-        macros.set(m[1], body);
+        if (m[2]) {
+          const params = m[2]
+            .slice(1, -1)
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean);
+          pmacros.set(m[1], { params, body });
+          macros.delete(m[1]);
+        } else {
+          macros.set(m[1], body);
+          pmacros.delete(m[1]);
+        }
       } else if (!/^#\s*(include|pragma|ifndef|ifdef|endif|if|else|undef)\b/.test(text)) {
         throw new CodeError(`Tanınmayan önişlemci komutu: ${text.trim()}`, line);
       }
@@ -102,6 +113,7 @@ export function lexC(src) {
       while (j < src.length && isId(src[j])) j++;
       const word = src.slice(i, j);
       if (macros.has(word)) for (const t of macros.get(word)) toks.push({ ...t, line });
+      else if (pmacros.has(word)) push('id', word, { pmacro: true });
       else push('id', word);
       i = j;
       continue;
@@ -112,7 +124,48 @@ export function lexC(src) {
     i += op.length;
   }
   toks.push({ t: 'eof', v: null, line });
-  return toks;
+  return pmacros.size ? expandMacros(toks, pmacros) : toks;
+}
+
+/** Parametreli makroları token düzeyinde açar (metinsel yerine koyma, C'deki gibi). */
+function expandMacros(toks, pmacros, depth = 0) {
+  if (depth > 20) throw new CodeError('Makrolar çok derin iç içe (kendini çağıran #define?).', toks[0]?.line ?? 0);
+  const out = [];
+  let changed = false;
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k];
+    const mac = t.t === 'id' && pmacros.get(t.v);
+    const nx = toks[k + 1];
+    if (!mac || !nx || nx.t !== 'op' || nx.v !== '(') {
+      out.push(t);
+      continue;
+    }
+    // argümanları üst düzey virgüllerle ayır
+    const args = [[]];
+    let d = 0;
+    let j = k + 2;
+    for (; j < toks.length; j++) {
+      const a = toks[j];
+      if (a.t === 'eof') throw new CodeError(`'${t.v}(' makro çağrısı kapanmamış.`, t.line);
+      if (a.t === 'op' && '([{'.includes(a.v)) d++;
+      if (a.t === 'op' && ')]}'.includes(a.v)) {
+        if (d === 0 && a.v === ')') break;
+        d--;
+      }
+      if (a.t === 'op' && a.v === ',' && d === 0) args.push([]);
+      else args[args.length - 1].push(a);
+    }
+    if (args.length === 1 && !args[0].length) args.length = 0;
+    if (args.length !== mac.params.length) throw new CodeError(`'${t.v}' makrosu ${mac.params.length} argüman bekliyor, ${args.length} verildi.`, t.line);
+    for (const b of mac.body) {
+      const pi = b.t === 'id' ? mac.params.indexOf(b.v) : -1;
+      if (pi >= 0) for (const a of args[pi]) out.push({ ...a, line: t.line });
+      else out.push({ ...b, line: t.line });
+    }
+    k = j;
+    changed = true;
+  }
+  return changed ? expandMacros(out, pmacros, depth + 1) : out;
 }
 
 /** Python kaynağını girinti (indent/dedent) tokenlarıyla birlikte çözümler. */
