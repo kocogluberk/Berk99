@@ -1,20 +1,9 @@
 // v9 malzemelerinin 3B modelleri: sensör/sürücü modülleri, IoT kartları, gösterge ve çıkış parçaları.
-import * as THREE from "three";
-import {
-  mat,
-  metal,
-  blackPlastic,
-  box,
-  cyl,
-  hcyl,
-  wireSeg,
-  textPlane,
-  screen,
-  leg,
-} from "./common.js";
-import { localTerminals } from "../parts/index.js";
-import { LED_COLORS } from "../parts/semi.js";
-import { SEVSEG4 } from "../parts/v9.js";
+import * as THREE from 'three';
+import { mat, metal, blackPlastic, box, cyl, hcyl, wireSeg, textPlane, screen, leg } from './common.js';
+import { localTerminals } from '../parts/index.js';
+import { LED_COLORS } from '../parts/semi.js';
+import { SEVSEG4 } from '../parts/v9.js';
 
 const GOLD = () => mat(0xd4af37, 0.9, 0.3);
 const PCB = {
@@ -44,17 +33,7 @@ function bounds(c) {
  * Modül kartı: uçlar tek sıradaysa kart uçların arkasında (−z), birden çok sıradaysa uçların üzerinde durur.
  * Dönüş: { g, cx, cz, w, d, top } — top: kart üst yüzeyinin yüksekliği.
  */
-function moduleBoard(
-  c,
-  {
-    w = 0,
-    d = 2.2,
-    color = PCB.blue,
-    y = 0.55,
-    label = "",
-    labelColor = "#e5e7eb",
-  } = {},
-) {
+function moduleBoard(c, { w = 0, d = 2.2, color = PCB.blue, y = 0.55, label = '', labelColor = '#e5e7eb' } = {}) {
   const g = new THREE.Group();
   const b = bounds(c);
   const single = b.z1 - b.z0 < 1e-6;
@@ -74,29 +53,14 @@ function moduleBoard(
           .translateZ(p.z),
       );
   }
-  if (single)
-    g.add(
-      box(
-        W - 0.1,
-        0.06,
-        0.3,
-        mat(0x0b0e13, 0.1, 0.6),
-        cx,
-        y + 0.02,
-        b.z0 - 0.25,
-      ),
-    );
+  if (single) g.add(box(W - 0.1, 0.06, 0.3, mat(0x0b0e13, 0.1, 0.6), cx, y + 0.02, b.z0 - 0.25));
   if (label) {
     const lp = textPlane(label, Math.min(W - 0.2, 2.6), 0.32, {
       color: labelColor,
-      font: "bold 64px sans-serif",
+      font: 'bold 64px sans-serif',
       px: 512,
     });
-    lp.position.set(
-      cx,
-      y + 0.06,
-      single ? cz + D / 2 - 0.45 : cz + D / 2 - 0.3,
-    );
+    lp.position.set(cx, y + 0.06, single ? cz + D / 2 - 0.45 : cz + D / 2 - 0.3);
     g.add(lp);
   }
   return { g, cx, cz, W, D, top: y + 0.05, single, b };
@@ -133,8 +97,8 @@ function chip(w, d, x, y, z, label) {
   g.add(box(w, 0.14, d, mat(0x111111, 0.1, 0.5), 0, 0.07, 0));
   if (label) {
     const t = textPlane(label, w * 0.9, Math.min(0.24, d * 0.5), {
-      color: "#9ca3af",
-      font: "bold 60px sans-serif",
+      color: '#9ca3af',
+      font: 'bold 60px sans-serif',
       px: 384,
     });
     t.position.y = 0.145;
@@ -151,24 +115,16 @@ function analogModule(kind) {
     const S = moduleBoard(c, {
       w: 2.6,
       d: 2.4,
-      color: kind === "rain" ? PCB.blue : PCB.blue,
-      label: { mq2: "MQ-2", soundsensor: "SES", rain: "YAĞMUR", flame: "ALEV" }[
-        kind
-      ],
+      color: kind === 'rain' ? PCB.blue : PCB.blue,
+      label: { mq2: 'MQ-2', soundsensor: 'SES', rain: 'YAĞMUR', flame: 'ALEV' }[kind],
     });
     const { g, cx, cz, D, top } = S;
     const front = cz - D / 2 + 0.35;
-    if (kind === "mq2") {
+    if (kind === 'mq2') {
       const can = cyl(0.65, 0.65, 0.75, mat(0x9ca3af, 0.8, 0.35), 32);
       can.position.set(cx, top + 0.375, front + 0.6);
       g.add(can);
-      const mesh = cyl(
-        0.55,
-        0.55,
-        0.02,
-        mat(0x52525b, 0.7, 0.6, { wireframe: true }),
-        24,
-      );
+      const mesh = cyl(0.55, 0.55, 0.02, mat(0x52525b, 0.7, 0.6, { wireframe: true }), 24);
       mesh.position.set(cx, top + 0.76, front + 0.6);
       g.add(mesh);
       g.add(
@@ -177,7 +133,7 @@ function analogModule(kind) {
           .translateY(top + 0.06)
           .translateZ(front + 0.6),
       );
-    } else if (kind === "soundsensor") {
+    } else if (kind === 'soundsensor') {
       const mic = cyl(0.42, 0.42, 0.5, mat(0x52525b, 0.6, 0.4), 28);
       mic.rotation.x = Math.PI / 2;
       mic.position.set(cx, top + 0.42, front - 0.15);
@@ -189,50 +145,22 @@ function analogModule(kind) {
           .translateY(front - 0.41)
           .translateZ(-top - 0.42),
       );
-    } else if (kind === "flame") {
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(0.24, 16, 12),
-        mat(0x111111, 0.2, 0.1, { transparent: true, opacity: 0.9 }),
-      );
+    } else if (kind === 'flame') {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), mat(0x111111, 0.2, 0.1, { transparent: true, opacity: 0.9 }));
       dome.position.set(cx, top + 0.25, front - 0.2);
       dome.scale.set(1, 1, 1.4);
       g.add(dome);
-    } else if (kind === "rain") {
+    } else if (kind === 'rain') {
       // ayrı yağmur plakası: tarak şeklinde iletken yollar
       const plate = new THREE.Group();
       plate.add(box(2.4, 0.06, 2.0, mat(0x166534, 0.1, 0.5), 0, 0.03, 0));
-      for (let i = 0; i < 9; i++)
-        plate.add(
-          box(
-            2.1,
-            0.02,
-            0.07,
-            mat(0xd1d5db, 0.9, 0.25),
-            i % 2 ? 0.08 : -0.08,
-            0.07,
-            -0.85 + i * 0.21,
-          ),
-        );
+      for (let i = 0; i < 9; i++) plate.add(box(2.1, 0.02, 0.07, mat(0xd1d5db, 0.9, 0.25), i % 2 ? 0.08 : -0.08, 0.07, -0.85 + i * 0.21));
       plate.position.set(cx, top - 0.5, front - 1.4);
       g.add(plate);
-      g.add(
-        wireSeg(
-          [cx - 0.2, top + 0.1, front + 0.1],
-          [cx - 0.2, top - 0.4, front - 0.4],
-          0.04,
-          mat(0xdc2626),
-        ),
-      );
-      g.add(
-        wireSeg(
-          [cx + 0.2, top + 0.1, front + 0.1],
-          [cx + 0.2, top - 0.4, front - 0.4],
-          0.04,
-          mat(0x111111),
-        ),
-      );
+      g.add(wireSeg([cx - 0.2, top + 0.1, front + 0.1], [cx - 0.2, top - 0.4, front - 0.4], 0.04, mat(0xdc2626)));
+      g.add(wireSeg([cx + 0.2, top + 0.1, front + 0.1], [cx + 0.2, top - 0.4, front - 0.4], 0.04, mat(0x111111)));
     }
-    g.add(chip(0.6, 0.45, cx + 0.6, top, cz + 0.1, "LM393"));
+    g.add(chip(0.6, 0.45, cx + 0.6, top, cz + 0.1, 'LM393'));
     g.add(trimPot(cx - 0.6, top, cz + 0.1));
     const pwr = smdLed(0xef4444, cx - 0.9, top, cz + D / 2 - 0.15);
     const det = smdLed(0x22c55e, cx + 0.9, top, cz + D / 2 - 0.15);
@@ -252,12 +180,12 @@ function statusUpdate(obj, c, r) {
 function smallSensor(kind) {
   return (c) => {
     const labels = {
-      bmp280: "BMP280",
-      bh1750: "BH1750",
-      hall: "HALL",
-      irobstacle: "IR ENGEL",
-      touch: "TOUCH",
-      acs712: "ACS712",
+      bmp280: 'BMP280',
+      bh1750: 'BH1750',
+      hall: 'HALL',
+      irobstacle: 'IR ENGEL',
+      touch: 'TOUCH',
+      acs712: 'ACS712',
     };
     const colors = {
       bmp280: PCB.purple,
@@ -268,47 +196,26 @@ function smallSensor(kind) {
       acs712: PCB.red,
     };
     const S = moduleBoard(c, {
-      w: kind === "touch" ? 1.8 : 2.0,
+      w: kind === 'touch' ? 1.8 : 2.0,
       d: 1.8,
       color: colors[kind],
       label: labels[kind],
     });
     const { g, cx, cz, D, top } = S;
-    if (kind === "bmp280")
-      g.add(box(0.36, 0.14, 0.36, metal(), cx, top + 0.07, cz - 0.2));
-    if (kind === "bh1750")
-      g.add(
-        box(0.5, 0.12, 0.3, mat(0x111111, 0.1, 0.2), cx, top + 0.06, cz - 0.2),
-      );
-    if (kind === "hall") {
-      const tl = box(
-        0.4,
-        0.4,
-        0.15,
-        mat(0x111111, 0.1, 0.5),
-        cx,
-        top + 0.45,
-        cz - D / 2 - 0.05,
-      );
+    if (kind === 'bmp280') g.add(box(0.36, 0.14, 0.36, metal(), cx, top + 0.07, cz - 0.2));
+    if (kind === 'bh1750') g.add(box(0.5, 0.12, 0.3, mat(0x111111, 0.1, 0.2), cx, top + 0.06, cz - 0.2));
+    if (kind === 'hall') {
+      const tl = box(0.4, 0.4, 0.15, mat(0x111111, 0.1, 0.5), cx, top + 0.45, cz - D / 2 - 0.05);
       g.add(tl);
       const mag = new THREE.Group();
-      mag.add(
-        box(0.6, 0.3, 0.3, mat(0xdc2626, 0.2, 0.5), -0.3, 0, 0),
-        box(0.6, 0.3, 0.3, mat(0x2563eb, 0.2, 0.5), 0.3, 0, 0),
-      );
+      mag.add(box(0.6, 0.3, 0.3, mat(0xdc2626, 0.2, 0.5), -0.3, 0, 0), box(0.6, 0.3, 0.3, mat(0x2563eb, 0.2, 0.5), 0.3, 0, 0));
       mag.position.set(cx, top + 0.45, cz - D / 2 - 1.6);
       g.add(mag);
       g.userData.mag = mag;
       g.userData.magZ = cz - D / 2;
     }
-    if (kind === "irobstacle") {
-      const ir = cyl(
-        0.17,
-        0.17,
-        0.5,
-        mat(0xe5e7eb, 0.1, 0.2, { transparent: true, opacity: 0.9 }),
-        16,
-      );
+    if (kind === 'irobstacle') {
+      const ir = cyl(0.17, 0.17, 0.5, mat(0xe5e7eb, 0.1, 0.2, { transparent: true, opacity: 0.9 }), 16);
       const pd = cyl(0.17, 0.17, 0.5, mat(0x111111, 0.1, 0.2), 16);
       for (const [m, dx] of [
         [ir, -0.3],
@@ -319,28 +226,18 @@ function smallSensor(kind) {
         g.add(m);
       }
       g.add(trimPot(cx, top, cz + 0.1));
-      const wall = box(
-        2.0,
-        1.2,
-        0.15,
-        mat(0xf59e0b, 0.1, 0.7),
-        cx,
-        0.6,
-        cz - D / 2 - 1.2,
-      );
+      const wall = box(2.0, 1.2, 0.15, mat(0xf59e0b, 0.1, 0.7), cx, 0.6, cz - D / 2 - 1.2);
       g.add(wall);
       g.userData.wall = wall;
     }
-    if (kind === "touch") {
+    if (kind === 'touch') {
       const pad = cyl(0.55, 0.55, 0.03, mat(0xd4af37, 0.8, 0.3), 32);
       pad.position.set(cx, top + 0.02, cz - 0.15);
       g.add(pad);
       g.userData.pad = pad;
     }
-    if (kind === "acs712") {
-      g.add(
-        box(0.9, 0.5, 0.9, mat(0x1d4ed8, 0.1, 0.5), cx - 0.55, top + 0.25, cz),
-      );
+    if (kind === 'acs712') {
+      g.add(box(0.9, 0.5, 0.9, mat(0x1d4ed8, 0.1, 0.5), cx - 0.55, top + 0.25, cz));
       for (const dz of [-0.2, 0.2])
         g.add(
           cyl(0.11, 0.11, 0.55, metal(), 12)
@@ -348,12 +245,12 @@ function smallSensor(kind) {
             .translateY(top + 0.3)
             .translateZ(cz + dz),
         );
-      g.add(chip(0.4, 0.5, cx + 0.3, top, cz, ""));
+      g.add(chip(0.4, 0.5, cx + 0.3, top, cz, ''));
     }
     const pwr = smdLed(0xef4444, cx + S.W / 2 - 0.25, top, cz + D / 2 - 0.25);
     g.add(pwr.mesh);
     g.userData.pwr = pwr;
-    if (["hall", "irobstacle", "touch"].includes(kind)) {
+    if (['hall', 'irobstacle', 'touch'].includes(kind)) {
       const det = smdLed(0x22c55e, cx - S.W / 2 + 0.25, top, cz + D / 2 - 0.25);
       g.add(det.mesh);
       g.userData.det = det;
@@ -369,15 +266,12 @@ function l298n(c) {
     w: 4.4,
     d: 4.4,
     color: PCB.red,
-    label: "L298N",
+    label: 'L298N',
   });
   // soğutucu
   const hs = new THREE.Group();
   hs.add(box(2.2, 0.15, 1.6, mat(0x111111, 0.5, 0.5), 0, 0.07, 0));
-  for (let i = 0; i < 9; i++)
-    hs.add(
-      box(0.08, 1.2, 1.6, mat(0x111111, 0.5, 0.5), -1.0 + i * 0.25, 0.7, 0),
-    );
+  for (let i = 0; i < 9; i++) hs.add(box(0.08, 1.2, 1.6, mat(0x111111, 0.5, 0.5), -1.0 + i * 0.25, 0.7, 0));
   hs.position.set(cx, top, cz - 0.5);
   g.add(hs);
   for (const [x, z] of [
@@ -403,22 +297,18 @@ function relaymod(c) {
     w: 2.0,
     d: 4.0,
     color: PCB.blue,
-    label: "1 KANAL RÖLE",
+    label: '1 KANAL RÖLE',
   });
-  g.add(
-    box(1.5, 1.25, 1.9, mat(0x2563eb, 0.1, 0.45), cx, top + 0.62, cz - 0.1),
-  );
-  const t = textPlane("SRD-05VDC", 1.3, 0.3, {
-    color: "#e5e7eb",
-    font: "bold 60px sans-serif",
+  g.add(box(1.5, 1.25, 1.9, mat(0x2563eb, 0.1, 0.45), cx, top + 0.62, cz - 0.1));
+  const t = textPlane('SRD-05VDC', 1.3, 0.3, {
+    color: '#e5e7eb',
+    font: 'bold 60px sans-serif',
     px: 384,
   });
   t.position.set(cx, top + 1.26, cz - 0.1);
   g.add(t);
   // vidalı klemens
-  g.add(
-    box(0.8, 0.5, 1.6, mat(0x2563eb, 0.1, 0.5), cx + 0.5, top + 0.25, cz + 1.0),
-  );
+  g.add(box(0.8, 0.5, 1.6, mat(0x2563eb, 0.1, 0.5), cx + 0.5, top + 0.25, cz + 1.0));
   const led = smdLed(0x22c55e, cx - 0.6, top, cz + 1.3);
   const pwr = smdLed(0xef4444, cx - 0.6, top, cz + 1.6);
   g.add(led.mesh, pwr.mesh);
@@ -431,7 +321,7 @@ function lm2596(c) {
     w: 4.6,
     d: 2.2,
     color: PCB.blue,
-    label: "LM2596",
+    label: 'LM2596',
   });
   const coil = cyl(0.55, 0.55, 0.55, mat(0x1f2937, 0.3, 0.6), 24);
   coil.position.set(cx - 0.4, top + 0.28, cz);
@@ -448,7 +338,7 @@ function lm2596(c) {
       .translateY(top + 0.45)
       .translateZ(cz),
   );
-  g.add(chip(0.7, 0.6, cx + 0.7, top, cz + 0.3, ""));
+  g.add(chip(0.7, 0.6, cx + 0.7, top, cz + 0.3, ''));
   g.add(trimPot(cx + 0.7, top, cz - 0.55));
   return g;
 }
@@ -458,11 +348,11 @@ function tp4056(c) {
     w: 4.6,
     d: 2.6,
     color: PCB.blue,
-    label: "TP4056",
+    label: 'TP4056',
   });
   const usb = box(0.8, 0.3, 0.6, metal(), cx - 1.9, top + 0.15, cz);
   g.add(usb);
-  g.add(chip(0.6, 0.5, cx, top, cz, "4056"));
+  g.add(chip(0.6, 0.5, cx, top, cz, '4056'));
   const red = smdLed(0xef4444, cx + 0.9, top, cz - 0.4);
   const blue = smdLed(0x3b82f6, cx + 0.9, top, cz + 0.4);
   g.add(red.mesh, blue.mesh);
@@ -475,13 +365,11 @@ function mosfetmod(c) {
     w: 2.4,
     d: 4.0,
     color: PCB.red,
-    label: "IRF520",
+    label: 'IRF520',
   });
   g.add(box(0.9, 1.0, 0.3, mat(0x111111, 0.1, 0.5), cx, top + 0.5, cz - 0.2));
   g.add(box(0.9, 0.6, 0.08, metal(), cx, top + 1.3, cz - 0.32));
-  g.add(
-    box(0.9, 0.5, 1.4, mat(0x2563eb, 0.1, 0.5), cx + 0.3, top + 0.25, cz + 1.0),
-  );
+  g.add(box(0.9, 0.5, 1.4, mat(0x2563eb, 0.1, 0.5), cx + 0.3, top + 0.25, cz + 1.0));
   const led = smdLed(0xef4444, cx - 0.8, top, cz + 1.2);
   g.add(led.mesh);
   g.userData.led = led;
@@ -493,14 +381,8 @@ function vibmotor() {
   const disc = cyl(0.5, 0.5, 0.15, metal(), 28);
   disc.position.y = 0.5;
   g.add(disc);
-  g.add(
-    wireSeg([-0.2, 0.45, 0], [-0.5, 0.2, 0], 0.03, mat(0xdc2626)),
-    wireSeg([-0.5, 0.2, 0], [-0.5, 0, 0], 0.03, mat(0xdc2626)),
-  );
-  g.add(
-    wireSeg([0.2, 0.45, 0], [0.5, 0.2, 0], 0.03, mat(0x3b82f6)),
-    wireSeg([0.5, 0.2, 0], [0.5, 0, 0], 0.03, mat(0x3b82f6)),
-  );
+  g.add(wireSeg([-0.2, 0.45, 0], [-0.5, 0.2, 0], 0.03, mat(0xdc2626)), wireSeg([-0.5, 0.2, 0], [-0.5, 0, 0], 0.03, mat(0xdc2626)));
+  g.add(wireSeg([0.2, 0.45, 0], [0.5, 0.2, 0], 0.03, mat(0x3b82f6)), wireSeg([0.5, 0.2, 0], [0.5, 0, 0], 0.03, mat(0x3b82f6)));
   g.userData.disc = disc;
   return g;
 }
@@ -544,10 +426,10 @@ function fan() {
     );
   const rotor = new THREE.Group();
   rotor.add(cyl(0.42, 0.42, 0.36, fm, 24));
-  const hub = textPlane("12V", 0.6, 0.25, {
-    color: "#9ca3af",
-    font: "bold 70px sans-serif",
-    bg: "#18181b",
+  const hub = textPlane('12V', 0.6, 0.25, {
+    color: '#9ca3af',
+    font: 'bold 70px sans-serif',
+    bg: '#18181b',
   });
   hub.position.y = 0.19;
   rotor.add(hub);
@@ -561,14 +443,8 @@ function fan() {
   }
   rotor.position.set(0, y, cz);
   g.add(rotor);
-  g.add(
-    wireSeg([-0.3, y - 0.2, cz + 1.4], [-1, 0.1, 0], 0.04, mat(0xdc2626)),
-    wireSeg([-1, 0.1, 0], [-1, 0, 0], 0.04, mat(0xdc2626)),
-  );
-  g.add(
-    wireSeg([0.3, y - 0.2, cz + 1.4], [1, 0.1, 0], 0.04, mat(0x111111)),
-    wireSeg([1, 0.1, 0], [1, 0, 0], 0.04, mat(0x111111)),
-  );
+  g.add(wireSeg([-0.3, y - 0.2, cz + 1.4], [-1, 0.1, 0], 0.04, mat(0xdc2626)), wireSeg([-1, 0.1, 0], [-1, 0, 0], 0.04, mat(0xdc2626)));
+  g.add(wireSeg([0.3, y - 0.2, cz + 1.4], [1, 0.1, 0], 0.04, mat(0x111111)), wireSeg([1, 0.1, 0], [1, 0, 0], 0.04, mat(0x111111)));
   g.userData.rotor = rotor;
   return g;
 }
@@ -605,10 +481,7 @@ function trafficmod(c) {
       emissiveIntensity: 0,
       roughness: 0.2,
     });
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-      m,
-    );
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), m);
     dome.position.set(cx, top, cz - 1.0 + i * 0.85);
     g.add(dome);
     return { m, col };
@@ -640,15 +513,7 @@ function rgbstrip(c) {
   }
   for (const p of b.t)
     g.add(
-      wireSeg(
-        [p.x, 0.08, z + 0.45],
-        [p.x, 0.08, p.z],
-        0.035,
-        mat(
-          { "+12V": 0x111111, R: 0xdc2626, G: 0x16a34a, B: 0x2563eb }[p.name] ??
-            0x9ca3af,
-        ),
-      ),
+      wireSeg([p.x, 0.08, z + 0.45], [p.x, 0.08, p.z], 0.035, mat({ '+12V': 0x111111, R: 0xdc2626, G: 0x16a34a, B: 0x2563eb }[p.name] ?? 0x9ca3af)),
       wireSeg([p.x, 0.08, p.z], [p.x, 0, p.z], 0.035),
     );
   g.userData.leds = leds;
@@ -661,22 +526,11 @@ function sevseg4(c) {
   const b = bounds(c);
   const cx = (b.x0 + b.x1) / 2;
   const cz = (b.z0 + b.z1) / 2;
-  g.add(
-    box(
-      b.x1 - b.x0 + 2.6,
-      0.8,
-      b.z1 - b.z0 - 0.3,
-      mat(0x18181b, 0.1, 0.6),
-      cx,
-      0.7,
-      cz,
-    ),
-  );
+  g.add(box(b.x1 - b.x0 + 2.6, 0.8, b.z1 - b.z0 - 0.3, mat(0x18181b, 0.1, 0.6), cx, 0.7, cz));
   const disp = screen(b.x1 - b.x0 + 2.3, b.z1 - b.z0 - 0.6, 512);
   disp.position.set(cx, 1.11, cz);
   g.add(disp);
-  for (const p of b.t)
-    g.add(box(0.08, 0.32, 0.04, mat(0xc9ccd1, 0.9, 0.3), p.x, 0.16, p.z));
+  for (const p of b.t) g.add(box(0.08, 0.32, 0.04, mat(0xc9ccd1, 0.9, 0.3), p.x, 0.16, p.z));
   const col = (LED_COLORS[c.props.color] || LED_COLORS.red).hex;
   Object.assign(g.userData, {
     disp,
@@ -689,9 +543,9 @@ function sevseg4(c) {
 
 /** 4 hane × 8 segment parlaklıklarını tuvale çizer */
 function drawSevseg(disp, lit, col) {
-  const hex = `#${col.toString(16).padStart(6, "0")}`;
+  const hex = `#${col.toString(16).padStart(6, '0')}`;
   disp.userData.draw((ctx, w, h) => {
-    ctx.fillStyle = "#0b0b0d";
+    ctx.fillStyle = '#0b0b0d';
     ctx.fillRect(0, 0, w, h);
     const dw = w / 4;
     const sw = dw * 0.12;
@@ -713,7 +567,7 @@ function drawSevseg(disp, lit, col) {
       segs.forEach(([x, y, sw2, sh2], s) => {
         const v = Math.min(1, lit[d * 8 + s] || 0);
         ctx.globalAlpha = 1;
-        ctx.fillStyle = "#1c1c20";
+        ctx.fillStyle = '#1c1c20';
         ctx.fillRect(x, y, sw2, sh2);
         if (v > 0.03) {
           ctx.globalAlpha = Math.min(1, 0.25 + v);
@@ -735,17 +589,10 @@ function slidepot(c) {
   g.add(box(4.6, 0.5, 1.1, mat(0x52525b, 0.7, 0.35), 0, 0.45, -1.0));
   g.add(box(3.6, 0.04, 0.12, mat(0x0b0e13), 0, 0.71, -1.0));
   const knob = new THREE.Group();
-  knob.add(
-    box(0.12, 0.6, 0.12, metal(), 0, 0.3, 0),
-    box(0.5, 0.35, 0.8, mat(0x111827, 0.1, 0.5), 0, 0.75, 0),
-  );
+  knob.add(box(0.12, 0.6, 0.12, metal(), 0, 0.3, 0), box(0.5, 0.35, 0.8, mat(0x111827, 0.1, 0.5), 0, 0.75, 0));
   knob.position.set(0, 0.5, -1.0);
   g.add(knob);
-  for (const p of b.t)
-    g.add(
-      wireSeg([p.x, 0.25, -0.5], [p.x, 0.25, p.z], 0.04),
-      wireSeg([p.x, 0.25, p.z], [p.x, 0, p.z], 0.04),
-    );
+  for (const p of b.t) g.add(wireSeg([p.x, 0.25, -0.5], [p.x, 0.25, p.z], 0.04), wireSeg([p.x, 0.25, p.z], [p.x, 0, p.z], 0.04));
   g.userData.knob = knob;
   return g;
 }
@@ -757,7 +604,7 @@ function rc522(c) {
     w: 4.4,
     d: 5.2,
     color: PCB.blue,
-    label: "RFID-RC522",
+    label: 'RFID-RC522',
   });
   // anten halkası
   const shape = new THREE.Shape();
@@ -765,15 +612,12 @@ function rc522(c) {
   const hole = new THREE.Path();
   hole.absarc(0, 0, 1.45, 0, Math.PI * 2, true);
   shape.holes.push(hole);
-  const ring = new THREE.Mesh(
-    new THREE.ShapeGeometry(shape, 48),
-    mat(0xd4af37, 0.8, 0.3),
-  );
+  const ring = new THREE.Mesh(new THREE.ShapeGeometry(shape, 48), mat(0xd4af37, 0.8, 0.3));
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(cx, top + 0.01, cz - 0.4);
   ring.scale.set(1, 0.8, 1);
   g.add(ring);
-  g.add(chip(0.6, 0.6, cx + 1.4, top, cz + 1.6, ""));
+  g.add(chip(0.6, 0.6, cx + 1.4, top, cz + 1.6, ''));
   // kart (seçilince okuyucuya yaklaşır)
   const card = new THREE.Group();
   card.add(box(3.4, 0.05, 2.1, mat(0xf8fafc, 0.1, 0.5), 0, 0, 0));
@@ -801,22 +645,10 @@ function nrf24(c) {
   // PCB anteni: zikzak
   const ant = mat(0xd4af37, 0.8, 0.3);
   const z0 = cz - 1.6;
-  for (let i = 0; i < 6; i++)
-    g.add(box(0.06, 0.02, 0.9, ant, cx - 0.75 + i * 0.3, top + 0.01, z0));
-  for (let i = 0; i < 5; i++)
-    g.add(
-      box(
-        0.3,
-        0.02,
-        0.06,
-        ant,
-        cx - 0.6 + i * 0.3,
-        top + 0.01,
-        i % 2 ? z0 - 0.45 : z0 + 0.45,
-      ),
-    );
+  for (let i = 0; i < 6; i++) g.add(box(0.06, 0.02, 0.9, ant, cx - 0.75 + i * 0.3, top + 0.01, z0));
+  for (let i = 0; i < 5; i++) g.add(box(0.3, 0.02, 0.06, ant, cx - 0.6 + i * 0.3, top + 0.01, i % 2 ? z0 - 0.45 : z0 + 0.45));
   g.add(box(W, 0.1, 1.2, mat(PCB.green, 0.1, 0.55), cx, 0.55, z0));
-  g.add(chip(0.55, 0.55, cx, top, cz + 0.1, ""));
+  g.add(chip(0.55, 0.55, cx, top, cz + 0.1, ''));
   g.add(box(0.4, 0.2, 0.25, metal(), cx + 0.5, top + 0.1, cz - 0.6));
   const tx = smdLed(0x22c55e, cx - 0.6, top, cz - 0.6);
   g.add(tx.mesh);
@@ -829,15 +661,15 @@ function ds3231(c) {
     w: 3.6,
     d: 3.0,
     color: PCB.blue,
-    label: "DS3231",
+    label: 'DS3231',
   });
-  g.add(chip(1.0, 0.8, cx - 0.6, top, cz + 0.4, "DS3231"));
+  g.add(chip(1.0, 0.8, cx - 0.6, top, cz + 0.4, 'DS3231'));
   const bat = cyl(0.8, 0.8, 0.2, metal(), 32);
   bat.position.set(cx + 0.9, top + 0.1, cz - 0.2);
   g.add(bat);
-  const t = textPlane("CR2032", 1.0, 0.25, {
-    color: "#334155",
-    font: "bold 60px sans-serif",
+  const t = textPlane('CR2032', 1.0, 0.25, {
+    color: '#334155',
+    font: 'bold 60px sans-serif',
     px: 256,
   });
   t.position.set(cx + 0.9, top + 0.21, cz - 0.2);
@@ -853,20 +685,12 @@ function sdcard(c) {
     w: 3.4,
     d: 3.6,
     color: PCB.blue,
-    label: "MicroSD",
+    label: 'MicroSD',
   });
   g.add(box(1.6, 0.2, 1.7, metal(), cx, top + 0.1, cz - 0.3));
-  const card = box(
-    1.1,
-    0.06,
-    1.4,
-    mat(0x111827, 0.1, 0.5),
-    cx,
-    top + 0.23,
-    cz - 0.7,
-  );
+  const card = box(1.1, 0.06, 1.4, mat(0x111827, 0.1, 0.5), cx, top + 0.23, cz - 0.7);
   g.add(card);
-  g.add(chip(0.5, 0.5, cx + 1.1, top, cz + 0.9, ""));
+  g.add(chip(0.5, 0.5, cx + 1.1, top, cz + 0.9, ''));
   const act = smdLed(0xf59e0b, cx - 1.2, top, cz + 1.0);
   g.add(act.mesh);
   Object.assign(g.userData, { card, act, cardZ: cz - 0.7 });
@@ -878,40 +702,33 @@ function sdcard(c) {
 const ease = (cur, tgt, dt, k = 8) => cur + (tgt - cur) * Math.min(1, dt * k);
 
 export const MODELS = {
-  mq2: { build: analogModule("mq2"), update: statusUpdate },
-  soundsensor: { build: analogModule("soundsensor"), update: statusUpdate },
-  rain: { build: analogModule("rain"), update: statusUpdate },
-  flame: { build: analogModule("flame"), update: statusUpdate },
-  acs712: { build: smallSensor("acs712"), update: statusUpdate },
-  bmp280: { build: smallSensor("bmp280"), update: statusUpdate },
-  bh1750: { build: smallSensor("bh1750"), update: statusUpdate },
+  mq2: { build: analogModule('mq2'), update: statusUpdate },
+  soundsensor: { build: analogModule('soundsensor'), update: statusUpdate },
+  rain: { build: analogModule('rain'), update: statusUpdate },
+  flame: { build: analogModule('flame'), update: statusUpdate },
+  acs712: { build: smallSensor('acs712'), update: statusUpdate },
+  bmp280: { build: smallSensor('bmp280'), update: statusUpdate },
+  bh1750: { build: smallSensor('bh1750'), update: statusUpdate },
   hall: {
-    build: smallSensor("hall"),
+    build: smallSensor('hall'),
     update(obj, c, r, dt) {
       statusUpdate(obj, c, r);
       const ud = obj.userData;
-      ud.mag.position.z = ease(
-        ud.mag.position.z,
-        c.props.magnet ? ud.magZ - 0.6 : ud.magZ - 1.8,
-        dt,
-      );
+      ud.mag.position.z = ease(ud.mag.position.z, c.props.magnet ? ud.magZ - 0.6 : ud.magZ - 1.8, dt);
     },
   },
   irobstacle: {
-    build: smallSensor("irobstacle"),
+    build: smallSensor('irobstacle'),
     update(obj, c, r) {
       statusUpdate(obj, c, r);
       obj.userData.wall.visible = !!c.props.obstacle;
     },
   },
   touch: {
-    build: smallSensor("touch"),
+    build: smallSensor('touch'),
     update(obj, c, r) {
       statusUpdate(obj, c, r);
-      obj.userData.pad.material =
-        c.props.touched || c.props.pressed
-          ? mat(0xfbbf24, 0.8, 0.25)
-          : mat(0xd4af37, 0.8, 0.3);
+      obj.userData.pad.material = c.props.touched || c.props.pressed ? mat(0xfbbf24, 0.8, 0.25) : mat(0xd4af37, 0.8, 0.3);
     },
   },
   l298n: {
@@ -966,12 +783,7 @@ export const MODELS = {
     build: solenoid,
     update(obj, c, r, dt) {
       const on = Math.abs(r?.V || 0) > 6;
-      obj.userData.plunger.position.x = ease(
-        obj.userData.plunger.position.x,
-        on ? 0.25 : 0.6,
-        dt,
-        20,
-      );
+      obj.userData.plunger.position.x = ease(obj.userData.plunger.position.x, on ? 0.25 : 0.6, dt, 20);
     },
   },
   trafficmod: {
@@ -1011,7 +823,7 @@ export const MODELS = {
       if (ud._t < 0.05) return;
       ud._t = 0;
       const lit = r?.lit || [];
-      const key = lit.map((v) => Math.round(v * 10)).join(",");
+      const key = lit.map((v) => Math.round(v * 10)).join(',');
       if (key === ud.key) return;
       ud.key = key;
       drawSevseg(ud.disp, lit, ud.col);
@@ -1022,12 +834,7 @@ export const MODELS = {
     build: slidepot,
     update(obj, c, r, dt) {
       const x = ((Number(c.props.position) || 0) / 100 - 0.5) * 3.4;
-      obj.userData.knob.position.x = ease(
-        obj.userData.knob.position.x,
-        x,
-        dt,
-        12,
-      );
+      obj.userData.knob.position.x = ease(obj.userData.knob.position.x, x, dt, 12);
     },
   },
   rc522: {
@@ -1035,7 +842,7 @@ export const MODELS = {
     update(obj, c, r, dt) {
       const ud = obj.userData;
       setLed(ud.pwr, (r?.V || 0) > 2.5);
-      const has = c.props.card && c.props.card !== "none";
+      const has = c.props.card && c.props.card !== 'none';
       ud.card.visible = has || ud.card.position.z > ud.cardAway[2] + 0.2;
       const tgt = has ? ud.cardHome : ud.cardAway;
       ud.card.position.z = ease(ud.card.position.z, tgt[2], dt, 5);
@@ -1065,14 +872,8 @@ export const MODELS = {
     build: sdcard,
     update(obj, c, r, dt) {
       const ud = obj.userData;
-      ud.card.position.z = ease(
-        ud.card.position.z,
-        c.props.inserted === false ? ud.cardZ - 1.6 : ud.cardZ,
-        dt,
-        8,
-      );
-      ud.card.visible =
-        c.props.inserted !== false || ud.card.position.z > ud.cardZ - 1.5;
+      ud.card.position.z = ease(ud.card.position.z, c.props.inserted === false ? ud.cardZ - 1.6 : ud.cardZ, dt, 8);
+      ud.card.visible = c.props.inserted !== false || ud.card.position.z > ud.cardZ - 1.5;
       setLed(ud.act, !!r?.busy);
     },
   },

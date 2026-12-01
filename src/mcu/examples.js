@@ -2,9 +2,9 @@
 
 export const EXAMPLES = [
   {
-    id: "blink",
-    name: "Blink (yanıp sönen LED)",
-    boards: ["arduino"],
+    id: 'blink',
+    name: 'Blink (yanıp sönen LED)',
+    boards: ['arduino'],
     code: `// Kart üzerindeki LED'i ve 13. pine bağlı LED'i yakıp söndürür
 void setup() {
   pinMode(LED_BUILTIN, OUTPUT);
@@ -21,9 +21,9 @@ void loop() {
 `,
   },
   {
-    id: "traffic",
-    name: "Trafik ışığı",
-    boards: ["arduino"],
+    id: 'traffic',
+    name: 'Trafik ışığı',
+    boards: ['arduino'],
     code: `// Kırmızı: 13, Sarı: 12, Yeşil: 11 numaralı pinler (her LED'e 220 Ω direnç)
 const int KIRMIZI = 13;
 const int SARI = 12;
@@ -54,9 +54,9 @@ void loop() {
 `,
   },
   {
-    id: "button",
-    name: "Butonla LED",
-    boards: ["arduino", "esp32"],
+    id: 'button',
+    name: 'Butonla LED',
+    boards: ['arduino', 'esp32'],
     code: `// 2 numaralı pine bağlı buton (diğer ucu GND), 13'e bağlı LED.
 // INPUT_PULLUP: butona basılınca pin LOW okunur.
 const int BUTON = 2;
@@ -84,9 +84,9 @@ void loop() {
 `,
   },
   {
-    id: "pot",
-    name: "Potansiyometre ile parlaklık",
-    boards: ["arduino"],
+    id: 'pot',
+    name: 'Potansiyometre ile parlaklık',
+    boards: ['arduino'],
     code: `// Potansiyometrenin orta ucu A0'a, LED (220 Ω ile) 9 numaralı PWM pinine bağlı
 void setup() {
   pinMode(9, OUTPUT);
@@ -108,9 +108,9 @@ void loop() {
 `,
   },
   {
-    id: "chaser",
-    name: "Kayan ışık",
-    boards: ["arduino"],
+    id: 'chaser',
+    name: 'Kayan ışık',
+    boards: ['arduino'],
     code: `// 8, 9, 10, 11, 12, 13 numaralı pinlerdeki LED'ler sırayla yanar
 int ledler[] = {8, 9, 10, 11, 12, 13};
 const int ADET = sizeof(ledler) / sizeof(ledler[0]);
@@ -136,9 +136,9 @@ void loop() {
 `,
   },
   {
-    id: "sevenseg",
-    name: "7 segment sayaç (0–9)",
-    boards: ["arduino"],
+    id: 'sevenseg',
+    name: '7 segment sayaç (0–9)',
+    boards: ['arduino'],
     code: `// Ortak katotlu 7 segment: a-g segmentleri 2..8 pinlerine (her birine 220 Ω), COM -> GND
 const int SEG[7] = {2, 3, 4, 5, 6, 7, 8};   // a b c d e f g
 const byte RAKAM[10] = {
@@ -165,9 +165,9 @@ void loop() {
 `,
   },
   {
-    id: "melody",
-    name: "Buzzer melodisi",
-    boards: ["arduino"],
+    id: 'melody',
+    name: 'Buzzer melodisi',
+    boards: ['arduino'],
     code: `// Buzzer (+) 8 numaralı pine, (−) GND'ye bağlı
 int notalar[] = {262, 294, 330, 349, 392, 440, 494, 523};
 
@@ -188,9 +188,9 @@ void loop() {
 `,
   },
   {
-    id: "esp-blink",
-    name: "ESP32 Blink",
-    boards: ["esp32"],
+    id: 'esp-blink',
+    name: 'ESP32 Blink',
+    boards: ['esp32'],
     code: `// ESP32: kart üstü mavi LED GPIO 2'de
 void setup() {
   pinMode(2, OUTPUT);
@@ -207,9 +207,9 @@ void loop() {
 `,
   },
   {
-    id: "pi-led",
-    name: "Raspberry Pi LED yakma (RPi.GPIO)",
-    boards: ["rpi"],
+    id: 'pi-led',
+    name: 'Raspberry Pi LED yakma (RPi.GPIO)',
+    boards: ['rpi'],
     code: `# LED (+) GPIO17'ye (fiziksel pin 11), 220 Ω direnç ile GND'ye
 import RPi.GPIO as GPIO
 import time
@@ -232,9 +232,9 @@ finally:
 `,
   },
   {
-    id: "pi-button",
-    name: "Raspberry Pi buton + LED (gpiozero)",
-    boards: ["rpi"],
+    id: 'pi-button',
+    name: 'Raspberry Pi buton + LED (gpiozero)',
+    boards: ['rpi'],
     code: `# Buton GPIO2 ile GND arasında, LED GPIO17'de (220 Ω ile)
 from gpiozero import LED, Button
 from time import sleep
@@ -251,9 +251,9 @@ while True:
 `,
   },
   {
-    id: "pi-pwm",
-    name: "Raspberry Pi PWM ile yavaş yanma",
-    boards: ["rpi"],
+    id: 'pi-pwm',
+    name: 'Raspberry Pi PWM ile yavaş yanma',
+    boards: ['rpi'],
     code: `import RPi.GPIO as GPIO
 import time
 
@@ -272,9 +272,9 @@ while True:
 `,
   },
   {
-    id: "pico-blink",
-    name: "Pico Blink (MicroPython)",
-    boards: ["pico"],
+    id: 'pico-blink',
+    name: 'Pico Blink (MicroPython)',
+    boards: ['pico'],
     code: `# Kart üstü LED ve GP15'e bağlı harici LED birlikte yanıp söner
 from machine import Pin
 import time
@@ -289,9 +289,9 @@ while True:
 `,
   },
   {
-    id: "pico-adc",
-    name: "Pico potansiyometre (ADC + PWM)",
-    boards: ["pico"],
+    id: 'pico-adc',
+    name: 'Pico potansiyometre (ADC + PWM)',
+    boards: ['pico'],
     code: `# Potansiyometre orta ucu GP26'ya (ADC0), LED GP15'e (PWM)
 from machine import Pin, PWM, ADC
 import time
@@ -309,9 +309,9 @@ while True:
 `,
   },
   {
-    id: "shift595",
-    name: "74HC595 ile 8 LED (sayaç)",
-    boards: ["arduino"],
+    id: 'shift595',
+    name: '74HC595 ile 8 LED (sayaç)',
+    boards: ['arduino'],
     code: `// 74HC595: SER -> 2, SRCLK -> 3, RCLK -> 4. Çıkışlardaki 8 LED ikili sayar.
 const int VERI = 2;
 const int SAAT = 3;
@@ -336,9 +336,9 @@ void loop() {
 `,
   },
   {
-    id: "servo-pot",
-    name: "Servo + potansiyometre",
-    boards: ["arduino"],
+    id: 'servo-pot',
+    name: 'Servo + potansiyometre',
+    boards: ['arduino'],
     code: `// Potansiyometre (A0) servoyu (pin 9) 0–180° arasında döndürür
 #include <Servo.h>
 Servo servo;
@@ -358,9 +358,9 @@ void loop() {
 `,
   },
   {
-    id: "lcd-dht",
-    name: "LCD + DHT11 hava durumu",
-    boards: ["arduino"],
+    id: 'lcd-dht',
+    name: 'LCD + DHT11 hava durumu',
+    boards: ['arduino'],
     code: `// DHT11 DATA -> pin 2, LCD (I2C 0x27) SDA -> A4, SCL -> A5
 #include <LiquidCrystal_I2C.h>
 #include <DHT.h>
@@ -392,9 +392,9 @@ void loop() {
 `,
   },
   {
-    id: "parking",
-    name: "Park sensörü (HC-SR04 + buzzer)",
-    boards: ["arduino"],
+    id: 'parking',
+    name: 'Park sensörü (HC-SR04 + buzzer)',
+    boards: ['arduino'],
     code: `// HC-SR04: TRIG -> 9, ECHO -> 10. Buzzer -> 8, LED -> 13.
 // Engel yaklaştıkça bip sesi hızlanır.
 const int TRIG = 9, ECHO = 10, BUZZER = 8, LED = 13;
@@ -433,9 +433,9 @@ void loop() {
 `,
   },
   {
-    id: "rainbow",
-    name: "NeoPixel gökkuşağı",
-    boards: ["arduino"],
+    id: 'rainbow',
+    name: 'NeoPixel gökkuşağı',
+    boards: ['arduino'],
     code: `// 12 LED'lik NeoPixel halka, DIN -> pin 6
 #include <Adafruit_NeoPixel.h>
 Adafruit_NeoPixel halka(12, 6, NEO_GRB + NEO_KHZ800);
@@ -458,9 +458,9 @@ void loop() {
 `,
   },
   {
-    id: "stepper",
-    name: "Step motor ileri-geri",
-    boards: ["arduino"],
+    id: 'stepper',
+    name: 'Step motor ileri-geri',
+    boards: ['arduino'],
     code: `// ULN2003: IN1 -> 8, IN2 -> 9, IN3 -> 10, IN4 -> 11
 #include <Stepper.h>
 Stepper motor(2048, 8, 10, 9, 11);
@@ -481,9 +481,9 @@ void loop() {
 `,
   },
   {
-    id: "pico-servo",
-    name: "Pico servo (PWM)",
-    boards: ["pico"],
+    id: 'pico-servo',
+    name: 'Pico servo (PWM)',
+    boards: ['pico'],
     code: `# Servo sinyali GP15'e, servo 5V -> VBUS, GND -> GND
 from machine import Pin, PWM
 import time
@@ -506,9 +506,9 @@ while True:
 `,
   },
   {
-    id: "pi-distance",
-    name: "Raspberry Pi mesafe uyarısı (gpiozero)",
-    boards: ["rpi"],
+    id: 'pi-distance',
+    name: 'Raspberry Pi mesafe uyarısı (gpiozero)',
+    boards: ['rpi'],
     code: `# HC-SR04: TRIG -> GPIO23, ECHO -> GPIO24 (gerçek devrede ECHO'ya gerilim bölücü koy!)
 # LED -> GPIO17: engel 30 cm'den yakınsa yanar.
 from gpiozero import DistanceSensor, LED
@@ -528,9 +528,9 @@ while True:
 `,
   },
   {
-    id: "oled-dht",
-    name: "OLED sıcaklık göstergesi (DHT11)",
-    boards: ["arduino"],
+    id: 'oled-dht',
+    name: 'OLED sıcaklık göstergesi (DHT11)',
+    boards: ['arduino'],
     code: `// DHT11 DATA -> pin 2, OLED (SSD1306, I2C 0x3C) SDA -> A4, SCL -> A5
 #include <Adafruit_SSD1306.h>
 #include <DHT.h>
@@ -567,9 +567,9 @@ void loop() {
 `,
   },
   {
-    id: "keypad-lock",
-    name: "Tuş takımı şifreli kilit",
-    boards: ["arduino"],
+    id: 'keypad-lock',
+    name: 'Tuş takımı şifreli kilit',
+    boards: ['arduino'],
     code: `// Şifreyi yaz ve # ile onayla (doğru şifre: 1234). * ile sil.
 // Tuş takımı satırlar 9,8,7,6 — sütunlar 5,4,3,2. Servo -> 10, yeşil LED -> A0, kırmızı LED -> A1
 #include <Keypad.h>
@@ -623,9 +623,9 @@ void loop() {
 `,
   },
   {
-    id: "encoder-led",
-    name: "Enkoderle LED parlaklığı (kesme)",
-    boards: ["arduino"],
+    id: 'encoder-led',
+    name: 'Enkoderle LED parlaklığı (kesme)',
+    boards: ['arduino'],
     code: `// Enkoder CLK -> 2 (kesme), DT -> 4, SW -> 5. LED (PWM) -> 9
 // Düğmeyi çevir: parlaklık değişir. Düğmeye bas: sıfırlanır.
 volatile int seviye = 5;
@@ -655,9 +655,9 @@ void loop() {
 `,
   },
   {
-    id: "ir-led",
-    name: "IR kumandayla LED",
-    boards: ["arduino"],
+    id: 'ir-led',
+    name: 'IR kumandayla LED',
+    boards: ['arduino'],
     code: `// IR alıcı OUT -> 11. Kumandada 1/2/3 tuşları kırmızı/sarı/yeşil LED'i (5, 6, 7) aç/kapat yapar, 0 hepsini söndürür.
 #include <IRremote.hpp>
 
@@ -688,9 +688,9 @@ void loop() {
 `,
   },
   {
-    id: "tm1637-clock",
-    name: "TM1637 saat / sayaç",
-    boards: ["arduino"],
+    id: 'tm1637-clock',
+    name: 'TM1637 saat / sayaç',
+    boards: ['arduino'],
     code: `// TM1637 CLK -> 2, DIO -> 3. Dakika:saniye sayacı (iki nokta yanıp söner).
 #include <TM1637Display.h>
 TM1637Display ekran(2, 3);
@@ -711,9 +711,9 @@ void loop() {
 `,
   },
   {
-    id: "max7219-scroll",
-    name: "LED matris kayan kalp",
-    boards: ["arduino"],
+    id: 'max7219-scroll',
+    name: 'LED matris kayan kalp',
+    boards: ['arduino'],
     code: `// MAX7219 DIN -> 12, CLK -> 11, CS -> 10. Kalp deseni sağdan sola kayar.
 #include <LedControl.h>
 LedControl lc = LedControl(12, 11, 10, 1);
@@ -748,9 +748,9 @@ void loop() {
 `,
   },
   {
-    id: "mpu-level",
-    name: "MPU6050 su terazisi",
-    boards: ["arduino"],
+    id: 'mpu-level',
+    name: 'MPU6050 su terazisi',
+    boards: ['arduino'],
     code: `// MPU6050 SDA -> A4, SCL -> A5. LED'ler: sol 5, orta 6, sağ 7.
 // Panelden X eğimini değiştir: ortadaki yeşil LED terazi düzken yanar.
 #include <MPU6050_light.h>
@@ -777,9 +777,9 @@ void loop() {
 `,
   },
   {
-    id: "bt-led",
-    name: "Bluetooth ile LED (HC-05)",
-    boards: ["arduino"],
+    id: 'bt-led',
+    name: 'Bluetooth ile LED (HC-05)',
+    boards: ['arduino'],
     code: `// HC-05 TXD -> 10, RXD -> 11. Telefondan "1" gönder: LED (13) yanar, "0": söner.
 #include <SoftwareSerial.h>
 SoftwareSerial bt(10, 11);
@@ -807,9 +807,9 @@ void loop() {
 `,
   },
   {
-    id: "serial-cmd",
-    name: "Seri porttan komut",
-    boards: ["arduino"],
+    id: 'serial-cmd',
+    name: 'Seri porttan komut',
+    boards: ['arduino'],
     code: `// Seri port kutusuna komut yaz ve Gönder:
 //   ac          -> LED (9) yanar
 //   kapat       -> LED söner
@@ -844,9 +844,9 @@ void loop() {
 `,
   },
   {
-    id: "rfid-lock",
-    name: "RFID kapı kilidi (RC522)",
-    boards: ["arduino"],
+    id: 'rfid-lock',
+    name: 'RFID kapı kilidi (RC522)',
+    boards: ['arduino'],
     code: `// RC522: SDA→10, SCK→13, MOSI→11, MISO→12, RST→9, 3.3V→3V3, GND→GND
 // Yeşil LED 7 (izin), kırmızı LED 6 (red). Okuyucunun özelliklerinden kart seç.
 MFRC522 mfrc522(10, 9);
@@ -888,9 +888,9 @@ void loop() {
 `,
   },
   {
-    id: "nrf-tx",
-    name: "nRF24 verici (sayaç gönderir)",
-    boards: ["arduino"],
+    id: 'nrf-tx',
+    name: 'nRF24 verici (sayaç gönderir)',
+    boards: ['arduino'],
     code: `// nRF24L01: CE→9, CSN→10, SCK→13, MOSI→11, MISO→12, VCC→3V3
 RF24 radio(9, 10);
 const byte adres[6] = "00001";
@@ -914,9 +914,9 @@ void loop() {
 `,
   },
   {
-    id: "nrf-rx",
-    name: "nRF24 alıcı",
-    boards: ["arduino"],
+    id: 'nrf-rx',
+    name: 'nRF24 alıcı',
+    boards: ['arduino'],
     code: `// Verici ile aynı adres ve kanal
 RF24 radio(9, 10);
 const byte adres[6] = "00001";
@@ -942,9 +942,9 @@ void loop() {
 `,
   },
   {
-    id: "rtc-clock",
-    name: "Saat (DS3231)",
-    boards: ["arduino"],
+    id: 'rtc-clock',
+    name: 'Saat (DS3231)',
+    boards: ['arduino'],
     code: `// DS3231: SDA→A4, SCL→A5, VCC→5V, GND→GND
 RTC_DS3231 rtc;
 const char* gunler[7] = {"Pazar", "Pazartesi", "Sali", "Carsamba", "Persembe", "Cuma", "Cumartesi"};
@@ -971,9 +971,9 @@ void loop() {
 `,
   },
   {
-    id: "sd-logger",
-    name: "SD kart veri kaydı",
-    boards: ["arduino"],
+    id: 'sd-logger',
+    name: 'SD kart veri kaydı',
+    boards: ['arduino'],
     code: `// SD modülü: CS→4, SCK→13, MOSI→11, MISO→12. A0'daki sensörü her saniye karta yazar.
 const int CS = 4;
 unsigned long satir = 0;
@@ -1009,9 +1009,9 @@ void loop() {
 `,
   },
   {
-    id: "weather-bmp",
-    name: "Hava istasyonu (BMP280 + BH1750)",
-    boards: ["arduino"],
+    id: 'weather-bmp',
+    name: 'Hava istasyonu (BMP280 + BH1750)',
+    boards: ['arduino'],
     code: `// I2C: SDA→A4, SCL→A5 (iki sensör aynı hatta)
 Adafruit_BMP280 bmp;
 BH1750 isik;
@@ -1032,9 +1032,9 @@ void loop() {
 `,
   },
   {
-    id: "l298n-car",
-    name: "L298N ile iki motor (ileri/geri/dön)",
-    boards: ["arduino"],
+    id: 'l298n-car',
+    name: 'L298N ile iki motor (ileri/geri/dön)',
+    boards: ['arduino'],
     code: `// L298N: ENA→5, IN1→7, IN2→8, IN3→9, IN4→10, ENB→6 (ENA/ENB PWM)
 const int ENA = 5, IN1 = 7, IN2 = 8, IN3 = 9, IN4 = 10, ENB = 6;
 
@@ -1058,9 +1058,9 @@ void loop() {
 `,
   },
   {
-    id: "sevseg4-count",
-    name: "4 haneli gösterge (çoklama)",
-    boards: ["arduino"],
+    id: 'sevseg4-count',
+    name: '4 haneli gösterge (çoklama)',
+    boards: ['arduino'],
     code: `// Segmentler a..g, dp → 2..9 (her birine 1 kΩ: hane pini 8 segmentin akımını taşır), haneler D1..D4 → 10..13 (ortak katot)
 const int SEG[8] = {2, 3, 4, 5, 6, 7, 8, 9};
 const int DIG[4] = {10, 11, 12, 13};
@@ -1088,9 +1088,9 @@ void loop() {
 `,
   },
   {
-    id: "gas-alarm",
-    name: "Gaz alarmı (MQ-2 + röle + buzzer)",
-    boards: ["arduino"],
+    id: 'gas-alarm',
+    name: 'Gaz alarmı (MQ-2 + röle + buzzer)',
+    boards: ['arduino'],
     code: `// MQ-2 AO→A0, buzzer→8, röle modülü IN→7 (LOW ile çeker) → havalandırma fanı
 const int ESIK = 400;          // analog eşik (0-1023)
 bool alarm = false;
@@ -1125,19 +1125,11 @@ void loop() {
   },
 ];
 
-const DEFAULT = {
-  arduino: "blink",
-  esp32: "esp-blink",
-  rpi: "pi-led",
-  pico: "pico-blink",
-};
+const DEFAULT = { arduino: 'blink', esp32: 'esp-blink', rpi: 'pi-led', pico: 'pico-blink' };
 
 /** Kart ailesi için varsayılan program. */
 export function defaultExample(family) {
-  return (
-    EXAMPLES.find((e) => e.id === DEFAULT[family]) ||
-    EXAMPLES.find((e) => e.boards.includes(family))
-  );
+  return EXAMPLES.find((e) => e.id === DEFAULT[family]) || EXAMPLES.find((e) => e.boards.includes(family));
 }
 
 export function examplesFor(family) {

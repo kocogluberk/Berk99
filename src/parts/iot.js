@@ -42,7 +42,9 @@ export const PARTS = [
     prefix: 'RF',
     category: 'Modüller',
     desc: '2,4 GHz kablosuz haberleşme. İki kartın her birine bir modül bağla; biri yazar (openWritingPipe), diğeri dinler (openReadingPipe + startListening). RF24 kütüphanesiyle kullanılır. VCC 3,3 V!',
-    terminals: [...row(['GND', 'CE', 'SCK', 'MISO'], 1, -0.75), ...row(['VCC', 'CSN', 'MOSI', 'IRQ'], -1, -0.75)].sort((a, b) => ['GND', 'VCC', 'CE', 'CSN', 'SCK', 'MOSI', 'MISO', 'IRQ'].indexOf(a.name) - ['GND', 'VCC', 'CE', 'CSN', 'SCK', 'MOSI', 'MISO', 'IRQ'].indexOf(b.name)),
+    terminals: [...row(['GND', 'CE', 'SCK', 'MISO'], 1, -0.75), ...row(['VCC', 'CSN', 'MOSI', 'IRQ'], -1, -0.75)].sort(
+      (a, b) => ['GND', 'VCC', 'CE', 'CSN', 'SCK', 'MOSI', 'MISO', 'IRQ'].indexOf(a.name) - ['GND', 'VCC', 'CE', 'CSN', 'SCK', 'MOSI', 'MISO', 'IRQ'].indexOf(b.name),
+    ),
     prunable: true,
     defaults: () => ({}),
     stamp(ctx, c, st, e) {
@@ -63,7 +65,16 @@ export const PARTS = [
     prunable: true,
     defaults: () => ({ source: 'pc', temp: 24 }),
     schema: [
-      { key: 'source', label: 'Başlangıç saati', kind: 'select', options: [['pc', 'Bilgisayar saati'], ['2026-01-01T08:59:50', '1 Ocak 2026 08:59:50 (alarm denemesi)'], ['2026-12-31T23:59:50', 'Yılbaşından 10 s önce']] },
+      {
+        key: 'source',
+        label: 'Başlangıç saati',
+        kind: 'select',
+        options: [
+          ['pc', 'Bilgisayar saati'],
+          ['2026-01-01T08:59:50', '1 Ocak 2026 08:59:50 (alarm denemesi)'],
+          ['2026-12-31T23:59:50', 'Yılbaşından 10 s önce'],
+        ],
+      },
       { key: 'temp', label: 'Ortam sıcaklığı', kind: 'range', unit: '°C', min: -10, max: 60, step: 0.25 },
     ],
     stamp(ctx, c, st, e) {

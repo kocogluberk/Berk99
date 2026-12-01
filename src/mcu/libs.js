@@ -1,10 +1,10 @@
 // Modül kütüphaneleri: Arduino (Servo, LiquidCrystal_I2C, DHT, Adafruit_NeoPixel, Stepper, Wire)
 // ve Python (gpiozero, MicroPython dht/neopixel/machine.I2C/i2c_lcd, RPLCD, adafruit_dht).
 // Modüller protokol taklidiyle değil, ağ bağlantısıyla bulunur: kartın pini hangi modülün pinine bağlıysa o modül.
-import { CodeError } from "./lexer.js";
-import { gpioTerminals } from "./boards.js";
-import { i2cBoard } from "../parts/modules.js";
-import { pyObj, truthy as pyTruthy } from "./pyinterp.js";
+import { CodeError } from './lexer.js';
+import { gpioTerminals } from './boards.js';
+import { i2cBoard } from '../parts/modules.js';
+import { pyObj, truthy as pyTruthy } from './pyinterp.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -12,10 +12,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function moduleHelpers(rt) {
   const sim = rt.sim;
   const gt = gpioTerminals(rt.spec);
-  const netOfGpio = (g) =>
-    sim && rt.comp && gt.has(g) ? sim.netOfTerm(rt.comp, gt.get(g)) : null;
-  const powered = (comp, minV) =>
-    (sim?.result?.comp.get(comp.id)?.V ?? 0) >= minV;
+  const netOfGpio = (g) => (sim && rt.comp && gt.has(g) ? sim.netOfTerm(rt.comp, gt.get(g)) : null);
+  const powered = (comp, minV) => (sim?.result?.comp.get(comp.id)?.V ?? 0) >= minV;
   return {
     /** Kart pini g ile aynı ağda, modülün t numaralı terminali olan ilk modül. */
     find(type, t, g, minV = 3) {
@@ -31,26 +29,12 @@ export function moduleHelpers(rt) {
     /** Kartın I2C hattına bağlı, beslenen ve adresi uyan LCD var mı? */
     lcdPresent(addr) {
       if (!sim) return true;
-      return sim.circuit.components.some(
-        (c) =>
-          c.type === "lcd" &&
-          c.props.addr === addr &&
-          i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id &&
-          powered(c, 3),
-      );
+      return sim.circuit.components.some((c) => c.type === 'lcd' && c.props.addr === addr && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 3));
     },
     /** Modülün i2c hattı bu karta bağlı mı? */
     i2cFind(type, sdaT, sclT, pred = () => true) {
       if (!sim) return null;
-      return (
-        sim.circuit.components.find(
-          (c) =>
-            c.type === type &&
-            pred(c) &&
-            i2cBoard(sim, c, sdaT, sclT)?.board.id === rt.comp.id &&
-            powered(c, 3),
-        ) || null
-      );
+      return sim.circuit.components.find((c) => c.type === type && pred(c) && i2cBoard(sim, c, sdaT, sclT)?.board.id === rt.comp.id && powered(c, 3)) || null;
     },
     stateOf(c) {
       let st = sim.states.get(c.id);
@@ -61,42 +45,12 @@ export function moduleHelpers(rt) {
       if (!sim) return [];
       const out = [];
       for (const c of sim.circuit.components) {
-        if (
-          c.type === "lcd" &&
-          i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id &&
-          powered(c, 3)
-        )
-          out.push(c.props.addr);
-        if (
-          c.type === "oled" &&
-          i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id &&
-          powered(c, 3)
-        )
-          out.push(c.props.addr);
-        if (
-          c.type === "mpu6050" &&
-          i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id &&
-          powered(c, 3)
-        )
-          out.push(0x68);
-        if (
-          c.type === "ds3231" &&
-          i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id &&
-          powered(c, 2.3)
-        )
-          out.push(0x68, 0x57);
-        if (
-          c.type === "bmp280" &&
-          i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id &&
-          powered(c, 1.7)
-        )
-          out.push(c.props.addr);
-        if (
-          c.type === "bh1750" &&
-          i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id &&
-          powered(c, 2.4)
-        )
-          out.push(0x23);
+        if (c.type === 'lcd' && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 3)) out.push(c.props.addr);
+        if (c.type === 'oled' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 3)) out.push(c.props.addr);
+        if (c.type === 'mpu6050' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 3)) out.push(0x68);
+        if (c.type === 'ds3231' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.3)) out.push(0x68, 0x57);
+        if (c.type === 'bmp280' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 1.7)) out.push(c.props.addr);
+        if (c.type === 'bh1750' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.4)) out.push(0x23);
       }
       return out;
     },
@@ -107,20 +61,14 @@ export function moduleHelpers(rt) {
 
 function lcdDevice(rt, addr, cols, rows) {
   if (!rt.st.lcd) rt.st.lcd = new Map();
-  const blank = () => " ".repeat(cols);
-  const dev = {
-    rows: Array.from({ length: rows }, blank),
-    bl: false,
-    cx: 0,
-    cy: 0,
-    cols,
-  };
+  const blank = () => ' '.repeat(cols);
+  const dev = { rows: Array.from({ length: rows }, blank), bl: false, cx: 0, cy: 0, cols };
   rt.st.lcd.set(addr, dev);
   return {
     dev,
     write(text) {
       for (const ch of String(text)) {
-        if (ch === "\n") {
+        if (ch === '\n') {
           dev.cx = 0;
           dev.cy = (dev.cy + 1) % rows;
           continue;
@@ -150,7 +98,7 @@ function lcdDevice(rt, addr, cols, rows) {
 function setServo(rt, g, angle, line) {
   rt.checkPin(g, line, { output: true });
   const ps = rt.pin(g);
-  ps.mode = "out";
+  ps.mode = 'out';
   ps.servo = clamp(angle, 0, 180);
   ps.freq = 50;
   ps.duty = (0.0005 + (ps.servo / 180) * 0.002) * 50;
@@ -162,11 +110,7 @@ function neoShow(rt, g, colors, brightness) {
   const k = brightness == null ? 1 : (brightness + 1) / 256;
   rt.st.neo.set(
     g,
-    colors.map(([r, gg, b]) => [
-      Math.round(r * k),
-      Math.round(gg * k),
-      Math.round(b * k),
-    ]),
+    colors.map(([r, gg, b]) => [Math.round(r * k), Math.round(gg * k), Math.round(b * k)]),
   );
 }
 
@@ -195,14 +139,14 @@ const pack = (r, g, b) => ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
 const unpack = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 
 function readDht(rt, M, g, what, line) {
-  const m = M.find("dht11", 1, g, 3);
+  const m = M.find('dht11', 1, g, 3);
   if (!m) return NaN;
-  const v = what === "t" ? m.props.temperature : m.props.humidity;
-  return m.props.model === "DHT11" ? Math.round(v) : Math.round(v * 10) / 10;
+  const v = what === 't' ? m.props.temperature : m.props.humidity;
+  return m.props.model === 'DHT11' ? Math.round(v) : Math.round(v * 10) / 10;
 }
 
 function echoDuration(rt, M, g) {
-  const m = M.find("hcsr04", 2, g, 4);
+  const m = M.find('hcsr04', 2, g, 4);
   if (!m) return 0;
   const sim = rt.sim;
   // TRIG bir kart pinine bağlı mı?
@@ -213,39 +157,15 @@ function echoDuration(rt, M, g) {
 
 // ---------------------------------------------------------------- Arduino C sınıfları
 
-export { C_CLASSES } from "./cparser.js";
+export { C_CLASSES } from './cparser.js';
 
 export function cLibraries(rt, fmtPrint) {
   const M = moduleHelpers(rt);
   const L = (n) => n?.line ?? rt.line;
   const consts = {
-    DHT11: 11,
-    DHT22: 22,
-    DHT21: 21,
-    NEO_GRB: 0x52,
-    NEO_RGB: 0x06,
-    NEO_GRBW: 0xd2,
-    NEO_KHZ800: 0,
-    NEO_KHZ400: 0x100,
-    SSD1306_SWITCHCAPVCC: 2,
-    SSD1306_EXTERNALVCC: 1,
-    SSD1306_WHITE: 1,
-    SSD1306_BLACK: 0,
-    SSD1306_INVERSE: 2,
-    WHITE: 1,
-    BLACK: 0,
-    INVERSE: 2,
-    NO_KEY: 0,
-    ENABLE_LED_FEEDBACK: 1,
-    DISABLE_LED_FEEDBACK: 0,
-    SEG_A: 1,
-    SEG_B: 2,
-    SEG_C: 4,
-    SEG_D: 8,
-    SEG_E: 16,
-    SEG_F: 32,
-    SEG_G: 64,
-    SEG_DP: 128,
+    DHT11: 11, DHT22: 22, DHT21: 21, NEO_GRB: 0x52, NEO_RGB: 0x06, NEO_GRBW: 0xd2, NEO_KHZ800: 0, NEO_KHZ400: 0x100,
+    SSD1306_SWITCHCAPVCC: 2, SSD1306_EXTERNALVCC: 1, SSD1306_WHITE: 1, SSD1306_BLACK: 0, SSD1306_INVERSE: 2, WHITE: 1, BLACK: 0, INVERSE: 2,
+    NO_KEY: 0, ENABLE_LED_FEEDBACK: 1, DISABLE_LED_FEEDBACK: 0, SEG_A: 1, SEG_B: 2, SEG_C: 4, SEG_D: 8, SEG_E: 16, SEG_F: 32, SEG_G: 64, SEG_DP: 128,
   };
 
   const classes = {
@@ -285,9 +205,7 @@ export function cLibraries(rt, fmtPrint) {
       const check = () => {
         if (!warned && !M.lcdPresent(addr)) {
           warned = true;
-          rt.serialWrite(
-            `⚠ LCD (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL (Uno: A4/A5) bağlı mı?\n`,
-          );
+          rt.serialWrite(`⚠ LCD (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL (Uno: A4/A5) bağlı mı?\n`);
         }
       };
       return {
@@ -303,7 +221,7 @@ export function cLibraries(rt, fmtPrint) {
           return 0;
         },
         write: ([ch]) => {
-          lcd.write(typeof ch === "number" ? String.fromCharCode(ch) : ch);
+          lcd.write(typeof ch === 'number' ? String.fromCharCode(ch) : ch);
           return 1;
         },
         display: () => {},
@@ -317,10 +235,10 @@ export function cLibraries(rt, fmtPrint) {
     DHT: ([pin, type]) => ({
       begin: () => {},
       readTemperature: ([f]) => {
-        const t = readDht(rt, M, pin, "t");
+        const t = readDht(rt, M, pin, 't');
         return f ? (t * 9) / 5 + 32 : t;
       },
-      readHumidity: () => readDht(rt, M, pin, "h"),
+      readHumidity: () => readDht(rt, M, pin, 'h'),
       computeHeatIndex: ([t]) => t,
     }),
     Adafruit_NeoPixel: ([n = 8, pin = 6]) => {
@@ -328,7 +246,7 @@ export function cLibraries(rt, fmtPrint) {
       let br = null;
       return {
         begin: (a, node) => {
-          rt.setMode(pin, "out", L(node));
+          rt.setMode(pin, 'out', L(node));
         },
         show: () => neoShow(rt, pin, px, br),
         setPixelColor: ([i, r, g, b]) => {
@@ -352,13 +270,13 @@ export function cLibraries(rt, fmtPrint) {
     },
     Stepper: ([stepsPerRev, p1, p2, p3, p4]) => {
       const pins = [p1, p2, p3, p4];
-      for (const p of pins) rt.setMode(p, "out");
+      for (const p of pins) rt.setMode(p, 'out');
       let rpm = 10;
       let k = 0;
-      const seq = ["1010", "0110", "0101", "1001"];
+      const seq = ['1010', '0110', '0101', '1001'];
       const apply = (node) => {
         const s = seq[((k % 4) + 4) % 4];
-        pins.forEach((p, i) => rt.write(p, s[i] === "1" ? 1 : 0, L(node)));
+        pins.forEach((p, i) => rt.write(p, s[i] === '1' ? 1 : 0, L(node)));
       };
       return {
         setSpeed: ([r]) => {
@@ -383,16 +301,11 @@ export function cLibraries(rt, fmtPrint) {
         return 0;
       },
       println: (args, n) => {
-        uartWrite(rt, M, txPin, `${args.length ? fmtPrint(args, n) : ""}\n`);
+        uartWrite(rt, M, txPin, `${args.length ? fmtPrint(args, n) : ''}\n`);
         return 0;
       },
       write: ([ch]) => {
-        uartWrite(
-          rt,
-          M,
-          txPin,
-          typeof ch === "number" ? String.fromCharCode(ch) : ch,
-        );
+        uartWrite(rt, M, txPin, typeof ch === 'number' ? String.fromCharCode(ch) : ch);
         return 1;
       },
       listen: () => 1,
@@ -400,12 +313,9 @@ export function cLibraries(rt, fmtPrint) {
     }),
     Adafruit_SSD1306: ([w = 128, h = 64]) => oledDevice(rt, M, w, h, fmtPrint),
     Keypad: ([keymap, rowPins, colPins, nr = 4, nc = 4]) => {
-      for (const p of [...(rowPins || []), ...(colPins || [])])
-        rt.checkPin(p, rt.line);
+      for (const p of [...(rowPins || []), ...(colPins || [])]) rt.checkPin(p, rt.line);
       const take = () => {
-        const kp =
-          M.find("keypad", 0, rowPins[0], -1) ||
-          findKeypadByNet(rt, rowPins[0]);
+        const kp = M.find('keypad', 0, rowPins[0], -1) || findKeypadByNet(rt, rowPins[0]);
         if (!kp) return 0;
         const st = M.stateOf(kp);
         const key = kp.props.key;
@@ -419,7 +329,7 @@ export function cLibraries(rt, fmtPrint) {
         const r = Math.floor(idx / 4);
         const col = idx % 4;
         const v = keymap?.[r]?.[col];
-        return typeof v === "number" ? v : key.charCodeAt(0);
+        return typeof v === 'number' ? v : key.charCodeAt(0);
       };
       return {
         getKey: () => take(),
@@ -445,28 +355,23 @@ export function cLibraries(rt, fmtPrint) {
           out.unshift(i === 0 || v > 0 || d > 0 || leading ? SEG_DIGITS[d] : 0);
         }
         if (!leading) {
-          for (let i = 0; i < len - 1 && out[i] === SEG_DIGITS[0]; i++)
-            out[i] = 0;
+          for (let i = 0; i < len - 1 && out[i] === SEG_DIGITS[0]; i++) out[i] = 0;
         }
         if (neg) {
           const i = out.findIndex((x) => x !== 0);
           if (i > 0) out[i - 1] = 0x40;
         }
-        for (let i = 0; i < len && pos + i < 4; i++)
-          dev.segs[pos + i] = out[i] | (dots & (0x80 >> i) ? 0x80 : 0);
+        for (let i = 0; i < len && pos + i < 4; i++) dev.segs[pos + i] = out[i] | (dots & (0x80 >> i) ? 0x80 : 0);
       };
       return {
         setBrightness: ([b, on = 1]) => {
           dev.bright = clamp(b, 0, 7);
           dev.on = !!on;
         },
-        showNumberDec: ([num, leading = 0, len = 4, pos = 0]) =>
-          showDec(num, leading, len, pos),
-        showNumberDecEx: ([num, dots = 0, leading = 0, len = 4, pos = 0]) =>
-          showDec(num, leading, len, pos, dots),
+        showNumberDec: ([num, leading = 0, len = 4, pos = 0]) => showDec(num, leading, len, pos),
+        showNumberDecEx: ([num, dots = 0, leading = 0, len = 4, pos = 0]) => showDec(num, leading, len, pos, dots),
         setSegments: ([arr, len = 4, pos = 0]) => {
-          for (let i = 0; i < len && pos + i < 4; i++)
-            dev.segs[pos + i] = (Array.isArray(arr) ? arr[i] : 0) & 0xff;
+          for (let i = 0; i < len && pos + i < 4; i++) dev.segs[pos + i] = (Array.isArray(arr) ? arr[i] : 0) & 0xff;
         },
         clear: () => (dev.segs = [0, 0, 0, 0]),
         encodeDigit: ([d]) => SEG_DIGITS[d & 15],
@@ -475,11 +380,7 @@ export function cLibraries(rt, fmtPrint) {
     LedControl: ([din, clk, cs, n = 1]) => {
       rt.checkPin(din, rt.line);
       if (!rt.st.max7219) rt.st.max7219 = new Map();
-      const devs = Array.from({ length: n }, () => ({
-        rows: [0, 0, 0, 0, 0, 0, 0, 0],
-        shutdown: true,
-        intensity: 8,
-      }));
+      const devs = Array.from({ length: n }, () => ({ rows: [0, 0, 0, 0, 0, 0, 0, 0], shutdown: true, intensity: 8 }));
       rt.st.max7219.set(din, { devs });
       const d = (a) => devs[a] || devs[0];
       return {
@@ -497,8 +398,7 @@ export function cLibraries(rt, fmtPrint) {
         setColumn: ([a, c, v]) => {
           for (let r = 0; r < 8; r++) {
             const m = 0x80 >> c;
-            d(a).rows[r] =
-              (v >> (7 - r)) & 1 ? d(a).rows[r] | m : d(a).rows[r] & ~m;
+            d(a).rows[r] = (v >> (7 - r)) & 1 ? d(a).rows[r] | m : d(a).rows[r] & ~m;
           }
         },
         getDeviceCount: () => n,
@@ -509,7 +409,7 @@ export function cLibraries(rt, fmtPrint) {
       let ay = 0;
       let temp = 25;
       const read = () => {
-        const m = M.i2cFind("mpu6050", 3, 2);
+        const m = M.i2cFind('mpu6050', 3, 2);
         if (!m) return false;
         ax = m.props.tiltX;
         ay = m.props.tiltY;
@@ -539,13 +439,7 @@ export function cLibraries(rt, fmtPrint) {
   };
   // IRremote (yeni API): global IrReceiver nesnesi
   let irPin = null;
-  const decoded = {
-    command: 0,
-    address: 0,
-    protocol: 0,
-    decodedRawData: 0,
-    flags: 0,
-  };
+  const decoded = { command: 0, address: 0, protocol: 0, decodedRawData: 0, flags: 0 };
   const IrReceiver = {
     begin: ([p]) => {
       rt.checkPin(p, rt.line);
@@ -554,7 +448,7 @@ export function cLibraries(rt, fmtPrint) {
     enableIRIn: () => {},
     decode: () => {
       if (irPin == null) return 0;
-      const m = M.find("irrecv", 0, irPin, 3);
+      const m = M.find('irrecv', 0, irPin, 3);
       if (!m) return 0;
       const st = M.stateOf(m);
       if (!st.queue?.length) return 0;
@@ -562,14 +456,13 @@ export function cLibraries(rt, fmtPrint) {
       decoded.command = cmd;
       decoded.address = 0;
       decoded.protocol = 8; // NEC
-      decoded.decodedRawData =
-        ((~cmd & 0xff) << 24) | ((cmd & 0xff) << 16) | 0xff00;
+      decoded.decodedRawData = ((~cmd & 0xff) << 24) | ((cmd & 0xff) << 16) | 0xff00;
       st.pending = true;
       return 1;
     },
     resume: () => {
       if (irPin == null) return;
-      const m = M.find("irrecv", 0, irPin, 3);
+      const m = M.find('irrecv', 0, irPin, 3);
       if (m) M.stateOf(m).queue?.shift();
     },
     decodedIRData: decoded,
@@ -587,8 +480,7 @@ export function cLibraries(rt, fmtPrint) {
       endTransaction: () => undefined,
     },
   };
-  if (rt.spec.family === "arduino" || rt.spec.family === "esp32")
-    rt.onSerialOut = (t) => uartWrite(rt, M, 1, t);
+  if (rt.spec.family === 'arduino' || rt.spec.family === 'esp32') rt.onSerialOut = (t) => uartWrite(rt, M, 1, t);
   const builtins = {
     makeKeymap: ([k]) => k,
     F: ([s]) => s,
@@ -614,9 +506,9 @@ export function pyLibraries(rt, fn) {
   const spec = rt.spec;
   const mods = {};
   const gpioOf = (p, line) => {
-    if (typeof p === "number") return p;
-    if (p && p.__type === "Pin") return p.__gpio;
-    if (typeof p === "string") {
+    if (typeof p === 'number') return p;
+    if (p && p.__type === 'Pin') return p.__gpio;
+    if (typeof p === 'string') {
       const m = /(\d+)$/.exec(p);
       if (m) return Number(m[1]);
     }
@@ -626,14 +518,11 @@ export function pyLibraries(rt, fn) {
   const lcdObj = (type, addr, cols, rows, line) => {
     const lcd = lcdDevice(rt, addr, cols, rows);
     lcd.backlight(true);
-    if (!M.lcdPresent(addr))
-      rt.serialWrite(
-        `⚠ LCD (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL bağlı mı?\n`,
-      );
+    if (!M.lcdPresent(addr)) rt.serialWrite(`⚠ LCD (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL bağlı mı?\n`);
     return lcd;
   };
 
-  if (spec.family === "rpi") {
+  if (spec.family === 'rpi') {
     const servoDev = (kind) =>
       fn(([p], kw, n) => {
         const g = gpioOf(p, n.line);
@@ -642,41 +531,35 @@ export function pyLibraries(rt, fn) {
         let val = 0;
         const setVal = (v) => {
           val = v;
-          const frac =
-            kind === "angle" ? (v - minA) / (maxA - minA) : (v + 1) / 2;
+          const frac = kind === 'angle' ? (v - minA) / (maxA - minA) : (v + 1) / 2;
           setServo(rt, g, clamp(frac, 0, 1) * 180, n.line);
         };
-        setVal(kind === "angle" ? (minA + maxA) / 2 : 0);
-        const obj = pyObj(kind === "angle" ? "AngularServo" : "Servo", {
-          min: fn(() => (setVal(kind === "angle" ? minA : -1), null)),
-          mid: fn(
-            () => (setVal(kind === "angle" ? (minA + maxA) / 2 : 0), null),
-          ),
-          max: fn(() => (setVal(kind === "angle" ? maxA : 1), null)),
+        setVal(kind === 'angle' ? (minA + maxA) / 2 : 0);
+        const obj = pyObj(kind === 'angle' ? 'AngularServo' : 'Servo', {
+          min: fn(() => (setVal(kind === 'angle' ? minA : -1), null)),
+          mid: fn(() => (setVal(kind === 'angle' ? (minA + maxA) / 2 : 0), null)),
+          max: fn(() => (setVal(kind === 'angle' ? maxA : 1), null)),
           detach: fn(() => null),
           close: fn(() => null),
           __setattr: (attr, v) => {
-            if (attr === "value" || attr === "angle") setVal(Number(v));
+            if (attr === 'value' || attr === 'angle') setVal(Number(v));
             else throw new CodeError(`'${attr}' ayarlanamaz.`, rt.line);
           },
         });
-        Object.defineProperty(obj, kind === "angle" ? "angle" : "value", {
-          get: () => val,
-          enumerable: true,
-        });
+        Object.defineProperty(obj, kind === 'angle' ? 'angle' : 'value', { get: () => val, enumerable: true });
         return obj;
       });
-    Object.assign((mods.gpiozero_extra = {}), {
-      Servo: servoDev("value"),
-      AngularServo: servoDev("angle"),
+    Object.assign(mods.gpiozero_extra = {}, {
+      Servo: servoDev('value'),
+      AngularServo: servoDev('angle'),
       DistanceSensor: fn((a, kw, n) => {
         const echo = gpioOf(kw.echo ?? a[0], n.line);
         const trig = gpioOf(kw.trigger ?? a[1], n.line);
-        rt.setMode(echo, "in", n.line);
-        rt.setMode(trig, "out", n.line);
+        rt.setMode(echo, 'in', n.line);
+        rt.setMode(trig, 'out', n.line);
         const maxD = kw.max_distance ?? 1;
-        const obj = pyObj("DistanceSensor", { close: fn(() => null) });
-        Object.defineProperty(obj, "distance", {
+        const obj = pyObj('DistanceSensor', { close: fn(() => null) });
+        Object.defineProperty(obj, 'distance', {
           get: () => {
             const d = echoDuration(rt, M, echo);
             return d ? Math.min(maxD, d / 58.2 / 100) : maxD;
@@ -687,47 +570,38 @@ export function pyLibraries(rt, fn) {
       }),
       MotionSensor: fn(([p], kw, n) => {
         const g = gpioOf(p, n.line);
-        rt.setMode(g, "in", n.line);
-        const obj = pyObj("MotionSensor", {
+        rt.setMode(g, 'in', n.line);
+        const obj = pyObj('MotionSensor', {
           wait_for_motion: fn(() => {
-            throw new CodeError(
-              'wait_for_motion desteklenmiyor; "while not pir.motion_detected: sleep(0.1)" kullanın.',
-              n.line,
-            );
+            throw new CodeError('wait_for_motion desteklenmiyor; "while not pir.motion_detected: sleep(0.1)" kullanın.', n.line);
           }),
           close: fn(() => null),
         });
-        Object.defineProperty(obj, "motion_detected", {
-          get: () => rt.digital(g, n.line) === 1,
-          enumerable: true,
-        });
-        Object.defineProperty(obj, "value", {
-          get: () => rt.digital(g, n.line),
-          enumerable: true,
-        });
+        Object.defineProperty(obj, 'motion_detected', { get: () => rt.digital(g, n.line) === 1, enumerable: true });
+        Object.defineProperty(obj, 'value', { get: () => rt.digital(g, n.line), enumerable: true });
         return obj;
       }),
     });
     // RPLCD
     const CharLCD = fn((a, kw, n) => {
       const addr = kw.address ?? 0x27;
-      const lcd = lcdObj("CharLCD", addr, kw.cols ?? 16, kw.rows ?? 2, n.line);
-      const obj = pyObj("CharLCD", {
+      const lcd = lcdObj('CharLCD', addr, kw.cols ?? 16, kw.rows ?? 2, n.line);
+      const obj = pyObj('CharLCD', {
         write_string: fn(([s]) => (lcd.write(String(s)), null)),
         clear: fn(() => (lcd.clear(), null)),
         home: fn(() => (lcd.move(0, 0), null)),
         close: fn(() => null),
         __setattr: (attr, v) => {
-          if (attr === "cursor_pos") lcd.move(v[1], v[0]);
-          else if (attr === "backlight_enabled") lcd.backlight(pyTruthy(v));
+          if (attr === 'cursor_pos') lcd.move(v[1], v[0]);
+          else if (attr === 'backlight_enabled') lcd.backlight(pyTruthy(v));
         },
       });
       return obj;
     });
-    mods["RPLCD.i2c"] = pyObj("module", { CharLCD });
-    mods.RPLCD = pyObj("module", { i2c: mods["RPLCD.i2c"] });
+    mods['RPLCD.i2c'] = pyObj('module', { CharLCD });
+    mods.RPLCD = pyObj('module', { i2c: mods['RPLCD.i2c'] });
     // adafruit_dht + board
-    const board = pyObj("module", {});
+    const board = pyObj('module', {});
     for (let i = 0; i <= 27; i++) board[`D${i}`] = i;
     mods.board = board;
     const dhtCls = (model) =>
@@ -736,31 +610,18 @@ export function pyLibraries(rt, fn) {
         const obj = pyObj(model, { exit: fn(() => null) });
         const rd = (w) => {
           const v = readDht(rt, M, g, w);
-          if (Number.isNaN(v))
-            throw new CodeError(
-              "DHT okunamadı (RuntimeError): sensör bağlı/beslemeli mi?",
-              rt.line,
-            );
+          if (Number.isNaN(v)) throw new CodeError('DHT okunamadı (RuntimeError): sensör bağlı/beslemeli mi?', rt.line);
           return v;
         };
-        Object.defineProperty(obj, "temperature", {
-          get: () => rd("t"),
-          enumerable: true,
-        });
-        Object.defineProperty(obj, "humidity", {
-          get: () => rd("h"),
-          enumerable: true,
-        });
+        Object.defineProperty(obj, 'temperature', { get: () => rd('t'), enumerable: true });
+        Object.defineProperty(obj, 'humidity', { get: () => rd('h'), enumerable: true });
         return obj;
       });
-    mods.adafruit_dht = pyObj("module", {
-      DHT11: dhtCls("DHT11"),
-      DHT22: dhtCls("DHT22"),
-    });
+    mods.adafruit_dht = pyObj('module', { DHT11: dhtCls('DHT11'), DHT22: dhtCls('DHT22') });
   }
 
-  if (spec.family === "pico") {
-    mods.dht = pyObj("module", {
+  if (spec.family === 'pico') {
+    mods.dht = pyObj('module', {
       DHT11: fn(([p], kw, n) => dhtMicro(p, n)),
       DHT22: fn(([p], kw, n) => dhtMicro(p, n)),
     });
@@ -768,15 +629,11 @@ export function pyLibraries(rt, fn) {
       const g = gpioOf(p, n.line);
       let t = NaN;
       let h = NaN;
-      return pyObj("DHT", {
+      return pyObj('DHT', {
         measure: fn(() => {
-          t = readDht(rt, M, g, "t");
-          h = readDht(rt, M, g, "h");
-          if (Number.isNaN(t))
-            throw new CodeError(
-              "OSError: [Errno 110] ETIMEDOUT — DHT sensörü yanıt vermiyor (bağlantıyı kontrol et).",
-              rt.line,
-            );
+          t = readDht(rt, M, g, 't');
+          h = readDht(rt, M, g, 'h');
+          if (Number.isNaN(t)) throw new CodeError('OSError: [Errno 110] ETIMEDOUT — DHT sensörü yanıt vermiyor (bağlantıyı kontrol et).', rt.line);
           rt.sleep(0.02);
           return null;
         }),
@@ -784,12 +641,12 @@ export function pyLibraries(rt, fn) {
         humidity: fn(() => h),
       });
     }
-    mods.neopixel = pyObj("module", {
+    mods.neopixel = pyObj('module', {
       NeoPixel: fn(([p, n0], kw, node) => {
         const g = gpioOf(p, node.line);
-        rt.setMode(g, "out", node.line);
+        rt.setMode(g, 'out', node.line);
         const px = Array.from({ length: n0 }, () => [0, 0, 0]);
-        const obj = pyObj("NeoPixel", {
+        const obj = pyObj('NeoPixel', {
           n: n0,
           write: fn(() => (neoShow(rt, g, px, null), null)),
           fill: fn(([c]) => {
@@ -798,11 +655,7 @@ export function pyLibraries(rt, fn) {
           }),
           __setitem: (i, v) => {
             const k = i < 0 ? n0 + i : i;
-            if (k < 0 || k >= n0)
-              throw new CodeError(
-                `NeoPixel indeksi aralık dışında: ${i}`,
-                rt.line,
-              );
+            if (k < 0 || k >= n0) throw new CodeError(`NeoPixel indeksi aralık dışında: ${i}`, rt.line);
             px[k] = [v[0] & 255, v[1] & 255, v[2] & 255];
           },
           __getitem: (i) => px[i < 0 ? n0 + i : i].slice(),
@@ -811,10 +664,10 @@ export function pyLibraries(rt, fn) {
         return obj;
       }),
     });
-    mods.i2c_lcd = pyObj("module", {
+    mods.i2c_lcd = pyObj('module', {
       I2cLcd: fn(([i2c, addr, rows, cols], kw, n) => {
-        const lcd = lcdObj("I2cLcd", addr, cols ?? 16, rows ?? 2, n.line);
-        return pyObj("I2cLcd", {
+        const lcd = lcdObj('I2cLcd', addr, cols ?? 16, rows ?? 2, n.line);
+        return pyObj('I2cLcd', {
           putstr: fn(([s]) => (lcd.write(String(s)), null)),
           clear: fn(() => (lcd.clear(), null)),
           move_to: fn(([c, r]) => (lcd.move(c, r), null)),
@@ -836,61 +689,38 @@ export function machineI2C(rt, fn, gpioOf) {
     const sda = gpioOf(kw.sda ?? 4, n.line);
     const scl = gpioOf(kw.scl ?? 5, n.line);
     rt.st.i2cPins = { sda, scl };
-    return pyObj("I2C", {
+    return pyObj('I2C', {
       scan: fn(() => M.i2cAddresses()),
       writeto: fn(() => 1),
     });
   });
 }
 
+
 // ---------------------------------------------------------------- v4 yardımcıları
 
-const KEYPAD_LAYOUT = [
-  "1",
-  "2",
-  "3",
-  "A",
-  "4",
-  "5",
-  "6",
-  "B",
-  "7",
-  "8",
-  "9",
-  "C",
-  "*",
-  "0",
-  "#",
-  "D",
-];
-const SEG_DIGITS = [
-  0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39,
-  0x5e, 0x79, 0x71,
-];
+const KEYPAD_LAYOUT = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'];
+const SEG_DIGITS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71];
 
 function findKeypadByNet(rt, g) {
   const sim = rt.sim;
   if (!sim) return null;
   const gt = gpioTerminals(rt.spec);
   const n = sim.netOfTerm(rt.comp, gt.get(g));
-  return (
-    sim.circuit.components.find(
-      (c) => c.type === "keypad" && sim.netOfTerm(c, 0) === n,
-    ) || null
-  );
+  return sim.circuit.components.find((c) => c.type === 'keypad' && sim.netOfTerm(c, 0) === n) || null;
 }
 
 /** Karttan bir TX pinine yazılan metni, o pine bağlı HC-05'e (telefona) iletir. */
 function uartWrite(rt, M, txPin, text) {
   if (!rt.sim) return;
-  const m = M.find("hc05", 1, txPin, 3.3);
+  const m = M.find('hc05', 1, txPin, 3.3);
   if (!m) return;
   const st = M.stateOf(m);
   if (!st.log) st.log = [];
-  st.rxPartial = (st.rxPartial || "") + text;
-  const parts = st.rxPartial.split("\n");
+  st.rxPartial = (st.rxPartial || '') + text;
+  const parts = st.rxPartial.split('\n');
   st.rxPartial = parts.pop();
-  for (const p of parts) st.log.push({ dir: "in", text: p.replace(/\r$/, "") });
+  for (const p of parts) st.log.push({ dir: 'in', text: p.replace(/\r$/, '') });
   if (st.log.length > 200) st.log.splice(0, st.log.length - 200);
 }
 
@@ -911,13 +741,13 @@ function oledDevice(rt, M, w, h, fmtPrint) {
   };
   const text = (s) => {
     for (const line of String(s).split(/(\n)/)) {
-      if (line === "\n") {
+      if (line === '\n') {
         cx = 0;
         cy += 8 * size;
         continue;
       }
       if (!line) continue;
-      ops.push({ op: "text", x: cx, y: cy, size, color, s: line });
+      ops.push({ op: 'text', x: cx, y: cy, size, color, s: line });
       cx += line.length * 6 * size;
     }
   };
@@ -925,10 +755,8 @@ function oledDevice(rt, M, w, h, fmtPrint) {
     begin: ([vcc, a = 0x3c]) => {
       addr = a;
       dev();
-      if (!M.i2cFind("oled", 3, 2, (c) => c.props.addr === addr)) {
-        rt.serialWrite(
-          `⚠ OLED (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL bağlı mı?\n`,
-        );
+      if (!M.i2cFind('oled', 3, 2, (c) => c.props.addr === addr)) {
+        rt.serialWrite(`⚠ OLED (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL bağlı mı?\n`);
         return 0;
       }
       return 1;
@@ -958,38 +786,25 @@ function oledDevice(rt, M, w, h, fmtPrint) {
       return 0;
     },
     println: (args, n) => {
-      text(`${args.length ? fmtPrint(args, n) : ""}\n`);
+      text(`${args.length ? fmtPrint(args, n) : ''}\n`);
       return 0;
     },
     write: ([ch]) => {
-      text(typeof ch === "number" ? String.fromCharCode(ch) : ch);
+      text(typeof ch === 'number' ? String.fromCharCode(ch) : ch);
       return 1;
     },
-    drawPixel: ([x, y, c = 1]) => ops.push({ op: "pixel", x, y, color: c }),
-    drawLine: ([x0, y0, x1, y1, c = 1]) =>
-      ops.push({ op: "line", x0, y0, x1, y1, color: c }),
-    drawFastHLine: ([x, y, len, c = 1]) =>
-      ops.push({ op: "line", x0: x, y0: y, x1: x + len - 1, y1: y, color: c }),
-    drawFastVLine: ([x, y, len, c = 1]) =>
-      ops.push({ op: "line", x0: x, y0: y, x1: x, y1: y + len - 1, color: c }),
-    drawRect: ([x, y, ww, hh, c = 1]) =>
-      ops.push({ op: "rect", x, y, w: ww, h: hh, color: c }),
-    fillRect: ([x, y, ww, hh, c = 1]) =>
-      ops.push({ op: "fillrect", x, y, w: ww, h: hh, color: c }),
-    drawRoundRect: ([x, y, ww, hh, r, c = 1]) =>
-      ops.push({ op: "rect", x, y, w: ww, h: hh, color: c }),
-    fillRoundRect: ([x, y, ww, hh, r, c = 1]) =>
-      ops.push({ op: "fillrect", x, y, w: ww, h: hh, color: c }),
-    drawCircle: ([x, y, r, c = 1]) =>
-      ops.push({ op: "circle", x, y, r, color: c }),
-    fillCircle: ([x, y, r, c = 1]) =>
-      ops.push({ op: "fillcircle", x, y, r, color: c }),
+    drawPixel: ([x, y, c = 1]) => ops.push({ op: 'pixel', x, y, color: c }),
+    drawLine: ([x0, y0, x1, y1, c = 1]) => ops.push({ op: 'line', x0, y0, x1, y1, color: c }),
+    drawFastHLine: ([x, y, len, c = 1]) => ops.push({ op: 'line', x0: x, y0: y, x1: x + len - 1, y1: y, color: c }),
+    drawFastVLine: ([x, y, len, c = 1]) => ops.push({ op: 'line', x0: x, y0: y, x1: x, y1: y + len - 1, color: c }),
+    drawRect: ([x, y, ww, hh, c = 1]) => ops.push({ op: 'rect', x, y, w: ww, h: hh, color: c }),
+    fillRect: ([x, y, ww, hh, c = 1]) => ops.push({ op: 'fillrect', x, y, w: ww, h: hh, color: c }),
+    drawRoundRect: ([x, y, ww, hh, r, c = 1]) => ops.push({ op: 'rect', x, y, w: ww, h: hh, color: c }),
+    fillRoundRect: ([x, y, ww, hh, r, c = 1]) => ops.push({ op: 'fillrect', x, y, w: ww, h: hh, color: c }),
+    drawCircle: ([x, y, r, c = 1]) => ops.push({ op: 'circle', x, y, r, color: c }),
+    fillCircle: ([x, y, r, c = 1]) => ops.push({ op: 'fillcircle', x, y, r, color: c }),
     drawTriangle: ([x0, y0, x1, y1, x2, y2, c = 1]) => {
-      ops.push(
-        { op: "line", x0, y0, x1, y1, color: c },
-        { op: "line", x0: x1, y0: y1, x1: x2, y1: y2, color: c },
-        { op: "line", x0: x2, y0: y2, x1: x0, y1: y0, color: c },
-      );
+      ops.push({ op: 'line', x0, y0, x1, y1, color: c }, { op: 'line', x0: x1, y0: y1, x1: x2, y1: y2, color: c }, { op: 'line', x0: x2, y0: y2, x1: x0, y1: y0, color: c });
     },
     width: () => w,
     height: () => h,
@@ -1006,12 +821,10 @@ export function microSsd1306(rt, fn) {
   const mk = fn(([w, h, i2c], kw) => {
     const d = oledDevice(rt, M, w, h, (a) => String(a[0]));
     d.begin([2, kw.addr ?? 0x3c]);
-    return pyObj("SSD1306_I2C", {
+    return pyObj('SSD1306_I2C', {
       width: w,
       height: h,
-      fill: fn(
-        ([c]) => (c ? d.fillRect([0, 0, w, h, 1]) : d.clearDisplay(), null),
-      ),
+      fill: fn(([c]) => (c ? d.fillRect([0, 0, w, h, 1]) : d.clearDisplay(), null)),
       text: fn(([s, x, y, c = 1]) => {
         d.setCursor([x, y]);
         d.setTextColor([c]);
@@ -1019,26 +832,12 @@ export function microSsd1306(rt, fn) {
         return null;
       }),
       pixel: fn(([x, y, c = 1]) => (d.drawPixel([x, y, c]), null)),
-      line: fn(
-        ([x0, y0, x1, y1, c]) => (d.drawLine([x0, y0, x1, y1, c]), null),
-      ),
+      line: fn(([x0, y0, x1, y1, c]) => (d.drawLine([x0, y0, x1, y1, c]), null)),
       hline: fn(([x, y, l, c]) => (d.drawFastHLine([x, y, l, c]), null)),
       vline: fn(([x, y, l, c]) => (d.drawFastVLine([x, y, l, c]), null)),
-      rect: fn(
-        ([x, y, ww, hh, c, f]) => (
-          (f ? d.fillRect : d.drawRect)([x, y, ww, hh, c]),
-          null
-        ),
-      ),
-      fill_rect: fn(
-        ([x, y, ww, hh, c]) => (d.fillRect([x, y, ww, hh, c]), null),
-      ),
-      ellipse: fn(
-        ([x, y, rx, ry, c, f]) => (
-          (f ? d.fillCircle : d.drawCircle)([x, y, rx, c]),
-          null
-        ),
-      ),
+      rect: fn(([x, y, ww, hh, c, f]) => ((f ? d.fillRect : d.drawRect)([x, y, ww, hh, c]), null)),
+      fill_rect: fn(([x, y, ww, hh, c]) => (d.fillRect([x, y, ww, hh, c]), null)),
+      ellipse: fn(([x, y, rx, ry, c, f]) => ((f ? d.fillCircle : d.drawCircle)([x, y, rx, c]), null)),
       show: fn(() => (d.display(), null)),
       invert: fn(([v]) => (d.invertDisplay([v]), null)),
       poweron: fn(() => null),
@@ -1047,7 +846,7 @@ export function microSsd1306(rt, fn) {
     });
   });
   void ident;
-  return pyObj("module", { SSD1306_I2C: mk });
+  return pyObj('module', { SSD1306_I2C: mk });
 }
 
 // ---------------------------------------------------------------- v9: IoT kütüphaneleri
@@ -1070,44 +869,16 @@ const IOT_CONSTS = {
   BMP280_ADDRESS_ALT: 0x76,
   __DATE__: (() => {
     const d = new Date();
-    const m = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
-    ][d.getMonth()];
-    return `${m} ${String(d.getDate()).padStart(2, " ")} ${d.getFullYear()}`;
+    const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+    return `${m} ${String(d.getDate()).padStart(2, ' ')} ${d.getFullYear()}`;
   })(),
   __TIME__: (() => {
     const d = new Date();
-    return [d.getHours(), d.getMinutes(), d.getSeconds()]
-      .map((v) => String(v).padStart(2, "0"))
-      .join(":");
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map((v) => String(v).padStart(2, '0')).join(':');
   })(),
 };
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** RTClib DateTime nesnesi (alanlar yerel saat; içeride UTC ile tutulur) */
 export function dateTimeOf(unix) {
@@ -1130,28 +901,20 @@ export function dateTimeOf(unix) {
 }
 
 function makeDateTime(args) {
-  if (args.length >= 2 && typeof args[0] === "string") {
+  if (args.length >= 2 && typeof args[0] === 'string') {
     // DateTime(F(__DATE__), F(__TIME__)) → "Dec  1 2026", "12:34:56"
     const m = /^([A-Za-z]{3})\s+(\d+)\s+(\d{4})$/.exec(args[0].trim());
     const t = /^(\d+):(\d+):(\d+)$/.exec(String(args[1]).trim());
-    if (m && t)
-      return dateTimeOf(
-        Date.UTC(+m[3], MONTHS.indexOf(m[1]), +m[2], +t[1], +t[2], +t[3]) /
-          1000,
-      );
+    if (m && t) return dateTimeOf(Date.UTC(+m[3], MONTHS.indexOf(m[1]), +m[2], +t[1], +t[2], +t[3]) / 1000);
   }
-  if (args.length === 1 && typeof args[0] === "object" && args[0]?.__dt)
-    return dateTimeOf(args[0].__unix);
+  if (args.length === 1 && typeof args[0] === 'object' && args[0]?.__dt) return dateTimeOf(args[0].__unix);
   if (args.length <= 1) return dateTimeOf(Number(args[0]) || 0);
   const [y, mo = 1, d = 1, h = 0, mi = 0, sec = 0] = args.map(Number);
-  return dateTimeOf(
-    Date.UTC(y < 100 ? 2000 + y : y, mo - 1, d, h, mi, sec) / 1000,
-  );
+  return dateTimeOf(Date.UTC(y < 100 ? 2000 + y : y, mo - 1, d, h, mi, sec) / 1000);
 }
 
 /** Yerel saati "UTC gibi" tutan unix zamanı (DateTime alanları yerel saati göstersin) */
-const localUnixNow = () =>
-  Date.now() / 1000 - new Date().getTimezoneOffset() * 60;
+const localUnixNow = () => Date.now() / 1000 - new Date().getTimezoneOffset() * 60;
 
 function iotClasses(rt, M, L) {
   const simTime = () => rt.sim?.time ?? rt.time;
@@ -1160,34 +923,26 @@ function iotClasses(rt, M, L) {
     if (!rt.sim.radioNodes) rt.sim.radioNodes = new Map();
     return rt.sim.radioNodes;
   };
-  const copy = (v) =>
-    Array.isArray(v) ? v.map(copy) : v && typeof v === "object" ? { ...v } : v;
+  const copy = (v) => (Array.isArray(v) ? v.map(copy) : v && typeof v === 'object' ? { ...v } : v);
   return {
     MFRC522: ([ss, rst]) => {
       let mod = null;
       let halted = null; // HaltA sonrası aynı kart yeniden okunmaz (kart çekilene kadar)
       const uid = { size: 0, uidByte: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], sak: 0 };
       const card = () => {
-        mod = M.find("rc522", 0, ss, 2.5) || mod;
-        const c = mod && M.find("rc522", 0, ss, 2.5) ? mod.props.card : "none";
-        return c && c !== "none" ? c : null;
+        mod = M.find('rc522', 0, ss, 2.5) || mod;
+        const c = mod && M.find('rc522', 0, ss, 2.5) ? mod.props.card : 'none';
+        return c && c !== 'none' ? c : null;
       };
       return {
         PCD_Init: (args, n) => {
-          mod = M.find("rc522", 0, ss, 2.5);
-          if (!mod)
-            rt.serialWrite(
-              "⚠ RC522 bulunamadı: SDA pini, SPI hattı (11/12/13) ve 3.3V beslemesini kontrol et.\n",
-            );
+          mod = M.find('rc522', 0, ss, 2.5);
+          if (!mod) rt.serialWrite('⚠ RC522 bulunamadı: SDA pini, SPI hattı (11/12/13) ve 3.3V beslemesini kontrol et.\n');
           void rst;
           void n;
         },
         PCD_DumpVersionToSerial: () =>
-          rt.serialWrite(
-            mod
-              ? "Firmware Version: 0x92 = v2.0\n"
-              : "Firmware Version: 0x0 = (unknown)\nWARNING: Communication failure, is the MFRC522 properly connected?\n",
-          ),
+          rt.serialWrite(mod ? 'Firmware Version: 0x92 = v2.0\n' : 'Firmware Version: 0x0 = (unknown)\nWARNING: Communication failure, is the MFRC522 properly connected?\n'),
         PCD_SetAntennaGain: () => undefined,
         PICC_IsNewCardPresent: () => {
           const c = card();
@@ -1212,7 +967,7 @@ function iotClasses(rt, M, L) {
         },
         PCD_StopCrypto1: () => undefined,
         PICC_GetType: () => 4,
-        PICC_GetTypeName: () => "MIFARE 1KB",
+        PICC_GetTypeName: () => 'MIFARE 1KB',
         uid,
       };
     },
@@ -1228,16 +983,13 @@ function iotClasses(rt, M, L) {
       };
       let mod = null;
       const others = () => [...radios().values()].filter((o) => o !== node);
-      const key = (a) => (Array.isArray(a) ? a.join(",") : String(a));
+      const key = (a) => (Array.isArray(a) ? a.join(',') : String(a));
       return {
         begin: () => {
-          mod = M.find("nrf24", 2, ce, 1.9);
+          mod = M.find('nrf24', 2, ce, 1.9);
           node.ok = !!mod;
           if (mod) radios().set(`${rt.comp?.id}:${ce}`, node);
-          else
-            rt.serialWrite(
-              "⚠ nRF24L01 bulunamadı: CE/CSN pinleri, SPI hattı ve 3,3 V beslemesini kontrol et.\n",
-            );
+          else rt.serialWrite('⚠ nRF24L01 bulunamadı: CE/CSN pinleri, SPI hattı ve 3,3 V beslemesini kontrol et.\n');
           void csn;
           return node.ok ? 1 : 0;
         },
@@ -1270,13 +1022,7 @@ function iotClasses(rt, M, L) {
           rt.time += 0.001;
           let ack = 0;
           for (const o of others()) {
-            if (
-              !o.ok ||
-              !o.listening ||
-              o.channel !== node.channel ||
-              !o.readPipes.has(node.writePipe)
-            )
-              continue;
+            if (!o.ok || !o.listening || o.channel !== node.channel || !o.readPipes.has(node.writePipe)) continue;
             if (o.inbox.length < 3) o.inbox.push(copy(data));
             ack = 1;
           }
@@ -1299,46 +1045,33 @@ function iotClasses(rt, M, L) {
         flush_rx: () => {
           node.inbox.length = 0;
         },
-        printDetails: () =>
-          rt.serialWrite(
-            `STATUS = ${node.ok ? "0x0e" : "0x00"} RF_CH = 0x${node.channel.toString(16)}\n`,
-          ),
+        printDetails: () => rt.serialWrite(`STATUS = ${node.ok ? '0x0e' : '0x00'} RF_CH = 0x${node.channel.toString(16)}\n`),
       };
     },
-    RTC_DS3231: () => rtcClass("ds3231"),
-    RTC_DS1307: () => rtcClass("ds3231"),
+    RTC_DS3231: () => rtcClass('ds3231'),
+    RTC_DS1307: () => rtcClass('ds3231'),
     Adafruit_BMP280: () => {
       let mod = null;
       let addr = 0x77;
-      const get = () =>
-        (mod = M.i2cFind("bmp280", 3, 2, (c) => c.props.addr === addr) || null);
+      const get = () => (mod = M.i2cFind('bmp280', 3, 2, (c) => c.props.addr === addr) || null);
       return {
         begin: ([a = 0x77] = []) => {
           addr = a;
           return get() ? 1 : 0;
         },
         setSampling: () => undefined,
-        readTemperature: () =>
-          get() ? Number(mod.props.temp) + 0.01 * Math.sin(simTime() * 3) : NaN,
-        readPressure: () =>
-          get()
-            ? Number(mod.props.pressure) * 100 + 2 * Math.sin(simTime() * 2)
-            : NaN,
-        readAltitude: ([sea = 1013.25] = []) =>
-          get()
-            ? 44330 *
-              (1 - Math.pow(Number(mod.props.pressure) / sea, 1 / 5.255))
-            : NaN,
+        readTemperature: () => (get() ? Number(mod.props.temp) + 0.01 * Math.sin(simTime() * 3) : NaN),
+        readPressure: () => (get() ? Number(mod.props.pressure) * 100 + 2 * Math.sin(simTime() * 2) : NaN),
+        readAltitude: ([sea = 1013.25] = []) => (get() ? 44330 * (1 - Math.pow(Number(mod.props.pressure) / sea, 1 / 5.255)) : NaN),
       };
     },
     BH1750: () => {
       let mod = null;
-      const get = () => (mod = M.i2cFind("bh1750", 3, 2) || null);
+      const get = () => (mod = M.i2cFind('bh1750', 3, 2) || null);
       return {
         begin: () => (get() ? 1 : 0),
         configure: () => undefined,
-        readLightLevel: () =>
-          get() ? Math.round(Number(mod.props.lux) * 10) / 10 : -2,
+        readLightLevel: () => (get() ? Math.round(Number(mod.props.lux) * 10) / 10 : -2),
       };
     },
   };
@@ -1350,8 +1083,7 @@ function iotClasses(rt, M, L) {
       const st = M.stateOf(mod);
       if (st.base == null) {
         const src = mod.props.source;
-        const start =
-          src && src !== "pc" ? Date.parse(`${src}Z`) / 1000 : localUnixNow();
+        const start = src && src !== 'pc' ? Date.parse(`${src}Z`) / 1000 : localUnixNow();
         st.base = start - simTime();
       }
       return st;
@@ -1375,7 +1107,7 @@ function iotClasses(rt, M, L) {
             dayOfTheWeek: () => 0,
             unixtime: () => 0,
             secondstime: () => 0,
-            timestamp: () => "2165-165-165T165:165:85",
+            timestamp: () => '2165-165-165T165:165:85',
             isValid: () => 0,
           };
         }
@@ -1386,8 +1118,7 @@ function iotClasses(rt, M, L) {
         const u = dt?.__dt ? dt.__unix : Number(dt) || 0;
         state().base = u - simTime();
       },
-      getTemperature: () =>
-        get() ? Math.round(Number(mod.props.temp) * 4) / 4 : 0,
+      getTemperature: () => (get() ? Math.round(Number(mod.props.temp) * 4) / 4 : 0),
     };
   }
 }
@@ -1397,16 +1128,15 @@ function sdObject(rt, M, L, fmtPrint) {
   let mod = null;
   let cs = null;
   const card = () => {
-    const m = cs != null ? M.find("sdcard", 5, cs, 3) : null;
+    const m = cs != null ? M.find('sdcard', 5, cs, 3) : null;
     mod = m;
     return m && m.props.inserted !== false ? m : null;
   };
   const files = () => {
-    if (!mod.props.files || typeof mod.props.files !== "object")
-      mod.props.files = {};
+    if (!mod.props.files || typeof mod.props.files !== 'object') mod.props.files = {};
     return mod.props.files;
   };
-  const norm = (n) => String(n || "").replace(/^\/+/, "");
+  const norm = (n) => String(n || '').replace(/^\/+/, '');
   const busy = () => {
     const st = M.stateOf(mod);
     st.busy = true;
@@ -1419,17 +1149,13 @@ function sdObject(rt, M, L, fmtPrint) {
     const n = norm(name);
     const write = mode !== 0x01;
     if (!write && !(n in fs)) return 0;
-    if (write && !(n in fs)) fs[n] = "";
+    if (write && !(n in fs)) fs[n] = '';
     let pos = 0;
     let open = true;
-    const text = () => fs[n] ?? "";
+    const text = () => fs[n] ?? '';
     const add = (s) => {
       if (!open || !write) return 0;
-      if (String(fs[n]).length + String(s).length > 200000)
-        throw new CodeError(
-          "SD kart doldu (simülasyon sınırı 200 KB/dosya).",
-          rt.line,
-        );
+      if (String(fs[n]).length + String(s).length > 200000) throw new CodeError('SD kart doldu (simülasyon sınırı 200 KB/dosya).', rt.line);
       fs[n] = text() + s;
       busy();
       return String(s).length;
@@ -1437,9 +1163,8 @@ function sdObject(rt, M, L, fmtPrint) {
     const f = {
       __file: true,
       print: (args, nd) => add(fmtPrint(args, nd)),
-      println: (args, nd) =>
-        add(`${args.length ? fmtPrint(args, nd) : ""}\r\n`),
-      write: ([v]) => add(typeof v === "string" ? v : String.fromCharCode(v)),
+      println: (args, nd) => add(`${args.length ? fmtPrint(args, nd) : ''}\r\n`),
+      write: ([v]) => add(typeof v === 'string' ? v : String.fromCharCode(v)),
       read: () => {
         const t = text();
         return pos < t.length ? t.charCodeAt(pos++) : -1;
@@ -1451,7 +1176,7 @@ function sdObject(rt, M, L, fmtPrint) {
       available: () => Math.max(0, text().length - pos),
       readStringUntil: ([ch]) => {
         const t = text();
-        const c = typeof ch === "number" ? String.fromCharCode(ch) : String(ch);
+        const c = typeof ch === 'number' ? String.fromCharCode(ch) : String(ch);
         const i = t.indexOf(c, pos);
         const out = t.slice(pos, i < 0 ? t.length : i);
         pos = i < 0 ? t.length : i + 1;
@@ -1480,11 +1205,7 @@ function sdObject(rt, M, L, fmtPrint) {
     begin: ([pin = 10], n) => {
       cs = pin;
       if (!card()) {
-        rt.serialWrite(
-          mod
-            ? "⚠ SD kart takılı değil.\n"
-            : "⚠ SD kart modülü bulunamadı: CS pini, SPI hattı (11/12/13) ve 5 V beslemeyi kontrol et.\n",
-        );
+        rt.serialWrite(mod ? '⚠ SD kart takılı değil.\n' : '⚠ SD kart modülü bulunamadı: CS pini, SPI hattı (11/12/13) ve 5 V beslemeyi kontrol et.\n');
         return 0;
       }
       void L(n);
