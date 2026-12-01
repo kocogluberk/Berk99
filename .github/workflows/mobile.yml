@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+# mobil derlemede masaüstü (Electron) ikili dosyası gerekmez
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
 jobs:
   android:
     runs-on: ubuntu-latest
