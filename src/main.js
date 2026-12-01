@@ -19,6 +19,7 @@ import { runBode, cutoff, drawBode } from './ui/bode.js';
 import { toSpice } from './export/spice.js';
 import { t, setLang, savedLang, lang } from './i18n.js';
 import { setIcon } from './ui/icons.js';
+import { openDatasheet } from './ui/datasheet.js';
 
 const $ = (sel) => document.querySelector(sel);
 // Arayüz ikonları (data-icon / data-text)
@@ -494,6 +495,7 @@ function renderProps() {
   body.innerHTML = `
     <div class="ptitle"><span class="pico lib-ico">${partGlyph(def)}</span><b>${c.label}</b><span>${esc(def.name)}</span></div>
     ${def.desc ? `<p class="hint desc">${esc(def.desc)}</p>` : ''}
+    ${c.type !== 'junction' ? '<button type="button" class="small ds-open" data-ds="1">📄 Teknik bilgi kartı</button>' : ''}
     ${
       showReadings
         ? `<div class="readings">
@@ -514,6 +516,7 @@ function renderProps() {
       <button id="p-del" class="danger" title="Del">Sil</button>
     </div>`;
   bindFields(body, c, def);
+  body.querySelector('[data-ds]')?.addEventListener('click', () => openDatasheet(c.type, c));
   $('#p-rot')?.addEventListener('click', rotateSelected);
   body.querySelector('[data-generic-repair]')?.addEventListener('click', () => {
     record();

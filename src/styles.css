@@ -550,3 +550,39 @@ kbd { background: var(--panel-3); border: 1px solid var(--line-2); border-radius
   #setup { border-right: 0; border-top: 1px solid var(--line); }
   #toasts { max-width: calc(100% - 28px); }
 }
+
+/* ---------- teknik bilgi kartı ---------- */
+.lib-info { margin-left: auto; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 2px; color: var(--muted); font-size: 12px; opacity: 0; }
+.lib-card:hover .lib-info { opacity: 1; }
+.lib-info:hover { background: var(--accent-soft); color: var(--accent); }
+.ds-open { margin: 0 0 10px; }
+.ds-card { width: min(1040px, 100%); }
+.ds-title { display: flex; gap: 12px; align-items: center; }
+.ds-title .lib-ico { flex: 0 0 48px; height: 32px; color: var(--accent); }
+.ds-title .lib-ico svg { width: 48px; height: 32px; }
+.ds-close { border: 0; background: transparent; font-size: 16px; padding: 4px 8px; }
+.ds-body-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 10px 16px 16px; overflow-y: auto; min-height: 0; }
+.ds-col h3 { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.ds-col h3:first-child { margin-top: 2px; }
+.ds-col p, .ds-col li { font-size: 12.5px; line-height: 1.55; }
+.ds-col ul { padding-left: 18px; margin: 4px 0; }
+.ds-desc { color: var(--text); margin: 0 0 6px; }
+.ds-tbl th { width: 46%; font: 500 11.5px var(--ui); text-transform: none; letter-spacing: 0; color: var(--muted); border-bottom: 1px solid var(--line); }
+.ds-tbl td { white-space: normal; font-family: var(--mono); }
+.ds-pins td:last-child { font-family: var(--ui); color: var(--muted); }
+.ds-pins tbody tr { cursor: default; }
+.ds-warn li::marker { color: var(--warn); }
+.ds-diagram { width: 100%; height: auto; max-height: 300px; background: var(--input-bg); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; }
+.ds-diagram .ds-body { fill: var(--panel-3); stroke: var(--line-2); stroke-width: 1.5; }
+.ds-diagram .ds-notch { fill: none; stroke: var(--line-2); stroke-width: 1.5; }
+.ds-diagram .ds-name { fill: var(--text-strong); font: 600 12px var(--mono); }
+.ds-diagram .ds-pin { fill: #c9a227; stroke: var(--bg); stroke-width: 1; }
+.ds-diagram .ds-pinname { fill: var(--text); font: 500 10.5px var(--mono); }
+.ds-diagram .ds-pinnum { fill: var(--muted); font: 9px var(--mono); }
+.ds-diagram .ds-sym .sym { fill: none; stroke: var(--text-strong); stroke-width: 2; }
+.ds-diagram .ds-sym text { fill: var(--text-strong); }
+@media (max-width: 860px) { .ds-body-wrap { grid-template-columns: 1fr; } }
+.ds-pins th { width: auto !important; }
+.ds-pins th:first-child, .ds-pins td:first-child { width: 34px; }
+.ds-pins td:nth-child(2) { white-space: nowrap; width: 34%; }
+.ds-pins td:last-child { width: 60%; }

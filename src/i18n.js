@@ -108,6 +108,8 @@ const DICT = {
   Parçalar: 'Parts', 'Çözüm OK': 'Solved OK', Çözülemedi: 'Not solvable', Yakınsamadı: 'Not converged', Yavaşlatıldı: 'Slowed down',
   'Dışa aktar…': 'Export…', 'Akım animasyonu': 'Current animation', 'Parça etiketleri': 'Part labels', 'Kabloları gerilime göre renklendir': 'Color wires by voltage',
   'Devre oluştur': 'Create circuit', 'Simülasyon zamanı': 'Simulation time', 'Çözücü durumu': 'Solver status',
+  'Teknik bilgi kartı': 'Datasheet', 'Teknik değerler': 'Specifications', 'Nasıl çalışır?': 'How it works', 'Tipik kullanım': 'Typical use', Dikkat: 'Caution',
+  'Pin şeması': 'Pinout', Pin: 'Pin', Görev: 'Function', Model: 'Model', Tip: 'Type', Boyut: 'Size', Lens: 'Lens',
   // ders paneli
   'Öğretici simülasyon': 'Educational simulation', '← Dersler': '← Lessons', Konu: 'Theory', Sınav: 'Quiz', Özet: 'Summary',
   'Bu derste öğreneceklerin': 'In this lesson you will learn', 'Uygulamaya geç →': 'Go to practice →', 'Başlangıç devresini kur': 'Build the starting circuit',

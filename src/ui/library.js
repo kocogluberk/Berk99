@@ -1,6 +1,7 @@
 // Malzeme kütüphanesi: kategorili, aranabilir parça listesi (tıkla veya sahneye sürükle).
 import { allParts, CATEGORIES } from '../parts/index.js';
 import { SYMBOLS } from './schematic.js';
+import { openDatasheet } from './datasheet.js';
 
 const SYM_ALIAS = { irled: 'led', reed: 'switch', tilt: 'switch', spdt: 'switch', supercap: 'electrolytic', phototr: 'ldr', speaker: 'buzzer', dcsupply: 'battery', solar: 'battery' };
 
@@ -52,8 +53,15 @@ export function renderLibrary(root, { onAdd }) {
         b.dataset.type = p.type;
         b.draggable = true;
         b.title = p.desc || p.name;
-        b.innerHTML = `<span class="lib-ico" aria-hidden="true">${partGlyph(p)}</span><span class="lib-name">${p.name}</span>`;
-        b.addEventListener('click', () => onAdd(p.type));
+        b.innerHTML = `<span class="lib-ico" aria-hidden="true">${partGlyph(p)}</span><span class="lib-name">${p.name}</span><span class="lib-info" role="button" tabindex="-1" title="Teknik bilgi kartı">ⓘ</span>`;
+        b.addEventListener('click', (e) => {
+          if (e.target.closest('.lib-info')) {
+            e.stopPropagation();
+            openDatasheet(p.type);
+            return;
+          }
+          onAdd(p.type);
+        });
         b.addEventListener('dragstart', (e) => {
           e.dataTransfer.setData('text/x-part', p.type);
           e.dataTransfer.effectAllowed = 'copy';
