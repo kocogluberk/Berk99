@@ -1,5 +1,6 @@
 // Ders paneli (öğretici simülasyon): seviyeler, konu anlatımı, uygulama adımları, ölçüm/hesap soruları, sınav ve özet.
 import { LEVELS, LESSONS } from '../lessons/index.js';
+import { autoLink } from '../lessons/glossary.js';
 
 export { LESSONS };
 
@@ -9,6 +10,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&
 /** Ders metni biçimi: **kalın**, *italik*, `kod`, satır sonu; HTML etiketlerine izin verilir (içerik bize ait). */
 export function md(s) {
   return String(s)
+    // [[terim]] ya da [[terim|görünen yazı]] → sözlük bağlantısı
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, id, txt) => `<a class="gl-term" data-term="${esc(id.trim())}" tabindex="0">${esc((txt || id).trim())}</a>`)
     .replace(/`(.+?)`/g, (m, c) => `<code>${esc(c)}</code>`)
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/(^|[\s(])\*(?!\s)([^*]+?)\*(?=[\s.,;:)!?]|$)/g, '$1<i>$2</i>')
@@ -206,11 +209,13 @@ export class LessonPanel {
   }
 
   theoryHTML(l) {
+    // her terim bir derste yalnızca ilk geçtiği yerde sözlüğe bağlanır
+    const seen = new Set();
     const blocks = (l.theory || [])
       .map((b, i) => {
         if (b.h) return `<h3>${md(b.h)}</h3>`;
-        if (b.p) return `<p>${md(b.p)}</p>`;
-        if (b.list) return `<ul>${b.list.map((x) => `<li>${md(x)}</li>`).join('')}</ul>`;
+        if (b.p) return `<p>${autoLink(md(b.p), seen)}</p>`;
+        if (b.list) return `<ul>${b.list.map((x) => `<li>${autoLink(md(x), seen)}</li>`).join('')}</ul>`;
         if (b.steps) return `<ol>${b.steps.map((x) => `<li>${md(x)}</li>`).join('')}</ol>`;
         if (b.formula) return `<div class="ls-formula"><div class="f">${b.formula}</div>${b.where ? `<div class="w">${md(b.where)}</div>` : ''}</div>`;
         if (b.fig) return `<figure class="ls-fig">${b.fig}${b.caption ? `<figcaption>${md(b.caption)}</figcaption>` : ''}</figure>`;

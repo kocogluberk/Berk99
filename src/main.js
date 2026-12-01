@@ -22,6 +22,7 @@ import { setIcon } from './ui/icons.js';
 import { openDatasheet } from './ui/datasheet.js';
 import { explainHTML } from './ui/explain.js';
 import { ToolsPanel } from './ui/calculators.js';
+import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 
 const $ = (sel) => document.querySelector(sel);
 // Arayüz ikonları (data-icon / data-text)
@@ -209,6 +210,8 @@ const lessons = new LessonPanel($('#pane-lessons'), {
 // Araçlar: hesaplayıcılar (seçili parçaya uygula)
 // eslint-disable-next-line no-var
 var tools = new ToolsPanel($('#pane-tools'), {
+  openGlossary: () => openGlossary(),
+  openFormulas: () => openFormulas({ print: (body) => printDocument(printPage('Devre 3B — formül kartları', body), 'formul-kartlari.pdf') }),
   selected: () => {
     const s = view.selected;
     return s?.kind === 'comp' ? circuit.getComponent(s.id) : null;
@@ -220,6 +223,13 @@ var tools = new ToolsPanel($('#pane-tools'), {
     view.select({ kind: 'comp', id: c.id });
     changed();
     toast(`${c.label} güncellendi.`);
+  },
+});
+installTermPopovers(document);
+setGlossaryHooks({
+  openLesson: (id) => {
+    selectTab('lessons');
+    lessons.open(id);
   },
 });
 const schematic = new SchematicView($('#viewport'), { onSelect: (sel) => view.select(sel) });
@@ -1444,22 +1454,40 @@ async function exportAs(kind) {
     </tbody></table>
     <p class="foot">${t('Toplam (tahmini)')}: <b>${total.toFixed(2)} TL</b> — ${t('fiyatlar tahminidir, değişebilir.')}</p>
     </body></html>`;
-    if (window.devre?.htmlToPdf) {
-      try {
-        const b64 = await window.devre.htmlToPdf(html);
-        await saveBlob({ name: 'devre-sema.pdf', data: b64, encoding: 'base64', mime: 'application/pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
-      } catch (err) {
-        toast(`PDF: ${err.message}`, 'bad');
-      }
-    } else {
-      const w = window.open('', '_blank');
-      if (!w) return toast(t('Açılır pencere engellendi.'), 'bad');
-      w.document.write(html);
-      w.document.close();
-      w.focus();
-      w.print();
-    }
+    await printDocument(html, 'devre-sema.pdf');
   }
+}
+
+/** Tam HTML belgesini PDF olarak kaydet (Electron) ya da tarayıcıda yazdır. */
+async function printDocument(html, name) {
+  if (window.devre?.htmlToPdf) {
+    try {
+      const b64 = await window.devre.htmlToPdf(html);
+      await saveBlob({ name, data: b64, encoding: 'base64', mime: 'application/pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    } catch (err) {
+      toast(`PDF: ${err.message}`, 'bad');
+    }
+  } else {
+    const w = window.open('', '_blank');
+    if (!w) return toast(t('Açılır pencere engellendi.'), 'bad');
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    w.print();
+  }
+}
+
+/** Yazdırma için sade A4 sayfa şablonu */
+function printPage(title, body, css = '') {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    body { font: 12px system-ui, sans-serif; color: #0f172a; margin: 14mm; }
+    h1 { font-size: 20px; margin: 0 0 10px; } h3 { font-size: 14px; margin: 14px 0 6px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px; }
+    .fm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .fm-card { border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; break-inside: avoid; }
+    .fm-f { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12.5px; background: #eff6ff; padding: 3px 5px; border-radius: 4px; }
+    .muted, .fm-ex { color: #475569; font-size: 11px; }
+    ${css}
+  </style></head><body><h1>${esc(title)}</h1>${body}<p class="muted">Devre 3B · ${new Date().toLocaleDateString('tr-TR')}</p></body></html>`;
 }
 $('#export-menu').addEventListener('change', (e) => {
   const v = e.target.value;

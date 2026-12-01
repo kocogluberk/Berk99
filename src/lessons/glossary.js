@@ -1,0 +1,224 @@
+// Elektronik sözlüğü ve formül kartları.
+// Terim: { id, tr, en, def, unit?, formula?, example?, lesson?, alias?: [kök...], see?: [id...], auto?: false }
+// alias: ders metinlerinde otomatik bağlantı için kökler (Türkçe ekler kökten sonra gelebilir).
+
+export const TERMS = [
+  // --------------------------------------------------------------- temel büyüklükler
+  { id: 'akim', tr: 'Akım', en: 'Current', unit: 'amper (A)', alias: ['akım'], def: 'Bir iletkenden birim zamanda geçen elektrik yükü miktarı. Su benzetmesinde borudan saniyede geçen su miktarıdır.', formula: 'I = Q / t', example: 'Bir LED tipik olarak 10–20 mA akımla yanar.', lesson: 'l1-elektrik', see: ['gerilim', 'direnc', 'ampermetre'] },
+  { id: 'gerilim', tr: 'Gerilim (voltaj)', en: 'Voltage', unit: 'volt (V)', alias: ['gerilim', 'voltaj', 'potansiyel fark'], def: 'İki nokta arasındaki elektriksel potansiyel farkı; yükleri iten “basınç”. Her zaman iki nokta arasında ölçülür.', formula: 'V = W / Q', example: 'AA pil 1,5 V, USB 5 V verir.', lesson: 'l1-elektrik', see: ['akim', 'toprak', 'voltmetre'] },
+  { id: 'direnc', tr: 'Direnç', en: 'Resistance / resistor', unit: 'ohm (Ω)', alias: ['direnç', 'rezistans'], def: 'Akıma karşı gösterilen zorluk; ya da bu amaçla üretilmiş iki uçlu parça. Direnç akımı sınırlar ve enerjiyi ısıya çevirir.', formula: 'R = V / I', example: '330 Ω direnç 5 V’ta ≈15 mA geçirir.', lesson: 'l2-ohm', see: ['ohm-yasasi', 'renk-kodu', 'guc'] },
+  { id: 'guc', tr: 'Güç', en: 'Power', unit: 'watt (W)', alias: ['güç', 'watt'], def: 'Birim zamanda harcanan ya da aktarılan enerji. Dirençlerde ısıya dönüşür; parçanın anma gücü aşılırsa yanar.', formula: 'P = V · I = I² · R = V² / R', example: '9 V’ta 330 Ω direnç 0,245 W harcar: ¼ W direnç sınırdadır.', lesson: 'l2-guc', see: ['anma-gucu', 'enerji'] },
+  { id: 'enerji', tr: 'Enerji', en: 'Energy', unit: 'joule (J), Wh', alias: ['enerji'], def: 'İş yapabilme yeteneği. Elektrikte güç × zamandır; faturalar kWh ile ölçer.', formula: 'E = P · t', example: '10 W lamba 5 saatte 50 Wh harcar.', lesson: 'l2-guc' },
+  { id: 'yuk', tr: 'Elektrik yükü', en: 'Charge', unit: 'coulomb (C)', alias: ['elektrik yükü'], def: 'Elektronların ve protonların temel özelliği. 1 C ≈ 6,24 × 10¹⁸ elektron.', formula: 'Q = I · t', lesson: 'l1-elektrik' },
+  { id: 'frekans', tr: 'Frekans', en: 'Frequency', unit: 'hertz (Hz)', alias: ['frekans'], def: 'Periyodik bir olayın saniyedeki tekrar sayısı. Şebeke 50 Hz’dir.', formula: 'f = 1 / T', example: '1 ms periyot → 1 kHz.', lesson: 'l5-ac', see: ['periyot'] },
+  { id: 'periyot', tr: 'Periyot', en: 'Period', unit: 'saniye (s)', alias: ['periyot'], def: 'Bir tam dalganın sürdüğü zaman.', formula: 'T = 1 / f', lesson: 'l5-ac', see: ['frekans'] },
+  { id: 'empedans', tr: 'Empedans', en: 'Impedance', unit: 'ohm (Ω)', alias: ['empedans'], def: 'AC devrelerde direncin genelleşmiş hali: frekansa bağlı direnç + reaktans.', formula: 'X_C = 1 / (2πfC),  X_L = 2πfL', lesson: 'l5-filtre' },
+  { id: 'kapasite', tr: 'Kapasitans', en: 'Capacitance', unit: 'farad (F)', alias: ['kapasitans', 'sığa'], def: 'Bir kondansatörün volt başına depolayabildiği yük.', formula: 'C = Q / V', example: '100 µF, 5 V’ta 0,5 mC yük tutar.', lesson: 'l3-kondansator', see: ['kondansator'] },
+  { id: 'enduktans', tr: 'Endüktans', en: 'Inductance', unit: 'henry (H)', alias: ['endüktans'], def: 'Bir bobinin akım değişimine karşı koyma özelliği; enerjiyi manyetik alanda depolar.', formula: 'V = L · dI/dt', lesson: 'l3-bobin', see: ['bobin'] },
+
+  // --------------------------------------------------------------- yasalar ve kavramlar
+  { id: 'ohm-yasasi', tr: 'Ohm yasası', en: "Ohm's law", alias: ['ohm yasa'], def: 'Bir dirençteki gerilim, akım ile direncin çarpımına eşittir. Elektroniğin en temel bağıntısı.', formula: 'V = I · R', example: '9 V / 450 Ω = 20 mA.', lesson: 'l2-ohm', see: ['akim', 'gerilim', 'direnc'] },
+  { id: 'kirchhoff-akim', tr: 'Kirchhoff akım yasası (KAY)', en: "Kirchhoff's current law", alias: ['kirchhoff akım', 'kay'], auto: false, def: 'Bir düğüme giren akımların toplamı çıkan akımların toplamına eşittir (yük birikmez).', formula: 'Σ I_giren = Σ I_çıkan', lesson: 'l2-kirchhoff', see: ['dugum', 'kirchhoff-gerilim'] },
+  { id: 'kirchhoff-gerilim', tr: 'Kirchhoff gerilim yasası (KGY)', en: "Kirchhoff's voltage law", alias: ['kirchhoff gerilim', 'kgy'], auto: false, def: 'Kapalı bir çevre boyunca gerilim yükselmeleri ve düşümlerinin toplamı sıfırdır.', formula: 'Σ V = 0', lesson: 'l2-kirchhoff', see: ['kirchhoff-akim'] },
+  { id: 'kirchhoff', tr: 'Kirchhoff yasaları', en: "Kirchhoff's laws", alias: ['kirchhoff'], def: 'Devre çözümünün iki temel kuralı: düğümde akımlar dengelenir (KAY), çevrede gerilimler dengelenir (KGY).', lesson: 'l2-kirchhoff', see: ['kirchhoff-akim', 'kirchhoff-gerilim'] },
+  { id: 'dugum', tr: 'Düğüm', en: 'Node', alias: ['düğüm'], def: 'İki ya da daha fazla parçanın birleştiği, aynı gerilimdeki bağlantı noktası. Aynı kabloyla bağlı tüm noktalar tek düğümdür.', lesson: 'l2-kirchhoff' },
+  { id: 'seri', tr: 'Seri bağlantı', en: 'Series connection', alias: ['seri bağ', 'seri devre'], def: 'Parçaların uç uca, tek yol oluşturacak şekilde bağlanması. Hepsinden aynı akım geçer, gerilim paylaşılır.', formula: 'R_eş = R1 + R2 + …', lesson: 'l2-seri', see: ['paralel'] },
+  { id: 'paralel', tr: 'Paralel bağlantı', en: 'Parallel connection', alias: ['paralel'], def: 'Parçaların aynı iki düğüm arasına bağlanması. Hepsinde aynı gerilim olur, akım paylaşılır.', formula: '1/R_eş = 1/R1 + 1/R2 + …', lesson: 'l2-paralel', see: ['seri'] },
+  { id: 'gerilim-bolucu', tr: 'Gerilim bölücü', en: 'Voltage divider', alias: ['gerilim bölücü', 'bölücü'], def: 'Seri iki dirençle bir gerilimin istenen oranda bir kısmını elde etme yöntemi.', formula: 'V_çıkış = V_giriş · R2 / (R1 + R2)', example: '9 V, 10 k + 4,7 k → 2,88 V.', lesson: 'l2-bolucu', see: ['potansiyometre'] },
+  { id: 'kisa-devre', tr: 'Kısa devre', en: 'Short circuit', alias: ['kısa devre'], def: 'Kaynağın iki ucunun neredeyse sıfır dirençle birbirine bağlanması. Çok büyük akım akar; pil ısınır, kablolar yanabilir.', lesson: 'l1-kisadevre', see: ['acik-devre', 'sigorta'] },
+  { id: 'acik-devre', tr: 'Açık devre', en: 'Open circuit', alias: ['açık devre'], def: 'Akımın yolunun bir yerde kesik olması; akım akmaz. Açık bir anahtar ya da kopuk kablo.', lesson: 'l1-kisadevre', see: ['kisa-devre'] },
+  { id: 'kapali-devre', tr: 'Kapalı devre', en: 'Closed circuit', alias: ['kapalı devre'], def: 'Kaynaktan çıkıp yük üzerinden kaynağa geri dönen kesintisiz yol; akım akar.', lesson: 'l1-elektrik' },
+  { id: 'toprak', tr: 'Toprak (GND)', en: 'Ground', alias: ['toprak', 'gnd', 'şase'], def: 'Devrede gerilimlerin ölçüldüğü 0 V referans noktası. Genelde kaynağın eksi ucu.', lesson: 'l1-elektrik' },
+  { id: 'esdeger-direnc', tr: 'Eşdeğer direnç', en: 'Equivalent resistance', alias: ['eşdeğer direnç'], def: 'Bir direnç grubunun yerine konabilecek tek direncin değeri.', lesson: 'l2-seri' },
+  { id: 'dc', tr: 'Doğru akım (DC)', en: 'Direct current', alias: ['doğru akım'], def: 'Yönü ve (çoğunlukla) değeri sabit akım. Piller ve adaptörler DC verir.', lesson: 'l1-elektrik', see: ['ac'] },
+  { id: 'ac', tr: 'Alternatif akım (AC)', en: 'Alternating current', alias: ['alternatif akım'], def: 'Yönü periyodik olarak değişen akım. Şebeke 230 V, 50 Hz sinüs AC’dir.', lesson: 'l5-ac', see: ['rms', 'frekans'] },
+  { id: 'rms', tr: 'Etkin değer (RMS)', en: 'RMS value', alias: ['rms', 'etkin değer'], def: 'Bir AC geriliminin aynı ısıyı üreten DC eşdeğeri. Sinüste tepe değerin 0,707 katı.', formula: 'V_rms = V_tepe / √2', example: '230 V_rms → 325 V tepe.', lesson: 'l5-ac' },
+  { id: 'tepe', tr: 'Tepe değeri', en: 'Peak value', alias: ['tepe değer', 'tepeden tepeye'], def: 'Dalganın ulaştığı en yüksek değer; tepeden tepeye (Vpp) ise en yüksek ile en düşük arasındaki fark.', formula: 'Vpp = 2 · V_tepe', lesson: 'l5-osiloskop' },
+  { id: 'zaman-sabiti', tr: 'Zaman sabiti (τ)', en: 'Time constant', alias: ['zaman sabit'], def: 'RC devresinin dolma/boşalma hızını belirleyen süre. 1τ’da %63, 5τ’da ≈%99 dolar.', formula: 'τ = R · C', example: '10 kΩ × 100 µF = 1 s.', lesson: 'l3-kondansator' },
+  { id: 'kesim-frekansi', tr: 'Kesim frekansı', en: 'Cutoff frequency', alias: ['kesim frekans'], def: 'Bir filtrenin çıkışının girişin %70,7’sine (−3 dB) düştüğü frekans.', formula: 'f_c = 1 / (2π · R · C)', lesson: 'l5-filtre', see: ['filtre'] },
+  { id: 'filtre', tr: 'Filtre', en: 'Filter', alias: ['filtre'], def: 'Belirli frekansları geçirip diğerlerini zayıflatan devre (alçak geçiren, yüksek geçiren…).', lesson: 'l5-filtre', see: ['kesim-frekansi'] },
+  { id: 'kazanc', tr: 'Kazanç', en: 'Gain', alias: ['kazanç'], def: 'Çıkış sinyalinin girişe oranı. Transistörde β = Ic / Ib; op-amp’ta V_çıkış / V_giriş.', formula: 'A = V_çıkış / V_giriş', lesson: 'l4-kazanc', see: ['beta'] },
+  { id: 'verim', tr: 'Verim', en: 'Efficiency', alias: ['verim'], def: 'Faydalı çıkış gücünün harcanan giriş gücüne oranı.', formula: 'η = P_çıkış / P_giriş', lesson: 'l4-regulator' },
+  { id: 'anma-gucu', tr: 'Anma gücü', en: 'Power rating', alias: ['anma güc'], def: 'Bir parçanın ısınıp bozulmadan sürekli harcayabileceği en büyük güç.', example: 'Çoğu breadboard direnci ¼ W’tır.', lesson: 'l2-guc' },
+  { id: 'tolerans', tr: 'Tolerans', en: 'Tolerance', alias: ['tolerans'], def: 'Bir parçanın gerçek değerinin etiket değerinden en fazla ne kadar sapabileceği (ör. ±%5).', lesson: 'l1-direnc' },
+  { id: 'renk-kodu', tr: 'Renk kodu', en: 'Color code', alias: ['renk kod'], def: 'Direnç değerinin renkli bantlarla yazılması. 4 bantta: 2 hane, çarpan, tolerans.', example: 'Sarı-mor-kırmızı-altın = 4,7 kΩ ±%5.', lesson: 'l1-direnc', see: ['direnc'] },
+
+  // --------------------------------------------------------------- parçalar
+  { id: 'pil', tr: 'Pil / batarya', en: 'Battery', alias: ['pil', 'batarya'], def: 'Kimyasal enerjiyi elektriğe çeviren kaynak. Kapasitesi mAh ile verilir; iç direnci yük altında gerilimi düşürür.', lesson: 'l1-pil', see: ['kapasite-mah', 'ic-direnc'] },
+  { id: 'kapasite-mah', tr: 'Pil kapasitesi (mAh)', en: 'Battery capacity', alias: ['mah'], def: 'Pilin verebileceği toplam yük. 2000 mAh ≈ 100 mA’de 20 saat.', formula: 't ≈ kapasite / akım', lesson: 'l1-pil' },
+  { id: 'ic-direnc', tr: 'İç direnç', en: 'Internal resistance', alias: ['iç direnç'], def: 'Bir kaynağın içindeki direnç; çekilen akım arttıkça uç gerilimi düşer.', formula: 'V_uç = E − I · r', lesson: 'l1-pil' },
+  { id: 'potansiyometre', tr: 'Potansiyometre', en: 'Potentiometer', alias: ['potansiyometre', 'trimpot'], def: 'Orta ucu kaydırılabilen ayarlı direnç; ayarlı gerilim bölücü olarak kullanılır.', lesson: 'l2-bolucu', see: ['gerilim-bolucu'] },
+  { id: 'kondansator', tr: 'Kondansatör', en: 'Capacitor', alias: ['kondansatör', 'kapasitör'], def: 'İki iletken levha arasında yalıtkan olan, elektrik yükü depolayan parça. DC’yi bloklar, AC’yi geçirir.', formula: 'Q = C · V', lesson: 'l3-kondansator', see: ['elektrolitik', 'kapasite', 'zaman-sabiti'] },
+  { id: 'elektrolitik', tr: 'Elektrolitik kondansatör', en: 'Electrolytic capacitor', alias: ['elektrolitik'], def: 'Büyük kapasiteli, kutuplu kondansatör. Ters bağlanırsa ya da anma gerilimi aşılırsa patlayabilir.', lesson: 'l3-kondansator' },
+  { id: 'bobin', tr: 'Bobin (indüktör)', en: 'Inductor', alias: ['bobin', 'indüktör'], def: 'Tel sarımından oluşan, enerjiyi manyetik alanda depolayan parça. Akımın ani değişmesine karşı koyar.', lesson: 'l3-bobin', see: ['enduktans', 'trafo'] },
+  { id: 'diyot', tr: 'Diyot', en: 'Diode', alias: ['diyot'], def: 'Akımı yalnızca anottan katoda geçiren yarı iletken. İletimde ≈0,6–0,7 V düşer.', lesson: 'l3-diyot', see: ['led', 'zener', 'dogrultma'] },
+  { id: 'led', tr: 'LED', en: 'LED', alias: ['led'], def: 'Işık yayan diyot. Rengine göre 1,8–3,3 V eşik gerilimi vardır; mutlaka seri direnç ile akımı sınırlanmalı.', formula: 'R = (V_kaynak − V_f) / I', lesson: 'l3-led', see: ['diyot', 'esik-gerilimi'] },
+  { id: 'esik-gerilimi', tr: 'Eşik (ileri) gerilimi', en: 'Forward voltage', alias: ['eşik gerilim', 'ileri gerilim'], def: 'Diyot ya da LED’in iletime geçmesi için gereken yaklaşık gerilim (V_f).', example: 'Kırmızı LED ≈1,9 V, mavi ≈3,1 V.', lesson: 'l3-led' },
+  { id: 'anot', tr: 'Anot / katot', en: 'Anode / cathode', alias: ['anot', 'katot'], def: 'Diyotun artı (anot) ve eksi (katot) uçları. LED’de uzun bacak anot, kesik kenar katottur.', lesson: 'l3-diyot' },
+  { id: 'zener', tr: 'Zener diyot', en: 'Zener diode', alias: ['zener'], def: 'Ters yönde belirli bir gerilimde (ör. 5,1 V) iletime geçen diyot; basit gerilim sabitleyici.', lesson: 'l3-diyot' },
+  { id: 'transistor', tr: 'Transistör', en: 'Transistor', alias: ['transistör'], def: 'Küçük bir akım ya da gerilimle büyük bir akımı kontrol eden yarı iletken: anahtar ve yükselteç.', lesson: 'l4-transistor-anahtar', see: ['bjt', 'mosfet'] },
+  { id: 'bjt', tr: 'BJT (NPN / PNP)', en: 'Bipolar junction transistor', alias: ['bjt', 'npn', 'pnp'], def: 'Baz akımıyla kollektör akımını kontrol eden transistör. Uçları: kollektör (C), baz (B), emiter (E).', formula: 'Ic = β · Ib', lesson: 'l4-transistor-anahtar', see: ['beta', 'doyum', 'kesim'] },
+  { id: 'beta', tr: 'Akım kazancı (β, hFE)', en: 'Current gain', alias: ['hfe'], def: 'BJT’de kollektör akımının baz akımına oranı; tipik 100–300.', formula: 'β = Ic / Ib', lesson: 'l4-kazanc' },
+  { id: 'doyum', tr: 'Doyum', en: 'Saturation', alias: ['doyum'], def: 'Transistörün tamamen açık olduğu durum: Vce ≈ 0,2 V, akımı artık yük belirler. Anahtar olarak kullanımda istenir.', lesson: 'l4-transistor-anahtar', see: ['kesim'] },
+  { id: 'kesim', tr: 'Kesim', en: 'Cut-off', alias: ['kesim'], def: 'Transistörün kapalı olduğu durum: baz akımı yok, kollektör akımı ≈ 0.', lesson: 'l4-transistor-anahtar' },
+  { id: 'mosfet', tr: 'MOSFET', en: 'MOSFET', alias: ['mosfet'], def: 'Kapı (gate) gerilimiyle sürülen transistör. Kapıdan neredeyse akım çekmez; motor ve güç anahtarlamada kullanılır.', lesson: 'l4-motor', see: ['esik-vth'] },
+  { id: 'esik-vth', tr: 'Eşik gerilimi (Vth)', en: 'Threshold voltage', alias: ['vth'], def: 'MOSFET’in iletime başladığı kapı–kaynak gerilimi. “Logic-level” MOSFET’ler 5 V ile tam açılır.', lesson: 'l4-motor' },
+  { id: 'darlington', tr: 'Darlington', en: 'Darlington pair', alias: ['darlington'], def: 'İki transistörün art arda bağlanmasıyla çok yüksek akım kazancı (β1·β2) elde edilen yapı (ör. TIP120).', lesson: 'l4-motor' },
+  { id: 'flyback', tr: 'Serbest geçiş (flyback) diyotu', en: 'Flyback diode', alias: ['flyback', 'serbest geçiş'], def: 'Motor/röle bobinine ters paralel bağlanan diyot; kesilme anındaki yüksek gerilim darbesini söndürür.', lesson: 'l4-motor' },
+  { id: 'role', tr: 'Röle', en: 'Relay', alias: ['röle'], def: 'Bir bobinin mıknatıslanmasıyla kontakları açıp kapatan elektromekanik anahtar; düşük gerilimle yüksek gerilimi kontrol eder.', lesson: 'l3-anahtar' },
+  { id: 'regulator', tr: 'Gerilim regülatörü', en: 'Voltage regulator', alias: ['regülatör'], def: 'Giriş gerilimi ya da yük değişse de çıkışı sabit tutan entegre (ör. 7805 → 5 V).', example: '7805, 9 V’tan 5 V verir; aradaki 4 V ısıya gider.', lesson: 'l4-regulator', see: ['verim', 'dropout'] },
+  { id: 'dropout', tr: 'Düşüm (dropout) gerilimi', en: 'Dropout voltage', alias: ['dropout'], def: 'Regülatörün çalışması için girişin çıkıştan en az ne kadar yüksek olması gerektiği (7805’te ≈2 V).', lesson: 'l4-regulator' },
+  { id: 'opamp', tr: 'İşlemsel yükselteç (op-amp)', en: 'Operational amplifier', alias: ['op-amp', 'opamp', 'işlemsel yükselteç'], def: 'İki girişinin farkını çok büyük kazançla yükselten entegre. Geri beslemeyle yükselteç, geri beslemesiz karşılaştırıcı olur.', formula: 'Evirmeyen: A = 1 + Rf / Rg', lesson: 'l4-opamp', see: ['karsilastirici', 'geri-besleme'] },
+  { id: 'karsilastirici', tr: 'Karşılaştırıcı', en: 'Comparator', alias: ['karşılaştırıcı'], def: 'İki gerilimi karşılaştırıp büyük olana göre çıkışı YÜKSEK ya da DÜŞÜK yapan devre.', lesson: 'l4-opamp' },
+  { id: 'geri-besleme', tr: 'Geri besleme', en: 'Feedback', alias: ['geri besleme'], def: 'Çıkışın bir kısmının girişe geri verilmesi. Negatif geri besleme kazancı sabitler, pozitif geri besleme salınım üretir.', lesson: 'l4-opamp' },
+  { id: '555', tr: '555 zamanlayıcı', en: '555 timer', alias: ['555'], def: 'Kararsız (sürekli kare dalga) ya da tek kararlı (tek darbe) çalışabilen klasik zamanlayıcı entegre.', formula: 'f = 1,44 / ((R1 + 2·R2) · C)', lesson: 'l4-555', see: ['dolulukorani'] },
+  { id: 'trafo', tr: 'Transformatör (trafo)', en: 'Transformer', alias: ['trafo', 'transformatör'], def: 'İki sargı arasında manyetik bağ ile AC gerilimi yükselten ya da düşüren parça.', formula: 'V2 / V1 = N2 / N1', lesson: 'l5-dogrultma' },
+  { id: 'dogrultma', tr: 'Doğrultma', en: 'Rectification', alias: ['doğrult'], def: 'AC’yi diyotlarla tek yönlü (darbeli DC) hale getirme. Köprü doğrultucu 4 diyotla iki yarım dalgayı da kullanır.', lesson: 'l5-dogrultma', see: ['dalgalanma'] },
+  { id: 'dalgalanma', tr: 'Dalgalanma (ripple)', en: 'Ripple', alias: ['dalgalanma', 'ripple'], def: 'Doğrultulmuş gerilimde kalan AC salınım; büyük filtre kondansatörü dalgalanmayı azaltır.', formula: 'ΔV ≈ I / (f · C)', lesson: 'l5-dogrultma' },
+  { id: 'ldr', tr: 'LDR (ışığa bağımlı direnç)', en: 'Photoresistor', alias: ['ldr', 'fotodirenç'], def: 'Işık arttıkça direnci düşen sensör. Karanlıkta MΩ, güneşte ~100 Ω.', lesson: 'l3-sensor' },
+  { id: 'termistor', tr: 'Termistör (NTC)', en: 'Thermistor', alias: ['termistör', 'ntc'], def: 'Sıcaklıkla direnci değişen sensör. NTC’de sıcaklık arttıkça direnç düşer.', lesson: 'l3-sensor' },
+  { id: 'sensor', tr: 'Sensör (algılayıcı)', en: 'Sensor', alias: ['sensör', 'algılayıcı'], def: 'Fiziksel bir büyüklüğü (ışık, sıcaklık, mesafe…) elektrik sinyaline çeviren eleman.', lesson: 'l3-sensor' },
+  { id: 'anahtar', tr: 'Anahtar', en: 'Switch', alias: ['anahtar'], def: 'Devreyi elle açıp kapatan parça. Buton basılıyken, anahtar konumunda kalır.', lesson: 'l3-anahtar' },
+  { id: 'sigorta', tr: 'Sigorta', en: 'Fuse', alias: ['sigorta'], def: 'Akım sınırı aşılınca eriyerek devreyi kesen koruma elemanı.', lesson: 'l1-kisadevre' },
+  { id: 'breadboard', tr: 'Breadboard', en: 'Breadboard', alias: ['breadboard'], def: 'Lehim yapmadan parça takılan delikli deney tahtası. Ortadaki 5’li dikey sıralar ve kenardaki güç rayları kendi içinde bağlıdır.', lesson: 'l3-breadboard' },
+  { id: 'entegre', tr: 'Entegre devre (IC)', en: 'Integrated circuit', alias: ['entegre'], def: 'Çok sayıda transistör ve parçanın tek bir yonga üzerinde bulunduğu devre. Pin 1 çentiğin solundadır.', lesson: 'l4-555' },
+
+  // --------------------------------------------------------------- ölçüm
+  { id: 'multimetre', tr: 'Multimetre', en: 'Multimeter', alias: ['multimetre'], def: 'Gerilim, akım, direnç ve süreklilik ölçen cihaz.', lesson: 'l1-multimetre', see: ['voltmetre', 'ampermetre'] },
+  { id: 'voltmetre', tr: 'Voltmetre', en: 'Voltmeter', alias: ['voltmetre'], def: 'Gerilim ölçer; ölçülen parçaya paralel bağlanır, iç direnci çok yüksektir.', lesson: 'l1-multimetre' },
+  { id: 'ampermetre', tr: 'Ampermetre', en: 'Ammeter', alias: ['ampermetre'], def: 'Akım ölçer; devreye seri bağlanır, iç direnci çok düşüktür. Paralel bağlanırsa kısa devre olur!', lesson: 'l1-multimetre' },
+  { id: 'osiloskop', tr: 'Osiloskop', en: 'Oscilloscope', alias: ['osiloskop'], def: 'Gerilimin zamanla değişimini grafik olarak gösteren ölçü aleti.', lesson: 'l5-osiloskop' },
+  { id: 'sureklilik', tr: 'Süreklilik testi', en: 'Continuity test', alias: ['süreklilik'], def: 'İki nokta arasında bağlantı olup olmadığını bip sesiyle gösteren multimetre modu.', lesson: 'l1-multimetre' },
+
+  // --------------------------------------------------------------- dijital ve mikrodenetleyici
+  { id: 'dijital', tr: 'Dijital sinyal', en: 'Digital signal', alias: ['dijital'], def: 'Yalnızca iki seviyesi olan sinyal: 0 (LOW) ve 1 (HIGH).', lesson: 'l6-kapilar', see: ['analog'] },
+  { id: 'analog', tr: 'Analog sinyal', en: 'Analog signal', alias: ['analog'], def: 'Sürekli, herhangi bir değeri alabilen sinyal (ör. potansiyometre gerilimi).', lesson: 'l6-adc' },
+  { id: 'mantik-kapisi', tr: 'Mantık kapısı', en: 'Logic gate', alias: ['mantık kapı', 'kapı'], def: 'Dijital girişlerden mantık işlemi (AND, OR, NOT, NAND, XOR) yapan devre.', lesson: 'l6-kapilar', see: ['dogruluk-tablosu'] },
+  { id: 'dogruluk-tablosu', tr: 'Doğruluk tablosu', en: 'Truth table', alias: ['doğruluk tablo'], def: 'Bir mantık devresinin tüm giriş kombinasyonları için çıkışlarını gösteren tablo.', lesson: 'l6-kapilar' },
+  { id: 'flipflop', tr: 'Flip-flop', en: 'Flip-flop', alias: ['flip-flop', 'flipflop'], def: 'Bir biti hatırlayan dijital devre; saat kenarında girişi örnekler. Sayıcı ve kaydedicilerin temeli.', lesson: 'l6-flipflop' },
+  { id: 'sayici', tr: 'Sayıcı', en: 'Counter', alias: ['sayıcı'], def: 'Gelen darbeleri sayan dijital devre (ör. CD4017 onluk sayıcı).', lesson: 'l6-sayici' },
+  { id: 'pull-up', tr: 'Yukarı / aşağı çekme direnci', en: 'Pull-up / pull-down resistor', alias: ['pull-up', 'pull-down', 'çekme direnc'], def: 'Boşta kalan bir dijital girişi kesin bir seviyede (HIGH ya da LOW) tutan direnç.', lesson: 'l6-buton' },
+  { id: 'yuzen', tr: 'Yüzen (boşta) giriş', en: 'Floating input', alias: ['boşta', 'yüzen'], def: 'Hiçbir şeye bağlı olmayan giriş; gürültüyle rastgele 0/1 okur. Çekme direnciyle önlenir.', lesson: 'l6-buton' },
+  { id: 'mikrodenetleyici', tr: 'Mikrodenetleyici', en: 'Microcontroller', alias: ['mikrodenetleyici'], def: 'İşlemci, bellek ve giriş/çıkış birimlerini tek yongada toplayan, programlanabilir küçük bilgisayar (Arduino’daki ATmega328P).', lesson: 'l6-blink' },
+  { id: 'gpio', tr: 'GPIO pini', en: 'GPIO pin', alias: ['gpio'], def: 'Program ile giriş ya da çıkış yapılabilen genel amaçlı pin.', lesson: 'l6-blink' },
+  { id: 'pwm', tr: 'PWM (darbe genişlik modülasyonu)', en: 'Pulse-width modulation', alias: ['pwm'], def: 'Bir pini hızla açıp kapatarak ortalama gücü ayarlama yöntemi. LED parlaklığı ve motor hızı için kullanılır.', formula: 'V_ort = doluluk × V', lesson: 'l6-pwm', see: ['dolulukorani'] },
+  { id: 'dolulukorani', tr: 'Doluluk oranı', en: 'Duty cycle', alias: ['doluluk'], def: 'Bir periyotta sinyalin YÜKSEK kaldığı sürenin yüzdesi.', formula: 'D = t_yüksek / T', example: 'analogWrite(9, 64) → %25.', lesson: 'l6-pwm' },
+  { id: 'adc', tr: 'ADC (analog-dijital çevirici)', en: 'Analog-to-digital converter', alias: ['adc', 'analog-dijital'], def: 'Analog gerilimi sayıya çeviren birim. Uno’da 10 bit: 0–5 V → 0–1023.', formula: 'değer = V / V_ref × (2ⁿ − 1)', lesson: 'l6-adc' },
+  { id: 'cozunurluk', tr: 'Çözünürlük', en: 'Resolution', alias: ['çözünürlük'], def: 'Bir ADC’nin ayırt edebildiği en küçük değişim; 10 bit 5 V’ta ≈4,9 mV.', lesson: 'l6-adc' },
+  { id: 'seri-haberlesme', tr: 'Seri haberleşme (UART)', en: 'Serial communication', alias: ['seri port', 'uart', 'seri haberleşme'], def: 'Verinin tek hat üzerinden bit bit gönderilmesi. Arduino’da Serial.print ile bilgisayara yazılır.', lesson: 'l6-seri', see: ['baud'] },
+  { id: 'baud', tr: 'Baud hızı', en: 'Baud rate', alias: ['baud'], def: 'Seri haberleşmede saniyede gönderilen bit sayısı; iki taraf aynı hızda olmalı (ör. 9600).', lesson: 'l6-seri' },
+  { id: 'kesme', tr: 'Kesme (interrupt)', en: 'Interrupt', alias: ['kesme', 'interrupt'], def: 'Bir olay (pin değişimi, zamanlayıcı) olunca ana programı durdurup özel bir fonksiyonu (ISR) hemen çalıştırma mekanizması.', lesson: 'l6-kesme' },
+  { id: 'i2c', tr: 'I²C', en: 'I2C bus', alias: ['i2c'], def: 'İki hatlı (SDA, SCL) adresli haberleşme yolu; LCD, OLED, sensörler kullanır. Uno’da A4/A5.', lesson: 'l6-sensor' },
+  { id: 'debounce', tr: 'Sıçrama giderme (debounce)', en: 'Debounce', alias: ['debounce', 'sıçrama'], def: 'Mekanik butonun basılırken birkaç ms boyunca açılıp kapanmasını (sıçrama) yazılım ya da RC ile süzme.', lesson: 'l6-buton' },
+  { id: 'degisken', tr: 'Değişken', en: 'Variable', alias: ['değişken'], def: 'Programda bir değeri tutan, adı ve türü olan bellek alanı (ör. int sayac = 0;).', lesson: 'l7-degisken' },
+  { id: 'fonksiyon', tr: 'Fonksiyon', en: 'Function', alias: ['fonksiyon'], def: 'Bir işi yapan, adıyla çağrılabilen kod bloğu; parametre alıp değer döndürebilir.', lesson: 'l7-fonksiyon' },
+  { id: 'dongu', tr: 'Döngü', en: 'Loop', alias: ['döngü'], def: 'Bir kod bloğunu tekrar tekrar çalıştıran yapı (for, while). Arduino’da loop() sonsuza dek tekrarlanır.', lesson: 'l7-dongu' },
+  { id: 'dizi', tr: 'Dizi', en: 'Array', alias: ['dizi'], def: 'Aynı türden birden çok değeri sırayla tutan yapı; elemanlara indeksle (0’dan başlayarak) erişilir.', lesson: 'l7-dizi' },
+  { id: 'durum-makinesi', tr: 'Durum makinesi', en: 'State machine', alias: ['durum makine'], def: 'Programın belirli durumlar (ör. KIRMIZI, YEŞİL) arasında kurallara göre geçiş yaptığı tasarım.', lesson: 'l7-durum' },
+  { id: 'millis', tr: 'millis() ile zamanlama', en: 'millis() timing', alias: ['millis'], def: 'delay() ile beklemek yerine geçen süreyi ölçerek birden çok işi aynı anda yürütme yöntemi.', lesson: 'l7-millis' },
+];
+
+// --------------------------------------------------------------- formül kartları
+
+export const FORMULAS = [
+  { group: 'Temel', title: 'Ohm yasası', f: 'V = I · R', vars: 'V gerilim (V), I akım (A), R direnç (Ω)', ex: '9 V, 330 Ω → I = 27 mA', lesson: 'l2-ohm' },
+  { group: 'Temel', title: 'Elektriksel güç', f: 'P = V · I = I²·R = V²/R', vars: 'P güç (W)', ex: '5 V, 20 mA → 0,1 W', lesson: 'l2-guc' },
+  { group: 'Temel', title: 'Enerji', f: 'E = P · t', vars: 'E (J ya da Wh), t süre', ex: '10 W × 3 h = 30 Wh', lesson: 'l2-guc' },
+  { group: 'Temel', title: 'Yük', f: 'Q = I · t', vars: 'Q yük (C)', ex: '2 A × 5 s = 10 C', lesson: 'l1-elektrik' },
+  { group: 'Devre yasaları', title: 'Seri direnç', f: 'R = R1 + R2 + …', vars: 'Akım aynı, gerilim paylaşılır', ex: '220 + 330 = 550 Ω', lesson: 'l2-seri' },
+  { group: 'Devre yasaları', title: 'Paralel direnç', f: '1/R = 1/R1 + 1/R2 + …   (iki direnç: R1·R2/(R1+R2))', vars: 'Gerilim aynı, akım paylaşılır', ex: '100 ∥ 100 = 50 Ω', lesson: 'l2-paralel' },
+  { group: 'Devre yasaları', title: 'Gerilim bölücü', f: 'V_çıkış = V_giriş · R2 / (R1 + R2)', vars: 'R2 alt (toprak tarafı) direnç', ex: '9 V, 10k/4k7 → 2,88 V', lesson: 'l2-bolucu' },
+  { group: 'Devre yasaları', title: 'Akım bölücü', f: 'I1 = I · R2 / (R1 + R2)', vars: 'İki paralel kol', ex: '30 mA, 100/200 → 20 mA', lesson: 'l2-paralel' },
+  { group: 'Devre yasaları', title: 'Kirchhoff', f: 'Σ I_düğüm = 0     Σ V_çevre = 0', vars: 'KAY ve KGY', ex: 'Giren 30 mA = çıkan 10 + 20 mA', lesson: 'l2-kirchhoff' },
+  { group: 'Bileşenler', title: 'LED seri direnci', f: 'R = (V_kaynak − V_f) / I', vars: 'V_f LED eşiği, I ≈ 10–20 mA', ex: '(5 − 1,9) / 0,015 ≈ 220 Ω', lesson: 'l3-led' },
+  { group: 'Bileşenler', title: 'Kondansatör yükü ve enerjisi', f: 'Q = C · V      E = ½ · C · V²', vars: 'C (F)', ex: '100 µF, 9 V → 4 mJ', lesson: 'l3-kondansator' },
+  { group: 'Bileşenler', title: 'RC zaman sabiti', f: 'τ = R · C      V(t) = V·(1 − e^(−t/τ))', vars: '5τ’da ≈ tamamen dolu', ex: '10k × 100 µF = 1 s', lesson: 'l3-kondansator' },
+  { group: 'Bileşenler', title: 'Seri / paralel kondansatör', f: 'Paralel: C = C1 + C2    Seri: 1/C = 1/C1 + 1/C2', vars: 'Dirençlerin tersi', ex: '10 µF ∥ 10 µF = 20 µF', lesson: 'l3-kondansator' },
+  { group: 'Bileşenler', title: 'Pil ömrü', f: 't ≈ kapasite (mAh) / I (mA)', vars: 'Gerçekte ≈ %80’i', ex: '2000 mAh / 50 mA ≈ 40 h', lesson: 'l1-pil' },
+  { group: 'Yarı iletkenler', title: 'BJT akım kazancı', f: 'Ic = β · Ib      Ie = Ic + Ib', vars: 'β ≈ 100–300', ex: 'Ib 0,2 mA, β 150 → 30 mA', lesson: 'l4-kazanc' },
+  { group: 'Yarı iletkenler', title: 'Transistör baz direnci (anahtar)', f: 'Rb = (V_pin − 0,7) / (Ic / β × 3)', vars: '×3 doyum için güvenlik payı', ex: '5 V, 100 mA, β 100 → ≈1,4 kΩ', lesson: 'l4-transistor-anahtar' },
+  { group: 'Yarı iletkenler', title: 'Regülatör kaybı', f: 'P = (V_giriş − V_çıkış) · I', vars: 'Isı olarak harcanır', ex: '(12 − 5) × 0,5 A = 3,5 W', lesson: 'l4-regulator' },
+  { group: 'Yarı iletkenler', title: 'Evirmeyen yükselteç', f: 'A = 1 + Rf / Rg', vars: 'Op-amp, negatif geri besleme', ex: 'Rf 10k, Rg 1k → ×11', lesson: 'l4-opamp' },
+  { group: 'Yarı iletkenler', title: '555 kararsız', f: 'f = 1,44 / ((R1 + 2·R2)·C)    D = (R1+R2)/(R1+2·R2)', vars: 'R1 VCC–DIS, R2 DIS–THR', ex: '1k, 47k, 10 µF → 1,5 Hz', lesson: 'l4-555' },
+  { group: 'AC', title: 'Frekans ve periyot', f: 'f = 1 / T      ω = 2πf', vars: 'f (Hz), T (s)', ex: '50 Hz → 20 ms', lesson: 'l5-ac' },
+  { group: 'AC', title: 'RMS', f: 'V_rms = V_tepe / √2 ≈ 0,707 · V_tepe', vars: 'Sinüs için', ex: '325 V tepe → 230 V rms', lesson: 'l5-ac' },
+  { group: 'AC', title: 'Trafo', f: 'V2 / V1 = N2 / N1 = I1 / I2', vars: 'N sarım sayısı', ex: '230 V, 20:1 → 11,5 V', lesson: 'l5-dogrultma' },
+  { group: 'AC', title: 'Reaktans', f: 'X_C = 1 / (2πfC)      X_L = 2πfL', vars: 'Ω cinsinden', ex: '1 µF, 1 kHz → 159 Ω', lesson: 'l5-filtre' },
+  { group: 'AC', title: 'RC filtre kesim frekansı', f: 'f_c = 1 / (2π·R·C)', vars: '−3 dB noktası', ex: '1k, 100 nF → 1,59 kHz', lesson: 'l5-filtre' },
+  { group: 'AC', title: 'Dalgalanma', f: 'ΔV ≈ I / (f · C)', vars: 'Köprü doğrultucuda f = 100 Hz', ex: '0,1 A, 1000 µF → 1 V', lesson: 'l5-dogrultma' },
+  { group: 'Dijital', title: 'ADC dönüşümü', f: 'değer = V / V_ref × (2ⁿ − 1)', vars: 'n bit (Uno 10)', ex: '2,5 V → 512', lesson: 'l6-adc' },
+  { group: 'Dijital', title: 'PWM ortalama gerilim', f: 'V_ort = (değer / 255) × V_cc', vars: 'analogWrite 0–255', ex: '64 → 1,25 V', lesson: 'l6-pwm' },
+  { group: 'Dijital', title: 'map()', f: 'y = (x − a1) · (b2 − a2) / (b1 − a1) + a2', vars: 'Aralık dönüştürme', ex: 'map(512, 0, 1023, 0, 255) = 127', lesson: 'l6-adc' },
+  { group: 'Dijital', title: 'Seri hız', f: 'karakter/s ≈ baud / 10', vars: 'Her karakter 10 bit', ex: '9600 → 960 karakter/s', lesson: 'l6-seri' },
+];
+
+const norm = (s) => String(s).toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** id ya da yazılışla terim bul ("Ohm yasası", "direnci", "ohm-yasasi") */
+export function findTerm(q) {
+  const k = norm(q);
+  if (!k) return null;
+  const byId = TERMS.find((t) => t.id === q || norm(t.id) === k);
+  if (byId) return byId;
+  const exact = TERMS.find((t) => norm(t.tr) === k || norm(t.en) === k || (t.alias || []).some((a) => norm(a) === k));
+  if (exact) return exact;
+  // ekli biçim: "direnci", "akımın"
+  let best = null;
+  for (const t of TERMS)
+    for (const a of t.alias || []) {
+      const na = norm(a);
+      if (na.length >= 3 && k.startsWith(na) && k.length - na.length <= 5 && (!best || na.length > best.len)) best = { t, len: na.length };
+    }
+  return best?.t || null;
+}
+
+/** Arama (sözlük listesi için) */
+export function searchTerms(q) {
+  const k = norm(q);
+  if (!k) return TERMS.slice().sort((a, b) => a.tr.localeCompare(b.tr, 'tr'));
+  return TERMS.filter((t) => [t.tr, t.en, t.def, ...(t.alias || [])].some((x) => norm(x).includes(k))).sort((a, b) => {
+    const as = norm(a.tr).startsWith(k) ? 0 : 1;
+    const bs = norm(b.tr).startsWith(k) ? 0 : 1;
+    return as - bs || a.tr.localeCompare(b.tr, 'tr');
+  });
+}
+
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+let AUTO_RE = null;
+let AUTO_MAP = null;
+function autoRe() {
+  if (AUTO_RE) return AUTO_RE;
+  AUTO_MAP = new Map();
+  const alts = [];
+  for (const t of TERMS) {
+    if (t.auto === false) continue;
+    for (const a of t.alias || []) {
+      if (a.length < 3) continue;
+      AUTO_MAP.set(a.toLocaleLowerCase('tr'), t);
+      alts.push(a);
+    }
+  }
+  alts.sort((x, y) => y.length - x.length);
+  AUTO_RE = new RegExp(`(^|[^\\p{L}\\p{N}])(${alts.map(escRe).join('|')})(\\p{L}{0,6})`, 'giu');
+  return AUTO_RE;
+}
+
+/**
+ * HTML metninde (etiketlerin ve <code>’un dışında) bilinen terimlerin ilk geçişini sözlük bağlantısı yapar.
+ * seen: aynı terimi bir derste bir kez bağlamak için paylaşılan küme.
+ */
+export function autoLink(html, seen = new Set()) {
+  const re = autoRe();
+  const parts = html.split(/(<code>[\s\S]*?<\/code>|<a [\s\S]*?<\/a>|<[^>]+>)/g);
+  return parts
+    .map((seg) => {
+      if (!seg || seg.startsWith('<')) return seg;
+      return seg.replace(re, (m, pre, word, suffix) => {
+        const t = AUTO_MAP.get(word.toLocaleLowerCase('tr'));
+        if (!t || seen.has(t.id)) return m;
+        seen.add(t.id);
+        return `${pre}<a class="gl-term" data-term="${t.id}" tabindex="0">${word}${suffix}</a>`;
+      });
+    })
+    .join('');
+}
