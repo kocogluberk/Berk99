@@ -222,6 +222,7 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   getCtx: () => ({ circuit, sim }),
   toast: (m, k) => toast(m, k),
   setLibraryFilter: (types, label) => library.setFilter(types, label),
+  printCertificate: (html) => printDocument(html, 'devre3b-sertifika.pdf'),
   // kodlama dersleri: devredeki ilk kartın kodunu değiştir / düzenleyiciyi aç
   setCode: (code) => {
     const b = circuit.components.find((c) => getPart(c.type).board);
@@ -270,6 +271,7 @@ const guide = new Guide({
     changed();
   },
   render: (st) => renderGuideCard(st),
+  onDone: (name, helped) => lessons.bump('guide', !helped),
 });
 guideRef = guide;
 function renderGuideCard(st) {
@@ -297,6 +299,10 @@ setGlossaryHooks({
     selectTab('lessons');
     lessons.open(id);
   },
+  onLookup: (id) => lessons.bump('lookup', id),
+});
+window.addEventListener('devre3b:achievement', (e) => {
+  if (e.detail?.kind === 'fault') lessons.bump('fault');
 });
 const schematic = new SchematicView($('#viewport'), { onSelect: (sel) => view.select(sel) });
 

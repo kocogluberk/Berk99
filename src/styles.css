@@ -687,3 +687,30 @@ a.gl-term:hover, a.gl-term:focus { color: var(--accent); outline: none; }
 .gc-title { font-weight: 600; font-size: 13px; }
 .gc-why { color: var(--muted); }
 .gc-actions { display: flex; gap: 6px; margin-top: 8px; }
+
+/* ---------------------------------------------------------------- rozetler, sınav, sertifika */
+.ls-opt.sel { border-color: var(--accent); background: rgba(61, 139, 253, 0.12); }
+.ls-lvtitle .ls-exam { margin-left: 8px; padding: 1px 8px; font-size: 11.5px; }
+.ls-exam.ok { border-color: var(--ok); color: var(--ok); }
+.bd-strip { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.bd-icons { display: flex; flex-wrap: wrap; gap: 3px; }
+.bd { font-size: 17px; filter: grayscale(1); opacity: 0.3; cursor: help; }
+.bd.on { filter: none; opacity: 1; }
+.ex-list { padding-left: 20px; }
+.ex-list > li { margin: 12px 0; }
+.aw-h { font-size: 13px; margin: 16px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.sk-map { display: flex; flex-direction: column; gap: 6px; }
+.sk-row { display: grid; grid-template-columns: 44px 1fr 90px 52px 64px; align-items: center; gap: 8px; font-size: 12px; }
+.sk-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.sk-bar span { display: block; height: 100%; background: var(--accent); }
+.sk-n { font-family: var(--mono); text-align: right; }
+.sk-ex { font-family: var(--mono); color: var(--muted); }
+.sk-ex.ok { color: var(--ok); }
+.bd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.bd-card { border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; opacity: 0.45; }
+.bd-card.on { opacity: 1; border-color: rgba(245, 179, 1, 0.6); background: rgba(245, 179, 1, 0.06); }
+.bd-card .bd-ico { font-size: 22px; }
+.bd-card small { color: var(--muted); }
+.cert-row { display: flex; gap: 8px; }
+.cert-row input { flex: 1; }

@@ -64,6 +64,7 @@ export class Guide {
     this.i = 0;
     this.active = true;
     this.warned = null;
+    this.helped = false;
     this.loading = true;
     try {
       this.opts.loadCircuit(start);
@@ -158,7 +159,10 @@ export class Guide {
     }
     if (advanced) {
       this.opts.changed?.();
-      if (!this.step) this.opts.toast('🎉 Tebrikler! Devreyi baştan sona kendin kurdun.', 'ok');
+      if (!this.step) {
+        this.opts.toast('🎉 Tebrikler! Devreyi baştan sona kendin kurdun.', 'ok');
+        this.opts.onDone?.(this.name, this.helped);
+      }
       this.show();
     }
   }
@@ -178,6 +182,7 @@ export class Guide {
       const b = this.userOf(s.wire.b.id);
       if (a && b) circuit.addWire({ id: a.id, t: s.wire.a.t }, { id: b.id, t: s.wire.b.t }, s.wire.color);
     }
+    this.helped = true; // "göster" kullanıldı: rozet için tamamen kendi başına sayılmaz
     this.i++;
     this.opts.changed?.(true);
     this.show();

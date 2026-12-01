@@ -1,0 +1,85 @@
+// Seviye sınavları: her seviyenin ders sınavlarındaki soruların yanına seviyeye özel ek sorular.
+// Sınav = havuzdan rastgele 10 soru, geçme notu %70.
+import { LESSONS, LEVELS } from './index.js';
+
+export const PASS = 0.7;
+export const EXAM_SIZE = 10;
+
+export const EXTRA = {
+  1: [
+    { q: 'Bir devrede akımın akması için ne gerekir?', options: ['Yalnızca bir pil', 'Kapalı bir yol ve bir gerilim kaynağı', 'Yalnızca kablo', 'Bir direnç'], answer: 1, explain: 'Kaynak itici kuvveti (gerilimi) sağlar, kapalı yol akımın geri dönmesini.' },
+    { q: 'Multimetreyle akım ölçerken alet devreye nasıl bağlanır?', options: ['Paralel', 'Seri', 'Fark etmez', 'Toprağa'], answer: 1, explain: 'Akım aletin içinden geçmeli: seri bağlanır.' },
+    { q: 'Kırmızı-kırmızı-kahverengi-altın bantlı direnç kaç Ω?', options: ['22 Ω', '220 Ω', '2,2 kΩ', '221 Ω'], answer: 1, explain: '2, 2, ×10 → 220 Ω ±%5.' },
+    { q: 'Kısa devrede pil neden ısınır?', options: ['Gerilim artar', 'Çok büyük akım iç dirençte ısıya dönüşür', 'Pil şarj olur', 'Direnç artar'], answer: 1, explain: 'P = I²·r: büyük akım iç dirençte ısı üretir.' },
+    { q: '1,5 V’luk 4 pil seri bağlanırsa toplam gerilim?', options: ['1,5 V', '3 V', '6 V', '0,375 V'], answer: 2, explain: 'Seri bağlı kaynakların gerilimleri toplanır.' },
+  ],
+  2: [
+    { q: '12 V’ta 4 Ω’luk dirençten geçen akım?', options: ['48 A', '3 A', '0,33 A', '16 A'], answer: 1, explain: 'I = V / R = 12 / 4 = 3 A.' },
+    { q: '100 Ω ve 300 Ω seri bağlıysa eşdeğer direnç?', options: ['75 Ω', '200 Ω', '400 Ω', '30 kΩ'], answer: 2, explain: 'Seride toplanır.' },
+    { q: '6 Ω ve 3 Ω paralel bağlıysa eşdeğer direnç?', options: ['9 Ω', '2 Ω', '4,5 Ω', '18 Ω'], answer: 1, explain: '6·3 / (6+3) = 2 Ω.' },
+    { q: 'Bir düğüme 2 A ve 3 A giriyorsa, çıkan akımların toplamı?', options: ['1 A', '5 A', '6 A', '0 A'], answer: 1, explain: 'Kirchhoff akım yasası: giren = çıkan.' },
+    { q: '5 V’ta 0,2 A çeken bir cihazın gücü?', options: ['25 W', '1 W', '0,04 W', '5,2 W'], answer: 1, explain: 'P = V·I = 5 × 0,2 = 1 W.' },
+  ],
+  3: [
+    { q: 'Breadboard’un ortasındaki kanalın amacı?', options: ['Süs', 'Entegrelerin iki sıra bacağını ayırmak', 'Toprak hattı', 'Soğutma'], answer: 1, explain: 'Entegre kanalın üstüne oturur, karşılıklı bacaklar kısa devre olmaz.' },
+    { q: 'Diyot ters yönde bağlanırsa (normal kullanımda)?', options: ['Akım çok artar', 'Akım neredeyse geçmez', 'Işık verir', 'Patlar'], answer: 1, explain: 'Ters kutuplanmada yalıtımdadır (kırılma gerilimine kadar).' },
+    { q: '9 V’tan kırmızı LED’e (1,9 V) 15 mA için seri direnç yaklaşık?', options: ['47 Ω', '470 Ω', '4,7 kΩ', '600 kΩ'], answer: 1, explain: '(9 − 1,9) / 0,015 ≈ 473 Ω.' },
+    { q: 'Kondansatör DC’de tam dolduktan sonra nasıl davranır?', options: ['Kısa devre', 'Açık devre', 'Direnç', 'Kaynak'], answer: 1, explain: 'Dolunca akım akmaz.' },
+    { q: 'LDR’nin direnci ışık arttıkça?', options: ['Artar', 'Azalır', 'Değişmez'], answer: 1, explain: 'Işık yük taşıyıcı üretir: direnç düşer.' },
+  ],
+  4: [
+    { q: 'Transistör anahtar olarak kullanılırken tam açıkken hangi bölgededir?', options: ['Kesim', 'Aktif', 'Doyum', 'Kırılma'], answer: 2, explain: 'Doyumda Vce ≈ 0,2 V: kapalı anahtar gibi.' },
+    { q: 'β = 100, Ib = 0,5 mA ise (aktif bölgede) Ic?', options: ['0,5 mA', '5 mA', '50 mA', '500 mA'], answer: 2, explain: 'Ic = β·Ib = 50 mA.' },
+    { q: 'MOSFET’in kapısından (gate) ne kadar DC akım akar?', options: ['Çok büyük', 'Neredeyse hiç', 'Drain akımı kadar', 'Baz akımı kadar'], answer: 1, explain: 'Kapı yalıtılmıştır.' },
+    { q: '7805 regülatörün girişine 12 V, yüke 0,5 A veriliyorsa ısı kaybı?', options: ['2,5 W', '3,5 W', '6 W', '0,5 W'], answer: 1, explain: '(12 − 5) × 0,5 = 3,5 W.' },
+    { q: 'Motora ters paralel diyot neden bağlanır?', options: ['Hızı artırmak', 'Kesilme anındaki gerilim darbesini söndürmek', 'Yönü değiştirmek', 'Akımı ölçmek'], answer: 1, explain: 'Bobin akımı aniden kesilince yüksek gerilim oluşur; diyot ona yol verir.' },
+  ],
+  5: [
+    { q: 'Şebekede 230 V (RMS) için tepe değeri yaklaşık?', options: ['230 V', '163 V', '325 V', '460 V'], answer: 2, explain: '230 × √2 ≈ 325 V.' },
+    { q: '50 Hz’lik sinyalin periyodu?', options: ['50 ms', '20 ms', '5 ms', '2 ms'], answer: 1, explain: 'T = 1 / 50 = 0,02 s.' },
+    { q: 'Köprü doğrultucuda kaç diyot vardır?', options: ['1', '2', '4', '6'], answer: 2, explain: 'Dört diyot iki yarım dalgayı da kullanır.' },
+    { q: 'RC alçak geçiren filtrede R = 1 kΩ, C = 1 µF ise kesim frekansı yaklaşık?', options: ['16 Hz', '159 Hz', '1,6 kHz', '1 MHz'], answer: 1, explain: '1 / (2π · 1000 · 10⁻⁶) ≈ 159 Hz.' },
+    { q: 'Trafo 230 V’u 12 V’a düşürüyorsa sarım oranı (N1:N2) yaklaşık?', options: ['1:19', '19:1', '12:230', '1:1'], answer: 1, explain: '230 / 12 ≈ 19.' },
+  ],
+  6: [
+    { q: 'NAND kapısının iki girişi de 1 iken çıkışı?', options: ['1', '0', 'Belirsiz'], answer: 1, explain: 'AND’in tersi: 1·1 = 1 → 0.' },
+    { q: 'Uno’da analogRead(A0) 1023 döndürüyorsa A0’daki gerilim yaklaşık?', options: ['0 V', '2,5 V', '5 V', '10 V'], answer: 2, explain: '1023 tam ölçektir.' },
+    { q: 'analogWrite(9, 127) yaklaşık doluluk oranı?', options: ['%12,7', '%25', '%50', '%100'], answer: 2, explain: '127 / 255 ≈ %50.' },
+    { q: 'Kesme (interrupt) kullanmanın avantajı?', options: ['Kodu kısaltır', 'Olayı anında yakalar, yoklama gerektirmez', 'Pini hızlandırır', 'Güç tüketimini artırır'], answer: 1, explain: 'Donanım olayı anında ISR’yi çalıştırır.' },
+    { q: 'Raspberry Pi GPIO pinleri hangi gerilimle çalışır?', options: ['5 V', '3,3 V', '12 V', '1,8 V'], answer: 1, explain: '3,3 V; 5 V verilirse zarar görür.' },
+  ],
+  7: [
+    { q: '`for (int i = 0; i < 3; i++)` döngüsü bittiğinde i kaçtır? (döngü dışında tanımlıysa)', options: ['2', '3', '4', '0'], answer: 1, explain: 'i = 3 olunca koşul yanlış olur ve döngü biter.' },
+    { q: 'delay() yerine millis() kullanmanın temel faydası?', options: ['Daha doğru saat', 'Program beklerken başka işleri de yapabilir', 'Daha az bellek', 'Daha hızlı derleme'], answer: 1, explain: 'Bloklamayan zamanlama.' },
+    { q: '`int notlar[5]` dizisinin geçerli indeksleri?', options: ['1–5', '0–4', '0–5', '1–4'], answer: 1, explain: '0’dan başlar.' },
+    { q: 'Bir butonun basılma ANINI yakalamak için ne gerekir?', options: ['delay', 'Önceki durumu saklamak', 'analogRead', 'Serial.begin'], answer: 1, explain: 'Kenar algılama: önceki ≠ şimdiki.' },
+    { q: 'Histerezisli termostatta iki eşik neden kullanılır?', options: ['Daha hızlı ısıtmak', 'Eşik çevresinde sürekli aç/kapa yapmayı önlemek', 'Daha az kod', 'Sensörü korumak'], answer: 1, explain: 'Ölü bant titreşimi engeller.' },
+  ],
+};
+
+/** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */
+export function examPool(level) {
+  const fromLessons = LESSONS.filter((l) => l.level === level).flatMap((l) => (l.quiz || []).map((q) => ({ ...q, from: l.title })));
+  return [...fromLessons, ...(EXTRA[level] || [])];
+}
+
+/** Rastgele (tohumlu) soru seçimi */
+export function drawExam(level, seed = Date.now()) {
+  const pool = examPool(level);
+  let s = seed % 2147483647 || 1;
+  const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647;
+  const idx = pool.map((_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  return idx.slice(0, Math.min(EXAM_SIZE, pool.length)).map((i) => pool[i]);
+}
+
+export function gradeExam(qs, answers) {
+  const right = qs.filter((q, i) => answers[i] === q.answer).length;
+  const pct = qs.length ? right / qs.length : 0;
+  return { right, total: qs.length, pct, passed: pct >= PASS };
+}
+
+export const LEVEL_NUMS = LEVELS.map((l) => l.n);

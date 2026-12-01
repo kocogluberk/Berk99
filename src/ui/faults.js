@@ -114,6 +114,7 @@ export class FaultGame {
       st.solved = true;
       const secs = Math.round((performance.now() - st.start) / 1000);
       this.toast(`🎉 Buldun! Arıza: ${describeFault(this.circuit, st.fault)}. ${secs} sn, ${st.tries} deneme.`);
+      window.dispatchEvent(new CustomEvent('devre3b:achievement', { detail: { kind: 'fault' } }));
       this.best = this.best == null ? secs : Math.min(this.best, secs);
       this.repair();
     } else {

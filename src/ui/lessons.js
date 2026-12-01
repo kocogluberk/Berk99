@@ -2,6 +2,8 @@
 import { LEVELS, LESSONS } from '../lessons/index.js';
 import { autoLink } from '../lessons/glossary.js';
 import { CHALLENGES, scoreChallenge } from '../lessons/challenges.js';
+import { drawExam, gradeExam, examPool, PASS } from '../lessons/exams.js';
+import { BADGES, summarize, earnedBadges, skillMap, certificateHTML } from './progress.js';
 
 export { LESSONS };
 
@@ -66,11 +68,47 @@ export class LessonPanel {
   }
 
   save() {
+    // yeni kazanılan rozetleri duyur
+    try {
+      const have = new Set(this.progress.__badges || []);
+      const now = earnedBadges(this.summary()).map((b) => b.id);
+      const fresh = now.filter((id) => !have.has(id));
+      if (fresh.length) {
+        this.progress.__badges = now;
+        for (const id of fresh) {
+          const b = BADGES.find((x) => x.id === id);
+          this.opts.toast?.(`🏅 Yeni rozet: ${b.icon} ${b.title}`, 'ok');
+        }
+      }
+    } catch {
+      /* rozet hesabı başarısız: ilerlemeyi yine de kaydet */
+    }
     try {
       localStorage.setItem(KEY, JSON.stringify(this.progress));
     } catch {
       /* depolama yok */
     }
+  }
+
+  summary() {
+    return summarize(this.progress, (l) => this.isDone(l));
+  }
+
+  /** Ders dışı başarılar: 'fault', 'guide' (solo?), 'lookup' (terim id) */
+  bump(kind, arg) {
+    const st = (this.progress.__stats ||= {});
+    if (kind === 'lookup') {
+      const set = new Set(st.lookups || []);
+      if (set.has(arg)) return;
+      set.add(arg);
+      st.lookups = [...set];
+    } else if (kind === 'fault') st.faults = (st.faults || 0) + 1;
+    else if (kind === 'guide') {
+      st.guides = (st.guides || 0) + 1;
+      if (arg) st.guidesSolo = (st.guidesSolo || 0) + 1;
+    }
+    this.save();
+    if (this.view === 'home' || this.view === 'awards') this.render();
   }
 
   get lesson() {
@@ -116,6 +154,8 @@ export class LessonPanel {
   render() {
     if (this.view === 'lesson' && this.lesson) this.renderLesson();
     else if (this.view === 'challenge' && this.challenge) this.renderChallenge();
+    else if (this.view === 'exam' && this.exam) this.renderExam();
+    else if (this.view === 'awards') this.renderAwards();
     else this.renderHome();
   }
 
@@ -149,6 +189,108 @@ export class LessonPanel {
           <span class="ls-ct"><b>${esc(c.title)}</b><small>${'●'.repeat(c.difficulty)}${'○'.repeat(3 - c.difficulty)} zorluk</small></span>
         </button>`;
       }).join('')}</div></section>`;
+  }
+
+  // ---------------------------------------------------------------- rozetler, sınav, sertifika
+
+  badgeStripHTML() {
+    const got = new Set(earnedBadges(this.summary()).map((b) => b.id));
+    return `<div class="bd-strip"><div class="bd-icons">${BADGES.map((b) => `<span class="bd ${got.has(b.id) ? 'on' : ''}" title="${esc(b.title)} — ${esc(b.desc)}">${b.icon}</span>`).join('')}</div>
+      <button type="button" class="small ls-awards">🏅 Başarılar, beceri haritası ve sertifika (${got.size}/${BADGES.length})</button></div>`;
+  }
+
+  examButtonHTML(n) {
+    const e = this.progress.__exam?.[n];
+    const label = e ? `${e.passed ? '✓' : '✗'} %${Math.round(e.best * 100)}` : 'Sınav';
+    return `<button type="button" class="small ls-exam ${e?.passed ? 'ok' : ''}" data-exam="${n}" title="Seviye ${n} sınavı: ${examPool(n).length} soruluk havuzdan 10 soru, geçme notu %${PASS * 100}">📝 ${label}</button>`;
+  }
+
+  startExam(n) {
+    this.exam = { level: n, qs: drawExam(n), answers: {}, result: null };
+    this.view = 'exam';
+    this.render();
+    this.root.scrollTop = 0;
+  }
+
+  renderExam() {
+    const ex = this.exam;
+    const lv = LEVELS.find((v) => v.n === ex.level);
+    const r = ex.result;
+    this.root.innerHTML = `
+      <div class="ls-top"><button type="button" class="small ls-back">← Dersler</button><span class="ls-badge lv${ex.level}">Seviye ${ex.level} sınavı</span></div>
+      <h2 class="ls-title">📝 ${esc(lv?.title || '')}</h2>
+      <p class="hint">${ex.qs.length} soru · geçme notu %${PASS * 100}. Bütün soruları cevapla, sonra “Bitir”e bas.</p>
+      ${r ? `<div class="ch-result ${r.passed ? 'ok' : 'bad'}"><div class="ch-rstars">${r.passed ? '🏅' : '📚'} %${Math.round(r.pct * 100)}</div><b>${r.right}/${r.total} doğru — ${r.passed ? 'Tebrikler, seviyeyi geçtin!' : 'Geçme notu %70. Yanlışlarını incele, dersleri tekrar et ve yeniden dene.'}</b></div>` : ''}
+      <ol class="ex-list">${ex.qs
+        .map((q, i) => {
+          const a = ex.answers[i];
+          return `<li class="ls-q"><div class="ls-qq">${md(q.q)}</div><div class="ls-opts">${q.options
+            .map((o, k) => {
+              let cls = a === k ? 'sel' : '';
+              if (r) cls = k === q.answer ? 'right' : a === k ? 'wrong' : '';
+              return `<button type="button" class="ls-opt ${cls}" data-q="${i}" data-k="${k}" ${r ? 'disabled' : ''}>${String.fromCharCode(65 + k)}) ${md(o)}</button>`;
+            })
+            .join('')}</div>${r ? `<div class="ls-why"><b>${a === q.answer ? '✓' : '✗'}</b> ${md(q.explain || '')}${q.from ? ` <span class="muted">(${esc(q.from)})</span>` : ''}</div>` : ''}</li>`;
+        })
+        .join('')}</ol>
+      <div class="ch-actions">${r ? '<button type="button" class="primary small ex-again">🔁 Yeni sorularla tekrar</button>' : `<button type="button" class="primary small ex-finish" ${Object.keys(ex.answers).length < ex.qs.length ? 'disabled' : ''}>Bitir (${Object.keys(ex.answers).length}/${ex.qs.length})</button>`}</div>`;
+    this.root.querySelector('.ls-back').onclick = () => {
+      this.view = 'home';
+      this.render();
+    };
+    this.root.querySelectorAll('.ls-opt[data-q]').forEach((b) =>
+      b.addEventListener('click', () => {
+        ex.answers[Number(b.dataset.q)] = Number(b.dataset.k);
+        const y = this.root.scrollTop;
+        this.render();
+        this.root.scrollTop = y;
+      }),
+    );
+    this.root.querySelector('.ex-finish')?.addEventListener('click', () => {
+      ex.result = gradeExam(ex.qs, ex.answers);
+      const all = (this.progress.__exam ||= {});
+      const prev = all[ex.level];
+      all[ex.level] = { best: Math.max(prev?.best || 0, ex.result.pct), passed: !!prev?.passed || ex.result.passed };
+      this.save();
+      this.render();
+      this.root.scrollTop = 0;
+    });
+    this.root.querySelector('.ex-again')?.addEventListener('click', () => this.startExam(ex.level));
+  }
+
+  renderAwards() {
+    const S = this.summary();
+    const got = new Set(earnedBadges(S).map((b) => b.id));
+    const rows = skillMap(S);
+    const stars = Object.values(S.ch).reduce((a, b) => a + b, 0);
+    this.root.innerHTML = `
+      <div class="ls-top"><button type="button" class="small ls-back">← Dersler</button><span class="ls-badge ch">🏅 Başarılar</span></div>
+      <h2 class="ls-title">🏅 Başarılar ve beceri haritası</h2>
+      <h3 class="aw-h">Beceri haritası</h3>
+      <div class="sk-map">${rows
+        .map(
+          (r) => `<div class="sk-row"><span class="ls-badge lv${r.n}">S${r.n}</span><span class="sk-t">${esc(r.title)}</span>
+          <span class="sk-bar"><span style="width:${(r.done / Math.max(1, r.total)) * 100}%"></span></span><span class="sk-n">${r.done}/${r.total}</span>
+          <span class="sk-ex ${r.exam?.passed ? 'ok' : ''}">${r.exam ? `${r.exam.passed ? '✓' : '✗'} %${Math.round(r.exam.best * 100)}` : 'sınav —'}</span></div>`,
+        )
+        .join('')}
+        <div class="sk-row"><span class="ls-badge ch">🎯</span><span class="sk-t">Tasarım görevleri</span><span class="sk-bar"><span style="width:${(stars / (CHALLENGES.length * 3)) * 100}%"></span></span><span class="sk-n">★ ${stars}/${CHALLENGES.length * 3}</span><span></span></div>
+      </div>
+      <h3 class="aw-h">Rozetler (${got.size}/${BADGES.length})</h3>
+      <div class="bd-grid">${BADGES.map((b) => `<div class="bd-card ${got.has(b.id) ? 'on' : ''}"><span class="bd-ico">${b.icon}</span><b>${esc(b.title)}</b><small>${esc(b.desc)}</small></div>`).join('')}</div>
+      <h3 class="aw-h">📜 Başarı sertifikası</h3>
+      <p class="hint">Tamamladığın dersleri, sınav notlarını ve rozetlerini içeren yazdırılabilir bir sertifika oluştur (PDF olarak kaydedebilirsin).</p>
+      <div class="cert-row"><input type="text" class="cert-name" maxlength="60" placeholder="Adın ve soyadın" value="${esc(this.progress.__name || '')}" aria-label="Sertifikadaki ad"/><button type="button" class="primary small cert-go" ${S.done.size ? '' : 'disabled title="Önce en az bir ders tamamla"'}>📜 Sertifika oluştur</button></div>`;
+    this.root.querySelector('.ls-back').onclick = () => {
+      this.view = 'home';
+      this.render();
+    };
+    this.root.querySelector('.cert-go')?.addEventListener('click', () => {
+      const name = this.root.querySelector('.cert-name').value.trim();
+      this.progress.__name = name;
+      this.save();
+      this.opts.printCertificate?.(certificateHTML(name, this.summary()));
+    });
   }
 
   renderChallenge() {
@@ -212,12 +354,13 @@ export class LessonPanel {
         <p class="hint">Her ders dört bölümden oluşur: <b>📖 Konu</b> (teori, formüller, grafikler) → <b>🔧 Uygulama</b> (devreyi kur, ölç, hesapla; simülasyon kontrol eder) → <b>❓ Sınav</b> → <b>📝 Özet</b>. Seviyeler birbirinin üstüne kurulur; sırayla ilerlemen önerilir.</p>
         <div class="ls-prog"><div style="width:${(done / total) * 100}%"></div></div>
         <div class="ls-progtext">${done} / ${total} ders tamamlandı${next ? ` · <button type="button" class="link ls-continue" data-id="${next.id}">Sıradaki: ${esc(next.title)} →</button>` : ' · 🏆 Hepsi bitti!'}</div>
+        ${this.badgeStripHTML()}
       </div>
       ${LEVELS.map((lv) => {
         const ls = LESSONS.filter((l) => l.level === lv.n);
         const d = ls.filter((l) => this.isDone(l)).length;
         return `<section class="ls-level">
-          <div class="ls-lvtitle"><span class="ls-badge lv${lv.n}">Seviye ${lv.n}</span><b>${esc(lv.title)}</b><span class="ls-count">${d}/${ls.length}</span></div>
+          <div class="ls-lvtitle"><span class="ls-badge lv${lv.n}">Seviye ${lv.n}</span><b>${esc(lv.title)}</b><span class="ls-count">${d}/${ls.length}</span>${this.examButtonHTML(lv.n)}</div>
           <p class="hint">${md(lv.desc)}</p>
           <div class="ls-cards">${ls
             .map((l) => {
@@ -237,6 +380,11 @@ export class LessonPanel {
       <p class="hint"><button type="button" class="link ls-reset">İlerlemeyi sıfırla</button></p>`;
     this.root.querySelectorAll('.ls-card[data-id], .ls-continue').forEach((b) => b.addEventListener('click', () => this.open(b.dataset.id)));
     this.root.querySelectorAll('[data-ch]').forEach((b) => b.addEventListener('click', () => this.openChallenge(b.dataset.ch)));
+    this.root.querySelectorAll('[data-exam]').forEach((b) => b.addEventListener('click', () => this.startExam(Number(b.dataset.exam))));
+    this.root.querySelector('.ls-awards')?.addEventListener('click', () => {
+      this.view = 'awards';
+      this.render();
+    });
     this.root.querySelector('.ls-reset').addEventListener('click', () => {
       if (!confirm('Tüm ders ilerlemen silinsin mi?')) return;
       this.progress = {};
