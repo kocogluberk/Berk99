@@ -4,16 +4,16 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 
 ## Özellikler
 
-### Malzeme kütüphanesi (75+ parça)
+### Malzeme kütüphanesi (90 parça)
 
 | Kategori | Parçalar |
 | --- | --- |
 | Kaynaklar | Pil (AA, AAA, 9 V, CR2032, Li-ion 18650, 4×AA veya özel; isteğe bağlı gerçekçi boşalma), güneş paneli, ayarlı DC güç kaynağı, AC kaynak (6–230 V, 50/60 Hz), toprak (GND) |
-| Pasif | Direnç (renk bantlı), potansiyometre, LDR, NTC termistör, seramik ve elektrolitik kondansatör, bobin, sigorta, transformatör |
-| Yarı iletken | Diyot, Schottky, zener, LED (6 renk), RGB LED, köprü diyot, NPN/PNP transistör, N-MOSFET |
-| Entegre | 555 zamanlayıcı, LM358 op-amp, 74HC00/08/32/86/04 mantık kapıları, 74HC595 kaydırma yazmacı, 7805 ve AMS1117 regülatör, PC817 optokuplör |
+| Pasif | Direnç (renk bantlı), potansiyometre, LDR, NTC termistör, seramik ve elektrolitik kondansatör, süperkapasitör (1 F), bobin, sigorta, transformatör |
+| Yarı iletken | Diyot, Schottky, zener, LED (6 renk), RGB LED, köprü diyot, NPN/PNP transistör, Darlington (TIP120), N-MOSFET, P-MOSFET (IRF9540), kızılötesi LED |
+| Entegre | 555 zamanlayıcı, LM358 op-amp, 74HC00/08/32/86/04 mantık kapıları, 74HC595 kaydırma yazmacı, 74HC74 D flip-flop, CD4017 onluk sayıcı, L293D motor sürücü, 7805 / AMS1117 / ayarlı LM317 regülatör, PC817 optokuplör |
 | Modüller | Servo (SG90), 16×2 / 20×4 LCD (I2C), HC-SR04 mesafe, DHT11/22 sıcaklık-nem, PIR hareket, NeoPixel şerit/halka, joystick, step motor (28BYJ-48 + ULN2003), toprak nem sensörü, OLED 128×64 (SSD1306), 4×4 tuş takımı, döner enkoder, IR alıcı + kumanda, TM1637 4 haneli gösterge, MAX7219 8×8 LED matris, MPU6050 ivme/jiroskop, HC-05 Bluetooth (telefon paneliyle) |
-| Giriş / Çıkış | Anahtar, buton, röle, ampul, DC motor, buzzer (sesli), 7 segment gösterge |
+| Giriş / Çıkış | Anahtar, çift yönlü (SPDT) anahtar, 4’lü DIP anahtar, reed (manyetik) anahtar, eğim anahtarı, buton, röle, fototransistör, LM35 sıcaklık sensörü, ampul, DC motor, buzzer, hoparlör (8 Ω), 7 segment gösterge, 10’lu LED bar |
 | Ölçü | Osiloskop (2 kanal, büyük ekran, Vpp/frekans), sinyal jeneratörü, multimetre (V⎓, V∿, A, Ω, süreklilik), ampermetre, voltmetre, mantık probu, 8 kanallı mantık analizörü |
 | Montaj | Breadboard (yarım / tam) — parçaları deliklere sürükleyince bacaklar otomatik takılır; not kartı |
 | Kartlar | Arduino Uno, Arduino Nano, ESP32 DevKit, Raspberry Pi 4, Raspberry Pi Pico |
@@ -45,7 +45,21 @@ Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduin
 
 ### Dersler
 
-Adım adım, devre üzerinde otomatik kontrol edilen 9 ders: Ohm yasası, seri/paralel, LED ve direnç, kondansatör şarjı, Arduino Blink, mantık kapıları, seri port ile konuşma, kesmeler, hata ayıklama.
+**Öğretici simülasyon:** 6 seviyede 40 detaylı ders. Her ders dört bölümden oluşur:
+
+- **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
+- **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.
+- **❓ Sınav:** açıklamalı çoktan seçmeli sorular.
+- **📝 Özet:** akılda kalması gerekenler ve “kendin dene” görevleri. İlerleme otomatik kaydedilir.
+
+| Seviye | Dersler |
+| --- | --- |
+| 1 · Elektriğin temelleri | Elektrik nedir (yük, akım, gerilim) · açık/kapalı/kısa devre ve sigorta · multimetre kullanımı · direnç ve renk kodları · piller, seri/paralel ve iç direnç |
+| 2 · Devre yasaları | Ohm yasası · seri devre ve KGY · paralel devre ve KAY · gerilim bölücü ve potansiyometre · karma devre çözümü · güç, enerji ve ısınma |
+| 3 · Bileşenler | Breadboard · diyot · LED ve seri direnç · kondansatör (RC, τ) · bobin (RL) · sensörler (LDR, NTC, LM35) · anahtar çeşitleri ve vavien |
+| 4 · Yarı iletkenler ve analog | Transistör anahtar · akım kazancı ve bölgeler · TIP120/MOSFET ile motor ve serbest geçiş diyotu · regülatörler (zener, 7805, LM317) · op-amp karşılaştırıcı · 555 zamanlayıcı |
+| 5 · AC ve ölçüm | Sinüs, tepe ve RMS · osiloskop ve sinyal jeneratörü · trafo, doğrultma ve filtre · RC filtre ve Bode |
+| 6 · Dijital ve mikrodenetleyici | Mantık kapıları · D flip-flop · 555 + CD4017 yürüyen ışık · Arduino Blink · buton ve pull-up · ADC · PWM · seri port · kesmeler · sensörle termometre/alarm · hata ayıklama · Raspberry Pi ile Python |
 
 ### Etkileşim
 
@@ -103,6 +117,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, ses, 2B şema, osiloskop/seri çizici, dersler, geri al, Bode, arıza oyunu |
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |
+| `src/lessons/` | Ders içerikleri (seviye 1–6) ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
 | `src/scene.js` | Sahne, kamera, akım animasyonu, fare etkileşimi |
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |

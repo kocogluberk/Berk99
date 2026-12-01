@@ -105,9 +105,22 @@ const DICT = {
   'Çoklu seçim': 'Multi-select', ': ekle/çıkar,': ': add/remove,', 'Kablo bükümü': 'Wire bends', ': kabloya çift tıkla, sarı tutamağı sürükle.': ': double-click a wire, drag the yellow handle.',
   'Hata ayıklama': 'Debugging', ': kod düzenleyicide satır numarasına tıkla (kesme noktası),': ': click a line number in the code editor (breakpoint),', adım: 'step', devam: 'continue',
   'Koyu tema': 'Dark theme', 'Açık tema': 'Light theme',
+  // ders paneli
+  'Öğretici simülasyon': 'Educational simulation', '← Dersler': '← Lessons', Konu: 'Theory', Sınav: 'Quiz', Özet: 'Summary',
+  'Bu derste öğreneceklerin': 'In this lesson you will learn', 'Uygulamaya geç →': 'Go to practice →', 'Başlangıç devresini kur': 'Build the starting circuit',
+  'Kontrol et': 'Check', 'Gözlemledim': 'I observed it', 'Neden?': 'Why?', 'Akılda kalsın': 'Key points', 'Kendin dene': 'Try it yourself',
+  'Sınavı tekrarla': 'Retake quiz', 'Sınava geç →': 'Go to quiz →', 'Özet →': 'Summary →', 'İlerlemeyi sıfırla': 'Reset progress',
+  'Kur / yap': 'Build / do', 'Ölç': 'Measure', 'Hesapla': 'Calculate', 'Gözlemle': 'Observe', 'Tahmin et': 'Predict',
+  'Elektriğin temelleri': 'Electricity basics', 'Devre yasaları': 'Circuit laws', 'Bileşenleri tanıyalım': 'Getting to know components',
+  'Yarı iletkenler ve analog devreler': 'Semiconductors and analog circuits', 'Alternatif akım ve ölçüm': 'Alternating current and measurement',
+  'Dijital elektronik ve mikrodenetleyiciler': 'Digital electronics and microcontrollers', 'Bu ders tamamlandı.': 'Lesson completed.',
 };
 
 const PATTERNS = [
+  [/^Uygulama (\d+\/\d+)$/, (m) => `Practice ${m[1]}`],
+  [/^Sınav (\d+\/\d+)$/, (m) => `Quiz ${m[1]}`],
+  [/^Seviye (\d+)$/, (m) => `Level ${m[1]}`],
+  [/^(\d+) \/ (\d+) ders tamamlandı$/, (m) => `${m[1]} / ${m[2]} lessons completed`],
   [/^(\d+) parça seçili$/, (m) => `${m[1]} parts selected`],
   [/^(.+) kopyalandı\. Ctrl\+V ile yapıştır\.$/, (m) => `${m[1]} copied. Paste with Ctrl+V.`],
   [/^Kaydedildi: (.+)$/, (m) => `Saved: ${m[1]}`],
