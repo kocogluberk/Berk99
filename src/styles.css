@@ -658,3 +658,19 @@ a.gl-term:hover, a.gl-term:focus { color: var(--accent); outline: none; }
 .ls-codebar { margin: 6px 0 2px; }
 .ls-sol .ls-code { margin: 6px 0; max-height: 320px; overflow: auto; }
 .ls-sol button { margin: 2px 0 4px; }
+
+/* ---------------------------------------------------------------- tasarım görevleri */
+.ls-badge.ch { border-left-color: #f59e0b; }
+.ch-stars, .ch-best, .ch-rstars { color: #f5b301; letter-spacing: 1px; }
+.ch-card .ls-st { width: 44px; font-size: 12px; }
+.ch-actions { display: flex; gap: 8px; margin: 10px 0 4px; }
+.chip-s { display: inline-block; padding: 1px 7px; margin: 2px 2px; border: 1px solid var(--line); border-radius: 10px; font-size: 11.5px; background: var(--panel-2); }
+.ch-result { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; background: var(--panel-2); }
+.ch-result.ok { border-color: rgba(34, 197, 94, 0.5); }
+.ch-result.bad { border-color: rgba(245, 158, 11, 0.5); }
+.ch-rstars { font-size: 22px; margin-bottom: 4px; }
+.ch-checks { list-style: none; padding: 0; margin: 8px 0 0; font-size: 12.5px; }
+.ch-checks li { margin: 3px 0; }
+.ch-checks li.ok { color: #22c55e; }
+.ch-checks li.no { color: #f59e0b; }
+.lib-filter { background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 6px; padding: 6px 9px; font-size: 12px; margin-bottom: 8px; }

@@ -68,7 +68,7 @@ export function neighbors(sim, c, t) {
 const pinIdx = (c, name) => localTerminals(c).findIndex((p) => p.name === name);
 
 /** 555 kararsız devresinde R1 (VCC–DIS), R2 (DIS–THR) ve C (THR–GND) bul. */
-function find555(sim, c) {
+export function find555(sim, c) {
   const at = (name) => neighbors(sim, c, pinIdx(c, name));
   const res = (list) => list.filter((n) => n.comp.type === 'resistor').map((n) => n.comp);
   const dis = res(at('DIS'));

@@ -1,6 +1,7 @@
 // Ders paneli (öğretici simülasyon): seviyeler, konu anlatımı, uygulama adımları, ölçüm/hesap soruları, sınav ve özet.
 import { LEVELS, LESSONS } from '../lessons/index.js';
 import { autoLink } from '../lessons/glossary.js';
+import { CHALLENGES, scoreChallenge } from '../lessons/challenges.js';
 
 export { LESSONS };
 
@@ -114,7 +115,91 @@ export class LessonPanel {
 
   render() {
     if (this.view === 'lesson' && this.lesson) this.renderLesson();
+    else if (this.view === 'challenge' && this.challenge) this.renderChallenge();
     else this.renderHome();
+  }
+
+  // ---------------------------------------------------------------- tasarım görevleri
+
+  get challenge() {
+    return CHALLENGES.find((c) => c.id === this.chId) || null;
+  }
+
+  chStars(id) {
+    return this.progress.__ch?.[id] ?? 0;
+  }
+
+  openChallenge(id) {
+    this.chId = id;
+    this.view = 'challenge';
+    this.chResult = null;
+    this.render();
+    this.root.scrollTop = 0;
+  }
+
+  challengesHTML() {
+    const stars = CHALLENGES.reduce((a, c) => a + this.chStars(c.id), 0);
+    return `<section class="ls-level ch-sec">
+      <div class="ls-lvtitle"><span class="ls-badge ch">🎯 Görevler</span><b>Tasarım görevleri</b><span class="ls-count">★ ${stars}/${CHALLENGES.length * 3}</span></div>
+      <p class="hint">Hazır adım yok: problemi oku, devreyi <b>kendin tasarla</b>. Program devrenin bir kopyası üzerinde test tezgâhı kurar (ışığı değiştirir, anahtarlara basar, potu çevirir) ve 1–3 yıldız verir.</p>
+      <div class="ls-cards">${CHALLENGES.map((c) => {
+        const st = this.chStars(c.id);
+        return `<button type="button" class="ls-card ch-card ${st ? 'ok' : ''}" data-ch="${c.id}">
+          <span class="ls-st ch-stars">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span>
+          <span class="ls-ct"><b>${esc(c.title)}</b><small>${'●'.repeat(c.difficulty)}${'○'.repeat(3 - c.difficulty)} zorluk</small></span>
+        </button>`;
+      }).join('')}</div></section>`;
+  }
+
+  renderChallenge() {
+    const c = this.challenge;
+    const best = this.chStars(c.id);
+    const r = this.chResult;
+    const PART = { battery: 'Pil', dcsupply: 'Güç kaynağı', resistor: 'Direnç', led: 'LED', switch: 'Anahtar', potentiometer: 'Potansiyometre', zener: 'Zener', ams1117: 'AMS1117', capacitor: 'Kondansatör', electrolytic: 'Elektrolitik', ne555: 'NE555', ldr: 'LDR', npn: 'NPN', lm358: 'LM358', uno: 'Arduino Uno', motor: 'Motor', nmos: 'N-MOSFET', tip120: 'TIP120', diode: 'Diyot', schottky: 'Schottky', hc00: '74HC00 (NAND)', breadboard: 'Breadboard' };
+    this.root.innerHTML = `
+      <div class="ls-top"><button type="button" class="small ls-back">← Dersler</button><span class="ls-badge ch">🎯 Tasarım görevi · ${'●'.repeat(c.difficulty)}${'○'.repeat(3 - c.difficulty)}</span></div>
+      <h2 class="ls-title">${esc(c.title)} <span class="ch-best">${'★'.repeat(best)}${'☆'.repeat(3 - best)}</span></h2>
+      <div class="ls-box note"><b>📋 Problem</b><div>${md(c.brief)}</div></div>
+      <p class="ls-meta">🧰 İzin verilen parçalar: ${c.allowed.map((t) => `<span class="chip-s">${esc(PART[t] || t)}</span>`).join(' ')}</p>
+      <div class="ch-actions">
+        <button type="button" class="primary small ch-start">⚡ Görevi başlat</button>
+        <button type="button" class="small ch-eval">✔ Değerlendir</button>
+      </div>
+      <p class="hint">“Görevi başlat” başlangıç tezgâhını kurar ve Parçalar sekmesini izin verilen parçalarla sınırlar. Devreni kurunca “Değerlendir”e bas.</p>
+      ${
+        r
+          ? `<div class="ch-result ${r.ok ? 'ok' : 'bad'}">
+          <div class="ch-rstars">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</div>
+          <b>${r.ok ? (r.stars === 3 ? 'Mükemmel! Tüm bonuslar tamam.' : 'Görev başarılı! Bonusları da dene.') : 'Henüz olmadı — eksikleri gider ve tekrar dene.'}</b>
+          <ul class="ch-checks">${r.checks.map((k) => `<li class="${k.ok ? 'ok' : 'no'}">${k.ok ? '✓' : '✗'} ${esc(k.text)}${k.req ? '' : ' <span class="muted">(bonus ★)</span>'}</li>`).join('')}</ul></div>`
+          : ''
+      }
+      <details class="ls-hint"><summary>İpucu</summary>${md(c.hint)}</details>
+      ${c.lesson && LESSONS.some((l) => l.id === c.lesson) ? `<p><button type="button" class="small ch-lesson">📘 İlgili ders: ${esc(LESSONS.find((l) => l.id === c.lesson).title)}</button></p>` : ''}`;
+    this.root.querySelector('.ls-back').onclick = () => {
+      this.view = 'home';
+      this.opts.setLibraryFilter?.(null);
+      this.render();
+    };
+    this.root.querySelector('.ch-start').onclick = () => {
+      this.opts.loadCircuit?.(c.start());
+      this.opts.setLibraryFilter?.(c.allowed, c.title);
+      this.opts.toast?.('Görev tezgâhı kuruldu. Parçalar sekmesinden izin verilen parçaları ekle.');
+    };
+    this.root.querySelector('.ch-eval').onclick = () => {
+      const ctx = this.opts.getCtx?.();
+      if (!ctx) return;
+      this.chResult = scoreChallenge(c, ctx);
+      if (this.chResult.stars > best) {
+        this.progress.__ch = { ...(this.progress.__ch || {}), [c.id]: this.chResult.stars };
+        this.save();
+        this.opts.onProgress?.();
+      }
+      this.opts.toast?.(this.chResult.ok ? `🎯 ${'★'.repeat(this.chResult.stars)} Görev başarılı!` : 'Henüz olmadı; kontrol listesine bak.', this.chResult.ok ? 'ok' : 'bad');
+      this.render();
+    };
+    const ll = this.root.querySelector('.ch-lesson');
+    if (ll) ll.onclick = () => this.open(c.lesson);
   }
 
   renderHome() {
@@ -148,8 +233,10 @@ export class LessonPanel {
             .join('')}</div>
         </section>`;
       }).join('')}
+      ${this.challengesHTML()}
       <p class="hint"><button type="button" class="link ls-reset">İlerlemeyi sıfırla</button></p>`;
-    this.root.querySelectorAll('.ls-card, .ls-continue').forEach((b) => b.addEventListener('click', () => this.open(b.dataset.id)));
+    this.root.querySelectorAll('.ls-card[data-id], .ls-continue').forEach((b) => b.addEventListener('click', () => this.open(b.dataset.id)));
+    this.root.querySelectorAll('[data-ch]').forEach((b) => b.addEventListener('click', () => this.openChallenge(b.dataset.ch)));
     this.root.querySelector('.ls-reset').addEventListener('click', () => {
       if (!confirm('Tüm ders ilerlemen silinsin mi?')) return;
       this.progress = {};

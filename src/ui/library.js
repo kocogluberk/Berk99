@@ -29,7 +29,10 @@ export const ICONS = {
 };
 
 export function renderLibrary(root, { onAdd }) {
+  let only = null; // tasarım görevi: yalnızca izin verilen türler
+  let onlyLabel = '';
   root.innerHTML = `
+    <div class="lib-filter" hidden></div>
     <input type="search" class="lib-search" placeholder="Parça ara… (ör. LED, Arduino, direnç)" aria-label="Parça ara" />
     <div class="lib-list"></div>
     <p class="hint">Tıkla: görünümün ortasına ekler. Sürükle: sahnede istediğin yere bırak.</p>`;
@@ -40,7 +43,7 @@ export function renderLibrary(root, { onAdd }) {
     const q = search.value.trim().toLocaleLowerCase('tr');
     list.innerHTML = '';
     for (const cat of CATEGORIES) {
-      const items = parts.filter((p) => p.category === cat && (!q || `${p.name} ${p.desc || ''} ${p.type}`.toLocaleLowerCase('tr').includes(q)));
+      const items = parts.filter((p) => p.category === cat && (!only || only.has(p.type)) && (!q || `${p.name} ${p.desc || ''} ${p.type}`.toLocaleLowerCase('tr').includes(q)));
       if (!items.length) continue;
       const sec = document.createElement('section');
       sec.className = 'lib-cat';
@@ -73,5 +76,15 @@ export function renderLibrary(root, { onAdd }) {
     if (!list.children.length) list.innerHTML = '<p class="muted">Eşleşen parça yok.</p>';
   };
   search.addEventListener('input', draw);
+  const banner = root.querySelector('.lib-filter');
+  const setFilter = (types, label = '') => {
+    only = types ? new Set([...types, 'breadboard', 'multimeter']) : null;
+    onlyLabel = label;
+    banner.hidden = !only;
+    banner.innerHTML = only ? `🎯 <b>${onlyLabel || 'Görev'}</b>: yalnızca izin verilen parçalar gösteriliyor. <button type="button" class="link">Tümünü göster</button>` : '';
+    banner.querySelector('button')?.addEventListener('click', () => setFilter(null));
+    draw();
+  };
   draw();
+  return { setFilter };
 }
