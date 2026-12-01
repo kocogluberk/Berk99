@@ -5,6 +5,7 @@ import { L3 } from './l3.js';
 import { L4 } from './l4.js';
 import { L5 } from './l5.js';
 import { L6 } from './l6.js';
+import { L7 } from './l7.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -13,6 +14,7 @@ export const LEVELS = [
   { n: 4, title: 'Yarı iletkenler ve analog devreler', desc: 'Transistör, MOSFET, Darlington, regülatörler, op-amp ve 555 zamanlayıcı.' },
   { n: 5, title: 'Alternatif akım ve ölçüm', desc: 'Sinüs, RMS, osiloskop, trafo, doğrultma, filtreler ve frekans cevabı.' },
   { n: 6, title: 'Dijital elektronik ve mikrodenetleyiciler', desc: 'Mantık kapıları, flip-flop ve sayıcılar; Arduino ile çıkış, giriş, ADC, PWM, seri port, kesmeler, sensörler, hata ayıklama ve Raspberry Pi.' },
+  { n: 7, title: 'Arduino ile programlama', desc: 'Kodlama kursu: değişkenler, koşullar, döngüler, fonksiyonlar, diziler, metinler, millis ile çoklu görev, buton olayları, durum makinesi, sensör verisi ve mini proje. Görevler kodunun çıktısıyla **otomatik** kontrol edilir.' },
 ];
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6];
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7];

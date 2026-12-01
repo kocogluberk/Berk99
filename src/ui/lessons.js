@@ -217,6 +217,7 @@ export class LessonPanel {
         if (b.p) return `<p>${autoLink(md(b.p), seen)}</p>`;
         if (b.list) return `<ul>${b.list.map((x) => `<li>${autoLink(md(x), seen)}</li>`).join('')}</ul>`;
         if (b.steps) return `<ol>${b.steps.map((x) => `<li>${md(x)}</li>`).join('')}</ol>`;
+        if (b.code) return `<pre class="ls-code">${esc(b.code)}</pre>`;
         if (b.formula) return `<div class="ls-formula"><div class="f">${b.formula}</div>${b.where ? `<div class="w">${md(b.where)}</div>` : ''}</div>`;
         if (b.fig) return `<figure class="ls-fig">${b.fig}${b.caption ? `<figcaption>${md(b.caption)}</figcaption>` : ''}</figure>`;
         if (b.box) {
@@ -252,6 +253,9 @@ export class LessonPanel {
         const kind = s.kind || 'do';
         let body = `<div class="ls-stext">${md(s.text)}</div>`;
         if (active && s.hint) body += `<details class="ls-hint"><summary>İpucu</summary>${md(s.hint)}</details>`;
+        if (active && (s.code || s.solution)) body += `<div class="ls-codebar"><button type="button" class="small primary ls-edit" data-i="${i}">✎ Kod düzenleyiciyi aç</button></div>`;
+        if (active && s.solution)
+          body += `<details class="ls-hint ls-sol"><summary>💡 Çözümü göster</summary><pre class="ls-code">${esc(s.solution)}</pre><button type="button" class="small ls-solload" data-i="${i}">Bu kodu karta yükle</button><div class="hint">Önce kendin dene — çözümü okuyup anlamak da öğrenmektir.</div></details>`;
         if (active && (kind === 'measure' || kind === 'calc')) {
           body += `<div class="ls-ans"><input type="text" inputmode="decimal" class="ls-in" data-i="${i}" placeholder="Değer" value="${esc(inputs[i] ?? '')}" aria-label="Cevap"/><span>${esc(s.unit || '')}</span><button type="button" class="small primary ls-check" data-i="${i}">Kontrol et</button></div><div class="ls-fb" data-fb="${i}"></div>`;
         }
@@ -346,6 +350,13 @@ export class LessonPanel {
       upd();
     });
     r.querySelectorAll('.ls-check').forEach((b) => b.addEventListener('click', () => this.checkAnswer(l, Number(b.dataset.i))));
+    r.querySelectorAll('.ls-edit').forEach((b) => b.addEventListener('click', () => this.opts.editCode?.()));
+    r.querySelectorAll('.ls-solload').forEach((b) =>
+      b.addEventListener('click', () => {
+        const st = l.steps[Number(b.dataset.i)];
+        if (this.opts.setCode?.(st.solution)) this.opts.toast?.('Çözüm kodu karta yüklendi.');
+      }),
+    );
     r.querySelectorAll('.ls-in').forEach((inp) =>
       inp.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') this.checkAnswer(l, Number(inp.dataset.i));

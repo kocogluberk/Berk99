@@ -206,6 +206,20 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   },
   getCtx: () => ({ circuit, sim }),
   toast: (m, k) => toast(m, k),
+  // kodlama dersleri: devredeki ilk kartın kodunu değiştir / düzenleyiciyi aç
+  setCode: (code) => {
+    const b = circuit.components.find((c) => getPart(c.type).board);
+    if (!b) return false;
+    record();
+    loadBoardCode(b, code);
+    return true;
+  },
+  editCode: () => {
+    const b = circuit.components.find((c) => getPart(c.type).board);
+    if (!b) return toast('Devrede kart yok: önce başlangıç devresini kur.', 'bad');
+    view.select({ kind: 'comp', id: b.id });
+    editCode(b);
+  },
 });
 // Araçlar: hesaplayıcılar (seçili parçaya uygula)
 // eslint-disable-next-line no-var
@@ -938,21 +952,26 @@ function editCode(c) {
     },
     onRun: (code) => {
       record();
-      c.props.code = code;
-      c.props.running = true;
-      const s2 = sim.states.get(c.id);
-      if (s2) {
-        s2.rt = null;
-        s2.serial = [];
-        s2.error = null;
-      }
-      lastSerialKey = '';
-      running = true;
-      updateRunButton();
-      changed();
-      setStatus(`${c.label} programı yüklendi ve çalışıyor.`);
+      loadBoardCode(c, code);
     },
   });
+}
+
+/** Karta yeni program yükle ve baştan çalıştır. */
+function loadBoardCode(c, code) {
+  c.props.code = code;
+  c.props.running = true;
+  const s2 = sim.states.get(c.id);
+  if (s2) {
+    s2.rt = null;
+    s2.serial = [];
+    s2.error = null;
+  }
+  lastSerialKey = '';
+  running = true;
+  updateRunButton();
+  changed();
+  setStatus(`${c.label} programı yüklendi ve çalışıyor.`);
 }
 
 // ------------------------------------------------------------------ ses

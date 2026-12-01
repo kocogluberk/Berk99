@@ -154,6 +154,16 @@ export const FORMULAS = [
 
 const norm = (s) => String(s).toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+/** Türkçe ünsüz yumuşaması: direnç → direnci, renk → rengi, kazanç → kazancı */
+const SOFT = { ç: 'c', k: 'ğ', p: 'b', t: 'd' };
+function variants(a) {
+  const out = [a];
+  const last = a.at(-1);
+  if (SOFT[last] && a.length >= 4) out.push(a.slice(0, -1) + SOFT[last]);
+  if (last === 'k' && a.length >= 4) out.push(`${a.slice(0, -1)}g`); // renk → rengi
+  return out;
+}
+
 /** id ya da yazılışla terim bul ("Ohm yasası", "direnci", "ohm-yasasi") */
 export function findTerm(q) {
   const k = norm(q);
@@ -165,10 +175,10 @@ export function findTerm(q) {
   // ekli biçim: "direnci", "akımın"
   let best = null;
   for (const t of TERMS)
-    for (const a of t.alias || []) {
-      const na = norm(a);
-      if (na.length >= 3 && k.startsWith(na) && k.length - na.length <= 5 && (!best || na.length > best.len)) best = { t, len: na.length };
-    }
+    for (const a of t.alias || [])
+      for (const v of variants(norm(a))) {
+        if (v.length >= 3 && k.startsWith(v) && k.length - v.length <= 5 && (!best || v.length > best.len)) best = { t, len: v.length };
+      }
   return best?.t || null;
 }
 
@@ -194,8 +204,10 @@ function autoRe() {
     if (t.auto === false) continue;
     for (const a of t.alias || []) {
       if (a.length < 3) continue;
-      AUTO_MAP.set(a.toLocaleLowerCase('tr'), t);
-      alts.push(a);
+      for (const v of variants(a.toLocaleLowerCase('tr'))) {
+        if (!AUTO_MAP.has(v)) AUTO_MAP.set(v, t);
+        alts.push(v);
+      }
     }
   }
   alts.sort((x, y) => y.length - x.length);

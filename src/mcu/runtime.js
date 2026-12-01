@@ -253,12 +253,16 @@ export class Runtime {
   setMode(g, mode, line) {
     this.checkPin(g, line, { output: mode === 'out' });
     const p = this.pin(g);
+    const changed = p.mode !== mode;
     p.mode = mode;
     if (mode !== 'out') {
       p.duty = null;
       p.tone = 0;
     }
     this.blinkers.delete(g);
+    // pull-up/down açıldı ya da yön değişti: devre yeniden çözülmeden okunan gerilim eskidir.
+    // Bu zaman dilimini bitir ki simülasyon yeni durumu çözsün (yoksa beklemesiz loop eski 0 V'u binlerce kez okur).
+    if (changed) this.limit = Math.min(this.limit, this.time);
   }
 
   write(g, v, line) {
@@ -266,7 +270,9 @@ export class Runtime {
     const p = this.pin(g);
     if (p.mode !== 'out' && this.spec.family === 'arduino') {
       // AVR: girişe HIGH yazmak iç pull-up direncini açar
-      p.mode = v ? 'pullup' : 'in';
+      const m = v ? 'pullup' : 'in';
+      if (p.mode !== m) this.limit = Math.min(this.limit, this.time);
+      p.mode = m;
       return;
     }
     if (p.mode !== 'out') this.checkPin(g, line, { output: true });
