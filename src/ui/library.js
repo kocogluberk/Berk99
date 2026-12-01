@@ -25,6 +25,7 @@ export const ICONS = {
   funcgen: '〰️', acsource: '∿', transformer: '🧲', bridge: '◈', multimeter: '📟', scope: '📈', logicprobe: '🖊️',
   ne555: '⏱️', lm358: '△', hc00: '⊼', hc08: '∧', hc32: '∨', hc86: '⊕', hc04: '¬', hc595: '⇶', lm7805: '⎓', ams1117: '⎓', pc817: '💡',
   servo: '🦾', lcd: '🖥️', hcsr04: '🦇', dht11: '🌡️', pir: '🚶', neopixel: '🌈', joystick: '🕹️', stepper: '⚙️', soil: '🌱',
+  mq2: '💨', soundsensor: '🎤', rain: '🌧️', flame: '🔥', acs712: '⚡', bmp280: '🌡️', bh1750: '🔆', hall: '🧲', irobstacle: '🚧', touch: '👆', l298n: '🛞', relaymod: '🔌', lm2596: '🔋', tp4056: '🔋', vibmotor: '📳', fan: '🌀', solenoid: '🔒', mosfetmod: '⚙️', trafficmod: '🚦', rgbstrip: '🌈', sevseg4: '🔢', slidepot: '🎚️', rc522: '💳', nrf24: '📡', ds3231: '⏰', sdcard: '💾',
   oled: '🖼️', keypad: '🔢', encoder: '🎚️', irrecv: '📡', tm1637: '⏲️', max7219: '🔳', mpu6050: '🧭', hc05: '📱', solar: '☀️', logic8: '📊',
 };
 

@@ -1,52 +1,67 @@
-import { buildCircuit, Circuit, termKey } from './circuit.js';
-import { getPart, hasPart, localTerminals } from './parts/index.js';
-import { CircuitView, WIRE_COLORS } from './scene.js';
-import { fmt, componentValueText } from './format.js';
-import { renderLibrary, partGlyph } from './ui/library.js';
-import { openEditor, editorOpen, setEditorExecLine } from './ui/editor.js';
-import { updateBuzzers, setMuted, click as clickSound } from './ui/audio.js';
-import { PRESETS } from './presets.js';
-import { LED_COLORS } from './parts/semi.js';
-import { gpioTerminals } from './mcu/boards.js';
-import { History } from './ui/history.js';
-import { SchematicView } from './ui/schematic.js';
-import { LessonPanel } from './ui/lessons.js';
-import { drawPlot } from './ui/plotter.js';
-import { drawScopeCanvas } from './models/extra.js';
-import { KEYPAD_KEYS, NEC_KEYS } from './parts/modules2.js';
-import { FaultGame } from './ui/faults.js';
-import { runBode, cutoff, drawBode } from './ui/bode.js';
-import { toSpice } from './export/spice.js';
-import { t, setLang, savedLang, lang } from './i18n.js';
-import { setIcon } from './ui/icons.js';
-import { openDatasheet } from './ui/datasheet.js';
-import { explainHTML } from './ui/explain.js';
-import { ToolsPanel } from './ui/calculators.js';
-import { Guide } from './ui/guide.js';
-import { openUpload } from './ui/upload.js';
-import { openPhoto } from './ui/photo.js';
-import { PRICES } from './prices.js';
-import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
+import { buildCircuit, Circuit, termKey } from "./circuit.js";
+import { getPart, hasPart, localTerminals } from "./parts/index.js";
+import { CircuitView, WIRE_COLORS } from "./scene.js";
+import { fmt, componentValueText } from "./format.js";
+import { renderLibrary, partGlyph } from "./ui/library.js";
+import { openEditor, editorOpen, setEditorExecLine } from "./ui/editor.js";
+import { updateBuzzers, setMuted, click as clickSound } from "./ui/audio.js";
+import { PRESETS } from "./presets.js";
+import { LED_COLORS } from "./parts/semi.js";
+import { gpioTerminals } from "./mcu/boards.js";
+import { History } from "./ui/history.js";
+import { SchematicView } from "./ui/schematic.js";
+import { LessonPanel } from "./ui/lessons.js";
+import { drawPlot } from "./ui/plotter.js";
+import { drawScopeCanvas } from "./models/extra.js";
+import { KEYPAD_KEYS, NEC_KEYS } from "./parts/modules2.js";
+import { FaultGame } from "./ui/faults.js";
+import { runBode, cutoff, drawBode } from "./ui/bode.js";
+import { toSpice } from "./export/spice.js";
+import { t, setLang, savedLang, lang } from "./i18n.js";
+import { setIcon } from "./ui/icons.js";
+import { openDatasheet } from "./ui/datasheet.js";
+import { explainHTML } from "./ui/explain.js";
+import { ToolsPanel } from "./ui/calculators.js";
+import { Guide } from "./ui/guide.js";
+import { openUpload } from "./ui/upload.js";
+import { openPhoto } from "./ui/photo.js";
+import { PRICES } from "./prices.js";
+import {
+  openGlossary,
+  openFormulas,
+  installTermPopovers,
+  setGlossaryHooks,
+} from "./ui/glossary.js";
 
 const $ = (sel) => document.querySelector(sel);
 // Arayüz ikonları (data-icon / data-text)
-document.querySelectorAll('[data-icon]').forEach((el) => setIcon(el, el.dataset.icon, el.dataset.text));
+document
+  .querySelectorAll("[data-icon]")
+  .forEach((el) => setIcon(el, el.dataset.icon, el.dataset.text));
 // Sağ paneldeki bölümler başlığa tıklayınca katlanır
-document.querySelectorAll('#info section > h2, #info section > .mini-tabs > h2').forEach((h) =>
-  h.addEventListener('click', () => h.closest('section').classList.toggle('collapsed')),
-);
-const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+document
+  .querySelectorAll("#info section > h2, #info section > .mini-tabs > h2")
+  .forEach((h) =>
+    h.addEventListener("click", () =>
+      h.closest("section").classList.toggle("collapsed"),
+    ),
+  );
+const esc = (s) =>
+  String(s).replace(
+    /[&<>"]/g,
+    (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch],
+  );
 
 let circuit = new Circuit();
 let sim = circuit.sim;
 let running = true;
 let speed = 1;
 let uiClock = 0;
-let lastSerialKey = '';
-let serialTab = 'text';
+let lastSerialKey = "";
+let serialTab = "text";
 let clipboard = null;
 const hist = new History();
-const AUTOSAVE_KEY = 'devre3b.autosave';
+const AUTOSAVE_KEY = "devre3b.autosave";
 
 /** Değişiklikten önce geri alma noktası kaydeder. */
 function record() {
@@ -56,15 +71,17 @@ function record() {
 
 // ------------------------------------------------------------------ 3B görünüm
 
-const view = new CircuitView($('#viewport'), {
+const view = new CircuitView($("#viewport"), {
   onFrame: (dt) => frame(dt),
   onSelect: (sel) => {
-    const sb = $('#sb-sel');
+    const sb = $("#sb-sel");
     if (sb) {
-      if (sel?.kind === 'comp') sb.textContent = `▸ ${circuit.getComponent(sel.id)?.label ?? ''}`;
-      else if (sel?.kind === 'multi') sb.textContent = `▸ ${sel.ids.length} parça`;
-      else if (sel?.kind === 'wire') sb.textContent = '▸ kablo';
-      else sb.textContent = '';
+      if (sel?.kind === "comp")
+        sb.textContent = `▸ ${circuit.getComponent(sel.id)?.label ?? ""}`;
+      else if (sel?.kind === "multi")
+        sb.textContent = `▸ ${sel.ids.length} parça`;
+      else if (sel?.kind === "wire") sb.textContent = "▸ kablo";
+      else sb.textContent = "";
     }
     renderProps();
     renderBoardPanel(true);
@@ -83,7 +100,8 @@ const view = new CircuitView($('#viewport'), {
   onDragMove: (id) => {
     sim.changed();
     sim.ensureNet();
-    if (id == null || getPart(circuit.getComponent(id).type).breadboard) view.refreshPositions();
+    if (id == null || getPart(circuit.getComponent(id).type).breadboard)
+      view.refreshPositions();
     else view.refreshComponent(id);
   },
   onMoved: () => {
@@ -98,7 +116,7 @@ const view = new CircuitView($('#viewport'), {
     }
   },
   onCreateJunction: (pos) => {
-    const j = circuit.addComponent('junction', {}, pos);
+    const j = circuit.addComponent("junction", {}, pos);
     view.rebuild();
     return j;
   },
@@ -120,8 +138,8 @@ function frame(dt) {
   view.setResult(res, sim.states);
   if (res.events?.length) {
     for (const ev of res.events) {
-      if (ev.includes('çekti')) clickSound();
-      else toast(ev, 'bad');
+      if (ev.includes("çekti")) clickSound();
+      else toast(ev, "bad");
     }
     res.events = [];
     renderProps();
@@ -138,7 +156,7 @@ function changed() {
   sim.changed();
   const r = sim.refresh();
   view.setResult(r, sim.states);
-  for (const ev of r.events || []) toast(ev, 'bad');
+  for (const ev of r.events || []) toast(ev, "bad");
   r.events = [];
   refreshUI();
   renderProps();
@@ -156,38 +174,43 @@ let guideRef = null;
 let guideBusy = false;
 
 function refreshUI() {
-  $('#empty').hidden = circuit.components.length > 0;
+  $("#empty").hidden = circuit.components.length > 0;
   view.refreshLabels();
   renderAnalysis();
   refreshReadings();
   renderBoardPanel(false);
-  $('#sim-time').textContent = `${(sim.time || 0).toFixed(1).replace('.', ',')} s`;
+  $("#sim-time").textContent =
+    `${(sim.time || 0).toFixed(1).replace(".", ",")} s`;
   updateStatusBar();
-  $('#sim-time').title = sim.result?.slowed ? 'Devre çok hızlı değişiyor; simülasyon gerçek zamandan yavaş çalışıyor.' : 'Simülasyon zamanı';
+  $("#sim-time").title = sim.result?.slowed
+    ? "Devre çok hızlı değişiyor; simülasyon gerçek zamandan yavaş çalışıyor."
+    : "Simülasyon zamanı";
   updateAudio();
   schematic.render(circuit, sim, view.selected);
   renderBOM();
-  if (!$('#pane-lessons').hidden && lessons.update({ circuit, sim })) toast('✓ Ders adımı tamamlandı!');
+  if (!$("#pane-lessons").hidden && lessons.update({ circuit, sim }))
+    toast("✓ Ders adımı tamamlandı!");
 }
 
 /** Alt durum çubuğu: çözücü durumu, parça/düğüm sayısı. */
 function updateStatusBar() {
   const r = sim.result;
-  const el = $('#sb-solver');
-  let cls = 'ok';
-  let txt = 'Çözüm OK';
-  if (!r) (cls = ''), (txt = '—');
-  else if (r.noSource) (cls = ''), (txt = 'Kaynak yok');
-  else if (r.ok === false) (cls = 'bad'), (txt = 'Çözülemedi');
-  else if (r.converged === false) (cls = 'warn'), (txt = 'Yakınsamadı');
-  else if (r.slowed) (cls = 'warn'), (txt = 'Yavaşlatıldı');
+  const el = $("#sb-solver");
+  let cls = "ok";
+  let txt = "Çözüm OK";
+  if (!r) ((cls = ""), (txt = "—"));
+  else if (r.noSource) ((cls = ""), (txt = "Kaynak yok"));
+  else if (r.ok === false) ((cls = "bad"), (txt = "Çözülemedi"));
+  else if (r.converged === false) ((cls = "warn"), (txt = "Yakınsamadı"));
+  else if (r.slowed) ((cls = "warn"), (txt = "Yavaşlatıldı"));
   if (el.dataset.k !== cls + txt) {
     el.dataset.k = cls + txt;
     el.className = `sb-item sb-state ${cls}`;
     el.textContent = txt;
   }
-  const n = circuit.components.filter((c) => c.type !== 'junction').length;
-  $('#sb-count').textContent = `${n} parça · ${sim.net?.nodeCount ?? 0} düğüm · ${circuit.wires.length} kablo`;
+  const n = circuit.components.filter((c) => c.type !== "junction").length;
+  $("#sb-count").textContent =
+    `${n} parça · ${sim.net?.nodeCount ?? 0} düğüm · ${circuit.wires.length} kablo`;
 }
 
 function loadCircuit(c, { keepCamera = false } = {}) {
@@ -197,25 +220,26 @@ function loadCircuit(c, { keepCamera = false } = {}) {
   sim = c.sim;
   sim.timeBudget = 14;
   view.setCircuit(c, { keepCamera });
-  $('#empty').hidden = c.components.length > 0;
+  $("#empty").hidden = c.components.length > 0;
   changed();
   view.select(null);
 }
 
 // ------------------------------------------------------------------ sol panel: sekmeler
 
-const TABS = ['lib', 'form', 'presets', 'lessons', 'tools'];
+const TABS = ["lib", "form", "presets", "lessons", "tools"];
 function selectTab(id) {
   for (const t of TABS) {
     const on = t === id;
-    $(`#tab-${t}`).classList.toggle('active', on);
-    $(`#tab-${t}`).setAttribute('aria-selected', on);
+    $(`#tab-${t}`).classList.toggle("active", on);
+    $(`#tab-${t}`).setAttribute("aria-selected", on);
     $(`#pane-${t}`).hidden = !on;
   }
-  $('#app').classList.toggle('wide-left', id === 'lessons');
+  $("#app").classList.toggle("wide-left", id === "lessons");
 }
-for (const t of TABS) $(`#tab-${t}`).addEventListener('click', () => selectTab(t));
-const lessons = new LessonPanel($('#pane-lessons'), {
+for (const t of TABS)
+  $(`#tab-${t}`).addEventListener("click", () => selectTab(t));
+const lessons = new LessonPanel($("#pane-lessons"), {
   loadCircuit: (c) => {
     record();
     loadCircuit(c);
@@ -224,7 +248,7 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   getCtx: () => ({ circuit, sim }),
   toast: (m, k) => toast(m, k),
   setLibraryFilter: (types, label) => library.setFilter(types, label),
-  printCertificate: (html) => printDocument(html, 'devre3b-sertifika.pdf'),
+  printCertificate: (html) => printDocument(html, "devre3b-sertifika.pdf"),
   // kodlama dersleri: devredeki ilk kartın kodunu değiştir / düzenleyiciyi aç
   setCode: (code) => {
     const b = circuit.components.find((c) => getPart(c.type).board);
@@ -235,26 +259,34 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   },
   editCode: () => {
     const b = circuit.components.find((c) => getPart(c.type).board);
-    if (!b) return toast('Devrede kart yok: önce başlangıç devresini kur.', 'bad');
-    view.select({ kind: 'comp', id: b.id });
+    if (!b)
+      return toast("Devrede kart yok: önce başlangıç devresini kur.", "bad");
+    view.select({ kind: "comp", id: b.id });
     editCode(b);
   },
 });
 // Araçlar: hesaplayıcılar (seçili parçaya uygula)
 // eslint-disable-next-line no-var
-var tools = new ToolsPanel($('#pane-tools'), {
+var tools = new ToolsPanel($("#pane-tools"), {
   openGlossary: () => openGlossary(),
   openPhoto: () => openPhotoWindow(),
-  openFormulas: () => openFormulas({ print: (body) => printDocument(printPage('Devre 3B — formül kartları', body), 'formul-kartlari.pdf') }),
+  openFormulas: () =>
+    openFormulas({
+      print: (body) =>
+        printDocument(
+          printPage("Devre 3B — formül kartları", body),
+          "formul-kartlari.pdf",
+        ),
+    }),
   selected: () => {
     const s = view.selected;
-    return s?.kind === 'comp' ? circuit.getComponent(s.id) : null;
+    return s?.kind === "comp" ? circuit.getComponent(s.id) : null;
   },
   apply: (c, props) => {
     record();
     Object.assign(c.props, props);
     view.rebuildComponent(c.id);
-    view.select({ kind: 'comp', id: c.id });
+    view.select({ kind: "comp", id: c.id });
     changed();
     toast(`${c.label} güncellendi.`);
   },
@@ -274,26 +306,30 @@ const guide = new Guide({
     changed();
   },
   render: (st) => renderGuideCard(st),
-  onDone: (name, helped) => lessons.bump('guide', !helped),
+  onDone: (name, helped) => lessons.bump("guide", !helped),
 });
 guideRef = guide;
 function renderGuideCard(st) {
-  const el = $('#guide-card');
+  const el = $("#guide-card");
   if (!st) {
     el.hidden = true;
     return;
   }
   el.hidden = false;
   const pct = Math.round((st.i / Math.max(1, st.n)) * 100);
-  el.innerHTML = `<div class="gc-head"><b>🧭 ${esc(st.name)}</b><span class="muted">${st.done ? 'Bitti' : `Adım ${st.i + 1} / ${st.n}`}</span></div>
+  el.innerHTML = `<div class="gc-head"><b>🧭 ${esc(st.name)}</b><span class="muted">${st.done ? "Bitti" : `Adım ${st.i + 1} / ${st.n}`}</span></div>
     <div class="gc-bar"><div style="width:${pct}%"></div></div>
-    ${st.done ? '<p>🎉 Devreyi baştan sona kendin kurdun! Simülasyonu izleyebilir, Neden? panelinden parçaları inceleyebilirsin.</p>' : `<p class="gc-title">${esc(st.title)}</p><p>${mdInline(st.text)}</p>${st.why ? `<p class="gc-why">💡 ${esc(st.why)}</p>` : ''}`}
-    <div class="gc-actions">${st.done ? '' : '<button type="button" class="small" data-gc="do" title="Bu adımı benim yerime yap">👁 Göster / yap</button>'}<button type="button" class="small" data-gc="stop">${st.done ? 'Kapat' : 'Rehberi bitir'}</button></div>`;
-  el.querySelector('[data-gc="do"]')?.addEventListener('click', () => guide.doStep());
-  el.querySelector('[data-gc="stop"]').addEventListener('click', () => guide.stop());
+    ${st.done ? "<p>🎉 Devreyi baştan sona kendin kurdun! Simülasyonu izleyebilir, Neden? panelinden parçaları inceleyebilirsin.</p>" : `<p class="gc-title">${esc(st.title)}</p><p>${mdInline(st.text)}</p>${st.why ? `<p class="gc-why">💡 ${esc(st.why)}</p>` : ""}`}
+    <div class="gc-actions">${st.done ? "" : '<button type="button" class="small" data-gc="do" title="Bu adımı benim yerime yap">👁 Göster / yap</button>'}<button type="button" class="small" data-gc="stop">${st.done ? "Kapat" : "Rehberi bitir"}</button></div>`;
+  el.querySelector('[data-gc="do"]')?.addEventListener("click", () =>
+    guide.doStep(),
+  );
+  el.querySelector('[data-gc="stop"]').addEventListener("click", () =>
+    guide.stop(),
+  );
 }
 function mdInline(s) {
-  return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 }
 
 // Fotoğraftan devre kur
@@ -307,177 +343,236 @@ function openPhotoWindow() {
     toast: (m, k) => toast(m, k),
   });
 }
-$('#btn-photo').addEventListener('click', openPhotoWindow);
+$("#btn-photo").addEventListener("click", openPhotoWindow);
 
 installTermPopovers(document);
 setGlossaryHooks({
   openLesson: (id) => {
-    selectTab('lessons');
+    selectTab("lessons");
     lessons.open(id);
   },
-  onLookup: (id) => lessons.bump('lookup', id),
+  onLookup: (id) => lessons.bump("lookup", id),
 });
-window.addEventListener('devre3b:achievement', (e) => {
-  if (e.detail?.kind === 'fault') lessons.bump('fault');
+window.addEventListener("devre3b:achievement", (e) => {
+  if (e.detail?.kind === "fault") lessons.bump("fault");
 });
-const schematic = new SchematicView($('#viewport'), { onSelect: (sel) => view.select(sel) });
+const schematic = new SchematicView($("#viewport"), {
+  onSelect: (sel) => view.select(sel),
+});
 
-const library = renderLibrary($('#pane-lib'), { onAdd: (type) => addPart(type) });
+const library = renderLibrary($("#pane-lib"), {
+  onAdd: (type) => addPart(type),
+});
 
 // ------------------------------------------------------------------ form
 
 const ROW_TYPES = {
-  resistor: { name: 'Direnç', param: { kind: 'num', unit: 'Ω', def: 220 }, power: 0.25 },
-  lamp: { name: 'Ampul', param: { kind: 'num', unit: 'Ω', def: 30 }, power: 3 },
-  motor: { name: 'Motor', param: { kind: 'num', unit: 'Ω', def: 20 }, power: 5 },
-  led: { name: 'LED', param: { kind: 'select', options: Object.entries(LED_COLORS).map(([k, v]) => [k, v.name]), def: 'red' } },
-  diode: { name: 'Diyot' },
-  zener: { name: 'Zener diyot', param: { kind: 'select', options: [3.3, 4.7, 5.1, 6.2, 9.1, 12].map((v) => [v, `${v} V`]), def: 5.1 } },
-  capacitor: { name: 'Kondansatör', param: { kind: 'num', unit: 'µF', def: 100 } },
-  electrolytic: { name: 'Elektrolitik kond.', param: { kind: 'num', unit: 'µF', def: 470 } },
-  inductor: { name: 'Bobin', param: { kind: 'num', unit: 'mH', def: 10 } },
-  fuse: { name: 'Sigorta', param: { kind: 'num', unit: 'A', def: 0.5 } },
-  buzzer: { name: 'Buzzer' },
+  resistor: {
+    name: "Direnç",
+    param: { kind: "num", unit: "Ω", def: 220 },
+    power: 0.25,
+  },
+  lamp: { name: "Ampul", param: { kind: "num", unit: "Ω", def: 30 }, power: 3 },
+  motor: {
+    name: "Motor",
+    param: { kind: "num", unit: "Ω", def: 20 },
+    power: 5,
+  },
+  led: {
+    name: "LED",
+    param: {
+      kind: "select",
+      options: Object.entries(LED_COLORS).map(([k, v]) => [k, v.name]),
+      def: "red",
+    },
+  },
+  diode: { name: "Diyot" },
+  zener: {
+    name: "Zener diyot",
+    param: {
+      kind: "select",
+      options: [3.3, 4.7, 5.1, 6.2, 9.1, 12].map((v) => [v, `${v} V`]),
+      def: 5.1,
+    },
+  },
+  capacitor: {
+    name: "Kondansatör",
+    param: { kind: "num", unit: "µF", def: 100 },
+  },
+  electrolytic: {
+    name: "Elektrolitik kond.",
+    param: { kind: "num", unit: "µF", def: 470 },
+  },
+  inductor: { name: "Bobin", param: { kind: "num", unit: "mH", def: 10 } },
+  fuse: { name: "Sigorta", param: { kind: "num", unit: "A", def: 0.5 } },
+  buzzer: { name: "Buzzer" },
 };
 
 function paramHTML(type, value) {
   const d = ROW_TYPES[type];
   if (!d.param) return '<span class="r-param r-none">—</span>';
-  if (d.param.kind === 'select') {
-    return `<select class="r-param" aria-label="Değer">${d.param.options.map(([v, n]) => `<option value="${v}" ${String(v) === String(value ?? d.param.def) ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  if (d.param.kind === "select") {
+    return `<select class="r-param" aria-label="Değer">${d.param.options.map(([v, n]) => `<option value="${v}" ${String(v) === String(value ?? d.param.def) ? "selected" : ""}>${n}</option>`).join("")}</select>`;
   }
   return `<label class="r-num"><input class="r-param" type="number" min="0.000001" step="any" value="${value ?? d.param.def}" aria-label="Değer (${d.param.unit})" /><span>${d.param.unit}</span></label>`;
 }
 
-function addRow(row = { type: 'resistor', value: 220, power: 0.25, branch: 0 }) {
-  const div = document.createElement('div');
-  div.className = 'row';
+function addRow(
+  row = { type: "resistor", value: 220, power: 0.25, branch: 0 },
+) {
+  const div = document.createElement("div");
+  div.className = "row";
   const draw = (type, value, power) => {
     const d = ROW_TYPES[type];
     div.innerHTML = `
       <select class="r-type" aria-label="Bileşen türü">
-        ${Object.entries(ROW_TYPES).map(([k, v]) => `<option value="${k}" ${k === type ? 'selected' : ''}>${v.name}</option>`).join('')}
+        ${Object.entries(ROW_TYPES)
+          .map(
+            ([k, v]) =>
+              `<option value="${k}" ${k === type ? "selected" : ""}>${v.name}</option>`,
+          )
+          .join("")}
       </select>
       ${paramHTML(type, value)}
       ${d.power ? `<label class="r-num"><input class="r-power" type="number" min="0.001" step="any" value="${power ?? d.power}" aria-label="Anma gücü (W)" /><span>W</span></label>` : '<span class="r-none"></span>'}
       <select class="r-branch" aria-label="Konum">
         <option value="0">Ana hat (seri)</option>
-        ${[1, 2, 3, 4, 5].map((i) => `<option value="${i}" ${row.branch === i ? 'selected' : ''}>Paralel kol ${i}</option>`).join('')}
+        ${[1, 2, 3, 4, 5].map((i) => `<option value="${i}" ${row.branch === i ? "selected" : ""}>Paralel kol ${i}</option>`).join("")}
       </select>
       <button type="button" class="r-del icon" title="Satırı sil" aria-label="Satırı sil">✕</button>`;
-    div.querySelector('.r-type').addEventListener('change', (e) => {
-      row.branch = parseInt(div.querySelector('.r-branch').value, 10);
+    div.querySelector(".r-type").addEventListener("change", (e) => {
+      row.branch = parseInt(div.querySelector(".r-branch").value, 10);
       draw(e.target.value);
     });
-    div.querySelector('.r-del').addEventListener('click', () => div.remove());
+    div.querySelector(".r-del").addEventListener("click", () => div.remove());
   };
   draw(row.type, row.value, row.power);
-  $('#rows').appendChild(div);
+  $("#rows").appendChild(div);
   updateTopologyUI();
 }
 
-const topology = () => document.querySelector('input[name="topology"]:checked').value;
+const topology = () =>
+  document.querySelector('input[name="topology"]:checked').value;
 
 function updateTopologyUI() {
   const t = topology();
   document.body.dataset.topology = t;
-  $('#topology-hint').textContent = {
-    series: 'Tüm bileşenler tek bir yol üzerinde art arda bağlanır; aynı akım hepsinden geçer.',
-    parallel: 'Her bileşen ayrı bir kolda; hepsinin uçlarındaki gerilim aynıdır.',
-    mixed: 'Her bileşen için konum seçin: ana hat (seri) ya da bir paralel kol. Aynı kol numarası o kolda seri demektir.',
+  $("#topology-hint").textContent = {
+    series:
+      "Tüm bileşenler tek bir yol üzerinde art arda bağlanır; aynı akım hepsinden geçer.",
+    parallel:
+      "Her bileşen ayrı bir kolda; hepsinin uçlarındaki gerilim aynıdır.",
+    mixed:
+      "Her bileşen için konum seçin: ana hat (seri) ya da bir paralel kol. Aynı kol numarası o kolda seri demektir.",
   }[t];
 }
 
 function readSpec() {
-  const voltage = parseFloat($('#f-voltage').value);
-  const internalR = parseFloat($('#f-internal').value) || 0;
-  if (!(voltage > 0)) throw new Error('Gerilim 0’dan büyük olmalı.');
-  if (internalR < 0) throw new Error('İç direnç negatif olamaz.');
+  const voltage = parseFloat($("#f-voltage").value);
+  const internalR = parseFloat($("#f-internal").value) || 0;
+  if (!(voltage > 0)) throw new Error("Gerilim 0’dan büyük olmalı.");
+  if (internalR < 0) throw new Error("İç direnç negatif olamaz.");
   const t = topology();
-  const rows = [...document.querySelectorAll('#rows .row')];
+  const rows = [...document.querySelectorAll("#rows .row")];
   const components = rows.map((r, i) => {
-    const type = r.querySelector('.r-type').value;
+    const type = r.querySelector(".r-type").value;
     const d = ROW_TYPES[type];
     let value = null;
     if (d.param) {
-      const raw = r.querySelector('.r-param').value;
-      value = d.param.kind === 'num' || type === 'zener' ? parseFloat(raw) : raw;
-      if (d.param.kind === 'num' && !(value > 0)) throw new Error(`${i + 1}. bileşenin değeri 0’dan büyük olmalı.`);
+      const raw = r.querySelector(".r-param").value;
+      value =
+        d.param.kind === "num" || type === "zener" ? parseFloat(raw) : raw;
+      if (d.param.kind === "num" && !(value > 0))
+        throw new Error(`${i + 1}. bileşenin değeri 0’dan büyük olmalı.`);
     }
     let ratedPower;
     if (d.power) {
-      ratedPower = parseFloat(r.querySelector('.r-power').value);
-      if (!(ratedPower > 0)) throw new Error(`${i + 1}. bileşenin anma gücü 0’dan büyük olmalı.`);
+      ratedPower = parseFloat(r.querySelector(".r-power").value);
+      if (!(ratedPower > 0))
+        throw new Error(`${i + 1}. bileşenin anma gücü 0’dan büyük olmalı.`);
     }
     let branch = 0;
-    if (t === 'parallel') branch = i + 1;
-    else if (t === 'mixed') branch = parseInt(r.querySelector('.r-branch').value, 10);
+    if (t === "parallel") branch = i + 1;
+    else if (t === "mixed")
+      branch = parseInt(r.querySelector(".r-branch").value, 10);
     return { type, value, ratedPower, branch };
   });
-  if (components.length === 0) throw new Error('En az bir bileşen ekleyin (aksi halde pil kısa devre olur).');
-  if (components.length > 30) throw new Error('En fazla 30 bileşen eklenebilir.');
-  return { voltage, internalR, hasSwitch: $('#f-switch').checked, components };
+  if (components.length === 0)
+    throw new Error(
+      "En az bir bileşen ekleyin (aksi halde pil kısa devre olur).",
+    );
+  if (components.length > 30)
+    throw new Error("En fazla 30 bileşen eklenebilir.");
+  return { voltage, internalR, hasSwitch: $("#f-switch").checked, components };
 }
 
 function generate() {
-  $('#form-error').textContent = '';
+  $("#form-error").textContent = "";
   let spec;
   try {
     spec = readSpec();
   } catch (e) {
-    $('#form-error').textContent = e.message;
+    $("#form-error").textContent = e.message;
     return;
   }
   record();
   loadCircuit(buildCircuit(spec));
-  setStatus('Devre oluşturuldu. Parçaları sürükleyebilir, anahtara iki kez tıklayabilirsiniz.');
+  setStatus(
+    "Devre oluşturuldu. Parçaları sürükleyebilir, anahtara iki kez tıklayabilirsiniz.",
+  );
 }
 
 function fillForm(f) {
-  $('#f-voltage').value = f.voltage;
-  $('#f-internal').value = f.internalR;
-  document.querySelector(`input[name="topology"][value="${f.topology}"]`).checked = true;
-  $('#f-switch').checked = f.hasSwitch;
-  $('#rows').innerHTML = '';
+  $("#f-voltage").value = f.voltage;
+  $("#f-internal").value = f.internalR;
+  document.querySelector(
+    `input[name="topology"][value="${f.topology}"]`,
+  ).checked = true;
+  $("#f-switch").checked = f.hasSwitch;
+  $("#rows").innerHTML = "";
   f.rows.forEach((r) => addRow({ ...r }));
 }
 
-$('#spec-form').addEventListener('submit', (e) => {
+$("#spec-form").addEventListener("submit", (e) => {
   e.preventDefault();
   generate();
 });
-$('#add-row').addEventListener('click', () => addRow());
-document.querySelectorAll('input[name="topology"]').forEach((r) => r.addEventListener('change', updateTopologyUI));
+$("#add-row").addEventListener("click", () => addRow());
+document
+  .querySelectorAll('input[name="topology"]')
+  .forEach((r) => r.addEventListener("change", updateTopologyUI));
 
 // ------------------------------------------------------------------ projeler
 
 {
-  const list = $('#preset-list');
+  const list = $("#preset-list");
   const groups = [...new Set(PRESETS.map((p) => p.group))];
   for (const g of groups) {
-    const sec = document.createElement('section');
-    sec.className = 'preset-group';
+    const sec = document.createElement("section");
+    sec.className = "preset-group";
     sec.innerHTML = `<h3>${g}</h3><div class="chips"></div>`;
     for (const p of PRESETS.filter((q) => q.group === g)) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'chip';
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
       b.textContent = p.name;
       if (p.build) {
         // 🧭 rehberli kurulum: projeyi adım adım kendin kur
-        const g = document.createElement('button');
-        g.type = 'button';
-        g.className = 'chip chip-guide';
+        const g = document.createElement("button");
+        g.type = "button";
+        g.className = "chip chip-guide";
         g.title = `“${p.name}” projesini adım adım kendin kur (rehberli)`;
-        g.textContent = '🧭';
-        g.addEventListener('click', () => {
+        g.textContent = "🧭";
+        g.addEventListener("click", () => {
           record();
           guide.start(p.name, p.build);
-          setStatus(`Rehberli kurulum: “${p.name}”. Sahnedeki işaretleri takip et.`);
+          setStatus(
+            `Rehberli kurulum: “${p.name}”. Sahnedeki işaretleri takip et.`,
+          );
         });
         b.guideBtn = g;
       }
-      b.addEventListener('click', () => {
+      b.addEventListener("click", () => {
         if (p.form) {
           fillForm(p.form);
           generate();
@@ -488,11 +583,11 @@ document.querySelectorAll('input[name="topology"]').forEach((r) => r.addEventLis
         }
       });
       if (b.guideBtn) {
-        const pair = document.createElement('span');
-        pair.className = 'chip-pair';
+        const pair = document.createElement("span");
+        pair.className = "chip-pair";
         pair.append(b, b.guideBtn);
-        sec.querySelector('.chips').appendChild(pair);
-      } else sec.querySelector('.chips').appendChild(b);
+        sec.querySelector(".chips").appendChild(pair);
+      } else sec.querySelector(".chips").appendChild(b);
     }
     list.appendChild(sec);
   }
@@ -507,7 +602,12 @@ function addPart(type, pos, props = {}, rot = 0) {
     const t = view.controls.target;
     pos = { x: Math.round(t.x * 2) / 2, z: Math.round(t.z * 2) / 2 };
     const lt = localTerminals({ type, props: def.defaults() });
-    const span = Math.max(2.5, ...lt.map((p) => Math.abs(p.x)), ...lt.map((p) => Math.abs(p.z))) * 1.2;
+    const span =
+      Math.max(
+        2.5,
+        ...lt.map((p) => Math.abs(p.x)),
+        ...lt.map((p) => Math.abs(p.z)),
+      ) * 1.2;
     const free = (px, pz) =>
       circuit.components.every((c) => {
         const d = getPart(c.type);
@@ -523,15 +623,15 @@ function addPart(type, pos, props = {}, rot = 0) {
     }
   }
   const comp = circuit.addComponent(type, structuredClone(props), pos, rot);
-  $('#empty').hidden = true;
+  $("#empty").hidden = true;
   view.rebuild();
   changed();
-  view.select({ kind: 'comp', id: comp.id });
+  view.select({ kind: "comp", id: comp.id });
   const hint = def.board
-    ? 'Kartı seçip “Kodu düzenle” ile programlayabilirsin.'
+    ? "Kartı seçip “Kodu düzenle” ile programlayabilirsin."
     : def.breadboard
-      ? 'Parçaları deliklere sürükleyerek tak; aynı sütundaki 5 delik birbirine bağlıdır.'
-      : 'Bağlamak için “Kablo” aracını kullan ya da breadboard’a tak.';
+      ? "Parçaları deliklere sürükleyerek tak; aynı sütundaki 5 delik birbirine bağlıdır."
+      : "Bağlamak için “Kablo” aracını kullan ya da breadboard’a tak.";
   setStatus(`${comp.label} eklendi. ${hint}`);
 }
 
@@ -539,123 +639,165 @@ function addPart(type, pos, props = {}, rot = 0) {
 
 function renderAnalysis() {
   const res = sim.result;
-  const body = $('#analysis-body');
+  const body = $("#analysis-body");
   if (!res || circuit.components.length === 0) {
-    body.className = 'muted';
-    body.textContent = 'Devre kurulduğunda hesaplamalar burada görünür.';
+    body.className = "muted";
+    body.textContent = "Devre kurulduğunda hesaplamalar burada görünür.";
     return;
   }
-  body.className = '';
+  body.className = "";
   const s = res.summary;
-  const warn = [...new Set(res.warnings)].map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('');
+  const warn = [...new Set(res.warnings)]
+    .map((w) => `<div class="warn">⚠ ${esc(w)}</div>`)
+    .join("");
   const rows = circuit.components
-    .filter((c) => c.type !== 'junction' && c.type !== 'breadboard' && c.type !== 'ground')
+    .filter(
+      (c) =>
+        c.type !== "junction" && c.type !== "breadboard" && c.type !== "ground",
+    )
     .map((c) => {
       const def = getPart(c.type);
       const r = res.comp.get(c.id) || { V: 0, I: 0, P: 0 };
       const st = statusTag(c, r);
-      const sel = view.selected?.kind === 'comp' && view.selected.id === c.id ? ' class="sel"' : '';
-      const I = def.source ? r.output ?? 0 : r.I;
-      return `<tr data-id="${c.id}"${sel}><td><b>${c.label}</b></td><td>${esc(componentValueText(c))}</td><td>${def.board ? '' : fmt(Math.abs(r.V), 'V')}</td><td>${fmt(Math.abs(I), 'A')}</td><td>${fmt(Math.abs(r.P), 'W')}</td><td>${st}</td></tr>`;
+      const sel =
+        view.selected?.kind === "comp" && view.selected.id === c.id
+          ? ' class="sel"'
+          : "";
+      const I = def.source ? (r.output ?? 0) : r.I;
+      return `<tr data-id="${c.id}"${sel}><td><b>${c.label}</b></td><td>${esc(componentValueText(c))}</td><td>${def.board ? "" : fmt(Math.abs(r.V), "V")}</td><td>${fmt(Math.abs(I), "A")}</td><td>${fmt(Math.abs(r.P), "W")}</td><td>${st}</td></tr>`;
     })
-    .join('');
+    .join("");
   const html = `${warn}${
     s
       ? `<div class="stats">
-      <div><span>Kaynak (${esc(s.source)})</span><b>${fmt(s.voltage, 'V')}</b></div>
-      <div><span>Toplam akım</span><b>${fmt(Math.abs(s.current), 'A')}</b></div>
-      <div><span>Eşdeğer direnç</span><b>${Number.isFinite(s.Req) && s.Req > 0 ? fmt(s.Req, 'Ω') : '∞ (açık)'}</b></div>
-      <div><span>Toplam güç</span><b>${fmt(s.power, 'W')}</b></div></div>`
-      : ''
+      <div><span>Kaynak (${esc(s.source)})</span><b>${fmt(s.voltage, "V")}</b></div>
+      <div><span>Toplam akım</span><b>${fmt(Math.abs(s.current), "A")}</b></div>
+      <div><span>Eşdeğer direnç</span><b>${Number.isFinite(s.Req) && s.Req > 0 ? fmt(s.Req, "Ω") : "∞ (açık)"}</b></div>
+      <div><span>Toplam güç</span><b>${fmt(s.power, "W")}</b></div></div>`
+      : ""
   }
     <table class="tbl"><thead><tr><th>Ad</th><th>Değer</th><th>V</th><th>I</th><th>P</th><th></th></tr></thead><tbody>${rows}</tbody></table>
     <p class="hint">Düğüm gerilimi yöntemi (Ohm + Kirchhoff), doğrusal olmayan parçalar için Newton-Raphson, kondansatör/bobin için zaman adımlı çözüm. Akım yönü geleneksel yöndür (+ → −).</p>`;
   if (body.dataset.html !== html) {
     body.innerHTML = html;
     body.dataset.html = html;
-    body.querySelectorAll('tr[data-id]').forEach((tr) => tr.addEventListener('click', () => view.select({ kind: 'comp', id: tr.dataset.id })));
+    body
+      .querySelectorAll("tr[data-id]")
+      .forEach((tr) =>
+        tr.addEventListener("click", () =>
+          view.select({ kind: "comp", id: tr.dataset.id }),
+        ),
+      );
   }
 }
 
 function statusTag(c, r) {
   if (c.props.burned) return '<span class="tag bad">yandı</span>';
-  if (c.props.blown) return `<span class="tag bad">${c.type === 'fuse' ? 'attı' : 'patladı'}</span>`;
+  if (c.props.blown)
+    return `<span class="tag bad">${c.type === "fuse" ? "attı" : "patladı"}</span>`;
   switch (c.type) {
-    case 'lamp':
-      return r.P > 0.01 ? `<span class="tag ok">%${Math.round(Math.min(160, (r.P / c.props.ratedPower) * 100))}</span>` : '<span class="tag">sönük</span>';
-    case 'led':
-      return r.brightness > 0.02 ? `<span class="tag ok">%${Math.round(Math.min(160, r.brightness * 100))}</span>` : '<span class="tag">sönük</span>';
-    case 'switch':
-      return c.props.closed ? '<span class="tag ok">kapalı</span>' : '<span class="tag">açık</span>';
-    case 'button':
-      return c.props.pressed ? '<span class="tag ok">basılı</span>' : '<span class="tag">bırakıldı</span>';
-    case 'relay':
-      return r.on ? '<span class="tag ok">çekti</span>' : '<span class="tag">bıraktı</span>';
-    case 'npn':
-    case 'pnp':
+    case "lamp":
+      return r.P > 0.01
+        ? `<span class="tag ok">%${Math.round(Math.min(160, (r.P / c.props.ratedPower) * 100))}</span>`
+        : '<span class="tag">sönük</span>';
+    case "led":
+      return r.brightness > 0.02
+        ? `<span class="tag ok">%${Math.round(Math.min(160, r.brightness * 100))}</span>`
+        : '<span class="tag">sönük</span>';
+    case "switch":
+      return c.props.closed
+        ? '<span class="tag ok">kapalı</span>'
+        : '<span class="tag">açık</span>';
+    case "button":
+      return c.props.pressed
+        ? '<span class="tag ok">basılı</span>'
+        : '<span class="tag">bırakıldı</span>';
+    case "relay":
+      return r.on
+        ? '<span class="tag ok">çekti</span>'
+        : '<span class="tag">bıraktı</span>';
+    case "npn":
+    case "pnp":
       return `<span class="tag">${r.region}</span>`;
-    case 'buzzer':
-      return r.sounding ? '<span class="tag ok">ötüyor</span>' : '';
-    case 'electrolytic':
-    case 'capacitor':
-      return `<span class="tag">${fmt(r.V, 'V')}</span>`;
+    case "buzzer":
+      return r.sounding ? '<span class="tag ok">ötüyor</span>' : "";
+    case "electrolytic":
+    case "capacitor":
+      return `<span class="tag">${fmt(r.V, "V")}</span>`;
     default:
       if (getPart(c.type).board) {
         const st = sim.states.get(c.id);
-        return st?.error ? '<span class="tag bad">hata</span>' : c.props.running ? '<span class="tag ok">çalışıyor</span>' : '<span class="tag">durdu</span>';
+        return st?.error
+          ? '<span class="tag bad">hata</span>'
+          : c.props.running
+            ? '<span class="tag ok">çalışıyor</span>'
+            : '<span class="tag">durdu</span>';
       }
-      if ((c.type === 'resistor' || c.type === 'motor') && r.P > c.props.ratedPower) return '<span class="tag bad">sıcak</span>';
-      return '';
+      if (
+        (c.type === "resistor" || c.type === "motor") &&
+        r.P > c.props.ratedPower
+      )
+        return '<span class="tag bad">sıcak</span>';
+      return "";
   }
 }
 
 // ------------------------------------------------------------------ özellik paneli (şemadan)
 
 function renderProps() {
-  const body = $('#props-body');
+  const body = $("#props-body");
   const sel = view.selected;
   if (!sel) {
-    body.className = 'muted';
-    body.textContent = 'Bir parçaya ya da kabloya tıklayın.';
+    body.className = "muted";
+    body.textContent = "Bir parçaya ya da kabloya tıklayın.";
     return;
   }
-  body.className = '';
-  if (sel.kind === 'wire') return renderWireProps(body, sel.id);
-  if (sel.kind === 'multi') return renderMultiProps(body, sel.ids);
+  body.className = "";
+  if (sel.kind === "wire") return renderWireProps(body, sel.id);
+  if (sel.kind === "multi") return renderMultiProps(body, sel.ids);
   const c = circuit.getComponent(sel.id);
   if (!c) return view.select(null);
   const def = getPart(c.type);
   const r = sim.result?.comp.get(c.id) || { V: 0, I: 0, P: 0 };
-  const fields = (def.schema || []).filter((f) => !f.when || f.when(c)).map((f, i) => fieldHTML(f, c, i)).join('');
-  const I = def.source ? r.output ?? 0 : r.I;
-  const showReadings = !def.breadboard && c.type !== 'junction' && c.type !== 'ground' && c.type !== 'note';
+  const fields = (def.schema || [])
+    .filter((f) => !f.when || f.when(c))
+    .map((f, i) => fieldHTML(f, c, i))
+    .join("");
+  const I = def.source ? (r.output ?? 0) : r.I;
+  const showReadings =
+    !def.breadboard &&
+    c.type !== "junction" &&
+    c.type !== "ground" &&
+    c.type !== "note";
   body.innerHTML = `
     <div class="ptitle"><span class="pico lib-ico">${partGlyph(def)}</span><b>${c.label}</b><span>${esc(def.name)}</span></div>
-    ${def.desc ? `<p class="hint desc">${esc(def.desc)}</p>` : ''}
-    ${c.type !== 'junction' ? '<button type="button" class="small ds-open" data-ds="1">📄 Teknik bilgi kartı</button>' : ''}
+    ${def.desc ? `<p class="hint desc">${esc(def.desc)}</p>` : ""}
+    ${c.type !== "junction" ? '<button type="button" class="small ds-open" data-ds="1">📄 Teknik bilgi kartı</button>' : ""}
     ${
       showReadings
         ? `<div class="readings">
-      <div><span>${def.board ? 'Besleme' : 'Gerilim'}</span><b>${fmt(Math.abs(r.V), 'V')}</b></div>
-      <div><span>Akım</span><b>${fmt(Math.abs(I), 'A')}</b></div>
-      <div><span>Güç</span><b>${fmt(Math.abs(r.P), 'W')}</b></div></div>`
-        : ''
+      <div><span>${def.board ? "Besleme" : "Gerilim"}</span><b>${fmt(Math.abs(r.V), "V")}</b></div>
+      <div><span>Akım</span><b>${fmt(Math.abs(I), "A")}</b></div>
+      <div><span>Güç</span><b>${fmt(Math.abs(r.P), "W")}</b></div></div>`
+        : ""
     }
-    ${c.type !== 'ground' && c.type !== 'note' && !def.breadboard ? `<details class="why" ${whyOpen ? 'open' : ''}><summary>🔎 Neden? <span class="muted">— canlı formüller</span></summary><div id="why-body">${explainHTML(c, { circuit, sim }, wireEndLabel)}</div></details>` : ''}
-    ${c.type === 'multimeter' || c.type === 'logicprobe' ? '<div class="big-reading" id="big-read">—</div>' : ''}
-    ${(c.props.burned || c.props.blown) && !(def.schema || []).some((f) => f.action === 'repair') ? '<button type="button" class="primary small wide" data-generic-repair="1">🔧 Yenisiyle değiştir</button>' : ''}
-    ${c.type === 'battery' && c.props.realistic ? `<div class="big-reading" id="soc-read">🔋 %${Math.round((c.props.soc ?? 1) * 100)}</div>` : ''}
+    ${c.type !== "ground" && c.type !== "note" && !def.breadboard ? `<details class="why" ${whyOpen ? "open" : ""}><summary>🔎 Neden? <span class="muted">— canlı formüller</span></summary><div id="why-body">${explainHTML(c, { circuit, sim }, wireEndLabel)}</div></details>` : ""}
+    ${c.type === "multimeter" || c.type === "logicprobe" ? '<div class="big-reading" id="big-read">—</div>' : ""}
+    ${(c.props.burned || c.props.blown) && !(def.schema || []).some((f) => f.action === "repair") ? '<button type="button" class="primary small wide" data-generic-repair="1">🔧 Yenisiyle değiştir</button>' : ""}
+    ${c.type === "battery" && c.props.realistic ? `<div class="big-reading" id="soc-read">🔋 %${Math.round((c.props.soc ?? 1) * 100)}</div>` : ""}
     <div class="pfields">${fields}</div>
     ${modulePanelHTML(c)}
     <div class="actions">
-      ${c.type !== 'junction' ? '<button id="p-rot" title="R">⟳ Döndür</button>' : ''}
+      ${c.type !== "junction" ? '<button id="p-rot" title="R">⟳ Döndür</button>' : ""}
       <button id="p-del" class="danger" title="Del">Sil</button>
     </div>`;
   bindFields(body, c, def);
   bindWhy(body);
-  body.querySelector('[data-ds]')?.addEventListener('click', () => openDatasheet(c.type, c));
-  $('#p-rot')?.addEventListener('click', rotateSelected);
-  body.querySelector('[data-generic-repair]')?.addEventListener('click', () => {
+  body
+    .querySelector("[data-ds]")
+    ?.addEventListener("click", () => openDatasheet(c.type, c));
+  $("#p-rot")?.addEventListener("click", rotateSelected);
+  body.querySelector("[data-generic-repair]")?.addEventListener("click", () => {
     record();
     c.props.burned = false;
     c.props.blown = false;
@@ -663,7 +805,7 @@ function renderProps() {
     changed();
   });
   bindModulePanel(body, c);
-  $('#p-del').addEventListener('click', deleteSelected);
+  $("#p-del").addEventListener("click", deleteSelected);
 }
 
 // "Neden?" bölümü: açık/kapalı durumu hatırlanır, ders bağlantısı ilgili dersi açar
@@ -673,18 +815,18 @@ function wireEndLabel(w) {
   return `${view.termName(w.a)} → ${view.termName(w.b)}`;
 }
 function bindWhy(body) {
-  const d = body.querySelector('details.why');
+  const d = body.querySelector("details.why");
   if (!d) return;
-  d.addEventListener('toggle', () => (whyOpen = d.open));
-  d.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-lesson]');
+  d.addEventListener("toggle", () => (whyOpen = d.open));
+  d.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-lesson]");
     if (!b) return;
-    selectTab('lessons');
+    selectTab("lessons");
     lessons.open(b.dataset.lesson);
   });
 }
 function refreshWhy(c) {
-  const el = document.getElementById('why-body');
+  const el = document.getElementById("why-body");
   if (!el || !whyOpen) return;
   const now = performance.now();
   if (now - whyAt < 300) return;
@@ -697,44 +839,48 @@ function renderMultiProps(body, ids) {
   const comps = ids.map((id) => circuit.getComponent(id)).filter(Boolean);
   body.innerHTML = `
     <div class="ptitle"><span class="pico">▣</span><b>${comps.length} parça seçili</b></div>
-    <p class="hint desc">${comps.map((c) => esc(c.label)).join(', ')}</p>
+    <p class="hint desc">${comps.map((c) => esc(c.label)).join(", ")}</p>
     <p class="hint">Seçili parçalardan birini sürükleyerek grubu taşı. Shift+tık ile seçime ekle/çıkar, Shift+sürükle ile kutu seç.</p>
     <div class="actions">
       <button id="p-rot" title="R">⟳ Döndür</button>
       <button id="p-dup" title="Ctrl+D">⧉ Çoğalt</button>
       <button id="p-del" class="danger" title="Del">Sil</button>
     </div>`;
-  $('#p-rot').addEventListener('click', rotateSelected);
-  $('#p-dup').addEventListener('click', () => {
+  $("#p-rot").addEventListener("click", rotateSelected);
+  $("#p-dup").addEventListener("click", () => {
     copySelected();
     paste();
   });
-  $('#p-del').addEventListener('click', deleteSelected);
+  $("#p-del").addEventListener("click", deleteSelected);
 }
 
 function fieldHTML(f, c, i) {
   const v = c.props[f.key];
   switch (f.kind) {
-    case 'number': {
-      let slider = '';
-      if (f.log) slider = `<input type="range" class="slider" data-i="${i}" data-log="1" min="${f.log[0]}" max="${f.log[1]}" step="0.01" value="${Math.log10(Math.max(v, 1e-9))}" aria-label="${f.label} kaydırıcı" />`;
-      else if (f.slider) slider = `<input type="range" class="slider" data-i="${i}" min="${f.slider[0]}" max="${f.slider[1]}" step="${f.slider[2]}" value="${v}" aria-label="${f.label} kaydırıcı" />`;
-      return `<label class="pfield">${f.label}<span class="r-num"><input type="number" data-i="${i}" min="${f.min ?? ''}" max="${f.max ?? ''}" step="any" value="${v}" /><span>${f.unit || ''}</span></span></label>${slider}`;
+    case "number": {
+      let slider = "";
+      if (f.log)
+        slider = `<input type="range" class="slider" data-i="${i}" data-log="1" min="${f.log[0]}" max="${f.log[1]}" step="0.01" value="${Math.log10(Math.max(v, 1e-9))}" aria-label="${f.label} kaydırıcı" />`;
+      else if (f.slider)
+        slider = `<input type="range" class="slider" data-i="${i}" min="${f.slider[0]}" max="${f.slider[1]}" step="${f.slider[2]}" value="${v}" aria-label="${f.label} kaydırıcı" />`;
+      return `<label class="pfield">${f.label}<span class="r-num"><input type="number" data-i="${i}" min="${f.min ?? ""}" max="${f.max ?? ""}" step="any" value="${v}" /><span>${f.unit || ""}</span></span></label>${slider}`;
     }
-    case 'range':
-      return `<label class="pfield wide">${f.label}: <b class="rv" data-i="${i}">${v} ${f.unit || ''}</b><input type="range" class="slider" data-i="${i}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v}" /></label>`;
-    case 'select':
-      return `<label class="pfield">${f.label}<select data-i="${i}">${f.options.map(([ov, on]) => `<option value="${ov}" ${String(ov) === String(v) ? 'selected' : ''}>${on}</option>`).join('')}${
-        f.options.some(([ov]) => String(ov) === String(v)) ? '' : `<option value="" selected>—</option>`
+    case "range":
+      return `<label class="pfield wide">${f.label}: <b class="rv" data-i="${i}">${v} ${f.unit || ""}</b><input type="range" class="slider" data-i="${i}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v}" /></label>`;
+    case "select":
+      return `<label class="pfield">${f.label}<select data-i="${i}">${f.options.map(([ov, on]) => `<option value="${ov}" ${String(ov) === String(v) ? "selected" : ""}>${on}</option>`).join("")}${
+        f.options.some(([ov]) => String(ov) === String(v))
+          ? ""
+          : `<option value="" selected>—</option>`
       }</select></label>`;
-    case 'text':
-      return `<label class="pfield wide">${f.label}<textarea data-i="${i}" rows="3" class="note-text">${esc(v ?? '')}</textarea></label>`;
-    case 'toggle':
+    case "text":
+      return `<label class="pfield wide">${f.label}<textarea data-i="${i}" rows="3" class="note-text">${esc(v ?? "")}</textarea></label>`;
+    case "toggle":
       return `<button type="button" class="primary small wide" data-i="${i}" data-toggle="1">${v ? f.on : f.off}</button>`;
-    case 'action':
-      return `<button type="button" class="wide ${f.action === 'editCode' ? 'primary small' : ''}" data-i="${i}" data-action="${f.action}">${f.label}</button>`;
+    case "action":
+      return `<button type="button" class="wide ${f.action === "editCode" ? "primary small" : ""}" data-i="${i}" data-action="${f.action}">${f.label}</button>`;
     default:
-      return '';
+      return "";
   }
 }
 
@@ -744,61 +890,71 @@ function bindFields(body, c, def) {
     record();
     c.props[f.key] = v;
     if (f.apply) f.apply(c, v);
-    if (f.custom && c.props.model && c.props.model !== 'custom') c.props.model = 'custom';
-    if (rebuild || f.rebuild || f.key === 'color' || f.key === 'size') {
+    if (f.custom && c.props.model && c.props.model !== "custom")
+      c.props.model = "custom";
+    if (rebuild || f.rebuild || f.key === "color" || f.key === "size") {
       view.rebuildComponent(c.id);
-      view.select({ kind: 'comp', id: c.id });
+      view.select({ kind: "comp", id: c.id });
     }
     changed();
   };
-  body.querySelectorAll('input[type=number][data-i]').forEach((inp) =>
-    inp.addEventListener('change', () => {
+  body.querySelectorAll("input[type=number][data-i]").forEach((inp) =>
+    inp.addEventListener("change", () => {
       const f = schema[inp.dataset.i];
       const v = parseFloat(inp.value);
-      if (!Number.isFinite(v) || (f.min != null && v < f.min) || (f.max != null && v > f.max)) return renderProps();
+      if (
+        !Number.isFinite(v) ||
+        (f.min != null && v < f.min) ||
+        (f.max != null && v > f.max)
+      )
+        return renderProps();
       set(f, v);
     }),
   );
-  body.querySelectorAll('select[data-i]').forEach((s) =>
-    s.addEventListener('change', () => {
+  body.querySelectorAll("select[data-i]").forEach((s) =>
+    s.addEventListener("change", () => {
       const f = schema[s.dataset.i];
-      if (s.value === '') return;
-      const numeric = typeof f.options[0][0] === 'number';
+      if (s.value === "") return;
+      const numeric = typeof f.options[0][0] === "number";
       set(f, numeric ? parseFloat(s.value) : s.value);
     }),
   );
-  body.querySelectorAll('textarea[data-i]').forEach((ta) =>
-    ta.addEventListener('change', () => set(schema[ta.dataset.i], ta.value)),
-  );
-  body.querySelectorAll('input.slider').forEach((inp) => {
-    inp.addEventListener('pointerdown', () => record());
-    inp.addEventListener('keydown', () => record());
-    inp.addEventListener('input', () => {
+  body
+    .querySelectorAll("textarea[data-i]")
+    .forEach((ta) =>
+      ta.addEventListener("change", () => set(schema[ta.dataset.i], ta.value)),
+    );
+  body.querySelectorAll("input.slider").forEach((inp) => {
+    inp.addEventListener("pointerdown", () => record());
+    inp.addEventListener("keydown", () => record());
+    inp.addEventListener("input", () => {
       const f = schema[inp.dataset.i];
       let v = parseFloat(inp.value);
       if (inp.dataset.log) v = Number((10 ** v).toPrecision(3));
       c.props[f.key] = v;
-      if (f.custom && c.props.model) c.props.model = 'custom';
-      const num = body.querySelector(`input[type=number][data-i="${inp.dataset.i}"]`);
+      if (f.custom && c.props.model) c.props.model = "custom";
+      const num = body.querySelector(
+        `input[type=number][data-i="${inp.dataset.i}"]`,
+      );
       if (num) num.value = v;
       const rv = body.querySelector(`.rv[data-i="${inp.dataset.i}"]`);
-      if (rv) rv.textContent = `${v} ${f.unit || ''}`;
+      if (rv) rv.textContent = `${v} ${f.unit || ""}`;
       sim.needSolve = true;
       if (!sim.dynamic) sim.refresh();
       refreshUI();
     });
-    inp.addEventListener('change', () => changed());
+    inp.addEventListener("change", () => changed());
   });
-  body.querySelectorAll('[data-toggle]').forEach((b) =>
-    b.addEventListener('click', () => {
+  body.querySelectorAll("[data-toggle]").forEach((b) =>
+    b.addEventListener("click", () => {
       const f = schema[b.dataset.i];
-      if (c.type === 'switch') return toggleSwitch(c.id);
+      if (c.type === "switch") return toggleSwitch(c.id);
       set(f, !c.props[f.key]);
     }),
   );
-  body.querySelectorAll('[data-action]').forEach((b) => {
+  body.querySelectorAll("[data-action]").forEach((b) => {
     const act = b.dataset.action;
-    if (act === 'press') {
+    if (act === "press") {
       const down = () => {
         c.props.pressed = true;
         changed();
@@ -808,37 +964,38 @@ function bindFields(body, c, def) {
         c.props.pressed = false;
         changed();
       };
-      b.addEventListener('pointerdown', down);
-      b.addEventListener('pointerup', up);
-      b.addEventListener('pointerleave', up);
+      b.addEventListener("pointerdown", down);
+      b.addEventListener("pointerup", up);
+      b.addEventListener("pointerleave", up);
       return;
     }
-    b.addEventListener('click', () => {
-      if (act === 'encLeft' || act === 'encRight') {
+    b.addEventListener("click", () => {
+      if (act === "encLeft" || act === "encRight") {
         const st = sim.states.get(c.id);
-        if (st) def.turn(c, st, act === 'encRight' ? 1 : -1);
+        if (st) def.turn(c, st, act === "encRight" ? 1 : -1);
         return;
       }
-      if (act === 'freshBattery') {
+      if (act === "freshBattery") {
         record();
         c.props.soc = 1;
         changed();
         return;
       }
-      if (act === 'repair') {
+      if (act === "repair") {
         c.props.burned = false;
         c.props.blown = false;
         toast(`${c.label} yenisiyle değiştirildi.`);
         changed();
-      } else if (act === 'editCode') editCode(c);
-      else if (act === 'uploadReal') openUpload(c, { toast: (m, k) => toast(m, k) });
-      else if (act === 'resetBoard') {
+      } else if (act === "editCode") editCode(c);
+      else if (act === "uploadReal")
+        openUpload(c, { toast: (m, k) => toast(m, k) });
+      else if (act === "resetBoard") {
         const st = sim.states.get(c.id);
         if (st) {
           st.rt = null;
           st.serial = [];
         }
-        lastSerialKey = '';
+        lastSerialKey = "";
         setStatus(`${c.label} sıfırlandı; program baştan başlıyor.`);
         changed();
       }
@@ -849,21 +1006,24 @@ function bindFields(body, c, def) {
 // ------------------------------------------------------------------ modül panelleri (tuş takımı, kumanda, telefon)
 
 function modulePanelHTML(c) {
-  if (c.type === 'keypad') {
-    return `<div class="keygrid" aria-label="Tuş takımı">${KEYPAD_KEYS.map((k) => `<button type="button" data-key="${k}" class="${'ABCD'.includes(k) ? 'kred' : '*#'.includes(k) ? 'kblue' : ''}">${k}</button>`).join('')}</div><p class="hint">Tuşa basılı tutunca tuş basılı kalır.</p>`;
+  if (c.type === "keypad") {
+    return `<div class="keygrid" aria-label="Tuş takımı">${KEYPAD_KEYS.map((k) => `<button type="button" data-key="${k}" class="${"ABCD".includes(k) ? "kred" : "*#".includes(k) ? "kblue" : ""}">${k}</button>`).join("")}</div><p class="hint">Tuşa basılı tutunca tuş basılı kalır.</p>`;
   }
-  if (c.type === 'irrecv') {
-    return `<div class="remote" aria-label="IR kumanda">${NEC_KEYS.map(([n, code]) => `<button type="button" data-ir="${code}" title="0x${code.toString(16).toUpperCase().padStart(2, '0')}">${n}</button>`).join('')}</div><p class="hint" id="ir-last">Son tuş: —</p>`;
+  if (c.type === "irrecv") {
+    return `<div class="remote" aria-label="IR kumanda">${NEC_KEYS.map(([n, code]) => `<button type="button" data-ir="${code}" title="0x${code.toString(16).toUpperCase().padStart(2, "0")}">${n}</button>`).join("")}</div><p class="hint" id="ir-last">Son tuş: —</p>`;
   }
-  if (c.type === 'hc05') {
+  if (c.type === "hc05") {
     return `<div class="phone"><div class="phone-head">📱 Telefon (Bluetooth terminal)</div><div class="phone-log" id="phone-log"></div><div class="phone-in"><input id="phone-text" placeholder="Mesaj yaz… (ör. 1 veya 0)" /><button type="button" id="phone-send" class="primary small">Gönder</button></div></div>`;
   }
-  return '';
+  if (c.type === "sdcard") {
+    return `<div class="sdpanel"><div class="sd-head">💾 Kartın içeriği</div><div id="sd-files" class="sd-files"></div><pre id="sd-view" class="sd-view" hidden></pre></div>`;
+  }
+  return "";
 }
 
 function bindModulePanel(body, c) {
-  if (c.type === 'keypad') {
-    body.querySelectorAll('[data-key]').forEach((b) => {
+  if (c.type === "keypad") {
+    body.querySelectorAll("[data-key]").forEach((b) => {
       const down = () => {
         c.props.key = b.dataset.key;
         sim.needSolve = true;
@@ -871,48 +1031,115 @@ function bindModulePanel(body, c) {
       const up = () => {
         if (c.props.key === b.dataset.key) c.props.key = null;
       };
-      b.addEventListener('pointerdown', down);
-      b.addEventListener('pointerup', up);
-      b.addEventListener('pointerleave', up);
+      b.addEventListener("pointerdown", down);
+      b.addEventListener("pointerup", up);
+      b.addEventListener("pointerleave", up);
     });
   }
-  if (c.type === 'irrecv') {
-    body.querySelectorAll('[data-ir]').forEach((b) =>
-      b.addEventListener('click', () => {
+  if (c.type === "irrecv") {
+    body.querySelectorAll("[data-ir]").forEach((b) =>
+      b.addEventListener("click", () => {
         const st = sim.states.get(c.id) || {};
         if (!sim.states.has(c.id)) sim.states.set(c.id, st);
         (st.queue ||= []).push(Number(b.dataset.ir));
         st.flash = 0.25;
         st.last = b.textContent;
-        $('#ir-last').textContent = `Son tuş: ${b.textContent} (0x${Number(b.dataset.ir).toString(16).toUpperCase()})`;
+        $("#ir-last").textContent =
+          `Son tuş: ${b.textContent} (0x${Number(b.dataset.ir).toString(16).toUpperCase()})`;
       }),
     );
   }
-  if (c.type === 'hc05') {
+  if (c.type === "hc05") {
     const send = () => {
-      const inp = $('#phone-text');
+      const inp = $("#phone-text");
       const text = inp.value;
       if (!text) return;
       const st = sim.states.get(c.id);
       if (!st) return;
       st.outbox.push(text);
-      (st.log ||= []).push({ dir: 'out', text });
-      inp.value = '';
+      (st.log ||= []).push({ dir: "out", text });
+      inp.value = "";
       renderPhone(c);
     };
-    $('#phone-send').addEventListener('click', send);
-    $('#phone-text').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') send();
+    $("#phone-send").addEventListener("click", send);
+    $("#phone-text").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") send();
     });
     renderPhone(c);
+  }
+  if (c.type === "sdcard") {
+    body.querySelector("#sd-files").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-f]");
+      if (!b) return;
+      const name = b.dataset.f;
+      const text = String(c.props.files?.[name] ?? "");
+      if (b.dataset.act === "view") {
+        const v = $("#sd-view");
+        v.hidden = v.dataset.f === name && !v.hidden;
+        v.dataset.f = name;
+        v.textContent =
+          text.length > 20000
+            ? `${text.slice(-20000)}\n… (son 20 000 karakter)`
+            : text || "(boş dosya)";
+      } else if (b.dataset.act === "dl") {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+        a.download = name.split("/").pop() || "dosya.txt";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      } else if (b.dataset.act === "del") {
+        record();
+        delete c.props.files[name];
+        renderSd(c);
+      }
+    });
+    renderSd(c);
+  }
+}
+
+function renderSd(c) {
+  const el = document.getElementById("sd-files");
+  if (!el) return;
+  const files = Object.entries(c.props.files || {});
+  const html =
+    c.props.inserted === false
+      ? '<div class="muted">Kart takılı değil.</div>'
+      : files.length
+        ? files
+            .map(
+              ([n, t]) =>
+                `<div class="sd-row"><span class="sd-name">📄 ${esc(n)}</span><span class="muted">${String(t).length} B</span><button type="button" class="ghost small" data-f="${esc(n)}" data-act="view">Gör</button><button type="button" class="ghost small" data-f="${esc(n)}" data-act="dl">İndir</button><button type="button" class="ghost small" data-f="${esc(n)}" data-act="del" title="Sil">✕</button></div>`,
+            )
+            .join("")
+        : '<div class="muted">Kart boş. Kodunla SD.open("log.txt", FILE_WRITE) ile dosya yaz.</div>';
+  if (el.dataset.html !== html) {
+    el.innerHTML = html;
+    el.dataset.html = html;
+  }
+  const v = document.getElementById("sd-view");
+  if (v && !v.hidden && v.dataset.f) {
+    const t = String(c.props.files?.[v.dataset.f] ?? "");
+    const s =
+      t.length > 20000
+        ? `${t.slice(-20000)}\n… (son 20 000 karakter)`
+        : t || "(boş dosya)";
+    if (v.textContent !== s) {
+      v.textContent = s;
+      v.scrollTop = v.scrollHeight;
+    }
   }
 }
 
 function renderPhone(c) {
-  const el = document.getElementById('phone-log');
+  const el = document.getElementById("phone-log");
   if (!el) return;
   const log = sim.states.get(c.id)?.log || [];
-  const html = log.slice(-60).map((l) => `<div class="msg ${l.dir}">${esc(l.text)}</div>`).join('') || '<div class="muted">Bağlantı bekleniyor… Kartın kodunda Serial/SoftwareSerial ile yazdıkları burada görünür.</div>';
+  const html =
+    log
+      .slice(-60)
+      .map((l) => `<div class="msg ${l.dir}">${esc(l.text)}</div>`)
+      .join("") ||
+    '<div class="muted">Bağlantı bekleniyor… Kartın kodunda Serial/SoftwareSerial ile yazdıkları burada görünür.</div>';
   if (el.dataset.html !== html) {
     el.innerHTML = html;
     el.dataset.html = html;
@@ -929,83 +1156,99 @@ function renderWireProps(body, id) {
   const cur = view.wireColor(w);
   body.innerHTML = `
     <div class="ptitle"><span class="pico">〰</span><b>Kablo</b><span>${esc(a)} ↔ ${esc(b)}</span></div>
-    <div class="readings"><div><span>Akım</span><b>${fmt(Math.abs(I), 'A')}</b></div></div>
+    <div class="readings"><div><span>Akım</span><b>${fmt(Math.abs(I), "A")}</b></div></div>
     <div class="swatches" role="radiogroup" aria-label="Kablo rengi">
-      ${WIRE_COLORS.map((col) => `<button type="button" class="sw ${col === cur ? 'on' : ''}" data-c="${col}" style="background:#${col.toString(16).padStart(6, '0')}" aria-label="Renk"></button>`).join('')}
+      ${WIRE_COLORS.map((col) => `<button type="button" class="sw ${col === cur ? "on" : ""}" data-c="${col}" style="background:#${col.toString(16).padStart(6, "0")}" aria-label="Renk"></button>`).join("")}
     </div>
     <p class="hint">Kabloya çift tıklayarak büküm noktası ekle; sarı tutamakları sürükle, seçili tutamağı Del ile sil.</p>
-    <div class="actions">${w.via?.length ? '<button id="p-straight">Bükümleri kaldır</button>' : ''}<button id="p-del" class="danger">Kabloyu sil</button></div>`;
-  $('#p-straight')?.addEventListener('click', () => {
+    <div class="actions">${w.via?.length ? '<button id="p-straight">Bükümleri kaldır</button>' : ""}<button id="p-del" class="danger">Kabloyu sil</button></div>`;
+  $("#p-straight")?.addEventListener("click", () => {
     record();
     delete w.via;
     view.selectedVia = null;
     view.refreshPositions();
     changed();
   });
-  body.querySelectorAll('.sw').forEach((s) =>
-    s.addEventListener('click', () => {
+  body.querySelectorAll(".sw").forEach((s) =>
+    s.addEventListener("click", () => {
       record();
       w.color = Number(s.dataset.c);
       view.refreshLabels();
       renderProps();
     }),
   );
-  $('#p-del').onclick = deleteSelected;
+  $("#p-del").onclick = deleteSelected;
 }
 
 function refreshReadings() {
   const sel = view.selected;
-  if (!sel || sel.kind !== 'comp') return;
+  if (!sel || sel.kind !== "comp") return;
   const c = circuit.getComponent(sel.id);
   const r = sim.result?.comp.get(sel.id);
-  const soc = document.getElementById('soc-read');
-  if (soc && c?.type === 'battery') {
+  const soc = document.getElementById("soc-read");
+  if (soc && c?.type === "battery") {
     const h = r?.hoursLeft;
-    soc.textContent = `🔋 %${Math.round((c.props.soc ?? 1) * 100)}${Number.isFinite(h) ? ` · ~${h >= 1 ? `${h.toFixed(1)} saat` : `${Math.round(h * 60)} dk`} kaldı` : ''}`;
+    soc.textContent = `🔋 %${Math.round((c.props.soc ?? 1) * 100)}${Number.isFinite(h) ? ` · ~${h >= 1 ? `${h.toFixed(1)} saat` : `${Math.round(h * 60)} dk`} kaldı` : ""}`;
   }
-  if (c?.type === 'hc05') renderPhone(c);
+  if (c?.type === "hc05") renderPhone(c);
+  if (c?.type === "sdcard") renderSd(c);
   if (c) refreshWhy(c);
-  const big = document.getElementById('big-read');
+  const big = document.getElementById("big-read");
   if (big && r) {
-    if (c?.type === 'logicprobe') big.textContent = r.level === 1 ? 'HIGH (1)' : r.level === 0 ? 'LOW (0)' : 'belirsiz / boşta';
+    if (c?.type === "logicprobe")
+      big.textContent =
+        r.level === 1
+          ? "HIGH (1)"
+          : r.level === 0
+            ? "LOW (0)"
+            : "belirsiz / boşta";
     else if (r.reading) {
       const { value, unit } = r.reading;
-      big.textContent = value == null ? 'OL' : unit === 'Ω' ? fmt(value, 'Ω') : unit === 'V~' ? `${fmt(value, 'V')} AC` : fmt(value, unit);
-      if (r.beep) big.textContent += ' 🔊';
+      big.textContent =
+        value == null
+          ? "OL"
+          : unit === "Ω"
+            ? fmt(value, "Ω")
+            : unit === "V~"
+              ? `${fmt(value, "V")} AC`
+              : fmt(value, unit);
+      if (r.beep) big.textContent += " 🔊";
     }
   }
-  const vals = document.querySelectorAll('#props-body .readings b');
+  const vals = document.querySelectorAll("#props-body .readings b");
   if (!c || !r || vals.length < 3) return;
   const def = getPart(c.type);
-  vals[0].textContent = fmt(Math.abs(r.V), 'V');
-  vals[1].textContent = fmt(Math.abs(def.source ? r.output ?? 0 : r.I), 'A');
-  vals[2].textContent = fmt(Math.abs(r.P), 'W');
+  vals[0].textContent = fmt(Math.abs(r.V), "V");
+  vals[1].textContent = fmt(Math.abs(def.source ? (r.output ?? 0) : r.I), "A");
+  vals[2].textContent = fmt(Math.abs(r.P), "W");
 }
 
 // ------------------------------------------------------------------ kart paneli: seri port + pinler
 
 function selectedBoard() {
   const s = view.selected;
-  if (s?.kind !== 'comp') return null;
+  if (s?.kind !== "comp") return null;
   const c = circuit.getComponent(s.id);
   return c && getPart(c.type).board ? c : null;
 }
 
 function renderBoardPanel(force) {
   const c = selectedBoard();
-  const panel = $('#board-panel');
+  const panel = $("#board-panel");
   panel.hidden = !c;
   if (!c) return;
   const st = sim.states.get(c.id);
   const lines = st?.serial || [];
-  const key = `${c.id}:${lines.length}:${lines[lines.length - 1] ?? ''}`;
+  const key = `${c.id}:${lines.length}:${lines[lines.length - 1] ?? ""}`;
   if (force || key !== lastSerialKey) {
     lastSerialKey = key;
-    if (serialTab === 'plot') drawPlot($('#plotter'), lines);
-    const pre = $('#serial');
-    pre.textContent = lines.length ? lines.slice(-200).join('\n') : '(henüz çıktı yok — Serial.println / print kullan)';
+    if (serialTab === "plot") drawPlot($("#plotter"), lines);
+    const pre = $("#serial");
+    pre.textContent = lines.length
+      ? lines.slice(-200).join("\n")
+      : "(henüz çıktı yok — Serial.println / print kullan)";
     pre.scrollTop = pre.scrollHeight;
-    pre.classList.toggle('has-error', !!st?.error);
+    pre.classList.toggle("has-error", !!st?.error);
   }
   const spec = getPart(c.type).spec;
   const rep = sim.result?.comp.get(c.id);
@@ -1015,16 +1258,31 @@ function renderBoardPanel(force) {
     .map((g) => {
       const p = rep?.pins?.get(g);
       const ps = st.pins.get(g);
-      const name = spec.pins[gt.get(g)]?.name ?? (g === spec.builtinLed ? 'LED' : g);
-      const mode = { out: 'ÇIKIŞ', in: 'GİRİŞ', pullup: 'GİRİŞ (pull-up)', pulldown: 'GİRİŞ (pull-down)' }[ps.mode];
-      const state = ps.mode === 'out' ? (ps.tone ? `♪ ${ps.tone} Hz` : ps.duty != null ? `PWM %${Math.round(ps.duty * 100)}` : ps.value ? 'HIGH' : 'LOW') : '';
-      return `<tr><td>${esc(name)}</td><td>${mode}</td><td>${state}</td><td>${p?.v == null ? '—' : fmt(p.v, 'V')}</td><td>${p?.i ? fmt(Math.abs(p.i), 'A') : ''}</td></tr>`;
+      const name =
+        spec.pins[gt.get(g)]?.name ?? (g === spec.builtinLed ? "LED" : g);
+      const mode = {
+        out: "ÇIKIŞ",
+        in: "GİRİŞ",
+        pullup: "GİRİŞ (pull-up)",
+        pulldown: "GİRİŞ (pull-down)",
+      }[ps.mode];
+      const state =
+        ps.mode === "out"
+          ? ps.tone
+            ? `♪ ${ps.tone} Hz`
+            : ps.duty != null
+              ? `PWM %${Math.round(ps.duty * 100)}`
+              : ps.value
+                ? "HIGH"
+                : "LOW"
+          : "";
+      return `<tr><td>${esc(name)}</td><td>${mode}</td><td>${state}</td><td>${p?.v == null ? "—" : fmt(p.v, "V")}</td><td>${p?.i ? fmt(Math.abs(p.i), "A") : ""}</td></tr>`;
     })
-    .join('');
+    .join("");
   const html = used.length
     ? `<table class="tbl"><thead><tr><th>Pin</th><th>Mod</th><th>Durum</th><th>V</th><th>I</th></tr></thead><tbody>${rows}</tbody></table>`
     : '<p class="muted">Program henüz pin kullanmadı.</p>';
-  const pinsEl = $('#pins');
+  const pinsEl = $("#pins");
   if (pinsEl.dataset.html !== html) {
     pinsEl.innerHTML = html;
     pinsEl.dataset.html = html;
@@ -1061,7 +1319,7 @@ function loadBoardCode(c, code) {
     s2.serial = [];
     s2.error = null;
   }
-  lastSerialKey = '';
+  lastSerialKey = "";
   running = true;
   updateRunButton();
   changed();
@@ -1075,8 +1333,12 @@ function updateAudio() {
   const res = sim.result;
   if (res && running) {
     for (const c of circuit.components) {
-      if ((c.type !== 'buzzer' && c.type !== 'speaker') || !res.comp.get(c.id)?.sounding) continue;
-      let f = c.type === 'speaker' ? 440 : 2300;
+      if (
+        (c.type !== "buzzer" && c.type !== "speaker") ||
+        !res.comp.get(c.id)?.sounding
+      )
+        continue;
+      let f = c.type === "speaker" ? 440 : 2300;
       const n = sim.net?.nodeOfKey(termKey(c.id, 0));
       for (const b of circuit.components) {
         const def = getPart(b.type);
@@ -1084,7 +1346,12 @@ function updateAudio() {
         const st = sim.states.get(b.id);
         const gt = gpioTerminals(def.spec);
         for (const [g, ps] of st?.pins || []) {
-          if (ps.tone && gt.has(g) && sim.net.nodeOfKey(termKey(b.id, gt.get(g))) === n) f = ps.tone;
+          if (
+            ps.tone &&
+            gt.has(g) &&
+            sim.net.nodeOfKey(termKey(b.id, gt.get(g))) === n
+          )
+            f = ps.tone;
         }
       }
       active.set(c.id, f);
@@ -1107,34 +1374,41 @@ function toggleSwitch(id) {
   }
   c.props.closed = !c.props.closed;
   changed();
-  setStatus(`${c.label} ${c.props.closed ? 'kapatıldı — akım geçebilir.' : 'açıldı — devre kesildi.'}`);
+  setStatus(
+    `${c.label} ${c.props.closed ? "kapatıldı — akım geçebilir." : "açıldı — devre kesildi."}`,
+  );
 }
 
 function rotateSelected() {
   const s = view.selected;
-  if (s?.kind === 'multi') {
+  if (s?.kind === "multi") {
     // grup, merkezi etrafında 90° döner
     const comps = s.ids.map((id) => circuit.getComponent(id)).filter(Boolean);
     if (!comps.length) return;
     record();
-    const cx = Math.round((comps.reduce((a, c) => a + c.pos.x, 0) / comps.length) * 2) / 2;
-    const cz = Math.round((comps.reduce((a, c) => a + c.pos.z, 0) / comps.length) * 2) / 2;
+    const cx =
+      Math.round((comps.reduce((a, c) => a + c.pos.x, 0) / comps.length) * 2) /
+      2;
+    const cz =
+      Math.round((comps.reduce((a, c) => a + c.pos.z, 0) / comps.length) * 2) /
+      2;
     const rot = (p) => ({ x: cx + (p.z - cz), z: cz - (p.x - cx) });
     const set = new Set(s.ids);
     for (const c of comps) {
       Object.assign(c.pos, rot(c.pos));
-      if (c.type !== 'junction') c.rot = (c.rot + 1) % 4;
+      if (c.type !== "junction") c.rot = (c.rot + 1) % 4;
     }
-    for (const w of circuit.wires) if (w.via && set.has(w.a.id) && set.has(w.b.id)) w.via = w.via.map(rot);
+    for (const w of circuit.wires)
+      if (w.via && set.has(w.a.id) && set.has(w.b.id)) w.via = w.via.map(rot);
     sim.changed();
     sim.ensureNet();
     view.refreshPositions();
     changed();
     return;
   }
-  if (s?.kind !== 'comp') return;
+  if (s?.kind !== "comp") return;
   const c = circuit.getComponent(s.id);
-  if (!c || c.type === 'junction') return;
+  if (!c || c.type === "junction") return;
   record();
   c.rot = (c.rot + 1) % 4;
   sim.changed();
@@ -1147,8 +1421,9 @@ function deleteSelected() {
   const s = view.selected;
   if (!s) return;
   record();
-  if (s.kind === 'comp') circuit.removeComponent(s.id);
-  else if (s.kind === 'multi') s.ids.forEach((id) => circuit.removeComponent(id));
+  if (s.kind === "comp") circuit.removeComponent(s.id);
+  else if (s.kind === "multi")
+    s.ids.forEach((id) => circuit.removeComponent(id));
   else circuit.removeWire(s.id);
   view.selected = null;
   sim.changed();
@@ -1156,34 +1431,36 @@ function deleteSelected() {
   view.rebuild();
   changed();
   view.select(null);
-  $('#empty').hidden = circuit.components.length > 0;
+  $("#empty").hidden = circuit.components.length > 0;
 }
 
 // ------------------------------------------------------------------ ipuçları & bildirimler
 
 function showTooltip(h) {
-  const tip = $('#tooltip');
+  const tip = $("#tooltip");
   if (!h || !sim.result) {
     tip.hidden = true;
     return;
   }
-  const rect = $('#stage').getBoundingClientRect();
-  let html = '';
-  if (h.kind === 'wire') {
-    html = `<b>Kablo</b> · ${fmt(Math.abs(sim.result.wire.get(h.id) ?? 0), 'A')}`;
+  const rect = $("#stage").getBoundingClientRect();
+  let html = "";
+  if (h.kind === "wire") {
+    html = `<b>Kablo</b> · ${fmt(Math.abs(sim.result.wire.get(h.id) ?? 0), "A")}`;
   } else {
     const c = circuit.getComponent(h.id);
     if (!c) return;
     const def = getPart(c.type);
     const r = sim.result.comp.get(c.id) || {};
     if (def.breadboard) html = `<b>${c.label}</b> Breadboard`;
-    else if (c.type === 'junction') html = `<b>${c.label}</b> · bağlantı noktası`;
+    else if (c.type === "junction")
+      html = `<b>${c.label}</b> · bağlantı noktası`;
     else if (def.board) html = `<b>${c.label}</b> ${esc(def.name)}`;
-    else html = `<b>${c.label}</b> ${esc(def.name)} · ${fmt(Math.abs(r.V ?? 0), 'V')} · ${fmt(Math.abs(def.source ? r.output ?? 0 : r.I ?? 0), 'A')}`;
+    else
+      html = `<b>${c.label}</b> ${esc(def.name)} · ${fmt(Math.abs(r.V ?? 0), "V")} · ${fmt(Math.abs(def.source ? (r.output ?? 0) : (r.I ?? 0)), "A")}`;
     if (h.term != null) {
       const tid = h.termId || c.id;
       const v = sim.result.nodeV.get(termKey(tid, h.term));
-      html += `<br><small>${esc(view.termName({ id: tid, t: h.term }))}${v == null ? ' · bağlı değil' : ` · ${fmt(v, 'V')}`}</small>`;
+      html += `<br><small>${esc(view.termName({ id: tid, t: h.term }))}${v == null ? " · bağlı değil" : ` · ${fmt(v, "V")}`}</small>`;
     }
   }
   tip.innerHTML = html;
@@ -1193,182 +1470,221 @@ function showTooltip(h) {
 }
 
 function showProbe(p) {
-  const box = $('#probe-readout');
+  const box = $("#probe-readout");
   if (!p) {
-    box.hidden = view.mode !== 'probe';
-    box.innerHTML = '<b>Voltmetre</b><span>Kırmızı probu koymak için bir noktaya tıklayın.</span>';
+    box.hidden = view.mode !== "probe";
+    box.innerHTML =
+      "<b>Voltmetre</b><span>Kırmızı probu koymak için bir noktaya tıklayın.</span>";
     return;
   }
   box.hidden = false;
-  if (p.stage === 1) box.innerHTML = '<b>Voltmetre</b><span>Şimdi siyah probu (referans) koyun.</span>';
+  if (p.stage === 1)
+    box.innerHTML =
+      "<b>Voltmetre</b><span>Şimdi siyah probu (referans) koyun.</span>";
   else
-    box.innerHTML = `<b>Voltmetre</b><span class="big">${p.V == null ? '— (bağlı değil)' : fmt(p.V, 'V')}</span><span>${esc(p.a.name)} (kırmızı) − ${esc(p.b.name)} (siyah)</span>`;
+    box.innerHTML = `<b>Voltmetre</b><span class="big">${p.V == null ? "— (bağlı değil)" : fmt(p.V, "V")}</span><span>${esc(p.a.name)} (kırmızı) − ${esc(p.b.name)} (siyah)</span>`;
 }
 
 let statusTimer;
 function setStatus(msg) {
-  const s = $('#status');
+  const s = $("#status");
   s.textContent = msg;
-  s.classList.add('show');
+  s.classList.add("show");
   clearTimeout(statusTimer);
-  statusTimer = setTimeout(() => s.classList.remove('show'), 4500);
+  statusTimer = setTimeout(() => s.classList.remove("show"), 4500);
 }
 
 const recentToasts = new Map();
-function toast(msg, kind = '') {
+function toast(msg, kind = "") {
   const now = Date.now();
   if (recentToasts.has(msg) && now - recentToasts.get(msg) < 3000) return;
   recentToasts.set(msg, now);
-  const t = document.createElement('div');
+  const t = document.createElement("div");
   t.className = `toast ${kind}`;
   t.textContent = msg;
-  $('#toasts').appendChild(t);
-  while ($('#toasts').children.length > 4) $('#toasts').firstChild.remove();
+  $("#toasts").appendChild(t);
+  while ($("#toasts").children.length > 4) $("#toasts").firstChild.remove();
   setTimeout(() => t.remove(), 6000);
 }
 
 function setMode(mode) {
   view.setMode(mode);
-  document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
-  $('#sb-mode').textContent = { select: 'Seç / Taşı', wire: 'Kablo', probe: 'Ölç' }[mode];
+  document
+    .querySelectorAll("#modes button")
+    .forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  $("#sb-mode").textContent = {
+    select: "Seç / Taşı",
+    wire: "Kablo",
+    probe: "Ölç",
+  }[mode];
   setStatus(
     {
-      select: 'Seç / Taşı: parçaya tıkla veya sürükle. Butonlara basılı tut.',
-      wire: 'Kablo: ilk uca (metal uç, breadboard deliği veya kart pini) tıkla.',
-      probe: 'Ölç: iki noktaya sırayla tıkla, aradaki gerilimi gör.',
+      select: "Seç / Taşı: parçaya tıkla veya sürükle. Butonlara basılı tut.",
+      wire: "Kablo: ilk uca (metal uç, breadboard deliği veya kart pini) tıkla.",
+      probe: "Ölç: iki noktaya sırayla tıkla, aradaki gerilimi gör.",
     }[mode],
   );
   showProbe(null);
 }
 
 function updateRunButton() {
-  const b = $('#btn-run');
-  setIcon(b, running ? 'pause' : 'play');
-  b.title = running ? 'Simülasyonu duraklat (Boşluk)' : 'Simülasyonu sürdür (Boşluk)';
-  b.classList.toggle('paused', !running);
+  const b = $("#btn-run");
+  setIcon(b, running ? "pause" : "play");
+  b.title = running
+    ? "Simülasyonu duraklat (Boşluk)"
+    : "Simülasyonu sürdür (Boşluk)";
+  b.classList.toggle("paused", !running);
 }
 
 // ------------------------------------------------------------------ araç çubuğu ve kısayollar
 
-document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
-$('#t-flow').addEventListener('change', (e) => view.setFlowVisible(e.target.checked));
-$('#t-labels').addEventListener('change', (e) => view.setLabelsVisible(e.target.checked));
-$('#t-volt').addEventListener('change', (e) => view.setVoltageColors(e.target.checked));
-$('#t-sound').addEventListener('change', (e) => setMuted(!e.target.checked));
-$('#fit').addEventListener('click', () => view.fitView());
-$('#btn-run').addEventListener('click', () => {
+document
+  .querySelectorAll("#modes button")
+  .forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+$("#t-flow").addEventListener("change", (e) =>
+  view.setFlowVisible(e.target.checked),
+);
+$("#t-labels").addEventListener("change", (e) =>
+  view.setLabelsVisible(e.target.checked),
+);
+$("#t-volt").addEventListener("change", (e) =>
+  view.setVoltageColors(e.target.checked),
+);
+$("#t-sound").addEventListener("change", (e) => setMuted(!e.target.checked));
+$("#fit").addEventListener("click", () => view.fitView());
+$("#btn-run").addEventListener("click", () => {
   running = !running;
   updateRunButton();
   if (!running) updateBuzzers(new Map());
 });
-$('#sim-speed').addEventListener('change', (e) => {
+$("#sim-speed").addEventListener("change", (e) => {
   speed = parseFloat(e.target.value);
 });
-$('#btn-reset').addEventListener('click', () => {
+$("#btn-reset").addEventListener("click", () => {
   sim.reset();
-  lastSerialKey = '';
+  lastSerialKey = "";
   changed();
-  setStatus('Simülasyon sıfırlandı: kondansatörler boşaldı, programlar baştan başladı.');
+  setStatus(
+    "Simülasyon sıfırlandı: kondansatörler boşaldı, programlar baştan başladı.",
+  );
 });
-$('#btn-new').addEventListener('click', () => {
-  if (circuit.components.length && !confirm('Mevcut devre silinsin ve boş tezgâh açılsın mı? (Ctrl+Z ile geri alabilirsin)')) return;
+$("#btn-new").addEventListener("click", () => {
+  if (
+    circuit.components.length &&
+    !confirm(
+      "Mevcut devre silinsin ve boş tezgâh açılsın mı? (Ctrl+Z ile geri alabilirsin)",
+    )
+  )
+    return;
   record();
   loadCircuit(new Circuit());
-  $('#empty').hidden = false;
-  selectTab('lib');
+  $("#empty").hidden = false;
+  selectTab("lib");
 });
 
-window.addEventListener('keydown', (e) => {
-  if (editorOpen() || e.target.closest('input, select, textarea')) return;
+window.addEventListener("keydown", (e) => {
+  if (editorOpen() || e.target.closest("input, select, textarea")) return;
   // açık bir pencere (teknik bilgi kartı vb.) varken arkadaki sahneye kısayol gitmesin (Delete parçayı silerdi)
-  if (document.querySelector('.modal:not([hidden])')) return;
+  if (document.querySelector(".modal:not([hidden])")) return;
   const mod = e.ctrlKey || e.metaKey;
   if (mod) {
     const k = e.key.toLowerCase();
-    if (k === 'z' && !e.shiftKey) undo();
-    else if (k === 'y' || (k === 'z' && e.shiftKey)) redo();
-    else if (k === 'c') copySelected();
-    else if (k === 'v') paste();
-    else if (k === 'd') {
+    if (k === "z" && !e.shiftKey) undo();
+    else if (k === "y" || (k === "z" && e.shiftKey)) redo();
+    else if (k === "c") copySelected();
+    else if (k === "v") paste();
+    else if (k === "d") {
       copySelected();
       paste();
     } else return;
     e.preventDefault();
     return;
   }
-  if (e.key === 'Tab') {
+  if (e.key === "Tab") {
     e.preventDefault();
     toggleSchematic();
     return;
   }
-  if (e.key === 'Escape') {
+  if (e.key === "Escape") {
     view.cancel();
-    if (view.mode === 'select') view.select(null);
-  } else if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (view.mode === "select") view.select(null);
+  } else if (e.key === "Delete" || e.key === "Backspace") {
     if (view.selectedVia != null) {
       record();
       if (view.removeSelectedVia()) changed();
       return;
     }
     deleteSelected();
-  }
-  else if (e.key === 'r' || e.key === 'R') rotateSelected();
-  else if (e.key === 'f' || e.key === 'F') view.fitView();
-  else if (e.key === '1') setMode('select');
-  else if (e.key === '2') setMode('wire');
-  else if (e.key === '3') setMode('probe');
-  else if (e.key === ' ') {
+  } else if (e.key === "r" || e.key === "R") rotateSelected();
+  else if (e.key === "f" || e.key === "F") view.fitView();
+  else if (e.key === "1") setMode("select");
+  else if (e.key === "2") setMode("wire");
+  else if (e.key === "3") setMode("probe");
+  else if (e.key === " ") {
     e.preventDefault();
-    $('#btn-run').click();
+    $("#btn-run").click();
   }
 });
 
 // ------------------------------------------------------------------ geri al / yinele, kopyala / yapıştır
 
 function updateUndoButtons() {
-  $('#btn-undo').disabled = !hist.canUndo();
-  $('#btn-redo').disabled = !hist.canRedo();
+  $("#btn-undo").disabled = !hist.canUndo();
+  $("#btn-redo").disabled = !hist.canRedo();
 }
 
 function restoreSnapshot(snap) {
   if (!snap) return;
   const sel = view.selected;
   loadCircuit(Circuit.fromJSON(snap), { keepCamera: true });
-  if (sel?.kind === 'comp' && circuit.getComponent(sel.id)) view.select(sel);
+  if (sel?.kind === "comp" && circuit.getComponent(sel.id)) view.select(sel);
   updateUndoButtons();
 }
 
 function undo() {
   const snap = hist.undo(circuit.toJSON());
-  if (!snap) return setStatus('Geri alınacak işlem yok.');
+  if (!snap) return setStatus("Geri alınacak işlem yok.");
   restoreSnapshot(snap);
-  setStatus('Geri alındı.');
+  setStatus("Geri alındı.");
 }
 
 function redo() {
   const snap = hist.redo(circuit.toJSON());
-  if (!snap) return setStatus('Yinelenecek işlem yok.');
+  if (!snap) return setStatus("Yinelenecek işlem yok.");
   restoreSnapshot(snap);
-  setStatus('Yinelendi.');
+  setStatus("Yinelendi.");
 }
 
 function copySelected() {
   const s = view.selected;
-  if (s?.kind === 'multi') {
+  if (s?.kind === "multi") {
     const set = new Set(s.ids);
     const comps = s.ids.map((id) => circuit.getComponent(id)).filter(Boolean);
     clipboard = {
-      group: comps.map((c) => ({ id: c.id, type: c.type, props: structuredClone(c.props), rot: c.rot, pos: { ...c.pos } })),
-      wires: circuit.wires.filter((w) => set.has(w.a.id) && set.has(w.b.id)).map((w) => structuredClone(w)),
+      group: comps.map((c) => ({
+        id: c.id,
+        type: c.type,
+        props: structuredClone(c.props),
+        rot: c.rot,
+        pos: { ...c.pos },
+      })),
+      wires: circuit.wires
+        .filter((w) => set.has(w.a.id) && set.has(w.b.id))
+        .map((w) => structuredClone(w)),
       off: 0,
     };
     setStatus(`${comps.length} parça kopyalandı. Ctrl+V ile yapıştır.`);
     return;
   }
-  if (s?.kind !== 'comp') return;
+  if (s?.kind !== "comp") return;
   const c = circuit.getComponent(s.id);
-  if (!c || c.type === 'junction') return;
-  clipboard = { type: c.type, props: structuredClone(c.props), rot: c.rot, pos: { ...c.pos } };
+  if (!c || c.type === "junction") return;
+  clipboard = {
+    type: c.type,
+    props: structuredClone(c.props),
+    rot: c.rot,
+    pos: { ...c.pos },
+  };
   setStatus(`${c.label} kopyalandı. Ctrl+V ile yapıştır.`);
 }
 
@@ -1383,17 +1699,26 @@ function paste() {
       const props = structuredClone(g.props);
       delete props.burned;
       delete props.blown;
-      const c = circuit.addComponent(g.type, props, { x: g.pos.x + d, z: g.pos.z + d }, g.rot);
+      const c = circuit.addComponent(
+        g.type,
+        props,
+        { x: g.pos.x + d, z: g.pos.z + d },
+        g.rot,
+      );
       map.set(g.id, c.id);
     }
     for (const w of clipboard.wires) {
-      const nw = circuit.addWire({ id: map.get(w.a.id), t: w.a.t }, { id: map.get(w.b.id), t: w.b.t }, w.color);
+      const nw = circuit.addWire(
+        { id: map.get(w.a.id), t: w.a.t },
+        { id: map.get(w.b.id), t: w.b.t },
+        w.color,
+      );
       if (nw && w.via) nw.via = w.via.map((p) => ({ x: p.x + d, z: p.z + d }));
     }
-    $('#empty').hidden = true;
+    $("#empty").hidden = true;
     view.rebuild();
     changed();
-    view.select({ kind: 'multi', ids: [...map.values()] });
+    view.select({ kind: "multi", ids: [...map.values()] });
     return;
   }
   const pos = { x: clipboard.pos.x + 2, z: clipboard.pos.z + 2 };
@@ -1404,85 +1729,112 @@ function paste() {
   addPart(clipboard.type, pos, props, clipboard.rot);
 }
 
-$('#btn-undo').addEventListener('click', undo);
-$('#btn-redo').addEventListener('click', redo);
+$("#btn-undo").addEventListener("click", undo);
+$("#btn-redo").addEventListener("click", redo);
 
 // ------------------------------------------------------------------ 2B şema, ekran görüntüsü, malzeme listesi
 
 function toggleSchematic() {
   const on = !schematic.visible;
   schematic.setVisible(on);
-  $('#btn-2d').classList.toggle('on', on);
-  view.labelRenderer.domElement.style.visibility = on ? 'hidden' : '';
+  $("#btn-2d").classList.toggle("on", on);
+  view.labelRenderer.domElement.style.visibility = on ? "hidden" : "";
   if (on) schematic.render(circuit, sim, view.selected);
-  setStatus(on ? '2B şema görünümü. Parçaya tıklayarak seçebilirsin; 3B’ye dönmek için Tab.' : '3B görünüm.');
+  setStatus(
+    on
+      ? "2B şema görünümü. Parçaya tıklayarak seçebilirsin; 3B’ye dönmek için Tab."
+      : "3B görünüm.",
+  );
 }
-$('#btn-2d').addEventListener('click', toggleSchematic);
+$("#btn-2d").addEventListener("click", toggleSchematic);
 
-async function saveBlob({ name, data, encoding = 'utf8', mime, filters }) {
+async function saveBlob({ name, data, encoding = "utf8", mime, filters }) {
   if (window.devre?.saveFile) {
-    const r = await window.devre.saveFile({ defaultPath: name, data, encoding, filters });
+    const r = await window.devre.saveFile({
+      defaultPath: name,
+      data,
+      encoding,
+      filters,
+    });
     if (!r.canceled) toast(`Kaydedildi: ${r.filePath}`);
     return;
   }
-  const a = document.createElement('a');
-  a.href = encoding === 'base64' ? `data:${mime};base64,${data}` : URL.createObjectURL(new Blob([data], { type: mime }));
+  const a = document.createElement("a");
+  a.href =
+    encoding === "base64"
+      ? `data:${mime};base64,${data}`
+      : URL.createObjectURL(new Blob([data], { type: mime }));
   a.download = name;
   a.click();
 }
 
-$('#btn-shot').addEventListener('click', async () => {
+$("#btn-shot").addEventListener("click", async () => {
   const url = view.screenshot();
-  await saveBlob({ name: 'devre-3b.png', data: url.split(',')[1], encoding: 'base64', mime: 'image/png', filters: [{ name: 'PNG resmi', extensions: ['png'] }] });
+  await saveBlob({
+    name: "devre-3b.png",
+    data: url.split(",")[1],
+    encoding: "base64",
+    mime: "image/png",
+    filters: [{ name: "PNG resmi", extensions: ["png"] }],
+  });
 });
 
-const PRICE_KEY = 'devre3b.prices';
+const PRICE_KEY = "devre3b.prices";
 let priceOverrides = {};
 try {
-  priceOverrides = JSON.parse(localStorage.getItem(PRICE_KEY) || '{}') || {};
+  priceOverrides = JSON.parse(localStorage.getItem(PRICE_KEY) || "{}") || {};
 } catch {
   priceOverrides = {};
 }
 function priceOf(r) {
   const o = priceOverrides[r.key];
-  return Number.isFinite(o) ? o : PRICES[r.type] ?? 0;
+  return Number.isFinite(o) ? o : (PRICES[r.type] ?? 0);
 }
 
 function bomRows() {
   const map = new Map();
   for (const c of circuit.components) {
-    if (c.type === 'junction') continue;
+    if (c.type === "junction") continue;
     const def = getPart(c.type);
     const val = componentValueText(c);
     const key = `${c.type}|${val}`;
-    if (!map.has(key)) map.set(key, { key, type: c.type, name: def.name, value: val, labels: [] });
+    if (!map.has(key))
+      map.set(key, {
+        key,
+        type: c.type,
+        name: def.name,
+        value: val,
+        labels: [],
+      });
     map.get(key).labels.push(c.label);
   }
-  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "tr"));
 }
 
-let bomKey = '';
+let bomKey = "";
 function renderBOM() {
   const rows = bomRows();
   const key = JSON.stringify(rows);
   if (key === bomKey) return;
   bomKey = key;
-  const body = $('#bom-body');
+  const body = $("#bom-body");
   if (!rows.length) {
-    body.className = 'muted';
-    body.textContent = '—';
+    body.className = "muted";
+    body.textContent = "—";
     return;
   }
-  body.className = '';
+  body.className = "";
   const total = rows.reduce((a, r) => a + r.labels.length * priceOf(r), 0);
   body.innerHTML = `<table class="tbl"><thead><tr><th>Adet</th><th>Parça</th><th>Değer</th><th>Etiketler</th><th title="Tahmini birim fiyat — düzenlenebilir">TL</th></tr></thead><tbody>${rows
     .map(
       (r) =>
-        `<tr><td>${r.labels.length}</td><td>${esc(r.name)}</td><td>${esc(r.value)}</td><td>${esc(r.labels.join(', '))}</td><td><input class="bom-price" type="number" min="0" step="0.5" data-key="${esc(r.key)}" value="${priceOf(r)}" aria-label="Birim fiyat" /></td></tr>`,
+        `<tr><td>${r.labels.length}</td><td>${esc(r.name)}</td><td>${esc(r.value)}</td><td>${esc(r.labels.join(", "))}</td><td><input class="bom-price" type="number" min="0" step="0.5" data-key="${esc(r.key)}" value="${priceOf(r)}" aria-label="Birim fiyat" /></td></tr>`,
     )
-    .join('')}</tbody></table><p class="bom-total hint">Toplam (tahmini): <b>${total.toFixed(2)} TL</b> — fiyatlar tahminidir, değişebilir.</p>`;
-  body.querySelectorAll('.bom-price').forEach((inp) =>
-    inp.addEventListener('change', () => {
+    .join(
+      "",
+    )}</tbody></table><p class="bom-total hint">Toplam (tahmini): <b>${total.toFixed(2)} TL</b> — fiyatlar tahminidir, değişebilir.</p>`;
+  body.querySelectorAll(".bom-price").forEach((inp) =>
+    inp.addEventListener("change", () => {
       const v = parseFloat(inp.value);
       if (Number.isFinite(v) && v >= 0) priceOverrides[inp.dataset.key] = v;
       else delete priceOverrides[inp.dataset.key];
@@ -1491,7 +1843,7 @@ function renderBOM() {
       } catch {
         /* depolama yok */
       }
-      bomKey = '';
+      bomKey = "";
       renderBOM();
     }),
   );
@@ -1500,46 +1852,81 @@ function renderBOM() {
 function bomText(sep) {
   const rows = bomRows();
   const total = rows.reduce((a, r) => a + r.labels.length * priceOf(r), 0);
-  const num = (v) => (sep === ';' ? v.toFixed(2).replace('.', ',') : v.toFixed(2));
+  const num = (v) =>
+    sep === ";" ? v.toFixed(2).replace(".", ",") : v.toFixed(2);
   return [
-    ['Adet', 'Parça', 'Değer', 'Etiketler', 'Birim fiyat (TL, tahmini)', 'Tutar (TL)'],
-    ...rows.map((r) => [r.labels.length, r.name, r.value, r.labels.join(' '), num(priceOf(r)), num(priceOf(r) * r.labels.length)]),
-    ['', '', '', '', 'Toplam', num(total)],
+    [
+      "Adet",
+      "Parça",
+      "Değer",
+      "Etiketler",
+      "Birim fiyat (TL, tahmini)",
+      "Tutar (TL)",
+    ],
+    ...rows.map((r) => [
+      r.labels.length,
+      r.name,
+      r.value,
+      r.labels.join(" "),
+      num(priceOf(r)),
+      num(priceOf(r) * r.labels.length),
+    ]),
+    ["", "", "", "", "Toplam", num(total)],
   ]
-    .map((cols) => cols.map((v) => (sep === ';' ? `"${String(v).replace(/"/g, '""')}"` : v)).join(sep))
-    .join('\n');
+    .map((cols) =>
+      cols
+        .map((v) => (sep === ";" ? `"${String(v).replace(/"/g, '""')}"` : v))
+        .join(sep),
+    )
+    .join("\n");
 }
-$('#bom-copy').addEventListener('click', async () => {
+$("#bom-copy").addEventListener("click", async () => {
   try {
-    await navigator.clipboard.writeText(bomText('\t'));
-    toast('Malzeme listesi panoya kopyalandı.');
+    await navigator.clipboard.writeText(bomText("\t"));
+    toast("Malzeme listesi panoya kopyalandı.");
   } catch {
-    toast('Panoya kopyalanamadı.', 'bad');
+    toast("Panoya kopyalanamadı.", "bad");
   }
 });
-$('#bom-csv').addEventListener('click', () =>
-  saveBlob({ name: 'malzeme-listesi.csv', data: '\ufeff' + bomText(';'), mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] }),
+$("#bom-csv").addEventListener("click", () =>
+  saveBlob({
+    name: "malzeme-listesi.csv",
+    data: "\ufeff" + bomText(";"),
+    mime: "text/csv",
+    filters: [{ name: "CSV", extensions: ["csv"] }],
+  }),
 );
 
 // ------------------------------------------------------------------ dışa aktarma (SVG / PDF / SPICE)
 
 function schematicSVG() {
   sim.ensureNet();
-  return schematic.toSVGString(circuit, sim, t('Devre 3B şema'));
+  return schematic.toSVGString(circuit, sim, t("Devre 3B şema"));
 }
 
 async function exportAs(kind) {
-  if (!circuit.components.length) return toast(t('Devre boş.'), 'bad');
-  if (kind === 'svg') {
+  if (!circuit.components.length) return toast(t("Devre boş."), "bad");
+  if (kind === "svg") {
     const svg = schematicSVG();
-    if (svg) await saveBlob({ name: 'devre-sema.svg', data: svg, mime: 'image/svg+xml', filters: [{ name: 'SVG', extensions: ['svg'] }] });
-  } else if (kind === 'spice') {
-    await saveBlob({ name: 'devre.cir', data: toSpice(circuit), mime: 'text/plain', filters: [{ name: 'SPICE netlist', extensions: ['cir', 'net', 'sp'] }] });
-  } else if (kind === 'pdf') {
-    const svg = schematicSVG().replace(/^<\?xml[^>]*>\s*/, '');
+    if (svg)
+      await saveBlob({
+        name: "devre-sema.svg",
+        data: svg,
+        mime: "image/svg+xml",
+        filters: [{ name: "SVG", extensions: ["svg"] }],
+      });
+  } else if (kind === "spice") {
+    await saveBlob({
+      name: "devre.cir",
+      data: toSpice(circuit),
+      mime: "text/plain",
+      filters: [{ name: "SPICE netlist", extensions: ["cir", "net", "sp"] }],
+    });
+  } else if (kind === "pdf") {
+    const svg = schematicSVG().replace(/^<\?xml[^>]*>\s*/, "");
     const rows = bomRows();
     const total = rows.reduce((a, r) => a + r.labels.length * priceOf(r), 0);
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t('Devre 3B şema'))}</title><style>
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t("Devre 3B şema"))}</title><style>
       body { font: 12px system-ui, sans-serif; color: #0f172a; margin: 0; }
       h1 { font-size: 18px; margin: 0 0 8px; }
       .sheet { page-break-after: always; }
@@ -1549,14 +1936,14 @@ async function exportAs(kind) {
       th { background: #f1f5f9; }
       .foot { color: #64748b; margin-top: 6px; }
     </style></head><body>
-    <div class="sheet"><h1>${esc(t('Devre şeması'))}</h1>${svg}<div class="foot">Devre 3B · ${new Date().toLocaleDateString(lang() === 'en' ? 'en-GB' : 'tr-TR')}</div></div>
-    <h1>${esc(t('Malzeme listesi'))}</h1>
-    <table><thead><tr><th>${t('Adet')}</th><th>${t('Parça')}</th><th>${t('Değer')}</th><th>${t('Etiketler')}</th><th>${t('Birim fiyat (TL)')}</th><th>${t('Tutar (TL)')}</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td>${r.labels.length}</td><td>${esc(r.name)}</td><td>${esc(r.value)}</td><td>${esc(r.labels.join(', '))}</td><td>${priceOf(r).toFixed(2)}</td><td>${(priceOf(r) * r.labels.length).toFixed(2)}</td></tr>`).join('')}
+    <div class="sheet"><h1>${esc(t("Devre şeması"))}</h1>${svg}<div class="foot">Devre 3B · ${new Date().toLocaleDateString(lang() === "en" ? "en-GB" : "tr-TR")}</div></div>
+    <h1>${esc(t("Malzeme listesi"))}</h1>
+    <table><thead><tr><th>${t("Adet")}</th><th>${t("Parça")}</th><th>${t("Değer")}</th><th>${t("Etiketler")}</th><th>${t("Birim fiyat (TL)")}</th><th>${t("Tutar (TL)")}</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td>${r.labels.length}</td><td>${esc(r.name)}</td><td>${esc(r.value)}</td><td>${esc(r.labels.join(", "))}</td><td>${priceOf(r).toFixed(2)}</td><td>${(priceOf(r) * r.labels.length).toFixed(2)}</td></tr>`).join("")}
     </tbody></table>
-    <p class="foot">${t('Toplam (tahmini)')}: <b>${total.toFixed(2)} TL</b> — ${t('fiyatlar tahminidir, değişebilir.')}</p>
+    <p class="foot">${t("Toplam (tahmini)")}: <b>${total.toFixed(2)} TL</b> — ${t("fiyatlar tahminidir, değişebilir.")}</p>
     </body></html>`;
-    await printDocument(html, 'devre-sema.pdf');
+    await printDocument(html, "devre-sema.pdf");
   }
 }
 
@@ -1565,13 +1952,19 @@ async function printDocument(html, name) {
   if (window.devre?.htmlToPdf) {
     try {
       const b64 = await window.devre.htmlToPdf(html);
-      await saveBlob({ name, data: b64, encoding: 'base64', mime: 'application/pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+      await saveBlob({
+        name,
+        data: b64,
+        encoding: "base64",
+        mime: "application/pdf",
+        filters: [{ name: "PDF", extensions: ["pdf"] }],
+      });
     } catch (err) {
-      toast(`PDF: ${err.message}`, 'bad');
+      toast(`PDF: ${err.message}`, "bad");
     }
   } else {
-    const w = window.open('', '_blank');
-    if (!w) return toast(t('Açılır pencere engellendi.'), 'bad');
+    const w = window.open("", "_blank");
+    if (!w) return toast(t("Açılır pencere engellendi."), "bad");
     w.document.write(html);
     w.document.close();
     w.focus();
@@ -1580,7 +1973,7 @@ async function printDocument(html, name) {
 }
 
 /** Yazdırma için sade A4 sayfa şablonu */
-function printPage(title, body, css = '') {
+function printPage(title, body, css = "") {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
     body { font: 12px system-ui, sans-serif; color: #0f172a; margin: 14mm; }
     h1 { font-size: 20px; margin: 0 0 10px; } h3 { font-size: 14px; margin: 14px 0 6px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px; }
@@ -1589,17 +1982,17 @@ function printPage(title, body, css = '') {
     .fm-f { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12.5px; background: #eff6ff; padding: 3px 5px; border-radius: 4px; }
     .muted, .fm-ex { color: #475569; font-size: 11px; }
     ${css}
-  </style></head><body><h1>${esc(title)}</h1>${body}<p class="muted">Devre 3B · ${new Date().toLocaleDateString('tr-TR')}</p></body></html>`;
+  </style></head><body><h1>${esc(title)}</h1>${body}<p class="muted">Devre 3B · ${new Date().toLocaleDateString("tr-TR")}</p></body></html>`;
 }
-$('#export-menu').addEventListener('change', (e) => {
+$("#export-menu").addEventListener("change", (e) => {
   const v = e.target.value;
-  e.target.value = '';
+  e.target.value = "";
   if (v) exportAs(v);
 });
 
 // ------------------------------------------------------------------ arıza oyunu ve Bode
 
-const faultGame = new FaultGame($('#fault-game'), {
+const faultGame = new FaultGame($("#fault-game"), {
   presets: PRESETS,
   load: (c) => {
     record();
@@ -1611,13 +2004,17 @@ const faultGame = new FaultGame($('#fault-game'), {
 });
 void faultGame;
 
-$('#bode-run').addEventListener('click', async () => {
-  const sc = selectedOf('scope');
-  const fg = circuit.components.find((x) => x.type === 'funcgen');
-  if (!sc || !fg) return toast('Bode taraması için devrede bir sinyal jeneratörü ve osiloskop gerekir (CH1: giriş, CH2: çıkış).', 'bad');
-  const btn = $('#bode-run');
+$("#bode-run").addEventListener("click", async () => {
+  const sc = selectedOf("scope");
+  const fg = circuit.components.find((x) => x.type === "funcgen");
+  if (!sc || !fg)
+    return toast(
+      "Bode taraması için devrede bir sinyal jeneratörü ve osiloskop gerekir (CH1: giriş, CH2: çıkış).",
+      "bad",
+    );
+  const btn = $("#bode-run");
   btn.disabled = true;
-  const cv = $('#bode-canvas');
+  const cv = $("#bode-canvas");
   cv.hidden = false;
   try {
     const pts = await runBode(circuit.toJSON(), {
@@ -1626,13 +2023,16 @@ $('#bode-run').addEventListener('click', async () => {
       fmin: 10,
       fmax: 5000,
       points: 24,
-      onProgress: (p) => ($('#bode-prog').textContent = `%${Math.round(p * 100)}`),
+      onProgress: (p) =>
+        ($("#bode-prog").textContent = `%${Math.round(p * 100)}`),
     });
     const fc = cutoff(pts);
     drawBode(cv, pts, fc);
-    $('#bode-prog').textContent = fc ? `−3 dB ≈ ${fmt(fc, 'Hz')}` : 'tamamlandı';
+    $("#bode-prog").textContent = fc
+      ? `−3 dB ≈ ${fmt(fc, "Hz")}`
+      : "tamamlandı";
   } catch (e) {
-    toast(`Tarama başarısız: ${e.message}`, 'bad');
+    toast(`Tarama başarısız: ${e.message}`, "bad");
   } finally {
     btn.disabled = false;
   }
@@ -1652,7 +2052,7 @@ function pausedBoard() {
 
 function checkDebugger() {
   const p = pausedBoard();
-  const panel = $('#debug-panel');
+  const panel = $("#debug-panel");
   if (!p) {
     if (!panel.hidden) {
       panel.hidden = true;
@@ -1669,17 +2069,23 @@ function checkDebugger() {
       updateBuzzers(new Map());
     }
     panel.hidden = false;
-    setStatus(`${p.c.label}: satır ${p.rt.pauseLine}’de durdu. F10 adım, F8 devam.`);
+    setStatus(
+      `${p.c.label}: satır ${p.rt.pauseLine}’de durdu. F10 adım, F8 devam.`,
+    );
   }
   const key = `${p.c.id}:${p.rt.pauseLine}:${p.rt.time}`;
   if (panel.dataset.key === key) return;
   panel.dataset.key = key;
-  $('#debug-info').textContent = `⏸ ${p.c.label} · satır ${p.rt.pauseLine} · ${(p.rt.millis() / 1000).toFixed(3).replace('.', ',')} s`;
+  $("#debug-info").textContent =
+    `⏸ ${p.c.label} · satır ${p.rt.pauseLine} · ${(p.rt.millis() / 1000).toFixed(3).replace(".", ",")} s`;
   const vars = p.rt.snapshotVars();
-  $('#debug-vars').innerHTML = vars.length
+  $("#debug-vars").innerHTML = vars.length
     ? `<table class="tbl"><thead><tr><th>Değişken</th><th>Tür</th><th>Değer</th><th></th></tr></thead><tbody>${vars
-        .map((v) => `<tr><td><b>${esc(v.name)}</b></td><td>${esc(v.type)}</td><td>${esc(String(v.value))}</td><td class="muted">${v.scope}</td></tr>`)
-        .join('')}</tbody></table>`
+        .map(
+          (v) =>
+            `<tr><td><b>${esc(v.name)}</b></td><td>${esc(v.type)}</td><td>${esc(String(v.value))}</td><td class="muted">${v.scope}</td></tr>`,
+        )
+        .join("")}</tbody></table>`
     : '<p class="muted">Görünür değişken yok.</p>';
   setEditorExecLine(p.rt.pauseLine);
 }
@@ -1691,48 +2097,53 @@ function debugResume(step) {
   p.rt.stepping = !!step;
   if (step) {
     // bir sonraki deyime kadar simülasyonu ilerlet (delay varsa onu da bekler)
-    for (let i = 0; i < 2000 && !p.rt.paused && !p.rt.done && !sim.states.get(p.c.id)?.error; i++) sim.advance(i < 50 ? sim.h : 0.01);
+    for (
+      let i = 0;
+      i < 2000 && !p.rt.paused && !p.rt.done && !sim.states.get(p.c.id)?.error;
+      i++
+    )
+      sim.advance(i < 50 ? sim.h : 0.01);
     view.setResult(sim.result, sim.states);
     refreshUI();
   } else {
     running = true;
     updateRunButton();
   }
-  $('#debug-panel').dataset.key = '';
+  $("#debug-panel").dataset.key = "";
 }
 
-$('#dbg-continue').addEventListener('click', () => debugResume(false));
-$('#dbg-step').addEventListener('click', () => debugResume(true));
-$('#dbg-code').addEventListener('click', () => {
+$("#dbg-continue").addEventListener("click", () => debugResume(false));
+$("#dbg-step").addEventListener("click", () => debugResume(true));
+$("#dbg-code").addEventListener("click", () => {
   const p = pausedBoard();
   if (p) editCode(p.c);
 });
-$('#dbg-clear').addEventListener('click', () => {
+$("#dbg-clear").addEventListener("click", () => {
   const p = pausedBoard();
   if (!p) return;
   p.c.props.breakpoints = [];
   debugResume(false);
 });
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'F8' || e.key === 'F10') {
+window.addEventListener("keydown", (e) => {
+  if (e.key === "F8" || e.key === "F10") {
     if (!pausedBoard()) return;
     e.preventDefault();
-    debugResume(e.key === 'F10');
+    debugResume(e.key === "F10");
   }
 });
 
 // ------------------------------------------------------------------ mantık analizörü paneli
 
 function drawLogicPanel() {
-  const c = selectedOf('logic8');
-  const panel = $('#la-panel');
+  const c = selectedOf("logic8");
+  const panel = $("#la-panel");
   panel.hidden = !c;
   if (!c) return;
-  const cv = $('#la-canvas');
-  const ctx = cv.getContext('2d');
+  const cv = $("#la-canvas");
+  const ctx = cv.getContext("2d");
   const W = cv.width;
   const H = cv.height;
-  ctx.fillStyle = '#05080c';
+  ctx.fillStyle = "#05080c";
   ctx.fillRect(0, 0, W, H);
   const st = sim.states.get(c.id);
   const ev = st?.ev || [];
@@ -1742,7 +2153,7 @@ function drawLogicPanel() {
   const left = 54;
   const rowH = (H - 24) / 8;
   const X = (t) => left + ((t - t0) / span) * (W - left - 8);
-  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.strokeStyle = "rgba(255,255,255,0.07)";
   for (let i = 0; i <= 10; i++) {
     const x = left + (i / 10) * (W - left - 8);
     ctx.beginPath();
@@ -1754,18 +2165,22 @@ function drawLogicPanel() {
   const names = [];
   for (let i = 0; i < 8; i++) {
     const pins = sim.net ? sim.boardPinsOnNet(sim.netOfTerm(c, i)) : [];
-    names.push(pins.length ? `D${i} ${pins[0].spec.pins[pins[0].t]?.name ?? ''}` : `D${i}`);
+    names.push(
+      pins.length
+        ? `D${i} ${pins[0].spec.pins[pins[0].t]?.name ?? ""}`
+        : `D${i}`,
+    );
   }
-  ctx.font = '11px ui-monospace, monospace';
+  ctx.font = "11px ui-monospace, monospace";
   for (let ch = 0; ch < 8; ch++) {
     const yHi = 8 + ch * rowH + 4;
     const yLo = 8 + (ch + 1) * rowH - 6;
-    ctx.fillStyle = '#9ca3af';
+    ctx.fillStyle = "#9ca3af";
     ctx.fillText(names[ch], 4, (yHi + yLo) / 2 + 4);
     const list = ev.filter((e) => e[1] === ch);
     let lv = null;
     for (const e of list) if (e[0] <= t0) lv = e[2];
-    ctx.strokeStyle = '#facc15';
+    ctx.strokeStyle = "#facc15";
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     let x = left;
@@ -1783,71 +2198,86 @@ function drawLogicPanel() {
     if (lv != null) ctx.lineTo(W - 8, y(lv));
     ctx.stroke();
   }
-  ctx.fillStyle = '#6b7280';
-  ctx.fillText(`${(c.props.timeDiv * 1000).toString().replace('.', ',')} ms/bölme · son ${(span * 1000).toFixed(1).replace('.', ',')} ms`, left, H - 6);
+  ctx.fillStyle = "#6b7280";
+  ctx.fillText(
+    `${(c.props.timeDiv * 1000).toString().replace(".", ",")} ms/bölme · son ${(span * 1000).toFixed(1).replace(".", ",")} ms`,
+    left,
+    H - 6,
+  );
 }
 
 // ------------------------------------------------------------------ osiloskop paneli ve seri çizici
 
 function selectedOf(type) {
   const s = view.selected;
-  if (s?.kind !== 'comp') return null;
+  if (s?.kind !== "comp") return null;
   const c = circuit.getComponent(s.id);
   return c && c.type === type ? c : null;
 }
 
 function drawScopePanel() {
-  const c = selectedOf('scope');
-  const panel = $('#scope-panel');
+  const c = selectedOf("scope");
+  const panel = $("#scope-panel");
   panel.hidden = !c;
   if (!c) return;
-  const cv = $('#scope-canvas');
+  const cv = $("#scope-canvas");
   const st = sim.states.get(c.id);
-  drawScopeCanvas(cv.getContext('2d'), cv.width, cv.height, c, st, true);
+  drawScopeCanvas(cv.getContext("2d"), cv.width, cv.height, c, st, true);
   if ((uiClock || 0) > 0.15) return;
   const buf = st?.buf || [];
   const span = c.props.timeDiv * 10;
   const tEnd = buf.at(-1)?.[0] ?? 0;
   const stats = (ch) => {
-    const vs = buf.filter((b) => b[0] >= tEnd - span && b[ch] != null).map((b) => b[ch]);
+    const vs = buf
+      .filter((b) => b[0] >= tEnd - span && b[ch] != null)
+      .map((b) => b[ch]);
     if (!vs.length) return null;
     const mx = Math.max(...vs);
     const mn = Math.min(...vs);
     const mid = (mx + mn) / 2;
     let cross = [];
     const win = buf.filter((b) => b[0] >= tEnd - span && b[ch] != null);
-    for (let i = 1; i < win.length; i++) if (win[i - 1][ch] < mid && win[i][ch] >= mid) cross.push(win[i][0]);
-    const f = cross.length > 1 && mx - mn > 0.05 ? (cross.length - 1) / (cross.at(-1) - cross[0]) : null;
+    for (let i = 1; i < win.length; i++)
+      if (win[i - 1][ch] < mid && win[i][ch] >= mid) cross.push(win[i][0]);
+    const f =
+      cross.length > 1 && mx - mn > 0.05
+        ? (cross.length - 1) / (cross.at(-1) - cross[0])
+        : null;
     return { mx, mn, f };
   };
   const a = stats(1);
   const b = stats(2);
   const cell = (n, s2) =>
-    s2 ? `<div><span>${n} Vpp / Vmaks</span><b>${fmt(s2.mx - s2.mn, 'V')} / ${fmt(s2.mx, 'V')}</b></div><div><span>${n} frekans</span><b>${s2.f ? fmt(s2.f, 'Hz') : '—'}</b></div>` : `<div><span>${n}</span><b>bağlı değil</b></div>`;
-  $('#scope-stats').innerHTML = cell('CH1', a) + cell('CH2', b);
+    s2
+      ? `<div><span>${n} Vpp / Vmaks</span><b>${fmt(s2.mx - s2.mn, "V")} / ${fmt(s2.mx, "V")}</b></div><div><span>${n} frekans</span><b>${s2.f ? fmt(s2.f, "Hz") : "—"}</b></div>`
+      : `<div><span>${n}</span><b>bağlı değil</b></div>`;
+  $("#scope-stats").innerHTML = cell("CH1", a) + cell("CH2", b);
 }
 
-$('#serial-send').addEventListener('click', sendSerial);
-$('#serial-input').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') sendSerial();
+$("#serial-send").addEventListener("click", sendSerial);
+$("#serial-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") sendSerial();
 });
 function sendSerial() {
   const c = selectedBoard();
   if (!c) return;
-  const inp = $('#serial-input');
+  const inp = $("#serial-input");
   const st = sim.states.get(c.id);
   if (!st) return;
-  st.rx = (st.rx || '') + inp.value + $('#serial-eol').value.replace('\\n', '\n').replace('\\r', '\r');
-  inp.value = '';
+  st.rx =
+    (st.rx || "") +
+    inp.value +
+    $("#serial-eol").value.replace("\\n", "\n").replace("\\r", "\r");
+  inp.value = "";
 }
-$('#st-text').addEventListener('click', () => setSerialTab('text'));
-$('#st-plot').addEventListener('click', () => setSerialTab('plot'));
+$("#st-text").addEventListener("click", () => setSerialTab("text"));
+$("#st-plot").addEventListener("click", () => setSerialTab("plot"));
 function setSerialTab(t) {
   serialTab = t;
-  $('#st-text').classList.toggle('active', t === 'text');
-  $('#st-plot').classList.toggle('active', t === 'plot');
-  $('#serial').hidden = t !== 'text';
-  $('#plotter').hidden = t !== 'plot';
+  $("#st-text").classList.toggle("active", t === "text");
+  $("#st-plot").classList.toggle("active", t === "plot");
+  $("#serial").hidden = t !== "text";
+  $("#plotter").hidden = t !== "plot";
   renderBoardPanel(true);
 }
 
@@ -1856,13 +2286,21 @@ function setSerialTab(t) {
 function autosave() {
   try {
     if (!circuit.components.length) return;
-    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ app: 'devre-3b', version: 2, circuit: circuit.toJSON(), at: Date.now() }));
+    localStorage.setItem(
+      AUTOSAVE_KEY,
+      JSON.stringify({
+        app: "devre-3b",
+        version: 2,
+        circuit: circuit.toJSON(),
+        at: Date.now(),
+      }),
+    );
   } catch {
     /* depolama kapalı olabilir */
   }
 }
 setInterval(autosave, 10000);
-window.addEventListener('beforeunload', autosave);
+window.addEventListener("beforeunload", autosave);
 
 function offerRestore() {
   let saved = null;
@@ -1879,15 +2317,15 @@ function offerRestore() {
     return;
   }
   if (!loaded.components.length) return;
-  const banner = $('#restore-banner');
+  const banner = $("#restore-banner");
   banner.hidden = false;
-  $('#restore-yes').onclick = () => {
+  $("#restore-yes").onclick = () => {
     banner.hidden = true;
     record();
     loadCircuit(loaded);
-    setStatus('Son çalışman geri yüklendi.');
+    setStatus("Son çalışman geri yüklendi.");
   };
-  $('#restore-no').onclick = () => {
+  $("#restore-no").onclick = () => {
     banner.hidden = true;
   };
   setTimeout(() => (banner.hidden = true), 20000);
@@ -1897,13 +2335,18 @@ function offerRestore() {
 
 async function saveCircuit() {
   if (!window.devre) return;
-  if (!circuit || circuit.components.length === 0) return toast('Kaydedilecek bir devre yok.', 'bad');
+  if (!circuit || circuit.components.length === 0)
+    return toast("Kaydedilecek bir devre yok.", "bad");
   try {
-    const json = JSON.stringify({ app: 'devre-3b', version: 2, circuit: circuit.toJSON() }, null, 2);
+    const json = JSON.stringify(
+      { app: "devre-3b", version: 2, circuit: circuit.toJSON() },
+      null,
+      2,
+    );
     const r = await window.devre.saveCircuit(json);
     if (!r.canceled) toast(`Kaydedildi: ${r.filePath}`);
   } catch (e) {
-    toast(`Kaydedilemedi: ${e.message}`, 'bad');
+    toast(`Kaydedilemedi: ${e.message}`, "bad");
   }
 }
 
@@ -1917,7 +2360,7 @@ async function openCircuit() {
     loadCircuit(loaded);
     toast(`Açıldı: ${r.filePath}`);
   } catch (e) {
-    toast(`Dosya açılamadı: ${e.message}`, 'bad');
+    toast(`Dosya açılamadı: ${e.message}`, "bad");
   }
 }
 
@@ -1926,79 +2369,100 @@ export function parseCircuitFile(text) {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error('dosya geçerli bir devre dosyası değil');
+    throw new Error("dosya geçerli bir devre dosyası değil");
   }
   const c = data?.circuit;
-  if (data?.app !== 'devre-3b' || !c || !Array.isArray(c.components) || !Array.isArray(c.wires)) throw new Error('dosya geçerli bir devre dosyası değil');
+  if (
+    data?.app !== "devre-3b" ||
+    !c ||
+    !Array.isArray(c.components) ||
+    !Array.isArray(c.wires)
+  )
+    throw new Error("dosya geçerli bir devre dosyası değil");
   const ids = new Set();
   for (const comp of c.components) {
-    if (!hasPart(comp?.type) || typeof comp.id !== 'string' || !comp.pos || !Number.isFinite(comp.pos.x) || !Number.isFinite(comp.pos.z)) {
-      throw new Error('bileşen verisi bozuk');
+    if (
+      !hasPart(comp?.type) ||
+      typeof comp.id !== "string" ||
+      !comp.pos ||
+      !Number.isFinite(comp.pos.x) ||
+      !Number.isFinite(comp.pos.z)
+    ) {
+      throw new Error("bileşen verisi bozuk");
     }
     ids.add(comp.id);
   }
-  for (const w of c.wires) if (!ids.has(w?.a?.id) || !ids.has(w?.b?.id)) throw new Error('kablo verisi bozuk');
+  for (const w of c.wires)
+    if (!ids.has(w?.a?.id) || !ids.has(w?.b?.id))
+      throw new Error("kablo verisi bozuk");
   const loaded = Circuit.fromJSON(c);
   for (const w of loaded.wires) {
     for (const e of [w.a, w.b]) {
       const comp = loaded.getComponent(e.id);
-      if (!(e.t >= 0 && e.t < localTerminals(comp).length)) throw new Error('kablo verisi bozuk');
+      if (!(e.t >= 0 && e.t < localTerminals(comp).length))
+        throw new Error("kablo verisi bozuk");
     }
   }
   return loaded;
 }
 
 if (window.devre) {
-  $('#btn-open').hidden = false;
-  $('#btn-save').hidden = false;
-  $('#btn-save').addEventListener('click', saveCircuit);
-  $('#btn-open').addEventListener('click', openCircuit);
+  $("#btn-open").hidden = false;
+  $("#btn-save").hidden = false;
+  $("#btn-save").addEventListener("click", saveCircuit);
+  $("#btn-open").addEventListener("click", openCircuit);
   window.devre.onMenu((action) => {
-    if (action === 'save') saveCircuit();
-    else if (action === 'open') openCircuit();
-    else if (action === 'fit') view.fitView();
-    else if (action.startsWith('export-')) exportAs(action.slice(7));
+    if (action === "save") saveCircuit();
+    else if (action === "open") openCircuit();
+    else if (action === "fit") view.fitView();
+    else if (action.startsWith("export-")) exportAs(action.slice(7));
   });
 }
 
 // ------------------------------------------------------------------ tema ve dil
 
-const THEME_KEY = 'devre3b.theme';
+const THEME_KEY = "devre3b.theme";
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   view.setTheme(theme);
-  $('#btn-theme').title = theme === 'light' ? 'Koyu tema' : 'Açık tema';
+  $("#btn-theme").title = theme === "light" ? "Koyu tema" : "Açık tema";
   try {
     localStorage.setItem(THEME_KEY, theme);
   } catch {
     /* depolama yok */
   }
 }
-$('#btn-theme').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
+$("#btn-theme").addEventListener("click", () =>
+  applyTheme(
+    document.documentElement.dataset.theme === "light" ? "dark" : "light",
+  ),
+);
 try {
-  applyTheme(localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark');
+  applyTheme(localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark");
 } catch {
-  applyTheme('dark');
+  applyTheme("dark");
 }
-$('#lang').value = savedLang();
-$('#lang').addEventListener('change', (e) => {
+$("#lang").value = savedLang();
+$("#lang").addEventListener("change", (e) => {
   setLang(e.target.value);
-  bomKey = '';
+  bomKey = "";
   renderBOM();
 });
 
 // ------------------------------------------------------------------ başlangıç
 
-fillForm(PRESETS.find((p) => p.name === 'Karma devre').form);
+fillForm(PRESETS.find((p) => p.name === "Karma devre").form);
 updateTopologyUI();
 updateRunButton();
-loadCircuit(PRESETS.find((p) => p.name === 'Trafik ışığı').build());
-selectTab('presets');
-setStatus('Hoş geldin! Projeler’den birini aç, Malzemeler’den parça sürükle ya da Dersler ile adım adım öğren.');
+loadCircuit(PRESETS.find((p) => p.name === "Trafik ışığı").build());
+selectTab("presets");
+setStatus(
+  "Hoş geldin! Projeler’den birini aç, Malzemeler’den parça sürükle ya da Dersler ile adım adım öğren.",
+);
 hist.clear();
 updateUndoButtons();
 offerRestore();
-if (savedLang() === 'en') setLang('en');
+if (savedLang() === "en") setLang("en");
 window.__app = {
   get circuit() {
     return circuit;

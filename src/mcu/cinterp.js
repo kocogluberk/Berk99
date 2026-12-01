@@ -403,7 +403,9 @@ export class CInterp {
         return r;
       }
       const m = obj && obj[e.fn.prop];
-      if (typeof m === 'function') return m(args, e);
+      // &değişken ile geçirilen argümanlar (radio.read(&veri, …)) yazılabilsin diye ayarlayıcılar
+      const refs = e.args.map((a) => (a.k === 'Name' || a.k === 'Index' ? (v) => this.write(a, scope, v) : null));
+      if (typeof m === 'function') return m(args, e, refs);
       throw new CodeError(`'${e.fn.prop}' metodu bulunamadı.`, e.line);
     }
     throw new CodeError('Geçersiz fonksiyon çağrısı.', e.line);

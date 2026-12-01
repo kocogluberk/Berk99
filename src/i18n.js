@@ -8,6 +8,12 @@ import { allParts, CATEGORIES } from './parts/index.js';
 const KEY = 'devre3b.lang';
 
 const PART_EN = {
+  mq2: 'Gas / smoke sensor (MQ-2)', soundsensor: 'Sound sensor (KY-038)', rain: 'Rain sensor', flame: 'Flame sensor', acs712: 'Current sensor (ACS712)',
+  bmp280: 'Pressure & temperature sensor (BMP280)', bh1750: 'Light intensity sensor (BH1750)', hall: 'Hall magnetic sensor (A3144)', irobstacle: 'IR obstacle sensor',
+  touch: 'Touch sensor (TTP223)', l298n: 'Motor driver (L298N)', relaymod: 'Relay module (5 V, 1 ch)', lm2596: 'DC-DC buck converter (LM2596)',
+  tp4056: 'Li-ion charger (TP4056)', vibmotor: 'Vibration motor', fan: 'Fan (12 V)', solenoid: 'Solenoid lock (12 V)', mosfetmod: 'MOSFET driver module (IRF520)',
+  trafficmod: 'Traffic light module', rgbstrip: 'RGB LED strip (12 V)', sevseg4: '4-digit 7-segment display', slidepot: 'Slide potentiometer',
+  rc522: 'RFID reader (RC522)', nrf24: 'Wireless module (nRF24L01)', ds3231: 'Real-time clock (DS3231)', sdcard: 'SD card module',
   battery: 'Battery', dcsupply: 'Bench power supply', ground: 'Ground (GND)', junction: 'Junction', note: 'Note card',
   resistor: 'Resistor', potentiometer: 'Potentiometer', ldr: 'LDR (light sensor)', ntc: 'NTC thermistor',
   capacitor: 'Capacitor (ceramic)', electrolytic: 'Electrolytic capacitor', inductor: 'Inductor', fuse: 'Fuse',

@@ -22,6 +22,12 @@ export const LIBS = [
   { use: /\bLedControl\b/, headers: ['LedControl.h'], libs: ['LedControl'] },
   { use: /\bMPU6050\b/, headers: ['Wire.h', 'MPU6050_light.h'], libs: ['MPU6050_light'] },
   { use: /\bIrReceiver\b|\bIRrecv\b/, headers: ['IRremote.hpp'], libs: ['IRremote'] },
+  { use: /\bMFRC522\b/, headers: ['SPI.h', 'MFRC522.h'], libs: ['MFRC522'] },
+  { use: /\bRF24\b/, headers: ['SPI.h', 'nRF24L01.h', 'RF24.h'], libs: ['RF24'] },
+  { use: /\bRTC_DS3231\b|\bRTC_DS1307\b|\bDateTime\b/, headers: ['RTClib.h'], libs: ['RTClib'] },
+  { use: /\bSD\s*\.|\bFile\b/, headers: ['SPI.h', 'SD.h'], libs: ['SD'] },
+  { use: /\bAdafruit_BMP280\b/, headers: ['Adafruit_BMP280.h'], libs: ['Adafruit BMP280 Library'] },
+  { use: /\bBH1750\b/, headers: ['Wire.h', 'BH1750.h'], libs: ['BH1750'] },
   { use: /\bWire\s*\./, headers: ['Wire.h'], libs: [] },
 ];
 
