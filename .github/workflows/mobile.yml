@@ -1,0 +1,90 @@
+name: Mobil derle (Android APK + iOS)
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      # İmza anahtarı (gizli değişken) yoksa hata ayıklama anahtarı kalıcı tutulur:
+      # böylece telefondaki uygulama silinmeden yeni APK'nın üzerine kurulabilir.
+      - name: Hata ayıklama imza anahtarını geri yükle
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: devre3b-android-debug-keystore-v1
+      - run: npm ci
+      - name: Web uygulamasını derle ve Android projesine aktar
+        run: npx vite build && npx cap sync android
+      - name: APK derle
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          DEVRE3B_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DEVRE3B_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DEVRE3B_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export VERSION_NAME=$(node -p "require('./package.json').version")
+          mkdir -p out
+          cd android
+          chmod +x gradlew
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export DEVRE3B_KEYSTORE="$RUNNER_TEMP/release.jks"
+            ./gradlew --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "../out/Devre3B-$VERSION_NAME.apk"
+          else
+            ./gradlew --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "../out/Devre3B-$VERSION_NAME-test.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Devre3B-android
+          path: out/*.apk
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Web uygulamasını derle ve iOS projesine aktar
+        run: npx vite build && npx cap sync ios
+      # Apple Developer hesabı olmadan imza yapılamaz: simülatör için imzasız derleyip projenin hatasız derlendiğini doğrular.
+      - name: Xcode ile derle (imzasız, simülatör)
+        run: |
+          VERSION_NAME=$(node -p "require('./package.json').version")
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-ios CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tail -n 40
+          test -d build-ios/Build/Products/Release-iphonesimulator/App.app
+      - name: Simülatör uygulamasını paketle
+        run: cd build-ios/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/Devre3B-ios-simulator.zip" App.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Devre3B-ios-simulator
+          path: Devre3B-ios-simulator.zip
+          if-no-files-found: error

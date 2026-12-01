@@ -1,0 +1,102 @@
+// Telefon düzeni: sol ray alttaki sekme çubuğuna, sol ve sağ paneller alttan kayan sayfalara (sheet) dönüşür.
+// Tablet ve masaüstünde hiçbir şey değişmez (yalnız CSS ile daha geniş dokunma alanları).
+const PHONE = '(max-width: 820px)';
+
+export function initMobileLayout() {
+  const mq = matchMedia(PHONE);
+  const body = document.body;
+  const rail = document.getElementById('rail');
+  const setup = document.getElementById('setup');
+  const info = document.getElementById('info');
+  let open = null; // 'setup' | 'info' | null
+  let autoInfo = false;
+
+  // sağ panel (seçili parça, analiz) için ek sekme
+  const infoBtn = document.createElement('button');
+  infoBtn.type = 'button';
+  infoBtn.id = 'tab-info';
+  infoBtn.className = 'phone-only';
+  infoBtn.title = 'Seçili parça ve devre analizi';
+  infoBtn.innerHTML = `<svg class="ico" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="2" width="12" height="12" rx="2.5"/><path d="M5 6h6M5 8.5h6M5 11h3.5"/></svg><span class="btxt">Özellikler</span>`;
+  rail.appendChild(infoBtn);
+
+  for (const panel of [setup, info]) {
+    const grip = document.createElement('button');
+    grip.type = 'button';
+    grip.className = 'sheet-grip phone-only';
+    grip.setAttribute('aria-label', 'Paneli kapat');
+    grip.addEventListener('click', () => close());
+    panel.prepend(grip);
+  }
+
+  const isPhone = () => mq.matches;
+
+  function apply() {
+    body.classList.toggle('layout-phone', isPhone());
+    body.classList.toggle('sheet-open', !!open && isPhone());
+    setup.classList.toggle('sheet-on', open === 'setup');
+    info.classList.toggle('sheet-on', open === 'info');
+    info.classList.toggle('peek', open === 'info' && autoInfo);
+    infoBtn.classList.toggle('active', open === 'info');
+    rail.classList.toggle('sheet-closed', open !== 'setup');
+    // sahne boyutu değişmez (sayfalar üstte kayar) ama tuval yeniden ölçülsün
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  function show(which, { auto = false } = {}) {
+    if (!isPhone()) return;
+    open = which;
+    autoInfo = auto && which === 'info';
+    apply();
+  }
+  function close() {
+    open = null;
+    autoInfo = false;
+    apply();
+  }
+
+  // ray sekmesine dokunma: aynı sekme açıksa kapat, değilse aç (sekme değişimini main.js yapar)
+  let wasActive = false;
+  rail.addEventListener(
+    'click',
+    (e) => {
+      const b = e.target.closest('button[role="tab"]');
+      wasActive = !!b && b.classList.contains('active');
+    },
+    true,
+  );
+  rail.addEventListener('click', (e) => {
+    if (!isPhone()) return;
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b === infoBtn) return open === 'info' ? close() : show('info');
+    if (wasActive && open === 'setup') close();
+    else show('setup');
+  });
+
+  window.addEventListener('devre:close-sheet', close);
+  // sayfa açıkken sahneye dokunmak sayfayı kapatır
+  document.getElementById('viewport').addEventListener('pointerdown', () => {
+    if (isPhone() && open === 'setup') close();
+  });
+  mq.addEventListener('change', () => {
+    if (!isPhone()) open = null;
+    apply();
+  });
+  apply();
+
+  return {
+    isPhone,
+    close,
+    /** parça seçilince özellikleri kendiliğinden aç; seçim kalkınca kendiliğinden açılanı kapat */
+    onSelect(sel) {
+      if (!isPhone()) return;
+      if (sel && sel.kind !== 'multi' && open !== 'setup') show('info', { auto: open !== 'info' });
+      else if (!sel && autoInfo) close();
+    },
+    /** sahneye bir şey eklendi / proje yüklendi: sahneyi göster */
+    revealStage() {
+      if (isPhone() && open === 'setup') close();
+    },
+  };
+}

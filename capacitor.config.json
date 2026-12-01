@@ -1,0 +1,12 @@
+{
+  "appId": "com.devre3b.app",
+  "appName": "Devre 3B",
+  "webDir": "dist",
+  "backgroundColor": "#08090a",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never", "scrollEnabled": false },
+  "plugins": {
+    "CapacitorHttp": { "enabled": false },
+    "StatusBar": { "overlaysWebView": false, "style": "DARK", "backgroundColor": "#08090a" }
+  }
+}

@@ -1,0 +1,196 @@
+// Mobil (iOS / Android, Capacitor) platform katmanı.
+// Masaüstündeki window.devre arayüzünün telefonda karşılığını kurar; uygulamanın geri kalanı değişmeden çalışır:
+//  - kaydet / dışa aktar → dosya önbelleğe yazılır, sistemin paylaş menüsüyle (Dosyalar, Drive, WhatsApp…) gönderilir
+//  - aç → sistemin dosya seçicisi
+//  - fotoğraftan tanıma → kullanıcının kendi Anthropic anahtarıyla doğrudan API'ye istek
+//  - Android geri tuşu → açık pencereyi / paneli kapatır
+import { Capacitor } from '@capacitor/core';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+import { App } from '@capacitor/app';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import { Preferences } from '@capacitor/preferences';
+
+export const isNative = Capacitor.isNativePlatform();
+export const mobilePlatform = isNative ? Capacitor.getPlatform() : null; // 'ios' | 'android' | null
+
+/** Dosya adını güvenli hâle getirir (dizin ayırıcı ve denetim karakteri yok) */
+export function safeFileName(name, fallback = 'dosya') {
+  const s = String(name || '')
+    .split(/[\\/]/)
+    .pop()
+    .replace(/[\u0000-\u001f<>:"|?*]/g, '_')
+    .trim();
+  return s && s !== '.' && s !== '..' ? s.slice(0, 120) : fallback;
+}
+
+async function shareFile(name, data, encoding) {
+  const path = `paylas/${safeFileName(name)}`;
+  const w = await Filesystem.writeFile({
+    path,
+    data,
+    directory: Directory.Cache,
+    recursive: true,
+    ...(encoding === 'base64' ? {} : { encoding: Encoding.UTF8 }),
+  });
+  try {
+    await Share.share({ title: name, files: [w.uri], dialogTitle: name });
+  } catch (e) {
+    // kullanıcı paylaş menüsünü kapattı
+    if (/cancel/i.test(String(e?.message))) return { canceled: true };
+    throw e;
+  }
+  return { canceled: false, filePath: name };
+}
+
+function pickFile(accept) {
+  return new Promise((resolve) => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = accept;
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    const done = (v) => {
+      inp.remove();
+      resolve(v);
+    };
+    inp.addEventListener('change', () => done(inp.files?.[0] || null));
+    inp.addEventListener('cancel', () => done(null));
+    inp.click();
+  });
+}
+
+const KEY_RE = /^sk-ant-[A-Za-z0-9_-]{20,}$/;
+const KEY_PREF = 'devre3b.anthropicKey';
+const MEDIA = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+/** Claude API isteği (masaüstündeki electron/vision.cjs ile aynı ayarlar) */
+export function visionRequestBody(req) {
+  return {
+    model: 'claude-opus-5-5',
+    max_tokens: 16000,
+    fallbacks: 'default',
+    output_config: { effort: 'high', format: { type: 'json_schema', schema: req.schema } },
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: req.mediaType, data: req.imageB64 } },
+          { type: 'text', text: req.prompt },
+        ],
+      },
+    ],
+  };
+}
+
+/** API yanıtını masaüstüyle aynı { ok, spec | message } biçimine çevirir */
+export function parseVisionResponse(status, body) {
+  if (status === 401) return { ok: false, message: 'API anahtarı geçersiz ya da iptal edilmiş.' };
+  if (status === 403) return { ok: false, message: 'Bu anahtarın bu modele erişimi yok.' };
+  if (status === 429) return { ok: false, message: 'Kullanım sınırına ulaşıldı; biraz sonra tekrar dene.' };
+  if (status >= 400) return { ok: false, message: `API hatası (${status}): ${body?.error?.message || 'bilinmeyen hata'}` };
+  if (body?.stop_reason === 'refusal') return { ok: false, message: 'Görüntü işlenemedi (model isteği reddetti). Yarı otomatik modla devam edebilirsin.' };
+  if (body?.stop_reason === 'max_tokens') return { ok: false, message: 'Yanıt yarım kaldı (devre çok kalabalık). Fotoğrafı kırpıp tekrar dene.' };
+  const text = (body?.content || [])
+    .filter((b) => b.type === 'text')
+    .map((b) => b.text)
+    .join('');
+  try {
+    return { ok: true, spec: JSON.parse(text), model: body.model, usage: { input: body.usage?.input_tokens, output: body.usage?.output_tokens } };
+  } catch {
+    return { ok: false, message: 'Yanıt anlaşılamadı; tekrar dene.' };
+  }
+}
+
+const readKey = async () => (await Preferences.get({ key: KEY_PREF })).value || null;
+
+const vision = {
+  hasKey: async () => !!(await readKey()),
+  setKey: async (key) => {
+    const k = typeof key === 'string' ? key.trim() : '';
+    if (!KEY_RE.test(k)) return { ok: false, message: 'Anahtar “sk-ant-” ile başlamalı (console.anthropic.com → API Keys).' };
+    await Preferences.set({ key: KEY_PREF, value: k });
+    return { ok: true };
+  },
+  clearKey: async () => {
+    await Preferences.remove({ key: KEY_PREF });
+    return true;
+  },
+  recognize: async (req) => {
+    const key = await readKey();
+    if (!key) return { ok: false, message: 'Önce Anthropic API anahtarını gir.' };
+    if (!req || typeof req.imageB64 !== 'string' || req.imageB64.length > 7_000_000) return { ok: false, message: 'Geçersiz görüntü (en fazla ~5 MB).' };
+    if (!MEDIA.has(req.mediaType)) return { ok: false, message: 'Görüntü JPEG, PNG ya da WebP olmalı.' };
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-beta': 'server-side-fallback-2026-07-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        body: JSON.stringify(visionRequestBody(req)),
+      });
+      let body = null;
+      try {
+        body = await res.json();
+      } catch {
+        /* gövde yok */
+      }
+      return parseVisionResponse(res.status, body);
+    } catch {
+      return { ok: false, message: 'İnternete bağlanılamadı.' };
+    }
+  },
+};
+
+/** Mobilde window.devre'yi kurar (masaüstünde ve tarayıcıda hiçbir şey yapmaz) */
+export function installMobilePlatform() {
+  if (!isNative || window.devre) return;
+  document.documentElement.classList.add('native', `native-${mobilePlatform}`);
+  const menuHandlers = [];
+  window.devre = {
+    mobile: true,
+    platform: mobilePlatform,
+    saveCircuit: (json) => shareFile('devre.devre', json, 'utf8'),
+    openCircuit: async () => {
+      const f = await pickFile('.devre,.json,application/json,application/octet-stream');
+      if (!f) return { canceled: true };
+      if (f.size > 20 * 1024 * 1024) throw new Error('dosya çok büyük');
+      return { canceled: false, filePath: f.name, content: await f.text() };
+    },
+    saveFile: (opts) => shareFile(opts.defaultPath, opts.data, opts.encoding),
+    onMenu: (cb) => menuHandlers.push(cb),
+    vision,
+  };
+  // iOS: içerik durum çubuğunun altına uzanır (CSS env(safe-area-inset-*) ile boşluk bırakılır);
+  // Android: durum çubuğu ayrı şerit, rengi temaya uyar
+  StatusBar.setOverlaysWebView({ overlay: mobilePlatform === 'ios' }).catch(() => {});
+  const syncBar = () => {
+    const light = document.documentElement.dataset.theme === 'light';
+    StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }).catch(() => {});
+    if (mobilePlatform === 'android') StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#0e0f11' }).catch(() => {});
+  };
+  new MutationObserver(syncBar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  syncBar();
+  // Android geri tuşu: önce açık katmanı kapat, yoksa uygulamayı arka plana al
+  App.addListener('backButton', () => {
+    const esc = () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) ?? window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const layer = document.querySelector('.cmdk:not([hidden]), .modal:not([hidden]), body.sheet-open');
+    if (layer) {
+      if (document.body.classList.contains('sheet-open') && !document.querySelector('.cmdk:not([hidden]), .modal:not([hidden])')) {
+        window.dispatchEvent(new CustomEvent('devre:close-sheet'));
+        return;
+      }
+      const close = layer.querySelector?.('.ds-close, [data-close]');
+      if (close) close.click();
+      else esc();
+      return;
+    }
+    App.minimizeApp();
+  });
+}
+
+installMobilePlatform();

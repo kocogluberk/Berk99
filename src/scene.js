@@ -46,9 +46,11 @@ export class CircuitView {
 
   _initRenderer() {
     const r = new THREE.WebGLRenderer({ antialias: true });
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // dokunmatik cihazlarda (telefon/tablet) GPU yükünü hafiflet: piksel oranı sınırı ve daha ucuz gölge süzgeci
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    r.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.75 : 2));
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = coarse ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.container.appendChild(r.domElement);
@@ -663,6 +665,28 @@ export class CircuitView {
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.drag = null;
+    // dokunmatik: ikinci parmak gelince parça sürükleme bırakılır, kamera (iki parmakla yakınlaştır/kaydır) devralır.
+    // Yakalama aşamasında çalışır ki OrbitControls ikinci parmağı görmeden önce yeniden etkinleşsin.
+    this.touchIds = new Set();
+    el.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType !== 'touch') return;
+        this.touchIds.add(e.pointerId);
+        if (this.touchIds.size > 1) this._releaseForGesture();
+      },
+      true,
+    );
+    const touchEnd = (e) => {
+      if (e.pointerType !== 'touch') return;
+      this.touchIds.delete(e.pointerId);
+      if (!this.touchIds.size) {
+        this.cb.onHover?.(null);
+        this.termHalo.visible = false;
+      }
+    };
+    el.addEventListener('pointerup', touchEnd);
+    el.addEventListener('pointercancel', touchEnd);
     el.addEventListener('pointerdown', (e) => this._onDown(e));
     el.addEventListener('pointermove', (e) => this._onMove(e));
     el.addEventListener('pointerup', (e) => this._onUp(e));
@@ -756,8 +780,29 @@ export class CircuitView {
     return null;
   }
 
+  /** Çok parmaklı harekete geçerken süren tek parmak işlemini bitirir */
+  _releaseForGesture() {
+    if (this.pressing) {
+      this.cb.onPress?.(this.pressing, false);
+      this.pressing = null;
+    }
+    const drag = this.drag;
+    this.drag = null;
+    if (drag?.via != null && drag.moved) {
+      this._rebuildConductors();
+      this.cb.onEdited?.();
+    } else if (drag?.moved) this.cb.onMoved?.(drag.id);
+    if (this.box) {
+      this.box = null;
+      this.boxEl.hidden = true;
+    }
+    this.downInfo = null;
+    this.controls.enabled = true;
+  }
+
   _onDown(e) {
     if (e.button !== 0 || !this.circuit) return;
+    if (e.pointerType === 'touch' && this.touchIds.size > 1) return;
     this._setPointer(e);
     const hit = this._pick();
     this.downInfo = { x: e.clientX, y: e.clientY, hit, shift: e.shiftKey };

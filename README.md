@@ -122,6 +122,24 @@ Devre 3B, Windows için masaüstü programıdır (Electron). İki dosya üretili
 
 **Masaüstü özellikleri:** `Ctrl+S` ile devreyi `.devre` dosyasına kaydetme, `Ctrl+O` ile açma, `F11` tam ekran ve Türkçe menü.
 
+## Mobil uygulama (Android / iOS)
+
+Aynı kod [Capacitor](https://capacitorjs.com) ile telefona ve tablete taşınır: simülatör, 3B sahne, dersler, projeler, kod düzenleyici ve fotoğraftan devre kurma mobilde de çalışır.
+
+- **Telefon düzeni:** alttaki sekme çubuğu (Parçalar, Oluştur, Projeler, Dersler, Araçlar, Özellikler); paneller alttan kayar. Parçaya dokununca özellikleri açılır. Diğer komutlar 🔍 (komut paleti) içindedir.
+- **Dokunmatik:** tek parmakla parçayı sürükle ya da sahneyi döndür, iki parmakla yakınlaştır/kaydır, anahtara iki kez dokun. Android geri tuşu açık pencereyi/paneli kapatır.
+- **Dosyalar:** “Kaydet” ve dışa aktarmalar sistemin paylaş menüsüyle (Dosyalar, Drive, WhatsApp…) gönderilir; “Aç” dosya seçiciyi açar. Şema PDF'i yerine yazdırılabilir HTML paylaşılır.
+- **Fotoğraftan kur:** kamera ya da galeriden fotoğraf seçilir; otomatik tanıma kendi Anthropic API anahtarınla çalışır (anahtar cihazda uygulamanın ayarlarında saklanır).
+- **Mobilde olmayanlar:** gerçek Arduino'ya USB ile yükleme (yerine `.ino` dosyası paylaşılır) ve otomatik güncelleme (mağaza/yeni APK ile güncellenir).
+
+**Android APK:** GitHub'da **Actions → "Mobil derle"** çalışmasındaki *Devre3B-android* dosyasını indir, telefonda aç (“Bilinmeyen kaynaklardan yüklemeye izin ver” gerekebilir). Yeni APK eskisinin üzerine kurulur; veriler korunur.
+
+> Kalıcı yayın imzası için GitHub → Settings → Secrets'a `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` eklenince CI imzalı sürüm APK'sı üretir (Play Store'a da bu anahtarla yüklenir). Eklenmezse test APK'sı üretilir.
+
+**iOS:** Apple imzası olmadan iPhone'a kurulamaz. CI şimdilik projeyi simülatör için imzasız derleyip hatasız olduğunu doğrular (*Devre3B-ios-simulator*, Mac'teki iOS Simülatörü'ne sürüklenip çalıştırılabilir). Apple Developer hesabı (yıllık 99 $) alınınca TestFlight/App Store adımı eklenir.
+
+**Yerelde:** `npm run mobile:sync` (web derlemesi + yerel projelere aktarım), ardından `npx cap open android` (Android Studio) veya `npx cap open ios` (Xcode, yalnız macOS).
+
 ## Geliştirme
 
 ```bash
@@ -154,5 +172,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |
 | `electron/preload.cjs` | Arayüze güvenli kaydet/aç, güncelleme, Arduino ve görüntü tanıma API'leri |
+| `src/platform/mobile.js`, `src/ui/mobile-layout.js` | Mobil platform katmanı (paylaş, dosya seçici, geri tuşu, durum çubuğu) ve telefon düzeni |
+| `android/`, `ios/`, `capacitor.config.json`, `assets/` | Capacitor yerel projeleri ve simge/açılış ekranı kaynakları |
 | `electron/updater.cjs` | Otomatik güncelleme (kurulum: electron-updater; taşınabilir: sürüm bildirimi) |
 | `tests/` | Çözücü, parça fiziği, yorumlayıcı ve hazır proje testleri (`node --test`) |

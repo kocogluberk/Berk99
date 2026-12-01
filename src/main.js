@@ -1,3 +1,4 @@
+import './platform/mobile.js';
 import { buildCircuit, Circuit, termKey } from './circuit.js';
 import { getPart, hasPart, localTerminals, allParts } from './parts/index.js';
 import { CircuitView, WIRE_COLORS } from './scene.js';
@@ -27,6 +28,7 @@ import { openUpload } from './ui/upload.js';
 import { openPhoto } from './ui/photo.js';
 import { PRICES } from './prices.js';
 import { initPalette } from './ui/palette.js';
+import { initMobileLayout } from './ui/mobile-layout.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -57,6 +59,9 @@ function record() {
 
 // ------------------------------------------------------------------ 3B görünüm
 
+// telefon düzeni (alt sekme çubuğu + kayan paneller); tablet/masaüstünde etkisiz
+const mobileUI = initMobileLayout();
+
 const view = new CircuitView($('#viewport'), {
   onFrame: (dt) => frame(dt),
   onSelect: (sel) => {
@@ -67,6 +72,7 @@ const view = new CircuitView($('#viewport'), {
       else if (sel?.kind === 'wire') sb.textContent = '▸ kablo';
       else sb.textContent = '';
     }
+    mobileUI.onSelect(sel);
     renderProps();
     renderBoardPanel(true);
     tools?.refresh();
@@ -197,6 +203,7 @@ function loadCircuit(c, { keepCamera = false } = {}) {
   circuit = c;
   sim = c.sim;
   sim.timeBudget = 14;
+  mobileUI.revealStage();
   view.setCircuit(c, { keepCamera });
   $('#empty').hidden = c.components.length > 0;
   changed();
@@ -323,7 +330,12 @@ window.addEventListener('devre3b:achievement', (e) => {
 });
 const schematic = new SchematicView($('#viewport'), { onSelect: (sel) => view.select(sel) });
 
-const library = renderLibrary($('#pane-lib'), { onAdd: (type) => addPart(type) });
+const library = renderLibrary($('#pane-lib'), {
+  onAdd: (type) => {
+    addPart(type);
+    mobileUI.revealStage();
+  },
+});
 
 // ------------------------------------------------------------------ form
 
@@ -922,11 +934,7 @@ function bindModulePanel(body, c) {
         v.dataset.f = name;
         v.textContent = text.length > 20000 ? `${text.slice(-20000)}\n… (son 20 000 karakter)` : text || '(boş dosya)';
       } else if (b.dataset.act === 'dl') {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-        a.download = name.split('/').pop() || 'dosya.txt';
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        saveBlob({ name: name.split('/').pop() || 'dosya.txt', data: text, mime: 'text/plain' });
       } else if (b.dataset.act === 'del') {
         record();
         delete c.props.files[name];
@@ -1622,6 +1630,11 @@ async function exportAs(kind) {
 
 /** Tam HTML belgesini PDF olarak kaydet (Electron) ya da tarayıcıda yazdır. */
 async function printDocument(html, name) {
+  if (window.devre?.mobile) {
+    // telefonda yazdırma penceresi yok: belge HTML olarak paylaşılır (tarayıcıda açıp PDF'e yazdırılabilir)
+    await saveBlob({ name: name.replace(/\.pdf$/i, '.html'), data: html, mime: 'text/html' });
+    return;
+  }
   if (window.devre?.htmlToPdf) {
     try {
       const b64 = await window.devre.htmlToPdf(html);
