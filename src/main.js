@@ -2017,8 +2017,40 @@ if (window.devre) {
     if (action === 'save') saveCircuit();
     else if (action === 'open') openCircuit();
     else if (action === 'fit') view.fitView();
+    else if (action === 'check-update') manualUpdateCheck = true;
     else if (action.startsWith('export-')) exportAs(action.slice(7));
   });
+}
+
+// ------------------------------------------------------------------ otomatik güncelleme
+
+let manualUpdateCheck = false;
+let updateState = null;
+function showUpdate(s) {
+  updateState = s;
+  const pill = $('#btn-update');
+  const v = s.version ? `v${s.version}` : '';
+  pill.hidden = !['downloading', 'ready', 'available-portable'].includes(s.state);
+  if (s.state === 'downloading') {
+    pill.textContent = `${t('Güncelleme indiriliyor')} ${v} · %${s.percent ?? 0}`;
+    pill.title = t('Yeni sürüm arka planda indiriliyor; bitince yeniden başlatman istenecek.');
+  } else if (s.state === 'ready') {
+    pill.textContent = `${v} ${t('hazır — yeniden başlat')}`;
+    pill.title = t('Tıkla: uygulama kapanır, güncellenir ve yeniden açılır. (Kapatırken de kendiliğinden kurulur.)');
+  } else if (s.state === 'available-portable') {
+    pill.textContent = `${t('Yeni sürüm')} ${v}`;
+    pill.title = t('Taşınabilir sürüm kendini güncelleyemez: tıkla, yeni sürümü indir ve eskisinin yerine kullan.');
+  }
+  if (s.state === 'ready') toast(`${t('Güncelleme hazır')}: ${v}. ${t('Üst çubuktaki düğmeyle yeniden başlatabilirsin.')}`);
+  if (manualUpdateCheck && ['none', 'error', 'disabled'].includes(s.state)) {
+    manualUpdateCheck = false;
+    toast(s.state === 'none' ? `${t('Güncelsin')} (v${s.current}).` : s.message || t('Güncelleme denetlenemedi.'), s.state === 'error' ? 'bad' : '');
+  }
+}
+if (window.devre?.update) {
+  window.devre.update.onStatus(showUpdate);
+  window.devre.update.status().then(showUpdate);
+  $('#btn-update').addEventListener('click', () => window.devre.update.install());
 }
 
 // ------------------------------------------------------------------ tema ve dil
@@ -2108,6 +2140,21 @@ const palette = initPalette({
         lng.dispatchEvent(new Event('change', { bubbles: true }));
       },
     });
+    if (window.devre?.update) {
+      items.push({
+        group: t('Komutlar'),
+        icon: '↻',
+        label: updateState?.state === 'ready' ? t('Yeniden başlat ve güncelle') : t('Güncellemeleri denetle'),
+        run: () => {
+          if (updateState?.state === 'ready' || updateState?.state === 'available-portable') window.devre.update.install();
+          else {
+            manualUpdateCheck = true;
+            toast(t('Güncellemeler denetleniyor…'));
+            window.devre.update.check();
+          }
+        },
+      });
+    }
     // paneller
     for (const id of TABS) {
       const b = $(`#tab-${id}`);

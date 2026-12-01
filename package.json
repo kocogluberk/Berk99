@@ -1,6 +1,6 @@
 {
   "name": "devre-3d",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Girilen bilgilere göre elektrik devresi oluşturan ve 3B olarak etkileşime izin veren masaüstü programı",
   "type": "module",
@@ -59,9 +59,18 @@
       ],
       "language": "1055",
       "artifactName": "Devre3B-${version}-kurulum.exe"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kocogluberk",
+        "repo": "Berk99",
+        "releaseType": "release"
+      }
+    ]
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.16.0"
+    "@anthropic-ai/sdk": "^1.16.0",
+    "electron-updater": "^6.8.11"
   }
 }

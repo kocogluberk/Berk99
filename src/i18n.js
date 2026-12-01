@@ -44,6 +44,19 @@ const CAT_EN = {
 };
 
 const DICT = {
+  'Güncelleme indiriliyor': 'Downloading update',
+  'hazır — yeniden başlat': 'ready — restart',
+  'Yeni sürüm': 'New version',
+  'Güncelleme hazır': 'Update ready',
+  'Üst çubuktaki düğmeyle yeniden başlatabilirsin.': 'Use the button in the top bar to restart.',
+  Güncelsin: 'You are up to date',
+  'Güncelleme denetlenemedi.': 'Could not check for updates.',
+  'Yeniden başlat ve güncelle': 'Restart and update',
+  'Güncellemeleri denetle': 'Check for updates',
+  'Güncellemeler denetleniyor…': 'Checking for updates…',
+  'Yeni sürüm arka planda indiriliyor; bitince yeniden başlatman istenecek.': 'The new version is downloading in the background; you will be asked to restart when done.',
+  'Tıkla: uygulama kapanır, güncellenir ve yeniden açılır. (Kapatırken de kendiliğinden kurulur.)': 'Click: the app closes, updates and reopens. (It also installs automatically when you quit.)',
+  'Taşınabilir sürüm kendini güncelleyemez: tıkla, yeni sürümü indir ve eskisinin yerine kullan.': 'The portable version cannot update itself: click to download the new version and use it instead.',
   'Komut, parça veya proje ara…': 'Search commands, parts or projects…',
   Komutlar: 'Commands',
   kapat: 'turn off',

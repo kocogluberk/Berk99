@@ -14,6 +14,17 @@ contextBridge.exposeInMainWorld('devre', {
     clearKey: () => ipcRenderer.invoke('vision:clearKey'),
     recognize: (req) => ipcRenderer.invoke('vision:recognize', req),
   },
+  // otomatik güncelleme
+  update: {
+    status: () => ipcRenderer.invoke('update:status'),
+    check: () => ipcRenderer.invoke('update:check'),
+    install: () => ipcRenderer.invoke('update:install'),
+    onStatus: (cb) => {
+      const h = (_e, s) => cb(s);
+      ipcRenderer.on('update:status', h);
+      return () => ipcRenderer.removeListener('update:status', h);
+    },
+  },
   // gerçek Arduino'ya yükleme (arduino-cli)
   arduino: {
     status: () => ipcRenderer.invoke('arduino:status'),

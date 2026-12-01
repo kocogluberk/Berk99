@@ -4,7 +4,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 
 ## Özellikler
 
-### Malzeme kütüphanesi (90 parça)
+### Malzeme kütüphanesi (114 parça)
 
 | Kategori | Parçalar |
 | --- | --- |
@@ -13,6 +13,10 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 | Yarı iletken | Diyot, Schottky, zener, LED (6 renk), RGB LED, köprü diyot, NPN/PNP transistör, Darlington (TIP120), N-MOSFET, P-MOSFET (IRF9540), kızılötesi LED |
 | Entegre | 555 zamanlayıcı, LM358 op-amp, 74HC00/08/32/86/04 mantık kapıları, 74HC595 kaydırma yazmacı, 74HC74 D flip-flop, CD4017 onluk sayıcı, L293D motor sürücü, 7805 / AMS1117 / ayarlı LM317 regülatör, PC817 optokuplör |
 | Modüller | Servo (SG90), 16×2 / 20×4 LCD (I2C), HC-SR04 mesafe, DHT11/22 sıcaklık-nem, PIR hareket, NeoPixel şerit/halka, joystick, step motor (28BYJ-48 + ULN2003), toprak nem sensörü, OLED 128×64 (SSD1306), 4×4 tuş takımı, döner enkoder, IR alıcı + kumanda, TM1637 4 haneli gösterge, MAX7219 8×8 LED matris, MPU6050 ivme/jiroskop, HC-05 Bluetooth (telefon paneliyle) |
+| Sensörler (v1.2) | MQ-2 gaz/duman, ses (mikrofon), yağmur, alev, ACS712 akım, BMP280 basınç/yükseklik, BH1750 ışık (lüks), Hall manyetik, IR engel, dokunmatik (TTP223) |
+| Motor ve güç (v1.2) | L298N çift motor sürücü, 5 V röle modülü, LM2596 buck dönüştürücü, TP4056 Li-ion şarj, titreşim motoru, 12 V fan, solenoid kilit, IRF520 MOSFET modülü |
+| Ekran / arayüz (v1.2) | Trafik ışığı modülü, 12 V RGB LED şerit, 4 haneli 7 segment (çoklama, göz kalıcılığı), sürgülü potansiyometre |
+| Haberleşme / IoT (v1.2) | RC522 RFID okuyucu (seçilebilir kartlar), nRF24L01 kablosuz (iki kart arası), DS3231 gerçek zaman saati, SD kart modülü (dosyalar panelde görünür, indirilebilir) |
 | Giriş / Çıkış | Anahtar, çift yönlü (SPDT) anahtar, 4’lü DIP anahtar, reed (manyetik) anahtar, eğim anahtarı, buton, röle, fototransistör, LM35 sıcaklık sensörü, ampul, DC motor, buzzer, hoparlör (8 Ω), 7 segment gösterge, 10’lu LED bar |
 | Ölçü | Osiloskop (2 kanal, büyük ekran, Vpp/frekans), sinyal jeneratörü, multimetre (V⎓, V∿, A, Ω, süreklilik), ampermetre, voltmetre, mantık probu, 8 kanallı mantık analizörü |
 | Montaj | Breadboard (yarım / tam) — parçaları deliklere sürükleyince bacaklar otomatik takılır; not kartı |
@@ -39,9 +43,11 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - Kod düzenleyicide **renkli sözdizimi**, **otomatik tamamlama**, satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
 - Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
 
-### Hazır projeler (45 adet)
+### Hazır projeler (52 adet)
 
-Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut.
+Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut; **IoT ve güç:** RFID kapı kilidi, SD karta veri kaydı, nRF24 ile iki kart arası kablosuz, L298N ile iki motor, gaz alarmı (MQ-2 + röle + fan), hava istasyonu (BMP280 + BH1750), DS3231 saat, 4 haneli sayaç.
+
+Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `Adafruit_BMP280`, `BH1750` — gerçek karta yüklerken otomatik kurulur.
 
 ### Dersler
 
@@ -84,6 +90,7 @@ Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduin
 - **📐 Şema** (veya `Tab`): devrenin 2B şematik çizimi. **📷**: ekran görüntüsü.
 - **⇪ Dışa aktar:** şemayı SVG veya PDF (malzeme listesiyle) olarak, devreyi **SPICE netlist** (`.cir`, LTspice/ngspice) olarak kaydet.
 - **Malzeme listesi:** tahmini TL fiyatlarıyla (düzenlenebilir) toplam maliyet; kopyala veya CSV olarak kaydet.
+- **⌘ Komut paleti (`Ctrl+K`):** komutları, panelleri, 52 projeyi ve tüm parçaları yazarak bul (Türkçe karakter duyarsız: “isik” → “Işık”), `Enter` ile çalıştır.
 - **🌓 Açık / koyu tema** ve **TR / EN** arayüz dili (tercihler hatırlanır). İngilizce modda simülasyon uyarılarının ve kod hata iletilerinin bir kısmı Türkçe kalabilir.
 
 ### Gerçek dünyaya köprü
@@ -106,6 +113,12 @@ Devre 3B, Windows için masaüstü programıdır (Electron). İki dosya üretili
 **Hazır exe'yi almak:** GitHub'da **Actions → "Windows .exe derle"** çalışmasının sonundaki *Devre3B-windows* dosyasını indirin. `v1.0.0` gibi bir etiket gönderildiğinde exe'ler **Releases** sayfasına da eklenir.
 
 > Exe dijital olarak imzalı olmadığı için Windows SmartScreen "Windows bilgisayarınızı korudu" uyarısı gösterebilir: **Ek bilgi → Yine de çalıştır**.
+
+**🔄 Otomatik güncelleme (v1.2.0'dan itibaren):**
+- *Kurulum sürümü:* program açılışta ve 6 saatte bir GitHub Releases'ı denetler, yeni sürümü arka planda indirir; üst çubukta “vX hazır — yeniden başlat” çıkar (tıklamazsan program kapanırken kurulur). Menü: **Yardım → Güncellemeleri denetle** ya da `Ctrl+K` → “Güncellemeleri denetle”.
+- *Taşınabilir sürüm* kendi dosyasını değiştiremez: yeni sürüm varsa üst çubukta “Yeni sürüm vX” düğmesi çıkar, tıklayınca yeni exe indirilir.
+- 1.1.0 ve öncesinde güncelleyici yoktu: 1.2.0 kurulumunu bir kez elle kurmak gerekir, sonrası otomatiktir.
+- Yeni sürüm yayınlamak için (geliştirici): `package.json` sürümünü artır, `git tag v1.2.1 && git push origin v1.2.1`. CI exe'leri, `latest.yml` ve `.blockmap` dosyalarını Releases'a yükler.
 
 **Masaüstü özellikleri:** `Ctrl+S` ile devreyi `.devre` dosyasına kaydetme, `Ctrl+O` ile açma, `F11` tam ekran ve Türkçe menü.
 
@@ -132,12 +145,14 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/mcu/` | Kart pin haritaları, Arduino C ve Python ayrıştırıcıları/yorumlayıcıları, modül kütüphaneleri, örnek programlar |
 | `src/models/` | Parçaların prosedürel 3B modelleri |
 | `src/presets.js` | Breadboard üzerinde hazır projeler |
-| `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, ses, 2B şema, osiloskop/seri çizici, dersler, geri al, Bode, arıza oyunu |
+| `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, komut paleti, ses, 2B şema, osiloskop/seri çizici, dersler, geri al, Bode, arıza oyunu |
+| `src/styles.css`, `src/fonts.css` | Tasarım tokenları (açık/koyu), bileşenler; gömülü Inter ve JetBrains Mono |
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |
 | `src/lessons/` | Ders içerikleri (seviye 1–6) ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
 | `src/scene.js` | Sahne, kamera, akım animasyonu, fare etkileşimi |
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |
-| `electron/preload.cjs` | Arayüze güvenli kaydet/aç API'si |
+| `electron/preload.cjs` | Arayüze güvenli kaydet/aç, güncelleme, Arduino ve görüntü tanıma API'leri |
+| `electron/updater.cjs` | Otomatik güncelleme (kurulum: electron-updater; taşınabilir: sürüm bildirimi) |
 | `tests/` | Çözücü, parça fiziği, yorumlayıcı ve hazır proje testleri (`node --test`) |
