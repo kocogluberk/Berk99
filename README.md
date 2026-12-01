@@ -45,7 +45,7 @@ Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduin
 
 ### Dersler
 
-**Öğretici simülasyon:** 6 seviyede 40 detaylı ders. Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 7 seviyede 51 detaylı ders. Her ders dört bölümden oluşur:
 
 - **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.
@@ -60,6 +60,16 @@ Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduin
 | 4 · Yarı iletkenler ve analog | Transistör anahtar · akım kazancı ve bölgeler · TIP120/MOSFET ile motor ve serbest geçiş diyotu · regülatörler (zener, 7805, LM317) · op-amp karşılaştırıcı · 555 zamanlayıcı |
 | 5 · AC ve ölçüm | Sinüs, tepe ve RMS · osiloskop ve sinyal jeneratörü · trafo, doğrultma ve filtre · RC filtre ve Bode |
 | 6 · Dijital ve mikrodenetleyici | Mantık kapıları · D flip-flop · 555 + CD4017 yürüyen ışık · Arduino Blink · buton ve pull-up · ADC · PWM · seri port · kesmeler · sensörle termometre/alarm · hata ayıklama · Raspberry Pi ile Python |
+| 7 · Arduino ile programlama | Değişkenler ve taşma · if/else · for/while · fonksiyonlar · diziler · String ve seri komutlar · millis ile delay'siz çoklu görev · buton kenar algılama ve debounce · enum + switch durum makinesi · sensör ortalaması, map ve PWM · histerezisli termostat. Görevler kodun çıktısıyla otomatik kontrol edilir; “Çözümü göster / karta yükle”. |
+
+### Öğrenme araçları
+
+- **🔎 Neden? paneli:** seçili parçanın davranışını o anki gerçek değerlerle formül formül açıklar (Ohm yasası, LED akımı ve önerilen direnç, kondansatörde Q, E ve bağlı dirençle τ, transistör bölgesi ve β, MOSFET Vgs, op-amp girişleri, 555 frekansını bağlı R1/R2/C’den bulur…); bağlantı noktalarında Kirchhoff akım toplamı; “Konuyu öğren” ilgili dersi açar.
+- **🧮 Araçlar sekmesi:** renk kodu (iki yönlü), LED direnci, gerilim bölücü (hedef için R2), Ohm/güç çarkı, RC (dolma eğrisi), 555 (hedef frekans için R2), seri/paralel, pil ömrü ve ADC hesaplayıcıları; `4k7`, `100n` gibi girişler, E12/E24’e yuvarlama, sonucu tek tıkla seçili parçaya uygulama.
+- **📖 Sözlük ve formül kartları:** 104 terim (tanım, birim, formül, örnek, ilgili ders); ders metinlerinde terimler otomatik bağlantı olur, tıklayınca açıklama baloncuğu; 29 formüllük yazdırılabilir kopya kâğıdı.
+- **🎯 Tasarım görevleri:** 11 açık uçlu problem (LED’den 10 mA, 5 V’tan 3,3 V, yalnızca 100 Ω ile 150 Ω, 555 ile 1 Hz, karanlıkta yanan lamba, Arduino ile 12 V motor, yalnızca NAND ile XOR…). Program devrenin kopyasında test tezgâhı kurar (ışığı değiştirir, anahtarlara basar, potu çevirir) ve 1–3 yıldız verir.
+- **🧭 Rehberli kurulum:** her hazır projeyi adım adım kendin kur; sıradaki parça sahnede yarı saydam hayalet olarak, bağlanacak uçlar yanıp sönen noktalar olarak gösterilir; doğru yerleştirme otomatik algılanır.
+- **📝 Seviye sınavları, 🏅 rozetler ve 📜 sertifika:** her seviyede rastgele 10 soruluk sınav (%70 geçer), 18 rozet, beceri haritası ve ada özel yazdırılabilir başarı sertifikası.
 
 ### Etkileşim
 
