@@ -371,6 +371,7 @@ export class ToolsPanel {
     const extra = `<div class="tools-top">
         ${this.opts.openGlossary ? '<button type="button" class="small" data-gl="1">📖 Sözlük</button>' : ''}
         ${this.opts.openFormulas ? '<button type="button" class="small" data-fm="1">🧾 Formül kartları</button>' : ''}
+        ${this.opts.openPhoto ? '<button type="button" class="small" data-ph="1">📷 Fotoğraftan kur</button>' : ''}
       </div>`;
     this.root.innerHTML = `<div class="tools">
       <h2 class="pane-title">Araçlar</h2>
@@ -388,6 +389,7 @@ export class ToolsPanel {
     </div>`;
     this.root.querySelector('[data-gl]')?.addEventListener('click', () => this.opts.openGlossary());
     this.root.querySelector('[data-fm]')?.addEventListener('click', () => this.opts.openFormulas());
+    this.root.querySelector('[data-ph]')?.addEventListener('click', () => this.opts.openPhoto());
     for (const d of this.root.querySelectorAll('details.calc')) {
       const calc = CALCS.find((c) => c.id === d.dataset.id);
       d.addEventListener('toggle', () => {

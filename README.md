@@ -86,6 +86,14 @@ Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduin
 - **Malzeme listesi:** tahmini TL fiyatlarıyla (düzenlenebilir) toplam maliyet; kopyala veya CSV olarak kaydet.
 - **🌓 Açık / koyu tema** ve **TR / EN** arayüz dili (tercihler hatırlanır). İngilizce modda simülasyon uyarılarının ve kod hata iletilerinin bir kısmı Türkçe kalabilir.
 
+### Gerçek dünyaya köprü
+
+- **🔌 Gerçek Arduino’ya yükleme:** Arduino Uno/Nano’yu seçip “Gerçek karta yükle”ye bas. Simülasyondaki kod gerçek derleyiciyle (arduino-cli) derlenir ve USB’deki karta yüklenir; ardından gerçek kartın seri monitörü aynı pencerede açılır. Derleyici ve Arduino AVR paketi **ilk kullanımda bir kez indirilir** (~100 MB, uygulamanın kendi klasörüne; bilgisayarda Arduino IDE 2 varsa onun derleyicisi kullanılır). Servo, LCD, DHT, NeoPixel, OLED gibi kütüphaneler otomatik kurulur, eksik `#include` satırları eklenir, derleme hataları simülatördeki satır numaralarıyla gösterilir. Tarayıcı sürümünde kod `.ino` olarak indirilir.
+- **📷 Fotoğraftan devre kurma:** Projeler sekmesinde “Kendi devreni fotoğraftan kur”.
+  - *Otomatik:* kendi Anthropic API anahtarınla fotoğraf Claude’a gönderilir; parçalar, değerleri (direnç renk bantları), breadboard delikleri ve kablolar tanınır. Anahtar bilgisayarda şifreli saklanır; kullanım ücreti fotoğraf başına birkaç kuruştur.
+  - *Yarı otomatik (internetsiz):* breadboard’un dört köşe deliğine tıklayarak fotoğrafı hizala, sonra her bacağı ve kabloyu 📍 ile fotoğraf üzerinde tıklayarak deliklere ata.
+  - Sonuç tabloda düzeltilir ve “Devreyi kur” ile simülasyona aktarılır: uygun parçalar breadboard’a tam yerine takılır, takılamayanlar kenara konup kablolanır.
+
 ## Windows programı (.exe)
 
 Devre 3B, Windows için masaüstü programıdır (Electron). İki dosya üretilir:

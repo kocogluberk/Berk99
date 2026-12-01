@@ -24,6 +24,7 @@ import { explainHTML } from './ui/explain.js';
 import { ToolsPanel } from './ui/calculators.js';
 import { Guide } from './ui/guide.js';
 import { openUpload } from './ui/upload.js';
+import { openPhoto } from './ui/photo.js';
 import { PRICES } from './prices.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 
@@ -243,6 +244,7 @@ const lessons = new LessonPanel($('#pane-lessons'), {
 // eslint-disable-next-line no-var
 var tools = new ToolsPanel($('#pane-tools'), {
   openGlossary: () => openGlossary(),
+  openPhoto: () => openPhotoWindow(),
   openFormulas: () => openFormulas({ print: (body) => printDocument(printPage('Devre 3B — formül kartları', body), 'formul-kartlari.pdf') }),
   selected: () => {
     const s = view.selected;
@@ -293,6 +295,19 @@ function renderGuideCard(st) {
 function mdInline(s) {
   return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 }
+
+// Fotoğraftan devre kur
+function openPhotoWindow() {
+  openPhoto({
+    load: (c) => {
+      record();
+      loadCircuit(c);
+      view.select(null);
+    },
+    toast: (m, k) => toast(m, k),
+  });
+}
+$('#btn-photo').addEventListener('click', openPhotoWindow);
 
 installTermPopovers(document);
 setGlossaryHooks({

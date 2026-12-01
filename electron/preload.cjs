@@ -7,6 +7,13 @@ contextBridge.exposeInMainWorld('devre', {
   saveFile: (opts) => ipcRenderer.invoke('file:save', opts),
   htmlToPdf: (html) => ipcRenderer.invoke('pdf:fromHTML', html),
   onMenu: (cb) => ipcRenderer.on('menu', (_e, action) => cb(action)),
+  // fotoğraftan devre tanıma (kullanıcının kendi Anthropic API anahtarıyla)
+  vision: {
+    hasKey: () => ipcRenderer.invoke('vision:hasKey'),
+    setKey: (key) => ipcRenderer.invoke('vision:setKey', key),
+    clearKey: () => ipcRenderer.invoke('vision:clearKey'),
+    recognize: (req) => ipcRenderer.invoke('vision:recognize', req),
+  },
   // gerçek Arduino'ya yükleme (arduino-cli)
   arduino: {
     status: () => ipcRenderer.invoke('arduino:status'),

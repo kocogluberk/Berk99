@@ -113,6 +113,7 @@ function buildMenu() {
 
 function registerIpc() {
   require('./arduino.cjs').register(() => win);
+  require('./vision.cjs').register();
   ipcMain.handle('circuit:save', async (_e, json) => {
     if (typeof json !== 'string') throw new Error('Geçersiz veri');
     const { canceled, filePath } = await dialog.showSaveDialog(win, {
