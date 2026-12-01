@@ -72,8 +72,8 @@ export class CircuitView {
 
   _initScene() {
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0e1116);
-    scene.fog = new THREE.Fog(0x0e1116, 80, 180);
+    scene.background = makeBackground(false);
+    scene.fog = new THREE.Fog(0x0d0f12, 90, 200);
     this.scene = scene;
 
     const w = this.container.clientWidth || 800;
@@ -88,8 +88,11 @@ export class CircuitView {
     this.controls.minDistance = 2;
     this.controls.maxDistance = 150;
 
-    scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a1d22, 0.9));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    scene.add(new THREE.HemisphereLight(0xe6ecf5, 0x15171b, 0.85));
+    const fill = new THREE.DirectionalLight(0xcfd8e6, 0.35);
+    fill.position.set(-18, 14, -10);
+    scene.add(fill);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.55);
     sun.position.set(12, 30, 14);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -107,12 +110,10 @@ export class CircuitView {
       this.lightPool.push(l);
     }
 
-    const boardTex = makeTableTexture();
-    boardTex.wrapS = boardTex.wrapT = THREE.RepeatWrapping;
-    boardTex.repeat.set(TABLE_W, TABLE_D);
+    const boardTex = makeTableTexture(false);
     const table = new THREE.Mesh(
       new THREE.BoxGeometry(TABLE_W, 0.4, TABLE_D),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, map: boardTex, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, map: boardTex, roughness: 0.92, metalness: 0.0 }),
     );
     table.position.y = -0.2;
     table.receiveShadow = true;
@@ -124,7 +125,7 @@ export class CircuitView {
     scene.add(this.circuitGroup);
 
     const pg = new THREE.SphereGeometry(0.07, 8, 6);
-    this.particles = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: 0x7cf7ff }), MAX_PARTICLES);
+    this.particles = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: 0x5fd3dc }), MAX_PARTICLES);
     this.particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.particles.count = 0;
     this.particles.frustumCulled = false;
@@ -132,7 +133,7 @@ export class CircuitView {
 
     this.selRing = new THREE.Mesh(
       new THREE.RingGeometry(0.92, 1, 64),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x3d8bfd, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
     );
     this.selRing.rotation.x = -Math.PI / 2;
     this.selRing.visible = false;
@@ -142,7 +143,7 @@ export class CircuitView {
     this.viaGroup = new THREE.Group();
     scene.add(this.viaGroup);
     this.viaGeo = new THREE.SphereGeometry(0.16, 14, 10);
-    this.viaMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, roughness: 0.4 });
+    this.viaMat = new THREE.MeshStandardMaterial({ color: 0x3d8bfd, emissive: 0x0b3a80, roughness: 0.4 });
     this.viaSelMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, roughness: 0.4 });
     this.selectedVia = null;
 
@@ -158,7 +159,7 @@ export class CircuitView {
 
     this.previewLine = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-      new THREE.LineDashedMaterial({ color: 0xfacc15, dashSize: 0.3, gapSize: 0.2 }),
+      new THREE.LineDashedMaterial({ color: 0x3d8bfd, dashSize: 0.3, gapSize: 0.2 }),
     );
     this.previewLine.visible = false;
     scene.add(this.previewLine);
@@ -263,10 +264,15 @@ export class CircuitView {
   /** Açık / koyu tema: sahne arka planı ve masa tonu. */
   setTheme(theme) {
     const light = theme === 'light';
-    const bg = light ? 0xdfe5ec : 0x0e1116;
-    this.scene.background.setHex(bg);
-    this.scene.fog.color.setHex(bg);
-    this.table.material.color.setHex(light ? 0xf2f4f7 : 0xffffff);
+    if (this._theme === theme) return;
+    this._theme = theme;
+    this.scene.background?.dispose?.();
+    this.scene.background = makeBackground(light);
+    this.scene.fog.color.setHex(light ? 0xd5d9df : 0x0d0f12);
+    const old = this.table.material.map;
+    this.table.material.map = makeTableTexture(light);
+    this.table.material.needsUpdate = true;
+    old?.dispose();
   }
 
   /** Görünümün PNG ekran görüntüsü (data URL). */
@@ -464,7 +470,7 @@ export class CircuitView {
         const v = res.nodeV.get(termKey(w.a.id, w.a.t)) ?? 0;
         mesh.material.color.copy(voltageColor(Math.max(0, Math.min(1, v / vmax))));
       } else mesh.material.color.setHex(this.wireColor(w));
-      mesh.material.emissive.setHex(sel ? 0x38bdf8 : 0x000000);
+      mesh.material.emissive.setHex(sel ? 0x3d8bfd : 0x000000);
       mesh.material.emissiveIntensity = sel ? 0.6 : 0;
     }
   }
@@ -1154,25 +1160,59 @@ class Polyline {
   }
 }
 
-function makeTableTexture() {
+/** Masa: antrasit ESD mat görünümü, 0,5 birim ince ve 5 birim kalın CAD ızgarası. */
+function makeTableTexture(light) {
+  const U = 64; // piksel / birim
+  const N = 5; // doku 5×5 birim
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = c.height = U * N;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#0f5132';
-  ctx.fillRect(0, 0, 64, 64);
-  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.fillStyle = light ? '#e4e7eb' : '#1a1d22';
+  ctx.fillRect(0, 0, c.width, c.height);
+  // hafif mat doku
+  for (let k = 0; k < 2500; k++) {
+    ctx.fillStyle = light ? `rgba(0,0,0,${Math.random() * 0.025})` : `rgba(255,255,255,${Math.random() * 0.018})`;
+    ctx.fillRect(Math.random() * c.width, Math.random() * c.height, 2, 2);
+  }
+  ctx.strokeStyle = light ? 'rgba(20,30,45,0.08)' : 'rgba(255,255,255,0.035)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= N * 2; i++) {
+    const p = i * (U / 2) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, c.height);
+    ctx.moveTo(0, p);
+    ctx.lineTo(c.width, p);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = light ? 'rgba(20,30,45,0.2)' : 'rgba(255,255,255,0.09)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(0, 0, 64, 64);
-  ctx.fillStyle = '#7a6a3c';
-  ctx.beginPath();
-  ctx.arc(32, 32, 5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#0a2e1e';
-  ctx.beginPath();
-  ctx.arc(32, 32, 2.5, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.strokeRect(1, 1, c.width - 2, c.height - 2);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(TABLE_W / N, TABLE_D / N);
+  return t;
+}
+
+/** Arka plan: dikey koyu gradyan (açık temada açık gri). */
+function makeBackground(light) {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  if (light) {
+    g.addColorStop(0, '#f3f4f6');
+    g.addColorStop(1, '#cfd4db');
+  } else {
+    g.addColorStop(0, '#1c2028');
+    g.addColorStop(1, '#0a0b0d');
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

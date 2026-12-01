@@ -9,7 +9,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 /** Yerel [-1,1] x ekseninde tanımlı iki uçlu sembol yolları (y yukarı). */
-const SYMBOLS = {
+export const SYMBOLS = {
   resistor: 'M-1 0 H-0.55 L-0.45 -0.22 L-0.3 0.22 L-0.15 -0.22 L0 0.22 L0.15 -0.22 L0.3 0.22 L0.45 -0.22 L0.55 0 H1',
   lamp: 'M-1 0 H-0.4 M0.4 0 H1 M-0.28 -0.28 L0.28 0.28 M-0.28 0.28 L0.28 -0.28',
   lampCircle: [0, 0, 0.4],

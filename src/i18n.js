@@ -105,6 +105,9 @@ const DICT = {
   'Çoklu seçim': 'Multi-select', ': ekle/çıkar,': ': add/remove,', 'Kablo bükümü': 'Wire bends', ': kabloya çift tıkla, sarı tutamağı sürükle.': ': double-click a wire, drag the yellow handle.',
   'Hata ayıklama': 'Debugging', ': kod düzenleyicide satır numarasına tıkla (kesme noktası),': ': click a line number in the code editor (breakpoint),', adım: 'step', devam: 'continue',
   'Koyu tema': 'Dark theme', 'Açık tema': 'Light theme',
+  Parçalar: 'Parts', 'Çözüm OK': 'Solved OK', Çözülemedi: 'Not solvable', Yakınsamadı: 'Not converged', Yavaşlatıldı: 'Slowed down',
+  'Dışa aktar…': 'Export…', 'Akım animasyonu': 'Current animation', 'Parça etiketleri': 'Part labels', 'Kabloları gerilime göre renklendir': 'Color wires by voltage',
+  'Devre oluştur': 'Create circuit', 'Simülasyon zamanı': 'Simulation time', 'Çözücü durumu': 'Solver status',
   // ders paneli
   'Öğretici simülasyon': 'Educational simulation', '← Dersler': '← Lessons', Konu: 'Theory', Sınav: 'Quiz', Özet: 'Summary',
   'Bu derste öğreneceklerin': 'In this lesson you will learn', 'Uygulamaya geç →': 'Go to practice →', 'Başlangıç devresini kur': 'Build the starting circuit',
@@ -117,6 +120,7 @@ const DICT = {
 };
 
 const PATTERNS = [
+  [/^(\d+) parça · (\d+) düğüm · (\d+) kablo$/, (m) => `${m[1]} parts · ${m[2]} nodes · ${m[3]} wires`],
   [/^Uygulama (\d+\/\d+)$/, (m) => `Practice ${m[1]}`],
   [/^Sınav (\d+\/\d+)$/, (m) => `Quiz ${m[1]}`],
   [/^Seviye (\d+)$/, (m) => `Level ${m[1]}`],

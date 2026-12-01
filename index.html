@@ -5,27 +5,72 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Devre 3B</title>
     <meta name="description" content="Bilgileri girin, elektrik devreniz oluşsun ve 3B olarak üzerinde oynayın." />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M18 2 6 18h8l-2 12 12-16h-8z' fill='%23facc15'/></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M18 2 6 18h8l-2 12 12-16h-8z' fill='%233d8bfd'/></svg>" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
     <div id="app">
-      <aside id="setup" class="panel">
-        <header class="brand">
-          <span class="logo">⚡</span>
-          <div>
-            <h1>Devre 3B</h1>
-            <p>Devreni kur, kodla, 3B olarak oyna.</p>
-          </div>
-        </header>
-
-        <div class="tabs" role="tablist">
-          <button role="tab" id="tab-lib" aria-controls="pane-lib" aria-selected="true" class="active">Malzemeler</button>
-          <button role="tab" id="tab-form" aria-controls="pane-form" aria-selected="false">Oluştur</button>
-          <button role="tab" id="tab-presets" aria-controls="pane-presets" aria-selected="false">Projeler</button>
-          <button role="tab" id="tab-lessons" aria-controls="pane-lessons" aria-selected="false">Dersler</button>
+      <header id="appbar" role="toolbar" aria-label="Araçlar">
+        <div class="brand"><span class="logo" data-icon="logo"></span><b>Devre 3B</b></div>
+        <div class="group" id="fileops">
+          <button id="btn-new" class="ib" data-icon="new" title="Yeni boş devre"></button>
+          <button id="btn-open" class="ib" data-icon="open" title="Devre aç (Ctrl+O)" hidden></button>
+          <button id="btn-save" class="ib" data-icon="save" title="Devreyi kaydet (Ctrl+S)" hidden></button>
+          <span class="sep"></span>
+          <button id="btn-undo" class="ib" data-icon="undo" title="Geri al (Ctrl+Z)" disabled></button>
+          <button id="btn-redo" class="ib" data-icon="redo" title="Yinele (Ctrl+Y)" disabled></button>
         </div>
+        <div class="group seg-group" id="modes">
+          <button data-mode="select" class="active" data-icon="select" data-text="Seç / Taşı" title="Seç ve taşı (1)"></button>
+          <button data-mode="wire" data-icon="wire" data-text="Kablo" title="Kablo çek (2)"></button>
+          <button data-mode="probe" data-icon="probe" data-text="Ölç" title="Voltmetre probu (3)"></button>
+        </div>
+        <div class="group" id="simctl">
+          <button id="btn-run" class="ib" title="Simülasyonu duraklat / sürdür"></button>
+          <select id="sim-speed" aria-label="Simülasyon hızı" title="Simülasyon hızı">
+            <option value="0.1">0,1×</option>
+            <option value="0.25">0,25×</option>
+            <option value="1" selected>1×</option>
+            <option value="3">3×</option>
+            <option value="10">10×</option>
+            <option value="100">100×</option>
+            <option value="1000">1000×</option>
+          </select>
+          <button id="btn-reset" class="ib" data-icon="reset" title="Simülasyonu sıfırla (kondansatörler boşalır, programlar yeniden başlar)"></button>
+        </div>
+        <div class="spacer"></div>
+        <div class="group" id="toggles">
+          <label class="tgl" title="Akım animasyonu"><input type="checkbox" id="t-flow" checked /><span data-icon="flow"></span></label>
+          <label class="tgl" title="Parça etiketleri"><input type="checkbox" id="t-labels" checked /><span data-icon="label"></span></label>
+          <label class="tgl" title="Kabloları gerilime göre renklendir"><input type="checkbox" id="t-volt" /><span data-icon="volt"></span></label>
+          <label class="tgl" title="Ses"><input type="checkbox" id="t-sound" checked /><span data-icon="sound"></span></label>
+          <span class="sep"></span>
+          <button id="fit" class="ib" data-icon="fit" title="Görünümü sığdır (F)"></button>
+          <button id="btn-2d" data-icon="schematic" data-text="Şema" title="2B şema görünümü (Tab)"></button>
+          <button id="btn-shot" class="ib" data-icon="camera" title="Ekran görüntüsü kaydet"></button>
+          <select id="export-menu" aria-label="Dışa aktar" title="Dışa aktar">
+            <option value="" data-i18n="export.title">Dışa aktar…</option>
+            <option value="svg" data-i18n="export.svg">Şema (SVG)</option>
+            <option value="pdf" data-i18n="export.pdf">Şema + malzeme listesi (PDF)</option>
+            <option value="spice" data-i18n="export.spice">SPICE netlist (.cir)</option>
+          </select>
+          <span class="sep"></span>
+          <button id="btn-theme" class="ib" data-icon="theme" title="Açık / koyu tema"></button>
+          <select id="lang" aria-label="Dil / Language" title="Dil / Language">
+            <option value="tr">TR</option>
+            <option value="en">EN</option>
+          </select>
+        </div>
+      </header>
 
+      <nav id="rail" class="tabs" role="tablist" aria-label="Paneller">
+        <button role="tab" id="tab-lib" aria-controls="pane-lib" aria-selected="true" class="active" data-icon="parts" data-text="Parçalar" title="Malzemeler"></button>
+        <button role="tab" id="tab-form" aria-controls="pane-form" aria-selected="false" data-icon="build" data-text="Oluştur" title="Devre oluştur"></button>
+        <button role="tab" id="tab-presets" aria-controls="pane-presets" aria-selected="false" data-icon="projects" data-text="Projeler" title="Projeler"></button>
+        <button role="tab" id="tab-lessons" aria-controls="pane-lessons" aria-selected="false" data-icon="lessons" data-text="Dersler" title="Dersler"></button>
+      </nav>
+
+      <aside id="setup" class="panel">
         <div id="pane-lib" role="tabpanel" aria-labelledby="tab-lib"></div>
 
         <div id="pane-form" role="tabpanel" aria-labelledby="tab-form" hidden>
@@ -74,56 +119,7 @@
       </aside>
 
       <main id="stage">
-        <div id="toolbar" role="toolbar" aria-label="Araçlar">
-          <div class="group" id="fileops">
-            <button id="btn-new" title="Yeni boş devre">🗋 Yeni</button>
-            <button id="btn-open" title="Devre aç (Ctrl+O)" hidden>📂 Aç</button>
-            <button id="btn-save" title="Devreyi kaydet (Ctrl+S)" hidden>💾 Kaydet</button>
-            <button id="btn-undo" title="Geri al (Ctrl+Z)" disabled>↶</button>
-            <button id="btn-redo" title="Yinele (Ctrl+Y)" disabled>↷</button>
-          </div>
-          <div class="group" id="modes">
-            <button data-mode="select" class="active" title="Seç ve taşı (1)">✋ Seç / Taşı</button>
-            <button data-mode="wire" title="Kablo çek (2)">〰 Kablo</button>
-            <button data-mode="probe" title="Voltmetre probu (3)">🔍 Ölç</button>
-          </div>
-          <div class="group" id="simctl">
-            <button id="btn-run" title="Simülasyonu duraklat / sürdür">⏸</button>
-            <select id="sim-speed" aria-label="Simülasyon hızı">
-              <option value="0.1">0,1×</option>
-              <option value="0.25">0,25×</option>
-              <option value="1" selected>1×</option>
-              <option value="3">3×</option>
-              <option value="10">10×</option>
-              <option value="100">100×</option>
-              <option value="1000">1000×</option>
-            </select>
-            <button id="btn-reset" title="Simülasyonu sıfırla (kondansatörler boşalır, programlar yeniden başlar)">⟲</button>
-            <span id="sim-time" class="mono">0,0 s</span>
-          </div>
-          <div class="group" id="toggles">
-            <label class="check"><input type="checkbox" id="t-flow" checked /> Akım</label>
-            <label class="check"><input type="checkbox" id="t-labels" checked /> Etiket</label>
-            <label class="check"><input type="checkbox" id="t-volt" /> Gerilim rengi</label>
-            <label class="check"><input type="checkbox" id="t-sound" checked /> Ses</label>
-            <button id="fit" title="Görünümü sığdır (F)">⤢</button>
-            <button id="btn-2d" title="2B şema görünümü (Tab)">📐 Şema</button>
-            <button id="btn-shot" title="Ekran görüntüsü kaydet">📷</button>
-            <select id="export-menu" aria-label="Dışa aktar" title="Dışa aktar">
-              <option value="" data-i18n="export.title">⇪ Dışa aktar</option>
-              <option value="svg" data-i18n="export.svg">Şema (SVG)</option>
-              <option value="pdf" data-i18n="export.pdf">Şema + malzeme listesi (PDF)</option>
-              <option value="spice" data-i18n="export.spice">SPICE netlist (.cir)</option>
-            </select>
-            <button id="btn-theme" title="Açık / koyu tema">🌓</button>
-            <select id="lang" aria-label="Dil / Language" title="Dil / Language">
-              <option value="tr">TR</option>
-              <option value="en">EN</option>
-            </select>
-          </div>
-        </div>
         <div id="viewport"></div>
-        <div id="status" aria-live="polite"></div>
         <div id="tooltip" hidden></div>
         <div id="probe-readout" hidden></div>
         <div id="toasts" aria-live="assertive"></div>
@@ -194,11 +190,11 @@
           <h2>Malzeme listesi</h2>
           <div id="bom-body" class="muted">—</div>
           <div class="actions">
-            <button id="bom-copy" class="small">📋 Kopyala</button>
-            <button id="bom-csv" class="small">⬇ CSV</button>
+            <button id="bom-copy" class="small" data-icon="copy" data-text="Kopyala"></button>
+            <button id="bom-csv" class="small" data-icon="download" data-text="CSV"></button>
           </div>
         </section>
-        <section id="help">
+        <section id="help" class="collapsed">
           <h2>Nasıl oynanır?</h2>
           <ul>
             <li><b>Boş alanda sürükle</b>: kamerayı döndür. <b>Sağ tık</b>: kaydır. <b>Tekerlek</b>: yakınlaş.</li>
@@ -213,6 +209,14 @@
           </ul>
         </section>
       </aside>
+      <footer id="statusbar">
+        <span class="sb-item" title="Simülasyon zamanı"><span class="sb-k">t</span> <span id="sim-time" class="mono">0,0 s</span></span>
+        <span class="sb-item" id="sb-solver" title="Çözücü durumu">—</span>
+        <span class="sb-item mono" id="sb-count">—</span>
+        <span class="sb-item" id="sb-mode">Seç / Taşı</span>
+        <span id="status" aria-live="polite"></span>
+        <span class="sb-item mono" id="sb-sel"></span>
+      </footer>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

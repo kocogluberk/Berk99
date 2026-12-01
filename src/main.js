@@ -2,7 +2,7 @@ import { buildCircuit, Circuit, termKey } from './circuit.js';
 import { getPart, hasPart, localTerminals } from './parts/index.js';
 import { CircuitView, WIRE_COLORS } from './scene.js';
 import { fmt, componentValueText } from './format.js';
-import { renderLibrary, ICONS } from './ui/library.js';
+import { renderLibrary, partGlyph } from './ui/library.js';
 import { openEditor, editorOpen, setEditorExecLine } from './ui/editor.js';
 import { updateBuzzers, setMuted, click as clickSound } from './ui/audio.js';
 import { PRESETS } from './presets.js';
@@ -18,8 +18,15 @@ import { FaultGame } from './ui/faults.js';
 import { runBode, cutoff, drawBode } from './ui/bode.js';
 import { toSpice } from './export/spice.js';
 import { t, setLang, savedLang, lang } from './i18n.js';
+import { setIcon } from './ui/icons.js';
 
 const $ = (sel) => document.querySelector(sel);
+// Arayüz ikonları (data-icon / data-text)
+document.querySelectorAll('[data-icon]').forEach((el) => setIcon(el, el.dataset.icon, el.dataset.text));
+// Sağ paneldeki bölümler başlığa tıklayınca katlanır
+document.querySelectorAll('#info section > h2, #info section > .mini-tabs > h2').forEach((h) =>
+  h.addEventListener('click', () => h.closest('section').classList.toggle('collapsed')),
+);
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 let circuit = new Circuit();
@@ -43,7 +50,14 @@ function record() {
 
 const view = new CircuitView($('#viewport'), {
   onFrame: (dt) => frame(dt),
-  onSelect: () => {
+  onSelect: (sel) => {
+    const sb = $('#sb-sel');
+    if (sb) {
+      if (sel?.kind === 'comp') sb.textContent = `▸ ${circuit.getComponent(sel.id)?.label ?? ''}`;
+      else if (sel?.kind === 'multi') sb.textContent = `▸ ${sel.ids.length} parça`;
+      else if (sel?.kind === 'wire') sb.textContent = '▸ kablo';
+      else sb.textContent = '';
+    }
     renderProps();
     renderBoardPanel(true);
   },
@@ -127,12 +141,32 @@ function refreshUI() {
   renderAnalysis();
   refreshReadings();
   renderBoardPanel(false);
-  $('#sim-time').textContent = `${(sim.time || 0).toFixed(1).replace('.', ',')} s${sim.result?.slowed ? ' 🐢' : ''}`;
+  $('#sim-time').textContent = `${(sim.time || 0).toFixed(1).replace('.', ',')} s`;
+  updateStatusBar();
   $('#sim-time').title = sim.result?.slowed ? 'Devre çok hızlı değişiyor; simülasyon gerçek zamandan yavaş çalışıyor.' : 'Simülasyon zamanı';
   updateAudio();
   schematic.render(circuit, sim, view.selected);
   renderBOM();
   if (!$('#pane-lessons').hidden && lessons.update({ circuit, sim })) toast('✓ Ders adımı tamamlandı!');
+}
+
+/** Alt durum çubuğu: çözücü durumu, parça/düğüm sayısı. */
+function updateStatusBar() {
+  const r = sim.result;
+  const el = $('#sb-solver');
+  let cls = 'ok';
+  let txt = 'Çözüm OK';
+  if (!r) (cls = ''), (txt = '—');
+  else if (r.ok === false) (cls = 'bad'), (txt = 'Çözülemedi');
+  else if (r.converged === false) (cls = 'warn'), (txt = 'Yakınsamadı');
+  else if (r.slowed) (cls = 'warn'), (txt = 'Yavaşlatıldı');
+  if (el.dataset.k !== cls + txt) {
+    el.dataset.k = cls + txt;
+    el.className = `sb-item sb-state ${cls}`;
+    el.textContent = txt;
+  }
+  const n = circuit.components.filter((c) => c.type !== 'junction').length;
+  $('#sb-count').textContent = `${n} parça · ${sim.net?.nodeCount ?? 0} düğüm · ${circuit.wires.length} kablo`;
 }
 
 function loadCircuit(c, { keepCamera = false } = {}) {
@@ -458,7 +492,7 @@ function renderProps() {
   const showReadings = !def.breadboard && c.type !== 'junction' && c.type !== 'ground' && c.type !== 'note';
   const R = c.props.resistance;
   body.innerHTML = `
-    <div class="ptitle"><span class="pico">${ICONS[c.type] || ''}</span><b>${c.label}</b><span>${esc(def.name)}</span></div>
+    <div class="ptitle"><span class="pico lib-ico">${partGlyph(def)}</span><b>${c.label}</b><span>${esc(def.name)}</span></div>
     ${def.desc ? `<p class="hint desc">${esc(def.desc)}</p>` : ''}
     ${
       showReadings
@@ -1022,6 +1056,7 @@ function toast(msg, kind = '') {
 function setMode(mode) {
   view.setMode(mode);
   document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  $('#sb-mode').textContent = { select: 'Seç / Taşı', wire: 'Kablo', probe: 'Ölç' }[mode];
   setStatus(
     {
       select: 'Seç / Taşı: parçaya tıkla veya sürükle. Butonlara basılı tut.',
@@ -1034,7 +1069,7 @@ function setMode(mode) {
 
 function updateRunButton() {
   const b = $('#btn-run');
-  b.textContent = running ? '⏸' : '▶';
+  setIcon(b, running ? 'pause' : 'play');
   b.title = running ? 'Simülasyonu duraklat (Boşluk)' : 'Simülasyonu sürdür (Boşluk)';
   b.classList.toggle('paused', !running);
 }

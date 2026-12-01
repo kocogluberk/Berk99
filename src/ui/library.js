@@ -1,5 +1,20 @@
 // Malzeme kütüphanesi: kategorili, aranabilir parça listesi (tıkla veya sahneye sürükle).
 import { allParts, CATEGORIES } from '../parts/index.js';
+import { SYMBOLS } from './schematic.js';
+
+const SYM_ALIAS = { irled: 'led', reed: 'switch', tilt: 'switch', spdt: 'switch', supercap: 'electrolytic', phototr: 'ldr', speaker: 'buzzer', dcsupply: 'battery', solar: 'battery' };
+
+/** Kütüphane satırı için tek renkli şema sembolü (yoksa önek rozeti). */
+export function partGlyph(p) {
+  const key = SYMBOLS[p.type] ? p.type : SYM_ALIAS[p.type];
+  if (key && SYMBOLS[key]) {
+    const c = SYMBOLS[`${key}Circle`];
+    const circ = c ? `<circle class="sym" cx="${c[0]}" cy="${c[1]}" r="${c[2]}" vector-effect="non-scaling-stroke"/>${c[3] ? `<text x="0" y="0.18" font-size="0.5" text-anchor="middle" fill="currentColor" font-family="monospace" font-weight="700">${c[3]}</text>` : ''}` : '';
+    return `<svg viewBox="-1.1 -0.75 2.2 1.5"><path class="sym" d="${SYMBOLS[key]}" vector-effect="non-scaling-stroke"/>${circ}</svg>`;
+  }
+  if (p.type === 'ground') return '<svg viewBox="-1.1 -0.75 2.2 1.5"><path class="sym" d="M0 -0.7 V0 M-0.6 0 H0.6 M-0.38 0.25 H0.38 M-0.15 0.5 H0.15" vector-effect="non-scaling-stroke"/></svg>';
+  return `<span class="badge">${p.prefix}</span>`;
+}
 
 export const ICONS = {
   note: '📝', spdt: '🔀', dipswitch: '🎚️', reed: '🧲', tilt: '📐', speaker: '🔈', bargraph: '📶', irled: '🟣', phototr: '👁️', lm35: '🌡', pmos: '🔻', tip120: '💪', lm317: '🔧', supercap: '🔋', cd4017: '🔟', hc74: '💾', l293d: '⚙️', battery: '🔋', dcsupply: '🔌', ground: '⏚', resistor: '▭', potentiometer: '🎛️', ldr: '☀️', ntc: '🌡️', capacitor: '🟡', electrolytic: '🥫',
@@ -37,7 +52,7 @@ export function renderLibrary(root, { onAdd }) {
         b.dataset.type = p.type;
         b.draggable = true;
         b.title = p.desc || p.name;
-        b.innerHTML = `<span class="lib-ico" aria-hidden="true">${ICONS[p.type] || '◻'}</span><span class="lib-name">${p.name}</span>`;
+        b.innerHTML = `<span class="lib-ico" aria-hidden="true">${partGlyph(p)}</span><span class="lib-name">${p.name}</span>`;
         b.addEventListener('click', () => onAdd(p.type));
         b.addEventListener('dragstart', (e) => {
           e.dataTransfer.setData('text/x-part', p.type);
