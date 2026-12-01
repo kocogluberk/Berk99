@@ -1,6 +1,12 @@
 // Yarı iletkenler: diyotlar, LED'ler, 7 segment gösterge, transistörler.
 import { twoTerm, diodeParams, diodeIV, stampDiode, pnjlim, vcritOf, sexp, VT, clamp } from './util.js';
 
+/** Akımı okunaklı yaz: 25 mA, 3,2 A */
+function ampText(i) {
+  const a = Math.abs(i);
+  return a >= 1 ? `${a.toFixed(1).replace('.', ',')} A` : `${Math.round(a * 1000)} mA`;
+}
+
 export const LED_COLORS = {
   red: { name: 'Kırmızı', vf: 1.9, hex: 0xff2a2a },
   orange: { name: 'Turuncu', vf: 2.0, hex: 0xff7a1a },
@@ -285,7 +291,7 @@ function ledCheck(isBurned, burn, key = 'I') {
     if (isBurned(c)[0]) return false;
     if ((r[key] ?? 0) > LED_MAX) {
       burn(c);
-      env.events.push(`${c.label} YANDI: ${(r[key] * 1000).toFixed(0)} mA çok fazla. LED’e seri direnç ekle (ör. 220 Ω).`);
+      env.events.push(`${c.label} YANDI: ${ampText(r[key])} çok fazla. LED’e seri direnç ekle (ör. 220 Ω).`);
       return true;
     }
     return false;

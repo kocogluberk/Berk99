@@ -282,6 +282,7 @@ export class Simulation {
       comp: reports,
       wire: new Map(),
       warnings: [],
+      compWarnings: [], // [{ id, msg }] — hangi parçadan geldiğiyle (güvenlik modu için)
       summary: null,
       time: this.time,
       dynamic: net.dynamic,
@@ -336,7 +337,10 @@ export class Simulation {
     for (const e of net.compNodes.values()) {
       if (!e.def.warn) continue;
       const w = e.def.warn(e.comp, stateOf(this.states, e.comp), reports.get(e.comp.id));
-      if (w) res.warnings.push(w);
+      if (w) {
+        res.warnings.push(w);
+        res.compWarnings.push({ id: e.comp.id, msg: w });
+      }
     }
     return res;
   }

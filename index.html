@@ -49,6 +49,7 @@
           <label class="tgl" title="Parça etiketleri"><input type="checkbox" id="t-labels" checked /><span data-icon="label"></span></label>
           <label class="tgl" title="Kabloları gerilime göre renklendir"><input type="checkbox" id="t-volt" /><span data-icon="volt"></span></label>
           <label class="tgl" title="Ses"><input type="checkbox" id="t-sound" checked /><span data-icon="sound"></span></label>
+          <label class="tgl" title="Güvenlik modu: gerçek hayattaki tehlikeleri uyar"><input type="checkbox" id="t-safety" checked /><span data-icon="shield"></span></label>
           <span class="sep"></span>
           <button id="fit" class="ib" data-icon="fit" title="Görünümü sığdır (F)"></button>
           <button id="btn-2d" data-icon="schematic" data-text="Şema" title="2B şema görünümü (Tab)"></button>
@@ -145,6 +146,10 @@
       </main>
 
       <aside id="info" class="panel">
+        <section id="safety-panel" hidden>
+          <h2>🛡 Güvenlik</h2>
+          <div id="safety-body"></div>
+        </section>
         <section id="props">
           <h2>Seçili parça</h2>
           <div id="props-body" class="muted">Bir parçaya ya da kabloya tıklayın.</div>

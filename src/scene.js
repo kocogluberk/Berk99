@@ -460,9 +460,12 @@ export class CircuitView {
     }
     if (c.props.burned) extra = '<span class="lbl-bad">YANDI</span>';
     if (c.props.blown) extra = `<span class="lbl-bad">${c.type === 'fuse' ? 'ATTI' : 'PATLADI'}</span>`;
-    const html = `<b>${escHtml(c.label)}</b> ${escHtml(componentValueText(c))} ${extra}`;
+    const hz = this.hazards?.get(c.id);
+    const badge = hz === 'danger' ? '<span class="lbl-haz danger" title="Güvenlik: tehlike">⛔</span>' : hz === 'warn' ? '<span class="lbl-haz warn" title="Güvenlik: dikkat">⚠</span>' : '';
+    const html = `${badge}<b>${escHtml(c.label)}</b> ${escHtml(componentValueText(c))} ${extra}`;
     if (lbl.element.innerHTML !== html) lbl.element.innerHTML = html;
     lbl.element.classList.toggle('selected', this.selectedIds().includes(c.id));
+    lbl.element.classList.toggle('haz-danger', hz === 'danger');
   }
 
   _updateWireColors() {

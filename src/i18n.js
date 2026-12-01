@@ -44,6 +44,15 @@ const CAT_EN = {
 };
 
 const DICT = {
+  'Güvenlik modu açık: gerçek hayattaki tehlikeler uyarılır.': 'Safety mode on: real-world hazards are flagged.',
+  'Güvenlik modu kapalı.': 'Safety mode off.',
+  'Güvenlik modu: gerçek hayattaki tehlikeleri uyar': 'Safety mode: warn about real-world hazards',
+  '🛡 Güvenlik': '🛡 Safety',
+  Tehlike: 'Danger',
+  Dikkat: 'Caution',
+  Bilgi: 'Info',
+  Gerçekte: 'In real life',
+  Önlem: 'Prevention',
   'Güncelleme indiriliyor': 'Downloading update',
   'hazır — yeniden başlat': 'ready — restart',
   'Yeni sürüm': 'New version',

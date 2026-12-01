@@ -28,6 +28,7 @@ import { openUpload } from './ui/upload.js';
 import { openPhoto } from './ui/photo.js';
 import { PRICES } from './prices.js';
 import { initPalette } from './ui/palette.js';
+import { analyzeSafety, hazardLevels } from './safety.js';
 import { initMobileLayout } from './ui/mobile-layout.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 
@@ -164,6 +165,7 @@ let guideBusy = false;
 
 function refreshUI() {
   $('#empty').hidden = circuit.components.length > 0;
+  renderSafety();
   view.refreshLabels();
   renderAnalysis();
   refreshReadings();
@@ -549,6 +551,64 @@ function addPart(type, pos, props = {}, rot = 0) {
 }
 
 // ------------------------------------------------------------------ analiz paneli
+
+// ------------------------------------------------------------------ güvenlik modu
+
+const SAFETY_KEY = 'devre3b.safety';
+let safetyOn = true;
+try {
+  safetyOn = localStorage.getItem(SAFETY_KEY) !== '0';
+} catch {
+  /* depolama yok */
+}
+$('#t-safety').checked = safetyOn;
+$('#t-safety').addEventListener('change', (e) => {
+  safetyOn = e.target.checked;
+  try {
+    localStorage.setItem(SAFETY_KEY, safetyOn ? '1' : '0');
+  } catch {
+    /* depolama yok */
+  }
+  setStatus(safetyOn ? t('Güvenlik modu açık: gerçek hayattaki tehlikeler uyarılır.') : t('Güvenlik modu kapalı.'));
+  refreshUI();
+});
+const seenDanger = new Set();
+const SAFETY_ICON = { danger: '⛔', warn: '⚠', info: 'ℹ' };
+const SAFETY_LEVEL = { danger: 'Tehlike', warn: 'Dikkat', info: 'Bilgi' };
+
+function renderSafety() {
+  const panel = $('#safety-panel');
+  const hazards = safetyOn && sim.result ? analyzeSafety(circuit, sim) : [];
+  view.hazards = safetyOn ? hazardLevels(hazards) : null;
+  const serious = hazards.filter((h) => h.level !== 'info').length;
+  const tab = document.getElementById('tab-info');
+  if (tab) tab.dataset.count = serious ? String(serious) : '';
+  panel.hidden = hazards.length === 0;
+  // yeni bir ciddi tehlike: bir kez bildir
+  for (const h of hazards) {
+    if (h.level === 'danger' && !seenDanger.has(h.key)) {
+      seenDanger.add(h.key);
+      toast(`⛔ ${h.title}`, 'bad');
+    }
+  }
+  const html = hazards
+    .map(
+      (h) => `<div class="haz ${h.level}" data-id="${esc(h.compId || '')}" role="button" tabindex="0">
+      <div class="haz-head"><span class="haz-ico">${SAFETY_ICON[h.level]}</span><span class="haz-lv">${t(SAFETY_LEVEL[h.level])}</span><b>${esc(h.title)}</b></div>
+      <p><span class="muted">${t('Gerçekte')}:</span> ${esc(h.risk)}</p>
+      <p><span class="muted">${t('Önlem')}:</span> ${esc(h.fix)}</p></div>`,
+    )
+    .join('');
+  const body = $('#safety-body');
+  if (body.dataset.html !== html) {
+    body.innerHTML = html;
+    body.dataset.html = html;
+  }
+}
+$('#safety-body').addEventListener('click', (e) => {
+  const id = e.target.closest('.haz')?.dataset.id;
+  if (id && circuit.getComponent(id)) view.select({ kind: 'comp', id });
+});
 
 function renderAnalysis() {
   const res = sim.result;

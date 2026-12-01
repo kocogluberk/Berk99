@@ -187,7 +187,7 @@ const IRLED = {
   check(c, st, r, S, env) {
     if (c.props.burned || r.I <= 0.1) return false;
     c.props.burned = true;
-    env.events.push(`${c.label} YANDI: ${(r.I * 1000).toFixed(0)} mA çok fazla (en çok 100 mA).`);
+    env.events.push(`${c.label} YANDI: ${ampText(r.I)} çok fazla (en çok 100 mA).`);
     return true;
   },
 };
@@ -571,5 +571,11 @@ const L293D = {
     return true;
   },
 };
+
+/** Akımı okunaklı yaz: 25 mA, 3,2 A */
+function ampText(i) {
+  const a = Math.abs(i);
+  return a >= 1 ? `${a.toFixed(1).replace('.', ',')} A` : `${Math.round(a * 1000)} mA`;
+}
 
 export const PARTS = [SPDT, DIPSW, REED, TILT, SPEAKER, BARGRAPH, IRLED, PHOTOTR, LM35, PMOS, TIP120, LM317, SUPERCAP, CD4017, HC74, L293D];
