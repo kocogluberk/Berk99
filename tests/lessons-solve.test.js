@@ -303,3 +303,167 @@ test('5.3 doğrultma, 5.4 filtre', () => {
   f.ok(2);
   near(f.ans(3), 0.707, 0.04, 'oran');
 });
+
+const pressBtn = (t, btn) => {
+  t.set(btn, { pressed: true });
+  t.run(0.08);
+  t.set(btn, { pressed: false });
+  t.run(0.08);
+};
+const setCode = (t, fn) => {
+  const b = t.c.components.find((x) => ['uno', 'rpi4', 'pico', 'nano', 'esp32'].includes(x.type));
+  b.props.code = fn(b.props.code);
+  t.sim.changed();
+  return b;
+};
+
+test('6.1 kapılar, 6.2 flip-flop', () => {
+  const g = open('l6-kapilar');
+  const [a, b] = g.c.components.filter((x) => x.type === 'switch');
+  g.set(a, { closed: true });
+  g.run(0.1);
+  g.ok(1);
+  g.set(b, { closed: true });
+  g.run(0.1);
+  g.ok(2);
+
+  const f = open('l6-flipflop');
+  f.set(f.find('switch'), { closed: true });
+  f.run(0.1);
+  f.ok(0);
+  pressBtn(f, f.find('button'));
+  f.ok(1);
+  f.set(f.find('switch'), { closed: false });
+  f.run(0.1);
+  f.ok(2);
+  pressBtn(f, f.find('button'));
+  f.ok(3);
+});
+
+test('6.3 sayıcı', () => {
+  const t = open('l6-sayici');
+  const u = t.find('cd4017');
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) {
+    t.run(0.1);
+    seen.add(t.sim.result.comp.get(u.id).count);
+  }
+  assert.ok(seen.size >= 8, `sayılar ${[...seen]}`);
+  const bat = t.find('battery');
+  t.unwire((w) => (w.a.id === u.id && (w.a.t === 14 || w.a.t === 0)) || (w.b.id === u.id && (w.b.t === 14 || w.b.t === 0)));
+  t.wire(u, 0, u, 14);
+  t.sim.changed();
+  t.run(0.2);
+  t.ok(3);
+  const seen2 = new Set();
+  for (let i = 0; i < 30; i++) {
+    t.run(0.1);
+    seen2.add(t.sim.result.comp.get(u.id).count);
+  }
+  assert.ok([...seen2].every((n) => n < 5), `5 adım ${[...seen2]}`);
+  t.set(t.find('electrolytic'), { capacitance: 4.7 });
+  t.ok(4);
+  void bat;
+});
+
+test('6.4 blink, 6.5 buton, 6.6 ADC', () => {
+  const b = open('l6-blink');
+  setCode(b, (c) => c.replace(/delay\(500\)/g, 'delay(100)'));
+  b.run(0.5);
+  b.ok(2);
+  setCode(b, (c) => c.replace('delay(100);                       // yarım saniye bekle', 'delay(900);'));
+  b.run(0.5);
+  b.ok(4);
+
+  const k = open('l6-buton');
+  k.set(k.find('button'), { pressed: true });
+  k.run(0.1);
+  k.ok(1);
+  k.set(k.find('button'), { pressed: false });
+  k.run(0.1);
+  pressBtn(k, k.find('button'));
+  pressBtn(k, k.find('button'));
+  k.ok(2);
+
+  const a = open('l6-adc');
+  a.run(0.5);
+  near(a.ans(1), 511.5, 2, 'A0');
+  a.set(a.find('potentiometer'), { position: 20 });
+  a.run(0.5);
+  a.ok(2);
+});
+
+test('6.7 PWM, 6.8 seri, 6.9 kesme', () => {
+  const p = open('l6-pwm');
+  p.run(0.3);
+  near(p.ans(1), 1.25, 0.15, 'PWM ort');
+  setCode(p, (c) => c.replace('analogWrite(9, 64)', 'analogWrite(9, 191)'));
+  p.run(0.3);
+  p.ok(2);
+
+  const s = open('l6-seri');
+  s.run(0.2);
+  const b = s.c.components.find((x) => x.type === 'uno');
+  const st = s.sim.states.get(b.id);
+  st.rt.rxSet ? st.rt.rxSet('ac\n') : st.rx.push(...'ac\n');
+  s.run(0.3);
+  s.ok(0);
+  st.rt.rxSet ? st.rt.rxSet('parlak 40\n') : st.rx.push(...'parlak 40\n');
+  s.run(0.3);
+  s.ok(1);
+
+  const e = open('l6-kesme');
+  e.run(0.3);
+  const enc = e.find('encoder');
+  const est = e.sim.states.get(enc.id);
+  for (let i = 0; i < 4; i++) getPartTurn(enc, est);
+  e.run(0.5);
+  e.ok(1);
+  e.set(enc, { pressed: true });
+  e.run(0.3);
+  e.ok(2);
+});
+
+import { getPart } from '../src/parts/index.js';
+function getPartTurn(enc, st) {
+  getPart('encoder').turn(enc, st, 1);
+}
+
+test('6.10 sensör, 6.11 hata ayıklama, 6.12 Raspberry Pi', () => {
+  const t = open('l6-sensor');
+  t.set(t.find('lm35'), { temperature: 30 });
+  t.run(1.2);
+  t.ok(1);
+  setCode(t, (c) => c.replace('  delay(500);\n}', '  if (sicaklik > 40) digitalWrite(ALARM, HIGH); else digitalWrite(ALARM, LOW);\n  delay(500);\n}'));
+  t.set(t.find('lm35'), { temperature: 45 });
+  t.run(1.2);
+  t.ok(3);
+  t.set(t.find('lm35'), { temperature: 35 });
+  t.run(1.2);
+  t.ok(4);
+
+  const d = open('l6-debug');
+  const uno = d.find('uno');
+  const ln = uno.props.code.split('\n').findIndex((l) => /analogWrite/.test(l)) + 1;
+  d.set(uno, { breakpoints: [ln] });
+  d.ok(0);
+  d.run(0.5);
+  d.ok(1);
+  d.set(uno, { breakpoints: [] });
+  const rt = d.sim.states.get(uno.id).rt;
+  rt.paused = false;
+  d.run(0.3);
+  d.ok(3);
+
+  const r = open('l6-rpi');
+  r.set(r.find('button'), { pressed: true });
+  r.run(0.2);
+  r.ok(0);
+  r.set(r.find('button'), { pressed: false });
+  setCode(r, () => 'from gpiozero import LED, Button\nfrom signal import pause\n\nled = LED(17)\nbuton = Button(2)\n\nbuton.when_pressed = led.on\nbuton.when_released = led.off\npause()\n');
+  r.run(0.3);
+  r.ok(1);
+  r.set(r.find('button'), { pressed: true });
+  r.run(0.3);
+  r.ok(2);
+});

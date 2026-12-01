@@ -551,3 +551,4 @@ button.link:hover { background: none; }
 .ls-sum ul { padding-left: 20px; }
 .ls-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); }
 .ls-nav button { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.ls-code { background: #05080c; color: #a7f3d0; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; font: 12px/1.5 ui-monospace, monospace; white-space: pre; overflow-x: auto; margin: 0; }
