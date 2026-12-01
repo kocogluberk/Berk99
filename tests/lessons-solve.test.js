@@ -266,3 +266,40 @@ test('4.5 gece lambası, 4.6 555', () => {
   t.run(0.2);
   t.ok(5);
 });
+
+test('5.1 AC, 5.2 osiloskop', () => {
+  const a = open('l5-ac');
+  a.run(0.3);
+  near(a.ans(0), 12, 0.3, 'RMS');
+  a.set(a.find('scope'), { timeDiv: 0.005 });
+  a.run(0.1);
+  a.ok(2);
+  near(a.ans(3), 33.94, 1.5, 'Vpp');
+
+  const o = open('l5-osiloskop');
+  o.set(o.find('scope'), { timeDiv: 0.0005 });
+  o.run(0.1);
+  o.ok(0);
+  near(o.ans(2), 4, 0.2, 'Vpp');
+  o.set(o.find('funcgen'), { waveform: 'square' });
+  o.ok(3);
+  o.set(o.find('funcgen'), { offset: 2 });
+  o.ok(4);
+});
+
+test('5.3 doğrultma, 5.4 filtre', () => {
+  const d = open('l5-dogrultma');
+  d.run(1);
+  near(d.ans(1), 15.6, 1, 'Vdc');
+  d.set(d.find('electrolytic'), { capacitance: 47 });
+  d.run(0.5);
+  d.ok(4);
+
+  const f = open('l5-filtre');
+  f.run(0.05);
+  near(f.ans(1), 1.69, 0.12, 'CH2');
+  f.set(f.find('funcgen'), { freq: 1592 });
+  f.run(0.05);
+  f.ok(2);
+  near(f.ans(3), 0.707, 0.04, 'oran');
+});
