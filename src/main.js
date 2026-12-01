@@ -20,6 +20,8 @@ import { toSpice } from './export/spice.js';
 import { t, setLang, savedLang, lang } from './i18n.js';
 import { setIcon } from './ui/icons.js';
 import { openDatasheet } from './ui/datasheet.js';
+import { explainHTML } from './ui/explain.js';
+import { ToolsPanel } from './ui/calculators.js';
 
 const $ = (sel) => document.querySelector(sel);
 // Arayüz ikonları (data-icon / data-text)
@@ -61,6 +63,7 @@ const view = new CircuitView($('#viewport'), {
     }
     renderProps();
     renderBoardPanel(true);
+    tools?.refresh();
   },
   onToggleSwitch: (id) => toggleSwitch(id),
   onPress: (id, down) => {
@@ -183,8 +186,9 @@ function loadCircuit(c, { keepCamera = false } = {}) {
 
 // ------------------------------------------------------------------ sol panel: sekmeler
 
+const TABS = ['lib', 'form', 'presets', 'lessons', 'tools'];
 function selectTab(id) {
-  for (const t of ['lib', 'form', 'presets', 'lessons']) {
+  for (const t of TABS) {
     const on = t === id;
     $(`#tab-${t}`).classList.toggle('active', on);
     $(`#tab-${t}`).setAttribute('aria-selected', on);
@@ -192,7 +196,7 @@ function selectTab(id) {
   }
   $('#app').classList.toggle('wide-left', id === 'lessons');
 }
-for (const t of ['lib', 'form', 'presets', 'lessons']) $(`#tab-${t}`).addEventListener('click', () => selectTab(t));
+for (const t of TABS) $(`#tab-${t}`).addEventListener('click', () => selectTab(t));
 const lessons = new LessonPanel($('#pane-lessons'), {
   loadCircuit: (c) => {
     record();
@@ -201,6 +205,22 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   },
   getCtx: () => ({ circuit, sim }),
   toast: (m, k) => toast(m, k),
+});
+// Araçlar: hesaplayıcılar (seçili parçaya uygula)
+// eslint-disable-next-line no-var
+var tools = new ToolsPanel($('#pane-tools'), {
+  selected: () => {
+    const s = view.selected;
+    return s?.kind === 'comp' ? circuit.getComponent(s.id) : null;
+  },
+  apply: (c, props) => {
+    record();
+    Object.assign(c.props, props);
+    view.rebuildComponent(c.id);
+    view.select({ kind: 'comp', id: c.id });
+    changed();
+    toast(`${c.label} güncellendi.`);
+  },
 });
 const schematic = new SchematicView($('#viewport'), { onSelect: (sel) => view.select(sel) });
 
@@ -492,7 +512,6 @@ function renderProps() {
   const fields = (def.schema || []).filter((f) => !f.when || f.when(c)).map((f, i) => fieldHTML(f, c, i)).join('');
   const I = def.source ? r.output ?? 0 : r.I;
   const showReadings = !def.breadboard && c.type !== 'junction' && c.type !== 'ground' && c.type !== 'note';
-  const R = c.props.resistance;
   body.innerHTML = `
     <div class="ptitle"><span class="pico lib-ico">${partGlyph(def)}</span><b>${c.label}</b><span>${esc(def.name)}</span></div>
     ${def.desc ? `<p class="hint desc">${esc(def.desc)}</p>` : ''}
@@ -505,8 +524,7 @@ function renderProps() {
       <div><span>Güç</span><b>${fmt(Math.abs(r.P), 'W')}</b></div></div>`
         : ''
     }
-    ${(c.type === 'resistor' || c.type === 'lamp' || c.type === 'motor') && R ? `<p class="hint formula">V = I · R → ${fmt(Math.abs(r.I), 'A')} × ${fmt(R, 'Ω')} = ${fmt(Math.abs(r.I) * R, 'V')}</p>` : ''}
-    ${c.type === 'led' ? `<p class="hint formula">Önerilen seri direnç (5 V, 15 mA): R = (5 − ${(LED_COLORS[c.props.color] || LED_COLORS.red).vf}) / 0,015 ≈ ${Math.round((5 - (LED_COLORS[c.props.color] || LED_COLORS.red).vf) / 0.015)} Ω</p>` : ''}
+    ${c.type !== 'ground' && c.type !== 'note' && !def.breadboard ? `<details class="why" ${whyOpen ? 'open' : ''}><summary>🔎 Neden? <span class="muted">— canlı formüller</span></summary><div id="why-body">${explainHTML(c, { circuit, sim }, wireEndLabel)}</div></details>` : ''}
     ${c.type === 'multimeter' || c.type === 'logicprobe' ? '<div class="big-reading" id="big-read">—</div>' : ''}
     ${(c.props.burned || c.props.blown) && !(def.schema || []).some((f) => f.action === 'repair') ? '<button type="button" class="primary small wide" data-generic-repair="1">🔧 Yenisiyle değiştir</button>' : ''}
     ${c.type === 'battery' && c.props.realistic ? `<div class="big-reading" id="soc-read">🔋 %${Math.round((c.props.soc ?? 1) * 100)}</div>` : ''}
@@ -517,6 +535,7 @@ function renderProps() {
       <button id="p-del" class="danger" title="Del">Sil</button>
     </div>`;
   bindFields(body, c, def);
+  bindWhy(body);
   body.querySelector('[data-ds]')?.addEventListener('click', () => openDatasheet(c.type, c));
   $('#p-rot')?.addEventListener('click', rotateSelected);
   body.querySelector('[data-generic-repair]')?.addEventListener('click', () => {
@@ -528,6 +547,33 @@ function renderProps() {
   });
   bindModulePanel(body, c);
   $('#p-del').addEventListener('click', deleteSelected);
+}
+
+// "Neden?" bölümü: açık/kapalı durumu hatırlanır, ders bağlantısı ilgili dersi açar
+let whyOpen = true;
+let whyAt = 0;
+function wireEndLabel(w) {
+  return `${view.termName(w.a)} → ${view.termName(w.b)}`;
+}
+function bindWhy(body) {
+  const d = body.querySelector('details.why');
+  if (!d) return;
+  d.addEventListener('toggle', () => (whyOpen = d.open));
+  d.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lesson]');
+    if (!b) return;
+    selectTab('lessons');
+    lessons.open(b.dataset.lesson);
+  });
+}
+function refreshWhy(c) {
+  const el = document.getElementById('why-body');
+  if (!el || !whyOpen) return;
+  const now = performance.now();
+  if (now - whyAt < 300) return;
+  whyAt = now;
+  const html = explainHTML(c, { circuit, sim }, wireEndLabel);
+  if (el.innerHTML !== html) el.innerHTML = html;
 }
 
 function renderMultiProps(body, ids) {
@@ -800,6 +846,7 @@ function refreshReadings() {
     soc.textContent = `🔋 %${Math.round((c.props.soc ?? 1) * 100)}${Number.isFinite(h) ? ` · ~${h >= 1 ? `${h.toFixed(1)} saat` : `${Math.round(h * 60)} dk`} kaldı` : ''}`;
   }
   if (c?.type === 'hc05') renderPhone(c);
+  if (c) refreshWhy(c);
   const big = document.getElementById('big-read');
   if (big && r) {
     if (c?.type === 'logicprobe') big.textContent = r.level === 1 ? 'HIGH (1)' : r.level === 0 ? 'LOW (0)' : 'belirsiz / boşta';

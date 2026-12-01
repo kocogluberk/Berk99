@@ -109,6 +109,13 @@ const DICT = {
   'Dışa aktar…': 'Export…', 'Akım animasyonu': 'Current animation', 'Parça etiketleri': 'Part labels', 'Kabloları gerilime göre renklendir': 'Color wires by voltage',
   'Devre oluştur': 'Create circuit', 'Simülasyon zamanı': 'Simulation time', 'Çözücü durumu': 'Solver status',
   'Teknik bilgi kartı': 'Datasheet', 'Teknik değerler': 'Specifications', 'Nasıl çalışır?': 'How it works', 'Tipik kullanım': 'Typical use', Dikkat: 'Caution',
+  Araçlar: 'Tools', 'Neden?': 'Why?', '— canlı formüller': '— live formulas', 'Konuyu öğren': 'Learn the topic', '📘 Konuyu öğren': '📘 Learn the topic',
+  'Direnç renk kodu': 'Resistor color code', 'LED seri direnci': 'LED series resistor', 'Gerilim bölücü': 'Voltage divider', 'Ohm ve güç çarkı': 'Ohm & power wheel',
+  'RC zaman sabiti': 'RC time constant', '555 kararsız (astable)': '555 astable', 'Seri / paralel direnç': 'Series / parallel resistors', 'Pil ömrü': 'Battery life',
+  'ADC ↔ gerilim': 'ADC ↔ voltage', Direnç: 'Resistance', Bant: 'Bands', Tolerans: 'Tolerance', Besleme: 'Supply', 'İstenen akım': 'Desired current',
+  Giriş: 'Input', 'R1 (üst)': 'R1 (top)', 'R2 (alt)': 'R2 (bottom)', 'Hedef çıkış (isteğe bağlı)': 'Target output (optional)', Kapasite: 'Capacitance',
+  'Hedef frekans (isteğe bağlı)': 'Target frequency (optional)', 'Ortalama akım': 'Average current', Çözünürlük: 'Resolution', Referans: 'Reference',
+  'Okunan değer': 'Reading', 'ya da gerilim': 'or voltage', 'Dirençler (virgül/boşluk ile)': 'Resistors (comma/space separated)',
   'Pin şeması': 'Pinout', Pin: 'Pin', Görev: 'Function', Model: 'Model', Tip: 'Type', Boyut: 'Size', Lens: 'Lens',
   // ders paneli
   'Öğretici simülasyon': 'Educational simulation', '← Dersler': '← Lessons', Konu: 'Theory', Sınav: 'Quiz', Özet: 'Summary',
