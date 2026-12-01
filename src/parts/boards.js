@@ -41,6 +41,7 @@ function boardPart(key, spec) {
     defaults: () => ({ code: firstExample ? firstExample.code : '', running: true }),
     schema: [
       { kind: 'action', label: '✎ Kodu düzenle', action: 'editCode' },
+      ...(spec.family === 'arduino' ? [{ kind: 'action', label: '🔌 Gerçek karta yükle', action: 'uploadReal' }] : []),
       { key: 'running', label: 'Program çalışıyor', kind: 'toggle', on: '⏸ Programı durdur', off: '▶ Programı çalıştır' },
       { kind: 'action', label: '⟲ Kartı sıfırla (RESET)', action: 'resetBoard' },
     ],

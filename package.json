@@ -17,8 +17,8 @@
   "devDependencies": {
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
-    "vite": "^5.4.11",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "vite": "^5.4.11"
   },
   "main": "electron/main.cjs",
   "author": "Devre 3B",
@@ -58,5 +58,8 @@
       "language": "1055",
       "artifactName": "Devre3B-${version}-kurulum.exe"
     }
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0"
   }
 }

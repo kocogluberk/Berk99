@@ -23,6 +23,7 @@ import { openDatasheet } from './ui/datasheet.js';
 import { explainHTML } from './ui/explain.js';
 import { ToolsPanel } from './ui/calculators.js';
 import { Guide } from './ui/guide.js';
+import { openUpload } from './ui/upload.js';
 import { PRICES } from './prices.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 
@@ -815,6 +816,7 @@ function bindFields(body, c, def) {
         toast(`${c.label} yenisiyle değiştirildi.`);
         changed();
       } else if (act === 'editCode') editCode(c);
+      else if (act === 'uploadReal') openUpload(c, { toast: (m, k) => toast(m, k) });
       else if (act === 'resetBoard') {
         const st = sim.states.get(c.id);
         if (st) {
