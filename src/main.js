@@ -154,9 +154,18 @@ function selectTab(id) {
     $(`#tab-${t}`).setAttribute('aria-selected', on);
     $(`#pane-${t}`).hidden = !on;
   }
+  $('#app').classList.toggle('wide-left', id === 'lessons');
 }
 for (const t of ['lib', 'form', 'presets', 'lessons']) $(`#tab-${t}`).addEventListener('click', () => selectTab(t));
-const lessons = new LessonPanel($('#pane-lessons'));
+const lessons = new LessonPanel($('#pane-lessons'), {
+  loadCircuit: (c) => {
+    record();
+    loadCircuit(c);
+    view.select(null);
+  },
+  getCtx: () => ({ circuit, sim }),
+  toast: (m, k) => toast(m, k),
+});
 const schematic = new SchematicView($('#viewport'), { onSelect: (sel) => view.select(sel) });
 
 renderLibrary($('#pane-lib'), { onAdd: (type) => addPart(type) });

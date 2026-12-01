@@ -1,0 +1,14 @@
+// Ders kataloğu: seviyeler ve tüm dersler.
+import { L1 } from './l1.js';
+import { L2 } from './l2.js';
+
+export const LEVELS = [
+  { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
+  { n: 2, title: 'Devre yasaları', desc: 'Ohm ve Kirchhoff yasaları, seri/paralel/karma devreler, gerilim bölücü, güç ve enerji.' },
+  { n: 3, title: 'Bileşenleri tanıyalım', desc: 'Breadboard, diyot, LED, kondansatör, bobin, sensörler ve anahtar çeşitleri.' },
+  { n: 4, title: 'Yarı iletkenler ve analog devreler', desc: 'Transistör, MOSFET, Darlington, regülatörler, op-amp ve 555 zamanlayıcı.' },
+  { n: 5, title: 'Alternatif akım ve ölçüm', desc: 'Sinüs, RMS, osiloskop, trafo, doğrultma, filtreler ve frekans cevabı.' },
+  { n: 6, title: 'Dijital elektronik ve mikrodenetleyiciler', desc: 'Mantık kapıları, flip-flop ve sayıcılar; Arduino ile çıkış, giriş, ADC, PWM, seri port, kesmeler, sensörler, hata ayıklama ve Raspberry Pi.' },
+];
+
+export const LESSONS = [...L1, ...L2];

@@ -5,12 +5,12 @@ import { EXAMPLES } from './mcu/examples.js';
 
 const RED = 0xdc2626;
 const BLACK = 0x18181b;
-const COLORS = { red: RED, black: BLACK, yellow: 0xfacc15, green: 0x16a34a, blue: 0x2563eb, orange: 0xf97316, white: 0xf1f5f9, purple: 0x9333ea };
+export const COLORS = { red: RED, black: BLACK, yellow: 0xfacc15, green: 0x16a34a, blue: 0x2563eb, orange: 0xf97316, white: 0xf1f5f9, purple: 0x9333ea };
 
 const code = (id) => EXAMPLES.find((e) => e.id === id).code;
 
 /** Breadboard üzerinde kurulum yardımcıları. */
-class Bench {
+export class Bench {
   constructor(size = 'half', pos = { x: 0, z: 0 }, circuit = null) {
     this.c = circuit || new Circuit();
     this.bb = this.c.addComponent('breadboard', { size }, pos);
@@ -315,7 +315,7 @@ function picoPot() {
 // ---------------------------------------------------------------- v3: entegreler, modüller, ölçüm
 
 /** Pil + rayları besleyen ortak kurulum (üst ve alt raylar bağlı). */
-function powered(V = 9, size = 'half', model) {
+export function powered(V = 9, size = 'half', model) {
   const B = new Bench(size);
   const props = model ? { model, voltage: V, internalR: model === 'pack4aa' ? 0.6 : 1.5 } : { voltage: V };
   const bat = B.c.addComponent('battery', props, { x: size === 'full' ? -19 : -11, z: 0 }, 1);
@@ -433,7 +433,7 @@ function shiftRegister() {
 }
 
 /** Breadboard'suz kart + modül kurulumu. */
-function desk(board, codeId, pos = { x: 0, z: 0 }) {
+export function desk(board, codeId, pos = { x: 0, z: 0 }) {
   const c = new Circuit();
   const b = c.addComponent(board, { code: code(codeId) }, pos);
   const P = (comp, name) => ({ id: comp.id, t: c.terminalsOf(comp).findIndex((p) => p.name === name) });

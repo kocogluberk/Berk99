@@ -1,272 +1,437 @@
-// Dersler (öğretici mod): adım adım görevler, devre durumu kontrol edilerek işaretlenir.
-const comps = (ctx, type) => ctx.circuit.components.filter((c) => c.type === type);
-const rep = (ctx, c) => ctx.sim.result?.comp.get(c.id);
-const BOARD_TYPES = ['uno', 'nano', 'esp32', 'rpi4', 'pico'];
-const boards = (ctx) => ctx.circuit.components.filter((c) => BOARD_TYPES.includes(c.type));
-const serialOf = (ctx) => boards(ctx).flatMap((b) => ctx.sim.states.get(b.id)?.serial || []);
-const serialHas = (ctx, s) => serialOf(ctx).some((l) => String(l).includes(s));
-const serialLast = (ctx) => {
-  const b = boards(ctx)[0];
-  return b ? ctx.sim.states.get(b.id)?.serial?.at(-1) : undefined;
+// Ders paneli (öğretici simülasyon): seviyeler, konu anlatımı, uygulama adımları, ölçüm/hesap soruları, sınav ve özet.
+import { LEVELS, LESSONS } from '../lessons/index.js';
+
+export { LESSONS };
+
+const KEY = 'devre3b.lessons.v5';
+const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+
+/** Ders metni biçimi: **kalın**, *italik*, `kod`, satır sonu; HTML etiketlerine izin verilir (içerik bize ait). */
+export function md(s) {
+  return String(s)
+    .replace(/`(.+?)`/g, (m, c) => `<code>${esc(c)}</code>`)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[\s(])\*(?!\s)([^*]+?)\*(?=[\s.,;:)!?]|$)/g, '$1<i>$2</i>')
+    .replace(/\n/g, '<br>');
+}
+
+function load() {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+/** Ölçüm/hesap cevabı doğru mu? (göreli tolerans, küçük değerlerde mutlak alt sınır) */
+export function answerOk(given, expected, tol = 0.05, abs = 0) {
+  if (!Number.isFinite(given) || !Number.isFinite(expected)) return false;
+  return Math.abs(given - expected) <= Math.max(Math.abs(expected) * tol, abs);
+}
+
+export function parseNum(s) {
+  const t = String(s).trim().replace(/\s/g, '').replace(',', '.');
+  if (!t) return NaN;
+  return Number(t);
+}
+
+const KIND_TAG = { do: '🔧 Kur / yap', measure: '📏 Ölç', calc: '🧮 Hesapla', observe: '👀 Gözlemle', predict: '🤔 Tahmin et' };
+const BOX = {
+  tip: ['💡', 'İpucu'],
+  warn: ['⚠️', 'Dikkat'],
+  life: ['🌍', 'Günlük hayatta'],
+  note: ['📌', 'Not'],
+  example: ['✏️', 'Çözümlü örnek'],
+  history: ['📜', 'Biraz tarih'],
+  mistake: ['🚫', 'Sık yapılan hata'],
 };
 
-export const LESSONS = [
-  {
-    id: 'ohm',
-    title: '1. Ohm yasası',
-    intro: 'Gerilim (V), akım (I) ve direnç (R) arasındaki ilişkiyi keşfet: V = I · R.',
-    steps: [
-      { text: 'Malzemeler’den bir **pil** ekle.', hint: 'Kaynaklar bölümünde “Pil”.', check: (x) => comps(x, 'battery').length > 0 },
-      { text: 'Bir **direnç** ekle.', hint: 'Pasif bölümünde “Direnç”.', check: (x) => comps(x, 'resistor').length > 0 },
-      {
-        text: '**Kablo** aracıyla pilin + ucunu direncin bir ucuna, diğer ucunu pilin − ucuna bağla. Akım akmalı.',
-        hint: 'Araç çubuğunda “Kablo”, sonra iki metal uca sırayla tıkla.',
-        check: (x) => comps(x, 'resistor').some((r) => Math.abs(rep(x, r)?.I || 0) > 1e-4),
-      },
-      {
-        text: 'Direnci seç ve değerini **1 kΩ** yap. Akımın V / R kadar olduğunu gör.',
-        hint: 'Sağ paneldeki “Direnç” kutusuna 1000 yaz.',
-        check: (x) => comps(x, 'resistor').some((r) => r.props.resistance === 1000 && Math.abs(rep(x, r)?.I || 0) > 1e-4),
-      },
-      {
-        text: 'Pilin gerilimini **iki katına** çıkar: akım da iki katına çıkar mı?',
-        hint: 'Pili seç, “Gerilim” değerini değiştir (ör. 9 → 18 V).',
-        check: (x) => comps(x, 'battery').some((b) => b.props.voltage >= 15) && comps(x, 'resistor').some((r) => Math.abs(rep(x, r)?.I || 0) > 0.012),
-      },
-    ],
-  },
-  {
-    id: 'series',
-    title: '2. Seri ve paralel',
-    intro: 'Seri bağlı dirençlerden aynı akım geçer; paralel bağlı dirençlerin gerilimi aynıdır.',
-    steps: [
-      { text: 'İki **direnç** ve bir **pil** ekle.', check: (x) => comps(x, 'resistor').length >= 2 && comps(x, 'battery').length > 0 },
-      {
-        text: 'İki direnci **seri** bağla: ikisinden de aynı akım geçsin.',
-        hint: 'Pil + → R1 → R2 → pil −.',
-        check: (x) => {
-          const rs = comps(x, 'resistor').map((r) => Math.abs(rep(x, r)?.I || 0));
-          return rs.some((a, i) => a > 1e-4 && rs.some((b, j) => j !== i && Math.abs(a - b) < 1e-6));
-        },
-      },
-      {
-        text: 'Şimdi iki farklı değerli direnci **paralel** bağla: uçlarındaki gerilim eşit, akımları farklı olsun.',
-        hint: 'Her iki direncin uçlarını da pilin + ve − uçlarına bağla. Değerleri farklı seç (ör. 100 Ω ve 220 Ω).',
-        check: (x) => {
-          const rs = comps(x, 'resistor').map((r) => rep(x, r)).filter((r) => r && Math.abs(r.I) > 1e-4);
-          return rs.some((a, i) => rs.some((b, j) => j !== i && Math.abs(Math.abs(a.V) - Math.abs(b.V)) < 1e-3 && Math.abs(Math.abs(a.I) - Math.abs(b.I)) > 1e-4));
-        },
-      },
-    ],
-  },
-  {
-    id: 'led',
-    title: '3. LED ve direnç',
-    intro: 'LED’ler akımı sınırlayan bir direnç olmadan yanar (bozulur). Doğru direnci hesapla: R = (V − Vf) / I.',
-    steps: [
-      { text: 'Bir **breadboard**, bir **pil** ve bir **LED** ekle.', check: (x) => comps(x, 'led').length > 0 && comps(x, 'battery').length > 0 && comps(x, 'breadboard').length > 0 },
-      { text: 'LED’e **seri direnç** ekle ve devreyi kur.', hint: '9 V pil ve kırmızı LED için 470 Ω iyi bir seçim.', check: (x) => comps(x, 'resistor').length > 0 },
-      {
-        text: 'LED **10–20 mA** arası akımla parlak yansın (yanmadan!).',
-        hint: 'LED yandıysa seçip “LED’i değiştir”e bas ve direnci büyüt.',
-        check: (x) => comps(x, 'led').some((l) => !l.props.burned && (rep(x, l)?.I || 0) >= 0.01 && (rep(x, l)?.I || 0) <= 0.02),
-      },
-    ],
-  },
-  {
-    id: 'cap',
-    title: '4. Kondansatör şarjı',
-    intro: 'Kondansatör direnç üzerinden yavaş dolar. Zaman sabiti τ = R · C kadar sürede gerilimin %63’üne ulaşır.',
-    steps: [
-      {
-        text: 'Pil, direnç (ör. 1 kΩ) ve **elektrolitik kondansatör** (ör. 1000 µF) ekle; seri bağla (+ ucu pilin + tarafına).',
-        check: (x) => comps(x, 'electrolytic').length > 0 && comps(x, 'resistor').length > 0,
-      },
-      {
-        text: 'Kondansatörün **3 V**’un üzerine dolduğunu gör.',
-        hint: 'τ = 1 kΩ × 1000 µF = 1 saniye. Simülasyon çalışıyor olmalı (▶).',
-        check: (x) => comps(x, 'electrolytic').some((c) => !c.props.blown && (rep(x, c)?.V || 0) > 3),
-      },
-      {
-        text: 'Bir **osiloskop** ekle: CH1’i kondansatörün + ucuna, GND’yi − ucuna bağla ve şarj eğrisini izle. ⟲ ile sıfırlayıp tekrar dene.',
-        check: (x) => comps(x, 'scope').some((s) => (x.sim.states.get(s.id)?.buf || []).some((b) => b[1] != null && b[1] > 0.5)),
-      },
-    ],
-  },
-  {
-    id: 'blink',
-    title: '5. Arduino ile LED yakıp söndürme',
-    intro: 'Mikrodenetleyici kodla pinlerini açıp kapatır. Klasik ilk program: Blink.',
-    steps: [
-      { text: 'Bir **Arduino Uno** ve breadboard ekle.', check: (x) => comps(x, 'uno').length > 0 },
-      {
-        text: 'Pin **13** → 220 Ω → LED (uzun bacak) → LED kısa bacak → **GND** devresini kur.',
-        hint: 'Kartın pinine tıklayıp breadboard deliğine kablo çek. LED’in iki bacağı farklı sütunlarda olmalı.',
-        check: (x) => comps(x, 'led').some((l) => (rep(x, l)?.I || 0) > 0.005),
-        sticky: true,
-      },
-      {
-        text: 'Kartı seç → **Kodu düzenle** → `delay(500)` değerlerini `delay(100)` yap ve yükle: LED hızlı yanıp sönsün.',
-        check: (x) => comps(x, 'uno').some((u) => /delay\(\s*100\s*\)/.test(u.props.code) && !x.sim.states.get(u.id)?.error),
-      },
-    ],
-  },
-  {
-    id: 'logic',
-    title: '6. Mantık kapıları',
-    intro: 'AND kapısı yalnızca iki girişi de 1 (HIGH) iken 1 verir. 74HC08 içinde 4 adet AND kapısı vardır.',
-    steps: [
-      { text: 'Breadboard’a bir **74HC08 (AND)** entegresi tak (ortadaki boşluğun iki yanına).', check: (x) => comps(x, 'hc08').length > 0 },
-      {
-        text: 'Entegreyi besle: pin 14 (VCC) → 5 V, pin 7 (GND) → GND.',
-        hint: '5 V için 4×AA pil yuvası veya ayarlı güç kaynağı kullanabilirsin.',
-        check: (x) => comps(x, 'hc08').some((u) => (x.sim.states.get(u.id)?.vcc || 0) >= 4),
-      },
-      {
-        text: '1A ve 1B girişlerine **iki buton** (diğer uçları 5 V’a) ve her girişe 10 kΩ ile GND’ye çekme direnci bağla; 1Y çıkışına LED + direnç bağla.',
-        check: (x) => comps(x, 'button').length >= 2 && comps(x, 'led').length > 0,
-      },
-      {
-        text: 'İki butona birlikte basınca (ya da girişleri 5 V’a bağlayınca) LED yansın.',
-        check: (x) => comps(x, 'hc08').some((u) => x.sim.states.get(u.id)?.out?.[0] === 1) && comps(x, 'led').some((l) => (rep(x, l)?.I || 0) > 0.002),
-      },
-    ],
-  },
-  {
-    id: 'serial',
-    title: '7. Seri port ile konuşma',
-    intro: 'Bilgisayar ile kart seri port üzerinden metin alıp verir. Kart Serial.available() ile gelen veri olup olmadığına bakar, Serial.readStringUntil() ile satırı okur.',
-    steps: [
-      {
-        text: 'Projeler › Modüller 2 › **Seri porttan komut** projesini aç.',
-        check: (x) => boards(x).some((b) => /Serial\.available/.test(b.props.code)),
-        sticky: true,
-      },
-      {
-        text: 'Kartı seç; sağdaki Seri port kutusuna `ac` yaz ve **Gönder**: LED yansın.',
-        hint: 'Satır sonu “Yeni satır” olmalı; kod satırı \\n karakterine kadar okur.',
-        check: (x) => serialHas(x, 'LED acildi'),
-      },
-      {
-        text: '`parlak 40` gönder: LED PWM ile kısılsın.',
-        check: (x) => serialHas(x, 'Parlaklik: 40'),
-      },
-      {
-        text: 'Kodu düzenle ve yeni bir komut ekle (ör. `yanson` ile LED’i 5 kez yakıp söndür). Kod hatasız çalışsın.',
-        check: (x) => boards(x).some((b) => (b.props.code.match(/komut ==/g) || []).length >= 3 && !x.sim.states.get(b.id)?.error),
-      },
-    ],
-  },
-  {
-    id: 'interrupt',
-    title: '8. Kesmeler (interrupt)',
-    intro: 'Kesme, bir pinin seviyesi değiştiği anda ana programı durdurup küçük bir fonksiyonu (ISR) çalıştırır. Hızlı olayları kaçırmamak için kullanılır.',
-    steps: [
-      {
-        text: 'Projeler › Modüller 2 › **Enkoderle LED parlaklığı** projesini aç.',
-        check: (x) => boards(x).some((b) => /attachInterrupt/.test(b.props.code)),
-        sticky: true,
-      },
-      {
-        text: 'Enkoderi seç ve **⟳ Sağa çevir** ile parlaklığı 8’e çıkar.',
-        hint: 'Her tık CLK pininde bir düşen kenar üretir; donus() fonksiyonu bu anda çalışır.',
-        check: (x) => serialLast(x) === '8' || serialLast(x) === '9' || serialLast(x) === '10',
-      },
-      {
-        text: 'Enkoderin düğmesine (SW) bas: seviye 0’a dönsün.',
-        check: (x) => serialLast(x) === '0',
-      },
-    ],
-  },
-  {
-    id: 'debug',
-    title: '9. Hata ayıklama (breakpoint)',
-    intro: 'Kesme noktası (breakpoint) programı istediğin satırda durdurur; değişkenleri inceler, satır satır ilerlersin.',
-    steps: [
-      { text: 'Bir **Arduino** kartı olan bir proje aç (ör. Arduino › Potansiyometre).', check: (x) => boards(x).length > 0, sticky: true },
-      {
-        text: 'Kartı seç → **Kodu düzenle** → `loop` içindeki bir satırın numarasına tıklayıp kırmızı nokta (kesme noktası) koy, kaydet.',
-        check: (x) => boards(x).some((b) => b.props.breakpoints?.length > 0),
-      },
-      {
-        text: 'Program o satırda **dursun**; Hata ayıklayıcı panelinde değişkenleri gör.',
-        check: (x) => boards(x).some((b) => x.sim.states.get(b.id)?.rt?.paused),
-        sticky: true,
-      },
-      {
-        text: '**⤼ Adım (F10)** ile birkaç satır ilerle, sonra **Kesme noktalarını sil** ve **▶ Devam (F8)**.',
-        check: (x) => boards(x).every((b) => !b.props.breakpoints?.length) && boards(x).some((b) => !x.sim.states.get(b.id)?.rt?.paused),
-      },
-    ],
-  },
-];
-
-/** Ders panelini oluşturur. */
 export class LessonPanel {
-  constructor(root) {
+  /**
+   * @param root kök eleman
+   * @param opts { loadCircuit(c), getCtx() → {circuit, sim}, toast(msg, kind) }
+   */
+  constructor(root, opts = {}) {
     this.root = root;
-    this.index = 0;
-    this.done = new Map(); // ders id -> Set(adım)
+    this.opts = opts;
+    this.progress = load();
+    this.view = 'home';
+    this.lessonId = null;
+    this.tab = 'theory';
     this.render();
   }
 
-  get lesson() {
-    return LESSONS[this.index];
+  save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.progress));
+    } catch {
+      /* depolama yok */
+    }
   }
+
+  get lesson() {
+    return LESSONS.find((l) => l.id === this.lessonId) || null;
+  }
+
+  rec(id) {
+    if (!this.progress[id]) this.progress[id] = { steps: [], quiz: {}, inputs: {} };
+    const r = this.progress[id];
+    r.steps ||= [];
+    r.quiz ||= {};
+    r.inputs ||= {};
+    return r;
+  }
+
+  stepsDone(l) {
+    return new Set(this.progress[l.id]?.steps || []);
+  }
+
+  quizScore(l) {
+    const q = this.progress[l.id]?.quiz || {};
+    const total = (l.quiz || []).length;
+    const answered = (l.quiz || []).filter((_, i) => q[i] != null).length;
+    const right = (l.quiz || []).filter((qq, i) => q[i] === qq.answer).length;
+    return { answered, right, total };
+  }
+
+  isDone(l) {
+    const q = this.quizScore(l);
+    return this.stepsDone(l).size >= l.steps.length && q.answered >= q.total;
+  }
+
+  open(id, tab = 'theory') {
+    this.lessonId = id;
+    this.view = 'lesson';
+    this.tab = tab;
+    this.render();
+    this.root.scrollTop = 0;
+  }
+
+  // ---------------------------------------------------------------- görünümler
 
   render() {
-    const l = this.lesson;
-    const done = this.done.get(l.id) || new Set();
-    const current = l.steps.findIndex((_, i) => !done.has(i));
-    const md = (s) => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>');
-    this.root.innerHTML = `
-      <div class="lesson-nav">
-        <select class="lesson-select" aria-label="Ders seç">${LESSONS.map((x, i) => `<option value="${i}" ${i === this.index ? 'selected' : ''}>${x.title}${this.done.get(x.id)?.size === x.steps.length ? ' ✓' : ''}</option>`).join('')}</select>
-      </div>
-      <p class="hint">${md(l.intro)}</p>
-      <ol class="lesson-steps">
-        ${l.steps
-          .map((s, i) => {
-            const ok = done.has(i);
-            const cur = i === current;
-            return `<li class="${ok ? 'ok' : ''} ${cur ? 'cur' : ''}"><span class="mark">${ok ? '✓' : i + 1}</span><div>${md(s.text)}${cur && s.hint ? `<details><summary>İpucu</summary>${md(s.hint)}</details>` : ''}</div></li>`;
-          })
-          .join('')}
-      </ol>
-      ${current < 0 ? `<div class="lesson-done">🎉 Tebrikler! Bu dersi tamamladın.${this.index < LESSONS.length - 1 ? ' <button class="primary small next-lesson">Sonraki ders →</button>' : ''}</div>` : ''}
-      <p class="hint">Görevler devre üzerinde otomatik kontrol edilir. Boş tezgâhla başlamak için araç çubuğunda “🗋 Yeni”.</p>`;
-    this.root.querySelector('.lesson-select').onchange = (e) => {
-      this.index = Number(e.target.value);
-      this.render();
-    };
-    const nx = this.root.querySelector('.next-lesson');
-    if (nx)
-      nx.onclick = () => {
-        this.index++;
-        this.render();
-      };
+    if (this.view === 'lesson' && this.lesson) this.renderLesson();
+    else this.renderHome();
   }
 
-  /** Devre durumu değiştikçe çağrılır; yeni tamamlanan adım varsa true. */
+  renderHome() {
+    const total = LESSONS.length;
+    const done = LESSONS.filter((l) => this.isDone(l)).length;
+    const next = LESSONS.find((l) => !this.isDone(l));
+    this.root.innerHTML = `
+      <div class="ls-head">
+        <h2>🎓 Öğretici simülasyon</h2>
+        <p class="hint">Her ders dört bölümden oluşur: <b>📖 Konu</b> (teori, formüller, grafikler) → <b>🔧 Uygulama</b> (devreyi kur, ölç, hesapla; simülasyon kontrol eder) → <b>❓ Sınav</b> → <b>📝 Özet</b>. Seviyeler birbirinin üstüne kurulur; sırayla ilerlemen önerilir.</p>
+        <div class="ls-prog"><div style="width:${(done / total) * 100}%"></div></div>
+        <div class="ls-progtext">${done} / ${total} ders tamamlandı${next ? ` · <button type="button" class="link ls-continue" data-id="${next.id}">Sıradaki: ${esc(next.title)} →</button>` : ' · 🏆 Hepsi bitti!'}</div>
+      </div>
+      ${LEVELS.map((lv) => {
+        const ls = LESSONS.filter((l) => l.level === lv.n);
+        const d = ls.filter((l) => this.isDone(l)).length;
+        return `<section class="ls-level">
+          <div class="ls-lvtitle"><span class="ls-badge lv${lv.n}">Seviye ${lv.n}</span><b>${esc(lv.title)}</b><span class="ls-count">${d}/${ls.length}</span></div>
+          <p class="hint">${md(lv.desc)}</p>
+          <div class="ls-cards">${ls
+            .map((l) => {
+              const ok = this.isDone(l);
+              const p = this.progress[l.id];
+              const started = !ok && p && ((p.steps || []).length || Object.keys(p.quiz || {}).length);
+              return `<button type="button" class="ls-card ${ok ? 'ok' : started ? 'started' : ''}" data-id="${l.id}">
+                <span class="ls-st">${ok ? '✓' : started ? '◐' : '○'}</span>
+                <span class="ls-ct"><b>${esc(l.title)}</b><small>${esc(l.tagline || '')}</small></span>
+                <span class="ls-dur">${esc(l.duration || '')}</span>
+              </button>`;
+            })
+            .join('')}</div>
+        </section>`;
+      }).join('')}
+      <p class="hint"><button type="button" class="link ls-reset">İlerlemeyi sıfırla</button></p>`;
+    this.root.querySelectorAll('.ls-card, .ls-continue').forEach((b) => b.addEventListener('click', () => this.open(b.dataset.id)));
+    this.root.querySelector('.ls-reset').addEventListener('click', () => {
+      if (!confirm('Tüm ders ilerlemen silinsin mi?')) return;
+      this.progress = {};
+      this.save();
+      this.render();
+    });
+  }
+
+  renderLesson() {
+    const l = this.lesson;
+    const lv = LEVELS.find((v) => v.n === l.level);
+    const idx = LESSONS.indexOf(l);
+    const done = this.stepsDone(l);
+    const q = this.quizScore(l);
+    const tabs = [
+      ['theory', '📖 Konu'],
+      ['practice', `🔧 Uygulama ${done.size}/${l.steps.length}`],
+      ['quiz', `❓ Sınav${q.answered ? ` ${q.right}/${q.total}` : ''}`],
+      ['summary', '📝 Özet'],
+    ];
+    this.root.innerHTML = `
+      <div class="ls-top">
+        <button type="button" class="small ls-back">← Dersler</button>
+        <span class="ls-badge lv${l.level}">Seviye ${l.level} · ${esc(lv?.title || '')}</span>
+      </div>
+      <h2 class="ls-title">${this.isDone(l) ? '✓ ' : ''}${esc(l.title)}</h2>
+      <div class="ls-meta">⏱ ${esc(l.duration || '')}${l.parts?.length ? ` · 🧰 ${l.parts.map(esc).join(', ')}` : ''}</div>
+      ${l.goals?.length ? `<div class="ls-goals"><b>Bu derste öğreneceklerin</b><ul>${l.goals.map((g) => `<li>${md(g)}</li>`).join('')}</ul></div>` : ''}
+      <div class="ls-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" aria-selected="${this.tab === k}" class="${this.tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
+      <div class="ls-body">${this.tabHTML(l)}</div>
+      <div class="ls-nav">
+        ${idx > 0 ? `<button type="button" class="small ls-prev">← ${esc(LESSONS[idx - 1].title)}</button>` : '<span></span>'}
+        ${idx < LESSONS.length - 1 ? `<button type="button" class="small ${this.isDone(l) ? 'primary' : ''} ls-next">${esc(LESSONS[idx + 1].title)} →</button>` : ''}
+      </div>`;
+    this.root.querySelector('.ls-back').onclick = () => {
+      this.view = 'home';
+      this.render();
+    };
+    this.root.querySelectorAll('[data-tab]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.tab = b.dataset.tab;
+        this.render();
+      }),
+    );
+    const prev = this.root.querySelector('.ls-prev');
+    if (prev) prev.onclick = () => this.open(LESSONS[idx - 1].id);
+    const nx = this.root.querySelector('.ls-next');
+    if (nx) nx.onclick = () => this.open(LESSONS[idx + 1].id);
+    this.bindTab(l);
+  }
+
+  tabHTML(l) {
+    if (this.tab === 'theory') return this.theoryHTML(l);
+    if (this.tab === 'practice') return this.practiceHTML(l);
+    if (this.tab === 'quiz') return this.quizHTML(l);
+    return this.summaryHTML(l);
+  }
+
+  theoryHTML(l) {
+    const blocks = (l.theory || [])
+      .map((b, i) => {
+        if (b.h) return `<h3>${md(b.h)}</h3>`;
+        if (b.p) return `<p>${md(b.p)}</p>`;
+        if (b.list) return `<ul>${b.list.map((x) => `<li>${md(x)}</li>`).join('')}</ul>`;
+        if (b.steps) return `<ol>${b.steps.map((x) => `<li>${md(x)}</li>`).join('')}</ol>`;
+        if (b.formula) return `<div class="ls-formula"><div class="f">${b.formula}</div>${b.where ? `<div class="w">${md(b.where)}</div>` : ''}</div>`;
+        if (b.fig) return `<figure class="ls-fig">${b.fig}${b.caption ? `<figcaption>${md(b.caption)}</figcaption>` : ''}</figure>`;
+        if (b.box) {
+          const [ico, ttl] = BOX[b.box] || BOX.note;
+          return `<div class="ls-box ${b.box}"><b>${ico} ${esc(b.title || ttl)}</b><div>${md(b.text)}</div></div>`;
+        }
+        if (b.table)
+          return `<div class="ls-tablewrap"><table class="tbl ls-table"><thead><tr>${b.table.head.map((h) => `<th>${md(h)}</th>`).join('')}</tr></thead><tbody>${b.table.rows
+            .map((r) => `<tr>${r.map((c) => `<td>${md(String(c))}</td>`).join('')}</tr>`)
+            .join('')}</tbody></table></div>`;
+        if (b.calc)
+          return `<div class="ls-calc" data-calc="${i}"><b>🧮 ${esc(b.calc.title || 'Hesap aracı')}</b><div class="ls-calc-in">${b.calc.inputs
+            .map((p) => `<label>${esc(p.label)}<span><input type="number" step="any" data-k="${p.k}" value="${p.v}"/> ${esc(p.unit || '')}</span></label>`)
+            .join('')}</div><div class="ls-calc-out"></div></div>`;
+        return '';
+      })
+      .join('');
+    return `<div class="ls-theory">${blocks}</div>
+      <div class="ls-cta"><button type="button" class="primary ls-go">🔧 Uygulamaya geç →</button></div>`;
+  }
+
+  practiceHTML(l) {
+    const done = this.stepsDone(l);
+    const cur = l.steps.findIndex((_, i) => !done.has(i));
+    const inputs = this.progress[l.id]?.inputs || {};
+    const setup = l.setup
+      ? `<div class="ls-setup"><div>${md(l.setupText || 'Bu dersin başlangıç devresini tezgâha kur.')}</div><button type="button" class="primary small ls-load">⚡ Başlangıç devresini kur</button><div class="hint">Mevcut devren silinir; Ctrl+Z ile geri alabilirsin.</div></div>`
+      : `<div class="ls-setup"><div>${md(l.setupText || 'Bu derste devreyi kendin kuracaksın. Boş tezgâh için araç çubuğunda **🗋 Yeni**, parçalar için **Malzemeler** sekmesi.')}</div></div>`;
+    const steps = l.steps
+      .map((s, i) => {
+        const ok = done.has(i);
+        const active = i === cur;
+        const kind = s.kind || 'do';
+        let body = `<div class="ls-stext">${md(s.text)}</div>`;
+        if (active && s.hint) body += `<details class="ls-hint"><summary>İpucu</summary>${md(s.hint)}</details>`;
+        if (active && (kind === 'measure' || kind === 'calc')) {
+          body += `<div class="ls-ans"><input type="text" inputmode="decimal" class="ls-in" data-i="${i}" placeholder="Değer" value="${esc(inputs[i] ?? '')}" aria-label="Cevap"/><span>${esc(s.unit || '')}</span><button type="button" class="small primary ls-check" data-i="${i}">Kontrol et</button></div><div class="ls-fb" data-fb="${i}"></div>`;
+        }
+        if (active && kind === 'predict') {
+          body += `<div class="ls-opts">${s.options.map((o, k) => `<button type="button" class="small ls-pred" data-i="${i}" data-k="${k}">${md(o)}</button>`).join('')}</div><div class="ls-fb" data-fb="${i}"></div>`;
+        }
+        if (active && kind === 'observe') body += `<button type="button" class="small primary ls-obs" data-i="${i}">✓ Gözlemledim</button>`;
+        if (ok && (kind === 'measure' || kind === 'calc') && inputs[i] != null) body += `<div class="ls-given">Cevabın: <b>${esc(inputs[i])} ${esc(s.unit || '')}</b></div>`;
+        if (ok && kind === 'predict') body += `<div class="ls-given">Doğru tahmin: <b>${md(s.options[s.answer])}</b></div>`;
+        if (ok && s.why) body += `<div class="ls-why"><b>🔎 Neden?</b> ${md(s.why)}</div>`;
+        return `<li class="${ok ? 'ok' : ''} ${active ? 'cur' : ''}"><span class="mark">${ok ? '✓' : i + 1}</span><div><div class="ls-kind">${KIND_TAG[kind]}</div>${body}</div></li>`;
+      })
+      .join('');
+    const all = done.size >= l.steps.length;
+    return `${setup}<ol class="lesson-steps">${steps}</ol>
+      ${
+        all
+          ? `<div class="lesson-done">🎉 Uygulama tamam! <button type="button" class="primary small ls-toquiz">❓ Sınava geç →</button></div>`
+          : '<p class="hint">🔧 adımları devre üzerinde otomatik kontrol edilir. 📏 ölçüm adımlarında değeri aletten okuyup yazarsın; simülasyondaki gerçek değerle karşılaştırılır (±%5).</p>'
+      }`;
+  }
+
+  quizHTML(l) {
+    const q = this.progress[l.id]?.quiz || {};
+    const items = (l.quiz || [])
+      .map((qq, i) => {
+        const chosen = q[i];
+        const answered = chosen != null;
+        return `<div class="ls-q ${answered ? (chosen === qq.answer ? 'right' : 'wrong') : ''}">
+          <div class="ls-qq"><b>${i + 1}.</b> ${md(qq.q)}</div>
+          <div class="ls-qo">${qq.options
+            .map((o, k) => {
+              const cls = answered ? (k === qq.answer ? 'right' : k === chosen ? 'wrong' : '') : '';
+              return `<button type="button" class="ls-opt ${cls}" data-q="${i}" data-k="${k}" ${answered ? 'disabled' : ''}>${String.fromCharCode(65 + k)}) ${md(o)}</button>`;
+            })
+            .join('')}</div>
+          ${answered ? `<div class="ls-why"><b>${chosen === qq.answer ? '✓ Doğru.' : '✗ Yanlış.'}</b> ${md(qq.explain || '')}</div>` : ''}
+        </div>`;
+      })
+      .join('');
+    const s = this.quizScore(l);
+    return `<div class="ls-quiz">${items}</div>
+      ${
+        s.answered >= s.total
+          ? `<div class="lesson-done">Puan: <b>${s.right} / ${s.total}</b> ${s.right === s.total ? '🏆 Mükemmel!' : s.right >= s.total * 0.6 ? '👍 İyi!' : '— konuyu tekrar okuyup yeniden dene.'} <button type="button" class="small ls-retry">Sınavı tekrarla</button> <button type="button" class="small primary ls-tosum">📝 Özet →</button></div>`
+          : ''
+      }`;
+  }
+
+  summaryHTML(l) {
+    const done = this.isDone(l);
+    return `<div class="ls-sum">
+      <h3>Akılda kalsın</h3>
+      <ul>${(l.summary || []).map((x) => `<li>${md(x)}</li>`).join('')}</ul>
+      ${l.further ? `<div class="ls-box tip"><b>🚀 Kendin dene</b><div>${md(l.further)}</div></div>` : ''}
+      ${done ? '<div class="lesson-done">✓ Bu ders tamamlandı.</div>' : '<p class="hint">Dersi tamamlamak için tüm uygulama adımlarını bitir ve sınavı cevapla.</p>'}
+    </div>`;
+  }
+
+  bindTab(l) {
+    const r = this.root;
+    const go = (tab) => {
+      this.tab = tab;
+      this.render();
+      this.root.scrollTop = 0;
+    };
+    r.querySelector('.ls-go')?.addEventListener('click', () => go('practice'));
+    r.querySelector('.ls-toquiz')?.addEventListener('click', () => go('quiz'));
+    r.querySelector('.ls-tosum')?.addEventListener('click', () => go('summary'));
+    r.querySelector('.ls-load')?.addEventListener('click', () => {
+      try {
+        this.opts.loadCircuit?.(l.setup());
+        this.opts.toast?.('Başlangıç devresi kuruldu.');
+      } catch (err) {
+        this.opts.toast?.(`Devre kurulamadı: ${err.message}`, 'bad');
+      }
+    });
+    r.querySelectorAll('.ls-calc').forEach((el) => {
+      const b = l.theory[Number(el.dataset.calc)].calc;
+      const upd = () => {
+        const vals = {};
+        el.querySelectorAll('input').forEach((inp) => (vals[inp.dataset.k] = parseFloat(inp.value)));
+        let out;
+        try {
+          out = b.out(vals);
+        } catch {
+          out = '—';
+        }
+        el.querySelector('.ls-calc-out').innerHTML = md(out);
+      };
+      el.querySelectorAll('input').forEach((inp) => inp.addEventListener('input', upd));
+      upd();
+    });
+    r.querySelectorAll('.ls-check').forEach((b) => b.addEventListener('click', () => this.checkAnswer(l, Number(b.dataset.i))));
+    r.querySelectorAll('.ls-in').forEach((inp) =>
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') this.checkAnswer(l, Number(inp.dataset.i));
+      }),
+    );
+    r.querySelectorAll('.ls-obs').forEach((b) => b.addEventListener('click', () => this.complete(l, Number(b.dataset.i))));
+    r.querySelectorAll('.ls-pred').forEach((b) =>
+      b.addEventListener('click', () => {
+        const i = Number(b.dataset.i);
+        const s = l.steps[i];
+        const k = Number(b.dataset.k);
+        if (k === s.answer) return this.complete(l, i);
+        const fb = r.querySelector(`[data-fb="${i}"]`);
+        fb.className = 'ls-fb bad';
+        fb.innerHTML = `✗ ${md(s.wrong?.[k] || 'Tekrar düşün. Konu sekmesine göz atabilirsin.')}`;
+      }),
+    );
+    r.querySelectorAll('.ls-opt').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.rec(l.id).quiz[Number(b.dataset.q)] = Number(b.dataset.k);
+        this.save();
+        this.render();
+      }),
+    );
+    r.querySelector('.ls-retry')?.addEventListener('click', () => {
+      this.rec(l.id).quiz = {};
+      this.save();
+      this.render();
+    });
+  }
+
+  /** Ölçüm / hesap cevabını kontrol eder. */
+  checkAnswer(l, i) {
+    const r = this.root;
+    const s = l.steps[i];
+    const inp = r.querySelector(`.ls-in[data-i="${i}"]`);
+    if (!inp) return;
+    const val = parseNum(inp.value);
+    this.rec(l.id).inputs[i] = inp.value;
+    this.save();
+    const fb = r.querySelector(`[data-fb="${i}"]`);
+    let expected = null;
+    try {
+      expected = typeof s.answer === 'function' ? s.answer(this.opts.getCtx?.()) : s.answer;
+    } catch {
+      expected = null;
+    }
+    if (expected == null || !Number.isFinite(expected)) {
+      fb.className = 'ls-fb bad';
+      fb.innerHTML = md(s.notReady || 'Önce devreyi kur ve ölçüm aletini doğru bağla; simülasyon çalışıyor olmalı.');
+      return;
+    }
+    if (answerOk(val, expected, s.tol ?? 0.05, s.abs ?? 0)) return this.complete(l, i);
+    fb.className = 'ls-fb bad';
+    const dir = Number.isFinite(val) ? (val > expected ? 'Bulduğun değer biraz fazla.' : 'Bulduğun değer biraz az.') : 'Bir sayı yaz (ör. 12,5).';
+    fb.innerHTML = `✗ Tam değil. ${dir} ${s.retryHint ? md(s.retryHint) : ''}`;
+  }
+
+  complete(l, i) {
+    const rec = this.rec(l.id);
+    if (!rec.steps.includes(i)) rec.steps.push(i);
+    this.save();
+    this.opts.toast?.('✓ Adım tamamlandı!');
+    this.render();
+  }
+
+  /** Devre durumu değiştikçe çağrılır: sıradaki "kur/yap" adımlarını otomatik kontrol eder. */
   update(ctx) {
     const l = this.lesson;
-    if (!this.done.has(l.id)) this.done.set(l.id, new Set());
-    const done = this.done.get(l.id);
+    if (this.view !== 'lesson' || !l) return false;
+    const done = this.stepsDone(l);
     let changed = false;
-    // sırayla: önceki adımlar tamamlanmadan sonrakine geçilmez
     for (let i = 0; i < l.steps.length; i++) {
       if (done.has(i)) continue;
+      const s = l.steps[i];
+      if (s.kind && s.kind !== 'do') break; // kullanıcı girdisi bekleyen adım
       let ok = false;
       try {
-        ok = l.steps[i].check(ctx);
+        ok = !!s.check(ctx);
       } catch {
         ok = false;
       }
       if (!ok) break;
       done.add(i);
+      this.rec(l.id).steps.push(i);
       changed = true;
     }
-    if (changed) this.render();
+    if (changed) {
+      this.save();
+      if (this.tab === 'practice') this.render();
+    }
     return changed;
   }
 }
