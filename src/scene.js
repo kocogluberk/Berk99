@@ -75,7 +75,7 @@ export class CircuitView {
   _initScene() {
     const scene = new THREE.Scene();
     scene.background = makeBackground(false);
-    scene.fog = new THREE.Fog(0x0d0f12, 90, 200);
+    scene.fog = new THREE.Fog(0x0a0b0c, 90, 200);
     this.scene = scene;
 
     const w = this.container.clientWidth || 800;
@@ -273,7 +273,7 @@ export class CircuitView {
     this._theme = theme;
     this.scene.background?.dispose?.();
     this.scene.background = makeBackground(light);
-    this.scene.fog.color.setHex(light ? 0xd5d9df : 0x0d0f12);
+    this.scene.fog.color.setHex(light ? 0xe4e4e7 : 0x0a0b0c);
     const old = this.table.material.map;
     this.table.material.map = makeTableTexture(light);
     this.table.material.needsUpdate = true;
@@ -1239,27 +1239,18 @@ function makeTableTexture(light) {
   const c = document.createElement('canvas');
   c.width = c.height = U * N;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = light ? '#e4e7eb' : '#1a1d22';
+  ctx.fillStyle = light ? '#f4f4f5' : '#111214';
   ctx.fillRect(0, 0, c.width, c.height);
-  // hafif mat doku
-  for (let k = 0; k < 2500; k++) {
-    ctx.fillStyle = light ? `rgba(0,0,0,${Math.random() * 0.025})` : `rgba(255,255,255,${Math.random() * 0.018})`;
-    ctx.fillRect(Math.random() * c.width, Math.random() * c.height, 2, 2);
-  }
-  ctx.strokeStyle = light ? 'rgba(20,30,45,0.08)' : 'rgba(255,255,255,0.035)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= N * 2; i++) {
-    const p = i * (U / 2) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(p, 0);
-    ctx.lineTo(p, c.height);
-    ctx.moveTo(0, p);
-    ctx.lineTo(c.width, p);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = light ? 'rgba(20,30,45,0.2)' : 'rgba(255,255,255,0.09)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, c.width - 2, c.height - 2);
+  // modern noktalı ızgara: her yarım birimde küçük nokta, her birimde biraz daha belirgin
+  for (let i = 0; i < N * 2; i++)
+    for (let j = 0; j < N * 2; j++) {
+      const major = i % 2 === 0 && j % 2 === 0;
+      ctx.fillStyle = light ? `rgba(9,9,11,${major ? 0.22 : 0.1})` : `rgba(255,255,255,${major ? 0.16 : 0.07})`;
+      const r = major ? 1.6 : 1.1;
+      ctx.beginPath();
+      ctx.arc(i * (U / 2) + U / 4, j * (U / 2) + U / 4, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -1276,11 +1267,11 @@ function makeBackground(light) {
   const ctx = c.getContext('2d');
   const g = ctx.createLinearGradient(0, 0, 0, 256);
   if (light) {
-    g.addColorStop(0, '#f3f4f6');
-    g.addColorStop(1, '#cfd4db');
+    g.addColorStop(0, '#fafafa');
+    g.addColorStop(1, '#e4e4e7');
   } else {
-    g.addColorStop(0, '#1c2028');
-    g.addColorStop(1, '#0a0b0d');
+    g.addColorStop(0, '#16171a');
+    g.addColorStop(1, '#08090a');
   }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 4, 256);

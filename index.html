@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Devre 3B</title>
     <meta name="description" content="Bilgileri girin, elektrik devreniz oluşsun ve 3B olarak üzerinde oynayın." />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M18 2 6 18h8l-2 12 12-16h-8z' fill='%233d8bfd'/></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M18 2 6 18h8l-2 12 12-16h-8z' fill='%237c7aff'/></svg>" />
+    <link rel="stylesheet" href="/src/fonts.css" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -38,6 +39,9 @@
           </select>
           <button id="btn-reset" class="ib" data-icon="reset" title="Simülasyonu sıfırla (kondansatörler boşalır, programlar yeniden başlar)"></button>
         </div>
+        <div class="spacer"></div>
+        <button id="btn-palette" title="Komut paleti: komut, parça veya proje ara (Ctrl+K)"><span data-icon="search"></span><span class="btxt">Ara…</span><kbd>Ctrl K</kbd></button>
+        <button id="btn-update" class="upd-pill" hidden title="Yeni sürüm hazır">Güncelleme</button>
         <div class="spacer"></div>
         <div class="group" id="toggles">
           <label class="tgl" title="Akım animasyonu"><input type="checkbox" id="t-flow" checked /><span data-icon="flow"></span></label>

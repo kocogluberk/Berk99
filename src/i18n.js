@@ -44,6 +44,17 @@ const CAT_EN = {
 };
 
 const DICT = {
+  'Komut, parça veya proje ara…': 'Search commands, parts or projects…',
+  Komutlar: 'Commands',
+  kapat: 'turn off',
+  aç: 'turn on',
+  Paneller: 'Panels',
+  'Parça ekle': 'Add part',
+  'projesi yüklendi.': 'project loaded.',
+  'Ara…': 'Search…',
+  'Komut paleti: komut, parça veya proje ara (Ctrl+K)': 'Command palette: search commands, parts or projects (Ctrl+K)',
+  'Sonuç yok': 'No results',
+  'IoT ve güç': 'IoT & power',
   // üst menü ve sekmeler
   'Devre 3B': 'Circuit 3D', 'Devreni kur, kodla, 3B olarak oyna.': 'Build, code and play with circuits in 3D.',
   Malzemeler: 'Parts', Oluştur: 'Create', Projeler: 'Projects', Dersler: 'Lessons', 'Devre oluştur': 'Create circuit',

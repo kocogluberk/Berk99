@@ -1,5 +1,5 @@
 import { buildCircuit, Circuit, termKey } from './circuit.js';
-import { getPart, hasPart, localTerminals } from './parts/index.js';
+import { getPart, hasPart, localTerminals, allParts } from './parts/index.js';
 import { CircuitView, WIRE_COLORS } from './scene.js';
 import { fmt, componentValueText } from './format.js';
 import { renderLibrary, partGlyph } from './ui/library.js';
@@ -17,7 +17,7 @@ import { KEYPAD_KEYS, NEC_KEYS } from './parts/modules2.js';
 import { FaultGame } from './ui/faults.js';
 import { runBode, cutoff, drawBode } from './ui/bode.js';
 import { toSpice } from './export/spice.js';
-import { t, setLang, savedLang, lang } from './i18n.js';
+import { t, setLang, savedLang, lang, partName } from './i18n.js';
 import { setIcon } from './ui/icons.js';
 import { openDatasheet } from './ui/datasheet.js';
 import { explainHTML } from './ui/explain.js';
@@ -26,6 +26,7 @@ import { Guide } from './ui/guide.js';
 import { openUpload } from './ui/upload.js';
 import { openPhoto } from './ui/photo.js';
 import { PRICES } from './prices.js';
+import { initPalette } from './ui/palette.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -2058,6 +2059,99 @@ hist.clear();
 updateUndoButtons();
 offerRestore();
 if (savedLang() === 'en') setLang('en');
+// ------------------------------------------------------------------ komut paleti (Ctrl+K)
+
+const palette = initPalette({
+  placeholder: t('Komut, parça veya proje ara…'),
+  getItems() {
+    const items = [];
+    const visible = (el) => el && !el.hidden && !el.disabled && el.offsetParent !== null;
+    const strip = (s) => String(s || '').replace(/\s*\(([^)]*)\)\s*$/, '');
+    const keyOf = (s) => /\(([^)]*)\)\s*$/.exec(String(s || ''))?.[1] || '';
+    // üst çubuktaki komutlar
+    for (const b of document.querySelectorAll('#appbar button[title]')) {
+      if (!visible(b) || b.id === 'btn-palette') continue;
+      items.push({ group: t('Komutlar'), icon: '⌘', label: strip(b.title), hint: keyOf(b.title), run: () => b.click() });
+    }
+    for (const l of document.querySelectorAll('#appbar label.tgl')) {
+      const inp = l.querySelector('input');
+      items.push({
+        group: t('Komutlar'),
+        icon: inp.checked ? '◉' : '○',
+        label: `${l.title}: ${inp.checked ? t('kapat') : t('aç')}`,
+        run: () => {
+          inp.checked = !inp.checked;
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+      });
+    }
+    const exp = $('#export-menu');
+    for (const o of exp.options) {
+      if (!o.value) continue;
+      items.push({
+        group: t('Komutlar'),
+        icon: '↗',
+        label: `${exp.options[0].textContent.replace('…', '')}: ${o.textContent}`,
+        run: () => {
+          exp.value = o.value;
+          exp.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+      });
+    }
+    const lng = $('#lang');
+    items.push({
+      group: t('Komutlar'),
+      icon: '🌐',
+      label: lng.value === 'tr' ? 'Language: English' : 'Dil: Türkçe',
+      run: () => {
+        lng.value = lng.value === 'tr' ? 'en' : 'tr';
+        lng.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+    });
+    // paneller
+    for (const id of TABS) {
+      const b = $(`#tab-${id}`);
+      items.push({ group: t('Paneller'), icon: '▢', label: b.title || b.textContent, run: () => b.click() });
+    }
+    // projeler
+    for (const p of PRESETS) {
+      items.push({
+        group: t('Projeler'),
+        icon: '◆',
+        label: p.name,
+        hint: p.group,
+        keywords: p.group,
+        hiddenUntilSearch: true,
+        run: () => {
+          if (p.form) {
+            fillForm(p.form);
+            generate();
+          } else {
+            record();
+            loadCircuit(p.build());
+          }
+          setStatus(`“${p.name}” ${t('projesi yüklendi.')}`);
+        },
+      });
+    }
+    // parçalar (sahneye ekle)
+    for (const p of allParts()) {
+      if (p.hidden || p.type === 'junction') continue;
+      items.push({
+        group: t('Parça ekle'),
+        icon: '+',
+        label: partName(p),
+        hint: p.category,
+        keywords: `${p.type} ${p.prefix || ''} ${p.name}`,
+        hiddenUntilSearch: true,
+        run: () => addPart(p.type),
+      });
+    }
+    return items;
+  },
+});
+$('#btn-palette').addEventListener('click', () => palette.open());
+
 window.__app = {
   get circuit() {
     return circuit;

@@ -4,6 +4,7 @@ const svg = (d, extra = '') =>
 
 export const ICON = {
   logo: `<svg class="ico logo-ico" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M9.5 1 3 9h4.5L6.5 15 13 7H8.5z" fill="currentColor"/></svg>`,
+  search: svg('<circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14"/>'),
   new: svg('<path d="M4 1.75h5L12.25 5v9.25H4z"/><path d="M9 1.75V5h3.25"/><path d="M8 8v4M6 10h4"/>'),
   open: svg('<path d="M1.75 4.25v8.5h11l1.5-6H4.5l-1.5 6"/><path d="M1.75 4.25V3h4l1 1.25h5.5v2.5"/>'),
   save: svg('<path d="M2.25 2.25h9l2.5 2.5v9h-11.5z"/><path d="M5 2.25v3.5h5v-3.5M4.75 13.75v-4h6.5v4"/>'),

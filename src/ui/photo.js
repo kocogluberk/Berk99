@@ -135,8 +135,8 @@ function draw() {
     // parça bacakları
     S.spec.parts.forEach((p, k) => {
       const pts = (p.legs || []).map(pt);
-      g.strokeStyle = '#3d8bfd';
-      g.fillStyle = '#3d8bfd';
+      g.strokeStyle = '#7c7aff';
+      g.fillStyle = '#7c7aff';
       const ok = pts.filter(Boolean);
       if (ok.length > 1) {
         g.beginPath();
@@ -152,7 +152,7 @@ function draw() {
         if (i === 0) {
           g.fillStyle = '#fff';
           g.fillText(p.id || `P${k + 1}`, q[0] + r * 1.4, q[1] - r * 1.2);
-          g.fillStyle = '#3d8bfd';
+          g.fillStyle = '#7c7aff';
         }
       });
     });
