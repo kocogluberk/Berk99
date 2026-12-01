@@ -198,3 +198,71 @@ test('3.6 sensörler, 3.7 anahtarlar', () => {
   a.run(0.1);
   a.ok(4);
 });
+
+test('4.1 transistör anahtar, 4.2 kazanç', () => {
+  const t = open('l4-transistor-anahtar');
+  t.not(1);
+  t.set(t.find('switch'), { closed: true });
+  t.run(0.1);
+  t.ok(1);
+  near(t.ans(3), 14.5, 1.2);
+  t.set(t.c.components.find((x) => x.type === 'resistor' && x.props.resistance === 10000), { resistance: 1e6 });
+  t.run(0.1);
+  t.ok(5);
+
+  const k = open('l4-kazanc');
+  near(k.ans(0), 38, 3, 'Ib');
+  const beta = k.ans(2);
+  assert.ok(beta > 150 && beta < 350, `β ${beta}`);
+  const rb = k.c.components.find((x) => x.type === 'resistor' && x.props.resistance === 220000);
+  k.set(rb, { resistance: 440000 });
+  k.run(0.1);
+  k.ok(4);
+  k.set(rb, { resistance: 22000 });
+  k.run(0.1);
+  k.ok(5);
+});
+
+test('4.3 motor, 4.4 regülatör', () => {
+  const m = open('l4-motor');
+  m.set(m.find('switch'), { closed: true });
+  m.run(0.3);
+  m.ok(0);
+  near(m.ans(1), 0.55, 0.05);
+  const p = m.ans(2);
+  assert.ok(p > 0.2 && p < 1, `P ${p}`);
+  m.set(m.find('switch'), { closed: false });
+  m.run(0.3);
+  m.ok(5);
+
+  const r = open('l4-regulator');
+  near(r.ans(0), 5, 0.1);
+  r.set(r.find('dcsupply'), { voltage: 9 });
+  r.run(0.1);
+  r.ok(1);
+  r.set(r.find('dcsupply'), { voltage: 6 });
+  r.run(0.1);
+  r.ok(4);
+});
+
+test('4.5 gece lambası, 4.6 555', () => {
+  const g = open('l4-opamp');
+  g.set(g.find('ldr'), { lux: 5 });
+  g.run(0.2);
+  g.ok(1);
+  g.set(g.find('ldr'), { lux: 300 });
+  g.run(0.2);
+  g.ok(3);
+  g.set(g.find('potentiometer'), { position: 97 });
+  g.run(0.2);
+  g.ok(5);
+
+  const t = open('l4-555');
+  t.run(2);
+  t.set(t.find('electrolytic'), { capacitance: 22 });
+  t.run(0.2);
+  t.ok(4);
+  t.set(t.c.components.find((x) => x.type === 'resistor' && x.props.resistance === 47000), { resistance: 10000 });
+  t.run(0.2);
+  t.ok(5);
+});
