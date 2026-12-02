@@ -146,10 +146,34 @@ const vision = {
   },
 };
 
+/** Material Design 3 görünümü (Android) + dokunuşta dalgalanma efekti */
+export function enableMd3() {
+  const root = document.documentElement;
+  if (root.classList.contains('md3-ready')) return;
+  root.classList.add('md3', 'md3-ready');
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      const b = e.target.closest?.('button, .chip, .strip-card');
+      if (!b || b.disabled) return;
+      b.classList.add('md-ripple-host');
+      const r = b.getBoundingClientRect();
+      const d = Math.max(r.width, r.height) * 2;
+      const s = document.createElement('span');
+      s.className = 'md-ripple';
+      Object.assign(s.style, { width: `${d}px`, height: `${d}px`, left: `${e.clientX - r.left - d / 2}px`, top: `${e.clientY - r.top - d / 2}px` });
+      b.appendChild(s);
+      setTimeout(() => s.remove(), 500);
+    },
+    true,
+  );
+}
+
 /** Mobilde window.devre'yi kurar (masaüstünde ve tarayıcıda hiçbir şey yapmaz) */
 export function installMobilePlatform() {
   if (!isNative || window.devre) return;
   document.documentElement.classList.add('native', `native-${mobilePlatform}`);
+  if (mobilePlatform === 'android') enableMd3();
   const menuHandlers = [];
   window.devre = {
     mobile: true,
@@ -171,7 +195,7 @@ export function installMobilePlatform() {
   const syncBar = () => {
     const light = document.documentElement.dataset.theme === 'light';
     StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }).catch(() => {});
-    if (mobilePlatform === 'android') StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#0e0f11' }).catch(() => {});
+    if (mobilePlatform === 'android') StatusBar.setBackgroundColor({ color: light ? '#fff8f4' : '#17130e' }).catch(() => {});
   };
   new MutationObserver(syncBar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   syncBar();
@@ -194,3 +218,5 @@ export function installMobilePlatform() {
 }
 
 installMobilePlatform();
+// tarayıcıda önizleme: ?md3 ile Android görünümü
+if (!isNative && /[?&]md3\b/.test(globalThis.location?.search || '')) enableMd3();

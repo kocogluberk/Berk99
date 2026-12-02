@@ -1,0 +1,152 @@
+/* =====================================================================
+   Android: Material Design 3 (yalnız html.md3 altında etkin).
+   Turuncu kaynaktan türetilmiş tonal şema; Roboto Flex; hap göstergeli
+   gezinme çubuğu / rayı, FAB, alttan açılan sayfa, snackbar, MD3 anahtar.
+   ===================================================================== */
+:root.md3 {
+  --md-primary: #ffb95c;
+  --md-on-primary: #462a00;
+  --md-primary-container: #643f00;
+  --md-on-primary-container: #ffddb6;
+  --md-secondary-container: #574425;
+  --md-on-secondary-container: #fadebc;
+  --md-surface: #17130e;
+  --md-surface-low: #1f1b16;
+  --md-surface-container: #231f1a;
+  --md-surface-high: #2e2924;
+  --md-surface-highest: #39342e;
+  --md-on-surface: #ebe1d9;
+  --md-on-surface-variant: #d4c4b5;
+  --md-outline: #9d8e81;
+  --md-outline-variant: #51453a;
+  --md-inverse-surface: #ebe1d9;
+  --md-inverse-on-surface: #352f2a;
+  --bg: var(--md-surface);
+  --panel: var(--md-surface-container);
+  --panel-2: var(--md-surface-high);
+  --panel-3: var(--md-surface-highest);
+  --line: var(--md-outline-variant);
+  --line-2: var(--md-outline-variant);
+  --text: var(--md-on-surface);
+  --text-strong: var(--md-on-surface);
+  --muted: var(--md-on-surface-variant);
+  --accent: var(--md-primary);
+  --accent-2: #ffddb6;
+  --accent-ink: var(--md-on-primary);
+  --accent-soft: var(--md-secondary-container);
+  --input-bg: var(--md-surface-low);
+  --hover: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
+  --glass: color-mix(in srgb, var(--md-surface-container) 92%, transparent);
+  --radius: 20px;
+  --radius-lg: 16px;
+  --ui: 'Roboto Flex Variable', 'Roboto Flex', Roboto, 'Segoe UI', system-ui, sans-serif;
+}
+:root.md3[data-theme='light'] {
+  --md-primary: #845400;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #ffddb6;
+  --md-on-primary-container: #2a1700;
+  --md-secondary-container: #fadebc;
+  --md-on-secondary-container: #271904;
+  --md-surface: #fff8f4;
+  --md-surface-low: #fcf2ea;
+  --md-surface-container: #f6ece4;
+  --md-surface-high: #f0e6de;
+  --md-surface-highest: #ebe1d9;
+  --md-on-surface: #1f1b16;
+  --md-on-surface-variant: #51453a;
+  --md-outline: #837468;
+  --md-outline-variant: #d4c4b5;
+  --md-inverse-surface: #352f2a;
+  --md-inverse-on-surface: #f9efe7;
+}
+.md3 body { font-family: var(--ui); letter-spacing: 0.1px; }
+
+/* yüzeyler: kenarlık yerine ton farkı */
+.md3 #appbar { background: var(--md-surface) !important; border-bottom: 0 !important; }
+.md3 #stage, .md3 #info section, .md3 #strip, .md3 #setup { border: 0 !important; border-radius: 16px; }
+.md3 #info section { background: var(--md-surface-container) !important; }
+.md3 #stage { background: var(--md-surface-low); }
+.md3 .modal-card, .md3 .pop, .md3 .cmdk-card { border: 0 !important; border-radius: 28px !important; background: var(--md-surface-high) !important; }
+.md3 .pop.menu { border-radius: 4px !important; padding: 8px 0; background: var(--md-surface-container) !important; }
+.md3 .pop.menu button { border-radius: 0 !important; height: 48px !important; padding: 0 16px !important; }
+
+/* düğmeler: hap; dolu (filled) ve tonal */
+.md3 button { border-radius: 20px; font-weight: 500; letter-spacing: 0.1px; }
+.md3 button.primary { border-radius: 20px; background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; }
+.md3 button.small { border-radius: 20px; }
+.md3 .seg2 { border-radius: 20px; padding: 0; border: 1px solid var(--md-outline); background: transparent; overflow: hidden; gap: 0; }
+.md3 .seg2 button { border-radius: 0 !important; border: 0 !important; border-left: 1px solid var(--md-outline) !important; }
+.md3 .seg2 button:first-child { border-left: 0 !important; }
+.md3 .seg2 button.on { background: var(--md-secondary-container) !important; color: var(--md-on-secondary-container) !important; border-color: var(--md-outline) !important; }
+.md3 input[type='number'], .md3 input[type='text'], .md3 input:not([type]), .md3 input[type='search'], .md3 select, .md3 textarea { border-radius: 4px; border-color: var(--md-outline); background: transparent; }
+.md3 .strip-search input { border-radius: 28px !important; background: var(--md-surface-high); border: 0; height: 48px; }
+
+/* MD3 anahtar (switch) */
+.md3 .sw input { width: 52px; height: 32px; border-radius: 16px; background: var(--md-surface-highest); border: 2px solid var(--md-outline); }
+.md3 .sw input::after { width: 16px; height: 16px; top: 6px; left: 6px; background: var(--md-outline); }
+.md3 .sw input:checked { background: var(--md-primary); border-color: var(--md-primary); }
+.md3 .sw input:checked::after { width: 24px; height: 24px; top: 2px; left: 2px; transform: translateX(20px); background: var(--md-on-primary); }
+
+/* çalıştır = FAB (genişletilmiş) */
+.md3 .runbtn { background: var(--md-primary-container) !important; color: var(--md-on-primary-container) !important; border-radius: 16px !important; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0, 0.15) !important; font-weight: 500 !important; }
+
+/* snackbar */
+.md3 .toast { background: var(--md-inverse-surface) !important; color: var(--md-inverse-on-surface) !important; border: 0 !important; border-radius: 4px !important; padding: 14px 16px !important; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35); backdrop-filter: none; }
+.md3 .toast::before { display: none; }
+
+/* parça kartları: dolu kart */
+.md3 .strip-card { background: var(--md-surface-high) !important; border: 0 !important; border-radius: 12px !important; }
+.md3 .mt { background: var(--md-surface-high); border: 0; border-radius: 12px; }
+.md3 .code-view { border: 0; border-radius: 12px; background: var(--md-surface-low); }
+.md3 .chip { border-radius: 8px; border-color: var(--md-outline); }
+
+/* dalgalanma (ripple) */
+.md3 .md-ripple-host { position: relative; overflow: hidden; }
+.md3 .md-ripple { position: absolute; border-radius: 50%; pointer-events: none; background: currentColor; opacity: 0.16; transform: scale(0); animation: md-ripple 0.45s ease-out forwards; }
+@keyframes md-ripple { to { transform: scale(1); opacity: 0; } }
+
+/* ---------------- telefon: üst uygulama çubuğu + gezinme çubuğu + FAB ---------------- */
+@media (max-width: 700px) {
+  .md3 { --nav-h: 80px; --top-h: 64px; }
+  .md3 #appbar { height: auto; min-height: calc(64px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 4px 0 8px !important; }
+  .md3 .proj-btn { font-size: 22px; font-weight: 400; height: 48px !important; }
+  .md3 .proj-btn .ico:first-child { display: none; }
+  .md3 #btn-settings { width: 48px !important; height: 48px !important; border-radius: 50% !important; }
+  .md3 #rail { background: var(--md-surface-container) !important; border: 0 !important; padding: 12px 0 calc(16px + env(safe-area-inset-bottom)) !important; }
+  .md3 #rail .rail-group.tabs button { background: transparent !important; box-shadow: none !important; color: var(--md-on-surface-variant) !important; font-size: 12px !important; font-weight: 500; gap: 4px !important; padding: 0 !important; min-height: 56px; position: relative; }
+  .md3 #rail .rail-group.tabs button .ico { position: relative; z-index: 1; width: 24px; height: 24px; margin-top: 4px; }
+  .md3 #rail .rail-group.tabs button::before { content: ''; position: absolute; top: 0; left: 50%; width: 64px; height: 32px; border-radius: 16px; transform: translateX(-50%) scaleX(0.4); opacity: 0; background: var(--md-secondary-container); transition: transform 0.2s, opacity 0.2s; }
+  .md3 #rail .rail-group.tabs button.active { color: var(--md-on-surface) !important; font-weight: 700; }
+  .md3 #rail .rail-group.tabs button.active::before { opacity: 1; transform: translateX(-50%) scaleX(1); }
+  .md3 #rail .rail-group.tabs button.active .ico { color: var(--md-on-secondary-container); }
+  .md3 #rail #modes button { border-radius: 8px !important; height: 32px !important; min-height: 32px !important; background: var(--md-surface-container) !important; border: 1px solid var(--md-outline) !important; color: var(--md-on-surface-variant) !important; backdrop-filter: none; }
+  .md3 #rail #modes button.active { background: var(--md-secondary-container) !important; color: var(--md-on-secondary-container) !important; border-color: transparent !important; }
+  .md3 #rail #modes { top: calc(64px + env(safe-area-inset-top) + 8px); }
+  .md3 .runbox { right: 16px; bottom: calc(80px + env(safe-area-inset-bottom) + 16px); }
+  .md3 .runbtn { height: 56px !important; padding: 0 20px !important; }
+  .md3 #setup, .md3 #info, .md3 #app.wide-left #setup { border-radius: 28px 28px 0 0 !important; background: var(--md-surface-low) !important; box-shadow: 0 -1px 3px rgba(0, 0, 0, 0.3) !important; bottom: calc(80px + env(safe-area-inset-bottom)) !important; }
+  .md3 .sheet-grip { background: var(--md-surface-low) !important; height: 36px; }
+  .md3 .sheet-grip::after { width: 32px; height: 4px; margin-top: 16px; background: var(--md-on-surface-variant); opacity: 0.4; }
+  .md3 .stage-tb { top: 52px; }
+  .md3 #info-tabs { background: var(--md-surface-low); border: 0; border-radius: 0; border-bottom: 1px solid var(--md-outline-variant); padding: 0; }
+  .md3 #info-tabs button { height: 48px; border-radius: 0; position: relative; }
+  .md3 #info-tabs button.on { background: transparent; color: var(--md-primary); }
+  .md3 #info-tabs button.on::after { content: ''; position: absolute; left: 25%; right: 25%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--md-primary); }
+}
+
+/* ---------------- tablet: gezinme rayı + iki bölme ---------------- */
+@media (min-width: 701px) {
+  .md3 #rail { background: transparent !important; border: 0 !important; width: 80px; padding: 8px 0 !important; }
+  .md3 #rail button { background: transparent !important; box-shadow: none !important; position: relative; font-size: 12px !important; font-weight: 500; color: var(--md-on-surface-variant) !important; padding-top: 4px !important; }
+  .md3 #rail button .ico { position: relative; z-index: 1; width: 24px; height: 24px; }
+  .md3 #rail button::before { content: ''; position: absolute; top: 4px; left: 50%; width: 56px; height: 32px; border-radius: 16px; transform: translateX(-50%) scaleX(0.4); opacity: 0; background: var(--md-secondary-container); transition: transform 0.2s, opacity 0.2s; }
+  .md3 #rail button.active::before { opacity: 1; transform: translateX(-50%) scaleX(1); }
+  .md3 #rail button.active { color: var(--md-on-surface) !important; font-weight: 700; }
+  .md3 #rail button.active .ico { color: var(--md-on-secondary-container); }
+  .md3 .rail-sep { background: var(--md-outline-variant); margin: 8px 16px; }
+  .md3 #info-tabs { background: var(--md-surface-container); border: 0; border-radius: 16px; }
+  .md3 #info-tabs button { border-radius: 20px; }
+  .md3 #info-tabs button.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+  .md3 #app.drawer-open #setup { background: var(--md-surface-low) !important; border-radius: 16px !important; }
+}
