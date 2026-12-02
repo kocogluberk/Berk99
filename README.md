@@ -209,6 +209,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/mcu/` | Kart pin haritaları, Arduino C ve Python ayrıştırıcıları/yorumlayıcıları, modül kütüphaneleri, örnek programlar |
 | `src/models/` | Parçaların prosedürel 3B modelleri |
 | `src/presets.js` | Breadboard üzerinde hazır projeler |
+| `src/projects.js`, `src/ui/projects-panel.js` | Proje kataloğu (zorluk, açıklama, ilgili ders, malzeme listesi), derslerden türetilen projeler; Projeler paneli (arama, filtre, favoriler, Projelerim) |
 | `src/safety.js` | Güvenlik modu: tehlike analizi |
 | `src/sensors/map.js`, `src/ui/phone-sensors.js` | Telefon sensörü dönüşümleri (eğim, dB, lüks, NMEA) ve sensör yöneticisi |
 | `src/render-quality.js` | Görüntü kalitesi seviyeleri |
@@ -218,7 +219,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/ui/parts-strip.js`, `src/ui/part-thumbs.js` | Alt parça şeridi ve 3B küçük resimler |
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |
-| `src/lessons/` | Ders içerikleri (seviye 1–12) ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
+| `src/lessons/` | Ders içerikleri (seviye 1–12), sınavlar, tasarım görevleri ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
 | `src/scene.js` | Sahne, kamera, akım animasyonu, fare etkileşimi |
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |
