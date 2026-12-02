@@ -52,7 +52,7 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 
 ### Dersler
 
-**Öğretici simülasyon:** 7 seviyede 51 detaylı ders. Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 12 seviyede 76 detaylı ders. Her ders dört bölümden oluşur:
 
 - **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.
@@ -68,13 +68,18 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 | 5 · AC ve ölçüm | Sinüs, tepe ve RMS · osiloskop ve sinyal jeneratörü · trafo, doğrultma ve filtre · RC filtre ve Bode |
 | 6 · Dijital ve mikrodenetleyici | Mantık kapıları · D flip-flop · 555 + CD4017 yürüyen ışık · Arduino Blink · buton ve pull-up · ADC · PWM · seri port · kesmeler · sensörle termometre/alarm · hata ayıklama · Raspberry Pi ile Python |
 | 7 · Arduino ile programlama | Değişkenler ve taşma · if/else · for/while · fonksiyonlar · diziler · String ve seri komutlar · millis ile delay'siz çoklu görev · buton kenar algılama ve debounce · enum + switch durum makinesi · sensör ortalaması, map ve PWM · histerezisli termostat. Görevler kodun çıktısıyla otomatik kontrol edilir; “Çözümü göster / karta yükle”. |
+| 8 · Sensörler ve modüller | HC-SR04 ultrasonik mesafe (pulseIn) · DHT11 ile LM35 (dijital/analog) · PIR + LDR akıllı lamba · I2C LCD 16×2 · servo darbe genişliği ve step motor adımları · röle modülü (aktif-LOW, flyback) |
+| 9 · Haberleşme ve IoT | UART ve HC-05 Bluetooth (TX/RX çapraz, baud) · I2C adresleri (BMP280 + BH1750) · SPI ve RFID kapı kilidi · SD karta CSV kaydı ve RTC · nRF24 kablosuz iki kart, IoT katmanları |
+| 10 · Güç elektroniği | mAh ve Li-ion CC/CV şarj (TP4056) · 7805 ile LM2596 verim ve ısı karşılaştırması · lojik seviyeli MOSFET ile 12 V fan · L298N H-köprü yön/hız · sigorta, ters polarite diyotu, akım ölçümü |
+| 11 · Devre tasarımı | Gereksinimden prototipe tasarım döngüsü · datasheet okuma ve %50 güç payı · güç bütçesi ve pil ömrü · pull-up, dekuplaj, tolerans ve en kötü durum · malzeme listesi, dışa aktarma ve PCB kuralları |
+| 12 · Mini projeler | Üç bölgeli park sensörü · akıllı ev ışığı (PIR + LDR + röle + 12 V lamba) · OLED ekranlı hava istasyonu (DHT11 + BMP280) · durum makineli hırsız alarmı (şifre, seri komut) |
 
 ### Öğrenme araçları
 
 - **🔎 Neden? paneli:** seçili parçanın davranışını o anki gerçek değerlerle formül formül açıklar (Ohm yasası, LED akımı ve önerilen direnç, kondansatörde Q, E ve bağlı dirençle τ, transistör bölgesi ve β, MOSFET Vgs, op-amp girişleri, 555 frekansını bağlı R1/R2/C’den bulur…); bağlantı noktalarında Kirchhoff akım toplamı; “Konuyu öğren” ilgili dersi açar.
 - **🧮 Araçlar sekmesi:** renk kodu (iki yönlü), LED direnci, gerilim bölücü (hedef için R2), Ohm/güç çarkı, RC (dolma eğrisi), 555 (hedef frekans için R2), seri/paralel, pil ömrü ve ADC hesaplayıcıları; `4k7`, `100n` gibi girişler, E12/E24’e yuvarlama, sonucu tek tıkla seçili parçaya uygulama.
 - **📖 Sözlük ve formül kartları:** 104 terim (tanım, birim, formül, örnek, ilgili ders); ders metinlerinde terimler otomatik bağlantı olur, tıklayınca açıklama baloncuğu; 29 formüllük yazdırılabilir kopya kâğıdı.
-- **🎯 Tasarım görevleri:** 11 açık uçlu problem (LED’den 10 mA, 5 V’tan 3,3 V, yalnızca 100 Ω ile 150 Ω, 555 ile 1 Hz, karanlıkta yanan lamba, Arduino ile 12 V motor, yalnızca NAND ile XOR…). Program devrenin kopyasında test tezgâhı kurar (ışığı değiştirir, anahtarlara basar, potu çevirir) ve 1–3 yıldız verir.
+- **🎯 Tasarım görevleri:** 17 açık uçlu problem (LED’den 10 mA, 5 V’tan 3,3 V, yalnızca 100 Ω ile 150 Ω, 555 ile 1 Hz, karanlıkta yanan lamba, Arduino ile 12 V motor, yalnızca NAND ile XOR, 12 V’tan verimli 5 V, MOSFET ile fan, kodla çarpışma uyarısı, sınırlı servo, pil bütçesi, ters pile dayanıklı devre…). Program devrenin kopyasında test tezgâhı kurar (ışığı değiştirir, anahtarlara basar, potu çevirir) ve 1–3 yıldız verir.
 - **🧭 Rehberli kurulum:** her hazır projeyi adım adım kendin kur; sıradaki parça sahnede yarı saydam hayalet olarak, bağlanacak uçlar yanıp sönen noktalar olarak gösterilir; doğru yerleştirme otomatik algılanır.
 - **📝 Seviye sınavları, 🏅 rozetler ve 📜 sertifika:** her seviyede rastgele 10 soruluk sınav (%70 geçer), 18 rozet, beceri haritası ve ada özel yazdırılabilir başarı sertifikası.
 
@@ -132,6 +137,7 @@ Koyu kömür tonları ve turuncu vurgu; her bölüm ayrı, yuvarlak köşeli bir
 
 - **Üst çubuk:** proje menüsü (Yeni, Aç, Kaydet, Yeniden adlandır, Hazır projeler, Fotoğraftan kur), geri al/yinele, **Düzenle | Simüle Et** kipi, turuncu **▶ Çalıştır** + hız + sıfırla, komut paleti, kaydet, ⚙ ayarlar (tema, dil, görüntü kalitesi, akım/etiket/gerilim/ses, güvenlik modu, dışa aktarma, ekran görüntüsü) ve ? yardım.
 - **Sol ray (isimli):** paneller (Parçalar, Projeler, Dersler, Araçlar, Oluştur; dokununca yandan çekmece açılır) ve çizim araçları (Seç, Alan, Kablo, Ölç, Döndür, Not, Sil).
+- **Dersler ekranı:** ilerleme halkası ve “Devam et” düğmesi, açılır seviye kartları (seviye başına ilerleme çubuğu), numaralı ders kartları (parça çipleri, “Sıradaki” işareti), ders sayfasında seviye renginde başlık şeridi ve ilerleme çubuğu, ders bitince kutlama kartı.
 - **Alan seçimi (toplu seçim):** *Alan* aracıyla (kısayol 4) fareyle ya da parmakla sürükleyerek kutu çiz; içindeki parçalar seçilir. Dokunarak parça ekle/çıkar, Shift/Ctrl ile mevcut seçime ekle. Seçim çubuğundan *Tümünü seç* (Ctrl+A), *Döndür* ve *Sil*; Ctrl+Z ile geri alınır.
 - **Sahne kartı:** 3B | Şema geçişi; görünümü sığdır, seçiliye odaklan, uzaklaş/yakınlaş, tam ekran.
 - **Sağ sütun:** *Kod · main.ino* kartı (renklendirilmiş kod, hata satırı, Düzenle/Yükle) ve *Canlı Ölçümler* (pin ya da parça kanalı, 2 sn'lik dalga grafiği, gerilim/akım/frekans); altında seçili parça, analiz ve malzeme listesi.
@@ -211,7 +217,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/ui/parts-strip.js`, `src/ui/part-thumbs.js` | Alt parça şeridi ve 3B küçük resimler |
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |
-| `src/lessons/` | Ders içerikleri (seviye 1–6) ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
+| `src/lessons/` | Ders içerikleri (seviye 1–12) ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
 | `src/scene.js` | Sahne, kamera, akım animasyonu, fare etkileşimi |
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |

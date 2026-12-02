@@ -100,6 +100,10 @@ const DICT = {
   'Komut paleti: komut, parça veya proje ara (Ctrl+K)': 'Command palette: search commands, parts or projects (Ctrl+K)',
   'Sonuç yok': 'No results',
   'IoT ve güç': 'IoT & power',
+  // v1.6 dersler
+  'Devam et': 'Continue', Başla: 'Start', Sıradaki: 'Up next', 'Tebrikler! Bu ders tamamlandı.': 'Congratulations! Lesson completed.', İlerleme: 'Progress',
+  'Sensörler ve modüller': 'Sensors and modules', 'Haberleşme ve IoT': 'Communication and IoT', 'Güç elektroniği': 'Power electronics', 'Devre tasarımı': 'Circuit design', 'Mini projeler': 'Mini projects',
+  'Her ders:': 'Each lesson:', '(simülasyon kontrol eder) →': '(the simulation checks it) →',
   // v1.4 stüdyo arayüzü
   Alan: 'Area', 'Alan seç': 'Area select', 'Alan seç: sürükleyerek birden çok parçayı seç (4)': 'Area select: drag to select several parts (4)',
   'Tümünü seç': 'Select all', 'Tüm parçaları seç (Ctrl+A)': 'Select all parts (Ctrl+A)', 'Seçilenleri döndür (R)': 'Rotate selection (R)',
@@ -224,6 +228,9 @@ const PATTERNS = [
   [/^Sınav (\d+\/\d+)$/, (m) => `Quiz ${m[1]}`],
   [/^Seviye (\d+)$/, (m) => `Level ${m[1]}`],
   [/^(\d+) \/ (\d+) ders tamamlandı$/, (m) => `${m[1]} / ${m[2]} lessons completed`],
+  [/^(\d+) \/ (\d+) ders tamamlandı · (\d+) seviye$/, (m) => `${m[1]} / ${m[2]} lessons completed · ${m[3]} levels`],
+  [/^(\d+)\/(\d+) sınav sorusu doğru$/, (m) => `${m[1]}/${m[2]} quiz answers correct`],
+  [/^Sonraki ders: (.+) →$/, (m) => `Next lesson: ${m[1]} →`],
   [/^(\d+) parça seçili$/, (m) => `${m[1]} parts selected`],
   [/^(.+) kopyalandı\. Ctrl\+V ile yapıştır\.$/, (m) => `${m[1]} copied. Paste with Ctrl+V.`],
   [/^Kaydedildi: (.+)$/, (m) => `Saved: ${m[1]}`],

@@ -8,6 +8,8 @@ import { BADGES, summarize, earnedBadges, skillMap, certificateHTML } from './pr
 export { LESSONS };
 
 const KEY = 'devre3b.lessons.v5';
+const OPEN_KEY = 'devre3b.lessons.openLevels';
+const LEVEL_ICONS = ['', '🔌', '⚖️', '🧩', '🔺', '〰️', '🔢', '💻', '📡', '🌐', '🔋', '📐', '🚀'];
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 /** Ders metni biçimi: **kalın**, *italik*, `kod`, satır sonu; HTML etiketlerine izin verilir (içerik bize ait). */
@@ -348,39 +350,73 @@ export class LessonPanel {
     const total = LESSONS.length;
     const done = LESSONS.filter((l) => this.isDone(l)).length;
     const next = LESSONS.find((l) => !this.isDone(l));
+    const pct = total ? done / total : 0;
+    const C = 2 * Math.PI * 30;
+    let openLv;
+    try {
+      openLv = JSON.parse(localStorage.getItem(OPEN_KEY) || 'null');
+    } catch {
+      openLv = null;
+    }
+    if (!Array.isArray(openLv)) openLv = [next?.level ?? 1];
+    const num = (l) => (l.title.match(/^(\d+\.\d+)\s+/) || [])[1] || '';
+    const name = (l) => l.title.replace(/^\d+\.\d+\s+/, '');
     this.root.innerHTML = `
-      <div class="ls-head">
-        <h2>🎓 Öğretici simülasyon</h2>
-        <p class="hint">Her ders dört bölümden oluşur: <b>📖 Konu</b> (teori, formüller, grafikler) → <b>🔧 Uygulama</b> (devreyi kur, ölç, hesapla; simülasyon kontrol eder) → <b>❓ Sınav</b> → <b>📝 Özet</b>. Seviyeler birbirinin üstüne kurulur; sırayla ilerlemen önerilir.</p>
-        <div class="ls-prog"><div style="width:${(done / total) * 100}%"></div></div>
-        <div class="ls-progtext">${done} / ${total} ders tamamlandı${next ? ` · <button type="button" class="link ls-continue" data-id="${next.id}">Sıradaki: ${esc(next.title)} →</button>` : ' · 🏆 Hepsi bitti!'}</div>
+      <div class="ls-head ls-hero">
+        <div class="ls-hero-top">
+          <svg class="ls-ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" class="ls-ring-bg"/><circle cx="36" cy="36" r="30" class="ls-ring-fg" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 36 36)"/><text x="36" y="40" text-anchor="middle">%${Math.round(pct * 100)}</text></svg>
+          <div class="ls-hero-txt">
+            <h2>🎓 Öğretici simülasyon</h2>
+            <div class="ls-progtext">${done} / ${total} ders tamamlandı · ${LEVELS.length} seviye</div>
+            <div class="ls-prog"><div style="width:${pct * 100}%"></div></div>
+          </div>
+        </div>
+        ${next ? `<button type="button" class="primary ls-continue" data-id="${next.id}"><span>${done ? 'Devam et' : 'Başla'}</span><b>${esc(next.title)}</b><i aria-hidden="true">→</i></button>` : '<div class="lesson-done">🏆 Tüm dersler bitti!</div>'}
+        <p class="hint">Her ders: <b>📖 Konu</b> → <b>🔧 Uygulama</b> (simülasyon kontrol eder) → <b>❓ Sınav</b> → <b>📝 Özet</b>.</p>
         ${this.badgeStripHTML()}
       </div>
       ${LEVELS.map((lv) => {
         const ls = LESSONS.filter((l) => l.level === lv.n);
         const d = ls.filter((l) => this.isDone(l)).length;
-        return `<section class="ls-level">
-          <div class="ls-lvtitle"><span class="ls-badge lv${lv.n}">Seviye ${lv.n}</span><b>${esc(lv.title)}</b><span class="ls-count">${d}/${ls.length}</span>${this.examButtonHTML(lv.n)}</div>
+        const isOpen = openLv.includes(lv.n);
+        return `<details class="ls-level lv${lv.n}" data-lv="${lv.n}" ${isOpen ? 'open' : ''}>
+          <summary class="ls-lvtitle"><span class="ls-lvico" aria-hidden="true">${LEVEL_ICONS[lv.n] || '🎓'}</span><span class="ls-lvname"><small>Seviye ${lv.n}</small><b>${esc(lv.title)}</b><span class="ls-lvbar"><i style="width:${ls.length ? (d / ls.length) * 100 : 0}%"></i></span></span><span class="ls-count">${d}/${ls.length}</span>${this.examButtonHTML(lv.n)}<span class="ls-chev" aria-hidden="true">›</span></summary>
           <p class="hint">${md(lv.desc)}</p>
           <div class="ls-cards">${ls
             .map((l) => {
               const ok = this.isDone(l);
               const p = this.progress[l.id];
               const started = !ok && p && ((p.steps || []).length || Object.keys(p.quiz || {}).length);
-              return `<button type="button" class="ls-card ${ok ? 'ok' : started ? 'started' : ''}" data-id="${l.id}">
-                <span class="ls-st">${ok ? '✓' : started ? '◐' : '○'}</span>
-                <span class="ls-ct"><b>${esc(l.title)}</b><small>${esc(l.tagline || '')}</small></span>
-                <span class="ls-dur">${esc(l.duration || '')}</span>
+              const isNext = next && next.id === l.id;
+              return `<button type="button" class="ls-card ${ok ? 'ok' : started ? 'started' : ''} ${isNext ? 'next' : ''}" data-id="${l.id}">
+                <span class="ls-num">${ok ? '✓' : esc(num(l))}</span>
+                <span class="ls-ct"><b>${esc(name(l))}</b><small>${esc(l.tagline || '')}</small>${(l.parts || []).length ? `<span class="ls-chips">${l.parts.slice(0, 3).map((x) => `<em>${esc(x)}</em>`).join('')}</span>` : ''}</span>
+                <span class="ls-dur">${isNext ? '<span class="ls-nextb">Sıradaki</span>' : ''}${esc(l.duration || '')}</span>
               </button>`;
             })
             .join('')}</div>
-        </section>`;
+        </details>`;
       }).join('')}
       ${this.challengesHTML()}
       <p class="hint"><button type="button" class="link ls-reset">İlerlemeyi sıfırla</button></p>`;
     this.root.querySelectorAll('.ls-card[data-id], .ls-continue').forEach((b) => b.addEventListener('click', () => this.open(b.dataset.id)));
     this.root.querySelectorAll('[data-ch]').forEach((b) => b.addEventListener('click', () => this.openChallenge(b.dataset.ch)));
-    this.root.querySelectorAll('[data-exam]').forEach((b) => b.addEventListener('click', () => this.startExam(Number(b.dataset.exam))));
+    this.root.querySelectorAll('[data-exam]').forEach((b) =>
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.startExam(Number(b.dataset.exam));
+      }),
+    );
+    this.root.querySelectorAll('details.ls-level').forEach((d) =>
+      d.addEventListener('toggle', () => {
+        const open = [...this.root.querySelectorAll('details.ls-level[open]')].map((x) => Number(x.dataset.lv));
+        try {
+          localStorage.setItem(OPEN_KEY, JSON.stringify(open));
+        } catch {
+          /* depolama yok */
+        }
+      }),
+    );
     this.root.querySelector('.ls-awards')?.addEventListener('click', () => {
       this.view = 'awards';
       this.render();
@@ -405,13 +441,18 @@ export class LessonPanel {
       ['quiz', `❓ Sınav${q.answered ? ` ${q.right}/${q.total}` : ''}`],
       ['summary', '📝 Özet'],
     ];
+    const prog = (done.size + q.answered) / Math.max(1, l.steps.length + q.total);
     this.root.innerHTML = `
       <div class="ls-top">
         <button type="button" class="small ls-back">← Dersler</button>
         <span class="ls-badge lv${l.level}">Seviye ${l.level} · ${esc(lv?.title || '')}</span>
       </div>
-      <h2 class="ls-title">${this.isDone(l) ? '✓ ' : ''}${esc(l.title)}</h2>
-      <div class="ls-meta">⏱ ${esc(l.duration || '')}${l.parts?.length ? ` · 🧰 ${l.parts.map(esc).join(', ')}` : ''}</div>
+      <div class="ls-band lv${l.level}">
+        <span class="ls-lvico" aria-hidden="true">${LEVEL_ICONS[l.level] || '🎓'}</span>
+        <div><h2 class="ls-title">${this.isDone(l) ? '✓ ' : ''}${esc(l.title)}</h2>
+        <div class="ls-meta">⏱ ${esc(l.duration || '')}${l.parts?.length ? ` · 🧰 ${l.parts.map(esc).join(', ')}` : ''}</div></div>
+      </div>
+      <div class="ls-lprog" title="İlerleme"><i style="width:${(prog * 100).toFixed(0)}%"></i></div>
       ${l.goals?.length ? `<div class="ls-goals"><b>Bu derste öğreneceklerin</b><ul>${l.goals.map((g) => `<li>${md(g)}</li>`).join('')}</ul></div>` : ''}
       <div class="ls-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" aria-selected="${this.tab === k}" class="${this.tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
       <div class="ls-body">${this.tabHTML(l)}</div>
@@ -433,6 +474,8 @@ export class LessonPanel {
     if (prev) prev.onclick = () => this.open(LESSONS[idx - 1].id);
     const nx = this.root.querySelector('.ls-next');
     if (nx) nx.onclick = () => this.open(LESSONS[idx + 1].id);
+    const nx2 = this.root.querySelector('.ls-next2');
+    if (nx2) nx2.onclick = () => this.open(LESSONS[idx + 1].id);
     this.bindTab(l);
   }
 
@@ -546,7 +589,7 @@ export class LessonPanel {
       <h3>Akılda kalsın</h3>
       <ul>${(l.summary || []).map((x) => `<li>${md(x)}</li>`).join('')}</ul>
       ${l.further ? `<div class="ls-box tip"><b>🚀 Kendin dene</b><div>${md(l.further)}</div></div>` : ''}
-      ${done ? '<div class="lesson-done">✓ Bu ders tamamlandı.</div>' : '<p class="hint">Dersi tamamlamak için tüm uygulama adımlarını bitir ve sınavı cevapla.</p>'}
+      ${done ? `<div class="ls-celebrate"><div class="ls-confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div><div class="ls-cel-ico">🎉</div><b>Tebrikler! Bu ders tamamlandı.</b><span>${this.quizScore(l).right}/${this.quizScore(l).total} sınav sorusu doğru</span>${LESSONS[LESSONS.indexOf(l) + 1] ? `<button type="button" class="primary ls-next2">Sonraki ders: ${esc(LESSONS[LESSONS.indexOf(l) + 1].title)} →</button>` : ''}</div>` : '<p class="hint">Dersi tamamlamak için tüm uygulama adımlarını bitir ve sınavı cevapla.</p>'}
     </div>`;
   }
 

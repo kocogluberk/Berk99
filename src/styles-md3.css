@@ -150,3 +150,14 @@
   .md3 #info-tabs button.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
   .md3 #app.drawer-open #setup { background: var(--md-surface-low) !important; border-radius: 16px !important; }
 }
+
+/* dersler: MD3 kartları */
+.md3 .ls-hero { border: 0; border-radius: 28px; background: var(--md-surface-high); }
+.md3 details.ls-level { border: 0; border-radius: 16px; background: var(--md-surface-container); }
+.md3 .ls-card { border-radius: 12px; }
+.md3 .ls-continue.primary { border-radius: 16px; background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.md3 .ls-band { border: 0; border-radius: 16px; }
+.md3 .ls-tabs { border: 0; border-radius: 20px; background: var(--md-surface-container); }
+.md3 .ls-tabs button { border-radius: 16px; }
+.md3 .ls-tabs button.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.md3 .ls-celebrate { border: 0; border-radius: 28px; }
