@@ -1,6 +1,8 @@
 // Three.js sahnesi: devrenin 3B gösterimi, akım animasyonu ve fare etkileşimi.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { QUALITY, savedQuality, pixelRatioFor } from './render-quality.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { termKey } from './circuit.js';
 import { getPart, localTerminals } from './parts/index.js';
@@ -46,12 +48,14 @@ export class CircuitView {
 
   _initRenderer() {
     const r = new THREE.WebGLRenderer({ antialias: true });
-    // dokunmatik cihazlarda (telefon/tablet) GPU yükünü hafiflet: piksel oranı sınırı ve daha ucuz gölge süzgeci
-    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    r.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.75 : 2));
-    r.shadowMap.enabled = true;
-    r.shadowMap.type = coarse ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    // kalite ayarı (Yüksek / Dengeli / Pil tasarrufu): piksel oranı, gölge, ortam yansıması
+    this.quality = savedQuality();
+    const Q = QUALITY[this.quality];
+    r.setPixelRatio(pixelRatioFor(this.quality, window.devicePixelRatio));
+    r.shadowMap.enabled = Q.shadows;
+    r.shadowMap.type = Q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.05;
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.container.appendChild(r.domElement);
     this.renderer = r;
@@ -92,7 +96,8 @@ export class CircuitView {
     this.controls.minDistance = 2;
     this.controls.maxDistance = 150;
 
-    scene.add(new THREE.HemisphereLight(0xe6ecf5, 0x15171b, 0.85));
+    this.hemi = new THREE.HemisphereLight(0xe6ecf5, 0x15171b, 0.85);
+    scene.add(this.hemi);
     const fill = new THREE.DirectionalLight(0xcfd8e6, 0.35);
     fill.position.set(-18, 14, -10);
     scene.add(fill);
@@ -100,6 +105,9 @@ export class CircuitView {
     sun.position.set(12, 30, 14);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.02;
+    this.sun = sun;
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -40;
     sc.right = sc.top = 40;
@@ -140,7 +148,7 @@ export class CircuitView {
 
     this.selRing = new THREE.Mesh(
       new THREE.RingGeometry(0.92, 1, 64),
-      new THREE.MeshBasicMaterial({ color: 0x3d8bfd, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x7c7aff, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
     );
     this.selRing.rotation.x = -Math.PI / 2;
     this.selRing.visible = false;
@@ -150,7 +158,7 @@ export class CircuitView {
     this.viaGroup = new THREE.Group();
     scene.add(this.viaGroup);
     this.viaGeo = new THREE.SphereGeometry(0.16, 14, 10);
-    this.viaMat = new THREE.MeshStandardMaterial({ color: 0x3d8bfd, emissive: 0x0b3a80, roughness: 0.4 });
+    this.viaMat = new THREE.MeshStandardMaterial({ color: 0x7c7aff, emissive: 0x0b3a80, roughness: 0.4 });
     this.viaSelMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, roughness: 0.4 });
     this.selectedVia = null;
 
@@ -166,12 +174,13 @@ export class CircuitView {
 
     this.previewLine = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-      new THREE.LineDashedMaterial({ color: 0x3d8bfd, dashSize: 0.3, gapSize: 0.2 }),
+      new THREE.LineDashedMaterial({ color: 0x7c7aff, dashSize: 0.3, gapSize: 0.2 }),
     );
     this.previewLine.visible = false;
     scene.add(this.previewLine);
 
     this._initEffects(scene);
+    this.setQuality(this.quality);
 
     this.probeMarkers = [0xef4444, 0x111827].map((c) => {
       const m = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 16), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.4 }));
@@ -268,6 +277,36 @@ export class CircuitView {
     if (!keepCamera) this.fitView();
   }
 
+  /** Görüntü kalitesi: 'high' | 'balanced' | 'low' */
+  setQuality(q) {
+    const Q = QUALITY[q] || QUALITY.high;
+    this.quality = QUALITY[q] ? q : 'high';
+    const r = this.renderer;
+    r.setPixelRatio(pixelRatioFor(this.quality, window.devicePixelRatio));
+    if (r.shadowMap.enabled !== Q.shadows || (Q.shadows && this.sun.shadow.mapSize.x !== Q.shadowSize)) {
+      r.shadowMap.enabled = Q.shadows;
+      r.shadowMap.type = Q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+      // gölge ayarı değişince malzemeler yeniden derlenmeli
+      this.scene.traverse((o) => {
+        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true));
+      });
+    }
+    if (Q.environment) {
+      if (!this._envTex) {
+        const pm = new THREE.PMREMGenerator(r);
+        this._envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+        pm.dispose();
+      }
+      this.scene.environment = this._envTex;
+      this.scene.environmentIntensity = Q.envIntensity * (this._theme === 'light' ? 1.15 : 1);
+    } else this.scene.environment = null;
+    this.hemi.intensity = Q.hemi;
+    this._resize?.();
+  }
+
   /** Açık / koyu tema: sahne arka planı ve masa tonu. */
   setTheme(theme) {
     const light = theme === 'light';
@@ -276,6 +315,7 @@ export class CircuitView {
     this.scene.background?.dispose?.();
     this.scene.background = makeBackground(light);
     this.scene.fog.color.setHex(light ? 0xe4e4e7 : 0x0a0b0c);
+    if (this.scene.environment) this.scene.environmentIntensity = QUALITY[this.quality].envIntensity * (light ? 1.15 : 1);
     const old = this.table.material.map;
     this.table.material.map = makeTableTexture(light);
     this.table.material.needsUpdate = true;
@@ -361,12 +401,30 @@ export class CircuitView {
   }
 
   _addWireObj(w) {
-    const mat = new THREE.MeshStandardMaterial({ color: this.wireColor(w), roughness: 0.45, metalness: 0.1 });
+    // PVC yalıtım: hafif parlak (clearcoat); uçlarda soyulmuş bakır/kalaylı tel
+    const mat = new THREE.MeshPhysicalMaterial({ color: this.wireColor(w), roughness: 0.42, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.35 });
     const mesh = new THREE.Mesh(wireGeometry(this._wirePoints(w)), mat);
     mesh.castShadow = true;
     mesh.userData.wireId = w.id;
     this.circuitGroup.add(mesh);
     this.wireObjs.set(w.id, mesh);
+    this._wireEnds(mesh, w);
+  }
+
+  _wireEnds(mesh, w) {
+    if (!this._tipGeo) {
+      this._tipGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.2, 10);
+      this._tipGeo.userData.shared = true;
+      this._tipMat = new THREE.MeshStandardMaterial({ color: 0xd8dce2, metalness: 0.92, roughness: 0.28 });
+    }
+    while (mesh.children.length) mesh.remove(mesh.children[0]);
+    for (const end of [w.a, w.b]) {
+      const p = this.terminalPoint(end.id, end.t);
+      const tip = new THREE.Mesh(this._tipGeo, this._tipMat);
+      tip.position.set(p.x, p.y + 0.06, p.z);
+      tip.userData.wireId = w.id;
+      mesh.add(tip);
+    }
   }
 
   _refreshWire(w) {
@@ -374,6 +432,7 @@ export class CircuitView {
     if (!mesh) return;
     mesh.geometry.dispose();
     mesh.geometry = wireGeometry(this._wirePoints(w));
+    this._wireEnds(mesh, w);
   }
 
   _rebuildConductors() {
@@ -480,7 +539,7 @@ export class CircuitView {
         const v = res.nodeV.get(termKey(w.a.id, w.a.t)) ?? 0;
         mesh.material.color.copy(voltageColor(Math.max(0, Math.min(1, v / vmax))));
       } else mesh.material.color.setHex(this.wireColor(w));
-      mesh.material.emissive.setHex(sel ? 0x3d8bfd : 0x000000);
+      mesh.material.emissive.setHex(sel ? 0x7c7aff : 0x000000);
       mesh.material.emissiveIntensity = sel ? 0.6 : 0;
     }
   }
@@ -1105,7 +1164,7 @@ export class CircuitView {
       const b = modelBounds(obj);
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.1, 0.16, 24),
-        new THREE.MeshBasicMaterial({ color: 0x3d8bfd, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ color: 0x7c7aff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }),
       );
       ring.userData.ghostMat = true;
       ring.rotation.x = -Math.PI / 2;

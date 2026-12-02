@@ -933,7 +933,7 @@ html, body { overscroll-behavior: none; }
   #appbar .group + .group::before { margin-right: 2px; }
   .brand { padding-right: 2px; }
   .brand b, #modes .btxt, #btn-2d .btxt, #btn-palette .btxt, #btn-palette kbd { display: none; }
-  #toggles .tgl, #toggles .sep, #fileops .sep, #btn-shot, #export-menu, #lang, #btn-redo, #btn-new { display: none !important; }
+  #toggles .tgl, #toggles .sep, #fileops .sep, #btn-shot, #export-menu, #lang, #quality, #btn-redo, #btn-new { display: none !important; }
   #btn-palette { min-width: 0; width: 34px; padding: 0 !important; justify-content: center; }
   #modes button { padding: 0 8px; }
   #sim-speed { max-width: 64px; }

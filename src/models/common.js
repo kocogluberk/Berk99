@@ -1,5 +1,6 @@
 // 3B modeller için ortak malzemeler ve yardımcılar.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const WIRE_Y = 0.18;
 
@@ -91,4 +92,40 @@ export function screen(w, h, px = 256) {
     tex.needsUpdate = true;
   };
   return m;
+}
+
+/**
+ * Hareketsiz alt ağları malzemeye göre birleştirir (çizim çağrısını azaltır).
+ * Yalnız doğrudan ve iç içe Mesh'ler; userData taşıyan, InstancedMesh ve keep işaretli olanlar dokunulmaz.
+ */
+export function mergeStatic(group) {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const buckets = new Map();
+  group.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.userData.keep || Object.keys(o.userData).length || Array.isArray(o.material)) return;
+    if (o.material.transparent) return; // saydam baskılar sıralama için ayrı kalsın
+    const key = o.material.uuid;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(o);
+  });
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const geos = [];
+    for (const m of list) {
+      let g = m.geometry.index ? m.geometry : null;
+      if (!g) return;
+      g = g.clone();
+      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+      if (!g.attributes.uv) return;
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+      geos.push(g);
+    }
+    const merged = mergeGeometries(geos, false);
+    if (!merged) continue;
+    for (const m of list) m.parent.remove(m);
+    for (const g of geos) g.dispose();
+    group.add(new THREE.Mesh(merged, list[0].material));
+  }
+  return group;
 }

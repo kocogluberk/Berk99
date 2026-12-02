@@ -310,8 +310,22 @@ function servo() {
   const g = new THREE.Group();
   const body = new THREE.Group();
   body.position.set(0, 0, -3);
-  body.add(box(2.4, 1.3, 1.25, mat(0x1d4ed8, 0.1, 0.5), 0, 0.65, 0));
-  body.add(box(3.2, 0.1, 1.25, mat(0x1d4ed8, 0.1, 0.5), 0, 1.0, 0));
+  // SG90: yarı saydam mavi plastik gövde, montaj kulakları (vida delikli), dişli kulesi, yan etiket
+  const shell = new THREE.MeshPhysicalMaterial({ color: 0x2457d6, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.3, transparent: true, opacity: 0.94 });
+  body.add(box(2.4, 1.3, 1.25, shell, 0, 0.65, 0));
+  body.add(box(3.2, 0.1, 1.25, shell, 0, 1.0, 0));
+  for (const s of [-1, 1]) {
+    const hole = cyl(0.1, 0.1, 0.12, mat(0x0b0c0e, 0, 1), 12);
+    hole.position.set(s * 1.42, 1.0, 0);
+    body.add(hole);
+  }
+  const tower = cyl(0.42, 0.42, 0.2, shell, 24);
+  tower.position.set(-0.6, 1.4, 0);
+  body.add(tower);
+  const sticker = textPlane('TowerPro  SG90  9g', 2.1, 0.42, { color: '#e8ecf5', bg: '#14181f', font: 'bold 54px sans-serif', px: 512 });
+  sticker.rotation.set(0, 0, 0);
+  sticker.position.set(0, 0.6, 0.628);
+  body.add(sticker);
   const shaft = cyl(0.25, 0.25, 0.3, mat(0xf5f5f5, 0.1, 0.5), 16);
   shaft.position.set(-0.6, 1.45, 0);
   body.add(shaft);
@@ -319,6 +333,14 @@ function servo() {
   horn.position.set(-0.6, 1.65, 0);
   horn.add(box(1.6, 0.08, 0.32, mat(0xf8fafc, 0.1, 0.5), 0.55, 0, 0));
   horn.add(cyl(0.3, 0.3, 0.1, mat(0xf8fafc, 0.1, 0.5), 16));
+  for (let i = 1; i <= 4; i++) {
+    const h = cyl(0.045, 0.045, 0.1, mat(0x9ca3af, 0.1, 0.6), 8);
+    h.position.set(0.3 + i * 0.25, 0.01, 0);
+    horn.add(h);
+  }
+  const screw = cyl(0.08, 0.08, 0.04, metal(), 10);
+  screw.position.y = 0.06;
+  horn.add(screw);
   body.add(horn);
   g.add(body);
   const cols = [0x7c2d12, 0xdc2626, 0xf97316];
@@ -332,8 +354,20 @@ function servo() {
 
 function lcd(c) {
   const wide = c.props.cols === 20;
-  const g = pcb(wide ? 7.6 : 6.2, 2.8, 0x15803d, 0.75);
-  g.add(box(wide ? 6.8 : 5.6, 0.45, 2.0, blackPlastic(), 0, 1.0, -1.55));
+  const W = wide ? 7.6 : 6.2;
+  const g = pcb(W, 2.8, 0x1f5f3a, 0.75);
+  // metal çerçeve (bezel) ve dört montaj deliği
+  g.add(box(wide ? 6.9 : 5.7, 0.42, 2.05, mat(0xb9bfc6, 0.9, 0.3), 0, 0.98, -1.55));
+  g.add(box(wide ? 6.5 : 5.3, 0.06, 1.62, blackPlastic(), 0, 1.2, -1.55));
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      const h = cyl(0.16, 0.16, 0.12, mat(0x0b0c0e, 0, 1), 14);
+      h.position.set(sx * (W / 2 - 0.28), 0.76, -1.55 + sz * 1.12);
+      g.add(h);
+      const ring = cyl(0.24, 0.24, 0.105, mat(0xc7ccd2, 0.9, 0.3), 14);
+      ring.position.copy(h.position);
+      g.add(ring);
+    }
   const disp = screen(wide ? 6.2 : 5.0, 1.3, 512);
   disp.position.set(0, 1.24, -1.55);
   g.add(disp);
@@ -342,18 +376,57 @@ function lcd(c) {
   return g;
 }
 
+let _meshTex = null;
+/** Transdüser ön ızgarası (ince tel örgü) */
+function meshTexture() {
+  if (_meshTex) return _meshTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#16181c';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = '#5b616a';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i <= 128; i += 6) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 128);
+    ctx.moveTo(0, i);
+    ctx.lineTo(128, i);
+    ctx.stroke();
+  }
+  _meshTex = new THREE.CanvasTexture(c);
+  _meshTex.colorSpace = THREE.SRGBColorSpace;
+  return _meshTex;
+}
+
 function hcsr04(c) {
-  const g = pcb(4.4, 2.0, 0x1d4ed8, 0.8);
-  for (const x of [-1.2, 1.2]) {
-    const t = cyl(0.75, 0.75, 1.0, metal(), 28);
+  const g = pcb(4.4, 2.0, 0x1f4fae, 0.8);
+  const meshTex = meshTexture();
+  ['T', 'R'].forEach((lab, i) => {
+    const x = i ? 1.2 : -1.2;
+    const t = cyl(0.75, 0.75, 1.0, mat(0xc4c9cf, 0.92, 0.28), 32);
     t.rotation.x = Math.PI / 2;
     t.position.set(x, 1.3, -1.6);
     g.add(t);
-    const mesh = cyl(0.62, 0.62, 0.02, mat(0x111111, 0.2, 0.8), 28);
-    mesh.rotation.x = Math.PI / 2;
-    mesh.position.set(x, 1.3, -2.11);
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.64, 32), new THREE.MeshStandardMaterial({ map: meshTex, color: 0xffffff, roughness: 0.8, metalness: 0.2 }));
+    mesh.position.set(x, 1.3, -2.105);
+    mesh.rotation.y = Math.PI;
     g.add(mesh);
-  }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.06, 8, 32), mat(0xdfe3e8, 0.95, 0.2));
+    ring.position.set(x, 1.3, -2.1);
+    g.add(ring);
+    const tl = textPlane(lab, 0.3, 0.3, { color: '#f8fafc', font: 'bold 200px sans-serif' });
+    tl.position.set(x, 0.86, -0.6);
+    g.add(tl);
+  });
+  // 4 MHz kristal ve baskı
+  const xt = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.42, 6, 14).rotateZ(Math.PI / 2), mat(0xc9ced4, 0.95, 0.22));
+  xt.position.set(0, 0.95, -1.4);
+  g.add(xt);
+  const nm = textPlane('HC-SR04', 1.2, 0.3, { color: '#e8ecf5', font: 'bold 80px sans-serif', px: 512 });
+  nm.position.set(0, 0.86, -0.55);
+  g.add(nm);
   headerLegs(g, c, 0.75);
   const target = new THREE.Group();
   target.add(box(3, 2, 0.3, mat(0xa16207, 0.1, 0.7), 0, 1.0, 0));
@@ -368,9 +441,13 @@ function hcsr04(c) {
 function dht(c) {
   const g = new THREE.Group();
   const white = c.props.model === 'DHT22';
-  const bodyMat = mat(white ? 0xf1f5f9 : 0x38bdf8, 0.1, 0.5);
+  const bodyMat = mat(white ? 0xf1f5f9 : 0x1f7fd6, 0.05, 0.6);
   g.add(box(1.6, 2.0, 0.7, bodyMat, 0, 1.4, -0.4));
-  for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) g.add(box(0.18, 0.18, 0.02, mat(0x0f172a, 0, 1), -0.5 + j * 0.33, 1.9 - i * 0.3, -0.04));
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) g.add(box(0.22, 0.14, 0.04, mat(0x071423, 0, 1), -0.5 + j * 0.33, 2.05 - i * 0.26, -0.04));
+  const lbl = textPlane(white ? 'DHT22' : 'DHT11', 1.0, 0.22, { color: white ? '#334155' : '#dbeafe', font: 'bold 80px sans-serif' });
+  lbl.rotation.set(0, 0, 0);
+  lbl.position.set(0, 0.58, -0.04);
+  g.add(lbl);
   for (const p of localTerminals(c)) g.add(wireSeg([p.x, 0.4, -0.3], [p.x, 0, p.z], 0.035));
   return g;
 }

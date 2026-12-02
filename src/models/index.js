@@ -13,10 +13,10 @@ import { WIRE_Y } from './common.js';
 
 const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS };
 
-const markerGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.08, 14);
+const markerGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.06, 18);
 const pinGeo = new THREE.BoxGeometry(0.2, 0.06, 0.2);
 const junctionGeo = new THREE.SphereGeometry(0.17, 16, 12);
-const markerMat = new THREE.MeshStandardMaterial({ color: 0xd9dde3, metalness: 0.9, roughness: 0.25 });
+const markerMat = new THREE.MeshStandardMaterial({ color: 0x8e949c, metalness: 0.85, roughness: 0.38 }); // lehim pedi tonu
 const pinMat = new THREE.MeshStandardMaterial({ color: 0xe5c158, metalness: 0.9, roughness: 0.3 });
 const junctionMat = new THREE.MeshStandardMaterial({ color: 0xb0b6bf, metalness: 0.8, roughness: 0.3 });
 

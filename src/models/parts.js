@@ -291,10 +291,19 @@ function button() {
 
 function relay() {
   const g = new THREE.Group();
-  g.add(box(2.4, 1.2, 2.6, mat(0x1d4ed8, 0.1, 0.5), 0, 0.75, 0));
-  const lbl = textPlane('5V RELAY', 2.0, 0.5, { color: '#e5e7eb', font: 'bold 64px sans-serif' });
-  lbl.position.set(0, 1.36, -0.2);
+  // Songle tipi röle: mavi plastik küp, siyah taban, üstte baskı
+  const shell = new THREE.MeshPhysicalMaterial({ color: 0x1f56c9, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.35 });
+  g.add(box(2.4, 1.1, 2.6, shell, 0, 0.8, 0));
+  g.add(box(2.42, 0.18, 2.62, mat(0x141518, 0.05, 0.6), 0, 0.2, 0));
+  const lbl = textPlane('SONGLE', 1.8, 0.38, { color: '#eef2f8', font: 'bold 84px sans-serif', px: 512 });
+  lbl.position.set(0, 1.36, -0.75);
   g.add(lbl);
+  const l2 = textPlane('SRD-05VDC-SL-C', 2.0, 0.28, { color: '#dbe3ef', font: 'bold 60px sans-serif', px: 768 });
+  l2.position.set(0, 1.36, -0.25);
+  g.add(l2);
+  const l3 = textPlane('10A 250VAC  10A 30VDC', 2.0, 0.24, { color: '#c9d3e2', font: '600 52px sans-serif', px: 768 });
+  l3.position.set(0, 1.36, 0.15);
+  g.add(l3);
   const ind = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0xff2222, emissiveIntensity: 0 }));
   ind.position.set(0.8, 1.38, 0.8);
   g.add(ind);

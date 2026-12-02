@@ -29,6 +29,7 @@ import { openPhoto } from './ui/photo.js';
 import { PRICES } from './prices.js';
 import { initPalette } from './ui/palette.js';
 import { analyzeSafety, hazardLevels } from './safety.js';
+import { QUALITY, QUALITY_KEYS, saveQuality } from './render-quality.js';
 import { initMobileLayout } from './ui/mobile-layout.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 
@@ -551,6 +552,19 @@ function addPart(type, pos, props = {}, rot = 0) {
 }
 
 // ------------------------------------------------------------------ analiz paneli
+
+// ------------------------------------------------------------------ görüntü kalitesi
+
+function setQuality(q) {
+  view.setQuality(q);
+  saveQuality(view.quality);
+  $('#quality').value = view.quality;
+}
+$('#quality').value = view.quality;
+$('#quality').addEventListener('change', (e) => {
+  setQuality(e.target.value);
+  setStatus(`${t('Görüntü kalitesi')}: ${t(QUALITY[view.quality].label)}`);
+});
 
 // ------------------------------------------------------------------ güvenlik modu
 
@@ -2227,6 +2241,9 @@ const palette = initPalette({
           }
         },
       });
+    }
+    for (const q of QUALITY_KEYS) {
+      items.push({ group: t('Komutlar'), icon: q === view.quality ? '◉' : '○', label: `${t('Görüntü kalitesi')}: ${t(QUALITY[q].label)}`, run: () => setQuality(q) });
     }
     // paneller
     for (const id of TABS) {

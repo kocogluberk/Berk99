@@ -44,6 +44,11 @@ const CAT_EN = {
 };
 
 const DICT = {
+  'Görüntü kalitesi': 'Graphics quality',
+  Yüksek: 'High',
+  Dengeli: 'Balanced',
+  'Pil tasarrufu': 'Battery saver',
+  'Görüntü kalitesi (gerçekçi ışık ve gölge; pil tasarrufu için düşür)': 'Graphics quality (realistic light and shadows; lower it to save battery)',
   'Güvenlik modu açık: gerçek hayattaki tehlikeler uyarılır.': 'Safety mode on: real-world hazards are flagged.',
   'Güvenlik modu kapalı.': 'Safety mode off.',
   'Güvenlik modu: gerçek hayattaki tehlikeleri uyar': 'Safety mode: warn about real-world hazards',

@@ -1,7 +1,7 @@
 // Detaylı 3B modeller: gerçek parçalara yakın gövde şekilleri, baskılar, bacaklar ve varyantlara göre boyut.
 // Diğer model dosyalarındaki aynı türlerin yerine geçer (index.js'de en son kaydedilir).
 import * as THREE from 'three';
-import { mat, metal, blackPlastic, box, cyl, hcyl, wireSeg } from './common.js';
+import { mat, metal, blackPlastic, box, cyl, hcyl, wireSeg, mergeStatic } from './common.js';
 import { MODELS as BASE } from './parts.js';
 import { LED_COLORS, BJT_MODELS, NMOS_MODELS } from '../parts/semi.js';
 import { localTerminals } from '../parts/index.js';
@@ -642,7 +642,7 @@ function dip(c) {
     g.add(box(0.14, 0.12, 0.04, LEAD, tt.x, 0.36, tt.z));
     g.add(box(0.07, 0.32, 0.035, LEAD, tt.x, 0.14, tt.z));
   }
-  return g;
+  return mergeStatic(g);
 }
 
 // ---------------------------------------------------------------- kayıt
