@@ -202,3 +202,36 @@ export function loopSketch(parts, srcLabel = '9 V', { meter: m } = {}) {
   if (m) s += sym.arrow(x - 40, top + 25, x - 70, top + 25, m);
   return sketch(s, x + 30, 170);
 }
+
+// ---------------------------------------------------------------- kodlu dersler (Seviye 7 ve sonrası)
+
+/** Hazır projeyi kur, ilk karttaki programı değiştir (code verilmezse projenin kendi kodu kalır) */
+export function withCode(name, code) {
+  const c = preset(name);
+  const b = c.components.find((k) => BOARD_TYPES.includes(k.type));
+  if (code != null && b) b.props.code = code;
+  return c;
+}
+/** i. karttaki pin durumu */
+export const pinAt = (x, g, i = 0) => {
+  const b = boards(x)[i];
+  return b ? pinOf(x, b, g) : undefined;
+};
+export const high = (x, g, i = 0) => pinAt(x, g, i)?.mode === 'out' && pinAt(x, g, i)?.value === 1;
+export const low = (x, g, i = 0) => pinAt(x, g, i)?.mode === 'out' && pinAt(x, g, i)?.value === 0;
+export const hasCode = (x, re) => re.test(codeOf(x));
+/** Seri çıktıda deseni sağlayan son satırın ilk yakalanan sayısı */
+export function lastNum(x, re) {
+  const lines = serialOf(x);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = String(lines[i]).match(re);
+    if (m) return parseFloat(String(m[1]).replace(',', '.'));
+  }
+  return null;
+}
+/** Parçanın simülasyon durumu (servo açısı, LCD satırları, röle…) */
+export const stateOf = (x, type, i = 0) => st(x, comps(x, type)[i]);
+/** LCD'de görünen metin (iki satır birleşik) */
+export const lcdText = (x) => (stateOf(x, 'lcd')?.rows || []).join('\n');
+/** OLED'de yazılı metinler */
+export const oledText = (x) => (stateOf(x, 'oled')?.ops || []).filter((o) => o.op === 'text').map((o) => o.s).join(' ');

@@ -55,6 +55,13 @@ export const EXTRA = {
     { q: 'Bir butonun basılma ANINI yakalamak için ne gerekir?', options: ['delay', 'Önceki durumu saklamak', 'analogRead', 'Serial.begin'], answer: 1, explain: 'Kenar algılama: önceki ≠ şimdiki.' },
     { q: 'Histerezisli termostatta iki eşik neden kullanılır?', options: ['Daha hızlı ısıtmak', 'Eşik çevresinde sürekli aç/kapa yapmayı önlemek', 'Daha az kod', 'Sensörü korumak'], answer: 1, explain: 'Ölü bant titreşimi engeller.' },
   ],
+  8: [
+    { q: 'HC-SR04 ile 40 cm uzaklıktaki engelde ECHO süresi yaklaşık?', options: ['580 µs', '2320 µs', '4000 µs', '40 ms'], answer: 1, explain: '40 × 58 = 2320 µs.' },
+    { q: 'Servo 0° için yaklaşık kaç ms darbe ister?', options: ['0', '1', '1,5', '20'], answer: 1, explain: '1 ms → 0°, 2 ms → 180°.' },
+    { q: 'I2C LCD için Arduino Uno’da kaç sinyal kablosu gerekir?', options: ['1', '2', '8', '16'], answer: 1, explain: 'SDA ve SCL (+ VCC ve GND).' },
+    { q: 'Röle modülünde yük hangi uçlar arasına bağlanır ki röle çekince çalışsın?', options: ['NC–COM', 'NO–COM', 'VCC–GND', 'IN–GND'], answer: 1, explain: 'NO, röle çekince COM’a bağlanır.' },
+    { q: 'PIR sensörünün çıkışı hareket bittikten sonra neden bir süre HIGH kalır?', options: ['Arıza', 'Ayarlanabilir bekleme (hold) süresi', 'Isınma', 'Pil zayıf'], answer: 1, explain: 'Trimpotla ayarlanan bekleme süresi titreşimi önler.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */
