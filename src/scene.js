@@ -623,6 +623,11 @@ export class CircuitView {
     this.cb.onSelect?.(sel);
   }
 
+  /** Sahnedeki bütün parçaları seçer */
+  selectAll() {
+    this.select({ kind: 'multi', ids: (this.circuit?.components ?? []).map((c) => c.id) });
+  }
+
   /** Seçili parça kimlikleri (tekli ya da çoklu seçim). */
   selectedIds() {
     const s = this.selected;
@@ -897,6 +902,14 @@ export class CircuitView {
     this._setPointer(e);
     const hit = this._pick();
     this.downInfo = { x: e.clientX, y: e.clientY, hit, shift: e.shiftKey };
+    // alan seçimi aracı: fareyle ya da parmakla sürükleyerek kutu çiz (parçaların üstünden başlasa da)
+    if (this.mode === 'area') {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      this.box = { x0: e.clientX - rect.left, y0: e.clientY - rect.top, rect, add: e.shiftKey || e.ctrlKey || e.metaKey, area: true };
+      this.controls.enabled = false;
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+      return;
+    }
     if (this.mode !== 'select') return;
     // büküm tutamağı
     if (this.viaGroup.children.some((m) => m.visible)) {
@@ -912,7 +925,7 @@ export class CircuitView {
     }
     if (!hit && e.shiftKey) {
       const rect = this.renderer.domElement.getBoundingClientRect();
-      this.box = { x0: e.clientX - rect.left, y0: e.clientY - rect.top, rect };
+      this.box = { x0: e.clientX - rect.left, y0: e.clientY - rect.top, rect, add: true };
       this.controls.enabled = false;
       this.renderer.domElement.setPointerCapture(e.pointerId);
       return;
@@ -1054,11 +1067,22 @@ export class CircuitView {
     }
     if (this.box) {
       const b = this.box;
+      const down = this.downInfo;
       this.box = null;
       this.boxEl.hidden = true;
       this.controls.enabled = true;
       this.downInfo = null;
-      if (b.x1 == null) return;
+      if (e.type === 'pointercancel') return;
+      // dokunma / tıklama (sürüklemeden): alan aracında parçayı seçime ekle/çıkar, boşlukta seçimi temizle
+      if (b.x1 == null || Math.hypot(b.x1 - b.x0, b.y1 - b.y0) < 6) {
+        if (!b.area) return;
+        const hit = down?.hit;
+        if (hit?.kind === 'comp') {
+          const ids = this.selectedIds();
+          return this.select({ kind: 'multi', ids: ids.includes(hit.id) ? ids.filter((i) => i !== hit.id) : [...ids, hit.id] });
+        }
+        return this.select(null);
+      }
       const [xa, xb] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1)];
       const [ya, yb] = [Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)];
       const ids = [];
@@ -1070,7 +1094,7 @@ export class CircuitView {
         const sy = ((1 - p.y) / 2) * b.rect.height;
         if (sx >= xa && sx <= xb && sy >= ya && sy <= yb) ids.push(c.id);
       }
-      this.select({ kind: 'multi', ids: [...this.selectedIds(), ...ids] });
+      this.select({ kind: 'multi', ids: [...(b.add ? this.selectedIds() : []), ...ids] });
       return;
     }
     if (!this.circuit || !this.downInfo) return;

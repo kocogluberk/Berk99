@@ -101,6 +101,10 @@ const DICT = {
   'Sonuç yok': 'No results',
   'IoT ve güç': 'IoT & power',
   // v1.4 stüdyo arayüzü
+  Alan: 'Area', 'Alan seç': 'Area select', 'Alan seç: sürükleyerek birden çok parçayı seç (4)': 'Area select: drag to select several parts (4)',
+  'Tümünü seç': 'Select all', 'Tüm parçaları seç (Ctrl+A)': 'Select all parts (Ctrl+A)', 'Seçilenleri döndür (R)': 'Rotate selection (R)',
+  'Seçilenleri sil (Del)': 'Delete selection (Del)', 'Seçimi kaldır (Esc)': 'Clear selection (Esc)', 'parça seçili': 'parts selected', Seçim: 'Selection',
+  'Alan seç: parmağını ya da fareyi sürükleyerek kutu çiz; içindeki parçalar seçilir. Dokunarak parça ekle/çıkar, sonra Sil.': 'Area select: drag a box with your finger or mouse; parts inside get selected. Tap to add/remove a part, then Delete.',
   'Aç… (Ctrl+O)': 'Open… (Ctrl+O)', 'Yeniden adlandır': 'Rename', 'Hazır projeler': 'Example projects', 'Fotoğraftan devre kur': 'Build circuit from photo',
   'Proje: yeni, aç, kaydet, yeniden adlandır': 'Project: new, open, save, rename', 'Adsız devre': 'Untitled circuit', 'Devrenin adı': 'Circuit name',
   Düzenle: 'Edit', 'Simüle Et': 'Simulate', 'Çalışma kipi': 'Work mode', 'Düzenle: simülasyon durur, parçaları rahatça kur': 'Edit: simulation stops, build freely',

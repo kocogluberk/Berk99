@@ -78,7 +78,9 @@ const view = new CircuitView($('#viewport'), {
       else if (sel?.kind === 'wire') sb.textContent = '▸ kablo';
       else sb.textContent = '';
     }
-    mobileUI.onSelect(sel);
+    updateSelbar(sel);
+    // alan seçiminde dokunulan parça için özellik sayfası kendiliğinden açılmasın
+    if (!(sel && view.mode === 'area')) mobileUI.onSelect(sel);
     if (sel?.kind === 'comp' || sel?.kind === 'wire') {
       const c = sel.kind === 'comp' ? circuit.getComponent(sel.id) : null;
       setInfoTab?.(c && getPart(c.type).board ? 'code' : 'props');
@@ -1687,16 +1689,32 @@ function toast(msg, kind = '') {
 function setMode(mode) {
   view.setMode(mode);
   document.querySelectorAll('#modes button[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
-  $('#sb-mode').textContent = { select: 'Seç / Taşı', wire: 'Kablo', probe: 'Ölç' }[mode];
+  updateSelbar(view.selected);
+  $('#sb-mode').textContent = { select: 'Seç / Taşı', area: 'Alan seç', wire: 'Kablo', probe: 'Ölç' }[mode];
   setStatus(
     {
       select: 'Seç / Taşı: parçaya tıkla veya sürükle. Butonlara basılı tut.',
+      area: 'Alan seç: parmağını ya da fareyi sürükleyerek kutu çiz; içindeki parçalar seçilir. Dokunarak parça ekle/çıkar, sonra Sil.',
       wire: 'Kablo: ilk uca (metal uç, breadboard deliği veya kart pini) tıkla.',
       probe: 'Ölç: iki noktaya sırayla tıkla, aradaki gerilimi gör.',
     }[mode],
   );
   showProbe(null);
 }
+
+/** Çoklu seçim çubuğu: kaç parça seçili, tümünü seç, döndür, sil */
+function updateSelbar(sel) {
+  const bar = document.getElementById('selbar');
+  if (!bar) return;
+  const n = sel?.kind === 'multi' ? sel.ids.length : 0;
+  const areaOn = !!document.querySelector('#modes [data-mode="area"].active');
+  bar.hidden = !(n > 1 || (areaOn && sel?.kind === 'comp'));
+  $('#selbar-n').textContent = `${sel?.kind === 'multi' ? n : 1} ${t('parça seçili')}`;
+}
+$('#selbar-all').addEventListener('click', () => view.selectAll());
+$('#selbar-rot').addEventListener('click', () => rotateSelected());
+$('#selbar-del').addEventListener('click', () => deleteSelected());
+$('#selbar-x').addEventListener('click', () => view.select(null));
 
 function updateRunButton() {
   const b = $('#btn-run');
@@ -1750,7 +1768,8 @@ window.addEventListener('keydown', (e) => {
     else if (k === 'd') {
       copySelected();
       paste();
-    } else return;
+    } else if (k === 'a') view.selectAll();
+    else return;
     e.preventDefault();
     return;
   }
@@ -1761,7 +1780,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     view.cancel();
-    if (view.mode === 'select') view.select(null);
+    if (view.mode === 'select' || view.mode === 'area') view.select(null);
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
     if (view.selectedVia != null) {
       record();
@@ -1775,6 +1794,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === '1') setMode('select');
   else if (e.key === '2') setMode('wire');
   else if (e.key === '3') setMode('probe');
+  else if (e.key === '4') setMode('area');
   else if (e.key === ' ') {
     e.preventDefault();
     $('#btn-run').click();

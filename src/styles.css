@@ -230,7 +230,7 @@ button.link:hover { background: none; text-decoration: underline; }
 #stage { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 #viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 #viewport canvas { display: block; touch-action: none; }
-#viewport canvas[data-mode='wire'], #viewport canvas[data-mode='probe'] { cursor: crosshair; }
+#viewport canvas[data-mode='wire'], #viewport canvas[data-mode='probe'], #viewport canvas[data-mode='area'] { cursor: crosshair; }
 .label-layer { position: absolute; inset: 0; pointer-events: none; }
 .comp-label {
   background: rgba(14, 16, 20, 0.86);
@@ -261,7 +261,7 @@ button.link:hover { background: none; text-decoration: underline; }
 .empty h2 { color: var(--text); margin: 0 0 6px; font-size: 15px; font-weight: 600; }
 .banner { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; background: var(--panel); border: 1px solid var(--line-2); border-top: 2px solid var(--accent); border-radius: var(--radius); padding: 6px 10px; display: flex; gap: 8px; align-items: center; font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
 .banner[hidden] { display: none; }
-.select-box { position: absolute; border: 1px dashed var(--accent); background: var(--accent-soft); pointer-events: none; z-index: 5; }
+.select-box { position: absolute; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 4px; pointer-events: none; z-index: 5; }
 
 /* ---------- sağ inceleme paneli ---------- */
 #info section { border-bottom: 1px solid var(--line); padding: 0 12px 12px; }
@@ -1320,4 +1320,18 @@ html, body { overscroll-behavior: none; }
   #rail.info-open .rail-group.tabs button[role='tab'].active { color: var(--muted) !important; font-weight: 500; }
   #rail.info-open .rail-group.tabs button[role='tab'].active::before { opacity: 0 !important; }
   #rail.info-open .rail-group.tabs button[role='tab'].active .ico { color: inherit !important; }
+}
+
+/* çoklu seçim çubuğu (sahnenin altında ortada yüzer) */
+.selbar { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 14px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); white-space: nowrap; }
+.selbar[hidden] { display: none !important; }
+.selbar-n { font-weight: 700; color: var(--accent); margin-right: 4px; font-size: 13px; }
+.selbar button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; }
+.selbar button.ib { width: 34px; padding: 0; justify-content: center; }
+.selbar button.danger { background: color-mix(in srgb, var(--bad) 14%, transparent); }
+@media (max-width: 700px) {
+  .selbar { bottom: calc(var(--nav-h, 72px) + env(safe-area-inset-bottom) + 84px); max-width: calc(100vw - 24px); padding-left: 10px; }
+  .selbar button[data-text] .btxt { display: none; }
+  .selbar #selbar-del .btxt { display: inline; }
+  .selbar button { height: 40px; }
 }

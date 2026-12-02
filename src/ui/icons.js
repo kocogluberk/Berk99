@@ -31,6 +31,8 @@ export const ICON = {
   save: svg('<path d="M2.25 2.25h9l2.5 2.5v9h-11.5z"/><path d="M5 2.25v3.5h5v-3.5M4.75 13.75v-4h6.5v4"/>'),
   undo: svg('<path d="M5.5 3.5 2.5 6.5l3 3"/><path d="M2.5 6.5h7a4 4 0 0 1 0 8H7"/>'),
   redo: svg('<path d="m10.5 3.5 3 3-3 3"/><path d="M13.5 6.5h-7a4 4 0 0 0 0 8H9"/>'),
+  close: svg('<path d="M4 4l8 8M12 4l-8 8"/>'),
+  area: svg('<path d="M2 5V2.5h2.5M7 2.5h2M11.5 2.5H14V5M14 7.5v1.5M14 11.5V14h-2.5M9 14H7M4.5 14H2v-2.5M2 9V7.5"/><path d="M6.5 6.5 12 9l-2.25.75L9 12z"/>'),
   select: svg('<path d="M3 2.25 12.5 7.5l-4 1.25L7 13z"/><path d="m8.5 8.75 3.5 4"/>'),
   wire: svg('<circle cx="3" cy="12.5" r="1.5"/><circle cx="13" cy="3.5" r="1.5"/><path d="M4.5 12.5H8V3.5h3.5"/>'),
   probe: svg('<path d="M10.25 1.75 14.25 5.75 7 13 3 9z"/><path d="M3 9l-1.25 5.25L7 13M6.5 5.5l4 4"/>'),

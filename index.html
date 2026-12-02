@@ -86,6 +86,7 @@
         <div class="rail-sep" role="separator"></div>
         <div class="rail-group tools" id="modes" aria-label="Çizim araçları">
           <button data-mode="select" class="active" data-icon="select" data-text="Seç" title="Seç ve taşı (1)"></button>
+          <button data-mode="area" data-icon="area" data-text="Alan" title="Alan seç: sürükleyerek birden çok parçayı seç (4)"></button>
           <button data-mode="wire" data-icon="wire" data-text="Kablo" title="Kablo çek (2)"></button>
           <button data-mode="probe" data-icon="probe" data-text="Ölç" title="Voltmetre probu (3)"></button>
           <button id="tool-rotate" data-icon="rotate" data-text="Döndür" title="Seçili parçayı döndür (R)"></button>
@@ -159,6 +160,13 @@
           <button id="btn-zoomout" class="ib" data-icon="minus" title="Uzaklaş"></button>
           <button id="btn-zoomin" class="ib" data-icon="plus" title="Yakınlaş"></button>
           <button id="btn-full" class="ib" data-icon="full" title="Tam ekran"></button>
+        </div>
+        <div id="selbar" class="selbar" hidden role="toolbar" aria-label="Seçim">
+          <span id="selbar-n" class="selbar-n"></span>
+          <button id="selbar-all" class="small" data-icon="area" data-text="Tümünü seç" title="Tüm parçaları seç (Ctrl+A)"></button>
+          <button id="selbar-rot" class="small" data-icon="rotate" data-text="Döndür" title="Seçilenleri döndür (R)"></button>
+          <button id="selbar-del" class="small danger" data-icon="trash" data-text="Sil" title="Seçilenleri sil (Del)"></button>
+          <button id="selbar-x" class="small ib" data-icon="close" title="Seçimi kaldır (Esc)"></button>
         </div>
         <div id="tooltip" hidden></div>
         <div id="probe-readout" hidden></div>

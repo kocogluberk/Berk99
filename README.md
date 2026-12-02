@@ -131,7 +131,8 @@ Araçlar sekmesinde tüm kaynaklar canlı değerleriyle görünür. Kamera gör�
 Koyu kömür tonları ve turuncu vurgu; her bölüm ayrı, yuvarlak köşeli bir kart.
 
 - **Üst çubuk:** proje menüsü (Yeni, Aç, Kaydet, Yeniden adlandır, Hazır projeler, Fotoğraftan kur), geri al/yinele, **Düzenle | Simüle Et** kipi, turuncu **▶ Çalıştır** + hız + sıfırla, komut paleti, kaydet, ⚙ ayarlar (tema, dil, görüntü kalitesi, akım/etiket/gerilim/ses, güvenlik modu, dışa aktarma, ekran görüntüsü) ve ? yardım.
-- **Sol ray (isimli):** paneller (Parçalar, Projeler, Dersler, Araçlar, Oluştur; dokununca yandan çekmece açılır) ve çizim araçları (Seç, Kablo, Ölç, Döndür, Not, Sil).
+- **Sol ray (isimli):** paneller (Parçalar, Projeler, Dersler, Araçlar, Oluştur; dokununca yandan çekmece açılır) ve çizim araçları (Seç, Alan, Kablo, Ölç, Döndür, Not, Sil).
+- **Alan seçimi (toplu seçim):** *Alan* aracıyla (kısayol 4) fareyle ya da parmakla sürükleyerek kutu çiz; içindeki parçalar seçilir. Dokunarak parça ekle/çıkar, Shift/Ctrl ile mevcut seçime ekle. Seçim çubuğundan *Tümünü seç* (Ctrl+A), *Döndür* ve *Sil*; Ctrl+Z ile geri alınır.
 - **Sahne kartı:** 3B | Şema geçişi; görünümü sığdır, seçiliye odaklan, uzaklaş/yakınlaş, tam ekran.
 - **Sağ sütun:** *Kod · main.ino* kartı (renklendirilmiş kod, hata satırı, Düzenle/Yükle) ve *Canlı Ölçümler* (pin ya da parça kanalı, 2 sn'lik dalga grafiği, gerilim/akım/frekans); altında seçili parça, analiz ve malzeme listesi.
 - **Alt “Parça ekle” şeridi:** arama + gerçek 3B modelden çizilmiş küçük resimli parça kartları (tıkla: ekle, sürükle: istediğin yere bırak; son kullanılanlar başta).
