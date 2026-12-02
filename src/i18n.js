@@ -9,6 +9,7 @@ const KEY = 'devre3b.lang';
 
 const PART_EN = {
   mq2: 'Gas / smoke sensor (MQ-2)', soundsensor: 'Sound sensor (KY-038)', rain: 'Rain sensor', flame: 'Flame sensor', acs712: 'Current sensor (ACS712)',
+  sw420: 'Vibration sensor (SW-420)', qmc5883: 'Compass module (QMC5883L)', neo6m: 'GPS module (NEO-6M)',
   bmp280: 'Pressure & temperature sensor (BMP280)', bh1750: 'Light intensity sensor (BH1750)', hall: 'Hall magnetic sensor (A3144)', irobstacle: 'IR obstacle sensor',
   touch: 'Touch sensor (TTP223)', l298n: 'Motor driver (L298N)', relaymod: 'Relay module (5 V, 1 ch)', lm2596: 'DC-DC buck converter (LM2596)',
   tp4056: 'Li-ion charger (TP4056)', vibmotor: 'Vibration motor', fan: 'Fan (12 V)', solenoid: 'Solenoid lock (12 V)', mosfetmod: 'MOSFET driver module (IRF520)',
@@ -44,6 +45,23 @@ const CAT_EN = {
 };
 
 const DICT = {
+  'Telefon sensörleri': 'Phone sensors',
+  'Telefonun sensörünü kullan': 'Use the phone sensor',
+  'Telefon sensörünü bırak': 'Release the phone sensor',
+  'bu cihazda olmayabilir': 'may not be available on this device',
+  'izin isteniyor…': 'requesting permission…',
+  bağlı: 'connected',
+  'izin yok': 'no permission',
+  kullanılamıyor: 'unavailable',
+  kapalı: 'off',
+  yok: 'n/a',
+  Eğim: 'Tilt',
+  Sallama: 'Shake',
+  Pusula: 'Compass',
+  Mikrofon: 'Microphone',
+  'Işık (kamera)': 'Light (camera)',
+  Konum: 'Location',
+  Dokunma: 'Touch',
   'Görüntü kalitesi': 'Graphics quality',
   Yüksek: 'High',
   Dengeli: 'Balanced',

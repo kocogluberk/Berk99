@@ -46,3 +46,11 @@ test('Capacitor yapılandırması ve yerel projeler', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
   assert.ok(!Object.keys(pkg.dependencies).some((k) => k.startsWith('@capacitor/')));
 });
+
+test('telefon sensörleri için yerel izinler tanımlı', () => {
+  const man = readFileSync(new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
+  for (const p of ['RECORD_AUDIO', 'CAMERA', 'ACCESS_FINE_LOCATION', 'INTERNET']) assert.ok(man.includes(`android.permission.${p}`), p);
+  assert.match(man, /android.hardware.camera" android:required="false"/);
+  const plist = readFileSync(new URL('../ios/App/App/Info.plist', import.meta.url), 'utf8');
+  for (const k of ['NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSLocationWhenInUseUsageDescription', 'NSMotionUsageDescription', 'NSPhotoLibraryUsageDescription']) assert.ok(plist.includes(`<key>${k}</key>`), k);
+});

@@ -697,11 +697,94 @@ function sdcard(c) {
   return g;
 }
 
+// ---------------------------------------------------------------- telefon sensörüyle beslenen modüller
+
+function sw420(c) {
+  const S = moduleBoard(c, { w: 2.4, d: 2.2, color: PCB.blue, label: 'SW-420' });
+  const { g, cx, cz, D, top } = S;
+  const can = cyl(0.26, 0.26, 0.75, mat(0x1d4ed8, 0.2, 0.4), 20);
+  can.rotation.z = Math.PI / 2;
+  can.position.set(cx, top + 0.27, cz - D / 2 + 0.45);
+  g.add(can);
+  g.add(chip(0.6, 0.45, cx + 0.55, top, cz + 0.15, 'LM393'));
+  g.add(trimPot(cx - 0.55, top, cz + 0.15));
+  const pwr = smdLed(0xef4444, cx - 0.9, top, cz + D / 2 - 0.2);
+  const det = smdLed(0x22c55e, cx + 0.9, top, cz + D / 2 - 0.2);
+  g.add(pwr.mesh, det.mesh);
+  Object.assign(g.userData, { pwr, det, can });
+  return g;
+}
+
+function qmc5883(c) {
+  const S = moduleBoard(c, { w: 2.6, d: 1.8, color: PCB.purple, label: 'QMC5883L' });
+  const { g, cx, cz, top } = S;
+  g.add(chip(0.36, 0.36, cx, top, cz - 0.15, ''));
+  // eksen baskısı
+  const ax = textPlane('↑Y  →X', 1.0, 0.24, { color: '#ede9fe', font: 'bold 70px sans-serif', px: 512 });
+  ax.position.set(cx + 0.65, top + 0.06, cz - 0.15);
+  g.add(ax);
+  const needle = new THREE.Group();
+  needle.add(box(0.06, 0.02, 0.5, mat(0xef4444, 0.2, 0.5), 0, 0, -0.18), box(0.06, 0.02, 0.36, mat(0xe5e7eb, 0.2, 0.5), 0, 0, 0.13));
+  needle.position.set(cx - 0.75, top + 0.07, cz - 0.15);
+  g.add(needle);
+  const pwr = smdLed(0xef4444, cx + S.W / 2 - 0.25, top, cz + S.D / 2 - 0.25);
+  g.add(pwr.mesh);
+  Object.assign(g.userData, { pwr, needle });
+  return g;
+}
+
+function neo6m(c) {
+  const S = moduleBoard(c, { w: 3.2, d: 3.2, color: PCB.blue, label: 'GY-NEO6MV2' });
+  const { g, cx, cz, top, D } = S;
+  // u-blox modülü (metal kalkan) + seramik yama anten
+  g.add(box(1.25, 0.22, 1.25, mat(0xc7ccd2, 0.92, 0.28), cx - 0.55, top + 0.11, cz - 0.3));
+  const ub = textPlane('u-blox NEO-6M', 1.1, 0.2, { color: '#374151', font: 'bold 64px sans-serif', px: 512 });
+  ub.position.set(cx - 0.55, top + 0.225, cz - 0.3);
+  g.add(ub);
+  const ant = new THREE.Group();
+  ant.add(box(1.3, 0.22, 1.3, mat(0xd8c9a3, 0.05, 0.7), 0, 0.11, 0));
+  ant.add(box(1.0, 0.02, 1.0, mat(0xd4d7dc, 0.9, 0.3), 0, 0.23, 0));
+  ant.add(cyl(0.07, 0.07, 0.03, mat(0xd4af37, 0.9, 0.3), 10).translateY(0.25));
+  ant.position.set(cx + 0.75, top + 0.3, cz - D / 2 + 0.85);
+  g.add(ant);
+  const bat = cyl(0.3, 0.3, 0.12, mat(0xc7ccd2, 0.9, 0.3), 20);
+  bat.position.set(cx + 0.8, top + 0.06, cz + 0.7);
+  g.add(bat);
+  const pps = smdLed(0x22c55e, cx - 1.2, top, cz + D / 2 - 0.25);
+  g.add(pps.mesh);
+  Object.assign(g.userData, { pps });
+  return g;
+}
+
 // ---------------------------------------------------------------- kayıt
 
 const ease = (cur, tgt, dt, k = 8) => cur + (tgt - cur) * Math.min(1, dt * k);
 
 export const MODELS = {
+  sw420: {
+    build: sw420,
+    update(obj, c, r) {
+      statusUpdate(obj, c, r);
+      obj.userData.can.rotation.y = c.props.vibrating ? (Math.random() - 0.5) * 0.2 : 0;
+    },
+  },
+  qmc5883: {
+    build: qmc5883,
+    update(obj, c, r, dt) {
+      setLed(obj.userData.pwr, (r?.V || 0) > 2);
+      // iğne: modül kuzeye bakıyormuş gibi, yön arttıkça ters döner
+      const tgt = (-(Number(c.props.heading) || 0) * Math.PI) / 180;
+      const n = obj.userData.needle;
+      n.rotation.y += (tgt - n.rotation.y) * Math.min(1, dt * 6);
+    },
+  },
+  neo6m: {
+    build: neo6m,
+    update(obj, c, r) {
+      const on = !!r?.fix && performance.now() % 1000 < 120;
+      setLed(obj.userData.pps, on);
+    },
+  },
   mq2: { build: analogModule('mq2'), update: statusUpdate },
   soundsensor: { build: analogModule('soundsensor'), update: statusUpdate },
   rain: { build: analogModule('rain'), update: statusUpdate },

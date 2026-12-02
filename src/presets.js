@@ -881,6 +881,60 @@ function sevSeg4() {
   return c;
 }
 
+// ---------------------------------------------------------------- telefon sensörleri
+
+function clapLed() {
+  const { c, b, P, W } = desk('uno', 'clap-led');
+  const mic = c.addComponent('soundsensor', { db: 45, threshold: 50 }, { x: 4, z: 10 });
+  W(P(b, '5V'), P(mic, 'VCC'), 'red');
+  W(P(b, 'GND'), P(mic, 'GND'), 'black');
+  W(P(b, '2'), P(mic, 'DO'), 'yellow');
+  ledOut(c, W, P, b, '13', 'yellow', { x: -8, z: -9 });
+  return c;
+}
+
+function tiltServo() {
+  const { c, b, P, W } = desk('uno', 'tilt-servo');
+  const m = c.addComponent('mpu6050', {}, { x: 6, z: 10 });
+  i2c(c, W, P, b, m);
+  const sv = c.addComponent('servo', {}, { x: 9, z: -9 });
+  W(P(b, '5V'), P(sv, '5V'), 'red');
+  W(P(b, 'GND'), P(sv, 'GND'), 'black');
+  W(P(b, '9'), P(sv, 'SİNYAL'), 'orange');
+  return c;
+}
+
+function compassLcd() {
+  const { c, b, P, W } = desk('uno', 'compass-lcd');
+  const q = c.addComponent('qmc5883', { heading: 30 }, { x: -2, z: 10 });
+  const l = c.addComponent('lcd', {}, { x: 7, z: 11 });
+  for (const m of [q, l]) i2c(c, W, P, b, m);
+  return c;
+}
+
+function gpsSerial() {
+  const { c, b, P, W } = desk('uno', 'gps-serial');
+  const g = c.addComponent('neo6m', {}, { x: 6, z: -10 });
+  W(P(b, '5V'), P(g, 'VCC'), 'red');
+  W(P(b, 'GND'), P(g, 'GND'), 'black');
+  W(P(b, '4'), P(g, 'TX'), 'green');
+  W(P(b, '3'), P(g, 'RX'), 'yellow');
+  return c;
+}
+
+function shakeAlarm() {
+  const { c, b, P, W } = desk('uno', 'shake-alarm');
+  const v = c.addComponent('sw420', {}, { x: 4, z: 10 });
+  W(P(b, '5V'), P(v, 'VCC'), 'red');
+  W(P(b, 'GND'), P(v, 'GND'), 'black');
+  W(P(b, '2'), P(v, 'DO'), 'yellow');
+  const bz = c.addComponent('buzzer', {}, { x: -4, z: 10 });
+  W(P(b, '8'), { id: bz.id, t: 0 }, 'orange');
+  W({ id: bz.id, t: 1 }, P(b, 'GND'), 'black');
+  ledOut(c, W, P, b, '13', 'red', { x: -8, z: -9 });
+  return c;
+}
+
 export const PRESETS = [
   { group: 'Temel', name: 'Basit ampul', form: { voltage: 9, internalR: 0, topology: 'series', hasSwitch: true, rows: [{ type: 'lamp', value: 30, power: 3 }] } },
   {
@@ -973,6 +1027,11 @@ export const PRESETS = [
   },
   { group: 'IoT ve güç', name: 'Gerçek zaman saati (DS3231)', build: rtcClock },
   { group: 'IoT ve güç', name: '4 haneli sayaç (çoklama)', build: sevSeg4 },
+  { group: 'Telefon sensörleri', name: 'Alkışla LED (mikrofon)', build: clapLed },
+  { group: 'Telefon sensörleri', name: 'Eğimle servo (telefonu yatır)', build: tiltServo },
+  { group: 'Telefon sensörleri', name: 'Dijital pusula', build: compassLcd },
+  { group: 'Telefon sensörleri', name: 'GPS konum', build: gpsSerial },
+  { group: 'Telefon sensörleri', name: 'Sallayınca alarm', build: shakeAlarm },
 ];
 
 export function buildPreset(p) {

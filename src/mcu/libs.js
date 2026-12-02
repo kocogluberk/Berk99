@@ -49,6 +49,7 @@ export function moduleHelpers(rt) {
         if (c.type === 'oled' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 3)) out.push(c.props.addr);
         if (c.type === 'mpu6050' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 3)) out.push(0x68);
         if (c.type === 'ds3231' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.3)) out.push(0x68, 0x57);
+        if (c.type === 'qmc5883' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.2)) out.push(0x0d);
         if (c.type === 'bmp280' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 1.7)) out.push(c.props.addr);
         if (c.type === 'bh1750' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.4)) out.push(0x23);
       }
@@ -1065,6 +1066,32 @@ function iotClasses(rt, M, L) {
         readAltitude: ([sea = 1013.25] = []) => (get() ? 44330 * (1 - Math.pow(Number(mod.props.pressure) / sea, 1 / 5.255)) : NaN),
       };
     },
+    QMC5883LCompass: () => {
+      let mod = null;
+      let h = 0;
+      const get = () => (mod = M.i2cFind('qmc5883', 3, 2) || null);
+      const field = (k) => Math.round(k * 1200);
+      return {
+        init: () => {
+          get();
+        },
+        read: () => {
+          if (get()) h = ((Number(mod.props.heading) % 360) + 360) % 360;
+        },
+        setCalibration: () => undefined,
+        setCalibrationOffsets: () => undefined,
+        setCalibrationScales: () => undefined,
+        setSmoothing: () => undefined,
+        setADDR: () => undefined,
+        setMagneticDeclination: () => undefined,
+        getX: () => (mod ? field(Math.cos((h * Math.PI) / 180)) : 0),
+        getY: () => (mod ? field(Math.sin((h * Math.PI) / 180)) : 0),
+        getZ: () => (mod ? -420 : 0),
+        getAzimuth: () => (mod ? Math.round(h) % 360 : 0),
+        getBearing: ([a]) => Math.round((((Number(a) % 360) + 360) % 360) / 22.5) % 16,
+      };
+    },
+    TinyGPSPlus: () => tinyGps(),
     BH1750: () => {
       let mod = null;
       const get = () => (mod = M.i2cFind('bh1750', 3, 2) || null);
@@ -1222,5 +1249,79 @@ function sdObject(rt, M, L, fmtPrint) {
       return 1;
     },
     mkdir: () => (card() ? 1 : 0),
+  };
+}
+
+/** TinyGPSPlus: NMEA ($GPRMC, $GPGGA) ayrıştırıcı; sağlama toplamı yanlış cümleler atılır */
+export function tinyGps() {
+  let buf = '';
+  let chars = 0;
+  let passed = 0;
+  let failed = 0;
+  const loc = { valid: false, updated: false, lat: 0, lng: 0, at: 0 };
+  const val = { sats: 0, satsValid: false, speed: 0, speedValid: false, alt: 0, altValid: false, hdop: 0, h: 0, m: 0, s: 0, timeValid: false, d: 0, mo: 0, y: 2000, dateValid: false };
+  const coord = (v, hemi) => {
+    if (!v) return NaN;
+    const dot = v.indexOf('.');
+    const x = Number(v.slice(0, dot - 2)) + Number(v.slice(dot - 2)) / 60;
+    return hemi === 'S' || hemi === 'W' ? -x : x;
+  };
+  const sentence = (line) => {
+    const star = line.lastIndexOf('*');
+    if (line[0] !== '$' || star < 0) return false;
+    const body = line.slice(1, star);
+    let x = 0;
+    for (const ch of body) x ^= ch.charCodeAt(0);
+    if (x !== parseInt(line.slice(star + 1, star + 3), 16)) {
+      failed++;
+      return false;
+    }
+    passed++;
+    const f = body.split(',');
+    const time = (t) => {
+      if (t && t.length >= 6) Object.assign(val, { h: +t.slice(0, 2), m: +t.slice(2, 4), s: +t.slice(4, 6), timeValid: true });
+    };
+    if (f[0].endsWith('RMC')) {
+      time(f[1]);
+      if (f[9]?.length === 6) Object.assign(val, { d: +f[9].slice(0, 2), mo: +f[9].slice(2, 4), y: 2000 + +f[9].slice(4, 6), dateValid: true });
+      if (f[2] === 'A') {
+        Object.assign(loc, { valid: true, updated: true, lat: coord(f[3], f[4]), lng: coord(f[5], f[6]), at: Date.now() });
+        Object.assign(val, { speed: (Number(f[7]) || 0) * 1.852, speedValid: true });
+      }
+    } else if (f[0].endsWith('GGA')) {
+      time(f[1]);
+      Object.assign(val, { sats: Number(f[7]) || 0, satsValid: true, hdop: Number(f[8]) || 0 });
+      if (f[6] !== '0' && f[2]) Object.assign(val, { alt: Number(f[9]) || 0, altValid: true });
+    }
+    return true;
+  };
+  const upd = () => () => {
+    const u = loc.updated;
+    loc.updated = false;
+    return u ? 1 : 0;
+  };
+  return {
+    encode: ([c]) => {
+      const ch = typeof c === 'number' ? String.fromCharCode(c) : String(c ?? '');
+      chars += ch.length;
+      let done = 0;
+      for (const k of ch) {
+        if (k === '\n') {
+          if (sentence(buf.trim())) done = 1;
+          buf = '';
+        } else if (k !== '\r') buf = (buf + k).slice(-120);
+      }
+      return done;
+    },
+    location: { isValid: () => (loc.valid ? 1 : 0), isUpdated: upd(), lat: () => (loc.valid ? loc.lat : 0), lng: () => (loc.valid ? loc.lng : 0), age: () => (loc.valid ? 0 : 4294967295) },
+    satellites: { value: () => val.sats, isValid: () => (val.satsValid ? 1 : 0) },
+    speed: { kmph: () => val.speed, mps: () => val.speed / 3.6, knots: () => val.speed / 1.852, isValid: () => (val.speedValid ? 1 : 0) },
+    altitude: { meters: () => val.alt, isValid: () => (val.altValid ? 1 : 0) },
+    hdop: { value: () => Math.round(val.hdop * 100), hdop: () => val.hdop },
+    time: { hour: () => val.h, minute: () => val.m, second: () => val.s, isValid: () => (val.timeValid ? 1 : 0) },
+    date: { day: () => val.d, month: () => val.mo, year: () => val.y, isValid: () => (val.dateValid ? 1 : 0) },
+    charsProcessed: () => chars,
+    passedChecksum: () => passed,
+    failedChecksum: () => failed,
   };
 }

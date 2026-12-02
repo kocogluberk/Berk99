@@ -10,11 +10,12 @@ import { PARTS as MODULES2 } from './modules2.js';
 import { PARTS as V5 } from './v5.js';
 import { PARTS as V9 } from './v9.js';
 import { PARTS as IOT } from './iot.js';
+import { PARTS as SENS2 } from './sensors2.js';
 
 export const CATEGORIES = ['Kaynaklar', 'Pasif', 'Yarı iletken', 'Entegre', 'Giriş', 'Çıkış', 'Modüller', 'Ölçü', 'Montaj', 'Kartlar'];
 
 const REGISTRY = new Map();
-for (const def of [...BASIC, ...SEMI, ...ICS, ...MODULES, ...MODULES2, ...V5, ...V9, ...IOT, ...INSTR, ...BB, ...BOARDS]) {
+for (const def of [...BASIC, ...SEMI, ...ICS, ...MODULES, ...MODULES2, ...V5, ...V9, ...IOT, ...SENS2, ...INSTR, ...BB, ...BOARDS]) {
   if (REGISTRY.has(def.type)) throw new Error(`Yinelenen parça türü: ${def.type}`);
   if (!def.category) def.category = 'Diğer';
   REGISTRY.set(def.type, def);

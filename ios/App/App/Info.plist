@@ -2,8 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Ses sensörü parçasını telefonun mikrofonuyla beslemek için ses düzeyi okunur; ses kaydedilmez.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>GPS modülü parçasını telefonun konumuyla beslemek için kullanılır; konum cihazdan çıkmaz.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Eğim, ivme ve titreşim sensörü parçalarını telefonun hareketiyle beslemek için kullanılır.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Breadboard üzerindeki devrenin fotoğrafını çekip simülasyona aktarmak için kamera kullanılır.</string>
+	<string>Devrenin fotoğrafını çekip simülasyona aktarmak ve ışık sensörü parçasını ortam ışığıyla beslemek için kamera kullanılır; görüntü kaydedilmez.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Devre fotoğrafını galeriden seçmek için fotoğraflara erişilir.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

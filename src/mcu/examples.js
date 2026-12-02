@@ -1123,6 +1123,155 @@ void loop() {
 }
 `,
   },
+  {
+    id: 'clap-led',
+    name: 'Alkışla LED (ses sensörü)',
+    boards: ['arduino'],
+    code: `// KY-038 ses sensörü: DO → 2, LED → 13. Her alkışta LED yanar/söner.
+// Telefonda: sensörü seç → "Telefonun sensörünü kullan: mikrofon", sonra alkışla!
+bool acik = false;
+unsigned long son = 0;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(2, INPUT);
+  pinMode(13, OUTPUT);
+  Serial.println("Alkisla...");
+}
+
+void loop() {
+  if (digitalRead(2) == HIGH && millis() - son > 400) {
+    son = millis();
+    acik = !acik;
+    digitalWrite(13, acik);
+    Serial.println(acik ? "Isik acik" : "Isik kapali");
+  }
+}
+`,
+  },
+  {
+    id: 'tilt-servo',
+    name: 'Eğimle servo (MPU6050)',
+    boards: ['arduino'],
+    code: `// MPU6050 (I2C A4/A5) eğimi servoyu (pin 9) döndürür.
+// Telefonda: MPU6050'yi seç → "Telefonun sensörünü kullan: eğim", telefonu sağa-sola yatır.
+MPU6050 mpu(Wire);
+Servo servo;
+
+void setup() {
+  Serial.begin(9600);
+  Wire.begin();
+  mpu.begin();
+  servo.attach(9);
+}
+
+void loop() {
+  mpu.update();
+  float aci = mpu.getAngleX();
+  int hedef = constrain(map(aci, -60, 60, 0, 180), 0, 180);
+  servo.write(hedef);
+  Serial.print("Egim: ");
+  Serial.print(aci);
+  Serial.print("  Servo: ");
+  Serial.println(hedef);
+  delay(50);
+}
+`,
+  },
+  {
+    id: 'compass-lcd',
+    name: 'Dijital pusula (QMC5883L + LCD)',
+    boards: ['arduino'],
+    code: `// QMC5883L ve I2C LCD aynı hatta: SDA → A4, SCL → A5
+QMC5883LCompass pusula;
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+const char* yonler[8] = {"K", "KD", "D", "GD", "G", "GB", "B", "KB"};
+
+void setup() {
+  pusula.init();
+  lcd.init();
+  lcd.backlight();
+}
+
+void loop() {
+  pusula.read();
+  int a = pusula.getAzimuth();
+  int y = ((a + 22) % 360) / 45;
+  lcd.setCursor(0, 0);
+  lcd.print("Yon: ");
+  lcd.print(a);
+  lcd.print((char)223);
+  lcd.print("   ");
+  lcd.setCursor(0, 1);
+  lcd.print(yonler[y]);
+  lcd.print("        ");
+  delay(200);
+}
+`,
+  },
+  {
+    id: 'gps-serial',
+    name: 'GPS konum (NEO-6M + TinyGPS)',
+    boards: ['arduino'],
+    code: `// NEO-6M: TX → 4 (SoftwareSerial RX), RX → 3, VCC → 5V
+SoftwareSerial gpsSeri(4, 3);
+TinyGPSPlus gps;
+
+void setup() {
+  Serial.begin(9600);
+  gpsSeri.begin(9600);
+  Serial.println("Uydu araniyor...");
+}
+
+void loop() {
+  while (gpsSeri.available() > 0) {
+    if (gps.encode(gpsSeri.read())) {
+      if (gps.location.isValid()) {
+        Serial.print("Enlem: ");
+        Serial.print(gps.location.lat(), 6);
+        Serial.print("  Boylam: ");
+        Serial.print(gps.location.lng(), 6);
+        Serial.print("  Uydu: ");
+        Serial.print(gps.satellites.value());
+        Serial.print("  Hiz: ");
+        Serial.print(gps.speed.kmph());
+        Serial.println(" km/sa");
+      } else {
+        Serial.println("Konum yok (uydu bekleniyor)");
+      }
+    }
+  }
+}
+`,
+  },
+  {
+    id: 'shake-alarm',
+    name: 'Sallayınca alarm (SW-420)',
+    boards: ['arduino'],
+    code: `// SW-420: DO → 2, buzzer → 8, kırmızı LED → 13
+// Telefonda: sensörü seç → "Telefonun sensörünü kullan: sallama", telefonu salla.
+int sayac = 0;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(2, INPUT);
+  pinMode(8, OUTPUT);
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  if (digitalRead(2) == HIGH) {
+    sayac++;
+    Serial.print("Sarsinti! #");
+    Serial.println(sayac);
+    digitalWrite(13, HIGH);
+    tone(8, 2500, 300);
+    delay(400);
+    digitalWrite(13, LOW);
+  }
+}
+`,
+  },
 ];
 
 const DEFAULT = { arduino: 'blink', esp32: 'esp-blink', rpi: 'pi-led', pico: 'pico-blink' };

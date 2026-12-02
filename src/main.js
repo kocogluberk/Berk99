@@ -31,6 +31,7 @@ import { initPalette } from './ui/palette.js';
 import { analyzeSafety, hazardLevels } from './safety.js';
 import { QUALITY, QUALITY_KEYS, saveQuality } from './render-quality.js';
 import { initMobileLayout } from './ui/mobile-layout.js';
+import { PhoneSensors, SENSOR_BINDINGS, SOURCE_INFO, sourceAvailable, formatSourceValue } from './ui/phone-sensors.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -144,6 +145,7 @@ function frame(dt) {
 
 /** Yapı veya değer değiştiğinde: yeniden derle ve anında çöz. */
 function changed() {
+  sensors?.prune(circuit);
   sim.changed();
   const r = sim.refresh();
   view.setResult(r, sim.states);
@@ -203,6 +205,7 @@ function updateStatusBar() {
 function loadCircuit(c, { keepCamera = false } = {}) {
   // başka bir devre yüklendi: açık rehberli kurulumu kapat
   if (guideRef?.active && !guideRef.loading) guideRef.stop();
+  sensors?.stopAll();
   circuit = c;
   sim = c.sim;
   sim.timeBudget = 14;
@@ -553,6 +556,95 @@ function addPart(type, pos, props = {}, rot = 0) {
 
 // ------------------------------------------------------------------ analiz paneli
 
+// ------------------------------------------------------------------ telefon sensörleri
+
+const SENSOR_STATE_TEXT = { starting: 'izin isteniyor…', on: 'bağlı', denied: 'izin yok', error: 'kullanılamıyor', off: 'kapalı' };
+const sensors = new PhoneSensors({
+  getCircuit: () => circuit,
+  touchHost: $('#stage'),
+  onChange(comps) {
+    sim.needSolve = true;
+    const sel = view.selected?.kind === 'comp' ? view.selected.id : null;
+    for (const c of comps) if (c.id === sel) syncFields(c);
+  },
+  onStatus(src, state, msg) {
+    if (state === 'denied' || state === 'error') toast(`📱 ${t(SOURCE_INFO[src].name)}: ${t(msg || SENSOR_STATE_TEXT[state])}`, 'bad');
+    const c = view.selected?.kind === 'comp' ? circuit.getComponent(view.selected.id) : null;
+    if (c && SENSOR_BINDINGS[c.type]?.source === src) renderProps();
+    renderSensorTools();
+  },
+});
+
+/** Seçili parçanın panelindeki değerleri, sensörden gelen yeni değerlerle eşitle (paneli yeniden kurmadan) */
+function syncFields(c) {
+  const body = $('#props-body');
+  const schema = (getPart(c.type).schema || []).filter((f) => !f.when || f.when(c));
+  schema.forEach((f, i) => {
+    const v = c.props[f.key];
+    if (f.kind === 'range') {
+      const rv = body.querySelector(`.rv[data-i="${i}"]`);
+      if (rv) rv.textContent = `${v} ${f.unit || ''}`;
+      const sl = body.querySelector(`input[type=range][data-i="${i}"]`);
+      if (sl && document.activeElement !== sl) sl.value = v;
+    } else if (f.kind === 'number') {
+      const inp = body.querySelector(`input[type=number][data-i="${i}"]`);
+      if (inp && document.activeElement !== inp) inp.value = v;
+    } else if (f.kind === 'toggle') {
+      const b = body.querySelector(`button[data-toggle][data-i="${i}"]`);
+      if (b) b.textContent = v ? f.on : f.off;
+    }
+  });
+}
+
+function sensorHTML(c) {
+  const b = SENSOR_BINDINGS[c.type];
+  if (!b) return '';
+  const on = sensors.isBound(c.id);
+  const st = sensors.state[b.source];
+  const avail = sourceAvailable(b.source);
+  const note = on ? `<span class="muted">${t(SENSOR_STATE_TEXT[st] || '')}</span>` : avail ? '' : `<span class="muted">${t('bu cihazda olmayabilir')}</span>`;
+  return `<div class="sensor-bind ${on ? 'on' : ''}"><button type="button" class="small wide sensor-btn">${on ? '⏹' : '📱'} ${on ? t('Telefon sensörünü bırak') : `${t('Telefonun sensörünü kullan')}: ${t(b.label)}`}</button>${note}</div>`;
+}
+
+function bindSensor(body, c) {
+  const btn = body.querySelector('.sensor-btn');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    if (sensors.isBound(c.id)) sensors.unbind(c.id);
+    else {
+      record();
+      await sensors.bind(c);
+    }
+    renderProps();
+    renderSensorTools();
+  });
+}
+
+// Araçlar sekmesi: tüm kaynaklar, canlı değerler
+const sensorBox = document.createElement('section');
+sensorBox.className = 'sensor-tools';
+$('#pane-tools').prepend(sensorBox);
+function renderSensorTools() {
+  const bound = [...sensors.bound.entries()];
+  const rows = Object.entries(SOURCE_INFO)
+    .map(([src, info]) => {
+      const parts = bound.filter(([, ty]) => SENSOR_BINDINGS[ty].source === src).map(([id]) => circuit.getComponent(id)?.label).filter(Boolean);
+      const st = sensors.state[src] || 'off';
+      const avail = sourceAvailable(src);
+      return `<div class="st-row ${st}"><span class="st-ico">${info.icon}</span><span class="st-name">${t(info.name)}${avail ? '' : ` <span class="muted">· ${t('yok')}</span>`}</span><span class="st-val mono">${st === 'on' ? esc(formatSourceValue(src, sensors.values[src])) : t(SENSOR_STATE_TEXT[st])}</span><span class="st-parts muted">${parts.join(', ')}</span></div>`;
+    })
+    .join('');
+  const html = `<h3>📱 ${t('Telefon sensörleri')}</h3><p class="hint">${t('Bir sensör parçasını seç (MPU6050, LDR, ses sensörü, joystick, eğim, dokunmatik, SW-420, pusula, GPS) ve “Telefonun sensörünü kullan”a bas. Kamera görüntüsü ve ses kaydedilmez, yalnız ortalama parlaklık ve ses düzeyi okunur; konum cihazdan çıkmaz.')}</p><div class="st-list">${rows}</div>`;
+  if (sensorBox.dataset.html !== html) {
+    sensorBox.innerHTML = html;
+    sensorBox.dataset.html = html;
+  }
+}
+setInterval(() => {
+  if (!$('#pane-tools').hidden) renderSensorTools();
+}, 400);
+renderSensorTools();
+
 // ------------------------------------------------------------------ görüntü kalitesi
 
 function setQuality(q) {
@@ -733,6 +825,7 @@ function renderProps() {
     ${(c.props.burned || c.props.blown) && !(def.schema || []).some((f) => f.action === 'repair') ? '<button type="button" class="primary small wide" data-generic-repair="1">🔧 Yenisiyle değiştir</button>' : ''}
     ${c.type === 'battery' && c.props.realistic ? `<div class="big-reading" id="soc-read">🔋 %${Math.round((c.props.soc ?? 1) * 100)}</div>` : ''}
     <div class="pfields">${fields}</div>
+    ${sensorHTML(c)}
     ${modulePanelHTML(c)}
     <div class="actions">
       ${c.type !== 'junction' ? '<button id="p-rot" title="R">⟳ Döndür</button>' : ''}
@@ -750,6 +843,7 @@ function renderProps() {
     changed();
   });
   bindModulePanel(body, c);
+  bindSensor(body, c);
   $('#p-del').addEventListener('click', deleteSelected);
 }
 

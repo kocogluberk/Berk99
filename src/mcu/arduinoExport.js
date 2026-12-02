@@ -28,6 +28,8 @@ export const LIBS = [
   { use: /\bSD\s*\.|\bFile\b/, headers: ['SPI.h', 'SD.h'], libs: ['SD'] },
   { use: /\bAdafruit_BMP280\b/, headers: ['Adafruit_BMP280.h'], libs: ['Adafruit BMP280 Library'] },
   { use: /\bBH1750\b/, headers: ['Wire.h', 'BH1750.h'], libs: ['BH1750'] },
+  { use: /\bQMC5883LCompass\b/, headers: ['Wire.h', 'QMC5883LCompass.h'], libs: ['QMC5883LCompass'] },
+  { use: /\bTinyGPSPlus\b/, headers: ['TinyGPSPlus.h'], libs: ['TinyGPSPlus'] },
   { use: /\bWire\s*\./, headers: ['Wire.h'], libs: [] },
 ];
 
