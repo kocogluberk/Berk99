@@ -1,6 +1,6 @@
 {
   "name": "devre-3d",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "private": true,
   "description": "Girilen bilgilere göre elektrik devresi oluşturan ve 3B olarak etkileşime izin veren masaüstü programı",
   "type": "module",

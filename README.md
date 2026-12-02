@@ -83,6 +83,16 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 - **🧭 Rehberli kurulum:** her hazır projeyi adım adım kendin kur; sıradaki parça sahnede yarı saydam hayalet olarak, bağlanacak uçlar yanıp sönen noktalar olarak gösterilir; doğru yerleştirme otomatik algılanır.
 - **📝 Seviye sınavları, 🏅 rozetler ve 📜 sertifika:** her seviyede rastgele 10 soruluk sınav (%70 geçer), 18 rozet, beceri haritası ve ada özel yazdırılabilir başarı sertifikası.
 
+### 📈 Veri analizi ve grafik çizici
+
+Araçlar panelinden ya da komut paletinden (Ctrl+K → "Veri analizi") açılır.
+
+- **Değer taraması:** bir parçanın sayısal değerini (pil gerilimi, direnç, potansiyometre konumu…) başlangıçtan bitişe adım adım değiştirir, her adımda devrenin oturmasını bekleyip seçili büyüklükleri ölçer. Logaritmik adım seçeneği vardır; tarama bitince değer eski hâline döner.
+- **Zamanla kayıt:** simülasyon çalışırken seçili gerilim / akım / güç / pin gerilimlerini 0,05–1 s aralıkla kaydeder (ör. kondansatörün dolma eğrisi).
+- **Elle ölçüm:** devrede bir şeyi değiştirip "Ölçüm ekle" ile o anki değerleri tabloya yazar.
+- **Grafik:** X ekseni ve bir ya da birkaç Y serisi seçilir; eğri uydurma (doğrusal, ikinci derece, üstel) denklemi ve R² değerini gösterir, birimlere göre yorum yapar: V–A doğrusunda **R = 1/eğim**, V–W parabolünde **R**, zamana karşı üstel azalmada **τ = −1/k**.
+- **Tablo:** en küçük / en büyük / ortalama satırları ile; **CSV** (Türkçe Excel uyumlu), panoya kopyala ve **PNG** grafik dışa aktarma.
+
 ### Etkileşim
 
 - Kamerayı döndür / kaydır / yakınlaştır; parçaları sürükle, `R` ile döndür, `Del` ile sil.

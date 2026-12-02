@@ -15,6 +15,7 @@ import { PROJECTS } from './projects.js';
 import { initProjectsPanel } from './ui/projects-panel.js';
 import { LED_COLORS } from './parts/semi.js';
 import { gpioTerminals } from './mcu/boards.js';
+import { DataLab } from './ui/data-lab.js';
 import { History } from './ui/history.js';
 import { SchematicView } from './ui/schematic.js';
 import { LessonPanel } from './ui/lessons.js';
@@ -140,6 +141,7 @@ function frame(dt) {
   const res = sim.result;
   if (!res) return;
   meter?.sample(sim);
+  if (running) dataLab?.tick(sim, dt * speed);
   view.setResult(res, sim.states);
   if (res.events?.length) {
     for (const ev of res.events) {
@@ -307,6 +309,7 @@ const lessons = new LessonPanel($('#pane-lessons'), {
 var tools = new ToolsPanel($('#pane-tools'), {
   openGlossary: () => openGlossary(),
   openPhoto: () => openPhotoWindow(),
+  openData: () => dataLab.open(),
   openFormulas: () => openFormulas({ print: (body) => printDocument(printPage('Devre 3B — formül kartları', body), 'formul-kartlari.pdf') }),
   selected: () => {
     const s = view.selected;
@@ -654,6 +657,16 @@ $('#code-reset').addEventListener('click', () => {
 });
 
 const meter = new LiveMeter($('#meter-card'), { getPart, gpioTerminals, fmt, t });
+// Veri analizi: kayıt, tarama, grafik, eğri uydurma
+var dataLab = new DataLab($('#data-modal'), {
+  ctx: () => ({ circuit, sim }),
+  getPart,
+  gpioTerminals,
+  changed: () => sim.changed(),
+  save: (o) => saveBlob(o),
+  toast: (m, k) => toast(m, k),
+  isRunning: () => running,
+});
 function renderMeter() {
   meter.sync(circuit, sim, view.selected?.kind === 'comp' ? view.selected.id : null);
   meter.draw();
@@ -2578,6 +2591,7 @@ const palette = initPalette({
         },
       });
     }
+    items.push({ group: t('Komutlar'), icon: '📈', label: t('Veri analizi ve grafik çizici'), run: () => dataLab.open() });
     const lng = $('#lang');
     items.push({
       group: t('Komutlar'),
