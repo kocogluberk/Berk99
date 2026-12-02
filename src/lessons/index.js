@@ -7,6 +7,8 @@ import { L5 } from './l5.js';
 import { L6 } from './l6.js';
 import { L7 } from './l7.js';
 import { L8 } from './l8.js';
+import { L9 } from './l9.js';
+import { L10 } from './l10.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -17,6 +19,8 @@ export const LEVELS = [
   { n: 6, title: 'Dijital elektronik ve mikrodenetleyiciler', desc: 'Mantık kapıları, flip-flop ve sayıcılar; Arduino ile çıkış, giriş, ADC, PWM, seri port, kesmeler, sensörler, hata ayıklama ve Raspberry Pi.' },
   { n: 7, title: 'Arduino ile programlama', desc: 'Kodlama kursu: değişkenler, koşullar, döngüler, fonksiyonlar, diziler, metinler, millis ile çoklu görev, buton olayları, durum makinesi, sensör verisi ve mini proje. Görevler kodunun çıktısıyla **otomatik** kontrol edilir.' },
   { n: 8, title: 'Sensörler ve modüller', desc: 'Ultrasonik mesafe, sıcaklık/nem, hareket ve ışık sensörleri; LCD ekran, servo ve step motor, röle ile yük anahtarlama.' },
+  { n: 9, title: 'Haberleşme ve IoT', desc: 'UART ve Bluetooth, I2C ve SPI veri yolları, RFID, SD kartla veri kaydı, gerçek zaman saati, nRF24 ile kablosuz haberleşme ve IoT katmanları.' },
+  { n: 10, title: 'Güç elektroniği', desc: 'Pil kapasitesi ve Li-ion şarj, doğrusal regülatör ile anahtarlamalı düşürücü, MOSFET ile yük sürme, H-köprü motor sürücüleri ve koruma devreleri.' },
 ];
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8];
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10];

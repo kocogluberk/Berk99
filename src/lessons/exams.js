@@ -62,6 +62,20 @@ export const EXTRA = {
     { q: 'Röle modülünde yük hangi uçlar arasına bağlanır ki röle çekince çalışsın?', options: ['NC–COM', 'NO–COM', 'VCC–GND', 'IN–GND'], answer: 1, explain: 'NO, röle çekince COM’a bağlanır.' },
     { q: 'PIR sensörünün çıkışı hareket bittikten sonra neden bir süre HIGH kalır?', options: ['Arıza', 'Ayarlanabilir bekleme (hold) süresi', 'Isınma', 'Pil zayıf'], answer: 1, explain: 'Trimpotla ayarlanan bekleme süresi titreşimi önler.' },
   ],
+  9: [
+    { q: 'Aynı I2C hattına bağlı iki cihazı birbirinden ayıran şey?', options: ['Kablo rengi', 'Adresleri', 'Baud hızları', 'CS pinleri'], answer: 1, explain: 'Her I2C cihazının benzersiz adresi vardır.' },
+    { q: 'SPI’de 3 cihaz için kaç CS teli gerekir?', options: ['1', '2', '3', '0'], answer: 2, explain: 'Her cihaza bir CS.' },
+    { q: 'UART’ta 19200 baud ile saniyede kaç karakter gider?', options: ['192', '1920', '19200', '2400'], answer: 1, explain: '19200 / 10 = 1920.' },
+    { q: 'Elektrik kesilince de doğru tarihi bilmek için ne gerekir?', options: ['millis()', 'Pilli RTC (DS3231)', 'SD kart', 'EEPROM'], answer: 1, explain: 'RTC kendi pili ve kristaliyle zamanı tutar.' },
+    { q: 'Kilometrelerce uzağa az enerjiyle veri göndermek için en uygun?', options: ['nRF24', 'Bluetooth', 'LoRa', 'I2C'], answer: 2, explain: 'LoRa uzun menzil, düşük güç.' },
+  ],
+  10: [
+    { q: '12 V’tan 3,3 V, 0,2 A için doğrusal regülatörün ısısı?', options: ['0,66 W', '1,74 W', '2,4 W', '0,2 W'], answer: 1, explain: '(12 − 3,3) × 0,2 = 1,74 W.' },
+    { q: 'Verimi %90 olan buck 5 V 1 A veriyor, girişi 12 V. Giriş akımı yaklaşık?', options: ['1 A', '0,46 A', '0,9 A', '2,4 A'], answer: 1, explain: '5 W / 0,9 / 12 ≈ 0,46 A.' },
+    { q: '2500 mAh pil 250 mA’lik yükü (kayıpsız) kaç saat besler?', options: ['1', '10', '25', '100'], answer: 1, explain: '2500 / 250 = 10 saat.' },
+    { q: 'Arduino ile 12 V yük sürerken MOSFET gate’ine neden pull-down direnci konur?', options: ['Hız için', 'Pin boştayken yük kendiliğinden açılmasın', 'Akımı artırmak için', 'Gerek yoktur'], answer: 1, explain: 'Güvenli varsayılan: kapalı.' },
+    { q: 'H-köprüde aynı taraftaki iki anahtarın birlikte kapanmasına ne denir?', options: ['Fren', 'Shoot-through (kısa devre)', 'PWM', 'Rejeneratif'], answer: 1, explain: 'Besleme doğrudan GND’ye bağlanır.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */

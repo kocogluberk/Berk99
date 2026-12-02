@@ -235,3 +235,9 @@ export const stateOf = (x, type, i = 0) => st(x, comps(x, type)[i]);
 export const lcdText = (x) => (stateOf(x, 'lcd')?.rows || []).join('\n');
 /** OLED'de yazılı metinler */
 export const oledText = (x) => (stateOf(x, 'oled')?.ops || []).filter((o) => o.op === 'text').map((o) => o.s).join(' ');
+/** Seri çıktıda deseni sağlayan son satır (yoksa null) */
+export function lastLine(x, re) {
+  const lines = serialOf(x);
+  for (let i = lines.length - 1; i >= 0; i--) if (re.test(String(lines[i]))) return String(lines[i]);
+  return null;
+}
