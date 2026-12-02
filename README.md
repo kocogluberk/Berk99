@@ -182,7 +182,7 @@ Aynı kod [Capacitor](https://capacitorjs.com) ile telefona ve tablete taşını
 
 > Kalıcı yayın imzası için GitHub → Settings → Secrets'a `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` eklenince CI imzalı sürüm APK'sı üretir (Play Store'a da bu anahtarla yüklenir). Eklenmezse test APK'sı üretilir.
 
-**iOS:** Apple imzası olmadan iPhone'a kurulamaz. CI şimdilik projeyi simülatör için imzasız derleyip hatasız olduğunu doğrular (*Devre3B-ios-simulator*, Mac'teki iOS Simülatörü'ne sürüklenip çalıştırılabilir). Apple Developer hesabı (yıllık 99 $) alınınca TestFlight/App Store adımı eklenir.
+**iOS:** şimdilik kullanılmıyor; iOS projesi depoda duruyor ama otomatik derlenmiyor. Gerekirse GitHub → Actions → “Mobil derle (Android APK)” → *Run workflow* ile simülatör için imzasız derlenebilir. Gerçek iPhone için Apple Developer hesabı gerekir.
 
 **Yerelde:** `npm run mobile:sync` (web derlemesi + yerel projelere aktarım), ardından `npx cap open android` (Android Studio) veya `npx cap open ios` (Xcode, yalnız macOS).
 

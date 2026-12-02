@@ -1,4 +1,4 @@
-name: Mobil derle (Android APK + iOS)
+name: Mobil derle (Android APK)
 
 on:
   push:
@@ -64,7 +64,9 @@ jobs:
           path: out/*.apk
           if-no-files-found: error
 
+  # iOS şimdilik kullanılmıyor: yalnızca Actions sekmesinden elle çalıştırılınca derlenir
   ios:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
