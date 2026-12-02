@@ -185,8 +185,6 @@ export const ARROW_DEF = '<defs><marker id="ar" viewBox="0 0 10 10" refX="9" ref
 
 /** Basit seri döngü şekli: kaynak solda, parçalar üst kolda. */
 export function loopSketch(parts, srcLabel = '9 V', { meter: m } = {}) {
-  const n = parts.length;
-  const w = Math.max(300, 90 + n * 80);
   const top = 35;
   const bot = 140;
   let s = ARROW_DEF + sym.battery(40, (top + bot) / 2, srcLabel);

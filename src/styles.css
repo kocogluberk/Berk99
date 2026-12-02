@@ -1494,3 +1494,11 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
   .pj-actions button { min-height: 40px; }
   .pj-thumb { flex-basis: 76px; height: 58px; }
 }
+
+/* WebGL yok uyarısı */
+#nogl { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(4px); }
+#nogl > div { max-width: 460px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 16px; padding: 20px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4); }
+#nogl h2 { margin: 0 0 8px; font-size: 18px; color: var(--text-strong); }
+#nogl p, #nogl li { line-height: 1.55; color: var(--text); }
+#nogl ul { padding-left: 20px; }
+#nogl button { margin-top: 6px; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 10px; padding: 9px 16px; font-weight: 650; }

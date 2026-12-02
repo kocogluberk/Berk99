@@ -90,7 +90,7 @@ export const PARTS = [
       { key: 'voltage', label: 'Gerilim', kind: 'number', unit: 'V', min: 0.1, max: 1000, slider: [0.5, 48, 0.5], custom: true },
       { key: 'internalR', label: 'İç direnç', kind: 'number', unit: 'Ω', min: 0, max: 1000, custom: true },
       { key: 'realistic', label: 'Gerçekçi boşalma', kind: 'toggle', on: '🔋 Gerçekçi boşalma: AÇIK', off: '🔋 Gerçekçi boşalmayı aç' },
-      { key: 'capacity', label: 'Kapasite', kind: 'number', unit: 'mAh', min: 1, max: 100000, when: (c) => c.props.realistic },
+      { key: 'capacity', label: 'Pil kapasitesi', kind: 'number', unit: 'mAh', min: 1, max: 100000, when: (c) => c.props.realistic },
       { kind: 'action', label: '🔄 Yeni pil tak (%100)', action: 'freshBattery', when: (c) => c.props.realistic },
     ],
     ...voltageSource({

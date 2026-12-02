@@ -318,7 +318,7 @@ export const CALCS = [
     title: 'Pil ömrü',
     icon: '🔋',
     fields: [
-      { k: 'cap', label: 'Kapasite', def: '2000', unit: 'mAh' },
+      { k: 'cap', label: 'Pil kapasitesi', def: '2000', unit: 'mAh' },
       { k: 'I', label: 'Ortalama akım', def: '25', unit: 'mA' },
     ],
     run: (v) => {

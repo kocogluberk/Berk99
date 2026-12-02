@@ -545,9 +545,9 @@ function binop(op, a, b, e) {
       if (b === 0) throw new CodeError('Sıfıra bölme hatası (mod).', e.line);
       return e.intDiv ? Math.trunc(a) % Math.trunc(b) : a % b;
     case '==':
-      return a == b ? 1 : 0; // eslint-disable-line eqeqeq
+      return a == b ? 1 : 0;
     case '!=':
-      return a != b ? 1 : 0; // eslint-disable-line eqeqeq
+      return a != b ? 1 : 0;
     case '<':
       return a < b ? 1 : 0;
     case '>':

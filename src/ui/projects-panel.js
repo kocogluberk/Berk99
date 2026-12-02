@@ -45,9 +45,10 @@ export function initProjectsPanel(root, o) {
   const byName = new Map(o.projects.map((p) => [p.name, p]));
   const groups = [...new Set(o.projects.map((p) => p.group))];
   const st = { q: '', lvl: 0, board: 'all', fav: false };
-  let favs = new Set(read(FAV_KEY, []));
-  let recent = read(RECENT_KEY, []).filter((n) => byName.has(n));
-  let mine = read(MINE_KEY, []);
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  let favs = new Set(arr(read(FAV_KEY, [])).filter((n) => typeof n === 'string'));
+  let recent = arr(read(RECENT_KEY, [])).filter((n) => byName.has(n));
+  let mine = arr(read(MINE_KEY, [])).filter((e) => e && typeof e.name === 'string' && e.json && typeof e.json === 'object');
   let openGroups = read(OPEN_KEY, null);
   if (!Array.isArray(openGroups)) openGroups = groups.slice(0, 2);
   const expanded = new Set();
@@ -225,7 +226,7 @@ export function initProjectsPanel(root, o) {
       if (mine.some((m) => m.name === name) && !confirm(`“${name}” zaten var. Üzerine yazılsın mı?`)) return;
       mine = upsertMine(mine, { name, json: snap.json, date: Date.now(), parts: snap.parts });
       if (!write(MINE_KEY, mine)) {
-        mine = read(MINE_KEY, []);
+        mine = arr(read(MINE_KEY, []));
         o.toast?.('Kaydedilemedi: depolama alanı dolu.', 'bad');
       } else o.toast?.(`“${name}” projelerine kaydedildi.`, 'ok');
       return renderMine();
@@ -233,7 +234,13 @@ export function initProjectsPanel(root, o) {
     const mo = t.closest('.pj-mopen');
     if (mo) {
       const e2 = mine[Number(mo.dataset.i)];
-      if (e2) o.loadJSON(e2.json, e2.name);
+      if (e2) {
+        try {
+          o.loadJSON(e2.json, e2.name);
+        } catch (err) {
+          o.toast?.(`“${e2.name}” açılamadı: kayıt bozuk (${err.message}).`, 'bad');
+        }
+      }
       return;
     }
     const md = t.closest('.pj-mdel');

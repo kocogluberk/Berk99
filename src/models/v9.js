@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { mat, metal, blackPlastic, box, cyl, hcyl, wireSeg, textPlane, screen, leg } from './common.js';
 import { localTerminals } from '../parts/index.js';
 import { LED_COLORS } from '../parts/semi.js';
-import { SEVSEG4 } from '../parts/v9.js';
 
 const GOLD = () => mat(0xd4af37, 0.9, 0.3);
 const PCB = {

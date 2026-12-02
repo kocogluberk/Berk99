@@ -12,6 +12,10 @@ const FILE_FILTERS = [
 
 let win = null;
 
+// Ekran kartı sürücüsü engelli/eski bilgisayarlarda ve sanal makinelerde 3B sahne (WebGL) yazılımsal
+// çiziciye (SwiftShader) düşebilsin. Yeni Chromium sürümleri bu geri düşüşü kendiliğinden yapmıyor.
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

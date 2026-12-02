@@ -1,5 +1,5 @@
 // v5 malzemeleri: anahtarlar, sensörler, çıkışlar, güç yarı iletkenleri ve yeni entegreler.
-import { twoTerm, diodeParams, diodeIV, stampDiode, stampNumeric, softmin, softmax, clamp } from './util.js';
+import { twoTerm, diodeParams, diodeIV, stampDiode, stampNumeric, softmin, clamp } from './util.js';
 import { dip, stampOut, supplyV, inLevel, sameOut } from './digital.js';
 import { mosI, ledParams, LED_COLORS } from './semi.js';
 import { capacitor } from './basic.js';

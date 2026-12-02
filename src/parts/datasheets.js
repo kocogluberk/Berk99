@@ -22,7 +22,7 @@ export const DATASHEETS = {
       ['Model', c.props.model === 'custom' ? 'Özel' : c.props.model],
       ['Anma gerilimi', `${W(c.props.voltage)} V`],
       ['İç direnç', `${W(c.props.internalR)} Ω`],
-      ['Kapasite', c.props.capacity ? `${c.props.capacity} mAh` : '—'],
+      ['Pil kapasitesi', c.props.capacity ? `${c.props.capacity} mAh` : '—'],
       ['Şarj edilebilir', c.props.rechargeable ? 'Evet' : 'Hayır'],
     ],
     pins: { '+': 'Pozitif uç (yüksek potansiyel)', '−': 'Negatif uç (devrenin GND’si olarak kullanılabilir)' },

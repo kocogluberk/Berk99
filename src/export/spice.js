@@ -61,7 +61,7 @@ export function toSpice(circuit, { title = 'Devre 3B', tran } = {}) {
     return lab.toUpperCase().startsWith(prefix) ? lab : `${prefix}${lab}`;
   };
 
-  for (const [cid, e] of net.compNodes) {
+  for (const [, e] of net.compNodes) {
     const c = e.comp;
     const p = c.props;
     const def = getPart(c.type);

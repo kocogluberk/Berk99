@@ -1,6 +1,6 @@
 // Ölçü aletleri, entegreler ve modüllerin 3B modelleri.
 import * as THREE from 'three';
-import { mat, metal, copper, blackPlastic, box, cyl, hcyl, wireSeg, textPlane, screen } from './common.js';
+import { mat, metal, copper, blackPlastic, box, cyl, wireSeg, textPlane, screen } from './common.js';
 import { localTerminals } from '../parts/index.js';
 
 const LEG = mat(0xc9ccd1, 0.9, 0.3);

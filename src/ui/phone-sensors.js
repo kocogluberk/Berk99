@@ -24,7 +24,7 @@ export const SOURCE_INFO = {
   compass: { icon: '🧭', name: 'Pusula', unit: '°' },
   mic: { icon: '🎤', name: 'Mikrofon', unit: 'dB' },
   light: { icon: '💡', name: 'Işık (kamera)', unit: 'lx' },
-  location: { icon: '📍', name: 'Konum' },
+  location: { icon: '📍', name: 'Konum (GPS)' },
   touch: { icon: '👆', name: 'Dokunma' },
 };
 

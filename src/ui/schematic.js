@@ -1,5 +1,5 @@
 // 2B şema görünümü: devreyi standart sembollerle SVG olarak çizer (yukarıdan, parça konumlarına göre).
-import { getPart, localTerminals } from '../parts/index.js';
+import { getPart } from '../parts/index.js';
 import { componentValueText } from '../format.js';
 import { wirePath2D } from '../circuit.js';
 

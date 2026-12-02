@@ -1,4 +1,5 @@
 import './platform/mobile.js';
+import './ui/webgl-check.js';
 import { buildCircuit, Circuit, termKey } from './circuit.js';
 import { getPart, hasPart, localTerminals, allParts } from './parts/index.js';
 import { CircuitView, WIRE_COLORS } from './scene.js';
@@ -303,7 +304,6 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   },
 });
 // Araçlar: hesaplayıcılar (seçili parçaya uygula)
-// eslint-disable-next-line no-var
 var tools = new ToolsPanel($('#pane-tools'), {
   openGlossary: () => openGlossary(),
   openPhoto: () => openPhotoWindow(),
@@ -2661,5 +2661,6 @@ window.__app = {
   },
   view,
   Circuit,
+  lessons,
   load: (c) => loadCircuit(c),
 };

@@ -155,7 +155,6 @@ export function compile(circuit) {
 
   // 8) Parça başına düğüm, iç düğüm ve kol (voltaj kaynağı) atamaları
   const compNodes = new Map();
-  let nInternal = 0;
   const pending = [];
   for (const c of comps) {
     const def = getPart(c.type);
@@ -167,7 +166,6 @@ export function compile(circuit) {
     const entry = { nodes, internal: [], branches: [], def, comp: c };
     pending.push([entry, ni, nb]);
     compNodes.set(c.id, entry);
-    nInternal += ni;
   }
   let next = n;
   let nBranches = 0;

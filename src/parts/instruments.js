@@ -44,7 +44,6 @@ function timeSource({ value, freq, rInt }) {
   };
 }
 
-const RMS = { sine: Math.SQRT1_2, square: 1, triangle: 1 / Math.sqrt(3), saw: 1 / Math.sqrt(3) };
 
 export const PARTS = [
   {

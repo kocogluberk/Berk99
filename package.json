@@ -1,6 +1,6 @@
 {
   "name": "devre-3d",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "description": "Girilen bilgilere göre elektrik devresi oluşturan ve 3B olarak etkileşime izin veren masaüstü programı",
   "type": "module",
@@ -29,8 +29,8 @@
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource-variable/roboto-flex": "^5.3.0",
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
     "three": "^0.170.0",
     "vite": "^5.4.11"
   },
