@@ -90,7 +90,7 @@ export class LiveMeter {
     const H = cv.height;
     const css = getComputedStyle(this.root);
     const col = (n, d) => css.getPropertyValue(n).trim() || d;
-    const accent = col('--accent', '#f59e0b');
+    const accent = col('--accent', '#5b5cf0');
     const grid = col('--line', '#2c2c30');
     const muted = col('--muted', '#9a9aa2');
     g.clearRect(0, 0, W, H);

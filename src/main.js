@@ -38,6 +38,7 @@ import { initPalette } from './ui/palette.js';
 import { analyzeSafety, hazardLevels } from './safety.js';
 import { QUALITY, QUALITY_KEYS, saveQuality } from './render-quality.js';
 import { initMobileLayout } from './ui/mobile-layout.js';
+import { initAndroidLayout } from './ui/android-layout.js';
 import { PhoneSensors, SENSOR_BINDINGS, SOURCE_INFO, sourceAvailable, formatSourceValue } from './ui/phone-sensors.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 
@@ -85,6 +86,7 @@ const view = new CircuitView($('#viewport'), {
     updateSelbar(sel);
     // alan seçiminde dokunulan parça için özellik sayfası kendiliğinden açılmasın
     if (!(sel && view.mode === 'area')) mobileUI.onSelect(sel);
+    if (!(sel && view.mode === 'area')) androidUI?.onSelect(sel);
     if (sel?.kind === 'comp' || sel?.kind === 'wire') {
       const c = sel.kind === 'comp' ? circuit.getComponent(sel.id) : null;
       setInfoTab?.(c && getPart(c.type).board ? 'code' : 'props');
@@ -216,6 +218,7 @@ function updateStatusBar() {
     el.textContent = txt;
   }
   const n = circuit.components.filter((c) => c.type !== 'junction').length;
+  androidUI?.status({ cls, running, n });
   $('#sb-count').textContent = `${n} parça · ${sim.net?.nodeCount ?? 0} düğüm · ${circuit.wires.length} kablo`;
 }
 
@@ -1733,7 +1736,8 @@ $('#selbar-x').addEventListener('click', () => view.select(null));
 
 function updateRunButton() {
   const b = $('#btn-run');
-  setIcon(b, running ? 'pause' : 'play', running ? t('Duraklat') : t('Çalıştır'));
+  setIcon(b, running ? 'pause' : 'play', running ? t('Duraklat') : t('Başlat'));
+  if (circuit && sim) updateStatusBar();
   b.title = running ? 'Simülasyonu duraklat (Boşluk)' : 'Simülasyonu çalıştır (Boşluk)';
   b.classList.toggle('paused', !running);
   document.querySelectorAll('#simmode button').forEach((x) => x.classList.toggle('on', (x.dataset.sim === 'run') === running));
@@ -1907,6 +1911,7 @@ function toggleSchematic() {
   schematic.setVisible(on);
   $('#btn-2d').classList.toggle('on', on);
   $('#btn-3d').classList.toggle('on', !on);
+  $('#stage').classList.toggle('s2d', on);
   view.labelRenderer.domElement.style.visibility = on ? 'hidden' : '';
   if (on) schematic.render(circuit, sim, view.selected);
   setStatus(on ? '2B şema görünümü. Parçaya tıklayarak seçebilirsin; 3B’ye dönmek için Tab.' : '3B görünüm.');
@@ -2665,6 +2670,24 @@ const palette = initPalette({
   },
 });
 $('#btn-palette').addEventListener('click', () => palette.open());
+
+// Android: yalnız yatay, görseldeki stüdyo düzeni (üst çubuk, araç rayı, sahne, Parçalar / Ölçümler, durum çubuğu)
+var androidUI = document.documentElement.classList.contains('md3')
+  ? initAndroidLayout({
+      view,
+      t,
+      openPanel: (id) => openPanel(id),
+      closePanel: () => setDrawer(false),
+      isPanelOpen: () => drawerOpen(),
+      openCode: () => {
+        const b = circuit.components.find((c) => getPart(c.type).board);
+        if (!b) return toast('Devrede kart yok: önce kartlı bir devre kur (ör. Projeler → Trafik ışığı).', 'bad');
+        view.select({ kind: 'comp', id: b.id });
+        editCode(b);
+      },
+    })
+  : null;
+updateStatusBar();
 
 window.__app = {
   get circuit() {

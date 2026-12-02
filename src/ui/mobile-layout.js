@@ -29,7 +29,8 @@ export function initMobileLayout() {
     panel.prepend(grip);
   }
 
-  const isPhone = () => mq.matches;
+  // Android yatay düzeninde (.aland) telefon sayfaları kullanılmaz
+  const isPhone = () => mq.matches && !document.documentElement.classList.contains('aland');
 
   function apply() {
     body.classList.toggle('layout-phone', isPhone());

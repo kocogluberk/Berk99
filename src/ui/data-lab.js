@@ -3,7 +3,7 @@
 import { quantities, readQuantity, sweepProps, sweepValues, runSweep, stats, linearFit, expFit, quadFit, niceTicks, siFmt, toCSV } from './data-core.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const COLORS = ['#f59e0b', '#38bdf8', '#22c55e', '#f472b6', '#a78bfa', '#f87171'];
+const COLORS = ['#8b8cff', '#38bdf8', '#22c55e', '#f472b6', '#a78bfa', '#f87171'];
 const MAX_ROWS = 5000;
 const num = (s) => {
   const v = parseFloat(String(s).replace(',', '.'));
@@ -216,7 +216,7 @@ export class DataLab {
     // t: kayıt saati. Dinamik devrede simülasyon zamanını izler; durağan (DC) devrede sim.time ilerlemez, kare süresiyle sayılır.
     this.rec = { qs, t: 0, next: 0, last: sim.time || 0, dt: Number(box.querySelector('.dl-int').value), dur: Number(box.querySelector('.dl-dur').value) };
     box.querySelector('.dl-rec').textContent = '■ Kaydı durdur';
-    if (!this.o.isRunning?.()) this.o.toast?.('Simülasyon duraklatılmış: kayıt için ▶ Çalıştır’a bas.');
+    if (!this.o.isRunning?.()) this.o.toast?.('Simülasyon duraklatılmış: kayıt için ▶ Başlat’a bas.');
     this.renderResults();
   }
   stopRec() {

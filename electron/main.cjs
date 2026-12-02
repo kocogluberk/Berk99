@@ -39,7 +39,7 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 650,
     title: 'Devre 3B',
-    backgroundColor: '#0b0e13',
+    backgroundColor: '#10122a',
     show: false,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {

@@ -202,6 +202,11 @@ export function installMobilePlatform() {
   // Android geri tuşu: önce açık katmanı kapat, yoksa uygulamayı arka plana al
   App.addListener('backButton', () => {
     const esc = () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) ?? window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    // Android yatay düzeni: açık yan sayfa (Dersler, Projeler…) önce kapanır
+    if (document.documentElement.classList.contains('aland') && document.getElementById('app')?.classList.contains('drawer-open') && !document.querySelector('.cmdk:not([hidden]), .modal:not([hidden])')) {
+      window.dispatchEvent(new CustomEvent('devre:close-sheet'));
+      return;
+    }
     const layer = document.querySelector('.cmdk:not([hidden]), .modal:not([hidden]), body.sheet-open');
     if (layer) {
       if (document.body.classList.contains('sheet-open') && !document.querySelector('.cmdk:not([hidden]), .modal:not([hidden])')) {

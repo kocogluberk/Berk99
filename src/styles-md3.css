@@ -1,26 +1,26 @@
 /* =====================================================================
    Android: Material Design 3 (yalnız html.md3 altında etkin).
-   Turuncu kaynaktan türetilmiş tonal şema; Roboto Flex; hap göstergeli
+   Mor (indigo) kaynaktan türetilmiş tonal şema; Roboto Flex; hap göstergeli
    gezinme çubuğu / rayı, FAB, alttan açılan sayfa, snackbar, MD3 anahtar.
    ===================================================================== */
 :root.md3 {
-  --md-primary: #ff9f1a;
-  --md-on-primary: #2a1600;
-  --md-primary-container: #f59e0b;
-  --md-on-primary-container: #1f1200;
-  --md-secondary-container: color-mix(in srgb, #f59e0b 38%, #1a1a1a);
-  --md-on-secondary-container: #ffc56b;
-  --md-surface: #141414;
-  --md-surface-low: #1a1a1a;
-  --md-surface-container: #1f1f21;
-  --md-surface-high: #29292c;
-  --md-surface-highest: #333336;
-  --md-on-surface: #ececee;
-  --md-on-surface-variant: #c9c9cf;
-  --md-outline: #8e8e96;
-  --md-outline-variant: #3d3d42;
-  --md-inverse-surface: #ececee;
-  --md-inverse-on-surface: #2a2a2d;
+  --md-primary: #7476ff;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #5b5cf0;
+  --md-on-primary-container: #ffffff;
+  --md-secondary-container: color-mix(in srgb, #5b5cf0 34%, #151833);
+  --md-on-secondary-container: #c9caff;
+  --md-surface: #10122a;
+  --md-surface-low: #141730;
+  --md-surface-container: #191c38;
+  --md-surface-high: #21254a;
+  --md-surface-highest: #2b2f58;
+  --md-on-surface: #eceefd;
+  --md-on-surface-variant: #b4b8db;
+  --md-outline: #575c8c;
+  --md-outline-variant: #2d3157;
+  --md-inverse-surface: #eceefd;
+  --md-inverse-on-surface: #22243e;
   --bg: var(--md-surface);
   --panel: var(--md-surface-container);
   --panel-2: var(--md-surface-high);
@@ -31,7 +31,7 @@
   --text-strong: var(--md-on-surface);
   --muted: var(--md-on-surface-variant);
   --accent: var(--md-primary);
-  --accent-2: #ffc56b;
+  --accent-2: #9c9dff;
   --accent-ink: var(--md-on-primary);
   --accent-soft: var(--md-secondary-container);
   --input-bg: var(--md-surface-low);
@@ -42,23 +42,23 @@
   --ui: 'Roboto Flex Variable', 'Roboto Flex', Roboto, 'Segoe UI', system-ui, sans-serif;
 }
 :root.md3[data-theme='light'] {
-  --md-primary: #ea7a00;
+  --md-primary: #4f46e5;
   --md-on-primary: #ffffff;
-  --md-primary-container: #ff9800;
-  --md-on-primary-container: #1f1200;
-  --md-secondary-container: #ffe0b8;
-  --md-on-secondary-container: #c25e00;
-  --md-surface: #ffffff;
-  --md-surface-low: #f6f6f7;
-  --md-surface-container: #eeeef0;
-  --md-surface-high: #e6e6e9;
-  --md-surface-highest: #dedee2;
-  --md-on-surface: #1a1a1c;
-  --md-on-surface-variant: #55555c;
-  --md-outline: #85858d;
-  --md-outline-variant: #d6d6db;
-  --md-inverse-surface: #2a2a2d;
-  --md-inverse-on-surface: #f4f4f5;
+  --md-primary-container: #5b5cf0;
+  --md-on-primary-container: #ffffff;
+  --md-secondary-container: #e2e1ff;
+  --md-on-secondary-container: #3730a3;
+  --md-surface: #f6f6fd;
+  --md-surface-low: #f0f0fa;
+  --md-surface-container: #ffffff;
+  --md-surface-high: #ebebf7;
+  --md-surface-highest: #e1e2f1;
+  --md-on-surface: #1b1c30;
+  --md-on-surface-variant: #55587a;
+  --md-outline: #8487a8;
+  --md-outline-variant: #d8d9ea;
+  --md-inverse-surface: #2a2b42;
+  --md-inverse-on-surface: #f4f4fb;
 }
 .md3 body { font-family: var(--ui); letter-spacing: 0.1px; }
 
@@ -170,3 +170,212 @@
 .md3 .pj-seg button { border-radius: 16px; }
 .md3 .pj-seg button.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .md3 .pj-mine { border-radius: 16px; }
+
+/* =====================================================================
+   v1.10 ANDROID YATAY DÜZEN (html.md3.aland; uygulama yalnız yatay çalışır)
+   üst çubuk · sol araç rayı · sahne kartı · sağ Parçalar/Ölçümler · durum çubuğu
+   ===================================================================== */
+:root.aland body { position: fixed; inset: 0; overflow: hidden; background: var(--md-surface); }
+:root.aland #app,
+:root.aland #app.wide-left,
+:root.aland #app.drawer-open,
+:root.aland #app.drawer-open.wide-left,
+:root.aland #app:not(.drawer-open) {
+  display: grid !important;
+  height: 100dvh !important;
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)) !important;
+  gap: 10px !important;
+  grid-template-columns: 88px minmax(0, 1fr) clamp(250px, 29vw, 390px) !important;
+  grid-template-rows: 58px minmax(0, 1fr) 46px !important;
+  grid-template-areas: 'bar bar bar' 'rail stage side' 'foot foot foot' !important;
+  background: var(--md-surface);
+}
+:root.aland #strip, :root.aland .phone-only, :root.aland #rail .phone-only { display: none !important; }
+
+/* üst çubuk */
+:root.aland #appbar { grid-area: bar; margin: 0 !important; padding: 0 2px !important; height: 58px !important; min-height: 0 !important; background: transparent !important; border: 0 !important; gap: 10px; position: relative; z-index: 30; }
+:root.aland #fileops, :root.aland #simmode, :root.aland #sim-speed, :root.aland #btn-reset, :root.aland #btn-palette, :root.aland #btn-save2, :root.aland #btn-help { display: none !important; }
+:root.aland #btn-settings { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; }
+:root.aland .pop.settings { position: fixed; top: calc(64px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); max-height: calc(100dvh - 90px); overflow-y: auto; }
+:root.aland .brand { gap: 10px; padding-right: 6px; }
+:root.aland .brand .logo { color: var(--md-primary); }
+:root.aland .brand b { display: inline !important; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+:root.aland .bar-sep { height: 30px; background: var(--md-outline-variant); }
+:root.aland .proj-btn { height: 44px !important; font-size: 19px !important; font-weight: 600 !important; gap: 12px !important; padding: 0 12px !important; border-radius: 14px !important; }
+:root.aland .proj-btn .ico { width: 20px; height: 20px; }
+:root.aland .proj-btn > span:last-child:not(#proj-name):not(.run-dot) { display: none; }
+:root.aland #proj-name { max-width: 24vw; }
+:root.aland .run-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 18%, transparent); flex: none; }
+:root.aland .run-dot[data-s='run'] { animation: run-dot 1.6s ease-in-out infinite; }
+:root.aland .run-dot[data-s='bad'] { background: var(--bad); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 18%, transparent); }
+@keyframes run-dot { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--ok) 6%, transparent); } }
+:root.aland #viewseg { flex: none; display: inline-flex; padding: 4px; gap: 2px; border-radius: 999px; background: var(--md-surface-container); border: 1px solid var(--md-outline-variant); }
+:root.aland #viewseg button { height: 42px !important; min-width: 96px; padding: 0 22px !important; border-radius: 999px !important; border: 0 !important; background: transparent !important; color: var(--md-on-surface-variant) !important; font-size: 17px !important; font-weight: 600 !important; justify-content: center; }
+:root.aland #viewseg button .ico { display: none; }
+:root.aland #viewseg button .btxt { display: inline !important; }
+:root.aland #viewseg button.on { background: var(--md-primary-container) !important; color: #fff !important; box-shadow: 0 4px 14px color-mix(in srgb, var(--md-primary-container) 45%, transparent); }
+:root.aland #viewseg button:not(.on):active { background: var(--hover) !important; }
+:root.aland .runbox { position: static !important; gap: 0; }
+:root.aland #btn-run { height: 50px !important; min-width: 190px; padding: 0 30px !important; border-radius: 999px !important; background: var(--md-primary-container) !important; color: #fff !important; font-size: 19px !important; font-weight: 700 !important; gap: 12px !important; justify-content: center; box-shadow: 0 6px 22px color-mix(in srgb, var(--md-primary-container) 45%, transparent) !important; }
+:root.aland #btn-run .ico { width: 22px; height: 22px; }
+:root.aland #btn-run .btxt { display: inline !important; }
+:root.aland .more-wrap { position: relative; }
+:root.aland #btn-more { width: 44px !important; height: 44px !important; border-radius: 50% !important; background: transparent !important; border: 0 !important; color: var(--md-on-surface) !important; padding: 0 !important; }
+:root.aland #btn-more .ico { width: 24px; height: 24px; transform: rotate(90deg); stroke-width: 2.2; }
+:root.aland #more-menu { left: auto; right: 0; top: calc(100% + 6px); min-width: 250px; max-height: calc(100dvh - 80px); overflow-y: auto; border-radius: 16px !important; }
+:root.aland #more-menu button .ico { width: 20px; height: 20px; color: var(--md-on-surface-variant); }
+
+/* sol ray: büyük araç düğmeleri */
+:root.aland #rail { grid-area: rail; display: flex !important; flex-direction: column; width: auto !important; padding: 0 !important; margin: 0; background: transparent !important; border: 0 !important; overflow-y: auto; scrollbar-width: none; position: static !important; }
+:root.aland #rail::-webkit-scrollbar { display: none; }
+:root.aland #rail .rail-group.tabs, :root.aland #rail .rail-sep { display: none !important; }
+:root.aland #rail #modes { position: static !important; display: flex; flex-direction: column; gap: 10px !important; padding: 0 !important; background: transparent !important; transform: none !important; }
+:root.aland #rail #modes button {
+  height: 78px !important; min-height: 78px !important; width: 100%; flex: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px !important; padding: 0 !important;
+  border-radius: 18px !important; border: 1px solid var(--md-outline-variant) !important;
+  background: var(--md-surface-container) !important; color: var(--md-on-surface) !important;
+  font-size: 14px !important; font-weight: 600 !important; box-shadow: none !important; backdrop-filter: none;
+}
+:root.aland #rail #modes button::before { display: none !important; }
+:root.aland #rail #modes button .ico { width: 28px; height: 28px; stroke-width: 1.4; }
+:root.aland #rail #modes button .btxt { display: inline !important; max-width: none; }
+:root.aland #rail #modes button.active { border: 2px solid var(--md-primary) !important; background: color-mix(in srgb, var(--md-primary-container) 26%, var(--md-surface-container)) !important; color: #fff !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-primary) 14%, transparent) !important; }
+:root.aland #rail #modes button:disabled { opacity: 0.45; }
+:root.aland[data-theme='light'] #rail #modes button.active { color: var(--md-primary) !important; }
+
+/* sahne kartı */
+:root.aland #stage { grid-area: stage; margin: 0 !important; height: auto !important; border-radius: 22px !important; border: 1px solid var(--md-outline-variant) !important; background: var(--md-surface-low) !important; overflow: hidden; }
+:root.aland .stage-tb { display: none !important; }
+:root.aland #stage .guide-card, :root.aland #restore-banner { top: 14px; }
+:root.aland .stage-zoom { position: absolute; right: 14px; bottom: 14px; z-index: 6; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--md-surface-container) 88%, transparent); border: 1px solid var(--md-outline-variant); backdrop-filter: blur(10px); }
+:root.aland .stage-zoom button { width: 52px !important; height: 52px !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; color: var(--md-on-surface) !important; padding: 0 !important; }
+:root.aland .stage-zoom button + button { border-top: 1px solid var(--md-outline-variant) !important; }
+:root.aland .stage-zoom .ico { width: 26px; height: 26px; stroke-width: 1.8; }
+:root.aland .view-cube { position: absolute; top: 14px; right: 18px; z-index: 6; width: 84px; height: 84px; perspective: 260px; display: grid; place-items: center; }
+:root.aland .vc-cube { position: relative; width: 50px; height: 50px; transform-style: preserve-3d; }
+:root.aland .vc-face {
+  position: absolute; inset: 0; width: 50px; height: 50px; padding: 0 !important; margin: 0; min-height: 0 !important;
+  display: grid; place-items: center; border-radius: 5px !important; backface-visibility: hidden;
+  background: color-mix(in srgb, var(--md-surface-highest) 92%, transparent) !important; border: 1px solid color-mix(in srgb, var(--md-primary) 40%, var(--md-outline-variant)) !important;
+  color: var(--md-on-surface) !important; font: 600 12px var(--ui) !important; letter-spacing: 0;
+}
+:root.aland .vc-top { background: color-mix(in srgb, var(--md-primary-container) 30%, var(--md-surface-highest)) !important; }
+:root.aland .vc-front { transform: translateZ(25px); }
+:root.aland .vc-back { transform: rotateY(180deg) translateZ(25px); }
+:root.aland .vc-right { transform: rotateY(90deg) translateZ(25px); }
+:root.aland .vc-left { transform: rotateY(-90deg) translateZ(25px); }
+:root.aland .vc-top { transform: rotateX(90deg) translateZ(25px); }
+:root.aland .vc-bottom { transform: rotateX(-90deg) translateZ(25px); }
+:root.aland #stage.s2d .view-cube, :root.aland #stage.s2d .stage-zoom { display: none; }
+
+/* sağ panel: Parçalar / Ölçümler */
+:root.aland #side { grid-area: side; display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 12px; border-radius: 22px; background: var(--md-surface-container); border: 1px solid var(--md-outline-variant); overflow: hidden; }
+:root.aland .side-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 16px; background: var(--md-surface-low); flex: none; }
+:root.aland .side-tabs button { flex: 1; height: 46px; border: 0; border-radius: 13px !important; background: transparent; color: var(--md-on-surface-variant); font-size: 17px; font-weight: 600; }
+:root.aland .side-tabs button.on { background: var(--md-primary-container); color: #fff; box-shadow: 0 4px 14px color-mix(in srgb, var(--md-primary-container) 40%, transparent); }
+:root.aland .side-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+:root.aland .side-pane[hidden] { display: none; }
+:root.aland .side-pane .strip-search { flex: none; }
+:root.aland .side-pane .strip-search input { height: 48px; border-radius: 14px !important; background: var(--md-surface-low) !important; border: 1px solid var(--md-outline-variant) !important; font-size: 16px; padding-left: 46px !important; }
+:root.aland .side-pane .strip-search .ico { left: 16px; width: 20px; height: 20px; }
+:root.aland #strip-list { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(118px, auto); align-content: start; gap: 10px; overflow-y: auto; overflow-x: hidden; scroll-snap-type: none; padding: 0; height: auto; }
+:root.aland #strip-list .strip-card { position: relative; width: auto !important; flex: none !important; min-height: 118px; align-items: flex-start; justify-content: flex-end; padding: 10px 12px 12px !important; border-radius: 16px !important; border: 1px solid var(--md-outline-variant) !important; background: var(--md-surface-high) !important; }
+:root.aland #strip-list .strip-card .sc-img { position: absolute; inset: 8px 8px 34px; width: auto; }
+:root.aland #strip-list .strip-card .sc-img img { max-height: 100%; }
+:root.aland #strip-list .strip-card .sc-name { position: relative; font-size: 15px; font-weight: 600; max-width: calc(100% - 36px); color: var(--md-on-surface); }
+:root.aland #strip-list .strip-card::after { content: '+'; position: absolute; right: 10px; bottom: 10px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--md-primary-container); color: #fff; font: 600 22px/1 var(--ui); box-shadow: 0 3px 10px color-mix(in srgb, var(--md-primary-container) 45%, transparent); }
+:root.aland .side-all { flex: none; height: 50px; border-radius: 16px !important; border: 1.5px solid var(--md-primary) !important; background: color-mix(in srgb, var(--md-primary-container) 18%, transparent) !important; color: var(--md-on-surface) !important; font-size: 17px; font-weight: 700; gap: 12px; justify-content: center; }
+:root.aland .side-all .ico { width: 22px; height: 22px; color: var(--md-primary); }
+:root.aland .side-pane[data-pane='meas'] { overflow-y: auto; }
+:root.aland #side #info { position: static !important; display: flex !important; flex-direction: column; gap: 10px; padding: 0 !important; margin: 0; width: auto !important; height: auto !important; max-height: none !important; transform: none !important; overflow: visible; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+:root.aland #side #info section { background: var(--md-surface-high) !important; border-radius: 16px; }
+:root.aland #side #info-tabs { display: flex !important; position: sticky; top: 0; z-index: 4; background: var(--md-surface-low); border-radius: 14px; padding: 4px; gap: 2px; }
+:root.aland #side #info-tabs button { flex: 1; height: 38px; border-radius: 11px; font-size: 13.5px; }
+:root.aland #side #info .tab-hidden { display: none !important; }
+
+/* yan sayfa: Dersler, Araçlar, Projeler, Tüm parçalar… */
+:root.aland #setup { display: none !important; }
+:root.aland #app.drawer-open #setup {
+  display: block !important; position: fixed; z-index: 45;
+  left: calc(max(12px, env(safe-area-inset-left)) + 98px); top: calc(68px + env(safe-area-inset-top)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 56px);
+  width: min(470px, 62vw); overflow-y: auto; padding: 6px 14px 14px; border-radius: 22px !important;
+  background: var(--md-surface-container) !important; border: 1px solid var(--md-outline-variant) !important; box-shadow: 0 18px 48px rgba(3, 4, 18, 0.55);
+  animation: aland-sheet 0.18s ease-out;
+}
+:root.aland #app.drawer-open.wide-left #setup { width: min(760px, 80vw); }
+@keyframes aland-sheet { from { transform: translateX(-16px); opacity: 0; } }
+:root.aland .sheet-close { position: sticky; top: 2px; float: right; z-index: 5; width: 40px !important; height: 40px !important; border-radius: 50% !important; padding: 0 !important; background: var(--md-surface-high) !important; border: 0 !important; color: var(--md-on-surface) !important; margin: 4px -4px 0 8px; }
+:root.aland .sheet-close .ico { width: 20px; height: 20px; }
+
+/* alt durum çubuğu */
+:root.aland #statusbar { grid-area: foot; position: static !important; display: flex !important; align-items: center; gap: 0; height: 46px; padding: 0 6px 0 18px; margin: 0; border-radius: 16px; background: var(--md-surface-container) !important; border: 1px solid var(--md-outline-variant) !important; font-size: 16px; color: var(--md-on-surface); backdrop-filter: none; }
+:root.aland #statusbar > .sb-item, :root.aland #statusbar > #status { display: none !important; }
+:root.aland .sb-ready { display: flex; align-items: center; gap: 10px; font-weight: 600; padding-right: 18px; }
+:root.aland .sb-ready i { width: 11px; height: 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
+:root.aland .sb-ready[data-s='bad'] i { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 20%, transparent); }
+:root.aland .sb-parts { display: flex; align-items: center; gap: 10px; padding-left: 18px; border-left: 1px solid var(--md-outline-variant); color: var(--md-on-surface-variant); }
+:root.aland .sb-parts .ico { width: 20px; height: 20px; }
+:root.aland .sb-projects { margin-left: auto; height: 36px; padding: 0 18px !important; gap: 10px; border-radius: 12px !important; border: 1px solid var(--md-outline-variant) !important; background: var(--md-surface-low) !important; color: var(--md-on-surface) !important; font-size: 15px; font-weight: 600; }
+:root.aland .sb-projects .ico { width: 20px; height: 20px; }
+:root.aland #toasts { bottom: 80px; }
+
+/* dar yatay telefonlar (≤ 820 px genişlik veya ≤ 380 px yükseklik) */
+@media (max-width: 820px), (max-height: 380px) {
+  :root.aland #app, :root.aland #app.wide-left, :root.aland #app.drawer-open, :root.aland #app.drawer-open.wide-left, :root.aland #app:not(.drawer-open) {
+    grid-template-columns: 74px minmax(0, 1fr) clamp(220px, 30vw, 300px) !important;
+    grid-template-rows: 50px minmax(0, 1fr) 40px !important; gap: 8px !important;
+  }
+  :root.aland .brand b { font-size: 18px; }
+  :root.aland .proj-btn { font-size: 16px !important; }
+  :root.aland #viewseg button { height: 36px !important; min-width: 0; padding: 0 14px !important; font-size: 15px !important; }
+  :root.aland #btn-run { height: 42px !important; min-width: 130px; padding: 0 18px !important; font-size: 16px !important; }
+  :root.aland #rail #modes button { height: 62px !important; min-height: 62px !important; font-size: 12px !important; gap: 4px !important; }
+  :root.aland #rail #modes button .ico { width: 22px; height: 22px; }
+  :root.aland #strip-list { grid-auto-rows: minmax(96px, auto); }
+  :root.aland #strip-list .strip-card { min-height: 96px; }
+  :root.aland .side-tabs button { height: 38px; font-size: 15px; }
+  :root.aland .side-all { height: 42px; font-size: 15px; }
+  :root.aland #statusbar { height: 40px; font-size: 14px; }
+  :root.aland #app.drawer-open #setup { left: calc(max(12px, env(safe-area-inset-left)) + 82px); top: 60px; bottom: 50px; }
+}
+
+/* orta genişlik (yatay telefon): üst çubuk sığsın */
+:root.aland .proj { min-width: 0; flex: 0 1 auto; }
+:root.aland .proj-btn { max-width: 100%; }
+@media (max-width: 1000px) {
+  :root.aland #viewseg button { min-width: 0; padding: 0 18px !important; }
+  :root.aland #btn-run { min-width: 150px; padding: 0 20px !important; }
+  :root.aland .brand b { font-size: 19px; }
+  :root.aland .proj-btn { font-size: 17px !important; padding: 0 6px !important; gap: 8px !important; }
+  :root.aland #proj-name { max-width: 15vw; }
+  :root.aland .bar-sep { display: none; }
+}
+/* kısa ekran (telefon yatay ~360–480 dp): beş araç ve iki sıra parça kartı sığsın */
+@media (max-height: 480px) {
+  :root.aland #app, :root.aland #app.wide-left, :root.aland #app.drawer-open, :root.aland #app.drawer-open.wide-left, :root.aland #app:not(.drawer-open) {
+    grid-template-rows: 50px minmax(0, 1fr) 40px !important; gap: 8px !important;
+  }
+  :root.aland #appbar { height: 50px !important; }
+  :root.aland #viewseg button { height: 36px !important; font-size: 15.5px !important; }
+  :root.aland #btn-run { height: 42px !important; font-size: 17px !important; }
+  :root.aland #rail #modes { gap: 8px !important; }
+  :root.aland #rail #modes button { height: clamp(48px, calc((100dvh - 162px) / 5), 78px) !important; min-height: 48px !important; font-size: 12px !important; gap: 3px !important; border-radius: 14px !important; }
+  :root.aland #rail #modes button .ico { width: 21px; height: 21px; }
+  :root.aland #side { padding: 8px; gap: 8px; border-radius: 18px; }
+  :root.aland .side-pane { gap: 8px; }
+  :root.aland .side-tabs { padding: 3px; border-radius: 13px; }
+  :root.aland .side-tabs button { height: 34px; font-size: 15px; border-radius: 10px !important; }
+  :root.aland .side-pane .strip-search input { height: 38px; font-size: 14px; }
+  :root.aland .side-all { height: 38px; font-size: 15px; border-radius: 12px !important; }
+  :root.aland #strip-list { grid-auto-rows: 72px; gap: 8px; }
+  :root.aland #strip-list .strip-card { min-height: 0; padding: 6px 8px 8px !important; border-radius: 13px !important; }
+  :root.aland #strip-list .strip-card .sc-img { inset: 4px 34px 22px 4px; }
+  :root.aland #strip-list .strip-card .sc-name { font-size: 13px; }
+  :root.aland #strip-list .strip-card::after { width: 24px; height: 24px; font-size: 18px; right: 7px; bottom: 7px; }
+  :root.aland #statusbar { height: 40px; font-size: 14.5px; border-radius: 14px; }
+  :root.aland .sb-projects { height: 30px; }
+  :root.aland .view-cube { transform: scale(0.85); transform-origin: top right; top: 8px; right: 10px; }
+  :root.aland .stage-zoom button { width: 44px !important; height: 44px !important; }
+  :root.aland #app.drawer-open #setup { top: 58px; bottom: 50px; }
+}
