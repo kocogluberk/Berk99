@@ -234,7 +234,11 @@ export const stateOf = (x, type, i = 0) => st(x, comps(x, type)[i]);
 /** LCD'de görünen metin (iki satır birleşik) */
 export const lcdText = (x) => (stateOf(x, 'lcd')?.rows || []).join('\n');
 /** OLED'de yazılı metinler */
-export const oledText = (x) => (stateOf(x, 'oled')?.ops || []).filter((o) => o.op === 'text').map((o) => o.s).join(' ');
+export function oledText(x) {
+  const rows = new Map();
+  for (const o of stateOf(x, 'oled')?.ops || []) if (o.op === 'text') rows.set(o.y, (rows.get(o.y) || '') + o.s);
+  return [...rows.entries()].sort((a, b) => a[0] - b[0]).map((r) => r[1]).join('\n');
+}
 /** Seri çıktıda deseni sağlayan son satır (yoksa null) */
 export function lastLine(x, re) {
   const lines = serialOf(x);

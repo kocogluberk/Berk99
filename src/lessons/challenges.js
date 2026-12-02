@@ -2,7 +2,7 @@
 // üzerinde test tezgâhı kurarak (ışığı değiştir, anahtarlara bas, potu çevir…) otomatik puanlar.
 import { Circuit } from '../circuit.js';
 import { Simulation } from '../sim/simulation.js';
-import { lab, comps, rep, I, lit, sameNet, meter, boards } from './kit.js';
+import { lab, comps, rep, I, lit, sameNet, meter, boards, preset } from './kit.js';
 import { find555 } from '../ui/explain.js';
 import { nearestE, E12 } from '../ui/calculators.js';
 
@@ -601,6 +601,284 @@ export const CHALLENGES = [
     solution() {
       const c = this.start();
       c.components.find((k) => k.type === 'uno').props.code = 'void setup() {\n  pinMode(9, OUTPUT);\n}\n\nvoid loop() {\n  int okuma = analogRead(A0);\n  analogWrite(9, map(okuma, 0, 1023, 0, 255));\n  delay(10);\n}\n';
+      return c;
+    },
+  },
+  // ---------------------------------------------------------------- v1.6: güç, sensör ve tasarım görevleri
+  {
+    id: 'c-buck',
+    title: '12 V’tan verimli 5 V',
+    difficulty: 2,
+    brief: '12 V kaynaktan **20 Ω’luk yükü 5 V (±0,25 V)** ile besle. Kaynaktan çekilen güç, yüke giden gücün en fazla **1,35 katı** olsun (verim ≥ %75).',
+    allowed: ['dcsupply', 'lm7805', 'lm2596', 'ams1117', 'resistor', 'zener', 'ammeter', 'multimeter', 'electrolytic', 'capacitor'],
+    hint: 'Doğrusal regülatör (7805) 12 → 5 V’ta en fazla %42 verir: fark ısıya gider. Anahtarlamalı düşürücü (LM2596) %85 civarı verir; trimpotunu 5 V’a ayarla.',
+    lesson: 'l10-regulator',
+    start() {
+      const { c, add } = lab();
+      add('dcsupply', { voltage: 12 }, -10, 0, 1);
+      const r = add('resistor', { resistance: 20, ratedPower: 2 }, 8, 0, 1);
+      r.label = 'YUK';
+      return c;
+    },
+    score(x) {
+      const load = x.circuit.components.find((k) => k.label === 'YUK') || comps(x, 'resistor')[0];
+      const vl = load ? Math.abs(rep(x, load)?.V ?? 0) : 0;
+      const pl = (vl * vl) / 20;
+      const ps = comps(x, 'dcsupply').reduce((a, s) => a + Math.abs((rep(x, s)?.I ?? 0) * s.props.voltage), 0);
+      const eff = ps > 0.01 ? pl / ps : 0;
+      return grade([
+        allowedCheck(x, this.allowed),
+        noBurn(x),
+        { text: `Yük gerilimi 4,75–5,25 V (${vl.toFixed(2)} V)`, ok: vl >= 4.75 && vl <= 5.25, req: true },
+        { text: `Verim ≥ %75 (%${(eff * 100).toFixed(0)})`, ok: eff >= 0.75, req: true },
+        { text: 'Verim ≥ %80', ok: eff >= 0.8 },
+        { text: 'Çıkışa kondansatör eklendi (dalgalanmayı azaltır)', ok: comps(x, 'electrolytic').length + comps(x, 'capacitor').length > 0 },
+      ]);
+    },
+    solution() {
+      const { c, add, T, wire } = lab();
+      const s = add('dcsupply', { voltage: 12 }, -10, 0, 1);
+      const b = add('lm2596', { vout: 5 }, -2, 0);
+      const r = add('resistor', { resistance: 20, ratedPower: 2 }, 8, 0, 1);
+      r.label = 'YUK';
+      const cap = add('electrolytic', { capacitance: 100e-6, voltage: 25 }, 4, 4, 1);
+      wire(T(s, '+'), T(b, 'IN+'));
+      wire(T(s, '−'), T(b, 'IN−'));
+      wire(T(b, 'OUT+'), T(r, 0));
+      wire(T(r, 1), T(b, 'OUT−'));
+      wire(T(cap, 0), T(b, 'OUT+'));
+      wire(T(cap, 1), T(b, 'OUT−'));
+      return c;
+    },
+  },
+  {
+    id: 'c-fan',
+    title: 'Fanı güvenle sür',
+    difficulty: 3,
+    brief: 'Arduino **pin 9** yarım saniyede bir HIGH/LOW oluyor. Bu pinle **12 V fanı** aç-kapat: pin HIGH iken fan dönsün (> 80 mA), LOW iken dursun. Pinden 5 mA’den fazla çekme. (Kod hazır.)',
+    allowed: ['uno', 'dcsupply', 'fan', 'nmos', 'npn', 'tip120', 'resistor', 'diode', 'schottky'],
+    hint: 'Lojik seviyeli MOSFET (IRLZ44N) düşük tarafta: fan + 12 V’a, fan − Drain’e, Source GND’ye. Gate’e 220 Ω seri, gate–GND arası 10 kΩ. Fana ters paralel diyot. GND’leri birleştir.',
+    lesson: 'l10-mosfet',
+    code: 'void setup() {\n  pinMode(9, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(9, HIGH);\n  delay(500);\n  digitalWrite(9, LOW);\n  delay(500);\n}\n',
+    start() {
+      const { c, add } = lab();
+      add('uno', { code: this.code }, -8, 2);
+      add('dcsupply', { voltage: 12 }, 10, -6, 1);
+      add('fan', {}, 10, 4, 1);
+      return c;
+    },
+    score(x) {
+      const on = bench(x, (c) => (c.components.find((k) => k.type === 'uno').props.code = 'void setup(){ pinMode(9, OUTPUT); digitalWrite(9, HIGH); }\nvoid loop(){}\n'), 0.4);
+      const off = bench(x, (c) => (c.components.find((k) => k.type === 'uno').props.code = 'void setup(){ pinMode(9, OUTPUT); digitalWrite(9, LOW); }\nvoid loop(){}\n'), 0.4);
+      const fanI = (y) => { const f = comps(y, 'fan')[0]; return f ? I(y, f) : 0; };
+      const u = boards(on)[0];
+      const pinI = Math.abs(rep(on, u)?.pins?.get(9)?.i ?? 0);
+      const f = comps(x, 'fan')[0];
+      const flyback = !!f && [...comps(x, 'diode'), ...comps(x, 'schottky')].some((d) => (sameNet(x, d, 0, f, 1) && sameNet(x, d, 1, f, 0)));
+      const q = comps(x, 'nmos')[0];
+      const pulldown = !!q && comps(x, 'resistor').some((r) => r.props.resistance >= 4700 && ((sameNet(x, r, 0, q, 0) && sameNet(x, r, 1, q, 2)) || (sameNet(x, r, 1, q, 0) && sameNet(x, r, 0, q, 2))));
+      return grade([
+        allowedCheck(x, this.allowed),
+        noBurn(x),
+        { text: `Pin HIGH → fan dönüyor (${mA(fanI(on))})`, ok: fanI(on) > 0.08, req: true },
+        { text: `Pin LOW → fan duruyor (${mA(fanI(off))})`, ok: fanI(off) < 0.01, req: true },
+        { text: `Pin akımı < 5 mA (${mA(pinI)})`, ok: pinI < 0.005, req: true },
+        { text: 'Fana ters paralel (flyback) diyot', ok: flyback },
+        { text: 'MOSFET gate’inde pull-down direnci', ok: pulldown },
+      ]);
+    },
+    solution() {
+      const { c, add, T, wire } = lab();
+      const u = add('uno', { code: this.code }, -8, 2);
+      const s = add('dcsupply', { voltage: 12 }, 10, -6, 1);
+      const f = add('fan', {}, 10, 4, 1);
+      const q = add('nmos', { model: 'IRLZ44N' }, 6, 6);
+      const rg = add('resistor', { resistance: 220 }, 1, 6);
+      const rpd = add('resistor', { resistance: 10000 }, 3, 10, 1);
+      const d = add('diode', {}, 14, 4, 1);
+      wire(T(s, '+'), T(f, '+'));
+      wire(T(f, '−'), T(q, 'Drain'));
+      wire(T(q, 'Source'), T(s, '−'));
+      wire(T(u, '9'), T(rg, 0));
+      wire(T(rg, 1), T(q, 'Gate'));
+      wire(T(rpd, 0), T(q, 'Gate'));
+      wire(T(rpd, 1), T(q, 'Source'));
+      wire(T(d, 'Anot'), T(f, '−'));
+      wire(T(d, 'Katot'), T(f, '+'));
+      wire(T(u, 'GND'), T(s, '−'));
+      return c;
+    },
+  },
+  {
+    id: 'c-ultra',
+    title: 'Çarpışma uyarısı (kod)',
+    difficulty: 2,
+    brief: 'Devre hazır: HC-SR04 (TRIG 9, ECHO 10), buzzer (8). **Kodu yaz:** engel **20 cm’den yakınsa** buzzer ötsün (`tone`), uzaksa sussun. Program engeli 10 cm ve 50 cm’ye koyup dener.',
+    allowed: ['uno', 'hcsr04', 'buzzer', 'resistor', 'led'],
+    hint: 'Mesafe = pulseIn(ECHO, HIGH) / 58. `if (cm < 20) tone(8, 2000); else noTone(8);`',
+    lesson: 'l8-mesafe',
+    code: '// HC-SR04: TRIG 9, ECHO 10. Buzzer 8.\nconst int TRIG = 9, ECHO = 10, BUZ = 8;\n\nvoid setup() {\n  pinMode(TRIG, OUTPUT);\n  pinMode(ECHO, INPUT);\n  pinMode(BUZ, OUTPUT);\n}\n\nvoid loop() {\n  // mesafeyi ölç, 20 cm altında buzzer ötsün\n}\n',
+    start() {
+      const { c, add, T, wire } = lab();
+      const u = add('uno', { code: this.code }, -6, 0);
+      const s = add('hcsr04', { distance: 50 }, 6, -6);
+      const bz = add('buzzer', {}, 6, 5);
+      wire(T(s, 'VCC'), T(u, '5V'), 'red');
+      wire(T(s, 'GND'), T(u, 'GND'), 'black');
+      wire(T(s, 'TRIG'), T(u, '9'), 'yellow');
+      wire(T(s, 'ECHO'), T(u, '10'), 'green');
+      wire(T(bz, '+'), T(u, '8'), 'orange');
+      wire(T(bz, '−'), T(u, 'GND'), 'black');
+      return c;
+    },
+    score(x) {
+      const tones = (y) => { const u = boards(y)[0]; const p = u && y.sim.states.get(u.id)?.pins?.get(8); return !!p && (p.tone > 0 || (comps(y, 'buzzer')[0] && I(y, comps(y, 'buzzer')[0]) > 0.002)); };
+      const near = bench(x, (c) => setAll(c, 'hcsr04', { distance: 10 }), 1.2);
+      const far = bench(x, (c) => setAll(c, 'hcsr04', { distance: 50 }), 1.2);
+      const mid = bench(x, (c) => setAll(c, 'hcsr04', { distance: 25 }), 1.2);
+      const err = boards(near)[0] && near.sim.states.get(boards(near)[0].id)?.error;
+      return grade([
+        allowedCheck(x, this.allowed),
+        { text: err ? `Program hatası: ${err.message}` : 'Program hatasız çalışıyor', ok: !err, req: true },
+        { text: '10 cm’de buzzer ötüyor', ok: tones(near), req: true },
+        { text: '50 cm’de buzzer susuyor', ok: !tones(far), req: true },
+        { text: '25 cm’de de susuyor (eşik doğru)', ok: !tones(mid) },
+        { text: '`pulseIn` ile ölçüm yapıldı', ok: /pulseIn\s*\(/.test(boards(x)[0]?.props.code || '') },
+      ]);
+    },
+    solution() {
+      const c = this.start();
+      c.components.find((k) => k.type === 'uno').props.code = this.code.replace('  // mesafeyi ölç, 20 cm altında buzzer ötsün\n', '  digitalWrite(TRIG, LOW);\n  delayMicroseconds(2);\n  digitalWrite(TRIG, HIGH);\n  delayMicroseconds(10);\n  digitalWrite(TRIG, LOW);\n  long cm = pulseIn(ECHO, HIGH) / 58;\n  if (cm > 0 && cm < 20) tone(BUZ, 2000);\n  else noTone(BUZ);\n  delay(60);\n');
+      return c;
+    },
+  },
+  {
+    id: 'c-servo',
+    title: 'Sınırlı servo (kod)',
+    difficulty: 2,
+    brief: 'Potansiyometre (A0) servoyu (pin 9) çeviriyor ama servo kolu **30° altına ve 150° üstüne** çıkarsa mekanizma kırılıyor. **Kodu düzelt:** pot en solda 30°, en sağda 150°, ortada 90° olsun.',
+    allowed: ['uno', 'servo', 'potentiometer'],
+    hint: '`int aci = map(analogRead(A0), 0, 1023, 30, 150);` ya da `constrain(aci, 30, 150)`.',
+    lesson: 'l8-servo',
+    start() {
+      const c = preset('Servo + potansiyometre');
+      return c;
+    },
+    score(x) {
+      const ang = (pos) => { const y = bench(x, (c) => setAll(c, 'potentiometer', { position: pos }), 1.5); return y.sim.states.get(comps(y, 'servo')[0]?.id)?.angle ?? -1; };
+      const a0 = ang(0);
+      const a50 = ang(50);
+      const a100 = ang(100);
+      return grade([
+        allowedCheck(x, this.allowed),
+        { text: `Pot %0 → 30° (±3) (${a0.toFixed(0)}°)`, ok: Math.abs(a0 - 30) <= 3, req: true },
+        { text: `Pot %100 → 150° (±3) (${a100.toFixed(0)}°)`, ok: Math.abs(a100 - 150) <= 3, req: true },
+        { text: `Pot %50 → ~90° (${a50.toFixed(0)}°)`, ok: Math.abs(a50 - 90) <= 6 },
+        { text: 'map() ile tüm pot aralığı kullanıldı (ölü bölge yok)', ok: /map\s*\([^)]*30\s*,\s*150/.test(boards(x)[0]?.props.code || '') },
+      ]);
+    },
+    solution() {
+      const c = this.start();
+      const u = c.components.find((k) => k.type === 'uno');
+      u.props.code = u.props.code.replace(/map\(deger, 0, 1023, 0, 180\)/, 'map(deger, 0, 1023, 30, 150)');
+      return c;
+    },
+  },
+  {
+    id: 'c-budget',
+    title: 'Pil bütçesi: 3 LED',
+    difficulty: 2,
+    brief: '**4×AA (6 V)** pille kırmızı, sarı ve yeşil LED’in üçü de **en az 5 mA** ile yansın; ama pilin verdiği **toplam akım 30 mA’i** aşmasın (pil ömrü!).',
+    allowed: ['battery', 'resistor', 'led', 'switch'],
+    hint: 'Her LED’e ayrı direnç: R = (6 − V_f) / I. 8 mA hedefle: kırmızı ≈ 510 Ω, sarı ≈ 470 Ω, yeşil ≈ 470 Ω. Toplam ≈ 24 mA.',
+    lesson: 'l10-pil',
+    start() {
+      const { c, add } = lab();
+      add('battery', { voltage: 6, model: 'custom' }, -8, 0, 1);
+      add('led', { color: 'red' }, 4, -5);
+      add('led', { color: 'yellow' }, 4, 0);
+      add('led', { color: 'green' }, 4, 5);
+      return c;
+    },
+    score(x) {
+      const cur = comps(x, 'led').map((l) => I(x, l));
+      const total = comps(x, 'battery').reduce((a, b) => a + Math.abs(rep(x, b)?.I ?? 0), 0);
+      const all = cur.length >= 3 && cur.every((i) => i >= 0.005);
+      return grade([
+        allowedCheck(x, this.allowed),
+        noBurn(x),
+        { text: `Üç LED de ≥ 5 mA (${cur.map(mA).join(', ')})`, ok: all, req: true },
+        { text: `Toplam akım ≤ 30 mA (${mA(total)})`, ok: total <= 0.03 && total > 0, req: true },
+        { text: 'Toplam ≤ 25 mA (daha uzun pil ömrü)', ok: all && total <= 0.025 },
+        { text: 'Her LED’in kendi direnci var', ok: comps(x, 'resistor').length >= 3 },
+      ]);
+    },
+    solution() {
+      const { c, add, T, wire } = lab();
+      const b = add('battery', { voltage: 6, model: 'custom' }, -8, 0, 1);
+      [['red', 560, -5], ['yellow', 560, 0], ['green', 560, 5]].forEach(([color, R, z]) => {
+        const r = add('resistor', { resistance: R }, -1, z);
+        const l = add('led', { color }, 4, z);
+        wire(T(b, '+'), T(r, 0));
+        wire(T(r, 1), T(l, 'Anot'));
+        wire(T(l, 'Katot'), T(b, '−'));
+      });
+      return c;
+    },
+  },
+  {
+    id: 'c-protect',
+    title: 'Ters pile dayanıklı devre',
+    difficulty: 2,
+    brief: 'Devrede **elektrolitik kondansatör** var: pil ters takılırsa patlar! Devreyi öyle koru ki pil **ters** takılınca hiçbir şey zarar görmesin, **doğru** takılınca LED yine yansın. Program pili ters çevirip dener.',
+    allowed: ['battery', 'resistor', 'led', 'electrolytic', 'diode', 'schottky', 'fuse', 'pmos', 'switch'],
+    hint: 'Pilin + ucu ile devrenin geri kalanı arasına seri bir diyot (anot pile) koy: ters bağlantıda akım geçmez. Kondansatöre paralel 10 kΩ “boşaltma” direnci, diyot kapalıyken kondansatör düğümünü 0 V’ta tutar. (Diğer yol: girişe ters paralel diyot + sigorta.)',
+    lesson: 'l10-koruma',
+    start() {
+      const { c, add, T, wire } = lab();
+      const b = add('battery', { voltage: 9 }, -10, 0, 1);
+      const cap = add('electrolytic', { capacitance: 100e-6, voltage: 16 }, -2, 4, 1);
+      const r = add('resistor', { resistance: 470 }, 3, -4);
+      const l = add('led', { color: 'green' }, 8, 0, 1);
+      wire(T(b, '+'), T(cap, 0), 'red');
+      wire(T(cap, 1), T(b, '−'), 'black');
+      wire(T(cap, 0), T(r, 0), 'red');
+      wire(T(r, 1), T(l, 'Anot'), 'orange');
+      wire(T(l, 'Katot'), T(b, '−'), 'black');
+      return c;
+    },
+    score(x) {
+      const fwd = bench(x, null, 0.4);
+      const rev = bench(x, (c) => setAll(c, 'battery', { voltage: -Math.abs(c.components.find((k) => k.type === 'battery')?.props.voltage ?? 9) }), 0.6);
+      const ledOn = comps(fwd, 'led').some((l) => I(fwd, l) > 0.005);
+      // sigortanın atması bir koruma yöntemidir, hasar sayılmaz
+      const revDamage = rev.circuit.components.some((c) => c.props.burned || c.props.exploded || (c.props.blown && c.type !== 'fuse'));
+      const revI = comps(rev, 'battery').reduce((a, b) => a + Math.abs(rep(rev, b)?.I ?? 0), 0);
+      return grade([
+        allowedCheck(x, this.allowed),
+        noBurn(x),
+        { text: 'Pil doğru takılıyken LED yanıyor (> 5 mA)', ok: ledOn, req: true },
+        { text: 'Pil ters takılınca hiçbir parça zarar görmüyor', ok: !revDamage, req: true },
+        { text: `Ters bağlantıda akım < 1 mA (${mA(revI)})`, ok: revI < 0.001 },
+        { text: 'Kondansatör hâlâ devrede (filtre görevi)', ok: comps(x, 'electrolytic').length > 0 },
+      ]);
+    },
+    solution() {
+      const { c, add, T, wire } = lab();
+      const b = add('battery', { voltage: 9 }, -10, 0, 1);
+      const d = add('diode', {}, -6, -4);
+      const cap = add('electrolytic', { capacitance: 100e-6, voltage: 16 }, -2, 4, 1);
+      const r = add('resistor', { resistance: 470 }, 3, -4);
+      const l = add('led', { color: 'green' }, 8, 0, 1);
+      const rb = add('resistor', { resistance: 10000 }, 1, 6, 1);
+      wire(T(rb, 0), T(cap, 0));
+      wire(T(rb, 1), T(cap, 1));
+      wire(T(b, '+'), T(d, 'Anot'), 'red');
+      wire(T(d, 'Katot'), T(cap, 0), 'red');
+      wire(T(cap, 1), T(b, '−'), 'black');
+      wire(T(cap, 0), T(r, 0), 'red');
+      wire(T(r, 1), T(l, 'Anot'), 'orange');
+      wire(T(l, 'Katot'), T(b, '−'), 'black');
       return c;
     },
   },

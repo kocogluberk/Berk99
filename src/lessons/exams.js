@@ -76,6 +76,20 @@ export const EXTRA = {
     { q: 'Arduino ile 12 V yük sürerken MOSFET gate’ine neden pull-down direnci konur?', options: ['Hız için', 'Pin boştayken yük kendiliğinden açılmasın', 'Akımı artırmak için', 'Gerek yoktur'], answer: 1, explain: 'Güvenli varsayılan: kapalı.' },
     { q: 'H-köprüde aynı taraftaki iki anahtarın birlikte kapanmasına ne denir?', options: ['Fren', 'Shoot-through (kısa devre)', 'PWM', 'Rejeneratif'], answer: 1, explain: 'Besleme doğrudan GND’ye bağlanır.' },
   ],
+  11: [
+    { q: 'Tasarım döngüsünün doğru sırası?', options: ['Test → şema → gereksinim', 'Gereksinim → blok şema → şema → prototip → test', 'Prototip → gereksinim → şema', 'Şema → test → gereksinim'], answer: 1, explain: 'Önce ne istendiği, en son doğrulama.' },
+    { q: '5 V, 47 Ω dirençte P ≈ 0,53 W. %50 payla hangi anma gücü?', options: ['0,25 W', '0,5 W', '1 W', '2 W (ya da üstü)'], answer: 3, explain: '2 × 0,53 = 1,06 W → 1 W sınırda; 2 W güvenli.' },
+    { q: 'Bir dijital girişi tanımlı tutmak için ne kullanılır?', options: ['Kondansatör', 'Pull-up ya da pull-down direnci', 'Diyot', 'Sigorta'], answer: 1, explain: 'Yüzen girişi önler.' },
+    { q: 'Toplam akım 200 mA, 2000 mAh pil (%80 kullanılabilir). Ömür?', options: ['4 saat', '8 saat', '10 saat', '16 saat'], answer: 1, explain: '1600 / 200 = 8 saat.' },
+    { q: 'PCB’de dekuplaj kondansatörü nereye konur?', options: ['Kart kenarına', 'Entegrenin besleme pinlerinin dibine', 'Konektöre', 'Fark etmez'], answer: 1, explain: 'Kısa akım döngüsü.' },
+  ],
+  12: [
+    { q: 'Park sensöründe `if (cm < 20) … else if (cm < 60) …` için cm = 20 hangi dala girer?', options: ['İlk', 'İkinci', 'else', 'Hiçbiri'], answer: 1, explain: '20 < 20 yanlış, 20 < 60 doğru.' },
+    { q: 'Akıllı ışıkta lamba = karanlık VE hareket. Kaç giriş kombinasyonunda lamba yanar?', options: ['1', '2', '3', '4'], answer: 0, explain: 'Dört kombinasyondan yalnızca biri.' },
+    { q: 'OLED kütüphanesinde çizimleri ekrana gönderen komut?', options: ['print()', 'display()', 'begin()', 'clearDisplay()'], answer: 1, explain: 'Tampon display() ile aktarılır.' },
+    { q: 'Hırsız alarmında ALARM durumundan çıkmanın doğru yolu?', options: ['Titreşimin durması', 'Doğru şifre', 'Zaman aşımı', 'Rastgele'], answer: 1, explain: 'Yetkili kapatma.' },
+    { q: 'Bir projeyi “bitti” saymadan önce ne yapılmalı?', options: ['Kodu kısaltmak', 'Tüm gereksinimleri ve sınır durumlarını test etmek', 'Renkli kablo kullanmak', 'Daha büyük pil'], answer: 1, explain: 'Doğrulama tasarımın parçasıdır.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */

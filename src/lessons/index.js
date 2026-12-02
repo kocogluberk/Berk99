@@ -9,6 +9,8 @@ import { L7 } from './l7.js';
 import { L8 } from './l8.js';
 import { L9 } from './l9.js';
 import { L10 } from './l10.js';
+import { L11 } from './l11.js';
+import { L12 } from './l12.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -21,6 +23,8 @@ export const LEVELS = [
   { n: 8, title: 'Sensörler ve modüller', desc: 'Ultrasonik mesafe, sıcaklık/nem, hareket ve ışık sensörleri; LCD ekran, servo ve step motor, röle ile yük anahtarlama.' },
   { n: 9, title: 'Haberleşme ve IoT', desc: 'UART ve Bluetooth, I2C ve SPI veri yolları, RFID, SD kartla veri kaydı, gerçek zaman saati, nRF24 ile kablosuz haberleşme ve IoT katmanları.' },
   { n: 10, title: 'Güç elektroniği', desc: 'Pil kapasitesi ve Li-ion şarj, doğrusal regülatör ile anahtarlamalı düşürücü, MOSFET ile yük sürme, H-köprü motor sürücüleri ve koruma devreleri.' },
+  { n: 11, title: 'Devre tasarımı', desc: 'Gereksinimden prototipe tasarım süreci, parça seçimi ve datasheet okuma, güç bütçesi, güvenilir tasarım (pull-up, dekuplaj, tolerans) ve üretime hazırlık (malzeme listesi, dışa aktarma, PCB).' },
+  { n: 12, title: 'Mini projeler', desc: 'Öğrendiklerini birleştiren uzun projeler: üç bölgeli park sensörü, akıllı ev ışığı, OLED ekranlı hava istasyonu ve durum makineli hırsız alarmı.' },
 ];
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10];
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12];
