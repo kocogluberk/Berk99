@@ -4,6 +4,8 @@ import { autoLink } from '../lessons/glossary.js';
 import { CHALLENGES, scoreChallenge } from '../lessons/challenges.js';
 import { drawExam, gradeExam, examPool, PASS } from '../lessons/exams.js';
 import { BADGES, summarize, earnedBadges, skillMap, certificateHTML } from './progress.js';
+import { VIDEOS } from '../lessons/videos/index.js';
+import { LessonVideo, totalDuration, fmtTime } from './lesson-video.js';
 
 export { LESSONS };
 
@@ -391,7 +393,7 @@ export class LessonPanel {
               return `<button type="button" class="ls-card ${ok ? 'ok' : started ? 'started' : ''} ${isNext ? 'next' : ''}" data-id="${l.id}">
                 <span class="ls-num">${ok ? '✓' : esc(num(l))}</span>
                 <span class="ls-ct"><b>${esc(name(l))}</b><small>${esc(l.tagline || '')}</small>${(l.parts || []).length ? `<span class="ls-chips">${l.parts.slice(0, 3).map((x) => `<em>${esc(x)}</em>`).join('')}</span>` : ''}</span>
-                <span class="ls-dur">${isNext ? '<span class="ls-nextb">Sıradaki</span>' : ''}${esc(l.duration || '')}</span>
+                <span class="ls-dur">${isNext ? '<span class="ls-nextb">Sıradaki</span>' : ''}${VIDEOS[l.id] ? '<span class="ls-vb" title="Videolu anlatım var">▶ video</span>' : ''}${esc(l.duration || '')}</span>
               </button>`;
             })
             .join('')}</div>
@@ -513,7 +515,11 @@ export class LessonPanel {
         return '';
       })
       .join('');
-    return `<div class="ls-theory">${blocks}</div>
+    const vid = VIDEOS[l.id];
+    const vcard = vid
+      ? `<div class="ls-video"><button type="button" class="ls-vplay"><span class="ls-vico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span><span><b>Videolu anlatım</b><small>Animasyonlu özet · ${fmtTime(totalDuration(vid.scenes))}</small></span></button><div class="ls-vhost" hidden></div></div>`
+      : '';
+    return `${vcard}<div class="ls-theory">${blocks}</div>
       <div class="ls-cta"><button type="button" class="primary ls-go">🔧 Uygulamaya geç →</button></div>`;
   }
 
@@ -601,6 +607,17 @@ export class LessonPanel {
       this.root.scrollTop = 0;
     };
     r.querySelector('.ls-go')?.addEventListener('click', () => go('practice'));
+    r.querySelector('.ls-vplay')?.addEventListener('click', (e) => {
+      const host = r.querySelector('.ls-vhost');
+      e.currentTarget.hidden = true;
+      host.hidden = false;
+      const lv = LEVELS.find((v) => v.n === l.level);
+      this.video?.destroy();
+      this.video = new LessonVideo(host, { ...VIDEOS[l.id], tag: `Seviye ${l.level} · ${esc(l.title)}` }, { onDone: () => go('practice'), t: (x) => x });
+      void lv;
+      this.video.play();
+      host.querySelector('.lv')?.focus({ preventScroll: true });
+    });
     r.querySelector('.ls-toquiz')?.addEventListener('click', () => go('quiz'));
     r.querySelector('.ls-tosum')?.addEventListener('click', () => go('summary'));
     r.querySelector('.ls-load')?.addEventListener('click', () => {

@@ -100,6 +100,9 @@ const DICT = {
   'Komut paleti: komut, parça veya proje ara (Ctrl+K)': 'Command palette: search commands, parts or projects (Ctrl+K)',
   'Sonuç yok': 'No results',
   'IoT ve güç': 'IoT & power',
+  // v1.8 videolu anlatım
+  'Videolu anlatım': 'Video lesson', 'Anlatım bitti': 'Lesson video finished', 'Yeniden izle': 'Watch again', 'Uygulamaya geç →': 'Go to practice →', Oynat: 'Play',
+  'Oynat / duraklat (boşluk)': 'Play / pause (space)', 'Önceki sahne': 'Previous scene', 'Sonraki sahne': 'Next scene', Hız: 'Speed', Altyazı: 'Subtitles', 'Videolu anlatım var': 'Has a video lesson',
   // v1.6 projeler
   '📁 Projeler': '📁 Projects', 'Proje ara… (ör. servo, sensör, motor)': 'Search projects… (e.g. servo, sensor, motor)', Tümü: 'All', Kolay: 'Easy', Orta: 'Medium', İleri: 'Advanced',
   'Tüm kartlar': 'All boards', Kartsız: 'No board', '☆ Favoriler': '☆ Favorites', '★ Favoriler': '★ Favorites', 'Yalnızca favoriler': 'Favorites only', 'Son açılanlar': 'Recently opened',
@@ -239,6 +242,7 @@ const PATTERNS = [
   [/^Sonraki ders: (.+) →$/, (m) => `Next lesson: ${m[1]} →`],
   [/^(\d+) \/ (\d+) proje$/, (m) => `${m[1]} / ${m[2]} projects`],
   [/^(\d+) parça$/, (m) => `${m[1]} parts`],
+  [/^Animasyonlu özet · (.+)$/, (m) => `Animated summary · ${m[1]}`],
   [/^🎓 İlgili ders: (.+) →$/, (m) => `🎓 Related lesson: ${m[1]} →`],
   [/^(\d+) parça seçili$/, (m) => `${m[1]} parts selected`],
   [/^(.+) kopyalandı\. Ctrl\+V ile yapıştır\.$/, (m) => `${m[1]} copied. Paste with Ctrl+V.`],
