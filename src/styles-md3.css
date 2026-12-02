@@ -161,3 +161,12 @@
 .md3 .ls-tabs button { border-radius: 16px; }
 .md3 .ls-tabs button.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .md3 .ls-celebrate { border: 0; border-radius: 28px; }
+/* projeler: MD3 */
+.md3 .pj-hero { border: 0; border-radius: 28px; background: var(--md-surface-high); }
+.md3 .pj-search { border-radius: 28px; border: 0; background: var(--md-surface-highest); height: 44px; }
+.md3 details.pj-group { border: 0; border-radius: 16px; background: var(--md-surface-container); }
+.md3 .pj-card { border: 0; border-radius: 16px; background: var(--md-surface-high); }
+.md3 .pj-seg { border-radius: 20px; border-color: var(--md-outline); }
+.md3 .pj-seg button { border-radius: 16px; }
+.md3 .pj-seg button.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.md3 .pj-mine { border-radius: 16px; }

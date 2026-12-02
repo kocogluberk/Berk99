@@ -100,6 +100,12 @@ const DICT = {
   'Komut paleti: komut, parça veya proje ara (Ctrl+K)': 'Command palette: search commands, parts or projects (Ctrl+K)',
   'Sonuç yok': 'No results',
   'IoT ve güç': 'IoT & power',
+  // v1.6 projeler
+  '📁 Projeler': '📁 Projects', 'Proje ara… (ör. servo, sensör, motor)': 'Search projects… (e.g. servo, sensor, motor)', Tümü: 'All', Kolay: 'Easy', Orta: 'Medium', İleri: 'Advanced',
+  'Tüm kartlar': 'All boards', Kartsız: 'No board', '☆ Favoriler': '☆ Favorites', '★ Favoriler': '★ Favorites', 'Yalnızca favoriler': 'Favorites only', 'Son açılanlar': 'Recently opened',
+  '⭐ Projelerim': '⭐ My projects', '＋ Mevcut devreyi kaydet': '＋ Save current circuit', 'Kurduğun devreleri buraya kaydet; tek tıkla geri aç. (Bu cihazda saklanır.)': 'Save the circuits you build here and reopen them with one click. (Stored on this device.)',
+  'Aç': 'Open', '🧭 Rehberli': '🧭 Guided', 'Ayrıntılar': 'Details', 'Favorilere ekle': 'Add to favorites', 'Favorilerden çıkar': 'Remove from favorites', 'Bu projede öğrenirsin': 'In this project you learn',
+  'Malzeme listesi': 'Bill of materials', kodlu: 'with code', 'Bu filtreyle proje bulunamadı.': 'No projects match this filter.', 'Adım adım kendin kur (rehberli)': 'Build it yourself step by step (guided)',
   // v1.6 dersler
   'Devam et': 'Continue', Başla: 'Start', Sıradaki: 'Up next', 'Tebrikler! Bu ders tamamlandı.': 'Congratulations! Lesson completed.', İlerleme: 'Progress',
   'Sensörler ve modüller': 'Sensors and modules', 'Haberleşme ve IoT': 'Communication and IoT', 'Güç elektroniği': 'Power electronics', 'Devre tasarımı': 'Circuit design', 'Mini projeler': 'Mini projects',
@@ -231,6 +237,9 @@ const PATTERNS = [
   [/^(\d+) \/ (\d+) ders tamamlandı · (\d+) seviye$/, (m) => `${m[1]} / ${m[2]} lessons completed · ${m[3]} levels`],
   [/^(\d+)\/(\d+) sınav sorusu doğru$/, (m) => `${m[1]}/${m[2]} quiz answers correct`],
   [/^Sonraki ders: (.+) →$/, (m) => `Next lesson: ${m[1]} →`],
+  [/^(\d+) \/ (\d+) proje$/, (m) => `${m[1]} / ${m[2]} projects`],
+  [/^(\d+) parça$/, (m) => `${m[1]} parts`],
+  [/^🎓 İlgili ders: (.+) →$/, (m) => `🎓 Related lesson: ${m[1]} →`],
   [/^(\d+) parça seçili$/, (m) => `${m[1]} parts selected`],
   [/^(.+) kopyalandı\. Ctrl\+V ile yapıştır\.$/, (m) => `${m[1]} copied. Paste with Ctrl+V.`],
   [/^Kaydedildi: (.+)$/, (m) => `Saved: ${m[1]}`],

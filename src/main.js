@@ -10,6 +10,8 @@ import { initPartsStrip, pushRecent } from './ui/parts-strip.js';
 import { partThumb } from './ui/part-thumbs.js';
 import { updateBuzzers, setMuted, click as clickSound } from './ui/audio.js';
 import { PRESETS } from './presets.js';
+import { PROJECTS } from './projects.js';
+import { initProjectsPanel } from './ui/projects-panel.js';
 import { LED_COLORS } from './parts/semi.js';
 import { gpioTerminals } from './mcu/boards.js';
 import { History } from './ui/history.js';
@@ -516,54 +518,54 @@ document.querySelectorAll('input[name="topology"]').forEach((r) => r.addEventLis
 
 // ------------------------------------------------------------------ projeler
 
-{
-  const list = $('#preset-list');
-  const groups = [...new Set(PRESETS.map((p) => p.group))];
-  for (const g of groups) {
-    const sec = document.createElement('section');
-    sec.className = 'preset-group';
-    sec.innerHTML = `<h3>${g}</h3><div class="chips"></div>`;
-    for (const p of PRESETS.filter((q) => q.group === g)) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'chip';
-      b.textContent = p.name;
-      if (p.build) {
-        // 🧭 rehberli kurulum: projeyi adım adım kendin kur
-        const g = document.createElement('button');
-        g.type = 'button';
-        g.className = 'chip chip-guide';
-        g.title = `“${p.name}” projesini adım adım kendin kur (rehberli)`;
-        g.textContent = '🧭';
-        g.addEventListener('click', () => {
-          record();
-          guide.start(p.name, p.build);
-          setStatus(`Rehberli kurulum: “${p.name}”. Sahnedeki işaretleri takip et.`);
-        });
-        b.guideBtn = g;
-      }
-      b.addEventListener('click', () => {
-        if (p.form) {
-          fillForm(p.form);
-          generate();
-        } else {
-          record();
-          const built = p.build();
-          built.name = p.name;
-          loadCircuit(built);
-          setStatus(`“${p.name}” projesi yüklendi.`);
-        }
-      });
-      if (b.guideBtn) {
-        const pair = document.createElement('span');
-        pair.className = 'chip-pair';
-        pair.append(b, b.guideBtn);
-        sec.querySelector('.chips').appendChild(pair);
-      } else sec.querySelector('.chips').appendChild(b);
-    }
-    list.appendChild(sec);
+function loadProject(p) {
+  if (p.form) {
+    fillForm(p.form);
+    generate();
+    return;
   }
+  record();
+  const built = p.build();
+  built.name = p.name;
+  loadCircuit(built);
+  setStatus(`“${p.name}” projesi yüklendi.`);
 }
+
+const projectsPanel = initProjectsPanel($('#preset-list'), {
+  projects: PROJECTS,
+  onOpen: (p) => {
+    loadProject(p);
+    mobileUI?.revealStage?.();
+  },
+  onGuide: (p) => {
+    record();
+    guide.start(p.name, p.build);
+    setStatus(`Rehberli kurulum: “${p.name}”. Sahnedeki işaretleri takip et.`);
+    mobileUI?.revealStage?.();
+  },
+  onLesson: (id) => {
+    openPanel('lessons');
+    lessons.open(id);
+  },
+  thumb: (type) => partThumb(type),
+  snapshot: () => {
+    if (!circuit.components.length) {
+      toast('Devre boş: önce bir şeyler kur.', 'bad');
+      return null;
+    }
+    return { name: circuit.name || '', json: circuit.toJSON(), parts: circuit.components.filter((c) => !['breadboard', 'junction', 'note'].includes(c.type)).length };
+  },
+  loadJSON: (json, name) => {
+    record();
+    const c = Circuit.fromJSON(json);
+    c.name = name;
+    loadCircuit(c);
+    setStatus(`“${name}” açıldı.`);
+    mobileUI?.revealStage?.();
+  },
+  toast: (m, k) => toast(m, k),
+});
+void projectsPanel;
 
 // ------------------------------------------------------------------ parça ekleme
 
@@ -2610,7 +2612,7 @@ const palette = initPalette({
       items.push({ group: t('Paneller'), icon: '▢', label: b.title || b.textContent, run: () => b.click() });
     }
     // projeler
-    for (const p of PRESETS) {
+    for (const p of PROJECTS) {
       items.push({
         group: t('Projeler'),
         icon: '◆',

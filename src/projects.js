@@ -1,0 +1,157 @@
+// Proje kataloğu: hazır projeler (presets.js) + derslerden türetilen yeni projeler, ayrıntı bilgileri
+// (zorluk, kısa açıklama, ilgili ders) ve devreden çıkarılan malzeme listesi.
+import { PRESETS } from './presets.js';
+import { LESSONS } from './lessons/index.js';
+import { getPart } from './parts/index.js';
+
+/** Bir dersin başlangıç devresi; kodlu adımın çözümüyle (varsa) */
+function fromLesson(id, solvedStep) {
+  return () => {
+    const l = LESSONS.find((q) => q.id === id);
+    const c = l.setup();
+    const sol = solvedStep != null ? l.steps[solvedStep]?.solution : null;
+    const b = c.components.find((k) => getPart(k.type).board);
+    if (sol && b) b.props.code = sol;
+    return c;
+  };
+}
+
+/** Derslerden gelen yeni projeler (v1.6) */
+export const EXTRA_PROJECTS = [
+  { group: 'Mini projeler', name: 'Üç bölgeli park sensörü', build: fromLesson('l12-park', 0) },
+  { group: 'Mini projeler', name: 'Akıllı ev ışığı (PIR + LDR + röle)', build: fromLesson('l12-ev', 0) },
+  { group: 'Mini projeler', name: 'OLED hava istasyonu', build: fromLesson('l12-hava', 1) },
+  { group: 'Mini projeler', name: 'Hırsız alarmı (durum makinesi)', build: fromLesson('l12-alarm', 3) },
+  { group: 'Güç elektroniği', name: 'Li-ion şarj (TP4056)', build: fromLesson('l10-pil') },
+  { group: 'Güç elektroniği', name: '7805 mi, buck mı? (verim karşılaştırması)', build: fromLesson('l10-regulator') },
+  { group: 'Güç elektroniği', name: 'MOSFET ile 12 V fan', build: fromLesson('l10-mosfet') },
+  { group: 'Güç elektroniği', name: 'Sigorta ve ters polarite koruması', build: fromLesson('l10-koruma') },
+];
+
+export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS];
+
+// zorluk: 1 kolay, 2 orta, 3 ileri · desc: kısa açıklama · lesson: ilgili ders
+const M = (lvl, desc, lesson) => ({ lvl, desc, lesson });
+export const META = {
+  'Basit ampul': M(1, 'Pil, anahtar ve ampulden oluşan en basit kapalı devre. Anahtarla akımı aç-kapat.', 'l1-elektrik'),
+  'Seri dirençler': M(1, 'Aynı akım, paylaşılan gerilim: seri bağlı dirençlerde Kirchhoff gerilim yasası.', 'l2-seri'),
+  'Paralel ampuller': M(1, 'Aynı gerilim, paylaşılan akım: paralel kollar ve toplam akım.', 'l2-paralel'),
+  'Karma devre': M(2, 'Seri ve paralel birlikte: eşdeğer direnç ve kol akımlarını çöz.', 'l2-kirchhoff'),
+  'LED + direnç': M(1, 'Breadboard üzerinde ilk LED devresi: seri direnç hesabı ve akım sınırlama.', 'l3-led'),
+  'RC şarj / deşarj': M(2, 'Kondansatörün dolup boşalmasını butonla izle; zaman sabiti τ = R·C.', 'l3-kondansator'),
+  'Transistörle motor': M(2, 'Küçük baz akımıyla büyük motor akımını anahtarla; flyback diyotu.', 'l4-motor'),
+  'Zener regülatör': M(2, 'Zener diyotla sabit gerilim elde et ve yük değişimini gözle.', 'l4-regulator'),
+  Blink: M(1, 'Arduino’nun “Merhaba dünya”sı: LED’i saniyede bir yakıp söndür.', 'l6-blink'),
+  'Trafik ışığı': M(1, 'Üç LED ve zamanlama ile trafik ışığı döngüsü.', 'l7-fonksiyon'),
+  'Butonla LED': M(1, 'Dijital giriş okuma: butona basınca LED yansın.', 'l6-buton'),
+  Potansiyometre: M(1, 'Analog okuma ve PWM: düğmeyi çevirerek LED parlaklığını ayarla.', 'l6-adc'),
+  'Kayan ışık': M(2, 'Diziler ve döngülerle LED’ler arasında kayan ışık efekti.', 'l7-dizi'),
+  '7 segment sayaç': M(2, 'Yedi parçalı göstergede 0–9 sayan sayaç; segment tablosu.', 'l7-dizi'),
+  'Buzzer melodisi': M(1, '`tone()` ile nota frekansları ve kısa bir melodi.', 'l7-dizi'),
+  'Pi LED (RPi.GPIO)': M(1, 'Raspberry Pi ve Python ile LED yakıp söndürme.', 'l6-rpi'),
+  'Pi buton (gpiozero)': M(1, 'gpiozero kütüphanesiyle buton olayları.', 'l6-rpi'),
+  'Pico Blink': M(1, 'Raspberry Pi Pico ve MicroPython ile ilk program.', 'l6-rpi'),
+  'Pico potansiyometre': M(2, 'Pico’nun ADC’si ile potansiyometre okuma ve PWM.', 'l6-rpi'),
+  'Pico servo': M(2, 'MicroPython ile servo motoru açıya göre sürme.', 'l8-servo'),
+  'Pi mesafe uyarısı': M(2, 'Raspberry Pi + HC-SR04: yaklaşınca uyaran mesafe ölçer.', 'l8-mesafe'),
+  '555 yanıp sönen LED': M(2, 'Mikrodenetleyicisiz osilatör: 555 astable devresi.', 'l4-555'),
+  'Gece lambası (LDR + LM358)': M(2, 'Op-amp karşılaştırıcıyla karanlıkta kendiliğinden yanan lamba.', 'l4-opamp'),
+  'AND kapısı': M(1, 'Mantık kapısını anahtarlar ve LED ile dene; doğruluk tablosu.', 'l6-kapilar'),
+  '74HC595 ile 8 LED': M(3, '3 pinle 8 çıkış: kaydırma yazmacı ve shiftOut.', 'l6-sayici'),
+  '7805 regülatör': M(1, '9 V’tan sabit 5 V: doğrusal regülatör ve kondansatörler.', 'l4-regulator'),
+  'Servo + potansiyometre': M(1, 'Düğmeyi çevir, servo aynı açıya dönsün: map ile ölçekleme.', 'l8-servo'),
+  'LCD hava durumu (DHT11)': M(2, 'DHT11 ile sıcaklık ve nemi I2C LCD ekranda göster.', 'l8-lcd'),
+  'Park sensörü': M(2, 'HC-SR04 ile engel yaklaştıkça hızlanan bip sesi.', 'l8-mesafe'),
+  'NeoPixel gökkuşağı': M(2, 'Adreslenebilir RGB LED’lerle akan gökkuşağı animasyonu.', 'l7-dongu'),
+  'Step motor': M(2, '28BYJ-48 step motoru ileri-geri çeyrek tur döndür.', 'l8-servo'),
+  'Trafo + doğrultucu (osiloskop)': M(3, 'Şebekeden DC: trafo, köprü doğrultucu ve filtre kondansatörü; osiloskopla dalgalanma.', 'l5-dogrultma'),
+  'RC filtre (jeneratör + osiloskop)': M(3, 'Sinyal jeneratörü ve osiloskopla RC filtrenin genliğini ölç.', 'l5-filtre'),
+  'Bode: RC alçak geçiren filtre': M(3, 'Frekans taraması ile Bode grafiği ve kesim frekansı.', 'l5-filtre'),
+  'Güneş paneli ile pil şarjı': M(2, 'Güneş paneli + Schottky diyot ile pil şarjı; ışığa göre akım.', 'l3-diyot'),
+  'OLED sıcaklık göstergesi': M(2, 'DHT11 ölçümünü OLED ekranda yazı ve çubukla göster.', 'l12-hava'),
+  'Tuş takımı şifreli kilit': M(3, '4×4 tuş takımıyla şifre gir, servo kilidi aç.', 'l7-durum'),
+  'Enkoderle LED parlaklığı': M(2, 'Döner enkoderle LED parlaklığını adım adım ayarla.', 'l6-kesme'),
+  'IR kumandayla LED': M(2, 'Kızılötesi kumanda tuşlarıyla LED kontrolü (IRremote).', 'l6-seri'),
+  'TM1637 saat / sayaç': M(2, 'İki telli 4 haneli göstergede saat/sayaç.', 'l7-millis'),
+  'LED matris kayan kalp': M(2, 'MAX7219 sürücülü 8×8 matriste kayan desen.', 'l7-dizi'),
+  'MPU6050 su terazisi': M(3, 'İvmeölçerle eğim açısını ölç, LED’lerle su terazisi yap.', 'l7-sensor'),
+  'Bluetooth ile LED (HC-05)': M(2, 'Telefondan Bluetooth ile komut gönder, LED’i aç-kapat.', 'l9-uart'),
+  'Seri porttan komut': M(1, 'Seri port kutusuna yazılan komutlarla LED ve parlaklık kontrolü.', 'l7-string'),
+  'RFID kapı kilidi': M(3, 'RC522 ile kart UID’sini oku, yetkili kartta kapıyı aç.', 'l9-spi'),
+  'SD karta veri kaydı': M(2, 'Sensör değerlerini saniyede bir SD karta CSV olarak yaz.', 'l9-kayit'),
+  'nRF24 kablosuz iki kart': M(3, 'İki Arduino arasında 2,4 GHz kablosuz veri gönder.', 'l9-kablosuz'),
+  'L298N ile iki motor': M(2, 'H-köprü sürücüyle iki motoru ileri, geri ve yerinde döndür.', 'l10-hkopru'),
+  'Gaz alarmı (MQ-2 + röle + fan)': M(2, 'Gaz algılanınca buzzer çalsın, röle havalandırma fanını açsın.', 'l8-role'),
+  'Hava istasyonu (BMP280 + BH1750)': M(2, 'Aynı I2C hattında basınç, sıcaklık, yükseklik ve ışık ölçümü.', 'l9-i2c'),
+  'Gerçek zaman saati (DS3231)': M(2, 'Pilli RTC ile tarih, saat ve gün; elektrik gitse de doğru zaman.', 'l9-kayit'),
+  '4 haneli sayaç (çoklama)': M(3, 'Çoklama (multiplex) ile 4 haneli göstergede sayaç.', 'l7-millis'),
+  'Alkışla LED (mikrofon)': M(1, 'Telefonun mikrofonuyla alkışlayınca LED’i aç-kapat.', 'l8-hareket'),
+  'Eğimle servo (telefonu yatır)': M(2, 'Telefonu yatırdıkça servo aynı açıya dönsün.', 'l8-servo'),
+  'Dijital pusula': M(2, 'Manyetometre ile yönü LCD’de göster (telefon pusulasıyla).', 'l9-i2c'),
+  'GPS konum': M(2, 'NEO-6M’den NMEA cümlelerini oku, konumu yazdır (telefon konumuyla).', 'l9-uart'),
+  'Sallayınca alarm': M(1, 'Titreşim sensörü sarsılınca buzzer ve LED ile alarm.', 'l12-alarm'),
+  'Üç bölgeli park sensörü': M(2, 'DUR / YAVAŞ / OK bölgeleriyle uyaran gelişmiş park sensörü.', 'l12-park'),
+  'Akıllı ev ışığı (PIR + LDR + röle)': M(3, 'Karanlıkta hareket olunca 12 V lambayı röleyle yakan koridor ışığı.', 'l12-ev'),
+  'OLED hava istasyonu': M(3, 'DHT11 + BMP280 ölçümleri OLED’de; basınç düşünce yağmur uyarısı.', 'l12-hava'),
+  'Hırsız alarmı (durum makinesi)': M(3, 'Kur / alarm / kapalı durumları, seri porttan şifre ile susturma.', 'l12-alarm'),
+  'Li-ion şarj (TP4056)': M(2, 'TP4056 ile sabit akım / sabit gerilim şarjı; şarj akımını ayarla.', 'l10-pil'),
+  '7805 mi, buck mı? (verim karşılaştırması)': M(2, 'Aynı yükü doğrusal regülatör ve buck ile besle; giriş akımlarını karşılaştır.', 'l10-regulator'),
+  'MOSFET ile 12 V fan': M(2, 'Lojik seviyeli MOSFET, gate direnci ve pull-down ile fan sürme.', 'l10-mosfet'),
+  'Sigorta ve ters polarite koruması': M(1, 'Kısa devrede sigortanın atmasını ve koruma diyotunu gör.', 'l10-koruma'),
+};
+
+export const LEVEL_NAMES = ['', 'Kolay', 'Orta', 'İleri'];
+const BOARD_NAME = { uno: 'Arduino', nano: 'Arduino', esp32: 'ESP32', rpi4: 'Raspberry Pi', pico: 'Pico' };
+const HIDE = new Set(['breadboard', 'junction', 'note', 'ground']);
+
+const cache = new Map();
+/** Projenin devresinden çıkarılan özet: malzeme listesi, kart, ana parça */
+export function projectInfo(p) {
+  if (cache.has(p.name)) return cache.get(p.name);
+  let c = null;
+  try {
+    c = p.build ? p.build() : null;
+  } catch {
+    c = null;
+  }
+  const counts = new Map();
+  for (const k of c?.components || []) if (!HIDE.has(k.type)) counts.set(k.type, (counts.get(k.type) || 0) + 1);
+  if (p.form) {
+    // form projesi: pil + (anahtar) + satırlardaki bileşenler
+    const add = (t) => counts.set(t, (counts.get(t) || 0) + 1);
+    add('battery');
+    if (p.form.hasSwitch) add('switch');
+    for (const r of p.form.rows || []) add(r.type);
+  }
+  const parts = [...counts.entries()].map(([type, n]) => ({ type, n, name: getPart(type).name })).sort((a, b) => b.n - a.n);
+  const boardType = (c?.components || []).map((k) => k.type).find((t) => BOARD_NAME[t]);
+  // küçük resim için "en ilginç" parça: kart yoksa en az sıradan olan
+  const plain = ['resistor', 'led', 'battery', 'wire', 'switch', 'button', 'capacitor', 'electrolytic', 'diode', 'dcsupply', 'ammeter', 'voltmeter', 'multimeter', 'potentiometer'];
+  const hero = boardType && counts.size > 1 ? [...counts.keys()].find((t) => !BOARD_NAME[t] && !plain.includes(t)) || boardType : [...counts.keys()].find((t) => !plain.includes(t)) || [...counts.keys()][0];
+  const info = {
+    parts,
+    total: parts.reduce((a, x) => a + x.n, 0),
+    board: boardType ? BOARD_NAME[boardType] : null,
+    hero: hero || 'led',
+    code: !!boardType,
+    meta: META[p.name] || M(2, '', null),
+  };
+  cache.set(p.name, info);
+  return info;
+}
+
+/** Türkçe duyarsız arama: ad, açıklama, grup ve parça adlarında */
+const fold = (s) => String(s).toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+export function filterProjects(list, { q = '', lvl = 0, board = 'all', favs = null } = {}) {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  return list.filter((p) => {
+    const info = projectInfo(p);
+    if (lvl && info.meta.lvl !== lvl) return false;
+    if (board === 'none' && info.board) return false;
+    if (board !== 'all' && board !== 'none' && info.board !== board) return false;
+    if (favs && !favs.has(p.name)) return false;
+    if (!words.length) return true;
+    const hay = fold(`${p.name} ${p.group} ${info.meta.desc} ${info.parts.map((x) => x.name).join(' ')} ${info.board || ''}`);
+    return words.every((w) => hay.includes(w));
+  });
+}
