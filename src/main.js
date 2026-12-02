@@ -2495,6 +2495,7 @@ $('#lang').addEventListener('change', (e) => {
   setLang(e.target.value);
   bomKey = '';
   renderBOM();
+  strip.render();
 });
 
 // ------------------------------------------------------------------ başlangıç
@@ -2512,7 +2513,10 @@ setStatus('Hoş geldin! Projeler’den birini aç, Malzemeler’den parça sür�
 hist.clear();
 updateUndoButtons();
 offerRestore();
-if (savedLang() === 'en') setLang('en');
+if (savedLang() === 'en') {
+  setLang('en');
+  strip.render();
+}
 // ------------------------------------------------------------------ komut paleti (Ctrl+K)
 
 const palette = initPalette({

@@ -80,7 +80,7 @@ export function initPartsStrip(root, { parts, nameOf, onAdd, thumb }) {
     const query = q.value;
     const shown = query.trim() ? searchParts(query, parts, nameOf).slice(0, 40) : stripOrder(loadRecents(), STRIP_DEFAULTS, parts.map((p) => p.type)).map((t) => byType.get(t));
     list.innerHTML = shown.length
-      ? shown.map((p) => `<button type="button" class="strip-card" role="listitem" draggable="true" data-type="${p.type}" title="${nameOf(p)} — tıkla: ekle, sürükle: sahnede yerine bırak"><span class="sc-img"><img alt="" /></span><span class="sc-name">${nameOf(p)}</span></button>`).join('')
+      ? shown.map((p) => `<button type="button" class="strip-card" role="listitem" draggable="true" data-type="${p.type}" title="${nameOf(p)}"><span class="sc-img"><img alt="" /></span><span class="sc-name">${nameOf(p)}</span></button>`).join('')
       : `<p class="strip-empty">Sonuç yok</p>`;
     list.scrollLeft = 0;
     for (const card of list.querySelectorAll('.strip-card')) {

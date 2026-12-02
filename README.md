@@ -126,6 +126,18 @@ Araçlar sekmesinde tüm kaynaklar canlı değerleriyle görünür. Kamera gör�
   - *Yarı otomatik (internetsiz):* breadboard’un dört köşe deliğine tıklayarak fotoğrafı hizala, sonra her bacağı ve kabloyu 📍 ile fotoğraf üzerinde tıklayarak deliklere ata.
   - Sonuç tabloda düzeltilir ve “Devreyi kur” ile simülasyona aktarılır: uygun parçalar breadboard’a tam yerine takılır, takılamayanlar kenara konup kablolanır.
 
+## Arayüz (v1.4 stüdyo tasarımı)
+
+Koyu kömür tonları ve turuncu vurgu; her bölüm ayrı, yuvarlak köşeli bir kart.
+
+- **Üst çubuk:** proje menüsü (Yeni, Aç, Kaydet, Yeniden adlandır, Hazır projeler, Fotoğraftan kur), geri al/yinele, **Düzenle | Simüle Et** kipi, turuncu **▶ Çalıştır** + hız + sıfırla, komut paleti, kaydet, ⚙ ayarlar (tema, dil, görüntü kalitesi, akım/etiket/gerilim/ses, güvenlik modu, dışa aktarma, ekran görüntüsü) ve ? yardım.
+- **Sol ray (isimli):** paneller (Parçalar, Projeler, Dersler, Araçlar, Oluştur; dokununca yandan çekmece açılır) ve çizim araçları (Seç, Kablo, Ölç, Döndür, Not, Sil).
+- **Sahne kartı:** 3B | Şema geçişi; görünümü sığdır, seçiliye odaklan, uzaklaş/yakınlaş, tam ekran.
+- **Sağ sütun:** *Kod · main.ino* kartı (renklendirilmiş kod, hata satırı, Düzenle/Yükle) ve *Canlı Ölçümler* (pin ya da parça kanalı, 2 sn'lik dalga grafiği, gerilim/akım/frekans); altında seçili parça, analiz ve malzeme listesi.
+- **Alt “Parça ekle” şeridi:** arama + gerçek 3B modelden çizilmiş küçük resimli parça kartları (tıkla: ekle, sürükle: istediğin yere bırak; son kullanılanlar başta).
+- **Tablet:** ray isimli kalır, sağ sütun sekmeli (Kod | Ölçüm | Özellikler | Analiz), paneller sahnenin üstüne kayar. **Telefon:** alt gezinme çubuğu, sahnenin üstünde isimli araç çipleri, turuncu Çalıştır düğmesi, alttan kayan sayfalar.
+- **Android:** Material Design 3 — tonal turuncu renk şeması (açık/koyu), Roboto Flex yazı tipi, hap göstergeli gezinme çubuğu, FAB, 28 dp köşeli alt sayfalar, dokunma dalgası. iOS ve masaüstü stüdyo tasarımını kullanır.
+
 ## Windows programı (.exe)
 
 Devre 3B, Windows için masaüstü programıdır (Electron). İki dosya üretilir:
@@ -151,7 +163,7 @@ Devre 3B, Windows için masaüstü programıdır (Electron). İki dosya üretili
 
 Aynı kod [Capacitor](https://capacitorjs.com) ile telefona ve tablete taşınır: simülatör, 3B sahne, dersler, projeler, kod düzenleyici ve fotoğraftan devre kurma mobilde de çalışır.
 
-- **Telefon düzeni:** alttaki sekme çubuğu (Parçalar, Oluştur, Projeler, Dersler, Araçlar, Özellikler); paneller alttan kayar. Parçaya dokununca özellikleri açılır. Diğer komutlar 🔍 (komut paleti) içindedir.
+- **Telefon düzeni:** alttaki gezinme çubuğu (Parçalar, Projeler, Dersler, Araçlar, Özellikler); paneller alttan kayar, araçlar sahnenin üstünde çip olarak durur. Parçaya dokununca özellikleri açılır. Diğer komutlar 🔍 (komut paleti) içindedir.
 - **Dokunmatik:** tek parmakla parçayı sürükle ya da sahneyi döndür, iki parmakla yakınlaştır/kaydır, anahtara iki kez dokun. Android geri tuşu açık pencereyi/paneli kapatır.
 - **Dosyalar:** “Kaydet” ve dışa aktarmalar sistemin paylaş menüsüyle (Dosyalar, Drive, WhatsApp…) gönderilir; “Aç” dosya seçiciyi açar. Şema PDF'i yerine yazdırılabilir HTML paylaşılır.
 - **Fotoğraftan kur:** kamera ya da galeriden fotoğraf seçilir; otomatik tanıma kendi Anthropic API anahtarınla çalışır (anahtar cihazda uygulamanın ayarlarında saklanır).
@@ -193,7 +205,9 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/sensors/map.js`, `src/ui/phone-sensors.js` | Telefon sensörü dönüşümleri (eğim, dB, lüks, NMEA) ve sensör yöneticisi |
 | `src/render-quality.js` | Görüntü kalitesi seviyeleri |
 | `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, komut paleti, ses, 2B şema, osiloskop/seri çizici, dersler, geri al, Bode, arıza oyunu |
-| `src/styles.css`, `src/fonts.css` | Tasarım tokenları (açık/koyu), bileşenler; gömülü Inter ve JetBrains Mono |
+| `src/styles.css`, `src/styles-md3.css`, `src/fonts.css` | Stüdyo tasarım tokenları (açık/koyu, turuncu), masaüstü/tablet/telefon düzenleri, Android Material 3; gömülü Inter, Roboto Flex ve JetBrains Mono |
+| `src/ui/live-meter.js`, `src/ui/meter-math.js` | Canlı Ölçümler kartı (kanal, grafik, frekans) |
+| `src/ui/parts-strip.js`, `src/ui/part-thumbs.js` | Alt parça şeridi ve 3B küçük resimler |
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |
 | `src/lessons/` | Ders içerikleri (seviye 1–6) ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |

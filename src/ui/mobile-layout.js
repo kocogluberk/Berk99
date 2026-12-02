@@ -39,6 +39,7 @@ export function initMobileLayout() {
     info.classList.toggle('peek', open === 'info' && autoInfo);
     infoBtn.classList.toggle('active', open === 'info');
     rail.classList.toggle('sheet-closed', open !== 'setup');
+    rail.classList.toggle('info-open', open === 'info');
     // sahne boyutu değişmez (sayfalar üstte kayar) ama tuval yeniden ölçülsün
     window.dispatchEvent(new Event('resize'));
   }

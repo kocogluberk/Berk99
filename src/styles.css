@@ -1312,3 +1312,12 @@ html, body { overscroll-behavior: none; }
 @media (max-width: 700px) {
   #rail #modes .btxt { display: inline !important; }
 }
+
+/* telefon: alt sayfada tutamak en üstte, bölüm sekmeleri hemen altında; Özellikler sayfası açıkken ray sekmesi seçili görünmez */
+@media (max-width: 700px) {
+  #info .sheet-grip { order: -2; }
+  #info-tabs { order: -1; top: 24px; }
+  #rail.info-open .rail-group.tabs button[role='tab'].active { color: var(--muted) !important; font-weight: 500; }
+  #rail.info-open .rail-group.tabs button[role='tab'].active::before { opacity: 0 !important; }
+  #rail.info-open .rail-group.tabs button[role='tab'].active .ico { color: inherit !important; }
+}
