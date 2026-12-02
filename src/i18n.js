@@ -101,7 +101,7 @@ const DICT = {
   'Sonuç yok': 'No results',
   'IoT ve güç': 'IoT & power',
   // v1.8 videolu anlatım
-  'Videolu anlatım': 'Video lesson', 'Anlatım bitti': 'Lesson video finished', 'Yeniden izle': 'Watch again', 'Uygulamaya geç →': 'Go to practice →', Oynat: 'Play',
+  'Videolu anlatım': 'Video lesson', 'Anlatım bitti': 'Lesson video finished', 'Yeniden izle': 'Watch again', Oynat: 'Play',
   'Oynat / duraklat (boşluk)': 'Play / pause (space)', 'Önceki sahne': 'Previous scene', 'Sonraki sahne': 'Next scene', Hız: 'Speed', Altyazı: 'Subtitles', 'Videolu anlatım var': 'Has a video lesson',
   // v1.6 projeler
   '📁 Projeler': '📁 Projects', 'Proje ara… (ör. servo, sensör, motor)': 'Search projects… (e.g. servo, sensor, motor)', Tümü: 'All', Kolay: 'Easy', Orta: 'Medium', İleri: 'Advanced',
