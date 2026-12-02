@@ -4,23 +4,23 @@
    gezinme çubuğu / rayı, FAB, alttan açılan sayfa, snackbar, MD3 anahtar.
    ===================================================================== */
 :root.md3 {
-  --md-primary: #ffb95c;
-  --md-on-primary: #462a00;
-  --md-primary-container: #643f00;
-  --md-on-primary-container: #ffddb6;
-  --md-secondary-container: #574425;
-  --md-on-secondary-container: #fadebc;
-  --md-surface: #17130e;
-  --md-surface-low: #1f1b16;
-  --md-surface-container: #231f1a;
-  --md-surface-high: #2e2924;
-  --md-surface-highest: #39342e;
-  --md-on-surface: #ebe1d9;
-  --md-on-surface-variant: #d4c4b5;
-  --md-outline: #9d8e81;
-  --md-outline-variant: #51453a;
-  --md-inverse-surface: #ebe1d9;
-  --md-inverse-on-surface: #352f2a;
+  --md-primary: #ff9f1a;
+  --md-on-primary: #2a1600;
+  --md-primary-container: #f59e0b;
+  --md-on-primary-container: #1f1200;
+  --md-secondary-container: color-mix(in srgb, #f59e0b 38%, #1a1a1a);
+  --md-on-secondary-container: #ffc56b;
+  --md-surface: #141414;
+  --md-surface-low: #1a1a1a;
+  --md-surface-container: #1f1f21;
+  --md-surface-high: #29292c;
+  --md-surface-highest: #333336;
+  --md-on-surface: #ececee;
+  --md-on-surface-variant: #c9c9cf;
+  --md-outline: #8e8e96;
+  --md-outline-variant: #3d3d42;
+  --md-inverse-surface: #ececee;
+  --md-inverse-on-surface: #2a2a2d;
   --bg: var(--md-surface);
   --panel: var(--md-surface-container);
   --panel-2: var(--md-surface-high);
@@ -31,7 +31,7 @@
   --text-strong: var(--md-on-surface);
   --muted: var(--md-on-surface-variant);
   --accent: var(--md-primary);
-  --accent-2: #ffddb6;
+  --accent-2: #ffc56b;
   --accent-ink: var(--md-on-primary);
   --accent-soft: var(--md-secondary-container);
   --input-bg: var(--md-surface-low);
@@ -42,23 +42,23 @@
   --ui: 'Roboto Flex Variable', 'Roboto Flex', Roboto, 'Segoe UI', system-ui, sans-serif;
 }
 :root.md3[data-theme='light'] {
-  --md-primary: #845400;
+  --md-primary: #ea7a00;
   --md-on-primary: #ffffff;
-  --md-primary-container: #ffddb6;
-  --md-on-primary-container: #2a1700;
-  --md-secondary-container: #fadebc;
-  --md-on-secondary-container: #271904;
-  --md-surface: #fff8f4;
-  --md-surface-low: #fcf2ea;
-  --md-surface-container: #f6ece4;
-  --md-surface-high: #f0e6de;
-  --md-surface-highest: #ebe1d9;
-  --md-on-surface: #1f1b16;
-  --md-on-surface-variant: #51453a;
-  --md-outline: #837468;
-  --md-outline-variant: #d4c4b5;
-  --md-inverse-surface: #352f2a;
-  --md-inverse-on-surface: #f9efe7;
+  --md-primary-container: #ff9800;
+  --md-on-primary-container: #1f1200;
+  --md-secondary-container: #ffe0b8;
+  --md-on-secondary-container: #c25e00;
+  --md-surface: #ffffff;
+  --md-surface-low: #f6f6f7;
+  --md-surface-container: #eeeef0;
+  --md-surface-high: #e6e6e9;
+  --md-surface-highest: #dedee2;
+  --md-on-surface: #1a1a1c;
+  --md-on-surface-variant: #55555c;
+  --md-outline: #85858d;
+  --md-outline-variant: #d6d6db;
+  --md-inverse-surface: #2a2a2d;
+  --md-inverse-on-surface: #f4f4f5;
 }
 .md3 body { font-family: var(--ui); letter-spacing: 0.1px; }
 
@@ -117,7 +117,7 @@
   .md3 #rail .rail-group.tabs button { background: transparent !important; box-shadow: none !important; color: var(--md-on-surface-variant) !important; font-size: 12px !important; font-weight: 500; gap: 4px !important; padding: 0 !important; min-height: 56px; position: relative; }
   .md3 #rail .rail-group.tabs button .ico { position: relative; z-index: 1; width: 24px; height: 24px; margin-top: 4px; }
   .md3 #rail .rail-group.tabs button::before { content: ''; position: absolute; top: 0; left: 50%; width: 64px; height: 32px; border-radius: 16px; transform: translateX(-50%) scaleX(0.4); opacity: 0; background: var(--md-secondary-container); transition: transform 0.2s, opacity 0.2s; }
-  .md3 #rail .rail-group.tabs button.active { color: var(--md-on-surface) !important; font-weight: 700; }
+  .md3 #rail .rail-group.tabs button.active { color: var(--md-primary) !important; font-weight: 700; }
   .md3 #rail .rail-group.tabs button.active::before { opacity: 1; transform: translateX(-50%) scaleX(1); }
   .md3 #rail .rail-group.tabs button.active .ico { color: var(--md-on-secondary-container); }
   .md3 #rail #modes button { border-radius: 8px !important; height: 32px !important; min-height: 32px !important; background: var(--md-surface-container) !important; border: 1px solid var(--md-outline) !important; color: var(--md-on-surface-variant) !important; backdrop-filter: none; }
@@ -131,7 +131,7 @@
   .md3 .stage-tb { top: 52px; }
   .md3 #info-tabs { background: var(--md-surface-low); border: 0; border-radius: 0; border-bottom: 1px solid var(--md-outline-variant); padding: 0; }
   .md3 #info-tabs button { height: 48px; border-radius: 0; position: relative; }
-  .md3 #info-tabs button.on { background: transparent; color: var(--md-primary); }
+  .md3 #info-tabs button.on { background: transparent; color: var(--md-primary); box-shadow: none; }
   .md3 #info-tabs button.on::after { content: ''; position: absolute; left: 25%; right: 25%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--md-primary); }
 }
 
@@ -142,7 +142,7 @@
   .md3 #rail button .ico { position: relative; z-index: 1; width: 24px; height: 24px; }
   .md3 #rail button::before { content: ''; position: absolute; top: 4px; left: 50%; width: 56px; height: 32px; border-radius: 16px; transform: translateX(-50%) scaleX(0.4); opacity: 0; background: var(--md-secondary-container); transition: transform 0.2s, opacity 0.2s; }
   .md3 #rail button.active::before { opacity: 1; transform: translateX(-50%) scaleX(1); }
-  .md3 #rail button.active { color: var(--md-on-surface) !important; font-weight: 700; }
+  .md3 #rail button.active { color: var(--md-primary) !important; font-weight: 700; }
   .md3 #rail button.active .ico { color: var(--md-on-secondary-container); }
   .md3 .rail-sep { background: var(--md-outline-variant); margin: 8px 16px; }
   .md3 #info-tabs { background: var(--md-surface-container); border: 0; border-radius: 16px; }

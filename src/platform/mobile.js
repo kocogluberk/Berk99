@@ -195,7 +195,7 @@ export function installMobilePlatform() {
   const syncBar = () => {
     const light = document.documentElement.dataset.theme === 'light';
     StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }).catch(() => {});
-    if (mobilePlatform === 'android') StatusBar.setBackgroundColor({ color: light ? '#fff8f4' : '#17130e' }).catch(() => {});
+    if (mobilePlatform === 'android') StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#141414' }).catch(() => {});
   };
   new MutationObserver(syncBar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   syncBar();
