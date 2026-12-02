@@ -914,7 +914,7 @@ html, body { overscroll-behavior: none; }
   .lib-info { opacity: 1; width: 30px; height: 30px; }
   * { -webkit-tap-highlight-color: transparent; }
 }
-@media (max-width: 820px) {
+@media (max-width: 700px) {
   :root { --nav-h: 58px; --top-h: 48px; }
   .phone-only { display: revert !important; }
   #rail .phone-only { display: flex !important; }
@@ -1017,13 +1017,7 @@ html, body { overscroll-behavior: none; }
   .cmdk-foot { display: none; }
 }
 
-/* tablet (821–1100 px): sahne üstte, inceleme paneli altta; üst çubuk sadeleşir */
-@media (min-width: 821px) and (max-width: 1100px) {
-  #app, #app.wide-left { grid-template-rows: 44px minmax(0, 1fr) minmax(0, 34vh) 26px; }
-  #btn-palette { min-width: 0; }
-  #btn-palette .btxt, #btn-palette kbd, #btn-2d .btxt, #modes .btxt { display: none; }
-  #lang, #toggles .sep { display: none; }
-}
+
 
 /* güvenlik modu */
 #safety-panel { border-left: 2px solid var(--bad); background: color-mix(in srgb, var(--bad) 5%, transparent); }
@@ -1218,3 +1212,103 @@ html, body { overscroll-behavior: none; }
 #strip-next .ico { transform: rotate(-90deg); }
 .strip-empty { color: var(--muted); margin: auto; }
 .strip-card { width: 150px; min-width: 0; }
+
+
+/* =====================================================================
+   v1.4 TABLET (701–1100 px): isimli ray + sahne; altında sekmeli bilgi kartı;
+   panel çekmecesi sahnenin üstüne kayar; altta parça şeridi.
+   ===================================================================== */
+#info-tabs { display: none; }
+@media (max-width: 1100px) {
+  #info .tab-hidden { display: none !important; }
+  #info-tabs { display: flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; position: sticky; top: 0; z-index: 4; }
+  #info-tabs button { flex: 1; height: 34px; border: 0; background: transparent; color: var(--muted); border-radius: 8px; font-weight: 600; font-size: 13px; }
+  #info-tabs button.on { background: var(--accent-soft); color: var(--accent); }
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  #app, #app.wide-left, #app.drawer-open, #app.drawer-open.wide-left {
+    display: grid;
+    height: 100dvh;
+    gap: 8px;
+    padding: 0 8px 8px;
+    grid-template-columns: 76px minmax(0, 1fr);
+    grid-template-rows: 60px minmax(0, 1fr) minmax(0, 34vh) 118px;
+    grid-template-areas: 'bar bar' 'rail stage' 'rail info' 'strip strip';
+  }
+  #appbar { margin: 0 -8px; }
+  #info { grid-area: info; border: 0 !important; border-left: 0 !important; }
+  #strip { grid-area: strip; grid-template-columns: 210px 32px minmax(0, 1fr) 32px; padding: 10px 12px; }
+  .strip-head h2 { font-size: 15px; }
+  .strip-card { width: 128px; flex-basis: 128px; }
+  #setup { display: none; }
+  #app.drawer-open #setup { display: block; position: fixed; z-index: 40; left: 92px; top: 70px; bottom: 136px; width: min(380px, calc(100vw - 110px)); box-shadow: var(--shadow-lg); overflow-y: auto; }
+  #app.drawer-open.wide-left #setup { width: min(520px, calc(100vw - 110px)); }
+  #rail { grid-area: rail; }
+  #rail button { min-height: 50px; }
+  .brand b { display: none; }
+  #fileops { display: none; }
+  #simmode button { padding: 0 12px !important; }
+  #sim-speed, #btn-reset { display: none; }
+  .stage-left #btn-2d .btxt, .stage-left #btn-3d .btxt { display: none; }
+}
+@media (min-width: 701px) and (max-width: 1100px) and (orientation: landscape) {
+  #app, #app.wide-left, #app.drawer-open, #app.drawer-open.wide-left {
+    grid-template-columns: 76px minmax(0, 1fr) 330px;
+    grid-template-rows: 60px minmax(0, 1fr) 112px;
+    grid-template-areas: 'bar bar bar' 'rail stage info' 'strip strip strip';
+  }
+}
+
+/* =====================================================================
+   v1.4 TELEFON (≤ 700 px): üst çubuk sade; alt gezinme (isimli paneller);
+   sahnenin üstünde kaydırılabilir isimli araç çipleri; yüzen "Çalıştır".
+   ===================================================================== */
+@media (max-width: 700px) {
+  #app, #app.wide-left, #app.drawer-open, #app.drawer-open.wide-left { gap: 0; padding: 0; }
+  #strip { display: none; }
+  #appbar { margin: 0; padding: env(safe-area-inset-top) 10px 0 max(10px, env(safe-area-inset-left)); height: auto; }
+  #appbar .bar-sep, #fileops, #simmode, #btn-save2, #btn-help, #btn-palette, #sim-speed, #btn-reset, #btn-update, #appbar > .spacer:first-of-type { display: none !important; }
+  .brand b { display: none !important; }
+  .brand .logo svg { width: 26px; height: 26px; }
+  .proj { flex: 1; min-width: 0; }
+  .proj-btn { max-width: 100%; font-size: 15px; }
+  #proj-name { max-width: 46vw; }
+  .pop.settings { position: fixed; top: calc(56px + env(safe-area-inset-top)); right: 8px; left: 8px; width: auto; max-height: 70dvh; overflow-y: auto; }
+  /* yüzen Çalıştır */
+  .runbox { position: fixed; z-index: 35; right: 16px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px); }
+  .runbtn { height: 56px !important; padding: 0 22px !important; border-radius: 18px !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 4px 16px color-mix(in srgb, var(--accent) 35%, transparent); }
+  body.sheet-open .runbox { display: none; }
+  /* alt gezinme: yalnız paneller */
+  #rail { border-radius: 0; border: 0; border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  #rail .rail-group.tabs { flex-direction: row; flex: 1; gap: 2px; }
+  #rail .rail-group.tabs button { flex: 1; min-height: 52px; min-width: 0; }
+  #tab-form { display: none !important; }
+  .rail-sep { display: none; }
+  /* araç çipleri */
+  #rail #modes { position: fixed; z-index: 20; top: calc(56px + env(safe-area-inset-top) + 8px); left: 8px; right: 8px; flex-direction: row; gap: 6px !important; overflow-x: auto; scrollbar-width: none; padding: 0 !important; }
+  #rail #modes::-webkit-scrollbar { display: none; }
+  #rail #modes button { flex: 0 0 auto; flex-direction: row !important; min-height: 36px !important; height: 36px !important; padding: 0 12px !important; border-radius: 999px !important; font-size: 13px !important; gap: 6px !important; background: var(--glass) !important; backdrop-filter: blur(10px); border: 1px solid var(--line-2) !important; color: var(--text) !important; }
+  #rail #modes button .ico { width: 16px; height: 16px; }
+  #rail #modes button.active { background: var(--accent) !important; color: var(--accent-ink) !important; border-color: var(--accent) !important; box-shadow: none; }
+  body.sheet-open #rail #modes { display: none; }
+  /* sahne üst düğmeleri araç çiplerinin altına */
+  #stage { border-radius: 0; border: 0; }
+  .stage-tb { top: 54px; }
+  #btn-focus, #btn-full, #btn-zoomin, #btn-zoomout { display: none; }
+  .stage-right .ib { width: 36px; height: 36px; }
+  #stage #statusbar { display: none; }
+  #stage #toasts { bottom: 86px; }
+}
+@media (max-width: 700px) {
+  #rail { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; overflow: visible !important; background: var(--panel) !important; }
+  #appbar > .spacer { display: none !important; }
+  .proj { flex: 1; display: flex; }
+  #proj-name { max-width: 60vw; }
+}
+@media (min-width: 701px) and (max-width: 900px) {
+  #btn-palette, #btn-save2, .bar-sep { display: none !important; }
+  .runbtn { padding: 0 14px !important; }
+}
+@media (max-width: 700px) {
+  #rail #modes .btxt { display: inline !important; }
+}

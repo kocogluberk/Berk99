@@ -79,6 +79,10 @@ const view = new CircuitView($('#viewport'), {
       else sb.textContent = '';
     }
     mobileUI.onSelect(sel);
+    if (sel?.kind === 'comp' || sel?.kind === 'wire') {
+      const c = sel.kind === 'comp' ? circuit.getComponent(sel.id) : null;
+      setInfoTab?.(c && getPart(c.type).board ? 'code' : 'props');
+    }
     renderProps();
     renderBoardPanel(true);
     tools?.refresh();
@@ -650,6 +654,33 @@ function renderMeter() {
   meter.sync(circuit, sim, view.selected?.kind === 'comp' ? view.selected.id : null);
   meter.draw();
 }
+
+// ------------------------------------------------------------------ dar ekran: sağ sütun sekmeleri
+
+const INFO_TABS = [
+  ['code', 'Kod', ['code-card']],
+  ['meter', 'Ölçüm', ['meter-card']],
+  ['props', 'Özellikler', ['safety-panel', 'props', 'debug-panel', 'la-panel', 'scope-panel', 'board-panel']],
+  ['analysis', 'Analiz', ['analysis', 'bom']],
+];
+let infoTab = 'code';
+{
+  const nav = document.createElement('nav');
+  nav.id = 'info-tabs';
+  nav.setAttribute('role', 'tablist');
+  nav.innerHTML = INFO_TABS.map(([id, label]) => `<button type="button" role="tab" data-itab="${id}">${t(label)}</button>`).join('');
+  $('#info').prepend(nav);
+  nav.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-itab]');
+    if (b) setInfoTab(b.dataset.itab);
+  });
+}
+function setInfoTab(id) {
+  infoTab = id;
+  for (const [tid, , secs] of INFO_TABS) for (const sid of secs) document.getElementById(sid)?.classList.toggle('tab-hidden', tid !== id);
+  document.querySelectorAll('#info-tabs [data-itab]').forEach((b) => b.classList.toggle('on', b.dataset.itab === id));
+}
+setInfoTab(infoTab);
 
 // ------------------------------------------------------------------ alt "Parça ekle" şeridi
 

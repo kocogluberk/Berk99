@@ -1,6 +1,6 @@
 // Telefon düzeni: sol ray alttaki sekme çubuğuna, sol ve sağ paneller alttan kayan sayfalara (sheet) dönüşür.
 // Tablet ve masaüstünde hiçbir şey değişmez (yalnız CSS ile daha geniş dokunma alanları).
-const PHONE = '(max-width: 820px)';
+const PHONE = '(max-width: 700px)';
 
 export function initMobileLayout() {
   const mq = matchMedia(PHONE);
