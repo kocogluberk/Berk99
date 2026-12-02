@@ -1,0 +1,149 @@
+// Canlı Ölçümler kartı: seçili kanalın gerilimini zaman içinde çizer; gerilim / akım / frekans kutucukları.
+import { frequency, niceMax, trimWindow, fmtFreq, meterChannels, pinVoltage } from './meter-math.js';
+
+const SPAN = 2; // saniye
+
+export class LiveMeter {
+  constructor(root, { getPart, gpioTerminals, fmt, t = (s) => s }) {
+    this.root = root;
+    this.getPart = getPart;
+    this.gpioTerminals = gpioTerminals;
+    this.fmt = fmt;
+    this.t = t;
+    this.buf = [];
+    this.channel = null;
+    this.userPicked = false;
+    root.innerHTML = `<div class="card-head"><h2 class="card-title"><span class="ci-pulse"></span>${t('Canlı Ölçümler')}</h2>
+      <label class="meter-ch"><span>${t('Kanal')}:</span><select id="meter-ch" aria-label="${t('Ölçüm kanalı')}"></select></label></div>
+      <canvas id="meter-canvas" width="720" height="300" aria-label="${t('Gerilim grafiği')}"></canvas>
+      <div class="meter-tiles">
+        <div class="mt"><span class="mt-k"><i class="mt-ico v"></i>${t('Gerilim')}</span><b id="mt-v">—</b></div>
+        <div class="mt"><span class="mt-k"><i class="mt-ico i"></i>${t('Akım')}</span><b id="mt-i">—</b></div>
+        <div class="mt"><span class="mt-k"><i class="mt-ico f"></i>${t('Frekans')}</span><b id="mt-f">—</b></div>
+      </div>`;
+    this.sel = root.querySelector('#meter-ch');
+    this.cv = root.querySelector('#meter-canvas');
+    this.sel.addEventListener('change', () => {
+      this.channel = this.sel.value;
+      this.userPicked = true;
+      this.buf = [];
+    });
+  }
+
+  /** Kanal listesini güncelle; seçili parça varsa ona geç (kullanıcı seçmediyse) */
+  sync(circuit, sim, selectedId) {
+    const list = meterChannels(circuit, sim.states, this.getPart, this.gpioTerminals);
+    const key = list.map((c) => `${c.id}=${c.label}`).join('|');
+    if (key !== this.key) {
+      this.key = key;
+      this.sel.innerHTML = list.map((c) => `<option value="${c.id}">${c.label}</option>`).join('') || `<option value="">—</option>`;
+    }
+    this.list = list;
+    if (selectedId && list.some((c) => c.id === selectedId && c.kind === 'comp') && selectedId !== this.lastSel) {
+      this.lastSel = selectedId;
+      this.channel = selectedId;
+      this.userPicked = true;
+      this.buf = [];
+    }
+    const cur = list.find((c) => c.id === this.channel);
+    const outs = list.filter((c) => c.kind === 'pin' && sim.states.get(c.compId)?.pins?.get(c.gpio)?.mode === 'out');
+    // tercih: kartın dahili LED pini (Uno'da D13), yoksa ilk çıkış pini
+    const outPinNow = outs.find((c) => c.gpio === this.getPart(circuit.getComponent(c.compId)?.type)?.spec?.builtinLed) || outs[0];
+    if (!this.userPicked && outPinNow && cur?.kind !== 'pin') this.channel = null; // program pin açınca ona geç
+    if (!list.some((c) => c.id === this.channel)) {
+      // varsayılan: çıkış yapan ilk pin (ör. D13), yoksa ilk kanal
+      this.channel = (outPinNow || list[0])?.id ?? null;
+      this.buf = [];
+    }
+    if (this.sel.value !== this.channel && this.channel) this.sel.value = this.channel;
+    this.root.hidden = !list.length;
+  }
+
+  /** Bir örnek al (her karede) */
+  sample(sim) {
+    const ch = this.list?.find((c) => c.id === this.channel);
+    const res = sim.result;
+    if (!ch || !res) return;
+    const r = res.comp.get(ch.compId);
+    let v = null;
+    let i = null;
+    if (ch.kind === 'pin') {
+      const p = r?.pins?.get(ch.gpio);
+      v = pinVoltage(p, this.getPart(sim.circuit.getComponent(ch.compId)?.type)?.spec?.vcc ?? 5);
+      i = p?.i ?? null;
+    } else if (r) {
+      v = r.V ?? null;
+      i = r.I ?? null;
+    }
+    if (v == null) return;
+    const t = sim.time;
+    if (this.buf.length && t < this.buf[this.buf.length - 1].t) this.buf = []; // sıfırlandı
+    if (this.buf.length && t - this.buf[this.buf.length - 1].t < 1 / 240) return;
+    this.buf.push({ t, v, i });
+    trimWindow(this.buf, t, SPAN);
+  }
+
+  draw() {
+    const cv = this.cv;
+    const g = cv.getContext('2d');
+    const W = cv.width;
+    const H = cv.height;
+    const css = getComputedStyle(this.root);
+    const col = (n, d) => css.getPropertyValue(n).trim() || d;
+    const accent = col('--accent', '#f59e0b');
+    const grid = col('--line', '#2c2c30');
+    const muted = col('--muted', '#9a9aa2');
+    g.clearRect(0, 0, W, H);
+    const L = 64;
+    const R = 10;
+    const T = 12;
+    const B = 34;
+    const buf = this.buf;
+    const vmax = niceMax(Math.max(1, ...buf.map((s) => Math.abs(s.v))));
+    const vmin = buf.some((s) => s.v < -0.05) ? -vmax : 0;
+    const x = (t) => L + ((t - (buf.length ? buf[buf.length - 1].t - SPAN : 0)) / SPAN) * (W - L - R);
+    const y = (v) => T + (1 - (v - vmin) / (vmax - vmin)) * (H - T - B);
+    g.font = '22px Inter Variable, Inter, sans-serif';
+    g.fillStyle = muted;
+    g.strokeStyle = grid;
+    g.lineWidth = 1.5;
+    const steps = 5;
+    for (let k = 0; k <= steps; k++) {
+      const v = vmin + ((vmax - vmin) * k) / steps;
+      const yy = Math.round(y(v)) + 0.5;
+      g.beginPath();
+      g.moveTo(L, yy);
+      g.lineTo(W - R, yy);
+      g.stroke();
+      g.textAlign = 'right';
+      g.textBaseline = 'middle';
+      g.fillText(`${v.toFixed(1)} V`, L - 8, yy);
+    }
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    for (let k = 0; k <= 4; k++) {
+      const xx = L + ((W - L - R) * k) / 4;
+      g.fillText(`${Math.round((SPAN * 1000 * k) / 4).toLocaleString('tr-TR')} ms`, Math.min(W - 40, Math.max(L + 20, xx)), H - B + 8);
+    }
+    if (buf.length > 1) {
+      g.strokeStyle = accent;
+      g.lineWidth = 3.5;
+      g.lineJoin = 'round';
+      g.beginPath();
+      buf.forEach((s, k) => {
+        const xx = x(s.t);
+        const yy = y(s.v);
+        if (k === 0) g.moveTo(xx, yy);
+        else {
+          g.lineTo(xx, y(buf[k - 1].v)); // basamak (dijital sinyaller keskin görünsün)
+          g.lineTo(xx, yy);
+        }
+      });
+      g.stroke();
+    }
+    const last = buf[buf.length - 1];
+    this.root.querySelector('#mt-v').textContent = last ? this.fmt(last.v, 'V') : '—';
+    this.root.querySelector('#mt-i').textContent = last?.i != null ? this.fmt(Math.abs(last.i), 'A') : '—';
+    this.root.querySelector('#mt-f').textContent = fmtFreq(frequency(buf));
+  }
+}

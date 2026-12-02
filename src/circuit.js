@@ -36,6 +36,7 @@ export class Circuit {
     this.nextId = 1;
     this.counters = {};
     this.settings = { tolerances: false };
+    this.name = '';
     this.result = null;
     this.elev = new Map();
     this.inserted = new Map();
@@ -156,6 +157,7 @@ export class Circuit {
       nextId: this.nextId,
       counters: this.counters,
       settings: this.settings,
+      name: this.name || undefined,
     };
   }
 
@@ -185,6 +187,7 @@ export class Circuit {
     c.nextId = Math.max(Number(data.nextId) || 0, maxId + 1);
     c.counters = { ...(data.counters || {}) };
     c.settings = { tolerances: !!data.settings?.tolerances };
+    c.name = cleanText(data.name ?? '').slice(0, 60);
     return c;
   }
 }

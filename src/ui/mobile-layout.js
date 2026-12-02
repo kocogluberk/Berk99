@@ -18,7 +18,7 @@ export function initMobileLayout() {
   infoBtn.className = 'phone-only';
   infoBtn.title = 'Seçili parça ve devre analizi';
   infoBtn.innerHTML = `<svg class="ico" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="2" width="12" height="12" rx="2.5"/><path d="M5 6h6M5 8.5h6M5 11h3.5"/></svg><span class="btxt">Özellikler</span>`;
-  rail.appendChild(infoBtn);
+  rail.querySelector('.rail-group.tabs')?.appendChild(infoBtn) ?? rail.appendChild(infoBtn);
 
   for (const panel of [setup, info]) {
     const grip = document.createElement('button');
@@ -70,6 +70,7 @@ export function initMobileLayout() {
     const b = e.target.closest('button');
     if (!b) return;
     if (b === infoBtn) return open === 'info' ? close() : show('info');
+    if (b.getAttribute('role') !== 'tab') return; // çizim araçları paneli açmaz
     if (wasActive && open === 'setup') close();
     else show('setup');
   });
@@ -93,6 +94,9 @@ export function initMobileLayout() {
       if (!isPhone()) return;
       if (sel && sel.kind !== 'multi' && open !== 'setup') show('info', { auto: open !== 'info' });
       else if (!sel && autoInfo) close();
+    },
+    openSetup() {
+      show('setup');
     },
     /** sahneye bir şey eklendi / proje yüklendi: sahneyi göster */
     revealStage() {

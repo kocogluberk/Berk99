@@ -81,7 +81,7 @@ export class CircuitView {
   _initScene() {
     const scene = new THREE.Scene();
     scene.background = makeBackground(false);
-    scene.fog = new THREE.Fog(0x0a0b0c, 90, 200);
+    scene.fog = new THREE.Fog(0x161618, 90, 200);
     this.scene = scene;
 
     const w = this.container.clientWidth || 800;
@@ -148,7 +148,7 @@ export class CircuitView {
 
     this.selRing = new THREE.Mesh(
       new THREE.RingGeometry(0.92, 1, 64),
-      new THREE.MeshBasicMaterial({ color: 0x7c7aff, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
     );
     this.selRing.rotation.x = -Math.PI / 2;
     this.selRing.visible = false;
@@ -158,7 +158,7 @@ export class CircuitView {
     this.viaGroup = new THREE.Group();
     scene.add(this.viaGroup);
     this.viaGeo = new THREE.SphereGeometry(0.16, 14, 10);
-    this.viaMat = new THREE.MeshStandardMaterial({ color: 0x7c7aff, emissive: 0x0b3a80, roughness: 0.4 });
+    this.viaMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x0b3a80, roughness: 0.4 });
     this.viaSelMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, roughness: 0.4 });
     this.selectedVia = null;
 
@@ -174,7 +174,7 @@ export class CircuitView {
 
     this.previewLine = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-      new THREE.LineDashedMaterial({ color: 0x7c7aff, dashSize: 0.3, gapSize: 0.2 }),
+      new THREE.LineDashedMaterial({ color: 0xf59e0b, dashSize: 0.3, gapSize: 0.2 }),
     );
     this.previewLine.visible = false;
     scene.add(this.previewLine);
@@ -314,7 +314,7 @@ export class CircuitView {
     this._theme = theme;
     this.scene.background?.dispose?.();
     this.scene.background = makeBackground(light);
-    this.scene.fog.color.setHex(light ? 0xe4e4e7 : 0x0a0b0c);
+    this.scene.fog.color.setHex(light ? 0xe4e4e7 : 0x161618);
     if (this.scene.environment) this.scene.environmentIntensity = QUALITY[this.quality].envIntensity * (light ? 1.15 : 1);
     const old = this.table.material.map;
     this.table.material.map = makeTableTexture(light);
@@ -539,7 +539,7 @@ export class CircuitView {
         const v = res.nodeV.get(termKey(w.a.id, w.a.t)) ?? 0;
         mesh.material.color.copy(voltageColor(Math.max(0, Math.min(1, v / vmax))));
       } else mesh.material.color.setHex(this.wireColor(w));
-      mesh.material.emissive.setHex(sel ? 0x7c7aff : 0x000000);
+      mesh.material.emissive.setHex(sel ? 0xf59e0b : 0x000000);
       mesh.material.emissiveIntensity = sel ? 0.6 : 0;
     }
   }
@@ -558,18 +558,47 @@ export class CircuitView {
     this.showFlow = v;
   }
 
+  /** Kamerayı hedefe doğru yaklaştır (f < 1) ya da uzaklaştır (f > 1) */
+  zoomBy(f) {
+    const c = this.camera.position;
+    const t = this.controls.target;
+    const d = c.distanceTo(t);
+    const nd = Math.max(this.controls.minDistance, Math.min(this.controls.maxDistance, d * f));
+    c.sub(t).setLength(nd).add(t);
+    this.controls.update();
+  }
+
+  /** Seçili parçaya odaklan (yoksa görünümü sığdır) */
+  focusSelected() {
+    const ids = this.selectedIds();
+    if (!ids.length) return this.fitView();
+    const box = new THREE.Box3();
+    for (const id of ids) {
+      const o = this.compObjs.get(id);
+      if (o) box.expandByObject(o);
+    }
+    if (box.isEmpty()) return this.fitView();
+    const center = box.getCenter(new THREE.Vector3());
+    const size = Math.max(4, box.getSize(new THREE.Vector3()).length());
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.controls.target.copy(center);
+    this.camera.position.copy(center).addScaledVector(dir, size * 1.6);
+    this.controls.update();
+  }
+
   fitView() {
     if (!this.circuit || this.circuit.components.length === 0) return;
     const box = new THREE.Box3();
     for (const obj of this.compObjs.values()) box.expandByObject(obj);
-    box.expandByScalar(1.5);
+    box.expandByScalar(0.6);
     const center = box.getCenter(new THREE.Vector3());
     center.y = 0;
     const size = box.getSize(new THREE.Vector3());
-    const span = Math.max(size.x / Math.max(this.camera.aspect, 0.6), size.z * 1.3, 8);
-    const dist = (span / (2 * Math.tan((this.camera.fov * Math.PI) / 360))) * 1.05;
+    // eğik bakışta derinlik ekranda kısalır: z boyutu daha az ağırlıkla
+    const span = Math.max(size.x / Math.max(this.camera.aspect, 0.6), size.z * 1.05, 7);
+    const dist = (span / (2 * Math.tan((this.camera.fov * Math.PI) / 360))) * 1.0;
     this.controls.target.copy(center);
-    this.camera.position.set(center.x, dist * 0.82, center.z + dist * 0.62);
+    this.camera.position.set(center.x, dist * 0.78, center.z + dist * 0.66);
     this.controls.update();
   }
 
@@ -1164,7 +1193,7 @@ export class CircuitView {
       const b = modelBounds(obj);
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.1, 0.16, 24),
-        new THREE.MeshBasicMaterial({ color: 0x7c7aff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }),
       );
       ring.userData.ghostMat = true;
       ring.rotation.x = -Math.PI / 2;
@@ -1346,7 +1375,7 @@ function makeTableTexture(light) {
   const c = document.createElement('canvas');
   c.width = c.height = U * N;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = light ? '#f4f4f5' : '#111214';
+  ctx.fillStyle = light ? '#f4f4f5' : '#19191b';
   ctx.fillRect(0, 0, c.width, c.height);
   // modern noktalı ızgara: her yarım birimde küçük nokta, her birimde biraz daha belirgin
   for (let i = 0; i < N * 2; i++)
@@ -1377,8 +1406,8 @@ function makeBackground(light) {
     g.addColorStop(0, '#fafafa');
     g.addColorStop(1, '#e4e4e7');
   } else {
-    g.addColorStop(0, '#16171a');
-    g.addColorStop(1, '#08090a');
+    g.addColorStop(0, '#202023');
+    g.addColorStop(1, '#141416');
   }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 4, 256);

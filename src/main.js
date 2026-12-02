@@ -4,7 +4,10 @@ import { getPart, hasPart, localTerminals, allParts } from './parts/index.js';
 import { CircuitView, WIRE_COLORS } from './scene.js';
 import { fmt, componentValueText } from './format.js';
 import { renderLibrary, partGlyph } from './ui/library.js';
-import { openEditor, editorOpen, setEditorExecLine } from './ui/editor.js';
+import { openEditor, editorOpen, setEditorExecLine, highlight } from './ui/editor.js';
+import { LiveMeter } from './ui/live-meter.js';
+import { initPartsStrip, pushRecent } from './ui/parts-strip.js';
+import { partThumb } from './ui/part-thumbs.js';
 import { updateBuzzers, setMuted, click as clickSound } from './ui/audio.js';
 import { PRESETS } from './presets.js';
 import { LED_COLORS } from './parts/semi.js';
@@ -127,6 +130,7 @@ function frame(dt) {
   else if (sim.needSolve || !sim.result) sim.refresh();
   const res = sim.result;
   if (!res) return;
+  meter?.sample(sim);
   view.setResult(res, sim.states);
   if (res.events?.length) {
     for (const ev of res.events) {
@@ -169,6 +173,8 @@ let guideBusy = false;
 function refreshUI() {
   $('#empty').hidden = circuit.components.length > 0;
   renderSafety();
+  renderCodeCard();
+  renderMeter();
   view.refreshLabels();
   renderAnalysis();
   refreshReadings();
@@ -209,6 +215,7 @@ function loadCircuit(c, { keepCamera = false } = {}) {
   circuit = c;
   sim = c.sim;
   sim.timeBudget = 14;
+  $('#proj-name').textContent = c.name || t('Adsız devre');
   mobileUI.revealStage();
   view.setCircuit(c, { keepCamera });
   $('#empty').hidden = c.components.length > 0;
@@ -228,7 +235,40 @@ function selectTab(id) {
   }
   $('#app').classList.toggle('wide-left', id === 'lessons');
 }
-for (const t of TABS) $(`#tab-${t}`).addEventListener('click', () => selectTab(t));
+// masaüstü/tablet: panel çekmecesi (aynı sekmeye yeniden tıklayınca kapanır); telefonda alttan kayan sayfa (mobile-layout)
+const DRAWER_KEY = 'devre3b.drawer';
+function drawerOpen() {
+  return $('#app').classList.contains('drawer-open');
+}
+function setDrawer(open) {
+  $('#app').classList.toggle('drawer-open', open);
+  try {
+    localStorage.setItem(DRAWER_KEY, open ? '1' : '0');
+  } catch {
+    /* depolama yok */
+  }
+  window.dispatchEvent(new Event('resize'));
+}
+function openPanel(id) {
+  selectTab(id);
+  if (mobileUI.isPhone()) mobileUI.openSetup();
+  else setDrawer(true);
+}
+for (const t of TABS)
+  $(`#tab-${t}`).addEventListener('click', () => {
+    if (mobileUI.isPhone()) return selectTab(t);
+    const wasActive = $(`#tab-${t}`).classList.contains('active');
+    if (wasActive && drawerOpen()) setDrawer(false);
+    else {
+      selectTab(t);
+      setDrawer(true);
+    }
+  });
+try {
+  if (localStorage.getItem(DRAWER_KEY) === '1') $('#app').classList.add('drawer-open');
+} catch {
+  /* depolama yok */
+}
 const lessons = new LessonPanel($('#pane-lessons'), {
   loadCircuit: (c) => {
     record();
@@ -326,7 +366,7 @@ $('#btn-photo').addEventListener('click', openPhotoWindow);
 installTermPopovers(document);
 setGlossaryHooks({
   openLesson: (id) => {
-    selectTab('lessons');
+    openPanel('lessons');
     lessons.open(id);
   },
   onLookup: (id) => lessons.bump('lookup', id),
@@ -502,7 +542,9 @@ document.querySelectorAll('input[name="topology"]').forEach((r) => r.addEventLis
           generate();
         } else {
           record();
-          loadCircuit(p.build());
+          const built = p.build();
+          built.name = p.name;
+          loadCircuit(built);
           setStatus(`“${p.name}” projesi yüklendi.`);
         }
       });
@@ -520,6 +562,7 @@ document.querySelectorAll('input[name="topology"]').forEach((r) => r.addEventLis
 // ------------------------------------------------------------------ parça ekleme
 
 function addPart(type, pos, props = {}, rot = 0) {
+  pushRecent(type);
   record();
   const def = getPart(type);
   if (!pos) {
@@ -555,6 +598,153 @@ function addPart(type, pos, props = {}, rot = 0) {
 }
 
 // ------------------------------------------------------------------ analiz paneli
+
+// ------------------------------------------------------------------ sağ sütun: kod kartı ve canlı ölçümler
+
+/** Kod kartında gösterilecek kart: seçili kart, yoksa devredeki ilk kart */
+function codeBoard() {
+  const sel = view.selected?.kind === 'comp' ? circuit.getComponent(view.selected.id) : null;
+  if (sel && getPart(sel.type).board) return sel;
+  return circuit.components.find((c) => getPart(c.type).board) || null;
+}
+function renderCodeCard() {
+  const card = $('#code-card');
+  const b = codeBoard();
+  card.hidden = !b;
+  if (!b) return;
+  const spec = getPart(b.type).spec;
+  const py = spec.lang === 'python';
+  $('#code-file').textContent = py ? 'main.py' : 'main.ino';
+  const st = sim.states.get(b.id);
+  const errLine = st?.error?.line || 0;
+  const code = String(b.props.code || '');
+  const key = `${b.id}|${code.length}|${code.slice(0, 64)}|${errLine}`;
+  if (card.dataset.key === key) return;
+  card.dataset.key = key;
+  const n = code.split('\n').length;
+  $('#code-gutter').innerHTML = Array.from({ length: n }, (_, i) => `<span class="${i + 1 === errLine ? 'err' : ''}">${i + 1}</span>`).join('\n');
+  $('#code-src').innerHTML = highlight(code, py ? 'py' : 'c');
+  $('#code-upload').hidden = !(b.type === 'uno' || b.type === 'nano');
+}
+$('#code-view').addEventListener('click', () => {
+  const b = codeBoard();
+  if (b) editCode(b);
+});
+$('#code-edit').addEventListener('click', () => {
+  const b = codeBoard();
+  if (b) editCode(b);
+});
+popup($('#code-more'), $('#code-menu'));
+$('#code-upload').addEventListener('click', () => {
+  $('#code-menu').hidden = true;
+  const b = codeBoard();
+  if (b) openUpload(b, { toast: (m, k) => toast(m, k) });
+});
+$('#code-reset').addEventListener('click', () => {
+  $('#code-menu').hidden = true;
+  $('#btn-reset').click();
+});
+
+const meter = new LiveMeter($('#meter-card'), { getPart, gpioTerminals, fmt, t });
+function renderMeter() {
+  meter.sync(circuit, sim, view.selected?.kind === 'comp' ? view.selected.id : null);
+  meter.draw();
+}
+
+// ------------------------------------------------------------------ alt "Parça ekle" şeridi
+
+const strip = initPartsStrip($('#strip'), {
+  parts: allParts().filter((p) => !p.hidden && p.type !== 'junction'),
+  nameOf: (p) => partName(p).replace(/\s*\([^)]*\)\s*$/, ''),
+  onAdd: (type) => {
+    addPart(type);
+    mobileUI.revealStage();
+  },
+  thumb: partThumb,
+});
+
+// ------------------------------------------------------------------ stüdyo arayüzü: proje menüsü, kip, araçlar, görünüm, ayarlar
+
+/** Açılır pencereler: dışarı tıklayınca / Esc ile kapanır */
+function popup(btn, pop) {
+  const close = () => {
+    pop.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+  };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = pop.hidden;
+    document.querySelectorAll('.pop:not([hidden])').forEach((p) => (p.hidden = true));
+    pop.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  });
+  pop.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', close);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !pop.hidden) close();
+  });
+  return close;
+}
+const closeProj = popup($('#btn-project'), $('#proj-menu'));
+popup($('#btn-settings'), $('#settings-pop'));
+$('#proj-menu').addEventListener('click', (e) => {
+  if (e.target.closest('button')) closeProj();
+});
+$('#btn-open').addEventListener('click', openCircuit);
+$('#btn-save').addEventListener('click', saveCircuit);
+$('#btn-save2').addEventListener('click', saveCircuit);
+$('#btn-rename').addEventListener('click', () => {
+  const n = prompt(t('Devrenin adı'), circuit.name || '');
+  if (n == null) return;
+  circuit.name = n.trim().slice(0, 60);
+  $('#proj-name').textContent = circuit.name || t('Adsız devre');
+});
+$('#btn-goto-projects').addEventListener('click', () => openPanel('presets'));
+$('#btn-photo2').addEventListener('click', () => $('#btn-photo').click());
+
+// Düzenle / Simüle Et
+document.querySelectorAll('#simmode button').forEach((b) =>
+  b.addEventListener('click', () => {
+    const run = b.dataset.sim === 'run';
+    if (run !== running) $('#btn-run').click();
+    if (!run) setMode('select');
+    setStatus(run ? t('Simülasyon çalışıyor: butonlara bas, anahtarları değiştir, ölç.') : t('Düzenleme: simülasyon durdu; parçaları rahatça yerleştir ve bağla.'));
+  }),
+);
+
+// ray araçları
+$('#tool-rotate').addEventListener('click', () => rotateSelected());
+$('#tool-delete').addEventListener('click', () => deleteSelected());
+$('#tool-note').addEventListener('click', () => addPart('note'));
+
+// sahne görünüm düğmeleri
+$('#btn-3d').addEventListener('click', () => {
+  if (schematic.visible) toggleSchematic();
+});
+$('#btn-focus').addEventListener('click', () => view.focusSelected());
+$('#btn-zoomin').addEventListener('click', () => view.zoomBy(0.8));
+$('#btn-zoomout').addEventListener('click', () => view.zoomBy(1.25));
+$('#btn-full').addEventListener('click', () => {
+  const st = $('#stage');
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else st.requestFullscreen?.().catch(() => {});
+});
+
+// yardım penceresi: "Nasıl oynanır?" içeriği
+{
+  const help = $('#help');
+  $('#help-body').append(...help.querySelectorAll('ul'));
+  help.remove();
+  const m = $('#help-modal');
+  $('#btn-help').addEventListener('click', () => (m.hidden = false));
+  m.querySelector('.ds-close').addEventListener('click', () => (m.hidden = true));
+  m.addEventListener('click', (e) => {
+    if (e.target === m) m.hidden = true;
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !m.hidden) m.hidden = true;
+  });
+}
 
 // ------------------------------------------------------------------ telefon sensörleri
 
@@ -860,7 +1050,7 @@ function bindWhy(body) {
   d.addEventListener('click', (e) => {
     const b = e.target.closest('[data-lesson]');
     if (!b) return;
-    selectTab('lessons');
+    openPanel('lessons');
     lessons.open(b.dataset.lesson);
   });
 }
@@ -1465,7 +1655,7 @@ function toast(msg, kind = '') {
 
 function setMode(mode) {
   view.setMode(mode);
-  document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  document.querySelectorAll('#modes button[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   $('#sb-mode').textContent = { select: 'Seç / Taşı', wire: 'Kablo', probe: 'Ölç' }[mode];
   setStatus(
     {
@@ -1479,14 +1669,15 @@ function setMode(mode) {
 
 function updateRunButton() {
   const b = $('#btn-run');
-  setIcon(b, running ? 'pause' : 'play');
-  b.title = running ? 'Simülasyonu duraklat (Boşluk)' : 'Simülasyonu sürdür (Boşluk)';
+  setIcon(b, running ? 'pause' : 'play', running ? t('Duraklat') : t('Çalıştır'));
+  b.title = running ? 'Simülasyonu duraklat (Boşluk)' : 'Simülasyonu çalıştır (Boşluk)';
   b.classList.toggle('paused', !running);
+  document.querySelectorAll('#simmode button').forEach((x) => x.classList.toggle('on', (x.dataset.sim === 'run') === running));
 }
 
 // ------------------------------------------------------------------ araç çubuğu ve kısayollar
 
-document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.querySelectorAll('#modes button[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 $('#t-flow').addEventListener('change', (e) => view.setFlowVisible(e.target.checked));
 $('#t-labels').addEventListener('change', (e) => view.setLabelsVisible(e.target.checked));
 $('#t-volt').addEventListener('change', (e) => view.setVoltageColors(e.target.checked));
@@ -1649,6 +1840,7 @@ function toggleSchematic() {
   const on = !schematic.visible;
   schematic.setVisible(on);
   $('#btn-2d').classList.toggle('on', on);
+  $('#btn-3d').classList.toggle('on', !on);
   view.labelRenderer.domElement.style.visibility = on ? 'hidden' : '';
   if (on) schematic.render(circuit, sim, view.selected);
   setStatus(on ? '2B şema görünümü. Parçaya tıklayarak seçebilirsin; 3B’ye dönmek için Tab.' : '3B görünüm.');
@@ -2137,10 +2329,14 @@ function offerRestore() {
 // ------------------------------------------------------------------ masaüstü (Electron): kaydet / aç
 
 async function saveCircuit() {
-  if (!window.devre) return;
   if (!circuit || circuit.components.length === 0) return toast('Kaydedilecek bir devre yok.', 'bad');
   try {
     const json = JSON.stringify({ app: 'devre-3b', version: 2, circuit: circuit.toJSON() }, null, 2);
+    if (!window.devre?.saveCircuit) {
+      // tarayıcı: dosyayı indir
+      const base = (circuit.name || 'devre').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'devre';
+      return saveBlob({ name: `${base}.devre`, data: json, mime: 'application/json' });
+    }
     const r = await window.devre.saveCircuit(json);
     if (!r.canceled) toast(`Kaydedildi: ${r.filePath}`);
   } catch (e) {
@@ -2149,9 +2345,8 @@ async function saveCircuit() {
 }
 
 async function openCircuit() {
-  if (!window.devre) return;
   try {
-    const r = await window.devre.openCircuit();
+    const r = window.devre?.openCircuit ? await window.devre.openCircuit() : await pickCircuitFile();
     if (r.canceled) return;
     const loaded = parseCircuitFile(r.content);
     record();
@@ -2160,6 +2355,21 @@ async function openCircuit() {
   } catch (e) {
     toast(`Dosya açılamadı: ${e.message}`, 'bad');
   }
+}
+
+/** Tarayıcıda devre dosyası seçtirir */
+function pickCircuitFile() {
+  return new Promise((resolve) => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.devre,.json,application/json';
+    inp.addEventListener('change', async () => {
+      const f = inp.files?.[0];
+      resolve(f ? { canceled: false, filePath: f.name, content: await f.text() } : { canceled: true });
+    });
+    inp.addEventListener('cancel', () => resolve({ canceled: true }));
+    inp.click();
+  });
 }
 
 export function parseCircuitFile(text) {
@@ -2190,10 +2400,6 @@ export function parseCircuitFile(text) {
 }
 
 if (window.devre) {
-  $('#btn-open').hidden = false;
-  $('#btn-save').hidden = false;
-  $('#btn-save').addEventListener('click', saveCircuit);
-  $('#btn-open').addEventListener('click', openCircuit);
   window.devre.onMenu((action) => {
     if (action === 'save') saveCircuit();
     else if (action === 'open') openCircuit();
@@ -2265,7 +2471,11 @@ $('#lang').addEventListener('change', (e) => {
 fillForm(PRESETS.find((p) => p.name === 'Karma devre').form);
 updateTopologyUI();
 updateRunButton();
-loadCircuit(PRESETS.find((p) => p.name === 'Trafik ışığı').build());
+{
+  const first = PRESETS.find((p) => p.name === 'Trafik ışığı').build();
+  first.name = 'Trafik ışığı';
+  loadCircuit(first);
+}
 selectTab('presets');
 setStatus('Hoş geldin! Projeler’den birini aç, Malzemeler’den parça sürükle ya da Dersler ile adım adım öğren.');
 hist.clear();
@@ -2359,7 +2569,9 @@ const palette = initPalette({
             generate();
           } else {
             record();
-            loadCircuit(p.build());
+            const built = p.build();
+            built.name = p.name;
+            loadCircuit(built);
           }
           setStatus(`“${p.name}” ${t('projesi yüklendi.')}`);
         },
