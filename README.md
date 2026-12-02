@@ -4,7 +4,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 
 ## Özellikler
 
-### Malzeme kütüphanesi (114 parça)
+### Malzeme kütüphanesi (117 parça)
 
 | Kategori | Parçalar |
 | --- | --- |
@@ -16,6 +16,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 | Sensörler (v1.2) | MQ-2 gaz/duman, ses (mikrofon), yağmur, alev, ACS712 akım, BMP280 basınç/yükseklik, BH1750 ışık (lüks), Hall manyetik, IR engel, dokunmatik (TTP223) |
 | Motor ve güç (v1.2) | L298N çift motor sürücü, 5 V röle modülü, LM2596 buck dönüştürücü, TP4056 Li-ion şarj, titreşim motoru, 12 V fan, solenoid kilit, IRF520 MOSFET modülü |
 | Ekran / arayüz (v1.2) | Trafik ışığı modülü, 12 V RGB LED şerit, 4 haneli 7 segment (çoklama, göz kalıcılığı), sürgülü potansiyometre |
+| Telefonla beslenen (v1.3) | SW-420 titreşim sensörü, QMC5883L pusula, NEO-6M GPS (NMEA, TinyGPSPlus) |
 | Haberleşme / IoT (v1.2) | RC522 RFID okuyucu (seçilebilir kartlar), nRF24L01 kablosuz (iki kart arası), DS3231 gerçek zaman saati, SD kart modülü (dosyalar panelde görünür, indirilebilir) |
 | Giriş / Çıkış | Anahtar, çift yönlü (SPDT) anahtar, 4’lü DIP anahtar, reed (manyetik) anahtar, eğim anahtarı, buton, röle, fototransistör, LM35 sıcaklık sensörü, ampul, DC motor, buzzer, hoparlör (8 Ω), 7 segment gösterge, 10’lu LED bar |
 | Ölçü | Osiloskop (2 kanal, büyük ekran, Vpp/frekans), sinyal jeneratörü, multimetre (V⎓, V∿, A, Ω, süreklilik), ampermetre, voltmetre, mantık probu, 8 kanallı mantık analizörü |
@@ -43,7 +44,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - Kod düzenleyicide **renkli sözdizimi**, **otomatik tamamlama**, satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
 - Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
 
-### Hazır projeler (52 adet)
+### Hazır projeler (57 adet)
 
 Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut; **IoT ve güç:** RFID kapı kilidi, SD karta veri kaydı, nRF24 ile iki kart arası kablosuz, L298N ile iki motor, gaz alarmı (MQ-2 + röle + fan), hava istasyonu (BMP280 + BH1750), DS3231 saat, 4 haneli sayaç.
 
@@ -90,8 +91,32 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 - **📐 Şema** (veya `Tab`): devrenin 2B şematik çizimi. **📷**: ekran görüntüsü.
 - **⇪ Dışa aktar:** şemayı SVG veya PDF (malzeme listesiyle) olarak, devreyi **SPICE netlist** (`.cir`, LTspice/ngspice) olarak kaydet.
 - **Malzeme listesi:** tahmini TL fiyatlarıyla (düzenlenebilir) toplam maliyet; kopyala veya CSV olarak kaydet.
-- **⌘ Komut paleti (`Ctrl+K`):** komutları, panelleri, 52 projeyi ve tüm parçaları yazarak bul (Türkçe karakter duyarsız: “isik” → “Işık”), `Enter` ile çalıştır.
+- **⌘ Komut paleti (`Ctrl+K`):** komutları, panelleri, 57 projeyi ve tüm parçaları yazarak bul (Türkçe karakter duyarsız: “isik” → “Işık”), `Enter` ile çalıştır.
 - **🌓 Açık / koyu tema** ve **TR / EN** arayüz dili (tercihler hatırlanır). İngilizce modda simülasyon uyarılarının ve kod hata iletilerinin bir kısmı Türkçe kalabilir.
+
+### 🛡 Güvenlik modu
+
+Üst çubuktaki kalkan simgesiyle açılır (varsayılan açık). Devre çalışırken gerçek hayatta tehlikeli olacak durumlar canlı olarak işaretlenir: şebeke / yüksek gerilim, kısa devre, Li-ion pil, ters ya da aşırı gerilimli kondansatör, yüklü kondansatör, dirençsiz LED, aşırı ısınan parça, bobinde geri EMK diyodu eksikliği, Arduino pininden aşırı akım, 3,3 V modülü 5 V ile beslemek. Her uyarıda **“Gerçekte ne olur”** ve **“Nasıl önlenir”** yazar; sahnede ⛔ / ⚠ rozetleri çıkar, karta tıklayınca ilgili parça seçilir.
+
+### 📱 Telefon sensörleri
+
+Bir sensör parçasını seçip **“Telefonun sensörünü kullan”** deyince gerçek sensör devreye bağlanır:
+
+| Telefon | Devredeki parça |
+| --- | --- |
+| Eğim (ivmeölçer) | MPU6050, eğim anahtarı, joystick |
+| Sallama | SW-420 titreşim sensörü |
+| Mikrofon (ses düzeyi) | Ses sensörü (KY-038) |
+| Ön kamera (ortam ışığı) | LDR, fototransistör, BH1750 |
+| Pusula | QMC5883L |
+| Konum | NEO-6M GPS (NMEA olarak karta gider) |
+| Ekrana dokunma | Dokunmatik sensör (TTP223) |
+
+Araçlar sekmesinde tüm kaynaklar canlı değerleriyle görünür. Kamera görüntüsü ve ses **kaydedilmez** (yalnız ortalama parlaklık ve ses düzeyi okunur), konum cihazdan çıkmaz. Mikrofon, kamera ve konum bilgisayarda da çalışır; eğim ve pusula telefon/tablet ister. Hazır projeler: alkışla LED, eğimle servo, dijital pusula, GPS konum, sallayınca alarm.
+
+### 🎨 Görüntü kalitesi
+
+**Yüksek / Dengeli / Pil tasarrufu** (üst çubuk ya da `Ctrl+K`). Yüksek ve Dengeli'de gerçek yansımalar (ortam haritası), yumuşak gölgeler, parlak lehim maskeli baskı devre kartları kullanılır; telefonda Dengeli varsayılandır. Pil tasarrufu gölge ve yansımayı kapatır.
 
 ### Gerçek dünyaya köprü
 
@@ -130,6 +155,7 @@ Aynı kod [Capacitor](https://capacitorjs.com) ile telefona ve tablete taşını
 - **Dokunmatik:** tek parmakla parçayı sürükle ya da sahneyi döndür, iki parmakla yakınlaştır/kaydır, anahtara iki kez dokun. Android geri tuşu açık pencereyi/paneli kapatır.
 - **Dosyalar:** “Kaydet” ve dışa aktarmalar sistemin paylaş menüsüyle (Dosyalar, Drive, WhatsApp…) gönderilir; “Aç” dosya seçiciyi açar. Şema PDF'i yerine yazdırılabilir HTML paylaşılır.
 - **Fotoğraftan kur:** kamera ya da galeriden fotoğraf seçilir; otomatik tanıma kendi Anthropic API anahtarınla çalışır (anahtar cihazda uygulamanın ayarlarında saklanır).
+- **Telefon sensörleri:** eğim, sallama, pusula, mikrofon, kamera ışığı, konum ve dokunma devreye bağlanır (izinler ilk kullanımda sorulur).
 - **Mobilde olmayanlar:** gerçek Arduino'ya USB ile yükleme (yerine `.ino` dosyası paylaşılır) ve otomatik güncelleme (mağaza/yeni APK ile güncellenir).
 
 **Android APK:** GitHub'da **Actions → "Mobil derle"** çalışmasındaki *Devre3B-android* dosyasını indir, telefonda aç (“Bilinmeyen kaynaklardan yüklemeye izin ver” gerekebilir). Yeni APK eskisinin üzerine kurulur; veriler korunur.
@@ -163,6 +189,9 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/mcu/` | Kart pin haritaları, Arduino C ve Python ayrıştırıcıları/yorumlayıcıları, modül kütüphaneleri, örnek programlar |
 | `src/models/` | Parçaların prosedürel 3B modelleri |
 | `src/presets.js` | Breadboard üzerinde hazır projeler |
+| `src/safety.js` | Güvenlik modu: tehlike analizi |
+| `src/sensors/map.js`, `src/ui/phone-sensors.js` | Telefon sensörü dönüşümleri (eğim, dB, lüks, NMEA) ve sensör yöneticisi |
+| `src/render-quality.js` | Görüntü kalitesi seviyeleri |
 | `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, komut paleti, ses, 2B şema, osiloskop/seri çizici, dersler, geri al, Bode, arıza oyunu |
 | `src/styles.css`, `src/fonts.css` | Tasarım tokenları (açık/koyu), bileşenler; gömülü Inter ve JetBrains Mono |
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
