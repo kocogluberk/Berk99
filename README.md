@@ -15,6 +15,11 @@ Sol raydaki **Cihazlar** sekmesi (Android'de alt çubukta) günlük hayattaki 16
 - Güvenlik notu ve “Biliyor muydun?” bilgisi.
 - 10 cihazın sadeleştirilmiş devresi **Simülatörde aç** ile doğrudan yüklenir (LED ampul sürücüsü, şarj aleti, kumanda, termostat, saç kurutma makinesi, duman dedektörü, hareket lambası, kapı zili, otomatik kapı, bahçe lambası); 6 cihazda en yakın hazır proje açılır. Hepsi testlerle yanmadan, beklenen davranışla çalıştığı doğrulanmıştır.
 
+### Arayüz (v1.14.0)
+
+- Uygulama ilk açılışta **boş tezgâhla** açılır (önceden Trafik ışığı projesi yükleniyordu). Projeler panelden tek tıkla açılabilir.
+- **Seç, Kablo ve Alan** araçları sahnenin üst araç çubuğunda, 3B/Şema ve etiket düğmeleriyle aynı sırada durur. Dar sahnede yalnız simgeleri görünür; telefonda üstteki çip satırında, Android yatay düzende sol rayda kalırlar.
+
 ### Çözücü: rejeneratif anahtarlama (v1.14.0)
 
 İki transistörlü flaşör gibi pozitif geri beslemeli devrelerde anahtarlama anında eski çözüm ortadan kalkar ve devre uzaktaki yeni duruma sıçrar. Newton yöntemi bu noktada iki çözüm arasında gidip geliyordu; kabul edilen yakınsamamış ara çözümler megavat mertebesinde sahte güç gösterip transistörü ya da LED'i yakıyordu. Artık:

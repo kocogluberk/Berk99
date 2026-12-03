@@ -1148,6 +1148,22 @@ html, body { overscroll-behavior: none; }
 .stage-right .ib { width: 38px; height: 38px; border-radius: 10px; background: var(--glass); backdrop-filter: blur(8px); border: 1px solid var(--line-2); color: var(--text); padding: 0; }
 .stage-right .ib:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line-2)); }
 .stage-left .seg2 { background: var(--glass); backdrop-filter: blur(8px); }
+/* Seç / Kablo / Alan: sahne üst araç çubuğunda, 3B/Şema ile aynı sırada; dar sahnede yalnız simge */
+.seg2 button.active { border-color: var(--accent) !important; color: var(--accent) !important; background: var(--accent-soft) !important; }
+#stage-modes[hidden] { display: none; }
+@media (min-width: 701px) {
+  #stage { container: stage / inline-size; }
+  @container stage (max-width: 760px) {
+    .stage-left .seg2 button .btxt { display: none; }
+    .stage-left .seg2 button { padding: 0 10px !important; }
+  }
+  @container stage (max-width: 470px) {
+    #btn-focus, #btn-zoomout, #btn-zoomin { display: none; }
+  }
+  @container stage (max-width: 400px) {
+    #btn-full { display: none; }
+  }
+}
 #stage #statusbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; height: 28px; background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-radius: 0; }
 #stage #toasts { bottom: 40px; }
 #stage #probe-readout { bottom: 40px; }

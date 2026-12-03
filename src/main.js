@@ -1997,9 +1997,11 @@ function toast(msg, kind = '') {
   setTimeout(() => t.remove(), 6000);
 }
 
+const MODE_BTNS = '#modes button[data-mode], #stage-modes button[data-mode]';
+
 function setMode(mode) {
   view.setMode(mode);
-  document.querySelectorAll('#modes button[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  document.querySelectorAll(MODE_BTNS).forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   updateSelbar(view.selected);
   $('#sb-mode').textContent = { select: 'Seç / Taşı', area: 'Alan seç', wire: 'Kablo', probe: 'Ölç', solder: 'Havya' }[mode];
   setStatus(
@@ -2020,7 +2022,7 @@ function updateSelbar(sel) {
   const bar = document.getElementById('selbar');
   if (!bar) return;
   const n = sel?.kind === 'multi' ? sel.ids.length : 0;
-  const areaOn = !!document.querySelector('#modes [data-mode="area"].active');
+  const areaOn = !!document.querySelector('#modes [data-mode="area"].active, #stage-modes [data-mode="area"].active');
   bar.hidden = !(n > 1 || (areaOn && sel?.kind === 'comp'));
   $('#selbar-n').textContent = `${sel?.kind === 'multi' ? n : 1} ${t('parça seçili')}`;
 }
@@ -2040,7 +2042,7 @@ function updateRunButton() {
 
 // ------------------------------------------------------------------ araç çubuğu ve kısayollar
 
-document.querySelectorAll('#modes button[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.querySelectorAll(MODE_BTNS).forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 $('#t-flow').addEventListener('change', (e) => view.setFlowVisible(e.target.checked));
 $('#t-labels').addEventListener('change', (e) => setLabels(e.target.checked));
 $('#btn-labels').addEventListener('click', () => setLabels(!labelsOn()));
@@ -2874,12 +2876,9 @@ $('#lang').addEventListener('change', (e) => {
 fillForm(PRESETS.find((p) => p.name === 'Karma devre').form);
 updateTopologyUI();
 updateRunButton();
-{
-  const first = PRESETS.find((p) => p.name === 'Trafik ışığı').build();
-  first.name = 'Trafik ışığı';
-  loadCircuit(first);
-}
-selectTab('presets');
+// ilk açılış boş tezgâhla: parça sürükle, proje aç ya da formu kullan
+loadCircuit(new Circuit());
+selectTab('lib');
 setStatus('Hoş geldin! Projeler’den birini aç, Malzemeler’den parça sürükle ya da Dersler ile adım adım öğren.');
 hist.clear();
 updateUndoButtons();
@@ -3019,6 +3018,26 @@ var androidUI = document.documentElement.classList.contains('md3')
     })
   : null;
 updateStatusBar();
+
+// Masaüstü / tablet: Seç, Kablo ve Alan sahnenin üst araç çubuğunda (etiket düğmesiyle aynı sırada) durur.
+// Telefonda sahnenin üstündeki çip satırında (#modes) kalır; Android yatay düzeni bunları kendi rayına yerleştirir.
+if (!androidUI) {
+  const stageModes = $('#stage-modes');
+  const modeBtns = ['select', 'wire', 'area'].map((m) => $(`#modes [data-mode="${m}"]`));
+  const phoneMq = matchMedia('(max-width: 700px)');
+  const placeModes = () => {
+    if (phoneMq.matches) {
+      const rail = $('#modes');
+      [...modeBtns].reverse().forEach((b) => rail.prepend(b));
+      stageModes.hidden = true;
+    } else {
+      modeBtns.forEach((b) => stageModes.appendChild(b));
+      stageModes.hidden = false;
+    }
+  };
+  placeModes();
+  phoneMq.addEventListener('change', placeModes);
+} else $('#stage-modes').remove();
 
 window.__app = {
   get circuit() {
