@@ -384,10 +384,15 @@
   :root.aland #app.drawer-open #setup { top: 58px; bottom: 50px; }
 }
 
-/* çok dar: sekmelerde yalnız simge */
+/* yedi sekme sığsın: orta genişlikte yalnız açık sekmenin yazısı, çok darda yalnız simge; yine sığmazsa kaydırılır */
+:root.aland .sb-tabs { overflow-x: auto; scrollbar-width: none; }
+:root.aland .sb-tabs::-webkit-scrollbar { display: none; }
+@media (max-width: 1180px) {
+  :root.aland .sb-tabs button:not(.on) .btxt { display: none !important; }
+  :root.aland .sb-tabs button { padding: 0 12px !important; }
+}
 @media (max-width: 760px) {
   :root.aland .sb-tabs button .btxt { display: none !important; }
-  :root.aland .sb-tabs button { padding: 0 12px !important; }
 }
 /* araçlar tek sütuna sığmıyorsa (dokuz araç): sol ray iki sütunlu ızgara */
 @media (max-height: 860px) {

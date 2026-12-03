@@ -9,6 +9,7 @@ import { openEditor, editorOpen, setEditorExecLine, highlight } from './ui/edito
 import { LiveMeter } from './ui/live-meter.js';
 import { initPartsStrip, pushRecent } from './ui/parts-strip.js';
 import { partThumb } from './ui/part-thumbs.js';
+import { initDevicesPanel } from './ui/devices-panel.js';
 import { updateBuzzers, setMuted, setVolume, installUnlock, click as clickSound } from './ui/audio.js';
 installUnlock();
 import { PRESETS } from './presets.js';
@@ -257,7 +258,7 @@ function loadCircuit(c, { keepCamera = false } = {}) {
 
 // ------------------------------------------------------------------ sol panel: sekmeler
 
-const TABS = ['lib', 'form', 'presets', 'lessons', 'tools', 'install'];
+const TABS = ['lib', 'form', 'presets', 'lessons', 'tools', 'install', 'devices'];
 function selectTab(id) {
   for (const t of TABS) {
     const on = t === id;
@@ -265,7 +266,7 @@ function selectTab(id) {
     $(`#tab-${t}`).setAttribute('aria-selected', on);
     $(`#pane-${t}`).hidden = !on;
   }
-  $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install');
+  $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install' || id === 'devices');
 }
 // masaüstü/tablet: panel çekmecesi (aynı sekmeye yeniden tıklayınca kapanır); telefonda alttan kayan sayfa (mobile-layout)
 const DRAWER_KEY = 'devre3b.drawer';
@@ -592,6 +593,28 @@ const projectsPanel = initProjectsPanel($('#preset-list'), {
   toast: (m, k) => toast(m, k),
 });
 void projectsPanel;
+
+// Cihazlar nasıl çalışır?: günlük cihazların içindeki parçalar ve sadeleştirilmiş devreleri
+initDevicesPanel($('#pane-devices'), {
+  t,
+  thumb: (type) => partThumb(type),
+  onDatasheet: (type) => openDatasheet(type),
+  onOpen: (d) => {
+    record();
+    const c = d.build();
+    c.name = d.name;
+    loadCircuit(c);
+    setStatus(`“${d.name}” devresi yüklendi: ${d.summary}`);
+    mobileUI?.revealStage?.();
+  },
+  onProject: (name) => {
+    const p = PROJECTS.find((q) => q.name === name);
+    if (!p) return;
+    loadProject(p);
+    mobileUI?.revealStage?.();
+  },
+  toast: (m, k) => toast(m, k),
+});
 
 // ------------------------------------------------------------------ parça ekleme
 

@@ -191,7 +191,7 @@ function lm317Supply() {
   const reg = add('lm317', {}, { x: -4, z: -2 });
   const r1 = add('resistor', { resistance: 240 }, { x: 1, z: 3 }, 1);
   const pot = add('potentiometer', { resistance: 5000, position: 40 }, { x: 1, z: 9 });
-  const cin = add('capacitor', { capacitance: 1e-7 }, { x: -8, z: 5 }, 1);
+  const cin = add('capacitor', { capacitance: 0.1 }, { x: -8, z: 5 }, 1);
   const cout = add('electrolytic', { capacitance: 10, ratedVoltage: 25 }, { x: 6, z: 5 }, 1);
   const led = add('led', { color: 'green' }, { x: 10, z: -4 }, 1);
   const rl = add('resistor', { resistance: 1000 }, { x: 10, z: 1 }, 1);

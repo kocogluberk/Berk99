@@ -6,6 +6,15 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Cihazlar nasıl çalışır? (v1.14.0)
+
+Sol raydaki **Cihazlar** sekmesi (Android'de alt çubukta) günlük hayattaki 16 elektronik cihazın içini açar: LED ampul, telefon şarj aleti, mikrodalga fırın, buzdolabı termostatı, saç kurutma makinesi, çamaşır makinesi, TV kumandası, akıllı telefon, kablosuz kulaklık, dijital termometre, duman dedektörü, hareket sensörlü lamba, kapı zili, otomatik kapı, elektrikli scooter ve güneş enerjili bahçe lambası.
+
+- Kategori çipleri (ev aletleri, kişisel elektronik, güvenlik ve bina, enerji ve ulaşım) ve cihaz/parça araması (ör. “röle” yazınca röle kullanan cihazlar).
+- Her cihazda adım adım **çalışma prensibi**, tıklanabilir **blok şeması** (bloğa dokununca ilgili parça vurgulanır) ve **içindeki elektronik parçalar**: kütüphanedeki parçalar 3B küçük resim ve teknik bilgi kartıyla gösterilir; magnetron, kompresör gibi kütüphane dışı parçalar ad ve göreviyle yazılır.
+- Güvenlik notu ve “Biliyor muydun?” bilgisi.
+- 10 cihazın sadeleştirilmiş devresi **Simülatörde aç** ile doğrudan yüklenir (LED ampul sürücüsü, şarj aleti, kumanda, termostat, saç kurutma makinesi, duman dedektörü, hareket lambası, kapı zili, otomatik kapı, bahçe lambası); 6 cihazda en yakın hazır proje açılır. Hepsi testlerle yanmadan, beklenen davranışla çalıştığı doğrulanmıştır.
+
 ## Ad değişikliği: Pinova → Arcyra (v1.13.1)
 
 Uygulamanın adı **Arcyra** oldu (Pinova adı başka bir kuruluşça kullanıldığı için). Pencere başlığı, logo yazısı, Windows kurulum dosyaları (`Arcyra-<sürüm>-…exe`), Android uygulama adı, dışa aktarılan şema/PDF/SPICE başlıkları ve sertifika güncellendi. Uygulama kimliği ve kayıtlı veriler değişmedi: eski sürümün üzerine kurulur, projeler ve ilerleme korunur.
@@ -71,9 +80,11 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 - Kod düzenleyicide **renkli sözdizimi**, **otomatik tamamlama**, satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
 - Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
 
-### Hazır projeler (71 adet)
+### Hazır projeler (95 adet)
 
 Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut; **IoT ve güç:** RFID kapı kilidi, SD karta veri kaydı, nRF24 ile iki kart arası kablosuz, L298N ile iki motor, gaz alarmı (MQ-2 + röle + fan), hava istasyonu (BMP280 + BH1750), DS3231 saat, 4 haneli sayaç.
+
+**v1.14.0 ile gelen 24 proje:** *Analog devreler* — gecikmeli kapanan merdiven lambası, karanlıkta yanan lamba (LDR + transistör), dokunmatik anahtar (Darlington), sıcaklık alarmı (NTC + LM358), 555 ile motor hız kontrolü (PWM), koşan ışık (555 + CD4017), ayarlı güç kaynağı (LM317), su seviyesi uyarıcı. *Arduino oyun ve otomasyon* — RGB renk karıştırıcı, reaksiyon süresi oyunu, elektronik zar, LM35 + LCD termometre, otomatik bitki sulama, akıllı fan (DHT11 + MOSFET), TM1637 kronometre, ışık takip eden servo, Simon hafıza oyunu, mors kodu çalıcı. *ESP32 ve Pico* — dokunmatik lamba, nefes alan LED, RFID yoklama, OLED hava istasyonu, NeoPixel seviye göstergesi, step motor.
 
 Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `Adafruit_BMP280`, `BH1750` — gerçek karta yüklerken otomatik kurulur.
 
@@ -271,6 +282,8 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/mcu/` | Kart pin haritaları, Arduino C ve Python ayrıştırıcıları/yorumlayıcıları, modül kütüphaneleri, örnek programlar |
 | `src/models/` | Parçaların prosedürel 3B modelleri |
 | `src/presets.js` | Breadboard üzerinde hazır projeler |
+| `src/presets-extra.js` | v1.14.0 projeleri (analog, Arduino oyun/otomasyon, ESP32/Pico) |
+| `src/devices/catalog.js`, `src/ui/devices-panel.js` | Cihazlar kataloğu (prensip, blok şeması, parçalar, sadeleştirilmiş devreler) ve paneli |
 | `src/projects.js`, `src/ui/projects-panel.js` | Proje kataloğu (zorluk, açıklama, ilgili ders, malzeme listesi), derslerden türetilen projeler; Projeler paneli (arama, filtre, favoriler, Projelerim) |
 | `src/safety.js` | Güvenlik modu: tehlike analizi |
 | `src/sensors/map.js`, `src/ui/phone-sensors.js` | Telefon sensörü dönüşümleri (eğim, dB, lüks, NMEA) ve sensör yöneticisi |
