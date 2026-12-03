@@ -1,9 +1,11 @@
+import { logoMark } from '../brand/logo.js';
+
 // Arayüz ikonları: 16 px, 1,5 px çizgi kalınlığında, currentColor ile renklenen SVG'ler.
 const svg = (d, extra = '') =>
   `<svg class="ico" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
 
 export const ICON = {
-  logo: `<svg class="ico logo-ico" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20.5 7.25v9.5L12 21.5l-8.5-4.75v-9.5z"/><path d="M3.5 7.25 12 12l8.5-4.75M12 12v9.5"/><path d="M7.75 4.9 16.25 9.6v4.6" opacity=".55"/></svg>`,
+  logo: logoMark({ id: 'brand', size: 30, cls: 'ico logo-ico' }),
   iron: svg('<path d="M2 14l3.25-3.25"/><path d="M4.5 9.75 9.75 4.5l1.75 1.75-5.25 5.25z"/><path d="M10.6 5.4 13.75 2.25"/><path d="M12.5 9.5c.9.9.9 2.1 0 3M14 8.75c1.5 1.5 1.5 3.5 0 5" opacity=".6"/>'),
   folder: svg('<path d="M1.75 3.25h4.5L7.75 5h6.5v8.25H1.75z"/>'),
   chev: svg('<path d="M4.5 6.25 8 9.75l3.5-3.5"/>'),

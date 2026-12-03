@@ -133,7 +133,7 @@ const DICT = {
   'Geri kaydır': 'Scroll back', 'İleri kaydır': 'Scroll forward', 'Tıkla: görünümün ortasına ekler. Sürükle: sahnede istediğin yere bırak.': 'Click: adds to the middle of the view. Drag: drop it anywhere on the bench.',
   Kondansatör: 'Capacitor', 'Elektrolitik kondansatör': 'Electrolytic capacitor', 'Mesafe sensörü': 'Distance sensor', 'Sıcaklık/nem sensörü': 'Temperature/humidity sensor', 'Röle modülü': 'Relay module',
   // üst menü ve sekmeler
-  'Devre 3B': 'Circuit 3D', 'Devreni kur, kodla, 3B olarak oyna.': 'Build, code and play with circuits in 3D.',
+  'Devreni kur, kodla, 3B olarak oyna.': 'Build, code and play with circuits in 3D.',
   Malzemeler: 'Parts', Oluştur: 'Create', Projeler: 'Projects', Dersler: 'Lessons', 'Devre oluştur': 'Create circuit',
   'Yeni boş devre': 'New empty circuit', Yeni: 'New', Kaydet: 'Save', 'Devre aç (Ctrl+O)': 'Open circuit (Ctrl+O)',
   'Devreyi kaydet (Ctrl+S)': 'Save circuit (Ctrl+S)', 'Geri al (Ctrl+Z)': 'Undo (Ctrl+Z)', 'Yinele (Ctrl+Y)': 'Redo (Ctrl+Y)',
@@ -194,7 +194,7 @@ const DICT = {
   Kademe: 'Range', 'Zaman / bölme': 'Time / div', 'CH1 V / bölme': 'CH1 V / div', 'CH2 V / bölme': 'CH2 V / div',
   'Program çalışıyor': 'Program running', 'Program hatası': 'Program error', Adet: 'Qty', Parça: 'Part', Değer: 'Value', Etiketler: 'Labels',
   'Birim fiyat (TL)': 'Unit price (TL)', 'Tutar (TL)': 'Amount (TL)', 'Toplam (tahmini)': 'Total (estimated)',
-  'fiyatlar tahminidir, değişebilir.': 'prices are estimates and may vary.', 'Devre 3B şema': 'Circuit 3D schematic', 'Devre şeması': 'Circuit schematic',
+  'fiyatlar tahminidir, değişebilir.': 'prices are estimates and may vary.', 'Pinova şema': 'Pinova schematic', 'Devre şeması': 'Circuit schematic',
   'Devre boş.': 'The circuit is empty.', 'Açılır pencere engellendi.': 'Pop-up was blocked.', 'Şema boş': 'Schematic empty',
   'Arıza bul': 'Find the fault', 'Arıza bulma oyunu': 'Fault-finding game', 'Bu bozuk!': 'This one is faulty!', 'İpucu': 'Hint', 'Yeni tur': 'New round',
   'Kodu düzenle (Ctrl+Enter ile kaydet)': 'Edit code (Ctrl+Enter to save)', Kapat: 'Close', 'Kaydet ve çalıştır': 'Save and run', Örnekler: 'Examples',

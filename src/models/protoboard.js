@@ -183,7 +183,7 @@ function silkscreen(L) {
   }
   ctx.font = 'bold 18px sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(`${k.title} · Devre 3B`, W - 10, H - 12);
+  ctx.fillText(`${k.title} · Pinova`, W - 10, H - 12);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;

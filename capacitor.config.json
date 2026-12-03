@@ -1,6 +1,6 @@
 {
   "appId": "com.devre3b.app",
-  "appName": "Devre 3B",
+  "appName": "Pinova",
   "webDir": "dist",
   "backgroundColor": "#10122a",
   "android": { "allowMixedContent": false },

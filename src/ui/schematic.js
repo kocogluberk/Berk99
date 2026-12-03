@@ -94,7 +94,7 @@ export class SchematicView {
   }
 
   /** Bağımsız SVG dosyası metni (stiller gömülü). */
-  toSVGString(circuit, sim, title = 'Devre 3B şema') {
+  toSVGString(circuit, sim, title = 'Pinova şema') {
     const m = this.markup(circuit, sim, null);
     if (!m) return null;
     return `<?xml version="1.0" encoding="UTF-8"?>

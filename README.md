@@ -1,6 +1,17 @@
-# Devre 3B ⚡
+<p align="center"><img src="build/icon.png" width="128" alt="Pinova logosu"></p>
+
+# Pinova — 3B devre atölyesi
+
+*(eski adı: Devre 3B)*
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
+
+## Marka (v1.12.0)
+
+**Pinova** = *pin* + *nova* (yeni yıldız): her parçanın pinine bağlan, yeni devreler doğsun. Logo, **devre izli bir küp**: üstünde yeşil bir LED yanar, LED'in bacakları bakır iz olarak küpün yan yüzlerinden inip lehim pedlerinde biter. Renkler uygulamanın lacivert/indigo temasıyla aynı.
+
+- Ana kaynak: `src/brand/logo.js` (SVG). Tüm PNG'ler buradan üretilir: `npm run icons` (`build/icon.png` 1024 px exe ikonu, `assets/*` Capacitor kaynakları, Android başlatıcı ikonları + uyarlanır ikon katmanları + açılış ekranları).
+- Uygulama kimliği (`com.devre3b.app`) ve kayıtlı veriler değişmedi: eski sürümün üzerine kurulur, projeler ve ilerleme korunur.
 
 ## Özellikler
 
@@ -181,14 +192,14 @@ Koyu kömür tonları ve turuncu vurgu; her bölüm ayrı, yuvarlak köşeli bir
 
 ## Windows programı (.exe)
 
-Devre 3B, Windows için masaüstü programıdır (Electron). İki dosya üretilir:
+Pinova, Windows için masaüstü programıdır (Electron). İki dosya üretilir:
 
 | Dosya | Açıklama |
 | --- | --- |
-| `Devre3B-<sürüm>-portable.exe` | Kurulum gerektirmez; çift tıklayıp çalıştırın. |
-| `Devre3B-<sürüm>-kurulum.exe` | Kurulum sihirbazı; masaüstü ve Başlat menüsü kısayolu oluşturur. |
+| `Pinova-<sürüm>-portable.exe` | Kurulum gerektirmez; çift tıklayıp çalıştırın. |
+| `Pinova-<sürüm>-kurulum.exe` | Kurulum sihirbazı; masaüstü ve Başlat menüsü kısayolu oluşturur. |
 
-**Hazır exe'yi almak:** GitHub'da **Actions → "Windows .exe derle"** çalışmasının sonundaki *Devre3B-windows* dosyasını indirin. `v1.0.0` gibi bir etiket gönderildiğinde exe'ler **Releases** sayfasına da eklenir.
+**Hazır exe'yi almak:** GitHub'da **Actions → "Windows .exe derle"** çalışmasının sonundaki *Pinova-windows* dosyasını indirin. `v1.0.0` gibi bir etiket gönderildiğinde exe'ler **Releases** sayfasına da eklenir.
 
 > Exe dijital olarak imzalı olmadığı için Windows SmartScreen "Windows bilgisayarınızı korudu" uyarısı gösterebilir: **Ek bilgi → Yine de çalıştır**.
 
@@ -211,7 +222,7 @@ Aynı kod [Capacitor](https://capacitorjs.com) ile telefona ve tablete taşını
 - **Telefon sensörleri:** eğim, sallama, pusula, mikrofon, kamera ışığı, konum ve dokunma devreye bağlanır (izinler ilk kullanımda sorulur).
 - **Mobilde olmayanlar:** gerçek Arduino'ya USB ile yükleme (yerine `.ino` dosyası paylaşılır) ve otomatik güncelleme (mağaza/yeni APK ile güncellenir).
 
-**Android APK:** GitHub'da **Actions → "Mobil derle"** çalışmasındaki *Devre3B-android* dosyasını indir, telefonda aç (“Bilinmeyen kaynaklardan yüklemeye izin ver” gerekebilir). Yeni APK eskisinin üzerine kurulur; veriler korunur.
+**Android APK:** GitHub'da **Actions → "Mobil derle"** çalışmasındaki *Pinova-android* dosyasını indir, telefonda aç (“Bilinmeyen kaynaklardan yüklemeye izin ver” gerekebilir). Yeni APK eskisinin üzerine kurulur; veriler korunur.
 
 > Kalıcı yayın imzası için GitHub → Settings → Secrets'a `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` eklenince CI imzalı sürüm APK'sı üretir (Play Store'a da bu anahtarla yüklenir). Eklenmezse test APK'sı üretilir.
 

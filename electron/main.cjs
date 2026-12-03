@@ -1,4 +1,4 @@
-// Electron ana süreci: Devre 3B masaüstü penceresi, menü ve dosya kaydet/aç.
+// Electron ana süreci: Pinova masaüstü penceresi, menü ve dosya kaydet/aç.
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -38,7 +38,7 @@ function createWindow() {
     height: 900,
     minWidth: 1000,
     minHeight: 650,
-    title: 'Devre 3B',
+    title: 'Pinova',
     backgroundColor: '#10122a',
     show: false,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
@@ -112,8 +112,8 @@ function buildMenu() {
           click: () =>
             dialog.showMessageBox(win, {
               type: 'info',
-              title: 'Devre 3B hakkında',
-              message: `Devre 3B ${app.getVersion()}`,
+              title: 'Pinova hakkında',
+              message: `Pinova ${app.getVersion()} — 3B devre atölyesi`,
               detail:
                 'Girilen bilgilere göre elektrik devresi oluşturan ve 3B olarak etkileşime izin veren program.\n\nHesaplamalar düğüm gerilimi yöntemiyle (Ohm ve Kirchhoff yasaları) yapılır.',
             }),

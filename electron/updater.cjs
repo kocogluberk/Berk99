@@ -25,7 +25,7 @@ async function checkPortable() {
   emit({ state: 'checking' });
   try {
     const res = await net.fetch(`https://api.github.com/repos/${OWNER}/${REPO}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Devre3B-updater' },
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Pinova-updater' },
     });
     if (res.status === 404) return emit({ state: 'none' });
     if (!res.ok) throw new Error(`GitHub yanıtı ${res.status}`);
