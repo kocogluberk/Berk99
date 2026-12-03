@@ -88,3 +88,57 @@ test('14.5 maksimum güç', () => {
   t.run(0.1);
   t.ok(2);
 });
+
+test('15.1 RC adım cevabı', () => {
+  const t = open('l15-rc');
+  t.run(1);
+  near(t.ans(2), t.ans(0), 0.01, 'τ');
+  t.not(4);
+  t.set(t.lab('R'), { resistance: 10000 });
+  t.run(0.1);
+  t.ok(4);
+});
+
+test('15.2 RL', () => {
+  const t = open('l15-rl');
+  t.run(1);
+  near(t.ans(3), 8.9, 0.05, 'v_R tepe-tepe');
+  t.not(4);
+  t.set(t.lab('R'), { resistance: 1000 });
+  t.run(0.1);
+  t.ok(4);
+});
+
+test('15.3 seri RLC', () => {
+  const t = open('l15-rlc');
+  near(t.ans(1), 0.112, 0.02, 'ζ');
+  t.not(5);
+  t.set(t.lab('C'), { capacitance: 88 });
+  t.run(0.1);
+  t.ok(5);
+});
+
+test('15.4 sönüm rejimleri: kritikte aşma yok', () => {
+  const t = open('l15-sonum');
+  t.run(2);
+  assert.ok(t.ans(0) > 8, `az sönümde aşma ${t.ans(0)}`);
+  t.not(2);
+  t.set(t.lab('R'), { resistance: 1300 });
+  t.run(2.2);
+  t.ok(2);
+  const pp = t.ans(3);
+  assert.ok(pp > 4.6 && pp < 5.3, `kritik tepe-tepe ${pp}`);
+  t.not(4);
+  t.set(t.lab('R'), { resistance: 4700 });
+  t.run(0.1);
+  t.ok(4);
+});
+
+test('15.5 Laplace: anahtar kapanınca son değer', () => {
+  const t = open('l15-laplace');
+  t.not(3);
+  t.set(t.find('switch'), { closed: true });
+  t.run(1);
+  t.ok(3);
+  assert.ok(t.ans(4) < 2, 'son durumda akım ~0');
+});

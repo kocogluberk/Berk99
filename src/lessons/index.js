@@ -13,6 +13,7 @@ import { L11 } from './l11.js';
 import { L12 } from './l12.js';
 import { L13 } from './l13.js';
 import { L14 } from './l14.js';
+import { L15 } from './l15.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -30,6 +31,7 @@ export const LEVELS = [
   { n: 13, title: 'Lehim', desc: 'Havya ile gerçek lehim tekniği: güvenlik ve ekipman, iyi eklem, soğuk eklem ve köprü, PCB kiti, pompa ve fitille sökme, kalkmış pedi tamir.' },
   // ---- Üniversite bölümü (track: 'uni')
   { n: 14, track: 'uni', title: 'Devre analizi', desc: 'Elektrik devreleri I: düğüm gerilimleri ve çevre akımları yöntemleri, süperpozisyon, Thevenin–Norton eşdeğerleri ve maksimum güç aktarımı. Her ders el hesabını simülasyon ölçümüyle doğrular.' },
+  { n: 15, track: 'uni', title: 'Geçici hal: birinci ve ikinci derece devreler', desc: 'RC ve RL adım cevabı ve zaman sabiti, seri RLC’nin diferansiyel denklemi (ω₀, α, ζ), az/kritik/aşırı sönüm ve Laplace dönüşümüyle çözüm. Osiloskopla ölçerek.' },
 ];
 
 /** Seviye listesinin bölümleri: temel kurs ve üniversite dersleri */
@@ -39,4 +41,4 @@ export const TRACKS = [
 ];
 export const trackOf = (lv) => lv.track || 'basic';
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14];
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15];

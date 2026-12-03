@@ -105,6 +105,13 @@ export const EXTRA = {
     { q: 'V_oc = 9 V, 1 kΩ yük bağlanınca V_L = 6 V. R_th?', options: ['500 Ω', '1 kΩ', '1,5 kΩ', '3 kΩ'], answer: 0, explain: 'R_th = R_L (V_oc/V_L − 1) = 1k × 0,5 = 500 Ω.' },
     { q: 'Hoparlör (8 Ω) bir yükseltecin 8 Ω çıkışına bağlandı. Bu neyin örneğidir?', options: ['Empedans uydurma / maksimum güç aktarımı', 'Süperpozisyon', 'Kısa devre testi', 'Norton dönüşümü'], answer: 0, explain: 'R_L = R_th: kaynaktan en çok güç alınır.' },
   ],
+  15: [
+    { q: 'Birinci derece bir devrede x(0⁺) = 0, x(∞) = 12, τ = 2 ms. t = 6 ms’de x?', options: ['≈ 6', '≈ 10,4', '≈ 11,4', '12'], answer: 2, explain: '12·(1 − e^(−3)) ≈ 11,4.' },
+    { q: 'Anahtarlama anında hangisi sıçrayamaz?', options: ['Kondansatör akımı', 'Bobin gerilimi', 'Kondansatör gerilimi', 'Direnç akımı'], answer: 2, explain: 'v_C ve i_L süreklidir.' },
+    { q: 'Seri RLC’de karakteristik denklemin kökleri karmaşık eşlenikse?', options: ['Aşırı sönüm', 'Kritik sönüm', 'Az sönüm (salınım)', 'Kararsızlık'], answer: 2, explain: 's = −α ± jω_d.' },
+    { q: 'L = 4 H, C = 1 µF seri RLC için kritik toplam direnç?', options: ['2 kΩ', '4 kΩ', '1 kΩ', '8 kΩ'], answer: 1, explain: '2√(4/10⁻⁶) = 2·2000 = 4 kΩ.' },
+    { q: 'F(s) = 10(s + 1) / [s(s + 5)] için f(∞)?', options: ['0', '2', '10', '∞'], answer: 1, explain: 'lim s→0 s·F(s) = 10·1/5 = 2.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */
