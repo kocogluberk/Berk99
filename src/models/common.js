@@ -205,3 +205,28 @@ export function addGlow(group, { y, radius, color = 0xffffff, x = 0, z = 0, halo
   group.userData.glowFx = fx;
   return fx;
 }
+
+/** Akkor ampul algısal seviyesi: b = P / anma gücü. Düşük güçte sönük ama görünür, aşırı güçte hâle büyür. */
+export function lampLevel(b) {
+  if (!(b > 0.01)) return 0;
+  return 0.25 + 0.75 * Math.sqrt(Math.min(1, b)) + 0.3 * Math.min(1, Math.max(0, b - 1));
+}
+
+const FIL_STOPS = [
+  [0, 0xff4a10],
+  [0.3, 0xff9a3a],
+  [1, 0xffe2a8],
+  [2, 0xfff3dc],
+];
+/** Flaman renk sıcaklığı: düşük güçte kızıl-turuncu → tam güçte sıcak beyaz. */
+export function filamentColor(b) {
+  const x = Math.max(0, Math.min(2, b || 0));
+  for (let i = 1; i < FIL_STOPS.length; i++) {
+    const [x1, c1] = FIL_STOPS[i];
+    if (x <= x1) {
+      const [x0, c0] = FIL_STOPS[i - 1];
+      return new THREE.Color(c0).lerp(new THREE.Color(c1), (x - x0) / (x1 - x0)).getHex();
+    }
+  }
+  return FIL_STOPS[FIL_STOPS.length - 1][1];
+}

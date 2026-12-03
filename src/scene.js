@@ -1741,13 +1741,18 @@ export class CircuitView {
       obj.localToWorld(v);
       l.position.copy(v);
       l.color.setHex(ud.glow.color);
-      if (ud.glowFx) {
+      if (ud.lamp) {
+        // ampul: geniş menzilli sıcak ışık
+        l.intensity = Math.min(1.6, ud.glowLevel) * 12;
+        l.distance = 8;
+        l.decay = 1.6;
+      } else if (ud.glowFx) {
         // LED: kısa menzilli, belirgin renkli ışık — altındaki breadboard'a renk vurur
         l.intensity = Math.min(1.6, ud.glowLevel) * 14;
         l.distance = 4;
         l.decay = 2;
       } else {
-        l.intensity = Math.min(1.6, ud.glowLevel) * (ud.glassMat ? 7 : 3);
+        l.intensity = Math.min(1.6, ud.glowLevel) * 3;
         l.distance = 7;
         l.decay = 1.7;
       }

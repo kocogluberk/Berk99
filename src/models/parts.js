@@ -1,6 +1,6 @@
 // Kartlar ve breadboard dışındaki parçaların prosedürel 3B modelleri.
 import * as THREE from 'three';
-import { mat, metal, copper, blackPlastic, box, cyl, hcyl, leg, wireSeg, textPlane, screen, WIRE_Y, addGlow, perceived } from './common.js';
+import { mat, metal, copper, blackPlastic, box, cyl, hcyl, leg, wireSeg, textPlane, screen, WIRE_Y, addGlow, perceived, lampLevel, filamentColor } from './common.js';
 import { LED_COLORS } from '../parts/semi.js';
 
 const DIM_GRAY = new THREE.Color(0x5a5e66);
@@ -325,12 +325,13 @@ function lamp() {
   const glass = new THREE.Mesh(new THREE.SphereGeometry(0.55, 32, 24), glassMat);
   glass.position.y = 1.2;
   g.add(glass);
-  const filMat = new THREE.MeshStandardMaterial({ color: 0x553311, emissive: 0xffaa33, emissiveIntensity: 0 });
+  const filMat = new THREE.MeshStandardMaterial({ color: 0x553311, emissive: 0xffaa33, emissiveIntensity: 0, toneMapped: false });
   const fil = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 8, 24, Math.PI), filMat);
   fil.position.y = 1.15;
   g.add(fil);
   g.add(wireSeg([-1, 0.15, 0], [-0.6, 0.15, 0]), wireSeg([0.6, 0.15, 0], [1, 0.15, 0]));
-  Object.assign(g.userData, { glassMat, filMat, fil, glow: { y: 1.25, color: 0xffc870 } });
+  addGlow(g, { y: 1.17, radius: 0.55, color: 0xffd27a, haloScale: 0.7 });
+  Object.assign(g.userData, { glassMat, filMat, fil, lamp: true, glow: { y: 1.25, color: 0xffc870 } });
   return g;
 }
 
@@ -652,16 +653,34 @@ export const MODELS = {
         ud.glassMat.emissiveIntensity = 0;
         ud.filMat.emissiveIntensity = 0;
         ud.fil.visible = false;
+        ud.glowFx?.set(0);
         ud.glowLevel = 0;
         return;
       }
-      ud.glassMat.color.set(0xfff6d5);
-      ud.glassMat.opacity = 0.35;
       ud.fil.visible = true;
-      const b = r ? Math.min(1.6, r.P / c.props.ratedPower) : 0;
-      ud.glassMat.emissiveIntensity = b * 1.4;
-      ud.filMat.emissiveIntensity = b * 4;
-      ud.glowLevel = b;
+      // akkor: düşük güçte kızıl-turuncu sönük kızarma, tam güçte sıcak beyaz
+      const b = r ? Math.min(2, r.P / c.props.ratedPower) : 0;
+      const level = lampLevel(b);
+      if (level > 0) {
+        const col = filamentColor(b);
+        ud.filMat.color.set(0x3a2410);
+        ud.filMat.emissive.setHex(col);
+        ud.filMat.emissiveIntensity = 1.5 + 3 * level;
+        ud.glassMat.color.set(0xfff6d5);
+        ud.glassMat.emissive.setHex(col);
+        ud.glassMat.emissiveIntensity = 0.4 + 1.0 * level;
+        ud.glassMat.opacity = 0.45;
+        ud.glow.color = col;
+        ud.glowFx?.set(level, col);
+      } else {
+        ud.glassMat.color.set(0xd8dbe0);
+        ud.glassMat.emissiveIntensity = 0;
+        ud.glassMat.opacity = 0.3;
+        ud.filMat.color.set(0x4a4a4f);
+        ud.filMat.emissiveIntensity = 0;
+        ud.glowFx?.set(0);
+      }
+      ud.glowLevel = level;
     },
   },
   motor: {
