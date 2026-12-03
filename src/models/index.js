@@ -10,10 +10,15 @@ import { MODELS as DETAIL_MODELS } from './detail.js';
 import { MODELS as V9_MODELS } from './v9.js';
 import { MODELS as PROTO_MODELS } from './protoboard.js';
 import { MODELS as REAL_PASSIVE } from './real/passive.js';
+import { MODELS as REAL_POWER } from './real/power.js';
+import { MODELS as REAL_OUTPUT } from './real/output.js';
+import { MODELS as REAL_MOD_A } from './real/modulesA.js';
+import { MODELS as REAL_MOD_B } from './real/modulesB.js';
+import { MODELS as REAL_NEW } from './real/newparts.js';
 import { getPart, localTerminals } from '../parts/index.js';
 import { WIRE_Y } from './common.js';
 
-const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE };
+const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE, ...REAL_POWER, ...REAL_OUTPUT, ...REAL_MOD_A, ...REAL_MOD_B, ...REAL_NEW };
 
 const markerGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.06, 18);
 const pinGeo = new THREE.BoxGeometry(0.2, 0.06, 0.2);
