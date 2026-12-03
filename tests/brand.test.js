@@ -10,7 +10,7 @@ test('marka: isim ve SVG kaynakları', () => {
     assert.ok(svg.endsWith('</svg>'));
   }
   // farklı kimlik önekleri gradyan çakışmasını önler
-  assert.ok(logoMark({ id: 'a' }).includes('url(#a-cu)'));
+  assert.ok(logoMark({ id: 'a' }).includes('url(#a-arcA)'));
   assert.ok(!logoMark({ id: 'a' }).includes('url(#pn-'));
 });
 
