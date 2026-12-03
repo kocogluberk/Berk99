@@ -195,7 +195,7 @@ const DICT = {
   'Hareket var': 'Motion detected', 'Tutma süresi': 'Hold time', 'LED sayısı': 'LED count', Biçim: 'Shape', Şerit: 'Strip', Halka: 'Ring',
   'X ekseni': 'X axis', 'Y ekseni': 'Y axis', 'Kola bas (SW)': 'Press stick (SW)', 'Düğmeye bas (SW)': 'Press knob (SW)', 'X eğimi': 'X tilt',
   'Y eğimi': 'Y tilt', Dalga: 'Waveform', Sinüs: 'Sine', Kare: 'Square', Üçgen: 'Triangle', Testere: 'Sawtooth',
-  'Genlik (tepe)': 'Amplitude (peak)', 'DC kayma': 'DC offset', 'Gerilim (RMS)': 'Voltage (RMS)', 'Sarım oranı (Ns/Np)': 'Turns ratio (Ns/Np)',
+  'Genlik (tepe)': 'Amplitude (peak)', 'DC kayma': 'DC offset', 'Görev oranı': 'Duty cycle', 'Gerilim (RMS)': 'Voltage (RMS)', 'Sarım oranı (Ns/Np)': 'Turns ratio (Ns/Np)',
   Kademe: 'Range', 'Zaman / bölme': 'Time / div', 'CH1 V / bölme': 'CH1 V / div', 'CH2 V / bölme': 'CH2 V / div',
   'Program çalışıyor': 'Program running', 'Program hatası': 'Program error', Adet: 'Qty', Parça: 'Part', Değer: 'Value', Etiketler: 'Labels',
   'Birim fiyat (TL)': 'Unit price (TL)', 'Tutar (TL)': 'Amount (TL)', 'Toplam (tahmini)': 'Total (estimated)',

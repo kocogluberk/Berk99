@@ -3,11 +3,11 @@ import { twoTerm, diodeParams, diodeIV, stampDiode } from './util.js';
 
 const BRIDGE_D = diodeParams({ vf: 0.75, ifwd: 0.5, n: 1.9 });
 
-export function wave(kind, phase) {
+export function wave(kind, phase, duty = 0.5) {
   const p = phase - Math.floor(phase);
   switch (kind) {
     case 'square':
-      return p < 0.5 ? 1 : -1;
+      return p < duty ? 1 : -1;
     case 'triangle':
       return p < 0.5 ? 4 * p - 1 : 3 - 4 * p;
     case 'saw':
@@ -53,15 +53,16 @@ export const PARTS = [
     category: 'Ölçü',
     desc: 'Sinüs, kare, üçgen veya testere dişi sinyal üretir (50 Ω çıkış). Osiloskopla birlikte filtre ve kondansatör deneyleri için idealdir.',
     terminals: twoTerm(1.5, ['Çıkış', 'GND']),
-    defaults: () => ({ waveform: 'sine', freq: 50, amplitude: 5, offset: 0 }),
+    defaults: () => ({ waveform: 'sine', freq: 50, amplitude: 5, offset: 0, duty: 50 }),
     schema: [
       { key: 'waveform', label: 'Dalga', kind: 'select', options: [['sine', 'Sinüs'], ['square', 'Kare'], ['triangle', 'Üçgen'], ['saw', 'Testere']] },
       { key: 'freq', label: 'Frekans', kind: 'number', unit: 'Hz', min: 0.1, max: 5000, log: [-1, 3.7] },
       { key: 'amplitude', label: 'Genlik (tepe)', kind: 'number', unit: 'V', min: 0, max: 20, slider: [0, 20, 0.1] },
       { key: 'offset', label: 'DC kayma', kind: 'number', unit: 'V', min: -20, max: 20, slider: [-10, 10, 0.1] },
+      { key: 'duty', label: 'Görev oranı', kind: 'number', unit: '%', min: 1, max: 99, slider: [1, 99, 1], when: (c) => c.props.waveform === 'square' },
     ],
     ...timeSource({
-      value: (c, t) => c.props.offset + c.props.amplitude * wave(c.props.waveform, c.props.freq * t),
+      value: (c, t) => c.props.offset + c.props.amplitude * wave(c.props.waveform, c.props.freq * t, (c.props.duty ?? 50) / 100),
       freq: (c) => c.props.freq,
       rInt: () => 50,
     }),

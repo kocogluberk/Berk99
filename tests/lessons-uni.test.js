@@ -309,3 +309,67 @@ test('18.5 relaksasyon osilatörü frekansı', () => {
   t.run(0.1);
   t.ok(4);
 });
+
+test('19.1 çoğunluk fonksiyonu kapılarla', () => {
+  const t = open('l19-karnaugh');
+  const dip = t.find('dipswitch');
+  t.not(2);
+  t.set(dip, { s1: true, s2: false, s3: true });
+  t.run(0.1);
+  t.ok(2);
+  t.not(3);
+  t.set(dip, { s1: false, s2: true, s3: false });
+  t.run(0.1);
+  t.ok(3);
+  t.set(dip, { s1: false, s2: true, s3: true });
+  t.run(0.1);
+  t.not(3);
+});
+
+test('19.2 ripple sayıcı f/4 böler, Q bağlantısıyla aşağı sayar', () => {
+  const t = open('l19-sayici');
+  t.run(6);
+  near(t.ans(2), 0.5, 0.06, 'Q₂ frekansı');
+  t.not(4);
+  const ff = t.find('hc74');
+  const w = t.c.wires.find((q) => (q.a.id === ff.id && q.a.t === 5 && q.b.t === 10) || (q.b.id === ff.id && q.b.t === 5 && q.a.t === 10));
+  assert.ok(w, '1Q̅ → 2CLK kablosu');
+  if (w.a.t === 5) w.a.t = 4;
+  else w.b.t = 4;
+  t.sim.changed();
+  t.run(0.1);
+  t.ok(4);
+});
+
+test('19.3 buck: V_ç ≈ D·V_g, görev oranıyla 5 V', () => {
+  const t = open('l19-buck');
+  t.run(1);
+  const v = t.ans(1);
+  assert.ok(v > 2.4 && v < 3, `D=0,25 çıkış ${v}`);
+  t.not(3);
+  t.set(t.find('funcgen'), { duty: 45 });
+  t.run(1);
+  t.ok(3, `çıkış ${t.ans(1)}`);
+});
+
+test('19.4 boost: V_ç ≈ V_g/(1−D), 18 V görevi', () => {
+  const t = open('l19-boost');
+  t.run(1);
+  near(t.ans(1), 24, 0.05, 'D=0,5');
+  t.not(3);
+  t.set(t.find('funcgen'), { duty: 35 });
+  t.run(1.2);
+  t.ok(3, `çıkış ${t.ans(1)}`);
+});
+
+test('19.5 P kontrol kalıcı hata bırakır, PI sıfırlar', () => {
+  const t = open('l19-pid');
+  t.run(3);
+  near(t.ans(1), 320, 0.02, 'y_ss (yalnız P)');
+  t.not(3);
+  const b = t.find('uno');
+  b.props.code = b.props.code.replace('float Ki = 0.0;', 'float Ki = 5.0;');
+  t.sim.changed();
+  t.run(4);
+  t.ok(3);
+});

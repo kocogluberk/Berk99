@@ -133,6 +133,13 @@ export const EXTRA = {
     { q: 'Sallen–Key filtrede Q’yu belirleyen başlıca etken (birim kazançta)?', options: ['Besleme gerilimi', 'Kondansatör oranı C₁/C₂', 'Op-amp tipi', 'Giriş genliği'], answer: 1, explain: 'Eşit R’lerde Q = √(C₁/C₂)/2.' },
     { q: 'Op-amp karşılaştırıcıya pozitif geri besleme eklemenin sonucu?', options: ['Doğrusal kazanç', 'Histerezis (Schmitt)', 'Daha yüksek bant genişliği', 'Sanal toprak'], answer: 1, explain: 'Eşik çıkış durumuna bağlı hâle gelir.' },
   ],
+  19: [
+    { q: 'F = A̅B + AB sadeleşmiş hali?', options: ['A', 'B', 'A + B', 'AB'], answer: 1, explain: 'B(A̅ + A) = B.' },
+    { q: '3 flip-flop’lu ikilik sayıcı kaç durum sayar?', options: ['3', '6', '8', '9'], answer: 2, explain: '2³ = 8.' },
+    { q: 'Buck dönüştürücü, V_g = 15 V, D = 0,4. İdeal V_ç?', options: ['6 V', '9 V', '25 V', '37,5 V'], answer: 0, explain: 'D·V_g = 6 V.' },
+    { q: 'Boost dönüştürücü, V_g = 9 V, D = 0,25. İdeal V_ç?', options: ['6,75 V', '12 V', '36 V', '11,25 V'], answer: 1, explain: '9/(1 − 0,25) = 12 V.' },
+    { q: 'P kontrolde döngü kazancı Kp·K = 9. Kalıcı hata hedefin yüzde kaçı?', options: ['%0', '%9', '%10', '%90'], answer: 2, explain: 'e_ss = r/(1 + 9) = r/10.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */
