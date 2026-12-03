@@ -24,7 +24,7 @@ function linked(x, a, ta, b, tb) {
   return comps(x, 'resistor').some((r) => (sameNet(x, a, ta, r, 0) && sameNet(x, r, 1, b, tb)) || (sameNet(x, a, ta, r, 1) && sameNet(x, r, 0, b, tb)));
 }
 
-const IGNORE = new Set(['breadboard', 'ground', 'note', 'junction', 'multimeter']);
+const IGNORE = new Set(['breadboard', 'perfboard', 'stripboard', 'pcbkit', 'ground', 'note', 'junction', 'multimeter']);
 function allowedCheck(x, allowed) {
   const bad = [...new Set(x.circuit.components.filter((c) => !IGNORE.has(c.type) && !allowed.includes(c.type)).map((c) => c.type))];
   return { text: bad.length ? `Yalnızca izin verilen parçalar (fazla: ${bad.join(', ')})` : 'Yalnızca izin verilen parçalar kullanıldı', ok: !bad.length, req: true };

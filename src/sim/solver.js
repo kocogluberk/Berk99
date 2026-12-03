@@ -59,7 +59,7 @@ export function compile(circuit) {
     const kind = def.breadboard ? 'hole' : def.prunable ? 'soft' : 'solid';
     terms.forEach((p, t) => {
       const i = add(termKey(c.id, t), kind);
-      if (def.breadboard) holeHash.set(posKey(p.x, p.z), { i, comp: c });
+      if (def.breadboard) holeHash.set(posKey(p.x, p.z), { i, comp: c, t, def });
     });
     if (def.breadboard) boardTops.set(c.id, def.topY);
   }
@@ -88,7 +88,8 @@ export function compile(circuit) {
         const h = holeHash.get(posKey(p.x, p.z));
         if (!h) return;
         const i = keyIdx.get(termKey(c.id, t));
-        union(i, h.i);
+        // lehimlenebilir kart: bacak pede yalnız iyi bir eklemle bağlanır (soğuk eklem / lehimsiz = kopuk)
+        if (!h.def.solderable || h.def.jointConnects(h.comp, h.t)) union(i, h.i);
         inserted.set(termKey(c.id, t), h.comp.id);
         top = Math.max(top, boardTops.get(h.comp.id) || 0);
       });
@@ -173,9 +174,15 @@ export function compile(circuit) {
   const nodeCount = next;
   for (const [entry, , nb] of pending) for (let k = 0; k < nb; k++) entry.branches.push(nodeCount + nBranches++);
 
+  // lehimlenebilir karttaki kablo ucu da lehimlenmelidir
+  const unsoldered = (end) => {
+    const c = circuit.getComponent(end.id);
+    const def = c && getPart(c.type);
+    return !!def?.solderable && !def.jointConnects(c, end.t);
+  };
   const wires = [];
   for (const w of circuit.wires) {
-    wires.push({ id: w.id, n1: nodeOfKey(termKey(w.a.id, w.a.t)), n2: nodeOfKey(termKey(w.b.id, w.b.t)), broken: !!w.broken });
+    wires.push({ id: w.id, n1: nodeOfKey(termKey(w.a.id, w.a.t)), n2: nodeOfKey(termKey(w.b.id, w.b.t)), broken: !!w.broken || unsoldered(w.a) || unsoldered(w.b) });
   }
 
   // Kablolarla birleşen düğümler aynı "ağ"dır (kablolar küçük dirençtir ama dijital olarak aynı noktadır)
@@ -185,7 +192,7 @@ export function compile(circuit) {
     return a;
   };
   for (const w of wires) {
-    if (w.n1 === FLOAT || w.n2 === FLOAT) continue;
+    if (w.broken || w.n1 === FLOAT || w.n2 === FLOAT) continue;
     const a = wfind(w.n1);
     const b = wfind(w.n2);
     if (a !== b) {

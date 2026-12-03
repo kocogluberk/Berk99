@@ -559,7 +559,7 @@ const projectsPanel = initProjectsPanel($('#preset-list'), {
       toast('Devre boş: önce bir şeyler kur.', 'bad');
       return null;
     }
-    return { name: circuit.name || '', json: circuit.toJSON(), parts: circuit.components.filter((c) => !['breadboard', 'junction', 'note'].includes(c.type)).length };
+    return { name: circuit.name || '', json: circuit.toJSON(), parts: circuit.components.filter((c) => !['breadboard', 'perfboard', 'stripboard', 'pcbkit', 'junction', 'note'].includes(c.type)).length };
   },
   loadJSON: (json, name) => {
     record();
@@ -969,7 +969,7 @@ function renderAnalysis() {
   const s = res.summary;
   const warn = [...new Set(res.warnings)].map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('');
   const rows = circuit.components
-    .filter((c) => c.type !== 'junction' && c.type !== 'breadboard' && c.type !== 'ground')
+    .filter((c) => c.type !== 'junction' && !getPart(c.type).breadboard && c.type !== 'ground')
     .map((c) => {
       const def = getPart(c.type);
       const r = res.comp.get(c.id) || { V: 0, I: 0, P: 0 };

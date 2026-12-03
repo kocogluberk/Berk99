@@ -18,6 +18,16 @@ export class Bench {
     this.byName = new Map(this.terms.map((t, i) => [t.name, i]));
   }
 
+  /** Var olan bir kart (breadboard, pertinaks, PCB) üzerinde kurulum */
+  static onBoard(circuit, board) {
+    const b = Object.create(Bench.prototype);
+    b.c = circuit;
+    b.bb = board;
+    b.terms = circuit.terminalsOf(board);
+    b.byName = new Map(b.terms.map((t, i) => [t.name, i]));
+    return b;
+  }
+
   hole(name) {
     const i = this.byName.get(name);
     if (i === undefined) throw new Error(`Delik yok: ${name}`);

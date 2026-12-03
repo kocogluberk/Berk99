@@ -102,7 +102,7 @@ export const META = {
 
 export const LEVEL_NAMES = ['', 'Kolay', 'Orta', 'İleri'];
 const BOARD_NAME = { uno: 'Arduino', nano: 'Arduino', esp32: 'ESP32', rpi4: 'Raspberry Pi', pico: 'Pico' };
-const HIDE = new Set(['breadboard', 'junction', 'note', 'ground']);
+const HIDE = new Set(['breadboard', 'perfboard', 'stripboard', 'pcbkit', 'junction', 'note', 'ground']);
 
 const cache = new Map();
 /** Projenin devresinden çıkarılan özet: malzeme listesi, kart, ana parça */

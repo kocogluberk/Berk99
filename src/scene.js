@@ -854,6 +854,7 @@ export class CircuitView {
         let term = null;
         if (o.name === 'terminal') term = o.userData.terminal;
         else if (o.name === 'holes' && h.instanceId != null) term = h.instanceId;
+        else if (o.name === 'joint') term = o.userData.hole;
         return { kind: 'comp', id: o.userData.compId, term, point: h.point };
       }
     }

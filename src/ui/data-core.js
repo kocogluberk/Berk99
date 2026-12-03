@@ -2,7 +2,7 @@
 // istatistik ve CSV. Arayüz: src/ui/data-lab.js
 import { meterChannels, pinVoltage } from './meter-math.js';
 
-const SKIP = new Set(['breadboard', 'junction', 'note', 'ground']);
+const SKIP = new Set(['breadboard', 'perfboard', 'stripboard', 'pcbkit', 'junction', 'note', 'ground']);
 const QTY = [
   ['V', 'Gerilim', 'V'],
   ['I', 'Akım', 'A'],

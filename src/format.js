@@ -85,6 +85,11 @@ export function componentValueText(c) {
       return p.pressed ? 'Basılı' : '';
     case 'breadboard':
       return p.size === 'full' ? 'tam' : 'yarım';
+    case 'perfboard':
+    case 'stripboard':
+      return (p.size || '20x14').replace('x', '×');
+    case 'pcbkit':
+      return { led: 'LED', flasher: '555', switch: 'NPN' }[p.kit] || '';
     default:
       return '';
   }
