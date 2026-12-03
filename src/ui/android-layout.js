@@ -44,10 +44,6 @@ export function initAndroidLayout(o) {
   const menu = el('div', { id: 'more-menu', class: 'pop menu', role: 'menu' });
   menu.hidden = true;
   const ITEMS = [
-    ['lessons', 'lessons', 'Dersler', () => o.openPanel('lessons')],
-    ['tools', 'tools', 'Araçlar', () => o.openPanel('tools')],
-    ['build', 'build', 'Devre oluştur', () => o.openPanel('form')],
-    null,
     ['palette', 'search', 'Komut paleti', () => $('#btn-palette').click()],
     ['save', 'save', 'Kaydet', () => $('#btn-save2').click()],
     ['redo', 'redo', 'Yinele', () => $('#btn-redo').click()],
@@ -180,11 +176,41 @@ export function initAndroidLayout(o) {
   const count = el('span', { id: 'sb-parts', class: 'sb-parts' });
   setIcon(count, 'layers', '');
   count.insertAdjacentHTML('beforeend', '<span class="n">0</span>');
-  const proj = el('button', { type: 'button', id: 'sb-projects', class: 'sb-projects' });
-  setIcon(proj, 'projects', t('Projeler'));
-  proj.addEventListener('click', () => o.openPanel('presets'));
+  // sekmeler: Parçalar / Projeler / Dersler / Araçlar / Oluştur (açık sekmeye yeniden dokununca kapanır)
+  const TABS = [
+    ['lib', 'parts', 'Parçalar'],
+    ['presets', 'projects', 'Projeler'],
+    ['lessons', 'lessons', 'Dersler'],
+    ['tools', 'tools', 'Araçlar'],
+    ['form', 'build', 'Oluştur'],
+  ];
+  const nav = el('nav', { class: 'sb-tabs', role: 'tablist', 'aria-label': t('Sekmeler') });
+  for (const [id, icon, label] of TABS) {
+    const b = el('button', { type: 'button', role: 'tab', id: `sb-${id}`, 'data-tab': id, title: t(label), 'aria-label': t(label) });
+    setIcon(b, icon, t(label));
+    b.addEventListener('click', () => {
+      if (o.isPanelOpen() && $(`#tab-${id}`)?.classList.contains('active')) o.closePanel();
+      else o.openPanel(id);
+    });
+    nav.appendChild(b);
+  }
+  const syncTabs = () => {
+    const open = o.isPanelOpen();
+    for (const b of nav.children) {
+      const on = open && !!$(`#tab-${b.dataset.tab}`)?.classList.contains('active');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+  };
+  const mo = new MutationObserver(syncTabs);
+  mo.observe(app, { attributes: true, attributeFilter: ['class'] });
+  for (const [id] of TABS) {
+    const tb = $(`#tab-${id}`);
+    if (tb) mo.observe(tb, { attributes: true, attributeFilter: ['class'] });
+  }
+  syncTabs();
   sb.prepend(ready, count);
-  sb.appendChild(proj);
+  sb.appendChild(nav);
   app.appendChild(sb);
 
   window.dispatchEvent(new Event('resize'));
