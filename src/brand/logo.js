@@ -1,7 +1,7 @@
-// Pinova marka kaynağı: devre izli küp işareti ve uygulama ikonları (saf SVG dizgeleri; tarayıcı ve Node ortak).
+// Arcyra marka kaynağı: devre izli küp işareti ve uygulama ikonları (saf SVG dizgeleri; tarayıcı ve Node ortak).
 // Küpün üstünde bir LED yanar; LED'in iki bacağı bakır iz olarak küpün yan yüzlerinden aşağı iner ve lehim pedinde biter.
 
-export const BRAND = { name: 'Pinova', tagline: '3B devre atölyesi', taglineEn: '3D circuit workshop', bg: '#10122a', bg2: '#2b2f8f' };
+export const BRAND = { name: 'Arcyra', tagline: '3B devre atölyesi', taglineEn: '3D circuit workshop', bg: '#10122a', bg2: '#2b2f8f' };
 
 /** Küp + izler + LED (viewBox 0 0 100 100 içinde). id: gradyan kimlikleri çakışmasın diye önek. small: 16–24 px için kalın/sade */
 export function markShapes(id = 'pn', { small = false } = {}) {
@@ -70,6 +70,6 @@ export function splash({ w = 2732, h = 2732, id = 'sp' } = {}) {
   const cy = h / 2 - m * 0.25;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><defs>${bgGradient(id)}</defs><radialGradient id="${id}-soft" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#5b5cf0" stop-opacity="0.4"/><stop offset="1" stop-color="#5b5cf0" stop-opacity="0"/></radialGradient><rect width="${w}" height="${h}" fill="${BRAND.bg}"/><circle cx="${cx}" cy="${cy}" r="${m * 1.4}" fill="url(#${id}-soft)"/>
 <g transform="translate(${cx - m / 2} ${cy - m / 2}) scale(${m / 100})">${markShapes(id)}</g>
-<text x="${cx}" y="${cy + m * 0.78}" text-anchor="middle" font-family="'Segoe UI', Roboto, Arial, sans-serif" font-weight="700" font-size="${m * 0.32}" letter-spacing="${-m * 0.006}" fill="#eef0ff">Pinova</text>
+<text x="${cx}" y="${cy + m * 0.78}" text-anchor="middle" font-family="'Segoe UI', Roboto, Arial, sans-serif" font-weight="700" font-size="${m * 0.32}" letter-spacing="${-m * 0.006}" fill="#eef0ff">Arcyra</text>
 <text x="${cx}" y="${cy + m * 1.02}" text-anchor="middle" font-family="'Segoe UI', Roboto, Arial, sans-serif" font-weight="500" font-size="${m * 0.1}" letter-spacing="${m * 0.01}" fill="#9a9cf5">3B DEVRE ATÖLYESİ</text></svg>`;
 }

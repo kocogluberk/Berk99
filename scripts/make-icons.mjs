@@ -1,4 +1,4 @@
-// Pinova ikonlarını ve açılış ekranlarını src/brand/logo.js'teki SVG'lerden üretir (Playwright Chromium ile).
+// Arcyra ikonlarını ve açılış ekranlarını src/brand/logo.js'teki SVG'lerden üretir (Playwright Chromium ile).
 // Kullanım: npm run icons   |   önizleme kolajı: node scripts/make-icons.mjs --preview cikti.png
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
@@ -41,7 +41,7 @@ if (preview > 0) {
     <div style="width:420px;height:236px;overflow:hidden;border-radius:12px">${splash({ w: 1600, h: 900, id: 's1' }).replace('<svg ', '<svg style="width:420px;height:236px" ')}</div>
   </div>
   <div style="display:flex;gap:16px;align-items:center;margin-top:24px;background:#10122a;color:#eef0ff;padding:14px 18px;border-radius:12px;width:fit-content;font:600 22px system-ui">
-    ${logoMark({ id: 'm1', size: 30 })}<span>Pinova</span><span style="width:30px"></span>${logoMark({ id: 'm2', size: 16, small: true })}<span style="font-size:13px">favicon 16</span>
+    ${logoMark({ id: 'm1', size: 30 })}<span>Arcyra</span><span style="width:30px"></span>${logoMark({ id: 'm2', size: 16, small: true })}<span style="font-size:13px">favicon 16</span>
   </div></body></html>`;
   await page.setViewportSize({ width: 1550, height: 800 });
   await page.setContent(html);
@@ -77,4 +77,4 @@ for (const d of readdirSync(RES).filter((n) => n.startsWith('drawable'))) {
   await render(splash({ w, h }), w, h, f);
 }
 await browser.close();
-console.log('Pinova ikonları üretildi.');
+console.log('Arcyra ikonları üretildi.');

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Pinova</string>
-    <string name="title_activity_main">Pinova</string>
+    <string name="app_name">Arcyra</string>
+    <string name="title_activity_main">Arcyra</string>
     <string name="package_name">com.devre3b.app</string>
     <string name="custom_url_scheme">com.devre3b.app</string>
 </resources>

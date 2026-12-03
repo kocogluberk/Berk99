@@ -1,6 +1,6 @@
 {
   "name": "devre-3d",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "private": true,
   "description": "Girilen bilgilere göre elektrik devresi oluşturan ve 3B olarak etkileşime izin veren masaüstü programı",
   "type": "module",
@@ -36,11 +36,11 @@
     "vite": "^5.4.11"
   },
   "main": "electron/main.cjs",
-  "author": "Pinova",
+  "author": "Arcyra",
   "build": {
     "appId": "com.devre3b.app",
-    "productName": "Pinova",
-    "copyright": "Pinova",
+    "productName": "Arcyra",
+    "copyright": "Arcyra",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -59,19 +59,19 @@
       "icon": "build/icon.png"
     },
     "portable": {
-      "artifactName": "Pinova-${version}-portable.exe"
+      "artifactName": "Arcyra-${version}-portable.exe"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Pinova",
+      "shortcutName": "Arcyra",
       "installerLanguages": [
         "tr_TR"
       ],
       "language": "1055",
-      "artifactName": "Pinova-${version}-kurulum.exe"
+      "artifactName": "Arcyra-${version}-kurulum.exe"
     },
     "publish": [
       {

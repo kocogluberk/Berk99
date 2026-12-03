@@ -56,7 +56,7 @@ export function certificateHTML(name, S, date = new Date()) {
   const badges = earnedBadges(S);
   const stars = Object.values(S.ch).reduce((a, b) => a + b, 0);
   const d = date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Pinova başarı sertifikası</title><style>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Arcyra başarı sertifikası</title><style>
     @page { size: A4 landscape; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: Georgia, 'Times New Roman', serif; color: #1e293b; background: #fff; }
@@ -73,15 +73,15 @@ export function certificateHTML(name, S, date = new Date()) {
     .badges { font: 13px system-ui, sans-serif; margin-top: 3mm; max-width: 85%; }
     .foot { margin-top: auto; display: flex; justify-content: space-between; width: 100%; font: 12px system-ui, sans-serif; color: #475569; }
   </style></head><body><div class="page"><div class="frame">
-    <div class="logo">PINOVA · 3B DEVRE ATÖLYESİ</div>
+    <div class="logo">ARCYRA · 3B DEVRE ATÖLYESİ</div>
     <h1>BAŞARI SERTİFİKASI</h1>
     <div class="sub">Bu belge aşağıda adı geçen öğrencinin</div>
     <div class="name">${esc(name || 'İsimsiz öğrenci')}</div>
-    <div class="what">Pinova eğitim programında <b>${S.done.size} / ${LESSONS.length}</b> dersi ve <b>${passed.length}</b> seviye sınavını başarıyla tamamladığını, tasarım görevlerinde <b>${stars} / ${CHALLENGES.length * 3}</b> yıldız kazandığını belgeler.</div>
+    <div class="what">Arcyra eğitim programında <b>${S.done.size} / ${LESSONS.length}</b> dersi ve <b>${passed.length}</b> seviye sınavını başarıyla tamamladığını, tasarım görevlerinde <b>${stars} / ${CHALLENGES.length * 3}</b> yıldız kazandığını belgeler.</div>
     <table><thead><tr><th>Seviye</th><th>Konu</th><th>Dersler</th><th>Sınav</th></tr></thead><tbody>
       ${rows.map((r) => `<tr><td>${r.n}</td><td style="text-align:left">${esc(r.title)}</td><td>${r.done}/${r.total}</td><td>${r.exam ? `${r.exam.passed ? '✓' : '✗'} %${Math.round(r.exam.best * 100)}` : '—'}</td></tr>`).join('')}
     </tbody></table>
     ${badges.length ? `<div class="badges"><b>Rozetler:</b> ${badges.map((b) => `${b.icon} ${esc(b.title)}`).join(' · ')}</div>` : ''}
-    <div class="foot"><span>Tarih: ${d}</span><span>Pinova</span></div>
+    <div class="foot"><span>Tarih: ${d}</span><span>Arcyra</span></div>
   </div></div></body></html>`;
 }

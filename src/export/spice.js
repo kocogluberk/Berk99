@@ -39,7 +39,7 @@ const MODELS = {
  * Devreden SPICE metni üretir.
  * @returns {string}
  */
-export function toSpice(circuit, { title = 'Pinova', tran } = {}) {
+export function toSpice(circuit, { title = 'Arcyra', tran } = {}) {
   const net = compile(circuit);
   const names = new Map();
   let k = 1;
@@ -51,7 +51,7 @@ export function toSpice(circuit, { title = 'Pinova', tran } = {}) {
     if (!names.has(r)) names.set(r, `N${String(k++).padStart(3, '0')}`);
     return names.get(r);
   };
-  const lines = [`* ${title}`, '* Pinova tarafından oluşturuldu — SPICE netlist', ''];
+  const lines = [`* ${title}`, '* Arcyra tarafından oluşturuldu — SPICE netlist', ''];
   const models = new Set();
   const skipped = [];
   let hasAC = false;

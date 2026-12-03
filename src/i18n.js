@@ -194,7 +194,7 @@ const DICT = {
   Kademe: 'Range', 'Zaman / bölme': 'Time / div', 'CH1 V / bölme': 'CH1 V / div', 'CH2 V / bölme': 'CH2 V / div',
   'Program çalışıyor': 'Program running', 'Program hatası': 'Program error', Adet: 'Qty', Parça: 'Part', Değer: 'Value', Etiketler: 'Labels',
   'Birim fiyat (TL)': 'Unit price (TL)', 'Tutar (TL)': 'Amount (TL)', 'Toplam (tahmini)': 'Total (estimated)',
-  'fiyatlar tahminidir, değişebilir.': 'prices are estimates and may vary.', 'Pinova şema': 'Pinova schematic', 'Devre şeması': 'Circuit schematic',
+  'fiyatlar tahminidir, değişebilir.': 'prices are estimates and may vary.', 'Arcyra şema': 'Arcyra schematic', 'Devre şeması': 'Circuit schematic',
   'Devre boş.': 'The circuit is empty.', 'Açılır pencere engellendi.': 'Pop-up was blocked.', 'Şema boş': 'Schematic empty',
   'Arıza bul': 'Find the fault', 'Arıza bulma oyunu': 'Fault-finding game', 'Bu bozuk!': 'This one is faulty!', 'İpucu': 'Hint', 'Yeni tur': 'New round',
   'Kodu düzenle (Ctrl+Enter ile kaydet)': 'Edit code (Ctrl+Enter to save)', Kapat: 'Close', 'Kaydet ve çalıştır': 'Save and run', Örnekler: 'Examples',

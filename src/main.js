@@ -333,7 +333,7 @@ var tools = new ToolsPanel($('#pane-tools'), {
   openGlossary: () => openGlossary(),
   openPhoto: () => openPhotoWindow(),
   openData: () => dataLab.open(),
-  openFormulas: () => openFormulas({ print: (body) => printDocument(printPage('Pinova — formül kartları', body), 'formul-kartlari.pdf') }),
+  openFormulas: () => openFormulas({ print: (body) => printDocument(printPage('Arcyra — formül kartları', body), 'formul-kartlari.pdf') }),
   selected: () => {
     const s = view.selected;
     return s?.kind === 'comp' ? circuit.getComponent(s.id) : null;
@@ -2332,7 +2332,7 @@ $('#bom-csv').addEventListener('click', () =>
 
 function schematicSVG() {
   sim.ensureNet();
-  return schematic.toSVGString(circuit, sim, t('Pinova şema'));
+  return schematic.toSVGString(circuit, sim, t('Arcyra şema'));
 }
 
 async function exportAs(kind) {
@@ -2346,7 +2346,7 @@ async function exportAs(kind) {
     const svg = schematicSVG().replace(/^<\?xml[^>]*>\s*/, '');
     const rows = bomRows();
     const total = rows.reduce((a, r) => a + r.labels.length * priceOf(r), 0);
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t('Pinova şema'))}</title><style>
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t('Arcyra şema'))}</title><style>
       body { font: 12px system-ui, sans-serif; color: #0f172a; margin: 0; }
       h1 { font-size: 18px; margin: 0 0 8px; }
       .sheet { page-break-after: always; }
@@ -2356,7 +2356,7 @@ async function exportAs(kind) {
       th { background: #f1f5f9; }
       .foot { color: #64748b; margin-top: 6px; }
     </style></head><body>
-    <div class="sheet"><h1>${esc(t('Devre şeması'))}</h1>${svg}<div class="foot">Pinova · ${new Date().toLocaleDateString(lang() === 'en' ? 'en-GB' : 'tr-TR')}</div></div>
+    <div class="sheet"><h1>${esc(t('Devre şeması'))}</h1>${svg}<div class="foot">Arcyra · ${new Date().toLocaleDateString(lang() === 'en' ? 'en-GB' : 'tr-TR')}</div></div>
     <h1>${esc(t('Malzeme listesi'))}</h1>
     <table><thead><tr><th>${t('Adet')}</th><th>${t('Parça')}</th><th>${t('Değer')}</th><th>${t('Etiketler')}</th><th>${t('Birim fiyat (TL)')}</th><th>${t('Tutar (TL)')}</th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td>${r.labels.length}</td><td>${esc(r.name)}</td><td>${esc(r.value)}</td><td>${esc(r.labels.join(', '))}</td><td>${priceOf(r).toFixed(2)}</td><td>${(priceOf(r) * r.labels.length).toFixed(2)}</td></tr>`).join('')}
@@ -2401,7 +2401,7 @@ function printPage(title, body, css = '') {
     .fm-f { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12.5px; background: #eff6ff; padding: 3px 5px; border-radius: 4px; }
     .muted, .fm-ex { color: #475569; font-size: 11px; }
     ${css}
-  </style></head><body><h1>${esc(title)}</h1>${body}<p class="muted">Pinova · ${new Date().toLocaleDateString('tr-TR')}</p></body></html>`;
+  </style></head><body><h1>${esc(title)}</h1>${body}<p class="muted">Arcyra · ${new Date().toLocaleDateString('tr-TR')}</p></body></html>`;
 }
 $('#export-menu').addEventListener('change', (e) => {
   const v = e.target.value;

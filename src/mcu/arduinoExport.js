@@ -74,7 +74,7 @@ export function prepareSketch(code, board = 'uno', { cpu } = {}) {
   if (/\bString\b/.test(bare) && (src.match(/\bString\b/g) || []).length > 20) warnings.push('Çok sayıda `String` kullanımı Uno’nun 2 KB belleğini zorlayabilir.');
   if (/\bdelay\s*\(\s*0\s*\)/.test(bare)) warnings.push('`delay(0)` gerçek kartta beklemez.');
 
-  const head = headers.length ? `// Pinova: gerçek kart için eklenen kütüphaneler\n${headers.map((h) => `#include <${h}>`).join('\n')}\n\n` : '';
+  const head = headers.length ? `// Arcyra: gerçek kart için eklenen kütüphaneler\n${headers.map((h) => `#include <${h}>`).join('\n')}\n\n` : '';
   const fqbn = board === 'nano' && cpu ? `${info.fqbn}:cpu=${cpu}` : info.fqbn;
   return { ino: head + src.replace(/\r\n?/g, '\n'), libs, fqbn, core: info.core, warnings, errors };
 }

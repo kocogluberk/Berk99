@@ -53,14 +53,14 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             export DEVRE3B_KEYSTORE="$RUNNER_TEMP/release.jks"
             ./gradlew --no-daemon assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk "../out/Pinova-$VERSION_NAME.apk"
+            cp app/build/outputs/apk/release/app-release.apk "../out/Arcyra-$VERSION_NAME.apk"
           else
             ./gradlew --no-daemon assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk "../out/Pinova-$VERSION_NAME-test.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "../out/Arcyra-$VERSION_NAME-test.apk"
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Pinova-android
+          name: Arcyra-android
           path: out/*.apk
           if-no-files-found: error
 
@@ -88,9 +88,9 @@ jobs:
             MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tail -n 40
           test -d build-ios/Build/Products/Release-iphonesimulator/App.app
       - name: Simülatör uygulamasını paketle
-        run: cd build-ios/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/Pinova-ios-simulator.zip" App.app
+        run: cd build-ios/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/Arcyra-ios-simulator.zip" App.app
       - uses: actions/upload-artifact@v4
         with:
-          name: Pinova-ios-simulator
-          path: Pinova-ios-simulator.zip
+          name: Arcyra-ios-simulator
+          path: Arcyra-ios-simulator.zip
           if-no-files-found: error

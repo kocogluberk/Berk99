@@ -135,7 +135,7 @@ export function openUpload(c, opts = {}) {
 
   const setupInfo = $('.up-setup');
   api.status().then((s) => {
-    if (s.cli && s.core) setupInfo.textContent = `Derleyici hazır (${s.cli === 'own' ? 'Pinova' : 'bilgisayardaki Arduino IDE'}).`;
+    if (s.cli && s.core) setupInfo.textContent = `Derleyici hazır (${s.cli === 'own' ? 'Arcyra' : 'bilgisayardaki Arduino IDE'}).`;
     else setupInfo.textContent = 'İlk yüklemede derleyici ve Arduino AVR paketi indirilecek (~100 MB, bir kez). İnternet bağlantısı gerekir.';
     if (s.cli) refresh();
     else portSel.innerHTML = '<option value="">Önce derleyici kurulacak — “Derle ve yükle”</option>';
