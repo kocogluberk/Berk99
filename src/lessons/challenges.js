@@ -891,7 +891,7 @@ export const CHALLENGES = [
     difficulty: 1,
     brief: 'Pertinakstaki **beş direncin on bacağını** Havya aracıyla lehimle. Hepsi bağlı olmalı; parlak **iyi eklem** oranı ve yanmamış pedler yıldız getirir.',
     allowed: ['resistor'],
-    hint: 'Isıt (1–2 sn) → tel ver (≈1 sn, S tuşu) → önce teli, sonra havyayı çek. İstasyon kartındaki Lehim çubuğu iki işaretin arasında kalsın.',
+    hint: 'Isıt (1–2 sn) → “Tel ver” (≈1 sn; bilgisayarda S) → önce teli, sonra havyayı çek. İstasyon kartındaki Lehim çubuğu iki işaretin arasında kalsın.',
     lesson: 'l13-eklem',
     start: () => perfResistors(5).c,
     score(x) {

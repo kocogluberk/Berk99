@@ -11,13 +11,57 @@ const TOOL_LABELS = [
   ['flux', '💧', 'Flux'],
   ['cutter', '✂', 'Şerit kes'],
 ];
+/** Araç yardımı: masaüstü (fare/klavye) ve dokunmatik (parmak) sürümleri */
 const TOOL_HELP = {
-  iron: 'Pede/bacağa basılı tut → 1–2 sn ısıt → tel ver → teli çek → havyayı kaldır.',
-  pump: 'Eklemi basılı tutarak erit, bırakınca pompa lehimi çeker.',
-  wick: 'Fitili ekleme koy, havyayla bastır: eriyen lehim örgüye çekilir (köprüleri temizler).',
-  flux: 'Eklem üzerine dokun: flux oksidi çözer, soğuk eklemi düzeltmeyi kolaylaştırır.',
-  cutter: 'Şeritli pertinaksta bir deliğe dokun: şerit o noktada kesilir (tekrar dokun: geri al).',
+  iron: {
+    desk: 'Pede/bacağa basılı tut → 1–2 sn ısıt → tel ver (S, sağ tık ya da “Tel ver”) → teli çek → havyayı kaldır.',
+    touch: 'Bir parmakla pede/bacağa basılı tut → 1–2 sn ısıt → diğer başparmakla “Tel ver”e bas → önce teli, sonra parmağını kaldır.',
+  },
+  pump: {
+    desk: 'Eklemi basılı tutarak erit, bırakınca pompa lehimi çeker.',
+    touch: 'Ekleme parmağınla basılı tut (lehim erir), parmağını kaldırınca pompa lehimi çeker.',
+  },
+  wick: {
+    desk: 'Fitili ekleme koy, havyayla bastır: eriyen lehim örgüye çekilir (köprüleri temizler).',
+    touch: 'Ekleme basılı tut: fitil ısınır, eriyen lehim örgüye çekilir (köprüleri temizler).',
+  },
+  flux: {
+    desk: 'Eklem üzerine tıkla: flux oksidi çözer, soğuk eklemi düzeltmeyi kolaylaştırır.',
+    touch: 'Ekleme dokun: flux oksidi çözer, soğuk eklemi düzeltmeyi kolaylaştırır.',
+  },
+  cutter: {
+    desk: 'Şeritli pertinaksta bir deliğe tıkla: şerit o noktada kesilir (tekrar tıkla: geri al).',
+    touch: 'Şeritli pertinaksta bir deliğe dokun: şerit o noktada kesilir (tekrar dokun: geri al).',
+  },
 };
+
+/** Dokunmatik arayüz mü (Android yatay düzeni ya da kaba işaretçi)? Klavye/sağ tık ipuçları gizlenir. */
+export function touchUI() {
+  if (typeof document === 'undefined') return false;
+  if (document.documentElement.classList.contains('aland')) return true;
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
+}
+
+/** Basılı tutulunca tel veren düğme davranışı */
+function holdToFeed(btn, tool) {
+  const on = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    tool.setFeed(true);
+    try {
+      btn.setPointerCapture?.(e.pointerId);
+      navigator.vibrate?.(10);
+    } catch {
+      /* yakalama / titreşim yok */
+    }
+  };
+  const off = () => tool.setFeed(false);
+  btn.addEventListener('pointerdown', on);
+  btn.addEventListener('pointerup', off);
+  btn.addEventListener('pointercancel', off);
+  btn.addEventListener('lostpointercapture', off);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 
 export class SolderStation {
   constructor(stage, tool, t = (s) => s) {
@@ -42,7 +86,7 @@ export class SolderStation {
           <div class="ss-bar" data-b="Tl"><span>${t('Bacak')}</span><i><b></b><em></em></i><output>–</output></div>
           <div class="ss-bar" data-b="v"><span>${t('Lehim')}</span><i class="vol"><b></b><em class="lo"></em><em class="hi"></em></i><output>–</output></div>
         </div>
-        <button type="button" class="ss-feed">${t('Tel ver')} <small>(${t('basılı tut · S')})</small></button>
+        <button type="button" class="ss-feed">${t('Tel ver')} <small></small></button>
         <p class="ss-help"></p>
         <div class="ss-inspect" hidden></div>
         <p class="ss-sum"></p>
@@ -66,17 +110,18 @@ export class SolderStation {
         this.render(true);
       }),
     );
-    const feed = q('.ss-feed');
-    const on = (e) => {
-      e.preventDefault();
-      tool.setFeed(true);
-      feed.setPointerCapture?.(e.pointerId);
-    };
-    const off = () => tool.setFeed(false);
-    feed.addEventListener('pointerdown', on);
-    feed.addEventListener('pointerup', off);
-    feed.addEventListener('pointercancel', off);
-    feed.addEventListener('contextmenu', (e) => e.preventDefault());
+    holdToFeed(q('.ss-feed'), tool);
+    // dokunmatik: sahnenin sol altında başparmakla basılı tutulan büyük "Tel ver"
+    const thumb = document.createElement('button');
+    thumb.type = 'button';
+    thumb.className = 'ss-thumb';
+    thumb.hidden = true;
+    thumb.setAttribute('aria-label', t('Tel ver (basılı tut)'));
+    thumb.innerHTML = `<span class="ss-thumb-ico">〰</span><b>${t('Tel ver')}</b>`;
+    holdToFeed(thumb, tool);
+    stage.appendChild(thumb);
+    this.thumb = thumb;
+    this.stage = stage;
     q('.ss-min').addEventListener('click', () => {
       el.classList.toggle('min');
       q('.ss-min').textContent = el.classList.contains('min') ? '▴' : '▾';
@@ -88,7 +133,9 @@ export class SolderStation {
 
   show(on) {
     this.el.hidden = !on;
+    this.stage.classList.toggle('soldering', on);
     if (on) this.render(true);
+    else this.thumb.hidden = true;
   }
 
   /** İlk kullanımda güvenlik uyarısı */
@@ -130,10 +177,15 @@ export class SolderStation {
       q('select[data-k="tipSize"]').value = T.tipSize;
       q('.ss-set input').value = T.set;
       q('.ss-set output').textContent = `${T.set} °C`;
-      q('.ss-help').textContent = this.t(TOOL_HELP[T.tool]);
+      const touch = touchUI();
+      this.el.classList.toggle('touch', touch);
+      q('.ss-help').textContent = this.t(TOOL_HELP[T.tool][touch ? 'touch' : 'desk']);
+      q('.ss-feed small').textContent = `(${this.t(touch ? 'basılı tut' : 'basılı tut · S')})`;
       q('.ss-feed').hidden = T.tool !== 'iron';
+      this.thumb.hidden = this.el.hidden || !touch || T.tool !== 'iron';
     }
     q('.ss-feed').classList.toggle('on', T.feeding);
+    this.thumb.classList.toggle('on', T.feeding);
     const st = T.state();
     const j = st.live;
     const melt = T.melt;

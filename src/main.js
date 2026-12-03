@@ -1729,7 +1729,7 @@ function setMode(mode) {
       area: 'Alan seç: parmağını ya da fareyi sürükleyerek kutu çiz; içindeki parçalar seçilir. Dokunarak parça ekle/çıkar, sonra Sil.',
       wire: 'Kablo: ilk uca (metal uç, breadboard deliği veya kart pini) tıkla.',
       probe: 'Ölç: iki noktaya sırayla tıkla, aradaki gerilimi gör.',
-      solder: 'Havya: pede/bacağa basılı tut, sonra tel ver (S, sağ tık ya da ikinci parmak).',
+      solder: 'Havya: pede/bacağa basılı tut, sonra tel ver.',
     }[mode],
   );
   solder.setActive(mode === 'solder');

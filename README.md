@@ -94,7 +94,7 @@ Sol raydaki **Havya** aracı (kısayol **5**) ile delikli pertinaks, şeritli pe
 - **Lehim istasyonu kartı:** uç sıcaklığı (200–450 °C, ısınma süresiyle), alaşım ve uç tipi, canlı ped/bacak sıcaklık ve lehim hacmi çubukları, son eklemin “neden ve nasıl düzelir” incelemesi, kart özeti; ilk kullanımda güvenlik uyarıları.
 - **Sökme ve tamir:** pompa, fitil, flux kalemi ve şerit kesici; lehimli parça sökülmeden taşınamaz; kalkmış ped jumper kabloyla onarılır.
 - **İçerik:** Seviye 13 “Lehim” (5 ders), “Lehim atölyesi” projeleri (ilk eklemler, şeritli pertinaksta LED, LED / 555 flaşör / transistörlü anahtar PCB kitleri, arızalı kart) ve üç lehim görevi.
-- **Android:** istasyon yatay düzende sağ panele yerleşir, “Tel ver” en üstte büyük düğmedir.
+- **Android / dokunmatik:** istasyon yatay düzende sağ panele yerleşir; sahnenin sol altında başparmakla basılı tutulan büyük **Tel ver** düğmesi çıkar (bir parmak pedi ısıtır, diğer başparmak tel verir). Yardım ve durum metinleri dokunmatiğe göredir: klavye (S) ve sağ tık ipuçları yalnız bilgisayarda görünür.
 
 ### 📈 Veri analizi ve grafik çizici
 

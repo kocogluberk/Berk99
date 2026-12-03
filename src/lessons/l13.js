@@ -135,7 +135,7 @@ export const L13 = [
     steps: [
       { kind: 'predict', text: 'Kurşunlu **Sn63Pb37** lehim kaç °C’de erir?', options: ['120 °C', '183 °C', '217 °C', '330 °C'], answer: 1, why: 'Sn63Pb37 ötektik alaşımdır: 183 °C’de bir anda erir/donar. Kurşunsuz SAC305 217 °C’de erir.' },
       { kind: 'observe', text: '**Havya** aracını seç; istasyon kartındaki uç sıcaklığının ayara (330 °C) yükselmesini izle.', why: 'Gerçek havya da açıldıktan sonra 20–60 sn’de ısınır. Soğuk uçla lehim yapılamaz.' },
-      { text: 'Direncin bir bacağına havyayı **basılı tut** (1–2 sn), sonra **S** tuşuyla (ya da “Tel ver”) kısa süre tel ver, önce teli sonra havyayı çek: ilk **iyi eklem**.', hint: 'Pede ve bacağa birlikte dokun. Isıtma çubukları erime çizgisini geçince tel ver.', check: (x) => summary(x).good >= 1, why: 'Ped ve bacak erime noktasını geçtiği için lehim ikisini de ıslattı.' },
+      { text: 'Direncin bir bacağına havyayı **basılı tut** (1–2 sn), sonra **Tel ver** ile (bilgisayarda S tuşu da olur) kısa süre tel ver, önce teli sonra havyayı çek: ilk **iyi eklem**.', hint: 'Pede ve bacağa birlikte dokun. Isıtma çubukları erime çizgisini geçince tel ver.', check: (x) => summary(x).good >= 1, why: 'Ped ve bacak erime noktasını geçtiği için lehim ikisini de ıslattı.' },
       { kind: 'predict', text: 'Isıtırken yükselen beyaz duman nedir?', options: ['Buharlaşan lehim', 'Yanan flux', 'Kartın erimesi', 'Su buharı'], answer: 1, why: 'Teldeki reçine (flux) yanarak oksidi temizler; dumanı solunmamalıdır.' },
     ],
     quiz: [

@@ -5,7 +5,7 @@ import { PB_TOP, protoLayout } from '../parts/protoboard.js';
 import { ALLOYS, pump, wick, fluxPen, QUALITY } from './joint.js';
 import { heatHole, coolBoard, getJoint, regrade, clearJoint, occupants, boardSummary, isMolten, isSolderable, solderedLegs } from './board.js';
 import { buildIron, buildSolderWire, buildPump, buildWick, buildTargetRing, setIronHeat } from './iron-model.js';
-import { SolderStation } from '../ui/solder-station.js';
+import { SolderStation, touchUI } from '../ui/solder-station.js';
 
 export const TOOLS = ['iron', 'pump', 'wick', 'flux', 'cutter'];
 const SAFETY_KEY = 'devre3b.solderSafety';
@@ -88,7 +88,9 @@ export class SolderTool {
     }
     this.o.setStatus(
       boards.length
-        ? this.t('Havya: pede/bacağa basılı tut (ısıt), sonra tel ver (S tuşu, sağ tık, ikinci parmak ya da “Tel ver”). Bırakınca eklem değerlendirilir.')
+        ? touchUI()
+          ? this.t('Havya: bir parmakla pede/bacağa basılı tut (ısıt), diğer başparmakla “Tel ver”e bas ya da ekrana ikinci parmakla dokun. Parmağını kaldırınca eklem değerlendirilir.')
+          : this.t('Havya: pede/bacağa basılı tut (ısıt), sonra tel ver (S tuşu, sağ tık, ikinci parmak ya da “Tel ver”). Bırakınca eklem değerlendirilir.')
         : this.t('Havya: önce kütüphaneden bir delikli pertinaks ya da PCB kiti ekle (Montaj).'),
     );
   }
