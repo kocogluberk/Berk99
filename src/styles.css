@@ -92,10 +92,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding: 0 8px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-  overflow-y: hidden;
+  /* taşmayı kesme: proje menüsü, ayarlar ve ⋮ menüsü çubuğun altına açılır */
+  overflow: visible;
   white-space: nowrap;
-  z-index: 4;
+  position: relative;
+  z-index: 40;
 }
 #appbar .group { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-left: 1px solid var(--line); }
 #appbar .group[hidden] { display: none; }
