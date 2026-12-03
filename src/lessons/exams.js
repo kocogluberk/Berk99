@@ -112,6 +112,13 @@ export const EXTRA = {
     { q: 'L = 4 H, C = 1 µF seri RLC için kritik toplam direnç?', options: ['2 kΩ', '4 kΩ', '1 kΩ', '8 kΩ'], answer: 1, explain: '2√(4/10⁻⁶) = 2·2000 = 4 kΩ.' },
     { q: 'F(s) = 10(s + 1) / [s(s + 5)] için f(∞)?', options: ['0', '2', '10', '∞'], answer: 1, explain: 'lim s→0 s·F(s) = 10·1/5 = 2.' },
   ],
+  16: [
+    { q: 'v(t) = 170·sin(314t) V. RMS değeri ve frekansı?', options: ['170 V, 314 Hz', '120 V, 50 Hz', '240 V, 50 Hz', '120 V, 314 Hz'], answer: 1, explain: '170/√2 ≈ 120 V; ω = 314 rad/s → f = 50 Hz.' },
+    { q: 'Paralel LC devresinde rezonansta kaynaktan çekilen akım?', options: ['En büyük', 'En küçük', 'Sıfır olamaz, değişmez', 'Sonsuz'], answer: 1, explain: 'Paralel rezonansta empedans en büyüktür.' },
+    { q: 'Bir yük 3 kW aktif, 4 kVAr reaktif güç çekiyor. Güç faktörü?', options: ['0,75', '0,6', '0,8', '1,33'], answer: 1, explain: 'S = 5 kVA; pf = 3/5 = 0,6.' },
+    { q: 'Endüktif yükte akım gerilime göre?', options: ['Önde', 'Geride', 'Aynı fazda', '180° ters'], answer: 1, explain: 'ELI: bobinde gerilim akımdan öndedir.' },
+    { q: 'Yıldız bağlı dengeli yükte hat gerilimi 400 V. Her faz empedansına uygulanan gerilim?', options: ['400 V', '≈ 231 V', '≈ 693 V', '133 V'], answer: 1, explain: '400/√3 ≈ 231 V.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */

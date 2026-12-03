@@ -314,9 +314,14 @@ export const PARTS = [
       const m = e.internal[0];
       ctx.g(a, m, 1 / Math.max(c.props.resistance, 1e-3));
       if (ctx.dt) {
-        const G = ctx.dt / (c.props.inductance * 1e-3);
-        ctx.g(m, b, G);
-        ctx.i(m, b, st.i);
+        // L·di/dt = v  →  i = v·dt/(a·L) + h/a  (Gear-2 ya da geri Euler)
+        if (st.x1 !== st.i) {
+          st.x1 = st.i;
+          st.n2 = false;
+        }
+        const k = gearCoef(st, ctx.dt);
+        ctx.g(m, b, ctx.dt / (k.a * c.props.inductance * 1e-3));
+        ctx.i(m, b, k.h / k.a);
       } else ctx.g(m, b, 1e3);
     },
     current(c, st, S) {
@@ -324,6 +329,7 @@ export const PARTS = [
     },
     commit(c, st, S, dt) {
       st.i = (S.v(0) - S.int(0)) / Math.max(c.props.resistance, 1e-3);
+      gearCommit(st, st.i, dt);
     },
   },
   {
@@ -526,7 +532,38 @@ PARTS.push({
   },
 });
 
+/**
+ * Enerji depolayan elemanların zaman ayrıklaştırması: adım sabitse 2. derece Gear (BDF2),
+ * ilk adımda ya da adım boyu değiştiyse geri Euler. BDF2 AC’de geri Euler’in yapay sönümünü
+ * (≈ ω·dt/2 oranında ek kayıp) ortadan kaldırır ve L-kararlıdır: kare dalga kenarlarında salınmaz.
+ * Dönen { a, h }: x′ ≈ (a·x_n − h) / dt.
+ */
+export function gearCoef(st, dt) {
+  if (st.n2 && st.dtp && Math.abs(st.dtp - dt) <= 1e-9 * dt) return { a: 1.5, h: 2 * st.x1 - 0.5 * st.x2 };
+  return { a: 1, h: st.x1 ?? 0 };
+}
+/** Kabul edilen adımın değerini geçmişe yaz */
+export function gearCommit(st, x, dt) {
+  st.n2 = st.x1 !== undefined && !!st.dtp && Math.abs(st.dtp - dt) <= 1e-9 * dt;
+  st.x2 = st.x1 ?? x;
+  st.x1 = x;
+  st.dtp = dt;
+}
+
 export function capacitor(polar) {
+  const cap = (c) => actual(c, 'capacitance') * 1e-6;
+  // geçmiş: st.x1 = st.v (son gerilim); st.v ayrıca başka yerlerce okunur
+  const sync = (st) => {
+    if (st.x1 !== st.v) {
+      st.x1 = st.v;
+      st.n2 = false;
+    }
+  };
+  const iOf = (c, st, V, dt) => {
+    sync(st);
+    const { a, h } = gearCoef(st, dt);
+    return (cap(c) / dt) * (a * V - h);
+  };
   return {
     dynamic: true,
     initState: () => ({ v: 0 }),
@@ -537,23 +574,27 @@ export function capacitor(polar) {
       if (polar && c.props.blown) return;
       const [a, b] = e.nodes;
       if (ctx.dt) {
-        const G = (actual(c, 'capacitance') * 1e-6) / ctx.dt;
-        ctx.g(a, b, G);
-        ctx.i(a, b, -G * st.v);
+        sync(st);
+        const k = gearCoef(st, ctx.dt);
+        const G0 = cap(c) / ctx.dt;
+        ctx.g(a, b, k.a * G0);
+        ctx.i(a, b, -G0 * k.h);
       }
     },
     current(c, st, S) {
       if (!S.dt || (polar && c.props.blown)) return 0;
-      return ((actual(c, 'capacitance') * 1e-6) / S.dt) * (S.v(0) - S.v(1) - st.v);
+      return iOf(c, st, S.v(0) - S.v(1), S.dt);
     },
     report(c, st, S) {
       const V = S.v(0) - S.v(1);
-      const I = S.dt && !(polar && c.props.blown) ? snapI(((actual(c, 'capacitance') * 1e-6) / S.dt) * (V - st.v)) : 0;
+      const I = S.dt && !(polar && c.props.blown) ? snapI(iOf(c, st, V, S.dt)) : 0;
       return { V, I, P: Math.abs(V * I), energy: 0.5 * c.props.capacitance * 1e-6 * V * V };
     },
     commit(c, st, S, dt) {
-      st.iLast = ((actual(c, 'capacitance') * 1e-6) / dt) * (S.v(0) - S.v(1) - st.v);
-      st.v = polar && c.props.blown ? 0 : S.v(0) - S.v(1);
+      const V = S.v(0) - S.v(1);
+      st.iLast = iOf(c, st, V, dt);
+      st.v = polar && c.props.blown ? 0 : V;
+      gearCommit(st, st.v, dt);
     },
     check(c, st, r, S, env) {
       if (!polar || c.props.blown) return false;

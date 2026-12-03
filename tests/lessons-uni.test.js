@@ -142,3 +142,59 @@ test('15.5 Laplace: anahtar kapanınca son değer', () => {
   t.ok(3);
   assert.ok(t.ans(4) < 2, 'son durumda akım ~0');
 });
+
+test('16.1 fazör: faz farkı ve RMS teoriye uyuyor', () => {
+  const t = open('l16-fazor');
+  t.run(1);
+  near(t.ans(2), t.ans(1), 0.06, 'faz farkı');
+  near(t.ans(3), ((5 / Math.SQRT2) * 1000) / Math.hypot(1050, t.ans(0)), 0.03, 'V_R rms');
+  t.not(4);
+  t.set(t.find('funcgen'), { freq: 152 });
+  t.run(0.2);
+  t.ok(4);
+  near(Math.abs(t.ans(2)), 45, 0.08, 'köşe frekansında 45°');
+});
+
+test('16.2 rezonans: V_C ≈ Q·V', () => {
+  const t = open('l16-rezonans');
+  t.not(3);
+  t.set(t.find('funcgen'), { freq: 503 });
+  t.run(1);
+  t.ok(3);
+  near(t.ans(4), t.ans(1) * (5 / Math.SQRT2), 0.04, 'V_C');
+});
+
+test('16.3 güç: ortalama anlık güç = I²R', () => {
+  const t = open('l16-guc');
+  t.run(1);
+  near(t.ans(4), t.ans(3), 0.04, 'P');
+  t.not(5);
+  t.set(t.lab('R'), { resistance: 33 });
+  t.run(0.1);
+  t.ok(5);
+});
+
+test('16.4 güç faktörü düzeltme kaynak akımını düşürür', () => {
+  const t = open('l16-pf');
+  t.run(0.5);
+  const i0 = t.ans(0);
+  t.not(3);
+  t.set(t.lab('C_pf'), { capacitance: 71 });
+  t.set(t.find('switch'), { closed: true });
+  t.run(0.5);
+  t.ok(3);
+  const i1 = t.ans(4);
+  assert.ok(i1 < i0 * 0.6, `akım ${i0} → ${i1}`);
+});
+
+test('16.5 trafo ile empedans uydurma gücü artırır', () => {
+  const t = open('l16-trafo');
+  t.run(0.5);
+  const v0 = t.ans(0);
+  t.not(2);
+  t.set(t.find('transformer'), { ratio: 0.5 });
+  t.run(0.5);
+  t.ok(2);
+  const v1 = t.ans(3);
+  assert.ok((v1 * v1) / 10 > ((v0 * v0) / 10) * 1.4, `güç ${(v0 * v0) / 10} → ${(v1 * v1) / 10}`);
+});

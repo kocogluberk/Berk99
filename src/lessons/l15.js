@@ -207,7 +207,7 @@ export const L15 = [
       { kind: 'calc', text: 'Sönüm oranı ζ = (R_toplam / 2)·√(C/L) kaç? (R_toplam = 151 Ω)', unit: '', answer: P0.zeta, tol: 0.03, why: `75,5 × √(2,2·10⁻⁶) ≈ ${fmt(P0.zeta, 3)} < 1 → az sönümlü.` },
       { kind: 'observe', text: 'Osiloskopta CH2’nin her kenardan sonra **sönen bir salınım** yaptığını gör: önce 5 V’u aşıyor, sonra altına iniyor…', why: 'Karmaşık eşlenik kökler: enerji L ile C arasında gidip geliyor, R her turda bir kısmını ısıya çeviriyor.' },
       { kind: 'calc', text: 'Sönümlü salınım frekansı f_d = ω_d / 2π kaç **Hz**?', unit: 'Hz', answer: P0.fd, tol: 0.03, why: `ω_d = ω₀√(1 − ζ²) ≈ ${fmt(P0.wd, 1)} rad/s → f_d ≈ ${fmt(P0.fd)} Hz (periyot ≈ ${fmt(1000 / P0.fd, 0)} ms).` },
-      { kind: 'calc', text: 'İlk aşma yüzdesi M_p = e^(−πζ/√(1−ζ²)) kaç **%**?', unit: '%', answer: P0.Mp * 100, tol: 0.04, why: `≈ %${fmt(P0.Mp * 100, 0)}: ilk tepe yaklaşık ${fmt(5 * (1 + P0.Mp), 1)} V. (Simülatörün sayısal integrasyonu salınımı teoriden biraz daha hızlı söndürür.)` },
+      { kind: 'calc', text: 'İlk aşma yüzdesi M_p = e^(−πζ/√(1−ζ²)) kaç **%**?', unit: '%', answer: P0.Mp * 100, tol: 0.04, why: `≈ %${fmt(P0.Mp * 100, 0)}: ilk tepe yaklaşık ${fmt(5 * (1 + P0.Mp), 1)} V.` },
       { text: '**C**’yi değiştirerek doğal frekansı **yarıya** indir.', hint: 'ω₀ ∝ 1/√C → C’yi 4 katına çıkar: 88 µF.', check: (x) => { const c = byLabel(x, 'C').props.capacitance; return c >= 80 && c <= 96 && byLabel(x, 'L').props.inductance === L0 * 1000; }, why: 'Salınım periyodu iki katına çıktı. ζ = (R/2)√(C/L) de iki katına çıktı: salınım daha çabuk sönüyor.' },
     ],
     quiz: [
