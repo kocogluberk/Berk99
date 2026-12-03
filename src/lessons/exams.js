@@ -119,6 +119,13 @@ export const EXTRA = {
     { q: 'Endüktif yükte akım gerilime göre?', options: ['Önde', 'Geride', 'Aynı fazda', '180° ters'], answer: 1, explain: 'ELI: bobinde gerilim akımdan öndedir.' },
     { q: 'Yıldız bağlı dengeli yükte hat gerilimi 400 V. Her faz empedansına uygulanan gerilim?', options: ['400 V', '≈ 231 V', '≈ 693 V', '133 V'], answer: 1, explain: '400/√3 ≈ 231 V.' },
   ],
+  17: [
+    { q: 'Shockley denkleminde n = 1, V_T = 26 mV. Akımı 10 katına çıkarmak için V_D ne kadar artmalı?', options: ['26 mV', '≈ 60 mV', '0,7 V', '260 mV'], answer: 1, explain: 'V_T·ln 10 ≈ 60 mV.' },
+    { q: 'BJT doymadayken V_CE yaklaşık?', options: ['V_CC', '0,1–0,3 V', 'V_CC/2', '0,7 V’un üstü'], answer: 1, explain: 'Her iki eklem ileri kutuplu: V_CE(sat) ≈ 0,2 V.' },
+    { q: 'Ortak emetörde emetör direncini AC’de kısa devre eden elemana ne denir?', options: ['Kuplaj kondansatörü', 'Baypas kondansatörü', 'Miller kondansatörü', 'Dekuplaj bobini'], answer: 1, explain: 'DC kutuplamayı bozmadan AC kazancı artırır.' },
+    { q: 'MOSFET’te I_D = 2 mA, V_ov = 0,4 V. g_m?', options: ['5 mS', '10 mS', '0,8 mS', '20 mS'], answer: 1, explain: '2·2 mA / 0,4 V = 10 mS.' },
+    { q: 'Gerilim katlayıcı hangi iki devrenin birleşimidir?', options: ['Kırpıcı + filtre', 'Kenetleyici + tepe dedektörü', 'Köprü + regülatör', 'Yükselteç + osilatör'], answer: 1, explain: 'Kenetleyici sinyali kaydırır, tepe dedektörü 2V_p’yi tutar.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */

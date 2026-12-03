@@ -15,6 +15,7 @@ import { L13 } from './l13.js';
 import { L14 } from './l14.js';
 import { L15 } from './l15.js';
 import { L16 } from './l16.js';
+import { L17 } from './l17.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -34,6 +35,7 @@ export const LEVELS = [
   { n: 14, track: 'uni', title: 'Devre analizi', desc: 'Elektrik devreleri I: düğüm gerilimleri ve çevre akımları yöntemleri, süperpozisyon, Thevenin–Norton eşdeğerleri ve maksimum güç aktarımı. Her ders el hesabını simülasyon ölçümüyle doğrular.' },
   { n: 15, track: 'uni', title: 'Geçici hal: birinci ve ikinci derece devreler', desc: 'RC ve RL adım cevabı ve zaman sabiti, seri RLC’nin diferansiyel denklemi (ω₀, α, ζ), az/kritik/aşırı sönüm ve Laplace dönüşümüyle çözüm. Osiloskopla ölçerek.' },
   { n: 16, track: 'uni', title: 'AC devre analizi ve güç', desc: 'Fazör ve karmaşık empedans, seri/paralel rezonans ve Q faktörü, aktif–reaktif–görünür güç, güç faktörü düzeltme, trafo ile empedans yansıtma ve üç fazlı sistemler.' },
+  { n: 17, track: 'uni', title: 'Elektronik I: diyot ve transistör devreleri', desc: 'Shockley diyot denklemi ve yük doğrusu, kırpıcı/kenetleyici/katlayıcı, BJT gerilim bölücü kutuplama ve kararlılık, ortak emetör yükselteç ve küçük sinyal modeli, MOSFET kare yasası ve ortak kaynak yükselteç.' },
 ];
 
 /** Seviye listesinin bölümleri: temel kurs ve üniversite dersleri */
@@ -43,4 +45,4 @@ export const TRACKS = [
 ];
 export const trackOf = (lv) => lv.track || 'basic';
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16];
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17];

@@ -198,3 +198,59 @@ test('16.5 trafo ile empedans uydurma gücü artırır', () => {
   const v1 = t.ans(3);
   assert.ok((v1 * v1) / 10 > ((v0 * v0) / 10) * 1.4, `güç ${(v0 * v0) / 10} → ${(v1 * v1) / 10}`);
 });
+
+test('17.1 diyot çalışma noktası', () => {
+  const t = open('l17-diyot');
+  near(t.ans(1), 0.679, 0.01, 'V_D');
+  t.not(4);
+  t.set(t.find('dcsupply'), { voltage: 10.72 });
+  t.run(0.1);
+  t.ok(4);
+});
+
+test('17.2 kırpıcı seviyesi V_bias ile ayarlanır', () => {
+  const t = open('l17-kirpici');
+  t.run(0.3);
+  near(t.ans(1), 1.35, 0.05, 'iki diyot düşümü');
+  t.not(2);
+  t.set(t.lab('V_bias'), { voltage: 3 });
+  t.run(0.3);
+  t.ok(2);
+});
+
+test('17.3 BJT kutuplama β’dan az etkilenir', () => {
+  const t = open('l17-bjt-kutup');
+  near(t.ans(2), t.ans(1), 0.01, 'I_C');
+  const ic = t.ans(2);
+  t.not(4);
+  t.set(t.find('npn'), { model: '2N2222' });
+  t.run(0.1);
+  t.ok(4);
+  assert.ok(Math.abs(t.ans(2) / ic - 1) < 0.05, 'β değişti, I_C neredeyse aynı');
+});
+
+test('17.4 ortak emetör kazancı ve baypas', () => {
+  const t = open('l17-ce');
+  t.run(0.5);
+  near(t.ans(2), t.ans(1), 0.06, 'baypaslı kazanç');
+  t.not(4);
+  t.set(t.find('switch'), { closed: false });
+  t.run(0.4);
+  t.ok(4);
+  near(t.ans(5), 2200 / (470 + 1 / (t.ans(0) / 1000)), 0.08, 'baypassız kazanç');
+});
+
+test('17.5 MOSFET ortak kaynak', () => {
+  const t = open('l17-mosfet');
+  t.run(0.5);
+  near(t.ans(2), t.ans(1), 0.03, 'I_D');
+  t.not(4);
+  t.set(t.find('funcgen'), { amplitude: 0.01 });
+  t.run(0.3);
+  t.ok(4);
+  near(t.ans(5), t.ans(3), 0.08, 'kazanç ≈ g_m R_D');
+  t.not(6);
+  t.set(t.lab('R_D'), { resistance: 510 });
+  t.run(0.2);
+  t.ok(6);
+});
