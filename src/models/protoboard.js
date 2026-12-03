@@ -76,7 +76,7 @@ function build(c) {
   }
   // bakır izler (PCB): maskenin altındaki izler açık yeşil görünür
   if (L.kind === 'pcb') {
-    const traceMat = mat(0x24894f, 0.1, 0.45);
+    const traceMat = mat(0x34b06a, 0.1, 0.45);
     for (const net of L.nets) {
       const pts = chain(net.map((i) => L.terms[i]));
       for (let k = 1; k < pts.length; k++) {

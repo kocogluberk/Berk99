@@ -965,7 +965,7 @@ export class CircuitView {
     const free = Math.max(0.35, (W - left - right) / W); // kartların kapatmadığı genişlik oranı
     const aspect = Math.max(this.camera.aspect * free, 0.5);
     const span = Math.max(size.x / aspect, size.z * 1.1, 4);
-    const dist = (span / (2 * Math.tan((this.camera.fov * Math.PI) / 360))) * 1.05;
+    const dist = (span / (2 * Math.tan((this.camera.fov * Math.PI) / 360))) * 1.18;
     // görünür genişlik (dünya birimi) → serbest alanın ortasına kaydır
     const visW = 2 * dist * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
     const shift = ((left - right) / 2 / W) * visW;

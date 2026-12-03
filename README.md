@@ -4,7 +4,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 
 ## Özellikler
 
-### Malzeme kütüphanesi (117 parça)
+### Malzeme kütüphanesi (121 parça)
 
 | Kategori | Parçalar |
 | --- | --- |
@@ -20,7 +20,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 | Haberleşme / IoT (v1.2) | RC522 RFID okuyucu (seçilebilir kartlar), nRF24L01 kablosuz (iki kart arası), DS3231 gerçek zaman saati, SD kart modülü (dosyalar panelde görünür, indirilebilir) |
 | Giriş / Çıkış | Anahtar, çift yönlü (SPDT) anahtar, 4’lü DIP anahtar, reed (manyetik) anahtar, eğim anahtarı, buton, röle, fototransistör, LM35 sıcaklık sensörü, ampul, DC motor, buzzer, hoparlör (8 Ω), 7 segment gösterge, 10’lu LED bar |
 | Ölçü | Osiloskop (2 kanal, büyük ekran, Vpp/frekans), sinyal jeneratörü, multimetre (V⎓, V∿, A, Ω, süreklilik), ampermetre, voltmetre, mantık probu, 8 kanallı mantık analizörü |
-| Montaj | Breadboard (yarım / tam) — parçaları deliklere sürükleyince bacaklar otomatik takılır; not kartı |
+| Montaj | Breadboard (yarım / tam) — parçaları deliklere sürükleyince bacaklar otomatik takılır; delikli pertinaks, şeritli pertinaks ve PCB kitleri (LED, 555 flaşör, transistörlü anahtar) — havya ile lehimlenir; not kartı |
 | Kartlar | Arduino Uno, Arduino Nano, ESP32 DevKit, Raspberry Pi 4, Raspberry Pi Pico |
 
 ### Gerçekçi simülasyon
@@ -44,7 +44,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - Kod düzenleyicide **renkli sözdizimi**, **otomatik tamamlama**, satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
 - Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
 
-### Hazır projeler (57 adet)
+### Hazır projeler (71 adet)
 
 Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut; **IoT ve güç:** RFID kapı kilidi, SD karta veri kaydı, nRF24 ile iki kart arası kablosuz, L298N ile iki motor, gaz alarmı (MQ-2 + röle + fan), hava istasyonu (BMP280 + BH1750), DS3231 saat, 4 haneli sayaç.
 
@@ -52,7 +52,7 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 
 ### Dersler
 
-**Öğretici simülasyon:** 12 seviyede 76 detaylı ders. Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 13 seviyede 81 detaylı ders. Her ders dört bölümden oluşur:
 
 - **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.
@@ -73,15 +73,28 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 | 10 · Güç elektroniği | mAh ve Li-ion CC/CV şarj (TP4056) · 7805 ile LM2596 verim ve ısı karşılaştırması · lojik seviyeli MOSFET ile 12 V fan · L298N H-köprü yön/hız · sigorta, ters polarite diyotu, akım ölçümü |
 | 11 · Devre tasarımı | Gereksinimden prototipe tasarım döngüsü · datasheet okuma ve %50 güç payı · güç bütçesi ve pil ömrü · pull-up, dekuplaj, tolerans ve en kötü durum · malzeme listesi, dışa aktarma ve PCB kuralları |
 | 12 · Mini projeler | Üç bölgeli park sensörü · akıllı ev ışığı (PIR + LDR + röle + 12 V lamba) · OLED ekranlı hava istasyonu (DHT11 + BMP280) · durum makineli hırsız alarmı (şifre, seri komut) |
+| 13 · Lehim | Havya, alaşımlar, flux ve güvenlik · iyi eklem (ısıt → tel ver → çek) · soğuk eklem ve lehim köprüsü · ilk PCB kiti · pompa ve fitille sökme, kalkmış pedi jumper ile tamir |
 
 ### Öğrenme araçları
 
 - **🔎 Neden? paneli:** seçili parçanın davranışını o anki gerçek değerlerle formül formül açıklar (Ohm yasası, LED akımı ve önerilen direnç, kondansatörde Q, E ve bağlı dirençle τ, transistör bölgesi ve β, MOSFET Vgs, op-amp girişleri, 555 frekansını bağlı R1/R2/C’den bulur…); bağlantı noktalarında Kirchhoff akım toplamı; “Konuyu öğren” ilgili dersi açar.
 - **🧮 Araçlar sekmesi:** renk kodu (iki yönlü), LED direnci, gerilim bölücü (hedef için R2), Ohm/güç çarkı, RC (dolma eğrisi), 555 (hedef frekans için R2), seri/paralel, pil ömrü ve ADC hesaplayıcıları; `4k7`, `100n` gibi girişler, E12/E24’e yuvarlama, sonucu tek tıkla seçili parçaya uygulama.
-- **📖 Sözlük ve formül kartları:** 104 terim (tanım, birim, formül, örnek, ilgili ders); ders metinlerinde terimler otomatik bağlantı olur, tıklayınca açıklama baloncuğu; 29 formüllük yazdırılabilir kopya kâğıdı.
-- **🎯 Tasarım görevleri:** 17 açık uçlu problem (LED’den 10 mA, 5 V’tan 3,3 V, yalnızca 100 Ω ile 150 Ω, 555 ile 1 Hz, karanlıkta yanan lamba, Arduino ile 12 V motor, yalnızca NAND ile XOR, 12 V’tan verimli 5 V, MOSFET ile fan, kodla çarpışma uyarısı, sınırlı servo, pil bütçesi, ters pile dayanıklı devre…). Program devrenin kopyasında test tezgâhı kurar (ışığı değiştirir, anahtarlara basar, potu çevirir) ve 1–3 yıldız verir.
+- **📖 Sözlük ve formül kartları:** 115 terim (tanım, birim, formül, örnek, ilgili ders); ders metinlerinde terimler otomatik bağlantı olur, tıklayınca açıklama baloncuğu; 29 formüllük yazdırılabilir kopya kâğıdı.
+- **🎯 Tasarım görevleri:** 20 açık uçlu problem (LED’den 10 mA, 5 V’tan 3,3 V, yalnızca 100 Ω ile 150 Ω, 555 ile 1 Hz, karanlıkta yanan lamba, Arduino ile 12 V motor, yalnızca NAND ile XOR, 12 V’tan verimli 5 V, MOSFET ile fan, kodla çarpışma uyarısı, sınırlı servo, pil bütçesi, ters pile dayanıklı devre, on kusursuz eklem, 555 kitini lehimle, arızalı kartı onar…). Program devrenin kopyasında test tezgâhı kurar (ışığı değiştirir, anahtarlara basar, potu çevirir) ve 1–3 yıldız verir.
 - **🧭 Rehberli kurulum:** her hazır projeyi adım adım kendin kur; sıradaki parça sahnede yarı saydam hayalet olarak, bağlanacak uçlar yanıp sönen noktalar olarak gösterilir; doğru yerleştirme otomatik algılanır.
-- **📝 Seviye sınavları, 🏅 rozetler ve 📜 sertifika:** her seviyede rastgele 10 soruluk sınav (%70 geçer), 18 rozet, beceri haritası ve ada özel yazdırılabilir başarı sertifikası.
+- **📝 Seviye sınavları, 🏅 rozetler ve 📜 sertifika:** her seviyede rastgele 10 soruluk sınav (%70 geçer), 24 rozet, beceri haritası ve ada özel yazdırılabilir başarı sertifikası.
+
+### 🔥 Lehim simülatörü
+
+Sol raydaki **Havya** aracı (kısayol **5**) ile delikli pertinaks, şeritli pertinaks ve hazır PCB kitleri üzerinde 3B yakın planda lehim yapılır.
+
+- **Basılı tutarak ısıt, tel ver:** pede ya da bacağa basılı tutunca ped ve bacak, uç sıcaklığına doğru gerçekçi bir ısı modeliyle ısınır; lehim teli **S** tuşu, sağ tık, ikinci parmak ya da istasyondaki büyük **Tel ver** düğmesiyle verilir.
+- **Eklem fiziği:** alaşımın erime noktası (Sn63Pb37 183 °C, SAC305 217 °C), ped/bacak sıcaklığı, lehim hacmi, flux ve oksitlenme izlenir. Her eklem **iyi / az / fazla / köprü / soğuk / kalkmış ped** olarak değerlendirilir ve 3B modeli buna göre değişir (parlak volkan, mat topak, iki pedi birleştiren damla, kararmış halka…). Isıya duyarlı parçalar (LED, entegre, transistör) uzun ısıtmada zarar görür.
+- **Lehimlenen devre gerçekten çalışır:** bacak ya da kablo ucu pede yalnız iyi bir eklemle bağlanır; soğuk eklem açık devre, köprü kısa devre olur, kalkmış ped izden kopar.
+- **Lehim istasyonu kartı:** uç sıcaklığı (200–450 °C, ısınma süresiyle), alaşım ve uç tipi, canlı ped/bacak sıcaklık ve lehim hacmi çubukları, son eklemin “neden ve nasıl düzelir” incelemesi, kart özeti; ilk kullanımda güvenlik uyarıları.
+- **Sökme ve tamir:** pompa, fitil, flux kalemi ve şerit kesici; lehimli parça sökülmeden taşınamaz; kalkmış ped jumper kabloyla onarılır.
+- **İçerik:** Seviye 13 “Lehim” (5 ders), “Lehim atölyesi” projeleri (ilk eklemler, şeritli pertinaksta LED, LED / 555 flaşör / transistörlü anahtar PCB kitleri, arızalı kart) ve üç lehim görevi.
+- **Android:** istasyon yatay düzende sağ panele yerleşir, “Tel ver” en üstte büyük düğmedir.
 
 ### 📈 Veri analizi ve grafik çizici
 
@@ -230,7 +243,8 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/ui/parts-strip.js`, `src/ui/part-thumbs.js` | Alt parça şeridi ve 3B küçük resimler |
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |
-| `src/lessons/` | Ders içerikleri (seviye 1–12), sınavlar, tasarım görevleri ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
+| `src/solder/`, `src/parts/protoboard.js`, `src/models/protoboard.js`, `src/ui/solder-station.js` | Lehim simülatörü: eklem fiziği, kart yardımcıları, PCB kitleri, havya kipi, istasyon kartı, kart ve eklem modelleri |
+| `src/lessons/` | Ders içerikleri (seviye 1–13), sınavlar, tasarım görevleri ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
 | `src/scene.js` | Sahne, kamera, akım animasyonu, fare etkileşimi |
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |
