@@ -12,6 +12,7 @@ import { L10 } from './l10.js';
 import { L11 } from './l11.js';
 import { L12 } from './l12.js';
 import { L13 } from './l13.js';
+import { L14 } from './l14.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -27,6 +28,15 @@ export const LEVELS = [
   { n: 11, title: 'Devre tasarımı', desc: 'Gereksinimden prototipe tasarım süreci, parça seçimi ve datasheet okuma, güç bütçesi, güvenilir tasarım (pull-up, dekuplaj, tolerans) ve üretime hazırlık (malzeme listesi, dışa aktarma, PCB).' },
   { n: 12, title: 'Mini projeler', desc: 'Öğrendiklerini birleştiren uzun projeler: üç bölgeli park sensörü, akıllı ev ışığı, OLED ekranlı hava istasyonu ve durum makineli hırsız alarmı.' },
   { n: 13, title: 'Lehim', desc: 'Havya ile gerçek lehim tekniği: güvenlik ve ekipman, iyi eklem, soğuk eklem ve köprü, PCB kiti, pompa ve fitille sökme, kalkmış pedi tamir.' },
+  // ---- Üniversite bölümü (track: 'uni')
+  { n: 14, track: 'uni', title: 'Devre analizi', desc: 'Elektrik devreleri I: düğüm gerilimleri ve çevre akımları yöntemleri, süperpozisyon, Thevenin–Norton eşdeğerleri ve maksimum güç aktarımı. Her ders el hesabını simülasyon ölçümüyle doğrular.' },
 ];
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13];
+/** Seviye listesinin bölümleri: temel kurs ve üniversite dersleri */
+export const TRACKS = [
+  { id: 'basic', title: 'Temel kurs', desc: 'Sıfırdan başlayıp Arduino, sensörler, güç ve lehime kadar.' },
+  { id: 'uni', title: 'Üniversite', desc: 'Elektrik-elektronik mühendisliği lisans konuları: devre analizi, geçici hal, AC güç, elektronik I–II, sayısal sistemler, güç elektroniği ve kontrol.' },
+];
+export const trackOf = (lv) => lv.track || 'basic';
+
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14];

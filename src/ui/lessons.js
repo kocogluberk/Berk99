@@ -1,5 +1,5 @@
 // Ders paneli (öğretici simülasyon): seviyeler, konu anlatımı, uygulama adımları, ölçüm/hesap soruları, sınav ve özet.
-import { LEVELS, LESSONS } from '../lessons/index.js';
+import { LEVELS, LESSONS, TRACKS, trackOf } from '../lessons/index.js';
 import { autoLink } from '../lessons/glossary.js';
 import { CHALLENGES, scoreChallenge } from '../lessons/challenges.js';
 import { drawExam, gradeExam, examPool, PASS } from '../lessons/exams.js';
@@ -9,7 +9,7 @@ export { LESSONS };
 
 const KEY = 'devre3b.lessons.v5';
 const OPEN_KEY = 'devre3b.lessons.openLevels';
-const LEVEL_ICONS = ['', '🔌', '⚖️', '🧩', '🔺', '〰️', '🔢', '💻', '📡', '🌐', '🔋', '📐', '🚀', '🔥'];
+export const LEVEL_ICONS = ['', '🔌', '⚖️', '🧩', '🔺', '〰️', '🔢', '💻', '📡', '🌐', '🔋', '📐', '🚀', '🔥', '🧮', '⏱️', '🌀', '🔬', '📶', '🎛️'];
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 /** Ders metni biçimi: **kalın**, *italik*, `kod`, satır sonu; HTML etiketlerine izin verilir (içerik bize ait). */
@@ -375,7 +375,15 @@ export class LessonPanel {
         <p class="hint">Her ders: <b>📖 Konu</b> → <b>🔧 Uygulama</b> (simülasyon kontrol eder) → <b>❓ Sınav</b> → <b>📝 Özet</b>.</p>
         ${this.badgeStripHTML()}
       </div>
-      ${LEVELS.map((lv) => {
+      ${TRACKS.map((tr) => {
+        const lvs = LEVELS.filter((lv) => trackOf(lv) === tr.id);
+        if (!lvs.length) return '';
+        const tl = LESSONS.filter((l) => lvs.some((v) => v.n === l.level));
+        const td = tl.filter((l) => this.isDone(l)).length;
+        return `<section class="ls-track ls-track-${tr.id}" data-track="${tr.id}">
+          <h3 class="ls-track-h"><span aria-hidden="true">${tr.id === 'uni' ? '🎓' : '📘'}</span><b>${esc(tr.title)}</b><small>Seviye ${lvs[0].n}–${lvs[lvs.length - 1].n} · ${td}/${tl.length} ders</small></h3>
+          <p class="hint">${esc(tr.desc)}</p>
+          ${lvs.map((lv) => {
         const ls = LESSONS.filter((l) => l.level === lv.n);
         const d = ls.filter((l) => this.isDone(l)).length;
         const isOpen = openLv.includes(lv.n);
@@ -396,6 +404,8 @@ export class LessonPanel {
             })
             .join('')}</div>
         </details>`;
+      }).join('')}
+        </section>`;
       }).join('')}
       ${this.challengesHTML()}
       <p class="hint"><button type="button" class="link ls-reset">İlerlemeyi sıfırla</button></p>`;

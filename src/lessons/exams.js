@@ -97,6 +97,14 @@ export const EXTRA = {
     { q: 'İki komşu ped arasındaki lehim köprüsünün etkisi?', options: ['Açık devre', 'Kısa devre', 'Daha iyi bağlantı', 'Etkisiz'], answer: 1, explain: 'Ayrı olması gereken iki nokta birleşir.' },
     { q: 'Ped neden kalkar?', options: ['Az ısıdan', 'Uzun süre aşırı ısıdan', 'Fazla fluxtan', 'Soğuk lehimden'], answer: 1, explain: 'Bakırı karta tutan yapıştırıcı aşırı ısıda bozulur.' },
   ],
+  // ---------------------------------------------------------------- Üniversite
+  14: [
+    { q: 'Düğüm analizinde 2 kΩ ve 500 Ω’luk iki direnç aynı düğümden toprağa bağlıysa köşegene katkıları?', options: ['2,5 kΩ', '2,5 mS', '0,4 kΩ', '400 mS'], answer: 1, explain: '0,5 mS + 2 mS = 2,5 mS: köşegen iletkenliklerin toplamıdır.' },
+    { q: 'Bir gözün akımı −3 mA çıktı. Doğru yorum?', options: ['Devre hatalı kuruldu', 'Akım 3 mA, varsayılan yönün tersine', 'Gözde akım yok', 'Kaynak tersine bağlanmalı'], answer: 1, explain: 'İşaret yalnızca yönü gösterir.' },
+    { q: 'Süperpozisyonda bağımlı (kontrollü) kaynaklar ne yapılır?', options: ['Kısa devre edilir', 'Açık devre edilir', 'Devrede bırakılır', 'İkiye bölünür'], answer: 2, explain: 'Yalnızca bağımsız kaynaklar sıfırlanır.' },
+    { q: 'V_oc = 9 V, 1 kΩ yük bağlanınca V_L = 6 V. R_th?', options: ['500 Ω', '1 kΩ', '1,5 kΩ', '3 kΩ'], answer: 0, explain: 'R_th = R_L (V_oc/V_L − 1) = 1k × 0,5 = 500 Ω.' },
+    { q: 'Hoparlör (8 Ω) bir yükseltecin 8 Ω çıkışına bağlandı. Bu neyin örneğidir?', options: ['Empedans uydurma / maksimum güç aktarımı', 'Süperpozisyon', 'Kısa devre testi', 'Norton dönüşümü'], answer: 0, explain: 'R_L = R_th: kaynaktan en çok güç alınır.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */

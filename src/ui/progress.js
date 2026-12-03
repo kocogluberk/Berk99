@@ -15,7 +15,7 @@ const levelComplete = (S, n) => levelLessons(n).every((l) => S.done.has(l.id));
 
 export const BADGES = [
   { id: 'ilk-adim', icon: '👣', title: 'İlk adım', desc: 'İlk dersini tamamla.', earned: (S) => S.done.size >= 1 },
-  ...LEVELS.map((lv) => ({ id: `lv${lv.n}`, icon: ['', '🔌', '⚖️', '🧩', '🔺', '〰️', '🔢', '💻', '📡', '🌐', '🔋', '📐', '🚀', '🔥'][lv.n] || '🎓', title: `Seviye ${lv.n}: ${lv.title}`, desc: `Seviye ${lv.n} sınavını en az %70 ile geç.`, earned: (S) => !!S.exams[lv.n]?.passed, level: lv.n })),
+  ...LEVELS.map((lv) => ({ id: `lv${lv.n}`, icon: ['', '🔌', '⚖️', '🧩', '🔺', '〰️', '🔢', '💻', '📡', '🌐', '🔋', '📐', '🚀', '🔥', '🧮', '⏱️', '🌀', '🔬', '📶', '🎛️'][lv.n] || '🎓', title: `Seviye ${lv.n}: ${lv.title}`, desc: `Seviye ${lv.n} sınavını en az %70 ile geç.`, earned: (S) => !!S.exams[lv.n]?.passed, level: lv.n })),
   { id: 'kusursuz', icon: '💯', title: 'Kusursuz', desc: 'Bir seviye sınavından %100 al.', earned: (S) => Object.values(S.exams).some((e) => e.best >= 1) },
   { id: 'yari-yol', icon: '🌗', title: 'Yarı yol', desc: 'Derslerin yarısını tamamla.', earned: (S) => S.done.size >= Math.ceil(LESSONS.length / 2) },
   { id: 'tam-kurs', icon: '🏆', title: 'Tam kurs', desc: 'Tüm dersleri tamamla.', earned: (S) => S.done.size >= LESSONS.length },
