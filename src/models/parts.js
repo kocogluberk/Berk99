@@ -378,6 +378,18 @@ function buzzer() {
   g.add(body);
   radialLegs(g, 0.5, 0.3);
   g.userData.body = body;
+  // ses dalgaları: öterken delikten yayılan halkalar
+  const waves = new THREE.Group();
+  waves.position.y = 0.93;
+  waves.visible = false;
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), new THREE.MeshBasicMaterial({ color: 0x8b8cf8, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2;
+    m.raycast = () => {};
+    waves.add(m);
+  }
+  g.add(waves);
+  g.userData.waves = waves;
   return g;
 }
 
@@ -663,6 +675,16 @@ export const MODELS = {
       const ud = obj.userData;
       ud.t = (ud.t || 0) + dt;
       ud.body.position.x = r?.sounding ? Math.sin(ud.t * 90) * 0.02 : 0;
+      if (ud.waves) {
+        ud.waves.visible = !!r?.sounding;
+        if (r?.sounding)
+          ud.waves.children.forEach((m, i) => {
+            const k = (ud.t * 1.6 + i / 3) % 1; // 0 → 1 yayılır
+            m.scale.setScalar(1 + k * 1.8);
+            m.position.y = k * 0.25;
+            m.material.opacity = 0.75 * (1 - k);
+          });
+      }
     },
   },
   ammeter: {

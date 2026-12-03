@@ -9,7 +9,8 @@ import { openEditor, editorOpen, setEditorExecLine, highlight } from './ui/edito
 import { LiveMeter } from './ui/live-meter.js';
 import { initPartsStrip, pushRecent } from './ui/parts-strip.js';
 import { partThumb } from './ui/part-thumbs.js';
-import { updateBuzzers, setMuted, click as clickSound } from './ui/audio.js';
+import { updateBuzzers, setMuted, setVolume, installUnlock, click as clickSound } from './ui/audio.js';
+installUnlock();
 import { PRESETS } from './presets.js';
 import { PROJECTS } from './projects.js';
 import { initProjectsPanel } from './ui/projects-panel.js';
@@ -1590,24 +1591,76 @@ function loadBoardCode(c, code) {
 
 // ------------------------------------------------------------------ ses
 
+/**
+ * Buzzer'ı süren kart pinindeki tone() frekansını bul: buzzer uçlarından başlayıp
+ * aradaki parçaların (direnç, transistör, sürücü…) üzerinden en çok 3 adım gidilir;
+ * toprak, kaynaklar ve kartın kendisi atlanır (aksi hâlde her pin her buzzer'a "bağlı" görünür).
+ */
+function toneFor(c) {
+  const net = sim.net;
+  if (!net) return 0;
+  const tones = new Map(); // düğüm → frekans
+  for (const b of circuit.components) {
+    const def = getPart(b.type);
+    if (!def.board) continue;
+    const st = sim.states.get(b.id);
+    const gt = gpioTerminals(def.spec);
+    for (const [g, ps] of st?.pins || []) {
+      if (!ps.tone || !gt.has(g)) continue;
+      const n = net.nodeOfKey(termKey(b.id, gt.get(g)));
+      if (n >= 0) tones.set(n, ps.tone);
+    }
+  }
+  if (!tones.size) return 0;
+  const nodesOf = (k) => circuit.terminalsOf(k).map((_, t) => net.nodeOfKey(termKey(k.id, t)));
+  const parts = circuit.components.filter((k) => {
+    const def = getPart(k.type);
+    return k.id !== c.id && !def.board && !def.breadboard && !def.source && k.type !== 'junction' && k.type !== 'note';
+  });
+  // kablolar ayrı eleman (akımı ölçülür): iki ucu aynı noktadır, adım saymadan birleştir
+  const wireEdges = circuit.wires.filter((w) => !w.broken).map((w) => [net.nodeOfKey(termKey(w.a.id, w.a.t)), net.nodeOfKey(termKey(w.b.id, w.b.t))]);
+  const closeOverWires = (set) => {
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const [x, y] of wireEdges) {
+        if (x < 0 || y < 0) continue;
+        if (set.has(x) && !set.has(y)) set.add(y), (grew = true);
+        else if (set.has(y) && !set.has(x)) set.add(x), (grew = true);
+      }
+    }
+    return set;
+  };
+  let frontier = closeOverWires(new Set(nodesOf(c).filter((n) => n >= 0)));
+  const seen = new Set(frontier);
+  for (let depth = 0; depth <= 3 && frontier.size; depth++) {
+    for (const n of frontier) if (tones.has(n)) return tones.get(n);
+    const next = new Set();
+    for (const k of parts) {
+      const ns = nodesOf(k);
+      if (!ns.some((n) => frontier.has(n))) continue;
+      for (const n of ns) if (n >= 0 && !seen.has(n)) {
+        seen.add(n);
+        next.add(n);
+      }
+    }
+    for (const n of closeOverWires(new Set(next))) if (!seen.has(n) || next.has(n)) {
+      seen.add(n);
+      next.add(n);
+    }
+    frontier = next;
+  }
+  return 0;
+}
+
 function updateAudio() {
   const active = new Map();
   const res = sim.result;
   if (res && running) {
     for (const c of circuit.components) {
       if ((c.type !== 'buzzer' && c.type !== 'speaker') || !res.comp.get(c.id)?.sounding) continue;
-      let f = c.type === 'speaker' ? 440 : 2300;
-      const n = sim.net?.nodeOfKey(termKey(c.id, 0));
-      for (const b of circuit.components) {
-        const def = getPart(b.type);
-        if (!def.board) continue;
-        const st = sim.states.get(b.id);
-        const gt = gpioTerminals(def.spec);
-        for (const [g, ps] of st?.pins || []) {
-          if (ps.tone && gt.has(g) && sim.net.nodeOfKey(termKey(b.id, gt.get(g))) === n) f = ps.tone;
-        }
-      }
-      active.set(c.id, f);
+      // tone() ile sürülüyorsa o nota; değilse aktif buzzer'ın kendi sesi (~2,3 kHz) / hoparlör 440 Hz
+      active.set(c.id, toneFor(c) || (c.type === 'speaker' ? 440 : 2300));
     }
   }
   updateBuzzers(active);
@@ -1796,6 +1849,25 @@ $('#t-flow').addEventListener('change', (e) => view.setFlowVisible(e.target.chec
 $('#t-labels').addEventListener('change', (e) => view.setLabelsVisible(e.target.checked));
 $('#t-volt').addEventListener('change', (e) => view.setVoltageColors(e.target.checked));
 $('#t-sound').addEventListener('change', (e) => setMuted(!e.target.checked));
+{
+  const vol = $('#vol');
+  let v0 = 50;
+  try {
+    v0 = Number(localStorage.getItem('devre3b.vol') ?? 50);
+  } catch {
+    /* depolama yok */
+  }
+  vol.value = String(v0);
+  setVolume(v0 / 100);
+  vol.addEventListener('input', () => {
+    setVolume(vol.value / 100);
+    try {
+      localStorage.setItem('devre3b.vol', vol.value);
+    } catch {
+      /* depolama yok */
+    }
+  });
+}
 $('#fit').addEventListener('click', () => view.fitView());
 $('#btn-run').addEventListener('click', () => {
   running = !running;
