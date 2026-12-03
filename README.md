@@ -9,6 +9,8 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 ## Gerçek ölçülü 3B modeller ve 60 yeni parça (v1.16.0)
 
 - **Tüm parçalar baştan modellendi:** her parça üretici datasheet ölçülerine göre koddan (prosedürel) çiziliyor — 1 sahne birimi = 5,08 mm, bacak aralığı 2,54 mm. Dirençlerde gerçek gövde boyları (⅛–2 W) ve renk bantları, elektrolitiklerde boy tablosu, kılıf baskısı ve havalandırma çentiği, LED’lerde flanşlı kubbe ve iç örs/çubuk, TO-92 / TO-126 / TO-220 kılıflar ve üst yazıları, DIP entegrelerde çentik, pin-1 noktası ve üretici yazısı; modüllerde gerçek PCB (lehim maskesi, serigrafi pin adları, SMD parçalar, montaj delikleri, başlık pinleri).
+- **Canlı ayrıntılar:** ölçü aletlerinde gerçek ekranlar ve ibreler (multimetre 7 segmentli, ampermetre/voltmetre otomatik ölçek), 7 segment göstergelerde parça parça yanan segmentler, solenoit pistonu ve yayı, lazer noktası ve ışını, bükülen flex sensör, su seviyesine göre ıslanan sensör, aşırı gerilimde kömürleşen tantal, röle modülünde tetik jumper'ı ve kontak sarsıntısı.
+- **Hazır devreler kendini düzenler:** gerçek boyutlu modeller (masa güç kaynağı, 16×2 LCD, RC522…) komşularına binmesin diye proje, ders ve cihaz devreleri yüklenirken breadboard'a takılı olmayan parçalar en yakın boş yere kaydırılır; kablolar uçlara bağlı olduğundan devre değişmez.
 - **DIP entegreler gerçek 0,3" (7,62 mm) aralıkta:** breadboard’un e–f sıralarına oturur. Eski kayıtlar (dosya sürümü 2) açılırken entegreler otomatik olarak aynı şeritlere kaydırılır.
 - **60 yeni parça** (hepsi elektriksel modelli, teknik bilgi kartlı, fiyatlı):
   - *Mantık:* 74HC02, 74HC14 (Schmitt), 74HC10/11/27 (3 girişli), CD4001, CD4011, CD4069, CD4070, CD4071, CD4081, CD4093.
