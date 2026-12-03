@@ -3,7 +3,7 @@
 // güç bağlantıları, çıkış elemanları ve sensör modülleri. Ölçüler üretici datasheet'lerinden (mm) alınmıştır;
 // terminal konumları parça tanımlarından (localTerminals) okunur, bacaklar terminalde y = 0'da biter.
 import * as THREE from 'three';
-import { mm, M, pbr, at, rbox, cylY, cylX, cylZ, lathe, latheX, wirePath, strip, roundRectPts, printText, decal, canvasTex, pcb, silkText, silkPad, trace, headerDown, smd, crystalHC49, screwTerminal, axialLeads, radialLeads } from './kit.js';
+import { mm, M, pbr, at, rbox, cylY, cylX, cylZ, lathe, latheX, wirePath, strip, roundRectPts, printText, decal, canvasTex, pcb, silkText, silkPad, trace, headerDown, smd, crystalHC49, screwTerminal, axialLeads } from './kit.js';
 import { dipWith, pkg92, pkg220 } from './passive.js';
 import { addGlow } from '../common.js';
 import { localTerminals } from '../../parts/index.js';
@@ -162,11 +162,11 @@ const DIP_MARKS = {
   cd4071: { lines: ['CD4071BE'], sub: '2334  G4', logo: 'TI' },
   cd4081: { lines: ['CD4081BE'], sub: '2340  G4', logo: 'TI' },
   cd4093: { lines: ['CD4093BE'], sub: '2329  G4', logo: 'TI' },
-  lm741: { lines: ['UA741CP'], sub: '2344 K4', logo: 'TI' },
-  tl072: { lines: ['TL072CP'], sub: '2339 HJ', logo: 'TI' },
-  lm393: { lines: ['LM393P'], sub: '2342 E4', logo: 'TI' },
+  lm741: { lines: ['UA741CP'], sub: '2344 K4' },
+  tl072: { lines: ['TL072CP'], sub: '2339 HJ' },
+  lm393: { lines: ['LM393P'], sub: '2342 E4' },
   mcp6002: { lines: ['MCP6002', 'I/P'], sub: '2336 2BK' },
-  lm386: { lines: ['LM386N-1'], sub: '2329 NOPB', logo: 'TI' },
+  lm386: { lines: ['LM386N-1'], sub: '2329 NOPB' },
   lm324: { lines: ['LM324N'], sub: '2340 3KM', logo: 'TI' },
   lm339: { lines: ['LM339N'], sub: '2335 E4', logo: 'TI' },
 };
@@ -236,11 +236,8 @@ function photodiode(c) {
   g.add(at(rbox(mm(2.75), mm(0.04), mm(0.18), M.alu(), 0), 0, y0 + hb + mm(0.26), mm(1.5)));
   g.add(wirePath([[mm(-0.9), y0 + hb + mm(0.3), mm(-0.9)], [mm(-1.3), y0 + hb + mm(0.6), mm(-1.6)], [mm(-1.6), y0 + hb + mm(0.15), mm(-2.1)]], mm(0.04), M.gold(), 5));
   // şeffaf epoksi pencere (üst katman)
-  const win = rbox(bw - mm(0.3), mm(0.8), bd - mm(0.3), pbr(0xdfe9ea, { rough: 0.05, opacity: 0.28, noise: false }), mm(0.2));
+  const win = rbox(bw, mm(0.8), bd, pbr(0xdfe9ea, { rough: 0.05, opacity: 0.28, noise: false }), mm(0.2));
   g.add(at(win, 0, y0 + hb + mm(0.4), 0));
-  const rim = rbox(bw, mm(0.8), bd, pbr(0x111214, { rough: 0.5, opacity: 0.0, noise: false }), mm(0.2));
-  rim.visible = false;
-  g.add(rim);
   // yassı bacaklar: gövde yanlarından çıkar, aşağı kıvrılır
   pins.forEach(([px, pz]) => {
     const s = Math.sign(px) || 1;
@@ -292,7 +289,8 @@ function crystal(c) {
       ctx.save();
       ctx.translate(W / 2, H / 2);
       ctx.rotate(-PI / 2);
-      lines(ctx, H, W, ['32.768K'], { color: '#40444a' });
+      ctx.translate(-H / 2, -W / 2);
+      lines(ctx, H, W, ['32.768K'], { color: '#40444a', scale: 0.8 });
       ctx.restore();
     }, { opacity: 0.85 });
     g.add(at(t, 0, lift + mm(3), mm(1.02)));
@@ -307,9 +305,8 @@ function crystal(c) {
   const can = crystalHC49(fs, { lift });
   g.add(can);
   // alt flanş (kaynak kenarı) ve yalıtım pulu
-  const fl = rbox(mm(11.4), mm(0.45), mm(4.95), M.nickel(), mm(2.4), 3);
-  g.add(at(fl, 0, lift + mm(0.22), 0));
-  g.add(at(ptext(['SKC'], mm(3), mm(1.2), { color: '#3a3d42', opacity: 0.8 }), mm(-3.6), lift + mm(3.52), 0));
+  const fl = rbox(mm(11.3), mm(0.35), mm(4.85), M.nickel(), mm(2.3), 3);
+  g.add(at(fl, 0, lift + mm(0.17), 0));
   pins.forEach(([px, pz], i) => {
     const s = i ? 1 : -1;
     g.add(wirePath([[s * mm(2.44), lift + mm(0.1), 0], [px, mm(0.2), pz], [px, 0, pz]], mm(0.22)));
@@ -340,18 +337,12 @@ function tantalum(c) {
   const body = new THREE.Mesh(geo, bodyMat);
   g.add(at(body, 0, lift + mm(h) / 2, 0));
   const vs = String(V).replace('.', ',');
-  const txt = vtext(mm(w) * 0.72, mm(h) * 0.52, (ctx, W, H) => {
-    lines(ctx, W, H * 0.66, [TANT_CODE[uF] || '106'], { color: '#3b2604', scale: 0.82, weight: 800 });
-    ctx.save();
-    ctx.translate(0, H * 0.62);
-    lines(ctx, W, H * 0.36, [`${vs}V`], { color: '#3b2604', scale: 0.8 });
-    ctx.restore();
-  }, { opacity: 0.9 });
-  g.add(at(txt, mm(0.25), lift + mm(h) * 0.45, mm(t) / 2 + mm(0.05)));
+  const txt = vtext(mm(w) * 0.7, mm(h) * 0.48, (ctx, W, H) => lines(ctx, W, H, [TANT_CODE[uF] || '106', `${vs}V`], { color: '#3b2604', scale: 0.7, weight: 800 }), { opacity: 0.9 });
+  g.add(at(txt, mm(0.3), lift + mm(h) * 0.46, mm(t) / 2 + mm(0.06)));
   // + işareti (artı bacak −x tarafında) ve kutup çizgisi
   const plus = vtext(mm(1.6), mm(1.6), (ctx, W, H) => lines(ctx, W, H, ['+'], { color: '#3b2604', weight: 900, scale: 1.1 }), { opacity: 0.95 });
-  g.add(at(plus, -mm(w) * 0.3, lift + mm(h) * 0.78, mm(t) * 0.36));
-  plus.rotation.x = -0.6;
+  g.add(at(plus, -mm(w) * 0.26, lift + mm(h) * 0.74, mm(t) * 0.42));
+  plus.rotation.set(-0.35, -0.25, 0);
   pins.forEach(([px, pz], i) => {
     const s = i ? 1 : -1;
     g.add(wirePath([[s * mm(1.27), lift + mm(0.8), 0], [s * mm(1.27), lift - mm(0.6), 0], [px, mm(0.8), pz], [px, 0, pz]], mm(0.25)));
@@ -572,7 +563,7 @@ function bigbutton(c) {
   // kare gövde boynu (kapağın oturduğu)
   g.add(at(cylY(mm(3.3), mm(3.3), mm(1), pbr(0x26272b, { rough: 0.5 }), 24), 0, y0 + mm(4.1), cz));
   const capC = CAP_COLORS[c.props.capColor] ?? CAP_COLORS.red;
-  const cap = lathe([[0.001, mm(4.2)], [mm(3.5), mm(4.15)], [mm(4.9), mm(3.9)], [mm(5.6), mm(3.3)], [mm(5.75), mm(2.4)], [mm(5.75), 0], [mm(5.1), 0]], pbr(capC, { rough: 0.35, clearcoat: 0.3 }), 40);
+  const cap = lathe([[mm(5.1), 0], [mm(5.75), 0], [mm(5.75), mm(2.4)], [mm(5.6), mm(3.3)], [mm(4.9), mm(3.9)], [mm(3.5), mm(4.15)], [0.001, mm(4.2)]], pbr(capC, { rough: 0.35, clearcoat: 0.3 }), 40);
   const capG = new THREE.Group();
   capG.add(cap);
   capG.position.set(0, y0 + mm(4.4), cz);
@@ -642,8 +633,7 @@ function usbc(c) {
     color: 'black',
     labels: ['V+', 'G'],
     draw: (ctx, S) => {
-      silkText(ctx, S, 'TYPE-C', 0, L(0.8), 1.3);
-      silkText(ctx, S, '5V', L(-4), L(3.2), 1.1);
+      silkText(ctx, S, 'TYPE-C 5V', 0, L(0.4), 1.2);
       trace(ctx, S, [[L(-2.54), L(5.6)], [L(-2.54), L(-1)]], 0.6);
       trace(ctx, S, [[L(2.54), L(5.6)], [L(2.54), L(-1)]], 0.6);
     },
@@ -952,7 +942,7 @@ function meshTexture() {
     ctx.fillStyle = '#a9afb6';
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#2b2e33';
-    for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) ctx.fillRect(x + 1, y + 1, 2.4, 2.4);
+    for (let y = 0; y < H; y += 8) for (let x = 0; x < W; x += 8) ctx.fillRect(x + 1.5, y + 1.5, 5, 5);
   });
   meshTex.wrapS = meshTex.wrapT = THREE.RepeatWrapping;
   return meshTex;
@@ -974,9 +964,9 @@ function mqSensor(x, z, y, name) {
   const g = new THREE.Group();
   g.add(at(cylY(mm(9.75), mm(9.75), mm(3.2), pbr(0x4a2c1a, { rough: 0.55 }), 48), 0, mm(1.6), 0));
   g.add(at(lathe([[mm(8.2), mm(3.2)], [mm(9.9), mm(3.2)], [mm(9.9), mm(4.6)], [mm(8.6), mm(5.2)], [mm(8.3), mm(5.2)]], M.steel(), 48), 0, 0, 0));
-  const side = new THREE.Mesh(new THREE.CylinderGeometry(mm(8.2), mm(8.2), mm(9.6), 48, 1, true), meshMat(16, 3));
+  const side = new THREE.Mesh(new THREE.CylinderGeometry(mm(8.2), mm(8.2), mm(9.6), 48, 1, true), meshMat(7, 1.4));
   g.add(at(side, 0, mm(5.2) + mm(4.8), 0));
-  const topM = new THREE.Mesh(new THREE.CircleGeometry(mm(8.2), 48), meshMat(5, 5));
+  const topM = new THREE.Mesh(new THREE.CircleGeometry(mm(8.2), 48), meshMat(2.4, 2.4));
   topM.rotation.x = -PI / 2;
   g.add(at(topM, 0, mm(14.8), 0));
   g.add(at(lathe([[mm(8.0), mm(14.6)], [mm(8.35), mm(14.6)], [mm(8.35), mm(15.0)], [mm(7.6), mm(15.0)]], M.steel(), 48), 0, 0, 0));
@@ -996,7 +986,7 @@ function mqModule(name) {
       color: 'blue',
       holes: [],
       draw: (ctx, S) => {
-        silkText(ctx, S, name, L(6.2), L(4.5), 1.4);
+        silkText(ctx, S, name, 0, L(9.3), 1.1);
         silkText(ctx, S, 'PWR', L(-7.6), L(9.4), 0.9);
         silkText(ctx, S, 'DO', L(7.6), L(9.4), 0.9);
         ctx.strokeStyle = S.silk;
@@ -1054,11 +1044,7 @@ function tcrt5000(c) {
   g.add(at(rbox(mm(0.6), mm(6.2), mm(5.8), pbr(0x0a0a0b, { rough: 0.7 }), 0), sx, top + mm(3.9), sz));
   g.add(at(cylY(mm(1.45), mm(1.45), mm(0.6), pbr(0x3b68c4, { rough: 0.1, opacity: 0.85 }), 20), sx - mm(2.5), top + mm(7.05), sz));
   g.add(at(cylY(mm(1.45), mm(1.45), mm(0.6), pbr(0x050506, { rough: 0.08 }), 20), sx + mm(2.5), top + mm(7.05), sz));
-  // zemin göstergesi: sensör altında beyaz / siyah kart şeridi
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.8 });
-  const fl = rbox(mm(16), mm(0.3), mm(10), floorMat, 0);
-  g.add(at(fl, sx, mm(0.15), sz));
-  Object.assign(g.userData, { pwr, det, floorMat });
+  Object.assign(g.userData, { pwr, det });
   return g;
 }
 
@@ -1186,17 +1172,17 @@ function uvsensor(c) {
     color: 'purple',
     holes: [[4.2, -6, 1.5]],
     draw: (ctx, S) => {
-      silkText(ctx, S, 'GY-ML8511', L(0), L(2.2), 1.0);
-      silkText(ctx, S, 'UV', L(-4), L(-5.6), 1.2);
+      silkText(ctx, S, 'GY-ML8511', L(-1.4), L(-7.4), 1.0);
+      silkText(ctx, S, 'UV', L(-4.6), L(-3.6), 1.2);
     },
   });
   const [ux, uz] = P(-0.6, -3.6);
   g.add(at(rbox(mm(4), mm(0.8), mm(4), pbr(0x2a2b2e, { rough: 0.45 }), mm(0.1)), ux, top + mm(0.4), uz));
   g.add(at(rbox(mm(2.2), mm(0.06), mm(2.2), pbr(0x8f86b5, { metal: 0.4, rough: 0.2 }), 0), ux, top + mm(0.82), uz));
   g.add(at(rbox(mm(0.8), mm(0.06), mm(0.8), pbr(0x4a3f78, { metal: 0.6, rough: 0.2 }), 0), ux, top + mm(0.84), uz));
-  g.add(smd('sot23', ...P(-3.4, 5), top, { w: 2.9, d: 1.6, h: 1.1, marking: ['662K'] }));
-  for (const [lx, lz] of [[1.2, 5.2], [3.8, 5.2]]) g.add(c0603(...P(lx, lz), top, PI / 2));
-  g.add(r0603(...P(3, -0.6), top));
+  g.add(smd('sot23', ...P(-3.4, 1.8), top, { w: 2.9, d: 1.6, h: 1.1, marking: ['662K'] }));
+  for (const [lx, lz] of [[1.2, 2], [3.8, 2]]) g.add(c0603(...P(lx, lz), top, PI / 2));
+  g.add(r0603(...P(3.6, -2.6), top, PI / 2));
   return g;
 }
 
@@ -1441,15 +1427,7 @@ export const MODELS = {
   electromagnet: { build: electromagnet },
   tcrt5000: {
     build: tcrt5000,
-    update(obj, c, r) {
-      sensorLeds(obj, c, r);
-      const white = !!c.props.obstacle;
-      const m = obj.userData.floorMat;
-      if (m.userData.white !== white) {
-        m.userData.white = white;
-        m.color.set(white ? 0xf2f2ee : 0x141416);
-      }
-    },
+    update: sensorLeds,
   },
   waterlevel: {
     build: waterlevel,
