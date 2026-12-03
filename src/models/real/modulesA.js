@@ -357,20 +357,20 @@ function lcd(c) {
   // arka ışık LED tırnakları (A, K)
   for (const dz of [-2.2, 2.2]) s.add(at(rbox(mm(2.2), mm(0.6), mm(3), M.solder(), mm(0.2)), cx + mm(D.bw / 2 + 2.2), ltop + mm(0.3), lz + mm(dz)));
   // metal çerçeve (kalaylı sac): pencere = görüş alanı
-  const bezH = mm(7);
-  const bez = extrudeXZ(roundRectPts(mm(D.bw), mm(D.bd), mm(0.8)), bezH, pbr(0xc3c8ce, { metal: 0.85, rough: 0.32 }), [roundRectPts(mm(D.vw + 1), mm(D.vd + 1), mm(0.4)).reverse()]);
+  const bezH = mm(6.5);
+  const bez = extrudeXZ(roundRectPts(mm(D.bw), mm(D.bd), mm(0.8)), bezH, pbr(0xb4bac1, { metal: 0.8, rough: 0.42 }), [roundRectPts(mm(D.vw + 1), mm(D.vd + 1), mm(0.4)).reverse()]);
   bez.position.set(cx, ltop, lz);
   s.add(bez);
   // kenar sabitleme tırnakları
   for (const sx of [-1, 1]) s.add(at(rbox(mm(3), mm(1.2), mm(0.6), pbr(0xc3c8ce, { metal: 0.85, rough: 0.32 }), 0), cx + sx * mm(D.bw / 3), ltop + mm(0.6), lz + mm(D.bd / 2 + 0.3)));
   // iç siyah çerçeve (görüş alanı ile metal pencere arası)
-  s.add(at(rbox(mm(D.vw + 1), mm(5.2), mm(D.vd + 1), pbr(0x101214, { rough: 0.7 }), 0), cx, ltop + mm(2.6), lz));
+  s.add(at(rbox(mm(D.vw + 1), mm(4.6), mm(D.vd + 1), pbr(0x101214, { rough: 0.7 }), 0), cx, ltop + mm(2.3), lz));
   g.add(bake(s));
   const disp = screen(mm(D.vw), mm(D.vd), 512);
-  disp.position.set(cx, ltop + mm(5.25), lz);
+  disp.position.set(cx, ltop + mm(4.65), lz);
   disp.userData.keep = true;
   g.add(disp);
-  g.add(at(rbox(mm(D.vw), mm(0.2), mm(D.vd), M.glass(), 0), cx, ltop + mm(5.45), lz));
+  g.add(at(rbox(mm(D.vw), mm(0.2), mm(D.vd), M.glass(), 0), cx, ltop + mm(4.85), lz));
   Object.assign(g.userData, { disp, lcdDim: D });
   return g;
 }
@@ -1607,14 +1607,14 @@ function fcModule(kind) {
       chip0805(s, ...B.P(-mm(9.5), z0 - mm(5.6)), top, 'r', Math.PI / 2);
       // MQ-2: bakalit taban Ø19,8 + çift katlı paslanmaz örgü kapak, toplam 16 mm
       const [sx, sz] = B.P(0, -d / 2 + mm(10.5));
-      s.add(at(cylY(mm(9.9), mm(9.9), mm(6.2), pbr(0x3d2a1c, { rough: 0.7 }), 40), sx, top + mm(3.1), sz));
-      s.add(at(cylY(mm(9.7), mm(9.7), mm(1.2), M.steel(), 40), sx, top + mm(6.6), sz));
-      const capSide = new THREE.Mesh(new THREE.CylinderGeometry(mm(8.6), mm(8.6), mm(8.6), 40, 1, true), meshMat(6));
-      capSide.position.set(sx, top + mm(11.5), sz);
+      s.add(at(cylY(mm(9.9), mm(9.9), mm(4), pbr(0x2e2119, { rough: 0.7 }), 40), sx, top + mm(2), sz));
+      s.add(at(cylY(mm(9.7), mm(9.7), mm(1.6), M.steel(), 40), sx, top + mm(4.8), sz));
+      const capSide = new THREE.Mesh(new THREE.CylinderGeometry(mm(8.6), mm(8.6), mm(10.2), 40, 1, true), meshMat(6));
+      capSide.position.set(sx, top + mm(10.7), sz);
       s.add(capSide);
       s.add(at(cylY(mm(8.6), mm(8.6), mm(0.1), meshMat(3), 40), sx, top + mm(15.8), sz));
       s.add(at(new THREE.Mesh(new THREE.TorusGeometry(mm(8.6), mm(0.5), 6, 40).rotateX(Math.PI / 2), M.steel()), sx, top + mm(15.8), sz));
-      s.add(at(new THREE.Mesh(new THREE.TorusGeometry(mm(8.6), mm(0.45), 6, 40).rotateX(Math.PI / 2), M.steel()), sx, top + mm(7.3), sz));
+      s.add(at(new THREE.Mesh(new THREE.TorusGeometry(mm(8.6), mm(0.45), 6, 40).rotateX(Math.PI / 2), M.steel()), sx, top + mm(5.8), sz));
     } else if (kind === 'soundsensor') {
       pot(mm(3), -mm(1), Math.PI / 2);
       s.add(ic(B, 'soic', -mm(3.6), -mm(1.6), { w: 4.9, d: 3.9, h: 1.5, n: 8, marking: ['LM393'], rot: Math.PI / 2 }));
