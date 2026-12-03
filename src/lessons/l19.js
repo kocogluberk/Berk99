@@ -95,7 +95,7 @@ function converter(kind) {
   const ind = L.add('inductor', { inductance: 47, resistance: 0.2 }, 2, 0);
   const d = L.add('schottky', {}, kind === 'buck' ? -4 : 6, kind === 'buck' ? 4 : -4, kind === 'buck' ? 3 : 0);
   const c = L.add('electrolytic', { capacitance: 470, ratedVoltage: 63 }, 10, 3, 1);
-  const r = L.add('resistor', { resistance: kind === 'buck' ? 10 : 47 }, 14, 3, 1);
+  const r = L.add('resistor', { resistance: kind === 'buck' ? 10 : 68, ratedPower: 10, kind: 'wire' }, 14, 3, 1);
   const vm = L.add('voltmeter', {}, 18, 3, 1);
   const sc = L.add('scope', { timeDiv: 0.0005, vDiv1: 5, vDiv2: 5 }, 6, 11);
   fg.label = 'PWM sürücü';
@@ -286,7 +286,7 @@ export const L19 = [
     title: '19.3 Buck (düşürücü) dönüştürücü',
     tagline: 'Verimli gerilim düşürme',
     duration: '35 dk',
-    parts: ['N-MOSFET (IRLZ44N)', 'PWM sürücü (kare, görev oranı ayarlı)', 'Bobin 47 mH', 'Schottky diyot', '470 µF', 'Yük 10 Ω', 'Osiloskop'],
+    parts: ['N-MOSFET (IRLZ44N)', 'PWM sürücü (kare, görev oranı ayarlı)', 'Bobin 47 mH', 'Schottky diyot', '470 µF', 'Yük 10 Ω (10 W)', 'Osiloskop'],
     goals: ['Bobin volt-saniye dengesinden V_ç = D·V_g’yi türetmek', 'Lineer regülatöre göre verim üstünlüğünü hesaplamak', 'Akım dalgalanmasını (ripple) frekans ve L ile ilişkilendirmek'],
     theory: [
       { h: 'Anahtarlamalı güç kaynağının fikri' },
@@ -324,7 +324,7 @@ export const L19 = [
     title: '19.4 Boost (yükseltici) dönüştürücü',
     tagline: 'Girişten yüksek DC',
     duration: '30 dk',
-    parts: ['N-MOSFET (alt taraf)', 'PWM sürücü', 'Bobin 47 mH', 'Schottky diyot', '470 µF / 63 V', 'Yük 47 Ω', 'Osiloskop'],
+    parts: ['N-MOSFET (alt taraf)', 'PWM sürücü', 'Bobin 47 mH', 'Schottky diyot', '470 µF / 63 V', 'Yük 68 Ω (10 W)', 'Osiloskop'],
     goals: ['Boost için V_ç = V_g/(1 − D) bağıntısını türetmek', 'D → 1’de idealden sapmayı (parazitik dirençler) açıklamak', 'Güç korunumu ile giriş akımını hesaplamak'],
     theory: [
       { h: 'Bobin enerji pompası' },
@@ -338,11 +338,11 @@ export const L19 = [
     setup() {
       return converter('boost').c;
     },
-    setupText: '12 V girişli **boost** dönüştürücü: alt taraf MOSFET, 500 Hz, başlangıçta **D = %50**, yük 47 Ω. CH1 anahtarlama düğümü (drain), CH2 çıkış.',
+    setupText: '12 V girişli **boost** dönüştürücü: alt taraf MOSFET, 500 Hz, başlangıçta **D = %50**, yük 68 Ω. CH1 anahtarlama düğümü (drain), CH2 çıkış.',
     steps: [
       { kind: 'calc', text: 'D = 0,5 için ideal çıkış gerilimi kaç V?', unit: 'V', answer: 24, tol: 0.01, why: '12 / (1 − 0,5) = 24 V.' },
       { kind: 'measure', text: 'Çıkış voltmetresi kaç V gösteriyor?', unit: 'V', answer: (x) => vout(x), tol: 0.04, abs: 0.1, why: 'Diyot düşümü ve bobin direnci yüzünden 24 V’un biraz altında.' },
-      { kind: 'calc', text: 'Kayıpsız varsayımla 24 V / 47 Ω yük için **giriş** akımı kaç A? ', unit: 'A', answer: 1.021, tol: 0.03, why: 'P = 24²/47 = 12,26 W → I_g = 12,26/12 ≈ 1,02 A (= 2 × I_ç).' },
+      { kind: 'calc', text: 'Kayıpsız varsayımla 24 V / 68 Ω yük için **giriş** akımı kaç A?', unit: 'A', answer: 0.706, tol: 0.03, why: 'P = 24²/68 = 8,47 W → I_g = 8,47/12 ≈ 0,71 A (= 2 × I_ç).' },
       { text: 'Görev oranını ayarlayarak çıkışı **18 V ± 1 V** yap.', hint: 'İdealde D = 1 − 12/18 ≈ %33.', check: (x) => Math.abs(vout(x) - 18) <= 1 && duty(x) < 0.5, why: '1/(1 − D) = 1,5.' },
       { kind: 'predict', text: 'D’yi %95’e çıkarsan çıkış 240 V olur mu?', options: ['Evet, 12/0,05 = 240 V', 'Hayır: bobin direnci ve diyot kayıpları oranı sınırlar, çıkış düşebilir bile', 'Çıkış sıfır olur', 'Giriş gerilimine eşit olur'], answer: 1, why: 'Paydadaki r_L/((1 − D)²R) terimi patlar: pratik tek kademe boost ~5–8× ile sınırlıdır.' },
     ],

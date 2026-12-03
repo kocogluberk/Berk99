@@ -257,6 +257,13 @@ const DICT = {
   'Elektriğin temelleri': 'Electricity basics', 'Bileşenleri tanıyalım': 'Getting to know components',
   'Yarı iletkenler ve analog devreler': 'Semiconductors and analog circuits', 'Alternatif akım ve ölçüm': 'Alternating current and measurement',
   'Dijital elektronik ve mikrodenetleyiciler': 'Digital electronics and microcontrollers', 'Bu ders tamamlandı.': 'Lesson completed.',
+  'Temel kurs': 'Core course', 'Üniversite': 'University',
+  'Sıfırdan başlayıp Arduino, sensörler, güç ve lehime kadar.': 'From zero to Arduino, sensors, power and soldering.',
+  'Elektrik-elektronik mühendisliği lisans konuları: devre analizi, geçici hal, AC güç, elektronik I–II, sayısal sistemler, güç elektroniği ve kontrol.': 'Undergraduate electrical engineering topics: circuit analysis, transients, AC power, electronics I–II, digital systems, power electronics and control.',
+  'Geçici hal: birinci ve ikinci derece devreler': 'Transients: first- and second-order circuits',
+  'AC devre analizi ve güç': 'AC circuit analysis and power', 'Elektronik I: diyot ve transistör devreleri': 'Electronics I: diode and transistor circuits',
+  'Elektronik II: op-amp devreleri ve osilatörler': 'Electronics II: op-amp circuits and oscillators',
+  'Sayısal sistemler, güç elektroniği ve kontrol': 'Digital systems, power electronics and control',
 };
 
 const PATTERNS = [
@@ -264,6 +271,7 @@ const PATTERNS = [
   [/^Uygulama (\d+\/\d+)$/, (m) => `Practice ${m[1]}`],
   [/^Sınav (\d+\/\d+)$/, (m) => `Quiz ${m[1]}`],
   [/^Seviye (\d+)$/, (m) => `Level ${m[1]}`],
+  [/^Seviye (\d+)–(\d+) · (\d+)\/(\d+) ders$/, (m) => `Levels ${m[1]}–${m[2]} · ${m[3]}/${m[4]} lessons`],
   [/^(\d+) \/ (\d+) ders tamamlandı$/, (m) => `${m[1]} / ${m[2]} lessons completed`],
   [/^(\d+) \/ (\d+) ders tamamlandı · (\d+) seviye$/, (m) => `${m[1]} / ${m[2]} lessons completed · ${m[3]} levels`],
   [/^(\d+)\/(\d+) sınav sorusu doğru$/, (m) => `${m[1]}/${m[2]} quiz answers correct`],

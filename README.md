@@ -74,7 +74,7 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 
 ### Gerçekçi simülasyon
 
-- Düğüm gerilimi analizi (Ohm + Kirchhoff). Diyot, LED, transistör ve MOSFET için Newton-Raphson; kondansatör ve bobin için zaman adımlı çözüm.
+- Düğüm gerilimi analizi (Ohm + Kirchhoff). Diyot, LED, transistör ve MOSFET için Newton-Raphson; kondansatör ve bobin için zaman adımlı çözüm (ikinci dereceden Gear/BDF2 tümleme: AC ve rezonans devrelerinde yapay sönüm yok, eşit olmayan adımda geri Euler’e düşer).
 - LED seri direnç olmadan **yanar**, elektrolitik kondansatör ters bağlanınca **patlar**, sigorta **atar**, ampul aşırı güçte **yanar**, direnç ısınır.
 - Aşırı yüklenen parçalar ısınır, **duman çıkarır** ve uzun süre aşırı yükte **yanar** (alev efekti). Yanan parça "Yenisiyle değiştir" ile onarılır.
 - Gerçekçi pil boşalması (mAh kapasite, boşalma eğrisi, kalan süre), şarj edilebilir Li-ion, güneş paneli ile şarj.
@@ -103,7 +103,7 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 
 ### Dersler
 
-**Öğretici simülasyon:** 13 seviyede 81 detaylı ders. Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 19 seviyede 111 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13, 81 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
 
 - **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.
@@ -126,11 +126,22 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 | 12 · Mini projeler | Üç bölgeli park sensörü · akıllı ev ışığı (PIR + LDR + röle + 12 V lamba) · OLED ekranlı hava istasyonu (DHT11 + BMP280) · durum makineli hırsız alarmı (şifre, seri komut) |
 | 13 · Lehim | Havya, alaşımlar, flux ve güvenlik · iyi eklem (ısıt → tel ver → çek) · soğuk eklem ve lehim köprüsü · ilk PCB kiti · pompa ve fitille sökme, kalkmış pedi jumper ile tamir |
 
+**🎓 Üniversite bölümü** — tam türetmeler, çözümlü örnekler ve “sık hata” kutuları; her derste simülasyon ölçümü teorik sonuçla karşılaştırılır:
+
+| Seviye | Dersler |
+| --- | --- |
+| 14 · Devre analizi | Düğüm gerilimleri · çevre akımları · süperpozisyon · Thevenin/Norton (V_açık ve I_kısa ile R_th) · maksimum güç aktarımı |
+| 15 · Geçici hal | RC adım cevabı ve τ · RL ve bobin akımının sürekliliği · seri RLC, ω₀ ve ζ · az/kritik/aşırı sönüm · Laplace ile s-domeni çözüm |
+| 16 · AC ve güç | Fazör ve empedans (osiloskopla faz farkı) · rezonans, Q ve bant genişliği · aktif/reaktif/görünür güç · güç faktörü düzeltme · trafo ile empedans uydurma, üç faz |
+| 17 · Elektronik I | Diyot modelleri ve yük doğrusu · kırpıcı/kenetleyici · BJT gerilim bölücü kutuplama · ortak emetör küçük sinyal kazancı · MOSFET ortak kaynak ve g_m |
+| 18 · Elektronik II | İdeal op-amp, evirici/evirmeyen ve doyma · toplayıcı ve fark yükselteci · integratör · Sallen–Key alçak geçiren · Schmitt tetikleyici ve relaksasyon osilatörü |
+| 19 · Sayısal, güç, kontrol | Boole cebri ve Karnaugh haritası · 74HC74 ile ripple sayıcı (FSM) · buck dönüştürücü · boost dönüştürücü · Arduino ile P/PI geri besleme kontrolü |
+
 ### Öğrenme araçları
 
 - **🔎 Neden? paneli:** seçili parçanın davranışını o anki gerçek değerlerle formül formül açıklar (Ohm yasası, LED akımı ve önerilen direnç, kondansatörde Q, E ve bağlı dirençle τ, transistör bölgesi ve β, MOSFET Vgs, op-amp girişleri, 555 frekansını bağlı R1/R2/C’den bulur…); bağlantı noktalarında Kirchhoff akım toplamı; “Konuyu öğren” ilgili dersi açar.
 - **🧮 Araçlar sekmesi:** renk kodu (iki yönlü), LED direnci, gerilim bölücü (hedef için R2), Ohm/güç çarkı, RC (dolma eğrisi), 555 (hedef frekans için R2), seri/paralel, pil ömrü ve ADC hesaplayıcıları; `4k7`, `100n` gibi girişler, E12/E24’e yuvarlama, sonucu tek tıkla seçili parçaya uygulama.
-- **📖 Sözlük ve formül kartları:** 115 terim (tanım, birim, formül, örnek, ilgili ders); ders metinlerinde terimler otomatik bağlantı olur, tıklayınca açıklama baloncuğu; 29 formüllük yazdırılabilir kopya kâğıdı.
+- **📖 Sözlük ve formül kartları:** 129 terim (tanım, birim, formül, örnek, ilgili ders); ders metinlerinde terimler otomatik bağlantı olur, tıklayınca açıklama baloncuğu; 29 formüllük yazdırılabilir kopya kâğıdı.
 - **🎯 Tasarım görevleri:** 20 açık uçlu problem (LED’den 10 mA, 5 V’tan 3,3 V, yalnızca 100 Ω ile 150 Ω, 555 ile 1 Hz, karanlıkta yanan lamba, Arduino ile 12 V motor, yalnızca NAND ile XOR, 12 V’tan verimli 5 V, MOSFET ile fan, kodla çarpışma uyarısı, sınırlı servo, pil bütçesi, ters pile dayanıklı devre, on kusursuz eklem, 555 kitini lehimle, arızalı kartı onar…). Program devrenin kopyasında test tezgâhı kurar (ışığı değiştirir, anahtarlara basar, potu çevirir) ve 1–3 yıldız verir.
 - **🧭 Rehberli kurulum:** her hazır projeyi adım adım kendin kur; sıradaki parça sahnede yarı saydam hayalet olarak, bağlanacak uçlar yanıp sönen noktalar olarak gösterilir; doğru yerleştirme otomatik algılanır.
 - **📝 Seviye sınavları, 🏅 rozetler ve 📜 sertifika:** her seviyede rastgele 10 soruluk sınav (%70 geçer), 24 rozet, beceri haritası ve ada özel yazdırılabilir başarı sertifikası.
@@ -308,7 +319,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |
 | `src/solder/`, `src/parts/protoboard.js`, `src/models/protoboard.js`, `src/ui/solder-station.js` | Lehim simülatörü: eklem fiziği, kart yardımcıları, PCB kitleri, havya kipi, istasyon kartı, kart ve eklem modelleri |
-| `src/lessons/` | Ders içerikleri (seviye 1–13), sınavlar, tasarım görevleri ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
+| `src/lessons/` | Ders içerikleri (seviye 1–19; 14–19 üniversite bölümü), sınavlar, tasarım görevleri ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
 | `src/scene.js` | Sahne, kamera, akım animasyonu, fare etkileşimi |
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |
