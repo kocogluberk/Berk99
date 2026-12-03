@@ -180,6 +180,7 @@ export class Circuit {
       if (![w.id, w.a?.id, w.b?.id].every((v) => /^[\w-]{1,64}$/.test(String(v)))) throw new Error('geçersiz kablo kaydı');
       const o = { id: String(w.id), a: { id: String(w.a.id), t: w.a.t | 0 }, b: { id: String(w.b.id), t: w.b.t | 0 } };
       if (typeof w.color === 'number') o.color = w.color;
+      if (Number.isFinite(w.h)) o.h = Math.max(0.3, Math.min(4, w.h));
       if (Array.isArray(w.via)) o.via = w.via.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.z)).map((p) => ({ x: p.x, z: p.z }));
       return o;
     });

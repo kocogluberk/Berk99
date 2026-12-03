@@ -114,7 +114,12 @@ Araçlar panelinden ya da komut paletinden (Ctrl+K → "Veri analizi") açılır
 - `Ctrl+S` / `Ctrl+O` ile devreyi `.devre` dosyasına kaydet / aç; çalışma her 10 saniyede otomatik kaydedilir.
 - `Ctrl+Z` / `Ctrl+Y` geri al / yinele, `Ctrl+C` / `Ctrl+V` / `Ctrl+D` kopyala / yapıştır / çoğalt.
 - **Çoklu seçim:** `Shift`+tık ile parça ekle/çıkar, `Shift`+boş alanda sürükle ile kutu seçimi; grup birlikte taşınır, döndürülür, çoğaltılır, silinir.
-- **Kablo büküm noktaları:** kabloya çift tıkla, sarı tutamakları sürükle, `Del` ile sil.
+- **Kabloyu düzenle:** kabloyu seç →
+  - **yeşil uç tutamaklarını** sürükleyip başka bir pine ya da breadboard deliğine bırak (kablo oraya bağlanır, boyu değişir);
+  - kabloyu **gövdesinden sürükle** (güzergâhı taşınır);
+  - paneldeki **Yükseklik** kaydırıcısıyla ne kadar yukarıdan geçeceğini ayarla; **Uzunluk** mm / cm olarak görünür.
+  - Hepsi geri alınabilir ve dosyaya kaydedilir.
+- **Kablo büküm noktaları:** kabloya çift tıkla, mavi tutamakları sürükle, `Del` ile sil.
 - **Not kartı:** devreye açıklama yazmak için (Montaj kategorisi).
 - **📐 Şema** (veya `Tab`): devrenin 2B şematik çizimi. **📷**: ekran görüntüsü.
 - **⇪ Dışa aktar:** şemayı SVG veya PDF (malzeme listesiyle) olarak, devreyi **SPICE netlist** (`.cir`, LTspice/ngspice) olarak kaydet.

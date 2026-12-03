@@ -1423,8 +1423,37 @@ function renderWireProps(body, id) {
     <div class="swatches" role="radiogroup" aria-label="Kablo rengi">
       ${WIRE_COLORS.map((col) => `<button type="button" class="sw ${col === cur ? 'on' : ''}" data-c="${col}" style="background:#${col.toString(16).padStart(6, '0')}" aria-label="Renk"></button>`).join('')}
     </div>
-    <p class="hint">Kabloya çift tıklayarak büküm noktası ekle; sarı tutamakları sürükle, seçili tutamağı Del ile sil.</p>
-    <div class="actions">${w.via?.length ? '<button id="p-straight">Bükümleri kaldır</button>' : ''}<button id="p-del" class="danger">Kabloyu sil</button></div>`;
+    <label class="wire-h">Yükseklik <input type="range" id="p-wh" min="0.3" max="4" step="0.1" value="${Number.isFinite(w.h) ? w.h : 0.34}"><output id="p-wh-o"></output></label>
+    <div class="readings"><div><span>Uzunluk</span><b id="p-wlen">–</b></div></div>
+    <p class="hint">Yeşil uç tutamaklarını sürükleyip başka bir pine ya da deliğe bırak: kablo oraya bağlanır. Kabloyu gövdesinden sürükle: güzergâhı taşınır. Çift tıkla: büküm noktası ekle; mavi tutamakları sürükle, seçili tutamağı Del ile sil.</p>
+    <div class="actions">${w.via?.length ? '<button id="p-straight">Düz çek (bükümleri kaldır)</button>' : ''}${Number.isFinite(w.h) ? '<button id="p-hauto">Otomatik yükseklik</button>' : ''}<button id="p-del" class="danger">Kabloyu sil</button></div>`;
+  const showLen = () => {
+    const mm = view.wireLength(w.id) * 5.08;
+    $('#p-wlen').textContent = mm >= 100 ? `${(mm / 10).toFixed(1).replace('.', ',')} cm` : `${Math.round(mm)} mm`;
+    $('#p-wh-o').textContent = `${Math.round((Number.isFinite(w.h) ? w.h : 0.34) * 5.08)} mm`;
+  };
+  showLen();
+  const wh = $('#p-wh');
+  let whRecorded = false;
+  wh.addEventListener('input', () => {
+    if (!whRecorded) {
+      record();
+      whRecorded = true;
+    }
+    w.h = Number(wh.value);
+    view.refreshPositions();
+    showLen();
+  });
+  wh.addEventListener('change', () => {
+    whRecorded = false;
+    changed();
+  });
+  $('#p-hauto')?.addEventListener('click', () => {
+    record();
+    delete w.h;
+    view.refreshPositions();
+    changed();
+  });
   $('#p-straight')?.addEventListener('click', () => {
     record();
     delete w.via;

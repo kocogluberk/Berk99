@@ -449,11 +449,27 @@ export class CircuitView {
     return lanes;
   }
 
+  /** Kablonun yatay kısmının yüksekliği: pinlerin üstü + kablonun yükseklik ayarı (w.h) + şerit payı */
+  _wireLift(w, a, b, lane = this._wireLanes().get(w.id) || 0) {
+    const h = Number.isFinite(w.h) ? Math.max(0.3, Math.min(4, w.h)) : 0.34;
+    return Math.max(a.y, b.y) + h + Math.min(lane, 8) * 0.07;
+  }
+
+  /** Kablonun 3B uzunluğu (sahne birimi; 1 birim = 5,08 mm) */
+  wireLength(id) {
+    const w = this.circuit?.getWire(id);
+    if (!w) return 0;
+    const p = this._wirePoints(w);
+    let L = 0;
+    for (let i = 1; i < p.length; i++) L += p[i].distanceTo(p[i - 1]);
+    return L;
+  }
+
   _wirePoints(w) {
     const { a, b, pts } = this._wireRoute(w);
     const lane = this._wireLanes().get(w.id) || 0;
     const o = lane ? Math.ceil(lane / 2) * 0.16 * (lane % 2 ? 1 : -1) : 0;
-    const lift = Math.max(a.y, b.y) + 0.34 + Math.min(lane, 8) * 0.07;
+    const lift = this._wireLift(w, a, b, lane);
     const V = (x, z) => new THREE.Vector3(x, lift, z);
     const raw = [a, V(a.x, a.z)];
     if (pts.length > 1) {
@@ -531,6 +547,7 @@ export class CircuitView {
       this._lanesBusy = false;
     }
     if (this._endLblWire === w.id) this._placeEndLabels(w.id);
+    if (this.selected?.kind === 'wire' && this.selected.id === w.id && !this._lanesBusy) this._updateViaHandles();
   }
 
   /** Kablo uç etiketleri: üzerine gelinen ya da seçili kablonun iki ucundaki pin adları */
@@ -555,7 +572,7 @@ export class CircuitView {
         return;
       }
       const p = this.terminalPoint(end.id, end.t);
-      L.position.set(p.x, p.y + 0.5, p.z);
+      L.position.set(p.x, p.y + 1.05, p.z);
       const txt = this.termName(end);
       if (L.element.textContent !== txt) L.element.textContent = txt;
       L.element.style.borderColor = `#${new THREE.Color(this.wireColor(w)).getHexString()}`;
@@ -768,6 +785,7 @@ export class CircuitView {
     this.previewLine.visible = false;
     if (mode !== 'probe') this.clearProbe();
     this.renderer.domElement.dataset.mode = mode;
+    this._updateViaHandles();
   }
 
   select(sel) {
@@ -830,6 +848,26 @@ export class CircuitView {
   _updateViaHandles() {
     const s = this.selected;
     const w = s?.kind === 'wire' ? this.circuit?.getWire(s.id) : null;
+    // uç tutamakları: sürükleyip başka bir pine/deliğe bırakınca kablo oraya bağlanır
+    if (!this.endGroup) {
+      this.endGroup = new THREE.Group();
+      this.scene.add(this.endGroup);
+      const geo = new THREE.SphereGeometry(0.17, 16, 12);
+      const mat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x0f5132, roughness: 0.35, transparent: true, opacity: 0.92, depthTest: false });
+      for (const end of ['a', 'b']) {
+        const m = new THREE.Mesh(geo, mat);
+        m.userData.wireEnd = end;
+        m.renderOrder = 5;
+        this.endGroup.add(m);
+      }
+    }
+    for (const m of this.endGroup.children) {
+      const end = w && !(this.drag?.end && this.drag.end === m.userData.wireEnd) ? w[m.userData.wireEnd] : null;
+      m.visible = !!end && this.mode === 'select';
+      if (!m.visible) continue;
+      const p = this.terminalPoint(end.id, end.t);
+      m.position.set(p.x, p.y + 0.5, p.z);
+    }
     const vias = w?.via || [];
     while (this.viaGroup.children.length < vias.length) {
       const m = new THREE.Mesh(this.viaGeo, this.viaMat);
@@ -840,7 +878,7 @@ export class CircuitView {
       if (!m.visible) return;
       const a = this.terminalPoint(w.a.id, w.a.t);
       const b = this.terminalPoint(w.b.id, w.b.t);
-      m.position.set(vias[i].x, Math.max(a.y, b.y) + 0.12, vias[i].z);
+      m.position.set(vias[i].x, this._wireLift(w, a, b), vias[i].z);
       m.material = this.selectedVia === i ? this.viaSelMat : this.viaMat;
       m.userData.viaIndex = i;
     });
@@ -993,11 +1031,12 @@ export class CircuitView {
   }
 
   /** Işın altındaki nesne: {kind:'comp', id, term?, point} | {kind:'wire', id, point}. */
-  _pick() {
+  _pick(skipWire = null) {
     const hits = this.raycaster.intersectObjects(this.circuitGroup.children, true);
     for (const h of hits) {
       const o = h.object;
       if (o.isCSS2DObject) continue;
+      if (skipWire && o.userData.wireId === skipWire) continue;
       if (o.userData.wireId) return { kind: 'wire', id: o.userData.wireId, point: h.point };
       if (o.userData.compId) {
         let term = null;
@@ -1148,6 +1187,27 @@ export class CircuitView {
         return;
       }
     }
+    // seçili kablonun uç tutamağı: kabloyu başka pine taşı
+    if (this.endGroup?.children.some((m) => m.visible)) {
+      const eh = this.raycaster.intersectObjects(this.endGroup.children.filter((m) => m.visible), false)[0];
+      if (eh) {
+        this.drag = { end: eh.object.userData.wireEnd, wireId: this.selected.id, moved: false, term: null };
+        this.controls.enabled = false;
+        this.renderer.domElement.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    // seçili kablonun gövdesi: sürükleyince güzergâh (yatay kısım) taşınır
+    if (hit?.kind === 'wire' && this.selected?.kind === 'wire' && this.selected.id === hit.id) {
+      const w = this.circuit.getWire(hit.id);
+      const gp = this._groundPoint();
+      if (w && gp) {
+        this.drag = { body: true, wireId: w.id, moved: false, gx: gp.x, gz: gp.z, via: null, base: w.via ? w.via.map((p) => ({ ...p })) : null };
+        this.controls.enabled = false;
+        this.renderer.domElement.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
     if (!hit && e.shiftKey) {
       const rect = this.renderer.domElement.getBoundingClientRect();
       this.box = { x0: e.clientX - rect.left, y0: e.clientY - rect.top, rect, add: true };
@@ -1206,6 +1266,60 @@ export class CircuitView {
       this.boxEl.hidden = false;
       b.x1 = x1;
       b.y1 = y1;
+      return;
+    }
+    if (this.drag?.end) {
+      const d = this.drag;
+      const w = this.circuit.getWire(d.wireId);
+      if (!w) return;
+      const fixed = w[d.end === 'a' ? 'b' : 'a'];
+      const t = this._termFromHit(this._pick(w.id));
+      const ok = t && !(t.id === fixed.id && t.t === fixed.t) && this.circuit.getComponent(t.id)?.type !== undefined;
+      d.term = ok ? { id: t.id, t: t.t } : null;
+      d.moved = true;
+      const a = this.terminalPoint(fixed.id, fixed.t);
+      const gp = d.term ? this.terminalPoint(d.term.id, d.term.t) : this._planePoint(0.3) || this._groundPoint();
+      if (gp) {
+        const pos = this.previewLine.geometry.attributes.position;
+        pos.setXYZ(0, a.x, a.y + 0.3, a.z);
+        pos.setXYZ(1, gp.x, gp.y + 0.3, gp.z);
+        pos.needsUpdate = true;
+        this.previewLine.geometry.computeBoundingSphere();
+        this.previewLine.computeLineDistances();
+        this.previewLine.visible = true;
+      }
+      if (d.term) {
+        const p = this.terminalPoint(d.term.id, d.term.t);
+        this.termHalo.position.set(p.x, p.y + 0.02, p.z);
+        this.termHalo.visible = true;
+      } else this.termHalo.visible = false;
+      this._updateViaHandles();
+      this.cb.onStatus?.(d.term ? `Bırak: kablo ucu → ${this.termName(d.term)}` : 'Kablo ucunu bir pine ya da breadboard deliğine sürükle (iptal: Esc).');
+      return;
+    }
+    if (this.drag?.body) {
+      const d = this.drag;
+      const w = this.circuit.getWire(d.wireId);
+      const gp = this._groundPoint();
+      if (!w || !gp) return;
+      if (!d.moved && Math.hypot(e.clientX - this.downInfo.x, e.clientY - this.downInfo.y) < 5) return;
+      const dx = snap(gp.x - d.gx);
+      const dz = snap(gp.z - d.gz);
+      if (d.moved && dx === d.dx && dz === d.dz) return;
+      if (!d.moved) this.cb.onBeforeEdit?.();
+      d.moved = true;
+      d.dx = dx;
+      d.dz = dz;
+      if (d.base) w.via = d.base.map((p) => ({ x: p.x + dx, z: p.z + dz }));
+      else {
+        // büküm yoksa: iki uçtan kalkıp kaydırılmış bir yoldan giden iki büküm noktası
+        const A = this.circuit.terminalPos(this.circuit.getComponent(w.a.id), w.a.t);
+        const B = this.circuit.terminalPos(this.circuit.getComponent(w.b.id), w.b.t);
+        w.via = dx || dz ? [{ x: snap(A.x) + dx, z: snap(A.z) + dz }, { x: snap(B.x) + dx, z: snap(B.z) + dz }] : undefined;
+        if (!w.via) delete w.via;
+      }
+      this._refreshWire(w);
+      this._updateViaHandles();
       return;
     }
     if (this.drag?.via != null) {
@@ -1350,6 +1464,35 @@ export class CircuitView {
     this.drag = null;
     this.controls.enabled = true;
     this.downInfo = null;
+    if (drag?.end) {
+      this.previewLine.visible = false;
+      this.termHalo.visible = false;
+      const w = this.circuit.getWire(drag.wireId);
+      if (w && drag.term && e.type !== 'pointercancel') {
+        const other = w[drag.end === 'a' ? 'b' : 'a'];
+        const same = (p, q) => p.id === q.id && p.t === q.t;
+        const dup = this.circuit.wires.some((x) => x !== w && ((same(x.a, other) && same(x.b, drag.term)) || (same(x.b, other) && same(x.a, drag.term))));
+        if (dup) this.cb.onStatus?.('Bu iki nokta arasında zaten bir kablo var.');
+        else if (!same(w[drag.end], drag.term)) {
+          this.cb.onBeforeEdit?.();
+          w[drag.end] = { id: drag.term.id, t: drag.term.t };
+          this._refreshWire(w);
+          this._rebuildConductors();
+          this.cb.onEdited?.();
+          this.cb.onStatus?.(`Kablo: ${this.termName(w.a)} ↔ ${this.termName(w.b)}`);
+        }
+      }
+      this._updateViaHandles();
+      this._syncEndLabels();
+      return;
+    }
+    if (drag?.body) {
+      if (drag.moved) {
+        this._rebuildConductors();
+        this.cb.onEdited?.();
+      }
+      return;
+    }
     if (drag?.via != null) {
       if (drag.moved) {
         this._rebuildConductors();
