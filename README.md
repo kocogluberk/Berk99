@@ -109,7 +109,7 @@ Araçlar panelinden ya da komut paletinden (Ctrl+K → "Veri analizi") açılır
 ### Etkileşim
 
 - Kamerayı döndür / kaydır / yakınlaştır; parçaları sürükle, `R` ile döndür, `Del` ile sil.
-- **Kablo** aracıyla uçlar, breadboard delikleri ve kart pinleri arasında kablo çek; kablo rengini seç.
+- **Kablo** aracıyla uçlar, breadboard delikleri ve kart pinleri arasında kablo çek; kablo rengini seç. Her kablo ucunda kablo renginde bir **konektör başlığı** pinin üstünde durur (hangi pine gittiği renginden okunur); yan yana pinlere giden kablolar ayrı **şeritlerden** (farklı yükseklik ve kaydırma) geçer, üst üste binmez. Kablonun üzerine gelince ya da seçince iki ucunda **pin adı etiketi** çıkar (ör. *UNO1 13*, *BB1 a12*).
 - Butona basılı tut, anahtara iki kez tıkla, potansiyometre / LDR / sıcaklık kaydırıcılarıyla oyna.
 - `Ctrl+S` / `Ctrl+O` ile devreyi `.devre` dosyasına kaydet / aç; çalışma her 10 saniyede otomatik kaydedilir.
 - `Ctrl+Z` / `Ctrl+Y` geri al / yinele, `Ctrl+C` / `Ctrl+V` / `Ctrl+D` kopyala / yapıştır / çoğalt.

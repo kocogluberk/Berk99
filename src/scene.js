@@ -351,9 +351,13 @@ export class CircuitView {
     this.labels.clear();
     if (!this.circuit) return;
     for (const c of this.circuit.components) this._addCompObj(c);
+    this._laneKey = null;
     for (const w of this.circuit.wires) this._addWireObj(w);
+    this._lanesDrawn = this._lanesVer;
     this._rebuildConductors();
     this._updateSelectionVisual();
+    this._placeEndLabels(null);
+    this._syncEndLabels();
   }
 
   _addCompObj(c) {
@@ -390,22 +394,81 @@ export class CircuitView {
     return new THREE.Vector3(p.x, this.circuit.terminalY(c, t), p.z);
   }
 
-  _wirePoints(w) {
+  /** Kablonun yerdeki temel güzergâhı (xz): uç → köşeler/ara noktalar → uç; eksenlere paralel parçalar */
+  _wireRoute(w) {
     const a = this.terminalPoint(w.a.id, w.a.t);
     const b = this.terminalPoint(w.b.id, w.b.t);
-    const lift = Math.max(a.y, b.y) + 0.12;
-    const raw = [a, new THREE.Vector3(a.x, lift, a.z)];
-    let prev = a;
+    const raw = [{ x: a.x, z: a.z }];
+    let prev = raw[0];
     for (const v of [...(w.via || []), b]) {
-      if (Math.abs(prev.x - v.x) > 1e-3 && Math.abs(prev.z - v.z) > 1e-3) raw.push(new THREE.Vector3(v.x, lift, prev.z));
-      raw.push(new THREE.Vector3(v.x, lift, v.z));
+      if (Math.abs(prev.x - v.x) > 1e-3 && Math.abs(prev.z - v.z) > 1e-3) raw.push({ x: v.x, z: prev.z });
+      raw.push({ x: v.x, z: v.z });
       prev = v;
     }
-    raw.push(b);
     const pts = [raw[0]];
-    for (let i = 1; i < raw.length; i++) if (raw[i].distanceTo(pts[pts.length - 1]) > 1e-3) pts.push(raw[i]);
-    if (pts.length === 1) pts.push(b.clone().add(new THREE.Vector3(0.001, 0, 0)));
-    return pts;
+    for (const q of raw.slice(1)) {
+      const l = pts[pts.length - 1];
+      if (Math.abs(q.x - l.x) > 1e-3 || Math.abs(q.z - l.z) > 1e-3) pts.push(q);
+    }
+    return { a, b, pts };
+  }
+
+  /**
+   * Kablo şeritleri: aynı çizgide üst üste binecek kablolara farklı şerit (yana kaydırma + yükseklik) verir,
+   * böylece yan yana pinlere giden kablolar ayrı görünür. Sonuç kablo listesine göre önbelleğe alınır.
+   */
+  _wireLanes() {
+    const wires = this.circuit?.wires || [];
+    const routes = new Map(wires.map((w) => [w.id, this._wireRoute(w)]));
+    const key = wires.map((w) => `${w.id}:${routes.get(w.id).pts.map((p) => `${p.x.toFixed(2)},${p.z.toFixed(2)}`).join(';')}`).join('|');
+    if (key === this._laneKey) return this._lanes;
+    const segs = (pts) => {
+      const out = [];
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i - 1];
+        const q = pts[i];
+        if (Math.abs(p.z - q.z) < 1e-3) out.push({ ax: 'x', c: p.z, lo: Math.min(p.x, q.x), hi: Math.max(p.x, q.x) });
+        else out.push({ ax: 'z', c: p.x, lo: Math.min(p.z, q.z), hi: Math.max(p.z, q.z) });
+      }
+      return out;
+    };
+    const clash = (A, B) => A.some((s) => B.some((t) => s.ax === t.ax && Math.abs(s.c - t.c) < 0.22 && Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo) > 0.05));
+    const done = [];
+    const lanes = new Map();
+    for (const w of wires) {
+      const S = segs(routes.get(w.id).pts);
+      const used = new Set(done.filter((d) => clash(S, d.S)).map((d) => d.lane));
+      let lane = 0;
+      while (used.has(lane)) lane++;
+      lanes.set(w.id, lane);
+      done.push({ S, lane });
+    }
+    this._laneKey = key;
+    this._lanes = lanes;
+    this._lanesVer = (this._lanesVer || 0) + 1;
+    return lanes;
+  }
+
+  _wirePoints(w) {
+    const { a, b, pts } = this._wireRoute(w);
+    const lane = this._wireLanes().get(w.id) || 0;
+    const o = lane ? Math.ceil(lane / 2) * 0.16 * (lane % 2 ? 1 : -1) : 0;
+    const lift = Math.max(a.y, b.y) + 0.34 + Math.min(lane, 8) * 0.07;
+    const V = (x, z) => new THREE.Vector3(x, lift, z);
+    const raw = [a, V(a.x, a.z)];
+    if (pts.length > 1) {
+      const n = pts.length - 1;
+      const xRun = (i) => Math.abs(pts[i].z - pts[i + 1].z) < 1e-3; // i → i+1 x yönünde mi
+      // şerit kaydırması: ilk parçaya dik küçük bir sapma, ara köşeler (o, o) kayar, sonda geri döner
+      raw.push(xRun(0) ? V(a.x, a.z + o) : V(a.x + o, a.z));
+      for (let i = 1; i < n; i++) raw.push(V(pts[i].x + o, pts[i].z + o));
+      raw.push(xRun(n - 1) ? V(b.x, b.z + o) : V(b.x + o, b.z));
+    }
+    raw.push(V(b.x, b.z), b);
+    const out = [raw[0]];
+    for (let i = 1; i < raw.length; i++) if (raw[i].distanceTo(out[out.length - 1]) > 1e-3) out.push(raw[i]);
+    if (out.length === 1) out.push(b.clone().add(new THREE.Vector3(0.001, 0, 0)));
+    return out;
   }
 
   wireColor(w) {
@@ -423,19 +486,34 @@ export class CircuitView {
     this._wireEnds(mesh, w);
   }
 
+  /** Kablo uçları: pine geçen metal uç + kablo renginde konektör başlığı (hangi pine gittiği renginden okunur) */
   _wireEnds(mesh, w) {
     if (!this._tipGeo) {
-      this._tipGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.2, 10);
+      this._tipGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.16, 8);
       this._tipGeo.userData.shared = true;
       this._tipMat = new THREE.MeshStandardMaterial({ color: 0xd8dce2, metalness: 0.92, roughness: 0.28 });
+      this._sleeveGeo = new THREE.BoxGeometry(0.17, 0.26, 0.17);
+      this._sleeveGeo.userData.shared = true;
+      this._ringGeo = new THREE.TorusGeometry(0.13, 0.022, 6, 20);
+      this._ringGeo.userData.shared = true;
+      this._ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false });
     }
     while (mesh.children.length) mesh.remove(mesh.children[0]);
     for (const end of [w.a, w.b]) {
       const p = this.terminalPoint(end.id, end.t);
       const tip = new THREE.Mesh(this._tipGeo, this._tipMat);
-      tip.position.set(p.x, p.y + 0.06, p.z);
-      tip.userData.wireId = w.id;
-      mesh.add(tip);
+      tip.position.set(p.x, p.y + 0.04, p.z);
+      const sleeve = new THREE.Mesh(this._sleeveGeo, mesh.material);
+      sleeve.position.set(p.x, p.y + 0.21, p.z);
+      sleeve.castShadow = true;
+      const ring = new THREE.Mesh(this._ringGeo, this._ringMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(p.x, p.y + 0.012, p.z);
+      ring.renderOrder = 2;
+      for (const o of [tip, sleeve, ring]) {
+        o.userData.wireId = w.id;
+        mesh.add(o);
+      }
     }
   }
 
@@ -445,6 +523,51 @@ export class CircuitView {
     mesh.geometry.dispose();
     mesh.geometry = wireGeometry(this._wirePoints(w));
     this._wireEnds(mesh, w);
+    // şeritler değiştiyse (başka kablolar da kaydı) hepsini yeniden çiz
+    if (this._lanesVer !== this._lanesDrawn && !this._lanesBusy) {
+      this._lanesBusy = true;
+      this._lanesDrawn = this._lanesVer;
+      for (const x of this.circuit.wires) if (x.id !== w.id) this._refreshWire(x);
+      this._lanesBusy = false;
+    }
+    if (this._endLblWire === w.id) this._placeEndLabels(w.id);
+  }
+
+  /** Kablo uç etiketleri: üzerine gelinen ya da seçili kablonun iki ucundaki pin adları */
+  _placeEndLabels(id) {
+    if (!this._endLbls) {
+      this._endLbls = [0, 1].map(() => {
+        const el = document.createElement('div');
+        el.className = 'wire-end-lbl';
+        const o = new CSS2DObject(el);
+        o.visible = false;
+        this.scene.add(o);
+        return o;
+      });
+    }
+    const w = id ? this.circuit?.getWire(id) : null;
+    this._endLblWire = w ? w.id : null;
+    [w?.a, w?.b].forEach((end, i) => {
+      const L = this._endLbls[i];
+      if (!end) {
+        L.visible = false;
+        L.element.style.display = 'none';
+        return;
+      }
+      const p = this.terminalPoint(end.id, end.t);
+      L.position.set(p.x, p.y + 0.5, p.z);
+      const txt = this.termName(end);
+      if (L.element.textContent !== txt) L.element.textContent = txt;
+      L.element.style.borderColor = `#${new THREE.Color(this.wireColor(w)).getHexString()}`;
+      L.element.style.display = '';
+      L.visible = true;
+    });
+  }
+
+  _syncEndLabels(hoverId = null) {
+    const sel = this.selected?.kind === 'wire' ? this.selected.id : null;
+    const id = hoverId || sel;
+    if (id !== this._endLblWire) this._placeEndLabels(id);
   }
 
   _rebuildConductors() {
@@ -655,6 +778,7 @@ export class CircuitView {
     if (sel?.kind !== 'wire' || sel.id !== this.selected?.id) this.selectedVia = null;
     this.selected = sel;
     this._updateSelectionVisual();
+    this._syncEndLabels();
     this.cb.onSelect?.(sel);
   }
 
@@ -1169,6 +1293,7 @@ export class CircuitView {
       }
     }
     this.renderer.domElement.style.cursor = hit ? 'pointer' : '';
+    this._syncEndLabels(hit?.kind === 'wire' ? hit.id : null);
     this.cb.onHover?.(hit ? { ...hit, term: term?.t ?? hit.term, termId: term?.id, clientX: e.clientX, clientY: e.clientY } : null);
   }
 

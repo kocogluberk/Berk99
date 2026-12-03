@@ -1661,7 +1661,8 @@ function showTooltip(h) {
   const rect = $('#stage').getBoundingClientRect();
   let html = '';
   if (h.kind === 'wire') {
-    html = `<b>Kablo</b> · ${fmt(Math.abs(sim.result.wire.get(h.id) ?? 0), 'A')}`;
+    const w = circuit.getWire(h.id);
+    html = `<b>Kablo</b> · ${fmt(Math.abs(sim.result.wire.get(h.id) ?? 0), 'A')}${w ? `<br><small>${esc(wireEndLabel(w))}</small>` : ''}`;
   } else {
     const c = circuit.getComponent(h.id);
     if (!c) return;
