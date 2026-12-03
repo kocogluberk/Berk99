@@ -4,7 +4,44 @@ import { Simulation } from './sim/simulation.js';
 import { termKey, gaussSolve, WIRE_RESISTANCE } from './sim/solver.js';
 
 export { termKey, gaussSolve, WIRE_RESISTANCE };
-export const FILE_VERSION = 2;
+export const FILE_VERSION = 3;
+
+/** Sürüm 3: DIP entegreler 0.6" yerine gerçek 0.3" (7,62 mm) sıra aralığına geçti. */
+const DIP_TYPES = new Set(['ne555', 'lm358', 'hc00', 'hc08', 'hc32', 'hc86', 'hc04', 'hc74', 'hc595', 'cd4017', 'l293d', 'pc817', 'dipswitch', 'bargraph']);
+
+/**
+ * Eski dosyalardaki DIP entegreleri, yeni bacakları eskiyle aynı breadboard şeritlerine
+ * düşecek şekilde yerel z ekseninde kaydırır. Breadboard yoksa yalnızca sıra ortasına (−0,25) çeker.
+ */
+function migrateDipPitch(c) {
+  const strip = new Map(); // "x,z" -> şerit anahtarı
+  for (const b of c.components) {
+    const def = getPart(b.type);
+    if (!def.breadboard) continue;
+    const terms = c.terminalsOf(b);
+    const group = new Map();
+    (def.links ? def.links(b) : []).forEach((g, gi) => g.forEach((t) => group.set(t, gi)));
+    terms.forEach((p, t) => strip.set(`${p.x.toFixed(2)},${p.z.toFixed(2)}`, `${b.id}:${group.has(t) ? group.get(t) : `t${t}`}`));
+  }
+  const holeOf = (p) => strip.get(`${p.x.toFixed(2)},${p.z.toFixed(2)}`);
+  for (const comp of c.components) {
+    if (!DIP_TYPES.has(comp.type)) continue;
+    const a = (comp.rot * Math.PI) / 2;
+    const ca = Math.round(Math.cos(a));
+    const sa = Math.round(Math.sin(a));
+    const world = (x, z, dz) => ({ x: comp.pos.x + x * ca + (z + dz) * sa, z: comp.pos.z - x * sa + (z + dz) * ca });
+    const local = localTerminals(comp);
+    const old = local.map((p) => holeOf(world(p.x, p.z * 2, 0)));
+    let best = -0.25;
+    let bestScore = -1;
+    for (const dz of [-0.25, 0.25, -0.75, 0.75, -1.25, 1.25]) {
+      const score = local.reduce((s, p, i) => s + (old[i] && holeOf(world(p.x, p.z, dz)) === old[i] ? 1 : 0), 0);
+      if (score > bestScore) [best, bestScore] = [dz, score];
+    }
+    comp.pos = { x: comp.pos.x + best * sa, z: comp.pos.z + best * ca };
+  }
+  c._termCache?.clear?.();
+}
 export const WIRE_Y = 0.18;
 
 /** Dosyadan gelen metinlerden HTML'e karışabilecek karakterleri at (etiketler arayüzde HTML olarak çizilir). */
@@ -189,6 +226,8 @@ export class Circuit {
     c.counters = { ...(data.counters || {}) };
     c.settings = { tolerances: !!data.settings?.tolerances };
     c.name = cleanText(data.name ?? '').slice(0, 60);
+    const ver = Number(data.version);
+    if (ver > 0 && ver < 3) migrateDipPitch(c);
     return c;
   }
 }

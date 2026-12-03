@@ -728,7 +728,7 @@ const DISPLAY_UI = [
     prefix: 'DSP',
     category: 'Çıkış',
     desc: 'Ortak katotlu, çoklamalı (multiplex) 4 hane: a–g ve dp segment uçları tüm hanelerde ortaktır, D1–D4 hangi hanenin yanacağını seçer. Haneleri sırayla çok hızlı yakınca göz hepsini aynı anda görür. Segmentlere 1 kΩ direnç koy: bir hane pini 8 segmentin akımını birden taşır (220 Ω ile ~50 mA, Uno pin sınırı 40 mA).',
-    terminals: dip(['e', 'd', 'dp', 'c', 'g', 'D4', 'b', 'D3', 'D2', 'f', 'a', 'D1']),
+    terminals: dip(['e', 'd', 'dp', 'c', 'g', 'D4', 'b', 'D3', 'D2', 'f', 'a', 'D1'], 1.5),
     dynamic: true,
     nonlinear: true,
     defaults: () => ({ color: 'red' }),

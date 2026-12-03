@@ -339,7 +339,7 @@ export function powered(V = 9, size = 'half', model) {
 
 function timer555() {
   const B = powered(9);
-  B.putAt('ne555', {}, 'h10'); // 1 GND h10, 2 TRIG h11, 3 OUT h12, 4 RESET h13 | 8 VCC d10, 7 DIS d11, 6 THR d12, 5 CTRL d13
+  B.putAt('ne555', {}, 'f10'); // 1 GND f10, 2 TRIG f11, 3 OUT f12, 4 RESET f13 | 8 VCC e10, 7 DIS e11, 6 THR e12, 5 CTRL e13
   B.wire('a10', B.rail('top+', 10), 'red');
   B.wire('j10', B.rail('bot-', 10), 'black');
   B.wire('j13', B.rail('bot+', 13), 'red');
@@ -358,7 +358,7 @@ function timer555() {
 
 function nightLight() {
   const B = powered(9);
-  B.putAt('lm358', {}, 'h10'); // OUT1 h10, IN1− h11, IN1+ h12, GND h13 | VCC d10
+  B.putAt('lm358', {}, 'f10'); // OUT1 f10, IN1− f11, IN1+ f12, GND f13 | VCC e10
   B.wire('a10', B.rail('top+', 10), 'red');
   B.wire('j13', B.rail('bot-', 13), 'black');
   // referans: potansiyometre (orta uç → IN1−)
@@ -380,7 +380,7 @@ function nightLight() {
 
 function andGate() {
   const B = powered(6, 'half', 'pack4aa');
-  B.putAt('hc08', {}, 'h10'); // 1A h10, 1B h11, 1Y h12, 2A h13, 2B h14, 2Y h15, GND h16 | VCC d10, 4B d11, 4A d12, 4Y d13, 3B d14, 3A d15, 3Y d16
+  B.putAt('hc08', {}, 'f10'); // 1A f10, 1B f11, 1Y f12, 2A f13, 2B f14, 2Y f15, GND f16 | VCC e10, 4B e11, 4A e12, 4Y e13, 3B e14, 3A e15, 3Y e16
   B.wire('a10', B.rail('top+', 10), 'red');
   B.wire('j16', B.rail('bot-', 16), 'black');
   // kullanılmayan girişler GND'ye
@@ -417,7 +417,7 @@ function shiftRegister() {
   B.wire(B.pin(uno, 'GND'), B.rail('top-', 3), 'black');
   B.wire(B.rail('top+', 62), B.rail('bot+', 62), 'red');
   B.wire(B.rail('top-', 61), B.rail('bot-', 61), 'black');
-  B.putAt('hc595', {}, 'h20'); // QB..QH h20–h26, GND h27 | VCC d20, QA d21, SER d22, OE d23, RCLK d24, SRCLK d25, SRCLR d26, QH' d27
+  B.putAt('hc595', {}, 'f20'); // QB..QH f20–f26, GND f27 | VCC e20, QA e21, SER e22, OE e23, RCLK e24, SRCLK e25, SRCLR e26, QH' e27
   B.wire('a20', B.rail('top+', 20), 'red');
   B.wire('j27', B.rail('bot-', 27), 'black');
   B.wire('a26', B.rail('top+', 26), 'red');

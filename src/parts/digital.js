@@ -30,13 +30,14 @@ export function sameOut(a, b) {
   return true;
 }
 
-/** DIP paket terminalleri: n bacak, 0,3" genişlik (breadboard ortasına oturur). Pin 1 sol alt. */
-export function dip(names) {
+/** DIP satır yarı aralığı: 0,3" (7,62 mm) gövde → ±0,75 birim; breadboard'da e ve f sıralarına oturur. */
+export const DIP_HALF = 0.75;
+/** DIP paket terminalleri: n bacak, varsayılan 0,3" satır aralığı (JEDEC MS-001). Pin 1 sol alt. half: satır yarı aralığı (0,6" için 1,5). */
+export function dip(names, half = DIP_HALF) {
   const n = names.length;
-  const half = n / 2;
   const out = [];
-  // alt sıra: 1..half soldan sağa (z = +1.5), üst sıra: half+1..n sağdan sola (z = −1.5)
-  for (let i = 0; i < half; i++) out.push({ x: (i - Math.floor((half - 1) / 2)) * 0.5, z: 1.5, name: names[i], pin: i + 1 });
-  for (let i = 0; i < half; i++) out.push({ x: (half - 1 - i - Math.floor((half - 1) / 2)) * 0.5, z: -1.5, name: names[half + i], pin: half + i + 1 });
+  // alt sıra: 1..n/2 soldan sağa (z = +half), üst sıra: n/2+1..n sağdan sola (z = −half)
+  for (let i = 0; i < n / 2; i++) out.push({ x: (i - Math.floor((n / 2 - 1) / 2)) * 0.5, z: half, name: names[i], pin: i + 1 });
+  for (let i = 0; i < n / 2; i++) out.push({ x: (n / 2 - 1 - i - Math.floor((n / 2 - 1) / 2)) * 0.5, z: -half, name: names[n / 2 + i], pin: n / 2 + i + 1 });
   return out;
 }

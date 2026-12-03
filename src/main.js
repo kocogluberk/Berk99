@@ -3051,4 +3051,5 @@ window.__app = {
   lessons,
   load: (c) => loadCircuit(c),
   solder,
+  allParts,
 };
