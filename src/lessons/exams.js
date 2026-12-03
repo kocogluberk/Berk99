@@ -126,6 +126,13 @@ export const EXTRA = {
     { q: 'MOSFET’te I_D = 2 mA, V_ov = 0,4 V. g_m?', options: ['5 mS', '10 mS', '0,8 mS', '20 mS'], answer: 1, explain: '2·2 mA / 0,4 V = 10 mS.' },
     { q: 'Gerilim katlayıcı hangi iki devrenin birleşimidir?', options: ['Kırpıcı + filtre', 'Kenetleyici + tepe dedektörü', 'Köprü + regülatör', 'Yükselteç + osilatör'], answer: 1, explain: 'Kenetleyici sinyali kaydırır, tepe dedektörü 2V_p’yi tutar.' },
   ],
+  18: [
+    { q: 'Evirmeyen yükselteçte R_g = 1 kΩ, R_f = 9 kΩ. Kazanç?', options: ['9', '10', '−9', '0,9'], answer: 1, explain: '1 + 9 = 10.' },
+    { q: 'Açık çevrim kazancı A = 10⁵, β = 0,01. Kapalı çevrim kazancı yaklaşık?', options: ['10⁵', '≈ 99,9', '0,01', '1000'], answer: 1, explain: 'A/(1 + Aβ) = 10⁵/1001 ≈ 99,9 ≈ 1/β.' },
+    { q: 'Kare dalga girişli integratörün çıkışı?', options: ['Kare', 'Üçgen', 'Sinüs', 'Darbe'], answer: 1, explain: 'Sabit girişin integrali rampa.' },
+    { q: 'Sallen–Key filtrede Q’yu belirleyen başlıca etken (birim kazançta)?', options: ['Besleme gerilimi', 'Kondansatör oranı C₁/C₂', 'Op-amp tipi', 'Giriş genliği'], answer: 1, explain: 'Eşit R’lerde Q = √(C₁/C₂)/2.' },
+    { q: 'Op-amp karşılaştırıcıya pozitif geri besleme eklemenin sonucu?', options: ['Doğrusal kazanç', 'Histerezis (Schmitt)', 'Daha yüksek bant genişliği', 'Sanal toprak'], answer: 1, explain: 'Eşik çıkış durumuna bağlı hâle gelir.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */

@@ -254,3 +254,58 @@ test('17.5 MOSFET ortak kaynak', () => {
   t.run(0.2);
   t.ok(6);
 });
+
+const signedV = (t, label) => t.sim.result.comp.get(t.lab(label).id).V;
+
+test('18.1 evirici yükselteç ve doyma', () => {
+  const t = open('l18-opamp');
+  near(t.ans(1), -2.35, 0.01);
+  assert.ok(Math.abs(t.ans(2)) < 1, 'sanal toprak');
+  t.not(3);
+  t.set(t.lab('R_f'), { resistance: 100000 });
+  t.run(0.1);
+  t.ok(3);
+  t.set(t.lab('v_g'), { voltage: 2 });
+  t.run(0.1);
+  assert.ok(signedV(t, 'v_çıkış') > -9.01 && signedV(t, 'v_çıkış') < -8.5, 'negatif doyum');
+});
+
+test('18.2 toplayıcı ve fark yükselteci', () => {
+  const t = open('l18-toplayici');
+  near(t.ans(1), -1.25, 0.01);
+  near(t.ans(4), 0.5, 0.02);
+  t.not(2);
+  t.set(t.lab('v₂'), { voltage: 2 });
+  t.run(0.1);
+  t.ok(2);
+});
+
+test('18.3 integratör üçgen üretir', () => {
+  const t = open('l18-integrator');
+  t.run(0.8);
+  near(t.ans(2), 5, 0.07, 'üçgen tepe-tepe');
+  t.not(4);
+  t.set(t.lab('C'), { capacitance: 0.2 });
+  t.run(0.8);
+  t.ok(4);
+});
+
+test('18.4 Sallen–Key köşe frekansında −3 dB', () => {
+  const t = open('l18-sallenkey');
+  t.run(0.3);
+  near(t.ans(2), 1, 0.02, 'geçiş bandı');
+  t.not(3);
+  t.set(t.find('funcgen'), { freq: 1125 });
+  t.run(0.3);
+  t.ok(3);
+});
+
+test('18.5 relaksasyon osilatörü frekansı', () => {
+  const t = open('l18-osilator');
+  t.run(1);
+  near(t.ans(2), t.ans(1), 0.04, 'frekans');
+  t.not(4);
+  t.set(t.lab('R'), { resistance: 22000 });
+  t.run(0.1);
+  t.ok(4);
+});
