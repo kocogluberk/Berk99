@@ -96,6 +96,8 @@ export class CircuitView {
     this.controls.minDistance = 2;
     this.controls.maxDistance = 150;
 
+    this.toolGroup = new THREE.Group(); // havya, lehim teli gibi araç modelleri (devreden bağımsız)
+    scene.add(this.toolGroup);
     this.hemi = new THREE.HemisphereLight(0xe6ecf5, 0x14173a, 0.85);
     scene.add(this.hemi);
     const fill = new THREE.DirectionalLight(0xcfd8e6, 0.35);
@@ -219,10 +221,16 @@ export class CircuitView {
     this.fxNext = (this.fxNext + 1) % this.fx.length;
     p.kind = kind;
     p.life = 0;
-    p.max = kind === 'fire' ? 0.6 + Math.random() * 0.4 : 1.6 + Math.random();
-    p.sp.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.4));
-    p.vel.set((Math.random() - 0.5) * 0.3, kind === 'fire' ? 1.6 : 0.9 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3);
+    p.max = kind === 'fire' ? 0.6 + Math.random() * 0.4 : kind === 'flux' ? 1 + Math.random() * 0.5 : 1.6 + Math.random();
+    const spread = kind === 'flux' ? 0.12 : 0.4;
+    p.sp.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * spread, 0, (Math.random() - 0.5) * spread));
+    p.vel.set((Math.random() - 0.5) * 0.3, kind === 'fire' ? 1.6 : kind === 'flux' ? 0.5 + Math.random() * 0.3 : 0.9 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3);
     p.sp.visible = true;
+  }
+
+  /** Dışarıdan parçacık (ör. lehim dumanı) */
+  emit(pos, kind = 'smoke') {
+    this._emit(pos, kind);
   }
 
   _updateEffects(dt) {
@@ -258,6 +266,10 @@ export class CircuitView {
         m.color.setHSL(0.08 - k * 0.07, 1, 0.55);
         m.opacity = 0.9 * (1 - k);
         p.sp.scale.setScalar(0.5 + k * 0.4);
+      } else if (p.kind === 'flux') {
+        m.color.setRGB(0.86, 0.87, 0.92);
+        m.opacity = 0.38 * (1 - k);
+        p.sp.scale.setScalar(0.12 + k * 0.7);
       } else {
         m.color.setRGB(0.35, 0.35, 0.37);
         m.opacity = 0.45 * (1 - k);
@@ -627,6 +639,7 @@ export class CircuitView {
   // ---------------------------------------------------------------- seçim & modlar
 
   setMode(mode) {
+    if (this.soldering && mode !== 'solder') this._endSolder();
     this.mode = mode;
     this.pendingTerm = null;
     this.previewLine.visible = false;
@@ -791,6 +804,13 @@ export class CircuitView {
       (e) => {
         if (e.pointerType !== 'touch') return;
         this.touchIds.add(e.pointerId);
+        // havya basılıyken ikinci parmak: lehim teli ver
+        if (this.touchIds.size > 1 && this.soldering) {
+          this.feedTouch = e.pointerId;
+          this.cb.onSolderFeed?.(true);
+          e.stopImmediatePropagation();
+          return;
+        }
         if (this.touchIds.size > 1) this._releaseForGesture();
       },
       true,
@@ -798,6 +818,10 @@ export class CircuitView {
     const touchEnd = (e) => {
       if (e.pointerType !== 'touch') return;
       this.touchIds.delete(e.pointerId);
+      if (e.pointerId === this.feedTouch) {
+        this.feedTouch = null;
+        this.cb.onSolderFeed?.(false);
+      }
       if (!this.touchIds.size) {
         this.cb.onHover?.(null);
         this.termHalo.visible = false;
@@ -805,6 +829,7 @@ export class CircuitView {
     };
     el.addEventListener('pointerup', touchEnd);
     el.addEventListener('pointercancel', touchEnd);
+    el.addEventListener('contextmenu', (e) => this.mode === 'solder' && e.preventDefault());
     el.addEventListener('pointerdown', (e) => this._onDown(e));
     el.addEventListener('pointermove', (e) => this._onMove(e));
     el.addEventListener('pointerup', (e) => this._onUp(e));
@@ -861,6 +886,12 @@ export class CircuitView {
     return null;
   }
 
+  /** Işının y = h düzlemiyle kesişimi (kart yüzeyi) */
+  _planePoint(h) {
+    const p = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -h), p) ? p : null;
+  }
+
   _groundPoint() {
     const p = new THREE.Vector3();
     return this.raycaster.ray.intersectPlane(this.groundPlane, p) ? p : null;
@@ -899,6 +930,52 @@ export class CircuitView {
     return null;
   }
 
+  // ---------------------------------------------------------------- havya kipi
+  _solderDown(e) {
+    if (e.pointerType === 'touch' && this.touchIds.size > 1) return;
+    if (e.button === 2) {
+      this.cb.onSolderFeed?.(true);
+      return;
+    }
+    if (e.button !== 0) return;
+    this._setPointer(e);
+    const hit = this._pick();
+    if (!this.cb.onSolderDown?.(hit, this._planePoint(0.22))) return;
+    this.soldering = true;
+    this.solderPointer = e.pointerId;
+    this.controls.enabled = false;
+    this.renderer.domElement.setPointerCapture(e.pointerId);
+  }
+
+  _endSolder() {
+    this.soldering = false;
+    this.solderPointer = null;
+    this.controls.enabled = true;
+    this.cb.onSolderUp?.();
+  }
+
+  /** Lehimlenebilir karta yakın plan ve eğik bakış */
+  focusBoard(id, { left = 0, right = 0 } = {}) {
+    const o = this.compObjs.get(id);
+    if (!o) return;
+    const box = new THREE.Box3().expandByObject(o);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const W = this.renderer.domElement.clientWidth || 800;
+    const free = Math.max(0.35, (W - left - right) / W); // kartların kapatmadığı genişlik oranı
+    const aspect = Math.max(this.camera.aspect * free, 0.5);
+    const span = Math.max(size.x / aspect, size.z * 1.1, 4);
+    const dist = (span / (2 * Math.tan((this.camera.fov * Math.PI) / 360))) * 1.05;
+    // görünür genişlik (dünya birimi) → serbest alanın ortasına kaydır
+    const visW = 2 * dist * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
+    const shift = ((left - right) / 2 / W) * visW;
+    const tgt = center.clone();
+    tgt.x -= shift;
+    this.controls.target.copy(tgt);
+    this.camera.position.set(tgt.x, tgt.y + dist * 0.8, tgt.z + dist * 0.6);
+    this.controls.update();
+  }
+
   /** Çok parmaklı harekete geçerken süren tek parmak işlemini bitirir */
   _releaseForGesture() {
     if (this.pressing) {
@@ -920,6 +997,7 @@ export class CircuitView {
   }
 
   _onDown(e) {
+    if (this.mode === 'solder' && this.circuit) return this._solderDown(e);
     if (e.button !== 0 || !this.circuit) return;
     if (e.pointerType === 'touch' && this.touchIds.size > 1) return;
     this._setPointer(e);
@@ -984,6 +1062,13 @@ export class CircuitView {
   _onMove(e) {
     if (!this.circuit) return;
     this._setPointer(e);
+    if (this.mode === 'solder') {
+      if (e.pointerId === this.feedTouch) return;
+      const hit = this._pick();
+      this.cb.onSolderMove?.(hit, this._planePoint(0.22), !!this.soldering);
+      this.termHalo.visible = false;
+      return;
+    }
     if (this.box) {
       const b = this.box;
       const x1 = e.clientX - b.rect.left;
@@ -1043,6 +1128,12 @@ export class CircuitView {
       const nz = clamp(snap(gp.z + this.drag.offZ), -TABLE_D / 2 + 1, TABLE_D / 2 - 1);
       const dist = Math.hypot(e.clientX - this.downInfo.x, e.clientY - this.downInfo.y);
       if (!this.drag.moved && dist < 5) return;
+      // lehimli parça sökülmeden taşınamaz
+      if (!this.drag.moved && this.cb.canDrag && !this.cb.canDrag(c.id)) {
+        this.drag = null;
+        this.controls.enabled = true;
+        return;
+      }
       if (nx !== c.pos.x || nz !== c.pos.z) {
         if (!this.drag.moved) this.cb.onDragStart?.(c.id);
         c.pos.x = nx;
@@ -1081,6 +1172,11 @@ export class CircuitView {
   }
 
   _onUp(e) {
+    if (this.mode === 'solder') {
+      if (e.button === 2) this.cb.onSolderFeed?.(false);
+      else if (this.soldering && e.pointerId === this.solderPointer) this._endSolder();
+      return;
+    }
     if (this.pressing) {
       this.cb.onPress?.(this.pressing, false);
       this.pressing = null;

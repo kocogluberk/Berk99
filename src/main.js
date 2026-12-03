@@ -38,6 +38,7 @@ import { initPalette } from './ui/palette.js';
 import { analyzeSafety, hazardLevels } from './safety.js';
 import { QUALITY, QUALITY_KEYS, saveQuality } from './render-quality.js';
 import { initMobileLayout } from './ui/mobile-layout.js';
+import { SolderTool } from './solder/solder-tool.js';
 import { initAndroidLayout } from './ui/android-layout.js';
 import { PhoneSensors, SENSOR_BINDINGS, SOURCE_INFO, sourceAvailable, formatSourceValue } from './ui/phone-sensors.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
@@ -128,13 +129,26 @@ const view = new CircuitView($('#viewport'), {
     return j;
   },
   onDropPart: (type, pos) => addPart(type, pos),
+  onSolderDown: (hit, gp) => solder?.down(hit, gp),
+  onSolderMove: (hit, gp, pressing) => solder?.move(hit, gp, pressing),
+  onSolderUp: () => solder?.up(),
+  onSolderFeed: (on) => solder?.setFeed(on),
+  canDrag: (id) => {
+    const msg = solder?.dragBlock(id);
+    if (msg) toast(msg, 'warn');
+    return !msg;
+  },
   onHover: (h) => showTooltip(h),
   onProbe: (p) => showProbe(p),
   onStatus: (msg) => setStatus(msg),
 });
 
+// havya kipi (lehim simülatörü)
+var solder = new SolderTool({ view, getCircuit: () => circuit, record: () => record(), changed: () => changed(), toast: (m, k) => toast(m, k), setStatus: (m) => setStatus(m), t, stage: $('#stage') });
+
 function frame(dt) {
   if (!circuit) return;
+  solder.tick(dt);
   drawScopePanel();
   drawLogicPanel();
   checkDebugger();
@@ -1708,15 +1722,17 @@ function setMode(mode) {
   view.setMode(mode);
   document.querySelectorAll('#modes button[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   updateSelbar(view.selected);
-  $('#sb-mode').textContent = { select: 'Seç / Taşı', area: 'Alan seç', wire: 'Kablo', probe: 'Ölç' }[mode];
+  $('#sb-mode').textContent = { select: 'Seç / Taşı', area: 'Alan seç', wire: 'Kablo', probe: 'Ölç', solder: 'Havya' }[mode];
   setStatus(
     {
       select: 'Seç / Taşı: parçaya tıkla veya sürükle. Butonlara basılı tut.',
       area: 'Alan seç: parmağını ya da fareyi sürükleyerek kutu çiz; içindeki parçalar seçilir. Dokunarak parça ekle/çıkar, sonra Sil.',
       wire: 'Kablo: ilk uca (metal uç, breadboard deliği veya kart pini) tıkla.',
       probe: 'Ölç: iki noktaya sırayla tıkla, aradaki gerilimi gör.',
+      solder: 'Havya: pede/bacağa basılı tut, sonra tel ver (S, sağ tık ya da ikinci parmak).',
     }[mode],
   );
+  solder.setActive(mode === 'solder');
   showProbe(null);
 }
 
@@ -1814,11 +1830,20 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === '2') setMode('wire');
   else if (e.key === '3') setMode('probe');
   else if (e.key === '4') setMode('area');
+  else if (e.key === '5') setMode('solder');
+  else if ((e.key === 's' || e.key === 'S') && view.mode === 'solder') {
+    if (!e.repeat) solder.setFeed(true);
+  }
   else if (e.key === ' ') {
     e.preventDefault();
     $('#btn-run').click();
   }
 });
+
+window.addEventListener('keyup', (e) => {
+  if ((e.key === 's' || e.key === 'S') && solder.feeding) solder.setFeed(false);
+});
+window.addEventListener('blur', () => solder.feeding && solder.setFeed(false));
 
 // ------------------------------------------------------------------ geri al / yinele, kopyala / yapıştır
 
@@ -2700,4 +2725,5 @@ window.__app = {
   Circuit,
   lessons,
   load: (c) => loadCircuit(c),
+  solder,
 };

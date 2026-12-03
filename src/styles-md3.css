@@ -379,3 +379,13 @@
   :root.aland .stage-zoom button { width: 44px !important; height: 44px !important; }
   :root.aland #app.drawer-open #setup { top: 58px; bottom: 50px; }
 }
+
+/* havya kipi: lehim istasyonu sağ panelde */
+:root.aland #side.soldering .side-tabs { display: none; }
+:root.aland #side .side-pane[data-pane='solder'] { overflow: auto; min-height: 0; flex: 1; }
+:root.aland #side .solder-card { position: static; width: auto; max-height: none; box-shadow: none; border: 0; background: transparent; backdrop-filter: none; }
+:root.aland #side .solder-card header { background: transparent; }
+:root.aland #side .ss-feed { padding: 14px; font-size: 15px; }
+:root.aland #side .ss-body { gap: 10px; padding: 8px 4px; }
+:root.aland #side .ss-feed { order: -2; }
+:root.aland #side .ss-tools { order: -1; }

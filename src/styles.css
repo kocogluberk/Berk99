@@ -1565,3 +1565,52 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
   .dl-qs { max-height: 160px; }
   .dl-main { overflow: visible; }
 }
+
+/* ------------------------------------------------------------------ lehim istasyonu */
+.solder-card { position: absolute; left: 12px; bottom: 12px; z-index: 6; width: 300px; max-height: calc(100% - 24px); overflow: auto; background: var(--glass); backdrop-filter: blur(10px); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); font-size: 12px; color: var(--text); }
+.solder-card[hidden] { display: none; }
+.solder-card header { display: flex; align-items: center; gap: 8px; padding: 9px 10px 7px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--glass); }
+.solder-card header b { flex: 1; font-size: 13px; }
+.solder-card .ss-temp { font: 600 15px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #ff7a45; }
+.solder-card .ss-temp.cold { color: var(--muted); }
+.solder-card .ss-min { width: 26px; height: 26px; }
+.solder-card.min .ss-body { display: none; }
+.solder-card.min header { border-bottom: 0; }
+.ss-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 9px; }
+.ss-set { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.ss-set input { flex: 1; accent-color: var(--accent); }
+.ss-set output { min-width: 52px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.ss-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.ss-tools button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font-size: 10.5px; cursor: pointer; }
+.ss-tools button span { font-size: 15px; line-height: 1; }
+.ss-tools button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.ss-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ss-row label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11px; }
+.ss-row select { width: 100%; padding: 4px 6px; background: var(--input-bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; font-size: 11.5px; }
+.ss-bars { display: flex; flex-direction: column; gap: 4px; }
+.ss-bar { display: grid; grid-template-columns: 44px 1fr 52px; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.ss-bar i { position: relative; height: 8px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
+.ss-bar i b { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #f0b23a, #ff5a1a); border-radius: 4px; transition: width 0.1s linear; }
+.ss-bar i.vol b { background: linear-gradient(90deg, #9aa3b5, #e6e9f0); }
+.ss-bar i em { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: 0.7; }
+.ss-bar.hot output { color: #ff7a45; }
+.ss-bar output { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+.ss-feed { padding: 10px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: 13px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ss-feed small { font-weight: 400; opacity: 0.8; }
+.ss-feed.on { background: #e6e9f0; color: #10122a; border-color: #e6e9f0; }
+.ss-feed[hidden] { display: none; }
+.ss-help { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.ss-inspect { border-radius: 10px; padding: 8px 10px; border: 1px solid var(--line-2); background: var(--panel-2); }
+.ss-inspect[hidden] { display: none; }
+.ss-inspect.ok { border-color: color-mix(in srgb, var(--ok) 60%, transparent); }
+.ss-inspect.warn { border-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+.ss-inspect.bad { border-color: color-mix(in srgb, #ef4444 70%, transparent); }
+.ss-inspect p { margin: 4px 0 0; line-height: 1.4; }
+.ss-inspect ul { margin: 4px 0 0; padding-left: 16px; line-height: 1.4; }
+.ss-q { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.ss-q small { color: var(--muted); }
+.ss-tip { color: var(--muted); }
+.ss-sum { margin: 0; color: var(--muted); font-size: 11.5px; }
+#viewport canvas[data-mode='solder'] { cursor: crosshair; }
+:root.aland .solder-card { left: auto; right: 12px; bottom: 12px; width: 280px; max-height: calc(100% - 96px); }
+@media (max-width: 720px) { .solder-card { width: min(300px, calc(100% - 24px)); } }

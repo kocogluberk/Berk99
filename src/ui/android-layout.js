@@ -100,7 +100,7 @@ export function initAndroidLayout(o) {
   new MutationObserver(syncUndo).observe($('#btn-undo'), { attributes: true, attributeFilter: ['disabled'] });
   syncUndo();
   const by = (s) => modes.querySelector(s);
-  for (const b of [by('[data-mode="select"]'), by('[data-mode="wire"]'), by('#tool-rotate'), by('[data-mode="probe"]'), undo, by('[data-mode="area"]'), by('#tool-delete'), by('#tool-note')]) if (b) modes.appendChild(b);
+  for (const b of [by('[data-mode="select"]'), by('[data-mode="wire"]'), by('#tool-rotate'), by('[data-mode="probe"]'), by('[data-mode="solder"]'), undo, by('[data-mode="area"]'), by('#tool-delete'), by('#tool-note')]) if (b) modes.appendChild(b);
 
   // ------------------------------------------------ sahne: görünüm küpü + yakınlaştırma
   const stage = $('#stage');
@@ -138,10 +138,32 @@ export function initAndroidLayout(o) {
     parts.hidden = id !== 'parts';
     meas.hidden = id !== 'meas';
   };
+  let current = 'parts';
+  const baseSetSide = setSide;
+  const setSideTracked = (id) => {
+    current = id;
+    baseSetSide(id);
+  };
   side.querySelector('.side-tabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-side]');
-    if (b) setSide(b.dataset.side);
+    if (b) setSideTracked(b.dataset.side);
   });
+  // havya kipinde lehim istasyonu sağ panelin yerini alır (sahne kartını kapatmasın)
+  const ss = $('#solder-station');
+  if (ss) {
+    const pane = el('div', { class: 'side-pane', 'data-pane': 'solder' });
+    pane.hidden = true;
+    pane.appendChild(ss);
+    side.appendChild(pane);
+    const sync = () => {
+      const on = !ss.hidden;
+      side.classList.toggle('soldering', on);
+      pane.hidden = !on;
+      if (on) parts.hidden = meas.hidden = true;
+      else baseSetSide(current);
+    };
+    new MutationObserver(sync).observe(ss, { attributes: true, attributeFilter: ['hidden'] });
+  }
 
   // ------------------------------------------------ yan sayfa (Dersler, Araçlar, Projeler, Tüm parçalar…)
   const setup = $('#setup');

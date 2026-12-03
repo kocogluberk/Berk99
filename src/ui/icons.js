@@ -4,6 +4,7 @@ const svg = (d, extra = '') =>
 
 export const ICON = {
   logo: `<svg class="ico logo-ico" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20.5 7.25v9.5L12 21.5l-8.5-4.75v-9.5z"/><path d="M3.5 7.25 12 12l8.5-4.75M12 12v9.5"/><path d="M7.75 4.9 16.25 9.6v4.6" opacity=".55"/></svg>`,
+  iron: svg('<path d="M2 14l3.25-3.25"/><path d="M4.5 9.75 9.75 4.5l1.75 1.75-5.25 5.25z"/><path d="M10.6 5.4 13.75 2.25"/><path d="M12.5 9.5c.9.9.9 2.1 0 3M14 8.75c1.5 1.5 1.5 3.5 0 5" opacity=".6"/>'),
   folder: svg('<path d="M1.75 3.25h4.5L7.75 5h6.5v8.25H1.75z"/>'),
   chev: svg('<path d="M4.5 6.25 8 9.75l3.5-3.5"/>'),
   gear: svg('<circle cx="8" cy="8" r="2.25"/><path d="M8 1.5v1.75M8 12.75v1.75M14.5 8h-1.75M3.25 8H1.5M12.6 3.4l-1.25 1.25M4.65 11.35 3.4 12.6M12.6 12.6l-1.25-1.25M4.65 4.65 3.4 3.4"/>'),

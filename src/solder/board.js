@@ -146,7 +146,7 @@ export function boardSummary(circuit, board) {
 
 export function summaryText(s) {
   const parts = [`${s.total} eklem`];
-  for (const q of ['good', 'little', 'much', 'cold', 'bridge', 'burnt', 'none']) if (s[q]) parts.push(`${s[q]} ${QUALITY[q].label.toLowerCase()}`);
+  for (const q of ['good', 'little', 'much', 'cold', 'bridge', 'burnt', 'none']) if (s[q]) parts.push(`${s[q]} ${QUALITY[q].label.toLocaleLowerCase('tr')}`);
   return parts.join(' · ');
 }
 
