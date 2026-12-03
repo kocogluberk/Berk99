@@ -43,11 +43,11 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 - **Enerji tüketimi ve fatura:** günlük/aylık/yıllık kWh ve TL; akkor, halojen ya da tasarruflu lambadan LED'e geçince yıllık tasarruf.
 - Altta güvenlik notları (kaçak akım rölesi, topraklama, banyo). Hesaplar öğrenme ve ön boyutlandırma içindir; gerçek tesisatı yetkili elektrikçi yapmalıdır.
 
-## Marka (v1.12.0, ad v1.13.1, logo v1.13.2)
+## Marka (v1.12.0, ad v1.13.1, logo v1.14.0)
 
-**Arcyra**: *arc* (elektrik arkı, devredeki ilk kıvılcım) kökünden türetilmiş özgün bir ad. Logo (v1.13.2) bir küreyi andıran **iki hilalden (ark)** oluşur: sol üstteki koyu indigo, sağ alttaki açık lavanta. İki arkın arasındaki beyaz boşlukta altın renkli, X biçiminde dallanan bir **kıvılcım** parlar; hilal uçlarının kıvılcıma değdiği yerlerde turkuaz parıltı var. Yani iki ark adın içindeki *arc*'ı, aralarındaki kıvılcım da elektrik arkını simgeler. Yazı kalın geometrik harflerle, çok açık lavanta renkte "Arcyra".
+**Arcyra**: *arc* (elektrik arkı, devredeki ilk kıvılcım) kökünden türetilmiş özgün bir ad. Logo (v1.14.0) 45° döndürülmüş, köşeleri yuvarlatılmış **mor bir kesme taştır**: dört eğimli yüzü (sol üstte açık lavanta, sağ altta koyu indigo) ve ortada düz bir tablası var. Tablada parlayan altın bir **şimşek** durur; şimşeğin üst ucunda küçük bir kıvılcım çakar, alt ucundan ince bir altın tel taşın alt köşesindeki **lehim pedine** iner. Yani enerji (şimşek) devreye (tel ve ped) bağlanır. Yazı kalın geometrik harflerle, çok açık lavanta renkte "Arcyra".
 
-- Özgün tasarım görseli: `build/brand/arcyra-logo.webp`. Uygulamadaki logo bu görselin vektör (SVG) yeniden çizimidir; 16 px favicon'dan açılış ekranına kadar her boyutta keskin kalır. 16–24 px için sade bir sürüm (düz dolgulu hilaller, tek kalın X) kullanılır.
+- Özgün tasarım görseli: `build/brand/arcyra-logo.webp`. Uygulamadaki logo bu görselin vektör (SVG) yeniden çizimidir; 16 px favicon'dan açılış ekranına kadar her boyutta keskin kalır. 16–24 px için sade bir sürüm (düz dolgulu taş ve şimşek, tel ve ped olmadan) kullanılır.
 - Ana kaynak: `src/brand/logo.js` (SVG). Tüm PNG'ler buradan üretilir: `npm run icons` (`build/icon.png` 1024 px exe ikonu, `assets/*` Capacitor kaynakları, Android başlatıcı ikonları + uyarlanır ikon katmanları + açılış ekranları).
 - Uygulama kimliği (`com.devre3b.app`) ve kayıtlı veriler değişmedi: eski sürümün üzerine kurulur, projeler ve ilerleme korunur.
 

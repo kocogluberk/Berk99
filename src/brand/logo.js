@@ -1,67 +1,75 @@
-// Arcyra marka kaynağı: çift ark + kıvılcım işareti ve uygulama ikonları (saf SVG dizgeleri; tarayıcı ve Node ortak).
-// Bir küreyi andıran iki hilal (ark) çapraz durur: sol üstteki koyu indigo, sağ alttaki açık lavanta.
-// Aralarındaki beyaz mercekte altın renkli, X biçiminde dallanan bir kıvılcım (elektrik arkı) parlar; hilal uçlarında turkuaz parıltı.
+// Arcyra marka kaynağı: mor kesme taş + altın şimşek işareti ve uygulama ikonları (saf SVG dizgeleri; tarayıcı ve Node ortak).
+// 45° döndürülmüş, köşeleri yuvarlatılmış bir taş: dört eğimli yüz (sol üst açık lavanta, sağ alt koyu indigo) ve ortada
+// düz bir tabla. Tablada altın renkli parlayan bir şimşek; şimşeğin ucundan ince bir altın tel alt köşedeki lehim pedine iner.
+// Şimşeğin üst ucunda küçük bir kıvılcım.
 
 export const BRAND = { name: 'Arcyra', tagline: '3B devre atölyesi', taglineEn: '3D circuit workshop', bg: '#10122a', bg2: '#2b2f8f' };
 
-// Hilal: dış yay (r 46, merkez 50,50) 151°→318°; iç kenar iki yaydan oluşur ve kıvılcım ucunda (33,42) köşe yapar. Alt hilal bunun 180° döndürülmüşü.
-const CRESCENT = 'M9.77 72.3 A46 46 0 0 1 84.18 19.22 A40.98 40.98 0 0 0 33 42 A61.19 61.19 0 0 0 9.77 72.3 Z';
-const INNER = 'M84.18 19.22 A40.98 40.98 0 0 0 33 42 A61.19 61.19 0 0 0 9.77 72.3';
-// Ana kıvılcım iki hilal ucunu merkezden geçerek birleştirir; ikinci köşegen ve ince dallar ondan ayrılır.
-const SPARK = 'M33 42 L36.8 44.6 L40.2 45.6 L43.4 48.8 L49 50.2 L53.6 52.6 L56.4 55.6 L61.4 56 L67 58';
-const SPARK2 = 'M49 50.4 L52.4 47.4 L54.4 43.8 L58.8 42.6 L61.4 38.8 L67 37.4 L73.6 33.4 M49 50.4 L45.6 53.4 L43.8 57.2 L39 58.4 L36 62 L28.4 64.6';
-const TWIGS = 'M58.8 42.6 L60.4 37.6 L62.8 34.8 M67 37.4 L71.6 38.4 M39 58.4 L37.6 63.4 L38.6 67 M36 62 L31.2 61.6 M54.4 43.8 L55.2 39.4';
+// Taşın dış hatları (köşeleri 5 birim yuvarlatılmış eşkenar dörtgen) ve iç tabla
+const OUTER = 'M46.46 7.54 Q50 4 53.54 7.54 L92.46 46.46 Q96 50 92.46 53.54 L53.54 92.46 Q50 96 46.46 92.46 L7.54 53.54 Q4 50 7.54 46.46 Z';
+const T = [50, 4], R = [96, 50], B = [50, 96], L = [4, 50];
+const t = [50, 17], r = [83, 50], b = [50, 83], l = [17, 50];
+const poly = (...p) => `M${p.map((q) => q.join(' ')).join(' L')} Z`;
+const FACE_TL = poly(L, T, t, l);
+const FACE_TR = poly(T, R, r, t);
+const FACE_BR = poly(R, B, b, r);
+const FACE_BL = poly(B, L, l, b);
+const TABLE = poly(t, r, b, l);
+// Şimşek (üst sol kenar → sağ çentik → alt uç → sol çentik)
+const BOLT = 'M55.5 26.5 L66.5 26.5 L57.5 45 L68.5 45 L44 78 L49.5 57.5 L36.5 57.5 Z';
+const WIRE = 'M44.6 76 L47.6 88.2';
+const CRACK = 'M64.6 27.6 L67.4 24.4 L69.2 24.9 L72.4 20.6 M67.4 24.4 L66.6 21.6 M69.2 24.9 L72.2 25.6';
 
-/** Çift ark + kıvılcım (viewBox 0 0 100 100 içinde). id: gradyan kimlikleri çakışmasın diye önek. small: 16–24 px için sade */
+/** Taş + şimşek (viewBox 0 0 100 100 içinde). id: gradyan kimlikleri çakışmasın diye önek. small: 16–24 px için sade */
 export function markShapes(id = 'pn', { small = false } = {}) {
-  const lower = 'transform="rotate(180 50 50)"';
   if (small) {
     return `<defs>
-<linearGradient id="${id}-arcA" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#3a3bc0"/><stop offset="1" stop-color="#7072f0"/></linearGradient>
-<linearGradient id="${id}-arcB" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8f80ec"/><stop offset="1" stop-color="#c9bfff"/></linearGradient>
+<linearGradient id="${id}-arcA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a48ff7"/><stop offset="1" stop-color="#4d43b8"/></linearGradient>
 </defs>
-<circle cx="50" cy="50" r="45" fill="#fff8e6"/>
-<path d="${CRESCENT}" fill="url(#${id}-arcA)"/>
-<path d="${CRESCENT}" fill="url(#${id}-arcB)" ${lower}/>
-<path d="M33 42 L49 50 L67 58 M73 34 L49 50 L28 64" fill="none" stroke="#f59e0b" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+<path d="${OUTER}" fill="url(#${id}-arcA)"/>
+<path d="${TABLE}" fill="#6a5bd8"/>
+<path d="${BOLT}" fill="#ffc533" stroke="#ffc533" stroke-width="2.5" stroke-linejoin="round"/>`;
   }
   return `<defs>
-<linearGradient id="${id}-arcA" x1="0.1" y1="0.9" x2="0.8" y2="0.05"><stop offset="0" stop-color="#2a2b8f"/><stop offset="0.45" stop-color="#4f50d8"/><stop offset="1" stop-color="#8586f6"/></linearGradient>
-<linearGradient id="${id}-arcB" x1="0.2" y1="0.95" x2="0.9" y2="0.1"><stop offset="0" stop-color="#9c8be8"/><stop offset="0.55" stop-color="#a99cf5"/><stop offset="1" stop-color="#d6ccff"/></linearGradient>
-<radialGradient id="${id}-lens" cx="0.49" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff1c8"/><stop offset="0.35" stop-color="#fffaf0"/><stop offset="0.85" stop-color="#ffffff"/><stop offset="1" stop-color="#ebe8ff"/></radialGradient>
-<radialGradient id="${id}-warm" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffc94a" stop-opacity="0.55"/><stop offset="1" stop-color="#ffc94a" stop-opacity="0"/></radialGradient>
-<radialGradient id="${id}-tip" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ecfffb"/><stop offset="0.3" stop-color="#5eead4" stop-opacity="0.9"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient>
-<linearGradient id="${id}-spark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe066"/><stop offset="1" stop-color="#f5a30b"/></linearGradient>
-<linearGradient id="${id}-shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.5"/><stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
-<clipPath id="${id}-clip"><path d="${CRESCENT}"/></clipPath>
-<filter id="${id}-blur" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="1.3"/></filter>
+<linearGradient id="${id}-arcA" x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#8f7cf2"/><stop offset="0.55" stop-color="#6c5edc"/><stop offset="1" stop-color="#4c43bd"/></linearGradient>
+<linearGradient id="${id}-tl" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9a86f4"/><stop offset="1" stop-color="#c6b8ff"/></linearGradient>
+<linearGradient id="${id}-tr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ab98fb"/><stop offset="1" stop-color="#7e6ae6"/></linearGradient>
+<linearGradient id="${id}-br" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5c4fcc"/><stop offset="1" stop-color="#3a3398"/></linearGradient>
+<linearGradient id="${id}-bl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7464dc"/><stop offset="1" stop-color="#4a40b2"/></linearGradient>
+<radialGradient id="${id}-glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffd25a" stop-opacity="0.55"/><stop offset="0.6" stop-color="#ffb000" stop-opacity="0.12"/><stop offset="1" stop-color="#ffb000" stop-opacity="0"/></radialGradient>
+<linearGradient id="${id}-bolt" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="0.5" stop-color="#ffc21f"/><stop offset="1" stop-color="#f2a100"/></linearGradient>
+<radialGradient id="${id}-pad" cx="0.4" cy="0.35" r="0.65"><stop offset="0" stop-color="#ffe9a0"/><stop offset="0.6" stop-color="#f6b623"/><stop offset="1" stop-color="#b97a06"/></radialGradient>
+<radialGradient id="${id}-spark" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#ffe9a6" stop-opacity="0.9"/><stop offset="1" stop-color="#ffb300" stop-opacity="0"/></radialGradient>
+<linearGradient id="${id}-shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+<clipPath id="${id}-clip"><path d="${OUTER}"/></clipPath>
+<filter id="${id}-blur" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="1.6"/></filter>
 </defs>
-<circle cx="50" cy="50" r="46" fill="url(#${id}-lens)"/>
-<circle cx="49" cy="50" r="22" fill="url(#${id}-warm)"/>
-<g>
-<path d="${CRESCENT}" fill="url(#${id}-arcA)"/>
-<g clip-path="url(#${id}-clip)"><path d="${INNER}" fill="none" stroke="#8f90ff" stroke-width="4.5"/><path d="${INNER}" fill="none" stroke="#c9caff" stroke-width="1.4"/>
-<path d="M11 60 A44 44 0 0 1 72 10" fill="none" stroke="url(#${id}-shine)" stroke-width="5" stroke-linecap="round"/></g>
+<g clip-path="url(#${id}-clip)">
+<path d="${OUTER}" fill="url(#${id}-arcA)"/>
+<path d="${FACE_TL}" fill="url(#${id}-tl)"/>
+<path d="${FACE_TR}" fill="url(#${id}-tr)"/>
+<path d="${FACE_BR}" fill="url(#${id}-br)"/>
+<path d="${FACE_BL}" fill="url(#${id}-bl)"/>
+<path d="${TABLE}" fill="url(#${id}-arcA)"/>
+<path d="${TABLE}" fill="url(#${id}-shine)"/>
+<path d="M${l.join(' ')} L${t.join(' ')} L${r.join(' ')}" fill="none" stroke="#e2d9ff" stroke-opacity="0.55" stroke-width="0.8" stroke-linejoin="round"/>
+<path d="M${r.join(' ')} L${b.join(' ')} L${l.join(' ')}" fill="none" stroke="#2f2a80" stroke-opacity="0.45" stroke-width="0.8" stroke-linejoin="round"/>
+<path d="M${L.join(' ')} L${T.join(' ')} L${R.join(' ')}" fill="none" stroke="#efeaff" stroke-opacity="0.5" stroke-width="1.6"/>
 </g>
-<g ${lower}>
-<path d="${CRESCENT}" fill="url(#${id}-arcB)"/>
-<g clip-path="url(#${id}-clip)"><path d="${INNER}" fill="none" stroke="#7d6fdc" stroke-width="4.5"/><path d="${INNER}" fill="none" stroke="#efeaff" stroke-width="1.4"/></g>
-</g>
-<circle cx="50" cy="50" r="46.4" fill="none" stroke="#c7c8ff" stroke-opacity="0.5" stroke-width="0.8"/>
-<g fill="none" stroke-linecap="round" stroke-linejoin="round">
-<path d="${SPARK} ${SPARK2}" stroke="#ffb300" stroke-width="4" stroke-opacity="0.7" filter="url(#${id}-blur)"/>
-<path d="${SPARK}" stroke="url(#${id}-spark)" stroke-width="2.4"/>
-<path d="${SPARK2}" stroke="url(#${id}-spark)" stroke-width="1.5"/>
-<path d="${TWIGS}" stroke="#f7b733" stroke-width="0.6"/>
-<path d="${SPARK}" stroke="#fffbe6" stroke-width="0.7"/><path d="${SPARK2}" stroke="#fff4c2" stroke-width="0.45"/>
-</g>
-<circle cx="33" cy="42" r="5" fill="url(#${id}-tip)"/>
-<circle cx="67" cy="58" r="5" fill="url(#${id}-tip)"/>`;
+<path d="${OUTER}" fill="none" stroke="#b9a9ff" stroke-opacity="0.45" stroke-width="0.7"/>
+<circle cx="52" cy="52" r="24" fill="url(#${id}-glow)"/>
+<path d="${WIRE}" stroke="#f6b623" stroke-width="1.3" stroke-linecap="round"/>
+<circle cx="47.9" cy="89.6" r="3.6" fill="url(#${id}-pad)" stroke="#a86d05" stroke-width="0.6"/>
+<circle cx="47.9" cy="89.6" r="1.5" fill="none" stroke="#a86d05" stroke-opacity="0.6" stroke-width="0.4"/>
+<path d="${BOLT}" fill="#ffb300" stroke="#ffb300" stroke-width="3" stroke-linejoin="round" opacity="0.55" filter="url(#${id}-blur)"/>
+<path d="${BOLT}" fill="url(#${id}-bolt)" stroke="url(#${id}-bolt)" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="${CRACK}" fill="none" stroke="#ffd45a" stroke-width="0.55" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="64.8" cy="27.4" r="4" fill="url(#${id}-spark)"/>`;
 }
 
 /** Zeminsiz işaret (üst çubuk, favicon) */
 export function logoMark({ id = 'pn', size = 26, small = false, cls = 'logo-mark' } = {}) {
-  return `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="8 8 84 84" width="${size}" height="${size}" aria-hidden="true">${markShapes(id, { small })}</svg>`;
+  return `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="2 2 96 96" width="${size}" height="${size}" aria-hidden="true">${markShapes(id, { small })}</svg>`;
 }
 
 function bgGradient(id) {
