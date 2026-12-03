@@ -129,3 +129,79 @@ export function mergeStatic(group) {
   }
   return group;
 }
+
+// ---------------------------------------------------------------- LED ışıması
+
+/** Algısal parlaklık: göz ışığı doğrusal algılamaz; birkaç mA'de bile LED açıkça yanar. b = I / 20 mA */
+export function perceived(b) {
+  if (!(b > 0.003)) return 0;
+  return 0.45 + 0.55 * Math.min(1, Math.sqrt(b));
+}
+
+let haloTex = null;
+function haloTexture() {
+  if (haloTex) return haloTex;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.1, 'rgba(255,255,255,0.9)');
+  g.addColorStop(0.28, 'rgba(255,255,255,0.45)');
+  g.addColorStop(0.55, 'rgba(255,255,255,0.14)');
+  g.addColorStop(0.8, 'rgba(255,255,255,0.04)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  haloTex = new THREE.CanvasTexture(cv);
+  haloTex.colorSpace = THREE.SRGBColorSpace;
+  return haloTex;
+}
+
+/**
+ * LED kubbesine parlak çekirdek + kameraya dönük renkli hâle ekler (ton eşlemeden etkilenmez, tıklamayı engellemez).
+ * group.userData.glowFx.set(level 0–1.x, renkHex) ile güncellenir.
+ */
+export function addGlow(group, { y, radius, color = 0xffffff, x = 0, z = 0, haloScale = 1 }) {
+  const coreMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.45, 16, 12), coreMat);
+  const haloMat = new THREE.SpriteMaterial({ map: haloTexture(), color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false });
+  const halo = new THREE.Sprite(haloMat);
+  // açık zeminde (beyaz breadboard) toplamalı ışık kaybolur: normal karışımlı geniş renk tülü
+  const tintMat = new THREE.SpriteMaterial({ map: haloTexture(), color, transparent: true, opacity: 0, depthWrite: false, depthTest: false, toneMapped: false });
+  const tint = new THREE.Sprite(tintMat);
+  for (const o of [core, tint, halo]) {
+    o.position.set(x, y, z);
+    o.visible = false;
+    o.raycast = () => {};
+    o.userData.keep = true;
+    o.renderOrder = o === halo ? 6 : 5;
+    group.add(o);
+  }
+  const white = new THREE.Color(0xffffff);
+  const tmp = new THREE.Color();
+  const fx = {
+    core,
+    halo,
+    tint,
+    level: 0,
+    set(level, hex) {
+      fx.level = level;
+      const on = level > 0.02;
+      core.visible = halo.visible = tint.visible = on;
+      if (!on) return;
+      tmp.setHex(hex);
+      coreMat.color.copy(tmp).lerp(white, 0.2 + 0.3 * Math.min(1, level));
+      coreMat.opacity = Math.min(1, 0.55 + 0.45 * level);
+      haloMat.color.copy(tmp);
+      haloMat.opacity = Math.min(1, 0.45 + 0.45 * level);
+      const s = radius * (5 + 4 * Math.min(1.6, level)) * haloScale;
+      halo.scale.set(s, s, 1);
+      tintMat.color.copy(tmp);
+      tintMat.opacity = Math.min(0.7, 0.35 + 0.35 * level);
+      tint.scale.set(s * 1.5, s * 1.5, 1);
+    },
+  };
+  group.userData.glowFx = fx;
+  return fx;
+}

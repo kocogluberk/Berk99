@@ -1,7 +1,7 @@
 // Detaylı 3B modeller: gerçek parçalara yakın gövde şekilleri, baskılar, bacaklar ve varyantlara göre boyut.
 // Diğer model dosyalarındaki aynı türlerin yerine geçer (index.js'de en son kaydedilir).
 import * as THREE from 'three';
-import { mat, metal, blackPlastic, box, cyl, hcyl, wireSeg, mergeStatic } from './common.js';
+import { mat, metal, blackPlastic, box, cyl, hcyl, wireSeg, mergeStatic, addGlow } from './common.js';
 import { MODELS as BASE } from './parts.js';
 import { LED_COLORS, BJT_MODELS, NMOS_MODELS } from '../parts/semi.js';
 import { localTerminals } from '../parts/index.js';
@@ -335,7 +335,8 @@ function led(c) {
   // bacaklar: anot (−x) uzun, bükülü; katot (+x) kısa
   g.add(wireSeg([-R * 0.35, baseY, 0], [-R * 0.35, 0.42, 0], LEAD_R, LEAD), wireSeg([-R * 0.35, 0.42, 0], [-0.5, 0.3, 0], LEAD_R, LEAD), wireSeg([-0.5, 0.3, 0], [-0.5, 0, 0], LEAD_R, LEAD));
   g.add(wireSeg([R * 0.35, baseY, 0], [0.5, baseY - 0.12, 0], LEAD_R, LEAD), wireSeg([0.5, baseY - 0.12, 0], [0.5, 0, 0], LEAD_R, LEAD));
-  Object.assign(g.userData, { domeMat, color, glow: { y: baseY + H, color } });
+  addGlow(g, { y: baseY + H * 0.6, radius: R, color, haloScale: clear ? 0.85 : 1 });
+  Object.assign(g.userData, { domeMat, color, clear, glow: { y: baseY + H, color } });
   return g;
 }
 

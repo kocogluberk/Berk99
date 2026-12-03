@@ -1,7 +1,9 @@
 // Kartlar ve breadboard dışındaki parçaların prosedürel 3B modelleri.
 import * as THREE from 'three';
-import { mat, metal, copper, blackPlastic, box, cyl, hcyl, leg, wireSeg, textPlane, screen, WIRE_Y } from './common.js';
+import { mat, metal, copper, blackPlastic, box, cyl, hcyl, leg, wireSeg, textPlane, screen, WIRE_Y, addGlow, perceived } from './common.js';
 import { LED_COLORS } from '../parts/semi.js';
+
+const DIM_GRAY = new THREE.Color(0x5a5e66);
 
 const BAND_COLORS = [0x111111, 0x7a4a1e, 0xd62828, 0xf77f00, 0xf5d000, 0x2a9d4a, 0x1d4ed8, 0x7b2cbf, 0x8d8d8d, 0xf5f5f5];
 const GOLD = 0xd4a017;
@@ -449,6 +451,7 @@ function led(c) {
   // Anot (uzun, bükülü) ve katot bacakları
   g.add(wireSeg([-0.1, 0.75, 0], [-0.5, 0.5, 0]), wireSeg([-0.5, 0.5, 0], [-0.5, 0, 0]));
   g.add(wireSeg([0.1, 0.75, 0], [0.5, 0.45, 0]), wireSeg([0.5, 0.45, 0], [0.5, 0, 0]));
+  addGlow(g, { y: 1.05, radius: 0.25, color });
   Object.assign(g.userData, { domeMat, color, glow: { y: 1.05, color } });
   return g;
 }
@@ -463,6 +466,7 @@ function rgbled() {
   cap.position.y = 1.22;
   g.add(cap);
   for (const x of [-1.5, -0.5, 0.5, 1.5]) g.add(wireSeg([x * 0.12, 0.78, 0], [x, 0.45, 0]), wireSeg([x, 0.45, 0], [x, 0, 0]));
+  addGlow(g, { y: 1.15, radius: 0.3, color: 0xffffff });
   Object.assign(g.userData, { domeMat, glow: { y: 1.1, color: 0xffffff } });
   return g;
 }
@@ -484,7 +488,7 @@ function sevenseg(c) {
   const color = (LED_COLORS[c.props.color] || LED_COLORS.red).hex;
   const segs = {};
   for (const [k, [x, z, w, d]] of Object.entries(SEG_SHAPES)) {
-    const m = new THREE.MeshStandardMaterial({ color: 0x2a1a1a, emissive: color, emissiveIntensity: 0 });
+    const m = new THREE.MeshStandardMaterial({ color: 0x2a1a1a, emissive: color, emissiveIntensity: 0, toneMapped: false });
     const s = box(w, 0.03, d, m, x * 1.3 - 0.05, 0.915, z * 1.3);
     if (k === 'b' || k === 'c' || k === 'e' || k === 'f') s.rotation.y = 0.08;
     g.add(s);
@@ -723,12 +727,24 @@ export const MODELS = {
         ud.domeMat.emissive.setHex(col);
         ud.glow.color = col;
       }
-      const b = c.props.burned ? 0 : r?.brightness || 0;
-      ud.domeMat.emissiveIntensity = b * 2.2;
-      ud.domeMat.opacity = 0.6 + Math.min(0.35, b * 0.3);
-      if (c.props.burned) ud.domeMat.color.setHex(0x3f3f46);
-      else ud.domeMat.color.setHex(col);
-      ud.glowLevel = b;
+      // algısal parlaklık: birkaç mA'de bile açıkça yanar; sönükken koyu, mat kubbe
+      const level = c.props.burned ? 0 : perceived(r?.brightness || 0);
+      if (c.props.burned) {
+        ud.domeMat.color.setHex(0x3f3f46);
+        ud.domeMat.emissiveIntensity = 0;
+        ud.domeMat.opacity = 0.85;
+      } else if (level > 0) {
+        ud.domeMat.color.setHex(col);
+        ud.domeMat.emissiveIntensity = 1 + 1.3 * level;
+        ud.domeMat.opacity = ud.clear ? 0.6 : 0.92;
+      } else {
+        // sönük: rengi soluk/grimsi ve karanlık — yanık olanla karışmasın
+        ud.domeMat.color.setHex(col).lerp(DIM_GRAY, 0.5).multiplyScalar(0.5);
+        ud.domeMat.emissiveIntensity = 0;
+        ud.domeMat.opacity = ud.clear ? 0.45 : 0.85;
+      }
+      ud.glowFx?.set(level, col);
+      ud.glowLevel = level;
     },
   },
   rgbled: {
@@ -736,11 +752,18 @@ export const MODELS = {
     update(obj, c, r) {
       const ud = obj.userData;
       const [R, G, B] = r?.rgb || [0, 0, 0];
-      ud.domeMat.emissive.setRGB(Math.min(1, R), Math.min(1, G), Math.min(1, B));
-      ud.domeMat.emissiveIntensity = 1.8;
       const m = Math.max(R, G, B);
-      ud.glow.color = new THREE.Color(Math.min(1, R), Math.min(1, G), Math.min(1, B)).getHex();
-      ud.glowLevel = m;
+      const level = perceived(m);
+      // renk karışımı: en güçlü kanala göre normalize (karışık renk doygun kalsın)
+      const k = m > 0 ? 1 / Math.max(1, m) : 0;
+      const mix = new THREE.Color(Math.min(1, R * k), Math.min(1, G * k), Math.min(1, B * k));
+      if (m > 0 && Math.max(mix.r, mix.g, mix.b) > 0) mix.multiplyScalar(1 / Math.max(mix.r, mix.g, mix.b));
+      ud.domeMat.emissive.copy(mix);
+      ud.domeMat.emissiveIntensity = level > 0 ? 1 + 1.3 * level : 0;
+      ud.domeMat.color.setHex(level > 0 ? 0xffffff : 0xb8bcc4);
+      ud.glow.color = mix.getHex();
+      ud.glowFx?.set(level, mix.getHex());
+      ud.glowLevel = level;
     },
   },
   sevenseg: {
@@ -750,7 +773,7 @@ export const MODELS = {
       let tot = 0;
       for (const [k, m] of Object.entries(ud.segs)) {
         const v = r?.segs?.[k] || 0;
-        m.emissiveIntensity = v * 2.5;
+        m.emissiveIntensity = v > 0.003 ? 1.2 + 2.3 * Math.min(1, Math.sqrt(v)) : 0;
         tot += v;
       }
       ud.glowLevel = Math.min(1, tot / 6);
