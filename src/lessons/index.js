@@ -11,6 +11,7 @@ import { L9 } from './l9.js';
 import { L10 } from './l10.js';
 import { L11 } from './l11.js';
 import { L12 } from './l12.js';
+import { L13 } from './l13.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -25,6 +26,7 @@ export const LEVELS = [
   { n: 10, title: 'Güç elektroniği', desc: 'Pil kapasitesi ve Li-ion şarj, doğrusal regülatör ile anahtarlamalı düşürücü, MOSFET ile yük sürme, H-köprü motor sürücüleri ve koruma devreleri.' },
   { n: 11, title: 'Devre tasarımı', desc: 'Gereksinimden prototipe tasarım süreci, parça seçimi ve datasheet okuma, güç bütçesi, güvenilir tasarım (pull-up, dekuplaj, tolerans) ve üretime hazırlık (malzeme listesi, dışa aktarma, PCB).' },
   { n: 12, title: 'Mini projeler', desc: 'Öğrendiklerini birleştiren uzun projeler: üç bölgeli park sensörü, akıllı ev ışığı, OLED ekranlı hava istasyonu ve durum makineli hırsız alarmı.' },
+  { n: 13, title: 'Lehim', desc: 'Havya ile gerçek lehim tekniği: güvenlik ve ekipman, iyi eklem, soğuk eklem ve köprü, PCB kiti, pompa ve fitille sökme, kalkmış pedi tamir.' },
 ];
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12];
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13];

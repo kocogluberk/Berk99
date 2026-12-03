@@ -3,6 +3,7 @@
 import { PRESETS } from './presets.js';
 import { LESSONS } from './lessons/index.js';
 import { getPart } from './parts/index.js';
+import { perfResistors, stripLed, kitBoard, brokenBoard } from './lessons/l13.js';
 
 /** Bir dersin başlangıç devresi; kodlu adımın çözümüyle (varsa) */
 function fromLesson(id, solvedStep) {
@@ -26,6 +27,12 @@ export const EXTRA_PROJECTS = [
   { group: 'Güç elektroniği', name: '7805 mi, buck mı? (verim karşılaştırması)', build: fromLesson('l10-regulator') },
   { group: 'Güç elektroniği', name: 'MOSFET ile 12 V fan', build: fromLesson('l10-mosfet') },
   { group: 'Güç elektroniği', name: 'Sigorta ve ters polarite koruması', build: fromLesson('l10-koruma') },
+  { group: 'Lehim atölyesi', name: 'İlk eklemler (pertinaks)', build: () => perfResistors(5).c },
+  { group: 'Lehim atölyesi', name: 'LED + direnç (şeritli pertinaks)', build: () => stripLed().c },
+  { group: 'Lehim atölyesi', name: 'LED kiti (PCB)', build: () => kitBoard('led').c },
+  { group: 'Lehim atölyesi', name: '555 flaşör kiti (PCB)', build: () => kitBoard('flasher').c },
+  { group: 'Lehim atölyesi', name: 'Transistörlü anahtar kiti (PCB)', build: () => kitBoard('switch').c },
+  { group: 'Lehim atölyesi', name: 'Arızalı kart: tamir et', build: () => brokenBoard().c },
 ];
 
 export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS];
@@ -98,6 +105,12 @@ export const META = {
   '7805 mi, buck mı? (verim karşılaştırması)': M(2, 'Aynı yükü doğrusal regülatör ve buck ile besle; giriş akımlarını karşılaştır.', 'l10-regulator'),
   'MOSFET ile 12 V fan': M(2, 'Lojik seviyeli MOSFET, gate direnci ve pull-down ile fan sürme.', 'l10-mosfet'),
   'Sigorta ve ters polarite koruması': M(1, 'Kısa devrede sigortanın atmasını ve koruma diyotunu gör.', 'l10-koruma'),
+  'İlk eklemler (pertinaks)': M(1, 'Havya ile ilk eklemler: beş direncin on bacağını lehimle, eklem kalitesini istasyon kartında incele.', 'l13-eklem'),
+  'LED + direnç (şeritli pertinaks)': M(1, 'Şeritli pertinaksta LED devresi: bacakları ve kablo uçlarını lehimle, LED yansın.', 'l13-hatalar'),
+  'LED kiti (PCB)': M(1, 'İlk baskı devre kiti: beyaz baskıya göre lehimle, pil kablolarını pedlere bağla.', 'l13-kit'),
+  '555 flaşör kiti (PCB)': M(2, '18 eklemli 555 flaşör kiti: tüm bacakları lehimle, LED yanıp sönsün.', 'l13-kit'),
+  'Transistörlü anahtar kiti (PCB)': M(2, 'Butonla NPN transistörü sürüp LED’i anahtarlayan kit; lehimle ve dene.', 'l13-kit'),
+  'Arızalı kart: tamir et': M(3, 'Soğuk eklem, lehim köprüsü ve kalkmış ped içeren kartı onar: yeniden ısıt, fitil, jumper kablo.', 'l13-sokme'),
 };
 
 export const LEVEL_NAMES = ['', 'Kolay', 'Orta', 'İleri'];

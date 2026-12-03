@@ -5,6 +5,8 @@ import { Simulation } from '../sim/simulation.js';
 import { lab, comps, rep, I, lit, sameNet, meter, boards, preset } from './kit.js';
 import { find555 } from '../ui/explain.js';
 import { nearestE, E12 } from '../ui/calculators.js';
+import { perfResistors, kitBoard, brokenBoard, summary as solderSummary } from './l13.js';
+import { solderPerfect, clearJoint } from '../solder/board.js';
 
 // ---------------------------------------------------------------- yardımcılar
 
@@ -880,6 +882,100 @@ export const CHALLENGES = [
       wire(T(r, 1), T(l, 'Anot'), 'orange');
       wire(T(l, 'Katot'), T(b, '−'), 'black');
       return c;
+    },
+  },
+  // ------------------------------------------------------------ lehim görevleri
+  {
+    id: 'c-solder5',
+    title: 'On kusursuz eklem',
+    difficulty: 1,
+    brief: 'Pertinakstaki **beş direncin on bacağını** Havya aracıyla lehimle. Hepsi bağlı olmalı; parlak **iyi eklem** oranı ve yanmamış pedler yıldız getirir.',
+    allowed: ['resistor'],
+    hint: 'Isıt (1–2 sn) → tel ver (≈1 sn, S tuşu) → önce teli, sonra havyayı çek. İstasyon kartındaki Lehim çubuğu iki işaretin arasında kalsın.',
+    lesson: 'l13-eklem',
+    start: () => perfResistors(5).c,
+    score(x) {
+      const s = solderSummary(x);
+      return grade([
+        allowedCheck(x, this.allowed),
+        noBurn(x),
+        { text: `On bacak da pedine bağlı (lehimsiz / soğuk / kalkmış yok: ${s.none + s.cold + s.burnt})`, ok: s.total >= 10 && s.none + s.cold + s.burnt === 0, req: true },
+        { text: `En az 9 iyi eklem (${s.good})`, ok: s.good >= 9 },
+        { text: 'Köprü ya da fazla lehim yok', ok: s.bridge === 0 && s.much === 0 },
+      ]);
+    },
+    solution() {
+      const b = perfResistors(5);
+      solderPerfect(b.c, b.bb);
+      return b.c;
+    },
+  },
+  {
+    id: 'c-kit555',
+    title: '555 flaşör kitini lehimle',
+    difficulty: 2,
+    brief: '555 flaşör kitindeki parçalar yerinde, pil kabloları pedlere değiyor. **Tüm eklemleri** lehimle: LED yanıp sönsün; köprü ve soğuk eklem kalmasın.',
+    allowed: ['battery', 'ne555', 'resistor', 'electrolytic', 'led'],
+    hint: '18 eklem var: entegre bacaklarını çapraz sırayla lehimle (ısı birikmesin). Pil kablolarının + ve − pedlerini de unutma.',
+    lesson: 'l13-kit',
+    start: () => kitBoard('flasher').c,
+    score(x) {
+      const c = Circuit.fromJSON(x.circuit.toJSON());
+      const sim = new Simulation(c);
+      const led = c.components.find((k) => k.type === 'led');
+      let on = 0;
+      let off = 0;
+      for (let k = 0; k < 150; k++) {
+        sim.advance(1 / 60);
+        if (k % 3) continue;
+        if ((Math.abs(sim.result?.comp.get(led?.id)?.I ?? 0)) > 0.003) on++;
+        else off++;
+      }
+      const s = solderSummary(x);
+      return grade([
+        allowedCheck(x, this.allowed),
+        noBurn(x),
+        { text: `LED yanıp sönüyor (yanık ${on} / sönük ${off} örnek)`, ok: on >= 3 && off >= 3, req: true },
+        { text: 'Zararlı köprü ve soğuk eklem yok', ok: s.cold === 0 && s.bridge - s.harmlessBridge === 0 },
+        { text: `Tüm eklemler iyi (${s.good}/${s.total})`, ok: s.total > 0 && s.good === s.total },
+      ]);
+    },
+    solution() {
+      const k = kitBoard('flasher');
+      solderPerfect(k.c, k.bb);
+      return k.c;
+    },
+  },
+  {
+    id: 'c-repair',
+    title: 'Arızalı kartı onar',
+    difficulty: 3,
+    brief: 'Bu LED kartında **üç arıza** var: bir soğuk eklem, LED’i kısa devre eden bir lehim köprüsü ve kalkmış bir ped. Kartı onar: LED yansın.',
+    allowed: ['battery', 'resistor', 'led', 'junction'],
+    hint: 'İstasyon kartındaki özet arızaları sayar. Soğuk eklem: yeniden ısıt. Köprü: Fitil. Kalkmış ped (A3): direncin o bacağından A şeridindeki boş bir deliğe kablo çek ve lehimle.',
+    lesson: 'l13-sokme',
+    start: () => brokenBoard().c,
+    score(x) {
+      const led = comps(x, 'led')[0];
+      const s = solderSummary(x);
+      return grade([
+        allowedCheck(x, this.allowed),
+        noBurn(x),
+        { text: `LED yanıyor (${mA(I(x, led))})`, ok: lit(x, led), req: true },
+        { text: 'Soğuk eklem kalmadı', ok: s.cold === 0 },
+        { text: 'Zararlı lehim köprüsü kalmadı', ok: s.bridge - s.harmlessBridge === 0 },
+      ]);
+    },
+    solution() {
+      const b = brokenBoard();
+      const h = (n) => b.hole(n).ref.t;
+      clearJoint(b.bb, h('E10'));
+      clearJoint(b.bb, h('G10'));
+      solderPerfect(b.c, b.bb, [h('E8')]);
+      const r = b.c.components.find((k) => k.type === 'resistor');
+      b.wire({ id: r.id, t: 0 }, 'A5', 'blue');
+      solderPerfect(b.c, b.bb, [h('A5')]);
+      return b.c;
     },
   },
 ];

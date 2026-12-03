@@ -90,6 +90,13 @@ export const EXTRA = {
     { q: 'Hırsız alarmında ALARM durumundan çıkmanın doğru yolu?', options: ['Titreşimin durması', 'Doğru şifre', 'Zaman aşımı', 'Rastgele'], answer: 1, explain: 'Yetkili kapatma.' },
     { q: 'Bir projeyi “bitti” saymadan önce ne yapılmalı?', options: ['Kodu kısaltmak', 'Tüm gereksinimleri ve sınır durumlarını test etmek', 'Renkli kablo kullanmak', 'Daha büyük pil'], answer: 1, explain: 'Doğrulama tasarımın parçasıdır.' },
   ],
+  13: [
+    { q: 'Kurşunsuz SAC305 lehim için hangi uç sıcaklığı uygundur?', options: ['200 °C', '250 °C', '350 °C', '450 °C'], answer: 2, explain: '217 °C’de erir; 340–370 °C uç, eklemi birkaç saniyede ısıtır.' },
+    { q: 'Mat, gri ve topak görünen eklem büyük olasılıkla nedir?', options: ['İyi eklem', 'Soğuk eklem', 'Az lehim', 'Kalkmış ped'], answer: 1, explain: 'Islanmamış lehim matlaşır ve topaklanır: bağlantı yoktur.' },
+    { q: 'Lehim teli nereye verilir?', options: ['Yalnızca havya ucuna', 'Isınmış eklem ile uç arasına', 'Kartın arkasına', 'Soğuk pede'], answer: 1, explain: 'Isınmış ped ve bacak teli eritir, lehim ikisini de ıslatır.' },
+    { q: 'İki komşu ped arasındaki lehim köprüsünün etkisi?', options: ['Açık devre', 'Kısa devre', 'Daha iyi bağlantı', 'Etkisiz'], answer: 1, explain: 'Ayrı olması gereken iki nokta birleşir.' },
+    { q: 'Ped neden kalkar?', options: ['Az ısıdan', 'Uzun süre aşırı ısıdan', 'Fazla fluxtan', 'Soğuk lehimden'], answer: 1, explain: 'Bakırı karta tutan yapıştırıcı aşırı ısıda bozulur.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */

@@ -9,7 +9,7 @@ export { LESSONS };
 
 const KEY = 'devre3b.lessons.v5';
 const OPEN_KEY = 'devre3b.lessons.openLevels';
-const LEVEL_ICONS = ['', '🔌', '⚖️', '🧩', '🔺', '〰️', '🔢', '💻', '📡', '🌐', '🔋', '📐', '🚀'];
+const LEVEL_ICONS = ['', '🔌', '⚖️', '🧩', '🔺', '〰️', '🔢', '💻', '📡', '🌐', '🔋', '📐', '🚀', '🔥'];
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 /** Ders metni biçimi: **kalın**, *italik*, `kod`, satır sonu; HTML etiketlerine izin verilir (içerik bize ait). */
