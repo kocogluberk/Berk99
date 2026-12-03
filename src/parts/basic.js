@@ -570,7 +570,7 @@ export function capacitor(polar) {
       }
       return false;
     },
-    warn: (c, st, r) => (!polar || c.props.blown || r.V >= -0.3 ? null : `${c.label} ters kutuplanmış!`),
+    warn: (c, st, r) => (!polar || c.props.blown || r.V >= -1 ? null : `${c.label} ters kutuplanmış!`),
   };
 }
 
