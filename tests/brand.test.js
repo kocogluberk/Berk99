@@ -26,7 +26,7 @@ test('marka: uygulama adı her yerde Arcyra, kimlik değişmedi', () => {
 });
 
 test('marka: kaynakta eski ad (Pinova) kalmadı', async () => {
-  const { readdirSync, statSync } = await import('node:fs');
+  const { readdirSync, statSync, existsSync } = await import('node:fs');
   const { join } = await import('node:path');
   const files = [];
   const walk = (d) => {
@@ -38,6 +38,7 @@ test('marka: kaynakta eski ad (Pinova) kalmadı', async () => {
   };
   for (const d of ['src', 'electron', 'scripts', '.github']) walk(d);
   files.push('index.html', 'package.json', 'capacitor.config.json', 'android/app/src/main/res/values/strings.xml', 'android/app/src/main/assets/capacitor.config.json');
-  const left = files.filter((f) => /pinova/i.test(readFileSync(f, 'utf8')));
+  // Üretilen (git'te olmayan) dosyalar CI'da bulunmayabilir: yalnız var olanlar okunur
+  const left = files.filter((f) => existsSync(f) && /pinova/i.test(readFileSync(f, 'utf8')));
   assert.deepEqual(left, []);
 });
