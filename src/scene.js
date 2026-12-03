@@ -369,7 +369,7 @@ export class CircuitView {
     obj.updateMatrixWorld(true);
     const b = modelBounds(obj);
     obj.userData.bounds = b;
-    if (c.type !== 'junction' && !def.breadboard) {
+    if (c.type !== 'junction' && c.type !== 'note' && !def.breadboard) {
       const el = document.createElement('div');
       el.className = 'comp-label';
       const lbl = new CSS2DObject(el);

@@ -1165,7 +1165,15 @@ function fieldHTML(f, c, i) {
         f.options.some(([ov]) => String(ov) === String(v)) ? '' : `<option value="" selected>—</option>`
       }</select></label>`;
     case 'text':
-      return `<label class="pfield wide">${f.label}<textarea data-i="${i}" rows="3" class="note-text">${esc(v ?? '')}</textarea></label>`;
+      return `<label class="pfield wide">${f.label}<textarea data-i="${i}" rows="5" class="note-text" placeholder="${esc(f.placeholder || '')}">${esc(v ?? '')}</textarea><span class="muted note-count" data-count="${i}">${String(v ?? '').length} karakter</span></label>`;
+    case 'swatch': {
+      const cur = v ?? f.options[0][0];
+      const dots = f.options
+        .map(([ov, on, hex]) => `<button type="button" class="swatch${String(ov) === String(cur) ? ' on' : ''}${hex ? '' : ' auto'}" data-i="${i}" data-v="${ov}" title="${on}" aria-label="${on}" aria-pressed="${String(ov) === String(cur)}" style="${hex ? `--sw:${hex}` : ''}">${hex ? '' : 'A'}</button>`)
+        .join('');
+      const name = (f.options.find(([ov]) => String(ov) === String(cur)) || f.options[0])[1];
+      return `<div class="pfield wide">${f.label}: <b class="sw-name">${name}</b><div class="swatches" role="group" aria-label="${f.label}">${dots}</div></div>`;
+    }
     case 'toggle':
       return `<button type="button" class="primary small wide" data-i="${i}" data-toggle="1">${v ? f.on : f.off}</button>`;
     case 'action':
@@ -1204,9 +1212,34 @@ function bindFields(body, c, def) {
       set(f, numeric ? parseFloat(s.value) : s.value);
     }),
   );
-  body.querySelectorAll('textarea[data-i]').forEach((ta) =>
-    ta.addEventListener('change', () => set(schema[ta.dataset.i], ta.value)),
-  );
+  body.querySelectorAll('textarea[data-i]').forEach((ta) => {
+    // yazarken kart canlı güncellensin (sahne her karede modeli yeniler); geri al için ilk tuşta bir kez kaydet
+    let typing = false;
+    const count = body.querySelector(`[data-count="${ta.dataset.i}"]`);
+    ta.addEventListener('input', () => {
+      if (!typing) record();
+      typing = true;
+      c.props[schema[ta.dataset.i].key] = ta.value;
+      if (count) count.textContent = `${ta.value.length} karakter`;
+    });
+    ta.addEventListener('change', () => {
+      const f = schema[ta.dataset.i];
+      if (!typing) record();
+      typing = false;
+      c.props[f.key] = ta.value;
+      changed();
+    });
+  });
+  body.querySelectorAll('.swatch[data-i]').forEach((b) => {
+    // metin kutusundan odak çalınmasın: blur → panel yenilenir → tıklama kaybolurdu
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', () => {
+      const f = schema[b.dataset.i];
+      if (String(c.props[f.key]) === b.dataset.v) return;
+      set(f, b.dataset.v);
+      renderProps();
+    });
+  });
   body.querySelectorAll('input.slider').forEach((inp) => {
     inp.addEventListener('pointerdown', () => record());
     inp.addEventListener('keydown', () => record());

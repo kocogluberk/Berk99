@@ -1,4 +1,5 @@
 // 2B şema görünümü: devreyi standart sembollerle SVG olarak çizer (yukarıdan, parça konumlarına göre).
+import { wrapText, paperColor, inkColor } from '../parts/note-style.js';
 import { getPart } from '../parts/index.js';
 import { componentValueText } from '../format.js';
 import { wirePath2D } from '../circuit.js';
@@ -182,10 +183,13 @@ ${m.out}
     if (c.type === 'note') {
       const x = c.pos.x * S;
       const y = c.pos.z * S;
-      const lines = String(c.props.text || '').split('\n').slice(0, 6);
+      let lines = wrapText((t) => t.length, c.props.text || '', 28);
+      if (lines.length > 10) lines = [...lines.slice(0, 9), lines[9] + '…'];
       const w = Math.max(60, Math.max(...lines.map((l) => l.length)) * 6.2 + 16);
       const h = lines.length * 14 + 12;
-      return `<g class="${cls} sch-note" data-id="${c.id}"><rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="3"/>${lines.map((l, i) => `<text x="${x - w / 2 + 8}" y="${y - h / 2 + 18 + i * 14}">${esc(l)}</text>`).join('')}</g>`;
+      const fill = paperColor(c.props.color);
+      const ink = inkColor(c.props.ink, c.props.color);
+      return `<g class="${cls} sch-note" data-id="${c.id}"><rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="3" style="fill:${fill}"/>${lines.map((l, i) => `<text x="${x - w / 2 + 8}" y="${y - h / 2 + 18 + i * 14}" style="fill:${ink}${c.props.bold === false ? '' : ';font-weight:600'}">${esc(l)}</text>`).join('')}</g>`;
     }
     if (c.type === 'ground') {
       const p = terms[0];

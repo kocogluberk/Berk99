@@ -1,4 +1,5 @@
 // Kaynaklar, pasif parçalar, giriş/çıkış ve ölçü aletleri.
+import { NOTE_PAPERS, NOTE_INKS } from './note-style.js';
 import { twoTerm, clamp, actual, diodeIV, stampDiode, vcritOf } from './util.js';
 
 const SW_R = 1e-3;
@@ -154,10 +155,15 @@ export const PARTS = [
     desc: 'Devreye açıklama yazmak için not. Elektriksel olarak devreye katılmaz.',
     terminals: [],
     labelY: 1.4,
-    defaults: () => ({ text: 'Not: buraya açıklama yaz', color: 'yellow' }),
+    defaults: () => ({ text: 'Not: buraya açıklama yaz', color: 'yellow', ink: 'auto', fontSize: 'auto', size: 'medium', bold: true, align: 'left' }),
     schema: [
-      { key: 'text', label: 'Metin', kind: 'text' },
-      { key: 'color', label: 'Renk', kind: 'select', options: [['yellow', 'Sarı'], ['blue', 'Mavi'], ['green', 'Yeşil'], ['pink', 'Pembe']] },
+      { key: 'text', label: 'Metin', kind: 'text', placeholder: 'Notunu yaz… (Enter = yeni satır)' },
+      { key: 'color', label: 'Kağıt rengi', kind: 'swatch', options: NOTE_PAPERS },
+      { key: 'ink', label: 'Yazı rengi', kind: 'swatch', options: NOTE_INKS },
+      { key: 'fontSize', label: 'Yazı boyutu', kind: 'select', options: [['auto', 'Otomatik sığdır'], ['small', 'Küçük'], ['medium', 'Orta'], ['large', 'Büyük']] },
+      { key: 'size', label: 'Kart boyu', kind: 'select', rebuild: true, options: [['small', 'Küçük'], ['medium', 'Orta'], ['large', 'Büyük'], ['wide', 'Geniş']] },
+      { key: 'align', label: 'Hizalama', kind: 'select', options: [['left', 'Sola'], ['center', 'Ortaya']] },
+      { key: 'bold', label: 'Kalın yazı', kind: 'toggle', on: 'B  Kalın yazı: AÇIK', off: 'B  Kalın yazı: kapalı' },
     ],
   },
   {

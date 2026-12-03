@@ -178,6 +178,8 @@ const DICT = {
   'Kabloya çift tıklayarak büküm noktası ekle; sarı tutamakları sürükle, seçili tutamağı Del ile sil.': 'Double-click a wire to add a bend; drag the yellow handles, press Del to remove the selected one.',
   'Seçili parçalardan birini sürükleyerek grubu taşı. Shift+tık ile seçime ekle/çıkar, Shift+sürükle ile kutu seç.': 'Drag any selected part to move the group. Shift+click adds/removes, Shift+drag box-selects.',
   'Pil modeli': 'Battery model', Özel: 'Custom', 'İç direnç': 'Internal resistance', 'Gerçekçi boşalma': 'Realistic discharge', 'Pil kapasitesi': 'Battery capacity',
+  'Kağıt rengi': 'Paper color', 'Yazı rengi': 'Text color', 'Yazı boyutu': 'Text size', 'Kart boyu': 'Card size', Hizalama: 'Alignment', 'Otomatik sığdır': 'Auto fit',
+  Sola: 'Left', Ortaya: 'Center', Geniş: 'Wide', Şeftali: 'Peach', Lavanta: 'Lavender', Turkuaz: 'Teal', Nane: 'Mint', 'Siyah (karatahta)': 'Black (chalkboard)', 'Kraft (kahve kağıt)': 'Kraft paper', 'Koyu gri': 'Charcoal',
   Renk: 'Color', Sarı: 'Yellow', Mavi: 'Blue', Yeşil: 'Green', Pembe: 'Pink', Kırmızı: 'Red', Turuncu: 'Orange', Beyaz: 'White',
   Direnç: 'Resistance', 'Standart değer': 'Standard value', 'Anma gücü': 'Power rating', Tolerans: 'Tolerance', Konum: 'Position',
   'Toplam direnç': 'Total resistance', 'Ortam ışığı': 'Ambient light', Sıcaklık: 'Temperature', 'Dayanma gerilimi': 'Voltage rating',
