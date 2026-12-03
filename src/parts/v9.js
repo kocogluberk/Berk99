@@ -5,19 +5,19 @@ import { ledParams, LED_COLORS } from './semi.js';
 import { dip } from './digital.js';
 import { PARTS as BASIC } from './basic.js';
 
-const row = (names, z = 0, x0 = null) => {
+export const row = (names, z = 0, x0 = null) => {
   const start = x0 ?? -Math.floor(names.length / 2) * 0.5;
   return names.map((name, i) => ({ x: start + i * 0.5, z, name }));
 };
 
 /** Modül besleme gerilimi */
-function power(S, vccT, gndT) {
+export function power(S, vccT, gndT) {
   if (S.floating(vccT) || S.floating(gndT)) return 0;
   return S.v(vccT) - S.v(gndT);
 }
 
 /** Thévenin kaynağı: n düğümünü ng'ye göre V gerilimine R ile çeker (V, besleme düğümü nv'ye oranlanır). */
-function drive(ctx, n, ng, nv, frac, R) {
+export function drive(ctx, n, ng, nv, frac, R) {
   // frac·VCC: n'yi VCC'ye frac/R, GND'ye (1−frac)/R ile bağla (gerilim bölücü eşdeğeri, akımı beslemeden çeker)
   const f = clamp(frac, 0, 1);
   if (f > 0) ctx.g(n, nv, f / R);
@@ -25,7 +25,7 @@ function drive(ctx, n, ng, nv, frac, R) {
 }
 
 /** Dijital çıkış (modül üzerindeki karşılaştırıcı / sensör çıkışı): HIGH → VCC, LOW → GND */
-function digitalOut(ctx, n, ng, nv, high, R = 100) {
+export function digitalOut(ctx, n, ng, nv, high, R = 100) {
   ctx.g(n, high ? nv : ng, 1 / R);
 }
 
@@ -53,7 +53,7 @@ const phaseLevel = (ctx, inp, dflt = 0) => {
 };
 
 /** Analog + dijital çıkışlı sensör modülü (VCC, GND, DO, AO) — çoğu ucuz sensör kartı böyledir */
-function analogSensor({ type, name, prefix, desc, prop, label, unit, min, max, step, def, aoFrac, trig, doActiveLow = true, current = 0.005 }) {
+export function analogSensor({ type, name, prefix, desc, prop, label, unit, min, max, step, def, aoFrac, trig, doActiveLow = true, current = 0.005 }) {
   return {
     type,
     name,

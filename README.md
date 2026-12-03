@@ -6,6 +6,21 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Gerçek ölçülü 3B modeller ve 60 yeni parça (v1.16.0)
+
+- **Tüm parçalar baştan modellendi:** her parça üretici datasheet ölçülerine göre koddan (prosedürel) çiziliyor — 1 sahne birimi = 5,08 mm, bacak aralığı 2,54 mm. Dirençlerde gerçek gövde boyları (⅛–2 W) ve renk bantları, elektrolitiklerde boy tablosu, kılıf baskısı ve havalandırma çentiği, LED’lerde flanşlı kubbe ve iç örs/çubuk, TO-92 / TO-126 / TO-220 kılıflar ve üst yazıları, DIP entegrelerde çentik, pin-1 noktası ve üretici yazısı; modüllerde gerçek PCB (lehim maskesi, serigrafi pin adları, SMD parçalar, montaj delikleri, başlık pinleri).
+- **DIP entegreler gerçek 0,3" (7,62 mm) aralıkta:** breadboard’un e–f sıralarına oturur. Eski kayıtlar (dosya sürümü 2) açılırken entegreler otomatik olarak aynı şeritlere kaydırılır.
+- **60 yeni parça** (hepsi elektriksel modelli, teknik bilgi kartlı, fiyatlı):
+  - *Mantık:* 74HC02, 74HC14 (Schmitt), 74HC10/11/27 (3 girişli), CD4001, CD4011, CD4069, CD4070, CD4071, CD4081, CD4093.
+  - *Analog:* µA741, TL072, LM324, LM393 ve LM339 (açık kollektör karşılaştırıcı), MCP6002 (raydan raya), LM386 ses yükselteci.
+  - *Güç:* L7809, L7812, 78L05, LP2950-3.3, LM2940 (LDO), TL431 ayarlı referans.
+  - *Yarı iletken ve koruma:* tristör (2N5060, mandallanır), triyak (BT136), TVS diyot, varistör, BPW34 fotodiyot, resetlenebilir PTC sigorta.
+  - *Pasif:* kristal (16 MHz / 32,768 kHz), tantal kondansatör, SIP-9 direnç dizisi, ferrit boncuk.
+  - *Anahtar ve bağlantı:* kollu anahtar (MTS-102), rocker (KCD1), makaralı mikro switch, 12 mm kapaklı buton, DC jak + adaptör, USB-C güç girişi, LiPo pil, 2’li / 3’lü vidalı klemens.
+  - *Çıkış:* pasif piezo disk, mini su pompası, TT redüktörlü motor, KY-008 lazer, Peltier (TEC1-12706), elektromıknatıs.
+  - *Modüller:* TCRT5000 çizgi sensörü, su seviye sensörü, MQ-135 hava kalitesi, MQ-7 CO, KY-018 ışık modülü, MAX4466 mikrofon, ML8511 UV, ADXL335 ivmeölçer, esneklik sensörü, FSR402 kuvvet sensörü.
+- **5 yeni proje (“Yeni parçalarla”):** tristörlü kapı alarmı, TL431 hassas 5 V referans, karanlık algılayıcı (LM393 + LDR modülü), Schmitt NAND flaşör (CD4093), LM386 ses yükselteci.
+
 ## Cihazlar nasıl çalışır? (v1.14.0)
 
 Sol raydaki **Cihazlar** sekmesi (Android'de alt çubukta) günlük hayattaki 16 elektronik cihazın içini açar: LED ampul, telefon şarj aleti, mikrodalga fırın, buzdolabı termostatı, saç kurutma makinesi, çamaşır makinesi, TV kumandası, akıllı telefon, kablosuz kulaklık, dijital termometre, duman dedektörü, hareket sensörlü lamba, kapı zili, otomatik kapı, elektrikli scooter ve güneş enerjili bahçe lambası.
@@ -53,7 +68,7 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 
 ## Özellikler
 
-### Malzeme kütüphanesi (121 parça)
+### Malzeme kütüphanesi (181 parça)
 
 | Kategori | Parçalar |
 | --- | --- |
@@ -70,6 +85,7 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 | Giriş / Çıkış | Anahtar, çift yönlü (SPDT) anahtar, 4’lü DIP anahtar, reed (manyetik) anahtar, eğim anahtarı, buton, röle, fototransistör, LM35 sıcaklık sensörü, ampul, DC motor, buzzer, hoparlör (8 Ω), 7 segment gösterge, 10’lu LED bar |
 | Ölçü | Osiloskop (2 kanal, büyük ekran, Vpp/frekans), sinyal jeneratörü, multimetre (V⎓, V∿, A, Ω, süreklilik), ampermetre, voltmetre, mantık probu, 8 kanallı mantık analizörü |
 | Montaj | Breadboard (yarım / tam) — parçaları deliklere sürükleyince bacaklar otomatik takılır; delikli pertinaks, şeritli pertinaks ve PCB kitleri (LED, 555 flaşör, transistörlü anahtar) — parçalar deliklere aynı şekilde oturur (bacaklar ızgaraya hizalı; ızgaraya tam oturmayan modüller en yakın deliğe kaydırılır), havya ile lehimlenir; not kartı |
+| Yeni (v1.16) | 74HC02/14/10/11/27, CD4001/4011/4069/4070/4071/4081/4093, µA741, TL072, LM324, LM393, LM339, MCP6002, LM386, L7809/L7812/78L05/LP2950/LM2940, TL431, tristör, triyak, TVS, varistör, fotodiyot, PTC sigorta, kristal, tantal, direnç dizisi, ferrit, kollu/rocker/mikro anahtar, kapaklı buton, DC jak, USB-C, LiPo, vidalı klemens, piezo, su pompası, TT motor, lazer, Peltier, elektromıknatıs, TCRT5000, su seviye, MQ-135, MQ-7, KY-018, MAX4466, ML8511, ADXL335, esneklik ve FSR sensörleri |
 | Kartlar | Arduino Uno, Arduino Nano, ESP32 DevKit, Raspberry Pi 4, Raspberry Pi Pico |
 
 ### Gerçekçi simülasyon
@@ -93,7 +109,7 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 - Kod düzenleyicide **renkli sözdizimi**, **otomatik tamamlama**, satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
 - Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
 
-### Hazır projeler (96 adet)
+### Hazır projeler (101 adet)
 
 Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut; **IoT ve güç:** RFID kapı kilidi, SD karta veri kaydı, nRF24 ile iki kart arası kablosuz, L298N ile iki motor, gaz alarmı (MQ-2 + röle + fan), hava istasyonu (BMP280 + BH1750), DS3231 saat, 4 haneli sayaç.
 

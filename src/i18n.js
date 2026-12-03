@@ -8,6 +8,16 @@ import { allParts, CATEGORIES } from './parts/index.js';
 const KEY = 'devre3b.lang';
 
 const PART_EN = {
+  hc02: 'NOR gate (74HC02)', hc14: 'Schmitt-trigger inverter (74HC14)', hc10: '3-input NAND (74HC10)', hc11: '3-input AND (74HC11)', hc27: '3-input NOR (74HC27)',
+  cd4001: 'NOR gate (CD4001)', cd4011: 'NAND gate (CD4011)', cd4069: 'NOT gate (CD4069)', cd4070: 'XOR gate (CD4070)', cd4071: 'OR gate (CD4071)', cd4081: 'AND gate (CD4081)', cd4093: 'Schmitt NAND (CD4093)',
+  lm741: 'Op-amp (µA741)', tl072: 'JFET op-amp (TL072, dual)', lm324: 'Op-amp (LM324, quad)', lm393: 'Comparator (LM393, dual)', lm339: 'Comparator (LM339, quad)', mcp6002: 'Rail-to-rail op-amp (MCP6002)', lm386: 'Audio amplifier (LM386)',
+  lm7809: '9 V regulator (L7809)', lm7812: '12 V regulator (L7812)', l78l05: '5 V small regulator (78L05)', lp2950: '3.3 V LDO (LP2950-3.3)', lm2940: '5 V LDO (LM2940)', tl431: 'Adjustable reference (TL431)',
+  scr: 'Thyristor (SCR, 2N5060)', triac: 'Triac (BT136)', tvs: 'TVS diode (P6KE, bidirectional)', mov: 'Varistor (MOV, 07D)', photodiode: 'Photodiode (BPW34)', polyfuse: 'Resettable fuse (PTC, 0.5 A)',
+  crystal: 'Crystal (16 MHz, HC-49)', tantalum: 'Tantalum capacitor', resnet: 'Resistor network (SIP-9, 8×10 kΩ)', ferrite: 'Ferrite bead',
+  toggle: 'Toggle switch (MTS-102)', rocker: 'Rocker switch (KCD1)', microswitch: 'Micro switch (KW11, roller)', bigbutton: 'Big button (12×12 mm, capped)',
+  barreljack: 'DC jack + adapter', usbc: 'USB-C power input (5 V)', lipo: 'LiPo battery (1S, 3.7 V)', term2: 'Screw terminal (2-pin, 5.08 mm)', term3: 'Screw terminal (3-pin, 5.08 mm)',
+  piezo: 'Passive piezo (27 mm disc)', pump: 'Mini water pump (3–6 V)', ttmotor: 'TT gear motor (1:48)', laser: 'Laser module (KY-008, 650 nm)', peltier: 'Peltier (TEC1-12706)', electromagnet: 'Electromagnet (12 V, 2.5 kg)',
+  tcrt5000: 'Line tracking sensor (TCRT5000)', waterlevel: 'Water level sensor', mq135: 'Air quality sensor (MQ-135)', mq7: 'Carbon monoxide sensor (MQ-7)', ldrmod: 'Light sensor module (KY-018)', max4466: 'Microphone amplifier (MAX4466)', uvsensor: 'UV sensor (GY-ML8511)', adxl335: 'Accelerometer (ADXL335, analog)', flex: 'Flex sensor (2.2")', fsr: 'Force sensor (FSR402)',
   mq2: 'Gas / smoke sensor (MQ-2)', soundsensor: 'Sound sensor (KY-038)', rain: 'Rain sensor', flame: 'Flame sensor', acs712: 'Current sensor (ACS712)',
   sw420: 'Vibration sensor (SW-420)', qmc5883: 'Compass module (QMC5883L)', neo6m: 'GPS module (NEO-6M)',
   bmp280: 'Pressure & temperature sensor (BMP280)', bh1750: 'Light intensity sensor (BH1750)', hall: 'Hall magnetic sensor (A3144)', irobstacle: 'IR obstacle sensor',
@@ -322,6 +332,9 @@ function en(s) {
 export function lang() {
   return current;
 }
+
+/** Parçanın İngilizce adı (yoksa undefined). */
+export const partNameEn = (type) => PART_EN[type];
 
 export function partName(def) {
   return current === 'en' && PART_EN[def.type] ? PART_EN[def.type] : def.name;

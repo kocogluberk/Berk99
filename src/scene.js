@@ -1275,7 +1275,7 @@ export class CircuitView {
     }
     if (hit?.kind !== 'comp') return;
     const c = this.circuit.getComponent(hit.id);
-    if (c.type === 'button') {
+    if (c.type === 'button' || (getPart(c.type).pressable && !getPart(c.type).toggleKey)) {
       this.pressing = c.id;
       this.controls.enabled = false;
       this.cb.onPress?.(c.id, true);

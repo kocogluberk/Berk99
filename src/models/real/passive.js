@@ -207,8 +207,8 @@ function nmos(c) {
   return to220(pins, { marking: [name, 'IR  328P'] });
 }
 
-const pkg220 = (lines) => (c) => to220(T(c), { marking: lines });
-const pkg92 = (lines) => (c) => to92(T(c), { marking: lines });
+export const pkg220 = (lines) => (c) => to220(T(c), { marking: lines });
+export const pkg92 = (lines) => (c) => to92(T(c), { marking: lines });
 
 // ---------------------------------------------------------------- köprü diyot (KBP / DB107 tarzı yassı)
 
@@ -255,8 +255,11 @@ const DIP_MARK = {
   pc817: { lines: ['PC817'], sub: 'C 239', color: 0xf2f2ee, text: '#2b2b2b' },
 };
 
-function dipModel(c) {
-  const k = DIP_MARK[c.type] || { lines: [c.type.toUpperCase()] };
+/** Verilen işaret tablosuyla DIP modeli (yeni entegreler bunu kullanır). */
+export const dipWith = (marks) => (c) => dipModel(c, marks);
+
+function dipModel(c, marks = DIP_MARK) {
+  const k = marks[c.type] || { lines: [c.type.toUpperCase()] };
   const pins = localTerminals(c);
   const g = dip(pins, { marking: [...k.lines, k.sub].filter(Boolean), logo: k.logo, color: k.color });
   if (k.text) {

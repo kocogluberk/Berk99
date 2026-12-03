@@ -9,4 +9,10 @@ export const PRICES = {
   transformer: 180, bridge: 10, multimeter: 0, scope: 0, logic8: 0, breadboard: 60, uno: 650, nano: 350, esp32: 300,
   rpi4: 3200, pico: 250, spdt: 8, dipswitch: 10, reed: 15, tilt: 8, speaker: 35, bargraph: 30, irled: 3, phototr: 6, lm35: 45, pmos: 30, tip120: 20, lm317: 15, supercap: 60, cd4017: 15, hc74: 15, l293d: 45,
   mq2: 45, soundsensor: 25, rain: 25, flame: 20, acs712: 60, bmp280: 55, bh1750: 50, hall: 20, irobstacle: 20, touch: 15, l298n: 90, relaymod: 35, lm2596: 45, tp4056: 20, vibmotor: 15, fan: 60, solenoid: 120, mosfetmod: 40, trafficmod: 25, rgbstrip: 80, sevseg4: 25, slidepot: 30, rc522: 75, nrf24: 55, ds3231: 70, sdcard: 35, sw420: 20, qmc5883: 65, neo6m: 180,
+  hc02: 15, hc14: 15, hc10: 15, hc11: 15, hc27: 15, cd4001: 12, cd4011: 12, cd4069: 12, cd4070: 12, cd4071: 12, cd4081: 12, cd4093: 15,
+  lm741: 12, tl072: 18, lm324: 12, lm393: 10, lm339: 12, mcp6002: 25, lm386: 15, lm7809: 12, lm7812: 12, l78l05: 6, lp2950: 15, lm2940: 30, tl431: 4,
+  scr: 10, triac: 15, tvs: 6, mov: 5, photodiode: 25, polyfuse: 4, crystal: 6, tantalum: 8, resnet: 6, ferrite: 2,
+  toggle: 20, rocker: 15, microswitch: 12, bigbutton: 8, barreljack: 120, usbc: 25, lipo: 140, term2: 5, term3: 7,
+  piezo: 8, pump: 70, ttmotor: 45, laser: 25, peltier: 140, electromagnet: 180,
+  tcrt5000: 20, waterlevel: 15, mq135: 60, mq7: 60, ldrmod: 15, max4466: 70, uvsensor: 120, adxl335: 150, flex: 450, fsr: 280,
 };

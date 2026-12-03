@@ -1051,6 +1051,7 @@ function statusTag(c, r) {
     case 'switch':
       return c.props.closed ? '<span class="tag ok">kapalı</span>' : '<span class="tag">açık</span>';
     case 'button':
+    case 'bigbutton':
       return c.props.pressed ? '<span class="tag ok">basılı</span>' : '<span class="tag">bırakıldı</span>';
     case 'relay':
       return r.on ? '<span class="tag ok">çekti</span>' : '<span class="tag">bıraktı</span>';
@@ -1719,7 +1720,7 @@ function updateAudio() {
   const res = sim.result;
   if (res && running) {
     for (const c of circuit.components) {
-      if ((c.type !== 'buzzer' && c.type !== 'speaker') || !res.comp.get(c.id)?.sounding) continue;
+      if ((c.type !== 'buzzer' && c.type !== 'speaker' && c.type !== 'piezo') || !res.comp.get(c.id)?.sounding) continue;
       // tone() ile sürülüyorsa o nota; değilse aktif buzzer'ın kendi sesi (~2,3 kHz) / hoparlör 440 Hz
       active.set(c.id, toneFor(c) || (c.type === 'speaker' ? 440 : 2300));
     }

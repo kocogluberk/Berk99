@@ -2,6 +2,7 @@
 // specs bir dizi ya da bileşene göre dizi döndüren fonksiyon olabilir (seçili model/varyant).
 import { BJT_MODELS, NMOS_MODELS, DIODE_MODELS, LED_COLORS } from './semi.js';
 import { BOARDS } from '../mcu/boards.js';
+import { R3_SHEETS } from './datasheets-r3.js';
 
 const W = (v) => `${String(v).replace('.', ',')}`;
 
@@ -16,6 +17,7 @@ const gate = (fn, formula) => ({
 const module = (specs, pins, principle, usage, cautions) => ({ specs, pins, principle, usage, cautions });
 
 export const DATASHEETS = {
+  ...R3_SHEETS,
   // ---------------------------------------------------------------- kaynaklar
   battery: {
     specs: (c) => [
