@@ -47,7 +47,7 @@ function build(c) {
   const g = new THREE.Group();
   const m = boardMats(L.kind);
   const yTop = PB_TOP;
-  const body = box(L.width, BOARD_T, L.depth, m.body, 0, yTop - BOARD_T / 2, 0);
+  const body = box(L.width, BOARD_T, L.depth, m.body, L.cx, yTop - BOARD_T / 2, L.cz);
   body.receiveShadow = true;
   g.add(body);
   // köşe ayakları (kart masadan yükselir)
@@ -55,7 +55,7 @@ function build(c) {
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
       const f = cyl(0.09, 0.09, yTop - BOARD_T, foot, 10);
-      f.position.set(sx * (L.width / 2 - 0.18), (yTop - BOARD_T) / 2, sz * (L.depth / 2 - 0.18));
+      f.position.set(L.cx + sx * (L.width / 2 - 0.18), (yTop - BOARD_T) / 2, L.cz + sz * (L.depth / 2 - 0.18));
       g.add(f);
     }
 
@@ -65,7 +65,7 @@ function build(c) {
     const stripMat = mat(0xc9814a, 0.85, 0.35);
     for (let r = 0; r < L.rows; r++) {
       const z = L.terms[L.idx(0, r)].z;
-      g.add(box(L.width - 0.3, 0.008, 0.36, stripMat, 0, yTop + 0.004, z));
+      g.add(box(L.width - 0.3, 0.008, 0.36, stripMat, L.cx, yTop + 0.004, z));
       for (let col = 0; col < L.cols; col++) {
         if (!cuts.has(L.idx(col, r))) continue;
         const cut = cyl(0.21, 0.21, 0.012, m.body, 16);
@@ -88,7 +88,7 @@ function build(c) {
       }
     }
     const silk = silkscreen(L);
-    silk.position.set(0, yTop + 0.009, 0);
+    silk.position.set(L.cx, yTop + 0.009, L.cz);
     g.add(silk);
   }
 
@@ -147,8 +147,8 @@ function silkscreen(L) {
   cv.width = W;
   cv.height = H;
   const ctx = cv.getContext('2d');
-  const X = (x) => (x + L.width / 2) * S;
-  const Z = (z) => (z + L.depth / 2) * S;
+  const X = (x) => (x - L.cx + L.width / 2) * S;
+  const Z = (z) => (z - L.cz + L.depth / 2) * S;
   ctx.strokeStyle = '#f1f5f0';
   ctx.fillStyle = '#f1f5f0';
   ctx.lineWidth = 3;

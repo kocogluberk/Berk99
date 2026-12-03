@@ -21,11 +21,14 @@ export function protoLayout(c) {
   let cols, rows;
   if (kit) ({ cols, rows } = kit);
   else [cols, rows] = size.split('x').map(Number);
-  const x0 = -((cols - 1) / 2) * PB_PITCH;
-  const z0 = -((rows - 1) / 2) * PB_PITCH;
+  // delikler sahne ızgarasına (0,5) otursun: çift sayıda delikte kart merkezi çeyrek aralık kayar (cx, cz)
+  const x0 = -Math.floor(cols / 2) * PB_PITCH;
+  const z0 = -Math.floor(rows / 2) * PB_PITCH;
+  const cx = x0 + ((cols - 1) / 2) * PB_PITCH;
+  const cz = z0 + ((rows - 1) / 2) * PB_PITCH;
   const terms = [];
   for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) terms.push({ x: x0 + col * PB_PITCH, z: z0 + r * PB_PITCH, name: `${ROW_LETTERS[r]}${col + 1}`, row: r, col });
-  const L = { kind, cols, rows, terms, width: cols * PB_PITCH + 0.5, depth: rows * PB_PITCH + 0.5, idx: (col, r) => r * cols + col, kit: null, nets: [] };
+  const L = { kind, cols, rows, terms, cx, cz, width: cols * PB_PITCH + 0.5, depth: rows * PB_PITCH + 0.5, idx: (col, r) => r * cols + col, kit: null, nets: [] };
   if (kit) L.kit = resolveKit(kit, L);
   cache.set(key, L);
   return L;

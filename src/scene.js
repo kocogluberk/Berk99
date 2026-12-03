@@ -1124,8 +1124,8 @@ export class CircuitView {
       const gp = this._groundPoint();
       if (!gp) return;
       const c = this.circuit.getComponent(this.drag.id);
-      const nx = clamp(snap(gp.x + this.drag.offX), -TABLE_W / 2 + 1, TABLE_W / 2 - 1);
-      const nz = clamp(snap(gp.z + this.drag.offZ), -TABLE_D / 2 + 1, TABLE_D / 2 - 1);
+      let nx = clamp(snap(gp.x + this.drag.offX), -TABLE_W / 2 + 1, TABLE_W / 2 - 1);
+      let nz = clamp(snap(gp.z + this.drag.offZ), -TABLE_D / 2 + 1, TABLE_D / 2 - 1);
       const dist = Math.hypot(e.clientX - this.downInfo.x, e.clientY - this.downInfo.y);
       if (!this.drag.moved && dist < 5) return;
       // lehimli parça sökülmeden taşınamaz
@@ -1134,6 +1134,7 @@ export class CircuitView {
         this.controls.enabled = true;
         return;
       }
+      ;[nx, nz] = this._seatOnBoard(c, nx, nz);
       if (nx !== c.pos.x || nz !== c.pos.z) {
         if (!this.drag.moved) this.cb.onDragStart?.(c.id);
         c.pos.x = nx;
@@ -1451,7 +1452,29 @@ export class CircuitView {
     inst.count = idx;
     inst.instanceMatrix.needsUpdate = true;
   }
+  /**
+   * Parça bir breadboard / pertinaks / PCB üzerine bırakılıyorsa bacaklarını deliklere oturt:
+   * ilk bacağa en yakın deliğe (≤ 0,3) göre küçük bir kaydırma yapar (ızgaraya oturmayan modüller için).
+   */
+  _seatOnBoard(c, x, z) {
+    const def = getPart(c.type);
+    if (def.breadboard || def.board) return [x, z];
+    const legs = this.circuit.terminalsOf({ ...c, id: `${c.id}~seat`, pos: { x, z } });
+    if (!legs.length) return [x, z];
+    let best = null;
+    for (const b of this.circuit.components) {
+      if (b.id === c.id || !getPart(b.type).breadboard) continue;
+      for (const h of this.circuit.terminalsOf(b)) {
+        const d = Math.hypot(h.x - legs[0].x, h.z - legs[0].z);
+        if (d <= 0.3 && (!best || d < best.d)) best = { d, dx: h.x - legs[0].x, dz: h.z - legs[0].z };
+      }
+    }
+    this.circuit._termCache?.delete(`${c.id}~seat`);
+    if (!best || best.d < 1e-6) return [x, z];
+    return [Math.round((x + best.dx) * 1000) / 1000, Math.round((z + best.dz) * 1000) / 1000];
+  }
 }
+
 
 // ---------------------------------------------------------------- yardımcılar
 

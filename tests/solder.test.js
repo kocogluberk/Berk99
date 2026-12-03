@@ -211,3 +211,27 @@ test('555 flaşör kiti lehimlenince LED yanıp söner', () => {
   const r = run();
   assert.ok(r.on > 5 && r.off > 5, `LED yanıp sönmeli (${r.on}/${r.off})`);
 });
+
+test('lehim kartlarının delikleri sahne ızgarasında (0,5): ızgaraya bırakılan parça deliklere oturur', async () => {
+  const { Circuit } = await import('../src/circuit.js');
+  const boards = [
+    ['perfboard', { size: '20x14' }],
+    ['perfboard', { size: '30x20' }],
+    ['stripboard', { size: '20x14' }],
+    ...Object.keys(KITS).map((k) => ['pcbkit', { kit: k }]),
+  ];
+  const onGrid = (v) => Math.abs(v / 0.5 - Math.round(v / 0.5)) < 1e-9;
+  for (const [type, props] of boards) {
+    const L = protoLayout({ type, props });
+    assert.ok(L.terms.every((t) => onGrid(t.x) && onGrid(t.z)), `${type} ${JSON.stringify(props)} ızgara dışı delik`);
+    for (const part of ['resistor', 'led', 'capacitor']) {
+      const c = new Circuit();
+      c.addComponent(type, props, { x: 0, z: 0 });
+      const p = c.addComponent(part, {}, { x: 0.5, z: -0.5 });
+      new Simulation(c).ensureNet();
+      const n = [...c.inserted.keys()].filter((k) => k.startsWith(`${p.id}`)).length;
+      assert.equal(n, c.terminalsOf(p).length, `${part} → ${type}`);
+      assert.ok(c.elev.get(p.id) > 0, `${part} kartın üstünde durmalı`);
+    }
+  }
+});

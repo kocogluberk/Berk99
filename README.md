@@ -20,7 +20,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 | Haberleşme / IoT (v1.2) | RC522 RFID okuyucu (seçilebilir kartlar), nRF24L01 kablosuz (iki kart arası), DS3231 gerçek zaman saati, SD kart modülü (dosyalar panelde görünür, indirilebilir) |
 | Giriş / Çıkış | Anahtar, çift yönlü (SPDT) anahtar, 4’lü DIP anahtar, reed (manyetik) anahtar, eğim anahtarı, buton, röle, fototransistör, LM35 sıcaklık sensörü, ampul, DC motor, buzzer, hoparlör (8 Ω), 7 segment gösterge, 10’lu LED bar |
 | Ölçü | Osiloskop (2 kanal, büyük ekran, Vpp/frekans), sinyal jeneratörü, multimetre (V⎓, V∿, A, Ω, süreklilik), ampermetre, voltmetre, mantık probu, 8 kanallı mantık analizörü |
-| Montaj | Breadboard (yarım / tam) — parçaları deliklere sürükleyince bacaklar otomatik takılır; delikli pertinaks, şeritli pertinaks ve PCB kitleri (LED, 555 flaşör, transistörlü anahtar) — havya ile lehimlenir; not kartı |
+| Montaj | Breadboard (yarım / tam) — parçaları deliklere sürükleyince bacaklar otomatik takılır; delikli pertinaks, şeritli pertinaks ve PCB kitleri (LED, 555 flaşör, transistörlü anahtar) — parçalar deliklere aynı şekilde oturur (bacaklar ızgaraya hizalı; ızgaraya tam oturmayan modüller en yakın deliğe kaydırılır), havya ile lehimlenir; not kartı |
 | Kartlar | Arduino Uno, Arduino Nano, ESP32 DevKit, Raspberry Pi 4, Raspberry Pi Pico |
 
 ### Gerçekçi simülasyon
