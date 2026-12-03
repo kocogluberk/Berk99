@@ -40,7 +40,7 @@ function blinks(x, led, secs) {
 }
 
 test('ek projeler: katalogda, açıklamalı ve kurulabilir', () => {
-  assert.equal(MORE_PROJECTS.length, 24);
+  assert.equal(MORE_PROJECTS.length, 25);
   const names = new Set(PROJECTS.map((p) => p.name));
   assert.equal(names.size, PROJECTS.length, 'proje adları benzersiz');
   for (const p of MORE_PROJECTS) {
@@ -71,6 +71,41 @@ test('gecikmeli lamba: buton bırakıldıktan sonra bir süre yanar, sonra söne
   assert.ok(x.ledOn(led), 'bırakıldıktan 3 sn sonra hâlâ yanmalı');
   x.run(20);
   assert.ok(!x.ledOn(led), 'sonunda sönmeli');
+});
+
+test('iki transistörlü flaşör: 60 sn boyunca düzenli yanıp söner, hiçbir parça yanmaz', () => {
+  // Gerileme: rejeneratif anahtarlama anında Newton yakınsamıyordu; kabul edilen ara çözüm MW mertebesinde
+  // sahte güç üretip transistörü ya da LED'i yakıyordu (çözücüde sözde-zaman yedeği ile düzeltildi).
+  const x = setup('İki transistörlü flaşör (astable multivibratör)');
+  const l1 = x.find('led', 0);
+  const l2 = x.find('led', 1);
+  const edges = [];
+  let prev = null;
+  let unconverged = 0;
+  for (let k = 0; k < 60 * 60; k++) {
+    x.sim.advance(1 / 60);
+    if (x.sim.result.converged === false) unconverged++;
+    const on = x.ledOn(l1);
+    if (prev !== null && on !== prev) edges.push(k / 60);
+    prev = on;
+    assert.ok(x.I(l1) < 0.025 && x.I(l2) < 0.025, `LED akımı ${x.I(l1)} / ${x.I(l2)} @ ${k / 60}`);
+  }
+  const burned = x.c.components.filter((k) => k.props.burned || k.props.blown).map((k) => k.label);
+  assert.deepEqual(burned, []);
+  assert.equal(unconverged, 0, 'her adım yakınsamalı');
+  assert.ok(edges.length > 60, `${edges.length} geçiş`);
+  // yarım periyot ≈ 0,693·47 kΩ·22 µF ≈ 0,72 s; ilk geçişlerden sonra düzenli
+  const halves = edges.slice(4).map((t, i, a) => (i ? t - a[i - 1] : null)).filter((d) => d != null);
+  const avg = halves.reduce((s, d) => s + d, 0) / halves.length;
+  assert.ok(avg > 0.5 && avg < 1, `ortalama yarım periyot ${avg}`);
+  assert.ok(Math.max(...halves) - Math.min(...halves) < 0.15, 'periyot kararlı');
+  // dönüşümlü: iki LED'in birlikte tam parlak olduğu süre kısa (kondansatör dolarken öbür LED kısa süre parlar)
+  let both = 0;
+  for (let k = 0; k < 180; k++) {
+    x.sim.advance(1 / 60);
+    if (x.I(l1) > 0.01 && x.I(l2) > 0.01) both++;
+  }
+  assert.ok(both < 180 * 0.15, `${both}/180 karede ikisi birden parlak`);
 });
 
 test('karanlıkta yanan lamba: aydınlıkta söner, karanlıkta yanar', () => {

@@ -7,6 +7,9 @@ import { getPart } from '../parts/index.js';
 const SHORT_CIRCUIT_CURRENT = 20; // A
 const MAX_STEPS_PER_ADVANCE = 80;
 const MAX_FINE_STEPS = 4000;
+// Newton bir zaman adımında yakınsamazsa adım ikiye bölünüp yeniden denenir (en çok 2^MAX_SPLIT parça).
+// Yakınsamamış bir çözüm kabul edilirse ara akımlar fiziksel olmayan değerlere (MW) çıkabilir ve parçaları yakar.
+const MAX_SPLIT = 6;
 
 export class Simulation {
   constructor(circuit) {
@@ -163,12 +166,25 @@ export class Simulation {
       const def = getPart(c.type);
       if (def.tick) def.tick(c, stateOf(this.states, c), this, this.time + h);
     }
-    const r = this._solve(h, true);
+    const r = this._solveStep(h, 0);
     this.time += h;
     r.time = this.time;
     const ev = thermalStep(this, h);
     if (ev.length) r.events.push(...ev);
     return r;
+  }
+
+  /** Bir zaman adımını çözer; Newton yakınsamazsa adımı ikiye bölerek yeniden dener. */
+  _solveStep(h, depth) {
+    const r = this._solve(h, true, depth < MAX_SPLIT);
+    if (r) return r;
+    const t0 = this.time;
+    const a = this._solveStep(h / 2, depth + 1);
+    this.time = t0 + h / 2;
+    const b = this._solveStep(h / 2, depth + 1);
+    this.time = t0;
+    b.events = [...a.events, ...b.events];
+    return b;
   }
 
   /** PWM fazları: farklı doluluk oranlarına göre zaman dilimleri [{m: faz ortası, w: ağırlık}]. */
@@ -187,7 +203,8 @@ export class Simulation {
     return out;
   }
 
-  _solve(dt, commit) {
+  /** canSplit: yakınsamayan adımda hiçbir şeyi değiştirmeden null döner (çağıran adımı böler). */
+  _solve(dt, commit, canSplit = false) {
     const net = this.ensureNet();
     const events = [];
     let x;
@@ -204,7 +221,13 @@ export class Simulation {
           ok = false;
           break;
         }
-        if (sol.converged === false) converged = false;
+        if (sol.converged === false) {
+          if (canSplit && pass === 0) {
+            this.pwmPhase = null;
+            return null;
+          }
+          converged = false;
+        }
         parts.push({ x: sol.x, reports: this._reports(net, sol.x, dt), w: ph.w });
       }
       this.pwmPhase = null;

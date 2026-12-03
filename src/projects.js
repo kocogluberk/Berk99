@@ -112,6 +112,7 @@ export const META = {
   '555 flaşör kiti (PCB)': M(2, '18 eklemli 555 flaşör kiti: tüm bacakları lehimle, LED yanıp sönsün.', 'l13-kit'),
   'Transistörlü anahtar kiti (PCB)': M(2, 'Butonla NPN transistörü sürüp LED’i anahtarlayan kit; lehimle ve dene.', 'l13-kit'),
   'Arızalı kart: tamir et': M(3, 'Soğuk eklem, lehim köprüsü ve kalkmış ped içeren kartı onar: yeniden ısıt, fitil, jumper kablo.', 'l13-sokme'),
+  'İki transistörlü flaşör (astable multivibratör)': M(2, 'Klasik iki transistörlü flaşör: çapraz bağlı kondansatörler transistörleri sırayla kesime sokar, iki LED dönüşümlü yanıp söner. Kondansatörü ya da baz direncini değiştirip hızın nasıl değiştiğini gör.', 'l4-transistor-anahtar'),
   'Gecikmeli kapanan merdiven lambası': M(1, 'Butona basınca kondansatör dolar; bırakınca Darlington onu yavaşça boşaltırken lamba birkaç saniye daha yanar (RC zaman gecikmesi).', 'l3-kondansator'),
   'Karanlıkta yanan lamba (LDR + transistör)': M(1, 'LDR’li gerilim bölücü transistörü sürer: ortam kararınca LED kendiliğinden yanar.', 'l3-sensor'),
   'Dokunmatik anahtar (Darlington)': M(1, 'Darlington transistörün ~1000 kat kazancı, parmağın 1 MΩ’luk direncinden geçen akımla bile LED’i yakar.', 'l4-kazanc'),

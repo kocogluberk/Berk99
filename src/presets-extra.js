@@ -44,6 +44,40 @@ function delayLamp() {
   return c;
 }
 
+/** İki transistörlü flaşör (astable multivibratör): çapraz bağlı kondansatörler transistörleri sırayla kesime sokar,
+ *  iki LED dönüşümlü yanar. Yarım periyot ≈ 0,693·Rb·C (47 kΩ · 22 µF ≈ 0,7 s). */
+function astableFlasher() {
+  const { c, add, W } = table();
+  const bat = add('battery', { model: '9v', voltage: 9, internalR: 1.5 }, { x: -14, z: 0 }, 1);
+  const q1 = add('npn', { model: 'BC547' }, { x: -4, z: 5 });
+  const q2 = add('npn', { model: 'BC547' }, { x: 6, z: 5 });
+  const l1 = add('led', { color: 'red' }, { x: -8, z: -8 }, 1);
+  const l2 = add('led', { color: 'green' }, { x: 10, z: -8 }, 1);
+  const rc1 = add('resistor', { resistance: 470 }, { x: -8, z: -3 }, 1);
+  const rc2 = add('resistor', { resistance: 470 }, { x: 10, z: -3 }, 1);
+  const rb1 = add('resistor', { resistance: 47000 }, { x: -2, z: -4 }, 1);
+  const rb2 = add('resistor', { resistance: 47000 }, { x: 4, z: -4 }, 1);
+  const c1 = add('electrolytic', { capacitance: 22, ratedVoltage: 16 }, { x: -1, z: 1 });
+  const c2 = add('electrolytic', { capacitance: 22, ratedVoltage: 16 }, { x: 3, z: 1 });
+  W(bat, '+', l1, 'Anot', 'red');
+  W(l1, 'Katot', rc1, 0, 'red');
+  W(rc1, 1, q1, 'C', 'red');
+  W(bat, '+', l2, 'Anot', 'red');
+  W(l2, 'Katot', rc2, 0, 'green');
+  W(rc2, 1, q2, 'C', 'green');
+  W(bat, '+', rb1, 0, 'red');
+  W(rb1, 1, q1, 'B', 'yellow');
+  W(bat, '+', rb2, 0, 'red');
+  W(rb2, 1, q2, 'B', 'yellow');
+  W(q1, 'C', c1, '+', 'blue');
+  W(c1, '−', q2, 'B', 'blue');
+  W(q2, 'C', c2, '+', 'blue');
+  W(c2, '−', q1, 'B', 'blue');
+  W(q1, 'E', bat, '−', 'black');
+  W(q2, 'E', bat, '−', 'black');
+  return c;
+}
+
 /** LDR + transistör: karanlıkta LED kendiliğinden yanar. */
 function darkLamp() {
   const { c, add, W } = table();
@@ -979,6 +1013,7 @@ function picoStepper() {
 
 export const MORE_PROJECTS = [
   { group: 'Analog devreler', name: 'Gecikmeli kapanan merdiven lambası', build: delayLamp },
+  { group: 'Analog devreler', name: 'İki transistörlü flaşör (astable multivibratör)', build: astableFlasher },
   { group: 'Analog devreler', name: 'Karanlıkta yanan lamba (LDR + transistör)', build: darkLamp },
   { group: 'Analog devreler', name: 'Dokunmatik anahtar (Darlington)', build: touchSwitch },
   { group: 'Analog devreler', name: 'Sıcaklık alarmı (NTC + LM358)', build: ntcAlarm },

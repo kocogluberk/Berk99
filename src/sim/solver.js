@@ -254,10 +254,57 @@ function posKey(x, z) {
  * Tek bir zaman adımını (veya dt=null ile DC çalışma noktasını) Newton-Raphson ile çözer.
  * states: parça id -> durum nesnesi. env: { dt, time, x0, sim }.
  */
+// Newton yinelemesi sınırları: doğrudan deneme ve sözde-zaman (pseudo-transient) yedeğindeki her alt çözüm
+const MAX_ITER = 100;
+const PT_ITER = 40;
+
 export function solveNet(net, states, env) {
   const N = net.size;
-  let x = env.x0 && env.x0.length === N ? Float64Array.from(env.x0) : new Float64Array(N);
-  const maxIter = net.nonlinear ? 150 : 1;
+  const x0 = env.x0 && env.x0.length === N ? Float64Array.from(env.x0) : new Float64Array(N);
+  if (!net.nonlinear) return newton(net, states, env, x0, 1, 0, null);
+  const r = newton(net, states, env, x0, MAX_ITER, 0, null);
+  if (!r.ok || r.converged) return r;
+  // Yakınsamadı: çoğunlukla rejeneratif anahtarlamada (ör. iki transistörlü multivibratör) eski çözüm dalı ortadan
+  // kalkmış ve devre uzaktaki yeni dala "sıçramak" zorundadır. Tam Newton iki çözüm arasında gidip gelir; kabul edilen
+  // yakınsamamış ara çözümler ise MW mertebesinde sahte güç üretip parçaları yakar. Sözde-zaman sürekliliği:
+  // her düğümü bir önceki çözüme g iletkenliğiyle bağla (küçük bir parazitik kapasite gibi), devreyi bu "sanal zamanda"
+  // yeni duruma doğru gevşet ve g'yi sıfıra indir.
+  const pt = pseudoTransient(net, states, env, x0);
+  if (pt) return { ...pt, iters: r.iters + pt.iters };
+  return r;
+}
+
+function pseudoTransient(net, states, env, x0) {
+  let anchor = Float64Array.from(x0);
+  let g = 1e-2;
+  let total = 0;
+  for (let k = 0; k < 400; k++) {
+    const r = newton(net, states, env, anchor, PT_ITER, g, anchor);
+    total += r.iters;
+    if (!r.ok) return null;
+    if (r.converged) {
+      // bağ zayıfken hâlâ aynı yerde duruyorsa sıfır bağla son çözümü dene
+      anchor = r.x;
+      if (g < 1e-9) {
+        const fin = newton(net, states, env, anchor, MAX_ITER, 0, null);
+        total += fin.iters;
+        if (fin.ok && fin.converged) return { ...fin, iters: total };
+        g = 1e-6;
+        continue;
+      }
+      g /= 4;
+    } else {
+      g *= 16;
+      if (g > 1e4) return null;
+    }
+  }
+  return null;
+}
+
+/** Newton–Raphson. gpt > 0 ise her düğüm anchor gerilimine gpt iletkenliğiyle bağlanır (sözde-zaman adımı). */
+function newton(net, states, env, xStart, maxIter, gpt, anchor) {
+  const N = net.size;
+  let x = Float64Array.from(xStart);
   let converged = !net.nonlinear;
   let iters = 0;
   const A = Array.from({ length: N }, () => new Float64Array(N));
@@ -268,6 +315,12 @@ export function solveNet(net, states, env) {
     z.fill(0);
     const ctx = makeCtx(A, z, x, envN);
     for (let i = 0; i < net.nodeCount; i++) A[i][i] += GMIN;
+    if (gpt > 0) {
+      for (let i = 0; i < net.nodeCount; i++) {
+        A[i][i] += gpt;
+        z[i] += gpt * anchor[i];
+      }
+    }
     for (const w of net.wires) if (!w.broken) ctx.g(w.n1, w.n2, 1 / WIRE_RESISTANCE);
     for (const e of net.compNodes.values()) {
       if (!e.def.stamp) continue;

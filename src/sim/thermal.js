@@ -14,7 +14,8 @@ export function ratingOf(c) {
 export function thermalStep(sim, dt) {
   const events = [];
   const res = sim.result;
-  if (!res || !(dt > 0)) return events;
+  // yakınsamamış bir çözümün ara akımları fiziksel değildir; ısıya katılmaz
+  if (!res || !(dt > 0) || res.converged === false) return events;
   for (const c of sim.circuit.components) {
     const rated = ratingOf(c);
     if (!rated || c.props.burned) continue;
