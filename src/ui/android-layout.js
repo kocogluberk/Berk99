@@ -85,6 +85,9 @@ export function initAndroidLayout(o) {
   });
   document.addEventListener('keydown', (e) => e.key === 'Escape' && closeMenu());
   more.append(moreBtn, menu);
+  // etiketleri aç/kapa: sahne araç çubuğu Android'de gizli, düğme üst çubuğa taşınır
+  const lbl = $('#btn-labels');
+  if (lbl) bar.appendChild(lbl);
   bar.appendChild(more);
 
   // ------------------------------------------------ sol ray: büyük araç düğmeleri

@@ -991,7 +991,8 @@ export class CircuitView {
     };
     el.addEventListener('pointerup', touchEnd);
     el.addEventListener('pointercancel', touchEnd);
-    el.addEventListener('contextmenu', (e) => this.mode === 'solder' && e.preventDefault());
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    this._initContextMenu(el);
     el.addEventListener('pointerdown', (e) => this._onDown(e));
     el.addEventListener('pointermove', (e) => this._onMove(e));
     el.addEventListener('pointerup', (e) => this._onUp(e));
@@ -1091,6 +1092,63 @@ export class CircuitView {
       return { ...(d(w.a) <= d(w.b) ? w.a : w.b) };
     }
     return null;
+  }
+
+  // ---------------------------------------------------------------- sağ tık / uzun basma menüsü
+  /** Sağ tık (sürüklemeden) ya da parmakla ~0,5 sn basılı tutma → cb.onContextMenu({ hit, x, y }) */
+  _initContextMenu(el) {
+    let rdown = null;
+    let lp = null;
+    const clearLP = () => {
+      if (lp) clearTimeout(lp.timer);
+      lp = null;
+    };
+    const fire = (x, y) => {
+      if (!this.circuit) return;
+      const rect = el.getBoundingClientRect();
+      this.pointer.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hit = this._pick();
+      this.cb.onContextMenu?.({ hit, x, y });
+    };
+    el.addEventListener('pointerdown', (e) => {
+      if (this.mode === 'solder') return;
+      if (e.button === 2) rdown = { x: e.clientX, y: e.clientY };
+      if (e.pointerType === 'touch' && e.isPrimary && (this.mode === 'select' || this.mode === 'area')) {
+        clearLP();
+        lp = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        lp.timer = setTimeout(() => {
+          const p = lp;
+          lp = null;
+          if (!p || this.touchIds?.size > 1 || this.drag?.moved || this.box?.x1 != null) return;
+          // basılı tutma bir tıklama sayılmasın: süren sürükleme / kutu / basma iptal
+          if (this.pressing) this.cb.onPress?.(this.pressing, false);
+          this.pressing = null;
+          this.drag = null;
+          if (this.box) this.boxEl.hidden = true;
+          this.box = null;
+          this.downInfo = null;
+          this.controls.enabled = true;
+          // tuval dokunmayı yakalamış kalır: parmak kalkınca pointerup tuvale gelir (OrbitControls ve dokunma kaydı temizlenir)
+          if (!el.hasPointerCapture?.(p.id)) this.touchIds?.delete(p.id);
+          navigator.vibrate?.(15);
+          fire(p.x, p.y);
+        }, 520);
+      }
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (lp && e.pointerId === lp.id && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 8) clearLP();
+    });
+    const up = (e) => {
+      if (lp && e.pointerId === lp.id) clearLP();
+      if (e.button === 2 && rdown && this.mode !== 'solder') {
+        const still = Math.hypot(e.clientX - rdown.x, e.clientY - rdown.y) < 6;
+        rdown = null;
+        if (still && e.type === 'pointerup') fire(e.clientX, e.clientY);
+      }
+    };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
   }
 
   // ---------------------------------------------------------------- havya kipi

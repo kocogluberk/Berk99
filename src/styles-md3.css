@@ -427,3 +427,8 @@
 
 :root.aland .swatch, .md3 .swatch { width: 36px; height: 36px; }
 :root.aland .swatches { gap: 8px; }
+:root.aland .ctx-menu button { height: 44px !important; font-size: 15px; }
+:root.aland .ctx-sw { width: 30px !important; height: 30px !important; }
+:root.aland #appbar #btn-labels { width: 44px !important; height: 44px !important; border-radius: 50% !important; border: 0 !important; padding: 0 !important; background: transparent !important; color: var(--md-on-surface-variant) !important; flex: none; }
+:root.aland #appbar #btn-labels.on { background: var(--md-secondary-container, rgba(139, 140, 248, 0.2)) !important; color: var(--md-on-secondary-container, var(--md-on-surface)) !important; }
+:root.aland #appbar #btn-labels .ico { width: 22px; height: 22px; }

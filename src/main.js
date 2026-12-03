@@ -28,6 +28,7 @@ import { runBode, cutoff, drawBode } from './ui/bode.js';
 import { toSpice } from './export/spice.js';
 import { t, setLang, savedLang, lang, partName } from './i18n.js';
 import { setIcon } from './ui/icons.js';
+import { openContextMenu } from './ui/context-menu.js';
 import { openDatasheet } from './ui/datasheet.js';
 import { explainHTML } from './ui/explain.js';
 import { ToolsPanel } from './ui/calculators.js';
@@ -77,6 +78,7 @@ const mobileUI = initMobileLayout();
 
 const view = new CircuitView($('#viewport'), {
   onFrame: (dt) => frame(dt),
+  onContextMenu: (info) => showContextMenu(info),
   onSelect: (sel) => {
     const sb = $('#sb-sel');
     if (sb) {
@@ -1765,6 +1767,141 @@ function deleteSelected() {
   $('#empty').hidden = circuit.components.length > 0;
 }
 
+// ------------------------------------------------------------------ sağ tık menüsü
+
+function labelsOn() {
+  return $('#t-labels').checked;
+}
+
+function setLabels(v) {
+  $('#t-labels').checked = v;
+  view.setLabelsVisible(v);
+  const b = $('#btn-labels');
+  if (b) {
+    b.classList.toggle('on', v);
+    b.setAttribute('aria-pressed', String(v));
+    b.title = v ? 'Parça etiketlerini gizle (L)' : 'Parça etiketlerini göster (L)';
+  }
+  try {
+    localStorage.setItem('devre3b.labels', v ? '1' : '0');
+  } catch {
+    /* depolama yok */
+  }
+}
+
+const labelsItem = () => ({ icon: 'label', label: 'Parça etiketleri', kbd: 'L', checked: labelsOn(), run: () => setLabels(!labelsOn()) });
+
+/** Sağ tık / uzun basma: tıklanan parçaya, kabloya ya da boşluğa göre seçenekler */
+function showContextMenu({ hit, x, y }) {
+  if (view.mode === 'solder') return;
+  // tıklanan zemin noktası (boşluğa not eklemek için)
+  const gp = view._groundPoint?.();
+  const notePos = () => (gp ? { x: Math.round(gp.x * 2) / 2, z: Math.round(gp.z * 2) / 2 } : undefined);
+  const items = [];
+  const sel = view.selected;
+  if (hit?.kind === 'comp' && sel?.kind === 'multi' && sel.ids.includes(hit.id) && sel.ids.length > 1) {
+    const n = sel.ids.length;
+    items.push(
+      { head: `${n} parça seçili` },
+      { icon: 'rotate', label: 'Grubu döndür', kbd: 'R', run: rotateSelected },
+      { icon: 'copy', label: 'Kopyala', kbd: 'Ctrl+C', run: copySelected },
+      {
+        icon: 'layers',
+        label: 'Çoğalt',
+        kbd: 'Ctrl+D',
+        run: () => {
+          copySelected();
+          paste();
+        },
+      },
+      { sep: true },
+      { icon: 'trash', label: `${n} parçayı sil`, kbd: 'Del', danger: true, run: deleteSelected },
+    );
+  } else if (hit?.kind === 'comp') {
+    const c = circuit.getComponent(hit.id);
+    if (!c) return;
+    const def = getPart(c.type);
+    view.select({ kind: 'comp', id: c.id });
+    const fixed = c.type === 'junction';
+    items.push({ head: c.label, sub: def.name });
+    if (c.type === 'switch' || def.toggleKey) items.push({ icon: 'bolt', label: c.type === 'switch' ? (c.props.closed ? 'Anahtarı aç' : 'Anahtarı kapat') : 'Aç / kapat', run: () => toggleSwitch(c.id) });
+    if (def.board) items.push({ icon: 'code', label: 'Kodu düzenle', run: () => editCode(c) });
+    items.push(
+      { icon: 'edit', label: 'Özellikler', run: () => openProps() },
+      { icon: 'rotate', label: 'Döndür', kbd: 'R', disabled: fixed, run: rotateSelected },
+      { icon: 'copy', label: 'Kopyala', kbd: 'Ctrl+C', disabled: fixed, run: copySelected },
+      {
+        icon: 'layers',
+        label: 'Çoğalt',
+        kbd: 'Ctrl+D',
+        disabled: fixed,
+        run: () => {
+          copySelected();
+          paste();
+        },
+      },
+      { icon: 'center', label: 'Odakla', run: () => view.focusSelected() },
+    );
+    if (!fixed) items.push({ icon: 'note', label: 'Teknik bilgi kartı', run: () => openDatasheet(c.type, c) });
+    items.push({ sep: true }, labelsItem(), { sep: true }, { icon: 'trash', label: 'Sil', kbd: 'Del', danger: true, run: deleteSelected });
+  } else if (hit?.kind === 'wire') {
+    const w = circuit.getWire(hit.id);
+    if (!w) return;
+    view.select({ kind: 'wire', id: w.id });
+    items.push(
+      { head: 'Kablo', sub: wireEndLabel(w) },
+      {
+        swatches: WIRE_COLORS.map((col) => ({
+          color: `#${col.toString(16).padStart(6, '0')}`,
+          title: 'Kablo rengi',
+          on: col === w.color,
+          run: () => {
+            record();
+            w.color = col;
+            view.refreshLabels();
+            renderProps();
+            changed();
+          },
+        })),
+      },
+      { icon: 'edit', label: 'Özellikler (yükseklik, uzunluk)', run: () => openProps() },
+    );
+    if (w.via?.length)
+      items.push({
+        icon: 'wire',
+        label: 'Düz çek (bükümleri kaldır)',
+        run: () => {
+          record();
+          delete w.via;
+          view.selectedVia = null;
+          view.refreshPositions();
+          changed();
+          renderProps();
+        },
+      });
+    items.push({ sep: true }, { icon: 'trash', label: 'Kabloyu sil', kbd: 'Del', danger: true, run: deleteSelected });
+  } else {
+    items.push(
+      { icon: 'note', label: 'Buraya not ekle', run: () => addPart('note', notePos()) },
+      { icon: 'copy', label: 'Yapıştır', kbd: 'Ctrl+V', disabled: !clipboard, run: paste },
+      { icon: 'area', label: 'Tümünü seç', kbd: 'Ctrl+A', disabled: !circuit.components.length, run: () => view.selectAll() },
+      { sep: true },
+      labelsItem(),
+      { icon: 'home', label: 'Görünümü sığdır', kbd: 'F', run: () => view.fitView() },
+    );
+  }
+  openContextMenu(x, y, items);
+}
+
+/** Seçili parçanın özellik panelini görünür yap (tablet/Android'de sekme) */
+function openProps() {
+  androidUI?.onSelect(view.selected);
+  mobileUI.onSelect?.(view.selected);
+  const d = document.querySelector('#props')?.closest('details');
+  if (d) d.open = true;
+  document.querySelector('#props')?.scrollIntoView({ block: 'nearest' });
+}
+
 // ------------------------------------------------------------------ ipuçları & bildirimler
 
 function showTooltip(h) {
@@ -1879,7 +2016,14 @@ function updateRunButton() {
 
 document.querySelectorAll('#modes button[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 $('#t-flow').addEventListener('change', (e) => view.setFlowVisible(e.target.checked));
-$('#t-labels').addEventListener('change', (e) => view.setLabelsVisible(e.target.checked));
+$('#t-labels').addEventListener('change', (e) => setLabels(e.target.checked));
+$('#btn-labels').addEventListener('click', () => setLabels(!labelsOn()));
+try {
+  if (localStorage.getItem('devre3b.labels') === '0') setLabels(false);
+  else setLabels(true);
+} catch {
+  setLabels(true);
+}
 $('#t-volt').addEventListener('change', (e) => view.setVoltageColors(e.target.checked));
 $('#t-sound').addEventListener('change', (e) => setMuted(!e.target.checked));
 {
@@ -1961,6 +2105,7 @@ window.addEventListener('keydown', (e) => {
   }
   else if (e.key === 'r' || e.key === 'R') rotateSelected();
   else if (e.key === 'f' || e.key === 'F') view.fitView();
+  else if (e.key === 'l' || e.key === 'L') setLabels(!labelsOn());
   else if (e.key === '1') setMode('select');
   else if (e.key === '2') setMode('wire');
   else if (e.key === '3') setMode('probe');
