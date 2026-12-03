@@ -4,6 +4,7 @@ import { PRESETS } from './presets.js';
 import { LESSONS } from './lessons/index.js';
 import { getPart } from './parts/index.js';
 import { perfResistors, stripLed, kitBoard, brokenBoard } from './lessons/l13.js';
+import { MORE_PROJECTS } from './presets-extra.js';
 
 /** Bir dersin başlangıç devresi; kodlu adımın çözümüyle (varsa) */
 function fromLesson(id, solvedStep) {
@@ -35,7 +36,7 @@ export const EXTRA_PROJECTS = [
   { group: 'Lehim atölyesi', name: 'Arızalı kart: tamir et', build: () => brokenBoard().c },
 ];
 
-export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS];
+export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS];
 
 // zorluk: 1 kolay, 2 orta, 3 ileri · desc: kısa açıklama · lesson: ilgili ders
 const M = (lvl, desc, lesson) => ({ lvl, desc, lesson });
@@ -111,6 +112,30 @@ export const META = {
   '555 flaşör kiti (PCB)': M(2, '18 eklemli 555 flaşör kiti: tüm bacakları lehimle, LED yanıp sönsün.', 'l13-kit'),
   'Transistörlü anahtar kiti (PCB)': M(2, 'Butonla NPN transistörü sürüp LED’i anahtarlayan kit; lehimle ve dene.', 'l13-kit'),
   'Arızalı kart: tamir et': M(3, 'Soğuk eklem, lehim köprüsü ve kalkmış ped içeren kartı onar: yeniden ısıt, fitil, jumper kablo.', 'l13-sokme'),
+  'Gecikmeli kapanan merdiven lambası': M(1, 'Butona basınca kondansatör dolar; bırakınca Darlington onu yavaşça boşaltırken lamba birkaç saniye daha yanar (RC zaman gecikmesi).', 'l3-kondansator'),
+  'Karanlıkta yanan lamba (LDR + transistör)': M(1, 'LDR’li gerilim bölücü transistörü sürer: ortam kararınca LED kendiliğinden yanar.', 'l3-sensor'),
+  'Dokunmatik anahtar (Darlington)': M(1, 'Darlington transistörün ~1000 kat kazancı, parmağın 1 MΩ’luk direncinden geçen akımla bile LED’i yakar.', 'l4-kazanc'),
+  'Sıcaklık alarmı (NTC + LM358)': M(2, 'NTC’li bölücü ile ayarlı eşik op-amp karşılaştırıcıda yarışır; sıcaklık aşılınca buzzer öter.', 'l4-opamp'),
+  '555 ile motor hız kontrolü (PWM)': M(3, '555’in doluluk oranı potansiyometre ve iki diyotla ayarlanır; MOSFET motoru PWM ile sürer.', 'l4-555'),
+  'Koşan ışık (555 + CD4017)': M(2, '555 saat darbesi üretir, CD4017 onluk sayıcı her darbede bir sonraki LED’i yakar.', 'l4-555'),
+  'Ayarlı güç kaynağı (LM317)': M(2, 'LM317 ve iki dirençle 1,25 V’tan 12 V’a ayarlanabilen çıkış: V = 1,25·(1 + R2/R1).', 'l4-regulator'),
+  'Su seviyesi uyarıcı (şamandıra)': M(1, 'Mıknatıslı şamandıra yükselince reed anahtar kapanır, transistör buzzer ve LED’i çalıştırır.', 'l4-transistor-anahtar'),
+  'RGB renk karıştırıcı': M(1, 'Üç potansiyometreyle RGB LED’in kırmızı, yeşil ve mavi kanallarını PWM ile karıştır.', 'l6-adc'),
+  'Reaksiyon süresi oyunu': M(1, 'LED rastgele bir anda yanar; butona basana kadar geçen süre millis() ile ölçülür.', 'l7-millis'),
+  'Elektronik zar': M(2, 'random() ve bit maskeleriyle 7 LED’de zar yüzü; butona basınca zar yuvarlanır.', 'l7-dizi'),
+  'Termometre (LM35 + LCD)': M(1, 'LM35’in 10 mV/°C çıkışını analog oku, sıcaklığı I2C LCD’de göster.', 'l8-lcd'),
+  'Otomatik bitki sulama': M(2, 'Toprak kuruyunca röle 12 V pompayı açar; histerezisle pompa sürekli aç-kapa yapmaz.', 'l8-role'),
+  'Akıllı fan (DHT11 + MOSFET)': M(2, 'Sıcaklık arttıkça MOSFET modülüyle 12 V fanın PWM hızı artar.', 'l10-mosfet'),
+  'Kronometre (TM1637)': M(2, 'Başlat/durdur ve sıfırla butonlarıyla saliseli kronometre; buton kenarı algılama.', 'l7-millis'),
+  'Işık takip eden servo': M(2, 'İki LDR’yi karşılaştır, servo daha aydınlık tarafa dönsün (güneş paneli izleyici ilkesi).', 'l8-servo'),
+  'Simon hafıza oyunu': M(3, 'Her turda uzayan ışık ve ses dizisini aynı sırayla tekrarla; diziler, fonksiyonlar, tone().', 'l7-fonksiyon'),
+  'Mors kodu çalıcı': M(2, 'Seri porttan yazılan metni mors koduna çevirip buzzer ve LED ile çal.', 'l7-string'),
+  'ESP32 dokunmatik lamba': M(1, 'TTP223 dokunmatik sensörle her dokunuşta lambayı aç-kapa (ESP32, 3,3 V).', 'l6-buton'),
+  'ESP32 nefes alan LED': M(1, 'ESP32’de PWM ile LED’i yavaşça parlatıp söndür.', 'l6-adc'),
+  'ESP32 RFID yoklama': M(3, 'RC522 ile öğrenci kartlarını oku, tanınan kartta adı ve zamanı yazdır (SPI).', 'l9-spi'),
+  'Pico hava istasyonu (OLED)': M(2, 'MicroPython ile DHT11 ölçümünü SSD1306 OLED’de yazı ve çubukla göster.', 'l12-hava'),
+  'Pico NeoPixel seviye göstergesi': M(2, 'Potansiyometre değerine göre 8 LED’li NeoPixel halkada yeşilden kırmızıya seviye çubuğu.', 'l6-rpi'),
+  'Pico step motor': M(2, 'MicroPython ile yarım adım dizisini bobinlere gönder, step motoru ileri-geri döndür.', 'l8-servo'),
 };
 
 export const LEVEL_NAMES = ['', 'Kolay', 'Orta', 'İleri'];
