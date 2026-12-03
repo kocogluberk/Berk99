@@ -46,6 +46,7 @@ import { SolderTool } from './solder/solder-tool.js';
 import { initAndroidLayout } from './ui/android-layout.js';
 import { PhoneSensors, SENSOR_BINDINGS, SOURCE_INFO, sourceAvailable, formatSourceValue } from './ui/phone-sensors.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
+import { tidyLayout } from './layout.js';
 
 const $ = (sel) => document.querySelector(sel);
 // Arayüz ikonları (data-icon / data-text)
@@ -241,7 +242,9 @@ function updateStatusBar() {
   $('#sb-count').textContent = `${n} parça · ${sim.net?.nodeCount ?? 0} düğüm · ${circuit.wires.length} kablo`;
 }
 
-function loadCircuit(c, { keepCamera = false } = {}) {
+function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
+  // hazır devrelerde gerçek ölçülü iri modellerin üst üste binmesini önle
+  if (tidy) tidyLayout(c);
   // başka bir devre yüklendi: açık rehberli kurulumu kapat
   if (guideRef?.active && !guideRef.loading) guideRef.stop();
   sensors?.stopAll();
@@ -305,7 +308,7 @@ try {
 const lessons = new LessonPanel($('#pane-lessons'), {
   loadCircuit: (c) => {
     record();
-    loadCircuit(c);
+    loadCircuit(c, { tidy: true });
     view.select(null);
   },
   getCtx: () => ({ circuit, sim }),
@@ -554,7 +557,7 @@ function loadProject(p) {
   record();
   const built = p.build();
   built.name = p.name;
-  loadCircuit(built);
+  loadCircuit(built, { tidy: true });
   setStatus(`“${p.name}” projesi yüklendi.`);
 }
 
@@ -566,7 +569,11 @@ const projectsPanel = initProjectsPanel($('#preset-list'), {
   },
   onGuide: (p) => {
     record();
-    guide.start(p.name, p.build);
+    guide.start(p.name, () => {
+      const c = p.build();
+      tidyLayout(c);
+      return c;
+    });
     setStatus(`Rehberli kurulum: “${p.name}”. Sahnedeki işaretleri takip et.`);
     mobileUI?.revealStage?.();
   },
@@ -603,7 +610,7 @@ initDevicesPanel($('#pane-devices'), {
     record();
     const c = d.build();
     c.name = d.name;
-    loadCircuit(c);
+    loadCircuit(c, { tidy: true });
     setStatus(`“${d.name}” devresi yüklendi: ${d.summary}`);
     mobileUI?.revealStage?.();
   },
@@ -2441,7 +2448,7 @@ const faultGame = new FaultGame($('#fault-game'), {
   presets: PRESETS,
   load: (c) => {
     record();
-    loadCircuit(c);
+    loadCircuit(c, { tidy: true });
   },
   toast: (m, k) => toast(m, k),
   getSelection: () => view.selected,
@@ -2978,7 +2985,7 @@ const palette = initPalette({
             record();
             const built = p.build();
             built.name = p.name;
-            loadCircuit(built);
+            loadCircuit(built, { tidy: true });
           }
           setStatus(`“${p.name}” ${t('projesi yüklendi.')}`);
         },

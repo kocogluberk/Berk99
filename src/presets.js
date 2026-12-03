@@ -362,19 +362,19 @@ function nightLight() {
   B.wire('a10', B.rail('top+', 10), 'red');
   B.wire('j13', B.rail('bot-', 13), 'black');
   // referans: potansiyometre (orta uç → IN1−)
-  B.putAt('potentiometer', { resistance: 10000, position: 50 }, 'g3'); // g3, g5, g7
-  B.wire('j3', B.rail('bot+', 3), 'red');
-  B.wire('j7', B.rail('bot-', 7), 'black');
-  B.wire('i5', 'i11', 'yellow');
+  B.putAt('potentiometer', { resistance: 10000, position: 50, style: 'trimmer' }, 'g1'); // g1, g3, g5
+  B.wire('j1', B.rail('bot+', 1), 'red');
+  B.wire('j5', B.rail('bot-', 5), 'black');
+  B.wire('i3', 'i11', 'yellow');
   // ışık bölücüsü: 10 kΩ (+ → IN1+), LDR (IN1+ → GND). Karanlıkta IN1+ yükselir.
   B.put('resistor', { resistance: 10000 }, 'g12', 'g16');
   B.wire('i16', B.rail('bot+', 16), 'red');
   B.put('ldr', { lux: 300 }, 'i12', 'i14');
   B.wire('j14', B.rail('bot-', 14), 'black');
-  // çıkış: 470 Ω + beyaz LED
+  // çıkış: 470 Ω + beyaz LED (trimpotun yanında, kendi sütunlarında)
   B.put('resistor', { resistance: 470 }, 'i10', 'i6');
-  B.put('led', { color: 'white' }, 'g6', 'g4');
-  B.wire('j4', B.rail('bot-', 4), 'black');
+  B.put('led', { color: 'white' }, 'g6', 'g8');
+  B.wire('j8', B.rail('bot-', 8), 'black');
   return B.c;
 }
 
