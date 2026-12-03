@@ -363,22 +363,31 @@ export class ToolsPanel {
     this.root = root;
     this.opts = opts;
     this.vals = {};
-    this.open = new Set(['color']);
+    this.calcs = opts.calcs || CALCS;
+    if (opts.storageKey) {
+      try {
+        this.vals = JSON.parse(localStorage.getItem(opts.storageKey) || '{}') || {};
+      } catch {
+        this.vals = {};
+      }
+    }
+    this.open = new Set([opts.firstOpen || this.calcs[0].id]);
     this.render();
   }
 
   render() {
-    const extra = `<div class="tools-top">
+    const anyExtra = this.opts.openGlossary || this.opts.openFormulas || this.opts.openData || this.opts.openPhoto;
+    const extra = !anyExtra ? '' : `<div class="tools-top">
         ${this.opts.openGlossary ? '<button type="button" class="small" data-gl="1">📖 Sözlük</button>' : ''}
         ${this.opts.openFormulas ? '<button type="button" class="small" data-fm="1">🧾 Formül kartları</button>' : ''}
         ${this.opts.openData ? '<button type="button" class="small" data-dl="1">📈 Veri analizi</button>' : ''}
         ${this.opts.openPhoto ? '<button type="button" class="small" data-ph="1">📷 Fotoğraftan kur</button>' : ''}
       </div>`;
     this.root.innerHTML = `<div class="tools">
-      <h2 class="pane-title">Araçlar</h2>
-      <p class="hint">Hesaplayıcılar formülü ve ara adımları gösterir. Bir parça seçiliyken sonucu tek tıkla ona uygulayabilirsin. Değerleri <code>4k7</code>, <code>100n</code>, <code>2,2M</code> gibi yazabilirsin.</p>
+      <h2 class="pane-title">${esc(this.opts.title || 'Araçlar')}</h2>
+      <p class="hint">${this.opts.hint || 'Hesaplayıcılar formülü ve ara adımları gösterir. Bir parça seçiliyken sonucu tek tıkla ona uygulayabilirsin. Değerleri <code>4k7</code>, <code>100n</code>, <code>2,2M</code> gibi yazabilirsin.'}</p>
       ${extra}
-      ${CALCS.map(
+      ${this.calcs.map(
         (c) => `<details class="calc" data-id="${c.id}" ${this.open.has(c.id) ? 'open' : ''}>
         <summary><span class="calc-ico">${c.icon}</span>${esc(c.title)}</summary>
         <div class="calc-body">
@@ -387,13 +396,14 @@ export class ToolsPanel {
           <div class="calc-out"></div>
         </div></details>`,
       ).join('')}
+      ${this.opts.footer || ''}
     </div>`;
     this.root.querySelector('[data-gl]')?.addEventListener('click', () => this.opts.openGlossary());
     this.root.querySelector('[data-fm]')?.addEventListener('click', () => this.opts.openFormulas());
     this.root.querySelector('[data-dl]')?.addEventListener('click', () => this.opts.openData());
     this.root.querySelector('[data-ph]')?.addEventListener('click', () => this.opts.openPhoto());
     for (const d of this.root.querySelectorAll('details.calc')) {
-      const calc = CALCS.find((c) => c.id === d.dataset.id);
+      const calc = this.calcs.find((c) => c.id === d.dataset.id);
       d.addEventListener('toggle', () => {
         if (d.open) this.open.add(calc.id);
         else this.open.delete(calc.id);
@@ -414,6 +424,13 @@ export class ToolsPanel {
     const vals = {};
     d.querySelectorAll('[data-k]').forEach((inp) => (vals[inp.dataset.k] = inp.value));
     this.vals[calc.id] = vals;
+    if (this.opts.storageKey) {
+      try {
+        localStorage.setItem(this.opts.storageKey, JSON.stringify(this.vals));
+      } catch {
+        /* depolama yok */
+      }
+    }
     let res;
     try {
       res = calc.run(vals);
@@ -437,6 +454,6 @@ export class ToolsPanel {
 
   /** seçim değişince "uygula" düğmelerini tazele */
   refresh() {
-    for (const d of this.root.querySelectorAll('details.calc[open]')) this.update(CALCS.find((c) => c.id === d.dataset.id), d);
+    for (const d of this.root.querySelectorAll('details.calc[open]')) this.update(this.calcs.find((c) => c.id === d.dataset.id), d);
   }
 }

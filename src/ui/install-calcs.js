@@ -1,0 +1,556 @@
+// Tesisat sekmesi: iç aydınlatma ve elektrik tesisatı hesapları (230/400 V, konut ve küçük işyeri).
+// Üstte saf hesap fonksiyonları (test edilir), altta ToolsPanel'e verilen hesaplayıcı tanımları.
+
+// ---------------------------------------------------------------- yardımcılar
+
+/** "2,5" / "2.5" / " 12 " → sayı; boş ya da geçersizse NaN */
+export function num(s) {
+  if (typeof s === 'number') return s;
+  const t = String(s ?? '')
+    .trim()
+    .replace(/\s/g, '')
+    .replace(',', '.');
+  return t === '' ? NaN : Number(t);
+}
+
+/** Türkçe sayı biçimi: 1234,5 → "1.234,5" */
+export function nf(x, d = 1) {
+  if (!Number.isFinite(x)) return '—';
+  return x.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: d });
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+
+// ---------------------------------------------------------------- aydınlatma (lümen yöntemi)
+
+/** Mekâna göre önerilen ortalama aydınlık düzeyi (lüks), EN 12464-1 ve yaygın uygulamaya göre yuvarlatılmış */
+export const LUX_PRESETS = [
+  ['living', 'Oturma odası / salon', 150],
+  ['kitchen', 'Mutfak (tezgâh)', 300],
+  ['bed', 'Yatak odası', 100],
+  ['bath', 'Banyo / WC', 200],
+  ['child', 'Çocuk odası (ders)', 300],
+  ['study', 'Çalışma odası / ofis', 500],
+  ['class', 'Sınıf', 300],
+  ['corridor', 'Koridor / merdiven', 100],
+  ['shop', 'Mağaza satış alanı', 500],
+  ['workshop', 'Atölye (ince iş)', 750],
+  ['store', 'Depo / otopark', 75],
+];
+
+/** Oda indeksi k = L·W / (hm·(L+W)); hm: armatür ile çalışma düzlemi arası yükseklik */
+export function roomIndex(L, W, hm) {
+  return (L * W) / (hm * (L + W));
+}
+
+const K_STEPS = [0.6, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5];
+/** Doğrudan ışık veren tipik LED tavan armatürü için kullanım faktörü (tavan/duvar/zemin yansıtma) */
+export const UF_TABLE = {
+  light: [0.45, 0.53, 0.59, 0.65, 0.69, 0.75, 0.79, 0.82, 0.86, 0.88], // 0,7 / 0,5 / 0,2
+  medium: [0.38, 0.45, 0.51, 0.57, 0.61, 0.67, 0.71, 0.74, 0.78, 0.8], // 0,5 / 0,3 / 0,2
+  dark: [0.33, 0.4, 0.45, 0.51, 0.55, 0.61, 0.65, 0.68, 0.72, 0.75], // 0,3 / 0,1 / 0,1
+};
+
+/** Oda indeksinden kullanım faktörü (tablo arası doğrusal ara değer) */
+export function utilization(k, refl = 'medium') {
+  const row = UF_TABLE[refl] || UF_TABLE.medium;
+  if (!(k > K_STEPS[0])) return row[0];
+  if (k >= K_STEPS[K_STEPS.length - 1]) return row[row.length - 1];
+  let i = 1;
+  while (K_STEPS[i] < k) i++;
+  const t = (k - K_STEPS[i - 1]) / (K_STEPS[i] - K_STEPS[i - 1]);
+  return row[i - 1] + t * (row[i] - row[i - 1]);
+}
+
+/** N armatürü L×W odaya en düzgün dağıtan ızgara: nx (uzun kenar boyunca) × ny */
+export function gridFor(N, L, W) {
+  let best = null;
+  for (let nx = 1; nx <= N; nx++) {
+    const ny = Math.ceil(N / nx);
+    const total = nx * ny;
+    // armatür aralıkları iki yönde de birbirine yakın olsun; fazladan armatür cezalı
+    const sx = L / nx;
+    const sy = W / ny;
+    const score = Math.abs(Math.log(sx / sy)) + (total - N) * 0.35;
+    if (!best || score < best.score - 1e-9) best = { nx, ny, total, score };
+  }
+  return { nx: best.nx, ny: best.ny, total: best.total };
+}
+
+/**
+ * Lümen (verim) yöntemi: N = E·A / (Φ·UF·MF)
+ * @returns {{A, hm, k, uf, Nexact, N, nx, ny, Eact, P, wpm2, sx, sy, spacingOk}}
+ */
+export function lumenMethod({ L, W, H, work = 0.75, E, flux, watt = 0, refl = 'medium', mf = 0.8 }) {
+  const A = L * W;
+  const hm = Math.max(0.3, H - work);
+  const k = roomIndex(L, W, hm);
+  const uf = utilization(k, refl);
+  const Nexact = (E * A) / (flux * uf * mf);
+  const N0 = Math.max(1, Math.ceil(Nexact - 1e-9));
+  const g = gridFor(N0, Math.max(L, W), Math.min(L, W));
+  const N = g.total;
+  const Eact = (N * flux * uf * mf) / A;
+  const P = N * watt;
+  const sx = Math.max(L, W) / g.nx;
+  const sy = Math.min(L, W) / g.ny;
+  // düzgünlük için armatür aralığı ≲ 1,5·hm (tipik geniş açılı armatür)
+  return { A, hm, k, uf, Nexact, N, nx: g.nx, ny: g.ny, Eact, P, wpm2: P / A, sx, sy, spacingOk: Math.max(sx, sy) <= 1.5 * hm + 1e-9 };
+}
+
+// ---------------------------------------------------------------- kablo, sigorta, gerilim düşümü
+
+/** Standart bakır iletken kesitleri (mm²) */
+export const SECTIONS = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95];
+/** Boru içinde PVC yalıtımlı bakır iletken taşıma akımı (A), IEC 60364-5-52 B1 yöntemi, 30 °C */
+export const IZ_CU = {
+  1: [17.5, 24, 32, 41, 57, 76, 101, 125, 151, 192, 232], // 2 yüklü iletken (tek faz)
+  3: [15.5, 21, 28, 36, 50, 68, 89, 110, 134, 171, 207], // 3 yüklü iletken (üç faz)
+};
+/** Alüminyum taşıma akımı ≈ bakırın %78'i */
+export const AL_FACTOR = 0.78;
+/** Minyatür devre kesici (otomatik sigorta) anma akımları (A) */
+export const MCB = [6, 10, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125];
+/** İletkenlik κ (m / Ω·mm²) */
+export const KAPPA = { cu: 56, al: 35 };
+
+/** Yük akımı: tek faz I = P/(U·cosφ), üç faz I = P/(√3·U·cosφ) */
+export function loadCurrent(P, { phase = 1, U = phase === 3 ? 400 : 230, cos = 1 } = {}) {
+  return phase === 3 ? P / (Math.sqrt(3) * U * cos) : P / (U * cos);
+}
+
+/** Yüzde gerilim düşümü: tek faz %e = 200·L·P/(κ·S·U²), üç faz %e = 100·L·P/(κ·S·U²) */
+export function voltageDropPct(P, L, S, { phase = 1, U = phase === 3 ? 400 : 230, kappa = KAPPA.cu } = {}) {
+  return ((phase === 3 ? 100 : 200) * L * P) / (kappa * S * U * U);
+}
+
+/** Yük akımından büyük ya da eşit en küçük sigorta */
+export function pickMCB(I) {
+  return MCB.find((x) => x >= I - 1e-9) ?? null;
+}
+
+/** İletkenin taşıma akımı */
+export function ampacity(S, { phase = 1, mat = 'cu' } = {}) {
+  const i = SECTIONS.indexOf(S);
+  if (i < 0) return NaN;
+  return IZ_CU[phase === 3 ? 3 : 1][i] * (mat === 'al' ? AL_FACTOR : 1);
+}
+
+/**
+ * Kesit seçimi: Ib ≤ In ≤ Iz (sigorta kabloyu korur) ve %e ≤ sınır.
+ * @returns {{I, In, S, Iz, drop, rows: [{S, Iz, drop, ok, why}]}}
+ */
+export function cableSize({ P, L, phase = 1, U, cos = 1, mat = 'cu', limit = 3, minS = 1.5, minIn = 0 }) {
+  const opt = { phase, U: U ?? (phase === 3 ? 400 : 230) };
+  const I = loadCurrent(P, { ...opt, cos });
+  const In = pickMCB(Math.max(I, minIn));
+  const rows = [];
+  let pick = null;
+  for (const S of SECTIONS) {
+    if (S < minS) continue;
+    const Iz = ampacity(S, { phase, mat });
+    const drop = voltageDropPct(P, L, S, { ...opt, kappa: KAPPA[mat] });
+    let why = '';
+    if (In == null) why = 'yük çok büyük';
+    else if (Iz < In) why = `taşıma akımı ${nf(Iz)} A < sigorta ${In} A`;
+    else if (drop > limit) why = `gerilim düşümü %${nf(drop, 2)} > %${nf(limit, 1)}`;
+    const ok = !why;
+    rows.push({ S, Iz, drop, ok, why });
+    if (ok) {
+      pick = { S, Iz, drop };
+      break;
+    }
+  }
+  return { I, In, S: pick?.S ?? null, Iz: pick?.Iz ?? null, drop: pick?.drop ?? null, rows };
+}
+
+// ---------------------------------------------------------------- talep gücü ve enerji
+
+/** Konut talep gücü (eşzamanlılık): ilk 8 kW'ın %60'ı + kalanın %40'ı */
+export function residentialDemand(kW) {
+  if (!(kW > 0)) return 0;
+  return Math.min(kW, 8) * 0.6 + Math.max(0, kW - 8) * 0.4;
+}
+
+/** Lamba tiplerine göre tipik ışık verimi (lm/W) */
+export const LAMP_EFFICACY = { incandescent: 12, halogen: 16, cfl: 60, led: 100 };
+
+/** Günlük/aylık/yıllık tüketim ve maliyet */
+export function energyCost({ W, count = 1, hours, days = 30, price }) {
+  const kWhDay = (W * count * hours) / 1000;
+  const kWhMonth = kWhDay * days;
+  const kWhYear = (kWhMonth * 365) / days;
+  return { kWhDay, kWhMonth, kWhYear, costMonth: kWhMonth * price, costYear: kWhYear * price };
+}
+
+/** Aynı ışık (lümen) için LED karşılığı güç */
+export function ledEquivalentW(W, type) {
+  const eff = LAMP_EFFICACY[type] || LAMP_EFFICACY.led;
+  return (W * eff) / LAMP_EFFICACY.led;
+}
+
+// ---------------------------------------------------------------- görsel: oda planı
+
+function roomPlanSVG(L, W, nx, ny) {
+  const long = Math.max(L, W);
+  const short = Math.min(L, W);
+  const maxW = 300;
+  const sc = Math.min(maxW / long, 170 / short);
+  const w = long * sc;
+  const h = short * sc;
+  const pad = 22;
+  let dots = '';
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < ny; j++) {
+      const x = pad + ((i + 0.5) / nx) * w;
+      const y = pad + ((j + 0.5) / ny) * h;
+      dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(7, Math.min(w / nx, h / ny) * 0.36).toFixed(1)}" fill="url(#rpg)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" class="rp-lamp"/>`;
+    }
+  const sx = long / nx;
+  const sy = short / ny;
+  return `<svg class="room-plan" viewBox="0 0 ${(w + pad * 2).toFixed(0)} ${(h + pad * 2).toFixed(0)}" role="img" aria-label="Oda planı: ${nx} × ${ny} armatür">
+    <defs><radialGradient id="rpg"><stop offset="0" stop-color="#ffd27a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient></defs>
+    <rect x="${pad}" y="${pad}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="rp-room"/>
+    ${dots}
+    <text x="${(pad + w / 2).toFixed(1)}" y="${pad - 7}" class="rp-dim" text-anchor="middle">${nf(long, 2)} m</text>
+    <text x="${pad - 7}" y="${(pad + h / 2).toFixed(1)}" class="rp-dim" text-anchor="middle" transform="rotate(-90 ${pad - 7} ${(pad + h / 2).toFixed(1)})">${nf(short, 2)} m</text>
+    <text x="${(pad + w / 2).toFixed(1)}" y="${(pad + h + 15).toFixed(1)}" class="rp-dim" text-anchor="middle">aralık ${nf(sx, 2)} × ${nf(sy, 2)} m · kenara ${nf(sx / 2, 2)} / ${nf(sy / 2, 2)} m</text>
+  </svg>`;
+}
+
+// ---------------------------------------------------------------- hesaplayıcılar (ToolsPanel biçimi)
+
+const bad = (msg) => ({ html: `<p class="ex-t ex-warn">${esc(msg)}</p>` });
+const LIMITS = [
+  ['1.5', 'Aydınlatma %1,5'],
+  ['3', 'Priz / güç %3'],
+  ['5', 'Motor kalkışı yok, uzun hat %5'],
+];
+
+export const INSTALL_CALCS = [
+  {
+    id: 'lux',
+    title: 'Oda aydınlatması (kaç armatür?)',
+    icon: '💡',
+    hint: 'Lümen yöntemi: N = E·A / (Φ·UF·MF). Oda ölçülerini, mekân türünü ve kullanacağın armatürün ışık akısını gir.',
+    fields: [
+      { k: 'L', label: 'Oda uzunluğu', def: '5', unit: 'm' },
+      { k: 'W', label: 'Oda genişliği', def: '4', unit: 'm' },
+      { k: 'H', label: 'Tavan yüksekliği', def: '2,8', unit: 'm' },
+      { k: 'room', label: 'Mekân', kind: 'select', options: LUX_PRESETS.map(([k, n, e]) => [k, `${n} — ${e} lx`]), def: 'living' },
+      { k: 'E', label: 'ya da hedef aydınlık', def: '', unit: 'lx' },
+      { k: 'flux', label: 'Armatür ışık akısı', def: '1000', unit: 'lm' },
+      { k: 'watt', label: 'Armatür gücü', def: '10', unit: 'W' },
+      {
+        k: 'refl',
+        label: 'Duvar / tavan rengi',
+        kind: 'select',
+        options: [
+          ['light', 'Açık (beyaz tavan, açık duvar)'],
+          ['medium', 'Orta'],
+          ['dark', 'Koyu'],
+        ],
+        def: 'light',
+      },
+      {
+        k: 'mf',
+        label: 'Bakım faktörü',
+        kind: 'select',
+        options: [
+          ['0.8', 'Temiz ortam 0,8'],
+          ['0.7', 'Normal 0,7'],
+          ['0.6', 'Tozlu 0,6'],
+        ],
+        def: '0.8',
+      },
+    ],
+    run: (v) => {
+      const L = num(v.L);
+      const W = num(v.W);
+      const H = num(v.H);
+      const flux = num(v.flux);
+      const watt = num(v.watt) || 0;
+      const preset = LUX_PRESETS.find(([k]) => k === v.room);
+      const E = num(v.E) > 0 ? num(v.E) : preset[2];
+      if (!(L > 0 && W > 0)) return bad('Oda uzunluğu ve genişliğini metre olarak gir.');
+      if (!(H > 1.5)) return bad('Tavan yüksekliği en az 1,5 m olmalı.');
+      if (!(flux > 0)) return bad('Armatürün ışık akısını (lümen) gir; kutusunda “lm” olarak yazar.');
+      const r = lumenMethod({ L, W, H, E, flux, watt, refl: v.refl, mf: num(v.mf) || 0.8 });
+      const lpw = watt > 0 ? flux / watt : NaN;
+      let html = `<div class="ohm-grid">
+          <div><span>Armatür</span><b>${r.N} adet</b></div>
+          <div><span>Yerleşim</span><b>${r.nx} × ${r.ny}</b></div>
+          <div><span>Ortalama</span><b>${nf(r.Eact, 0)} lx</b></div>
+          <div><span>Toplam güç</span><b>${nf(r.P, 0)} W</b></div>
+        </div>
+        ${roomPlanSVG(L, W, r.nx, r.ny)}
+        <div class="ex-f">A = ${nf(L, 2)} × ${nf(W, 2)} = ${nf(r.A, 2)} m²
+hm = ${nf(H, 2)} − 0,75 (çalışma düzlemi) = ${nf(r.hm, 2)} m
+Oda indeksi k = L·W / (hm·(L+W)) = ${nf(r.k, 2)} → kullanım faktörü UF ≈ ${nf(r.uf, 2)}
+N = E·A / (Φ·UF·MF) = ${nf(E, 0)} × ${nf(r.A, 2)} / (${nf(flux, 0)} × ${nf(r.uf, 2)} × ${nf(num(v.mf) || 0.8, 2)}) = ${nf(r.Nexact, 2)} → ${r.N} armatür
+Gerçek ortalama = ${nf(r.Eact, 0)} lx (hedef ${nf(E, 0)} lx)
+Güç yoğunluğu = ${nf(r.wpm2, 1)} W/m²${Number.isFinite(lpw) ? ` · armatür verimi ${nf(lpw, 0)} lm/W` : ''}</div>`;
+      if (r.N > Math.ceil(r.Nexact - 1e-9)) html += `<p class="ex-t ex-note">Düzgün bir ızgara için ${Math.ceil(r.Nexact - 1e-9)} yerine ${r.N} armatür önerildi.</p>`;
+      if (!r.spacingOk) html += `<p class="ex-t ex-warn">Armatür aralığı (${nf(Math.max(r.sx, r.sy), 2)} m) yüksekliğe göre geniş; arada karanlık bölgeler kalabilir. Daha düşük lümenli, daha çok armatür kullan.</p>`;
+      if (Number.isFinite(lpw) && lpw < 50) html += `<p class="ex-t ex-note">Armatür verimi düşük (${nf(lpw, 0)} lm/W). LED armatürler genelde 90–130 lm/W verir.</p>`;
+      if (r.Eact > E * 1.6) html += '<p class="ex-t ex-note">Aydınlık hedefin çok üstünde; daha düşük lümenli armatür seçebilirsin.</p>';
+      html += '<p class="ex-t ex-note">Sonuç ortalama değerdir. Çalışma tezgâhı, ayna önü gibi yerlere ek lokal aydınlatma düşün.</p>';
+      return { html };
+    },
+  },
+  {
+    id: 'line',
+    title: 'Linye planlayıcı (lamba / priz devresi)',
+    icon: '🔌',
+    hint: 'Bir sigortadan beslenen tek devre: toplam güç, akım, sigorta, kablo kesiti ve gerilim düşümü.',
+    fields: [
+      {
+        k: 'type',
+        label: 'Devre türü',
+        kind: 'select',
+        options: [
+          ['light', 'Aydınlatma'],
+          ['socket', 'Priz'],
+          ['special', 'Özel hat (fırın, klima, şofben)'],
+        ],
+        def: 'light',
+      },
+      { k: 'n', label: 'Kullanım noktası (adet)', def: '6', unit: '' },
+      { k: 'w', label: 'Nokta başı güç', def: '60', unit: 'W' },
+      { k: 'len', label: 'Sigortadan en uzak noktaya', def: '18', unit: 'm' },
+      {
+        k: 'cos',
+        label: 'Güç katsayısı cosφ',
+        kind: 'select',
+        options: [
+          ['1', '1 (rezistif: ısıtıcı, akkor)'],
+          ['0.95', '0,95 (LED sürücü, elektronik)'],
+          ['0.85', '0,85 (motorlu: klima, buzdolabı)'],
+        ],
+        def: '0.95',
+      },
+    ],
+    run: (v) => {
+      const n = Math.round(num(v.n));
+      const w = num(v.w);
+      const len = num(v.len);
+      const cos = num(v.cos) || 1;
+      if (!(n >= 1 && w > 0)) return bad('Nokta sayısı ve nokta başı gücü gir. Priz için proje hesaplarında genelde nokta başı 300 W alınır.');
+      if (!(len > 0)) return bad('Hat uzunluğunu metre olarak gir.');
+      const P = n * w;
+      const type = v.type;
+      const limit = type === 'light' ? 1.5 : 3;
+      const minS = type === 'light' ? 1.5 : 2.5;
+      // yük gerçek uçta toplanmaz, hat boyunca dağılır: en uzak nokta için güvenli tarafta kalarak tüm yükü uçta varsay
+      // yaygın uygulama: aydınlatmada en az B10, prizde en az B16 (2,5 mm²)
+      const minIn = type === 'light' ? 10 : type === 'socket' ? 16 : 0;
+      const c = cableSize({ P, L: len, phase: 1, cos, limit, minS, minIn });
+      if (c.In == null || c.S == null) return bad(`Bu yük (${nf(P, 0)} W) tek bir linye için çok büyük; devreyi böl.`);
+      if (type !== 'special' && c.In > 20) return bad(`Bu linyenin akımı ${nf(c.I, 1)} A; ${type === 'light' ? 'aydınlatma' : 'priz'} devresi için çok yüksek. Noktaları iki ayrı linyeye böl.`);
+      const { In, S } = c;
+      let html = `<div class="ohm-grid">
+          <div><span>Toplam güç</span><b>${nf(P, 0)} W</b></div>
+          <div><span>Akım</span><b>${nf(c.I, 2)} A</b></div>
+          <div><span>Sigorta</span><b>B${In}</b></div>
+          <div><span>Kablo</span><b>3 × ${nf(S, 1)} mm²</b></div>
+        </div>
+        <div class="ex-f">P = ${n} × ${nf(w, 0)} W = ${nf(P, 0)} W
+I = P / (U·cosφ) = ${nf(P, 0)} / (230 × ${nf(cos, 2)}) = ${nf(c.I, 2)} A
+Sigorta: I ≤ In → B${In} A · kablo taşıma akımı ${nf(ampacity(S), 1)} A ≥ ${In} A
+%e = 200·L·P / (κ·S·U²) = 200 × ${nf(len, 1)} × ${nf(P, 0)} / (56 × ${nf(S, 1)} × 230²) = %${nf(c.drop, 2)} (sınır %${nf(limit, 1)})</div>`;
+      if (type === 'light' && n > 9) html += '<p class="ex-t ex-warn">Bir aydınlatma linyesine genelde en çok 9 lamba bağlanması önerilir; ikiye böl.</p>';
+      if (type === 'socket' && n > 7) html += '<p class="ex-t ex-warn">Bir priz linyesine genelde en çok 7 priz bağlanması önerilir; ikiye böl.</p>';
+      if (type === 'special' && n > 1) html += '<p class="ex-t ex-note">Fırın, klima, çamaşır makinesi gibi büyük cihazlara genelde ayrı (tek cihazlık) linye çekilir.</p>';
+      if (type === 'socket' && w < 200) html += '<p class="ex-t ex-note">Priz hesaplarında nokta başı en az 200–300 W kabul edilir.</p>';
+      html += '<p class="ex-t ex-note">3 damar: faz (kahverengi), nötr (mavi), koruma/toprak (yeşil-sarı). Priz ve banyo devreleri 30 mA kaçak akım rölesi (KAR) arkasında olmalı.</p>';
+      return { html };
+    },
+  },
+  {
+    id: 'cable',
+    title: 'Kablo kesiti ve gerilim düşümü',
+    icon: '〰',
+    hint: 'Herhangi bir yük için: önce sigorta (Ib ≤ In), sonra kablonun sigortayı taşıması (In ≤ Iz), en son gerilim düşümü sınırı kontrol edilir.',
+    fields: [
+      { k: 'P', label: 'Yük gücü', def: '3500', unit: 'W' },
+      { k: 'len', label: 'Hat uzunluğu (tek yön)', def: '25', unit: 'm' },
+      {
+        k: 'phase',
+        label: 'Sistem',
+        kind: 'select',
+        options: [
+          ['1', 'Tek faz 230 V'],
+          ['3', 'Üç faz 400 V'],
+        ],
+        def: '1',
+      },
+      {
+        k: 'cos',
+        label: 'Güç katsayısı cosφ',
+        kind: 'select',
+        options: [
+          ['1', '1'],
+          ['0.95', '0,95'],
+          ['0.9', '0,9'],
+          ['0.85', '0,85'],
+          ['0.8', '0,8'],
+        ],
+        def: '1',
+      },
+      {
+        k: 'mat',
+        label: 'İletken',
+        kind: 'select',
+        options: [
+          ['cu', 'Bakır (Cu)'],
+          ['al', 'Alüminyum (Al)'],
+        ],
+        def: 'cu',
+      },
+      { k: 'limit', label: 'Gerilim düşümü sınırı', kind: 'select', options: LIMITS, def: '3' },
+    ],
+    run: (v) => {
+      const P = num(v.P);
+      const len = num(v.len);
+      const phase = Number(v.phase) === 3 ? 3 : 1;
+      if (!(P > 0 && len > 0)) return bad('Yük gücünü (W) ve hat uzunluğunu (m) gir.');
+      const c = cableSize({ P, L: len, phase, cos: num(v.cos) || 1, mat: v.mat, limit: num(v.limit) });
+      const U = phase === 3 ? 400 : 230;
+      if (c.In == null) return bad(`Akım ${nf(c.I, 1)} A; bu hesaplayıcının kapsamı 125 A'e kadar.`);
+      const rows = c.rows
+        .map((r) => `<tr class="${r.ok ? 'ok' : ''}"><td>${nf(r.S, 1)} mm²</td><td>${nf(r.Iz, 1)} A</td><td>%${nf(r.drop, 2)}</td><td>${r.ok ? '✓ uygun' : esc(r.why)}</td></tr>`)
+        .join('');
+      let html = '';
+      if (c.S != null)
+        html += `<div class="ohm-grid">
+          <div><span>Akım</span><b>${nf(c.I, 2)} A</b></div>
+          <div><span>Sigorta</span><b>${c.In} A</b></div>
+          <div><span>Kesit</span><b>${nf(c.S, 1)} mm²</b></div>
+          <div><span>Gerilim düşümü</span><b>%${nf(c.drop, 2)}</b></div>
+        </div>`;
+      else html += '<p class="ex-t ex-warn">95 mm²’ye kadar uygun kesit bulunamadı; hattı kısalt ya da yükü böl.</p>';
+      html += `<div class="ex-f">I = P / (${phase === 3 ? '√3·' : ''}U·cosφ) = ${nf(P, 0)} / (${phase === 3 ? '1,732 × ' : ''}${U} × ${nf(num(v.cos) || 1, 2)}) = ${nf(c.I, 2)} A → sigorta ${c.In} A
+%e = ${phase === 3 ? 100 : 200}·L·P / (κ·S·U²), κ = ${KAPPA[v.mat] || 56}</div>
+        <table class="mini-table"><thead><tr><th>Kesit</th><th>Iz</th><th>%e</th><th>Durum</th></tr></thead><tbody>${rows}</tbody></table>
+        <p class="ex-t ex-note">Taşıma akımları boru içinde PVC yalıtımlı iletken, 30 °C ortam içindir. Toplu döşemede ve sıcak ortamda azaltma katsayısı uygulanır.</p>`;
+      if (v.mat === 'al' && c.S != null && c.S < 16) html += '<p class="ex-t ex-warn">Bina içinde 16 mm²’den küçük alüminyum iletken kullanılmaz; bakır seç.</p>';
+      return { html };
+    },
+  },
+  {
+    id: 'demand',
+    title: 'Daire / konut talep gücü',
+    icon: '🏠',
+    hint: 'Kurulu güç: tüm lamba, priz (nokta başı 300 W) ve sabit cihazların toplamı. Hepsi aynı anda çalışmayacağı için eşzamanlılık uygulanır.',
+    fields: [
+      { k: 'lamps', label: 'Lamba sayısı', def: '14', unit: '' },
+      { k: 'lampW', label: 'Lamba başı', def: '60', unit: 'W' },
+      { k: 'sockets', label: 'Priz sayısı', def: '18', unit: '' },
+      { k: 'socketW', label: 'Priz başı', def: '300', unit: 'W' },
+      { k: 'fixed', label: 'Sabit cihazlar (fırın, klima, şofben)', def: '6000', unit: 'W' },
+      {
+        k: 'phase',
+        label: 'Besleme',
+        kind: 'select',
+        options: [
+          ['1', 'Tek faz 230 V'],
+          ['3', 'Üç faz 400 V'],
+        ],
+        def: '1',
+      },
+    ],
+    run: (v) => {
+      const items = [
+        [num(v.lamps) || 0, num(v.lampW) || 0, 'Aydınlatma'],
+        [num(v.sockets) || 0, num(v.socketW) || 0, 'Priz'],
+        [1, num(v.fixed) || 0, 'Sabit cihazlar'],
+      ];
+      const installed = items.reduce((s, [n, w]) => s + n * w, 0) / 1000;
+      if (!(installed > 0)) return bad('En az bir yük gir.');
+      const demand = residentialDemand(installed);
+      const phase = Number(v.phase) === 3 ? 3 : 1;
+      const I = loadCurrent(demand * 1000, { phase, cos: 0.95 });
+      const In = pickMCB(I);
+      let html = `<div class="ohm-grid">
+          <div><span>Kurulu güç</span><b>${nf(installed, 2)} kW</b></div>
+          <div><span>Talep gücü</span><b>${nf(demand, 2)} kW</b></div>
+          <div><span>Akım</span><b>${nf(I, 1)} A</b></div>
+          <div><span>Ana sigorta</span><b>${In ? `${In} A` : '—'}</b></div>
+        </div>
+        <div class="ex-f">${items
+          .filter(([n, w]) => n * w > 0)
+          .map(([n, w, name]) => `${name}: ${n} × ${nf(w, 0)} W = ${nf(n * w, 0)} W`)
+          .join('\n')}
+Kurulu güç = ${nf(installed, 2)} kW
+Talep = ilk 8 kW × 0,6${installed > 8 ? ' + kalan × 0,4' : ''} = ${nf(Math.min(installed, 8), 2)} × 0,6${installed > 8 ? ` + ${nf(installed - 8, 2)} × 0,4` : ''} = ${nf(demand, 2)} kW
+I = P / (${phase === 3 ? '√3·400' : '230'} × 0,95) = ${nf(I, 1)} A</div>`;
+      if (phase === 1 && demand > 10) html += '<p class="ex-t ex-note">Talep 10 kW’ın üstünde: üç faz besleme düşün (akım fazlara bölünür, kablo incelir).</p>';
+      html += '<p class="ex-t ex-note">Eşzamanlılık katsayıları konut iç tesisleri için yaygın kabuldür; abonelik gücü ve sayaç için dağıtım şirketinin koşullarına bak.</p>';
+      return { html };
+    },
+  },
+  {
+    id: 'energy',
+    title: 'Enerji tüketimi ve fatura',
+    icon: '🧾',
+    hint: 'Bir cihazın ya da lamba grubunun aylık tüketimi ve maliyeti; eski lambalar için LED’e geçince ne kadar tasarruf edeceğini de gösterir.',
+    fields: [
+      {
+        k: 'type',
+        label: 'Cihaz / lamba tipi',
+        kind: 'select',
+        options: [
+          ['led', 'LED lamba'],
+          ['incandescent', 'Akkor (klasik) ampul'],
+          ['halogen', 'Halojen'],
+          ['cfl', 'Kompakt floresan (tasarruflu)'],
+          ['other', 'Başka bir cihaz'],
+        ],
+        def: 'incandescent',
+      },
+      { k: 'W', label: 'Güç (tanesi)', def: '60', unit: 'W' },
+      { k: 'count', label: 'Adet', def: '8', unit: '' },
+      { k: 'hours', label: 'Günde çalışma', def: '5', unit: 'saat' },
+      { k: 'price', label: 'Birim fiyat (faturandaki)', def: '3', unit: 'TL/kWh' },
+    ],
+    run: (v) => {
+      const W = num(v.W);
+      const count = Math.max(1, Math.round(num(v.count) || 1));
+      const hours = num(v.hours);
+      const price = num(v.price);
+      if (!(W > 0 && hours > 0)) return bad('Gücü (W) ve günlük çalışma süresini gir.');
+      if (!(hours <= 24)) return bad('Günde en çok 24 saat çalışabilir.');
+      const e = energyCost({ W, count, hours, price: price > 0 ? price : 0 });
+      let html = `<div class="ohm-grid">
+          <div><span>Günlük</span><b>${nf(e.kWhDay, 2)} kWh</b></div>
+          <div><span>Aylık</span><b>${nf(e.kWhMonth, 1)} kWh</b></div>
+          <div><span>Aylık fatura</span><b>${price > 0 ? `${nf(e.costMonth, 0)} TL` : '—'}</b></div>
+          <div><span>Yıllık</span><b>${price > 0 ? `${nf(e.costYear, 0)} TL` : `${nf(e.kWhYear, 0)} kWh`}</b></div>
+        </div>
+        <div class="ex-f">E = P × adet × saat = ${nf(W, 0)} W × ${count} × ${nf(hours, 1)} h = ${nf(e.kWhDay * 1000, 0)} Wh/gün = ${nf(e.kWhDay, 2)} kWh/gün
+Aylık (30 gün) = ${nf(e.kWhMonth, 1)} kWh${price > 0 ? ` × ${nf(price, 2)} TL = ${nf(e.costMonth, 0)} TL` : ''}</div>`;
+      if (v.type in LAMP_EFFICACY && v.type !== 'led') {
+        const ledW = ledEquivalentW(W, v.type);
+        const led = energyCost({ W: ledW, count, hours, price: price > 0 ? price : 0 });
+        const lm = W * LAMP_EFFICACY[v.type];
+        html += `<div class="ex-f">Bu lamba ≈ ${nf(lm, 0)} lm ışık verir. Aynı ışığı ≈ ${nf(ledW, 1)} W LED verir.
+LED ile aylık ${nf(led.kWhMonth, 1)} kWh${price > 0 ? ` (${nf(led.costMonth, 0)} TL)` : ''} → yılda ${nf(e.kWhYear - led.kWhYear, 0)} kWh${price > 0 ? `, ${nf(e.costYear - led.costYear, 0)} TL` : ''} tasarruf</div>`;
+      } else if (v.type === 'led') html += `<p class="ex-t ex-note">Bu LED’ler ≈ ${nf(W * LAMP_EFFICACY.led, 0)} lm verir; aynı ışık için akkor ampul ≈ ${nf((W * LAMP_EFFICACY.led) / LAMP_EFFICACY.incandescent, 0)} W olurdu.</p>`;
+      return { html };
+    },
+  },
+];
+
+export const INSTALL_HINT =
+  'Ev ve küçük işyeri iç tesisatı için ön hesaplar: oda aydınlatması, linye (devre) planı, kablo kesiti, sigorta ve fatura. Ondalık için virgül ya da nokta kullanabilirsin.';
+
+export const INSTALL_SAFETY = `<section class="install-safety">
+  <h3>⚠️ Güvenlik notları</h3>
+  <ul>
+    <li><b>Sigorta kabloyu korur:</b> sigorta akımı, kablonun taşıma akımını geçmemeli (1,5 mm² → en çok 10–16 A, 2,5 mm² → 16–20 A).</li>
+    <li><b>Kaçak akım rölesi:</b> priz, banyo ve dış mekân devreleri 30 mA KAR arkasında olmalı; ayda bir test düğmesine bas.</li>
+    <li><b>Topraklama:</b> her prizin ve metal gövdeli armatürün koruma iletkeni (yeşil-sarı) bağlı olmalı.</li>
+    <li><b>Banyo:</b> küvet/duş çevresinde priz ve anahtar bulunmaz; armatürler en az IP44 olmalı.</li>
+    <li>Bu hesaplar ön boyutlandırma ve öğrenme içindir. Gerçek tesisatı yetkili elektrikçi yapmalı ve proje yürürlükteki yönetmeliğe göre onaylanmalı.</li>
+  </ul>
+</section>`;

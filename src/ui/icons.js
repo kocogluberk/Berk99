@@ -55,6 +55,7 @@ export const ICON = {
   build: svg('<path d="M2 4h5M10 4h4M7 2.5v3M2 12h2M7 12h7M4 10.5v3M2 8h8M13 8h1M10 6.5v3"/>'),
   projects: svg('<path d="M1.75 3h4.5l1.25 1.5h6.75v8.75H1.75z"/>'),
   tools: svg('<rect x="2.75" y="1.75" width="10.5" height="12.5" rx="1.25"/><path d="M5 4.5h6M5.25 7.5h.5M7.75 7.5h.5M10.25 7.5h.5M5.25 10h.5M7.75 10h.5M10.25 10v2.25M5.25 12.25h.5M7.75 12.25h.5"/>'),
+  house: svg('<path d="M1.75 7.25 8 2l6.25 5.25"/><path d="M3.25 6v8.25h9.5V6"/><path d="M8 7.25 6.75 10h2.5L8 12.75"/>'),
   lessons: svg('<path d="M1 5.5 8 2.5l7 3-7 3z"/><path d="M4 7v3.5c1.25 1 2.5 1.5 4 1.5s2.75-.5 4-1.5V7M15 5.5v4"/>'),
   copy: svg('<rect x="5.25" y="5.25" width="9" height="9" rx="1"/><path d="M10.75 5.25v-3.5h-9v9h3.5"/>'),
   layers: svg('<path d="M8 1.75 14.25 5 8 8.25 1.75 5z"/><path d="M1.75 8 8 11.25 14.25 8M1.75 11 8 14.25 14.25 11"/>'),

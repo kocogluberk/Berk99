@@ -143,7 +143,7 @@ const DICT = {
   Akım: 'Current', Etiket: 'Labels', 'Gerilim rengi': 'Voltage colors', Ses: 'Sound', 'Görünümü sığdır (F)': 'Fit view (F)',
   Şema: 'Schematic', '2B şema görünümü (Tab)': '2D schematic view (Tab)', 'Ekran görüntüsü kaydet': 'Save screenshot',
   'Dışa aktar': 'Export', 'Şema (SVG)': 'Schematic (SVG)', 'Şema + malzeme listesi (PDF)': 'Schematic + bill of materials (PDF)',
-  'SPICE netlist (.cir)': 'SPICE netlist (.cir)', 'Açık / koyu tema': 'Light / dark theme', Araçlar: 'Tools',
+  'SPICE netlist (.cir)': 'SPICE netlist (.cir)', 'Açık / koyu tema': 'Light / dark theme', Araçlar: 'Tools', Tesisat: 'Wiring', 'İç aydınlatma ve tesisat': 'Lighting and wiring', 'İç aydınlatma ve elektrik tesisatı hesapları': 'Interior lighting and electrical wiring calculations',
   'Son çalışman otomatik kaydedildi. Geri yüklensin mi?': 'Your last work was autosaved. Restore it?', 'Geri yükle': 'Restore', Yoksay: 'Dismiss',
   'Boş tezgâh': 'Empty bench', Soldan: 'Drag', '’i sahneye sürükle,': ' from the left onto the bench,', '’den hazır bir devre aç ya da': ' to open a ready circuit, or use the',
   'formunu kullan.': 'form.',

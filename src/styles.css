@@ -1646,3 +1646,22 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
 .ctx-sw { width: 22px !important; height: 22px !important; min-width: 0; padding: 0 !important; border-radius: 50% !important; border: 1px solid rgba(0, 0, 0, 0.3) !important; }
 .ctx-sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
 #btn-labels.on { color: var(--accent); background: var(--accent-soft); }
+
+/* ---------------------------------------------------------------- Tesisat sekmesi */
+.room-plan { display: block; width: 100%; max-width: 360px; height: auto; margin: 6px auto; }
+.room-plan .rp-room { fill: var(--panel); stroke: var(--text); stroke-width: 1.5; }
+.room-plan .rp-lamp { fill: #ffc24a; stroke: #b7791f; stroke-width: 1; }
+.room-plan .rp-dim { fill: var(--muted); font-size: 10px; font-family: var(--mono); }
+.mini-table { width: 100%; border-collapse: collapse; font-size: 11px; margin: 6px 0; }
+.mini-table th, .mini-table td { text-align: left; padding: 3px 5px; border-bottom: 1px solid var(--line); }
+.mini-table th { color: var(--muted); font-weight: 600; }
+.mini-table td:first-child, .mini-table td:nth-child(2), .mini-table td:nth-child(3) { font-family: var(--mono); white-space: nowrap; }
+.mini-table tr.ok td { color: var(--ok, #16a34a); font-weight: 600; }
+.install-safety { margin-top: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); font-size: 11.5px; }
+.install-safety h3 { margin: 0 0 4px; font-size: 12.5px; }
+.install-safety ul { margin: 0; padding-left: 18px; }
+.install-safety li { margin: 3px 0; }
+#pane-install .calc-body { container-type: inline-size; }
+#pane-install .ohm-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container (max-width: 440px) { #pane-install .ohm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#pane-install .ohm-grid b { white-space: nowrap; }

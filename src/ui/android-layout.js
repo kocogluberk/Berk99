@@ -179,12 +179,13 @@ export function initAndroidLayout(o) {
   const count = el('span', { id: 'sb-parts', class: 'sb-parts' });
   setIcon(count, 'layers', '');
   count.insertAdjacentHTML('beforeend', '<span class="n">0</span>');
-  // sekmeler: Parçalar / Projeler / Dersler / Araçlar / Oluştur (açık sekmeye yeniden dokununca kapanır)
+  // sekmeler: Parçalar / Projeler / Dersler / Araçlar / Tesisat / Oluştur (açık sekmeye yeniden dokununca kapanır)
   const TABS = [
     ['lib', 'parts', 'Parçalar'],
     ['presets', 'projects', 'Projeler'],
     ['lessons', 'lessons', 'Dersler'],
     ['tools', 'tools', 'Araçlar'],
+    ['install', 'house', 'Tesisat'],
     ['form', 'build', 'Oluştur'],
   ];
   const nav = el('nav', { class: 'sb-tabs', role: 'tablist', 'aria-label': t('Sekmeler') });

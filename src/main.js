@@ -32,6 +32,7 @@ import { openContextMenu } from './ui/context-menu.js';
 import { openDatasheet } from './ui/datasheet.js';
 import { explainHTML } from './ui/explain.js';
 import { ToolsPanel } from './ui/calculators.js';
+import { INSTALL_CALCS, INSTALL_HINT, INSTALL_SAFETY } from './ui/install-calcs.js';
 import { Guide } from './ui/guide.js';
 import { openUpload } from './ui/upload.js';
 import { openPhoto } from './ui/photo.js';
@@ -256,7 +257,7 @@ function loadCircuit(c, { keepCamera = false } = {}) {
 
 // ------------------------------------------------------------------ sol panel: sekmeler
 
-const TABS = ['lib', 'form', 'presets', 'lessons', 'tools'];
+const TABS = ['lib', 'form', 'presets', 'lessons', 'tools', 'install'];
 function selectTab(id) {
   for (const t of TABS) {
     const on = t === id;
@@ -264,7 +265,7 @@ function selectTab(id) {
     $(`#tab-${t}`).setAttribute('aria-selected', on);
     $(`#pane-${t}`).hidden = !on;
   }
-  $('#app').classList.toggle('wide-left', id === 'lessons');
+  $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install');
 }
 // masaüstü/tablet: panel çekmecesi (aynı sekmeye yeniden tıklayınca kapanır); telefonda alttan kayan sayfa (mobile-layout)
 const DRAWER_KEY = 'devre3b.drawer';
@@ -325,6 +326,8 @@ const lessons = new LessonPanel($('#pane-lessons'), {
     editCode(b);
   },
 });
+// Tesisat: iç aydınlatma ve elektrik tesisatı hesapları (değerler hatırlanır)
+new ToolsPanel($('#pane-install'), { calcs: INSTALL_CALCS, title: t('İç aydınlatma ve tesisat'), hint: INSTALL_HINT, footer: INSTALL_SAFETY, storageKey: 'devre3b.install' });
 // Araçlar: hesaplayıcılar (seçili parçaya uygula)
 var tools = new ToolsPanel($('#pane-tools'), {
   openGlossary: () => openGlossary(),

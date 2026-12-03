@@ -6,6 +6,17 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Tesisat sekmesi (v1.13.0)
+
+Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri iç tesisatı için ön hesaplar yapar. Her hesap formülü ve ara adımları gösterir, girilen değerler bir sonraki açılışta hatırlanır.
+
+- **Oda aydınlatması:** oda ölçüleri, mekân türü (salon 150 lx, mutfak 300 lx, ofis 500 lx…) ve armatürün lümen/watt değerinden lümen yöntemiyle kaç armatür gerektiğini, düzgün ızgara yerleşimini (oda planı çizimiyle), gerçek ortalama aydınlığı, toplam gücü ve W/m² değerini hesaplar.
+- **Linye planlayıcı:** aydınlatma, priz ya da özel hat için toplam güç, akım, sigorta (B10/B16…), kablo kesiti ve gerilim düşümü; linye başına lamba/priz sayısı uyarıları.
+- **Kablo kesiti ve gerilim düşümü:** tek/üç faz, bakır/alüminyum; Ib ≤ In ≤ Iz kuralı ve %e sınırına göre en küçük uygun kesit, tüm adayların tablosuyla.
+- **Daire talep gücü:** kurulu güç, eşzamanlılık (ilk 8 kW %60, kalanı %40), akım ve ana sigorta.
+- **Enerji tüketimi ve fatura:** günlük/aylık/yıllık kWh ve TL; akkor, halojen ya da tasarruflu lambadan LED'e geçince yıllık tasarruf.
+- Altta güvenlik notları (kaçak akım rölesi, topraklama, banyo). Hesaplar öğrenme ve ön boyutlandırma içindir; gerçek tesisatı yetkili elektrikçi yapmalıdır.
+
 ## Marka (v1.12.0)
 
 **Pinova** = *pin* + *nova* (yeni yıldız): her parçanın pinine bağlan, yeni devreler doğsun. Logo, **devre izli bir küp**: üstünde yeşil bir LED yanar, LED'in bacakları bakır iz olarak küpün yan yüzlerinden inip lehim pedlerinde biter. Renkler uygulamanın lacivert/indigo temasıyla aynı.
