@@ -147,3 +147,27 @@ export function partThumb(type) {
   );
   return queue;
 }
+
+/**
+ * fn'yi öğe ekranda göründüğünde bir kez çalıştırır (kapalı panellerdeki küçük resimler boşuna çizilmesin).
+ * IntersectionObserver yoksa hemen çalıştırır.
+ */
+let visIO = null;
+const visFns = new WeakMap();
+export function whenVisible(el, fn) {
+  if (typeof IntersectionObserver !== 'function') return fn();
+  visIO ??= new IntersectionObserver(
+    (ents) => {
+      for (const e of ents) {
+        if (!e.isIntersecting) continue;
+        visIO.unobserve(e.target);
+        const f = visFns.get(e.target);
+        visFns.delete(e.target);
+        f?.();
+      }
+    },
+    { rootMargin: '200px' },
+  );
+  visFns.set(el, fn);
+  visIO.observe(el);
+}

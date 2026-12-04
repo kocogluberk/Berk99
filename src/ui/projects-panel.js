@@ -2,6 +2,7 @@
 // küçük resimli proje kartları ve açılır ayrıntılar (açıklama, öğrenecekler, malzeme listesi, ilgili ders).
 import { projectInfo, filterProjects, LEVEL_NAMES } from '../projects.js';
 import { LESSONS } from '../lessons/index.js';
+import { whenVisible } from './part-thumbs.js';
 
 const FAV_KEY = 'devre3b.favProjects';
 const RECENT_KEY = 'devre3b.recentProjects';
@@ -107,12 +108,14 @@ export function initProjectsPanel(root, o) {
       const img = s.querySelector('img');
       if (img.dataset.req) continue;
       img.dataset.req = '1';
-      o.thumb?.(s.dataset.hero)?.then((url) => {
-        if (url) {
-          img.src = url;
-          s.classList.add('has-img');
-        }
-      });
+      whenVisible(s, () =>
+        o.thumb?.(s.dataset.hero)?.then((url) => {
+          if (url) {
+            img.src = url;
+            s.classList.add('has-img');
+          }
+        }),
+      );
     }
   };
 

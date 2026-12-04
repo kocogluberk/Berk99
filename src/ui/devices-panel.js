@@ -2,6 +2,7 @@
 // (çalışma adımları, blok şeması, içindeki parçalar ızgarası, güvenlik notu, simülatörde aç).
 import { DEVICES, DEVICE_CATS, filterDevices } from '../devices/catalog.js';
 import { getPart, hasPart } from '../parts/index.js';
+import { whenVisible } from './part-thumbs.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KEY = 'devre3b.devicesOpen';
@@ -64,14 +65,16 @@ export function initDevicesPanel(root, o) {
   function fillThumbs(scope) {
     scope.querySelectorAll('[data-thumb]').forEach((img) => {
       const type = img.dataset.thumb;
-      Promise.resolve(o.thumb?.(type))
-        .then((url) => {
-          if (url) {
-            img.src = url;
-            img.classList.add('ok');
-          }
-        })
-        .catch(() => {});
+      whenVisible(img, () =>
+        Promise.resolve(o.thumb?.(type))
+          .then((url) => {
+            if (url) {
+              img.src = url;
+              img.classList.add('ok');
+            }
+          })
+          .catch(() => {}),
+      );
     });
   }
 
