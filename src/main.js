@@ -158,6 +158,7 @@ function frame(dt) {
   drawScopePanel();
   drawLogicPanel();
   checkDebugger();
+  view.setLive(running && speed > 0);
   if (running) sim.advance(dt * speed);
   else if (sim.needSolve || !sim.result) sim.refresh();
   const res = sim.result;
@@ -2255,6 +2256,7 @@ function toggleSchematic() {
   $('#btn-3d').classList.toggle('on', !on);
   $('#stage').classList.toggle('s2d', on);
   view.labelRenderer.domElement.style.visibility = on ? 'hidden' : '';
+  view.setOccluded(on);
   if (on) schematic.render(circuit, sim, view.selected);
   setStatus(on ? '2B şema görünümü. Parçaya tıklayarak seçebilirsin; 3B’ye dönmek için Tab.' : '3B görünüm.');
 }

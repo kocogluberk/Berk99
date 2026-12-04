@@ -18,6 +18,10 @@ const GRID = 0.5;
 const LIGHT_POOL = 6;
 const TABLE_W = 80;
 const TABLE_D = 56;
+// isteğe bağlı çizim: son değişiklikten sonra modeller bu kadar süre daha canlandırılır (sönümleme, parlaklık geçişi)
+const IDLE_GRACE_MS = 1200;
+// simülasyon çalışırken gölge haritası en fazla bu aralıkla yenilenir (hareketli parçalar için)
+const LIVE_SHADOW_MS = 200;
 
 export class CircuitView {
   constructor(container, callbacks = {}) {
@@ -43,7 +47,73 @@ export class CircuitView {
     this._initScene();
     this._initInteraction();
     this.clock = new THREE.Clock();
-    this.renderer.setAnimationLoop(() => this._tick());
+    // İsteğe bağlı çizim: sahne yalnızca bir şey değiştiğinde çizilir; boştayken GPU dinlenir.
+    this.live = false; // simülasyon çalışıyor (main.js ayarlar)
+    this.renderCount = 0;
+    this._activeUntil = 0;
+    this._shadowAt = 0;
+    this._loopOn = false;
+    this.controls.addEventListener('change', () => this.invalidate());
+    // görünümü değiştiren genel yöntemler çağrılınca yeniden çiz
+    for (const name of ['setCircuit', 'select', 'selectAll', 'setLabelsVisible', 'setVoltageColors', 'setFlowVisible', 'zoomBy', 'snapView', 'fitView', 'focusSelected', 'focusBoard', 'setMode', 'clearProbe', 'addVia', 'removeSelectedVia', 'cancel', 'refreshComponent', 'refreshPositions', 'emit']) {
+      const fn = this[name];
+      if (typeof fn !== 'function') continue;
+      this[name] = (...a) => {
+        const r = fn.apply(this, a);
+        this.invalidate();
+        return r;
+      };
+    }
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.container.addEventListener(ev, () => this.invalidate(), { passive: true });
+    window.addEventListener('keydown', () => this.invalidate());
+    // arka plan: sekme gizli, Android'de uygulama arka planda (Capacitor pause/resume), Electron simge durumunda
+    const vis = () => this._setLoop(!document.hidden);
+    document.addEventListener('visibilitychange', vis);
+    document.addEventListener('pause', () => this._setLoop(false));
+    document.addEventListener('resume', () => this._setLoop(true));
+    this._setLoop(!document.hidden);
+  }
+
+  _setLoop(on) {
+    if (on === this._loopOn) return;
+    this._loopOn = on;
+    this.renderer.setAnimationLoop(on ? () => this._tick() : null);
+    if (on) {
+      this.clock.getDelta();
+      this.invalidate();
+    }
+  }
+
+  /** Sahneyi yeniden çizdir (ve kısa bir süre modelleri canlandırmaya devam et). */
+  invalidate(ms = IDLE_GRACE_MS) {
+    const until = performance.now() + ms;
+    if (until > this._activeUntil) this._activeUntil = until;
+  }
+
+  /** Gölge haritasını bir sonraki karede yenile (parça/kablo yeri ya da yapı değişti). */
+  markShadows() {
+    this.renderer.shadowMap.needsUpdate = true;
+    this.invalidate();
+  }
+
+  /** Simülasyon çalışıyor mu? Çalışırken sahne sürekli çizilir. */
+  setLive(on) {
+    if (this.live !== on) this.invalidate();
+    this.live = !!on;
+  }
+
+  /** 3B sahne tamamen örtülü mü (2B şema görünümü)? Örtülüyken çizilmez. */
+  setOccluded(on) {
+    this.occluded = !!on;
+    this.invalidate();
+  }
+
+  /** Bu karede çizim gerekli mi? */
+  _needsRender(now) {
+    if (this.occluded) return false;
+    if (this.live || now < this._activeUntil || this.guideGroup.children.length) return true;
+    if (this.fx.some((p) => p.sp.visible)) return true;
+    return this.toolGroup.children.some((o) => o.visible);
   }
 
   _initRenderer() {
@@ -54,6 +124,9 @@ export class CircuitView {
     r.setPixelRatio(pixelRatioFor(this.quality, window.devicePixelRatio));
     r.shadowMap.enabled = Q.shadows;
     r.shadowMap.type = Q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    // statik gölge: yalnızca sahne yapısı değişince (markShadows) ya da sim çalışırken seyrek yenilenir
+    r.shadowMap.autoUpdate = false;
+    r.shadowMap.needsUpdate = true;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.05;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -70,6 +143,7 @@ export class CircuitView {
       const h = this.container.clientHeight;
       r.setSize(w, h);
       lr.setSize(w, h);
+      this.invalidate?.();
       if (this.camera) {
         this.camera.aspect = w / Math.max(h, 1);
         this.camera.updateProjectionMatrix();
@@ -317,6 +391,7 @@ export class CircuitView {
     } else this.scene.environment = null;
     this.hemi.intensity = Q.hemi;
     this._resize?.();
+    this.markShadows();
   }
 
   /** Açık / koyu tema: sahne arka planı ve masa tonu. */
@@ -332,6 +407,7 @@ export class CircuitView {
     this.table.material.map = makeTableTexture(light);
     this.table.material.needsUpdate = true;
     old?.dispose();
+    this.invalidate();
   }
 
   /** Görünümün PNG ekran görüntüsü (data URL). */
@@ -341,6 +417,7 @@ export class CircuitView {
   }
 
   rebuild() {
+    this.markShadows();
     for (const lbl of this.labels.values()) lbl.element.remove();
     this.circuitGroup.traverse((o) => {
       if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose?.();
@@ -384,6 +461,7 @@ export class CircuitView {
   }
 
   _place(obj, c) {
+    this.markShadows();
     obj.position.set(c.pos.x, this.circuit.elev.get(c.id) || 0, c.pos.z);
     obj.rotation.y = (c.rot * Math.PI) / 2;
   }
@@ -536,6 +614,7 @@ export class CircuitView {
   _refreshWire(w) {
     const mesh = this.wireObjs.get(w.id);
     if (!mesh) return;
+    this.markShadows();
     mesh.geometry.dispose();
     mesh.geometry = wireGeometry(this._wirePoints(w));
     this._wireEnds(mesh, w);
@@ -635,12 +714,14 @@ export class CircuitView {
     this.labels.delete(id);
     this.circuitGroup.remove(old);
     this.compObjs.delete(id);
+    this.markShadows();
     this._addCompObj(c);
     for (const w of this.circuit.wiresOf(id)) this._refreshWire(w);
     this._rebuildConductors();
   }
 
   setResult(result, states) {
+    if (result !== this.result || states !== this.states) this.invalidate();
     this.result = result;
     this.states = states;
     if (!result) return;
@@ -687,12 +768,15 @@ export class CircuitView {
       const mesh = this.wireObjs.get(w.id);
       if (!mesh) continue;
       const sel = this.selected?.kind === 'wire' && this.selected.id === w.id;
+      const c0 = mesh.material.color.getHex();
+      const e0 = mesh.material.emissive.getHex();
       if (this.voltageColors && res) {
         const v = res.nodeV.get(termKey(w.a.id, w.a.t)) ?? 0;
         mesh.material.color.copy(voltageColor(Math.max(0, Math.min(1, v / vmax))));
       } else mesh.material.color.setHex(this.wireColor(w));
       mesh.material.emissive.setHex(sel ? 0x6d6af7 : 0x000000);
       mesh.material.emissiveIntensity = sel ? 0.6 : 0;
+      if (c0 !== mesh.material.color.getHex() || e0 !== mesh.material.emissive.getHex()) this.invalidate();
     }
   }
 
@@ -1645,6 +1729,7 @@ export class CircuitView {
       if ((o.isMesh || o.isLine) && o.userData.ghostMat) o.material.dispose();
     });
     this.guideGroup.clear();
+    this.invalidate();
     if (!g) return;
     if (g.part) {
       const obj = buildModel(g.part);
@@ -1700,13 +1785,18 @@ export class CircuitView {
   _tick() {
     const dt = Math.min(0.05, this.clock.getDelta());
     this.cb.onFrame?.(dt);
+    // sönümleme sürüyorsa update() true döner → çizime devam
+    if (this.controls.update()) this.invalidate();
+    const now = performance.now();
+    if (!this._needsRender(now)) return;
+    if (this.live && now - this._shadowAt > LIVE_SHADOW_MS) this.renderer.shadowMap.needsUpdate = true;
+    if (this.renderer.shadowMap.needsUpdate) this._shadowAt = now;
     if (this.guideGroup.children.length) {
       const k = 0.55 + 0.45 * Math.sin(performance.now() / 260);
       this.guideGroup.children.forEach((o) => {
         if (o.userData.pulse && o.material) o.material.opacity = 0.35 + 0.6 * k;
       });
     }
-    this.controls.update();
     const res = this.result;
     const emitters = [];
     if (this.circuit) {
@@ -1726,6 +1816,7 @@ export class CircuitView {
     for (const r of this.selRings) r.material = this.selRing.material;
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
+    this.renderCount++;
   }
 
   _assignLights(emitters) {
