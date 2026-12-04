@@ -6,6 +6,23 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Denetim ve performans (v1.16.1)
+
+Uygulama baştan sona tarandı: 101 proje, tüm ders devreleri, cihazlar ve tasarım görevleri (238 devre) gerçek uygulamada açılıp çalıştırıldı; 181 parçanın her biri eklenip teknik kartı, küçük resmi ve özellik paneli denendi. Sayfa hatası, NaN ya da beklenmeyen yanma yok. Düzeltilenler: küçük resim kuyruğunun takılması, dar sahnede araç çubuğu çakışması, Kod sekmesinin boş kalması, sığdır payı.
+
+**Pil ve ısınma (özellikle Android):**
+- **İsteğe bağlı çizim:** sahne yalnızca bir şey değiştiğinde çizilir (kamera, düzenleme, simülasyon çalışırken). Duraklatılmış ve dokunulmayan sahnede çizim **0 kare/sn**; eskiden her ekran yenilemesinde (60 kare/sn’ye kadar) yeniden çiziliyordu. Uygulama arka plandayken, sekme gizliyken ve 2B şema açıkken 3B döngü tamamen durur.
+- **Statik gölge:** gölge haritası yalnızca parça/kablo yeri değişince yenilenir (sim çalışırken en çok 5 Hz).
+- **Otomatik kalite (varsayılan):** kare hızı 2 sn boyunca 45 fps'nin altına inerse kalite bir kademe düşer (Yüksek → Dengeli → Dengeli 1,25× → Pil tasarrufu), hızlanınca geri çıkar. Ayarlardan elle bir kalite seçersen sabit kalır. Kaliteye göre LED ışık sayısı 6 / 3 / 0.
+- **Simülasyon bütçesi:** dokunmatik cihazlarda kare başına 8 ms (masaüstünde 14 ms); kalite en alt kademelere indiyse daha da azalır. Duraklatılmışken arayüz saniyede bir yenilenir, görünmeyen paneller (analiz, malzeme listesi, ölçüm grafiği) hiç güncellenmez.
+
+**Daha hafif sahne:**
+- Hareketsiz model parçaları malzemeye göre birleştirilir: parça başına mesh sayısı ~%48 az (181 parçanın tamamında canlandırılan hiçbir parçaya dokunulmadığı doğrulandı).
+- Kablolar renk başına ortak malzeme kullanır, metal uçlar ve pin halkaları tek örneklenmiş mesh'te çizilir; tüp geometrisi ~%45 daha az üçgen.
+- Çözücü: matris tamponu yeniden kullanılır, seyrek satırlarda eleme kısalır (74HC595 projesinde adım süresi ~%30 kısaldı).
+- Sahne üstü bulanıklık (backdrop-filter) efektleri kaldırıldı; dokunmatik cihazlarda tüm bulanıklıklar kapalı.
+- Yazı dokuları önbellekte; parça küçük resimleri kalıcı önbellekte ve yalnızca ekranda görününce çizilir.
+
 ## Gerçek ölçülü 3B modeller ve 60 yeni parça (v1.16.0)
 
 - **Tüm parçalar baştan modellendi:** her parça üretici datasheet ölçülerine göre koddan (prosedürel) çiziliyor — 1 sahne birimi = 5,08 mm, bacak aralığı 2,54 mm. Dirençlerde gerçek gövde boyları (⅛–2 W) ve renk bantları, elektrolitiklerde boy tablosu, kılıf baskısı ve havalandırma çentiği, LED’lerde flanşlı kubbe ve iç örs/çubuk, TO-92 / TO-126 / TO-220 kılıflar ve üst yazıları, DIP entegrelerde çentik, pin-1 noktası ve üretici yazısı; modüllerde gerçek PCB (lehim maskesi, serigrafi pin adları, SMD parçalar, montaj delikleri, başlık pinleri).
@@ -229,7 +246,7 @@ Araçlar sekmesinde tüm kaynaklar canlı değerleriyle görünür. Kamera gör�
 
 ### 🎨 Görüntü kalitesi
 
-**Yüksek / Dengeli / Pil tasarrufu** (üst çubuk ya da `Ctrl+K`). Yüksek ve Dengeli'de gerçek yansımalar (ortam haritası), yumuşak gölgeler, parlak lehim maskeli baskı devre kartları kullanılır; telefonda Dengeli varsayılandır. Pil tasarrufu gölge ve yansımayı kapatır.
+**Otomatik / Yüksek / Dengeli / Pil tasarrufu** (ayarlar ya da `Ctrl+K`). Otomatik (varsayılan) kare hızı düşünce kendiliğinden kademe indirir. Yüksek ve Dengeli'de gerçek yansımalar (ortam haritası), yumuşak gölgeler, parlak lehim maskeli baskı devre kartları kullanılır; Otomatik kip masaüstünde Yüksek'ten, telefonda Dengeli'den başlar. Pil tasarrufu gölge ve yansımayı kapatır.
 
 ### Gerçek dünyaya köprü
 

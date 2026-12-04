@@ -57,7 +57,9 @@ export class CircuitView {
     this._activeUntil = 0;
     this._shadowAt = 0;
     this._loopOn = false;
-    this.controls.addEventListener('change', () => this.invalidate());
+    // kamera değişimi _tick içinde ölçülür (sönümlemenin gözle görülmeyen kuyruğu çizimi sürdürmesin)
+    this._camPos = new THREE.Vector3();
+    this._camQuat = new THREE.Quaternion();
     // görünümü değiştiren genel yöntemler çağrılınca yeniden çiz
     for (const name of ['setCircuit', 'select', 'selectAll', 'setLabelsVisible', 'setVoltageColors', 'setFlowVisible', 'zoomBy', 'snapView', 'fitView', 'focusSelected', 'focusBoard', 'setMode', 'clearProbe', 'addVia', 'removeSelectedVia', 'cancel', 'refreshComponent', 'refreshPositions', 'emit']) {
       const fn = this[name];
@@ -111,6 +113,27 @@ export class CircuitView {
   setOccluded(on) {
     this.occluded = !!on;
     this.invalidate();
+  }
+
+  /** Döndürme sönümlemesinden kalan ivmeyi sıfırla (kamera yeniden konumlanırken eski hareket sürmesin). */
+  _stopOrbit() {
+    const c = this.controls;
+    if (!c.enableDamping) return;
+    c.enableDamping = false;
+    c.update();
+    c.enableDamping = true;
+  }
+
+  /** Kamera son çizimden beri gözle fark edilir biçimde hareket etti mi? (sönümleme kuyruğu ~sonsuza dek sürer) */
+  _cameraMoved() {
+    const c = this.camera;
+    const dist = Math.max(1, c.position.distanceTo(this.controls.target));
+    const moved = c.position.distanceTo(this._camPos) > dist * 2e-4 || 1 - Math.abs(c.quaternion.dot(this._camQuat)) > 1e-8;
+    if (moved) {
+      this._camPos.copy(c.position);
+      this._camQuat.copy(c.quaternion);
+    }
+    return moved;
   }
 
   /** Bu karede çizim gerekli mi? */
@@ -878,6 +901,7 @@ export class CircuitView {
    * dir: 'top' | 'front' | 'back' | 'left' | 'right' | 'iso'
    */
   snapView(dir) {
+    this._stopOrbit();
     const t = this.controls.target;
     const d = this.camera.position.distanceTo(t);
     const el = { top: 89.5, iso: 50 }[dir] ?? 18; // ufuktan yükseklik açısı (°)
@@ -897,6 +921,7 @@ export class CircuitView {
 
   /** Seçili parçaya odaklan (yoksa görünümü sığdır) */
   focusSelected() {
+    this._stopOrbit();
     const ids = this.selectedIds();
     if (!ids.length) return this.fitView();
     const box = new THREE.Box3();
@@ -914,6 +939,7 @@ export class CircuitView {
   }
 
   fitView() {
+    this._stopOrbit();
     if (!this.circuit || this.circuit.components.length === 0) return;
     const box = new THREE.Box3();
     for (const obj of this.compObjs.values()) box.expandByObject(obj);
@@ -1331,6 +1357,7 @@ export class CircuitView {
 
   /** Lehimlenebilir karta yakın plan ve eğik bakış */
   focusBoard(id, { left = 0, right = 0 } = {}) {
+    this._stopOrbit();
     const o = this.compObjs.get(id);
     if (!o) return;
     const box = new THREE.Box3().expandByObject(o);
@@ -1855,7 +1882,7 @@ export class CircuitView {
     const dt = Math.min(0.05, this.clock.getDelta());
     this.cb.onFrame?.(dt);
     // sönümleme sürüyorsa update() true döner → çizime devam
-    if (this.controls.update()) this.invalidate();
+    if (this.controls.update() && this._cameraMoved()) this.invalidate(300);
     const now = performance.now();
     if (!this._needsRender(now)) {
       this._prevRendered = false;
