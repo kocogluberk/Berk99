@@ -127,14 +127,17 @@ const LOGIC = [
  * kind 'amp' (push-pull, rails: hiDrop/loDrop) ya da 'oc' (açık kollektör karşılaştırıcı).
  */
 function amplifierIC({ type, name, desc, pins, amps, vcc, gnd, aol = 2e4, rout = 20, hiDrop = 1.5, loDrop = 0.02, kind = 'amp', iq = 0.0005, inR = 0, vmax = 32, extra = {} }) {
+  // açık kollektörde ilk Newton adımında besleme 0 V iken aol/span devasa olup matrisi bozmasın
+  const minSpan = kind === 'oc' ? 1 : 0.1;
   const currents = (vo, vpIn, vnIn, vs, vg) => {
     const hi = vs - hiDrop;
     const lo = vg + loDrop;
-    const span = Math.max(hi - lo, 0.1);
+    const span = Math.max(hi - lo, minSpan);
     const u = (aol * (vpIn - vnIn)) / span;
     const iqv = vs - vg > 0 ? iq * Math.tanh((vs - vg) / 1) : 0;
     if (kind === 'oc') {
-      const sink = ((vo - vg) / 30) * 0.5 * (1 - Math.tanh(u));
+      // kapalı çıkışta gerçek entegredeki gibi küçük kaçak (≈10 nA/V): LED katodu gibi yalnızca çıkışa bağlı düğüm boşta kalıp matrisi tekil yapmasın
+      const sink = (vo - vg) * ((0.5 * (1 - Math.tanh(u))) / 30 + 1e-8);
       return [sink, 0, 0, iqv, -sink - iqv];
     }
     const target = lo + span * 0.5 * (1 + Math.tanh(u));
@@ -161,7 +164,7 @@ function amplifierIC({ type, name, desc, pins, amps, vcc, gnd, aol = 2e4, rout =
         }
         const nodes = [n[o], n[p], n[m], n[vcc], n[gnd]];
         const v0 = nodes.map((k) => ctx.v(k));
-        const span = Math.max(v0[3] - hiDrop - (v0[4] + loDrop), 0.1);
+        const span = Math.max(v0[3] - hiDrop - (v0[4] + loDrop), minSpan);
         const key = `u${o}`;
         const uRaw = clamp((aol * (v0[1] - v0[2])) / span, -20, 20);
         const uOld = clamp(st[key] ?? 0, -20, 20);
@@ -171,8 +174,14 @@ function amplifierIC({ type, name, desc, pins, amps, vcc, gnd, aol = 2e4, rout =
           ctx.limited = true;
         }
         st[key] = u;
-        v0[1] = v0[2] + (u * span) / aol;
-        stampNumeric(ctx, nodes, (v) => currents(v[0], v[1], v[2], v[3], v[4]), v0);
+        if (u === uRaw && Math.abs(uRaw) < 20) {
+          stampNumeric(ctx, nodes, (v) => currents(v[0], v[1], v[2], v[3], v[4]), v0);
+        } else {
+          // Sınırlanmış ya da doymuş adım: u sabit tutulur, girişlere türev sıfır. Gerçek girişlerden uzak sahte bir nokta
+          // etrafında dev kazançla doğrusallaştırmak Newton'u ıraksatıyordu (LM339 çubuk göstergesi).
+          const sp = (v) => Math.max(v[3] - hiDrop - (v[4] + loDrop), minSpan);
+          stampNumeric(ctx, nodes, (v) => currents(v[0], v[2] + (u * sp(v)) / aol, v[2], v[3], v[4]), v0);
+        }
       }
     },
     report(c, st, S) {

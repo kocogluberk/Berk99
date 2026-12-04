@@ -6,6 +6,25 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Yeni entegre projeleri (v1.16.2)
+
+**Projeler → Entegreler** grubu 5 projeden 15 projeye çıktı. Yeni 10 proje, katalogda olup daha önce hiçbir projede kullanılmayan entegreleri tanıtır ve her birinin davranışı otomatik testle doğrulanır:
+
+| Proje | Entegre | Ne görürsün |
+| --- | --- | --- |
+| 555 tek atımlık zamanlayıcı | NE555 | Butona dokun, LED ≈1,1 sn yanıp kendiliğinden söner |
+| 555 ile PWM görev oranı | NE555 + 2 diyot | Pot, frekansı değiştirmeden yanık kalma oranını ayarlar |
+| NAND ile SR mandal | 74HC00 | SET/RESET butonları; bir bitlik hafıza, açılışta sıfırlanır |
+| Yarım toplayıcı | 74HC86 + 74HC08 | TOPLAM (XOR) ve ELDE (AND) LED'leri |
+| NOT kapısı evirici | 74HC04 | Buton basılıyken LED söner |
+| D flip-flop ile frekans bölücü | 555 + 74HC74 | İkinci LED, saatin yarı hızında yanıp söner |
+| Elektronik zar | 555 + CD4017 | Basılı tut, bırak: 6 LED'den biri sabit kalır |
+| 4 kademeli voltaj göstergesi | LM339 | Pot çevrildikçe LED çubuğu dolar |
+| Optokuplör ile yalıtım | PC817 | İki ayrı beslemeli devre ışıkla haberleşir |
+| L293D ile motor yön kontrolü | L293D | İki anahtar motoru ileri/geri sürer ya da durdurur |
+
+Düzeltme: açık kollektörlü karşılaştırıcılar (LM339, LM393) dev kazançla doğrusallaştırılırken Newton adımı ıraksayıp "Devre çözülemedi" diyebiliyordu; sınırlanan adımlarda kazanç sabit tutularak giderildi.
+
 ## Denetim ve performans (v1.16.1)
 
 Uygulama baştan sona tarandı: 101 proje, tüm ders devreleri, cihazlar ve tasarım görevleri (238 devre) gerçek uygulamada açılıp çalıştırıldı; 181 parçanın her biri eklenip teknik kartı, küçük resmi ve özellik paneli denendi. Sayfa hatası, NaN ya da beklenmeyen yanma yok. Düzeltilenler: küçük resim kuyruğunun takılması, dar sahnede araç çubuğu çakışması, Kod sekmesinin boş kalması, sığdır payı.
@@ -128,9 +147,9 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 - Kod düzenleyicide **renkli sözdizimi**, **otomatik tamamlama**, satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
 - Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
 
-### Hazır projeler (101 adet)
+### Hazır projeler (111 adet)
 
-Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut; **IoT ve güç:** RFID kapı kilidi, SD karta veri kaydı, nRF24 ile iki kart arası kablosuz, L298N ile iki motor, gaz alarmı (MQ-2 + röle + fan), hava istasyonu (BMP280 + BH1750), DS3231 saat, 4 haneli sayaç.
+Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör, 555 tek atım ve PWM, NAND ile SR mandal, yarım toplayıcı, NOT kapısı, D flip-flop ile frekans bölücü, elektronik zar (555 + CD4017), LM339 voltaj göstergesi, PC817 optokuplör, L293D ile motor yönü; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut; **IoT ve güç:** RFID kapı kilidi, SD karta veri kaydı, nRF24 ile iki kart arası kablosuz, L298N ile iki motor, gaz alarmı (MQ-2 + röle + fan), hava istasyonu (BMP280 + BH1750), DS3231 saat, 4 haneli sayaç.
 
 **v1.14.0 ile gelen 25 proje:** *Analog devreler* — iki transistörlü flaşör (astable multivibratör), gecikmeli kapanan merdiven lambası, karanlıkta yanan lamba (LDR + transistör), dokunmatik anahtar (Darlington), sıcaklık alarmı (NTC + LM358), 555 ile motor hız kontrolü (PWM), koşan ışık (555 + CD4017), ayarlı güç kaynağı (LM317), su seviyesi uyarıcı. *Arduino oyun ve otomasyon* — RGB renk karıştırıcı, reaksiyon süresi oyunu, elektronik zar, LM35 + LCD termometre, otomatik bitki sulama, akıllı fan (DHT11 + MOSFET), TM1637 kronometre, ışık takip eden servo, Simon hafıza oyunu, mors kodu çalıcı. *ESP32 ve Pico* — dokunmatik lamba, nefes alan LED, RFID yoklama, OLED hava istasyonu, NeoPixel seviye göstergesi, step motor.
 
