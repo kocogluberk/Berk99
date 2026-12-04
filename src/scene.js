@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { QUALITY, savedQuality, pixelRatioFor } from './render-quality.js';
+import { QUALITY, AUTO, AUTO_STEPS, AutoQuality, autoCap, savedQuality, pixelRatioFor } from './render-quality.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { termKey } from './circuit.js';
 import { getPart, localTerminals } from './parts/index.js';
@@ -22,6 +22,10 @@ const TABLE_D = 56;
 const IDLE_GRACE_MS = 1200;
 // simülasyon çalışırken gölge haritası en fazla bu aralıkla yenilenir (hareketli parçalar için)
 const LIVE_SHADOW_MS = 200;
+// kare başına çağrılan işlevlerin geçici nesneleri (her karede yeni nesne → çöp toplayıcı takılmaları)
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _m1 = new THREE.Matrix4();
 
 export class CircuitView {
   constructor(container, callbacks = {}) {
@@ -78,6 +82,7 @@ export class CircuitView {
     if (on === this._loopOn) return;
     this._loopOn = on;
     this.renderer.setAnimationLoop(on ? () => this._tick() : null);
+    this._prevRendered = false;
     if (on) {
       this.clock.getDelta();
       this.invalidate();
@@ -117,10 +122,12 @@ export class CircuitView {
   }
 
   _initRenderer() {
-    const r = new THREE.WebGLRenderer({ antialias: true });
-    // kalite ayarı (Yüksek / Dengeli / Pil tasarrufu): piksel oranı, gölge, ortam yansıması
-    this.quality = savedQuality();
+    // kalite ayarı (Otomatik / Yüksek / Dengeli / Pil tasarrufu): piksel oranı, gölge, ortam yansıması, ışık sayısı
+    this.qualityMode = savedQuality();
+    this.quality = this.qualityMode === AUTO ? AUTO_STEPS[autoCap()].q : this.qualityMode;
     const Q = QUALITY[this.quality];
+    // MSAA yalnızca oluştururken seçilebilir: pil tasarrufunda kapalı (değişiklik yeniden başlatınca geçerli)
+    const r = new THREE.WebGLRenderer({ antialias: Q.antialias });
     r.setPixelRatio(pixelRatioFor(this.quality, window.devicePixelRatio));
     r.shadowMap.enabled = Q.shadows;
     r.shadowMap.type = Q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -256,7 +263,7 @@ export class CircuitView {
     scene.add(this.previewLine);
 
     this._initEffects(scene);
-    this.setQuality(this.quality);
+    this.setQuality(this.qualityMode);
 
     this.probeMarkers = [0xef4444, 0x111827].map((c) => {
       const m = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 16), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.4 }));
@@ -297,7 +304,7 @@ export class CircuitView {
     p.life = 0;
     p.max = kind === 'fire' ? 0.6 + Math.random() * 0.4 : kind === 'flux' ? 1 + Math.random() * 0.5 : 1.6 + Math.random();
     const spread = kind === 'flux' ? 0.12 : 0.4;
-    p.sp.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * spread, 0, (Math.random() - 0.5) * spread));
+    p.sp.position.copy(pos).add(_v2.set((Math.random() - 0.5) * spread, 0, (Math.random() - 0.5) * spread));
     p.vel.set((Math.random() - 0.5) * 0.3, kind === 'fire' ? 1.6 : kind === 'flux' ? 0.5 + Math.random() * 0.3 : 0.9 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3);
     p.sp.visible = true;
   }
@@ -318,7 +325,7 @@ export class CircuitView {
         const fire = st?.fire || 0;
         if (heat < 1.2 && fire <= 0) continue;
         const b = obj.userData.bounds;
-        const top = new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y + 0.1, (b.min.z + b.max.z) / 2).applyMatrix4(obj.matrixWorld);
+        const top = _v1.set((b.min.x + b.max.x) / 2, b.max.y + 0.1, (b.min.z + b.max.z) / 2).applyMatrix4(obj.matrixWorld);
         if (fire > 0) {
           st.fire = Math.max(0, fire - dt * 0.5);
           for (let k = 0; k < 3; k++) this._emit(top, 'fire');
@@ -363,12 +370,25 @@ export class CircuitView {
     if (!keepCamera) this.fitView();
   }
 
-  /** Görüntü kalitesi: 'high' | 'balanced' | 'low' */
-  setQuality(q) {
-    const Q = QUALITY[q] || QUALITY.high;
-    this.quality = QUALITY[q] ? q : 'high';
+  /** Görüntü kalitesi: 'auto' | 'high' | 'balanced' | 'low' */
+  setQuality(mode) {
+    this.qualityMode = mode === AUTO || QUALITY[mode] ? mode : 'high';
+    if (this.qualityMode === AUTO) {
+      this.auto = new AutoQuality({ cap: autoCap() });
+      const s = AUTO_STEPS[this.auto.step];
+      this._applyQuality(s.q, s.pr);
+    } else {
+      this.auto = null;
+      this._applyQuality(this.qualityMode);
+    }
+  }
+
+  _applyQuality(q, pr = Infinity) {
+    const Q = QUALITY[q];
+    this.quality = q;
     const r = this.renderer;
-    r.setPixelRatio(pixelRatioFor(this.quality, window.devicePixelRatio));
+    r.setPixelRatio(pixelRatioFor(q, window.devicePixelRatio, pr));
+    this.lightPool.forEach((l, i) => (l.visible = i < Q.lights));
     if (r.shadowMap.enabled !== Q.shadows || (Q.shadows && this.sun.shadow.mapSize.x !== Q.shadowSize)) {
       r.shadowMap.enabled = Q.shadows;
       r.shadowMap.type = Q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -412,6 +432,7 @@ export class CircuitView {
 
   /** Görünümün PNG ekran görüntüsü (data URL). */
   screenshot() {
+    this._syncWireEnds();
     this.renderer.render(this.scene, this.camera);
     return this.renderer.domElement.toDataURL('image/png');
   }
@@ -425,6 +446,7 @@ export class CircuitView {
     this.circuitGroup.clear();
     this.compObjs.clear();
     this.wireObjs.clear();
+    this._endsDirty = true;
     this.labels.clear();
     if (!this.circuit) return;
     for (const c of this.circuit.components) this._addCompObj(c);
@@ -571,8 +593,7 @@ export class CircuitView {
 
   _addWireObj(w) {
     // PVC yalıtım: hafif parlak (clearcoat); uçlarda soyulmuş bakır/kalaylı tel
-    const mat = new THREE.MeshPhysicalMaterial({ color: this.wireColor(w), roughness: 0.42, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.35 });
-    const mesh = new THREE.Mesh(wireGeometry(this._wirePoints(w)), mat);
+    const mesh = new THREE.Mesh(wireGeometry(this._wirePoints(w)), this._wireMat(this.wireColor(w), false));
     mesh.castShadow = true;
     mesh.userData.wireId = w.id;
     this.circuitGroup.add(mesh);
@@ -580,35 +601,85 @@ export class CircuitView {
     this._wireEnds(mesh, w);
   }
 
-  /** Kablo uçları: pine geçen metal uç + kablo renginde konektör başlığı (hangi pine gittiği renginden okunur) */
+  /**
+   * Kablo malzemesi renk (ve seçim) başına paylaşılır: her kabloya ayrı fizik tabanlı malzeme yerine birkaç tane.
+   * PVC yalıtım: hafif parlak (clearcoat).
+   */
+  _wireMat(hex, sel) {
+    this._wireMats ??= new Map();
+    const key = `${hex}|${sel ? 1 : 0}`;
+    let m = this._wireMats.get(key);
+    if (!m) {
+      m = new THREE.MeshPhysicalMaterial({ color: hex, roughness: 0.42, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.35 });
+      if (sel) {
+        m.emissive.setHex(0x6d6af7);
+        m.emissiveIntensity = 0.6;
+      }
+      this._wireMats.set(key, m);
+    }
+    return m;
+  }
+
+  _setWireMat(mesh, mat) {
+    if (mesh.material === mat) return false;
+    mesh.material = mat;
+    for (const o of mesh.children) o.material = mat;
+    return true;
+  }
+
+  /**
+   * Kablo uçları: pine geçen metal uç + kablo renginde konektör başlığı (hangi pine gittiği renginden okunur).
+   * Başlık kablonun çocuğu (seçilebilir); metal uç ve pin halkası tüm kablolar için tek bir örneklenmiş mesh'te çizilir.
+   */
   _wireEnds(mesh, w) {
-    if (!this._tipGeo) {
-      this._tipGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.16, 8);
-      this._tipGeo.userData.shared = true;
-      this._tipMat = new THREE.MeshStandardMaterial({ color: 0xd8dce2, metalness: 0.92, roughness: 0.28 });
+    if (!this._sleeveGeo) {
       this._sleeveGeo = new THREE.BoxGeometry(0.17, 0.26, 0.17);
       this._sleeveGeo.userData.shared = true;
-      this._ringGeo = new THREE.TorusGeometry(0.13, 0.022, 6, 20);
-      this._ringGeo.userData.shared = true;
-      this._ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false });
     }
     while (mesh.children.length) mesh.remove(mesh.children[0]);
+    mesh.userData.ends = [];
     for (const end of [w.a, w.b]) {
       const p = this.terminalPoint(end.id, end.t);
-      const tip = new THREE.Mesh(this._tipGeo, this._tipMat);
-      tip.position.set(p.x, p.y + 0.04, p.z);
+      mesh.userData.ends.push(p);
       const sleeve = new THREE.Mesh(this._sleeveGeo, mesh.material);
       sleeve.position.set(p.x, p.y + 0.21, p.z);
       sleeve.castShadow = true;
-      const ring = new THREE.Mesh(this._ringGeo, this._ringMat);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(p.x, p.y + 0.012, p.z);
-      ring.renderOrder = 2;
-      for (const o of [tip, sleeve, ring]) {
-        o.userData.wireId = w.id;
-        mesh.add(o);
+      sleeve.userData.wireId = w.id;
+      mesh.add(sleeve);
+    }
+    this._endsDirty = true;
+  }
+
+  /** Tüm kabloların metal uçlarını ve pin halkalarını iki örneklenmiş mesh'e yazar (2 çizim çağrısı). */
+  _syncWireEnds() {
+    if (!this._endsDirty) return;
+    this._endsDirty = false;
+    const n = this.wireObjs.size * 2;
+    if (!this._tips || this._tips.instanceMatrix.count < n) {
+      const cap = Math.max(64, n * 2);
+      for (const o of [this._tips, this._rings]) if (o) (this.scene.remove(o), o.dispose());
+      const tipGeo = (this._tipGeo ??= new THREE.CylinderGeometry(0.035, 0.035, 0.16, 8));
+      const ringGeo = (this._ringGeo ??= new THREE.TorusGeometry(0.13, 0.022, 4, 12));
+      this._tips = new THREE.InstancedMesh(tipGeo, new THREE.MeshStandardMaterial({ color: 0xd8dce2, metalness: 0.92, roughness: 0.28 }), cap);
+      this._rings = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }), cap);
+      this._rings.renderOrder = 2;
+      for (const o of [this._tips, this._rings]) {
+        o.frustumCulled = false;
+        this.scene.add(o);
       }
     }
+    const m = new THREE.Matrix4();
+    const rx = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+    let i = 0;
+    for (const mesh of this.wireObjs.values()) {
+      for (const p of mesh.userData.ends || []) {
+        this._tips.setMatrixAt(i, m.makeTranslation(p.x, p.y + 0.04, p.z));
+        this._rings.setMatrixAt(i, m.copy(rx).setPosition(p.x, p.y + 0.012, p.z));
+        i++;
+      }
+    }
+    this._tips.count = this._rings.count = i;
+    this._tips.instanceMatrix.needsUpdate = this._rings.instanceMatrix.needsUpdate = true;
   }
 
   _refreshWire(w) {
@@ -768,15 +839,13 @@ export class CircuitView {
       const mesh = this.wireObjs.get(w.id);
       if (!mesh) continue;
       const sel = this.selected?.kind === 'wire' && this.selected.id === w.id;
-      const c0 = mesh.material.color.getHex();
-      const e0 = mesh.material.emissive.getHex();
+      let hex = this.wireColor(w);
       if (this.voltageColors && res) {
         const v = res.nodeV.get(termKey(w.a.id, w.a.t)) ?? 0;
-        mesh.material.color.copy(voltageColor(Math.max(0, Math.min(1, v / vmax))));
-      } else mesh.material.color.setHex(this.wireColor(w));
-      mesh.material.emissive.setHex(sel ? 0x6d6af7 : 0x000000);
-      mesh.material.emissiveIntensity = sel ? 0.6 : 0;
-      if (c0 !== mesh.material.color.getHex() || e0 !== mesh.material.emissive.getHex()) this.invalidate();
+        // 32 kademe: paylaşılan malzeme sayısı sınırlı kalır, renk farkı gözle ayırt edilmez
+        hex = voltageColor(Math.round(Math.max(0, Math.min(1, v / vmax)) * 32) / 32).getHex();
+      }
+      if (this._setWireMat(mesh, this._wireMat(hex, sel))) this.invalidate();
     }
   }
 
@@ -1788,9 +1857,24 @@ export class CircuitView {
     // sönümleme sürüyorsa update() true döner → çizime devam
     if (this.controls.update()) this.invalidate();
     const now = performance.now();
-    if (!this._needsRender(now)) return;
+    if (!this._needsRender(now)) {
+      this._prevRendered = false;
+      return;
+    }
     if (this.live && now - this._shadowAt > LIVE_SHADOW_MS) this.renderer.shadowMap.needsUpdate = true;
+    this._syncWireEnds();
     if (this.renderer.shadowMap.needsUpdate) this._shadowAt = now;
+    // otomatik kalite: art arda çizilen karelerin aralığını ölç
+    if (this.auto && this._lastRenderAt && this._prevRendered) {
+      const step = this.auto.sample(now - this._lastRenderAt);
+      if (step != null) {
+        const s = AUTO_STEPS[step];
+        this._applyQuality(s.q, s.pr);
+        this.cb.onQualityAuto?.(s.q);
+      }
+    }
+    this._lastRenderAt = now;
+    this._prevRendered = true;
     if (this.guideGroup.children.length) {
       const k = 0.55 + 0.45 * Math.sin(performance.now() / 260);
       this.guideGroup.children.forEach((o) => {
@@ -1821,9 +1905,9 @@ export class CircuitView {
 
   _assignLights(emitters) {
     emitters.sort((a, b) => b[1].glowLevel - a[1].glowLevel);
-    const v = new THREE.Vector3();
+    const v = _v1;
     this.lightPool.forEach((l, i) => {
-      const e = emitters[i];
+      const e = l.visible && emitters[i];
       if (!e) {
         l.intensity = 0;
         return;
@@ -1858,8 +1942,8 @@ export class CircuitView {
       return;
     }
     const maxI = this.maxCurrent || 0;
-    const m = new THREE.Matrix4();
-    const p = new THREE.Vector3();
+    const m = _m1;
+    const p = _v1;
     let idx = 0;
     for (const k of this.conductors) {
       const I = k.kind === 'wire' ? res.wire.get(k.id) : res.comp.get(k.id)?.I;
@@ -1943,8 +2027,9 @@ function wireGeometry(pts) {
     } else if (start.distanceTo(cur) > 1e-4) path.add(new THREE.LineCurve3(start, cur.clone()));
   }
   if (path.curves.length === 0) path.add(new THREE.LineCurve3(pts[0].clone(), pts[0].clone().add(new THREE.Vector3(0.001, 0, 0))));
-  const segs = Math.max(8, Math.ceil(path.getLength() * 5));
-  return new THREE.TubeGeometry(path, segs, 0.065, 8, false);
+  // boy başına 3 halka ve 6 kenar: kıvrımlar hâlâ yuvarlak görünür, üçgen sayısı ~%45 azalır
+  const segs = Math.max(6, Math.ceil(path.getLength() * 3));
+  return new THREE.TubeGeometry(path, segs, 0.065, 6, false);
 }
 
 class Polyline {

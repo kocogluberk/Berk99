@@ -307,7 +307,9 @@ function newton(net, states, env, xStart, maxIter, gpt, anchor) {
   let x = Float64Array.from(xStart);
   let converged = !net.nonlinear;
   let iters = 0;
-  const A = Array.from({ length: N }, () => new Float64Array(N));
+  // matris her adımda yeniden ayrılmasın (büyük devrelerde zamanın ~%15'i): ağ başına tek tampon
+  if (!net._A || net._A.length !== N) net._A = Array.from({ length: N }, () => new Float64Array(N));
+  const A = net._A;
   const z = new Float64Array(N);
   const envN = { ...env, nodeUse: net.nodeUse };
   for (; iters < maxIter; iters++) {
@@ -470,11 +472,14 @@ export function gaussSolve(A, b, inPlace = false) {
     }
     const d = M[col][col];
     const Mc = M[col];
+    // MNA matrisleri seyrek: pivot satırının son sıfır olmayan sütunundan ötesi değişmez
+    let hi = n - 1;
+    while (hi > col && Mc[hi] === 0) hi--;
     for (let r = col + 1; r < n; r++) {
       const f = M[r][col] / d;
       if (f === 0) continue;
       const Mr = M[r];
-      for (let k = col; k < n; k++) Mr[k] -= f * Mc[k];
+      for (let k = col; k <= hi; k++) Mr[k] -= f * Mc[k];
       x[r] -= f * x[col];
     }
   }

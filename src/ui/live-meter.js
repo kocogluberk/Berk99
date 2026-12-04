@@ -85,6 +85,11 @@ export class LiveMeter {
 
   draw() {
     const cv = this.cv;
+    // değişiklik yoksa yeniden çizme (getComputedStyle + tuval maliyeti)
+    const tail = this.buf[this.buf.length - 1];
+    const key = `${this.channel}|${this.buf.length}|${tail?.t}|${cv.width}|${document.documentElement.className}`;
+    if (key === this._drawKey) return;
+    this._drawKey = key;
     const g = cv.getContext('2d');
     const W = cv.width;
     const H = cv.height;

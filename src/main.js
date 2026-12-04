@@ -40,7 +40,7 @@ import { openPhoto } from './ui/photo.js';
 import { PRICES } from './prices.js';
 import { initPalette } from './ui/palette.js';
 import { analyzeSafety, hazardLevels } from './safety.js';
-import { QUALITY, QUALITY_KEYS, saveQuality } from './render-quality.js';
+import { QUALITY, QUALITY_KEYS, AUTO, saveQuality, defaultQuality } from './render-quality.js';
 import { initMobileLayout } from './ui/mobile-layout.js';
 import { SolderTool } from './solder/solder-tool.js';
 import { initAndroidLayout } from './ui/android-layout.js';
@@ -147,16 +147,31 @@ const view = new CircuitView($('#viewport'), {
   onHover: (h) => showTooltip(h),
   onProbe: (p) => showProbe(p),
   onStatus: (msg) => setStatus(msg),
+  onQualityAuto: () => {
+    if (sim) sim.timeBudget = simBudget();
+  },
 });
 
 // havya kipi (lehim simülatörü)
 var solder = new SolderTool({ view, getCircuit: () => circuit, record: () => record(), changed: () => changed(), toast: (m, k) => toast(m, k), setStatus: (m) => setStatus(m), t, stage: $('#stage') });
 
+let lastUIResult = null;
+let panelClock = 0;
+let panelKey = '';
+let panelForce = true;
 function frame(dt) {
   if (!circuit) return;
   solder.tick(dt);
-  drawScopePanel();
-  drawLogicPanel();
+  // osiloskop / mantık analizörü tuvalleri: çalışırken 30 Hz, duraklatılmışken yalnızca bir şey değişince
+  panelClock += dt;
+  const pk = `${sim.time}|${view.selected?.id ?? ''}`;
+  if (panelForce || (running ? panelClock >= 1 / 30 : pk !== panelKey)) {
+    panelClock = 0;
+    panelKey = pk;
+    panelForce = false;
+    drawScopePanel();
+    drawLogicPanel();
+  }
   checkDebugger();
   view.setLive(running && speed > 0);
   if (running) sim.advance(dt * speed);
@@ -174,15 +189,18 @@ function frame(dt) {
     res.events = [];
     renderProps();
   }
+  // arayüz: çalışırken 5 Hz; duraklatılmışken sonuç değişmediyse 1 Hz (pil)
   uiClock += dt;
-  if (uiClock > 0.2) {
+  if (uiClock > (running || res !== lastUIResult ? 0.2 : 1)) {
     uiClock = 0;
+    lastUIResult = res;
     refreshUI();
   }
 }
 
 /** Yapı veya değer değiştiğinde: yeniden derle ve anında çöz. */
 function changed() {
+  panelForce = true;
   sensors?.prune(circuit);
   sim.changed();
   const r = sim.refresh();
@@ -204,13 +222,19 @@ function changed() {
 let guideRef = null;
 let guideBusy = false;
 
+/** Öğe şu an ekranda görünür mü? (gizli paneller güncellenmez; açılınca 0,2 sn içinde yenilenir) */
+function shown(el) {
+  if (!el) return false;
+  return el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null;
+}
+
 function refreshUI() {
   $('#empty').hidden = circuit.components.length > 0;
   renderSafety();
   renderCodeCard();
-  renderMeter();
+  if (shown($('#meter-card'))) renderMeter();
   view.refreshLabels();
-  renderAnalysis();
+  if (shown($('#analysis'))) renderAnalysis();
   refreshReadings();
   renderBoardPanel(false);
   $('#sim-time').textContent = `${(sim.time || 0).toFixed(1).replace('.', ',')} s`;
@@ -218,7 +242,7 @@ function refreshUI() {
   $('#sim-time').title = sim.result?.slowed ? 'Devre çok hızlı değişiyor; simülasyon gerçek zamandan yavaş çalışıyor.' : 'Simülasyon zamanı';
   updateAudio();
   schematic.render(circuit, sim, view.selected);
-  renderBOM();
+  if (shown($('#bom'))) renderBOM();
   if (!$('#pane-lessons').hidden && lessons.update({ circuit, sim })) toast('✓ Ders adımı tamamlandı!');
 }
 
@@ -243,6 +267,12 @@ function updateStatusBar() {
   $('#sb-count').textContent = `${n} parça · ${sim.net?.nodeCount ?? 0} düğüm · ${circuit.wires.length} kablo`;
 }
 
+function simBudget() {
+  const base = defaultQuality() === 'high' ? 14 : 8;
+  // otomatik kalite en alt kademelere indiyse cihaz zorlanıyor: simülasyona daha az süre ver
+  return view.auto && view.auto.step >= 2 ? Math.round(base * 0.75) : base;
+}
+
 function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
   // hazır devrelerde gerçek ölçülü iri modellerin üst üste binmesini önle
   if (tidy) tidyLayout(c);
@@ -251,7 +281,8 @@ function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
   sensors?.stopAll();
   circuit = c;
   sim = c.sim;
-  sim.timeBudget = 14;
+  // kare başına simülasyon süresi: masaüstünde 14 ms, dokunmatikte 8 ms (çizime ve pile pay kalsın)
+  sim.timeBudget = simBudget();
   $('#proj-name').textContent = c.name || t('Adsız devre');
   mobileUI.revealStage();
   view.setCircuit(c, { keepCamera });
@@ -940,15 +971,19 @@ renderSensorTools();
 
 // ------------------------------------------------------------------ görüntü kalitesi
 
+function qualityText() {
+  const cur = t(QUALITY[view.quality].label);
+  return view.qualityMode === AUTO ? `${t('Otomatik')} (${cur})` : cur;
+}
 function setQuality(q) {
   view.setQuality(q);
-  saveQuality(view.quality);
-  $('#quality').value = view.quality;
+  saveQuality(view.qualityMode);
+  $('#quality').value = view.qualityMode;
 }
-$('#quality').value = view.quality;
+$('#quality').value = view.qualityMode;
 $('#quality').addEventListener('change', (e) => {
   setQuality(e.target.value);
-  setStatus(`${t('Görüntü kalitesi')}: ${t(QUALITY[view.quality].label)}`);
+  setStatus(`${t('Görüntü kalitesi')}: ${qualityText()}`);
 });
 
 // ------------------------------------------------------------------ güvenlik modu
@@ -2963,8 +2998,8 @@ const palette = initPalette({
         },
       });
     }
-    for (const q of QUALITY_KEYS) {
-      items.push({ group: t('Komutlar'), icon: q === view.quality ? '◉' : '○', label: `${t('Görüntü kalitesi')}: ${t(QUALITY[q].label)}`, run: () => setQuality(q) });
+    for (const q of [AUTO, ...QUALITY_KEYS]) {
+      items.push({ group: t('Komutlar'), icon: q === view.qualityMode ? '◉' : '○', label: `${t('Görüntü kalitesi')}: ${t(q === AUTO ? 'Otomatik' : QUALITY[q].label)}`, run: () => setQuality(q) });
     }
     // paneller
     for (const id of TABS) {
