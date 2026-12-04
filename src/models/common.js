@@ -94,38 +94,80 @@ export function screen(w, h, px = 256) {
   return m;
 }
 
+/** userData içinden (dizi, nesne, Map/Set dahil) başvurulan 3B nesneler: bunlar canlandırılır, birleştirilmez. */
+function referencedObjects(root) {
+  const out = new Set();
+  const seen = new Set();
+  const visit = (v, depth) => {
+    if (!v || typeof v !== 'object' || depth > 5 || seen.has(v)) return;
+    seen.add(v);
+    if (v.isObject3D) {
+      out.add(v);
+      return;
+    }
+    if (v.isMaterial || v.isTexture || v.isBufferGeometry || ArrayBuffer.isView(v)) return;
+    if (v instanceof Map || v instanceof Set) for (const x of v.values()) visit(x, depth + 1);
+    else if (Array.isArray(v)) for (const x of v) visit(x, depth + 1);
+    else for (const k of Object.keys(v)) visit(v[k], depth + 1);
+  };
+  root.traverse((o) => visit(o.userData, 0));
+  return out;
+}
+
 /**
- * Hareketsiz alt ağları malzemeye göre birleştirir (çizim çağrısını azaltır).
- * Yalnız doğrudan ve iç içe Mesh'ler; userData taşıyan, InstancedMesh ve keep işaretli olanlar dokunulmaz.
+ * Birleştirilebilir mi? Yalnız hareketsiz, sıradan mesh'ler: adı, userData'sı ve çocuğu olmayan, saydam olmayan,
+ * userData'dan başvurulmayan ve başvurulan/adlandırılmış bir atanın altında durmayanlar.
+ */
+export function mergeCandidates(group) {
+  const refs = referencedObjects(group);
+  const out = [];
+  group.traverse((o) => {
+    if (o === group || !o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.children.length) return;
+    if (o.name || o.userData.keep || Object.keys(o.userData).length || Array.isArray(o.material)) return;
+    if (!o.visible || o.renderOrder || refs.has(o) || !o.geometry?.attributes?.position) return;
+    const m = o.material;
+    if (m.transparent || m.userData?.live) return; // saydam baskılar sıralama için ayrı kalsın
+    for (let p = o.parent; p && p !== group; p = p.parent) {
+      if (refs.has(p) || p.name || Object.keys(p.userData).length || !p.visible) return;
+    }
+    out.push(o);
+  });
+  return out;
+}
+
+/**
+ * Hareketsiz alt ağları malzemeye göre birleştirir (çizim çağrısını azaltır; kart başına onlarca mesh → birkaç).
+ * Kurallar mergeCandidates'te; canlandırılan parçalar userData'dan başvurulduğu için dokunulmaz.
  */
 export function mergeStatic(group) {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
   const buckets = new Map();
-  group.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh || o.userData.keep || Object.keys(o.userData).length || Array.isArray(o.material)) return;
-    if (o.material.transparent) return; // saydam baskılar sıralama için ayrı kalsın
-    const key = o.material.uuid;
+  for (const o of mergeCandidates(group)) {
+    const g = o.geometry;
+    const key = `${o.material.uuid}|${g.index ? 1 : 0}|${g.attributes.normal ? 1 : 0}|${g.attributes.uv ? 1 : 0}|${o.castShadow}|${o.receiveShadow}`;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(o);
-  });
+  }
+  const tmp = new THREE.Matrix4();
   for (const list of buckets.values()) {
     if (list.length < 2) continue;
-    const geos = [];
-    for (const m of list) {
-      let g = m.geometry.index ? m.geometry : null;
-      if (!g) return;
-      g = g.clone();
+    const geos = list.map((m) => {
+      const g = m.geometry.clone();
       for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
-      if (!g.attributes.uv) return;
-      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
-      geos.push(g);
-    }
+      for (const k of Object.keys(g.morphAttributes)) delete g.morphAttributes[k];
+      g.clearGroups();
+      g.applyMatrix4(tmp.multiplyMatrices(inv, m.matrixWorld));
+      return g;
+    });
     const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
     if (!merged) continue;
     for (const m of list) m.parent.remove(m);
-    for (const g of geos) g.dispose();
-    group.add(new THREE.Mesh(merged, list[0].material));
+    const mesh = new THREE.Mesh(merged, list[0].material);
+    mesh.castShadow = list[0].castShadow;
+    mesh.receiveShadow = list[0].receiveShadow;
+    group.add(mesh);
   }
   return group;
 }

@@ -16,13 +16,18 @@ import { MODELS as REAL_MOD_A } from './real/modulesA.js';
 import { MODELS as REAL_MOD_B } from './real/modulesB.js';
 import { MODELS as REAL_NEW } from './real/newparts.js';
 import { getPart, localTerminals } from '../parts/index.js';
-import { WIRE_Y } from './common.js';
+import { WIRE_Y, mergeStatic } from './common.js';
 
 const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE, ...REAL_POWER, ...REAL_OUTPUT, ...REAL_MOD_A, ...REAL_MOD_B, ...REAL_NEW };
 
+// paylaşılan geometriler: sahne yeniden kurulurken dispose edilip GPU'ya yeniden yüklenmesinler
 const markerGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.06, 18);
 const pinGeo = new THREE.BoxGeometry(0.2, 0.06, 0.2);
 const junctionGeo = new THREE.SphereGeometry(0.17, 16, 12);
+for (const geo of [markerGeo, pinGeo, junctionGeo]) geo.userData.shared = true;
+
+/** Statik mesh birleştirme açık mı (karşılaştırma ve tanılama için kapatılabilir). */
+export const MODEL_OPTS = { merge: true };
 const markerMat = new THREE.MeshStandardMaterial({ color: 0x8e949c, metalness: 0.85, roughness: 0.38 }); // lehim pedi tonu
 const pinMat = new THREE.MeshStandardMaterial({ color: 0xe5c158, metalness: 0.9, roughness: 0.3 });
 const junctionMat = new THREE.MeshStandardMaterial({ color: 0xb0b6bf, metalness: 0.8, roughness: 0.3 });
@@ -32,6 +37,8 @@ export function buildModel(comp) {
   const def = getPart(comp.type);
   const entry = MODELS[comp.type];
   const g = entry ? entry.build(comp) : new THREE.Group();
+  // hareketsiz alt mesh'leri malzemeye göre birleştir (çizim çağrısı ↓); canlandırılanlar userData'dan başvurulur, kalır
+  if (MODEL_OPTS.merge && !def.breadboard) mergeStatic(g);
   if (!def.breadboard) {
     const termY = def.termY ?? WIRE_Y;
     localTerminals(comp).forEach((p, t) => {

@@ -7,6 +7,7 @@ import { protoLayout, PB_TOP, PB_PITCH } from '../parts/protoboard.js';
 const BOARD_T = 0.08;
 const padGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.014, 18);
 const holeGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.02, 10);
+for (const geo of [padGeo, holeGeo]) geo.userData.shared = true; // sahne yeniden kurulurken dispose edilmesin
 const holeMat = () => mat(0x1a1410, 0, 0.95);
 
 // eklem geometrileri (birim hacim ölçeğinde)

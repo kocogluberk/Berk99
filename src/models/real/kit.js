@@ -101,6 +101,9 @@ export function canvasTex(w, h, draw, { srgb = true } = {}) {
   return t;
 }
 
+// aynı yazı (ör. her direncin değer baskısı, kart etiketleri) her yeniden kurulumda yeniden çizilip GPU'ya yüklenmesin
+const TEXT_CACHE = new Map();
+
 /**
  * Yüzeye basılmış/lazerle kazınmış yazı (yatay düzlem, üstten okunur).
  * w, d: sahne birimi; lines: satırlar; size: satır yüksekliği (mm)
@@ -109,17 +112,23 @@ export function printText(lines, w, d, { color = '#d9dade', weight = 600, family
   const arr = Array.isArray(lines) ? lines : [lines];
   const W = Math.round(w * UNIT_MM * px * 0.25) * 4 || 64;
   const H = Math.round(d * UNIT_MM * px * 0.25) * 4 || 32;
-  const tex = canvasTex(W, H, (ctx) => {
-    ctx.fillStyle = color;
-    ctx.textAlign = align;
-    ctx.textBaseline = 'middle';
-    const n = arr.length;
-    const lh = H / n;
-    const maxLen = Math.max(...arr.map((l) => l.length), 1);
-    const size = sizeMm ? sizeMm * px * 0.5 : Math.min(lh * 0.8, (W / maxLen) * 1.7);
-    ctx.font = `${weight} ${size}px ${family}`;
-    arr.forEach((l, i) => ctx.fillText(l, align === 'center' ? W / 2 : align === 'left' ? 2 : W - 2, lh * (i + 0.5) + 1, W - 4));
-  });
+  const key = JSON.stringify([arr, W, H, color, weight, family, align, sizeMm, px]);
+  let tex = TEXT_CACHE.get(key);
+  if (!tex) {
+    tex = canvasTex(W, H, (ctx) => {
+      ctx.fillStyle = color;
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+      const n = arr.length;
+      const lh = H / n;
+      const maxLen = Math.max(...arr.map((l) => l.length), 1);
+      const size = sizeMm ? sizeMm * px * 0.5 : Math.min(lh * 0.8, (W / maxLen) * 1.7);
+      ctx.font = `${weight} ${size}px ${family}`;
+      arr.forEach((l, i) => ctx.fillText(l, align === 'center' ? W / 2 : align === 'left' ? 2 : W - 2, lh * (i + 0.5) + 1, W - 4));
+    });
+    if (TEXT_CACHE.size >= 400) TEXT_CACHE.delete(TEXT_CACHE.keys().next().value);
+    TEXT_CACHE.set(key, tex);
+  }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   m.rotation.x = -Math.PI / 2;
   m.userData.keep = true;

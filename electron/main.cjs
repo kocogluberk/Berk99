@@ -47,6 +47,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // simge durumundayken/gizliyken zamanlayıcılar ve çizim döngüsü yavaşlasın (pil); sahne ayrıca kendi döngüsünü durdurur
+      backgroundThrottling: true,
     },
   });
 
