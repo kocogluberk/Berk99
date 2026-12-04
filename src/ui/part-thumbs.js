@@ -1,5 +1,6 @@
 // Parça küçük resimleri: gerçek 3B modelden, paylaşılan tek bir gizli WebGL çiziciyle üretilir.
-// Sırayla (kuyrukta) çizilir, bellekte ve sessionStorage'da önbelleklenir.
+// Sırayla (kuyrukta) çizilir; bellekte ve localStorage'da (sürüm anahtarlı, açılışlar arası) önbelleklenir.
+// Bir çizim hata verse bile kuyruk ilerler; kuyruk boşalınca gizli WebGL bağlamı bırakılır.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildModel } from '../models/index.js';
@@ -7,12 +8,44 @@ import { getPart } from '../parts/index.js';
 
 const W = 256;
 const H = 168;
-const VERSION = 'v1';
+// modeller değişince VERSION artırılır: eski resimler okunmaz, ilk açılışta temizlenir
+const VERSION = 'v2';
+const PREFIX = 'devre3b.thumb.';
 const mem = new Map();
 let renderer = null;
 let scene = null;
 let camera = null;
 let queue = Promise.resolve();
+let pending = 0;
+let idleTimer = 0;
+
+/** Eski sürüm küçük resimlerini kalıcı depodan sil (bir kez). */
+function purgeOld() {
+  try {
+    const ls = globalThis.localStorage;
+    for (let i = ls.length - 1; i >= 0; i--) {
+      const k = ls.key(i);
+      if (k && k.startsWith(PREFIX) && !k.startsWith(`${PREFIX}${VERSION}.`)) ls.removeItem(k);
+    }
+  } catch {
+    /* depolama yok */
+  }
+}
+purgeOld();
+
+/** Kuyruk boşalınca ikinci WebGL bağlamını bırak (telefonda bellek ve GPU). */
+function releaseSoon() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (pending || !renderer) return;
+    renderer.dispose();
+    renderer.forceContextLoss?.();
+    scene?.environment?.dispose?.();
+    renderer = null;
+    scene = null;
+    camera = null;
+  }, 4000);
+}
 
 function setup() {
   if (renderer) return true;
@@ -77,9 +110,9 @@ function render(type) {
 /** Türün küçük resmi (data URL); çizilemezse null */
 export function partThumb(type) {
   if (mem.has(type)) return Promise.resolve(mem.get(type));
-  const key = `devre3b.thumb.${VERSION}.${type}`;
+  const key = `${PREFIX}${VERSION}.${type}`;
   try {
-    const c = sessionStorage.getItem(key);
+    const c = localStorage.getItem(key);
     if (c) {
       mem.set(type, c);
       return Promise.resolve(c);
@@ -87,20 +120,28 @@ export function partThumb(type) {
   } catch {
     /* depolama yok */
   }
+  pending++;
   queue = queue.then(
     () =>
       new Promise((res) => {
         const run = () => {
-          const url = mem.get(type) ?? render(type);
+          let url = null;
+          try {
+            url = mem.get(type) ?? render(type);
+          } catch {
+            url = null;
+          }
           mem.set(type, url);
           try {
-            if (url) sessionStorage.setItem(key, url);
+            if (url) localStorage.setItem(key, url);
           } catch {
-            /* kota dolu */
+            /* kota dolu: yalnız bellekte kalsın */
           }
+          pending--;
+          if (!pending) releaseSoon();
           res(url);
         };
-        if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 250 });
+        if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 120 });
         else setTimeout(run, 16);
       }),
   );

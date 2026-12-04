@@ -770,7 +770,8 @@ export class CircuitView {
     const size = box.getSize(new THREE.Vector3());
     // eğik bakışta derinlik ekranda kısalır: z boyutu daha az ağırlıkla
     const span = Math.max(size.x / Math.max(this.camera.aspect, 0.6), size.z * 1.05, 7);
-    const dist = (span / (2 * Math.tan((this.camera.fov * Math.PI) / 360))) * 1.0;
+    // 1,15: perspektifte öndeki iri parçalar ve etiketler kenara taşmasın
+    const dist = (span / (2 * Math.tan((this.camera.fov * Math.PI) / 360))) * 1.15;
     this.controls.target.copy(center);
     this.camera.position.set(center.x, dist * 0.78, center.z + dist * 0.66);
     this.controls.update();

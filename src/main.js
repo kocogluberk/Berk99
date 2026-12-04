@@ -675,6 +675,7 @@ function renderCodeCard() {
   const card = $('#code-card');
   const b = codeBoard();
   card.hidden = !b;
+  $('#code-empty').hidden = !!b;
   if (!b) return;
   const spec = getPart(b.type).spec;
   const py = spec.lang === 'python';
@@ -728,7 +729,7 @@ function renderMeter() {
 // ------------------------------------------------------------------ dar ekran: sağ sütun sekmeleri
 
 const INFO_TABS = [
-  ['code', 'Kod', ['code-card']],
+  ['code', 'Kod', ['code-card', 'code-empty']],
   ['meter', 'Ölçüm', ['meter-card']],
   ['props', 'Özellikler', ['safety-panel', 'props', 'debug-panel', 'la-panel', 'scope-panel', 'board-panel']],
   ['analysis', 'Analiz', ['analysis', 'bom']],

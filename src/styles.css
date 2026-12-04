@@ -1157,10 +1157,11 @@ html, body { overscroll-behavior: none; }
     .stage-left .seg2 button .btxt { display: none; }
     .stage-left .seg2 button { padding: 0 10px !important; }
   }
-  @container stage (max-width: 470px) {
+  /* sol (görünüm + kip) ve sağ (etiket, ev, odak, yakınlaştırma, tam ekran) grupları dar sahnede üst üste binmesin */
+  @container stage (max-width: 600px) {
     #btn-focus, #btn-zoomout, #btn-zoomin { display: none; }
   }
-  @container stage (max-width: 400px) {
+  @container stage (max-width: 440px) {
     #btn-full { display: none; }
   }
 }
@@ -1737,3 +1738,10 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
 .dv-safety b { color: #d97706; }
 .dv-fact { border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 @container (max-width: 380px) { .dv-grid, .dv-parts { grid-template-columns: 1fr; } }
+
+/* Kod sekmesi: devrede kart yokken boş durum */
+.card-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 28px 18px; color: var(--muted); }
+.card-empty[hidden], .card-empty.tab-hidden { display: none; }
+.card-empty .ico { width: 28px; height: 28px; opacity: 0.6; }
+.card-empty p { margin: 0; color: var(--text); font-weight: 600; }
+.card-empty small { line-height: 1.5; }
