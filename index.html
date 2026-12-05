@@ -70,7 +70,7 @@
             </div>
             <div class="set-row"><span>Buzzer ses seviyesi</span><input type="range" id="vol" min="0" max="100" value="50" aria-label="Buzzer ses seviyesi" title="Buzzer ses seviyesi" /></div>
             <h3>Dışa aktar</h3>
-            <div class="set-row"><select id="export-menu" aria-label="Dışa aktar" title="Dışa aktar"><option value="" data-i18n="export.title">Dışa aktar…</option><option value="svg" data-i18n="export.svg">Şema (SVG)</option><option value="pdf" data-i18n="export.pdf">Şema + malzeme listesi (PDF)</option><option value="spice" data-i18n="export.spice">SPICE netlist (.cir)</option></select><button id="btn-shot" class="small" data-icon="camera" data-text="Ekran görüntüsü" title="Ekran görüntüsü kaydet"></button></div>
+            <div class="set-row"><select id="export-menu" aria-label="Dışa aktar" title="Dışa aktar"><option value="" data-i18n="export.title">Dışa aktar…</option><option value="svg" data-i18n="export.svg">Şema (SVG)</option><option value="pdf" data-i18n="export.pdf">Şema + malzeme listesi (PDF)</option><option value="spice" data-i18n="export.spice">SPICE netlist (.cir)</option><option value="pcb" data-i18n="export.pcb">PCB tasarla (Gerber)…</option></select><button id="btn-shot" class="small" data-icon="camera" data-text="Ekran görüntüsü" title="Ekran görüntüsü kaydet"></button></div>
           </div>
         </div>
         <button id="btn-help" class="ib" data-icon="help" title="Nasıl kullanılır?"></button>
@@ -325,6 +325,7 @@
       </section>
     </div>
     <div id="data-modal" class="modal" hidden></div>
+    <div id="pcb-modal" class="modal" hidden></div>
     <div id="help-modal" class="modal" hidden><div class="modal-card help-card" role="dialog" aria-modal="true" aria-label="Nasıl kullanılır"><div class="modal-head"><h2>Nasıl kullanılır?</h2><button class="ds-close" title="Kapat (Esc)">✕</button></div><div id="help-body" class="help-body"></div></div></div>
     <script type="module" src="/src/main.js"></script>
   </body>

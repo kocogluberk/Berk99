@@ -93,6 +93,7 @@ function buildMenu() {
         { label: 'Şemayı SVG olarak dışa aktar…', click: () => send('export-svg') },
         { label: 'Şemayı PDF olarak dışa aktar…', click: () => send('export-pdf') },
         { label: 'SPICE netlist (.cir) dışa aktar…', click: () => send('export-spice') },
+        { label: 'PCB tasarla (Gerber)…', click: () => send('export-pcb') },
         { type: 'separator' },
         { label: 'Çıkış', role: 'quit', accelerator: 'Alt+F4' },
       ],

@@ -1,8 +1,17 @@
 // Seviye 13 — Lehim
 // Havya kipiyle gerçek lehim tekniği: güvenlik ve ekipman, iyi eklem, hatalı eklemler, PCB kiti, sökme ve tamir.
-import { first, lit, I, sketch, sym } from './kit.js';
+import { first, lit, I, sketch, sym, preset } from './kit.js';
+import { loadDesign } from '../pcb/place.js';
+import { runDrc } from '../pcb/drc.js';
 import { protoBench, placeKit, kitPad } from '../solder/bench.js';
 import { solderPerfect, applyGrade, boardSummary, isSolderable, solderedLegs, occupants } from '../solder/board.js';
+
+/** Kaydedilmiş PCB tasarımı devreyle güncel ve DRC'si temiz mi */
+function pcbClean(x) {
+  if (!x.circuit.pcb?.tracks?.length) return false;
+  const d = loadDesign(x.circuit, x.circuit.pcb);
+  return !d.stale && runDrc(d).length === 0;
+}
 
 // ------------------------------------------------------------------ ortak kurulumlar (projeler ve görevler de kullanır)
 
@@ -284,6 +293,38 @@ export const L13 = [
     ],
     summary: ['Sökme: pompa (vakum) ya da fitil (emici örgü).', 'Kalkmış ped → jumper kablo.', 'Aşırı ısıdan kaçın: kısa ve yeterli ısıtma.'],
     further: 'Projeler → Lehim atölyesi → **Arızalı kart: tamir et** görevini dene.',
+  },
+  // ------------------------------------------------------------------ 13.6
+  {
+    id: 'l13-pcb',
+    level: 13,
+    title: '13.6 Kendi PCB’ni tasarla',
+    tagline: 'Devreden üretime hazır Gerber dosyasına',
+    duration: '20 dk',
+    parts: ['555', 'LED', 'Direnç', 'Kondansatör', '9 V pil'],
+    goals: ['Katman, yol genişliği ve açıklık kavramlarını öğrenmek', 'Otomatik yönlendirme ve DRC kullanmak', 'Gerber paketini üretmek'],
+    theory: [
+      { p: 'Breadboard’da çalışan bir devre, kalıcı hâle getirilmek için **baskı devre kartına (PCB)** aktarılır. Kablo yerine kartın üzerindeki **bakır yollar** bağlantıyı yapar.' },
+      { list: ['**Katman**: iki katmanlı kartta üst (kırmızı) ve alt (mavi) bakır vardır; yol katman değiştirirken **via** (kaplamalı küçük delik) kullanır.', '**Yol genişliği**: sinyal yolları 0,4 mm, besleme yolları daha çok akım taşıdığı için 0,8 mm.', '**Açıklık (clearance)**: farklı ağlara ait bakırlar arasında en az 0,3 mm boşluk kalmalıdır.', '**Ratsnest**: henüz yönlendirilmemiş bağlantıları gösteren ince çizgiler.'] },
+      { h: 'DRC ve Gerber' },
+      { p: '**DRC (tasarım kuralı denetimi)** kısa devre, açıklık ihlali ve bağlanmamış ağları bulur. Temiz bir tasarım **Gerber** dosyalarına (her katman için bir dosya) ve **Excellon** delik dosyasına dönüştürülür; bu ZIP paketi doğrudan kart üreticisine yüklenir.' },
+      { box: 'tip', text: 'PCB editörünü üst çubuktaki **Dışa aktar → PCB tasarla (Gerber)…** ile ya da komut paletinden açabilirsin.' },
+      { box: 'life', text: 'Hobi üreticileri 100×100 mm’ye kadar 5 kartı birkaç dolara basıyor: tasarladığın kart birkaç gün içinde kapına gelebilir.' },
+    ],
+    setup: () => preset('555 yanıp sönen LED'),
+    setupText: '555 flaşör devresi açık. PCB editörünü açıp kartı tasarla.',
+    steps: [
+      { text: '**Dışa aktar → PCB tasarla** ile editörü aç ve **Otomatik yönlendir** düğmesine bas: kartta bakır yollar oluşsun.', hint: 'Editör açılınca parçalar kendiliğinden yerleştirilir; yönlendirme birkaç saniye sürebilir.', check: (x) => (x.circuit.pcb?.tracks?.length ?? 0) > 0, why: 'Yönlendirici her ağı en kısa ve kurallara uygun yoldan bağladı.' },
+      { text: 'DRC listesi **temiz** olsun: tüm ağlar bağlı, açıklık ihlali yok.', hint: 'Kırmızı ratsnest çizgisi kalırsa parçayı biraz kaydırıp yeniden yönlendir.', check: (x) => pcbClean(x), why: 'Kısa devre, açıklık ihlali ya da bağlanmamış ağ kalmadı: kart üretilebilir.' },
+      { text: '**Gerber indir (.zip)** ile üretim paketini kaydet.', check: (x) => !!x.circuit.pcb?.exported && pcbClean(x), why: 'Paket 7 dosya içerir: üst/alt bakır, üst/alt maske, ipek baskı, kart dış hattı ve delikler.' },
+      { kind: 'predict', text: 'Bir yol, katman değiştirmek zorunda kalınca ne kullanılır?', options: ['Jumper kablo', 'Via', 'Daha kalın yol', 'Lehim köprüsü'], answer: 1, why: 'Via, iki katmanı birbirine bağlayan kaplamalı deliktir.' },
+    ],
+    quiz: [
+      { q: 'Besleme yolları neden sinyal yollarından kalındır?', options: ['Görünüş için', 'Daha çok akım taşıdıkları için', 'Üretici şart koşar', 'Gerilim yüksek olduğu için'], answer: 1, explain: 'Kalın yolun direnci düşüktür; ısınma ve gerilim düşümü azalır.' },
+      { q: 'Gerber paketinde ne yoktur?', options: ['Bakır katmanları', 'Delik dosyası', 'Arduino kodu', 'Kart dış hattı'], answer: 2, explain: 'Gerber yalnızca kartın fiziksel üretim verisidir.' },
+    ],
+    summary: ['PCB: bakır yollar, via, maske, ipek baskı.', 'DRC temiz olmadan üretime gönderme.', 'Gerber + Excellon ZIP → kart üreticisi.'],
+    further: 'Projeler → Entegreler → **Koşan ışık (555 + CD4017)** devresinin kartını tasarla ve 3B önizlemeye bak.',
   },
 ];
 

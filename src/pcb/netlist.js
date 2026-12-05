@@ -67,6 +67,10 @@ export function pcbNetlist(circuit) {
     named.set(id, out);
   };
   taken.set('GND', 'GND');
+  // tek pinli ağ = bağlantısız uç
+  const count = new Map();
+  for (const p of parts) for (const pin of p.pins) count.set(pin.net, (count.get(pin.net) || 0) + 1);
+  for (const p of parts) for (const pin of p.pins) if (pin.net !== 'GND' && count.get(pin.net) < 2) pin.net = `nc${floatK++}`;
   for (const p of parts) {
     const def = getPart(p.type);
     for (const pin of p.pins) {

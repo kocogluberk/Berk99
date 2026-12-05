@@ -44,6 +44,20 @@ class GerberWriter {
 
 const padAp = (p, grow = 0) => (p.shape === 'rect' ? `R,${mm3(p.size + 2 * grow)}X${mm3(p.size + 2 * grow)}` : `C,${mm3(p.size + 2 * grow)}`);
 
+/** Dosya adı için ASCII taban (Türkçe harfler sadeleşir, boşluk/simge → _) */
+export function fileBase(name) {
+  return (
+    String(name)
+      .replace(/ı/g, 'i')
+      .replace(/İ/g, 'I')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\w-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40) || 'arcyra'
+  );
+}
+
 /** İpek baskı çizgileri (kart koordinatlarında, y aşağı) */
 export function silkLines(design) {
   const out = [];
@@ -84,14 +98,7 @@ export function gerberFiles(design, { name = 'arcyra', title } = {}) {
   const W = design.board.w;
   const fy = (y) => H - y;
   const pads = padsOf(design);
-  const base = String(name)
-    .replace(/ı/g, 'i')
-    .replace(/İ/g, 'I')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\w-]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 40) || 'arcyra';
+  const base = fileBase(name);
 
   const cu = (side) => {
     const g = new GerberWriter(`Copper,L${side === 'F' ? 1 : 2},${side === 'F' ? 'Top' : 'Bot'}`, side === 'F' ? 'üst bakır' : 'alt bakır');

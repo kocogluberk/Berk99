@@ -142,7 +142,7 @@ export function loadDesign(circuit, saved) {
     }
     return part;
   });
-  const design = { board: { ...saved.board }, parts, tracks: saved.tracks.map((t) => ({ ...t, pts: t.pts.map((q) => [...q]) })), vias: saved.vias.map((v) => ({ ...v })), nets: nl.nets, sig: nl.sig, color: saved.color || 'green' };
+  const design = { board: { ...saved.board }, parts, tracks: saved.tracks.map((t) => ({ ...t, pts: t.pts.map((q) => [...q]) })), vias: saved.vias.map((v) => ({ ...v })), nets: nl.nets, sig: nl.sig, color: saved.color || 'green', exported: !!saved.exported };
   design.stale = saved.sig !== nl.sig;
   if (nx > saved.board.w + 4) fitBoard(design);
   return design;

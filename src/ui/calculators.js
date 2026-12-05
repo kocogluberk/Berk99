@@ -376,12 +376,13 @@ export class ToolsPanel {
   }
 
   render() {
-    const anyExtra = this.opts.openGlossary || this.opts.openFormulas || this.opts.openData || this.opts.openPhoto;
+    const anyExtra = this.opts.openGlossary || this.opts.openFormulas || this.opts.openData || this.opts.openPhoto || this.opts.openPcb;
     const extra = !anyExtra ? '' : `<div class="tools-top">
         ${this.opts.openGlossary ? '<button type="button" class="small" data-gl="1">📖 Sözlük</button>' : ''}
         ${this.opts.openFormulas ? '<button type="button" class="small" data-fm="1">🧾 Formül kartları</button>' : ''}
         ${this.opts.openData ? '<button type="button" class="small" data-dl="1">📈 Veri analizi</button>' : ''}
         ${this.opts.openPhoto ? '<button type="button" class="small" data-ph="1">📷 Fotoğraftan kur</button>' : ''}
+        ${this.opts.openPcb ? '<button type="button" class="small" data-pcb="1">🟩 PCB tasarla</button>' : ''}
       </div>`;
     this.root.innerHTML = `<div class="tools">
       <h2 class="pane-title">${esc(this.opts.title || 'Araçlar')}</h2>
@@ -401,6 +402,7 @@ export class ToolsPanel {
     this.root.querySelector('[data-gl]')?.addEventListener('click', () => this.opts.openGlossary());
     this.root.querySelector('[data-fm]')?.addEventListener('click', () => this.opts.openFormulas());
     this.root.querySelector('[data-dl]')?.addEventListener('click', () => this.opts.openData());
+    this.root.querySelector('[data-pcb]')?.addEventListener('click', () => this.opts.openPcb());
     this.root.querySelector('[data-ph]')?.addEventListener('click', () => this.opts.openPhoto());
     for (const d of this.root.querySelectorAll('details.calc')) {
       const calc = this.calcs.find((c) => c.id === d.dataset.id);

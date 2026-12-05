@@ -91,3 +91,26 @@ test('13.5 sökme ve tamir', () => {
   solder(t, 'E3');
   t.ok(2);
 });
+
+test('13.6 kendi PCB’ni tasarla: yönlendir → DRC temiz → Gerber', async () => {
+  const { autoPlace } = await import('../src/pcb/place.js');
+  const { autoRoute } = await import('../src/pcb/route.js');
+  const { pcbToJSON } = await import('../src/pcb/store.js');
+  const t = openLesson('l13-pcb');
+  t.not(0);
+  t.not(1);
+  const d = autoPlace(t.c);
+  const r = autoRoute(d);
+  d.tracks = r.tracks;
+  d.vias = r.vias;
+  t.c.pcb = pcbToJSON(d);
+  t.ok(0);
+  t.ok(1);
+  t.not(2);
+  d.exported = true;
+  t.c.pcb = pcbToJSON(d);
+  t.ok(2);
+  // devre değişince tasarım eski sayılır
+  t.c.wires.pop();
+  t.not(1);
+});

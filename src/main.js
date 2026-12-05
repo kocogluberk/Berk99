@@ -18,6 +18,7 @@ import { initProjectsPanel } from './ui/projects-panel.js';
 import { LED_COLORS } from './parts/semi.js';
 import { gpioTerminals } from './mcu/boards.js';
 import { DataLab } from './ui/data-lab.js';
+import { PcbEditor } from './ui/pcb-editor.js';
 import { History } from './ui/history.js';
 import { SchematicView } from './ui/schematic.js';
 import { LessonPanel } from './ui/lessons.js';
@@ -371,6 +372,7 @@ var tools = new ToolsPanel($('#pane-tools'), {
   openGlossary: () => openGlossary(),
   openPhoto: () => openPhotoWindow(),
   openData: () => dataLab.open(),
+  openPcb: () => pcbEditor.open(),
   openFormulas: () => openFormulas({ print: (body) => printDocument(printPage('Arcyra — formül kartları', body), 'formul-kartlari.pdf') }),
   selected: () => {
     const s = view.selected;
@@ -754,6 +756,14 @@ var dataLab = new DataLab($('#data-modal'), {
   save: (o) => saveBlob(o),
   toast: (m, k) => toast(m, k),
   isRunning: () => running,
+});
+// PCB tasarımı: yerleşim, otomatik yönlendirme, DRC, Gerber
+var pcbEditor = new PcbEditor($('#pcb-modal'), {
+  getCircuit: () => circuit,
+  record: () => record(),
+  save: (o) => saveBlob(o),
+  toast: (m, k) => toast(m, k),
+  t,
 });
 function renderMeter() {
   meter.sync(circuit, sim, view.selected?.kind === 'comp' ? view.selected.id : null);
@@ -2307,9 +2317,13 @@ async function saveBlob({ name, data, encoding = 'utf8', mime, filters }) {
     return;
   }
   const a = document.createElement('a');
-  a.href = encoding === 'base64' ? `data:${mime};base64,${data}` : URL.createObjectURL(new Blob([data], { type: mime }));
+  const body = encoding === 'base64' ? Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)) : data;
+  a.href = URL.createObjectURL(new Blob([body], { type: mime }));
   a.download = name;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
 $('#btn-shot').addEventListener('click', async () => {
@@ -2414,6 +2428,8 @@ async function exportAs(kind) {
   if (kind === 'svg') {
     const svg = schematicSVG();
     if (svg) await saveBlob({ name: 'devre-sema.svg', data: svg, mime: 'image/svg+xml', filters: [{ name: 'SVG', extensions: ['svg'] }] });
+  } else if (kind === 'pcb') {
+    pcbEditor.open();
   } else if (kind === 'spice') {
     await saveBlob({ name: 'devre.cir', data: toSpice(circuit), mime: 'text/plain', filters: [{ name: 'SPICE netlist', extensions: ['cir', 'net', 'sp'] }] });
   } else if (kind === 'pdf') {
@@ -2976,6 +2992,7 @@ const palette = initPalette({
       });
     }
     items.push({ group: t('Komutlar'), icon: '📈', label: t('Veri analizi ve grafik çizici'), run: () => dataLab.open() });
+    items.push({ group: t('Komutlar'), icon: '🟩', label: t('PCB tasarla (Gerber)'), run: () => pcbEditor.open() });
     const lng = $('#lang');
     items.push({
       group: t('Komutlar'),

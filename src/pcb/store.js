@@ -29,12 +29,12 @@ export function cleanPcb(raw) {
     if (!v || !fin(v.x) || !fin(v.y)) continue;
     vias.push({ net: netName(v.net), x: r4(v.x), y: r4(v.y), size: fin(v.size, 0.3, 3) ? r4(v.size) : 0.8, drill: fin(v.drill, 0.2, 2) ? r4(v.drill) : 0.4, ...(v.locked ? { locked: true } : {}) });
   }
-  return { board: { w: r4(b.w), h: r4(b.h) }, place, tracks, vias, sig: String(raw.sig ?? '').slice(0, 20000), color: ['green', 'blue', 'red', 'black', 'white', 'purple', 'yellow'].includes(raw.color) ? raw.color : 'green' };
+  return { board: { w: r4(b.w), h: r4(b.h) }, place, tracks, vias, sig: String(raw.sig ?? '').slice(0, 20000), color: ['green', 'blue', 'red', 'black', 'white', 'purple', 'yellow'].includes(raw.color) ? raw.color : 'green', ...(raw.exported ? { exported: true } : {}) };
 }
 
 /** Çalışan tasarımı saklanacak biçime çevirir */
 export function pcbToJSON(design) {
   const place = {};
   for (const p of design.parts) place[p.id] = { x: p.x, y: p.y, rot: p.rot | 0, ...(p.locked ? { locked: true } : {}) };
-  return cleanPcb({ board: design.board, place, tracks: design.tracks, vias: design.vias, sig: design.sig, color: design.color });
+  return cleanPcb({ board: design.board, place, tracks: design.tracks, vias: design.vias, sig: design.sig, color: design.color, exported: design.exported });
 }
