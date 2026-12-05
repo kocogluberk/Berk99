@@ -2,6 +2,7 @@
 import { getPart, hasPart, localTerminals } from './parts/index.js';
 import { Simulation } from './sim/simulation.js';
 import { termKey, gaussSolve, WIRE_RESISTANCE } from './sim/solver.js';
+import { cleanPcb } from './pcb/store.js';
 
 export { termKey, gaussSolve, WIRE_RESISTANCE };
 export const FILE_VERSION = 3;
@@ -195,6 +196,7 @@ export class Circuit {
       counters: this.counters,
       settings: this.settings,
       name: this.name || undefined,
+      pcb: this.pcb || undefined,
     };
   }
 
@@ -226,6 +228,8 @@ export class Circuit {
     c.counters = { ...(data.counters || {}) };
     c.settings = { tolerances: !!data.settings?.tolerances };
     c.name = cleanText(data.name ?? '').slice(0, 60);
+    const pcb = cleanPcb(data.pcb);
+    if (pcb) c.pcb = pcb;
     const ver = Number(data.version);
     if (ver > 0 && ver < 3) migrateDipPitch(c);
     return c;
