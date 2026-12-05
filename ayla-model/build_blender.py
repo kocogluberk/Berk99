@@ -1047,14 +1047,6 @@ def main():
     write_png16(hpng, hmap + 0.5)
 
     ob, used = to_object("ayla", base)
-    me = ob.data
-    # kutu parcalarin (cep, kilif) kenarlari keskin kalsin
-    boxv = np.array([base.part_names[base.vpart[i]].startswith("box_") for i in used])
-    ev = np.empty(len(me.edges) * 2, np.int32)
-    me.edges.foreach_get("vertices", ev)
-    cr = me.attributes.new("crease_edge", "FLOAT", "EDGE")
-    cr.data.foreach_set("value", boxv[ev.reshape(-1, 2)].all(axis=1).astype(np.float32))
-
     bones = np.array([base.bone[i] for i in used])
     for bi, name in enumerate(sk.names):
         vg = ob.vertex_groups.new(name=name)
