@@ -47,6 +47,7 @@ import { initAndroidLayout } from './ui/android-layout.js';
 import { PhoneSensors, SENSOR_BINDINGS, SOURCE_INFO, sourceAvailable, formatSourceValue } from './ui/phone-sensors.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 import { tidyLayout } from './layout.js';
+import { WebPanel } from './ui/web-panel.js';
 
 const $ = (sel) => document.querySelector(sel);
 // Arayüz ikonları (data-icon / data-text)
@@ -59,6 +60,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&
 
 let circuit = new Circuit();
 let sim = circuit.sim;
+let webPanel = null; // Wi-Fi tarayıcı/MQTT paneli (ilk kart paneli çiziminde kurulur)
 let running = true;
 let speed = 1;
 let uiClock = 0;
@@ -763,7 +765,7 @@ function renderMeter() {
 const INFO_TABS = [
   ['code', 'Kod', ['code-card', 'code-empty']],
   ['meter', 'Ölçüm', ['meter-card']],
-  ['props', 'Özellikler', ['safety-panel', 'props', 'debug-panel', 'la-panel', 'scope-panel', 'board-panel']],
+  ['props', 'Özellikler', ['safety-panel', 'props', 'debug-panel', 'la-panel', 'scope-panel', 'board-panel', 'net-panel']],
   ['analysis', 'Analiz', ['analysis', 'bom']],
 ];
 let infoTab = 'code';
@@ -1622,6 +1624,7 @@ function renderBoardPanel(force) {
   const c = selectedBoard();
   const panel = $('#board-panel');
   panel.hidden = !c;
+  (webPanel ||= new WebPanel($('#net-panel'), { getSim: () => sim, t })).update(c);
   if (!c) return;
   const st = sim.states.get(c.id);
   const lines = st?.serial || [];

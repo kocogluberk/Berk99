@@ -1,6 +1,27 @@
 // Seviye 9 — Haberleşme ve IoT
 // UART (Bluetooth), I2C, SPI (RFID), veri kaydı (SD + RTC) ve kablosuz (nRF24) haberleşme.
 import { withCode, first, comps, lastNum, lastLine, serialHas, high, hasCode, noError, stateOf, sketch, sym, ARROW_DEF } from './kit.js';
+import { table } from '../presets-extra.js';
+import { EXAMPLES } from '../mcu/examples.js';
+
+// ------------------------------------------------------------------ 9.6 Wi-Fi yardımcıları
+
+const WIFI_SOL = EXAMPLES.find((e) => e.id === 'esp-web-led').code;
+// başlangıç: /kapa işleyicisi ve bağlantısı yok
+const WIFI_START = WIFI_SOL.replace(/void kapa\(\) \{[\s\S]*?\n\}\n\n/, '').replace('  server.on("/kapa", kapa);\n', '');
+
+function wifiStart() {
+  const { c, b, add, W } = table('esp32', WIFI_START);
+  const r = add('resistor', { resistance: 220 }, { x: 6, z: -7 }, 1);
+  const led = add('led', { color: 'green' }, { x: 6, z: -11 }, 1);
+  W(b, 'D23', r, 1, 'orange');
+  W(r, 0, led, 'Anot', 'orange');
+  W(led, 'Katot', b, 'GND', 'black');
+  return c;
+}
+
+/** Karttaki web sunucusuna kayıtlı yollar */
+const routes = (x) => [...(x.sim.wifi?.hosts.values() || [])].flatMap((h) => [...h.servers.values()].flatMap((s) => s.routes.map((r) => r.path)));
 
 // ------------------------------------------------------------------ 9.1 Bluetooth (UART)
 
@@ -350,6 +371,46 @@ export const L9 = [
       { q: 'IoT sisteminin ilk katmanı?', options: ['Bulut', 'Algılama (sensör)', 'Uygulama', 'Fatura'], answer: 1, explain: 'Algıla → ilet → topla → göster.' },
     ],
     summary: ['nRF24: 2,4 GHz, SPI, 32 baytlık paketler, otomatik ACK.', 'Verici ve alıcı aynı adres ve kanalda olmalı.', 'IoT: algıla → ilet → topla → göster/karar ver.'],
+  },
+  // ------------------------------------------------------------------ 9.6
+  {
+    id: 'l9-wifi',
+    level: 9,
+    title: '9.6 Wi-Fi ve web sunucu (ESP32)',
+    tagline: 'Kartın kendi web sayfası',
+    duration: '30 dk',
+    parts: ['ESP32', 'LED', '220 Ω direnç'],
+    goals: ['Wi-Fi ağına bağlanıp IP adresi almak', 'İstemci–sunucu ve HTTP GET mantığını anlamak', 'WebServer ile adres (yol) işleyicileri yazmak', 'MQTT yayınla/abone ol modelini tanımak'],
+    theory: [
+      { h: 'Ağa bağlanmak' },
+      { p: 'ESP32 içinde 2,4 GHz **Wi-Fi** radyosu vardır. `WiFi.begin(ağ, şifre)` ile bir erişim noktasına (modem) bağlanır; bağlantı birkaç yüz milisaniye–birkaç saniye sürer. Bağlanınca modem karta bir **IP adresi** verir (ör. `192.168.4.10`). Aynı ağdaki telefon ya da bilgisayar karta bu adresle ulaşır.' },
+      { box: 'tip', text: 'Simülasyondaki ağın adı **Arcyra-WiFi**, şifresi **arcyra123**. Kart bağlanınca sağdaki **Wi-Fi → Tarayıcı** sekmesi kartın sayfasını otomatik açar.' },
+      { h: 'İstemci ve sunucu' },
+      { fig: sketch(`${ARROW_DEF}${sym.box(70, 70, 110, 60, 'Tarayıcı')}${sym.box(310, 70, 110, 60, 'ESP32')}${sym.arrow(130, 58, 250, 58, 'GET /ac')}${sym.arrow(250, 86, 130, 86, '200 OK + sayfa')}`, 380, 130), caption: 'Tarayıcı (istemci) istek gönderir, kart (sunucu) yanıt verir.' },
+      { p: 'Tarayıcıya `http://192.168.4.10/ac` yazmak karta **HTTP GET** isteği gönderir. `/ac` kısmı **yol**dur (path). Kartta `server.on("/ac", ac)` yazarsan bu yola gelen her istekte `ac()` fonksiyonun çalışır; içinde LED’i yakıp `server.send(200, "text/html", sayfa)` ile yanıtı gönderirsin.' },
+      { steps: ['`WebServer server(80);` — 80 numaralı portta (HTTP) sunucu.', '`server.on("/yol", fonksiyon);` — yola işleyici bağla.', '`server.begin();` — dinlemeye başla.', '`loop()` içinde `server.handleClient();` — gelen istekleri işle.'] },
+      { box: 'warn', text: '`loop()` içinde `server.handleClient()` çağırmayı unutursan istekler kuyrukta bekler ve tarayıcı **zaman aşımı** verir. `loop()` içinde uzun `delay()` kullanmak da sayfayı yavaşlatır.' },
+      { h: 'Yük: HTML, metin, JSON' },
+      { p: 'Yanıtın türü ikinci argümandır: `text/html` sayfa, `text/plain` düz metin, `application/json` veri. Uzun sayfalar `R"html( … )html"` ham metniyle kodun içine gömülür. Sayfadaki JavaScript `fetch("/veri")` ile kartan JSON alıp ekranı yenileyebilir.' },
+      { h: 'MQTT: yayınla / abone ol' },
+      { p: 'Çok sayıda cihaz için kartlar birbirine doğrudan bağlanmak yerine bir **aracıya (broker)** mesaj yollar. Bir cihaz `ev/sicaklik` **konusuna** yayınlar; o konuya **abone** olan herkes mesajı alır. `ev/#` gibi filtreler bir konunun bütün alt konularını yakalar.' },
+    ],
+    setup: () => wifiStart(),
+    setupText: 'ESP32 Wi-Fi’ye bağlanıp web sunucusu başlatıyor. Sayfada **AÇ** ve **KAPA** bağlantıları var ama kartta yalnızca `/` ve `/ac` işleyicileri yazılı. Kartı seçip sağdaki **Wi-Fi → Tarayıcı** sekmesine bak.',
+    steps: [
+      { text: 'Simülasyonu çalıştır ve seri portta kartın **IP adresini** gör (`192.168.4.…`).', check: (x) => serialHas(x, '192.168.4.'), why: 'Modem (erişim noktası) karta aynı ağda benzersiz bir adres verdi.' },
+      { kind: 'predict', text: 'Telefonun aynı Wi-Fi ağında. LED’i yakmak için tarayıcıya ne yazarsın?', options: ['http://arcyra-wifi/ac', 'http://192.168.4.10/ac (kartın IP adresi + yol)', 'Kartın seri port hızı: 115200'], answer: 1, why: 'Sunucuya IP adresiyle ulaşılır; /ac yolu kartta ac() işleyicisini çalıştırır.' },
+      { text: '**Tarayıcı** sekmesinde **AÇ** bağlantısına tıkla: LED (GPIO 23) yansın.', check: (x) => high(x, 23), why: 'Tarayıcı GET /ac isteği gönderdi; handleClient() bunu ac() fonksiyonuna yönlendirdi.' },
+      { text: '**Kod görevi:** `/kapa` yolu için LED’i söndüren bir işleyici yaz ve `server.on("/kapa", kapa);` ile bağla. Sonra sayfadaki **KAPA**’ya tıkla.', code: true, solution: WIFI_SOL, check: (x) => routes(x).includes('/kapa') && noError(x), why: 'Her yol ayrı bir fonksiyona bağlanır; bilinmeyen yollar için onNotFound kullanılır.' },
+      { kind: 'predict', text: 'loop() içinden `server.handleClient();` satırını silersen ne olur?', options: ['Sayfa yine açılır', 'İstekler işlenmez, tarayıcı zaman aşımı verir', 'Kart Wi-Fi’den kopar'], answer: 1, why: 'Sunucu istekleri yalnızca handleClient() çağrıldığında işler.' },
+      { kind: 'predict', text: 'Salon lambası `ev/salon/lamba`, mutfak lambası `ev/mutfak/lamba` konusunu dinliyor. İkisine birden ulaşan abonelik filtresi hangisi?', options: ['ev/salon', 'ev/+/lamba', 'lamba/#'], answer: 1, why: '+ tek seviyeyi joker olarak eşler: ev/<herhangi>/lamba.' },
+    ],
+    quiz: [
+      { q: 'WebServer’da gelen istekleri işleyen çağrı hangisi?', options: ['server.begin()', 'server.handleClient()', 'WiFi.status()', 'server.send()'], answer: 1, explain: 'handleClient() loop() içinde sürekli çağrılmalıdır.' },
+      { q: 'HTTP yanıt kodu 404 ne demektir?', options: ['Başarılı', 'Yol (sayfa) bulunamadı', 'Sunucu kapalı', 'Şifre yanlış'], answer: 1, explain: '200 başarılı, 404 bulunamadı, 500 sunucu hatası.' },
+      { q: 'MQTT’de mesajları dağıtan merkezi sunucuya ne denir?', options: ['Router', 'Broker (aracı)', 'Gateway pin', 'DNS'], answer: 1, explain: 'Yayıncılar ve aboneler birbirini değil, aracıyı tanır.' },
+    ],
+    summary: ['WiFi.begin(ağ, şifre) → WL_CONNECTED → WiFi.localIP().', 'server.on("/yol", fonksiyon) + server.begin() + loop()’ta server.handleClient().', 'server.send(kod, tür, içerik): 200/404, text/html, application/json.', 'MQTT: konuya yayınla, konuya abone ol; aracı dağıtır; + ve # jokerleri.'],
   },
 ];
 

@@ -166,6 +166,10 @@ const DICT = {
   // sağ panel
   'Seçili parça': 'Selected part', 'Bir parçaya ya da kabloya tıklayın.': 'Click a part or a wire.', 'Devre analizi': 'Circuit analysis',
   'Devre kurulduğunda hesaplamalar burada görünür.': 'Calculations appear here once the circuit is built.',
+  Tarayıcı: 'Browser', MQTT: 'MQTT', Yayınla: 'Publish', Git: 'Go', Geri: 'Back', Yenile: 'Reload', Adres: 'Address', 'Kartın web sayfası': "Board's web page", 'konu (ör. ev/led)': 'topic (e.g. home/led)', mesaj: 'message', 'MQTT konusu': 'MQTT topic', 'MQTT mesajı': 'MQTT message',
+  'Yükleniyor… (kart isteği handleClient() ile işleyecek)': 'Loading… (the board will handle the request in handleClient())', 'Geçersiz adres.': 'Invalid address.',
+  'Bu sanal tarayıcı yalnızca simülasyondaki kartlara bağlanır (ör. 192.168.4.10). İnternete çıkmaz.': 'This virtual browser only connects to boards in the simulation (e.g. 192.168.4.10). It never goes to the internet.',
+  '(henüz mesaj yok — kartta mqtt.publish(...) kullan ya da buradan yayınla)': '(no messages yet — use mqtt.publish(...) on the board or publish from here)',
   Kopyala: 'Copy', 'Seri port': 'Serial monitor', 'Seri çizici': 'Serial plotter', Metin: 'Text', Grafik: 'Plot', Pinler: 'Pins',
   Gönder: 'Send', 'Karta gönder… (Enter)': 'Send to board… (Enter)', 'Seri porta gönderilecek metin': 'Text to send to the serial port',
   'Satır sonu': 'Line ending', 'Yeni satır': 'Newline', Yok: 'None', 'Kodu düzenle': 'Edit code', 'Kodu göster': 'Show code',
@@ -278,6 +282,8 @@ const DICT = {
 };
 
 const PATTERNS = [
+  [/^Kart Wi-Fi'ye bağlı değil\. Simülasyondaki ağ: (.+) \(şifre: (.+)\)\.$/, (m) => `The board is not connected to Wi-Fi. Network in the simulation: ${m[1]} (password: ${m[2]}).`],
+  [/^Kartın IP adresi (\S+)\. Web sunucusu başlatılmadı \(server\.begin\(\)\)\.$/, (m) => `The board's IP address is ${m[1]}. No web server started (server.begin()).`],
   [/^(\d+) parça · (\d+) düğüm · (\d+) kablo$/, (m) => `${m[1]} parts · ${m[2]} nodes · ${m[3]} wires`],
   [/^Uygulama (\d+\/\d+)$/, (m) => `Practice ${m[1]}`],
   [/^Sınav (\d+\/\d+)$/, (m) => `Quiz ${m[1]}`],

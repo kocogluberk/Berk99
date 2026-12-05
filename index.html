@@ -262,6 +262,31 @@
           <h2>Pinler</h2>
           <div id="pins"></div>
         </section>
+        <section id="net-panel" hidden>
+          <div class="mini-tabs" role="tablist">
+            <h2>Wi-Fi</h2>
+            <button id="nt-web" class="active">Tarayıcı</button>
+            <button id="nt-mqtt">MQTT</button>
+          </div>
+          <div id="net-web">
+            <div class="browser-bar">
+              <button id="nb-back" class="small" title="Geri" aria-label="Geri">←</button>
+              <button id="nb-reload" class="small" title="Yenile" aria-label="Yenile">⟳</button>
+              <input id="nb-url" placeholder="http://192.168.4.10/" aria-label="Adres" spellcheck="false" />
+              <button id="nb-go" class="small">Git</button>
+            </div>
+            <iframe id="nb-frame" sandbox="allow-scripts allow-forms" title="Kartın web sayfası"></iframe>
+            <div id="nb-status" class="muted net-status"></div>
+          </div>
+          <div id="net-mqtt" hidden>
+            <div class="serial-in mqtt-in">
+              <input id="nm-topic" placeholder="konu (ör. ev/led)" aria-label="MQTT konusu" spellcheck="false" />
+              <input id="nm-msg" placeholder="mesaj" aria-label="MQTT mesajı" spellcheck="false" />
+              <button id="nm-send" class="small">Yayınla</button>
+            </div>
+            <pre id="nm-log" class="serial" aria-live="polite"></pre>
+          </div>
+        </section>
         <section id="analysis">
           <h2>Devre analizi</h2>
           <div id="analysis-body" class="muted">Devre kurulduğunda hesaplamalar burada görünür.</div>

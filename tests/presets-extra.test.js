@@ -40,7 +40,7 @@ function blinks(x, led, secs) {
 }
 
 test('ek projeler: katalogda, açıklamalı ve kurulabilir', () => {
-  assert.equal(MORE_PROJECTS.length, 25);
+  assert.equal(MORE_PROJECTS.length, 28);
   const names = new Set(PROJECTS.map((p) => p.name));
   assert.equal(names.size, PROJECTS.length, 'proje adları benzersiz');
   for (const p of MORE_PROJECTS) {
@@ -312,4 +312,62 @@ test('Pico step motor döner', () => {
   x.run(1);
   x.noErr();
   assert.ok(x.has('Ileri'));
+});
+
+// ---- ESP32 Wi-Fi projeleri: tarayıcı isteği ve MQTT yayını gerçekten devreyi sürer
+async function httpGet(x, path) {
+  const { request, listServers } = await import('../src/mcu/wifi.js');
+  const [srv] = listServers(x.sim);
+  assert.ok(srv, 'web sunucusu başlamadı');
+  let res = null;
+  request(x.sim, { ip: srv.ip, path }).then((r) => (res = r));
+  for (let k = 0; k < 300 && !res; k++) {
+    x.sim.advance(1 / 60);
+    await Promise.resolve();
+  }
+  return res;
+}
+
+test('ESP32 web sunucuyla LED: /ac ve /kapa LED’i sürer', async () => {
+  const x = setup('ESP32 web sunucuyla LED');
+  x.run(2.5);
+  x.noErr();
+  const led = x.find('led');
+  const page = await httpGet(x, '/');
+  assert.equal(page.code, 200);
+  assert.match(page.body, /<html/i);
+  await httpGet(x, '/ac');
+  x.run(0.2);
+  assert.ok(x.ledOn(led), 'LED yanmadı');
+  await httpGet(x, '/kapa');
+  x.run(0.2);
+  assert.ok(!x.ledOn(led), 'LED sönmedi');
+});
+
+test('ESP32 web termometre: /veri JSON sıcaklık döndürür', async () => {
+  const x = setup('ESP32 web termometre (DHT11)');
+  x.run(3);
+  x.noErr();
+  const r = await httpGet(x, '/veri');
+  assert.equal(r.code, 200);
+  const d = JSON.parse(r.body);
+  assert.ok(Object.values(d).some((v) => typeof v === 'number' && v > 0), r.body);
+});
+
+test('ESP32 MQTT: panel yayını LED’i yakar, buton yayın yapar', async () => {
+  const { panelPublish } = await import('../src/mcu/wifi.js');
+  const x = setup('ESP32 MQTT ile uzaktan kontrol');
+  x.run(3);
+  x.noErr();
+  const led = x.find('led');
+  panelPublish(x.sim, 'ev/led', 'ac');
+  x.run(0.3);
+  assert.ok(x.I(led) > 0.001, 'LED yanmadı');
+  panelPublish(x.sim, 'ev/led', 'kapa');
+  x.run(0.3);
+  assert.ok(!x.I(led) > 0.001, 'LED sönmedi');
+  const btn = x.find('button');
+  x.set(btn, { pressed: true });
+  x.run(0.5);
+  assert.ok(x.sim.wifi.broker.log.some((m) => m.topic === 'ev/buton'), 'buton yayını yok');
 });

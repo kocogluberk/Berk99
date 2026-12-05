@@ -207,6 +207,192 @@ void loop() {
 `,
   },
   {
+    id: 'esp-web-led',
+    name: 'ESP32 web sunucuyla LED',
+    boards: ['esp32'],
+    code: `// ESP32 web sunucusu: telefondan/tarayıcıdan LED'i aç-kapat.
+// Kartı seç → sağdaki "Wi-Fi → Tarayıcı" sekmesi kartın sayfasını açar.
+#include <WiFi.h>
+#include <WebServer.h>
+
+const char* AG = "Arcyra-WiFi";   // simülasyondaki ağ
+const char* SIFRE = "arcyra123";
+const int LED = 23;
+
+WebServer server(80);
+bool acik = false;
+
+const char SAYFA[] PROGMEM = R"html(<!DOCTYPE html>
+<html><head><meta name="viewport" content="width=device-width">
+<style>body{font-family:sans-serif;text-align:center;margin-top:24px}
+a{display:inline-block;padding:12px 22px;margin:6px;border-radius:10px;color:#fff;text-decoration:none;font-weight:bold}
+.ac{background:#16a34a}.kapa{background:#dc2626}</style></head>
+<body><h2>ESP32 LED kontrolü</h2>
+<p><a class="ac" href="/ac">AÇ</a><a class="kapa" href="/kapa">KAPA</a></p>
+<p>Durum: <b>%DURUM%</b></p></body></html>)html";
+
+void anaSayfa() {
+  String s = SAYFA;
+  s.replace("%DURUM%", acik ? "AÇIK" : "KAPALI");
+  server.send(200, "text/html", s);
+}
+
+void ac() {
+  acik = true;
+  digitalWrite(LED, HIGH);
+  anaSayfa();
+}
+
+void kapa() {
+  acik = false;
+  digitalWrite(LED, LOW);
+  anaSayfa();
+}
+
+void setup() {
+  pinMode(LED, OUTPUT);
+  Serial.begin(115200);
+  WiFi.begin(AG, SIFRE);
+  Serial.print("Baglaniyor");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(300);
+    Serial.print(".");
+  }
+  Serial.println();
+  Serial.print("IP adresi: ");
+  Serial.println(WiFi.localIP());
+  server.on("/", anaSayfa);
+  server.on("/ac", ac);
+  server.on("/kapa", kapa);
+  server.begin();
+  Serial.println("Web sunucusu hazir");
+}
+
+void loop() {
+  server.handleClient();   // gelen istekleri işle
+}
+`,
+  },
+  {
+    id: 'esp-web-sensor',
+    name: 'ESP32 web termometre (DHT11)',
+    boards: ['esp32'],
+    code: `// DHT11 ölçümünü web sayfasında göster. Sayfa /veri adresini 2 sn'de bir fetch() ile okur.
+#include <WiFi.h>
+#include <WebServer.h>
+#include <DHT.h>
+
+DHT dht(4, DHT11);
+WebServer server(80);
+
+const char SAYFA[] PROGMEM = R"html(<!DOCTYPE html>
+<html><head><meta name="viewport" content="width=device-width">
+<style>body{font-family:sans-serif;text-align:center;margin-top:20px}
+.k{display:inline-block;margin:8px;padding:14px 20px;border-radius:12px;background:#eef2ff}
+.d{font-size:34px;font-weight:bold;color:#4338ca}</style></head>
+<body><h2>ESP32 hava durumu</h2>
+<div class="k">Sıcaklık<div class="d" id="t">--</div></div>
+<div class="k">Nem<div class="d" id="h">--</div></div>
+<script>
+function oku() {
+  fetch('/veri').then(function (r) { return r.json(); }).then(function (v) {
+    document.getElementById('t').textContent = v.t.toFixed(1) + ' °C';
+    document.getElementById('h').textContent = v.h.toFixed(0) + ' %';
+  });
+}
+oku();
+setInterval(oku, 2000);
+</script></body></html>)html";
+
+void anaSayfa() {
+  server.send(200, "text/html", SAYFA);
+}
+
+void veri() {
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  String json = "{\\"t\\":" + String(t, 1) + ",\\"h\\":" + String(h, 0) + "}";
+  server.send(200, "application/json", json);
+}
+
+void setup() {
+  Serial.begin(115200);
+  dht.begin();
+  WiFi.begin("Arcyra-WiFi", "arcyra123");
+  while (WiFi.status() != WL_CONNECTED) delay(250);
+  Serial.print("Sayfa: http://");
+  Serial.println(WiFi.localIP());
+  server.on("/", anaSayfa);
+  server.on("/veri", veri);
+  server.begin();
+}
+
+void loop() {
+  server.handleClient();
+}
+`,
+  },
+  {
+    id: 'esp-mqtt',
+    name: 'ESP32 MQTT ile uzaktan kontrol',
+    boards: ['esp32'],
+    code: `// MQTT: buton durumunu "ev/buton" konusuna yayınla, "ev/led" konusundan gelen
+// "ac" / "kapa" mesajıyla LED'i sür. Sağdaki Wi-Fi → MQTT sekmesinden mesaj gönderebilirsin.
+#include <WiFi.h>
+#include <PubSubClient.h>
+
+const int LED = 23;
+const int BUTON = 4;
+
+WiFiClient ag;
+PubSubClient mqtt(ag);
+int sonButon = -1;
+
+void mesajGeldi(char* konu, byte* yuk, unsigned int uzunluk) {
+  String mesaj = "";
+  for (int i = 0; i < uzunluk; i++) mesaj += (char)yuk[i];
+  Serial.println(String(konu) + " <- " + mesaj);
+  if (mesaj == "ac") digitalWrite(LED, HIGH);
+  if (mesaj == "kapa") digitalWrite(LED, LOW);
+}
+
+void baglan() {
+  while (!mqtt.connected()) {
+    Serial.print("MQTT baglaniyor... ");
+    if (mqtt.connect("esp32-salon")) {
+      Serial.println("tamam");
+      mqtt.subscribe("ev/led");
+    } else {
+      Serial.println("olmadi, tekrar");
+      delay(1000);
+    }
+  }
+}
+
+void setup() {
+  pinMode(LED, OUTPUT);
+  pinMode(BUTON, INPUT_PULLUP);
+  Serial.begin(115200);
+  WiFi.begin("Arcyra-WiFi", "arcyra123");
+  while (WiFi.status() != WL_CONNECTED) delay(250);
+  Serial.println(WiFi.localIP());
+  mqtt.setServer("broker.arcyra.local", 1883);
+  mqtt.setCallback(mesajGeldi);
+}
+
+void loop() {
+  baglan();
+  mqtt.loop();
+  int b = digitalRead(BUTON) == LOW ? 1 : 0;
+  if (b != sonButon) {
+    sonButon = b;
+    mqtt.publish("ev/buton", b ? "basildi" : "birakildi");
+  }
+  delay(20);
+}
+`,
+  },
+  {
     id: 'pi-led',
     name: 'Raspberry Pi LED yakma (RPi.GPIO)',
     boards: ['rpi'],

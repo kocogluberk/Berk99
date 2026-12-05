@@ -30,6 +30,9 @@ export const LIBS = [
   { use: /\bBH1750\b/, headers: ['Wire.h', 'BH1750.h'], libs: ['BH1750'] },
   { use: /\bQMC5883LCompass\b/, headers: ['Wire.h', 'QMC5883LCompass.h'], libs: ['QMC5883LCompass'] },
   { use: /\bTinyGPSPlus\b/, headers: ['TinyGPSPlus.h'], libs: ['TinyGPSPlus'] },
+  { use: /\bWiFi\s*\.|\bWiFiClient\b/, headers: ['WiFi.h'], libs: [] },
+  { use: /\bWebServer\b/, headers: ['WiFi.h', 'WebServer.h'], libs: [] },
+  { use: /\bPubSubClient\b/, headers: ['WiFi.h', 'PubSubClient.h'], libs: ['PubSubClient'] },
   { use: /\bWire\s*\./, headers: ['Wire.h'], libs: [] },
 ];
 

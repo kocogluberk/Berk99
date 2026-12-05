@@ -5,6 +5,7 @@ import { CodeError } from './lexer.js';
 import { gpioTerminals } from './boards.js';
 import { i2cBoard } from '../parts/modules.js';
 import { pyObj, truthy as pyTruthy } from './pyinterp.js';
+import { wifiNet, hostOf, allocIp, DEFAULT_AP, CONNECT_TIME, WL, HTTP } from './wifi.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -470,10 +471,14 @@ export function cLibraries(rt, fmtPrint) {
   };
   Object.assign(classes, iotClasses(rt, M, L));
   Object.assign(consts, IOT_CONSTS);
+  const wifi = wifiLibs(rt, L);
+  Object.assign(classes, wifi.classes);
+  Object.assign(consts, wifi.consts);
   const objects = {
     Wire: classes.TwoWire(),
     IrReceiver,
     SD: sdObject(rt, M, L, fmtPrint),
+    ...(wifi.WiFi ? { WiFi: wifi.WiFi } : {}),
     SPI: {
       begin: () => undefined,
       end: () => undefined,
@@ -1324,4 +1329,275 @@ export function tinyGps() {
     passedChecksum: () => passed,
     failedChecksum: () => failed,
   };
+}
+
+// ---------------------------------------------------------------- Wi-Fi (ESP32): WiFi, WebServer, PubSubClient
+
+const WIFI_CONSTS = {
+  WL_IDLE_STATUS: WL.IDLE,
+  WL_NO_SSID_AVAIL: WL.NO_SSID,
+  WL_CONNECTED: WL.CONNECTED,
+  WL_CONNECT_FAILED: WL.FAILED,
+  WL_DISCONNECTED: WL.DISCONNECTED,
+  WIFI_STA: 1,
+  WIFI_AP: 2,
+  WIFI_AP_STA: 3,
+  WIFI_OFF: 0,
+  HTTP_ANY: HTTP.ANY,
+  HTTP_GET: HTTP.GET,
+  HTTP_POST: HTTP.POST,
+  HTTP_PUT: HTTP.PUT,
+  HTTP_DELETE: HTTP.DELETE,
+  MQTT_CONNECTED: 0,
+  MQTT_DISCONNECTED: -1,
+  MQTT_CONNECT_FAILED: -2,
+};
+
+/** ESP32'nin Wi-Fi nesnesi ve sınıfları. Simülasyon yoksa (birim testi) yerel sahte ağ kullanılır. */
+function wifiLibs(rt, L) {
+  const isEsp = rt.spec.family === 'esp32';
+  const sim = () => {
+    if (rt.sim) return rt.sim;
+    if (!rt._wifiSim) rt._wifiSim = { time: 0, circuit: { components: [] } };
+    rt._wifiSim.time = rt.time;
+    return rt._wifiSim;
+  };
+  const comp = rt.comp || { id: `rt${Math.random().toString(36).slice(2, 8)}`, type: 'esp32' };
+  const host = () => hostOf(sim(), comp);
+  const need = (what, n) => {
+    if (!isEsp) throw new CodeError(`${what} yalnızca ESP32 kartında çalışır (bu kartta Wi-Fi yok).`, L(n));
+  };
+  const hint = new Set();
+  const once = (k, text) => {
+    if (hint.has(k)) return;
+    hint.add(k);
+    rt.serialWrite(text);
+  };
+  let pending = null; // { ssid, pass, at }
+  let ssidNow = '';
+  const refresh = () => {
+    const h = host();
+    if (pending && rt.time >= pending.at) {
+      const net = wifiNet(sim());
+      const ap = net.aps.find((a) => a.ssid === pending.ssid && a.ip == null) || net.aps.find((a) => a.ssid === pending.ssid);
+      if (!ap) {
+        h.status = WL.NO_SSID;
+        once('ssid', `⚠ '${pending.ssid}' adlı ağ bulunamadı. Simülasyondaki ağ: ${DEFAULT_AP.ssid} (şifre: ${DEFAULT_AP.pass}).\n`);
+      } else if ((ap.pass || '') !== (pending.pass || '')) {
+        h.status = WL.FAILED;
+        once('pass', `⚠ '${pending.ssid}' ağının şifresi yanlış. Simülasyondaki şifre: ${ap.pass}.\n`);
+      } else {
+        h.status = WL.CONNECTED;
+        if (!h.ip) h.ip = ap.ip ? ap.ip.replace(/\.1$/, `.${100 + (net.nextIp++ % 100)}`) : allocIp(sim());
+        ssidNow = pending.ssid;
+        net.version++;
+      }
+      pending = null;
+    }
+    return h;
+  };
+  const MAC = () => {
+    let x = 0;
+    for (const ch of String(comp.id)) x = (x * 31 + ch.charCodeAt(0)) >>> 0;
+    const b = [0x24, 0x6f, 0x28, (x >> 16) & 255, (x >> 8) & 255, x & 255];
+    return b.map((v) => v.toString(16).padStart(2, '0').toUpperCase()).join(':');
+  };
+
+  const WiFi = {
+    mode: () => 1,
+    setHostname: () => 1,
+    getHostname: () => `esp32-${String(comp.id)}`,
+    setAutoReconnect: () => 1,
+    setSleep: () => 1,
+    begin: ([ssid = '', pass = ''] = [], n) => {
+      need('WiFi', n);
+      const h = host();
+      h.status = WL.DISCONNECTED;
+      pending = { ssid: String(ssid), pass: String(pass), at: rt.time + CONNECT_TIME };
+      return WL.DISCONNECTED;
+    },
+    status: () => refresh().status,
+    isConnected: () => (refresh().status === WL.CONNECTED ? 1 : 0),
+    disconnect: () => {
+      const h = host();
+      h.status = WL.DISCONNECTED;
+      pending = null;
+      wifiNet(sim()).version++;
+      return 1;
+    },
+    reconnect: () => 1,
+    localIP: () => {
+      const h = refresh();
+      return h.status === WL.CONNECTED && h.ip ? h.ip : '0.0.0.0';
+    },
+    gatewayIP: () => '192.168.4.1',
+    subnetMask: () => '255.255.255.0',
+    SSID: () => (refresh().status === WL.CONNECTED ? ssidNow : ''),
+    RSSI: () => (refresh().status === WL.CONNECTED ? -52 - Math.round(4 * Math.sin(rt.time)) : 0),
+    macAddress: () => MAC(),
+    softAP: ([ssid = 'ESP32', pass = ''] = [], n) => {
+      need('WiFi', n);
+      const net = wifiNet(sim());
+      const h = host();
+      h.ap = { ssid: String(ssid), pass: String(pass), ip: '192.168.4.1', rssi: -40, owner: comp.id };
+      h.ip = '192.168.4.1';
+      net.aps = net.aps.filter((a) => a.owner !== comp.id);
+      net.aps.push(h.ap);
+      net.version++;
+      return 1;
+    },
+    softAPIP: () => host().ap?.ip || '0.0.0.0',
+    softAPgetStationNum: () => 0,
+    scanNetworks: () => wifiNet(sim()).aps.length,
+    // WiFi.SSID(i) gibi taramalar için ayrı adlar
+    scanSSID: ([i]) => wifiNet(sim()).aps[i]?.ssid ?? '',
+  };
+  WiFi.toString = () => 'WiFi';
+
+  const classes = {
+    WebServer: ([port = 80] = [], n) => {
+      need('WebServer', n);
+      const s = { port: Number(port) || 80, routes: [], notFound: null, started: false, queue: [], cur: null, resp: null, served: 0 };
+      const match = (req) => s.routes.find((r) => r.path === req.path && (r.method === HTTP.ANY || r.method === req.method));
+      const send = ([code = 200, type = 'text/html', body = ''] = []) => {
+        if (!s.cur) return;
+        s.resp = { code: Number(code) || 200, type: String(type), body: String(body), headers: { ...(s.resp?.headers || {}) } };
+      };
+      return {
+        on: (args, nn) => {
+          const [path, a, b] = args;
+          const fn = b !== undefined ? b : a;
+          const method = b !== undefined ? Number(a) : HTTP.ANY;
+          if (!fn || !fn.fnName) throw new CodeError('server.on: ikinci argüman bir fonksiyon adı olmalı (ör. server.on("/", anaSayfa);).', L(nn));
+          s.routes = s.routes.filter((r) => !(r.path === String(path) && r.method === method));
+          s.routes.push({ path: String(path), method, fn });
+        },
+        onNotFound: ([fn]) => {
+          s.notFound = fn;
+        },
+        begin: () => {
+          const h = host();
+          h.servers.set(s.port, s);
+          s.started = true;
+          wifiNet(sim()).version++;
+        },
+        stop: () => {
+          s.started = false;
+        },
+        close: () => {
+          s.started = false;
+        },
+        handleClient: () => {
+          if (!s.started || !s.queue.length) return;
+          const req = s.queue.shift();
+          s.cur = req;
+          s.resp = null;
+          rt.time += 0.002;
+          try {
+            const r = match(req);
+            if (r) rt.interp.callFunction(r.fn);
+            else if (s.notFound) rt.interp.callFunction(s.notFound);
+            else s.resp = { code: 404, type: 'text/plain', body: `Not found: ${req.path}`, headers: {} };
+            s.served++;
+            req.resolve(
+              s.resp
+                ? { ...s.resp, ms: Math.max(1, Math.round((sim().time - req.t0) * 1000)) }
+                : { code: 0, error: `İşleyici yanıt göndermedi: ${req.path} için server.send(…) çağrılmadı.` },
+            );
+          } catch (e) {
+            req.resolve({ code: 500, type: 'text/plain', body: `Kartta hata: ${e.message}` });
+            throw e;
+          } finally {
+            s.cur = null;
+            wifiNet(sim()).version++;
+          }
+        },
+        send: (args) => send(args),
+        send_P: (args) => send(args),
+        sendHeader: ([k, v]) => {
+          if (!s.cur) return;
+          s.resp = s.resp || { code: 200, type: 'text/html', body: '', headers: {} };
+          s.resp.headers[String(k)] = String(v);
+        },
+        setContentLength: () => undefined,
+        arg: ([k]) => {
+          if (!s.cur) return '';
+          if (typeof k === 'number') return Object.values(s.cur.params)[k] ?? '';
+          return s.cur.params[String(k)] ?? '';
+        },
+        argName: ([i]) => (s.cur ? (Object.keys(s.cur.params)[i] ?? '') : ''),
+        hasArg: ([k]) => (s.cur && String(k) in s.cur.params ? 1 : 0),
+        args: () => (s.cur ? Object.keys(s.cur.params).length : 0),
+        uri: () => s.cur?.path ?? '',
+        method: () => s.cur?.method ?? HTTP.GET,
+        client: () => ({ remoteIP: () => '192.168.4.2' }),
+      };
+    },
+    WiFiClient: () => ({ __wifiClient: true, connected: () => (host().status === WL.CONNECTED ? 1 : 0), stop: () => undefined }),
+    PubSubClient: (args, n) => {
+      need('PubSubClient', n);
+      let id = null;
+      let cb = null;
+      let server = null;
+      let stateCode = -1;
+      const broker = () => wifiNet(sim()).broker;
+      const alive = () => id && broker().clients.has(id) && host().status === WL.CONNECTED;
+      return {
+        setServer: ([h, port = 1883]) => {
+          server = { host: String(h), port: Number(port) };
+        },
+        setCallback: ([fn]) => {
+          cb = fn;
+        },
+        setBufferSize: () => 1,
+        setKeepAlive: () => undefined,
+        connect: ([cid = 'esp32'] = []) => {
+          rt.time += 0.05;
+          if (refresh().status !== WL.CONNECTED) {
+            stateCode = -2;
+            once('mqttwifi', '⚠ MQTT bağlanamadı: önce Wi-Fi\'ye bağlan (WiFi.status() == WL_CONNECTED).\n');
+            return 0;
+          }
+          if (!server) {
+            stateCode = -2;
+            once('mqttsrv', '⚠ MQTT: önce mqtt.setServer("broker.arcyra.local", 1883) çağır.\n');
+            return 0;
+          }
+          id = String(cid);
+          broker().connect(id, comp.id);
+          stateCode = 0;
+          return 1;
+        },
+        connected: () => (alive() ? 1 : 0),
+        state: () => (alive() ? 0 : stateCode === 0 ? -1 : stateCode),
+        disconnect: () => {
+          if (id) broker().disconnect(id);
+          stateCode = -1;
+        },
+        subscribe: ([topic]) => (alive() && broker().subscribe(id, String(topic)) ? 1 : 0),
+        unsubscribe: ([topic]) => {
+          if (alive()) broker().unsubscribe(id, String(topic));
+          return 1;
+        },
+        publish: ([topic, payload = '', retain = 0]) => {
+          if (!alive()) return 0;
+          rt.time += 0.002;
+          broker().publish(String(topic), typeof payload === 'number' && !Number.isInteger(payload) ? payload.toFixed(2) : String(payload), id, !!retain);
+          return 1;
+        },
+        loop: () => {
+          if (!alive()) return 0;
+          const c = broker().clients.get(id);
+          while (c.inbox.length) {
+            const m = c.inbox.shift();
+            if (!cb) continue;
+            const bytes = [...m.payload].map((ch) => ch.charCodeAt(0) & 0xff);
+            rt.interp.callFunction(cb, [m.topic, bytes, bytes.length]);
+          }
+          return 1;
+        },
+      };
+    },
+  };
+  return { WiFi: isEsp ? WiFi : null, classes, consts: WIFI_CONSTS };
 }

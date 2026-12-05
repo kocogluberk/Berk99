@@ -1,6 +1,7 @@
 // Mikrodenetleyici kartları: pin elektriksel modeli ve programın simülasyona bağlanması.
 import { BOARDS, gpioTerminals } from '../mcu/boards.js';
 import { Runtime } from '../mcu/runtime.js';
+import { expireRequests } from '../mcu/wifi.js';
 import { defaultExample } from '../mcu/examples.js';
 
 const SUPPLY_R = 0.05;
@@ -63,6 +64,7 @@ function boardPart(key, spec) {
       }
       st.rt.breakpoints = c.props.breakpoints?.length ? new Set(c.props.breakpoints) : null;
       st.rt.runUntil(tEnd);
+      if (sim.wifi) expireRequests(sim);
       // Kodla sürülen pinlerin dijital seviyesi (entegreler için)
       const net = sim.net;
       if (net) {

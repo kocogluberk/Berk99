@@ -92,6 +92,20 @@ export function lexC(src) {
       i += m[0].length;
       continue;
     }
+    // C++11 ham metin: R"html( ... )html" (ESP32 web sayfaları böyle gömülür)
+    if (ch === 'R' && src[i + 1] === '"') {
+      const open = src.indexOf('(', i + 2);
+      const delim = open > 0 ? src.slice(i + 2, open) : null;
+      if (delim != null && /^[^\s()\\]{0,16}$/.test(delim)) {
+        const close = src.indexOf(`)${delim}"`, open + 1);
+        if (close < 0) throw new CodeError(`Kapanmamış ham metin: )${delim}" bulunamadı.`, line);
+        const text = src.slice(open + 1, close);
+        push('str', text);
+        for (const c of text) if (c === '\n') line++;
+        i = close + delim.length + 2;
+        continue;
+      }
+    }
     if (ch === '"' || ch === "'") {
       let j = i + 1;
       let s = '';
@@ -112,6 +126,10 @@ export function lexC(src) {
       let j = i;
       while (j < src.length && isId(src[j])) j++;
       const word = src.slice(i, j);
+      if (word === 'PROGMEM') {
+        i = j; // flash bellek niteleyicisi: simülasyonda anlamsız
+        continue;
+      }
       if (macros.has(word)) for (const t of macros.get(word)) toks.push({ ...t, line });
       else if (pmacros.has(word)) push('id', word, { pmacro: true });
       else push('id', word);

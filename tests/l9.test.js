@@ -64,3 +64,33 @@ test('9.5 nRF24', () => {
   t.solve(3, 3);
   t.ok(3);
 });
+
+test('9.6 Wi-Fi ve web sunucu', async () => {
+  const { request, listServers } = await import('../src/mcu/wifi.js');
+  const t = openLesson('l9-wifi');
+  t.not(0);
+  t.run(2.5);
+  t.ok(0);
+  const get = async (path) => {
+    const [srv] = listServers(t.sim);
+    let res = null;
+    request(t.sim, { ip: srv.ip, path }).then((r) => (res = r));
+    for (let k = 0; k < 120 && !res; k++) {
+      t.run(1 / 60);
+      await Promise.resolve();
+    }
+    return res;
+  };
+  t.not(2);
+  const r = await get('/ac');
+  if (r.code !== 200) throw new Error(JSON.stringify(r));
+  t.ok(2);
+  t.not(3);
+  const nf = await get('/kapa');
+  if (nf.code !== 404) throw new Error(`başlangıçta /kapa olmamalı: ${nf.code}`);
+  t.solve(3, 3);
+  t.ok(3);
+  await get('/ac');
+  const off = await get('/kapa');
+  if (off.code !== 200 || !/KAPALI/.test(off.body)) throw new Error(off.body);
+});

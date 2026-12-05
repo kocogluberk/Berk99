@@ -602,7 +602,12 @@ function stringMethod(s, name, args, e) {
     case 'endsWith':
       return s.endsWith(args[0]) ? 1 : 0;
     case 'c_str':
+    case 'toString':
       return s;
+    case 'isEmpty':
+      return s.length ? 0 : 1;
+    case 'lastIndexOf':
+      return s.lastIndexOf(String(args[0]));
     default:
       throw new CodeError(`String.${name}() desteklenmiyor.`, e.line);
   }

@@ -19,6 +19,9 @@ const C_WORDS = [
   'drawLine', 'drawRect', 'fillRect', 'drawCircle', 'fillCircle', 'drawPixel', 'SSD1306_WHITE', 'SSD1306_SWITCHCAPVCC', 'Keypad', 'makeKeymap',
   'getKey', 'TM1637Display', 'showNumberDec', 'showNumberDecEx', 'LedControl', 'setLed', 'setRow', 'shutdown', 'setIntensity', 'MPU6050',
   'getAngleX', 'getAngleY', 'update', 'SoftwareSerial', 'IrReceiver', 'decode', 'resume', 'decodedIRData', 'command', 'NEO_GRB', 'NEO_KHZ800',
+  'WiFi', 'WiFi.begin', 'WiFi.status', 'WiFi.localIP', 'WiFi.softAP', 'WiFi.mode', 'WL_CONNECTED', 'WIFI_STA', 'WIFI_AP', 'WebServer', 'handleClient',
+  'onNotFound', 'send', 'arg', 'hasArg', 'uri', 'HTTP_GET', 'HTTP_POST', 'WiFiClient', 'PubSubClient', 'setServer', 'setCallback', 'connect', 'connected',
+  'subscribe', 'publish', 'PROGMEM',
 ];
 const PY_WORDS = [
   'print', 'range', 'len', 'int', 'float', 'str', 'input', 'time', 'sleep', 'sleep_ms', 'ticks_ms', 'machine', 'Pin', 'Pin.OUT', 'Pin.IN',

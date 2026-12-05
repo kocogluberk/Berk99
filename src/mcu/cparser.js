@@ -6,6 +6,7 @@ const TYPE_WORDS = new Set([
   'int', 'long', 'short', 'char', 'byte', 'word', 'bool', 'boolean', 'float', 'double', 'void', 'String', 'unsigned', 'signed',
   'uint8_t', 'int8_t', 'uint16_t', 'int16_t', 'uint32_t', 'int32_t', 'uint64_t', 'int64_t', 'size_t',
   'DateTime', 'File', 'TimeSpan', // kütüphane nesne türleri (RTClib, SD)
+  'IPAddress', // Wi-Fi: IP adresi metin olarak tutulur
 ]);
 const QUALIFIERS = new Set(['const', 'static', 'volatile', 'inline', 'extern', 'register', 'constexpr']);
 
@@ -13,6 +14,7 @@ const QUALIFIERS = new Set(['const', 'static', 'volatile', 'inline', 'extern', '
 export const C_CLASSES = [
   'Servo', 'LiquidCrystal_I2C', 'DHT', 'Adafruit_NeoPixel', 'Stepper', 'TwoWire', 'SoftwareSerial', 'Adafruit_SSD1306', 'Keypad', 'TM1637Display', 'LedControl', 'MPU6050', 'IRrecv',
   'MFRC522', 'RF24', 'RTC_DS3231', 'RTC_DS1307', 'Adafruit_BMP280', 'BH1750', 'QMC5883LCompass', 'TinyGPSPlus',
+  'WebServer', 'WiFiClient', 'PubSubClient', // ESP32 Wi-Fi
 ];
 const CLASS_SET = new Set(C_CLASSES);
 
@@ -20,6 +22,8 @@ export const FLOAT_FUNCS = new Set(['sqrt', 'pow', 'sin', 'cos', 'tan', 'asin', 
 // float döndüren kütüphane metotları (Serial.print 2 basamakla yazar, tamsayı bölmesi yapılmaz)
 const FLOAT_METHODS = new Set(['toFloat', 'parseFloat', 'readTemperature', 'readHumidity', 'computeHeatIndex', 'readPressure', 'readAltitude', 'seaLevelForAltitude', 'readLightLevel', 'getTemperature', 'getAngleX', 'getAngleY', 'getAngleZ', 'getAccX', 'getAccY', 'getAccZ', 'getGyroX', 'getGyroY', 'getGyroZ', 'getTemp', 'lat', 'lng', 'kmph', 'mps', 'knots', 'meters', 'hdop']);
 const STRING_FUNCS = new Set(['String']);
+// metin döndüren metotlar (+ birleştirme ve Serial.print doğru çalışsın)
+const STRING_METHODS = new Set(['readString', 'readStringUntil', 'substring', 'toUpperCase', 'toLowerCase', 'toString', 'localIP', 'softAPIP', 'gatewayIP', 'subnetMask', 'macAddress', 'SSID', 'getHostname', 'arg', 'argName', 'uri', 'scanSSID']);
 
 export function parseC(src, opts = {}) {
   const intBits = opts.intBits || 16;
@@ -131,6 +135,8 @@ export function parseC(src, opts = {}) {
     const r = typeOf(words.filter((w) => !QUALIFIERS.has(w)), words.includes('const'));
     // char* metin demektir: String gibi ele al
     if (ptr && words.includes('char')) r.ty = 's';
+    // byte* / uint8_t* (ör. MQTT yükü) dizi olarak geçer
+    else if (ptr && (r.ty === 'u8' || r.ty === 'i8')) r.ptrArr = true;
     return r;
   };
   function typeOf(words, isConst) {
@@ -139,6 +145,7 @@ export function parseC(src, opts = {}) {
     let ty;
     if (has('void')) ty = 'v';
     else if (has('DateTime') || has('File') || has('TimeSpan')) ty = 'obj'; // kütüphane nesneleri (RTClib, SD)
+    else if (has('IPAddress')) ty = 's';
     else if (has('float') || has('double')) ty = 'f';
     else if (has('bool') || has('boolean')) ty = 'b';
     else if (has('String')) ty = 's';
@@ -210,7 +217,7 @@ export function parseC(src, opts = {}) {
           do {
             const pt = parseType();
             const pn = ident('parametre adı');
-            let arr = false;
+            let arr = !!pt.ptrArr;
             if (at('[')) {
               next();
               while (!at(']')) next();
@@ -573,7 +580,7 @@ export function parseC(src, opts = {}) {
           else if (FLOAT_FUNCS.has(e.name)) ty = e.name === 'round' ? 'i32' : 'f';
           else if (STRING_FUNCS.has(e.name)) ty = 's';
           else if (e.name === 'millis' || e.name === 'micros') ty = 'u32';
-        } else if (e.k === 'Member' && ['readString', 'readStringUntil', 'substring', 'toUpperCase', 'toLowerCase'].includes(e.prop)) ty = 's';
+        } else if (e.k === 'Member' && STRING_METHODS.has(e.prop)) ty = 's';
         else if (e.k === 'Member' && FLOAT_METHODS.has(e.prop)) ty = 'f';
         else if (e.k === 'Member' && e.prop === 'charAt') ty = 'i8';
         e = { k: 'Call', fn: e, args, ty, line: t.line, user: e.k === 'Name' && funcTypes.has(e.name) };

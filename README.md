@@ -139,7 +139,7 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 
 ### Kartları kodla programlama
 
-- **Arduino Uno / Nano / ESP32:** Arduino C/C++ — `setup()`, `loop()`, `pinMode`, `digitalWrite/Read`, `analogWrite/Read`, `delay`, `millis`, `tone`, `map`, `pulseIn`, `shiftOut`, `Serial.print/println/printf`, diziler, fonksiyonlar, `switch`, `#define`. Kütüphaneler: `Servo`, `LiquidCrystal_I2C`, `DHT`, `Adafruit_NeoPixel`, `Stepper`, `Wire`, `Adafruit_SSD1306`, `Keypad`, `IRremote`, `TM1637Display`, `LedControl`, `MPU6050_light`, `SoftwareSerial`. Seri girişten okuma (`Serial.available/read/readStringUntil/parseInt`), kesmeler (`attachInterrupt`), 2B diziler.
+- **Arduino Uno / Nano / ESP32:** Arduino C/C++ — `setup()`, `loop()`, `pinMode`, `digitalWrite/Read`, `analogWrite/Read`, `delay`, `millis`, `tone`, `map`, `pulseIn`, `shiftOut`, `Serial.print/println/printf`, diziler, fonksiyonlar, `switch`, `#define`. Kütüphaneler: `Servo`, `LiquidCrystal_I2C`, `DHT`, `Adafruit_NeoPixel`, `Stepper`, `Wire`, `Adafruit_SSD1306`, `Keypad`, `IRremote`, `TM1637Display`, `LedControl`, `MPU6050_light`, `SoftwareSerial`; ESP32'de `WiFi`, `WebServer` ve `PubSubClient` (MQTT). Seri girişten okuma (`Serial.available/read/readStringUntil/parseInt`), kesmeler (`attachInterrupt`), 2B diziler.
 - **Raspberry Pi 4:** Python — `RPi.GPIO` (BCM/BOARD, PWM), `gpiozero` (`LED`, `PWMLED`, `Button`, `Buzzer`, `Servo`, `AngularServo`, `DistanceSensor`, `MotionSensor`), `RPLCD`, `adafruit_dht`, `time.sleep`.
 - **Raspberry Pi Pico:** MicroPython — `machine.Pin` (`irq` kesmeleri dahil), `PWM`, `ADC`, `I2C`, `dht`, `neopixel`, `i2c_lcd`, `ssd1306`, `time.sleep_ms`. Python'da `input()` seri porttan satır bekler; gpiozero `when_pressed` desteklenir.
 - **Seri çizici:** `Serial.println(deger)` ile yazdırılan sayılar grafik olarak çizilir (Metin / Grafik sekmesi).
@@ -147,17 +147,19 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 - Kod düzenleyicide **renkli sözdizimi**, **otomatik tamamlama**, satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
 - Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
 
-### Hazır projeler (111 adet)
+### Hazır projeler (114 adet)
 
 Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör, 555 tek atım ve PWM, NAND ile SR mandal, yarım toplayıcı, NOT kapısı, D flip-flop ile frekans bölücü, elektronik zar (555 + CD4017), LM339 voltaj göstergesi, PC817 optokuplör, L293D ile motor yönü; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut; **IoT ve güç:** RFID kapı kilidi, SD karta veri kaydı, nRF24 ile iki kart arası kablosuz, L298N ile iki motor, gaz alarmı (MQ-2 + röle + fan), hava istasyonu (BMP280 + BH1750), DS3231 saat, 4 haneli sayaç.
 
 **v1.14.0 ile gelen 25 proje:** *Analog devreler* — iki transistörlü flaşör (astable multivibratör), gecikmeli kapanan merdiven lambası, karanlıkta yanan lamba (LDR + transistör), dokunmatik anahtar (Darlington), sıcaklık alarmı (NTC + LM358), 555 ile motor hız kontrolü (PWM), koşan ışık (555 + CD4017), ayarlı güç kaynağı (LM317), su seviyesi uyarıcı. *Arduino oyun ve otomasyon* — RGB renk karıştırıcı, reaksiyon süresi oyunu, elektronik zar, LM35 + LCD termometre, otomatik bitki sulama, akıllı fan (DHT11 + MOSFET), TM1637 kronometre, ışık takip eden servo, Simon hafıza oyunu, mors kodu çalıcı. *ESP32 ve Pico* — dokunmatik lamba, nefes alan LED, RFID yoklama, OLED hava istasyonu, NeoPixel seviye göstergesi, step motor.
 
+**v1.17.0 ile gelen 3 Wi-Fi projesi:** ESP32 web sunucuyla LED, ESP32 web termometre (DHT11), ESP32 MQTT ile uzaktan kontrol. Kart seçiliyken sağdaki **Wi-Fi** panelinin *Tarayıcı* sekmesi kartın sunduğu sayfayı açar (bağlantı, form ve `fetch` istekleri simülasyondaki karta gider; dış ağa çıkılmaz), *MQTT* sekmesi uygulama içi aracının mesajlarını gösterir ve konu yayınlamayı sağlar. Sanal ağ: `Arcyra-WiFi` / `arcyra123`.
+
 Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `Adafruit_BMP280`, `BH1750` — gerçek karta yüklerken otomatik kurulur.
 
 ### Dersler
 
-**Öğretici simülasyon:** 19 seviyede 111 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13, 81 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 19 seviyede 112 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13, 82 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
 
 - **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.

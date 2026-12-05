@@ -2,6 +2,7 @@
 // Breadboard'suz kurulur: parçalar masaya serbest konur, uçlar doğrudan kabloyla bağlanır.
 import { Circuit } from './circuit.js';
 import { COLORS } from './presets.js';
+import { EXAMPLES } from './mcu/examples.js';
 
 /** Masa kurulumu: isteğe bağlı kart + parça ekle + ada göre uç bağla */
 export function table(board = null, code = '', pos = { x: 0, z: 0 }) {
@@ -975,6 +976,45 @@ function espRfid() {
   return c;
 }
 
+// ---------------------------------------------------------------- ESP32 Wi-Fi (v1.17)
+
+const ex = (id) => EXAMPLES.find((e) => e.id === id).code;
+
+/** Web sunucusu: kartın sayfasındaki AÇ/KAPA bağlantıları D23'teki LED'i sürer */
+function espWebLed() {
+  const { c, b, add, W } = table('esp32', ex('esp-web-led'));
+  const r = add('resistor', { resistance: 220 }, { x: 6, z: -7 }, 1);
+  const led = add('led', { color: 'green' }, { x: 6, z: -11 }, 1);
+  W(b, 'D23', r, 1, 'orange');
+  W(r, 0, led, 'Anot', 'orange');
+  W(led, 'Katot', b, 'GND', 'black');
+  return c;
+}
+
+/** Web termometre: DHT11 ölçümü sayfada fetch() ile canlı güncellenir */
+function espWebThermo() {
+  const { c, b, add, W } = table('esp32', ex('esp-web-sensor'));
+  const dht = add('dht11', { temperature: 24, humidity: 45 }, { x: 6, z: -8 });
+  W(b, '3V3', dht, 'VCC', 'red');
+  W(dht, 'GND', b, 'GND', 'black');
+  W(dht, 'DATA', b, 'D4', 'green');
+  return c;
+}
+
+/** MQTT: buton durumu yayınlanır, ev/led konusundaki ac/kapa mesajları LED'i sürer */
+function espMqtt() {
+  const { c, b, add, W } = table('esp32', ex('esp-mqtt'));
+  const btn = add('button', {}, { x: -4, z: 9 });
+  W(b, 'D4', btn, 0, 'blue');
+  W(btn, 1, b, 'GND', 'black');
+  const r = add('resistor', { resistance: 220 }, { x: 6, z: -7 }, 1);
+  const led = add('led', { color: 'blue' }, { x: 6, z: -11 }, 1);
+  W(b, 'D23', r, 1, 'orange');
+  W(r, 0, led, 'Anot', 'orange');
+  W(led, 'Katot', b, 'GND', 'black');
+  return c;
+}
+
 function picoOled() {
   const { c, b, add, W } = table('pico', CODE.picoOled);
   const ol = add('oled', {}, { x: 3, z: 9 });
@@ -1034,6 +1074,9 @@ export const MORE_PROJECTS = [
   { group: 'ESP32 ve Pico', name: 'ESP32 dokunmatik lamba', build: espTouchLamp },
   { group: 'ESP32 ve Pico', name: 'ESP32 nefes alan LED', build: espBreathing },
   { group: 'ESP32 ve Pico', name: 'ESP32 RFID yoklama', build: espRfid },
+  { group: 'ESP32 ve Pico', name: 'ESP32 web sunucuyla LED', build: espWebLed },
+  { group: 'ESP32 ve Pico', name: 'ESP32 web termometre (DHT11)', build: espWebThermo },
+  { group: 'ESP32 ve Pico', name: 'ESP32 MQTT ile uzaktan kontrol', build: espMqtt },
   { group: 'ESP32 ve Pico', name: 'Pico hava istasyonu (OLED)', build: picoOled },
   { group: 'ESP32 ve Pico', name: 'Pico NeoPixel seviye göstergesi', build: picoLevelBar },
   { group: 'ESP32 ve Pico', name: 'Pico step motor', build: picoStepper },
