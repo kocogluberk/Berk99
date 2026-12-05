@@ -1,29 +1,28 @@
 #!/usr/bin/env python3
 """
-Ayla - CS 1.6 (GoldSrc) icin kadin oyuncu modeli. Blender (bpy) ile uretilir.
+Ayla - yuksek poligonlu (5 milyon+) kadin karakter modeli. Blender (bpy) ile uretilir.
 
-Is akisi (klasik oyun modeli hatti):
-  1. Dusuk poligonlu oyun mesh'i + ayni formun yuksek poligonlu, detayli kopyasi kurulur.
-  2. Renk ve yukseklik (detay) haritalari boyanir; yuksek poligon yukseklik haritasiyla sekillenir.
-  3. Cycles ile yuksek poligondan dusuk poligona isik / ortam golgesi bake edilir.
-  4. Bake + renk -> 512x512 8-bit BMP. Iskelet, agirliklar, .blend, SMD, OBJ ve render yazilir.
+Is akisi:
+  1. Govde parcalari kesit halkalarindan kurulur (taban mesh, ~130 bin ucgen).
+  2. Renk ve yukseklik haritalari boyanir (2048x2048).
+  3. Blender'da Subdivision (Simple, 3 seviye) + yukseklik haritasiyla Displace uygulanir:
+     degerlendirilmis mesh 6 milyonun uzerinde poligondur.
+  4. Iskelet, agirliklar, malzeme, .blend ve Cycles render yazilir.
 
 Calistirma:
-  blender -b -P build_blender.py -- [--skeleton ref.smd] [--flip-winding]
+  blender -b -P build_blender.py -- [--res 9] [--levels 3] [--apply DOSYA.blend]
   (veya `pip install bpy numpy` sonrasi: python3 build_blender.py ...)
 """
 import argparse
 import math
 import os
-import struct
 import sys
 
 import bpy
 import numpy as np
 
 TEX = 512
-PAINT = 1024  # boyama / bake cozunurlugu
-TEXNAME = "ayla.bmp"
+PAINT = 2048  # renk / yukseklik haritasi cozunurlugu (UV atlasi 512 birim uzerinden tanimli)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # ==========================================================================
@@ -414,7 +413,8 @@ def build_character(sk, res=1):
     # ---- kol + el --------------------------------------------------------
     arm = [(-0.06, 1.1, 1.4), (0.03, 1.95, 2.15), (0.20, 2.0, 2.2), (0.50, 1.6, 1.8), (0.92, 1.4, 1.5),
            (1.08, 1.4, 1.5), (1.30, 1.5, 1.6), (1.70, 1.15, 1.3), (2.00, 1.0, 1.2)]
-    hand = [(0.0, 0.85, 1.15), (0.25, 0.8, 1.6), (0.55, 0.75, 1.7), (0.80, 0.6, 1.5), (0.95, 0.45, 1.1), (1.0, 0.25, 0.6)]
+    hand = [(0.0, 0.85, 1.15), (0.25, 0.8, 1.6), (0.50, 0.75, 1.7), (0.58, 0.55, 1.6)]
+    finger = [(0.0, 0.40), (0.4, 0.38), (0.8, 0.33), (1.0, 0.16)]
     thumb = [(0.0, 0.5), (0.5, 0.45), (1.0, 0.22)]
     for sd, sgn in (("L", 1), ("R", -1)):
         sh, el, wr = J[f"{sd}_upperarm"], J[f"{sd}_forearm"], J[f"{sd}_hand"]
@@ -441,6 +441,15 @@ def build_character(sk, res=1):
 
         hb = B[f"{sd}_hand"]
         m.part(f"hand_{sd}", "hand", hand, [hb] * len(hand), hand_ring, lambda h: 1 - h, 6, mirror_u=sgn < 0, bake=sgn > 0)
+
+        for fi, (off, ln) in enumerate(((1.2, 1.95), (0.4, 2.15), (-0.4, 2.0), (-1.2, 1.6))):
+            fb = wr + a * 2.4 * S - side * 0.14 * S + f * off * S
+
+            def finger_ring(r, n, fb=fb, ln=ln, a=a, f=f, side=side):
+                return ring_pts(fb + a * r[0] * ln * S, f, side, r[1] * S, r[1] * S, r[1] * S, n)
+
+            m.part(f"finger_{sd}{fi}", "hand", finger, [hb] * 4, finger_ring, lambda t: 0.38 - 0.33 * t, 6,
+                   mirror_u=sgn < 0, bake=False)
 
         t0 = wr + a * 0.9 * S + f * 1.1 * S
         td = nrm(a * 0.75 + f * 0.6 - side * 0.25)
@@ -688,7 +697,7 @@ def paint(seed=7):
     du = np.abs(U - 0.5)
     col = cloth(BLACK + 6, h, w, 0.10, 0.05)
     # el ayasi/ustu genis yuzler u=.5 (on) ve u=0/1 (arka) cevresinde; parmak cizgileri
-    fing = ((0.5 + 0.5 * np.cos(U * 2 * math.pi * 8)) > 0.93) * sstep(0.5, 0.42, V)
+    fing = np.zeros((h, w))
     col = mix(col, col * 0.35, fing)
     kn = band(V, 0.50, 0.72, 0.02) * (band(du, 0.0, 0.14, 0.02) + sstep(0.36, 0.38, du))
     col = mix(col, cloth(BLACK + 44, h, w, 0.04, 0.02), np.clip(kn, 0, 1))
@@ -800,6 +809,7 @@ def paint(seed=7):
     col = mix(col, hair, hm)
     hg = hg * (1 - hm) + hm * (0.26 + 0.14 * (st - 0.5))
     put("head", col, hg)
+    Hm += 0.007 * (noise(rng, PAINT, PAINT, 700, 700) - 0.5) + 0.003 * (rng.random((PAINT, PAINT)) - 0.5)
     return C, Hm
 
 
@@ -824,51 +834,20 @@ def downsample(img, f):
     return img[:h * f, :w * f].reshape(h, f, w, f, -1).mean(axis=(1, 3))
 
 
-def median_cut(img, ncol=256):
-    px = img.reshape(-1, 3).astype(np.int32)
-    boxes = [np.arange(len(px))]
+def write_png16(path, gray):
+    """gray: (H,W) 0..1, ustten alta -> 16-bit gri PNG."""
+    import struct
+    import zlib
+    h, w = gray.shape
+    d = np.clip(gray * 65535 + 0.5, 0, 65535).astype(">u2")
+    raw = np.concatenate([np.zeros((h, 1), np.uint8), d.view(np.uint8).reshape(h, w * 2)], axis=1).tobytes()
 
-    def score(ix):
-        p = px[ix]
-        r = p.max(axis=0) - p.min(axis=0)
-        return (float(r.max()) * len(ix), int(r.argmax()))
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
 
-    scores = [score(boxes[0])]
-    while len(boxes) < ncol:
-        i = max(range(len(boxes)), key=lambda k: scores[k][0])
-        if scores[i][0] <= 0:
-            break
-        ix, ch = boxes[i], scores[i][1]
-        vals = px[ix, ch]
-        med = np.median(vals)
-        lo = ix[vals <= med]
-        hi = ix[vals > med]
-        if len(hi) == 0:
-            lo, hi = ix[vals < med], ix[vals >= med]
-        if len(lo) == 0 or len(hi) == 0:
-            scores[i] = (0, 0)
-            continue
-        boxes[i], scores[i] = lo, score(lo)
-        boxes.append(hi)
-        scores.append(score(hi))
-    pal = np.zeros((256, 3), np.uint8)
-    idx = np.zeros(len(px), np.uint8)
-    for k, ix in enumerate(boxes):
-        pal[k] = np.round(px[ix].mean(axis=0))
-        idx[ix] = k
-    return pal, idx.reshape(img.shape[:2])
-
-
-def write_bmp8(path, pal, idx):
-    h, w = idx.shape
-    pad = (4 - w % 4) % 4
-    rows = b"".join(idx[y].tobytes() + b"\0" * pad for y in range(h - 1, -1, -1))
-    off = 14 + 40 + 1024
     with open(path, "wb") as f:
-        f.write(b"BM" + struct.pack("<IHHI", off + len(rows), 0, 0, off))
-        f.write(struct.pack("<IiiHHIIiiII", 40, w, h, 1, 8, 0, len(rows), 2835, 2835, 256, 256))
-        f.write(b"".join(bytes((int(c[2]), int(c[1]), int(c[0]), 0)) for c in pal))
-        f.write(rows)
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 16, 0, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
 def save_png(path, rgb):
@@ -923,17 +902,15 @@ def node_material(name):
     return mat, nt
 
 
-def diffuse_material(name, image=None, color=(0.8, 0.8, 0.8, 1)):
+def surface_material(name, image):
     mat, nt = node_material(name)
     out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfDiffuse")
-    bsdf.inputs["Color"].default_value = color
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = 0.75
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-    if image is not None:
-        tex = nt.nodes.new("ShaderNodeTexImage")
-        tex.image = image
-        nt.links.new(tex.outputs["Color"], bsdf.inputs["Color"])
-        nt.nodes.active = tex
     return mat
 
 
@@ -957,52 +934,6 @@ def setup_world(top, bottom):
     nt.links.new(mr.outputs["Result"], bg.inputs["Strength"])
     nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
     bpy.context.scene.world = world
-
-
-def bake_lighting(low, high, hmap):
-    """Yuksek poligondan dusuk poligona isik bake'i. Doner: (PAINT,PAINT) golgeleme, maske."""
-    scn = bpy.context.scene
-    scn.render.engine = "CYCLES"
-    scn.cycles.device = "CPU"
-    scn.cycles.samples = 96
-    scn.cycles.use_denoising = False
-    setup_world(1.25, 0.30)
-
-    # yuksek poligon: yukseklik haritasiyla sekillendir
-    uv = np.array(high.vuv)
-    high.P = high.P + high.normals * sample_bilinear(hmap, uv[:, 0], uv[:, 1])[:, None]
-    high.recalc_normals()
-    hob, _ = to_object("ayla_high", high)
-    hob.data.materials.append(diffuse_material("high_white", color=(0.8, 0.8, 0.8, 1)))
-
-    tob, _ = to_object("bake_target", low, lambda t: low.part_bake[t[6]])
-    img = bpy.data.images.new("bake", PAINT, PAINT, alpha=True, float_buffer=True)
-    img.colorspace_settings.name = "Non-Color"
-    px = np.zeros((PAINT, PAINT, 4), np.float32)
-    img.pixels.foreach_set(px.ravel())
-    tob.data.materials.append(diffuse_material("bake_mat", image=img))
-
-    for o in bpy.context.scene.objects:
-        o.select_set(False)
-    hob.select_set(True)
-    tob.select_set(True)
-    bpy.context.view_layer.objects.active = tob
-    bk = scn.render.bake
-    bk.use_selected_to_active = True
-    bk.cage_extrusion = 0.9
-    bk.max_ray_distance = 2.2
-    bk.margin = 12
-    bk.use_clear = False
-    bk.use_pass_direct, bk.use_pass_indirect, bk.use_pass_color = True, True, False
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_selected_to_active=True,
-                        cage_extrusion=0.9, max_ray_distance=2.2, margin=12, use_clear=False)
-    a = np.empty(PAINT * PAINT * 4, np.float32)
-    img.pixels.foreach_get(a)
-    a = a.reshape(PAINT, PAINT, 4)[::-1]
-    bpy.data.objects.remove(tob)
-    hob.hide_render = True
-    hob.hide_viewport = True
-    return a[..., :3].mean(axis=2), a[..., 3] > 0.5, hob
 
 
 def build_armature(sk, scale_hint):
@@ -1033,70 +964,44 @@ def build_armature(sk, scale_hint):
     return ob
 
 
-def render_views(ob, fwd, tex_img, out_path, tris):
+def render_views(ob, fwd, head_z, out_path):
+    from mathutils import Vector
     scn = bpy.context.scene
     scn.render.engine = "CYCLES"
-    scn.cycles.samples = 48
-    try:
-        scn.cycles.use_denoising = True
-    except Exception:
-        pass
+    scn.cycles.device = "CPU"
+    scn.cycles.samples = 64
+    scn.cycles.use_denoising = True
+    scn.render.use_persistent_data = True
     scn.render.film_transparent = True
     scn.render.resolution_x, scn.render.resolution_y, scn.render.resolution_percentage = 500, 1000, 100
     scn.view_settings.view_transform = "Standard"
-    setup_world(1.0, 0.85)
-
-    mat, nt = node_material("ayla_preview")
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    em = nt.nodes.new("ShaderNodeBsdfDiffuse")
-    tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = tex_img
-    nt.links.new(tex.outputs["Color"], em.inputs["Color"])
-    nt.links.new(em.outputs["BSDF"], out.inputs["Surface"])
-
-    wmat, wnt = node_material("ayla_wire")
-    wout = wnt.nodes.new("ShaderNodeOutputMaterial")
-    wem = wnt.nodes.new("ShaderNodeEmission")
-    wire = wnt.nodes.new("ShaderNodeWireframe")
-    wire.use_pixel_size = True
-    wire.inputs["Size"].default_value = 1.4
-    mixn = wnt.nodes.new("ShaderNodeMix")
-    mixn.data_type = "RGBA"
-    mixn.inputs["A"].default_value = (0.13, 0.17, 0.24, 1)
-    mixn.inputs["B"].default_value = (0.95, 0.96, 1.0, 1)
-    wnt.links.new(wire.outputs["Fac"], mixn.inputs["Factor"])
-    wnt.links.new(mixn.outputs["Result"], wem.inputs["Color"])
-    wnt.links.new(wem.outputs["Emission"], wout.inputs["Surface"])
-
+    setup_world(1.0, 0.7)
     P = np.array([v.co[:] for v in ob.data.vertices])
     lo, hi = P.min(axis=0), P.max(axis=0)
     C = (lo + hi) / 2
     cam = bpy.data.cameras.new("cam")
-    cam.type = "ORTHO"
-    cam.ortho_scale = (hi[2] - lo[2]) * 1.06
-    cam.sensor_fit = "VERTICAL"
+    cam.type, cam.sensor_fit = "ORTHO", "VERTICAL"
     cob = bpy.data.objects.new("cam", cam)
     scn.collection.objects.link(cob)
     scn.camera = cob
     sun = bpy.data.lights.new("sun", "SUN")
-    sun.energy, sun.angle = 2.2, math.radians(25)
+    sun.energy, sun.angle = 2.6, math.radians(12)
     sob = bpy.data.objects.new("sun", sun)
     scn.collection.objects.link(sob)
-
-    from mathutils import Vector
     base = math.atan2(fwd[1], fwd[0])
-    shots = [(0, mat), (40, mat), (90, mat), (180, mat), (40, wmat)]
+    full = (hi[2] - lo[2]) * 1.06
+    hc = np.array([C[0], C[1], head_z])
+    shots = [(0, C, full), (40, C, full), (90, C, full), (180, C, full), (25, hc, full * 0.30)]
     tmp = os.path.join(os.path.dirname(out_path), "_view.png")
     tiles = []
-    for deg, mt in shots:
+    for deg, ctr, scale in shots:
         a = base + math.radians(deg)
-        d = Vector((math.cos(a), math.sin(a), 0.0))  # modelden kameraya
-        cob.location = Vector(C) + d * 200
+        d = Vector((math.cos(a), math.sin(a), 0.0))
+        cam.ortho_scale = scale
+        cob.location = Vector(ctr) + d * 200
         cob.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
-        ld = (d + Vector((-d.y, d.x, 0)) * 0.5 + Vector((0, 0, 0.9))).normalized()
+        ld = (d + Vector((-d.y, d.x, 0)) * 0.6 + Vector((0, 0, 0.8))).normalized()
         sob.rotation_euler = (-ld).to_track_quat("-Z", "Y").to_euler()
-        ob.data.materials.clear()
-        ob.data.materials.append(mt)
         scn.render.filepath = tmp
         scn.render.image_settings.file_format = "PNG"
         scn.render.image_settings.color_mode = "RGBA"
@@ -1105,114 +1010,100 @@ def render_views(ob, fwd, tex_img, out_path, tris):
         bg = np.array([0.135, 0.15, 0.18]) * (0.8 + 0.4 * np.linspace(1, 0, px.shape[0]))[:, None, None]
         tiles.append(px[..., :3] * px[..., 3:4] + bg * (1 - px[..., 3:4]))
     os.remove(tmp)
-    sheet = np.concatenate(tiles, axis=1)
-    save_png(out_path, np.clip(sheet * 255, 0, 255).astype(np.uint8))
-    ob.data.materials.clear()
-    ob.data.materials.append(mat)
+    save_png(out_path, np.clip(np.concatenate(tiles, axis=1) * 255, 0, 255).astype(np.uint8))
     bpy.data.objects.remove(cob)
     bpy.data.objects.remove(sob)
 
 
-# ==========================================================================
-# Disa aktarim
-# ==========================================================================
-def write_smd(path, sk, m):
-    with open(path, "w", newline="\r\n") as f:
-        f.write("version 1\nnodes\n")
-        for i, (n, p) in enumerate(zip(sk.names, sk.parents)):
-            f.write(f'{i} "{n}" {p}\n')
-        f.write("end\nskeleton\ntime 0\n")
-        for i, loc in enumerate(sk.local):
-            f.write(f"{i} " + " ".join(f"{x:.6f}" for x in loc) + "\n")
-        f.write("end\ntriangles\n")
-        for t in m.tris:
-            f.write(TEXNAME + "\n")
-            for k in range(3):
-                i = t[k]
-                p, n, uv = m.P[i], m.normals[i], t[3 + k]
-                f.write(f"{m.bone[i]:3d} {p[0]:.4f} {p[1]:.4f} {p[2]:.4f} {n[0]:.4f} {n[1]:.4f} {n[2]:.4f} {uv[0]:.5f} {uv[1]:.5f}\n")
-        f.write("end\n")
-
-
-def write_obj(path, m):
-    base = os.path.splitext(os.path.basename(path))[0]
-    with open(os.path.splitext(path)[0] + ".mtl", "w") as f:
-        f.write(f"newmtl {base}\nKa 1 1 1\nKd 1 1 1\nmap_Kd {base}.png\n")
-    with open(path, "w") as f:
-        f.write(f"mtllib {base}.mtl\no {base}\n")
-        for p in m.P:
-            f.write(f"v {p[0]:.4f} {p[1]:.4f} {p[2]:.4f}\n")
-        for n in m.normals:
-            f.write(f"vn {n[0]:.4f} {n[1]:.4f} {n[2]:.4f}\n")
-        faces, k = [], 1
-        for t in m.tris:
-            for j in range(3):
-                f.write(f"vt {t[3 + j][0]:.5f} {t[3 + j][1]:.5f}\n")
-            faces.append(" ".join(f"{t[j] + 1}/{k + j}/{t[j] + 1}" for j in range(3)))
-            k += 3
-        f.write(f"usemtl {base}\n")
-        for fc in faces:
-            f.write("f " + fc + "\n")
+def evaluated_polys(ob):
+    dg = bpy.context.evaluated_depsgraph_get()
+    dg.update()
+    me = ob.evaluated_get(dg).data
+    return len(me.polygons), len(me.vertices)
 
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
     ap = argparse.ArgumentParser()
-    ap.add_argument("--skeleton", help="decompile edilmis CS 1.6 referans SMD dosyasi")
+    ap.add_argument("--skeleton", help="istege bagli: eklem konumlari icin SMD iskeleti")
     ap.add_argument("--out", default=os.path.join(HERE, "output"))
-    ap.add_argument("--flip-winding", action="store_true")
+    ap.add_argument("--res", type=int, default=9, help="taban mesh yogunlugu")
+    ap.add_argument("--levels", type=int, default=3, help="Subdivision seviyesi")
+    ap.add_argument("--apply", help="modifier'lari uygulayip gercek mesh'i bu .blend dosyasina kaydet (buyuk dosya)")
     ap.add_argument("--no-render", action="store_true")
     a = ap.parse_known_args(argv)[0]
     os.makedirs(a.out, exist_ok=True)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sk = Skeleton.from_smd(a.skeleton) if a.skeleton else Skeleton.default()
-    low = build_character(sk, 1)
-    low.finalize(flip=a.flip_winding)
-    high = build_character(sk, 4)
-    high.finalize()
-    fwd = low.frame[0]
+    base = build_character(sk, a.res)
+    base.finalize()
+    fwd = base.frame[0]
 
     color, hmap = paint()
-    light, mask, hob = bake_lighting(low, high, hmap)
+    png = os.path.join(a.out, "ayla_color.png")
+    save_png(png, np.clip(color, 0, 255).astype(np.uint8))
+    hpng = os.path.join(a.out, "ayla_height.png")
+    write_png16(hpng, hmap + 0.5)
 
-    # bake edilen isigi renge uygula
-    ref = np.percentile(light[mask], 80)
-    shade = np.where(mask, np.clip(light / ref, 0.42, 1.35), 1.0)
-    shade = 0.30 + 0.70 * shade ** 0.75
-    final = np.clip(downsample(color * shade[..., None], PAINT // TEX), 0, 255).astype(np.uint8)
-    png = os.path.join(a.out, "ayla.png")
-    save_png(png, final)
-    pal, idx = median_cut(final)
-    write_bmp8(os.path.join(a.out, TEXNAME), pal, idx)
-    write_smd(os.path.join(a.out, "ayla.smd"), sk, low)
-    write_obj(os.path.join(a.out, "ayla.obj"), low)
+    ob, used = to_object("ayla", base)
+    me = ob.data
+    # kutu parcalarin (cep, kilif) kenarlari keskin kalsin
+    boxv = np.array([base.part_names[base.vpart[i]].startswith("box_") for i in used])
+    ev = np.empty(len(me.edges) * 2, np.int32)
+    me.edges.foreach_get("vertices", ev)
+    cr = me.attributes.new("crease_edge", "FLOAT", "EDGE")
+    cr.data.foreach_set("value", boxv[ev.reshape(-1, 2)].all(axis=1).astype(np.float32))
 
-    # Blender sahnesi: oyun mesh'i + iskelet + agirliklar
-    ob, used = to_object("ayla", low)
-    for name in sk.names:
-        ob.vertex_groups.new(name=name)
-    for k, i in enumerate(used):
-        ob.vertex_groups[low.bone[i]].add([k], 1.0, "REPLACE")
-    scale_hint = (low.P[:, 2].max() - low.P[:, 2].min()) / 70.0
-    arm = build_armature(sk, scale_hint)
+    bones = np.array([base.bone[i] for i in used])
+    for bi, name in enumerate(sk.names):
+        vg = ob.vertex_groups.new(name=name)
+        idx = np.nonzero(bones == bi)[0]
+        if len(idx):
+            vg.add(idx.tolist(), 1.0, "REPLACE")
+    arm = build_armature(sk, (base.P[:, 2].max() - base.P[:, 2].min()) / 70.0)
+    arm.hide_render = True
     ob.parent = arm
+
+    cimg = bpy.data.images.load(png)
+    himg = bpy.data.images.load(hpng)
+    himg.colorspace_settings.name = "Non-Color"
+    ob.data.materials.append(surface_material("ayla", cimg))
+    tex = bpy.data.textures.new("ayla_height", "IMAGE")
+    tex.image = himg
+    sub = ob.modifiers.new("Subdivision", "SUBSURF")
+    sub.subdivision_type = "SIMPLE"  # taban mesh zaten puruzsuz; Catmull-Clark kutup noktalarinda asiri bellek kullaniyor
+
+    sub.levels, sub.render_levels = a.levels, a.levels
+    dis = ob.modifiers.new("Displace", "DISPLACE")
+    dis.texture, dis.texture_coords, dis.uv_layer = tex, "UV", "UVMap"
+    dis.direction, dis.mid_level, dis.strength = "NORMAL", 0.5, 1.0
     ob.modifiers.new("Armature", "ARMATURE").object = arm
-    tex_img = bpy.data.images.load(png)
-    tex_img.pack()
-    ob.data.materials.append(diffuse_material("ayla", image=tex_img))
+
+    polys, verts = evaluated_polys(ob)
+    print(f"[ayla] taban: {len(base.tris)} ucgen / {len(base.P)} vertex")
+    print(f"[ayla] degerlendirilmis mesh (seviye {a.levels}): {polys} poligon, {verts} vertex")
+    assert polys >= 5_000_000, "5 milyon poligonun altinda kaldi; --res veya --levels degerini artirin"
 
     if not a.no_render:
-        arm.hide_render = True
-        render_views(ob, fwd, bpy.data.images.load(os.path.join(a.out, TEXNAME)), os.path.join(a.out, "preview.png"), low.tris)
-        ob.data.materials.clear()
-        ob.data.materials.append(bpy.data.materials["ayla"])
+        hz = sk.world[sk.find("head")][2] + 4.2 * (base.P[:, 2].max() - base.P[:, 2].min()) / 70.0
+        render_views(ob, fwd, hz, os.path.join(a.out, "preview.png"))
+
+    # .blend: dosya kucuk kalsin diye modifier'lar uygulanmadan kaydedilir; gorunum seviyesi 1
+    sub.levels = 1
+    for im in (cimg, himg):
+        im.filepath = "//" + os.path.basename(im.filepath)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(a.out, "ayla.blend"))
 
-    ext = low.P.max(axis=0) - low.P.min(axis=0)
-    print(f"[ayla] ucgen: {len(low.tris)}  vertex: {len(low.P)}  kemik: {len(sk.names)}  (yuksek poligon: {len(high.tris)} ucgen)")
-    print(f"[ayla] boyut: {ext[0]:.1f} x {ext[1]:.1f} x {ext[2]:.1f}  z: {low.P[:, 2].min():.1f}..{low.P[:, 2].max():.1f}")
-    assert len(low.P) <= 2048, "GoldSrc vertex siniri (2048) asildi"
+    if a.apply:
+        sub.levels = a.levels
+        ob.modifiers.remove(ob.modifiers["Armature"])
+        bpy.context.view_layer.objects.active = ob
+        ob.select_set(True)
+        bpy.ops.object.modifier_apply(modifier="Subdivision")
+        bpy.ops.object.modifier_apply(modifier="Displace")
+        print(f"[ayla] uygulanmis mesh: {len(ob.data.polygons)} poligon, {len(ob.data.vertices)} vertex")
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.apply))
 
 
 if __name__ == "__main__":
