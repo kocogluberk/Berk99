@@ -5,6 +5,7 @@ import { autoPlace, loadDesign, padsOf, resolveOverlaps, fitBoard } from '../pcb
 import { autoRoute, RULES } from '../pcb/route.js';
 import { runDrc } from '../pcb/drc.js';
 import { gerberZip, silkLines, fileBase } from '../pcb/gerber.js';
+import { mountPcb3d } from './pcb-3d.js';
 import { pcbToJSON } from '../pcb/store.js';
 import { courtOf } from '../pcb/footprints.js';
 import { isPowerNet } from '../pcb/netlist.js';
@@ -483,7 +484,6 @@ export class PcbEditor {
     const box = this.$('.pcb-3d');
     box.hidden = false;
     try {
-      const { mountPcb3d } = await import('./pcb-3d.js');
       this.dispose3d?.();
       this.dispose3d = mountPcb3d(this.$('.pcb-3d-view'), this.design, this.circuit);
     } catch (e) {

@@ -6,6 +6,20 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## PCB tasarımı ve ESP32 Wi-Fi (v1.17.0)
+
+**PCB tasarla (Gerber):** Dışa aktar menüsü, Araçlar sekmesi, komut paleti ya da masaüstünde *Dosya* menüsünden açılan editör, devreyi üretilebilir iki katmanlı baskı devre kartına dönüştürür:
+
+- **Ağ listesi ve ayak izleri** devreden kendiliğinden çıkar: DIP entegreler 2,54 / 7,62 mm, 1. pin kare ped; pil, adaptör gibi kart dışı parçalar konnektöre, modül ve MCU kartları 2,54 mm başlığa dönüşür. Breadboard ve ölçü aletleri karta girmez.
+- **Otomatik yerleştirme** (bağlantılara göre yay modeli, 1,27 mm ızgara) ve **otomatik yönlendirme**: 0,32 mm ızgarada 8 yönlü A*, iki katman ve via, besleme yolları 0,8 mm, sinyal 0,4 mm, açıklık 0,3 mm, söküp yeniden deneme. Tüm hazır projelerin %99'u tamamen, kurallara uygun olarak yönlendirilir. Yönlendirme Web Worker'da çalışır; arayüz donmaz.
+- **Elle düzenleme:** parçayı sürükle (R döndürür), yolu seçip sil, tıklayarak 45° yol çiz (V katman değiştirir ve via koyar). Fare, tekerlek ve dokunmatik yakınlaştırma.
+- **DRC** (kısa devre, açıklık, kart kenarı, bağlanmamış ağ) — listedeki öğeye tıklayınca o noktaya gider; bağlanamayan bağlantılar sarı kesikli çizgiyle gösterilir.
+- **Çıktılar:** JLCPCB/PCBWay'e doğrudan yüklenebilir **Gerber ZIP** (RS-274X X2: üst/alt bakır, üst/alt maske, ipek baskı, kart dış hattı + Excellon delik dosyası), **PCB SVG** ve parçaların gerçek ölçülü modelleriyle **3B önizleme**; lehim maskesi rengi seçilebilir.
+- Tasarım `.devre` dosyasında saklanır; devre sonradan değişirse editör "devre değişti, yeniden yönlendir" uyarısı verir.
+- Yeni ders: **13.6 Kendi PCB'ni tasarla** (katmanlar, yol genişliği, açıklık, DRC, Gerber; adımlar editör durumundan otomatik denetlenir).
+
+**ESP32 Wi-Fi:** `WiFi`, `WebServer` ve `PubSubClient` (MQTT) kütüphaneleri simülasyonda çalışır; ayrıntılar aşağıda.
+
 ## Yeni entegre projeleri (v1.16.2)
 
 **Projeler → Entegreler** grubu 5 projeden 15 projeye çıktı. Yeni 10 proje, katalogda olup daha önce hiçbir projede kullanılmayan entegreleri tanıtır ve her birinin davranışı otomatik testle doğrulanır:
@@ -159,7 +173,7 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 
 ### Dersler
 
-**Öğretici simülasyon:** 19 seviyede 112 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13, 82 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 19 seviyede 113 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13, 83 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
 
 - **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.
@@ -211,7 +225,7 @@ Sol raydaki **Havya** aracı (kısayol **5**) ile delikli pertinaks, şeritli pe
 - **Lehimlenen devre gerçekten çalışır:** bacak ya da kablo ucu pede yalnız iyi bir eklemle bağlanır; soğuk eklem açık devre, köprü kısa devre olur, kalkmış ped izden kopar.
 - **Lehim istasyonu kartı:** uç sıcaklığı (200–450 °C, ısınma süresiyle), alaşım ve uç tipi, canlı ped/bacak sıcaklık ve lehim hacmi çubukları, son eklemin “neden ve nasıl düzelir” incelemesi, kart özeti; ilk kullanımda güvenlik uyarıları.
 - **Sökme ve tamir:** pompa, fitil, flux kalemi ve şerit kesici; lehimli parça sökülmeden taşınamaz; kalkmış ped jumper kabloyla onarılır.
-- **İçerik:** Seviye 13 “Lehim” (5 ders), “Lehim atölyesi” projeleri (ilk eklemler, şeritli pertinaksta LED, LED / 555 flaşör / transistörlü anahtar PCB kitleri, arızalı kart) ve üç lehim görevi.
+- **İçerik:** Seviye 13 “Lehim” (6 ders; son ders PCB tasarımı), “Lehim atölyesi” projeleri (ilk eklemler, şeritli pertinaksta LED, LED / 555 flaşör / transistörlü anahtar PCB kitleri, arızalı kart) ve üç lehim görevi.
 - **Android / dokunmatik:** istasyon yatay düzende sağ panele yerleşir; sahnenin sol altında başparmakla basılı tutulan büyük **Tel ver** düğmesi çıkar (bir parmak pedi ısıtır, diğer başparmak tel verir). Yardım ve durum metinleri dokunmatiğe göredir: klavye (S) ve sağ tık ipuçları yalnız bilgisayarda görünür.
 
 ### 📈 Veri analizi ve grafik çizici
