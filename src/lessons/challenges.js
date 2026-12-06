@@ -7,6 +7,9 @@ import { find555 } from '../ui/explain.js';
 import { nearestE, E12 } from '../ui/calculators.js';
 import { perfResistors, kitBoard, brokenBoard, summary as solderSummary } from './l13.js';
 import { solderPerfect, clearJoint } from '../solder/board.js';
+import { RobotWorld } from '../robot/world.js';
+import { autoMap, advanceWithRobot } from '../robot/bind.js';
+import { robotCircuit, ROBOT_CODE } from '../presets-robot.js';
 
 // ---------------------------------------------------------------- yardımcılar
 
@@ -41,9 +44,109 @@ export function grade(checks) {
   return { ok, stars: ok ? Math.min(3, 1 + bonus) : 0, checks };
 }
 
+/** Robot görevleri: devrenin kopyasını robot dünyasında başsız çalıştır. */
+export function robotRun(x, track, secs, stopWhenDone = true) {
+  const c = Circuit.fromJSON(x.circuit.toJSON());
+  const sim = new Simulation(c);
+  const map = autoMap(c);
+  const w = new RobotWorld(track, { lines: map.lines.length, sonars: map.sonars.length });
+  const ok = !!(map.left && map.right);
+  if (ok) for (let k = 0; k < secs * 25 && !(stopWhenDone && w.done()); k++) advanceWithRobot(sim, 1 / 25, w, c, map, { budgetMs: 1e9 });
+  const err = c.components.map((k) => sim.states.get(k.id)?.error).find(Boolean);
+  return { w, st: w.stats, motors: ok, err };
+}
+const robotBase = (r) => [
+  { text: 'Devrede iki tekerlek motoru var', ok: r.motors, req: true },
+  { text: r.err ? `Program hatasız çalışıyor (hata: ${r.err.message})` : 'Program hatasız çalışıyor', ok: !r.err, req: true },
+];
+const sec = (s) => `${s.toFixed(1).replace('.', ',')} s`;
+const ROBOT_STUB = `const int ENA = 5, IN1 = 7, IN2 = 8, IN3 = 9, IN4 = 10, ENB = 6;
+
+void motorlar(int sol, int sag) {      // -255 .. 255 (+ ileri)
+  digitalWrite(IN1, sol > 0); digitalWrite(IN2, sol < 0); analogWrite(ENA, abs(sol));
+  digitalWrite(IN3, sag > 0); digitalWrite(IN4, sag < 0); analogWrite(ENB, abs(sag));
+}
+
+void setup() {
+  int p[] = {ENA, IN1, IN2, IN3, IN4, ENB};
+  for (int i = 0; i < 6; i++) pinMode(p[i], OUTPUT);
+}
+
+void loop() {
+  motorlar(150, 150);   // TODO: sensörleri oku ve karar ver
+}
+`;
+
 // ---------------------------------------------------------------- görevler
 
 export const CHALLENGES = [
+  {
+    id: 'c-robot-tur',
+    title: 'Çizgi izleyen robot: hızlı tur',
+    difficulty: 2,
+    robot: 'oval',
+    brief: 'Robot dünyasındaki **oval pistte** çizgiyi kaybetmeden **bir tur** at. İki TCRT5000 sensörü (pin 2 ve 3) siyah bantta **HIGH** verir. 30 s altı tur 2. yıldızı getirir.',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'tcrt5000', 'irobstacle'],
+    hint: 'Sol sensör siyahı görünce sola dön (sol tekerleği yavaşlat ya da geri çevir), sağ sensör görünce sağa. İkisi de beyazsa düz git. Hızı artırırsan virajda çizgiyi kaçırabilirsin.',
+    lesson: 'l12-robot',
+    start: () => robotCircuit('line', ROBOT_STUB),
+    score(x) {
+      const r = robotRun(x, 'oval', 45);
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `45 s içinde bir tur (tur: ${r.st.laps})`, ok: r.st.laps >= 1, req: true },
+        { text: `Tur 30 s'den kısa (${r.st.bestLap != null ? sec(r.st.bestLap) : '—'})`, ok: r.st.bestLap != null && r.st.bestLap < 30 },
+        { text: `Çizgiden neredeyse hiç çıkmadı (${sec(r.st.offLine)})`, ok: r.st.laps >= 1 && r.st.offLine < 1 },
+      ]);
+    },
+    solution: () => robotCircuit('line', ROBOT_CODE.line),
+  },
+  {
+    id: 'c-robot-engel',
+    title: 'Engel parkurunda çarpmadan dolaş',
+    difficulty: 2,
+    robot: 'obstacles',
+    brief: 'Robot dünyasının **engel parkurunda** 60 s boyunca **hiç çarpmadan** en az **5 m** yol al. Ön HC-SR04: TRIG 11, ECHO 12.',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'hcsr04'],
+    hint: 'pulseIn(ECHO, HIGH) / 58 ≈ cm. 40 cm’den yakında önce biraz geri çekil, sonra dön; ses dalgası dar bir koni olduğu için köşelere yandan sürtünmemek için erken dön.',
+    lesson: 'l12-robot',
+    start: () => robotCircuit('avoid', ROBOT_STUB),
+    score(x) {
+      const r = robotRun(x, 'obstacles', 60, false);
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `Çarpışma yok (çarpışma: ${r.st.collisions})`, ok: r.st.collisions === 0, req: true },
+        { text: `En az 5 m yol (${(r.st.distance / 100).toFixed(1).replace('.', ',')} m)`, ok: r.st.distance >= 500, req: true },
+        { text: 'En az 10 m yol', ok: r.st.distance >= 1000 },
+        { text: 'Hep hareket hâlinde (60 s’de 8 m üstü)', ok: r.st.distance >= 800 },
+      ]);
+    },
+    solution: () => robotCircuit('avoid', ROBOT_CODE.avoid),
+  },
+  {
+    id: 'c-robot-labirent',
+    title: 'Labirentten çık',
+    difficulty: 3,
+    robot: 'maze',
+    brief: 'Robot dünyasının **labirentinde** sol alttan başlayıp sağ üstteki **çıkışa** ulaş. Ön HC-SR04 (11/12) ve sağ HC-SR04 (3/4) var.',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'hcsr04'],
+    hint: 'Sağ el kuralı: sağ duvara sabit uzaklıkta (≈20 cm) kal. Sağ açılırsa sağa sap, önün kapanırsa sola dön.',
+    lesson: 'l12-robot',
+    start: () => robotCircuit('maze', ROBOT_STUB),
+    score(x) {
+      const r = robotRun(x, 'maze', 60);
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `60 s içinde çıkışa ulaştı${r.st.goal ? ` (${sec(r.st.goalTime)})` : ''}`, ok: r.st.goal, req: true },
+        { text: '30 s’den kısa sürede', ok: r.st.goal && r.st.goalTime < 30 },
+        { text: `Hiç çarpmadı (çarpışma: ${r.st.collisions})`, ok: r.st.goal && r.st.collisions === 0 },
+      ]);
+    },
+    solution: () => robotCircuit('maze', ROBOT_CODE.maze),
+  },
   {
     id: 'c-led10',
     title: 'LED’den tam 10 mA geçir',

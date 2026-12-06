@@ -7,6 +7,7 @@ import { perfResistors, stripLed, kitBoard, brokenBoard } from './lessons/l13.js
 import { MORE_PROJECTS } from './presets-extra.js';
 import { R3_PROJECTS, R3_META } from './presets-r3.js';
 import { IC_PROJECTS, IC_META } from './presets-ic.js';
+import { ROBOT_PROJECTS } from './presets-robot.js';
 
 /** Bir dersin başlangıç devresi; kodlu adımın çözümüyle (varsa) */
 function fromLesson(id, solvedStep) {
@@ -38,13 +39,16 @@ export const EXTRA_PROJECTS = [
   { group: 'Lehim atölyesi', name: 'Arızalı kart: tamir et', build: () => brokenBoard().c },
 ];
 
-export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_PROJECTS, ...IC_PROJECTS];
+export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_PROJECTS, ...IC_PROJECTS, ...ROBOT_PROJECTS];
 
 // zorluk: 1 kolay, 2 orta, 3 ileri · desc: kısa açıklama · lesson: ilgili ders
 const M = (lvl, desc, lesson) => ({ lvl, desc, lesson });
 export const META = {
   ...R3_META,
   ...IC_META,
+  'Çizgi izleyen robot': M(2, 'İki TCRT5000 sensörüyle siyah bandı izleyen robot araba. Robot dünyasında oval pistte tur atar.', 'l12-robot'),
+  'Engelden kaçan robot': M(2, 'HC-SR04 önündeki engeli ölçer; yaklaşınca geri çekilip döner. Robot dünyasındaki engel parkurunda dene.', 'l12-robot'),
+  'Labirent çözen robot': M(3, 'Ön ve sağ ultrason sensörüyle sağ duvarı takip ederek (sağ el kuralı) labirentten çıkar.', 'l12-robot'),
   'Basit ampul': M(1, 'Pil, anahtar ve ampulden oluşan en basit kapalı devre. Anahtarla akımı aç-kapat.', 'l1-elektrik'),
   'Seri dirençler': M(1, 'Aynı akım, paylaşılan gerilim: seri bağlı dirençlerde Kirchhoff gerilim yasası.', 'l2-seri'),
   'Paralel ampuller': M(1, 'Aynı gerilim, paylaşılan akım: paralel kollar ve toplam akım.', 'l2-paralel'),

@@ -542,3 +542,17 @@
 :root.aland .browser-bar { grid-template-columns: 40px 40px 1fr; }
 :root.aland #nb-go { display: none; }
 :root.aland #net-web .browser-bar input { min-width: 0; }
+
+/* v1.19 robot dünyası */
+:root.md3 .rw-card { background: var(--md-surface-high) !important; }
+:root.md3 .rw-side { border-color: var(--md-outline-variant); }
+:root.md3 .rw-side h4 { font: 500 14px/20px var(--ui); text-transform: none; letter-spacing: 0.1px; color: var(--md-on-surface-variant); }
+:root.md3 .rw-seg { border: 1px solid var(--md-outline); border-radius: 20px; }
+:root.md3 .rw-seg button { min-height: 40px; font: 500 14px var(--ui); color: var(--md-on-surface); border-left-color: var(--md-outline) !important; }
+:root.md3 .rw-seg button.on { background: var(--md-secondary-container) !important; color: var(--md-on-secondary-container) !important; }
+:root.md3 .rw-view { border-radius: 16px; overflow: hidden; margin: 0 0 12px 12px; }
+:root.aland .rw-body { grid-template-columns: 1fr minmax(240px, 30vw); }
+:root.aland .rw-view { margin: 0 0 8px 8px; }
+:root.aland .rw-side { gap: 8px; }
+:root.aland .rw-actions button, :root.aland .rw-seg button { min-height: 44px; }
+:root.aland .rw-hud span { font-size: 12px; padding: 3px 8px; }

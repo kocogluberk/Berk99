@@ -1,6 +1,18 @@
 // Seviye 12 — Mini projeler
 // Öğrenilenleri birleştiren uzun projeler: park sensörü, akıllı ev ışığı, hava istasyonu, hırsız alarmı.
+import { robotCircuit, ROBOT_CODE } from '../presets-robot.js';
 import { lab, withCode, first, lastLine, serialHas, high, low, hasCode, noError, I, oledText, pinAt, sketch, sym, ARROW_DEF } from './kit.js';
+
+/** Robot dünyası açıksa son durum (ders adımları okur). */
+const robotStats = () => {
+  const w = globalThis.__robotWorld;
+  return w ? { ...w.stats, track: w.track.id } : null;
+};
+const ROBOT_LINE_STUB = ROBOT_CODE.line.replace(/void loop\(\) \{[\s\S]*$/, `void loop() {
+  // TODO: SOL ve SAG sensörlerini oku (digitalRead), çizgiye göre dön
+  motorlar(HIZ, HIZ);
+}
+`);
 
 // ------------------------------------------------------------------ 12.1 park sensörü
 
@@ -369,5 +381,43 @@ export const L12 = [
     ],
     summary: ['enum + switch ile durum makinesi.', 'Seri porttan komut: readStringUntil + trim.', 'Her geçişi ve yanlış girişi test et.'],
     further: '3 yanlış şifreden sonra 30 saniye kilitlen (millis) ve buzzer’ı farklı bir sesle çal; şifreyi EEPROM’da sakla.',
+  },
+
+  // ------------------------------------------------------------------ 12.5 robot
+  {
+    id: 'l12-robot',
+    level: 12,
+    title: '12.5 Proje: çizgi izleyen robot',
+    tagline: 'Algıla → karar ver → sür (kapalı çevrim)',
+    duration: '40 dk',
+    parts: ['Arduino Uno', 'L298N', '2 × TT motor', '2 × TCRT5000', '7,4 V pil'],
+    goals: ['Diferansiyel sürüşle (iki tekerlek) yön değiştirmek', 'Çizgi sensörünü okuyup motorlara karar vermek', 'Robot dünyasında kodu pist üzerinde denemek'],
+    theory: [
+      { h: 'Diferansiyel sürüş' },
+      { p: 'Robotun direksiyonu yoktur: iki tekerleğin **hız farkı** onu döndürür. İkisi aynı hızda → düz; sol yavaş → sola; biri ileri biri geri → **yerinde** döner. Arkadaki serbest (sarhoş) teker yalnızca dengeyi sağlar.' },
+      { fig: sketch(`${ARROW_DEF}${sym.box(190, 70, 120, 70, 'Robot')}${sym.arrow(130, 95, 130, 25, 'sol hız')}${sym.arrow(250, 95, 250, 45, 'sağ hız')}${sym.text(190, 140, 'sol > sağ → sağa döner')}`, 380, 160) },
+      { h: 'Çizgi sensörü (TCRT5000)' },
+      { p: 'Kızılötesi LED zemine ışık yollar, fototransistör yansımayı ölçer. **Beyaz** zemin yansıtır → OUT **LOW**; **siyah** bant ışığı yutar → OUT **HIGH**. İki sensör bandın iki yanına yerleştirilir: normalde ikisi de beyaz görür.' },
+      { table: { head: ['Sol', 'Sağ', 'Anlamı', 'Hareket'], rows: [['beyaz', 'beyaz', 'çizgi ortada', 'düz git'], ['siyah', 'beyaz', 'çizgi sola kaydı', 'sola dön'], ['beyaz', 'siyah', 'çizgi sağa kaydı', 'sağa dön'], ['siyah', 'siyah', 'kesişim / dik dönüş', 'düz geç (ya da dur)']] } },
+      { h: 'Kapalı çevrim kontrol' },
+      { p: 'Robot her döngüde sensörü okur, hatayı düzeltecek yönde sürer ve hemen tekrar okur. Bu **açma-kapama (bang-bang)** kontrolüdür; hız arttıkça döngü hızlı olmazsa robot virajda çizgiyi kaçırır.' },
+      { box: 'tip', text: 'Robot dünyasını **Araçlar → 🤖 Robot dünyası** ya da komut paletinden (Ctrl+K) açabilirsin. Sensör LED’leri kırmızıysa altında siyah bant var.' },
+    ],
+    setup: () => robotCircuit('line', ROBOT_LINE_STUB),
+    setupText: 'Robot devresi hazır: L298N (ENA 5, IN1 7, IN2 8, IN3 9, IN4 10, ENB 6), sol sensör pin 2, sağ sensör pin 3. Başlangıç kodu yalnızca düz gidiyor.',
+    steps: [
+      { text: '**Araçlar → 🤖 Robot dünyası**’nı aç, **Oval çizgi pisti**ni seç ve simülasyonu başlat. Robot düz gidip pisti terk edecek.', check: (x) => (robotStats()?.distance ?? 0) > 50, why: 'Kod sensörlere bakmıyor: çizgi döndüğünde robot dönmüyor.' },
+      { kind: 'predict', text: 'Sol sensör **siyah**, sağ sensör **beyaz** görüyor. Robot ne yapmalı?', options: ['Sağa dönmeli', 'Sola dönmeli', 'Durmalı', 'Geri gitmeli'], answer: 1, why: 'Çizgi soldaki sensörün altına kaydı: robotun burnunu sola çevirmek gerekir (sol tekerleği yavaşlat).' },
+      { text: '**Kod görevi:** iki sensörü oku ve tabloya göre motorları sür. Robot oval pistte **bir tur** atsın (robot dünyasında “🔁 1”).', code: true, solution: ROBOT_CODE.line, check: (x) => (robotStats()?.laps ?? 0) >= 1 && noError(x), why: 'Sensör → karar → motor döngüsü saniyede yüzlerce kez döner; robot çizginin iki yanında zikzak yaparak ilerler.' },
+      { kind: 'calc', text: 'TT motor çıkışı **200 dev/dk**, tekerlek çapı **6,6 cm**. Robotun en yüksek hızı kaç cm/s?', unit: 'cm/s', answer: 69.1, tol: 0.04, why: 'v = (200 / 60) × π × 6,6 ≈ 69 cm/s. Gerçekte yük ve PWM yüzünden daha yavaş gider.' },
+      { text: 'Pisti **Sekiz pisti** yap ve aynı kodla bir tur daha at. Kesişimde ne oluyor?', check: () => robotStats()?.track === 'eight' && (robotStats()?.laps ?? 0) >= 1, why: 'Kesişimde iki sensör aynı anda siyah görür; kod bu durumda düz gittiği için robot doğru kola devam eder.' },
+    ],
+    quiz: [
+      { q: 'Diferansiyel sürüşlü bir robot nasıl sola döner?', options: ['Ön tekerleği çevirerek', 'Sol tekerleği sağdan yavaş döndürerek', 'Sağ tekerleği durdurarak', 'Sarhoş tekerle'], answer: 1, explain: 'Sol yavaş, sağ hızlı → burun sola döner.' },
+      { q: 'TCRT5000 siyah bant üzerinde ne verir?', options: ['LOW', 'HIGH', 'Analog 2,5 V', 'Hiçbir şey'], answer: 1, explain: 'Siyah ışığı yutar, yansıma olmaz → çıkış HIGH.' },
+      { q: 'Robot virajda çizgiyi kaçırıyorsa ilk ne denenir?', options: ['Pili büyüt', 'Hızı düşür ya da dönüşü sertleştir', 'Sensörü kaldır', 'delay() ekle'], answer: 1, explain: 'Daha yavaş robotun döngü başına aldığı yol azalır; sert dönüş çizgiye daha çabuk döner. delay() tepkiyi geciktirir.' },
+    ],
+    summary: ['İki tekerleğin hız farkı = dönüş.', 'TCRT5000: beyaz → LOW, siyah → HIGH.', 'Algıla → karar ver → sür döngüsü (kapalı çevrim).'],
+    further: 'Üçüncü bir orta sensör ekle ve hata = (sol − sağ) ile oransal (P) kontrol yaz: robot zikzak yapmadan daha hızlı gider.',
   },
 ];

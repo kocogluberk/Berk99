@@ -188,7 +188,10 @@ function frame(dt) {
   }
   checkDebugger();
   view.setLive(running && speed > 0);
-  if (running) sim.advance(dt * speed);
+  if (running) {
+    if (robotWin?.active) robotWin.advance(sim, dt * speed);
+    else sim.advance(dt * speed);
+  }
   else if (sim.needSolve || !sim.result) sim.refresh();
   const res = sim.result;
   if (!res) return;
@@ -216,6 +219,7 @@ function frame(dt) {
 function changed() {
   panelForce = true;
   sensors?.prune(circuit);
+  robotWin?.refresh();
   sim.changed();
   const r = sim.refresh();
   view.setResult(r, sim.states);
@@ -359,6 +363,7 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   },
   getCtx: () => ({ circuit, sim }),
   toast: (m, k) => toast(m, k),
+  openRobot: (o) => robotWorld.open(o),
   setLibraryFilter: (types, label) => library.setFilter(types, label),
   printCertificate: (html) => printDocument(html, 'devre3b-sertifika.pdf'),
   // kodlama dersleri: devredeki ilk kartın kodunu değiştir / düzenleyiciyi aç
@@ -384,6 +389,7 @@ var tools = new ToolsPanel($('#pane-tools'), {
   openPhoto: () => openPhotoWindow(),
   openData: () => dataLab.open(),
   openPcb: () => pcbEditor.open(),
+  openRobot: () => robotWorld.open(),
   openFormulas: () => openFormulas({ print: (body) => printDocument(printPage('Arcyra — formül kartları', body), 'formul-kartlari.pdf') }),
   selected: () => {
     const s = view.selected;
@@ -606,6 +612,7 @@ function loadProject(p) {
   built.name = p.name;
   loadCircuit(built, { tidy: true });
   setStatus(`“${p.name}” projesi yüklendi.`);
+  if (p.robot) robotWorld.open({ track: p.robot.track });
 }
 
 const projectsPanel = initProjectsPanel($('#preset-list'), {
@@ -782,6 +789,22 @@ const loadPcb = lazy(() =>
   ),
 );
 var pcbEditor = { open: () => loadPcb().then((e) => e.open()) };
+// Robot dünyası: motorlar tekerlekleri, sensörler pisti görür (ayrı 3B sahne, ilk açılışta yüklenir)
+var robotWin = null;
+const loadRobot = lazy(() =>
+  import('./ui/robot-world.js').then(({ RobotWindow }) => {
+    robotWin = new RobotWindow($('#robot-modal'), {
+      getCircuit: () => circuit,
+      isRunning: () => running,
+      toggleRun: () => $('#btn-run').click(),
+      resetSim: () => $('#btn-reset').click(),
+      occlude: (on) => view.setOccluded(on || schematic.visible),
+      toast: (m, k) => toast(m, k),
+    });
+    return robotWin;
+  }),
+);
+var robotWorld = { open: (o) => loadRobot().then((w) => w.open(o)) };
 function renderMeter() {
   meter.sync(circuit, sim, view.selected?.kind === 'comp' ? view.selected.id : null);
   meter.draw();
@@ -3025,6 +3048,7 @@ const palette = initPalette({
     }
     items.push({ group: t('Komutlar'), icon: '📈', label: t('Veri analizi ve grafik çizici'), run: () => dataLab.open() });
     items.push({ group: t('Komutlar'), icon: '🟩', label: t('PCB tasarla (Gerber)'), run: () => pcbEditor.open() });
+    items.push({ group: t('Komutlar'), icon: '🤖', label: t('Robot dünyası'), run: () => robotWorld.open() });
     const lng = $('#lang');
     items.push({
       group: t('Komutlar'),
@@ -3151,6 +3175,7 @@ window.__app = {
   // denetim betikleri için pencere açıcılar
   ui: {
     pcb: () => pcbEditor.open(),
+    robot: (o) => robotWorld.open(o),
     data: () => dataLab.open(),
     glossary: () => openGlossary(),
     palette: () => palette.open(),

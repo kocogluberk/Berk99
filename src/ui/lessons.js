@@ -328,11 +328,22 @@ export class LessonPanel {
     this.root.querySelector('.ch-start').onclick = () => {
       this.opts.loadCircuit?.(c.start());
       this.opts.setLibraryFilter?.(c.allowed, c.title);
-      this.opts.toast?.('Görev tezgâhı kuruldu. Parçalar sekmesinden izin verilen parçaları ekle.');
+      this.opts.toast?.(c.robot ? 'Görev tezgâhı kuruldu. Kodu yaz, robot dünyasında dene; hazır olunca “Kontrol et”.' : 'Görev tezgâhı kuruldu. Parçalar sekmesinden izin verilen parçaları ekle.');
+      if (c.robot) this.opts.openRobot?.({ track: c.robot });
     };
     this.root.querySelector('.ch-eval').onclick = () => {
       const ctx = this.opts.getCtx?.();
       if (!ctx) return;
+      if (c.robot && !this._robotWait) {
+        // pistte başsız deneme birkaç saniye sürer: önce bildirimi göster
+        this._robotWait = true;
+        this.opts.toast?.('🤖 Robot pistte deneniyor…');
+        setTimeout(() => {
+          this.root.querySelector('.ch-eval')?.click();
+          this._robotWait = false;
+        }, 60);
+        return;
+      }
       this.chResult = scoreChallenge(c, ctx);
       if (this.chResult.stars > best) {
         this.progress.__ch = { ...(this.progress.__ch || {}), [c.id]: this.chResult.stars };
@@ -617,6 +628,7 @@ export class LessonPanel {
       try {
         this.opts.loadCircuit?.(l.setup());
         this.opts.toast?.('Başlangıç devresi kuruldu.');
+        if (l.id === 'l12-robot') this.opts.openRobot?.({ track: 'oval' });
       } catch (err) {
         this.opts.toast?.(`Devre kurulamadı: ${err.message}`, 'bad');
       }

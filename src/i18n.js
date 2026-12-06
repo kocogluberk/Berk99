@@ -55,6 +55,39 @@ const CAT_EN = {
 };
 
 const DICT = {
+  // v1.19 robot dünyası
+  'Serbest sürüş': 'Free driving',
+  'Labirentin çıkışına ulaş': 'Reach the exit of the maze',
+  '60 s boyunca çarpmadan dolaş (en az 5 m)': 'Drive for 60 s without hitting anything (at least 5 m)',
+  'Kesişimden düz geçerek sekizi tamamla': 'Complete the figure eight, going straight through the crossing',
+  'Çizgiyi kaybetmeden tur at': 'Complete a lap without losing the line',
+  '🤖 Robot dünyası': '🤖 Robot world',
+  'Robot dünyası': 'Robot world',
+  'Devrendeki motorlar tekerlekleri, sensörler gerçek pisti görür. Kodu değiştir, robotun nasıl davrandığını izle.': 'Your circuit’s motors drive the wheels and its sensors see the track. Change the code and watch how the robot behaves.',
+  'Pist': 'Track',
+  'Oval çizgi pisti': 'Oval line track',
+  'Sekiz pisti': 'Figure-eight track',
+  'Engel parkuru': 'Obstacle course',
+  'Labirent': 'Maze',
+  'Serbest alan': 'Free area',
+  '↺ Baştan': '↺ Restart',
+  'Takip': 'Follow',
+  'Üstten': 'Top',
+  'Serbest': 'Free',
+  'Bağlantılar': 'Connections',
+  'Sol tekerlek': 'Left wheel',
+  'Sağ tekerlek': 'Right wheel',
+  '⏸ Duraklat': '⏸ Pause',
+  '▶ Başlat': '▶ Start',
+  '🏁 Görev tamamlandı!': '🏁 Task complete!',
+  'Motor ilk ucu (+) daha yüksek gerilimdeyse tekerlek ileri döner. Sensörler etiket sırasıyla yerleşir.': 'A wheel turns forward when the motor’s first (+) lead is at the higher voltage. Sensors are placed in label order.',
+  'Sensör yok: robot yalnızca kodla sürülür.': 'No sensors: the robot is driven by code only.',
+  'Robotlar': 'Robots',
+  'Çizgi izleyen robot': 'Line-following robot',
+  'Engelden kaçan robot': 'Obstacle-avoiding robot',
+  'Labirent çözen robot': 'Maze-solving robot',
+  'Robotu başa al, programı yeniden başlat': 'Put the robot back at the start and restart the program',
+  '🤖 Robot pistte deneniyor…': '🤖 Testing the robot on the track…',
   // PCB editörü
   Yüklenemedi: 'Could not load',
   'PCB tasarımı': 'PCB design',
@@ -340,6 +373,9 @@ const DICT = {
 };
 
 const PATTERNS = [
+  [/^Görev: (.+)$/, (m) => `Task: ${t(m[1])}`],
+  [/^〰 (.+) → çizgi sensörü \((sol|sağ|orta)\)$/, (m) => `〰 ${m[1]} → line sensor (${{ sol: 'left', sağ: 'right', orta: 'middle' }[m[2]]})`],
+  [/^📡 (.+) → ultrason \((ön|sağ|sol)\)$/, (m) => `📡 ${m[1]} → ultrasonic (${{ ön: 'front', sağ: 'right', sol: 'left' }[m[2]]})`],
   [/^Kart Wi-Fi'ye bağlı değil\. Simülasyondaki ağ: (.+) \(şifre: (.+)\)\.$/, (m) => `The board is not connected to Wi-Fi. Network in the simulation: ${m[1]} (password: ${m[2]}).`],
   [/^Kartın IP adresi (\S+)\. Web sunucusu başlatılmadı \(server\.begin\(\)\)\.$/, (m) => `The board's IP address is ${m[1]}. No web server started (server.begin()).`],
   [/^(\d+) parça · (\d+) düğüm · (\d+) kablo$/, (m) => `${m[1]} parts · ${m[2]} nodes · ${m[3]} wires`],
