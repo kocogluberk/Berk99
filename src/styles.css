@@ -1829,3 +1829,52 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
   .rw-body { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
   .rw-side { border-left: 0; border-top: 1px solid var(--line); max-height: 40vh; }
 }
+
+/* ------------------------------------------------------------------ yapay zekâ asistanı */
+.ai-btn .ico { color: var(--accent); }
+#info section.ai-panel { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; background: linear-gradient(180deg, var(--accent-soft), transparent 64px); }
+#info section.ai-panel[hidden] { display: none; }
+.ai-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; }
+.ai-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ai-spark { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 15px; flex: none; }
+#info .ai-title h2 { margin: 0; padding: 0; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--text-strong, var(--text)); cursor: default; }
+#info .ai-title h2::before { display: none; }
+.ai-title small { color: var(--muted); font-size: 11px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-actions { display: flex; gap: 2px; }
+.ai-log { display: flex; flex-direction: column; gap: 8px; max-height: min(56vh, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.ai-log:empty { display: none; }
+.ai-msg { font-size: 13px; line-height: 1.5; border-radius: 12px; padding: 8px 11px; max-width: 100%; overflow-wrap: anywhere; }
+.ai-msg.user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; max-width: 88%; }
+.ai-msg.bot { background: var(--panel-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.ai-msg.err { background: color-mix(in srgb, #e5484d 14%, transparent); border: 1px solid color-mix(in srgb, #e5484d 40%, transparent); }
+.ai-msg p { margin: 0 0 6px; }
+.ai-msg p:last-child { margin-bottom: 0; }
+.ai-msg ul, .ai-msg ol { margin: 2px 0 6px; padding-left: 20px; }
+.ai-msg .ai-h { font-weight: 700; }
+.ai-msg code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; background: color-mix(in srgb, var(--text) 9%, transparent); padding: 0 4px; border-radius: 4px; }
+.ai-msg pre.ai-code { margin: 4px 0 8px; padding: 8px 10px; background: var(--bg, #0e1024); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; max-height: 320px; }
+.ai-msg pre.ai-code code { background: none; padding: 0; white-space: pre; }
+.ai-dots { color: var(--muted); animation: ai-pulse 1.2s ease-in-out infinite; }
+@keyframes ai-pulse { 50% { opacity: 0.45; } }
+.ai-tools { display: flex; flex-direction: column; gap: 4px; }
+.ai-tools:empty { display: none; }
+.ai-tools + .ai-text:not(:empty) { margin-top: 8px; }
+.ai-tool { font-size: 12px; padding: 3px 8px; border-radius: 7px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); }
+.ai-tool.bad { background: color-mix(in srgb, #e5484d 14%, transparent); }
+.ai-undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); }
+.ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-chips[hidden] { display: none; }
+.ai-chips .chip { border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; font-size: 12px; cursor: pointer; color: var(--text); text-align: left; }
+.ai-chips .chip:disabled { opacity: 0.5; cursor: default; }
+.ai-key .hint { margin: 0 0 6px; }
+.ai-keyrow { display: flex; gap: 6px; }
+.ai-keyrow input { flex: 1; min-width: 0; }
+.ai-form { display: flex; gap: 6px; align-items: flex-end; }
+.ai-input { flex: 1; min-width: 0; resize: vertical; min-height: 40px; max-height: 160px; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
+.ai-input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.ai-send { height: 40px; min-width: 72px; }
+.ai-send.danger { background: #e5484d; border-color: #e5484d; color: #fff; }
+.ai-foot { margin: 0; font-size: 11px; }
+:root.aland #info section.ai-panel .ai-log { max-height: none; flex: 1; min-height: 120px; }
+:root.aland .ai-send, :root.aland .ai-chips .chip, :root.aland .ai-actions .ib { min-height: 44px; }
+.ai-title > div { min-width: 0; }

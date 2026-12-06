@@ -100,6 +100,9 @@ export function initMobileLayout() {
     openSetup() {
       show('setup');
     },
+    openInfo() {
+      if (isPhone()) show('info');
+    },
     /** sahneye bir şey eklendi / proje yüklendi: sahneyi göster */
     revealStage() {
       if (isPhone() && open === 'setup') close();

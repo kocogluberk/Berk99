@@ -805,6 +805,60 @@ const loadRobot = lazy(() =>
   }),
 );
 var robotWorld = { open: (o) => loadRobot().then((w) => w.open(o)) };
+// Yapay zekâ asistanı (Claude): devreyi görür, açıklar, araçlarla düzeltir; ilk açılışta yüklenir
+let aiPanel = null;
+const loadAssistant = lazy(() =>
+  Promise.all([import('./ui/assistant.js'), import('./assistant/context.js')]).then(([{ AssistantPanel }, { summarizeCircuit }]) => {
+    const summary = () => {
+      const sel = view.selected?.kind === 'comp' ? circuit.getComponent(view.selected.id)?.label : null;
+      return summarizeCircuit(circuit, sim, { hazards: sim.result ? analyzeSafety(circuit, sim) : [], selected: sel });
+    };
+    aiPanel = new AssistantPanel($('#ai-panel'), {
+      app: {
+        get circuit() {
+          return circuit;
+        },
+        record: () => record(),
+        changed: () => changed(),
+        load: (c) => loadCircuit(c, { tidy: true }),
+        loadCode: (c, code) => loadBoardCode(c, code),
+        run: (secs) => runSimFor(secs).then(summary),
+        select: (ids) => view.select(ids.length === 1 ? { kind: 'comp', id: ids[0] } : { kind: 'multi', ids }),
+        summary,
+      },
+      summary,
+      lang: () => lang(),
+      undo: () => undo(),
+      toast: (m, k) => toast(m, k),
+      onShow: () => {
+        setInfoTab('ai');
+        androidUI?.setSide('meas');
+        mobileUI.openInfo?.();
+      },
+      onHide: () => {
+        if (infoTab === 'ai') setInfoTab('code');
+      },
+    });
+    return aiPanel;
+  }),
+);
+const assistant = {
+  open: (prompt) => loadAssistant().then((p) => p.open(prompt)),
+  toggle: () => (aiPanel && !aiPanel.el.hidden ? aiPanel.close() : assistant.open()),
+};
+/** Simülasyonu (durdurulmuş olsa da) secs saniye ilerlet; arayüz donmasın diye parça parça. */
+async function runSimFor(secs) {
+  const end = sim.time + secs;
+  const t0 = performance.now();
+  while (sim.time < end - 1e-9 && performance.now() - t0 < 20000) {
+    const s0 = sim.time;
+    sim.advance(Math.min(0.05, end - sim.time));
+    if (sim.time <= s0) break;
+    if (performance.now() - t0 > 30) await new Promise((r) => setTimeout(r, 0));
+  }
+  view.setResult(sim.result, sim.states);
+  refreshUI();
+}
 function renderMeter() {
   meter.sync(circuit, sim, view.selected?.kind === 'comp' ? view.selected.id : null);
   meter.draw();
@@ -817,6 +871,7 @@ const INFO_TABS = [
   ['meter', 'Ölçüm', ['meter-card']],
   ['props', 'Özellikler', ['safety-panel', 'props', 'debug-panel', 'la-panel', 'scope-panel', 'board-panel', 'net-panel']],
   ['analysis', 'Analiz', ['analysis', 'bom']],
+  ['ai', 'Asistan', ['ai-panel']],
 ];
 let infoTab = 'code';
 {
@@ -827,7 +882,8 @@ let infoTab = 'code';
   $('#info').prepend(nav);
   nav.addEventListener('click', (e) => {
     const b = e.target.closest('[data-itab]');
-    if (b) setInfoTab(b.dataset.itab);
+    if (b?.dataset.itab === 'ai') assistant.open();
+    else if (b) setInfoTab(b.dataset.itab);
   });
 }
 function setInfoTab(id) {
@@ -1967,6 +2023,7 @@ function showContextMenu({ hit, x, y }) {
       { icon: 'center', label: 'Odakla', run: () => view.focusSelected() },
     );
     if (!fixed) items.push({ icon: 'note', label: 'Teknik bilgi kartı', run: () => openDatasheet(c.type, c) });
+    if (!fixed) items.push({ icon: 'spark', label: 'Asistana sor', run: () => assistant.open(`${c.label}: `) });
     items.push({ sep: true }, labelsItem(), { sep: true }, { icon: 'trash', label: 'Sil', kbd: 'Del', danger: true, run: deleteSelected });
   } else if (hit?.kind === 'wire') {
     const w = circuit.getWire(hit.id);
@@ -2201,7 +2258,8 @@ window.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (mod) {
     const k = e.key.toLowerCase();
-    if (k === 'z' && !e.shiftKey) undo();
+    if (k === 'i') assistant.toggle();
+    else if (k === 'z' && !e.shiftKey) undo();
     else if (k === 'y' || (k === 'z' && e.shiftKey)) redo();
     else if (k === 'c') copySelected();
     else if (k === 'v') paste();
@@ -3018,7 +3076,7 @@ const palette = initPalette({
     const keyOf = (s) => /\(([^)]*)\)\s*$/.exec(String(s || ''))?.[1] || '';
     // üst çubuktaki komutlar
     for (const b of document.querySelectorAll('#appbar button[title]')) {
-      if (!visible(b) || b.id === 'btn-palette') continue;
+      if (!visible(b) || b.id === 'btn-palette' || b.id === 'btn-ai') continue;
       items.push({ group: t('Komutlar'), icon: '⌘', label: strip(b.title), hint: keyOf(b.title), run: () => b.click() });
     }
     for (const l of document.querySelectorAll('#appbar label.tgl')) {
@@ -3049,6 +3107,7 @@ const palette = initPalette({
     items.push({ group: t('Komutlar'), icon: '📈', label: t('Veri analizi ve grafik çizici'), run: () => dataLab.open() });
     items.push({ group: t('Komutlar'), icon: '🟩', label: t('PCB tasarla (Gerber)'), run: () => pcbEditor.open() });
     items.push({ group: t('Komutlar'), icon: '🤖', label: t('Robot dünyası'), run: () => robotWorld.open() });
+    items.push({ group: t('Komutlar'), icon: '✦', label: t('Yapay zekâ asistanı'), hint: 'Ctrl+I', run: () => assistant.open() });
     const lng = $('#lang');
     items.push({
       group: t('Komutlar'),
@@ -3122,6 +3181,7 @@ const palette = initPalette({
   },
 });
 $('#btn-palette').addEventListener('click', () => palette.open());
+$('#btn-ai').addEventListener('click', () => assistant.toggle());
 
 // Android: yalnız yatay, görseldeki stüdyo düzeni (üst çubuk, araç rayı, sahne, Parçalar / Ölçümler, durum çubuğu)
 var androidUI = document.documentElement.classList.contains('md3')
@@ -3179,6 +3239,7 @@ window.__app = {
     data: () => dataLab.open(),
     glossary: () => openGlossary(),
     palette: () => palette.open(),
+    ai: (p) => assistant.open(p),
     code: (c) => editCode(c),
   },
   solder,

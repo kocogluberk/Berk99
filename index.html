@@ -52,6 +52,7 @@
           </select>
           <button id="btn-reset" class="ib" data-icon="reset" title="Simülasyonu sıfırla (kondansatörler boşalır, programlar yeniden başlar)"></button>
         </div>
+        <button id="btn-ai" class="ib ai-btn" data-icon="spark" title="Yapay zekâ asistanı (Ctrl+I)"></button>
         <button id="btn-palette" class="ib" data-icon="search" title="Komut paleti: komut, parça veya proje ara (Ctrl+K)"></button>
         <button id="btn-save2" class="ib" data-icon="save" title="Kaydet (Ctrl+S)"></button>
         <div class="settings-wrap">
@@ -203,6 +204,7 @@
       </main>
 
       <aside id="info" class="panel">
+        <section id="ai-panel" class="ai-panel" hidden></section>
         <section id="code-card" class="card-code" hidden>
           <div class="card-head"><h2 class="card-title"><span data-icon="code"></span><span>Kod · <span id="code-file">main.ino</span></span></h2>
             <div class="code-actions"><button id="code-edit" class="small" data-icon="edit" data-text="Düzenle" title="Kod düzenleyicide aç"></button><button id="code-more" class="ib" data-icon="more" title="Diğer"></button>

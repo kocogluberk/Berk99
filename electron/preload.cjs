@@ -1,6 +1,8 @@
 // Arayüze yalnızca gerekli, güvenli API'leri açar.
 const { contextBridge, ipcRenderer } = require('electron');
 
+let chatId = null; // süren asistan isteği (iptal için)
+
 contextBridge.exposeInMainWorld('devre', {
   saveCircuit: (json) => ipcRenderer.invoke('circuit:save', json),
   openCircuit: () => ipcRenderer.invoke('circuit:open'),
@@ -13,6 +15,25 @@ contextBridge.exposeInMainWorld('devre', {
     setKey: (key) => ipcRenderer.invoke('vision:setKey', key),
     clearKey: () => ipcRenderer.invoke('vision:clearKey'),
     recognize: (req) => ipcRenderer.invoke('vision:recognize', req),
+  },
+  // yapay zekâ asistanı (aynı anahtar; yanıt metni parça parça gelir)
+  assistant: {
+    hasKey: () => ipcRenderer.invoke('assistant:hasKey'),
+    chat: async (body, onDelta) => {
+      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      const h = (_e, d) => {
+        if (d?.id === id) onDelta?.(d.text);
+      };
+      ipcRenderer.on('assistant:delta', h);
+      chatId = id;
+      try {
+        return await ipcRenderer.invoke('assistant:chat', { id, body });
+      } finally {
+        ipcRenderer.removeListener('assistant:delta', h);
+        if (chatId === id) chatId = null;
+      }
+    },
+    cancel: () => (chatId ? ipcRenderer.invoke('assistant:cancel', chatId) : Promise.resolve(false)),
   },
   // otomatik güncelleme
   update: {

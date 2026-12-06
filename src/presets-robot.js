@@ -107,8 +107,8 @@ function base(codeText) {
   const d = c.addComponent('l298n', {}, { x: 4, z: -11 });
   const bat = c.addComponent('battery', { voltage: 7.4, model: 'custom' }, { x: 14, z: -4 });
   bat.label = 'Pil (2S Li-ion)';
-  const mL = c.addComponent('ttmotor', {}, { x: -4, z: -17 });
-  const mR = c.addComponent('ttmotor', {}, { x: 12, z: -17 });
+  const mL = c.addComponent('ttmotor', { ratedPower: 3 }, { x: -4, z: -17 });
+  const mR = c.addComponent('ttmotor', { ratedPower: 3 }, { x: 12, z: -17 });
   W(P(bat, '+'), P(d, '12V'), 'red');
   W(P(bat, '−'), P(d, 'GND'), 'black');
   W(P(b, 'GND'), P(d, 'GND'), 'black');

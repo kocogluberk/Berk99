@@ -556,3 +556,14 @@
 :root.aland .rw-side { gap: 8px; }
 :root.aland .rw-actions button, :root.aland .rw-seg button { min-height: 44px; }
 :root.aland .rw-hud span { font-size: 12px; padding: 3px 8px; }
+
+/* asistan */
+:root.md3 #info section.ai-panel { background: var(--md-surface-low); }
+:root.md3 .ai-spark { background: var(--md-primary); color: var(--md-on-primary); border-radius: 12px; }
+:root.md3 .ai-msg.user { background: var(--md-primary); color: var(--md-on-primary); border-radius: 20px 20px 6px 20px; }
+:root.md3 .ai-msg.bot { background: var(--md-surface-high); border: 0; border-radius: 20px 20px 20px 6px; }
+:root.md3 .ai-chips .chip { border-color: var(--md-outline-variant); border-radius: 8px; min-height: 32px; font: 500 14px/20px var(--ui); }
+:root.md3 .ai-input { border-radius: 4px 4px 0 0; border: 0; border-bottom: 1px solid var(--md-outline); background: var(--md-surface-high); font-size: 16px; }
+:root.md3 .ai-send { border-radius: 20px; }
+/* yatay Android: sekme çubuğu dar; asistan üst çubuktaki ✦ düğmesiyle açılır */
+:root.md3 #info-tabs [data-itab="ai"] { display: none; }

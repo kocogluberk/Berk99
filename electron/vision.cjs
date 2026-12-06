@@ -82,4 +82,4 @@ function register() {
   });
 }
 
-module.exports = { register };
+module.exports = { register, readKey };

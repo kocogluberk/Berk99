@@ -129,6 +129,7 @@ function buildMenu() {
 function registerIpc() {
   require('./arduino.cjs').register(() => win);
   require('./vision.cjs').register();
+  require('./assistant.cjs').register();
   require('./updater.cjs').register(() => win);
   ipcMain.handle('circuit:save', async (_e, json) => {
     if (typeof json !== 'string') throw new Error('Geçersiz veri');

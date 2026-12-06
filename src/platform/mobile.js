@@ -147,6 +147,39 @@ const vision = {
   },
 };
 
+// Yapay zekâ asistanı: Anthropic SDK ilk kullanımda yüklenir; aynı anahtar, akışlı yanıt.
+let chatStream = null;
+const assistant = {
+  hasKey: async () => !!(await readKey()),
+  chat: async (body, onDelta) => {
+    const key = await readKey();
+    if (!key) return { ok: false, code: 'nokey', message: 'Önce Anthropic API anahtarını gir.' };
+    const { default: Anthropic } = await import('@anthropic-ai/sdk');
+    const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, timeout: 600_000, maxRetries: 2 });
+    const stream = (chatStream = client.beta.messages.stream({ ...body, betas: ['server-side-fallback-2026-07-01'] }));
+    stream.on('text', (text) => onDelta?.(text));
+    try {
+      const m = await stream.finalMessage();
+      return { ok: true, message: { content: m.content, stop_reason: m.stop_reason, model: m.model, usage: m.usage } };
+    } catch (e) {
+      if (stream.aborted || e instanceof Anthropic.APIUserAbortError) return { ok: false, code: 'aborted', message: 'İptal edildi.' };
+      if (e instanceof Anthropic.AuthenticationError) return { ok: false, code: 'auth', message: 'API anahtarı geçersiz ya da iptal edilmiş.' };
+      if (e instanceof Anthropic.PermissionDeniedError) return { ok: false, message: 'Bu anahtarın bu modele erişimi yok.' };
+      if (e instanceof Anthropic.RateLimitError) return { ok: false, message: 'Kullanım sınırına ulaşıldı; biraz sonra tekrar dene.' };
+      if (e instanceof Anthropic.BadRequestError) return { ok: false, message: `İstek reddedildi: ${e.message}` };
+      if (e instanceof Anthropic.APIConnectionError) return { ok: false, message: 'İnternete bağlanılamadı.' };
+      if (e instanceof Anthropic.APIError) return { ok: false, message: `API hatası (${e.status}): ${e.message}` };
+      return { ok: false, message: e?.message || String(e) };
+    } finally {
+      if (chatStream === stream) chatStream = null;
+    }
+  },
+  cancel: async () => {
+    chatStream?.abort();
+    return true;
+  },
+};
+
 /** Material Design 3 görünümü (Android) + dokunuşta dalgalanma efekti */
 export function enableMd3() {
   const root = document.documentElement;
@@ -189,6 +222,7 @@ export function installMobilePlatform() {
     saveFile: (opts) => shareFile(opts.defaultPath, opts.data, opts.encoding),
     onMenu: (cb) => menuHandlers.push(cb),
     vision,
+    assistant,
   };
   // iOS: içerik durum çubuğunun altına uzanır (CSS env(safe-area-inset-*) ile boşluk bırakılır);
   // Android: durum çubuğu ayrı şerit, rengi temaya uyar
