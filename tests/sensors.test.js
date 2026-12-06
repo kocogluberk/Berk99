@@ -150,3 +150,23 @@ test('gerçek karta aktarım: pusula ve GPS kütüphaneleri', () => {
   assert.ok(g.libs.includes('TinyGPSPlus'));
   assert.ok(g.ino.includes('#include <SoftwareSerial.h>'));
 });
+
+test('arka plana geçiş: sensör akışları bırakılır, bağlar korunur, dönüşte yeniden başlar', async () => {
+  const ps = new PhoneSensors({ getCircuit: () => null });
+  let stopped = 0;
+  let started = 0;
+  ps._ensure = async (src) => {
+    started++;
+    ps.stops[src] = () => stopped++;
+  };
+  ps.bound.set('a', 'mpu6050');
+  await ps._ensure('motion');
+  ps.pause();
+  assert.equal(stopped, 1);
+  assert.equal(ps.bound.size, 1, 'bağ korunur');
+  assert.equal(Object.keys(ps.stops).length, 0);
+  await ps.resume();
+  assert.equal(started, 2);
+  assert.ok(ps.stops.motion);
+  clearInterval(ps.timer);
+});

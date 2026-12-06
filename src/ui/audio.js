@@ -108,6 +108,15 @@ export function stopAll() {
   }
 }
 
+/** Uygulama arka plandayken ses bağlamını askıya al / geri getir */
+export function suspendAudio(on) {
+  if (!ctx) return;
+  if (on) {
+    stopAll();
+    ctx.suspend().catch(() => {});
+  } else ctx.resume().catch(() => {});
+}
+
 /** Röle tıklaması gibi kısa ses. */
 export function click() {
   if (muted) return;

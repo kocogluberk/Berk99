@@ -84,3 +84,13 @@ test('otomatik kalite: duraklama boşlukları ölçülmez, salınım sınırlan�
   }
   assert.ok(changes <= 8, `çok sık kademe değişimi: ${changes}`);
 });
+
+test('Android/iOS uygulaması otomatik kipte 1,25 piksel oranından başlar; yüksek dışı kademelerde geçirgenlik kapalı', () => {
+  const env = { Capacitor: { isNativePlatform: () => true }, matchMedia: () => ({ matches: true }) };
+  assert.equal(autoCap(env), 2);
+  assert.equal(AUTO_STEPS[autoCap(env)].pr, 1.25);
+  assert.equal(autoCap({ matchMedia: () => ({ matches: false }) }), 0);
+  assert.equal(QUALITY.high.transmission, true);
+  assert.equal(QUALITY.balanced.transmission, false);
+  assert.ok(QUALITY.low.aniso <= QUALITY.balanced.aniso && QUALITY.balanced.aniso <= QUALITY.high.aniso);
+});

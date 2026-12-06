@@ -56,6 +56,7 @@ const CAT_EN = {
 
 const DICT = {
   // PCB editörü
+  Yüklenemedi: 'Could not load',
   'PCB tasarımı': 'PCB design',
   'PCB tasarla': 'Design PCB',
   'PCB tasarla (Gerber)…': 'Design PCB (Gerber)…',

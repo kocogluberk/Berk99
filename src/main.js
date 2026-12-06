@@ -10,7 +10,7 @@ import { LiveMeter } from './ui/live-meter.js';
 import { initPartsStrip, pushRecent } from './ui/parts-strip.js';
 import { partThumb } from './ui/part-thumbs.js';
 import { initDevicesPanel } from './ui/devices-panel.js';
-import { updateBuzzers, setMuted, setVolume, installUnlock, click as clickSound } from './ui/audio.js';
+import { updateBuzzers, setMuted, setVolume, installUnlock, suspendAudio, click as clickSound } from './ui/audio.js';
 installUnlock();
 import { PRESETS } from './presets.js';
 import { PROJECTS } from './projects.js';
@@ -18,7 +18,6 @@ import { initProjectsPanel } from './ui/projects-panel.js';
 import { LED_COLORS } from './parts/semi.js';
 import { gpioTerminals } from './mcu/boards.js';
 import { DataLab } from './ui/data-lab.js';
-import { PcbEditor } from './ui/pcb-editor.js';
 import { History } from './ui/history.js';
 import { SchematicView } from './ui/schematic.js';
 import { LessonPanel } from './ui/lessons.js';
@@ -36,8 +35,20 @@ import { explainHTML } from './ui/explain.js';
 import { ToolsPanel } from './ui/calculators.js';
 import { INSTALL_CALCS, INSTALL_HINT, INSTALL_SAFETY } from './ui/install-calcs.js';
 import { Guide } from './ui/guide.js';
-import { openUpload } from './ui/upload.js';
-import { openPhoto } from './ui/photo.js';
+// Seyrek açılan pencereler ilk kullanımda yüklenir (başlangıç hızlanır; mobilde bellek azalır)
+const lazy = (load) => {
+  let p = null;
+  return () =>
+    (p ||= load().catch((e) => {
+      p = null;
+      toast(`${t('Yüklenemedi')}: ${e.message}`, 'bad');
+      throw e;
+    }));
+};
+const loadUpload = lazy(() => import('./ui/upload.js'));
+const loadPhoto = lazy(() => import('./ui/photo.js'));
+const openUpload = (...a) => loadUpload().then((m) => m.openUpload(...a));
+const openPhoto = (...a) => loadPhoto().then((m) => m.openPhoto(...a));
 import { PRICES } from './prices.js';
 import { initPalette } from './ui/palette.js';
 import { analyzeSafety, hazardLevels } from './safety.js';
@@ -758,13 +769,19 @@ var dataLab = new DataLab($('#data-modal'), {
   isRunning: () => running,
 });
 // PCB tasarımı: yerleşim, otomatik yönlendirme, DRC, Gerber
-var pcbEditor = new PcbEditor($('#pcb-modal'), {
-  getCircuit: () => circuit,
-  record: () => record(),
-  save: (o) => saveBlob(o),
-  toast: (m, k) => toast(m, k),
-  t,
-});
+const loadPcb = lazy(() =>
+  import('./ui/pcb-editor.js').then(
+    ({ PcbEditor }) =>
+      new PcbEditor($('#pcb-modal'), {
+        getCircuit: () => circuit,
+        record: () => record(),
+        save: (o) => saveBlob(o),
+        toast: (m, k) => toast(m, k),
+        t,
+      }),
+  ),
+);
+var pcbEditor = { open: () => loadPcb().then((e) => e.open()) };
 function renderMeter() {
   meter.sync(circuit, sim, view.selected?.kind === 'comp' ? view.selected.id : null);
   meter.draw();
@@ -977,7 +994,7 @@ function renderSensorTools() {
   }
 }
 setInterval(() => {
-  if (!$('#pane-tools').hidden) renderSensorTools();
+  if (!document.hidden && !$('#pane-tools').hidden) renderSensorTools();
 }, 400);
 renderSensorTools();
 
@@ -2763,8 +2780,23 @@ function autosave() {
     /* depolama kapalı olabilir */
   }
 }
-setInterval(autosave, 10000);
+setInterval(() => document.hidden || autosave(), 10000);
 window.addEventListener('beforeunload', autosave);
+// Arka plana geçiş (Android: uygulama değiştirme, ekran kilidi): hemen kaydet; kamera, mikrofon,
+// hareket sensörleri ve ses bırakılır (pil ve gizlilik), dönüşte kaldığı yerden sürer
+const onBackground = (hidden) => {
+  if (hidden) {
+    autosave();
+    sensors.pause();
+    suspendAudio(true);
+  } else {
+    sensors.resume();
+    suspendAudio(false);
+  }
+};
+document.addEventListener('visibilitychange', () => onBackground(document.hidden));
+document.addEventListener('pause', () => onBackground(true));
+document.addEventListener('resume', () => onBackground(false));
 
 function offerRestore() {
   let saved = null;

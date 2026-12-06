@@ -22,6 +22,12 @@ const TABLE_D = 56;
 const IDLE_GRACE_MS = 1200;
 // simülasyon çalışırken gölge haritası en fazla bu aralıkla yenilenir (hareketli parçalar için)
 const LIVE_SHADOW_MS = 200;
+const LIVE_SHADOW_MS_TOUCH = 1000;
+// kare hızı üst sınırları (90/120 Hz ekranlarda boşuna iş yapılmaz)
+const FRAME_MS = 1000 / 60;
+const FRAME_MS_LIVE_TOUCH = 1000 / 30; // dokunmatikte simülasyon canlıyken, etkileşim yokken
+const FRAME_MS_IDLE = 1000 / 20; // çizim gerekmiyorken onFrame (simülasyon/lehim kontrolü) sıklığı
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 // kare başına çağrılan işlevlerin geçici nesneleri (her karede yeni nesne → çöp toplayıcı takılmaları)
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -55,6 +61,9 @@ export class CircuitView {
     this.live = false; // simülasyon çalışıyor (main.js ayarlar)
     this.renderCount = 0;
     this._activeUntil = 0;
+    this._fastUntil = 0;
+    this._tickAt = 0;
+    this._emitters = [];
     this._shadowAt = 0;
     this._loopOn = false;
     // kamera değişimi _tick içinde ölçülür (sönümlemenin gözle görülmeyen kuyruğu çizimi sürdürmesin)
@@ -70,7 +79,15 @@ export class CircuitView {
         return r;
       };
     }
-    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.container.addEventListener(ev, () => this.invalidate(), { passive: true });
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel'])
+      this.container.addEventListener(
+        ev,
+        () => {
+          this.invalidate();
+          this._fastUntil = performance.now() + 400;
+        },
+        { passive: true },
+      );
     window.addEventListener('keydown', () => this.invalidate());
     // arka plan: sekme gizli, Android'de uygulama arka planda (Capacitor pause/resume), Electron simge durumunda
     const vis = () => this._setLoop(!document.hidden);
@@ -150,7 +167,7 @@ export class CircuitView {
     this.quality = this.qualityMode === AUTO ? AUTO_STEPS[autoCap()].q : this.qualityMode;
     const Q = QUALITY[this.quality];
     // MSAA yalnızca oluştururken seçilebilir: pil tasarrufunda kapalı (değişiklik yeniden başlatınca geçerli)
-    const r = new THREE.WebGLRenderer({ antialias: Q.antialias });
+    const r = new THREE.WebGLRenderer({ antialias: Q.antialias, powerPreference: 'high-performance' });
     r.setPixelRatio(pixelRatioFor(this.quality, window.devicePixelRatio));
     r.shadowMap.enabled = Q.shadows;
     r.shadowMap.type = Q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -406,9 +423,37 @@ export class CircuitView {
     }
   }
 
+  /**
+   * Pahalı malzeme özelliklerini kaliteye uydurur. Geçirgenlik (transmission) three.js'te her karede
+   * tüm opak sahneyi ikinci kez çizdirir: yüksek kalite dışında yerine düz saydamlık kullanılır.
+   * Doku anizotropisi de kalite sınırına çekilir (yalnız henüz yüklenmemiş dokularda etkili).
+   */
+  _liteMats(root) {
+    const Q = QUALITY[this.quality] || QUALITY.high;
+    root.traverse((o) => {
+      if (!o.material) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        const ud = m.userData;
+        if (m.transmission > 0 || ud.tx != null) {
+          if (ud.tx == null) ud.tx = { t: m.transmission, o: m.opacity, tr: m.transparent };
+          const want = Q.transmission ? ud.tx.t : 0;
+          if (m.transmission !== want) {
+            m.transmission = want;
+            m.transparent = want ? ud.tx.tr : true;
+            m.opacity = want ? ud.tx.o : Math.min(ud.tx.o, 0.82);
+            m.needsUpdate = true;
+          }
+        }
+        if (m.map && m.map.anisotropy > Q.aniso) m.map.anisotropy = Q.aniso;
+      }
+    });
+  }
+
   _applyQuality(q, pr = Infinity) {
     const Q = QUALITY[q];
+    const prevTx = QUALITY[this.quality]?.transmission;
     this.quality = q;
+    if (prevTx !== Q.transmission) this._liteMats(this.circuitGroup);
     const r = this.renderer;
     r.setPixelRatio(pixelRatioFor(q, window.devicePixelRatio, pr));
     this.lightPool.forEach((l, i) => (l.visible = i < Q.lights));
@@ -484,6 +529,7 @@ export class CircuitView {
 
   _addCompObj(c) {
     const obj = buildModel(c);
+    this._liteMats(obj);
     this._place(obj, c);
     this.circuitGroup.add(obj);
     this.compObjs.set(c.id, obj);
@@ -646,7 +692,7 @@ export class CircuitView {
   _setWireMat(mesh, mat) {
     if (mesh.material === mat) return false;
     mesh.material = mat;
-    for (const o of mesh.children) o.material = mat;
+    this._endsDirty = true; // başlıklar kablo rengini örnek rengi olarak taşır
     return true;
   }
 
@@ -659,17 +705,8 @@ export class CircuitView {
       this._sleeveGeo = new THREE.BoxGeometry(0.17, 0.26, 0.17);
       this._sleeveGeo.userData.shared = true;
     }
-    while (mesh.children.length) mesh.remove(mesh.children[0]);
     mesh.userData.ends = [];
-    for (const end of [w.a, w.b]) {
-      const p = this.terminalPoint(end.id, end.t);
-      mesh.userData.ends.push(p);
-      const sleeve = new THREE.Mesh(this._sleeveGeo, mesh.material);
-      sleeve.position.set(p.x, p.y + 0.21, p.z);
-      sleeve.castShadow = true;
-      sleeve.userData.wireId = w.id;
-      mesh.add(sleeve);
-    }
+    for (const end of [w.a, w.b]) mesh.userData.ends.push(this.terminalPoint(end.id, end.t));
     this._endsDirty = true;
   }
 
@@ -680,13 +717,21 @@ export class CircuitView {
     const n = this.wireObjs.size * 2;
     if (!this._tips || this._tips.instanceMatrix.count < n) {
       const cap = Math.max(64, n * 2);
-      for (const o of [this._tips, this._rings]) if (o) (this.scene.remove(o), o.dispose());
+      for (const o of [this._tips, this._rings, this._sleeves]) if (o) (this.scene.remove(o), o.dispose());
       const tipGeo = (this._tipGeo ??= new THREE.CylinderGeometry(0.035, 0.035, 0.16, 8));
       const ringGeo = (this._ringGeo ??= new THREE.TorusGeometry(0.13, 0.022, 4, 12));
       this._tips = new THREE.InstancedMesh(tipGeo, new THREE.MeshStandardMaterial({ color: 0xd8dce2, metalness: 0.92, roughness: 0.28 }), cap);
       this._rings = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }), cap);
       this._rings.renderOrder = 2;
-      for (const o of [this._tips, this._rings]) {
+      // kablo renginde konektör başlıkları: renk örnek başına (instanceColor), tek çizim çağrısı
+      if (!this._sleeveGeo) {
+        this._sleeveGeo = new THREE.BoxGeometry(0.17, 0.26, 0.17);
+        this._sleeveGeo.userData.shared = true;
+      }
+      this._sleeves = new THREE.InstancedMesh(this._sleeveGeo, new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.35 }), cap);
+      this._sleeves.castShadow = true;
+      this._sleeves.setColorAt(0, new THREE.Color());
+      for (const o of [this._tips, this._rings, this._sleeves]) {
         o.frustumCulled = false;
         this.scene.add(o);
       }
@@ -698,11 +743,14 @@ export class CircuitView {
       for (const p of mesh.userData.ends || []) {
         this._tips.setMatrixAt(i, m.makeTranslation(p.x, p.y + 0.04, p.z));
         this._rings.setMatrixAt(i, m.copy(rx).setPosition(p.x, p.y + 0.012, p.z));
+        this._sleeves.setMatrixAt(i, m.makeTranslation(p.x, p.y + 0.21, p.z));
+        this._sleeves.setColorAt(i, mesh.material.color);
         i++;
       }
     }
-    this._tips.count = this._rings.count = i;
-    this._tips.instanceMatrix.needsUpdate = this._rings.instanceMatrix.needsUpdate = true;
+    this._tips.count = this._rings.count = this._sleeves.count = i;
+    this._tips.instanceMatrix.needsUpdate = this._rings.instanceMatrix.needsUpdate = this._sleeves.instanceMatrix.needsUpdate = true;
+    if (this._sleeves.instanceColor) this._sleeves.instanceColor.needsUpdate = true;
   }
 
   _refreshWire(w) {
@@ -807,6 +855,9 @@ export class CircuitView {
     if (lbl) lbl.element.remove();
     this.labels.delete(id);
     this.circuitGroup.remove(old);
+    old.traverse((o) => {
+      if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose?.();
+    });
     this.compObjs.delete(id);
     this.markShadows();
     this._addCompObj(c);
@@ -815,7 +866,8 @@ export class CircuitView {
   }
 
   setResult(result, states) {
-    if (result !== this.result || states !== this.states) this.invalidate();
+    if (result === this.result && states === this.states) return;
+    this.invalidate();
     this.result = result;
     this.states = states;
     if (!result) return;
@@ -1878,17 +1930,33 @@ export class CircuitView {
     }
   }
 
+  /** Bu karede ne kadar süre beklenmeli (kare hızı sınırı) */
+  _frameBudget(now) {
+    if (this.occluded) return FRAME_MS_IDLE;
+    const touching = now < this._fastUntil;
+    if (!touching && !this._needsRender(now)) return FRAME_MS_IDLE;
+    if (COARSE && this.live && !touching && now >= this._activeUntil) return FRAME_MS_LIVE_TOUCH;
+    return FRAME_MS;
+  }
+
   _tick() {
+    const t0 = performance.now();
+    // 1 ms tolerans: rAF zamanlaması titrer, 60 Hz ekranda kare atlanmasın
+    if (t0 - this._tickAt < this._frameBudget(t0) - 1.5) return;
+    this._tickAt = t0;
     const dt = Math.min(0.05, this.clock.getDelta());
     this.cb.onFrame?.(dt);
     // sönümleme sürüyorsa update() true döner → çizime devam
-    if (this.controls.update() && this._cameraMoved()) this.invalidate(300);
+    if (this.controls.update() && this._cameraMoved()) {
+      this.invalidate(300);
+      this._fastUntil = performance.now() + 300;
+    }
     const now = performance.now();
     if (!this._needsRender(now)) {
       this._prevRendered = false;
       return;
     }
-    if (this.live && now - this._shadowAt > LIVE_SHADOW_MS) this.renderer.shadowMap.needsUpdate = true;
+    if (this.live && now - this._shadowAt > (COARSE ? LIVE_SHADOW_MS_TOUCH : LIVE_SHADOW_MS)) this.renderer.shadowMap.needsUpdate = true;
     this._syncWireEnds();
     if (this.renderer.shadowMap.needsUpdate) this._shadowAt = now;
     // otomatik kalite: art arda çizilen karelerin aralığını ölç
@@ -1909,7 +1977,8 @@ export class CircuitView {
       });
     }
     const res = this.result;
-    const emitters = [];
+    const emitters = this._emitters;
+    emitters.length = 0;
     if (this.circuit) {
       for (const c of this.circuit.components) {
         const obj = this.compObjs.get(c.id);

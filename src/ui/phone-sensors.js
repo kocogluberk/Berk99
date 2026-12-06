@@ -109,7 +109,23 @@ export class PhoneSensors {
     this._gc();
   }
 
+  /** Uygulama arka plana geçti: kamera/mikrofon/hareket akışlarını bırak, bağları koru */
+  pause() {
+    if (this.paused) return;
+    this.paused = true;
+    this._gc();
+  }
+
+  /** Ön plana dönüldü: bağlı sensörlerin kaynaklarını yeniden başlat */
+  async resume() {
+    if (!this.paused) return;
+    this.paused = false;
+    for (const src of this._needed()) await this._ensure(src).catch(() => {});
+    if (this.bound.size) this._loop();
+  }
+
   _needed() {
+    if (this.paused) return new Set();
     return new Set([...this.bound.values()].map((t) => SENSOR_BINDINGS[t].source));
   }
 
@@ -126,7 +142,7 @@ export class PhoneSensors {
         this._status(src, 'off');
       }
     }
-    if (!this.bound.size && this.timer) {
+    if ((!this.bound.size || this.paused) && this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }

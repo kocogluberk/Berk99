@@ -31,7 +31,8 @@ function purgeOld() {
     /* depolama yok */
   }
 }
-purgeOld();
+// başlangıcı yavaşlatmasın: boş anda
+(globalThis.requestIdleCallback || ((f) => setTimeout(f, 3000)))(purgeOld);
 
 /** Kuyruk boşalınca ikinci WebGL bağlamını bırak (telefonda bellek ve GPU). */
 function releaseSoon() {

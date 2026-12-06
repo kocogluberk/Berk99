@@ -15,8 +15,9 @@ import { silkLines } from '../pcb/gerber.js';
 export function mountPcb3d(host, design, circuit) {
   const W = mm(design.board.w);
   const D = mm(design.board.h);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const renderer = new THREE.WebGLRenderer({ antialias: !coarse, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(coarse ? 1.5 : 2, window.devicePixelRatio || 1));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   host.innerHTML = '';
@@ -110,6 +111,8 @@ export function mountPcb3d(host, design, circuit) {
 
   let raf = 0;
   let alive = true;
+  // yalnız kamera hareket ederken çiz (boşta GPU dinlenir)
+  let dirty = 30;
   const size = () => {
     const w = Math.max(50, host.clientWidth);
     const h = Math.max(50, host.clientHeight);
@@ -118,14 +121,19 @@ export function mountPcb3d(host, design, circuit) {
     renderer.domElement.style.height = '100%';
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    dirty = Math.max(dirty, 2);
   };
   const ro = new ResizeObserver(size);
   ro.observe(host);
   size();
+  controls.addEventListener('change', () => (dirty = Math.max(dirty, 2)));
   const loop = () => {
     if (!alive) return;
     controls.update();
-    renderer.render(scene, camera);
+    if (dirty > 0) {
+      renderer.render(scene, camera);
+      dirty--;
+    }
     raf = requestAnimationFrame(loop);
   };
   loop();

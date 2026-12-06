@@ -3,9 +3,9 @@
 // Otomatik (varsayılan): cihazın üst sınırından başlar, kare hızı düşerse kademe kademe iner.
 
 export const QUALITY = {
-  high: { label: 'Yüksek', pixelRatio: 2, shadows: true, shadowSize: 2048, softShadows: true, environment: true, envIntensity: 0.5, hemi: 0.3, lights: 6, antialias: true },
-  balanced: { label: 'Dengeli', pixelRatio: 1.5, shadows: true, shadowSize: 1024, softShadows: false, environment: true, envIntensity: 0.45, hemi: 0.35, lights: 3, antialias: true },
-  low: { label: 'Pil tasarrufu', pixelRatio: 1, shadows: false, shadowSize: 512, softShadows: false, environment: false, envIntensity: 0, hemi: 0.95, lights: 0, antialias: false },
+  high: { label: 'Yüksek', pixelRatio: 2, shadows: true, shadowSize: 2048, softShadows: true, environment: true, envIntensity: 0.5, hemi: 0.3, lights: 6, antialias: true, transmission: true, aniso: 8 },
+  balanced: { label: 'Dengeli', pixelRatio: 1.5, shadows: true, shadowSize: 1024, softShadows: false, environment: true, envIntensity: 0.45, hemi: 0.35, lights: 3, antialias: true, transmission: false, aniso: 4 },
+  low: { label: 'Pil tasarrufu', pixelRatio: 1, shadows: false, shadowSize: 512, softShadows: false, environment: false, envIntensity: 0, hemi: 0.95, lights: 0, antialias: false, transmission: false, aniso: 1 },
 };
 export const AUTO = 'auto';
 export const QUALITY_KEYS = Object.keys(QUALITY);
@@ -51,7 +51,18 @@ export const AUTO_STEPS = [
 
 /** Cihazın otomatik kipte başlayacağı (ve aşmayacağı) kademe */
 export function autoCap(env = globalThis) {
+  // Android/iOS uygulaması: yüksek DPI'lı küçük ekran, sınırlı GPU → 1,25 piksel oranından başla
+  if (isNativeApp(env)) return 2;
   return defaultQuality(env) === 'high' ? 0 : 1;
+}
+
+/** Capacitor yerel uygulaması içinde mi? */
+export function isNativeApp(env = globalThis) {
+  try {
+    return !!env.Capacitor?.isNativePlatform?.();
+  } catch {
+    return false;
+  }
 }
 
 /**
