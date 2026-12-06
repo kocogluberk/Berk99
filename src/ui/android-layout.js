@@ -22,6 +22,13 @@ export function initAndroidLayout(o) {
   o.closePanel(); // yan sayfa kapalı başlasın
   // dikey telefon kuralları ile aynı kalıplar kullanılmasın
   document.body.classList.remove('layout-phone', 'sheet-open');
+  // ekran klavyesi açılınca görünür yükseklik (kod editörü ve pencereler buna göre kısalır)
+  const vv = globalThis.visualViewport;
+  if (vv) {
+    const sync = () => root.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+    vv.addEventListener('resize', sync);
+    sync();
+  }
 
   // ------------------------------------------------ üst çubuk
   const bar = $('#appbar');

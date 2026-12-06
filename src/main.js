@@ -3148,6 +3148,14 @@ window.__app = {
   Circuit,
   lessons,
   load: (c) => loadCircuit(c),
+  // denetim betikleri için pencere açıcılar
+  ui: {
+    pcb: () => pcbEditor.open(),
+    data: () => dataLab.open(),
+    glossary: () => openGlossary(),
+    palette: () => palette.open(),
+    code: (c) => editCode(c),
+  },
   solder,
   allParts,
 };

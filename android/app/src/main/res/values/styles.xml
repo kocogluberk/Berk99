@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- sistem çubukları uygulamanın MD3 yüzey rengiyle aynı (koyu tema; açık temada durum çubuğu JS'ten güncellenir) -->
+        <item name="android:statusBarColor">#10122a</item>
+        <item name="android:navigationBarColor">#10122a</item>
     </style>
 
 

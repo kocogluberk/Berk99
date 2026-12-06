@@ -10,6 +10,7 @@ import { Share } from '@capacitor/share';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Preferences } from '@capacitor/preferences';
+import { closeContextMenu, isContextMenuOpen } from '../ui/context-menu.js';
 
 export const isNative = Capacitor.isNativePlatform();
 export const mobilePlatform = isNative ? Capacitor.getPlatform() : null; // 'ios' | 'android' | null
@@ -192,15 +193,36 @@ export function installMobilePlatform() {
   // iOS: içerik durum çubuğunun altına uzanır (CSS env(safe-area-inset-*) ile boşluk bırakılır);
   // Android: durum çubuğu ayrı şerit, rengi temaya uyar
   StatusBar.setOverlaysWebView({ overlay: mobilePlatform === 'ios' }).catch(() => {});
+  // durum çubuğu rengi uygulamanın MD3 yüzey rengiyle aynı (tema değişince CSS değişkeninden okunur)
   const syncBar = () => {
     const light = document.documentElement.dataset.theme === 'light';
     StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }).catch(() => {});
-    if (mobilePlatform === 'android') StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#141414' }).catch(() => {});
+    if (mobilePlatform !== 'android') return;
+    requestAnimationFrame(() => {
+      const css = getComputedStyle(document.documentElement).getPropertyValue('--md-surface').trim();
+      const color = /^#[0-9a-f]{6}$/i.test(css) ? css : light ? '#f6f6fd' : '#10122a';
+      StatusBar.setBackgroundColor({ color }).catch(() => {});
+    });
   };
   new MutationObserver(syncBar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   syncBar();
   // Android geri tuşu: önce açık katmanı kapat, yoksa uygulamayı arka plana al
   App.addListener('backButton', () => {
+    // en üstteki küçük katmanlar önce: bağlam menüsü, açılır menüler (⋮, proje, ayarlar), PCB 3B görünümü
+    if (isContextMenuOpen()) {
+      closeContextMenu();
+      return;
+    }
+    const pop = [...document.querySelectorAll('.pop:not([hidden])')].find((p) => p.getClientRects().length);
+    if (pop) {
+      pop.hidden = true;
+      return;
+    }
+    const pcb3d = document.querySelector('#pcb-modal:not([hidden]) .pcb-3d:not([hidden]) .pcb-3d-close');
+    if (pcb3d) {
+      pcb3d.click();
+      return;
+    }
     const esc = () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) ?? window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     // Android yatay düzeni: açık yan sayfa (Dersler, Projeler…) önce kapanır
     if (document.documentElement.classList.contains('aland') && document.getElementById('app')?.classList.contains('drawer-open') && !document.querySelector('.cmdk:not([hidden]), .modal:not([hidden])')) {

@@ -66,7 +66,7 @@ export function highlight(code, lang) {
 function ensureModal() {
   if (modal) return modal;
   const el = document.createElement('div');
-  el.className = 'modal';
+  el.className = 'modal ed-modal';
   el.hidden = true;
   el.innerHTML = `
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ed-title">

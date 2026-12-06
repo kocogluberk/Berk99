@@ -437,3 +437,108 @@
 :root.aland #appbar #btn-labels { width: 44px !important; height: 44px !important; border-radius: 50% !important; border: 0 !important; padding: 0 !important; background: transparent !important; color: var(--md-on-surface-variant) !important; flex: none; }
 :root.aland #appbar #btn-labels.on { background: var(--md-secondary-container, rgba(139, 140, 248, 0.2)) !important; color: var(--md-on-secondary-container, var(--md-on-surface)) !important; }
 :root.aland #appbar #btn-labels .ico { width: 22px; height: 22px; }
+
+/* ================================================================ v1.18 Android yatay: pencereler ve yeni bileşenler
+   Gerçek cihaz yalnız yatay (aland) düzeni görür; masaüstü/dikey telefon kurallarına güvenmeden burada toplanır. */
+
+/* --- tam ekran pencereler (yatay telefon: 412 px yükseklik) --- */
+:root.aland .modal { padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); align-items: stretch; justify-content: stretch; }
+:root.aland .modal-card { width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; margin: 0 !important; display: flex; flex-direction: column; overflow: hidden; border-radius: 24px !important; }
+:root.aland .modal-head { flex: none; padding: 10px 12px 8px 20px !important; min-height: 56px; align-items: center; }
+:root.aland .modal-head h2 { font: 500 20px/28px var(--ui) !important; margin: 0; }
+:root.aland .ds-close, :root.aland .ed-close { width: 48px; height: 48px; min-height: 48px; border-radius: 50% !important; padding: 0 !important; display: inline-grid; place-items: center; background: transparent; border: 0; font-size: 20px; }
+@media (max-height: 520px) {
+  :root.aland .modal-head p { display: none; }
+}
+
+/* --- dokunma hedefleri ve tipografi (yatay Android) --- */
+:root.aland .modal-card button, :root.aland #side button, :root.aland #setup button { min-height: 40px; }
+:root.aland button.small { min-height: 40px; padding: 0 14px; font-size: 14px; }
+:root.aland .modal-card select, :root.aland #side select, :root.aland .modal-card input:not([type='checkbox']):not([type='radio']):not([type='range']), :root.aland #side input:not([type='checkbox']):not([type='radio']):not([type='range']) { min-height: 44px; font-size: 15px; }
+:root.aland input[type='checkbox'], :root.aland input[type='radio'] { width: 20px; height: 20px; }
+
+/* segment düğmeleri: MD3 segmented button (ortak) */
+:root.md3 .pcb-seg, :root.md3 .mini-tabs, :root.md3 .dl-seg { border: 1px solid var(--md-outline); border-radius: 20px; padding: 0; gap: 0; overflow: hidden; background: transparent; }
+:root.md3 .pcb-seg { display: inline-flex; }
+:root.md3 .pcb-seg button, :root.md3 .mini-tabs button, :root.md3 .dl-seg button { border-radius: 0 !important; border: 0 !important; border-left: 1px solid var(--md-outline) !important; background: transparent; color: var(--md-on-surface); font: 500 14px var(--ui); padding: 0 14px; min-height: 40px; }
+:root.md3 .pcb-seg button:first-of-type, :root.md3 .mini-tabs button:first-of-type, :root.md3 .dl-seg button:first-of-type { border-left: 0 !important; }
+:root.md3 .pcb-seg button.on, :root.md3 .mini-tabs button.active, :root.md3 .dl-seg button.on { background: var(--md-secondary-container) !important; color: var(--md-on-secondary-container) !important; }
+:root.md3 .mini-tabs { display: flex; width: 100%; align-items: stretch; }
+:root.md3 .mini-tabs h2 { margin: 0; padding: 0 14px; display: flex; align-items: center; font: 500 14px var(--ui); color: var(--md-on-surface-variant); border-right: 1px solid var(--md-outline); text-transform: none; letter-spacing: 0; }
+:root.md3 .mini-tabs button { flex: 1; }
+
+/* --- PCB editörü --- */
+:root.md3 .pcb-card { background: var(--md-surface-high) !important; }
+:root.md3 .pcb-bar { background: transparent; border: 0; padding: 4px 12px 10px; gap: 8px; }
+:root.md3 .pcb-canvas { background: var(--md-surface-low) !important; border-radius: 16px; margin: 0 0 8px 12px; }
+:root.md3 .pcb-side { background: transparent; border: 0 !important; padding: 0 12px 12px; }
+:root.md3 .pcb-drc li, :root.md3 .pcb-nets li { min-height: 48px; border-radius: 12px; display: flex; align-items: center; padding: 6px 12px; background: var(--md-surface-container); margin-bottom: 4px; border: 0; }
+:root.md3 .pcb-side h4 { font: 500 14px/20px var(--ui); letter-spacing: 0.1px; text-transform: none; color: var(--md-on-surface-variant); }
+:root.md3 .pcb-3d-close { background: var(--md-secondary-container) !important; color: var(--md-on-secondary-container) !important; border: 0 !important; border-radius: 16px !important; min-height: 48px; padding: 0 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+:root.aland .pcb-body { grid-template-columns: 1fr minmax(240px, 32vw); min-height: 0; flex: 1; }
+:root.aland .pcb-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+:root.aland .pcb-bar::-webkit-scrollbar { display: none; }
+:root.aland .pcb-bar > * { flex: none; }
+:root.aland .pcb-hint { display: none; }
+:root.aland .pcb-side { overflow-y: auto; }
+
+/* --- veri laboratuvarı --- */
+:root.md3 .dl-side { background: transparent; border: 0 !important; }
+:root.md3 .dl-side h4 { font: 500 14px/20px var(--ui); text-transform: none; letter-spacing: 0.1px; color: var(--md-on-surface-variant); }
+:root.md3 .dl-chart { border-radius: 16px; border: 0; background: var(--md-surface-low); }
+:root.aland .dl-body { grid-template-columns: minmax(240px, 32vw) 1fr; min-height: 0; flex: 1; }
+:root.aland .dl-side, :root.aland .dl-main { overflow-y: auto; min-height: 0; }
+:root.aland .dl-side > * { flex-shrink: 0; }
+
+/* --- Wi-Fi tarayıcı + MQTT, seri port, kart paneli --- */
+:root.md3 .browser-bar { grid-template-columns: 40px 40px 1fr auto; gap: 6px; align-items: center; }
+:root.md3 .browser-bar #nb-back, :root.md3 .browser-bar #nb-reload { width: 40px; padding: 0; border-radius: 50% !important; background: transparent; border: 0; font-size: 18px; }
+:root.md3 .browser-bar input { border-radius: 28px !important; background: var(--md-surface-highest) !important; border: 0 !important; padding: 0 16px; min-height: 40px; }
+:root.md3 #nb-frame { border: 0; border-radius: 16px; height: clamp(180px, 46vh, 320px); }
+:root.md3 .net-status { font: 12px/16px var(--ui); color: var(--md-on-surface-variant); }
+:root.md3 .serial { border: 0; border-radius: 12px; background: var(--md-surface-low); font-size: 12.5px; }
+:root.md3 .serial-in { gap: 8px; margin: 0 0 12px; }
+:root.md3 .serial-in input { border-radius: 28px !important; background: var(--md-surface-highest) !important; border: 0 !important; padding: 0 16px; }
+:root.md3 .serial-in button { border-radius: 20px !important; background: var(--md-primary); color: var(--md-on-primary); border: 0; }
+:root.md3 .keygrid, :root.md3 .remote { gap: 8px; }
+:root.md3 .keygrid button { border-radius: 12px !important; min-height: 48px; background: var(--md-surface-highest); border: 0; }
+:root.md3 .remote { background: var(--md-surface-low); border: 0; border-radius: 16px; }
+:root.md3 .remote button { min-height: 44px; background: var(--md-surface-highest); border: 0; color: var(--md-on-surface); }
+:root.md3 .phone { border: 0; border-radius: 20px; background: var(--md-surface-low); }
+:root.md3 .phone-log { height: clamp(120px, 32vh, 200px); }
+:root.md3 #info-tabs button { min-height: 48px; }
+
+/* --- araçlar, cihazlar, sözlük, datasheet: kartlar --- */
+:root.md3 details.calc { border: 0; border-radius: 16px; background: var(--md-surface-container); margin-bottom: 8px; }
+:root.md3 details.calc > summary { min-height: 48px; display: flex; align-items: center; padding: 0 16px; font: 500 15px var(--ui); }
+:root.md3 .dv-card { border: 0 !important; border-radius: 16px !important; background: var(--md-surface-container) !important; }
+:root.md3 .gl-item { min-height: 48px; border-radius: 24px !important; padding: 0 16px; display: flex; align-items: center; }
+:root.md3 .gl-item.active { background: var(--md-secondary-container) !important; color: var(--md-on-secondary-container) !important; }
+:root.md3 .ds-card, :root.md3 .gl-card, :root.md3 .up-card, :root.md3 .ph-card { border: 0 !important; border-radius: 28px !important; background: var(--md-surface-high) !important; }
+:root.aland .ohm-grid label, :root.aland .ls-calc-in, :root.aland .net-status, :root.aland .dl-side h4, :root.aland .ds-sub { font-size: 12px; }
+
+/* --- kod editörü: klavye açıkken kısalır --- */
+:root.aland .ed-text { height: calc(var(--vvh, 100dvh) - 150px) !important; min-height: 120px; }
+:root.aland .modal.ed-modal { height: var(--vvh, 100dvh); }
+
+/* --- komut paleti: dokunmatikte klavye kısayolu ipuçları gizli --- */
+:root.native .cmdk-foot, :root.aland .cmdk-foot { display: none; }
+:root.aland .cmdk-card { width: min(640px, 92vw) !important; max-height: calc(100dvh - 24px) !important; }
+:root.aland .cmdk-item { min-height: 48px; }
+
+/* --- hover yerine dokunma: ipucu düğmeleri hep görünür, hover renkleri yalnız fareli cihazda --- */
+:root.aland .lib-info { opacity: 1 !important; }
+@media (hover: none) {
+  :root.md3 .pcb-part:hover, :root.md3 .pcb-drc li:hover, :root.md3 .lib-card:hover { filter: none; background: inherit; }
+}
+
+/* --- çentik/kenardan kenara: yatay düzenin yan boşlukları --- */
+:root.aland #app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+:root.aland .ed-help { display: none; }
+:root.aland .ed-modal .modal-foot { justify-content: flex-end; padding: 8px 16px 12px; }
+:root.aland .ed-toolbar { padding-top: 4px; }
+:root.aland .ed-toolbar label { display: flex; align-items: center; gap: 12px; }
+:root.aland .ed-examples { max-width: 340px; }
+:root.aland .browser-bar { grid-template-columns: 40px 40px 1fr; }
+:root.aland #nb-go { display: none; }
+:root.aland #net-web .browser-bar input { min-width: 0; }
