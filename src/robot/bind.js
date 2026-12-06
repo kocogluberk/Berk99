@@ -4,6 +4,13 @@ import { MOTORS } from './physics.js';
 export const MOTOR_TYPES = ['ttmotor', 'motor'];
 export const LINE_TYPES = ['tcrt5000', 'irobstacle'];
 export const SONAR_TYPES = ['hcsr04'];
+export const ARRAY_TYPES = ['linearray5'];
+export const ENC_TYPES = ['wheelenc'];
+export const IR_TYPES = ['sharpir'];
+export const COLOR_TYPES = ['tcs34725'];
+export const BUMPER_TYPES = ['microswitch'];
+export const IMU_TYPES = ['mpu6050'];
+export const SERVO_TYPES = ['servo'];
 
 const num = (l) => {
   const m = /(\d+)\s*$/.exec(l || '');
@@ -11,21 +18,52 @@ const num = (l) => {
 };
 const byLabel = (a, b) => num(a.label) - num(b.label) || String(a.label).localeCompare(String(b.label));
 
-/** Devredeki robot parçalarını otomatik eşle: {left, right, lines:[], sonars:[]} (id'ler). */
+/**
+ * Devredeki robot parçalarını otomatik eşle (id'ler):
+ * {left, right, lines[], sonars[], arrays[], encoders[], irs[], colors[], bumpers[], scan (sonarı taşıyan servo)}
+ */
 export function autoMap(circuit, prev = null) {
   const pick = (types) => circuit.components.filter((c) => types.includes(c.type)).sort(byLabel);
   const motors = pick(MOTOR_TYPES);
   const ids = new Set(circuit.components.map((c) => c.id));
   const keep = (id) => (id && ids.has(id) ? id : null);
+  const list = (types, n, key) => {
+    const auto = pick(types).map((c) => c.id).slice(0, n);
+    const p = prev?.[key];
+    return p?.length && p.length === auto.length && p.every((id) => ids.has(id)) ? p.slice() : auto;
+  };
   const map = {
     left: keep(prev?.left) ?? motors[0]?.id ?? null,
     right: keep(prev?.right) ?? motors.find((m) => m.id !== (keep(prev?.left) ?? motors[0]?.id))?.id ?? null,
-    lines: pick(LINE_TYPES).map((c) => c.id).slice(0, 5),
-    sonars: pick(SONAR_TYPES).map((c) => c.id).slice(0, 3),
+    lines: list(LINE_TYPES, 5, 'lines'),
+    sonars: list(SONAR_TYPES, 3, 'sonars'),
+    arrays: list(ARRAY_TYPES, 1, 'arrays'),
+    encoders: list(ENC_TYPES, 2, 'encoders'),
+    irs: list(IR_TYPES, 1, 'irs'),
+    colors: list(COLOR_TYPES, 1, 'colors'),
+    bumpers: list(BUMPER_TYPES, 2, 'bumpers'),
+    imus: list(IMU_TYPES, 1, 'imus'),
+    scan: null,
   };
-  if (prev?.lines?.length && prev.lines.every((id) => ids.has(id))) map.lines = prev.lines.slice();
-  if (prev?.sonars?.length && prev.sonars.every((id) => ids.has(id))) map.sonars = prev.sonars.slice();
+  // servo + ön sonar → tarayan radar (sonar servonun üstünde)
+  const servos = pick(SERVO_TYPES);
+  if (servos.length && map.sonars.length) map.scan = keep(prev?.scan) ?? servos[0].id;
+  if (prev && 'scan' in prev && prev.scan === null && prev.scanOff) map.scan = null;
   return map;
+}
+
+/** Robot dünyasının bilmesi gereken donanım seçenekleri (görsel model ve sensör kurulumu). */
+export function worldOpts(map) {
+  return {
+    lines: map.lines.length,
+    sonars: map.sonars.length,
+    array: map.arrays.length > 0,
+    encoders: map.encoders.length,
+    ir: map.irs.length > 0,
+    color: map.colors.length > 0,
+    bumpers: map.bumpers.length,
+    scan: !!map.scan,
+  };
 }
 
 /** Devredeki motor parçasından fizik parametreleri (direnç parçadan). */
@@ -55,9 +93,13 @@ export function writeEmf(world, circuit, map) {
   }
 }
 
-/** Robot penceresi kapanınca EMF'leri temizle. */
+/** Robot penceresi kapanınca dünyanın yazdığı çalışma zamanı değerlerini temizle. */
 export function clearEmf(circuit) {
-  for (const c of circuit.components) if (c.emf) c.emf = 0;
+  for (const c of circuit.components) {
+    if (c.emf) c.emf = 0;
+    if (c.rgb) delete c.rgb;
+    if (c.gyro) delete c.gyro;
+  }
 }
 
 /** Sonuçtan motor gerilimi (V, ilk uç + ise ileri). */
@@ -67,43 +109,99 @@ export function motorVolts(res, id) {
   return Number.isFinite(r?.V) ? r.V : 0;
 }
 
+/** Sonarı taşıyan servonun açısı (rad, + sağa; 90° = ileri). */
+export function scanAngle(sim, map) {
+  if (!map.scan || !sim) return 0;
+  const st = sim.states.get(map.scan);
+  const deg = st?.angle ?? 90;
+  return ((90 - deg) * Math.PI) / 180; // servo 0° → sağ, 180° → sol (üstten)
+}
+
 /** Sensör değerlerini devre parçalarına yaz. Değişen varsa true. */
-export function writeSensors(world, circuit, map) {
+export function writeSensors(world, circuit, map, sim = null) {
   let changed = false;
   const byId = (id) => circuit.components.find((c) => c.id === id);
+  const set = (c, k, v) => {
+    if (c.props[k] !== v) {
+      c.props[k] = v;
+      changed = true;
+    }
+  };
   if (map.lines.length) {
     const vals = world.lineSensors(map.lines.length);
     map.lines.forEach((id, i) => {
       const c = byId(id);
-      if (!c) return;
-      const white = !vals[i]; // TCRT5000: beyaz zemin = yansıma var (obstacle=true → OUT LOW)
-      if (c.props.obstacle !== white) {
-        c.props.obstacle = white;
-        changed = true;
-      }
+      if (c) set(c, 'obstacle', !vals[i]); // TCRT5000: beyaz zemin = yansıma var (obstacle=true → OUT LOW)
     });
   }
+  const scan = scanAngle(sim, map);
   map.sonars.forEach((id, i) => {
     const c = byId(id);
-    if (!c) return;
-    const d = Math.round(world.sonar(i));
-    if (c.props.distance !== d) {
-      c.props.distance = d;
-      changed = true;
-    }
+    if (c) set(c, 'distance', Math.round(world.sonar(i, i === 0 ? scan : 0)));
   });
+  if (map.arrays?.length) {
+    const c = byId(map.arrays[0]);
+    if (c) world.lineArray(5).forEach((v, i) => set(c, `s${i + 1}`, Math.round(v * 100)));
+  }
+  if (map.irs?.length) {
+    const c = byId(map.irs[0]);
+    if (c) set(c, 'distance', Math.round(world.irDistance() * 2) / 2);
+  }
+  if (map.colors?.length) {
+    const c = byId(map.colors[0]);
+    if (c) {
+      const rgb = world.color();
+      if (!c.rgb || c.rgb[0] !== rgb[0] || c.rgb[1] !== rgb[1] || c.rgb[2] !== rgb[2]) {
+        c.rgb = rgb;
+        changed = true;
+      }
+    }
+  }
+  if (map.bumpers?.length) {
+    const b = world.bumpers();
+    map.bumpers.forEach((id, i) => {
+      const c = byId(id);
+      if (c) set(c, 'pressed', map.bumpers.length === 1 ? b[0] || b[1] : b[i]);
+    });
+  }
+  if (map.imus?.length) {
+    const c = byId(map.imus[0]);
+    const R = world.robot;
+    if (c) {
+      const deg = (r) => Math.round((r * 180) / Math.PI);
+      set(c, 'tiltX', R.tilt != null ? Math.round(R.tilt * 1800 / Math.PI) / 10 : deg(R.roll || 0));
+      if (R.tilt == null) set(c, 'tiltY', deg(R.pitch || 0));
+      c.gyro = [R.tiltRate != null ? (R.tiltRate * 180) / Math.PI : 0, 0, (R.w * 180) / Math.PI];
+    }
+  }
+  // tekerlek enkoderleri: disk açısından kenar sayısı (20 delik → tur başına 40 kenar)
+  if (map.encoders?.length) {
+    const R = world.robot;
+    map.encoders.forEach((id, i) => {
+      const c = byId(id);
+      const wh = i === 0 ? R.wl : R.wr;
+      if (!c || !wh) return;
+      const key = i === 0 ? '_encL' : '_encR';
+      const ang = wh.ang || 0;
+      const last = world[key] ?? ang;
+      world[key] = ang;
+      const edges = (Math.abs(ang - last) / (2 * Math.PI)) * (c.props.slots || 20) * 2;
+      if (edges > 0) c.encEdges = (c.encEdges || 0) + edges;
+    });
+  }
   return changed;
 }
 
 /**
  * Simülasyonu simDt kadar ilerletirken dünyayı küçük dilimlerle eşzamanlar
- * (program sensörü her ~10 ms'de yeni değerle görür). Olayları birleştirir.
+ * (program sensörü her ~10 ms'de yeni değerle görür; enkoder varsa 5 ms). Olayları birleştirir.
  */
 export function advanceWithRobot(sim, simDt, world, circuit, map, { chunk = 0.01, budgetMs = 14 } = {}) {
   const t0 = performance.now();
   const events = [];
   let rem = simDt;
   const oldBudget = sim.timeBudget;
+  if (map.encoders?.length || map.imus?.length) chunk = Math.min(chunk, 0.005);
   while (rem > 1e-7) {
     const h = Math.min(chunk, rem);
     const tb = sim.time;
@@ -113,7 +211,7 @@ export function advanceWithRobot(sim, simDt, world, circuit, map, { chunk = 0.01
     const ran = sim.time > tb ? sim.time - tb : h;
     world.step(ran, motorVolts(res, map.left), motorVolts(res, map.right));
     writeEmf(world, circuit, map);
-    if (writeSensors(world, circuit, map)) sim.needSolve = true;
+    if (writeSensors(world, circuit, map, sim)) sim.needSolve = true;
     rem -= h;
     if (performance.now() - t0 > budgetMs) break;
   }

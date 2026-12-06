@@ -85,6 +85,7 @@ export function stepBody(s, h, inp) {
     }
     const w0 = wh.w;
     wh.w += (net / J) * h;
+    wh.ang = (wh.ang || 0) + wh.w * h;
     if (w0 !== 0 && Math.sign(wh.w) !== Math.sign(w0) && Math.abs(mt.tau - F * B.wheelR) < fric * m.staticK) wh.w = 0;
     wh.I = mt.I;
     wh.tau = mt.tau;

@@ -4,6 +4,7 @@
 import { CodeError } from './lexer.js';
 import { gpioTerminals } from './boards.js';
 import { i2cBoard } from '../parts/modules.js';
+import { colorOf } from '../parts/robot.js';
 import { pyObj, truthy as pyTruthy } from './pyinterp.js';
 import { wifiNet, hostOf, allocIp, DEFAULT_AP, CONNECT_TIME, WL, HTTP } from './wifi.js';
 
@@ -53,6 +54,7 @@ export function moduleHelpers(rt) {
         if (c.type === 'qmc5883' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.2)) out.push(0x0d);
         if (c.type === 'bmp280' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 1.7)) out.push(c.props.addr);
         if (c.type === 'bh1750' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.4)) out.push(0x23);
+        if (c.type === 'tcs34725' && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 2.7)) out.push(0x29);
       }
       return out;
     },
@@ -167,6 +169,7 @@ export function cLibraries(rt, fmtPrint) {
   const consts = {
     DHT11: 11, DHT22: 22, DHT21: 21, NEO_GRB: 0x52, NEO_RGB: 0x06, NEO_GRBW: 0xd2, NEO_KHZ800: 0, NEO_KHZ400: 0x100,
     SSD1306_SWITCHCAPVCC: 2, SSD1306_EXTERNALVCC: 1, SSD1306_WHITE: 1, SSD1306_BLACK: 0, SSD1306_INVERSE: 2, WHITE: 1, BLACK: 0, INVERSE: 2,
+    TCS34725_INTEGRATIONTIME_50MS: 0xeb, TCS34725_INTEGRATIONTIME_154MS: 0xc0, TCS34725_GAIN_1X: 0, TCS34725_GAIN_4X: 1, TCS34725_GAIN_16X: 2,
     NO_KEY: 0, ENABLE_LED_FEEDBACK: 1, DISABLE_LED_FEEDBACK: 0, SEG_A: 1, SEG_B: 2, SEG_C: 4, SEG_D: 8, SEG_E: 16, SEG_F: 32, SEG_G: 64, SEG_DP: 128,
   };
 
@@ -406,16 +409,54 @@ export function cLibraries(rt, fmtPrint) {
         getDeviceCount: () => n,
       };
     },
+    Adafruit_TCS34725: () => {
+      // ham kanal değerleri: renk (0–255) × kazanç; açık kanal üçünün toplamına yakın
+      let rgb = [0, 0, 0];
+      const read = () => {
+        const m = M.i2cFind('tcs34725', 2, 3);
+        if (!m) return false;
+        rgb = colorOf(m);
+        return true;
+      };
+      const raw = (i) => (read(), Math.round(rgb[i] * 40 + 30));
+      return {
+        begin: () => (read() ? 1 : 0),
+        setIntegrationTime: () => {},
+        setGain: () => {},
+        readRed: () => raw(0),
+        readGreen: () => raw(1),
+        readBlue: () => raw(2),
+        readClear: () => (read(), Math.round((rgb[0] + rgb[1] + rgb[2]) * 30 + 60)),
+        // 0–255 ölçekli renk (Adafruit getRGB benzeri, tek tek)
+        red8: () => (read(), rgb[0]),
+        green8: () => (read(), rgb[1]),
+        blue8: () => (read(), rgb[2]),
+        calculateColorTemperature: ([r, g, b]) => {
+          const X = -0.14282 * r + 1.54924 * g + -0.95641 * b;
+          const Y = -0.32466 * r + 1.57837 * g + -0.73191 * b;
+          const Z = -0.68202 * r + 0.77073 * g + 0.56332 * b;
+          const xc = X / (X + Y + Z || 1);
+          const yc = Y / (X + Y + Z || 1);
+          const n = (xc - 0.332) / (0.1858 - yc);
+          return Math.round(449 * n ** 3 + 3525 * n ** 2 + 6823.3 * n + 5520.33);
+        },
+        calculateLux: ([r, g, b]) => Math.max(0, Math.round(-0.32466 * r + 1.57837 * g + -0.73191 * b)),
+      };
+    },
     MPU6050: () => {
       let ax = 0;
       let ay = 0;
       let temp = 25;
+      let gx = 0;
+      let gy = 0;
       const read = () => {
         const m = M.i2cFind('mpu6050', 3, 2);
         if (!m) return false;
         ax = m.props.tiltX;
         ay = m.props.tiltY;
         temp = m.props.temp;
+        gx = m.gyro?.[0] ?? 0; // °/s — robot dünyası (denge robotu) yazar
+        gy = m.gyro?.[1] ?? 0;
         return true;
       };
       const rad = (d) => (d * Math.PI) / 180;
@@ -432,8 +473,8 @@ export function cLibraries(rt, fmtPrint) {
         getAccX: () => -Math.sin(rad(ay)),
         getAccY: () => Math.sin(rad(ax)),
         getAccZ: () => Math.cos(rad(ax)) * Math.cos(rad(ay)),
-        getGyroX: () => 0,
-        getGyroY: () => 0,
+        getGyroX: () => gx,
+        getGyroY: () => gy,
         getGyroZ: () => 0,
         getTemp: () => temp,
       };

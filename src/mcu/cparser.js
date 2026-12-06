@@ -13,7 +13,7 @@ const QUALIFIERS = new Set(['const', 'static', 'volatile', 'inline', 'extern', '
 /** Desteklenen Arduino kütüphane sınıfları (nesne bildirimi: Servo s; LiquidCrystal_I2C lcd(0x27, 16, 2);) */
 export const C_CLASSES = [
   'Servo', 'LiquidCrystal_I2C', 'DHT', 'Adafruit_NeoPixel', 'Stepper', 'TwoWire', 'SoftwareSerial', 'Adafruit_SSD1306', 'Keypad', 'TM1637Display', 'LedControl', 'MPU6050', 'IRrecv',
-  'MFRC522', 'RF24', 'RTC_DS3231', 'RTC_DS1307', 'Adafruit_BMP280', 'BH1750', 'QMC5883LCompass', 'TinyGPSPlus',
+  'MFRC522', 'RF24', 'RTC_DS3231', 'RTC_DS1307', 'Adafruit_BMP280', 'BH1750', 'QMC5883LCompass', 'TinyGPSPlus', 'Adafruit_TCS34725',
   'WebServer', 'WiFiClient', 'PubSubClient', // ESP32 Wi-Fi
 ];
 const CLASS_SET = new Set(C_CLASSES);

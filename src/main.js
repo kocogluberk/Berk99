@@ -795,6 +795,7 @@ const loadRobot = lazy(() =>
   import('./ui/robot-world.js').then(({ RobotWindow }) => {
     robotWin = new RobotWindow($('#robot-modal'), {
       getCircuit: () => circuit,
+      getSim: () => sim,
       isRunning: () => running,
       toggleRun: () => $('#btn-run').click(),
       resetSim: () => $('#btn-reset').click(),
@@ -1468,6 +1469,10 @@ function bindFields(body, c, def) {
       if (act === 'encLeft' || act === 'encRight') {
         const st = sim.states.get(c.id);
         if (st) def.turn(c, st, act === 'encRight' ? 1 : -1);
+        return;
+      }
+      if (act === 'encStep' || act === 'encTurn') {
+        def.turn(c, sim.states.get(c.id), act === 'encTurn' ? c.props.slots || 20 : 1);
         return;
       }
       if (act === 'freshBattery') {

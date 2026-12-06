@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RobotWorld, TRACKS, TRACK_IDS, ROBOT, LINE_WIDTH, lineOffsets, SONAR_DIRS } from '../robot/world.js';
-import { autoMap, advanceWithRobot, MOTOR_TYPES, applyMotors, clearEmf } from '../robot/bind.js';
+import { autoMap, advanceWithRobot, MOTOR_TYPES, applyMotors, clearEmf, worldOpts, scanAngle } from '../robot/bind.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmtT = (s) => (s == null ? '—' : `${s.toFixed(1).replace('.', ',')} s`);
@@ -144,7 +144,9 @@ function std(color, o = {}) {
 }
 
 /** Basit robot araba modeli (cm). Yerel +x ileri, +z sağ. */
-function buildRobot(nLines, nSonars) {
+function buildRobot(o = {}) {
+  const nLines = o.lines || 0;
+  const nSonars = o.sonars || 0;
   const g = new THREE.Group();
   const add = (geo, mat, x, y, z) => {
     const m = new THREE.Mesh(geo, mat);
@@ -210,13 +212,19 @@ function buildRobot(nLines, nSonars) {
   });
   // ultrason sensörleri: ön / sağ / sol
   const sonarBeams = [];
+  let scanHead = null;
   for (let i = 0; i < Math.min(3, nSonars || 0); i++) {
     const dir = SONAR_DIRS[i];
     const s = new THREE.Group();
     const ahead = i === 0 ? ROBOT.sonarAhead : 0;
     const side = i === 1 ? ROBOT.radius - 3 : i === 2 ? -(ROBOT.radius - 3) : 0;
-    s.position.set(ahead + (i === 0 ? 3 : 0), 7.4, side);
+    s.position.set(ahead + (i === 0 ? 3 : 0), 7.4 + (i === 0 && o.scan ? 3 : 0), side);
     s.rotation.y = -dir;
+    if (i === 0 && o.scan) {
+      // SG90 servo gövdesi (mavi) + kol; sonar kolun üstünde döner
+      add(new THREE.BoxGeometry(2.3, 2.2, 1.2), std(0x1e40af), ahead + 3, 6.6, 0);
+      scanHead = s;
+    }
     const board = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2, 4.5), std(0x1d4ed8));
     s.add(board);
     for (const dz of [-1.3, 1.3]) {
@@ -231,8 +239,65 @@ function buildRobot(nLines, nSonars) {
     g.add(s);
     sonarBeams.push(beam);
   }
+  // 5'li çizgi dizisi: ön altta siyah çubuk + 5 IR ışını
+  const arrayRays = [];
+  if (o.array) {
+    add(new THREE.BoxGeometry(2, 0.2, 9), std(0x111317), ROBOT.arrayAhead, 1.3, 0);
+    add(new THREE.BoxGeometry(0.4, 4, 0.4), std(0x777777, { metalness: 0.6 }), ROBOT.arrayAhead - 0.8, 3.2, -3.5);
+    add(new THREE.BoxGeometry(0.4, 4, 0.4), std(0x777777, { metalness: 0.6 }), ROBOT.arrayAhead - 0.8, 3.2, 3.5);
+    for (let i = 0; i < 5; i++) {
+      const ray = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.25, depthWrite: false }));
+      ray.position.set(ROBOT.arrayAhead, 0.6, (i - 2) * ROBOT.arraySpacing);
+      g.add(ray);
+      arrayRays.push(ray);
+    }
+  }
+  // tekerlek enkoder diskleri (iç yüzde, tekerlekle döner)
+  if (o.encoders) {
+    wheels.forEach((w, i) => {
+      if (i >= o.encoders) return;
+      const side = i === 0 ? -1 : 1;
+      const disk = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.12, 20), std(0x18181b, { roughness: 0.5 }));
+      disk.rotation.x = Math.PI / 2;
+      disk.position.set(0, 0, -side * 1.9);
+      w.add(disk);
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        const hole = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.14), std(0xe5e7eb));
+        hole.position.set(Math.cos(a) * 1, Math.sin(a) * 1, -side * 1.9);
+        w.add(hole);
+      }
+      add(new THREE.BoxGeometry(1.2, 2.2, 0.9), std(0x111111), 0.9, 3.2, side * 4.4);
+    });
+  }
+  // Sharp IR (siyah gövde, iki göz) ve ışını
+  let irBeam = null;
+  if (o.ir) {
+    add(new THREE.BoxGeometry(1.3, 1.4, 3), std(0x16171a, { roughness: 0.4 }), ROBOT.irAhead - 0.6, 3.6, 0);
+    irBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff2d55, transparent: true, opacity: 0.35, depthWrite: false }));
+    irBeam.rotation.z = -Math.PI / 2;
+    irBeam.position.y = 3.6;
+    g.add(irBeam);
+  }
+  // renk sensörü kartı + beyaz LED lekesi
+  let colorSpot = null;
+  if (o.color) {
+    add(new THREE.BoxGeometry(2, 0.2, 2), std(0x1546a3), ROBOT.colorAt[0], 1.5, ROBOT.colorAt[1]);
+    colorSpot = new THREE.Mesh(new THREE.CircleGeometry(1, 18), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
+    colorSpot.rotation.x = -Math.PI / 2;
+    colorSpot.position.set(ROBOT.colorAt[0], 0.12, ROBOT.colorAt[1]);
+    g.add(colorSpot);
+  }
+  // tamponlar (mikro switch + plaka)
+  const bumpers = [];
+  for (let i = 0; i < (o.bumpers || 0); i++) {
+    const side = o.bumpers === 1 ? 0 : i === 0 ? -1 : 1;
+    const plate = add(new THREE.BoxGeometry(0.4, 2, o.bumpers === 1 ? 12 : 6), std(0x9ca3af, { metalness: 0.6, roughness: 0.3 }), 10.6, 2.8, side * 3.4);
+    add(new THREE.BoxGeometry(1.4, 1, 1), std(0x111111), 9.8, 4.2, side * 3.4);
+    bumpers.push(plate);
+  }
   g.rotation.order = 'YZX';
-  return { g, wheels, lineLeds, sonarBeams, irRays };
+  return { g, wheels, lineLeds, sonarBeams, irRays, arrayRays, irBeam, colorSpot, bumpers, scanHead };
 }
 
 export class RobotWindow {
@@ -382,7 +447,7 @@ export class RobotWindow {
   _rebind(newWorld = false) {
     const c = this.o.getCircuit();
     this.map = autoMap(c, this.map);
-    const opts = { lines: this.map.lines.length, sonars: this.map.sonars.length };
+    const opts = worldOpts(this.map);
     if (newWorld || this.world.track.id !== this.trackId) this.world = new RobotWorld(this.trackId, opts);
     else this.world.opts = { ...this.world.opts, ...opts };
     applyMotors(this.world, c, this.map);
@@ -410,8 +475,14 @@ export class RobotWindow {
       <label class="rw-field">Sağ tekerlek ${sel('right')}</label>
       <ul class="rw-list">
         ${this.map.lines.map((id, i, a) => `<li>〰 ${lab(id)} → çizgi sensörü (${a.length === 1 ? 'orta' : i === 0 ? 'sol' : i === a.length - 1 ? 'sağ' : 'orta'})</li>`).join('')}
-        ${this.map.sonars.map((id, i) => `<li>📡 ${lab(id)} → ultrason (${sonarDir[i]})</li>`).join('')}
-        ${!this.map.lines.length && !this.map.sonars.length ? '<li class="muted">Sensör yok: robot yalnızca kodla sürülür.</li>' : ''}
+        ${this.map.sonars.map((id, i) => `<li>📡 ${lab(id)} → ultrason (${sonarDir[i]}${i === 0 && this.map.scan ? `, ${lab(this.map.scan)} servosunun üstünde` : ''})</li>`).join('')}
+        ${this.map.arrays.map((id) => `<li>〰 ${lab(id)} → 5'li çizgi dizisi (analog)</li>`).join('')}
+        ${this.map.encoders.map((id, i) => `<li>⚙ ${lab(id)} → ${i === 0 ? 'sol' : 'sağ'} tekerlek enkoderi</li>`).join('')}
+        ${this.map.irs.map((id) => `<li>📏 ${lab(id)} → Sharp IR (ön)</li>`).join('')}
+        ${this.map.colors.map((id) => `<li>🎨 ${lab(id)} → renk sensörü (alt)</li>`).join('')}
+        ${this.map.bumpers.map((id, i, a) => `<li>🛡 ${lab(id)} → tampon (${a.length === 1 ? 'ön' : i === 0 ? 'sol' : 'sağ'})</li>`).join('')}
+        ${this.map.imus.map((id) => `<li>📐 ${lab(id)} → eğim/jiroskop (gövde)</li>`).join('')}
+        ${Object.entries(worldOpts(this.map)).every(([, v]) => !v) ? '<li class="muted">Sensör yok: robot yalnızca kodla sürülür.</li>' : ''}
       </ul>
       <p class="muted rw-note">Motor ilk ucu (+) daha yüksek gerilimdeyse tekerlek ileri döner. Sensörler etiket sırasıyla yerleşir.</p>`;
     host.querySelectorAll('select[data-k]').forEach(
@@ -621,7 +692,7 @@ export class RobotWindow {
         o.material?.dispose?.();
       });
     }
-    this.robot = buildRobot(this.map?.lines.length || 0, this.map?.sonars.length || 0);
+    this.robot = buildRobot(this.map ? worldOpts(this.map) : {});
     this.scene.add(this.robot.g);
     this._sync(0);
     this._dirty = 2;
@@ -657,8 +728,27 @@ export class RobotWindow {
     if (this.world.events.length) {
       for (const e of this.world.events.splice(0)) if (e.type === 'hit') this._spark(e);
     }
+    const scan = this.map?.scan ? scanAngle(this.o.getSim?.(), this.map) : 0;
+    if (rb.scanHead) rb.scanHead.rotation.y = -scan;
+    if (rb.arrayRays.length) {
+      const arr = this.world.lineArray(5);
+      rb.arrayRays.forEach((m, i) => (m.material.opacity = 0.3 - 0.24 * arr[i]));
+    }
+    if (rb.irBeam) {
+      const d = this.world.irDistance();
+      rb.irBeam.scale.set(1, Math.min(d, 150), 1);
+      rb.irBeam.position.x = ROBOT.irAhead + Math.min(d, 150) / 2;
+    }
+    if (rb.colorSpot) {
+      const [r, g2, b2] = this.world.color();
+      rb.colorSpot.material.color.setRGB(Math.min(1, r / 200), Math.min(1, g2 / 200), Math.min(1, b2 / 200));
+    }
+    if (rb.bumpers.length) {
+      const bp = this.world.bumpers();
+      rb.bumpers.forEach((p, i) => p.material.color.setHex((rb.bumpers.length === 1 ? bp[0] || bp[1] : bp[i]) ? 0xef4444 : 0x9ca3af));
+    }
     rb.sonarBeams.forEach((b, i) => {
-      const d = this.world.sonar(i);
+      const d = this.world.sonar(i, i === 0 ? scan : 0);
       const len = Math.min(d, 120);
       b.scale.setScalar(len);
       b.position.x = len / 2 + 0.8;
@@ -691,7 +781,18 @@ export class RobotWindow {
     if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
     if (ls.length) rows.push(['〰', ls.map((b) => (b ? '■' : '□')).join(' ')]);
-    (this.map?.sonars || []).forEach((_, i) => rows.push(['📡', `${['ön', 'sağ', 'sol'][i]} ${Math.round(this.world.sonar(i))} cm`]));
+    const scan = this.map?.scan ? scanAngle(this.o.getSim?.(), this.map) : 0;
+    (this.map?.sonars || []).forEach((_, i) => rows.push(['📡', `${['ön', 'sağ', 'sol'][i]} ${Math.round(this.world.sonar(i, i === 0 ? scan : 0))} cm`]));
+    if (this.map?.arrays.length) rows.push(['〰', this.world.lineArray(5).map((v) => Math.round(v * 9)).join('')]);
+    if (this.map?.irs.length) rows.push(['📏', `${Math.round(this.world.irDistance())} cm`]);
+    if (this.map?.colors.length) {
+      const [r, g2, b2] = this.world.color();
+      rows.push(['🎨', `${r},${g2},${b2}`]);
+    }
+    if (this.map?.encoders.length) {
+      const c = this.o.getCircuit();
+      rows.push(['⚙', this.map.encoders.map((id) => Math.floor((c.components.find((x) => x.id === id)?.encEdges || 0) / 2)).join(' / ')]);
+    }
     const html = rows.map(([k, v]) => `<span><b>${k}</b> ${esc(v)}</span>`).join('');
     const hud = this.$('.rw-hud');
     if (hud.innerHTML !== html) hud.innerHTML = html;

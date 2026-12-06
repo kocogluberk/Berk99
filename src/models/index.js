@@ -15,10 +15,11 @@ import { MODELS as REAL_OUTPUT } from './real/output.js';
 import { MODELS as REAL_MOD_A } from './real/modulesA.js';
 import { MODELS as REAL_MOD_B } from './real/modulesB.js';
 import { MODELS as REAL_NEW } from './real/newparts.js';
+import { MODELS as REAL_ROBOT } from './real/robotparts.js';
 import { getPart, localTerminals } from '../parts/index.js';
 import { WIRE_Y, mergeStatic } from './common.js';
 
-const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE, ...REAL_POWER, ...REAL_OUTPUT, ...REAL_MOD_A, ...REAL_MOD_B, ...REAL_NEW };
+const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE, ...REAL_POWER, ...REAL_OUTPUT, ...REAL_MOD_A, ...REAL_MOD_B, ...REAL_NEW, ...REAL_ROBOT };
 
 // paylaşılan geometriler: sahne yeniden kurulurken dispose edilip GPU'ya yeniden yüklenmesinler
 const markerGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.06, 18);

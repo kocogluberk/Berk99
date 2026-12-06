@@ -17,6 +17,7 @@ const PART_EN = {
   toggle: 'Toggle switch (MTS-102)', rocker: 'Rocker switch (KCD1)', microswitch: 'Micro switch (KW11, roller)', bigbutton: 'Big button (12×12 mm, capped)',
   barreljack: 'DC jack + adapter', usbc: 'USB-C power input (5 V)', lipo: 'LiPo battery (1S, 3.7 V)', term2: 'Screw terminal (2-pin, 5.08 mm)', term3: 'Screw terminal (3-pin, 5.08 mm)',
   piezo: 'Passive piezo (27 mm disc)', pump: 'Mini water pump (3–6 V)', ttmotor: 'TT gear motor (1:48)', laser: 'Laser module (KY-008, 650 nm)', peltier: 'Peltier (TEC1-12706)', electromagnet: 'Electromagnet (12 V, 2.5 kg)',
+  wheelenc: 'Wheel encoder (LM393 + 20-slot disc)', linearray5: '5-channel line sensor array (TCRT5000 ×5)', sharpir: 'Sharp IR distance sensor (GP2Y0A21)', tcs34725: 'Color sensor (TCS34725, I2C)',
   tcrt5000: 'Line tracking sensor (TCRT5000)', waterlevel: 'Water level sensor', mq135: 'Air quality sensor (MQ-135)', mq7: 'Carbon monoxide sensor (MQ-7)', ldrmod: 'Light sensor module (KY-018)', max4466: 'Microphone amplifier (MAX4466)', uvsensor: 'UV sensor (GY-ML8511)', adxl335: 'Accelerometer (ADXL335, analog)', flex: 'Flex sensor (2.2")', fsr: 'Force sensor (FSR402)',
   mq2: 'Gas / smoke sensor (MQ-2)', soundsensor: 'Sound sensor (KY-038)', rain: 'Rain sensor', flame: 'Flame sensor', acs712: 'Current sensor (ACS712)',
   sw420: 'Vibration sensor (SW-420)', qmc5883: 'Compass module (QMC5883L)', neo6m: 'GPS module (NEO-6M)',

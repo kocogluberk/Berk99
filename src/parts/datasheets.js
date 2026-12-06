@@ -3,6 +3,7 @@
 import { BJT_MODELS, NMOS_MODELS, DIODE_MODELS, LED_COLORS } from './semi.js';
 import { BOARDS } from '../mcu/boards.js';
 import { R3_SHEETS } from './datasheets-r3.js';
+import { ROBOT_SHEETS } from './datasheets-robot.js';
 
 const W = (v) => `${String(v).replace('.', ',')}`;
 
@@ -18,6 +19,7 @@ const module = (specs, pins, principle, usage, cautions) => ({ specs, pins, prin
 
 export const DATASHEETS = {
   ...R3_SHEETS,
+  ...ROBOT_SHEETS,
   // ---------------------------------------------------------------- kaynaklar
   battery: {
     specs: (c) => [

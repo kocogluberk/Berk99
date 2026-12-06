@@ -17,7 +17,15 @@ export const ROBOT = {
   tau: 0.1, // s — hız tepki süresi (atalet)
   lineAhead: 8, // çizgi sensörlerinin merkezden ileri uzaklığı
   sonarAhead: 7,
+  arrayAhead: 9, // 5'li dizi
+  arraySpacing: 1.6,
+  irAhead: 9, // Sharp IR
+  colorAt: [3, 3], // renk sensörü (ileri, yana): çizginin hemen sağında
 };
+
+/** Zemin renkleri (0–255). */
+export const FLOOR_RGB = { line: [236, 239, 243], maze: [217, 201, 168], arena: [207, 214, 222] };
+export const LINE_RGB = [20, 20, 22];
 
 /** Çizgi sensörlerinin yanal konumları (sola negatif). */
 export function lineOffsets(n) {
@@ -234,6 +242,22 @@ Object.assign(TRACKS, {
     start: { x: 30, z: 55, th: Math.PI },
     goalText: 'Rampayı ve kaygan zemini geçerek tur at',
   },
+  colors: {
+    id: 'colors',
+    name: 'Renkli kavşak',
+    kind: 'line',
+    size: { w: 300, h: 180 },
+    lines: [{ pts: stadium(140, 55), closed: true }],
+    walls: border(300, 180),
+    // çizginin iki yanını kaplayan renkli işaretler (renk sensörü çizginin sağında okur)
+    zones: [
+      { x: -40, z: 55, w: 14, h: 14, rgb: [210, 40, 45], color: '#d2282d', name: 'kırmızı' },
+      { x: 60, z: -55, w: 14, h: 14, rgb: [40, 170, 70], color: '#28aa46', name: 'yeşil' },
+      { x: -195 + 70, z: 0, w: 14, h: 14, rgb: [40, 80, 210], color: '#2850d2', name: 'mavi' },
+    ],
+    start: { x: 30, z: 55, th: Math.PI },
+    goalText: 'Renkli işaretleri say: kırmızıda 2 s dur, yeşilde hızlan, mavide korna çal',
+  },
 });
 
 export const TRACK_IDS = Object.keys(TRACKS);
@@ -261,6 +285,18 @@ function rayHit(ox, oz, dx, dz, s) {
   const t = ((ax - ox) * ez - (az - oz) * ex) / den;
   const u = ((ax - ox) * dz - (az - oz) * dx) / den;
   return t >= 0 && u >= 0 && u <= 1 ? t : Infinity;
+}
+
+/** Işın–daire kesişimi (hareketli engeller: sumo rakibi vb.). */
+function circleHit(ox, oz, dx, dz, cx, cz, r) {
+  const fx = ox - cx;
+  const fz = oz - cz;
+  const b = fx * dx + fz * dz;
+  const c = fx * fx + fz * fz - r * r;
+  const disc = b * b - c;
+  if (disc < 0) return Infinity;
+  const t = -b - Math.sqrt(disc);
+  return t >= 0 ? t : c < 0 ? 0 : Infinity;
 }
 
 /** Kapalı/açık çoklu çizginin parça listesi ve kümülatif uzunlukları. */
@@ -538,25 +574,101 @@ export class RobotWorld {
     });
   }
 
-  /** i. ultrason sensörünün ölçtüğü mesafe (cm, 2–400). Yön: 0 ön, 1 sağ, 2 sol. */
-  sonar(i = 0) {
-    const R = this.robot;
-    const dir = SONAR_DIRS[i] ?? 0;
-    const ahead = i === 0 ? ROBOT.sonarAhead : 0;
-    const side = i === 1 ? ROBOT.radius - 3 : i === 2 ? -(ROBOT.radius - 3) : 0;
-    const [ox, oz] = this.local(ahead, side);
+  /** Bir noktanın altındaki çizgiye uzaklık (kesikli çizginin boşluğu uzak sayılır). */
+  lineDist(x, z) {
     let best = Infinity;
-    const cone = (15 * Math.PI) / 180;
-    for (let k = -3; k <= 3; k++) {
-      const a = R.th + dir + (k / 3) * cone;
-      const dx = Math.cos(a);
-      const dz = Math.sin(a);
+    for (const L of this._lines)
+      for (const sg of L.segs) {
+        const q = segDist2(x, z, sg.a[0], sg.a[1], sg.b[0], sg.b[1]);
+        if (q.d2 >= best * best) continue;
+        if (L.dash && (sg.s0 + q.t * sg.len) % (L.dash[0] + L.dash[1]) >= L.dash[0]) continue;
+        best = Math.sqrt(q.d2);
+      }
+    return best;
+  }
+
+  /** 5'li (n'li) analog çizgi dizisi: her sensörün altındaki siyahlık oranı 0..1 (soldan sağa). */
+  lineArray(n = 5) {
+    const spot = 0.9; // sensörün gördüğü leke yarıçapı (cm)
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const o = (i - (n - 1) / 2) * ROBOT.arraySpacing;
+      const [x, z] = this.local(ROBOT.arrayAhead, o);
+      const d = this.lineDist(x, z);
+      out.push(clamp((LINE_WIDTH / 2 + spot - d) / (2 * spot), 0, 1));
+    }
+    return out;
+  }
+
+  /** Bir ışın demetinin ilk duvara uzaklığı (cm). */
+  _ray(ox, oz, a, cone, rays) {
+    let best = Infinity;
+    for (let k = -rays; k <= rays; k++) {
+      const b = a + (rays ? (k / rays) * cone : 0);
+      const dx = Math.cos(b);
+      const dz = Math.sin(b);
       for (const s of this.track.walls) {
         const t = rayHit(ox, oz, dx, dz, s);
         if (t < best) best = t;
       }
+      for (const o of this.obstacles || []) {
+        const t = circleHit(ox, oz, dx, dz, o.x, o.z, o.r);
+        if (t < best) best = t;
+      }
     }
-    return clamp(best, 2, 400);
+    return best;
+  }
+
+  /** Sharp IR mesafe sensörü (dar ışın, ±2°): cm, 3–150. */
+  irDistance(dir = 0) {
+    const [ox, oz] = this.local(ROBOT.irAhead, 0);
+    return clamp(this._ray(ox, oz, this.robot.th + dir, (2 * Math.PI) / 180, 1), 3, 150);
+  }
+
+  /** Bir noktanın zemin rengi (0–255). */
+  colorAt(x, z) {
+    if (this.lineDist(x, z) <= LINE_WIDTH / 2) return LINE_RGB;
+    for (const zn of this.track.zones || []) if (zn.rgb && Math.abs(x - zn.x) <= zn.w / 2 && Math.abs(z - zn.z) <= zn.h / 2) return zn.rgb;
+    return FLOOR_RGB[this.track.kind] || FLOOR_RGB.arena;
+  }
+
+  /** Renk sensörünün altındaki renk. */
+  color() {
+    const [x, z] = this.local(...ROBOT.colorAt);
+    return this.colorAt(x, z);
+  }
+
+  /** Tamponlar [sol, sağ]: ön yarıda duvar/engel teması. */
+  bumpers() {
+    const R = this.robot;
+    const out = [false, false];
+    const touch = (qx, qz) => {
+      const a = Math.atan2(qz - R.z, qx - R.x) - R.th;
+      const rel = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(rel) > (100 * Math.PI) / 180) return;
+      if (rel <= 0.25) out[0] = true; // sol (−yan) ve tam ön
+      if (rel >= -0.25) out[1] = true;
+    };
+    const lim = (ROBOT.radius + 0.6) ** 2;
+    for (const s of this.track.walls) {
+      const q = segDist2(R.x, R.z, s[0], s[1], s[2], s[3]);
+      if (q.d2 < lim) touch(q.qx, q.qz);
+    }
+    for (const o of this.obstacles || []) {
+      const d = Math.hypot(o.x - R.x, o.z - R.z);
+      if (d < ROBOT.radius + o.r + 0.6) touch(o.x, o.z);
+    }
+    return out;
+  }
+
+  /** i. ultrason sensörünün ölçtüğü mesafe (cm, 2–400). Yön: 0 ön, 1 sağ, 2 sol. extra: servo açısı (rad, + sağa). */
+  sonar(i = 0, extra = 0) {
+    const R = this.robot;
+    const dir = (SONAR_DIRS[i] ?? 0) + extra;
+    const ahead = i === 0 ? ROBOT.sonarAhead : 0;
+    const side = i === 1 ? ROBOT.radius - 3 : i === 2 ? -(ROBOT.radius - 3) : 0;
+    const [ox, oz] = this.local(ahead, side);
+    return clamp(this._ray(ox, oz, R.th + dir, (15 * Math.PI) / 180, 3), 2, 400);
   }
 
   /** Görev başarıldı mı? (parkura göre) */
@@ -567,6 +679,7 @@ export class RobotWorld {
       case 'eight':
       case 'dashed':
       case 'ramp':
+      case 'colors':
         return st.laps >= 1;
       case 'maze':
       case 'scurve':
