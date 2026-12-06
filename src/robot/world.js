@@ -6,6 +6,7 @@ import { stepBody, BODY, MOTORS, newWheel } from './physics.js';
 import { SUMO, sumoDark, newOpponent, stepOpponent, pushContact } from './sumo.js';
 import { BAL, newBalance, stepBalance } from './balance.js';
 import { ArmWorld, ARM_SCENES } from './arm.js';
+import { toWorldTrack } from './tracks.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -293,6 +294,20 @@ export const TRACK_IDS = Object.keys(TRACKS);
 /** Pencerede seçilebilen tüm sahneler (araba pistleri + robot kol masası). */
 export const SCENES = { ...TRACKS, ...ARM_SCENES };
 export const SCENE_IDS = Object.keys(SCENES);
+
+/** Kullanıcı pistini (editör verisi) dünyaya kaydet; pist nesnesini döndürür. */
+export function registerTrack(t) {
+  const wt = toWorldTrack(t);
+  TRACKS[wt.id] = wt;
+  SCENES[wt.id] = wt;
+  return wt;
+}
+
+export function unregisterTrack(id) {
+  if (!TRACKS[id]?.custom) return;
+  delete TRACKS[id];
+  delete SCENES[id];
+}
 
 /** Sahneye uygun dünya: robot kol masası için ArmWorld, diğerleri için RobotWorld. */
 export function createWorld(id, opts = {}) {
@@ -656,9 +671,17 @@ export class RobotWorld {
   _progress(dt) {
     const R = this.robot;
     const st = this.stats;
+    const checks = this.track.checks || [];
+    if (checks.length && st.checkpoints < checks.length) {
+      const c = checks[st.checkpoints];
+      if (Math.hypot(R.x - c.x, R.z - c.z) < c.r) {
+        st.checkpoints++;
+        this.events.push({ type: 'check', n: st.checkpoints, of: checks.length, t: st.time });
+      }
+    }
     if (this.track.goal && !st.goal) {
       const g = this.track.goal;
-      if (Math.hypot(R.x - g.x, R.z - g.z) < g.r) {
+      if (Math.hypot(R.x - g.x, R.z - g.z) < g.r && st.checkpoints >= checks.length) {
         st.goal = true;
         st.goalTime = st.time;
       }
@@ -677,7 +700,11 @@ export class RobotWorld {
       if (ds < -L.length / 2) ds += L.length;
       this._accum += ds;
       const laps = Math.floor(Math.abs(this._accum) / L.length);
-      if (laps > st.laps) {
+      if (laps > st.laps && st.checkpoints < checks.length) {
+        // kontrol noktaları atlandı: tur sayılmaz
+        this._accum -= Math.sign(this._accum) * L.length;
+      } else if (laps > st.laps) {
+        st.checkpoints = 0;
         st.laps = laps;
         const lt = st.time - this._lapStart;
         this._lapStart = st.time;
@@ -852,7 +879,19 @@ export class RobotWorld {
       case 'obstacles':
         return st.time >= 60 && st.collisions === 0 && st.distance >= 500;
       default:
+        if (this.track.custom) {
+          if (this.track.goal) return st.goal;
+          if (this._lines.some((l) => l.closed)) return st.laps >= 1;
+        }
         return false;
     }
+  }
+
+  /** Yarış süresi: hedefe varış ya da ilk tur (yoksa null). */
+  raceTime() {
+    const st = this.stats;
+    if (st.goal) return st.goalTime;
+    if (st.lapTimes?.length) return st.lapTimes[0];
+    return null;
   }
 }

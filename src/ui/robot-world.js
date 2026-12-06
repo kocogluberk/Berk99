@@ -2,10 +2,20 @@
 // TCRT5000 / HC-SR04'ü sürer. Ayrı küçük three.js sahnesi; yalnızca bir şey değişince çizer.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createWorld, SCENES, SCENE_IDS, ROBOT, LINE_WIDTH, lineOffsets, SONAR_DIRS } from '../robot/world.js';
+import { createWorld, SCENES, SCENE_IDS, registerTrack, unregisterTrack, ROBOT, LINE_WIDTH, lineOffsets, SONAR_DIRS } from '../robot/world.js';
 import { autoMap, advanceWithRobot, MOTOR_TYPES, applyMotors, clearEmf, worldOpts, scanAngle, btSend, ARM_KEYS } from '../robot/bind.js';
 import { sumoRing, buildOpponent, buildBalancer, buildArmScene } from './robot-scenes.js';
 import { OPP_LEVELS } from '../robot/sumo.js';
+import { loadTracks, addResult, leaderboard, codeSummary, GhostRecorder, ghostAt, saveGhost, loadGhost } from '../robot/tracks.js';
+
+/** Tarayıcı depolaması (kapalıysa null: kayıtlar yalnızca oturumda kalmaz). */
+function store() {
+  try {
+    return globalThis.localStorage || null;
+  } catch {
+    return null;
+  }
+}
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmtT = (s) => (s == null ? '—' : `${s.toFixed(1).replace('.', ',')} s`);
@@ -71,6 +81,20 @@ function floorTexture(track) {
     g.arc(X(s.x), Z(s.z), 12 * k, 0, Math.PI * 2);
     g.fill();
   }
+  (track.checks || []).forEach((c, i) => {
+    g.strokeStyle = '#f97316';
+    g.lineWidth = 1.2 * k;
+    g.setLineDash([4 * k, 3 * k]);
+    g.beginPath();
+    g.arc(X(c.x), Z(c.z), c.r * k, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = 'rgba(249,115,22,0.85)';
+    g.font = `bold ${7 * k}px sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(i + 1), X(c.x), Z(c.z));
+  });
   if (track.goal) {
     const t = track.goal;
     g.fillStyle = 'rgba(34,197,94,0.45)';
@@ -315,6 +339,9 @@ export class RobotWindow {
     this.trackId = 'oval';
     this.cam = 'follow';
     this.map = null;
+    for (const t of loadTracks(store())) registerTrack(t);
+    this.rec = new GhostRecorder();
+    this.showGhost = true;
     this.world = createWorld(this.trackId);
     modal.innerHTML = `
       <div class="modal-card rw-card" role="dialog" aria-modal="true" aria-label="Robot dünyası">
@@ -322,7 +349,8 @@ export class RobotWindow {
         <div class="rw-body">
           <div class="rw-view"><div class="rw-canvas"></div><div class="rw-hud no-i18n"></div><div class="rw-done" hidden>🏁 Görev tamamlandı!</div></div>
           <aside class="rw-side">
-            <label class="rw-field">Pist <select class="rw-track">${SCENE_IDS.map((id) => `<option value="${id}">${esc(SCENES[id].name)}</option>`).join('')}</select></label>
+            <label class="rw-field">Pist <select class="rw-track"></select></label>
+            <button type="button" class="rw-edit" title="Kendi pistini çiz: çizgi, duvar, engel, rampa, renkli bölge, kontrol noktası">✏️ Pist editörü</button>
             <p class="rw-goal muted"></p>
             <div class="rw-actions">
               <button type="button" class="primary rw-run"></button>
@@ -335,6 +363,7 @@ export class RobotWindow {
             </div>
             <label class="rw-check"><input type="checkbox" class="rw-trail" checked> İzi göster</label>
             <div class="rw-ctl"></div>
+            <div class="rw-race"></div>
             <h4>Bağlantılar</h4>
             <div class="rw-map"></div>
           </aside>
@@ -351,6 +380,8 @@ export class RobotWindow {
       }
     });
     $('.rw-track').onchange = (e) => this.setTrack(e.target.value);
+    this._renderTrackSelect();
+    $('.rw-edit').onclick = () => this.openEditor();
     $('.rw-run').onclick = () => {
       this.o.toggleRun();
       this._syncRun();
@@ -378,6 +409,110 @@ export class RobotWindow {
       this._held = null;
       this._bt('S');
     });
+  }
+
+  _renderTrackSelect() {
+    const sel = this.$('.rw-track');
+    const ids = Object.keys(SCENES);
+    const opt = (id) => `<option value="${esc(id)}">${esc(SCENES[id].name)}</option>`;
+    const builtin = ids.filter((id) => !SCENES[id].custom);
+    const mine = ids.filter((id) => SCENES[id].custom);
+    sel.innerHTML = builtin.map(opt).join('') + (mine.length ? `<optgroup label="Kendi pistlerim">${mine.map(opt).join('')}</optgroup>` : '');
+    sel.value = this.trackId;
+    void SCENE_IDS;
+  }
+
+  /** Pist editörünü aç (geçerli pist kullanıcınınsa onu düzenler). */
+  async openEditor() {
+    if (!this.editor) {
+      const { TrackEditor } = await import('./track-editor.js');
+      this.editor = new TrackEditor({
+        store: store(),
+        toast: (m, k) => this.o.toast?.(m, k),
+        onSaved: (t) => {
+          registerTrack(t);
+          this._renderTrackSelect();
+          if (t.id === this.trackId) this.setTrack(t.id);
+        },
+        onDeleted: (id) => {
+          unregisterTrack(id);
+          if (this.trackId === id) this.setTrack('oval');
+          this._renderTrackSelect();
+        },
+        onTest: (t) => {
+          registerTrack(t);
+          this._renderTrackSelect();
+          this.setTrack(t.id);
+          this.$('.rw-track').value = t.id;
+          this.restart();
+        },
+      });
+    }
+    const cur = SCENES[this.trackId];
+    this.editor.open(cur?.custom ? cur.editor : null);
+  }
+
+  /** Yarış bölümü: hayalet tur ve pistin skor tablosu. */
+  _renderRace() {
+    const host = this.$('.rw-race');
+    const tr = this.world.track;
+    const racing = !this.world.isArm && !['sumo', 'balance'].includes(tr.kind) && (tr.goal || tr.lines?.some((l) => l.closed));
+    if (!racing) {
+      host.innerHTML = '';
+      return;
+    }
+    const lb = leaderboard(store(), this.trackId).slice(0, 5);
+    const gh = loadGhost(store(), this.trackId);
+    host.innerHTML = `<h4>Yarış</h4>
+      <label class="rw-check"><input type="checkbox" class="rw-ghost" ${this.showGhost ? 'checked' : ''} ${gh ? '' : 'disabled'}> Hayalet tur${gh ? ` (en iyi ${fmtT(gh.time)})` : ' (henüz yok)'}</label>
+      ${
+        lb.length
+          ? `<ol class="rw-lb">${lb.map((r, i) => `<li class="${i === this._lastRank - 1 ? 'new' : ''}"><b>${fmtT(r.time)}</b><span>${esc(r.date)}</span><small class="muted" title="${esc(r.code)}">${esc(r.robot || r.code || '')}</small></li>`).join('')}</ol>`
+          : '<p class="muted rw-note">Skor tablosu boş: görevi bitirince süren buraya yazılır.</p>'
+      }`;
+    host.querySelector('.rw-ghost').onchange = (e) => {
+      this.showGhost = e.target.checked;
+      if (this.ghostMesh) this.ghostMesh.visible = this.showGhost;
+      this._dirty = 2;
+    };
+  }
+
+  /** Görev bitti: süreyi skor tablosuna ve daha hızlıysa hayalet tura yaz. */
+  _finishRace() {
+    const t = this.world.raceTime?.();
+    if (t == null) return;
+    const c = this.o.getCircuit();
+    const board = c.components.find((x) => typeof x.props?.code === 'string');
+    const st = this.world.stats;
+    const { rank } = addResult(store(), this.trackId, { time: t, robot: c.name || '', code: codeSummary(board?.props.code), energy: st.energy, collisions: st.collisions });
+    const better = saveGhost(store(), this.trackId, t, this.rec.samples.filter((s) => s[0] <= t + 0.05));
+    this._lastRank = rank;
+    if (rank) this.o.toast?.(`🏆 ${fmtT(t)} — skor tablosunda ${rank}. sıra${better ? ' · yeni hayalet tur' : ''}`, 'ok');
+    this._renderRace();
+    if (better) this._buildGhost();
+  }
+
+  /** En iyi koşunun yarı saydam arabası. */
+  _buildGhost() {
+    if (this.ghostMesh) {
+      this.scene?.remove(this.ghostMesh);
+      this.ghostMesh.traverse((o) => {
+        o.geometry?.dispose();
+        o.material?.dispose?.();
+      });
+      this.ghostMesh = null;
+    }
+    this.ghost = this.world.isArm || this.world.bal || this.world.opp ? null : loadGhost(store(), this.trackId);
+    if (!this.ghost || !this.scene) return;
+    const g = buildRobot({}).g;
+    g.traverse((o) => {
+      if (!o.material) return;
+      o.material = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.28, depthWrite: false });
+      o.castShadow = false;
+    });
+    g.visible = this.showGhost;
+    this.ghostMesh = g;
+    this.scene.add(g);
   }
 
   /** HC-05'e kumanda karakteri gönder. */
@@ -430,6 +565,7 @@ export class RobotWindow {
   /** Robotu başa al ve programı baştan başlat. */
   restart() {
     this.world.reset();
+    this.rec.reset();
     clearEmf(this.o.getCircuit());
     this.$('.rw-done').hidden = true;
     this._doneShown = false;
@@ -467,8 +603,10 @@ export class RobotWindow {
     const gap = this._advAt ? now - this._advAt : 50;
     this._advAt = now;
     const res = advanceWithRobot(sim, simDt, this.world, c, this.map, { budgetMs: Math.min(35, Math.max(10, gap * 0.6)) });
+    if (!this.world.isArm && !this._doneShown) this.rec.push(this.world.stats.time, this.world.robot);
     if (!this._doneShown && this.world.done()) {
       this._doneShown = true;
+      this._finishRace();
       this.$('.rw-done').hidden = false;
       this.o.toast?.(`🏁 ${SCENES[this.trackId].name}: görev tamamlandı!`, 'ok');
       this.o.onDone?.(this.trackId, { ...this.world.stats });
@@ -489,6 +627,8 @@ export class RobotWindow {
     this.map = autoMap(c, this.map);
     const opts = worldOpts(this.map);
     if (newWorld || this.world.track.id !== this.trackId) {
+      this.rec.reset();
+      this._lastRank = null;
       this.world = createWorld(this.trackId, opts);
       if (this.oppLevel) this.world.setOpponent?.(this.oppLevel);
       this.world.reset();
@@ -499,6 +639,7 @@ export class RobotWindow {
     this.$('.rw-done').hidden = !this.world.done();
     this._doneShown = this.world.done();
     this._renderMap();
+    this._renderRace();
   }
 
   _renderMap() {
@@ -783,7 +924,9 @@ export class RobotWindow {
     scene.add(this.trailLine);
     this.sparks = [];
     this.scene = scene;
+    this.ghostMesh = null;
     this._buildRobot();
+    this._buildGhost();
   }
 
   /** Çarpışma kıvılcımları: kısa ömürlü parlak noktacıklar. */
@@ -863,6 +1006,13 @@ export class RobotWindow {
       rb.g.rotation.set(0, -R.th, 0);
       rb.body.rotation.z = -(R.tilt || 0);
     } else rb.g.rotation.set(-(R.roll || 0), -R.th, R.pitch || 0);
+    if (this.ghostMesh && this.ghost) {
+      const p = ghostAt(this.ghost.samples, this.world.stats.time);
+      if (p) {
+        this.ghostMesh.position.set(p.x, 0.05, p.z);
+        this.ghostMesh.rotation.set(0, -p.th, 0);
+      }
+    }
     const o = this.world.opp;
     if (this.oppMesh && o) {
       this.oppMesh.position.set(o.x, o.out ? -6 : 0, o.z);
@@ -971,6 +1121,7 @@ export class RobotWindow {
       rows.push(['🧍', st.fallen ? 'DÜŞTÜ' : `ayakta ${fmtT(st.upright)}`]);
     }
     if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
+    if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
     if (ls.length) rows.push(['〰', ls.map((b) => (b ? '■' : '□')).join(' ')]);
     const scan = this.map?.scan ? scanAngle(this.o.getSim?.(), this.map) : 0;
