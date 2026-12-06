@@ -6,6 +6,56 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Robot dünyası ve yapay zekâ asistanı (v1.19.0)
+
+### 🤖 Robot dünyası
+
+Devredeki motorlar bir arabanın tekerleklerini sürer, sensörler gerçek bir pisti görür. Kodu değiştirip robotun davranışını 3B olarak izlersin.
+
+- **Fizik:**
+  - iki tekerlekli diferansiyel sürüş; tekerlek hızı motorun simüle edilen geriliminden gelir;
+  - ölü bölge ve atalet var;
+  - duvara çarpınca robot durur ve çarpışma sayılır.
+- **Sensörler:**
+  - TCRT5000 / IR modülleri zemindeki siyah çizgiyi görür;
+  - HC-SR04 ±15° koni içinde en yakın duvarı ölçer (ön, sağ, sol).
+- **Pistler:** oval çizgi, sekiz, engel parkuru, labirent, serbest alan.
+- **Ekran:** kamera takip / üstten / serbest; süre, tur, en iyi tur, çarpışma ve sensör değerleri.
+- **Eşleme:** motorlar ve sensörler otomatik eşlenir; istersen açılır listelerden değiştirirsin.
+- **İçerik:**
+  - 3 yeni proje: **Çizgi izleyen**, **Engelden kaçan**, **Labirent çözen** robot (Uno + L298N + 2 TT motor + 2S Li-ion);
+  - ders **12.5 Proje: çizgi izleyen robot**;
+  - 3 tasarım görevi: tur at, engel parkurunu çarpmadan geç, labirentten çık.
+- **Açmak için:** Araçlar sekmesi, komut paleti (Ctrl+K) ya da bir robot projesi.
+
+### ✦ Yapay zekâ asistanı (Claude)
+
+Sağ sütundaki **Asistan** devreni görür, açıklar ve istersen düzeltir.
+
+- **Açmak için:**
+  - üst çubuktaki ✦ düğmesi ya da **Ctrl+I**;
+  - komut paleti;
+  - parçaya sağ tık → **Asistana sor**.
+- **Asistanın gördükleri** (her soruda): parçalar ve canlı V/I/P değerleri, bağlantılar, çözücü ve güvenlik uyarıları, kartın kodu, derleme hatası ve son seri çıktı.
+- **Yapabildikleri:**
+  - değer değiştirmek, parça eklemek/silmek, kablo bağlamak/sökmek;
+  - kartın kodunu yeniden yazmak;
+  - simülasyonu çalıştırıp sonucu kontrol etmek;
+  - parçaları sahnede göstermek;
+  - sıfırdan devre kurmak.
+- **Geri alma:** yapılan her değişiklik yanıtın altında listelenir; **Değişiklikleri geri al** ya da Ctrl+Z ile geri alınır.
+- **Anahtar ve çalıştığı yerler:**
+  - masaüstü ve Android sürümlerinde, kendi Anthropic API anahtarınla çalışır;
+  - fotoğraftan devre tanımayla aynı anahtar kullanılır;
+  - anahtar cihazda saklanır (masaüstünde şifreli, yalnızca ana süreçte);
+  - kullanım ücreti anahtarın hesabına yazılır;
+  - tarayıcı sürümünde asistan yoktur.
+
+### Düzeltmeler
+
+- **Örtülü sahnede simülasyon hızı:** sahne bir pencerenin arkasındayken (robot, PCB, veri) simülasyon gerçek zamanın yaklaşık %75'inde kalıyordu; artık tam hızda.
+- **PWM fazları:** sonuçlar ara dizi kurmadan birleşiyor; motorlu kart devrelerinde simülasyon %20–40 hızlandı.
+
 ## Android: hız ve uyumlu arayüz (v1.18.0)
 
 **Performans** (ölçüm: 915×412, DPR 2.625, 4× yavaş CPU, yazılım GPU)
@@ -194,13 +244,15 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 - Kod düzenleyicide **renkli sözdizimi**, **otomatik tamamlama**, satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
 - Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
 
-### Hazır projeler (114 adet)
+### Hazır projeler (117 adet)
 
 Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör, 555 tek atım ve PWM, NAND ile SR mandal, yarım toplayıcı, NOT kapısı, D flip-flop ile frekans bölücü, elektronik zar (555 + CD4017), LM339 voltaj göstergesi, PC817 optokuplör, L293D ile motor yönü; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut; **IoT ve güç:** RFID kapı kilidi, SD karta veri kaydı, nRF24 ile iki kart arası kablosuz, L298N ile iki motor, gaz alarmı (MQ-2 + röle + fan), hava istasyonu (BMP280 + BH1750), DS3231 saat, 4 haneli sayaç.
 
 **v1.14.0 ile gelen 25 proje:** *Analog devreler* — iki transistörlü flaşör (astable multivibratör), gecikmeli kapanan merdiven lambası, karanlıkta yanan lamba (LDR + transistör), dokunmatik anahtar (Darlington), sıcaklık alarmı (NTC + LM358), 555 ile motor hız kontrolü (PWM), koşan ışık (555 + CD4017), ayarlı güç kaynağı (LM317), su seviyesi uyarıcı. *Arduino oyun ve otomasyon* — RGB renk karıştırıcı, reaksiyon süresi oyunu, elektronik zar, LM35 + LCD termometre, otomatik bitki sulama, akıllı fan (DHT11 + MOSFET), TM1637 kronometre, ışık takip eden servo, Simon hafıza oyunu, mors kodu çalıcı. *ESP32 ve Pico* — dokunmatik lamba, nefes alan LED, RFID yoklama, OLED hava istasyonu, NeoPixel seviye göstergesi, step motor.
 
 **v1.17.0 ile gelen 3 Wi-Fi projesi:** ESP32 web sunucuyla LED, ESP32 web termometre (DHT11), ESP32 MQTT ile uzaktan kontrol. Kart seçiliyken sağdaki **Wi-Fi** panelinin *Tarayıcı* sekmesi kartın sunduğu sayfayı açar (bağlantı, form ve `fetch` istekleri simülasyondaki karta gider; dış ağa çıkılmaz), *MQTT* sekmesi uygulama içi aracının mesajlarını gösterir ve konu yayınlamayı sağlar. Sanal ağ: `Arcyra-WiFi` / `arcyra123`.
+
+**v1.19.0 ile gelen 3 robot projesi:** çizgi izleyen, engelden kaçan ve labirent çözen robot. Proje açılınca robot dünyası uygun pistle birlikte açılır.
 
 Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `Adafruit_BMP280`, `BH1750` — gerçek karta yüklerken otomatik kurulur.
 

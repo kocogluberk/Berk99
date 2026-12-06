@@ -1944,7 +1944,8 @@ export class CircuitView {
     // 1 ms tolerans: rAF zamanlaması titrer, 60 Hz ekranda kare atlanmasın
     if (t0 - this._tickAt < this._frameBudget(t0) - 1.5) return;
     this._tickAt = t0;
-    const dt = Math.min(0.05, this.clock.getDelta());
+    // boşta/örtülüyken kareler ~50–67 ms arayla gelir: sınır bundan büyük olmalı, yoksa simülasyon gerçek zamanın gerisinde kalır
+    const dt = Math.min(0.1, this.clock.getDelta());
     this.cb.onFrame?.(dt);
     // sönümleme sürüyorsa update() true döner → çizime devam
     if (this.controls.update() && this._cameraMoved()) {

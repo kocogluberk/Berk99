@@ -262,7 +262,11 @@ export class RobotWindow {
   /** Ana döngüden: simülasyonu robot dünyasıyla birlikte ilerlet. */
   advance(sim, simDt) {
     const c = this.o.getCircuit();
-    const res = advanceWithRobot(sim, simDt, this.world, c, this.map);
+    // ana sahne örtülü (20 Hz): kare aralığının ~%60'ı simülasyona; çizim bu pencerenin kendi döngüsünde
+    const now = performance.now();
+    const gap = this._advAt ? now - this._advAt : 50;
+    this._advAt = now;
+    const res = advanceWithRobot(sim, simDt, this.world, c, this.map, { budgetMs: Math.min(35, Math.max(10, gap * 0.6)) });
     if (!this._doneShown && this.world.done()) {
       this._doneShown = true;
       this.$('.rw-done').hidden = false;

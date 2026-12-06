@@ -44,6 +44,7 @@ void loop() {
   if (s && !r)      motorlar(-70, HIZ + 20);   // çizgi solda → sola dön
   else if (!s && r) motorlar(HIZ + 20, -70);   // çizgi sağda → sağa dön
   else              motorlar(HIZ, HIZ);        // ikisi de beyaz (ya da kesişim) → düz
+  delay(2);                                     // sensörü ~500 kez/s okumak yeter
 }
 `,
   avoid: `// Engelden kaçan robot — HC-SR04 önü ölçer; 40 cm'den yakında geri çekilip döner.

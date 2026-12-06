@@ -393,8 +393,17 @@ function view(e, x, dt, sim) {
 /** Faz sonuçlarını ağırlıklı ortalama ile birleştirir. */
 function blend(vals, ws) {
   const v0 = vals[0];
-  if (typeof v0 === 'number') return vals.reduce((s, v, i) => s + (v ?? 0) * ws[i], 0);
-  if (typeof v0 === 'boolean') return vals.reduce((s, v, i) => s + (v ? ws[i] : 0), 0) >= 0.25;
+  const n = vals.length;
+  if (typeof v0 === 'number') {
+    let s = 0;
+    for (let i = 0; i < n; i++) s += (vals[i] ?? 0) * ws[i];
+    return s;
+  }
+  if (typeof v0 === 'boolean') {
+    let s = 0;
+    for (let i = 0; i < n; i++) if (vals[i]) s += ws[i];
+    return s >= 0.25;
+  }
   if (v0 === null || v0 === undefined || typeof v0 !== 'object') return v0;
   if (Array.isArray(v0)) return v0.map((_, k) => blend(vals.map((v) => v[k]), ws));
   if (v0 instanceof Map) {
@@ -402,8 +411,15 @@ function blend(vals, ws) {
     for (const key of v0.keys()) m.set(key, blend(vals.map((v) => v.get(key)), ws));
     return m;
   }
+  // düz nesne: sayısal alanlar ara dizi kurmadan (her adımda her parça için çağrılır)
   const o = {};
-  for (const key of Object.keys(v0)) o[key] = blend(vals.map((v) => v[key]), ws);
+  for (const key of Object.keys(v0)) {
+    if (typeof v0[key] === 'number') {
+      let s = 0;
+      for (let i = 0; i < n; i++) s += (vals[i][key] ?? 0) * ws[i];
+      o[key] = s;
+    } else o[key] = blend(vals.map((v) => v[key]), ws);
+  }
   return o;
 }
 
