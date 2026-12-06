@@ -145,14 +145,23 @@ export function operatingPoint(sel, throttle, soc = 0.85) {
   const b = P.battery;
   const Voc = cellOCV(soc, b.chem) * b.cells;
   const Rp = b.rcell * b.cells + 0.004; // paket + kablo
-  let V = Voc;
-  let mp = null;
-  let Ibat = 0;
-  for (let i = 0; i < 12; i++) {
-    mp = motorPoint(P.motor, P.prop, throttle * V * 0.985, P.frame.duct || 1); // ESC kaybı ~%1,5
-    Ibat = n * mp.I * throttle + 0.35 + (P.extras.length ? 0.25 : 0); // + aviyonik
-    V = Math.max(0.5 * Voc, Voc - Ibat * Rp);
-  }
+  const avi = 0.35 + (P.extras.length ? 0.25 : 0); // aviyonik
+  const at = (V) => {
+    const mp = motorPoint(P.motor, P.prop, throttle * V * 0.985, P.frame.duct || 1); // ESC kaybı ~%1,5
+    return { mp, Ibat: n * mp.I * throttle + avi };
+  };
+  // V = Voc − Ibat(V)·Rp: sağ taraf V ile artar, fark azalan → bisection (sabit nokta yinelemesi salınır)
+  let lo = 0.5 * Voc;
+  let hi = Voc;
+  if (Voc - at(lo).Ibat * Rp <= lo) hi = lo;
+  else
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (Voc - at(mid).Ibat * Rp > mid) lo = mid;
+      else hi = mid;
+    }
+  const V = (lo + hi) / 2;
+  const { mp, Ibat } = at(V);
   return { V, Voc, Ibat, motor: mp, thrust: n * mp.T, throttle };
 }
 
@@ -265,11 +274,11 @@ export function analyze(sel) {
   if (
     P.battery.chem === "liion" &&
     cLoad > P.battery.c &&
-    cLoad <= P.battery.c * 1.5
+    cLoad <= P.battery.c * 2
   )
     add(
       "warn",
-      `Li-ion pil tam gazda ${cLoad.toFixed(0)}C çeker (sınır ${P.battery.c}C): uzun menzil için doğru seçim ama tam gazı kısa tut.`,
+      `Li-ion pil tam gazda ${cLoad.toFixed(0)}C çeker (sınır ${P.battery.c}C): uzun menzil için doğru seçim ama tam gazı kısa tut ya da gaz sınırı (%70) koy.`,
     );
   else if (cLoad > P.battery.c * 1.3)
     add(
