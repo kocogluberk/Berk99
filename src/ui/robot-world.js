@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RobotWorld, TRACKS, TRACK_IDS, ROBOT, LINE_WIDTH, lineOffsets, SONAR_DIRS } from '../robot/world.js';
-import { autoMap, advanceWithRobot, MOTOR_TYPES } from '../robot/bind.js';
+import { autoMap, advanceWithRobot, MOTOR_TYPES, applyMotors, clearEmf } from '../robot/bind.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmtT = (s) => (s == null ? '—' : `${s.toFixed(1).replace('.', ',')} s`);
@@ -35,17 +35,32 @@ function floorTexture(track) {
     g.lineTo(cv.width, Z(z));
     g.stroke();
   }
+  // zemin bölgeleri (kaygan / renkli)
+  for (const zn of track.zones || []) {
+    g.fillStyle = zn.color || 'rgba(56,189,248,0.35)';
+    g.fillRect(X(zn.x - zn.w / 2), Z(zn.z - zn.h / 2), zn.w * k, zn.h * k);
+    if (zn.label) {
+      g.fillStyle = 'rgba(15,23,42,0.55)';
+      g.font = `${6 * k}px sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(zn.label, X(zn.x), Z(zn.z - zn.h / 2 + 5));
+    }
+  }
   // siyah bant
   g.strokeStyle = '#111';
   g.lineWidth = LINE_WIDTH * k;
   g.lineJoin = 'round';
   g.lineCap = 'round';
   for (const L of track.lines) {
+    g.setLineDash(L.dash ? L.dash.map((d) => d * k) : []);
+    g.lineCap = L.dash ? 'butt' : 'round';
     g.beginPath();
     L.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))));
     if (L.closed) g.closePath();
     g.stroke();
   }
+  g.setLineDash([]);
   // başlangıç işareti ve hedef
   const s = track.start;
   g.fillStyle = 'rgba(99,102,241,0.35)';
@@ -68,6 +83,60 @@ function floorTexture(track) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
+}
+
+/** Rampa: zemin dokusunu taşıyan, yüksekliği world.ground'dan gelen ızgara yüzey + yan duvarlar. */
+function rampMesh(world, r, tex, size) {
+  const g = new THREE.Group();
+  const nu = 24;
+  const nv = 4;
+  const c = Math.cos(r.dir || 0);
+  const s = Math.sin(r.dir || 0);
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  for (let j = 0; j <= nv; j++)
+    for (let i = 0; i <= nu; i++) {
+      const u = (i / nu - 0.5) * r.w * 0.999;
+      const v = (j / nv - 0.5) * r.d * 0.999;
+      const x = r.x + u * c - v * s;
+      const z = r.z + u * s + v * c;
+      pos.push(x, world.ground(x, z).h + 0.05, z);
+      uv.push((x + size.w / 2) / size.w, 1 - (z + size.h / 2) / size.h);
+    }
+  for (let j = 0; j < nv; j++)
+    for (let i = 0; i < nu; i++) {
+      const a = j * (nu + 1) + i;
+      idx.push(a, a + nu + 1, a + 1, a + 1, a + nu + 1, a + nu + 2);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const top = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, color: 0xffe2b8, roughness: 0.85, side: THREE.DoubleSide }));
+  top.receiveShadow = true;
+  g.add(top);
+  // yan yüzler (ahşap)
+  const side = new THREE.MeshStandardMaterial({ color: 0x8b6b45, roughness: 0.8, side: THREE.DoubleSide });
+  for (const sv of [-1, 1]) {
+    const sp = [];
+    const si = [];
+    for (let i = 0; i <= nu; i++) {
+      const u = (i / nu - 0.5) * r.w * 0.999;
+      const v = (sv * r.d) / 2;
+      const x = r.x + u * c - v * s;
+      const z = r.z + u * s + v * c;
+      sp.push(x, 0, z, x, world.ground(x, z).h, z);
+      if (i < nu) si.push(2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3);
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    sg.setIndex(si);
+    sg.computeVertexNormals();
+    g.add(new THREE.Mesh(sg, side));
+  }
+  return g;
 }
 
 function std(color, o = {}) {
@@ -113,14 +182,31 @@ function buildRobot(nLines, nSonars) {
     const cell = add(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 16), std(0x2563eb, { roughness: 0.35 }), -5.5, 6.8, 3.6 + dz * 1);
     cell.rotation.z = Math.PI / 2;
   }
+  // kablolar (motor → L298N, pil → L298N, Uno → L298N): ince eğri tüpler
+  const cable = (pts, color) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.18, 6), std(color, { roughness: 0.5 }));
+    g.add(m);
+  };
+  cable([[1, 3.6, -4.6], [2, 6.2, -2], [3.5, 5.9, 1.6]], 0xdc2626);
+  cable([[1, 3.6, 4.6], [2.6, 5.4, 4.8], [3.8, 5.9, 4.6]], 0x111827);
+  cable([[-5.5, 7.4, 1.4], [-1, 7.6, 1.2], [2.4, 6, 2.2]], 0xef4444);
+  cable([[-1, 5.9, -0.6], [1, 7.4, 0.6], [2.6, 5.9, 1.8]], 0xf59e0b);
+  cable([[-2, 5.9, -0.4], [0.5, 7.2, 1.2], [2.8, 5.9, 2.4]], 0x22c55e);
   // çizgi sensörleri: ön alt; gösterge LED'i
   const lineLeds = [];
+  const irRays = [];
   lineOffsets(nLines || 0).forEach((o) => {
     if (!nLines) return;
     add(new THREE.BoxGeometry(1.2, 0.2, 1.8), std(0x1e3a8a), ROBOT.lineAhead, 1.1, o);
     add(new THREE.BoxGeometry(0.4, 4, 0.4), std(0x777777, { metalness: 0.6 }), ROBOT.lineAhead - 0.6, 3.1, o);
     const led = add(new THREE.SphereGeometry(0.35, 10, 8), new THREE.MeshBasicMaterial({ color: 0x22c55e }), ROBOT.lineAhead + 0.2, 1.4, o);
     lineLeds.push(led);
+    // IR ışını (zemine inen kırmızımsı koni)
+    const ray = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.22, depthWrite: false }));
+    ray.position.set(ROBOT.lineAhead, 0.5, o);
+    g.add(ray);
+    irRays.push(ray);
   });
   // ultrason sensörleri: ön / sağ / sol
   const sonarBeams = [];
@@ -145,7 +231,8 @@ function buildRobot(nLines, nSonars) {
     g.add(s);
     sonarBeams.push(beam);
   }
-  return { g, wheels, lineLeds, sonarBeams };
+  g.rotation.order = 'YZX';
+  return { g, wheels, lineLeds, sonarBeams, irRays };
 }
 
 export class RobotWindow {
@@ -177,6 +264,7 @@ export class RobotWindow {
               <button type="button" data-cam="top">Üstten</button>
               <button type="button" data-cam="free">Serbest</button>
             </div>
+            <label class="rw-check"><input type="checkbox" class="rw-trail" checked> İzi göster</label>
             <h4>Bağlantılar</h4>
             <div class="rw-map"></div>
           </aside>
@@ -198,6 +286,11 @@ export class RobotWindow {
       this._syncRun();
     };
     $('.rw-reset').onclick = () => this.restart();
+    $('.rw-trail').onchange = (e) => {
+      this.showTrail = e.target.checked;
+      if (this.trailLine) this.trailLine.visible = this.showTrail;
+      this._dirty = 2;
+    };
     modal.querySelectorAll('[data-cam]').forEach((b) => (b.onclick = () => this.setCam(b.dataset.cam)));
   }
 
@@ -224,6 +317,7 @@ export class RobotWindow {
   close() {
     this.m.hidden = true;
     this.o.occlude(false);
+    clearEmf(this.o.getCircuit());
     this._unmount();
   }
 
@@ -237,6 +331,7 @@ export class RobotWindow {
   /** Robotu başa al ve programı baştan başlat. */
   restart() {
     this.world.reset();
+    clearEmf(this.o.getCircuit());
     this.$('.rw-done').hidden = true;
     this._doneShown = false;
     this.o.resetSim();
@@ -290,6 +385,7 @@ export class RobotWindow {
     const opts = { lines: this.map.lines.length, sonars: this.map.sonars.length };
     if (newWorld || this.world.track.id !== this.trackId) this.world = new RobotWorld(this.trackId, opts);
     else this.world.opts = { ...this.world.opts, ...opts };
+    applyMotors(this.world, c, this.map);
     globalThis.__robotWorld = this.world;
     this.$('.rw-goal').textContent = `Görev: ${TRACKS[this.trackId].goalText}`;
     this.$('.rw-done').hidden = !this.world.done();
@@ -383,6 +479,7 @@ export class RobotWindow {
         this._sync(dt);
         this._dirty = Math.max(this._dirty, 1);
       }
+      if (this._tickFx(dt)) this._dirty = Math.max(this._dirty, 1);
       if (now - this._hudAt > 200) {
         this._hudAt = now;
         this._hud();
@@ -457,8 +554,62 @@ export class RobotWindow {
       m.receiveShadow = true;
       scene.add(m);
     }
+    for (const r of tr.ramps || []) scene.add(rampMesh(this.world, r, floor.material.map, tr.size));
+    // iz çizgisi
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3000 * 3), 3));
+    tg.setDrawRange(0, 0);
+    this.trailLine = new THREE.Line(tg, new THREE.LineBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.8 }));
+    this.trailLine.frustumCulled = false;
+    this.trailLine.visible = this.showTrail !== false;
+    scene.add(this.trailLine);
+    this.sparks = [];
     this.scene = scene;
     this._buildRobot();
+  }
+
+  /** Çarpışma kıvılcımları: kısa ömürlü parlak noktacıklar. */
+  _spark(e) {
+    if (!this.scene || this.sparks.length > 6) return;
+    const n = 14;
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(n * 3);
+    const vel = [];
+    for (let i = 0; i < n; i++) {
+      pos.set([e.x, 4, e.z], i * 3);
+      const a = Math.random() * Math.PI * 2;
+      const sp = 20 + Math.random() * 40 * Math.min(2, e.speed * 3);
+      vel.push([Math.cos(a) * sp, 20 + Math.random() * 30, Math.sin(a) * sp]);
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffd166, size: 1.6, transparent: true, opacity: 1, depthWrite: false }));
+    this.scene.add(pts);
+    this.sparks.push({ pts, vel, life: 0.45 });
+  }
+
+  _tickFx(dt) {
+    let live = false;
+    for (const sp of this.sparks || []) {
+      sp.life -= dt;
+      const a = sp.pts.geometry.attributes.position;
+      for (let i = 0; i < sp.vel.length; i++) {
+        const v = sp.vel[i];
+        v[1] -= 160 * dt;
+        a.setXYZ(i, a.getX(i) + v[0] * dt, Math.max(0.2, a.getY(i) + v[1] * dt), a.getZ(i) + v[2] * dt);
+      }
+      a.needsUpdate = true;
+      sp.pts.material.opacity = Math.max(0, sp.life / 0.45);
+      live = true;
+    }
+    if (this.sparks?.length)
+      this.sparks = this.sparks.filter((sp) => {
+        if (sp.life > 0) return true;
+        this.scene.remove(sp.pts);
+        sp.pts.geometry.dispose();
+        sp.pts.material.dispose();
+        return false;
+      });
+    return live;
   }
 
   _buildRobot() {
@@ -481,13 +632,31 @@ export class RobotWindow {
     const R = this.world.robot;
     const rb = this.robot;
     if (!rb) return;
-    rb.g.position.set(R.x, 0, R.z);
-    rb.g.rotation.y = -R.th;
+    rb.g.position.set(R.x, R.y || 0, R.z);
+    rb.g.rotation.set(-(R.roll || 0), -R.th, R.pitch || 0);
     // tekerlek dönüşü (yerel z ekseni etrafında; ileri = −)
     rb.wheels[0].rotation.z -= (R.vl * dt) / ROBOT.wheelR;
     rb.wheels[1].rotation.z -= (R.vr * dt) / ROBOT.wheelR;
     const ls = this.map?.lines.length ? this.world.lineSensors(this.map.lines.length) : [];
     rb.lineLeds.forEach((m, i) => m.material.color.setHex(ls[i] ? 0xef4444 : 0x22c55e));
+    rb.irRays.forEach((m, i) => (m.material.opacity = ls[i] ? 0.08 : 0.28));
+    // iz
+    if (this.trailLine) {
+      const tr = this.world.trail;
+      const a = this.trailLine.geometry.attributes.position;
+      const n = Math.min(tr.length, 3000);
+      const off = tr.length - n;
+      for (let i = 0; i < n; i++) {
+        const p = tr[off + i];
+        a.setXYZ(i, p[0], this.world.ground(p[0], p[1]).h + 0.15, p[1]);
+      }
+      a.needsUpdate = true;
+      this.trailLine.geometry.setDrawRange(0, n);
+    }
+    // olaylar (çarpışma kıvılcımı)
+    if (this.world.events.length) {
+      for (const e of this.world.events.splice(0)) if (e.type === 'hit') this._spark(e);
+    }
     rb.sonarBeams.forEach((b, i) => {
       const d = this.world.sonar(i);
       const len = Math.min(d, 120);
@@ -497,7 +666,7 @@ export class RobotWindow {
     if (this.cam === 'follow' && this.camera) {
       const c = Math.cos(R.th);
       const s = Math.sin(R.th);
-      const want = new THREE.Vector3(R.x - c * 55, 42, R.z - s * 55);
+      const want = new THREE.Vector3(R.x - c * 55, 42 + (R.y || 0), R.z - s * 55);
       const k = dt > 0 ? 1 - Math.exp(-dt * 4) : 1;
       this.camera.position.lerp(want, k);
       this.camera.lookAt(R.x + c * 25, 0, R.z + s * 25);
@@ -513,6 +682,12 @@ export class RobotWindow {
       ['📏', `${(st.distance / 100).toFixed(1).replace('.', ',')} m`],
       ['💥', String(st.collisions)],
     ];
+    const R = this.world.robot;
+    rows.push(['🚀', `${Math.round(Math.abs(R.v))} cm/s`]);
+    rows.push(['⚡', `${(Math.abs(R.wl.I) * 1000).toFixed(0)} / ${(Math.abs(R.wr.I) * 1000).toFixed(0)} mA`]);
+    const bat = this.o.getCircuit().components.find((x) => x.props?.realistic && x.props.soc != null);
+    if (bat) rows.push(['🔋', `%${Math.round(bat.props.soc * 100)}`]);
+    rows.push(['∑', `${st.energy.toFixed(1).replace('.', ',')} J`]);
     if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
     if (ls.length) rows.push(['〰', ls.map((b) => (b ? '■' : '□')).join(' ')]);

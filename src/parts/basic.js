@@ -451,7 +451,15 @@ export const PARTS = [
       { key: 'resistance', label: 'Sargı direnci', kind: 'number', unit: 'Ω', min: 0.1, log: [0, 3] },
       { key: 'ratedPower', label: 'Anma gücü', kind: 'number', unit: 'W', min: 0.01 },
     ],
-    ...resistive((c) => c.props.resistance),
+    // c.emf: robot dünyası dönen motorun geri EMF'sini yazar (I = (V − E)/R)
+    stamp(ctx, c, st, e) {
+      const R = Math.max(c.props.resistance, 1e-6);
+      ctx.g(e.nodes[0], e.nodes[1], 1 / R);
+      if (c.emf) ctx.i(e.nodes[0], e.nodes[1], -c.emf / R);
+    },
+    current(c, st, S) {
+      return (S.v(0) - S.v(1) - (c.emf || 0)) / Math.max(c.props.resistance, 1e-6);
+    },
     warn: (c, st, r) => (r.P > c.props.ratedPower ? `${c.label} aşırı ısınıyor: ${r.P.toFixed(2)} W > ${c.props.ratedPower} W anma gücü.` : null),
   },
   {

@@ -1,4 +1,5 @@
 // Devre ↔ robot dünyası bağlantısı: motor gerilimlerini okur, sensör değerlerini parçalara yazar.
+import { MOTORS } from './physics.js';
 
 export const MOTOR_TYPES = ['ttmotor', 'motor'];
 export const LINE_TYPES = ['tcrt5000', 'irobstacle'];
@@ -25,6 +26,38 @@ export function autoMap(circuit, prev = null) {
   if (prev?.lines?.length && prev.lines.every((id) => ids.has(id))) map.lines = prev.lines.slice();
   if (prev?.sonars?.length && prev.sonars.every((id) => ids.has(id))) map.sonars = prev.sonars.slice();
   return map;
+}
+
+/** Devredeki motor parçasından fizik parametreleri (direnç parçadan). */
+export function motorParams(comp) {
+  if (!comp) return MOTORS.ttmotor;
+  const base = MOTORS[comp.type] || MOTORS.ttmotor;
+  const R = +comp.props?.resistance;
+  return R > 0 && R !== base.R ? { ...base, R } : base;
+}
+
+/** Dünyanın motor parametrelerini eşlenen parçalara göre ayarla. */
+export function applyMotors(world, circuit, map) {
+  const byId = (id) => circuit.components.find((c) => c.id === id);
+  world.setMotors(motorParams(byId(map.left)), motorParams(byId(map.right)));
+}
+
+/** Dönen tekerleklerin geri EMF'sini motor parçalarına yaz (devre akımı hızla düşer). */
+export function writeEmf(world, circuit, map) {
+  const R = world.robot;
+  for (const [id, wh] of [
+    [map.left, R.wl],
+    [map.right, R.wr],
+  ]) {
+    if (!id) continue;
+    const c = circuit.components.find((x) => x.id === id);
+    if (c) c.emf = wh.emf || 0;
+  }
+}
+
+/** Robot penceresi kapanınca EMF'leri temizle. */
+export function clearEmf(circuit) {
+  for (const c of circuit.components) if (c.emf) c.emf = 0;
 }
 
 /** Sonuçtan motor gerilimi (V, ilk uç + ise ileri). */
@@ -79,6 +112,7 @@ export function advanceWithRobot(sim, simDt, world, circuit, map, { chunk = 0.01
     if (res?.events?.length) events.push(...res.events);
     const ran = sim.time > tb ? sim.time - tb : h;
     world.step(ran, motorVolts(res, map.left), motorVolts(res, map.right));
+    writeEmf(world, circuit, map);
     if (writeSensors(world, circuit, map)) sim.needSolve = true;
     rem -= h;
     if (performance.now() - t0 > budgetMs) break;

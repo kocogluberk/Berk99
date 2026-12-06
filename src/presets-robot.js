@@ -47,7 +47,7 @@ void loop() {
   delay(2);                                     // sensörü ~500 kez/s okumak yeter
 }
 `,
-  avoid: `// Engelden kaçan robot — HC-SR04 önü ölçer; 40 cm'den yakında geri çekilip döner.
+  avoid: `// Engelden kaçan robot — HC-SR04 önü ölçer; 45 cm'den yakında geri çekilip döner.
 ${MOTORS}${SONAR}
 const int TRIG = 11, ECHO = 12;
 
@@ -59,12 +59,12 @@ void setup() {
 
 void loop() {
   long d = mesafe(TRIG, ECHO);
-  if (d < 40) {
+  if (d < 45) {
     Serial.print("Engel: "); Serial.print(d); Serial.println(" cm");
     motorlar(-140, -140); delay(250);           // biraz geri
     motorlar(160, -160);  delay(350 + random(250)); // sağa dön
   } else {
-    motorlar(160, 160);
+    motorlar(130, 130);
   }
   delay(20);
 }
@@ -87,12 +87,12 @@ void loop() {
   long on = mesafe(T1, E1);
   long sag = mesafe(T2, E2);
   if (sag > 45) {
-    motorlar(170, 55);                    // sağda boşluk → sağa sap
+    motorlar(170, 70);                    // sağda boşluk → sağa sap
   } else if (on < 22) {
     motorlar(-150, 150);                  // önü kapalı → yerinde sola dön
   } else {
     int hata = sag - HEDEF;
-    int d = constrain(hata * 6, -70, 70); // duvardan uzaklaştıkça sağa yaklaş
+    int d = constrain(hata * 3, -45, 45); // duvardan uzaklaştıkça sağa yaklaş
     motorlar(150 + d, 150 - d);
   }
   delay(15);

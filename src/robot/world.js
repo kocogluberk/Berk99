@@ -2,6 +2,8 @@
 // Saf JS — DOM/three yok. Birimler: cm, s, rad. Üstten bakış: x sağa, z aşağı (ekrana doğru);
 // θ = 0 → +x yönü, θ artınca araba sağa döner.
 
+import { stepBody, BODY, MOTORS, newWheel } from './physics.js';
+
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -187,6 +189,53 @@ export const TRACKS = {
   },
 };
 
+// S-viraj: açık uçlu sinüs çizgi, sonunda hedef
+function sCurve() {
+  const pts = [];
+  for (let i = 0; i <= 80; i++) {
+    const x = -150 + (300 * i) / 80;
+    pts.push([x, 45 * Math.sin((x + 150) / 48)]);
+  }
+  return pts;
+}
+const SC = sCurve();
+
+Object.assign(TRACKS, {
+  scurve: {
+    id: 'scurve',
+    name: 'S-viraj',
+    kind: 'line',
+    size: { w: 360, h: 180 },
+    lines: [{ pts: SC, closed: false }],
+    walls: border(360, 180),
+    start: { x: SC[0][0] + 4, z: SC[0][1], th: Math.atan2(SC[1][1] - SC[0][1], SC[1][0] - SC[0][0]) },
+    goal: { x: SC[SC.length - 1][0], z: SC[SC.length - 1][1], r: 14 },
+    goalText: 'Keskin virajlardan çıkmadan sona ulaş',
+  },
+  dashed: {
+    id: 'dashed',
+    name: 'Kesikli çizgi',
+    kind: 'line',
+    size: { w: 300, h: 180 },
+    lines: [{ pts: stadium(140, 55), closed: true, dash: [22, 6] }],
+    walls: border(300, 180),
+    start: { x: 0, z: 55, th: Math.PI },
+    goalText: 'Çizgideki boşluklarda yolunu kaybetmeden tur at',
+  },
+  ramp: {
+    id: 'ramp',
+    name: 'Rampa parkuru',
+    kind: 'line',
+    size: { w: 300, h: 180 },
+    lines: [{ pts: stadium(140, 55), closed: true }],
+    walls: border(300, 180),
+    ramps: [{ x: -50, z: 55, dir: 0, w: 66, d: 44, h: 5 }],
+    zones: [{ x: 50, z: -55, w: 60, h: 40, mu: 0.25, color: '#9ed3ff', label: 'kaygan' }],
+    start: { x: 30, z: 55, th: Math.PI },
+    goalText: 'Rampayı ve kaygan zemini geçerek tur at',
+  },
+});
+
 export const TRACK_IDS = Object.keys(TRACKS);
 
 // ---------------------------------------------------------------- geometri
@@ -227,7 +276,7 @@ function prepLine(line) {
     segs.push({ a, b, s0: acc, len });
     acc += len;
   }
-  return { segs, length: acc, closed: !!line.closed };
+  return { segs, length: acc, closed: !!line.closed, dash: line.dash || null };
 }
 
 // ---------------------------------------------------------------- dünya
@@ -248,69 +297,167 @@ export class RobotWorld {
 
   reset() {
     const s = this.track.start;
-    this.robot = { x: s.x, z: s.z, th: s.th, vl: 0, vr: 0 };
-    this.stats = { time: 0, distance: 0, collisions: 0, laps: 0, lapTimes: [], bestLap: null, offLine: 0, goal: false, goalTime: null };
+    this.robot = { x: s.x, z: s.z, y: 0, th: s.th, vl: 0, vr: 0, v: 0, vy: 0, w: 0, wl: newWheel(), wr: newWheel(), pitch: 0, roll: 0 };
+    this.stats = { time: 0, distance: 0, collisions: 0, laps: 0, lapTimes: [], bestLap: null, offLine: 0, goal: false, goalTime: null, energy: 0, maxSpeed: 0, checkpoints: 0 };
+    this.events = [];
+    this.trail = [[s.x, s.z]];
     this._contact = false;
+    this._sinceContact = 1;
     this._prog = null;
     this._accum = 0;
     this._lapStart = 0;
     this.version = (this.version || 0) + 1;
   }
 
-  /** dt saniye ilerlet; VL/VR sol/sağ motor gerilimi (V, + ileri). */
+  /** Motor parametrelerini ayarla (bind.js devredeki motor türü/direncinden verir). */
+  setMotors(left, right) {
+    this.motorL = left || MOTORS.ttmotor;
+    this.motorR = right || MOTORS.ttmotor;
+  }
+
+  /** dt saniye ilerlet; VL/VR sol/sağ motor uç gerilimi (V, + ileri). Fizik 0,5 ms alt adımlarla. */
   step(dt, VL, VR) {
     if (!(dt > 0)) return;
     const R = this.robot;
-    const target = (V) => {
-      const f = (V || 0) / ROBOT.vnom;
-      const a = Math.abs(f);
-      return a < ROBOT.dead ? 0 : Math.sign(f) * ROBOT.vmax * clamp((a - ROBOT.dead) / (1 - ROBOT.dead), 0, 1.4);
-    };
-    // alt adımlar: hızlı dönüşlerde ve çarpışmada kararlı kalsın
-    const n = Math.max(1, Math.ceil(dt / 0.004));
+    const n = Math.max(1, Math.ceil(dt / 0.0005));
     const h = dt / n;
-    const k = 1 - Math.exp(-h / ROBOT.tau);
-    const tl = target(VL);
-    const tr = target(VR);
+    const inp = { VL: VL || 0, VR: VR || 0, motorL: this.motorL || MOTORS.ttmotor, motorR: this.motorR || MOTORS.ttmotor, body: this.body || BODY, slope: [0, 0], mu: BODY.mu };
+    const s = { v: R.v / 100, vy: R.vy / 100, w: R.w, wl: R.wl, wr: R.wr };
     for (let i = 0; i < n; i++) {
-      R.vl += (tl - R.vl) * k;
-      R.vr += (tr - R.vr) * k;
-      const v = (R.vl + R.vr) / 2;
-      const w = (R.vl - R.vr) / ROBOT.track;
-      const th = R.th + w * h * 0.5;
+      const gnd = this.ground(R.x, R.z);
+      const c = Math.cos(R.th);
+      const sn = Math.sin(R.th);
+      inp.slope[0] = gnd.gx * c + gnd.gz * sn;
+      inp.slope[1] = -gnd.gx * sn + gnd.gz * c;
+      inp.mu = gnd.mu;
+      stepBody(s, h, inp);
+      const th = R.th + s.w * h * 0.5;
       const x0 = R.x;
       const z0 = R.z;
-      R.x += Math.cos(th) * v * h;
-      R.z += Math.sin(th) * v * h;
-      R.th = (((R.th + w * h) % TAU) + TAU) % TAU;
-      this._collide();
+      const ct = Math.cos(th);
+      const st = Math.sin(th);
+      R.x += (ct * s.v - st * s.vy) * 100 * h;
+      R.z += (st * s.v + ct * s.vy) * 100 * h;
+      R.th = (((R.th + s.w * h) % TAU) + TAU) % TAU;
+      this._collide(s, h);
       this.stats.distance += Math.hypot(R.x - x0, R.z - z0);
+      this.stats.energy += (Math.abs(inp.VL * R.wl.I) + Math.abs(inp.VR * R.wr.I)) * h;
+    }
+    R.v = s.v * 100;
+    R.vy = s.vy * 100;
+    R.w = s.w;
+    R.vl = R.wl.w * BODY.wheelR * 100;
+    R.vr = R.wr.w * BODY.wheelR * 100;
+    const gnd = this.ground(R.x, R.z);
+    R.y = gnd.h;
+    const c = Math.cos(R.th);
+    const sn = Math.sin(R.th);
+    R.pitch = Math.atan(gnd.gx * c + gnd.gz * sn);
+    R.roll = Math.atan(-gnd.gx * sn + gnd.gz * c);
+    this.stats.maxSpeed = Math.max(this.stats.maxSpeed, Math.abs(R.v));
+    const last = this.trail[this.trail.length - 1];
+    if (Math.hypot(R.x - last[0], R.z - last[1]) > 2) {
+      this.trail.push([R.x, R.z]);
+      if (this.trail.length > 3000) this.trail.splice(0, 1000);
     }
     this.stats.time += dt;
     this._progress(dt);
     this.version++;
   }
 
-  _collide() {
+  /** Zemin: yükseklik (cm), eğim (dh/dx, dh/dz) ve sürtünme katsayısı. */
+  ground(x, z) {
+    let h = 0;
+    let gx = 0;
+    let gz = 0;
+    let mu = BODY.mu;
+    const tr = this.track;
+    if (tr.ramps)
+      for (const r of tr.ramps) {
+        const c = Math.cos(r.dir || 0);
+        const s = Math.sin(r.dir || 0);
+        const dx = x - r.x;
+        const dz = z - r.z;
+        const u = dx * c + dz * s; // rampa boyunca
+        const v = -dx * s + dz * c; // enine
+        if (Math.abs(v) > r.d / 2 || Math.abs(u) > r.w / 2) continue;
+        const L = r.w / 2;
+        const up = r.up ?? r.w / 3; // çıkış uzunluğu
+        const flat = L - up;
+        let hh;
+        let dh;
+        if (r.oneWay) {
+          // tek yön: -L'den +L'ye düzgün yükselen eğik düzlem
+          hh = (r.h * (u + L)) / (2 * L);
+          dh = r.h / (2 * L);
+        } else if (u < -flat) {
+          hh = (r.h * (u + L)) / up;
+          dh = r.h / up;
+        } else if (u > flat) {
+          hh = (r.h * (L - u)) / up;
+          dh = -r.h / up;
+        } else {
+          hh = r.h;
+          dh = 0;
+        }
+        if (hh > h) {
+          h = hh;
+          gx = dh * c;
+          gz = dh * s;
+        }
+      }
+    if (tr.zones)
+      for (const zn of tr.zones) {
+        if (zn.mu == null) continue;
+        if (Math.abs(x - zn.x) <= zn.w / 2 && Math.abs(z - zn.z) <= zn.h / 2) mu = zn.mu;
+      }
+    return { h, gx, gz, mu };
+  }
+
+  _collide(s, h = 0.001) {
     const R = this.robot;
     let hit = false;
+    let nx = 0;
+    let nz = 0;
     for (let pass = 0; pass < 2; pass++)
-      for (const s of this.track.walls) {
-        const q = segDist2(R.x, R.z, s[0], s[1], s[2], s[3]);
+      for (const sg of this.track.walls) {
+        const q = segDist2(R.x, R.z, sg[0], sg[1], sg[2], sg[3]);
         if (q.d2 < ROBOT.radius * ROBOT.radius) {
           const d = Math.sqrt(q.d2) || 1e-6;
           const push = ROBOT.radius - d;
-          R.x += ((R.x - q.qx) / d) * push;
-          R.z += ((R.z - q.qz) / d) * push;
+          const ux = (R.x - q.qx) / d;
+          const uz = (R.z - q.qz) / d;
+          R.x += ux * push;
+          R.z += uz * push;
+          nx += ux;
+          nz += uz;
           hit = true;
         }
       }
-    if (hit && !this._contact) this.stats.collisions++;
-    if (hit) {
-      // duvara sürtünme: hız kaybı
-      R.vl *= 0.9;
-      R.vr *= 0.9;
+    if (hit && s) {
+      const L = Math.hypot(nx, nz) || 1;
+      nx /= L;
+      nz /= L;
+      const c = Math.cos(R.th);
+      const sn = Math.sin(R.th);
+      let vx = c * s.v - sn * s.vy;
+      let vz = sn * s.v + c * s.vy;
+      const vn = vx * nx + vz * nz;
+      if (vn < 0) {
+        const e = 0.15; // çarpma sekmesi
+        vx -= (1 + e) * vn * nx;
+        vz -= (1 + e) * vn * nz;
+        // duvar boyunca sürtünme (zamana bağlı)
+        const f = Math.exp(-6 * h);
+        vx *= f;
+        vz *= f;
+        s.v = c * vx + sn * vz;
+        s.vy = -sn * vx + c * vz;
+        if (-vn > 0.08 && this._sinceContact > 0.05) this.events.push({ type: 'hit', x: R.x - nx * ROBOT.radius, z: R.z - nz * ROBOT.radius, speed: -vn, t: this.stats.time });
+      }
     }
+    if (hit && !this._contact && this._sinceContact > 0.3) this.stats.collisions++;
+    this._sinceContact = hit ? 0 : this._sinceContact + h;
     this._contact = hit;
   }
 
@@ -368,9 +515,19 @@ export class RobotWorld {
     return [R.x + c * ahead - s * side, R.z + s * ahead + c * side];
   }
 
-  /** Bir noktanın altında siyah çizgi var mı? */
+  /** Bir noktanın altında siyah çizgi var mı? (kesikli çizgilerde boşluklar beyaz) */
   onLine(x, z) {
-    return this._lines.length > 0 && this._nearest(x, z).d <= LINE_WIDTH / 2;
+    if (!this._lines.length) return false;
+    for (const L of this._lines) {
+      for (const sg of L.segs) {
+        const q = segDist2(x, z, sg.a[0], sg.a[1], sg.b[0], sg.b[1]);
+        if (q.d2 > (LINE_WIDTH / 2) ** 2) continue;
+        if (!L.dash) return true;
+        const per = L.dash[0] + L.dash[1];
+        if ((sg.s0 + q.t * sg.len) % per < L.dash[0]) return true;
+      }
+    }
+    return false;
   }
 
   /** Çizgi sensörleri (soldan sağa): true = altında siyah çizgi. */
@@ -408,8 +565,11 @@ export class RobotWorld {
     switch (this.track.id) {
       case 'oval':
       case 'eight':
+      case 'dashed':
+      case 'ramp':
         return st.laps >= 1;
       case 'maze':
+      case 'scurve':
         return st.goal;
       case 'obstacles':
         return st.time >= 60 && st.collisions === 0 && st.distance >= 500;
