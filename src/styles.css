@@ -1879,3 +1879,15 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
 :root.aland #info section.ai-panel .ai-log { max-height: none; flex: 1; min-height: 120px; }
 :root.aland .ai-send, :root.aland .ai-chips .chip, :root.aland .ai-actions .ib { min-height: 44px; }
 .ai-title > div { min-width: 0; }
+.rw-ctl { display: flex; flex-direction: column; gap: 8px; }
+.rw-ctl:empty { display: none; }
+.rw-pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 40px); gap: 6px; justify-content: center; }
+.rw-pad button { padding: 0; font-size: 16px; touch-action: none; user-select: none; }
+.rw-pad button.stop { color: #ef4444; }
+.rw-speed { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rw-speed button { padding: 5px 4px; font-size: 12px; }
+.rw-joy { display: flex; flex-direction: column; gap: 4px; font-size: 12px; border: 1px solid var(--line-2); border-radius: 8px; padding: 8px; }
+.rw-joy label { display: grid; grid-template-columns: 16px 1fr; align-items: center; gap: 6px; color: var(--muted); }
+.rw-joy input { touch-action: none; }
+.rw-joy button { padding: 5px 4px; font-size: 12px; }
+@media (pointer: coarse) { .rw-pad { grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 48px); } }

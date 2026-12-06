@@ -1,0 +1,203 @@
+// Robot dünyasının özel sahneleri: sumo rakibi, denge robotu gövdesi, masaüstü robot kol.
+import * as THREE from 'three';
+import { ARM, armFK } from '../robot/arm.js';
+import { SUMO } from '../robot/sumo.js';
+import { BAL } from '../robot/balance.js';
+
+const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
+
+function mesh(geo, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+/** Sumo ringi (dohyo): siyah disk, beyaz kenar, alçak kaide. Zemin dokusuna ek 3B gövde. */
+export function sumoRing() {
+  const g = new THREE.Group();
+  const R = SUMO.ring;
+  const base = mesh(new THREE.CylinderGeometry(R + 1, R + 3, 2.5, 96), std(0x2a2a30, { roughness: 0.8 }), 0, -1.25, 0);
+  const top = mesh(new THREE.CylinderGeometry(R - SUMO.edge, R - SUMO.edge, 0.12, 96), std(0x101012, { roughness: 0.55 }), 0, 0.06, 0);
+  const edge = mesh(new THREE.RingGeometry(R - SUMO.edge, R, 96), std(0xf4f4f4, { roughness: 0.5 }));
+  edge.rotation.x = -Math.PI / 2;
+  edge.position.y = 0.13;
+  // başlangıç çizgileri (shikiri): iki kahverengi şerit
+  for (const x of [-12, 12]) g.add(mesh(new THREE.BoxGeometry(2, 0.05, 20), std(0x8b5a2b), x, 0.16, 0));
+  g.add(base, top, edge);
+  return g;
+}
+
+/** Rakip sumo robotu: kırmızı alçak kama gövde, ön bıçak, iki sensör gözü. */
+export function buildOpponent() {
+  const g = new THREE.Group();
+  const r = SUMO.oppR;
+  const body = mesh(new THREE.BoxGeometry(r * 1.6, 4.2, r * 1.7), std(0xc81e2a, { roughness: 0.35, metalness: 0.2 }), -1, 3.3, 0);
+  // kama (ön bıçak): eğik ince plaka
+  const blade = mesh(new THREE.BoxGeometry(5, 0.3, r * 1.8), std(0xcfd4dc, { metalness: 0.85, roughness: 0.25 }), r * 0.85, 1.2, 0);
+  blade.rotation.z = 0.42;
+  const top = mesh(new THREE.BoxGeometry(r * 1.2, 0.3, r * 1.2), std(0x111827), -2, 5.5, 0);
+  for (const z of [-3, 3]) {
+    const eye = mesh(new THREE.CylinderGeometry(0.8, 0.8, 1, 16), std(0xd1d5db, { metalness: 0.8, roughness: 0.25 }), r * 0.55, 4.2, z);
+    eye.rotation.z = Math.PI / 2;
+    g.add(eye);
+  }
+  for (const side of [-1, 1]) {
+    const w = mesh(new THREE.CylinderGeometry(2.6, 2.6, 1.8, 24), std(0x18181b, { roughness: 0.9 }), -2, 2.6, side * (r * 0.9));
+    w.rotation.x = Math.PI / 2;
+    g.add(w);
+  }
+  const led = mesh(new THREE.SphereGeometry(0.6, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffd166 }), -2, 6, 0);
+  g.add(body, blade, top, led);
+  g.userData.led = led;
+  return g;
+}
+
+/**
+ * Denge robotu: tekerlek ekseninde dönen dik gövde (3 kat akrilik), üstte pil, ortada Uno, altta L298N.
+ * Dönen: { g (konum + yaw), body (eğim), wheels[] }.
+ */
+export function buildBalancer() {
+  const g = new THREE.Group();
+  const r = BAL.r * 100;
+  const half = (BAL.track * 100) / 2;
+  const body = new THREE.Group();
+  body.position.y = r; // eksen tekerlek merkezinde
+  g.add(body);
+  const plate = std(0x2b3a67, { roughness: 0.25, transparent: true, opacity: 0.9 });
+  for (const y of [1.5, 8, 14.5]) body.add(mesh(new THREE.BoxGeometry(6, 0.4, half * 2 - 3), plate, 0, y, 0));
+  for (const [x, z] of [[-2.6, -5], [2.6, -5], [-2.6, 5], [2.6, 5]]) body.add(mesh(new THREE.CylinderGeometry(0.25, 0.25, 13.5, 8), std(0xc0c4cc, { metalness: 0.8 }), x, 8, z));
+  // TT motorlar (sarı) alt katın altında
+  for (const s of [-1, 1]) body.add(mesh(new THREE.BoxGeometry(2.2, 2.2, 7), std(0xf2c14e), 0, 0, s * 4));
+  body.add(mesh(new THREE.BoxGeometry(4.3, 0.25, 4.3), std(0xc62828), 0, 2, 0)); // L298N
+  body.add(mesh(new THREE.BoxGeometry(2.2, 2.2, 2.4), std(0x222222, { metalness: 0.5 }), 0, 3.3, 0));
+  body.add(mesh(new THREE.BoxGeometry(5.3, 0.25, 6.9), std(0x0f7c8a), 0, 8.4, 0)); // Uno
+  body.add(mesh(new THREE.BoxGeometry(1.6, 0.2, 2), std(0x1d4ed8), 0, 8.7, 3)); // MPU6050
+  body.add(mesh(new THREE.BoxGeometry(4.4, 1.9, 7.6), std(0x111111), 0, 15.8, 0)); // pil yuvası
+  for (const dz of [-1, 1]) {
+    const cell = mesh(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 16), std(0x2563eb, { roughness: 0.35 }), dz * 1, 16.5, 0);
+    cell.rotation.x = Math.PI / 2;
+    body.add(cell);
+  }
+  const wheels = [];
+  for (const side of [-1, 1]) {
+    const w = new THREE.Group();
+    w.position.set(0, r, side * half);
+    const tire = mesh(new THREE.CylinderGeometry(r, r, 2.4, 28), std(0x1a1a1a, { roughness: 0.9 }));
+    tire.rotation.x = Math.PI / 2;
+    const hub = mesh(new THREE.BoxGeometry(4.2, 0.6, 2.5), std(0xf5d76e));
+    w.add(tire, hub);
+    g.add(w);
+    wheels.push(w);
+  }
+  return { g, body, wheels };
+}
+
+/** Masaüstü robot kol sahnesi: masa, kutular, küpler, 4 servolu kol. sync(world) ile güncellenir. */
+export function buildArmScene(world) {
+  const g = new THREE.Group();
+  const tr = world.track;
+  const { w, h } = tr.size;
+  // ahşap masa + kesim matı
+  g.add(mesh(new THREE.BoxGeometry(w, 2, h), std(0xa8794c, { roughness: 0.75 }), 0, -1, 0));
+  const mat = mesh(new THREE.BoxGeometry(46, 0.15, 40), std(0x1f6f5c, { roughness: 0.9 }), 6, 0.08, 0);
+  g.add(mat);
+  const grid = new THREE.GridHelper(40, 20, 0x8fd3c0, 0x4f9f8a);
+  grid.position.set(6, 0.17, 0);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.35;
+  g.add(grid);
+  // kutular (ince duvarlı açık kutu)
+  for (const b of tr.boxes) {
+    const bm = std(b.color, { roughness: 0.6, transparent: true, opacity: 0.85 });
+    g.add(mesh(new THREE.BoxGeometry(b.w, 0.3, b.d), bm, b.x, 0.15, b.z));
+    for (const [dx, dz, sw, sd] of [
+      [b.w / 2, 0, 0.3, b.d],
+      [-b.w / 2, 0, 0.3, b.d],
+      [0, b.d / 2, b.w, 0.3],
+      [0, -b.d / 2, b.w, 0.3],
+    ])
+      g.add(mesh(new THREE.BoxGeometry(sw, b.h, sd), bm, b.x + dx, b.h / 2, b.z + dz));
+  }
+  // küpler
+  const cubes = world.cubes.map((c) => {
+    const m = mesh(new THREE.BoxGeometry(ARM.cube, ARM.cube, ARM.cube), std(c.color, { roughness: 0.4 }));
+    g.add(m);
+    return m;
+  });
+  // kol: taban (dönen), omuz, dirsek, bilek, kıskaç
+  const servoMat = std(0x1e40af, { roughness: 0.45 });
+  const link = std(0xf59e0b, { roughness: 0.4 }); // turuncu akrilik
+  const base = mesh(new THREE.CylinderGeometry(5, 5.6, 2.2, 32), std(0x334155, { roughness: 0.5 }), 0, 1.1, 0);
+  g.add(base);
+  const turret = new THREE.Group();
+  turret.position.y = 2.2;
+  g.add(turret);
+  turret.add(mesh(new THREE.CylinderGeometry(4.2, 4.2, 0.6, 32), link, 0, 0.3, 0));
+  turret.add(mesh(new THREE.BoxGeometry(2.3, 2.3, 1.2), servoMat, 0, 1.6, 0)); // taban servosu
+  for (const s of [-1, 1]) turret.add(mesh(new THREE.BoxGeometry(2.6, ARM.H0 - 1.2, 0.4), link, 0, (ARM.H0 - 2.2) / 2 + 0.6, s * 2));
+  const shoulderServo = mesh(new THREE.BoxGeometry(2.3, 2.3, 1.2), servoMat, 0, ARM.H0 - 2.2, 2.9);
+  turret.add(shoulderServo);
+  // kol parçaları: üst kol ve ön kol çubukları (uzunluğa göre ölçeklenen kutular)
+  const upper = mesh(new THREE.BoxGeometry(1, 1.4, 1.6), link);
+  const fore = mesh(new THREE.BoxGeometry(1, 1.2, 1.4), link);
+  const elbowJ = mesh(new THREE.CylinderGeometry(1, 1, 2.2, 18), servoMat);
+  const wristJ = mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.8, 16), std(0x94a3b8, { metalness: 0.7 }));
+  const wristRod = mesh(new THREE.BoxGeometry(1, 1, 1), link);
+  const jawMat = std(0x94a3b8, { metalness: 0.7, roughness: 0.3 });
+  const jawL = mesh(new THREE.BoxGeometry(0.5, 2.6, 1.6), jawMat);
+  const jawR = mesh(new THREE.BoxGeometry(0.5, 2.6, 1.6), jawMat);
+  const gripServo = mesh(new THREE.BoxGeometry(2.3, 1.2, 2.3), servoMat);
+  g.add(upper, fore, elbowJ, wristJ, wristRod, jawL, jawR, gripServo);
+  // uç izi (hedef nokta göstergesi)
+  const tipDot = mesh(new THREE.SphereGeometry(0.35, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+  g.add(tipDot);
+  const tipShadow = new THREE.Mesh(new THREE.CircleGeometry(0.8, 18), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.45, depthWrite: false }));
+  tipShadow.rotation.x = -Math.PI / 2;
+  g.add(tipShadow);
+  const V = (p) => new THREE.Vector3(p[0], p[1], p[2]);
+  const placeLink = (m, a, b, thick) => {
+    const d = new THREE.Vector3().subVectors(b, a);
+    const len = d.length();
+    m.position.copy(a).addScaledVector(d, 0.5);
+    m.scale.set(len, thick, 1);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.normalize());
+  };
+  const sync = (wd) => {
+    const fk = wd.fk || armFK(wd.angles);
+    turret.rotation.y = -fk.yaw;
+    const sh = V(fk.shoulder);
+    const el = V(fk.elbow);
+    const wr = V(fk.wrist);
+    const tip = V(fk.tip);
+    placeLink(upper, sh, el, 1);
+    placeLink(fore, el, wr, 1);
+    const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -fk.yaw);
+    elbowJ.position.copy(el);
+    elbowJ.quaternion.copy(yawQ).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
+    wristJ.position.copy(wr);
+    wristJ.quaternion.copy(elbowJ.quaternion);
+    // bilek: dik aşağı; kıskaç servosu bileğin hemen altında
+    wristRod.position.set(wr.x, wr.y - 1, wr.z);
+    wristRod.scale.set(0.8, 2, 0.8);
+    wristRod.quaternion.copy(yawQ);
+    gripServo.position.set(wr.x, wr.y - 2.4, wr.z);
+    gripServo.quaternion.copy(yawQ);
+    const gap = (wd.gap ?? 4) / 2 + 0.25;
+    // çeneler yaw'a dik eksende (z ekseni yerel) açılır
+    const side = new THREE.Vector3(0, 0, 1).applyQuaternion(yawQ);
+    jawL.position.set(tip.x, tip.y + 1.3, tip.z).addScaledVector(side, -gap);
+    jawR.position.set(tip.x, tip.y + 1.3, tip.z).addScaledVector(side, gap);
+    jawL.quaternion.copy(yawQ).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2));
+    jawR.quaternion.copy(jawL.quaternion);
+    tipDot.position.copy(tip);
+    tipShadow.position.set(tip.x, 0.2, tip.z);
+    wd.cubes.forEach((c, i) => {
+      cubes[i].position.set(c.x, c.y + ARM.cube / 2, c.z);
+      cubes[i].rotation.y = c.held ? -fk.yaw : 0;
+    });
+  };
+  sync(world);
+  return { g, sync };
+}

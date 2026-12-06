@@ -1,0 +1,109 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorld, RobotWorld } from '../src/robot/world.js';
+import { autoMap, advanceWithRobot, worldOpts, applyMotors, btSend } from '../src/robot/bind.js';
+import { ROBOT_PROJECTS } from '../src/presets-robot.js';
+import { Simulation } from '../src/sim/simulation.js';
+import { SUMO, sumoDark, pushContact, newOpponent } from '../src/robot/sumo.js';
+import { newBalance, stepBalance } from '../src/robot/balance.js';
+import { MOTORS } from '../src/robot/physics.js';
+import { armIK, armFK, ArmWorld } from '../src/robot/arm.js';
+
+function run(name, secs, { stop = true, track, each } = {}) {
+  const p = ROBOT_PROJECTS.find((x) => x.name.startsWith(name));
+  assert.ok(p, name);
+  const c = p.build();
+  const sim = new Simulation(c);
+  const map = autoMap(c);
+  const w = createWorld(track || p.robot.track, worldOpts(map));
+  if (!w.isArm) applyMotors(w, c, map);
+  for (let k = 0; k < secs * 25 && !(stop && w.done()); k++) {
+    each?.(k / 25, { sim, map, w });
+    advanceWithRobot(sim, 1 / 25, w, c, map, { budgetMs: 1e9 });
+  }
+  const st = sim.states.get(c.components[0].id);
+  assert.equal(st?.error ?? null, null, `${name}: ${st?.error?.message}`);
+  return { w, sim, map, c };
+}
+
+test('sumo: ring zemini ve itişmede momentum korunur', () => {
+  assert.equal(sumoDark(0, 0), true);
+  assert.equal(sumoDark(SUMO.ring - 2, 0), false); // beyaz kenar
+  assert.equal(sumoDark(SUMO.ring + 5, 0), true); // ring dışı yansımaz
+  const R = { x: 0, z: 0, th: 0 };
+  const s = { v: 0.5, vy: 0 };
+  const o = newOpponent({ x: 15, z: 0, th: Math.PI });
+  const p0 = SUMO.myMass * s.v * 100 + SUMO.oppMass * o.vx;
+  const hit = pushContact(R, s, o, 9);
+  assert.ok(hit && hit.j > 0);
+  const p1 = SUMO.myMass * s.v * 100 + SUMO.oppMass * o.vx;
+  assert.ok(Math.abs(p1 - p0) < 1e-9, `${p0} → ${p1}`);
+  assert.ok(Math.abs(s.v * 100 - o.vx) < 1e-9, 'plastik çarpışma: ortak hız');
+});
+
+test('sumo projesi orta rakibi 2–0 yener, ring sensörleri kenarı görür', () => {
+  const { w } = run('Mini sumo', 40);
+  assert.ok(w.done(), JSON.stringify(w.stats.sumo));
+  assert.equal(w.stats.sumo.losses, 0);
+  const z = createWorld('sumo', { lines: 2 });
+  z.robot.x = SUMO.ring - 10; // kenara bakarken ön sensörler beyazda
+  assert.deepEqual(z.lineSensors(2), [false, false]);
+});
+
+test('denge robotu: kontrolsüz düşer, örnek PID kodu 30 s ayakta ve yerinde kalır', () => {
+  const s = newBalance((3 * Math.PI) / 180);
+  for (let i = 0; i < 4000 && !s.fallen; i++) stepBalance(s, 0.0005, 0, 0, MOTORS.ttmotor, MOTORS.ttmotor);
+  assert.ok(s.fallen, 'motorsuz ters sarkaç devrilmeli');
+  const { w } = run('Denge robotu', 31);
+  assert.ok(w.done(), JSON.stringify(w.stats));
+  assert.ok(Math.abs(w.robot.x) < 20, `kaydı: x=${w.robot.x}`);
+});
+
+test('robot kol: ters kinematik ileri kinematiği doğrular, kod küpleri kutulara taşır', () => {
+  for (const p of [[16, 2, 5], [3, 8, -16], [12, 12, 0], [8, 4, 10]]) {
+    const a = armIK(...p);
+    assert.ok(a, `erişilemez ${p}`);
+    armFK(a).tip.forEach((v, i) => assert.ok(Math.abs(v - p[i]) < 0.01, `${p} → ${armFK(a).tip}`));
+  }
+  assert.equal(armIK(40, 0, 0), null);
+  const w = new ArmWorld();
+  w.step(0.1, { ...armIK(16, 2.1, 5), grip: 90 });
+  w.step(0.1, { grip: 25 });
+  assert.equal(w.held?.id, 'red');
+  w.step(0.1, { ...armIK(16, 12, 5), grip: 25 });
+  assert.ok(w.cubes[0].y > 5, 'kaldırınca küp yükselir');
+  w.step(0.1, { grip: 95 });
+  for (let i = 0; i < 20; i++) w.step(0.02, {});
+  assert.equal(w.cubes[0].y, 0, 'bırakınca masaya düşer');
+  const r = run('Robot kol: ters', 20);
+  assert.ok(r.w.done(), JSON.stringify(r.w.stats));
+});
+
+test('Bluetooth araba: F ileri sürer, S durdurur', () => {
+  const { w } = run('Bluetooth kumandalı', 4, {
+    stop: false,
+    each: (t, { sim, map }) => {
+      if (Math.abs(t - 0.4) < 0.01) assert.equal(btSend(sim, map, 'F'), true);
+      if (Math.abs(t - 2) < 0.01) btSend(sim, map, 'S');
+    },
+  });
+  assert.ok(w.robot.x > 30, `x=${w.robot.x}`);
+  assert.ok(Math.abs(w.robot.v) < 2, 'durmalı');
+});
+
+test('PID çizgi izleyen S-virajı bitirir, enkoderli robot 1 m + 90° yapar', () => {
+  const a = run('PID çizgi', 30);
+  assert.ok(a.w.stats.goal, JSON.stringify(a.w.stats));
+  const b = run('Enkoderle', 10, { stop: false });
+  const R = b.w.robot;
+  assert.ok(Math.abs(Math.hypot(R.x, R.z) - 100) < 6, `yol ${Math.hypot(R.x, R.z)}`);
+  const deg = (R.th * 180) / Math.PI;
+  assert.ok(Math.abs(deg - 90) < 12, `dönüş ${deg}°`);
+});
+
+test('tarayan radarlı robot 30 s çarpmadan dolaşır', () => {
+  const { w } = run('Tarayan radarlı', 30, { stop: false });
+  assert.equal(w.stats.collisions, 0, JSON.stringify(w.stats));
+  assert.ok(w.stats.distance > 300);
+  assert.ok(w instanceof RobotWorld);
+});

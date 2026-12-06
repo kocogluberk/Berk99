@@ -2,8 +2,10 @@
 // TCRT5000 / HC-SR04'ü sürer. Ayrı küçük three.js sahnesi; yalnızca bir şey değişince çizer.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RobotWorld, TRACKS, TRACK_IDS, ROBOT, LINE_WIDTH, lineOffsets, SONAR_DIRS } from '../robot/world.js';
-import { autoMap, advanceWithRobot, MOTOR_TYPES, applyMotors, clearEmf, worldOpts, scanAngle } from '../robot/bind.js';
+import { createWorld, SCENES, SCENE_IDS, ROBOT, LINE_WIDTH, lineOffsets, SONAR_DIRS } from '../robot/world.js';
+import { autoMap, advanceWithRobot, MOTOR_TYPES, applyMotors, clearEmf, worldOpts, scanAngle, btSend, ARM_KEYS } from '../robot/bind.js';
+import { sumoRing, buildOpponent, buildBalancer, buildArmScene } from './robot-scenes.js';
+import { OPP_LEVELS } from '../robot/sumo.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmtT = (s) => (s == null ? '—' : `${s.toFixed(1).replace('.', ',')} s`);
@@ -18,7 +20,7 @@ function floorTexture(track) {
   const g = cv.getContext('2d');
   const X = (x) => (x + w / 2) * k;
   const Z = (z) => (z + h / 2) * k;
-  g.fillStyle = track.kind === 'line' ? '#eceff3' : track.kind === 'maze' ? '#d9c9a8' : '#cfd6de';
+  g.fillStyle = track.kind === 'line' ? '#eceff3' : track.kind === 'maze' ? '#d9c9a8' : track.kind === 'sumo' ? '#3a3f55' : '#cfd6de';
   g.fillRect(0, 0, cv.width, cv.height);
   // 10 cm ızgara
   g.strokeStyle = 'rgba(0,0,0,0.06)';
@@ -63,10 +65,12 @@ function floorTexture(track) {
   g.setLineDash([]);
   // başlangıç işareti ve hedef
   const s = track.start;
-  g.fillStyle = 'rgba(99,102,241,0.35)';
-  g.beginPath();
-  g.arc(X(s.x), Z(s.z), 12 * k, 0, Math.PI * 2);
-  g.fill();
+  if (track.kind !== 'sumo') g.fillStyle = 'rgba(99,102,241,0.35)';
+  if (track.kind !== 'sumo') {
+    g.beginPath();
+    g.arc(X(s.x), Z(s.z), 12 * k, 0, Math.PI * 2);
+    g.fill();
+  }
   if (track.goal) {
     const t = track.goal;
     g.fillStyle = 'rgba(34,197,94,0.45)';
@@ -311,14 +315,14 @@ export class RobotWindow {
     this.trackId = 'oval';
     this.cam = 'follow';
     this.map = null;
-    this.world = new RobotWorld(this.trackId);
+    this.world = createWorld(this.trackId);
     modal.innerHTML = `
       <div class="modal-card rw-card" role="dialog" aria-modal="true" aria-label="Robot dünyası">
         <div class="modal-head"><div><h2>🤖 Robot dünyası</h2><p class="muted">Devrendeki motorlar tekerlekleri, sensörler gerçek pisti görür. Kodu değiştir, robotun nasıl davrandığını izle.</p></div><button type="button" class="ds-close" title="Kapat (Esc)">✕</button></div>
         <div class="rw-body">
           <div class="rw-view"><div class="rw-canvas"></div><div class="rw-hud no-i18n"></div><div class="rw-done" hidden>🏁 Görev tamamlandı!</div></div>
           <aside class="rw-side">
-            <label class="rw-field">Pist <select class="rw-track">${TRACK_IDS.map((id) => `<option value="${id}">${esc(TRACKS[id].name)}</option>`).join('')}</select></label>
+            <label class="rw-field">Pist <select class="rw-track">${SCENE_IDS.map((id) => `<option value="${id}">${esc(SCENES[id].name)}</option>`).join('')}</select></label>
             <p class="rw-goal muted"></p>
             <div class="rw-actions">
               <button type="button" class="primary rw-run"></button>
@@ -330,6 +334,7 @@ export class RobotWindow {
               <button type="button" data-cam="free">Serbest</button>
             </div>
             <label class="rw-check"><input type="checkbox" class="rw-trail" checked> İzi göster</label>
+            <div class="rw-ctl"></div>
             <h4>Bağlantılar</h4>
             <div class="rw-map"></div>
           </aside>
@@ -357,6 +362,29 @@ export class RobotWindow {
       this._dirty = 2;
     };
     modal.querySelectorAll('[data-cam]').forEach((b) => (b.onclick = () => this.setCam(b.dataset.cam)));
+    // Bluetooth kumanda: ok tuşları / WASD (pencere açıkken, yazı alanında değilken)
+    const KEYS = { ArrowUp: 'F', ArrowDown: 'B', ArrowLeft: 'L', ArrowRight: 'R', w: 'F', s: 'B', a: 'L', d: 'R' };
+    this._held = null;
+    document.addEventListener('keydown', (e) => {
+      if (!this.isOpen || !this.map?.bt || e.repeat || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      const k = KEYS[e.key];
+      if (!k) return;
+      e.preventDefault();
+      this._held = e.key;
+      this._bt(k);
+    });
+    document.addEventListener('keyup', (e) => {
+      if (!this.isOpen || !this.map?.bt || e.key !== this._held) return;
+      this._held = null;
+      this._bt('S');
+    });
+  }
+
+  /** HC-05'e kumanda karakteri gönder. */
+  _bt(ch) {
+    const ok = btSend(this.o.getSim?.(), this.map, ch);
+    const out = this.$('.rw-bt-last');
+    if (out) out.textContent = ok ? `Son komut: ${ch}` : 'Simülasyon çalışmıyor — ▶ Başlat';
   }
 
   get isOpen() {
@@ -365,15 +393,21 @@ export class RobotWindow {
 
   /** Ana döngü robotu ilerletsin mi? */
   get active() {
-    return this.isOpen && !!this.map && (this.map.left || this.map.right);
+    if (!this.isOpen || !this.map) return false;
+    return this.world.isArm ? this.map.arm.length >= 3 : !!(this.map.left || this.map.right);
   }
 
   open({ track } = {}) {
     this.m.hidden = false;
     this.o.occlude(true);
-    if (track && TRACKS[track]) this.trackId = track;
+    if (track && SCENES[track]) this.trackId = track;
     this.$('.rw-track').value = this.trackId;
+    const prev = this.world;
     this._rebind();
+    if (this.renderer && this.world !== prev) {
+      this._buildScene();
+      this.setCam(this.cam);
+    }
     this._mount();
     this.setCam(this.cam);
     this._syncRun();
@@ -409,7 +443,13 @@ export class RobotWindow {
     if (!this.controls) return;
     this.controls.enabled = mode === 'free';
     const { w, h } = this.world.track.size;
-    if (mode !== 'follow') {
+    if (this.world.isArm) {
+      const top = mode === 'top';
+      this.camera.position.set(top ? 6 : 42, top ? 70 : 34, top ? 2 : 30);
+      this.controls.target.set(6, 6, 0);
+      this.camera.lookAt(6, 6, 0);
+      this.controls.update();
+    } else if (mode !== 'follow') {
       const span = Math.max(w, h * 1.6);
       this.camera.position.set(0, span * (mode === 'top' ? 0.95 : 0.6), mode === 'top' ? span * 0.12 : span * 0.65);
       this.controls.target.set(0, 0, 0);
@@ -430,7 +470,7 @@ export class RobotWindow {
     if (!this._doneShown && this.world.done()) {
       this._doneShown = true;
       this.$('.rw-done').hidden = false;
-      this.o.toast?.(`🏁 ${TRACKS[this.trackId].name}: görev tamamlandı!`, 'ok');
+      this.o.toast?.(`🏁 ${SCENES[this.trackId].name}: görev tamamlandı!`, 'ok');
       this.o.onDone?.(this.trackId, { ...this.world.stats });
     }
     return res;
@@ -448,11 +488,14 @@ export class RobotWindow {
     const c = this.o.getCircuit();
     this.map = autoMap(c, this.map);
     const opts = worldOpts(this.map);
-    if (newWorld || this.world.track.id !== this.trackId) this.world = new RobotWorld(this.trackId, opts);
-    else this.world.opts = { ...this.world.opts, ...opts };
-    applyMotors(this.world, c, this.map);
+    if (newWorld || this.world.track.id !== this.trackId) {
+      this.world = createWorld(this.trackId, opts);
+      if (this.oppLevel) this.world.setOpponent?.(this.oppLevel);
+      this.world.reset();
+    } else this.world.opts = { ...this.world.opts, ...opts };
+    if (!this.world.isArm) applyMotors(this.world, c, this.map);
     globalThis.__robotWorld = this.world;
-    this.$('.rw-goal').textContent = `Görev: ${TRACKS[this.trackId].goalText}`;
+    this.$('.rw-goal').textContent = `Görev: ${SCENES[this.trackId].goalText}`;
     this.$('.rw-done').hidden = !this.world.done();
     this._doneShown = this.world.done();
     this._renderMap();
@@ -464,6 +507,15 @@ export class RobotWindow {
     const lab = (id) => esc(comps.find((x) => x.id === id)?.label ?? '—');
     const motors = comps.filter((x) => MOTOR_TYPES.includes(x.type));
     const host = this.$('.rw-map');
+    this._renderControls();
+    if (this.world.isArm) {
+      const roles = ['taban', 'omuz', 'dirsek', 'kıskaç'];
+      host.innerHTML = this.map.arm.length
+        ? `<ul class="rw-list">${this.map.arm.map((id, i) => `<li>🦾 ${lab(id)} → ${roles[i] || '—'} servosu</li>`).join('')}</ul>
+           <p class="muted rw-note">Servolar etiket sırasıyla eklemlere bağlanır (SV1 taban … SV4 kıskaç). Kıskaç 90° açık, 30° ve altı kapalı.</p>`
+        : `<p class="muted">Devrede servo yok. <b>Projeler → Robotlar → Robot kol</b> projelerinden birini aç ya da dört servo ekle.</p>`;
+      return;
+    }
     if (!motors.length) {
       host.innerHTML = `<p class="muted">Devrede motor yok. <b>Projeler → Robotlar</b> bölümünden bir robot aç ya da iki <b>TT redüktörlü motor</b> ekle.</p>`;
       return;
@@ -491,6 +543,82 @@ export class RobotWindow {
           this.map[s.dataset.k] = s.value;
         }),
     );
+  }
+
+  /** Kumanda bölümü: sumo rakibi, Bluetooth kumanda tuşları, joystick kolları. */
+  _renderControls() {
+    const host = this.$('.rw-ctl');
+    const c = this.o.getCircuit();
+    const joys = c.components.filter((x) => x.type === 'joystick');
+    let html = '';
+    if (this.world.track.kind === 'sumo') {
+      const lv = this.world.opp?.level || 'orta';
+      html += `<label class="rw-field">Rakip <select class="rw-opp">${Object.keys(OPP_LEVELS).map((k) => `<option value="${k}" ${k === lv ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select></label>`;
+    }
+    if (this.map.bt) {
+      html += `<h4>Bluetooth kumanda</h4>
+        <div class="rw-pad" aria-label="Bluetooth kumanda">
+          <span></span><button type="button" data-bt="F" title="İleri (↑)">▲</button><span></span>
+          <button type="button" data-bt="L" title="Sola (←)">◀</button><button type="button" data-bt="S" class="stop" title="Dur">■</button><button type="button" data-bt="R" title="Sağa (→)">▶</button>
+          <span></span><button type="button" data-bt="B" title="Geri (↓)">▼</button><span></span>
+        </div>
+        <div class="rw-speed">${[3, 6, 9].map((n) => `<button type="button" data-bt="${n}">Hız ${n}</button>`).join('')}</div>
+        <p class="muted rw-note rw-bt-last">Basılı tut: komut gider, bırakınca S (dur). Klavyede ok tuşları.</p>`;
+    }
+    if (joys.length) {
+      html += `<h4>Joystick</h4>${joys
+        .map(
+          (j) => `<div class="rw-joy" data-j="${j.id}"><b>${esc(j.label)}</b>
+          <label>X <input type="range" min="0" max="100" value="${j.props.x ?? 50}" data-ax="x"></label>
+          <label>Y <input type="range" min="0" max="100" value="${j.props.y ?? 50}" data-ax="y"></label>
+          <button type="button" data-press>Bas (SW)</button></div>`,
+        )
+        .join('')}<p class="muted rw-note">Bırakınca kol ortaya döner (yaylı).</p>`;
+    }
+    if (host.innerHTML !== html) host.innerHTML = html;
+    host.querySelector('.rw-opp')?.addEventListener('change', (e) => {
+      this.oppLevel = e.target.value;
+      this.world.setOpponent(e.target.value);
+    });
+    host.querySelectorAll('[data-bt]').forEach((b) => {
+      const ch = b.dataset.bt;
+      b.onpointerdown = (e) => {
+        e.preventDefault();
+        this._bt(ch);
+      };
+      if ('FBLR'.includes(ch)) {
+        b.onpointerup = () => this._bt('S');
+        b.onpointerleave = (e) => e.buttons && this._bt('S');
+      }
+    });
+    host.querySelectorAll('.rw-joy').forEach((row) => {
+      const comp = c.components.find((x) => x.id === row.dataset.j);
+      if (!comp) return;
+      const sim = () => this.o.getSim?.();
+      row.querySelectorAll('input[data-ax]').forEach((inp) => {
+        inp.oninput = () => {
+          comp.props[inp.dataset.ax] = +inp.value;
+          if (sim()) sim().needSolve = true;
+        };
+        const back = () => {
+          inp.value = 50;
+          comp.props[inp.dataset.ax] = 50;
+          if (sim()) sim().needSolve = true;
+        };
+        inp.onpointerup = back;
+        inp.onkeyup = back;
+      });
+      const pb = row.querySelector('[data-press]');
+      pb.onpointerdown = () => {
+        comp.props.pressed = true;
+        if (sim()) sim().needSolve = true;
+      };
+      pb.onpointerup = pb.onpointerleave = () => {
+        if (!comp.props.pressed) return;
+        comp.props.pressed = false;
+        if (sim()) sim().needSolve = true;
+      };
+    });
   }
 
   _syncRun() {
@@ -601,6 +729,20 @@ export class RobotWindow {
     Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 10, far: 800 });
     sun.shadow.mapSize.set(1024, 1024);
     scene.add(hemi, sun);
+    this.armScene = null;
+    this.oppMesh = null;
+    if (this.world.isArm) {
+      scene.background = new THREE.Color(0x1d2233);
+      scene.fog = null;
+      Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45 });
+      this.armScene = buildArmScene(this.world);
+      scene.add(this.armScene.g);
+      this.trailLine = null;
+      this.sparks = [];
+      this.scene = scene;
+      this.robot = null;
+      return;
+    }
     // zemin (pist) ve masa
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(tr.size.w, tr.size.h), new THREE.MeshStandardMaterial({ map: floorTexture(tr), roughness: 0.85 }));
     floor.rotation.x = -Math.PI / 2;
@@ -626,6 +768,11 @@ export class RobotWindow {
       scene.add(m);
     }
     for (const r of tr.ramps || []) scene.add(rampMesh(this.world, r, floor.material.map, tr.size));
+    if (tr.kind === 'sumo') {
+      scene.add(sumoRing());
+      this.oppMesh = buildOpponent();
+      scene.add(this.oppMesh);
+    }
     // iz çizgisi
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3000 * 3), 3));
@@ -684,7 +831,7 @@ export class RobotWindow {
   }
 
   _buildRobot() {
-    if (!this.scene) return;
+    if (!this.scene || this.world.isArm) return;
     if (this.robot) {
       this.scene.remove(this.robot.g);
       this.robot.g.traverse((o) => {
@@ -692,7 +839,10 @@ export class RobotWindow {
         o.material?.dispose?.();
       });
     }
-    this.robot = buildRobot(this.map ? worldOpts(this.map) : {});
+    if (this.world.bal) {
+      const b = buildBalancer();
+      this.robot = { ...b, lineLeds: [], sonarBeams: [], irRays: [], arrayRays: [], bumpers: [], irBeam: null, colorSpot: null, scanHead: null };
+    } else this.robot = buildRobot(this.map ? worldOpts(this.map) : {});
     this.scene.add(this.robot.g);
     this._sync(0);
     this._dirty = 2;
@@ -700,11 +850,25 @@ export class RobotWindow {
 
   /** Robot modelini dünya durumuna getir; takip kamerası. */
   _sync(dt) {
+    if (this.armScene) {
+      this.armScene.sync(this.world);
+      if (this.world.events.length) this.world.events.splice(0);
+      return;
+    }
     const R = this.world.robot;
     const rb = this.robot;
     if (!rb) return;
     rb.g.position.set(R.x, R.y || 0, R.z);
-    rb.g.rotation.set(-(R.roll || 0), -R.th, R.pitch || 0);
+    if (rb.body) {
+      rb.g.rotation.set(0, -R.th, 0);
+      rb.body.rotation.z = -(R.tilt || 0);
+    } else rb.g.rotation.set(-(R.roll || 0), -R.th, R.pitch || 0);
+    const o = this.world.opp;
+    if (this.oppMesh && o) {
+      this.oppMesh.position.set(o.x, o.out ? -6 : 0, o.z);
+      this.oppMesh.rotation.y = -o.th;
+      this.oppMesh.userData.led.material.color.setHex(o.mode === 'saldir' ? 0xef4444 : o.mode === 'kac' ? 0x38bdf8 : 0xffd166);
+    }
     // tekerlek dönüşü (yerel z ekseni etrafında; ileri = −)
     rb.wheels[0].rotation.z -= (R.vl * dt) / ROBOT.wheelR;
     rb.wheels[1].rotation.z -= (R.vr * dt) / ROBOT.wheelR;
@@ -726,7 +890,10 @@ export class RobotWindow {
     }
     // olaylar (çarpışma kıvılcımı)
     if (this.world.events.length) {
-      for (const e of this.world.events.splice(0)) if (e.type === 'hit') this._spark(e);
+      for (const e of this.world.events.splice(0)) {
+        if (e.type === 'hit') this._spark(e);
+        if (e.type === 'round') this.o.toast?.(e.result === 'W' ? '🥋 Raunt senin! Rakip ringden çıktı.' : e.result === 'L' ? '😵 Raundu kaybettin: robot ringden düştü.' : '🤝 Berabere (süre doldu).', e.result === 'W' ? 'ok' : e.result === 'L' ? 'warn' : '');
+      }
     }
     const scan = this.map?.scan ? scanAngle(this.o.getSim?.(), this.map) : 0;
     if (rb.scanHead) rb.scanHead.rotation.y = -scan;
@@ -766,6 +933,22 @@ export class RobotWindow {
   _hud() {
     const st = this.world.stats;
     const tr = this.world.track;
+    if (this.world.isArm) {
+      const A = this.world.angles;
+      const t = this.world.fk.tip;
+      const rows = [
+        ['⏱', fmtT(st.time)],
+        ['🦾', ARM_KEYS.map((k) => `${Math.round(A[k])}°`).join(' · ')],
+        ['📍', `uç ${t.map((v) => v.toFixed(1).replace('.', ',')).join(' / ')} cm`],
+        ['✋', this.world.held ? `tutuyor: ${this.world.held.id}` : `çene ${(this.world.gap ?? 0).toFixed(1).replace('.', ',')} cm`],
+        ['📦', `${st.placed} / ${tr.boxes.length} yerinde`],
+      ];
+      const html = rows.map(([k, v]) => `<span><b>${k}</b> ${esc(v)}</span>`).join('');
+      const hud = this.$('.rw-hud');
+      if (hud.innerHTML !== html) hud.innerHTML = html;
+      this._syncRun();
+      return;
+    }
     const ls = this.map?.lines.length ? this.world.lineSensors(this.map.lines.length) : [];
     const rows = [
       ['⏱', fmtT(st.time)],
@@ -778,6 +961,15 @@ export class RobotWindow {
     const bat = this.o.getCircuit().components.find((x) => x.props?.realistic && x.props.soc != null);
     if (bat) rows.push(['🔋', `%${Math.round(bat.props.soc * 100)}`]);
     rows.push(['∑', `${st.energy.toFixed(1).replace('.', ',')} J`]);
+    if (st.sumo) {
+      const sm = st.sumo;
+      rows.push(['🥋', `raunt ${Math.min(sm.round, 3)}/3 · ${sm.wins}–${sm.losses}${sm.state === 'over' ? (sm.wins >= 2 ? ' · KAZANDIN' : sm.losses >= 2 ? ' · kaybettin' : ' · bitti') : ''}`]);
+      rows.push(['🤖', { ara: 'rakip arıyor', saldir: 'rakip saldırıyor', kac: 'rakip kenardan kaçıyor' }[this.world.opp?.mode] || '']);
+    }
+    if (this.world.bal) {
+      rows.push(['📐', `${((R.tilt * 180) / Math.PI).toFixed(1).replace('.', ',')}°`]);
+      rows.push(['🧍', st.fallen ? 'DÜŞTÜ' : `ayakta ${fmtT(st.upright)}`]);
+    }
     if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
     if (ls.length) rows.push(['〰', ls.map((b) => (b ? '■' : '□')).join(' ')]);

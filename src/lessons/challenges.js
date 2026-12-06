@@ -7,8 +7,8 @@ import { find555 } from '../ui/explain.js';
 import { nearestE, E12 } from '../ui/calculators.js';
 import { perfResistors, kitBoard, brokenBoard, summary as solderSummary } from './l13.js';
 import { solderPerfect, clearJoint } from '../solder/board.js';
-import { RobotWorld } from '../robot/world.js';
-import { autoMap, advanceWithRobot } from '../robot/bind.js';
+import { createWorld } from '../robot/world.js';
+import { autoMap, advanceWithRobot, worldOpts, applyMotors } from '../robot/bind.js';
 import { robotCircuit, ROBOT_CODE } from '../presets-robot.js';
 
 // ---------------------------------------------------------------- yardımcılar
@@ -49,8 +49,9 @@ export function robotRun(x, track, secs, stopWhenDone = true) {
   const c = Circuit.fromJSON(x.circuit.toJSON());
   const sim = new Simulation(c);
   const map = autoMap(c);
-  const w = new RobotWorld(track, { lines: map.lines.length, sonars: map.sonars.length });
-  const ok = !!(map.left && map.right);
+  const w = createWorld(track, worldOpts(map));
+  if (!w.isArm) applyMotors(w, c, map);
+  const ok = w.isArm ? map.arm.length >= 3 : !!(map.left && map.right);
   if (ok) for (let k = 0; k < secs * 25 && !(stopWhenDone && w.done()); k++) advanceWithRobot(sim, 1 / 25, w, c, map, { budgetMs: 1e9 });
   const err = c.components.map((k) => sim.states.get(k.id)?.error).find(Boolean);
   return { w, st: w.stats, motors: ok, err };

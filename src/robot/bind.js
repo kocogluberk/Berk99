@@ -11,6 +11,8 @@ export const COLOR_TYPES = ['tcs34725'];
 export const BUMPER_TYPES = ['microswitch'];
 export const IMU_TYPES = ['mpu6050'];
 export const SERVO_TYPES = ['servo'];
+export const BT_TYPES = ['hc05'];
+export const ARM_KEYS = ['base', 'shoulder', 'elbow', 'grip'];
 
 const num = (l) => {
   const m = /(\d+)\s*$/.exec(l || '');
@@ -43,6 +45,8 @@ export function autoMap(circuit, prev = null) {
     colors: list(COLOR_TYPES, 1, 'colors'),
     bumpers: list(BUMPER_TYPES, 2, 'bumpers'),
     imus: list(IMU_TYPES, 1, 'imus'),
+    arm: list(SERVO_TYPES, 4, 'arm'),
+    bt: pick(BT_TYPES)[0]?.id ?? null,
     scan: null,
   };
   // servo + ön sonar → tarayan radar (sonar servonun üstünde)
@@ -50,6 +54,27 @@ export function autoMap(circuit, prev = null) {
   if (servos.length && map.sonars.length) map.scan = keep(prev?.scan) ?? servos[0].id;
   if (prev && 'scan' in prev && prev.scan === null && prev.scanOff) map.scan = null;
   return map;
+}
+
+/** Robot kolun servo açıları (derece): taban, omuz, dirsek, kıskaç (etiket sırasıyla). */
+export function armAngles(sim, map) {
+  const out = {};
+  (map.arm || []).forEach((id, i) => {
+    const st = sim?.states.get(id);
+    if (st && ARM_KEYS[i]) out[ARM_KEYS[i]] = st.angle ?? 90;
+  });
+  return out;
+}
+
+/** Bluetooth kumanda: HC-05'e telefondan bir karakter/mesaj gönder (kart seri girişinden okur). */
+export function btSend(sim, map, text) {
+  if (!map?.bt || !sim) return false;
+  const st = sim.states.get(map.bt);
+  if (!st?.outbox) return false;
+  st.outbox.push(text);
+  (st.log ||= []).push({ dir: 'out', text });
+  if (st.log.length > 200) st.log.splice(0, st.log.length - 200);
+  return true;
 }
 
 /** Robot dünyasının bilmesi gereken donanım seçenekleri (görsel model ve sensör kurulumu). */
@@ -63,6 +88,7 @@ export function worldOpts(map) {
     color: map.colors.length > 0,
     bumpers: map.bumpers.length,
     scan: !!map.scan,
+    imu: map.imus.length > 0,
   };
 }
 
@@ -82,6 +108,7 @@ export function applyMotors(world, circuit, map) {
 
 /** Dönen tekerleklerin geri EMF'sini motor parçalarına yaz (devre akımı hızla düşer). */
 export function writeEmf(world, circuit, map) {
+  if (world.isArm) return;
   const R = world.robot;
   for (const [id, wh] of [
     [map.left, R.wl],
@@ -119,6 +146,7 @@ export function scanAngle(sim, map) {
 
 /** Sensör değerlerini devre parçalarına yaz. Değişen varsa true. */
 export function writeSensors(world, circuit, map, sim = null) {
+  if (world.isArm) return false;
   let changed = false;
   const byId = (id) => circuit.components.find((c) => c.id === id);
   const set = (c, k, v) => {
@@ -209,7 +237,8 @@ export function advanceWithRobot(sim, simDt, world, circuit, map, { chunk = 0.01
     const res = sim.advance(h);
     if (res?.events?.length) events.push(...res.events);
     const ran = sim.time > tb ? sim.time - tb : h;
-    world.step(ran, motorVolts(res, map.left), motorVolts(res, map.right));
+    if (world.isArm) world.step(ran, armAngles(sim, map));
+    else world.step(ran, motorVolts(res, map.left), motorVolts(res, map.right));
     writeEmf(world, circuit, map);
     if (writeSensors(world, circuit, map, sim)) sim.needSolve = true;
     rem -= h;

@@ -166,9 +166,457 @@ function mazeSolver() {
   return k.c;
 }
 
-/** Robot devresi: kind = line | avoid | maze; code verilirse kartın kodu o olur. */
+// ---------------------------------------------------------------- v1.20: yeni robot türleri ve ileri projeler
+
+ROBOT_CODE.sumo = `// Mini sumo robotu — iki TCRT5000 ön köşelerde beyaz kenarı, HC-SR04 rakibi görür.
+// Ring siyah: sensör siyahta HIGH, beyaz kenarda LOW verir.
+${MOTORS}${SONAR}
+const int KSOL = 2, KSAG = 3;      // kenar sensörleri
+const int TRIG = 11, ECHO = 12;
+
+void setup() {
+  motorKur();
+  pinMode(KSOL, INPUT); pinMode(KSAG, INPUT);
+  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);
+  Serial.begin(9600);
+  delay(500);                       // kurallar: başlamadan önce bekle
+}
+
+void loop() {
+  bool kenarSol = digitalRead(KSOL) == LOW;
+  bool kenarSag = digitalRead(KSAG) == LOW;
+  if (kenarSol || kenarSag) {       // 1) önce ringde kal
+    motorlar(-220, -220); delay(220);
+    if (kenarSol) motorlar(200, -200); else motorlar(-200, 200);
+    delay(260);
+    return;
+  }
+  long d = mesafe(TRIG, ECHO);
+  if (d < 70) {                     // 2) rakip önde → tam güç it
+    motorlar(255, 255);
+  } else {                          // 3) yerinde dönerek ara
+    motorlar(150, -150);
+  }
+  delay(10);
+}
+`;
+
+ROBOT_CODE.balance = `// İki tekerlekli denge robotu — MPU6050 eğimi ölçer, PID motorları sürer.
+// Robot öne eğilirse tekerlekler öne koşar ve gövdenin altına girer (ters sarkaç).
+// MPU6050: SDA → A4, SCL → A5
+#include <MPU6050_light.h>
+${MOTORS}
+MPU6050 mpu(Wire);
+
+float Kp = 150;     // eğim (°) başına PWM
+float Ki = 40;      // birikmiş eğim
+float Kd = 6;       // eğim hızı (°/s) başına PWM
+float Kv = 0.015;   // hız geri beslemesi: ileri kayıyorsa hedefi biraz geriye eğ
+float hedef = 0;    // denge açısı (ağırlık merkezi tam üstte)
+float toplam = 0;
+float hizT = 0;     // motor komutunun ortalaması ≈ hız tahmini (enkoder yoksa)
+unsigned long once;
+
+void setup() {
+  motorKur();
+  Serial.begin(115200);
+  Wire.begin();
+  mpu.begin();
+  once = micros();
+}
+
+void loop() {
+  mpu.update();
+  unsigned long simdi = micros();
+  float dt = (simdi - once) / 1000000.0;
+  once = simdi;
+  hedef = -hizT * Kv;                    // yerinde durmak için hızı sıfıra çek
+  float aci = mpu.getAngleX() - hedef;   // + öne eğik
+  float hiz = mpu.getGyroX();            // °/s
+  if (abs(aci) > 45) {                   // düştü: motorları durdur
+    motorlar(0, 0);
+    toplam = 0;
+    return;
+  }
+  toplam = constrain(toplam + aci * dt, -6, 6);
+  float cikis = Kp * aci + Ki * toplam + Kd * hiz;
+  int pwm = constrain((int)cikis, -255, 255);
+  motorlar(pwm, pwm);
+  hizT = hizT * 0.98 + pwm * 0.02;
+  delay(4);
+}
+`;
+
+ROBOT_CODE.bt = `// Bluetooth kumandalı araba — telefondan (ya da Robot dünyasındaki kumandadan) gelen harfler:
+// F ileri, B geri, L sola, R sağa, S dur, 1-9 hız. HC-05: TXD → 2, RXD → 3
+#include <SoftwareSerial.h>
+${MOTORS}
+SoftwareSerial bt(2, 3);
+int hiz = 180;
+
+void setup() {
+  motorKur();
+  bt.begin(9600);
+  Serial.begin(9600);
+  bt.println("Hazir: F B L R S, hiz 1-9");
+}
+
+void loop() {
+  if (bt.available()) {
+    char k = bt.read();
+    Serial.print("Komut: "); Serial.println(k);
+    if (k >= '1' && k <= '9') hiz = map(k - '0', 1, 9, 90, 255);
+    else if (k == 'F') motorlar(hiz, hiz);
+    else if (k == 'B') motorlar(-hiz, -hiz);
+    else if (k == 'L') motorlar(-hiz * 2 / 3, hiz * 2 / 3);
+    else if (k == 'R') motorlar(hiz * 2 / 3, -hiz * 2 / 3);
+    else if (k == 'S') motorlar(0, 0);
+  }
+}
+`;
+
+const ARM_HEAD = `#include <Servo.h>
+// Robot kol: taban → 3, omuz → 5, dirsek → 6, kıskaç → 9 (servolar ayrı 6 V pilden beslenir)
+Servo taban, omuz, dirsek, kiskac;
+`;
+
+ROBOT_CODE.armJoy = `// Joystick ile robot kol — sol kol: taban/omuz, sağ kol: dirsek, sağ kola basınca kıskaç aç/kapa.
+// Robot dünyasının "Kumanda" bölümünden joystickleri oynat.
+${ARM_HEAD}
+float aT = 90, aO = 90, aD = 90;
+bool kapali = false;
+bool onceki = HIGH;
+
+float sur(float a, int deger, float lo, float hi) {   // merkezden sapma kadar hızla
+  int s = deger - 512;
+  if (abs(s) > 60) a += s / 512.0 * 2.0;                // en fazla 2° / döngü
+  return constrain(a, lo, hi);
+}
+
+void setup() {
+  taban.attach(3); omuz.attach(5); dirsek.attach(6); kiskac.attach(9);
+  pinMode(4, INPUT_PULLUP);
+  kiskac.write(90);
+}
+
+void loop() {
+  aT = sur(aT, analogRead(A0), 0, 180);
+  aO = sur(aO, analogRead(A1), 15, 170);
+  aD = sur(aD, analogRead(A2), 10, 170);
+  bool b = digitalRead(4);
+  if (b == LOW && onceki == HIGH) kapali = !kapali;   // basış kenarı
+  onceki = b;
+  taban.write(aT); omuz.write(aO); dirsek.write(aD);
+  kiskac.write(kapali ? 25 : 90);
+  delay(20);
+}
+`;
+
+ROBOT_CODE.armAuto = `// Ters kinematikle otomatik al-bırak: küplerin konumları (cm) biliniyor,
+// kol ucu her hedefe yumuşak geçişle gider. Eksenler: x ileri, y yukarı, z sağa.
+${ARM_HEAD}
+const float H0 = 7.5, L1 = 10.5, L2 = 10, L3 = 5.5;   // kol ölçüleri (cm)
+float aT = 90, aO = 90, aD = 90;                       // şu anki açılar
+float hT, hO, hD;                                      // ters kinematik sonucu
+
+bool tersKinematik(float x, float y, float z) {
+  float yaw = atan2(z, x);
+  float r = sqrt(x * x + z * z);
+  float ty = y + L3 - H0;                               // bileğin omuza göre yüksekliği
+  float c = (r * r + ty * ty - L1 * L1 - L2 * L2) / (2 * L1 * L2);
+  if (c < -1 || c > 1) return false;                    // erişilemez
+  float q = acos(c);                                    // dirsek bükümü
+  float a1 = atan2(ty, r) + atan2(L2 * sin(q), L1 + L2 * cos(q));
+  hT = 90 + degrees(yaw);
+  hO = degrees(a1);
+  hD = degrees(a1 - q) + 90;
+  return true;
+}
+
+void git(float x, float y, float z) {
+  if (!tersKinematik(x, y, z)) { Serial.println("Erisilemez!"); return; }
+  for (int i = 1; i <= 25; i++) {                      // 25 adımda yumuşak geçiş
+    float k = i / 25.0;
+    taban.write(aT + (hT - aT) * k);
+    omuz.write(aO + (hO - aO) * k);
+    dirsek.write(aD + (hD - aD) * k);
+    delay(20);
+  }
+  aT = hT; aO = hO; aD = hD;
+}
+
+void kiskacAc()    { kiskac.write(90); delay(250); }
+void kiskacKapat() { kiskac.write(25); delay(250); }
+
+void tasi(float x1, float z1, float x2, float z2) {
+  kiskacAc();
+  git(x1, 8, z1);        // küpün üstüne
+  git(x1, 2.1, z1);      // in
+  kiskacKapat();
+  git(x1, 10, z1);       // kaldır
+  git(x2, 10, z2);       // kutunun üstüne
+  git(x2, 7, z2);
+  kiskacAc();            // bırak
+  git(x2, 12, z2);
+}
+
+void setup() {
+  Serial.begin(9600);
+  taban.attach(3); omuz.attach(5); dirsek.attach(6); kiskac.attach(9);
+  taban.write(90); omuz.write(90); dirsek.write(90);
+  delay(300);
+  tasi(16, 5, 3, 16);     // kırmızı küp → kırmızı kutu
+  tasi(15, -6, 3, -16);   // yeşil küp → yeşil kutu
+  git(12, 12, 0);
+  Serial.println("Gorev tamam");
+}
+
+void loop() {}
+`;
+
+ROBOT_CODE.pidLine = `// PID çizgi izleyen — 5'li analog sensör dizisi (S1..S5 → A0..A4).
+// Çizginin konumu ağırlıklı ortalamayla bulunur (−2000 .. +2000), PID ile yumuşak düzeltme.
+${MOTORS}
+const int S[5] = {A0, A1, A2, A3, A4};
+const int TABAN = 150;
+float Kp = 0.07, Ki = 0.0, Kd = 0.9;
+float onceki = 0, toplam = 0;
+long sonKonum = 0;
+
+long konum() {
+  long pay = 0, payda = 0;
+  for (int i = 0; i < 5; i++) {
+    int v = analogRead(S[i]) - 100;            // beyaz ~100, siyah ~900
+    if (v < 0) v = 0;
+    pay += (long)v * (i - 2) * 1000;
+    payda += v;
+  }
+  if (payda < 150) return sonKonum > 0 ? 2500 : -2500;   // çizgi kayıp: son görülen yana dön
+  sonKonum = pay / payda;
+  return sonKonum;
+}
+
+void setup() {
+  motorKur();
+  Serial.begin(9600);
+}
+
+void loop() {
+  float hata = konum();
+  toplam = constrain(toplam + hata, -20000, 20000);
+  float d = hata - onceki;
+  onceki = hata;
+  int duz = Kp * hata + Ki * toplam + Kd * d;
+  motorlar(constrain(TABAN + duz, -120, 255), constrain(TABAN - duz, -120, 255));
+  delay(5);
+}
+`;
+
+ROBOT_CODE.encoder = `// Enkoderle tam ölçü: 1 m düz git, yerinde 90° dön, dur.
+// Enkoderler: sol D0 → 2, sağ D0 → 3 (kesme). Disk 20 delik; tekerlek Ø66 mm.
+${MOTORS}
+const float CEVRE = 20.73;            // cm (π × 6,6)
+const int DELIK = 20;
+const float ACIKLIK = 13.0;           // tekerlekler arası (cm)
+volatile long solSay = 0, sagSay = 0;
+
+void solKesme() { solSay++; }
+void sagKesme() { sagSay++; }
+
+long darbe(float cm) { return cm / CEVRE * DELIK + 0.5; }
+
+void sifirla() { noInterrupts(); solSay = 0; sagSay = 0; interrupts(); }
+
+void ileri(float cm) {
+  sifirla();
+  long hedef = darbe(cm);
+  while (solSay < hedef || sagSay < hedef) {
+    int fark = (solSay - sagSay) * 25;   // sol öndeyse solu yavaşlat
+    int sol = solSay < hedef ? constrain(170 - fark, 0, 255) : 0;
+    int sag = sagSay < hedef ? constrain(170 + fark, 0, 255) : 0;
+    if (hedef - solSay < 6) sol = sol * 2 / 3;   // sona yaklaşınca yavaşla
+    if (hedef - sagSay < 6) sag = sag * 2 / 3;
+    motorlar(sol, sag);
+  }
+  motorlar(-80, -80); delay(30);         // kısa fren
+  motorlar(0, 0);
+}
+
+void sagaDon(float derece) {
+  sifirla();
+  long hedef = darbe(3.14159 * ACIKLIK * derece / 360.0) - 1;   // 1 darbe erken: dönme ataleti kalanı tamamlar
+  while (solSay < hedef || sagSay < hedef) {
+    int h = (hedef - solSay < 4) ? 110 : 150;   // son darbelerde yavaşla
+    motorlar(solSay < hedef ? h : 0, sagSay < hedef ? -h : 0);
+  }
+  motorlar(-90, 90); delay(25);           // ters kısa fren: dönme ataleti
+  motorlar(0, 0);
+}
+
+void setup() {
+  motorKur();
+  Serial.begin(9600);
+  pinMode(2, INPUT); pinMode(3, INPUT);
+  attachInterrupt(digitalPinToInterrupt(2), solKesme, RISING);
+  attachInterrupt(digitalPinToInterrupt(3), sagKesme, RISING);
+  delay(300);
+  ileri(100);
+  Serial.print("Sol: "); Serial.print(solSay); Serial.print(" sag: "); Serial.println(sagSay);
+  delay(400);
+  sagaDon(90);
+  Serial.println("Tamam: 1 m + 90 derece");
+}
+
+void loop() {}
+`;
+
+ROBOT_CODE.radar = `// Tarayan radarlı engelden kaçan — HC-SR04 bir servonun üstünde: sağ/ön/sol tarar,
+// en açık yöne döner. Servo → 3, TRIG → 11, ECHO → 12
+#include <Servo.h>
+${MOTORS}${SONAR}
+const int TRIG = 11, ECHO = 12;
+Servo bas;
+
+long bak(int aci) {                    // 0° sağ, 90° ön, 180° sol
+  bas.write(aci);
+  delay(140);                          // servo dönsün, yankı otursun
+  return mesafe(TRIG, ECHO);
+}
+
+void setup() {
+  motorKur();
+  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);
+  bas.attach(3);
+  bas.write(90);
+  Serial.begin(9600);
+}
+
+void loop() {
+  long on = mesafe(TRIG, ECHO);
+  if (on > 45) { motorlar(130, 130); delay(30); return; }   // önü açık → ilerle
+  motorlar(0, 0);
+  long sag = bak(20), sol = bak(160);
+  bas.write(90);
+  Serial.print("sag "); Serial.print(sag); Serial.print(" sol "); Serial.println(sol);
+  if (sag < 30 && sol < 30) { motorlar(-150, -150); delay(300); motorlar(170, -170); delay(520); }
+  else if (sag >= sol) { motorlar(170, -170); delay(280); }
+  else { motorlar(-170, 170); delay(280); }
+}
+`;
+
+function sumoBot() {
+  const k = base(ROBOT_CODE.sumo);
+  const { c, b, P, W } = k;
+  [
+    ['2', -6],
+    ['3', 2],
+  ].forEach(([pin, x]) => {
+    const s = c.addComponent('tcrt5000', {}, { x, z: 10 });
+    W(P(b, '5V'), P(s, 'VCC'), 'red');
+    W(P(b, 'GND'), P(s, 'GND'), 'black');
+    W(P(b, pin), P(s, 'OUT'), pin === '2' ? 'blue' : 'green');
+  });
+  sonar(k, '11', '12', { x: 10, z: 10 });
+  return c;
+}
+
+function balanceBot() {
+  const k = base(ROBOT_CODE.balance);
+  const { c, b, P, W } = k;
+  const m = c.addComponent('mpu6050', {}, { x: -10, z: 9 });
+  W(P(b, '5V'), P(m, 'VCC'), 'red');
+  W(P(b, 'GND'), P(m, 'GND'), 'black');
+  W(P(b, 'A4'), P(m, 'SDA'), 'blue');
+  W(P(b, 'A5'), P(m, 'SCL'), 'yellow');
+  return c;
+}
+
+function btCar() {
+  const k = base(ROBOT_CODE.bt);
+  const { c, b, P, W } = k;
+  const h = c.addComponent('hc05', {}, { x: -10, z: 9 });
+  W(P(b, '5V'), P(h, 'VCC'), 'red');
+  W(P(b, 'GND'), P(h, 'GND'), 'black');
+  W(P(b, '2'), P(h, 'TXD'), 'green');
+  W(P(b, '3'), P(h, 'RXD'), 'yellow');
+  return c;
+}
+
+function armBase(codeText) {
+  const c = new Circuit();
+  const b = c.addComponent('uno', { code: codeText }, { x: 0, z: 0 });
+  const P = (comp, name) => ({ id: comp.id, t: c.terminalsOf(comp).findIndex((p) => p.name === name) });
+  const W = (a, bb, col) => c.addWire(a, bb, COLORS[col] ?? col);
+  const bat = c.addComponent('battery', { voltage: 6, model: 'custom' }, { x: 16, z: -6 });
+  bat.label = 'Servo pili (4×AA)';
+  W(P(bat, '−'), P(b, 'GND'), 'black');
+  ['3', '5', '6', '9'].forEach((pin, i) => {
+    const s = c.addComponent('servo', {}, { x: -9 + i * 7, z: -12 });
+    W(P(bat, '+'), P(s, '5V'), 'red');
+    W(P(bat, '−'), P(s, 'GND'), 'black');
+    W(P(b, pin), P(s, 'SİNYAL'), ['orange', 'yellow', 'green', 'blue'][i]);
+  });
+  return { c, b, P, W };
+}
+
+function armJoystick() {
+  const { c, b, P, W } = armBase(ROBOT_CODE.armJoy);
+  const j1 = c.addComponent('joystick', {}, { x: -8, z: 11 });
+  const j2 = c.addComponent('joystick', {}, { x: 4, z: 11 });
+  for (const j of [j1, j2]) {
+    W(P(b, '5V'), P(j, '5V'), 'red');
+    W(P(b, 'GND'), P(j, 'GND'), 'black');
+  }
+  W(P(b, 'A0'), P(j1, 'VRx'), 'yellow');
+  W(P(b, 'A1'), P(j1, 'VRy'), 'green');
+  W(P(b, 'A2'), P(j2, 'VRy'), 'blue');
+  W(P(b, '4'), P(j2, 'SW'), 'purple');
+  return c;
+}
+
+function armAuto() {
+  return armBase(ROBOT_CODE.armAuto).c;
+}
+
+function pidLine() {
+  const k = base(ROBOT_CODE.pidLine);
+  const { c, b, P, W } = k;
+  const a = c.addComponent('linearray5', { s1: 0, s2: 0, s3: 0, s4: 0, s5: 0 }, { x: -2, z: 11 });
+  W(P(b, '5V'), P(a, 'VCC'), 'red');
+  W(P(b, 'GND'), P(a, 'GND'), 'black');
+  ['A0', 'A1', 'A2', 'A3', 'A4'].forEach((pin, i) => W(P(b, pin), P(a, `S${i + 1}`), ['blue', 'green', 'yellow', 'orange', 'purple'][i]));
+  return c;
+}
+
+function encoderBot() {
+  const k = base(ROBOT_CODE.encoder);
+  const { c, b, P, W } = k;
+  [
+    ['2', -8],
+    ['3', 8],
+  ].forEach(([pin, x]) => {
+    const e = c.addComponent('wheelenc', {}, { x, z: 10 });
+    W(P(b, '5V'), P(e, 'VCC'), 'red');
+    W(P(b, 'GND'), P(e, 'GND'), 'black');
+    W(P(b, pin), P(e, 'D0'), pin === '2' ? 'blue' : 'green');
+  });
+  return c;
+}
+
+function radarBot() {
+  const k = base(ROBOT_CODE.radar);
+  const { c, b, P, W } = k;
+  const s = c.addComponent('servo', {}, { x: 8, z: 10 });
+  W(P(b, '5V'), P(s, '5V'), 'red');
+  W(P(b, 'GND'), P(s, 'GND'), 'black');
+  W(P(b, '3'), P(s, 'SİNYAL'), 'orange');
+  sonar(k, '11', '12', { x: -2, z: 10 });
+  return c;
+}
+
+/** Robot devresi: kind = line | avoid | maze | sumo | balance | bt | armJoy | armAuto | pidLine | encoder | radar; code verilirse kartın kodu o olur. */
 export function robotCircuit(kind, code) {
-  const c = { line: lineFollower, avoid: obstacleAvoider, maze: mazeSolver }[kind]();
+  const c = { line: lineFollower, avoid: obstacleAvoider, maze: mazeSolver, sumo: sumoBot, balance: balanceBot, bt: btCar, armJoy: armJoystick, armAuto, pidLine, encoder: encoderBot, radar: radarBot }[kind]();
   if (code != null) c.components.find((k) => k.type === 'uno').props.code = code;
   return c;
 }
@@ -178,4 +626,12 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Çizgi izleyen robot', build: lineFollower, robot: { track: 'oval' } },
   { group: G, name: 'Engelden kaçan robot', build: obstacleAvoider, robot: { track: 'obstacles' } },
   { group: G, name: 'Labirent çözen robot', build: mazeSolver, robot: { track: 'maze' } },
+  { group: G, name: 'Mini sumo robotu', build: sumoBot, robot: { track: 'sumo' } },
+  { group: G, name: 'Denge robotu (ters sarkaç)', build: balanceBot, robot: { track: 'balance' } },
+  { group: G, name: 'Bluetooth kumandalı araba', build: btCar, robot: { track: 'free' } },
+  { group: G, name: 'Joystick ile robot kol', build: armJoystick, robot: { track: 'arm' } },
+  { group: G, name: 'Robot kol: ters kinematikle al-bırak', build: armAuto, robot: { track: 'arm' } },
+  { group: G, name: 'PID çizgi izleyen (5\'li dizi)', build: pidLine, robot: { track: 'scurve' } },
+  { group: G, name: 'Enkoderle 1 m + 90° dönüş', build: encoderBot, robot: { track: 'free' } },
+  { group: G, name: 'Tarayan radarlı engelden kaçan', build: radarBot, robot: { track: 'obstacles' } },
 ];

@@ -3,6 +3,9 @@
 // θ = 0 → +x yönü, θ artınca araba sağa döner.
 
 import { stepBody, BODY, MOTORS, newWheel } from './physics.js';
+import { SUMO, sumoDark, newOpponent, stepOpponent, pushContact } from './sumo.js';
+import { BAL, newBalance, stepBalance } from './balance.js';
+import { ArmWorld, ARM_SCENES } from './arm.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -24,7 +27,7 @@ export const ROBOT = {
 };
 
 /** Zemin renkleri (0–255). */
-export const FLOOR_RGB = { line: [236, 239, 243], maze: [217, 201, 168], arena: [207, 214, 222] };
+export const FLOOR_RGB = { line: [236, 239, 243], maze: [217, 201, 168], arena: [207, 214, 222], sumo: [18, 18, 20], balance: [207, 214, 222] };
 export const LINE_RGB = [20, 20, 22];
 
 /** Çizgi sensörlerinin yanal konumları (sola negatif). */
@@ -260,7 +263,41 @@ Object.assign(TRACKS, {
   },
 });
 
+Object.assign(TRACKS, {
+  sumo: {
+    id: 'sumo',
+    name: 'Sumo ringi',
+    kind: 'sumo',
+    size: { w: 200, h: 200 },
+    lines: [],
+    walls: [],
+    ring: { r: SUMO.ring, edge: SUMO.edge },
+    start: { x: -30, z: 0, th: 0 },
+    opponent: { x: 30, z: 0, th: Math.PI },
+    goalText: 'Rakibi ringin dışına it: 3 rauntta 2 galibiyet (beyaz kenarı gör, düşme)',
+  },
+  balance: {
+    id: 'balance',
+    name: 'Denge alanı',
+    kind: 'balance',
+    size: { w: 300, h: 200 },
+    lines: [{ pts: [[-100, 0], [100, 0]], closed: false }],
+    walls: border(300, 200),
+    start: { x: 0, z: 0, th: 0 },
+    goalText: 'İki tekerlek üstünde 30 s düşmeden dur (MPU6050 + PID)',
+  },
+});
+
 export const TRACK_IDS = Object.keys(TRACKS);
+
+/** Pencerede seçilebilen tüm sahneler (araba pistleri + robot kol masası). */
+export const SCENES = { ...TRACKS, ...ARM_SCENES };
+export const SCENE_IDS = Object.keys(SCENES);
+
+/** Sahneye uygun dünya: robot kol masası için ArmWorld, diğerleri için RobotWorld. */
+export function createWorld(id, opts = {}) {
+  return ARM_SCENES[id] ? new ArmWorld(id) : new RobotWorld(id, opts);
+}
 
 // ---------------------------------------------------------------- geometri
 
@@ -342,7 +379,123 @@ export class RobotWorld {
     this._prog = null;
     this._accum = 0;
     this._lapStart = 0;
+    this.obstacles = [];
+    this.opp = null;
+    this.bal = null;
+    const tr = this.track;
+    if (tr.kind === 'sumo') {
+      this.opp = newOpponent(tr.opponent, this.oppLevel || 'orta');
+      this.obstacles = [{ x: this.opp.x, z: this.opp.z, r: SUMO.oppR }];
+      this.stats.sumo = { round: 1, wins: 0, losses: 0, draws: 0, state: 'fight', pause: 0, roundTime: 0, results: [] };
+    }
+    if (tr.kind === 'balance') {
+      this.bal = newBalance(this.balTilt0 ?? (3 * Math.PI) / 180);
+      this.robot.wl = this.bal.wl;
+      this.robot.wr = this.bal.wr;
+      this.robot.tilt = this.bal.th;
+      this.robot.tiltRate = 0;
+      this.stats.upright = 0;
+      this.stats.fallen = false;
+    }
     this.version = (this.version || 0) + 1;
+  }
+
+  /** Sumo rakibinin zorluğu: kolay | orta | zor (sonraki raunttan geçerli). */
+  setOpponent(level) {
+    this.oppLevel = level;
+    if (this.opp) this.opp.level = level;
+  }
+
+  /** Raunt sonrası robotları başlangıca koy. */
+  _sumoReset() {
+    const tr = this.track;
+    const R = this.robot;
+    Object.assign(R, { x: tr.start.x, z: tr.start.z, th: tr.start.th, v: 0, vy: 0, w: 0 });
+    R.wl.w = 0;
+    R.wr.w = 0;
+    this.opp = newOpponent(tr.opponent, this.oppLevel || this.opp?.level || 'orta');
+    this.trail = [[R.x, R.z]];
+  }
+
+  /** Sumo: rakip, itişme, raunt hakemi (alt adım içinde). */
+  _sumoStep(s, h) {
+    const sm = this.stats.sumo;
+    const o = this.opp;
+    const R = this.robot;
+    if (sm.state === 'pause' || sm.state === 'over') {
+      sm.pause -= h;
+      s.v = 0;
+      s.vy = 0;
+      s.w = 0;
+      if (sm.state === 'pause' && sm.pause <= 0) {
+        this._sumoReset();
+        sm.state = 'fight';
+        sm.roundTime = 0;
+        sm.round++;
+      }
+      return;
+    }
+    stepOpponent(o, R, h);
+    const hit = pushContact(R, s, o, ROBOT.radius);
+    if (hit && hit.j > 0.4 * 100 * 0.38 * 0.1 && this._sinceContact > 0.2) this.events.push({ type: 'hit', x: R.x + hit.nx * ROBOT.radius, z: R.z + hit.nz * ROBOT.radius, speed: hit.j / 40, t: this.stats.time });
+    if (hit) this._sinceContact = 0;
+    this.obstacles[0] = { x: o.x, z: o.z, r: SUMO.oppR };
+    sm.roundTime += h;
+    const meOut = Math.hypot(R.x, R.z) > SUMO.ring + 2;
+    const oppOut = o.out;
+    let res = null;
+    if (meOut && !oppOut) res = 'L';
+    else if (oppOut && !meOut) res = 'W';
+    else if ((meOut && oppOut) || sm.roundTime >= SUMO.roundTime) res = 'D';
+    if (!res) return;
+    sm.results.push(res);
+    if (res === 'W') sm.wins++;
+    else if (res === 'L') sm.losses++;
+    else sm.draws++;
+    this.events.push({ type: 'round', result: res, t: this.stats.time });
+    const over = sm.wins >= 2 || sm.losses >= 2 || sm.results.length >= SUMO.rounds;
+    sm.state = over ? 'over' : 'pause';
+    sm.pause = SUMO.pause;
+  }
+
+  /** Denge robotu adımı (ters sarkaç dinamiği). */
+  _stepBalance(dt, VL, VR) {
+    const R = this.robot;
+    const b = this.bal;
+    const n = Math.max(1, Math.ceil(dt / 0.0005));
+    const h = dt / n;
+    const mL = this.motorL || MOTORS.ttmotor;
+    const mR = this.motorR || MOTORS.ttmotor;
+    for (let i = 0; i < n; i++) {
+      const x0 = b.x;
+      stepBalance(b, h, VL || 0, VR || 0, mL, mR);
+      const dx = (b.x - x0) * 100;
+      const th = b.yaw;
+      R.x += Math.cos(th) * dx;
+      R.z += Math.sin(th) * dx;
+      R.th = (((th % TAU) + TAU) % TAU);
+      this._collide({ v: b.v, vy: 0 }, h);
+      if (this._contact) b.v *= 0.5; // duvara dayandı: tekerlek ilerleyemez
+      this.stats.distance += Math.abs(dx);
+      this.stats.energy += (Math.abs((VL || 0) * b.wl.I) + Math.abs((VR || 0) * b.wr.I)) * h;
+      if (!b.fallen) this.stats.upright += h;
+    }
+    R.v = b.v * 100;
+    R.vy = 0;
+    R.w = b.wy;
+    R.vl = (b.v - (b.wy * BAL.track) / 2) * 100;
+    R.vr = (b.v + (b.wy * BAL.track) / 2) * 100;
+    R.tilt = b.th;
+    R.tiltRate = b.om;
+    R.pitch = -b.th;
+    R.roll = 0;
+    R.y = 0;
+    this.stats.fallen = b.fallen;
+    this.stats.time += dt;
+    this.stats.maxSpeed = Math.max(this.stats.maxSpeed, Math.abs(R.v));
+    const last = this.trail[this.trail.length - 1];
+    if (Math.hypot(R.x - last[0], R.z - last[1]) > 2) this.trail.push([R.x, R.z]);
+    this.version++;
   }
 
   /** Motor parametrelerini ayarla (bind.js devredeki motor türü/direncinden verir). */
@@ -354,6 +507,7 @@ export class RobotWorld {
   /** dt saniye ilerlet; VL/VR sol/sağ motor uç gerilimi (V, + ileri). Fizik 0,5 ms alt adımlarla. */
   step(dt, VL, VR) {
     if (!(dt > 0)) return;
+    if (this.bal) return this._stepBalance(dt, VL, VR);
     const R = this.robot;
     const n = Math.max(1, Math.ceil(dt / 0.0005));
     const h = dt / n;
@@ -376,6 +530,7 @@ export class RobotWorld {
       R.z += (st * s.v + ct * s.vy) * 100 * h;
       R.th = (((R.th + s.w * h) % TAU) + TAU) % TAU;
       this._collide(s, h);
+      if (this.opp) this._sumoStep(s, h);
       this.stats.distance += Math.hypot(R.x - x0, R.z - z0);
       this.stats.energy += (Math.abs(inp.VL * R.wl.I) + Math.abs(inp.VR * R.wr.I)) * h;
     }
@@ -553,6 +708,7 @@ export class RobotWorld {
 
   /** Bir noktanın altında siyah çizgi var mı? (kesikli çizgilerde boşluklar beyaz) */
   onLine(x, z) {
+    if (this.track.ring) return sumoDark(x, z);
     if (!this._lines.length) return false;
     for (const L of this._lines) {
       for (const sg of L.segs) {
@@ -594,6 +750,10 @@ export class RobotWorld {
     for (let i = 0; i < n; i++) {
       const o = (i - (n - 1) / 2) * ROBOT.arraySpacing;
       const [x, z] = this.local(ROBOT.arrayAhead, o);
+      if (this.track.ring) {
+        out.push(sumoDark(x, z) ? 1 : 0);
+        continue;
+      }
       const d = this.lineDist(x, z);
       out.push(clamp((LINE_WIDTH / 2 + spot - d) / (2 * spot), 0, 1));
     }
@@ -627,6 +787,7 @@ export class RobotWorld {
 
   /** Bir noktanın zemin rengi (0–255). */
   colorAt(x, z) {
+    if (this.track.ring) return sumoDark(x, z) ? FLOOR_RGB.sumo : [240, 240, 240];
     if (this.lineDist(x, z) <= LINE_WIDTH / 2) return LINE_RGB;
     for (const zn of this.track.zones || []) if (zn.rgb && Math.abs(x - zn.x) <= zn.w / 2 && Math.abs(z - zn.z) <= zn.h / 2) return zn.rgb;
     return FLOOR_RGB[this.track.kind] || FLOOR_RGB.arena;
@@ -684,6 +845,10 @@ export class RobotWorld {
       case 'maze':
       case 'scurve':
         return st.goal;
+      case 'sumo':
+        return (st.sumo?.wins || 0) >= 2;
+      case 'balance':
+        return st.upright >= 30 && !st.fallen;
       case 'obstacles':
         return st.time >= 60 && st.collisions === 0 && st.distance >= 500;
       default:
