@@ -6,6 +6,39 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Android: hız ve uyumlu arayüz (v1.18.0)
+
+**Performans** (ölçüm: 915×412, DPR 2.625, 4× yavaş CPU, yazılım GPU)
+
+| Proje | Önce: çalışırken kare | Önce: draw call | Şimdi: çalışırken kare | Şimdi: draw call |
+|---|---|---|---|---|
+| 74HC595 ile 8 LED | 352 ms | 622 | 172 ms | 246 |
+| Koşan ışık (555 + CD4017) | 220 ms | 372 | 57 ms | 141 |
+
+- **Kare hızı sınırı:**
+  - normalde 60 Hz;
+  - dokunmatikte devre çalışırken ve dokunulmuyorken 30 Hz;
+  - çizilecek bir şey yokken 20 Hz kontrol (boşta 0 çizim).
+- **Daha az draw call:**
+  - kablo uç kılıfları tek bir *InstancedMesh*'te birleşti;
+  - sonuç değişmediyse sahne güncellemesi atlanır.
+- **Kalite kademeleri:**
+  - LED merceği gibi saydam malzemeler yüksek kademe dışında hafif sürümle çizilir;
+  - doku anizotropisi kademeye bağlı;
+  - Android uygulaması *dengeli* kademeyle başlar.
+- **Tembel yükleme:** PCB editörü, fotoğraftan devre ve karta yükleme ilk açıldıklarında yüklenir; ana paket yaklaşık 78 KB küçüldü.
+- **Arka plan:** uygulama arka plana geçince otomatik kayıt yapılır; telefon sensörleri, ses ve zamanlayıcılar durur, geri gelince devam eder.
+- **Bellek:** parça yeniden kurulurken geometriler serbest bırakılır. PCB 3B önizlemesi yalnızca değişiklik olduğunda çizilir.
+
+**Arayüz (Material Design 3, yatay telefon)**
+
+- **Pencereler:** tüm pencereler tam ekran, 24 px köşeli ve çentik boşluklarına uygun. Bu pencereler: PCB editörü, veri laboratuvarı, sözlük, kod editörü, Wi-Fi, seri port, araçlar, cihazlar ve komut paleti.
+- **Dokunma hedefleri:** düğmeler 40–48 dp, giriş alanları 44 dp. Sekmeler MD3 segmentli düğme olarak gösterilir.
+- **Kod editörü:** klavye açılınca küçülür (`visualViewport`).
+- **Hover:** fareyle üzerine gelince görünen bilgiler dokunmatikte hep görünür.
+- **Sistem çubukları:** durum ve gezinme çubuğu MD3 yüzey rengini kullanır.
+- **Geri tuşu:** sırayla bağlam menüsünü, açılır menüleri ve PCB 3B önizlemesini kapatır, ardından pencereleri kapatır.
+
 ## PCB tasarımı ve ESP32 Wi-Fi (v1.17.0)
 
 **PCB tasarla (Gerber):** Dışa aktar menüsü, Araçlar sekmesi, komut paleti ya da masaüstünde *Dosya* menüsünden açılan editör, devreyi üretilebilir iki katmanlı baskı devre kartına dönüştürür:
