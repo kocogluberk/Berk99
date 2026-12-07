@@ -463,7 +463,12 @@ export class DroneBody {
       this._gpsErr = (this._gpsErr || [0, 0]).map((e) => e * 0.98 + R.n() * 0.12 * nz);
       this._gps = { x: this.pos[0] + this._gpsErr[0], z: this.pos[2] + this._gpsErr[1], vx: this.vel[0] + R.n() * 0.05 * nz, vz: this.vel[2] + R.n() * 0.05 * nz, fresh: true };
     } else this._gps.fresh = false;
-    const agl = this.pos[1] - (this._platformAt()?.inside ? this.platform(this.t).top : 0);
+    // alt lidar: altındaki en yüksek yüzey (zemin, hareketli platform ya da bir binanın çatısı)
+    let floor = this._platformAt()?.inside ? this.platform(this.t).top : 0;
+    for (const o of this.obstacles || []) {
+      if (o.type === 'box' && o.h <= this.pos[1] + 0.05 && o.h > floor && Math.abs(this.pos[0] - o.x) < o.w / 2 && Math.abs(this.pos[2] - o.z) < o.d / 2) floor = o.h;
+    }
+    const agl = this.pos[1] - floor;
     const lidar = agl < 8 ? agl / Math.max(0.3, qRot(this.q, [0, 1, 0])[1]) + R.n() * 0.01 * nz : 12;
     const mag = qEuler(this.q).yaw + R.n() * 0.01 * nz + 0.02 * nz; // pusula (küçük sapma)
     // ESC telemetrisi (çift yönlü DShot): motor devri, rad/s

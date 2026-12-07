@@ -341,9 +341,13 @@ export class FlightController {
     // dünya ivmesi
     const aw = qRot(e.q, s.acc);
     aw[1] -= G;
-    // irtifa: baro (yakında lidar) + ivme
+    // irtifa: baro (yakında lidar) + ivme. Lidar altındaki yüzeye (çatı da olabilir) uzaklığı ölçer:
+    // barometreyle 1 m’den fazla çelişiyorsa (bina üstü) irtifa için kullanılmaz.
     let zm = s.baro;
-    if (this.hasLidar && s.lidar < 6) zm = s.lidar * Math.max(0.3, qRot(e.q, [0, 1, 0])[1]);
+    if (this.hasLidar && s.lidar < 6) {
+      const zl = s.lidar * Math.max(0.3, qRot(e.q, [0, 1, 0])[1]);
+      if (Math.abs(zl - s.baro) < 1) zm = zl;
+    }
     const k1 = 2 * 0.9 * 3 * DT;
     const k2 = 9 * DT;
     e.vz += aw[1] * DT;

@@ -793,6 +793,75 @@ void loop() {}
       return { ok: n === 8 && landed, score, text: `${n}/8 geçerli fotoğraf (${run.photos.length} çekildi)${landed ? '' : ', eve inilmedi'}, süre ${t.toFixed(1)} s` };
     },
   },
+  cati: {
+    name: 'Çatı takibi',
+    desc: 'Kuzeye uzanan basamaklı binaların (2, 7, 3 ve 8 m) üstünden alçak uç: Y = 6…38 arasında altındaki yüzeye (zemin ya da çatı) uzaklığın 1,5–4,5 m olsun. Aşağıyı alt lidarla (mesafe), öndeki duvarı ön sensörle (onMesafe) gör; sonra (0, 44) pistine in.',
+    limit: 200,
+    needs: ['lidar', 'tof'],
+    roofs: [
+      [6, 14, 2],
+      [14, 22, 7],
+      [22, 30, 3],
+      [30, 38, 8],
+    ],
+    obstacles() {
+      return [...this.roofs.map(([y1, y2, h], i) => box(0, (y1 + y2) / 2, 10, y2 - y1, h, `Bina ${i + 1}`)), ...SCENERY.filter((o) => Math.abs(o.x) > 9 || -o.z < 0 || -o.z > 46)];
+    },
+    pads: [
+      { X: 0, Y: 0, r: 1, kind: 'home' },
+      { X: 0, Y: 44, r: 1.5, kind: 'target' },
+    ],
+    // altındaki yüzeyin yüksekliği (m)
+    surface(X, Y) {
+      let h = 0;
+      for (const [y1, y2, hh] of this.roofs) if (Math.abs(X) < 5 && Y >= y1 && Y < y2) h = Math.max(h, hh);
+      return h;
+    },
+    code: `// Çatı takibi: binaların üstünden sabit yerden yükseklikte (AGL) uç.
+// mesafe(): alt lidar — altındaki yüzeye (zemin ya da çatı) uzaklık (m)
+// onMesafe(): ön sensör — burnun önündeki engele uzaklık (m, en çok 4)
+// irtifa(): kalkış noktasına göre yükseklik. Altındaki yüzey = irtifa() − mesafe()
+const float AGL = 3;           // istenen yerden yükseklik
+const float ADIM = 1.5;        // hedefin ne kadar önde olduğu (m)
+float taban = 0;               // duvar görülünce: yeni çatıya varana dek inilmeyecek yükseklik
+bool duvarVardi = false;
+
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(1.5);
+  kalkis(AGL);
+  don(-90);                    // burnu kuzeye çevir (ön sensör kuzeye baksın)
+  while (konumY() < 40) {
+    float yuzey = irtifa() - mesafe();
+    bool duvar = onMesafe() < 1.5;
+    if (duvar) taban = irtifa() + 0.5;              // duvar hâlâ önde: tırman
+    else if (duvarVardi) taban = irtifa() + AGL;    // duvarın üstü açıldı: çatıya AGL kadar yüksel
+    duvarVardi = duvar;
+    if (yuzey + AGL >= taban - 0.5) taban = 0;     // yeni çatının üstündeyiz
+    float h = max(yuzey + AGL, taban);
+    float ileri = ADIM;
+    if (duvar || abs(irtifa() - h) > 1.0) ileri = 0;   // önce yüksekliği düzelt, sonra ilerle
+    yonel(0, konumY() + ileri, h);
+    bekle(100);
+  }
+  git(0, 44, AGL);
+  in();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const cells = run.roofT ? [...run.roofT.cells.values()] : [];
+      const landed = !run.fc.armed && run.body.onGround && !run.body.crashed;
+      const d = Math.hypot(run.body.pos[0], -run.body.pos[2] - 44);
+      if (cells.length < 48) return { ok: false, score: 0, text: 'Binaların üstünden geçilmedi.' };
+      const frac = cells.filter((a) => a >= 1.5 && a <= 4.5).length / 64;
+      const rms = Math.sqrt(cells.reduce((s, a) => s + (a - 3) * (a - 3), 0) / cells.length);
+      const ok = landed && d < 2 && frac >= 0.75;
+      const score = Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, 0.9 - frac) * 150 - Math.max(0, rms - 1) * 10 - (landed && d < 2 ? 0 : 40))));
+      return { ok, score, text: `Yolun %${Math.round(frac * 100)}’i 1,5–4,5 m bandında, AGL sapması ${rms.toFixed(2)} m${landed && d < 2 ? '' : '; pistin üstüne inilmedi'}` };
+    },
+  },
   orman: {
     name: 'Orman geçidi',
     desc: 'Ağaçların arasından kuzeydeki açıklığa (0, 32) uç ve in. Taçların üstüne çıkmak yasak (en çok 4,5 m); ön engel sensörüyle (onMesafe) yolunu bul.',
@@ -891,7 +960,7 @@ export const MISSION_API = [
   ['hiz()', 'speed', 'Yatay hız (m/s).'],
   ['pil()', 'battery', 'Pil yüzdesi (%).'],
   ['pilGerilim()', 'batteryVoltage', 'Pil gerilimi (V).'],
-  ['mesafe()', 'distance', 'Alttaki lidarla yere uzaklık (m); lidar yoksa −1.'],
+  ['mesafe()', 'distance', 'Alt lidarla altındaki yüzeye (zemin ya da çatı) uzaklık (m); lidar yoksa −1.'],
   ['onMesafe()', 'frontDistance', 'Öndeki engele uzaklık (m, en çok 4); ToF sensörü yoksa −1.'],
   ['mesafeYon(derece)', 'distanceAt', 'Burundan derece kadar sağa (+) / sola (−) ölçüm (m); ToF yoksa −1.'],
   ['hedefX(), hedefY()', 'targetX', 'Takip edilen aracın konumu (m); araç yoksa 0.'],
@@ -935,6 +1004,7 @@ export class MissionRun {
       if (s.extras.includes(k)) continue;
       s.extras.push(k);
       if (k === 'tof') this.notes.push('Görev için tasarıma ön engel sensörü (ToF) eklendi (+3 g).');
+      if (k === 'lidar') this.notes.push('Görev için tasarıma alt lidar eklendi (+5 g).');
     }
     this.sel = s;
     this.body = new DroneBody(s, { noise: opts.noise ?? 1, seed: opts.seed ?? 11, wind: m.wind || [0, 0, 0], gust: m.gust || 0 });
@@ -1299,6 +1369,15 @@ export class MissionRun {
         if (H.cells.size > 0 && !H.end) {
           H.sq += n.d * n.d;
           H.n++;
+        }
+      }
+      if (this.mission.roofs && this.flown) {
+        // çatı takibi: Y = 6…38 arasında altındaki yüzeye göre yükseklik (AGL)
+        const Y = -e[2];
+        if (Y >= 6 && Y < 38 && Math.abs(e[0]) < 5) {
+          // yol boyunca 0,5 m’lik hücreler: her hücrede son ölçülen AGL (durup tırmanmak tek hücre sayılır)
+          const C = (this.roofT ||= { cells: new Map() });
+          C.cells.set(Math.floor(Y * 2), e[1] - this.mission.surface(e[0], Y));
         }
       }
       if (this.mission.zones && e[1] > 0.3) {
