@@ -425,6 +425,8 @@ export class CircuitView {
 
   setCircuit(circuit, { keepCamera = false } = {}) {
     this.circuit = circuit;
+    this.presses?.clear();
+    this.latched?.clear();
     this.selected = null;
     this.pendingTerm = null;
     this.clearProbe();
@@ -1295,6 +1297,9 @@ export class CircuitView {
     // dokunmatik: ikinci parmak gelince parça sürükleme bırakılır, kamera (iki parmakla yakınlaştır/kaydır) devralır.
     // Yakalama aşamasında çalışır ki OrbitControls ikinci parmağı görmeden önce yeniden etkinleşsin.
     this.touchIds = new Set();
+    // basılı butonlar: işaretçi (parmak / fare) → parça. Birden çok parmak aynı anda ayrı butonları basılı tutabilir.
+    this.presses = new Map();
+    this.latched = new Set(); // Shift+tık ile basılı kilitlenen butonlar (fareyle iki butona birden basmak için)
     el.addEventListener(
       'pointerdown',
       (e) => {
@@ -1307,7 +1312,19 @@ export class CircuitView {
           e.stopImmediatePropagation();
           return;
         }
-        if (this.touchIds.size > 1) this._releaseForGesture();
+        if (this.touchIds.size > 1) {
+          // bir buton basılıyken ikinci parmak başka bir butona geldiyse o da basılır (kamera hareketi başlamaz)
+          if (this.presses.size && this.circuit && this.mode !== 'solder') {
+            this._setPointer(e);
+            const hit = this._pick();
+            if (hit?.kind === 'comp' && this._pressable(hit.id)) {
+              this._press(e.pointerId, hit.id);
+              e.stopImmediatePropagation();
+              return;
+            }
+          }
+          this._releaseForGesture();
+        }
       },
       true,
     );
@@ -1455,9 +1472,10 @@ export class CircuitView {
           const p = lp;
           lp = null;
           if (!p || this.touchIds?.size > 1 || this.drag?.moved || this.box?.x1 != null) return;
+          // simülasyon çalışırken butonu basılı tutmak butonun işidir: menü açılmaz, buton bırakılmaz
+          if (this.presses.size && this.live) return;
           // basılı tutma bir tıklama sayılmasın: süren sürükleme / kutu / basma iptal
-          if (this.pressing) this.cb.onPress?.(this.pressing, false);
-          this.pressing = null;
+          this._releaseAll();
           this.drag = null;
           if (this.box) this.boxEl.hidden = true;
           this.box = null;
@@ -1532,12 +1550,40 @@ export class CircuitView {
     this.controls.update();
   }
 
+  /** Parça basılı tutulabilen bir buton mu? */
+  _pressable(id) {
+    const c = this.circuit?.getComponent(id);
+    if (!c) return false;
+    const def = getPart(c.type);
+    return c.type === 'button' || (!!def.pressable && !def.toggleKey);
+  }
+
+  _press(pointerId, id) {
+    this.presses.set(pointerId, id);
+    this.controls.enabled = false;
+    this.cb.onPress?.(id, true);
+  }
+
+  _release(pointerId) {
+    const id = this.presses.get(pointerId);
+    if (id == null) return;
+    this.presses.delete(pointerId);
+    // aynı butonu başka bir parmak da tutuyorsa ya da kilitliyse basılı kalır
+    if (![...this.presses.values()].includes(id) && !this.latched.has(id)) this.cb.onPress?.(id, false);
+  }
+
+  _releaseAll() {
+    for (const pid of [...this.presses.keys()]) this._release(pid);
+  }
+
+  /** Geriye dönük: basılı (ilk) butonun kimliği */
+  get pressing() {
+    return this.presses.size ? this.presses.values().next().value : null;
+  }
+
   /** Çok parmaklı harekete geçerken süren tek parmak işlemini bitirir */
   _releaseForGesture() {
-    if (this.pressing) {
-      this.cb.onPress?.(this.pressing, false);
-      this.pressing = null;
-    }
+    this._releaseAll();
     const drag = this.drag;
     this.drag = null;
     if (drag?.via != null && drag.moved) {
@@ -1610,10 +1656,19 @@ export class CircuitView {
     }
     if (hit?.kind !== 'comp') return;
     const c = this.circuit.getComponent(hit.id);
-    if (c.type === 'button' || (getPart(c.type).pressable && !getPart(c.type).toggleKey)) {
-      this.pressing = c.id;
-      this.controls.enabled = false;
-      this.cb.onPress?.(c.id, true);
+    if (this._pressable(c.id)) {
+      // Shift+tık: butonu basılı kilitle / kilidi aç (fareyle ikinci butona basabilmek için)
+      if (e.shiftKey && e.pointerType !== 'touch') {
+        if (this.latched.delete(c.id)) this.cb.onPress?.(c.id, false);
+        else {
+          this.latched.add(c.id);
+          this.cb.onPress?.(c.id, true);
+        }
+        this.downInfo = null;
+        return;
+      }
+      this.latched.delete(c.id); // düz tık kilidi çözer (bırakınca buton da bırakılır)
+      this._press(e.pointerId, c.id);
       return;
     }
     const gp = this._groundPoint();
@@ -1810,11 +1865,16 @@ export class CircuitView {
       else if (this.soldering && e.pointerId === this.solderPointer) this._endSolder();
       return;
     }
-    if (this.pressing) {
-      this.cb.onPress?.(this.pressing, false);
-      this.pressing = null;
-      this.controls.enabled = true;
-      this.downInfo = null;
+    if (this.presses.size) {
+      // yalnız kalkan parmağın butonu bırakılır; diğerleri basılı kalır
+      const id = this.presses.get(e.pointerId);
+      if (id == null && e.pointerType === 'touch') return;
+      if (id != null) this._release(e.pointerId);
+      else this._releaseAll();
+      if (!this.presses.size) {
+        this.controls.enabled = true;
+        this.downInfo = null;
+      }
       return;
     }
     if (this.box) {
