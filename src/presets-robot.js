@@ -1116,6 +1116,116 @@ function corridorBot() {
   return k.c;
 }
 
+ROBOT_CODE.odometry = `// Odometri: yalnız tekerlek enkoderleriyle konumunu (x, y, θ) hesapla ve noktalara git.
+// Enkoderler: sol D0 → 2, sağ D0 → 3. Disk 20 delik; CHANGE ile iki kenar sayılır → turda 40.
+// Koordinatlar başlangıç çerçevesinde: x ileri, y sağ (cm); θ sağa dönünce artar (rad).
+${MOTORS}
+const float CEVRE = 20.73;               // cm (π × 6,6)
+const float ADIM = CEVRE / 40;           // bir kenarda alınan yol (cm)
+const float ACIKLIK = 13.0;              // tekerlekler arası (cm)
+volatile long solSay = 0, sagSay = 0;
+long solEski = 0, sagEski = 0;
+int solYon = 1, sagYon = 1;              // enkoder yön bilmez: son motor komutunun işareti
+float x = 0, y = 0, th = 0;
+
+void solKesme() { solSay++; }
+void sagKesme() { sagSay++; }
+
+void sur(int sol, int sag) {
+  if (sol != 0) solYon = sol > 0 ? 1 : -1;
+  if (sag != 0) sagYon = sag > 0 ? 1 : -1;
+  motorlar(sol, sag);
+}
+
+// Son ölçümden bu yana tekerleklerin aldığı yoldan konumu güncelle
+void guncelle() {
+  noInterrupts();
+  long a = solSay, b = sagSay;
+  interrupts();
+  float dL = (a - solEski) * ADIM * solYon;
+  float dR = (b - sagEski) * ADIM * sagYon;
+  solEski = a; sagEski = b;
+  float d = (dL + dR) / 2;
+  float orta = th + (dL - dR) / ACIKLIK / 2;   // yay ortasındaki yön
+  x += d * cos(orta);
+  y += d * sin(orta);
+  th += (dL - dR) / ACIKLIK;
+}
+
+float aciFark(float a) {                  // −π … π aralığına getir
+  while (a > PI) a -= 2 * PI;
+  while (a < -PI) a += 2 * PI;
+  return a;
+}
+
+void dur() {
+  motorlar(0, 0);
+  unsigned long t0 = millis();
+  while (millis() - t0 < 150) guncelle();  // tekerlekler dururken gelen kenarları da say
+}
+
+void yoneDon(float hedef) {
+  for (int k = 0; k < 400; k++) {
+    guncelle();
+    float e = aciFark(hedef - th);
+    if (abs(e) < 0.05) break;
+    int h = abs(e) > 0.4 ? 140 : 105;
+    if (e > 0) sur(h, -h); else sur(-h, h);
+  }
+  dur();
+}
+
+void git(float hx, float hy) {
+  yoneDon(atan2(hy - y, hx - x));
+  float a0 = atan2(hy - y, hx - x);
+  while (true) {
+    guncelle();
+    float dx = hx - x, dy = hy - y;
+    float kalan = dx * cos(a0) + dy * sin(a0);   // yol boyunca kalan mesafe
+    if (kalan < 1) break;
+    float e = aciFark(atan2(dy, dx) - th);
+    int duz = constrain(e * 200, -60, 60);
+    int v = kalan < 12 ? 120 : 190;
+    sur(v + duz, v - duz);
+  }
+  dur();
+  Serial.print("Tahmin: x="); Serial.print(x, 1);
+  Serial.print(" y="); Serial.print(y, 1);
+  Serial.print(" θ="); Serial.println(th * 180 / PI, 0);
+}
+
+void setup() {
+  motorKur();
+  Serial.begin(9600);
+  pinMode(2, INPUT); pinMode(3, INPUT);
+  attachInterrupt(digitalPinToInterrupt(2), solKesme, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(3), sagKesme, CHANGE);
+  delay(300);
+  git(80, 0);     // A
+  git(120, 60);   // B
+  git(40, 90);    // C
+  git(0, 0);      // ev
+  Serial.println("Eve dönüldü");
+}
+
+void loop() {}
+`;
+
+function odometryBot() {
+  const k = base(ROBOT_CODE.odometry);
+  const { c, b, P, W } = k;
+  [
+    ['2', -8],
+    ['3', 8],
+  ].forEach(([pin, x]) => {
+    const e = c.addComponent('wheelenc', {}, { x, z: 10 });
+    W(P(b, '5V'), P(e, 'VCC'), 'red');
+    W(P(b, 'GND'), P(e, 'GND'), 'black');
+    W(P(b, pin), P(e, 'D0'), pin === '2' ? 'blue' : 'green');
+  });
+  return c;
+}
+
 ROBOT_CODE.convoy = `// Konvoy: çizgiyi izle, öndeki robotu 30 cm arayla takip et (adaptif hız, PID).
 // Hata = ölçülen aralık − 30. Uzaklaşınca hızlan, yaklaşınca yavaşla; I terimi lider sabit
 // hızla giderken gereken PWM'i (kalıcı hatayı) kendisi bulur, D yaklaşma hızına tepki verir.
@@ -1192,4 +1302,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Çizgide engel: dolaş ve çizgiye dön', build: lineBlockBot, robot: { track: 'lineblock' } },
   { group: G, name: 'Koridor ortası: iki yan sonarla PD', build: corridorBot, robot: { track: 'corridor' } },
   { group: G, name: 'Konvoy: lideri 30 cm arayla takip (PID)', build: convoyBot, robot: { track: 'convoy' } },
+  { group: G, name: 'Odometri: enkoderle üç nokta ve eve dönüş', build: odometryBot, robot: { track: 'odometry' } },
 ];

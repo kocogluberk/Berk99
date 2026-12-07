@@ -101,7 +101,7 @@ function floorTexture(track) {
     g.font = `bold ${7 * k}px sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(String(i + 1), X(c.x), Z(c.z));
+    g.fillText(c.label || String(i + 1), X(c.x), Z(c.z));
   });
   if (track.goal) {
     const t = track.goal;
@@ -1273,6 +1273,7 @@ export class RobotWindow {
     if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
     if (this.showOcc && this._occStats) rows.push(['🗺', `keşif %${Math.round(this._occStats.known * 100)} · engel ${this._occStats.occupied} hücre · isabet %${Math.round(this._occStats.precision * 100)}`]);
+    if (st.homeErr != null) rows.push(['🧭', `başlangıca ${st.homeErr.toFixed(1).replace('.', ',')} cm`]);
     if (st.follow) {
       const f = st.follow;
       rows.push(['🚙', `lider ${Math.round(this.world.lead?.v || 0)} cm/s · aralık ${Math.round(f.gap)} cm (hedef ${tr.leader.target})${f.rms != null ? ` · hata ${f.rms.toFixed(1).replace('.', ',')} cm · en yakın ${Math.round(f.min)} cm` : ''}`]);

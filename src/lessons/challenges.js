@@ -1426,6 +1426,32 @@ export const CHALLENGES = [
     solution: () => robotProject('Koridor ortası'),
   },
   {
+    id: 'c-robot-odometri',
+    title: 'Odometri: enkoderle konum hesabı',
+    difficulty: 3,
+    robot: 'odometry',
+    brief: 'Robotun yalnız iki tekerlek enkoderi var (sol D0 → **2**, sağ D0 → **3**; disk 20 delik, tekerlek Ø66 mm): ne çizgi ne sonar. Kod her tekerleğin aldığı yoldan konumunu (x, y, θ) hesaplayıp **A (80, 0) → B (120, 60) → C (40, 90)** noktalarına ve başlangıca gidiyor (x ileri, y sağ, cm). Ama robot noktaları ıskalıyor: enkoder sayımı ile yol hesabı birbirini tutmuyor. Hatayı bul ve düzelt; üç noktadan geçip başlangıca **6 cm’den yakın** dur.',
+    lesson: 'l20-odometri',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'wheelenc'],
+    hint: 'Kesmeler RISING ile kuruluysa bir turda 20 darbe sayılır; ADIM = ÇEVRE / 40 ise her darbe yarım delik sayılır ve robot her yolu iki kat gider. Ya ADIM’ı ÇEVRE / 20 yap ya da (daha iyi) CHANGE ile iki kenarı say: çözünürlük iki katına çıkar, açı hatası yarıya iner.',
+    start: () => robotProject('Odometri', ROBOT_CODE.odometry.replaceAll('CHANGE', 'RISING')),
+    score(x) {
+      const r = robotRun(x, 'odometry', 40);
+      const st = r.st;
+      const e = st.homeErr;
+      const fmt = (v) => (v != null ? v.toFixed(1).replace('.', ',') : '—');
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `A, B, C noktalarından sırayla geçti (${st.checkpoints}/3)`, ok: st.checkpoints >= 3, req: true },
+        { text: `Başlangıca döndü ve durdu (${fmt(e)} cm)`, ok: st.goal && st.homeStill > 0.5 && st.collisions === 0, req: true },
+        { text: `Başlangıca 6 cm’den yakın (${fmt(e)} cm)`, ok: st.goal && e != null && e < 6 },
+        { text: `20 s’den kısa (${st.goal ? sec(st.time) : '—'})`, ok: st.goal && st.time < 20 },
+      ]);
+    },
+    solution: () => robotProject('Odometri'),
+  },
+  {
     id: 'c-robot-konvoy',
     title: 'Konvoy: adaptif takip mesafesi',
     difficulty: 3,

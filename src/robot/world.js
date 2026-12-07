@@ -307,6 +307,23 @@ Object.assign(TRACKS, {
     leader: { r: 8, gap0: 45, target: 30, warm: 4, accel: 60, decel: 90, period: 24, profile: [[6, 25], [10, 40], [13, 12], [15, 0], [20, 35], [24, 20]] },
     goalText: 'Öndeki lider robotu çizgide 30 cm arayla 40 s takip et: o hızlanınca hızlan, durunca dur, çarpma',
   },
+  odometry: {
+    id: 'odometry',
+    name: 'Odometri: üç nokta ve eve dönüş',
+    kind: 'arena',
+    size: { w: 300, h: 220 },
+    lines: [],
+    walls: border(300, 220),
+    start: { x: -100, z: -30, th: 0 },
+    // robotun başlangıç çerçevesinde (x ileri, y sağ): A (80, 0), B (120, 60), C (40, 90), sonra eve
+    checks: [
+      { x: -20, z: -30, r: 10, label: 'A' },
+      { x: 20, z: 30, r: 10, label: 'B' },
+      { x: -60, z: 60, r: 10, label: 'C' },
+    ],
+    goal: { x: -100, z: -30, r: 8 },
+    goalText: 'Yalnız tekerlek enkoderleriyle konumunu hesapla: A (80, 0) → B (120, 60) → C (40, 90) noktalarından geç ve başlangıca dön (x ileri, y sağ, cm)',
+  },
   lineblock: {
     id: 'lineblock',
     name: 'Çizgide engel',
@@ -872,6 +889,11 @@ export class RobotWorld {
   _progress(dt) {
     const R = this.robot;
     const st = this.stats;
+    if (this.track.id === 'odometry' && st.goal) {
+      // eve dönüş: robot durduğunda başlangıca kalan uzaklık
+      st.homeErr = Math.hypot(R.x - this.track.start.x, R.z - this.track.start.z);
+      st.homeStill = Math.abs(R.v) < 1 && Math.abs(R.w) < 0.2 ? (st.homeStill || 0) + dt : 0;
+    }
     const checks = this.track.checks || [];
     if (checks.length && st.checkpoints < checks.length) {
       const c = checks[st.checkpoints];
@@ -1191,6 +1213,8 @@ export class RobotWorld {
         return st.laps >= 1 && st.collisions === 0;
       case 'corridor':
         return st.goal && st.collisions === 0;
+      case 'odometry':
+        return st.goal && st.collisions === 0 && st.homeStill > 0.5;
       case 'convoy':
         return st.time >= 40 && st.collisions === 0 && st.follow?.rms != null && st.follow.rms < 10;
       case 'obstacles':

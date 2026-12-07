@@ -208,6 +208,22 @@ test('konvoy: PID kodu lideri 30 cm arayla çarpmadan izler, yalnız P geride ka
   assert.ok(!b.done() && (b.stats.collisions > 0 || b.stats.follow.rms > 10), 'yalnız P başarısız olmalı');
 });
 
+test('odometri: enkoderle (CHANGE) üç noktadan geçip başlangıca 6 cm’den yakın durur, RISING + yanlış adım ıskalar', () => {
+  const { w } = run('Odometri', 30, { track: 'odometry' });
+  const st = w.stats;
+  assert.ok(w.done() && st.checkpoints === 3 && st.collisions === 0, JSON.stringify(st));
+  assert.ok(st.homeErr < 6, `eve uzaklık ${st.homeErr}`);
+  const c = ROBOT_PROJECTS.find((x) => x.name.startsWith('Odometri')).build();
+  const u = c.components.find((k) => k.type === 'uno');
+  u.props.code = u.props.code.replaceAll('CHANGE', 'RISING');
+  const sim = new Simulation(c);
+  const map = autoMap(c);
+  const b = createWorld('odometry', worldOpts(map));
+  applyMotors(b, c, map);
+  for (let k = 0; k < 25 * 25 && !b.done(); k++) advanceWithRobot(sim, 1 / 25, b, c, map, { budgetMs: 1e9 });
+  assert.ok(!b.done() && b.stats.checkpoints < 3, 'yanlış ölçekle noktalar ıskalanmalı');
+});
+
 test('sonar haritası: duvara bakan ışın uçta dolu, yolda boş hücre işaretler; tarayan robot alanı keşfeder', () => {
   const z = createWorld('free', { sonars: 1 });
   z.robot.x = 100;
