@@ -388,6 +388,50 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
       t.position.set(o.x, 0, o.z);
       t.traverse((m) => m.isMesh && (m.castShadow = true));
       g.add(t);
+    } else if (o.type === 'box' && o.style === 'tower') {
+      // kafes iletişim kulesi: dört ayak, çapraz kuşaklar, kırmızı-beyaz bantlar, tepede anten ve ikaz lambası
+      const red = mat(0xd9342b, { roughness: 0.5, metalness: 0.4 });
+      const white = mat(0xf1f5f9, { roughness: 0.5, metalness: 0.4 });
+      const hw = o.w / 2 - 0.15;
+      const hd = o.d / 2 - 0.15;
+      const band = 2.5;
+      for (let y = 0, i = 0; y < o.h; y += band, i++) {
+        const hh = Math.min(band, o.h - y);
+        for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.3, hh, 0.3), i % 2 ? white : red);
+          leg.position.set(o.x + sx * hw, y + hh / 2, o.z + sz * hd);
+          leg.castShadow = true;
+          g.add(leg);
+        }
+        // yatay kuşak + çapraz
+        for (const [ax, az, len, rot] of [[0, hd, o.w, 0], [0, -hd, o.w, 0], [hw, 0, o.d, Math.PI / 2], [-hw, 0, o.d, Math.PI / 2]]) {
+          const r = new THREE.Mesh(new THREE.BoxGeometry(len, 0.12, 0.12), white);
+          r.position.set(o.x + ax, y + hh, o.z + az);
+          r.rotation.y = rot;
+          g.add(r);
+          const dg = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(len, hh), 0.1, 0.1), i % 2 ? red : white);
+          dg.position.set(o.x + ax, y + hh / 2, o.z + az);
+          dg.rotation.set(0, rot, 0);
+          dg.rotateZ(Math.atan2(hh, len) * (i % 2 ? 1 : -1));
+          g.add(dg);
+        }
+      }
+      // tepede çanak antenler ve ikaz lambası
+      for (const [dx, dz, ry] of [[hw + 0.3, 0, -Math.PI / 2], [0, -hd - 0.3, 0], [-hw - 0.3, 0, Math.PI / 2]]) {
+        const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.2, 0.35, 16), white);
+        dish.rotation.set(Math.PI / 2, ry, 0, 'YXZ');
+        dish.position.set(o.x + dx, o.h - 3, o.z + dz);
+        g.add(dish);
+      }
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3, 8), white);
+      mast.position.set(o.x, o.h + 1.5, o.z);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8), new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2010, emissiveIntensity: 1.5 }));
+      lamp.position.set(o.x, o.h + 3.1, o.z);
+      g.add(mast, lamp);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(o.w + 1, 0.2, o.d + 1), mat(0x9ca3af, { roughness: 0.9 }));
+      pad.position.set(o.x, 0.1, o.z);
+      pad.receiveShadow = true;
+      g.add(pad);
     } else if (o.type === 'box') {
       const b = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, o.d), mat(0xc8b8a0, { roughness: 0.85 }));
       b.position.set(o.x, o.h / 2, o.z);

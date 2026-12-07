@@ -733,6 +733,66 @@ void loop() {}
       return { ok, score, text: `Hattın %${Math.round(cov * 100)}’i izlendi, sapma ${rms.toFixed(2)} m${ok ? '' : '; eve inilmedi'}` };
     },
   },
+  kule: {
+    name: 'Kule denetimi',
+    desc: 'İletişim kulesini (10, 15) dört yandan (doğu, kuzey, batı, güney) ve iki yükseklikten (6 m ve 14 m) fotoğrafla: kuleye 5–9 m uzaktan, kameran kuleye dönük (bak) olmalı. 8 fotoğraftan sonra eve dönüp in.',
+    limit: 200,
+    tower: { X: 10, Y: 15, levels: [6, 14] },
+    obstacles: () => [{ ...box(10, 15, 3, 3, 20, 'İletişim kulesi'), style: 'tower' }, ...SCENERY.filter((o) => Math.hypot(o.x - 10, -o.z - 15) > 12)],
+    pads: [{ X: 0, Y: 0, r: 1, kind: 'home' }, ...['D', 'K', 'B', 'G'].map((label, k) => ({ X: 10 + 7 * Math.cos((k * Math.PI) / 2), Y: 15 + 7 * Math.sin((k * Math.PI) / 2), r: 1, kind: 'photo', label }))],
+    code: `// Kule denetimi: kulenin çevresinde dört yandan, iki yükseklikte fotoğraf.
+// Kutupsal koordinat: kule merkezinden R uzaklıkta, a açısında nokta
+//   x = TX + R·cos(a), y = TY + R·sin(a)   (a: 0 = doğu, 90° = kuzey)
+// bak(x, y): drone'u o noktaya döndürür (kamera burunda).
+const float TX = 10, TY = 15;   // kule
+const float R = 7;              // kuleye uzaklık (m)
+float seviye[2] = {6, 14};
+
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(4);
+  kalkis(6);
+  for (int s = 0; s < 2; s++) {
+    for (int k = 0; k < 4; k++) {
+      float a = k * PI / 2;
+      git(TX + R * cos(a), TY + R * sin(a), seviye[s]);
+      bak(TX, TY);           // kamerayı kuleye çevir
+      bekle(500);            // sallanma dursun
+      fotografCek();
+    }
+  }
+  eveDon();
+}
+
+void loop() {}
+`,
+    // fotoğraf → (yan, seviye) anahtarı ya da null: uzaklık 5–9 m, yan ±25°, kule kadrajda ±20°, yükseklik ±1,5 m
+    shot(p) {
+      const T = this.tower;
+      const dx = p.X - T.X;
+      const dy = p.Y - T.Y;
+      const d = Math.hypot(dx, dy);
+      if (d < 5 || d > 9) return null;
+      const b = Math.atan2(dy, dx);
+      const side = ((Math.round(b / (Math.PI / 2)) % 4) + 4) % 4;
+      const off = Math.abs(wrap(b - (side * Math.PI) / 2));
+      if (off > (25 * Math.PI) / 180) return null;
+      const face = Math.abs(wrap(p.yaw - Math.atan2(-dy, -dx)));
+      if (face > (20 * Math.PI) / 180) return null;
+      const lv = T.levels.findIndex((h) => Math.abs(p.h - h) <= 1.5);
+      if (lv < 0) return null;
+      return `${side}:${lv}`;
+    },
+    score(run) {
+      const got = new Set(run.photos.map((p) => this.shot(p)).filter(Boolean));
+      const n = got.size;
+      const home = Math.hypot(run.body.pos[0], run.body.pos[2]);
+      const landed = !run.fc.armed && run.body.onGround && !run.body.crashed && home < 2.5;
+      const t = run.landT ?? run.t;
+      const score = Math.max(0, Math.min(100, n * 10 + (landed ? 20 : 0) - (n === 8 ? Math.max(0, Math.round((t - 110) / 3)) : 0)));
+      return { ok: n === 8 && landed, score, text: `${n}/8 geçerli fotoğraf (${run.photos.length} çekildi)${landed ? '' : ', eve inilmedi'}, süre ${t.toFixed(1)} s` };
+    },
+  },
   orman: {
     name: 'Orman geçidi',
     desc: 'Ağaçların arasından kuzeydeki açıklığa (0, 32) uç ve in. Taçların üstüne çıkmak yasak (en çok 4,5 m); ön engel sensörüyle (onMesafe) yolunu bul.',
@@ -853,7 +913,8 @@ export const MISSION_API = [
   ['bolgeSayisi()', 'zoneCount', 'Uçuşa yasak bölge sayısı.'],
   ['bolgeX1(i), bolgeY1(i), bolgeX2(i), bolgeY2(i)', 'zoneX1', 'i. yasak bölgenin köşeleri (m): X1…X2 doğu, Y1…Y2 kuzey.'],
   ['yasakMi(x, y, pay)', 'isForbidden', '(x, y) noktası pay metre genişletilmiş bir yasak bölgedeyse 1.'],
-  ['fotografCek()', 'takePhoto', 'Konumu kaydeden fotoğraf.'],
+  ['bak(x, y)', 'lookAt', 'Yerinde dönerek burnu (kamerayı) (x, y) noktasına çevir (bekler).'],
+  ['fotografCek()', 'takePhoto', 'Konumu ve kamera yönünü kaydeden fotoğraf.'],
 ];
 
 /**
@@ -1012,6 +1073,15 @@ export class MissionRun {
         run._block('don', () => fc.navDone, 30);
         return 1;
       },
+      bak: ([X, Y]) => {
+        needArmed('bak');
+        const e = est();
+        const w = toW(num(X), num(Y));
+        const t = fc.target || { x: e.x, z: e.zz, alt: e.z };
+        fc.goto(t.x, t.z, t.alt, run.speed, Math.atan2(-(w.z - e.zz), w.x - e.x));
+        run._block('bak', () => fc.navDone, 30);
+        return 1;
+      },
       in: () => {
         if (!fc.armed) return 0;
         fc.land();
@@ -1162,7 +1232,7 @@ export class MissionRun {
       },
     };
     // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', lineSeen: 'hatGor', lineX: 'hatX', lineY: 'hatY', lineHeading: 'hatYon', lineEnd: 'hatSonu', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi' };
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', lineSeen: 'hatGor', lineX: 'hatX', lineY: 'hatY', lineHeading: 'hatYon', lineEnd: 'hatSonu', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi', lookAt: 'bak' };
     for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
     return {
       builtins: new Map(Object.entries(api)),
