@@ -14,6 +14,7 @@ import { wmat } from '../models/real/textures.js';
 import { buildDroneModel, buildFlyWorld, addSky, buildRover, buildVictim, buildSearchArea, buildSlung, buildParcel } from './drone-scene.js';
 import { highlight } from './editor.js';
 import { t } from '../i18n.js';
+import { smoothDampAngle } from './follow-cam.js';
 
 /** Paylaşılan (önbellekli) doku malzemelerine dokunmadan malzeme ve dokularını serbest bırakır */
 function disposeMat(m) {
@@ -2057,7 +2058,13 @@ export class DroneWorkshop {
     }
     // takip: arkadan, yaw'ı yumuşak izle
     const dist = Math.max(1.1, span * 5);
-    const yaw = eu.yaw;
+    // ham yaw ±π'de sarar: sarmalı, kritik sönümlü izle (kamera dronun içinden dönmesin, yalpada sallanmasın)
+    const rate0 = this.tab === 'mission' && this.misRun && !this.misRun.result ? this.misSpeed || 1 : 1;
+    if (!this._camInit || this._yawS == null) {
+      this._yawS = eu.yaw;
+      this._yawV = { v: 0 };
+    } else this._yawS = smoothDampAngle(this._yawS, eu.yaw, this._yawV, 0.4 / rate0, dt);
+    const yaw = this._yawS;
     const tx = pos[0] - Math.cos(yaw) * dist;
     const tz = pos[2] + Math.sin(yaw) * dist;
     const ty = Math.max(0.3, pos[1] + dist * 0.35);

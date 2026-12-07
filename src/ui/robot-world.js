@@ -10,6 +10,8 @@ import { Telemetry } from '../robot/telemetry.js';
 import { t } from '../i18n.js';
 import { wmat, boxUV, patternCanvas, detailMaps, worldTier } from '../models/real/textures.js';
 import { makePost } from './world-post.js';
+import { PoseInterp, FollowRig } from './follow-cam.js';
+import { buildLab } from './robot-lab.js';
 import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { loadTracks, addResult, leaderboard, codeSummary, GhostRecorder, ghostAt, saveGhost, loadGhost } from '../robot/tracks.js';
@@ -103,11 +105,21 @@ function floorTexture(track) {
   }
   // başlangıç işareti ve hedef
   const s = track.start;
-  if (track.kind !== 'sumo') g.fillStyle = 'rgba(99,102,241,0.35)';
-  if (track.kind !== 'sumo') {
-    g.beginPath();
-    g.arc(X(s.x), Z(s.z), 12 * k, 0, Math.PI * 2);
-    g.fill();
+  if (track.kind !== 'sumo' && !track.furniture) {
+    // gerçek pistlerdeki gibi yere bantlanmış dama desenli başlangıç çizgisi (robotun arkasında, yöne dik)
+    const th = s.th || 0;
+    g.save();
+    g.translate(X(s.x - Math.cos(th) * 13), Z(s.z - Math.sin(th) * 13));
+    g.rotate(th);
+    const cw = 2.5 * k;
+    const n = 12;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < 2; j++) {
+        g.fillStyle = (i + j) % 2 ? '#f4f4f2' : '#1c1d20';
+        g.fillRect((j - 1) * cw, (i - n / 2) * cw, cw, cw);
+      }
+    }
+    g.restore();
   }
   (track.checks || []).forEach((c, i) => {
     g.strokeStyle = '#f97316';
@@ -849,14 +861,23 @@ export class RobotWindow {
     this.$('.rw-done').hidden = true;
     this._doneShown = false;
     this.o.resetSim();
+    this._poseSnap = true;
+    this.rig?.reset();
     this._dirty = 2;
   }
 
   setCam(mode) {
     this.cam = mode;
+    this.rig?.reset();
     this.m.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === mode));
     if (!this.controls) return;
     this.controls.enabled = mode === 'free';
+    // takip: dar açı, robot kadrajı doldurur; diğer kipler geniş
+    const fov = mode === 'follow' && !this.world.isArm ? 40 : 45;
+    if (this.camera.fov !== fov) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
     const { w, h } = this.world.track.size;
     if (this.world.isArm) {
       const top = mode === 'top';
@@ -1096,7 +1117,8 @@ export class RobotWindow {
       if (now - this._last < minMs - 1) return;
       const dt = Math.min(0.1, (now - this._last) / 1000);
       this._last = now;
-      this.controls.update();
+      // OrbitControls.update() kamerayı controls.target'a çevirir: yalnız serbest kipte (takipte titreme yapıyordu)
+      if (this.cam === 'free') this.controls.update();
       const v = this.world.version;
       if (v !== this._seen) {
         this._seen = v;
@@ -1104,6 +1126,7 @@ export class RobotWindow {
         this._sync(dt);
         this._dirty = Math.max(this._dirty, 1);
       }
+      if (this._pose(now, dt)) this._dirty = Math.max(this._dirty, 1);
       if (this._tickFx(dt)) this._dirty = Math.max(this._dirty, 1);
       if (now - this._hudAt > 200) {
         this._hudAt = now;
@@ -1153,11 +1176,18 @@ export class RobotWindow {
     this._disposeScene();
     const tr = this.world.track;
     const scene = new THREE.Scene();
-    this._backdrop = applyBackdrop(this.renderer, scene, 'studio', { fog: new THREE.Fog(0x22273f, 700, 1800) });
+    // mekân: robotik atölyesi (robot süpürge: ev odası); oda duvarları görünür arka plandır, sis yok
+    this._backdrop = applyBackdrop(this.renderer, scene, 'studio');
+    scene.background = new THREE.Color(0x2a2d33);
+    const home = !!tr.furniture;
+    const lab = buildLab(tr, { tier: worldTier(), home, floorY: this.world.isArm ? -90 : -0.3, desk: !!this.world.isArm });
+    scene.add(lab.group);
     const envOn = !!scene.environment;
-    const hemi = new THREE.HemisphereLight(0xf2f4ff, 0x3a3550, envOn ? 0.45 : 1.4);
-    const sun = new THREE.DirectionalLight(0xfff4e6, envOn ? 1.55 : 1.8);
-    sun.position.set(-120, 300, 160);
+    // tavan panelleri + duvar yansıması: üstten beyaz, alttan beton tonunda sıcak sekme
+    const hemi = new THREE.HemisphereLight(0xf4f6fb, 0x6b6258, envOn ? 0.5 : 1.4);
+    // gün ışığı soldaki (−x) pencerelerden, eğik
+    const sun = new THREE.DirectionalLight(0xfff1dc, envOn ? 1.6 : 1.8);
+    sun.position.set(-260, 300, -40);
     sun.castShadow = true;
     const S = Math.max(tr.size.w, tr.size.h) * 0.6;
     Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 10, far: 800 });
@@ -1166,13 +1196,12 @@ export class RobotWindow {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.4;
     // karşı taraftan soğuk dolgu ışığı (gölgesiz)
-    const fill = new THREE.DirectionalLight(0xbfd2ff, envOn ? 0.3 : 0.3);
-    fill.position.set(200, 120, -150);
+    const fill = new THREE.DirectionalLight(0xdfe6f2, 0.35);
+    fill.position.set(220, 160, 120);
     scene.add(hemi, sun, fill);
     this.armScene = null;
     this.oppMesh = null;
     if (this.world.isArm) {
-      scene.fog = null;
       Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45 });
       this.armScene = buildArmScene(this.world);
       scene.add(this.armScene.g);
@@ -1187,10 +1216,6 @@ export class RobotWindow {
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
-    const table = new THREE.Mesh(boxUV(new THREE.BoxGeometry(tr.size.w + 60, 4, tr.size.h + 60), 90), wmat('wood', 0x7a5236, { rough: 0.55, normal: 0.6 }));
-    table.receiveShadow = true;
-    table.position.y = -2.05;
-    scene.add(table);
     // duvarlar (dış çerçeve alçak kenar, iç engeller/labirent tam yükseklik)
     const wallMat = tr.kind === 'maze' ? wmat('wood', 0xd2ab76, { rough: 0.6 }) : wmat('mdf', 0xe6e8ec, { rough: 0.7 });
     const edgeMat = wmat('brushed', 0xb8bec6, { metal: 0.85, rough: 0.35 });
@@ -1438,6 +1463,7 @@ export class RobotWindow {
       this.robot = { ...b, lineLeds: [], sonarBeams: [], irRays: [], arrayRays: [], bumpers: [], irBeam: null, colorSpot: null, scanHead: null };
     } else this.robot = buildRobot(this.map ? worldOpts(this.map) : {});
     this.scene.add(this.robot.g);
+    this._poseSnap = true;
     this._sync(0);
     this._dirty = 2;
   }
@@ -1452,11 +1478,7 @@ export class RobotWindow {
     const R = this.world.robot;
     const rb = this.robot;
     if (!rb) return;
-    rb.g.position.set(R.x, R.y || 0, R.z);
-    if (rb.body) {
-      rb.g.rotation.set(0, -R.th, 0);
-      rb.body.rotation.z = -(R.tilt || 0);
-    } else rb.g.rotation.set(-(R.roll || 0), -R.th, R.pitch || 0);
+    // gövde pozu her karede _pose() içinde (ara değerli) yazılır
     if (this.ghostMesh && this.ghost) {
       const p = ghostAt(this.ghost.samples, this.world.stats.time);
       if (p) {
@@ -1584,14 +1606,42 @@ export class RobotWindow {
       b.scale.setScalar(len);
       b.position.x = len / 2 + 0.8;
     });
-    if (this.cam === 'follow' && this.camera) {
-      const c = Math.cos(R.th);
-      const s = Math.sin(R.th);
-      const want = new THREE.Vector3(R.x - c * 55, 42 + (R.y || 0), R.z - s * 55);
-      const k = dt > 0 ? 1 - Math.exp(-dt * 4) : 1;
-      this.camera.position.lerp(want, k);
-      this.camera.lookAt(R.x + c * 25, 0, R.z + s * 25);
+  }
+
+  /**
+   * Her karede: robot modelini iki simülasyon pozu arasında ara değerle çiz (simülasyon çizimden seyrek ilerler)
+   * ve takip kamerasını sönümlü yayla güncelle. Çizim gerekiyorsa true.
+   */
+  _pose(now, dt) {
+    if (this.armScene || !this.robot) return false;
+    const R = this.world.robot;
+    const ip = (this._ip ||= new PoseInterp({ snap: 30 }));
+    if (this._poseSnap || !ip.a) {
+      this._poseSnap = false;
+      ip.reset(R, now);
+      this._ipVer = this.world.version;
+    } else if (this._ipVer !== this.world.version) {
+      this._ipVer = this.world.version;
+      ip.push(R, now);
     }
+    const p = ip.sample(now);
+    const rb = this.robot;
+    rb.g.position.set(p.x, p.y, p.z);
+    if (rb.body) {
+      rb.g.rotation.set(0, -p.th, 0);
+      rb.body.rotation.z = -p.tilt;
+    } else rb.g.rotation.set(-p.roll, -p.th, p.pitch);
+    let busy = ip.busy(now);
+    if (this.cam === 'follow' && this.camera) {
+      const rig = (this.rig ||= new FollowRig({ back: 45, height: 22, ahead: 20, lookH: 4 }));
+      const f = rig.update(p, dt);
+      this.camera.position.set(f.pos[0], f.pos[1], f.pos[2]);
+      this.camera.lookAt(f.look[0], f.look[1], f.look[2]);
+      // serbest kipe geçişte kamera yerinde kalsın
+      this.controls.target.set(f.look[0], f.look[1], f.look[2]);
+      busy ||= f.moving;
+    }
+    return busy;
   }
 
   /** Telemetri panelini aç/kapat (robot kol modunda yok). */
