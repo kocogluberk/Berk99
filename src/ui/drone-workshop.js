@@ -10,6 +10,7 @@ import { MISSIONS, MISSION_API, MissionRun, rankScore } from '../drone/mission.j
 import { MANEUVERS, runManeuver } from '../drone/tune.js';
 import { buildDroneModel, buildFlyWorld, addSky } from './drone-scene.js';
 import { highlight } from './editor.js';
+import { t } from '../i18n.js';
 
 const W_COLORS = ['#8b7cf6', '#06b6d4', '#22c55e', '#f59e0b', '#ef4444', '#eab308', '#ec4899', '#64748b', '#94a3b8'];
 const fmtShift = (v) => (v === 0 ? 'ortada' : `${Math.abs(v)} mm ${v > 0 ? 'öne' : 'geriye'}`);
@@ -161,14 +162,14 @@ function plot(cv, series, o = {}) {
   if (o.xLabel) {
     g.textAlign = 'right';
     g.globalAlpha = 0.6;
-    g.fillText(o.xLabel, W - R, H - 12);
+    g.fillText(t(o.xLabel), W - R, H - 12);
     g.globalAlpha = 1;
   }
   if (o.title) {
     g.textAlign = 'left';
     g.textBaseline = 'top';
     g.font = '600 11.5px system-ui, sans-serif';
-    g.fillText(o.title, L, 4);
+    g.fillText(t(o.title), L, 4);
     g.font = '10.5px system-ui, sans-serif';
   }
   for (const b of o.bands || []) {
@@ -205,7 +206,7 @@ function plot(cv, series, o = {}) {
     if (m.label) {
       g.textAlign = 'left';
       g.textBaseline = 'bottom';
-      g.fillText(m.label, X(m.x) + 5, Y(m.y) - 3);
+      g.fillText(t(m.label), X(m.x) + 5, Y(m.y) - 3);
     }
   }
   // gösterge
@@ -214,9 +215,10 @@ function plot(cv, series, o = {}) {
   g.textAlign = 'right';
   for (const s of [...series].reverse()) {
     if (!s.label) continue;
-    const w = g.measureText(s.label).width;
+    const lab = t(s.label);
+    const w = g.measureText(lab).width;
     g.fillStyle = fg;
-    g.fillText(s.label, lx, T + 6);
+    g.fillText(lab, lx, T + 6);
     g.fillStyle = s.color;
     g.fillRect(lx - w - 14, T + 4, 10, 3);
     lx -= w + 24;
@@ -266,6 +268,144 @@ function plot(cv, series, o = {}) {
 const API_WORDS = new Set(
   MISSION_API.flatMap(([tr, en]) => [...tr.matchAll(/[A-Za-z_]\w*(?=\()/g)].map((m) => m[0]).concat(en.split('/'))).filter((w) => w && !/^\W/.test(w)),
 );
+/** Görev editörü tamamlama listesi: Türkçe ve İngilizce komut adları + Serial + C anahtar sözcükleri. */
+const MISSION_COMPLETIONS = (() => {
+  const out = [];
+  for (const [sig, en, desc] of MISSION_API) {
+    const sigs = sig.split(/,\s*(?=[a-zA-Z]+\()/);
+    const ens = en.split('/');
+    sigs.forEach((sg, i) => {
+      const name = sg.slice(0, sg.indexOf('('));
+      const args = sg.slice(sg.indexOf('('));
+      out.push({ name, ins: `${name}(`, sig: sg, desc });
+      const e = ens[i] || ens[0];
+      if (e && e !== name) out.push({ name: e, ins: `${e}(`, sig: `${e}${args}`, desc: `${desc} (= ${name})` });
+    });
+  }
+  out.push(
+    { name: 'Serial.println', ins: 'Serial.println(', sig: 'Serial.println(x)', desc: 'Seri ekrana yaz, satır sonu ekle.' },
+    { name: 'Serial.print', ins: 'Serial.print(', sig: 'Serial.print(x)', desc: 'Seri ekrana yaz.' },
+  );
+  for (const k of ['for', 'while', 'if', 'else', 'int', 'float', 'return', 'break', 'void']) out.push({ name: k, ins: k, sig: k, desc: 'C anahtar sözcüğü', kw: true });
+  return out;
+})();
+
+/**
+ * Textarea'ya hafif kod tamamlama: yazılan sözcüğe uyan komutlar imlecin altında listelenir.
+ * ↑/↓ seç, Enter/Tab yerleştir, Esc kapat. Dönüş: { key(e) → olayı tükettiyse true, hide() }
+ */
+function attachMissionComplete(ta, onChange) {
+  // gövdeye takılır (editör kutusu taşanı keser); önceki editörden kalan liste silinir
+  document.querySelectorAll('body > .dw-ac').forEach((b) => b.remove());
+  const box = document.createElement('div');
+  box.className = 'dw-ac';
+  box.setAttribute('role', 'listbox');
+  box.hidden = true;
+  document.body.appendChild(box);
+  let items = [];
+  let idx = 0;
+  let from = 0;
+  let charW = 0;
+  const hide = () => {
+    box.hidden = true;
+    items = [];
+  };
+  const word = () => {
+    const pos = ta.selectionStart;
+    if (pos !== ta.selectionEnd) return null;
+    const before = ta.value.slice(0, pos);
+    const m = /[A-Za-z_][\w.]*$/.exec(before);
+    if (!m) return null;
+    // yorum ve metin içinde önerme
+    const line = before.slice(before.lastIndexOf('\n') + 1);
+    if (line.includes('//') || (line.split('"').length - 1) % 2) return null;
+    return { text: m[0], start: pos - m[0].length };
+  };
+  const render = () => {
+    box.innerHTML = items
+      .map(
+        (c, i) =>
+          `<div role="option" class="dw-aci${i === idx ? ' on' : ''}" data-i="${i}" aria-selected="${i === idx}"><code>${esc(c.sig)}</code><small>${esc(c.desc)}</small></div>`,
+      )
+      .join('');
+    box.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  };
+  const place = () => {
+    const cs = getComputedStyle(ta);
+    if (!charW) {
+      const g = document.createElement('canvas').getContext('2d');
+      g.font = `${cs.fontSize} ${cs.fontFamily}`;
+      charW = g.measureText('MMMMMMMMMM').width / 10 || 7.5;
+    }
+    const before = ta.value.slice(0, from);
+    const line = before.split('\n').length;
+    const col = before.length - before.lastIndexOf('\n') - 1;
+    const lh = parseFloat(cs.lineHeight) || 19;
+    const r = ta.getBoundingClientRect();
+    const x = r.left + parseFloat(cs.paddingLeft) + col * charW - ta.scrollLeft;
+    const y = r.top + parseFloat(cs.paddingTop) + line * lh - ta.scrollTop;
+    const W = innerWidth;
+    const H = innerHeight;
+    box.style.left = `${Math.max(4, Math.min(x, W - Math.min(300, W - 8) - 4))}px`;
+    // alt kenara sığmazsa satırın üstüne aç
+    if (H - y < 150 && y - lh > 150) {
+      box.style.top = '';
+      box.style.bottom = `${H - y + lh + 2}px`;
+    } else {
+      box.style.bottom = '';
+      box.style.top = `${Math.min(y + 2, H - 60)}px`;
+    }
+  };
+  const update = () => {
+    const w = word();
+    if (!w || w.text.length < 2) return hide();
+    const q = w.text.toLowerCase();
+    const list = MISSION_COMPLETIONS.filter((c) => c.name.toLowerCase().startsWith(q) && c.name !== w.text);
+    const more = MISSION_COMPLETIONS.filter((c) => !c.kw && !list.includes(c) && c.name.toLowerCase().includes(q) && q.length >= 3);
+    items = [...list, ...more].slice(0, 8);
+    if (!items.length) return hide();
+    from = w.start;
+    idx = 0;
+    box.hidden = false;
+    render();
+    place();
+  };
+  const accept = (c) => {
+    const pos = ta.selectionStart;
+    ta.setRangeText(c.ins, from, pos, 'end');
+    // ()'yi tamamla: argümansız komutta kapat
+    if (c.ins.endsWith('(') && /\(\)$/.test(c.sig) && ta.value[ta.selectionStart] !== ')') ta.setRangeText(')', ta.selectionStart, ta.selectionStart, 'end');
+    hide();
+    onChange();
+    ta.focus();
+  };
+  box.addEventListener('mousedown', (e) => {
+    const el = e.target.closest('.dw-aci');
+    if (!el) return;
+    e.preventDefault();
+    accept(items[+el.dataset.i]);
+  });
+  ta.addEventListener('input', update);
+  ta.addEventListener('blur', () => setTimeout(hide, 120));
+  ta.addEventListener('click', hide);
+  return {
+    hide,
+    place: () => !box.hidden && place(),
+    key(e) {
+      if (box.hidden || !items.length) return false;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        idx = (idx + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+        render();
+      } else if (e.key === 'Enter' || e.key === 'Tab') accept(items[idx]);
+      else if (e.key === 'Escape') hide();
+      else return false;
+      e.preventDefault();
+      e.stopPropagation();
+      return true;
+    },
+  };
+}
+
 function hlMission(code) {
   return highlight(code, 'c')
     .split(/(<span[^>]*>[\s\S]*?<\/span>)/)
@@ -411,6 +551,7 @@ export class DroneWorkshop {
 
   close() {
     this.m.hidden = true;
+    document.querySelectorAll('body > .dw-ac').forEach((b) => (b.hidden = true));
     this.o.occlude?.(false);
     this.keys.clear();
     this.misRun = null;
@@ -1193,12 +1334,12 @@ export class DroneWorkshop {
     const P = this.$('.dw-side .dw-cmp')?.checked ? this.tunePrev : null;
     const u = R.unit;
     const s1 = [
-      { x: R.t, y: R.sp, color: '#f59e0b', label: `hedef (${u})`, width: 1.4 },
-      { x: R.t, y: R.y, color: '#8b7cf6', label: `ölçüm (${u})`, width: 2 },
+      { x: R.t, y: R.sp, color: '#f59e0b', label: `${t('hedef')} (${u})`, width: 1.4 },
+      { x: R.t, y: R.y, color: '#8b7cf6', label: `${t('ölçüm')} (${u})`, width: 2 },
     ];
     if (P) s1.unshift({ x: P.t, y: P.y, color: '#8b7cf6', dash: [5, 4], alpha: 0.45, label: 'önceki' });
     const bands = R.tEnd < 1e6 ? [{ from: R.t0, to: R.tEnd, color: 'rgba(139,124,246,0.07)' }] : [];
-    const r1 = plot(a, s1, { title: `${MANEUVERS[R.kind].name}: hedef ve tepki`, xLabel: 't (s)', cursor: this._cursor, bands });
+    const r1 = plot(a, s1, { title: `${t(MANEUVERS[R.kind].name)}: ${t('hedef ve tepki')}`, xLabel: 't (s)', cursor: this._cursor, bands });
     this._x2v = r1.x2v;
     plot(
       b,
@@ -1305,8 +1446,10 @@ export class DroneWorkshop {
         /* */
       }
     };
-    ta.onscroll = paint;
+    ta.onscroll = () => (paint(), ac.place());
+    const ac = attachMissionComplete(ta, () => ta.oninput());
     ta.onkeydown = (e) => {
+      if (ac.key(e)) return;
       if (e.key === 'Tab') {
         e.preventDefault();
         const s = ta.selectionStart;
