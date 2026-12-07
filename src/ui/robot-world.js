@@ -9,6 +9,7 @@ import { OPP_LEVELS } from '../robot/sumo.js';
 import { Telemetry } from '../robot/telemetry.js';
 import { t } from '../i18n.js';
 import { wmat, boxUV, patternCanvas, detailMaps, worldTier } from '../models/real/textures.js';
+import { makePost } from './world-post.js';
 import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { loadTracks, addResult, leaderboard, codeSummary, GhostRecorder, ghostAt, saveGhost, loadGhost } from '../robot/tracks.js';
@@ -967,10 +968,13 @@ export class RobotWindow {
     this.controls.maxPolarAngle = Math.PI * 0.48;
     this.controls.addEventListener('change', () => (this._dirty = Math.max(this._dirty, 2)));
     this._buildScene();
+    // son işleme (yalnız Yüksek kip; diğerlerinde doğrudan çizim). Sahne birimi cm.
+    this.post = makePost(r, this.scene, this.camera, { ao: { radius: 5, thickness: 6, intensity: 0.95 } });
     const size = () => {
       const w = Math.max(50, host.clientWidth);
       const h = Math.max(50, host.clientHeight);
       r.setSize(w, h, false);
+      this.post?.setSize(w, h);
       r.domElement.style.width = '100%';
       r.domElement.style.height = '100%';
       this.camera.aspect = w / h;
@@ -1005,7 +1009,7 @@ export class RobotWindow {
       }
       if (this._dirty > 0) {
         this._dirty--;
-        this.renderer.render(this.scene, this.camera);
+        this.post.render(this.scene, this.camera);
       }
     };
     this.raf = requestAnimationFrame(loop);
@@ -1017,6 +1021,8 @@ export class RobotWindow {
     this.ro?.disconnect();
     this.controls.dispose();
     this._disposeScene();
+    this.post?.dispose();
+    this.post = null;
     this.renderer.dispose();
     this.renderer.forceContextLoss?.();
     this.renderer.domElement.remove();

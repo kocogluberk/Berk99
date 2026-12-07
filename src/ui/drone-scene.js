@@ -570,7 +570,7 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
       }
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3, 8), white);
       mast.position.set(o.x, o.h + 1.5, o.z);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8), new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2010, emissiveIntensity: 1.5 }));
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8), new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2010, emissiveIntensity: 4 }));
       lamp.position.set(o.x, o.h + 3.1, o.z);
       g.add(mast, lamp);
       const pad = new THREE.Mesh(boxUV(new THREE.BoxGeometry(o.w + 1, 0.2, o.d + 1), 3), wmat('concrete', 0xa3a9b1, { rough: 0.9 }));

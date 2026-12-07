@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { postFor, frameGuard, makePost } from '../src/ui/world-post.js';
+
+test('son işleme yalnız Yüksek kipte açık', () => {
+  assert.equal(postFor('high'), true);
+  assert.equal(postFor('balanced'), false);
+  assert.equal(postFor('low'), false);
+});
+
+test('Yüksek dışı kademede makePost doğrudan çizer', () => {
+  let calls = 0;
+  const renderer = { userData: { world: { tier: 'balanced' } }, render: () => calls++ };
+  const p = makePost(renderer, {}, {});
+  assert.equal(p.enabled, false);
+  p.render();
+  p.setSize(10, 10);
+  p.dispose();
+  assert.equal(calls, 1);
+});
+
+test('kare bütçesi aşılırsa önce AO, sonra bloom kapanır', () => {
+  const g = frameGuard({ budget: 40, window: 5 });
+  let t = 0;
+  const run = (dt, n) => {
+    let dropped = 0;
+    for (let i = 0; i < n; i++) dropped += g.tick((t += dt)) ? 1 : 0;
+    return dropped;
+  };
+  assert.equal(run(16, 20), 0);
+  assert.equal(g.level, 0);
+  assert.equal(run(60, 6), 1);
+  assert.equal(g.level, 1);
+  run(60, 6);
+  assert.equal(g.level, 2);
+  run(60, 20);
+  assert.equal(g.level, 2, 'en fazla 2 düzey');
+});
+
+test('seyrek (isteğe bağlı) çizimler ölçülmez', () => {
+  const g = frameGuard({ budget: 40, window: 5 });
+  let t = 0;
+  for (let i = 0; i < 30; i++) g.tick((t += 1000));
+  assert.equal(g.level, 0);
+  g.reset();
+  assert.equal(g.level, 0);
+});

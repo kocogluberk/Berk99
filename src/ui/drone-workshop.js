@@ -8,6 +8,7 @@ import { DroneBody, qEuler } from '../drone/dynamics.js';
 import { FlightController, stepFlight, MODES, PID_PROFILES } from '../drone/fc.js';
 import { MISSIONS, MISSION_API, MissionRun, rankScore } from '../drone/mission.js';
 import { MANEUVERS, runManeuver } from '../drone/tune.js';
+import { makePost } from './world-post.js';
 import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js';
 import { wmat } from '../models/real/textures.js';
 import { buildDroneModel, buildFlyWorld, addSky, buildRover, buildVictim, buildSearchArea, buildSlung, buildParcel } from './drone-scene.js';
@@ -1715,6 +1716,7 @@ export class DroneWorkshop {
       const w = Math.max(50, host.clientWidth);
       const h = Math.max(50, host.clientHeight);
       r.setSize(w, h, false);
+      this.post?.setSize(w, h);
       r.domElement.style.width = '100%';
       r.domElement.style.height = '100%';
       this.camera.aspect = w / h;
@@ -1746,6 +1748,9 @@ export class DroneWorkshop {
     this.ro?.disconnect();
     this.controls.dispose();
     this._disposeScene();
+    this.post?.dispose();
+    this.post = null;
+    this._postKey = null;
     this.renderer.dispose();
     this.renderer.forceContextLoss?.();
     this.renderer.domElement.remove();
@@ -2001,8 +2006,19 @@ export class DroneWorkshop {
     if (moving) this._dirty = Math.max(this._dirty, 1);
     if (this._dirty > 0) {
       this._dirty--;
-      this.renderer.render(this.scene, this.camera);
+      this._postRender();
     }
+  }
+
+  /** Son işlemeli çizim; AO yarıçapı sahne ölçeğine göre (tasarım tablası / uçuş alanı, metre) */
+  _postRender() {
+    if (!this.post) this.post = makePost(this.renderer, this.scene, this.camera);
+    if (this.post.enabled && this._postKey !== this.sceneKey) {
+      this._postKey = this.sceneKey;
+      const fly = this.sceneKey !== 'design';
+      this.post.setAO(fly ? { radius: 0.35, thickness: 0.6, intensity: 0.85 } : { radius: 0.03, thickness: 0.05, intensity: 0.95 });
+    }
+    this.post.render(this.scene, this.camera);
   }
 
   _camFollow(dt) {
