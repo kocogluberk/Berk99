@@ -1,0 +1,509 @@
+// Drone görevleri: Arduino-benzeri C koduyla otonom uçuş (mevcut CInterp yorumlayıcısı, sanal uçuş kartı).
+// Kullanıcı koordinatları: X doğu, Y kuzey (m), yükseklik h (m, kalkış noktasına göre).
+// Engelleyici çağrılar (kalkis, git, ileri, don, in, bekle) drone işi bitirene kadar programı bekletir.
+import { parseC } from '../mcu/cparser.js';
+import { CInterp, cFormat } from '../mcu/cinterp.js';
+import { CodeError } from '../mcu/lexer.js';
+import { DroneBody } from './dynamics.js';
+import { FlightController, stepFlight, DT } from './fc.js';
+import { G } from './design.js';
+
+const STMT = 4e-6;
+const D2R = Math.PI / 180;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Kullanıcı (X doğu, Y kuzey) → dünya (x, z güney). */
+const toW = (X, Y) => ({ x: X, z: -Y });
+
+// ---------------------------------------------------------------- görev haritaları
+const ring = (id, X, Y, h, headingDeg, r = 1.5) => {
+  const a = headingDeg * D2R; // 0 = doğu, 90 = kuzey
+  return { type: 'ring', id, c: [X, h, -Y], n: [Math.cos(a), 0, -Math.sin(a)], r, tube: 0.07, X, Y, h };
+};
+const tree = (X, Y, h = 6, r = 1.6) => ({ type: 'tree', x: X, z: -Y, h, r, trunk: h * 0.35 });
+const box = (X, Y, w, d, h, name) => ({ type: 'box', x: X, z: -Y, w, d, h, name });
+
+const SCENERY = [tree(-14, 10), tree(-18, -6, 7), tree(22, 18, 8), tree(26, -14), tree(-6, -22, 5), tree(8, 26, 7)];
+
+export const MISSIONS = {
+  halka: {
+    name: 'Halka parkuru',
+    desc: 'Dört halkanın ortasından sırayla geç, sonra kalkış pistine in. Süre ve sıra puanlanır.',
+    limit: 150,
+    obstacles: () => [ring(1, 8, 0, 3, 0), ring(2, 16, 8, 4, 90), ring(3, 8, 16, 5, 180), ring(4, 0, 8, 3, 270), ...SCENERY],
+    pads: [{ X: 0, Y: 0, r: 1, kind: 'home' }],
+    code: `// Halka parkuru: halkaların ortasından sırayla geç
+// Koordinatlar: X doğu, Y kuzey (metre), h yükseklik
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(4);          // m/s
+  kalkis(3);             // 3 m yüksel
+  git(4, 0, 3);          // 1. halkanın önü
+  git(12, 0, 3);         // 1. halkadan geç
+  git(16, 4, 4);
+  git(16, 12, 4);        // 2. halka
+  git(12, 16, 5);
+  git(4, 16, 5);         // 3. halka
+  git(0, 12, 3);
+  git(0, 4, 3);          // 4. halka
+  git(0, 0, 2);
+  Serial.print("Pil: %");
+  Serial.println(pil());
+  in();
+}
+
+void loop() {}
+`,
+  },
+  inis: {
+    name: 'Hassas iniş',
+    desc: 'Kuzeydoğudaki iniş pistinin tam ortasına in. Merkeze uzaklık puanlanır (≤ 0,3 m tam puan).',
+    limit: 90,
+    obstacles: () => [box(10, 6, 3, 3, 4, 'Depo binası'), ...SCENERY],
+    pads: [
+      { X: 0, Y: 0, r: 1, kind: 'home' },
+      { X: 18, Y: 12, r: 1.5, kind: 'target' },
+    ],
+    code: `// Hassas iniş: (18, 12) noktasındaki pistin ortasına in
+void setup() {
+  Serial.begin(9600);
+  kalkis(6);             // binanın (4 m) üstünden geç
+  hizAyarla(5);
+  git(18, 12, 6);
+  git(18, 12, 2);        // alçal, konumu oturt
+  bekle(1500);           // sallanma dursun
+  Serial.print("Konum: ");
+  Serial.print(konumX());
+  Serial.print(", ");
+  Serial.println(konumY());
+  in();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const d = Math.hypot(run.body.pos[0] - 18, -run.body.pos[2] - 12);
+      const landed = !run.fc.armed && run.body.pos[1] < 0.05 && !run.body.crashed;
+      if (!landed) return { ok: false, score: 0, text: 'Pistte inmedi.' };
+      const score = Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, d - 0.3) * 60)));
+      return { ok: d < 1.5, score, text: `Merkeze uzaklık ${d.toFixed(2)} m` };
+    },
+  },
+  teslimat: {
+    name: 'Paket teslimatı',
+    desc: 'Paketi (kalkış ağırlığının %20\'si) teslimat alanına bırak, eve dön ve in. Bırakınca drone hafifler.',
+    limit: 160,
+    payload: 0.2,
+    obstacles: () => [box(-4, 12, 4, 6, 5, 'Bina'), tree(-12, 20, 7), ...SCENERY],
+    pads: [
+      { X: 0, Y: 0, r: 1, kind: 'home' },
+      { X: -10, Y: 24, r: 2, kind: 'drop' },
+    ],
+    code: `// Paket teslimatı: (-10, 24) alanına bırak, eve dön
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(5);
+  kalkis(7);             // binanın üstünden uç
+  git(-10, 24, 7);
+  git(-10, 24, 2);       // paketi alçaktan bırak
+  yukBirak();
+  Serial.println("Paket bırakıldı");
+  git(-10, 24, 7);
+  git(0, 0, 7);
+  in();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const drop = run.drops[0];
+      const home = Math.hypot(run.body.pos[0], run.body.pos[2]);
+      const landed = !run.fc.armed && run.body.pos[1] < 0.05 && !run.body.crashed;
+      if (!drop) return { ok: false, score: 0, text: 'Paket bırakılmadı.' };
+      const d = Math.hypot(drop.X + 10, drop.Y - 24);
+      const inZone = d < 2;
+      const score = (inZone ? 60 : 0) + (drop.h < 3 ? 10 : 0) + (landed && home < 2 ? 30 : 0);
+      return { ok: inZone && landed && home < 3, score, text: `Paket alana ${d.toFixed(1)} m, eve ${home.toFixed(1)} m` };
+    },
+  },
+  kare: {
+    name: 'Kare çiz',
+    desc: '10 m kenarlı bir kare çiz (köşe (0,0) → (10,0) → (10,10) → (0,10)) ve başladığın yere in. İzin kareye uzaklığı puanlanır.',
+    limit: 120,
+    obstacles: () => [...SCENERY],
+    pads: [{ X: 0, Y: 0, r: 1, kind: 'home' }],
+    code: `// Kare: döngü ve dönüşle
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(3);
+  kalkis(3);
+  for (int i = 0; i < 4; i++) {
+    ileri(10);           // burnun baktığı yöne 10 m
+    don(-90);            // sola 90° (eksi = sola)
+  }
+  in();
+}
+
+void loop() {}
+`,
+    score(run) {
+      // izin her noktasının kare kenarına uzaklığı
+      const pts = run.trail.filter((p) => p.h > 1.5);
+      if (pts.length < 20) return { ok: false, score: 0, text: 'Kare çizilmedi.' };
+      const seg = (px, py, ax, ay, bx, by) => {
+        const vx = bx - ax;
+        const vy = by - ay;
+        const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy)));
+        return Math.hypot(px - ax - t * vx, py - ay - t * vy);
+      };
+      const C = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
+      let sum = 0;
+      for (const p of pts) {
+        let m = Infinity;
+        for (let i = 0; i < 4; i++) m = Math.min(m, seg(p.X, p.Y, ...C[i], ...C[i + 1]));
+        sum += m;
+      }
+      const avg = sum / pts.length;
+      const cover = [[10, 0], [10, 10], [0, 10]].every(([x, y]) => pts.some((p) => Math.hypot(p.X - x, p.Y - y) < 1.5));
+      const score = cover ? Math.round(Math.max(0, 100 - avg * 80)) : 0;
+      return { ok: cover && avg < 0.6, score, text: `Ortalama sapma ${avg.toFixed(2)} m${cover ? '' : ', köşelere varılmadı'}` };
+    },
+  },
+  ruzgar: {
+    name: 'Rüzgârlı gün',
+    desc: '6 m/s rüzgâr ve sağanakta 5 m yükseklikte 20 s konum tut. Ortalama sapma puanlanır.',
+    limit: 70,
+    wind: [-4.5, 0, -4],
+    gust: 0.7,
+    obstacles: () => [...SCENERY],
+    pads: [{ X: 0, Y: 0, r: 1, kind: 'home' }],
+    code: `// Rüzgârda konum tut: GPS'li konum tutma 20 s
+void setup() {
+  Serial.begin(9600);
+  kalkis(5);
+  unsigned long t0 = millis();
+  while (millis() - t0 < 20000) {
+    Serial.print("Sapma (m): ");
+    Serial.println(sqrt(konumX() * konumX() + konumY() * konumY()));
+    bekle(2000);
+  }
+  in();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const pts = run.trail.filter((p) => p.t > run.holdFrom && p.t < run.holdFrom + 20 && p.h > 3);
+      if (pts.length < 50) return { ok: false, score: 0, text: '20 s havada kalınmadı.' };
+      const avg = pts.reduce((s, p) => s + Math.hypot(p.X, p.Y), 0) / pts.length;
+      return { ok: avg < 1.5, score: Math.round(Math.max(0, 100 - avg * 40)), text: `Ortalama sapma ${avg.toFixed(2)} m` };
+    },
+  },
+};
+
+// halka puanı
+MISSIONS.halka.score = (run) => {
+  const order = run.rings;
+  let next = 1;
+  for (const id of order) if (id === next) next++;
+  const passed = next - 1;
+  const landed = !run.fc.armed && run.body.pos[1] < 0.05 && !run.body.crashed;
+  const t = run.landT ?? run.t;
+  const score = passed * 20 + (landed ? 20 : 0) - (passed === 4 ? Math.max(0, Math.round((t - 60) / 3)) : 0);
+  return { ok: passed === 4 && landed, score: Math.max(0, Math.min(100, score)), text: `${passed}/4 halka sırayla, süre ${t.toFixed(1)} s` };
+};
+
+export const MISSION_API = [
+  ['kalkis(h)', 'takeoff', 'Silahlan ve h metreye yüksel (bekler).'],
+  ['git(x, y, h)', 'goTo', 'Noktaya uç: X doğu, Y kuzey, h yükseklik (bekler).'],
+  ['ileri(m)', 'forward', 'Burnun baktığı yöne m metre (bekler).'],
+  ['don(derece)', 'turn', 'Yerinde dön: + sağa, − sola (bekler).'],
+  ['in()', 'land', 'Bulunduğun yere yumuşak in ve motorları kapat.'],
+  ['eveDon()', 'returnHome', 'Güvenli yüksekliğe çık, kalkış noktasına dön ve in.'],
+  ['bekle(ms)', 'wait', 'Havada konum tutarak bekle.'],
+  ['hizAyarla(m/s)', 'setSpeed', 'Yatay seyir hızı (0,5–15).'],
+  ['irtifa()', 'altitude', 'Kalkış noktasına göre yükseklik (m).'],
+  ['konumX(), konumY()', 'posX/posY', 'Konum (m), GPS tahmini.'],
+  ['yon()', 'heading', 'Burun yönü (°, 0 = doğu, 90 = kuzey).'],
+  ['hiz()', 'speed', 'Yatay hız (m/s).'],
+  ['pil()', 'battery', 'Pil yüzdesi (%).'],
+  ['pilGerilim()', 'batteryVoltage', 'Pil gerilimi (V).'],
+  ['mesafe()', 'distance', 'Alttaki lidarla yere uzaklık (m); lidar yoksa −1.'],
+  ['yukBirak()', 'dropPayload', 'Yükü bırak (kütle azalır).'],
+  ['fotografCek()', 'takePhoto', 'Konumu kaydeden fotoğraf.'],
+];
+
+/**
+ * Görev çalıştırıcı. sel: drone tasarımı; mission: MISSIONS anahtarı; code: C kaynak.
+ */
+export class MissionRun {
+  constructor(sel, missionId, code, opts = {}) {
+    this.mission = MISSIONS[missionId] || MISSIONS.halka;
+    this.id = missionId;
+    const m = this.mission;
+    this.notes = [];
+    let s = { ...sel, extras: [...(sel.extras || [])] };
+    if (!s.extras.includes('gps')) {
+      s.extras.push('gps');
+      this.notes.push('Görev için tasarıma GPS + pusula eklendi (+9 g).');
+    }
+    this.sel = s;
+    this.body = new DroneBody(s, { noise: opts.noise ?? 1, seed: opts.seed ?? 11, wind: m.wind || [0, 0, 0], gust: m.gust || 0 });
+    this.body.obstacles = m.obstacles();
+    this.payloadKg = m.payload ? this.body.m.mass * m.payload : 0;
+    this.body.extraMass = this.payloadKg;
+    this.fc = new FlightController(s, { gps: true });
+    this.serial = [];
+    this.partial = '';
+    this.t = 0;
+    this.time = 0; // program zamanı
+    this.limit = 0;
+    this.wait = null;
+    this.speed = 3;
+    this.done = false;
+    this.error = null;
+    this.trail = [];
+    this.rings = [];
+    this.drops = [];
+    this.photos = [];
+    this.flown = false;
+    this.landT = null;
+    this.holdFrom = null;
+    this.result = null;
+    this.timeLimit = opts.limit ?? m.limit ?? 120;
+    try {
+      const prog = parseC(code, { intBits: 32 });
+      this.interp = new CInterp(prog, this._hw());
+      this.gen = this.interp.main();
+    } catch (e) {
+      this._fail(e);
+    }
+  }
+
+  _fail(e) {
+    this.done = true;
+    this.error = e instanceof CodeError ? { message: e.message, line: e.line } : { message: String(e?.message || e), line: this.line };
+    this._print(`⚠ Hata (satır ${this.error.line ?? '?'}): ${this.error.message}\n`);
+    if (this.fc.armed && this.body.pos[1] > 0.2) this.fc.land();
+  }
+
+  _print(txt) {
+    this.partial += txt;
+    const parts = this.partial.split('\n');
+    this.partial = parts.pop();
+    for (const p of parts) this.serial.push({ t: this.t, text: p });
+    if (this.serial.length > 400) this.serial.splice(0, this.serial.length - 400);
+  }
+
+  /** Engelleyici komut: koşul sağlanana dek (ya da zaman aşımında) program bekler. */
+  _block(kind, cond, timeout) {
+    this.wait = { kind, cond, until: this.t + timeout };
+  }
+
+  _hw() {
+    const run = this;
+    const fc = this.fc;
+    const num = (v) => (typeof v === 'number' ? v : Number(v) || 0);
+    const est = () => fc.est;
+    const needArmed = (name) => {
+      if (!fc.armed) throw new CodeError(`${name}: drone havada değil — önce kalkis() çağır.`, run.line);
+    };
+    const fmt = (v, node, base) => {
+      if (typeof v === 'string') return v;
+      if (base !== undefined) return Number(v).toFixed(base);
+      if (node?.args?.[0]?.ty === 'f' || !Number.isInteger(v)) return Number(v).toFixed(2);
+      return String(v);
+    };
+    const Serial = {
+      begin: () => undefined,
+      print: (a, n) => (run._print(fmt(a[0], n, a[1])), 0),
+      println: (a, n) => (run._print(`${a.length ? fmt(a[0], n, a[1]) : ''}\n`), 0),
+      printf: (a) => (run._print(cFormat(a[0], a.slice(1))), 0),
+      available: () => 0,
+      read: () => -1,
+    };
+    const api = {
+      kalkis: ([h]) => {
+        const r = fc.takeoff(Math.max(0.5, Math.min(60, num(h) || 2)));
+        if (!r.ok) throw new CodeError(`kalkis: ${r.reason}`, run.line);
+        run.flown = true;
+        run._block('kalkis', () => fc.navDone, 30);
+        return 1;
+      },
+      git: ([X, Y, h]) => {
+        needArmed('git');
+        const w = toW(num(X), num(Y));
+        fc.goto(w.x, w.z, fc.home.alt + (h === undefined ? est().z - fc.home.alt : num(h)), run.speed);
+        run._block('git', () => fc.navDone, 90);
+        return 1;
+      },
+      ileri: ([m]) => {
+        needArmed('ileri');
+        const e = est();
+        const yaw = fc.yawSp;
+        const d = num(m);
+        fc.goto(e.x + Math.cos(yaw) * d, e.zz - Math.sin(yaw) * d, fc.target?.alt ?? e.z, run.speed, yaw);
+        run._block('ileri', () => fc.navDone, 90);
+        return 1;
+      },
+      don: ([deg]) => {
+        needArmed('don');
+        const e = est();
+        const t = fc.target || { x: e.x, z: e.zz, alt: e.z };
+        fc.goto(t.x, t.z, t.alt, run.speed, wrap(fc.yawSp - num(deg) * D2R));
+        run._block('don', () => fc.navDone, 30);
+        return 1;
+      },
+      in: () => {
+        if (!fc.armed) return 0;
+        fc.land();
+        run._block('in', () => !fc.armed, 120);
+        return 1;
+      },
+      eveDon: () => {
+        if (!fc.armed) return 0;
+        fc.rth();
+        run._block('eveDon', () => !fc.armed, 180);
+        return 1;
+      },
+      bekle: ([ms]) => {
+        run.time += Math.max(0, num(ms)) / 1000;
+        return 0;
+      },
+      hizAyarla: ([v]) => {
+        run.speed = Math.max(0.5, Math.min(15, num(v)));
+        if (fc.target) fc.target.speed = run.speed;
+        return 0;
+      },
+      irtifa: () => est().z - fc.home.alt,
+      konumX: () => est().x,
+      konumY: () => -est().zz,
+      yon: () => (((est().yaw / D2R) % 360) + 360) % 360,
+      hiz: () => Math.hypot(est().vx, est().vzz),
+      pil: () => Math.round(run.body.soc * 100),
+      pilGerilim: () => run.body.vbat,
+      mesafe: () => (run.sel.extras.includes('lidar') ? run.body.sensors().lidar : -1),
+      yukBirak: () => {
+        if (!run.payloadKg) {
+          run._print('Uyarı: bu görevde taşınan yük yok.\n');
+          return 0;
+        }
+        const e = est();
+        run.drops.push({ X: e.x, Y: -e.zz, h: e.z - fc.home.alt, t: run.t });
+        run.body.extraMass = 0;
+        run.payloadKg = 0;
+        run.body.events.push({ type: 'drop', t: run.t });
+        return 1;
+      },
+      fotografCek: () => {
+        const e = est();
+        run.photos.push({ X: e.x, Y: -e.zz, h: e.z - fc.home.alt, yaw: e.yaw, t: run.t });
+        run._print(`📷 Fotoğraf ${run.photos.length}: (${e.x.toFixed(1)}, ${(-e.zz).toFixed(1)}) h ${(e.z - fc.home.alt).toFixed(1)} m\n`);
+        return run.photos.length;
+      },
+      millis: () => Math.floor(run.time * 1000) >>> 0,
+      delay: ([ms]) => {
+        run.time += Math.max(0, num(ms)) / 1000;
+        return 0;
+      },
+      abs: ([a]) => Math.abs(a),
+      sqrt: ([a]) => Math.sqrt(a),
+      pow: ([a, b]) => a ** b,
+      sin: ([a]) => Math.sin(a),
+      cos: ([a]) => Math.cos(a),
+      atan2: ([a, b]) => Math.atan2(a, b),
+      radians: ([a]) => a * D2R,
+      degrees: ([a]) => a / D2R,
+      min: ([a, b]) => Math.min(a, b),
+      max: ([a, b]) => Math.max(a, b),
+      constrain: ([x, a, b]) => Math.min(Math.max(x, a), b),
+      round: ([a]) => Math.round(a),
+      floor: ([a]) => Math.floor(a),
+      map: ([x, a, b, c, d]) => (b === a ? c : Math.trunc(((x - a) * (d - c)) / (b - a) + c)),
+      random: ([a, b]) => {
+        const lo = b === undefined ? 0 : a;
+        const hi = b === undefined ? a : b;
+        return lo + Math.floor(run.body.R.u() * Math.max(0, hi - lo));
+      },
+    };
+    // İngilizce adlar
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', dropPayload: 'yukBirak', takePhoto: 'fotografCek' };
+    for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
+    return {
+      builtins: new Map(Object.entries(api)),
+      objects: { Serial },
+      classes: {},
+      consts: { HIGH: 1, LOW: 0, true: 1, false: 0, PI: Math.PI },
+      intBits: 32,
+      line: () => run.line,
+      syncEnter: () => run.sync++,
+      syncExit: () => run.sync--,
+      tick: function* (n, line) {
+        if (line) run.line = line;
+        run.time += n * STMT;
+        while ((run.wait || run.time >= run.limit) && !run.sync) yield;
+      },
+    };
+  }
+
+  /** dt saniye ilerlet (2 ms adımlarla). */
+  step(dt) {
+    const n = Math.max(1, Math.round(dt / DT));
+    for (let i = 0; i < n && !this.result; i++) this._step();
+  }
+
+  _step() {
+    this.sync = this.sync || 0;
+    this.t += DT;
+    // program
+    if (this.wait && (this.wait.cond() || this.t > this.wait.until)) {
+      if (!this.wait.cond()) this._print(`⚠ ${this.wait.kind}: zaman aşımı, sonraki komuta geçildi.\n`);
+      if (this.wait.kind === 'kalkis' && this.holdFrom == null) this.holdFrom = this.t;
+      this.wait = null;
+      this.time = this.t;
+    }
+    if (!this.wait && this.time < this.t) this.time = Math.max(this.time, this.t - 0.05);
+    this.limit = this.t;
+    if (!this.done && !this.wait && this.time < this.limit) {
+      try {
+        const r = this.gen.next();
+        if (r.done) this.done = true;
+      } catch (e) {
+        this._fail(e);
+      }
+    }
+    // uçuş
+    const before = this.body.events.length;
+    stepFlight(this.body, this.fc, DT);
+    for (let k = before; k < this.body.events.length; k++) {
+      const ev = this.body.events[k];
+      if (ev.type === 'ring') this.rings.push(ev.id);
+      if (ev.type === 'crash') {
+        this._print(`💥 ${ev.reason}\n`);
+        this.done = true;
+      }
+    }
+    const e = this.body.pos;
+    if (Math.round(this.t / DT) % 25 === 0) this.trail.push({ t: this.t, X: e[0], Y: -e[2], h: e[1] });
+    if (this.flown && !this.fc.armed && this.landT == null && !this.wait) this.landT = this.t;
+    // bitiş: indi ve program bitti / bekliyor değil; çarpma; süre sınırı
+    const landedIdle = this.flown && !this.fc.armed && this.body.pos[1] < 0.05 && (this.done || !this.wait) && this.t - (this.landT ?? this.t) > 0.5;
+    if (landedIdle || this.body.crashed || this.t > this.timeLimit || (this.error && !this.fc.armed)) this._finish();
+  }
+
+  _finish() {
+    if (this.result) return;
+    const sc = this.mission.score ? this.mission.score(this) : { ok: true, score: 100, text: '' };
+    if (this.body.crashed) Object.assign(sc, { ok: false, score: 0, text: `Kaza: ${this.body.crashReason}` });
+    else if (this.t > this.timeLimit) Object.assign(sc, { ok: false, text: `Süre doldu (${this.timeLimit} s). ${sc.text}` });
+    else if (this.error) Object.assign(sc, { ok: false, score: 0, text: `Kod hatası: ${this.error.message}` });
+    sc.stars = !sc.ok ? 0 : sc.score >= 90 ? 3 : sc.score >= 70 ? 2 : 1;
+    sc.t = this.t;
+    sc.mah = this.body.mah;
+    this.result = sc;
+    if (this.partial) this._print('\n');
+  }
+}
+
+export { toW };
+export const MISSION_G = G;

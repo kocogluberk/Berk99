@@ -172,6 +172,7 @@ export class FlightController {
     this.takeoffAlt = null;
     this.rcActive = false;
     this.landPt = null;
+    this.vCmd = null;
   }
 
   // ------------------------------------------------------------- komutlar
@@ -231,6 +232,7 @@ export class FlightController {
       if (mode === 'land') this.landPt = { x: e.x, z: e.zz };
       this.yawSp = e.yaw;
       this.velI = [0, 0];
+      this.vCmd = null;
       this.mode = mode;
       this.events.push({ type: 'mode', mode, t: this.t });
     }
@@ -469,7 +471,7 @@ export class FlightController {
     const r = [Math.sin(yaw), Math.cos(yaw)];
     const af = a[0] * f[0] + a[1] * f[1];
     const ar = a[0] * r[0] + a[1] * r[1];
-    const lim = Math.min(35, this.maxAngle) * D2R;
+    const lim = Math.min(this.mode === 'pos' ? 35 : 25, this.maxAngle) * D2R;
     return { roll: clamp(Math.atan(ar / G), -lim, lim), pitch: clamp(-Math.atan(af / G), -lim, lim) };
   }
 
@@ -479,9 +481,16 @@ export class FlightController {
     const dx = t.x - e.x;
     const dz = t.z - e.zz;
     const d = Math.hypot(dx, dz);
-    if (d < 1e-3) return [0, 0];
-    const sp = Math.min(t.speed || 3, Math.sqrt(2 * this.aNav * d), this.kVel * 0.9 * d);
-    return [(dx / d) * sp, (dz / d) * sp];
+    const sp = d < 1e-3 ? 0 : Math.min(t.speed || 3, Math.sqrt(2 * this.aNav * d), this.kVel * 0.9 * d);
+    const want = d < 1e-3 ? [0, 0] : [(dx / d) * sp, (dz / d) * sp];
+    // ivme sınırlı rampa: hız isteği aniden sıçramaz (yumuşak kalkış/duruş)
+    const v = this.vCmd || [e.vx, e.vzz];
+    const ddx = want[0] - v[0];
+    const ddz = want[1] - v[1];
+    const dl = Math.hypot(ddx, ddz);
+    const maxd = this.aNav * 1.6 * DT;
+    this.vCmd = dl > maxd ? [v[0] + (ddx / dl) * maxd, v[1] + (ddz / dl) * maxd] : want;
+    return this.vCmd;
   }
 
   /** Açı hedefi (rad) → oran hedefi (gövde, rad/s). */
