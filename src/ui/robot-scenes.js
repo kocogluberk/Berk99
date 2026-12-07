@@ -127,6 +127,13 @@ export function buildArmScene(world) {
     g.add(mesh(new THREE.BoxGeometry(2, 0.2, 2), std(0x6d28d9, { roughness: 0.5 }), f.x + 3.4, 0.1, f.z));
     g.add(mesh(new THREE.SphereGeometry(0.3, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff7d6 }), f.x + 3.4, 0.3, f.z));
   }
+  // kule noktası: beyaz halka + sırayı gösteren üç küçük renk işareti
+  if (tr.tower) {
+    const t = tr.tower;
+    g.add(mesh(new THREE.CylinderGeometry(2.3, 2.3, 0.2, 32), std(0xf1f5f9, { roughness: 0.7 }), t.x, 0.1, t.z));
+    g.add(mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.22, 32), std(0x1f6f5c, { roughness: 0.9 }), t.x, 0.11, t.z));
+    t.order.forEach((id, i) => g.add(mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), std(tr.cubes.find((c) => c.id === id)?.color ?? 0x999999, { roughness: 0.5 }), t.x - 3.4, 0.4 + i * 0.85, t.z)));
+  }
   // küpler (besleme bandında sonradan eklenenler için gerektikçe üretilir)
   const cubes = [];
   const cubeMesh = (c) => {

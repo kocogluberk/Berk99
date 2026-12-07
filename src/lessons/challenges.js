@@ -1210,6 +1210,30 @@ export const CHALLENGES = [
     solution: () => robotProject('Robot kol: ters'),
   },
   {
+    id: 'c-robot-kule',
+    title: 'Robot kol: üç küplük kule',
+    difficulty: 3,
+    robot: 'armstack',
+    brief: 'Masadaki üç küpü **(6, 12)** noktasına **üst üste** koy: altta **kırmızı** (16, 5), ortada **yeşil** (15, −6), üstte **mavi** (11, −13). Küp kenarı **3 cm**: her kat bir öncekinin 3 cm üstüne bırakılmalı. Servolar: taban **3**, omuz **5**, dirsek **6**, kıskaç **9**.',
+    allowed: ['uno', 'servo', 'battery'],
+    hint: 'Küpü almak için kıskaç ucu y ≈ 2,1 cm’e iner. k. katta (0’dan) bırakma yüksekliği y = 2,1 + 3·k (+0,4 pay). Kuleye giderken bir üst katın üstünden geç (y + 4), yoksa taşıdığın küp kuleye çarpar. Bırakmadan önce yavaş in: kule ortadan kaymasın.',
+    lesson: 'l20-kol',
+    start: () => robotProject('Robot kol: üç', armStub().components.find((k) => k.type === 'uno').props.code.replace('küpleri kutulara taşı', 'küpleri (6, 12) noktasına üst üste diz')),
+    score(x) {
+      const r = robotRun(x, 'armstack', 30);
+      const st = r.st;
+      return grade([
+        allowedCheck(x, this.allowed),
+        { text: 'Devrede en az 3 servo (kol eklemleri)', ok: r.motors, req: true },
+        { text: r.err ? `Program hatasız çalışıyor (hata: ${r.err.message})` : 'Program hatasız çalışıyor', ok: !r.err, req: true },
+        { text: `Kule doğru sırayla tamam (${st.placed ?? 0}/3 kat)`, ok: !!st.goal, req: true },
+        { text: `Kulede yanlış küp yok (${st.wrong ?? 0})`, ok: !!st.goal && !st.wrong },
+        { text: `12 s içinde bitti (${st.goalTime != null ? sec(st.goalTime) : '—'})`, ok: st.goalTime != null && st.goalTime < 12 },
+      ]);
+    },
+    solution: () => robotProject('Robot kol: üç'),
+  },
+  {
     id: 'c-robot-ayiklama',
     title: 'Robot kol: renk ayıklama bandı',
     difficulty: 3,

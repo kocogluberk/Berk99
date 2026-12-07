@@ -996,6 +996,75 @@ function lineBlockBot() {
   return c;
 }
 
+ROBOT_CODE.armStack = `// Kule yapma: üç küpü (6, 12) noktasına üst üste koy — altta kırmızı, ortada yeşil, üstte mavi.
+// Her kat 3 cm: k. küpü bırakma yüksekliği kat yüksekliği + kıskaç payı kadar artar.
+${ARM_HEAD}
+const float H0 = 7.5, L1 = 10.5, L2 = 10, L3 = 5.5;
+const float KUP = 3;                                   // küp kenarı (cm)
+const float TX = 6, TZ = 12;                           // kule noktası
+float kx[] = {16, 15, 11};                             // kırmızı, yeşil, mavi
+float kz[] = {5, -6, -13};
+float aT = 90, aO = 90, aD = 90;
+float hT, hO, hD;
+
+bool tersKinematik(float x, float y, float z) {
+  float yaw = atan2(z, x);
+  float r = sqrt(x * x + z * z);
+  float ty = y + L3 - H0;
+  float c = (r * r + ty * ty - L1 * L1 - L2 * L2) / (2 * L1 * L2);
+  if (c < -1 || c > 1) return false;
+  float q = acos(c);
+  float a1 = atan2(ty, r) + atan2(L2 * sin(q), L1 + L2 * cos(q));
+  hT = 90 + degrees(yaw);
+  hO = degrees(a1);
+  hD = degrees(a1 - q) + 90;
+  return true;
+}
+
+void git(float x, float y, float z, int adim) {
+  if (!tersKinematik(x, y, z)) { Serial.println("Erisilemez!"); return; }
+  for (int i = 1; i <= adim; i++) {
+    float k = i / (float)adim;
+    taban.write(aT + (hT - aT) * k);
+    omuz.write(aO + (hO - aO) * k);
+    dirsek.write(aD + (hD - aD) * k);
+    delay(20);
+  }
+  aT = hT; aO = hO; aD = hD;
+}
+
+void kiskacAc()    { kiskac.write(90); delay(250); }
+void kiskacKapat() { kiskac.write(25); delay(250); }
+
+void setup() {
+  Serial.begin(9600);
+  taban.attach(3); omuz.attach(5); dirsek.attach(6); kiskac.attach(9);
+  git(12, 12, 0, 20);
+  for (int k = 0; k < 3; k++) {
+    float y = 2.1 + k * KUP;                           // bu katta kıskacın tutma yüksekliği
+    kiskacAc();
+    git(kx[k], 8, kz[k], 20);
+    git(kx[k], 2.1, kz[k], 10);                        // yavaşça in, al
+    kiskacKapat();
+    git(kx[k], y + 4, kz[k], 10);                      // kulenin üstünden geçecek kadar yüksel
+    git(TX, y + 4, TZ, 20);
+    git(TX, y + 0.4, TZ, 15);                          // alttaki küpün üstüne yavaşça otur
+    kiskacAc();
+    git(TX, y + 4, TZ, 10);
+    Serial.print(k + 1);
+    Serial.println(". kat yerinde");
+  }
+  git(12, 12, 0, 20);
+  Serial.println("Kule tamam!");
+}
+
+void loop() {}
+`;
+
+function armStack() {
+  return armBase(ROBOT_CODE.armStack).c;
+}
+
 export const ROBOT_PROJECTS = [
   { group: G, name: 'Çizgi izleyen robot', build: lineFollower, robot: { track: 'oval' } },
   { group: G, name: 'Engelden kaçan robot', build: obstacleAvoider, robot: { track: 'obstacles' } },
@@ -1006,6 +1075,7 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Joystick ile robot kol', build: armJoystick, robot: { track: 'arm' } },
   { group: G, name: 'Robot kol: ters kinematikle al-bırak', build: armAuto, robot: { track: 'arm' } },
   { group: G, name: 'Robot kol: renk sensörüyle ayıklama', build: armSort, robot: { track: 'armsort' } },
+  { group: G, name: 'Robot kol: üç küplük kule', build: armStack, robot: { track: 'armstack' } },
   { group: G, name: 'PID çizgi izleyen (5\'li dizi)', build: pidLine, robot: { track: 'scurve' } },
   { group: G, name: 'Enkoderle 1 m + 90° dönüş', build: encoderBot, robot: { track: 'free' } },
   { group: G, name: 'Tarayan radarlı engelden kaçan', build: radarBot, robot: { track: 'obstacles' } },

@@ -92,6 +92,24 @@ export const ARM_SCENES = {
   },
 };
 
+Object.assign(ARM_SCENES, {
+  armstack: {
+    id: 'armstack',
+    name: 'Kule yapma',
+    kind: 'arm',
+    size: { w: 70, h: 56 },
+    cubes: [
+      { id: 'red', color: 0xd9363e, x: 16, z: 5 },
+      { id: 'green', color: 0x2eaa55, x: 15, z: -6 },
+      { id: 'blue', color: 0x2f6fd6, x: 11, z: -13 },
+    ],
+    boxes: [],
+    // kule noktası: altta kırmızı, ortada yeşil, üstte mavi
+    tower: { x: 6, z: 12, order: ['red', 'green', 'blue'] },
+    goalText: 'Üç küpü işaretli noktaya üst üste koy: altta kırmızı, ortada yeşil, üstte mavi',
+  },
+});
+
 const CUBE_HEX = { red: 0xd9363e, green: 0x2eaa55, blue: 0x2f6fd6 };
 const CUBE_RGB = { red: [210, 40, 45], green: [40, 170, 70], blue: [40, 80, 210] };
 const TABLE_RGB = [120, 112, 100];
@@ -220,8 +238,18 @@ export class ArmWorld {
         this._spawn();
       }
     }
-    const need = f ? f.seq.length : this.track.boxes.length;
-    if (!this.stats.goal && placed >= need) {
+    const tw = this.track.tower;
+    if (tw) {
+      // kule: noktanın üstünde duran küpler, alttan sıralı; doğru renk ve düzgün istif sayılır
+      const st = this.cubes.filter((c) => c.rest && !c.held && Math.hypot(c.x - tw.x, c.z - tw.z) < 1.5).sort((a, b) => a.y - b.y);
+      let k = 0;
+      while (k < st.length && k < tw.order.length && st[k].id === tw.order[k] && Math.abs(st[k].y - k * ARM.cube) < 0.3) k++;
+      this.stats.placed = k;
+      this.stats.wrong = st.length - k;
+      this.stats.height = st.length ? Math.max(...st.map((c) => c.y)) + ARM.cube : 0;
+    }
+    const need = f ? f.seq.length : tw ? tw.order.length : this.track.boxes.length;
+    if (!this.stats.goal && (tw ? this.stats.placed : placed) >= need) {
       this.stats.goal = true;
       this.stats.goalTime = this.stats.time;
     }

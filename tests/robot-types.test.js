@@ -146,3 +146,20 @@ test('çizgide engel: örnek kod kutunun etrafından dolaşıp turu çarpmadan b
   const plain = run('Çizgi izleyen robot', 40, { track: 'lineblock' });
   assert.ok(!plain.w.done() && plain.w.stats.collisions > 0);
 });
+
+test('robot kol kule: örnek kod üç küpü doğru sırayla istifler, yanlış sıra sayılmaz', () => {
+  const { w } = run('Robot kol: üç', 30, { track: 'armstack' });
+  assert.ok(w.stats.goal && w.stats.placed === 3 && w.stats.wrong === 0, JSON.stringify(w.stats));
+  assert.equal(w.stats.height, 9);
+  assert.ok(w.stats.goalTime < 12, `süre ${w.stats.goalTime}`);
+  // yeşil altta: kule sayılmaz
+  const a = new ArmWorld('armstack');
+  const [r, g, b] = ['red', 'green', 'blue'].map((id) => a.cubes.find((c) => c.id === id));
+  Object.assign(g, { x: 6, z: 12, y: 0 });
+  Object.assign(r, { x: 6, z: 12, y: 3 });
+  Object.assign(b, { x: 6, z: 12, y: 6 });
+  a.step(0.02, {});
+  assert.equal(a.stats.placed, 0);
+  assert.equal(a.stats.wrong, 3);
+  assert.ok(!a.stats.goal);
+});
