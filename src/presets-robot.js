@@ -1065,6 +1065,53 @@ function armStack() {
   return armBase(ROBOT_CODE.armStack).c;
 }
 
+ROBOT_CODE.corridor = `// Koridorun ortasından git — iki yan HC-SR04 ile PD denetimi.
+// hata = sağ − sol: 0 ise tam ortadasın. Negatifse sağ duvara yakınsın → sola dön.
+// D terimi hatanın değişim hızına bakar: duvara hızla yaklaşırken erkenden düzeltir, salınımı söndürür.
+${MOTORS}${SONAR}
+const int T_ON = 11, E_ON = 12;     // ön
+const int T_SAG = 3, E_SAG = 4;     // sağ
+const int T_SOL = 2, E_SOL = 13;    // sol
+const float KP = 2.5, KD = 150.0;   // türev hata/ms cinsinden: KD bu yüzden büyük
+const int HIZ = 200;
+float oncekiHata = 0;
+unsigned long onceki = 0;
+
+void setup() {
+  motorKur();
+  pinMode(T_ON, OUTPUT); pinMode(E_ON, INPUT);
+  pinMode(T_SAG, OUTPUT); pinMode(E_SAG, INPUT);
+  pinMode(T_SOL, OUTPUT); pinMode(E_SOL, INPUT);
+  Serial.begin(9600);
+  onceki = millis();
+}
+
+void loop() {
+  long sag = mesafe(T_SAG, E_SAG);
+  long sol = mesafe(T_SOL, E_SOL);
+  long on = mesafe(T_ON, E_ON);
+  sag = min(sag, 60L); sol = min(sol, 60L); // açıklık varsa (koridor sonu) ölçümü sınırla
+  unsigned long simdi = millis();
+  float dt = max(1UL, simdi - onceki);
+  onceki = simdi;
+  float hata = sag - sol;
+  float turev = (hata - oncekiHata) / dt;
+  oncekiHata = hata;
+  int duz = constrain(KP * hata + KD * turev, -80, 80);
+  int hiz = on < 30 ? 130 : HIZ;              // önde duvar (viraj) → yavaşla
+  motorlar(hiz + duz, hiz - duz);
+  delay(10);
+}
+`;
+
+function corridorBot() {
+  const k = base(ROBOT_CODE.corridor);
+  sonar(k, '11', '12', { x: 2, z: 12 });
+  sonar(k, '3', '4', { x: 10, z: 6 });
+  sonar(k, '2', '13', { x: -6, z: 6 });
+  return k.c;
+}
+
 export const ROBOT_PROJECTS = [
   { group: G, name: 'Çizgi izleyen robot', build: lineFollower, robot: { track: 'oval' } },
   { group: G, name: 'Engelden kaçan robot', build: obstacleAvoider, robot: { track: 'obstacles' } },
@@ -1082,4 +1129,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Çizgi labirenti çözen robot (sol el kuralı)', build: lineMazeBot, robot: { track: 'linemaze' } },
   { group: G, name: 'Çizgi labirenti: öğren ve kısa yoldan git (2 tur)', build: lineMaze2Bot, robot: { track: 'linemaze2' } },
   { group: G, name: 'Çizgide engel: dolaş ve çizgiye dön', build: lineBlockBot, robot: { track: 'lineblock' } },
+  { group: G, name: 'Koridor ortası: iki yan sonarla PD', build: corridorBot, robot: { track: 'corridor' } },
 ];

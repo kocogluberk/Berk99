@@ -320,7 +320,74 @@ Object.assign(TRACKS, {
   },
 });
 
+// Virajlı koridor: orta çizgi düz/yay parçalarından üretilir, duvarlar ±genişlik/2 uzakta.
+// Yay açısı + = sağa (th artar). Koridor ortası tr.center (sapma ölçümü için).
+function corridor() {
+  const W = 50;
+  const segs = [[70], [Math.PI / 2, 55], [30], [-Math.PI / 2, 55], [40], [-(2 * Math.PI) / 3, 50], [25], [(2 * Math.PI) / 3, 50], [60]];
+  let x = 0;
+  let z = 0;
+  let th = 0;
+  const pts = [[x, z, th]];
+  for (const [a, r] of segs) {
+    if (r == null) {
+      x += Math.cos(th) * a;
+      z += Math.sin(th) * a;
+      pts.push([x, z, th]);
+      continue;
+    }
+    const n = Math.ceil(Math.abs(a) / (Math.PI / 12));
+    for (let i = 0; i < n; i++) {
+      const mid = th + a / n / 2;
+      const ch = 2 * r * Math.sin(Math.abs(a) / n / 2);
+      x += Math.cos(mid) * ch;
+      z += Math.sin(mid) * ch;
+      th += a / n;
+      pts.push([x, z, th]);
+    }
+  }
+  // ortala
+  const xs = pts.map((p) => p[0]);
+  const zs = pts.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  pts.forEach((p) => {
+    p[0] -= cx;
+    p[1] -= cz;
+  });
+  const off = (p, s) => [p[0] - Math.sin(p[2]) * s, p[1] + Math.cos(p[2]) * s];
+  const walls = [];
+  for (const s of [-W / 2, W / 2])
+    for (let i = 1; i < pts.length; i++) walls.push([...off(pts[i - 1], s), ...off(pts[i], s)]);
+  const a = pts[0];
+  const b = pts[pts.length - 1];
+  walls.push([...off(a, -W / 2), ...off(a, W / 2)]);
+  walls.push([...off(b, -W / 2), ...off(b, W / 2)]);
+  const gx = b[0] - Math.cos(b[2]) * 20;
+  const gz = b[1] - Math.sin(b[2]) * 20;
+  return {
+    walls,
+    center: pts.map((p) => [p[0], p[1]]),
+    start: { x: a[0] + 15, z: a[1], th: 0 },
+    goal: { x: gx, z: gz, r: 18 },
+    size: { w: Math.ceil(Math.max(...xs) - Math.min(...xs) + W + 40), h: Math.ceil(Math.max(...zs) - Math.min(...zs) + W + 40) },
+  };
+}
+const CORR = corridor();
+
 Object.assign(TRACKS, {
+  corridor: {
+    id: 'corridor',
+    name: 'Virajlı koridor',
+    kind: 'maze',
+    size: CORR.size,
+    lines: [],
+    walls: CORR.walls,
+    center: CORR.center,
+    start: CORR.start,
+    goal: CORR.goal,
+    goalText: '50 cm genişliğindeki virajlı koridorun sonuna duvarlara çarpmadan ulaş; ortadan ne kadar az saparsan o kadar iyi',
+  },
   sumo: {
     id: 'sumo',
     name: 'Sumo ringi',
@@ -750,6 +817,17 @@ export class RobotWorld {
         }
       } else this._still = 0;
     }
+    const cen = this.track.center;
+    if (cen && !st.goal) {
+      // koridor ortasından sapma (cm): karesel ortalama ve en büyüğü
+      let q = Infinity;
+      for (let i = 1; i < cen.length; i++) q = Math.min(q, segDist2(R.x, R.z, cen[i - 1][0], cen[i - 1][1], cen[i][0], cen[i][1]).d2);
+      const d = Math.sqrt(q);
+      st.centerSq = (st.centerSq || 0) + d * d * dt;
+      st.centerT = (st.centerT || 0) + dt;
+      st.centerErr = Math.sqrt(st.centerSq / st.centerT);
+      st.centerMax = Math.max(st.centerMax || 0, d);
+    }
     const L = this._lines[0];
     if (!L) return;
     const near = this._nearest(R.x, R.z);
@@ -963,6 +1041,8 @@ export class RobotWorld {
         return st.upright >= 30 && !st.fallen;
       case 'lineblock':
         return st.laps >= 1 && st.collisions === 0;
+      case 'corridor':
+        return st.goal && st.collisions === 0;
       case 'obstacles':
         return st.time >= 60 && st.collisions === 0 && st.distance >= 500;
       default:

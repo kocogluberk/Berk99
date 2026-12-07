@@ -1201,6 +1201,7 @@ export class RobotWindow {
     if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
     if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
+    if (tr.center && st.centerErr != null) rows.push(['↔', `ortadan sapma ${st.centerErr.toFixed(1).replace('.', ',')} cm · en çok ${Math.round(st.centerMax)} cm`]);
     if (tr.runs === 2) rows.push(['🔂', `1. tur ${st.run1 != null ? fmtT(st.run1) : '…'} · 2. tur ${st.run2 != null ? fmtT(st.run2) : st.run1 != null ? 'sürüyor' : '—'}`]);
     if (ls.length) rows.push(['〰', ls.map((b) => (b ? '■' : '□')).join(' ')]);
     const scan = this.map?.scan ? scanAngle(this.o.getSim?.(), this.map) : 0;

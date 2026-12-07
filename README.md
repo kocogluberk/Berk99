@@ -17,6 +17,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - **Robot kol: renk ayıklama bandı:** yeni *Renk ayıklama bandı* sahnesinde besleme noktasına sırayla 6 küp gelir; altındaki TCS34725 renk sensörü küpün rengini okur. *Robot kol: renk sensörüyle ayıklama* projesi ters kinematikle her küpü kırmızı / yeşil / mavi kutusuna koyar (~21 s); HUD yanlış kutudaki küpleri sayar, yeni tasarım görevi doğruluk ve süreyi puanlar.
 - **Robot kol: kule yapma:** yeni *Kule yapma* sahnesinde üç küp, (6, 12) noktasına alttan kırmızı–yeşil–mavi sırasıyla istiflenir; fizik küpleri birbirinin üstünde tutar, HUD doğru katları ve yanlış küpleri sayar. *Robot kol: üç küplük kule* projesi (~7 s) ve yeni tasarım görevi.
 - **Çizgide engel:** yeni *Çizgide engel* pistinde oval çizginin üstünde 14 × 14 cm’lik bir kutu var. *Çizgide engel: dolaş ve çizgiye dön* projesi çizgiyi izlerken HC-SR04 ile kutuyu görür, dikdörtgen bir yolla etrafından dolaşır, çizgiyi bulup yeniden hizalanır (~21 s’de çarpmadan tur). Tur sayacı artık kısa bir dolaşmadan dönünce aradaki yolu da sayar; yeni tasarım görevi.
+- **Virajlı koridor:** yeni *Virajlı koridor* pistinde 50 cm genişliğinde sağa ve sola kıvrılan duvarlar (90° ve 120° virajlar) var; HUD koridorun ortasından sapmayı (karesel ortalama ve en büyük) gösterir. *Koridor ortası: iki yan sonarla PD* projesi sağ ve sol HC-SR04 farkını (hata = sağ − sol) PD ile sıfırlar, önde duvar yakınsa yavaşlar (~11 s, ortalama sapma ~6 cm). Yeni tasarım görevinde başlangıç kodu kötü kazançlarla (KP = 5, KD = 0) duvara çarpar; kazançları ayarlamak gerekir.
 - **📈 Telemetri:** robot penceresinde son 10 saniyenin sol/sağ motor gerilimi, hızı ve ana sensörü (çizgi konumu, eğim, mesafe) canlı grafik olarak çizilir; sensör salınımının genliği ve frekansı PID ayarını kolaylaştırır, CSV olarak indirilebilir.
 - **Pist editörü ve yarışlar:** çizgi/duvar/engel/renk bölgesi/rampa/kontrol noktası/hedef araçları, kendi pistlerim (JSON dışa/içe aktarma), tur zamanı, hayalet tur, pist başına ilk 10 skor tablosu.
 
@@ -293,7 +294,7 @@ Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduin
 
 **v1.19.0 ile gelen 3 robot projesi:** çizgi izleyen, engelden kaçan ve labirent çözen robot. Proje açılınca robot dünyası uygun pistle birlikte açılır.
 
-**v1.20.0 ile gelen 15 proje:** mini sumo, denge robotu, Bluetooth kumandalı araba, joystick ile robot kol, ters kinematikle al-bırak, renk sensörüyle ayıklayan kol, küp kulesi yapan kol, çizgideki engeli dolaşan robot, PID çizgi izleyen (5’li dizi), enkoderle 1 m + 90°, tarayan radarlı engelden kaçan, çizgi labirenti çözen, iki turda kısa yolu öğrenen; drone motoru itki test standı, ESC kalibrasyonu.
+**v1.20.0 ile gelen 16 proje:** mini sumo, denge robotu, Bluetooth kumandalı araba, joystick ile robot kol, ters kinematikle al-bırak, renk sensörüyle ayıklayan kol, küp kulesi yapan kol, çizgideki engeli dolaşan robot, koridorun ortasından giden PD robotu, PID çizgi izleyen (5’li dizi), enkoderle 1 m + 90°, tarayan radarlı engelden kaçan, çizgi labirenti çözen, iki turda kısa yolu öğrenen; drone motoru itki test standı, ESC kalibrasyonu.
 
 Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `Adafruit_BMP280`, `BH1750` — gerçek karta yüklerken otomatik kurulur.
 

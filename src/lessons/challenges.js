@@ -1398,6 +1398,30 @@ export const CHALLENGES = [
     solution: () => robotProject('Çizgide engel'),
   },
   {
+    id: 'c-robot-koridor',
+    title: 'Koridor ortası: PD ayarı',
+    difficulty: 3,
+    robot: 'corridor',
+    brief: '50 cm genişliğinde, sağa ve sola kıvrılan bir koridor. Robotta üç HC-SR04 var: ön (TRIG **11**, ECHO **12**), sağ (**3**, **4**) ve sol (**2**, **13**). Başlangıç kodu PD denetimini kuruyor ama kazançlar kötü: **KP = 5, KD = 0** ile robot salınır ve ilk virajda duvara çarpar. Kazançları (ve gerekirse hızı) ayarla: koridorun sonuna **çarpmadan**, ortadan az saparak ulaş.',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'hcsr04'],
+    hint: 'Önce KD = 0 bırakıp KP’yi düşür (ör. 1,5–2,5): salınım küçülür. Sonra KD ekle: türev ms başına hata olduğu için KD 100–200 gibi büyük sayılar gerekir. Düzeltmeyi ±80 ile sınırla; önde duvar yakınsa yavaşla.',
+    start: () => robotProject('Koridor ortası', ROBOT_CODE.corridor.replace('KP = 2.5, KD = 150.0', 'KP = 5.0, KD = 0.0')),
+    score(x) {
+      const r = robotRun(x, 'corridor', 40);
+      const st = r.st;
+      const e = st.centerErr;
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `Koridorun sonuna ulaştı (${st.goal ? sec(st.goalTime) : '—'})`, ok: st.goal, req: true },
+        { text: `Duvara çarpmadı (${st.collisions} çarpma)`, ok: st.goal && st.collisions === 0, req: true },
+        { text: `Ortadan ortalama sapma 7 cm’den az (${e != null ? e.toFixed(1).replace('.', ',') : '—'} cm)`, ok: st.goal && e != null && e < 7 },
+        { text: `Süre 14 s’den kısa (${st.goal ? sec(st.goalTime) : '—'})`, ok: st.goal && st.goalTime < 14 },
+      ]);
+    },
+    solution: () => robotProject('Koridor ortası'),
+  },
+  {
     id: 'c-robot-labirent2tur',
     title: 'Çizgi labirenti: öğren ve kısa yoldan git',
     difficulty: 3,

@@ -163,3 +163,22 @@ test('robot kol kule: örnek kod üç küpü doğru sırayla istifler, yanlış 
   assert.equal(a.stats.wrong, 3);
   assert.ok(!a.stats.goal);
 });
+
+test('koridor: iki yan sonarlı PD kodu çarpmadan ortadan gider, kötü kazanç (KP=5, KD=0) çarpar', () => {
+  const { w } = run('Koridor ortası', 30, { track: 'corridor' });
+  const st = w.stats;
+  assert.ok(w.done() && st.goal && st.collisions === 0, JSON.stringify(st));
+  assert.ok(st.goalTime < 14 && st.centerErr < 7, `süre ${st.goalTime}, sapma ${st.centerErr}`);
+  // ortadayken iki yan sonar eşit okur
+  const z = createWorld('corridor', { sonars: 3 });
+  assert.ok(Math.abs(z.sonar(1) - z.sonar(2)) < 1.5, `${z.sonar(1)} / ${z.sonar(2)}`);
+  const c = ROBOT_PROJECTS.find((x) => x.name.startsWith('Koridor ortası')).build();
+  const u = c.components.find((k) => k.type === 'uno');
+  u.props.code = u.props.code.replace('KP = 2.5, KD = 150.0', 'KP = 5.0, KD = 0.0');
+  const sim = new Simulation(c);
+  const map = autoMap(c);
+  const b = createWorld('corridor', worldOpts(map));
+  applyMotors(b, c, map);
+  for (let k = 0; k < 20 * 25 && !b.done(); k++) advanceWithRobot(sim, 1 / 25, b, c, map, { budgetMs: 1e9 });
+  assert.ok(!b.done() && b.stats.collisions > 0, 'kötü kazançla çarpmalı');
+});
