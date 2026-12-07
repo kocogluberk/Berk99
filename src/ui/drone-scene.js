@@ -115,23 +115,55 @@ function statorSize(s) {
 }
 
 /** Pervane: kanatlar + dönerken görünen yarı saydam disk. */
+/**
+ * Pervane kanadı profili (üstten): kökte dar, ~%35'te en geniş, uca doğru incelip yuvarlanır;
+ * hücum kenarı düz, firar kenarı kavisli. x: açıklık (göbekten uca), z: veter. Kalınlık ~0.9 mm.
+ */
+function propBlade(D) {
+  const R = D / 2;
+  const r0 = D * 0.04;
+  const chord = (t) => D * (0.05 + 0.075 * Math.sin(Math.PI * Math.min(1, t * 1.45) * 0.5 + 0.0) * (1 - 0.75 * t * t));
+  const N = 14;
+  const sh = new THREE.Shape();
+  const lead = [];
+  const trail = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const x = r0 + (R - r0) * t;
+    const c = chord(t);
+    lead.push([x, c * 0.35]);
+    trail.push([x, -c * 0.65]);
+  }
+  sh.moveTo(lead[0][0], lead[0][1]);
+  for (const [x, y] of lead.slice(1)) sh.lineTo(x, y);
+  // yuvarlak uç
+  const [tx, ty] = lead[N];
+  const [bx, by] = trail[N];
+  sh.quadraticCurveTo(tx + (ty - by) * 0.6, (ty + by) / 2, bx, by);
+  for (const [x, y] of trail.slice(0, N).reverse()) sh.lineTo(x, y);
+  sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: Math.max(0.0006, D * 0.007), bevelEnabled: false, curveSegments: 6 });
+  geo.rotateX(Math.PI / 2); // şekil düzlemi (x, y) → yatay (x, z)
+  return geo;
+}
+
 function buildProp(p, front) {
   const D = p.d * 0.0254;
   const g = new THREE.Group();
-  const col = front ? 0xff6a2b : 0x2b2f3a;
-  // polikarbonat kanat: hafif saydam, parlak
-  const bladeMat = wmat(null, col, { rough: 0.22, opacity: 0.9, clearcoat: 1 });
+  // gerçek FPV pervanesi: yarı saydam polikarbonat; önde renkli (yön için), arkada füme
+  const col = front ? 0xd9622a : 0x30343c;
+  const bladeMat = wmat(null, col, { rough: 0.18, opacity: front ? 0.8 : 0.85, clearcoat: 1 });
   const pitchAng = Math.atan((p.pitch * 0.0254) / (Math.PI * D * 0.7));
+  const bladeGeo = propBlade(D);
   for (let b = 0; b < p.blades; b++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(D / 2, 0.0012 + D * 0.004, D * 0.085), bladeMat);
-    blade.position.x = D / 4;
+    const blade = new THREE.Mesh(bladeGeo, bladeMat);
     blade.rotation.x = pitchAng;
     const arm = new THREE.Group();
     arm.rotation.y = (b * Math.PI * 2) / p.blades;
     arm.add(blade);
     g.add(arm);
   }
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(D * 0.05, D * 0.05, D * 0.05, 12), mat(col));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(D * 0.045, D * 0.05, D * 0.05, 16), bladeMat);
   g.add(hub);
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(D / 2, 40),
@@ -181,7 +213,8 @@ export function buildDroneModel(sel) {
   const bellR = (sd + 5) / 2000;
   const bellH = (sh + 9) / 1000;
   const motorMat = wmat('brushed', 0x3a3f48, { metal: 0.85, rough: 0.35 });
-  const bellMat = wmat('bell', whoop ? 0xb7bec7 : 0x7d6cf0, { metal: 0.85, rough: 0.28 });
+  // motor çanı: gerçek 2207/2306 motorlardaki koyu titanyum (gun-metal) eloksal; whoop'ta gümüş
+  const bellMat = wmat('bell', whoop ? 0xb7bec7 : 0x3d424b, { metal: 0.9, rough: 0.3 });
   const shaftMat = wmat(null, 0xd9dce1, { metal: 1, rough: 0.2 });
   const props = [];
   const DETAIL = worldTier() !== 'low';
@@ -194,7 +227,8 @@ export function buildDroneModel(sel) {
     const front = pos[0] > 0;
     const ang = Math.atan2(pos[2], pos[0]);
     const armW = whoop ? 0.004 : Math.max(0.006, L * 0.11);
-    const armGeo = !big && !whoop && DETAIL ? new RoundedBoxGeometry(L, 0.004, armW, 2, 0.0012) : new THREE.BoxGeometry(L, big ? 0.012 : 0.004, armW);
+    const armT = whoop ? 0.004 : 0.005; // 5" freestyle gövdede 5 mm karbon kol
+    const armGeo = !big && !whoop && DETAIL ? new RoundedBoxGeometry(L, armT, armW, 2, 0.0012) : new THREE.BoxGeometry(L, big ? 0.012 : armT, armW);
     const arm = new THREE.Mesh(cuv(armGeo), big ? wmat('mdf', front ? 0xe74c3c : 0xf1f2f6, { rough: 0.35, repeat: 3 }) : frameMat);
     arm.position.set(pos[0] / 2, 0, pos[2] / 2);
     arm.rotation.y = -ang;
@@ -818,6 +852,27 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
     m.receiveShadow = true;
     g.add(m);
   }
+  // saha ekipmanı (Dengeli/Yüksek): kalkış pistinin köşelerinde trafik konileri, yanında katlanır masa
+  const home = pads.find((p) => p.kind === 'home');
+  if (DETAIL && home) {
+    const r = (home.r || 1) + 0.8;
+    const cone = coneGeometry();
+    const coneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.5 });
+    const cones = new THREE.InstancedMesh(cone, coneMat, 4);
+    const o3 = new THREE.Object3D();
+    [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz], i) => {
+      o3.position.set(home.X + sx * r * 0.72, 0, -home.Y + sz * r * 0.72);
+      o3.rotation.y = i * 0.7;
+      o3.updateMatrix();
+      cones.setMatrixAt(i, o3.matrix);
+    });
+    cones.castShadow = true;
+    g.add(cones);
+    const tbl = buildFieldTable();
+    tbl.position.set(home.X - r - 1.2, 0, -home.Y + 0.6);
+    tbl.rotation.y = Math.PI / 2;
+    g.add(tbl);
+  }
   // rüzgâr çorabı
   const ws = new THREE.Group();
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 4, 12), wmat('brushed', 0xdadde2, { metal: 0.9, rough: 0.3 }));
@@ -894,6 +949,60 @@ export function addSky(scene, coarse, renderer = null) {
   sun.shadow.normalBias = 0.02;
   scene.add(hemi, sun, sun.target);
   return { hemi, sun, backdrop };
+}
+
+/** Trafik konisi (30 cm): kare taban + koni gövde + beyaz yansıtıcı bant (köşe renkleriyle) */
+function coneGeometry() {
+  const base = new THREE.BoxGeometry(0.19, 0.02, 0.19);
+  base.translate(0, 0.01, 0);
+  const body = new THREE.CylinderGeometry(0.018, 0.075, 0.28, 18, 4);
+  body.translate(0, 0.16, 0);
+  const geos = [base, body].map((g) => g.toNonIndexed());
+  const pos = [];
+  const nor = [];
+  const col = [];
+  for (const g of geos) {
+    const p = g.attributes.position;
+    const n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      nor.push(n.getX(i), n.getY(i), n.getZ(i));
+      const y = p.getY(i);
+      const band = g === geos[1] && y > 0.15 && y < 0.22;
+      // doğrusal renk: turuncu PVC, beyaz yansıtıcı bant
+      if (band) col.push(0.8, 0.8, 0.78);
+      else col.push(0.75, 0.1, 0.018);
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}
+
+/** Katlanır saha masası (120×60 cm, 72 cm): beyaz HDPE tabla, gri çelik ayaklar. Tabla üstü y = 0.74 */
+export function buildFieldTable() {
+  const g = new THREE.Group();
+  const top = new THREE.Mesh(new RoundedBoxGeometry(1.2, 0.035, 0.6, 2, 0.012), wmat('plastic', 0xe9e9e4, { rough: 0.62 }));
+  top.position.y = 0.7225;
+  const steel = wmat('brushed', 0x8d939b, { metal: 0.8, rough: 0.4 });
+  g.add(top);
+  for (const sx of [-1, 1]) {
+    // A tipi katlanır ayak çifti (yandan V)
+    for (const sz of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.74, 8), steel);
+      leg.position.set(sx * 0.5, 0.35, sz * 0.24);
+      leg.rotation.x = sz * 0.08;
+      g.add(leg);
+    }
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.5, 8), steel);
+    bar.rotation.x = Math.PI / 2;
+    bar.position.set(sx * 0.5, 0.12, 0);
+    g.add(bar);
+  }
+  g.traverse((m) => m.isMesh && ((m.castShadow = true), (m.receiveShadow = true)));
+  return g;
 }
 
 /** Takip görevi için küçük kara aracı (üstünde turuncu iniş platformu); +X ileri. */

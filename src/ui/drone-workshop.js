@@ -11,7 +11,7 @@ import { MANEUVERS, runManeuver } from '../drone/tune.js';
 import { makePost } from './world-post.js';
 import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js';
 import { wmat } from '../models/real/textures.js';
-import { buildDroneModel, buildFlyWorld, addSky, buildRover, buildVictim, buildSearchArea, buildSlung, buildParcel } from './drone-scene.js';
+import { buildDroneModel, buildFlyWorld, buildFieldTable, addSky, buildRover, buildVictim, buildSearchArea, buildSlung, buildParcel } from './drone-scene.js';
 import { highlight } from './editor.js';
 import { t } from '../i18n.js';
 import { smoothDampAngle } from './follow-cam.js';
@@ -1796,22 +1796,35 @@ export class DroneWorkshop {
     }
     this._disposeScene();
     const s = new THREE.Scene();
-    this._backdrop = applyBackdrop(this.renderer, s, 'studio');
-    const envOn = !!s.environment;
-    const hemi = new THREE.HemisphereLight(0xe8eeff, 0x30303a, envOn ? 0.55 : 1.1);
-    const key = new THREE.DirectionalLight(0xffffff, envOn ? 2.4 : 2.2);
-    key.position.set(1, 2, 1.4);
-    key.castShadow = this.renderer.shadowMap.enabled;
-    key.shadow.mapSize.set(shadowSize(this.renderer, 2048), shadowSize(this.renderer, 2048));
-    key.shadow.bias = -0.0003;
+    // açık hava: uçuş sahasında katlanır masa; gök, güneş, çim, uzakta ağaçlar ve rüzgâr çorabı
+    const sky = addSky(s, this.coarse, this.renderer);
+    this._backdrop = sky.backdrop;
+    const key = sky.sun;
+    key.shadow.bias = -0.0002;
+    key.shadow.normalBias = 0.002;
     const sc = key.shadow.camera;
-    sc.left = sc.bottom = -1;
-    sc.right = sc.top = 1;
-    sc.near = 0.1;
-    sc.far = 6;
-    const rim = new THREE.DirectionalLight(0x9db4ff, 0.8);
+    sc.left = sc.bottom = -1.4;
+    sc.right = sc.top = 1.4;
+    sc.updateProjectionMatrix();
+    // tasarımda gölgeli yüzü aydınlatan yumuşak geri ışık (gökten sekme)
+    const rim = new THREE.DirectionalLight(0xcfe0ff, 0.5);
     rim.position.set(-1.5, 0.8, -1);
-    s.add(hemi, key, rim);
+    s.add(rim);
+    const trees = [];
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + Math.sin(i * 7.3) * 0.2;
+      const d = 26 + ((i * 37) % 30);
+      const h = 7 + ((i * 13) % 7);
+      trees.push({ type: 'tree', x: Math.cos(a) * d, y: 0, z: Math.sin(a) * d, r: 2.2 + ((i * 5) % 3) * 0.6, h, trunk: h * 0.28 });
+    }
+    this._field = new THREE.Group();
+    const fw = buildFlyWorld(trees, []);
+    fw.trail.visible = false;
+    this._fieldWorld = fw;
+    this._field.add(fw.group);
+    const tbl = buildFieldTable();
+    this._field.add(tbl);
+    s.add(this._field);
     this.turn = new THREE.Group();
     s.add(this.turn);
     this.scene = s;
@@ -1844,9 +1857,11 @@ export class DroneWorkshop {
     if (d.cg) d.cg.visible = true;
     d.group.position.set(0, 0, 0);
     d.group.quaternion.identity();
+    // saha masası: tabla üstü döner tablanın hemen altında (tabla üstü masada y = 0.74)
+    if (this._field) this._field.position.y = -span * 0.09 - 0.74;
     const cam = this.camera;
     cam.near = span * 0.02;
-    cam.far = span * 60;
+    cam.far = Math.max(span * 60, 220);
     cam.updateProjectionMatrix();
     cam.position.set(span * 0.62, span * 0.42, span * 0.7);
     this.controls.target.set(0, 0, 0);
