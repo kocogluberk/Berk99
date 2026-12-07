@@ -2,7 +2,7 @@
 // ahşap, parke, kumaş, vinil, beton, asfalt, çim, toprak, cephe, kiremit...
 // Her doku saf JS ile piksel dizisi olarak üretilir (tuval gerekmez → testlenebilir), DataTexture olarak yüklenir.
 // Renk haritası "çarpan" olarak üretilir (ortalama ≈ 0,9): aynı doku farklı renklerdeki malzemelerde kullanılır.
-// Kalite kademesi: low → doku yok; balanced → renk + pürüzlülük; high → + normal haritası.
+// Kalite kademesi: low → doku yok; balanced → renk dokusu; high → + pürüzlülük ve normal haritası.
 import * as THREE from 'three';
 
 // ---------------------------------------------------------------- gürültü
@@ -351,7 +351,7 @@ export const worldTier = () => TIER;
 /** Kademe → takılacak haritalar */
 export function mapsForTier(t) {
   if (t === 'low') return { color: false, rough: false, normal: false };
-  if (t === 'balanced') return { color: true, rough: true, normal: false };
+  if (t === 'balanced') return { color: true, rough: false, normal: false };
   return { color: true, rough: true, normal: true };
 }
 
@@ -361,13 +361,14 @@ const SIZE = { carbon: 256, brushed: 256, anodized: 128, tread: 256, wood: 256, 
 const NSTR = { brushed: 1.2, anodized: 1.2, wood: 0.5, vinyl: 1.2, mdf: 2, parquet: 2.5 };
 const TEX = new Map();
 
+const ANISO = { high: 8, balanced: 2, low: 1 };
 function dataTex(bytes, N, srgb) {
   const t = new THREE.DataTexture(bytes, N, N, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 8;
+  t.anisotropy = ANISO[TIER] || 1; // eğik bakışta netlik; yazılım/zayıf GPU'da pahalı
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.needsUpdate = true;
   return t;
@@ -375,7 +376,8 @@ function dataTex(bytes, N, srgb) {
 
 /** Bir doku türünün GPU dokuları (önbellekli): { map, roughnessMap, normalMap, meanR } */
 export function textureSet(kind) {
-  if (TEX.has(kind)) return TEX.get(kind);
+  const key = `${kind}|${TIER}`;
+  if (TEX.has(key)) return TEX.get(key);
   const N = SIZE[kind] || 256;
   const f = generate(kind, N);
   const set = {
@@ -384,7 +386,7 @@ export function textureSet(kind) {
     normalMap: dataTex(heightToNormal(f.h, N, NSTR[kind] ?? 3), N, false),
     meanR: Math.max(0.3, mean(f.r)),
   };
-  TEX.set(kind, set);
+  TEX.set(key, set);
   return set;
 }
 

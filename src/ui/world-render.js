@@ -22,7 +22,8 @@ export function tierOpts(tier) {
     shadows: Q.shadows,
     shadowSize: Q.shadowSize,
     soft: Q.softShadows,
-    env: Q.environment,
+    // ortam yansıması (PMREM) yalnız yüksek kipte: telefonda piksel başına en pahalı terim
+    env: Q.environment && tier === 'high',
   };
 }
 
@@ -111,18 +112,45 @@ export function studioTexture() {
   });
 }
 
+/** Ekran arka planı: gökte zenitten ufuk pusuna, stüdyoda koyu lacivert gradyan */
+export function screenGradient(kind = 'studio') {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 256);
+  if (kind === 'sky') {
+    gr.addColorStop(0, '#4f87cf');
+    gr.addColorStop(0.45, '#8dbbe8');
+    gr.addColorStop(0.8, '#c6dcec');
+    gr.addColorStop(1, '#d6e3ea');
+  } else {
+    gr.addColorStop(0, '#262b48');
+    gr.addColorStop(0.6, '#1d2138');
+    gr.addColorStop(1, '#14172a');
+  }
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /**
  * Sahneye arka plan + ortam yansıması uygular. kind: 'sky' | 'studio'
  * Dönen nesne dispose() ile serbest bırakılır.
  */
 export function applyBackdrop(renderer, scene, kind = 'studio', { fog = null } = {}) {
   const o = renderer.userData?.world || tierOpts('high');
-  const bg = kind === 'sky' ? skyTexture() : studioTexture();
-  scene.background = bg;
+  // görünen arka plan: ekran düzleminde dikey gradyan (küre örneklemeye göre çok ucuz); küre doku yalnız yansıma için
+  // dokulu arka plan tam ekran bir çizim daha demek: telefonda (dengeli/pil) düz renk yeter
+  const bg = o.tier === 'high' ? screenGradient(kind) : null;
+  scene.background = bg || new THREE.Color(kind === 'sky' ? 0xa9cbea : 0x1d2138);
+  const eq = o.env && kind === 'sky' ? skyTexture() : null;
   let envTex = null;
   if (o.env) {
     const pm = new THREE.PMREMGenerator(renderer);
-    if (kind === 'sky') envTex = pm.fromEquirectangular(bg).texture;
+    if (kind === 'sky') envTex = pm.fromEquirectangular(eq).texture;
     else envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     pm.dispose();
     scene.environment = envTex;
@@ -131,7 +159,8 @@ export function applyBackdrop(renderer, scene, kind = 'studio', { fog = null } =
   if (fog) scene.fog = fog;
   return {
     dispose() {
-      bg.dispose();
+      bg?.dispose();
+      eq?.dispose();
       envTex?.dispose();
     },
   };

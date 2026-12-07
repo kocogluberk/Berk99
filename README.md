@@ -8,6 +8,33 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 
 ## Robot dünyası 2.0 ve Drone atölyesi (v1.20.0)
 
+### 🎨 Gerçekçi malzemeler (robot ve drone pencereleri)
+
+- **Prosedürel yüzeyler:** Yüzeyler kod içinde üretilen dokularla kaplanır, dışarıdan dosya ya da bağımlılık gelmez.
+  - Dokular: karbon fiber örgü, fırçalanmış ve eloksal metal, ok desenli lastik, ahşap ve parke, kumaş, vinil, beton, toprak, çim, pencereli bina cephesi, delikli motor çanı.
+  - Her doku renk, pürüz ve normal haritası olarak döşenebilir biçimde üretilir; büyük ve küçük kutularda aynı yoğunlukta durur.
+- **Robot araba:**
+  - dişli lastikler ve 6 kollu jant;
+  - metal kutulu TT motorlar;
+  - baskı devreli Arduino Uno ve L298N (yollar, pedler, entegre, serigrafi);
+  - kanatlı alüminyum soğutucu;
+  - parlak 18650 hücreler.
+- **Robot sahneleri:**
+  - Pist zemini türüne göre vinil baskı, kontrplak ya da parke; robot süpürge odasında kumaş kanepe, ahşap dolap ve cam masa.
+  - Sumo ringi kauçuk kaplı, robot kol eloksal alüminyumdan.
+  - Arabalar cilalı boyalı.
+- **Drone:**
+  - vernikli karbon gövde ve kollar;
+  - soğutma delikli motor çanı;
+  - yarı saydam polikarbonat pervaneler;
+  - etiketli LiPo;
+  - uçuş kartı ve güç kartı dokuları.
+- **Uçuş alanı:** gök ve ufuk pusu, büyük lekeli çim (doku tekrarı görünmez), toprak yol, beton pistler, cepheli binalar.
+- **Kaliteye göre kademeli:** Ayarlar → Görüntü kalitesi seçimini izler.
+  - **Yüksek:** ortam yansıması, pürüz ve normal haritaları, 2048 yumuşak gölge.
+  - **Dengeli:** renk dokuları ve gölge; telefon için hafif.
+  - **Pil tasarrufu:** düz malzemeler, eski görünümden de hızlı.
+
 ### 🤖 Robot dünyası 2.0
 - **Gerçekçi fizik:** DC motor modeli (τ = Kt·(V − Ke·ω)/R, 1:48 dişli, ölü bölge), kütle ve dönme ataleti, lastik kayması (boyuna/yanal μ), kaygan zemin ve rampalar, çarpışmada sekme; motor akımı devreye geri yansır, pil boşaldıkça robot yavaşlar. Dönen tekerlekler, sensör ışınları, iz çizgisi, kıvılcım; HUD’da hız, motor akımları, pil.
 - **Yeni sensörler:** tekerlek enkoderi (20 delik, kesmeyle sayılır), 5’li analog çizgi dizisi, Sharp GP2Y0A21 IR mesafe, TCS34725 renk sensörü (`Adafruit_TCS34725`), tampon anahtarı, servo üstünde tarayan sonar.

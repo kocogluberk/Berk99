@@ -136,7 +136,7 @@ function floorTexture(track) {
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = worldTier() === 'high' ? 8 : 2;
   tex.userData.detail = detail;
   return tex;
 }
@@ -812,6 +812,7 @@ export class RobotWindow {
     } else this.world.opts = { ...this.world.opts, ...opts };
     if (!this.world.isArm) applyMotors(this.world, c, this.map);
     globalThis.__robotWorld = this.world;
+    globalThis.__robotWin = this;
     const tb = this.$('.rw-telebox');
     if (tb) tb.hidden = !!this.world.isArm;
     this.$('.rw-goal').textContent = `Görev: ${SCENES[this.trackId].goalText}`;

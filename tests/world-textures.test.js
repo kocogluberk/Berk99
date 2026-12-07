@@ -52,9 +52,9 @@ test('packColor: renk tonu çarpılır, sRGB baytları', () => {
   assert.deepEqual([...packColor(c, 1)], [255, 255, 255, 255]);
 });
 
-test('kalite kademesi: low dokusuz, balanced renk+pürüz, high + normal', () => {
+test('kalite kademesi: low dokusuz, balanced yalnız renk, high + pürüz + normal', () => {
   assert.deepEqual(mapsForTier('low'), { color: false, rough: false, normal: false });
-  assert.deepEqual(mapsForTier('balanced'), { color: true, rough: true, normal: false });
+  assert.deepEqual(mapsForTier('balanced'), { color: true, rough: false, normal: false });
   assert.deepEqual(mapsForTier('high'), { color: true, rough: true, normal: true });
   _resetTextureCache();
   setWorldTier('low');
@@ -63,7 +63,8 @@ test('kalite kademesi: low dokusuz, balanced renk+pürüz, high + normal', () =>
   assert.equal(a.normalMap, null);
   setWorldTier('balanced');
   const b = wmat('wood', 0x996633, { rough: 0.5 });
-  assert.ok(b.map && b.roughnessMap);
+  assert.ok(b.map);
+  assert.equal(b.roughnessMap, null);
   assert.equal(b.normalMap, null);
   setWorldTier('high');
   const c = wmat('wood', 0x996633, { rough: 0.5 });
