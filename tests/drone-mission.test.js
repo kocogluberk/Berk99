@@ -165,3 +165,20 @@ test('drone görevi: hareketli araca iniş — güverte zemin olur, örnek kod i
   const r3 = finish(new MissionRun({ ...PRESETS.fs5 }, 'platform', drop));
   assert.ok(!r3.ok && /Kaza/.test(r3.text), r3.text);
 });
+
+test('drone görevi: arama-kurtarma — kazazede tohuma göre değişir, örnek tarama bulur, yanlış işaret geçmez', () => {
+  const M = MISSIONS.arama;
+  const pos = new Set();
+  for (const seed of [1, 2, 3]) {
+    const r = new MissionRun({ ...PRESETS.fs5 }, 'arama', M.code, { victimSeed: seed });
+    const v = r.victim;
+    assert.ok(v.X > M.search.x0 && v.X < M.search.x1 && v.Y > M.search.y0 && v.Y < M.search.y1);
+    pos.add(`${v.X.toFixed(1)},${v.Y.toFixed(1)}`);
+    const res = finish(r);
+    assert.ok(res.ok && res.stars >= 2, `tohum ${seed}: ${res.text}`);
+  }
+  assert.equal(pos.size, 3, 'konumlar farklı olmalı');
+  const wrong = `void setup(){ kalkis(10); git(0, 20, 10); isaretle(); eveDon(); } void loop(){}`;
+  const r2 = finish(new MissionRun({ ...PRESETS.fs5 }, 'arama', wrong, { victimSeed: 2 }));
+  assert.ok(!r2.ok, r2.text);
+});

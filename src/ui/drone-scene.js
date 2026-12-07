@@ -527,3 +527,32 @@ export function buildRover() {
     },
   };
 }
+
+/** Arama-kurtarma: yerde yatan kazazede (turuncu mont) ve arama alanı çerçevesi. */
+export function buildVictim() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.95), mat(0xff6a00, { roughness: 0.8 }));
+  body.position.set(0, 0.12, 0);
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.8), mat(0x1e3a5f, { roughness: 0.9 }));
+  legs.position.set(0, 0.09, 0.85);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), mat(0xe0b48a));
+  head.position.set(0, 0.13, -0.62);
+  g.add(body, legs, head);
+  g.traverse((m) => m.isMesh && (m.castShadow = true));
+  g.rotation.y = 0.6;
+  g.visible = false;
+  return g;
+}
+
+export function buildSearchArea({ x0, x1, y0, y1 }) {
+  const pts = [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+    [x0, y0],
+  ].map(([X, Y]) => new THREE.Vector3(X, 0.03, -Y));
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: 0xffd23f, dashSize: 1.2, gapSize: 0.8 }));
+  line.computeLineDistances();
+  return line;
+}

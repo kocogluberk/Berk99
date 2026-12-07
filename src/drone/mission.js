@@ -4,7 +4,7 @@
 import { parseC } from '../mcu/cparser.js';
 import { CInterp, cFormat } from '../mcu/cinterp.js';
 import { CodeError } from '../mcu/lexer.js';
-import { DroneBody } from './dynamics.js';
+import { DroneBody, rng } from './dynamics.js';
 import { FlightController, stepFlight, DT } from './fc.js';
 import { G, analyze } from './design.js';
 
@@ -435,6 +435,61 @@ void loop() {}
       return { ok: true, score, text: `${n}/8 nokta, eve dönüldü (pil %${Math.round(run.body.soc * 100)})` };
     },
   },
+  arama: {
+    name: 'Arama-kurtarma',
+    desc: 'Kayıp bir yürüyüşçü 40 × 28 m’lik arama alanında (X −20…20, Y 6…34) bir yerde; konumu her denemede değişir. Termal kamerayla (isiVar, isiX/Y) alanı tara, kazazedenin üstünde isaretle() ile konumu bildir ve eve in. Bulma süresi puanlanır.',
+    limit: 200,
+    obstacles: () => [...SCENERY],
+    pads: [{ X: 0, Y: 0, r: 1, kind: 'home' }],
+    search: { x0: -20, x1: 20, y0: 6, y1: 34 },
+    code: `// Arama-kurtarma: termal kamerayla tara, bul, işaretle, eve dön
+// isiVar(): kamera görüş alanında (yerde ~0,45·h yarıçap) ısı kaynağı var mı
+// isiX(), isiY(): ısı kaynağının drone'a göre konumu (m, doğu/kuzey)
+// isaretle(): şu anki konumu kurtarma ekibine bildir
+const float H = 10;                        // 10 m'de görüş yarıçapı ~4,5 m
+float serit[] = {-16, -8, 0, 8, 16};       // şeritler arası 8 m: boşluk kalmasın
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(6);
+  kalkis(H);
+  bool bulundu = false;
+  for (int i = 0; i < 5 && !bulundu; i++) {
+    float y1 = (i % 2 == 0) ? 6 : 34;      // zikzak (biçerdöver) deseni
+    float y2 = (i % 2 == 0) ? 34 : 6;
+    git(serit[i], y1, H);
+    yonel(serit[i], y2, H);
+    while (true) {
+      if (isiVar()) { bulundu = true; break; }
+      if (abs(konumY() - y2) < 1) break;   // şeridin sonu
+      bekle(100);
+    }
+  }
+  if (bulundu) {
+    Serial.println("Isı kaynağı görüldü!");
+    for (int k = 0; k < 3; k++) {          // üstüne gel, sallanma dinsin, düzelt
+      if (isiVar()) git(konumX() + isiX(), konumY() + isiY(), H);
+      bekle(600);
+    }
+    isaretle();
+  } else Serial.println("Bulunamadı");
+  eveDon();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const v = run.victim;
+      const landed = !run.fc.armed && run.body.onGround && !run.body.crashed;
+      const home = Math.hypot(run.body.pos[0], run.body.pos[2]);
+      const m = run.marks[0];
+      if (!m) return { ok: false, score: 0, text: 'Kazazede işaretlenmedi.' };
+      const d = Math.hypot(m.X - v.X, m.Y - v.Y);
+      if (d > 3) return { ok: false, score: 0, text: `İşaret kazazededen ${d.toFixed(1)} m uzakta (en çok 3 m).` };
+      const tb = Math.max(0, Math.min(1, (150 - m.t) / 90));
+      const score = Math.round(60 + 25 * tb + (landed && home < 3 ? 15 : 0));
+      return { ok: landed && home < 3, score, text: `Kazazede ${m.t.toFixed(0)}. saniyede bulundu, işaret ${d.toFixed(1)} m${landed && home < 3 ? '' : '; eve inilmedi'}` };
+    },
+  },
   orman: {
     name: 'Orman geçidi',
     desc: 'Ağaçların arasından kuzeydeki açıklığa (0, 32) uç ve in. Taçların üstüne çıkmak yasak (en çok 4,5 m); ön engel sensörüyle (onMesafe) yolunu bul.',
@@ -540,6 +595,9 @@ export const MISSION_API = [
   ['yonel(x, y, h)', 'steerTo', 'Hedef noktayı ver ama bekleme (hareketli hedef için).'],
   ['isaretGor()', 'markerSeen', 'Aşağı bakan kamera araçtaki iniş işaretini görüyorsa 1.'],
   ['isaretX(), isaretY()', 'markerX', 'İşaretin drone’a göre konumu (m, doğu/kuzey).'],
+  ['isiVar()', 'heatSeen', 'Termal kamera görüş alanında ısı kaynağı varsa 1 (yerde ~0,45·h yarıçap).'],
+  ['isiX(), isiY()', 'heatX', 'Isı kaynağının drone’a göre konumu (m, doğu/kuzey).'],
+  ['isaretle()', 'mark', 'Şu anki konumu kurtarma ekibine bildir.'],
   ['motorKapat()', 'disarm', 'Motorları hemen durdur (havadaysa düşer!).'],
   ['yukBirak()', 'dropPayload', 'Yükü bırak (kütle azalır).'],
   ['fotografCek()', 'takePhoto', 'Konumu kaydeden fotoğraf.'],
@@ -598,6 +656,20 @@ export class MissionRun {
     this.photos = [];
     this.follow = [];
     this.visited = new Set();
+    this.marks = [];
+    if (m.search) {
+      // kazazede: ağaçlardan uzakta rastgele (tohumlu) bir nokta
+      const R = rng(Math.imul((opts.victimSeed ?? 7) + 1, 2654435761) >>> 0);
+      for (let k = 0; k < 4; k++) R.u();
+      const A = m.search;
+      const trees = this.body.obstacles.filter((o) => o.type === 'tree');
+      for (let k = 0; k < 50; k++) {
+        const X = A.x0 + 2 + R.u() * (A.x1 - A.x0 - 4);
+        const Y = A.y0 + 2 + R.u() * (A.y1 - A.y0 - 4);
+        this.victim = { X, Y };
+        if (trees.every((o) => Math.hypot(o.x - X, -o.z - Y) > 3)) break;
+      }
+    }
     this.flown = false;
     this.landT = null;
     this.holdFrom = null;
@@ -739,6 +811,20 @@ export class MissionRun {
         if (!run.mission.deck) return 0;
         return deckMarker(run.mission, run.t).Y + run.body.pos[2] + run.body.R.n() * 0.02;
       },
+      isiVar: () => {
+        const v = run.victim;
+        if (!v) return 0;
+        const b = run.body.pos;
+        return b[1] > 2 && b[1] < 16 && Math.hypot(b[0] - v.X, -b[2] - v.Y) < b[1] * 0.45 ? 1 : 0;
+      },
+      isiX: () => (run.victim ? run.victim.X - run.body.pos[0] + run.body.R.n() * 0.3 : 0),
+      isiY: () => (run.victim ? run.victim.Y + run.body.pos[2] + run.body.R.n() * 0.3 : 0),
+      isaretle: () => {
+        const e = est();
+        run.marks.push({ X: e.x, Y: -e.zz, t: run.t });
+        run._print(`📍 İşaret: (${e.x.toFixed(1)}, ${(-e.zz).toFixed(1)})\n`);
+        return run.marks.length;
+      },
       motorKapat: () => {
         if (!fc.armed) return 0;
         fc.disarm('Motorlar kapatıldı');
@@ -789,7 +875,7 @@ export class MissionRun {
       },
     };
     // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', dropPayload: 'yukBirak', takePhoto: 'fotografCek' };
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek' };
     for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
     return {
       builtins: new Map(Object.entries(api)),

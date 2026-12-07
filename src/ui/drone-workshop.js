@@ -8,7 +8,7 @@ import { DroneBody, qEuler } from '../drone/dynamics.js';
 import { FlightController, stepFlight, MODES, PID_PROFILES } from '../drone/fc.js';
 import { MISSIONS, MISSION_API, MissionRun, rankScore } from '../drone/mission.js';
 import { MANEUVERS, runManeuver } from '../drone/tune.js';
-import { buildDroneModel, buildFlyWorld, addSky, buildRover } from './drone-scene.js';
+import { buildDroneModel, buildFlyWorld, addSky, buildRover, buildVictim, buildSearchArea } from './drone-scene.js';
 import { highlight } from './editor.js';
 import { t } from '../i18n.js';
 
@@ -1568,7 +1568,13 @@ export class DroneWorkshop {
   }
 
   _startMission(code) {
-    this.misRun = new MissionRun(this.sel, this.misId, code);
+    // arama görevinde kazazede her denemede başka yerde
+    this.misRun = new MissionRun(this.sel, this.misId, code, { victimSeed: (Math.random() * 1e9) | 0 });
+    if (this.victim && this.misRun.victim) {
+      this.victim.position.set(this.misRun.victim.X, 0, -this.misRun.victim.Y);
+      this.victim.visible = true;
+      this._dirty = 3;
+    }
     this._serialN = -1;
     this.world?.trailClear();
     this._trailAt = 0;
@@ -1862,6 +1868,13 @@ export class DroneWorkshop {
       this.rover.mover = mover;
       s.add(this.rover.group);
       this._roverAt(0);
+    }
+    this.victim = null;
+    const search = key !== 'fly' && MISSIONS[key.slice(4)].search;
+    if (search) {
+      s.add(buildSearchArea(search));
+      this.victim = buildVictim();
+      s.add(this.victim);
     }
     this.world.trail.visible = this.showTrail !== false;
     if (key === 'fly') this.world.setWind(this._windVec());
