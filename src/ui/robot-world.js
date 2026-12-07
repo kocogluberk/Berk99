@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createWorld, SCENES, SCENE_IDS, registerTrack, unregisterTrack, ROBOT, LINE_WIDTH, lineOffsets, SONAR_DIRS } from '../robot/world.js';
 import { autoMap, advanceWithRobot, MOTOR_TYPES, applyMotors, clearEmf, worldOpts, scanAngle, btSend, ARM_KEYS } from '../robot/bind.js';
-import { sumoRing, buildOpponent, buildBalancer, buildArmScene } from './robot-scenes.js';
+import { sumoRing, buildOpponent, buildLeader, buildBalancer, buildArmScene } from './robot-scenes.js';
 import { OPP_LEVELS } from '../robot/sumo.js';
 import { Telemetry } from '../robot/telemetry.js';
 import { t } from '../i18n.js';
@@ -950,6 +950,11 @@ export class RobotWindow {
       this.oppMesh = buildOpponent();
       scene.add(this.oppMesh);
     }
+    this.leadMesh = null;
+    if (tr.leader) {
+      this.leadMesh = buildLeader(tr.leader.r);
+      scene.add(this.leadMesh);
+    }
     // doluluk ızgarası katmanı (sonar haritası): 5 cm hücre = 1 piksel
     {
       const cell = 5;
@@ -1076,6 +1081,15 @@ export class RobotWindow {
       this.oppMesh.position.set(o.x, o.out ? -6 : 0, o.z);
       this.oppMesh.rotation.y = -o.th;
       this.oppMesh.userData.led.material.color.setHex(o.mode === 'saldir' ? 0xef4444 : o.mode === 'kac' ? 0x38bdf8 : 0xffd166);
+    }
+    const P = this.world.lead;
+    if (this.leadMesh && P) {
+      this.leadMesh.position.set(P.x, 0, P.z);
+      this.leadMesh.rotation.y = -P.th;
+      const braking = P.v < (P._vPrev ?? P.v) - 0.05 || P.v < 1;
+      if (braking !== this._leadBrake) this.leadMesh.userData.brake(braking);
+      this._leadBrake = braking;
+      P._vPrev = P.v;
     }
     // tekerlek dönüşü (yerel z ekseni etrafında; ileri = −)
     rb.wheels[0].rotation.z -= (R.vl * dt) / ROBOT.wheelR;
@@ -1259,6 +1273,10 @@ export class RobotWindow {
     if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
     if (this.showOcc && this._occStats) rows.push(['🗺', `keşif %${Math.round(this._occStats.known * 100)} · engel ${this._occStats.occupied} hücre · isabet %${Math.round(this._occStats.precision * 100)}`]);
+    if (st.follow) {
+      const f = st.follow;
+      rows.push(['🚙', `lider ${Math.round(this.world.lead?.v || 0)} cm/s · aralık ${Math.round(f.gap)} cm (hedef ${tr.leader.target})${f.rms != null ? ` · hata ${f.rms.toFixed(1).replace('.', ',')} cm · en yakın ${Math.round(f.min)} cm` : ''}`]);
+    }
     if (tr.center && st.centerErr != null) rows.push(['↔', `ortadan sapma ${st.centerErr.toFixed(1).replace('.', ',')} cm · en çok ${Math.round(st.centerMax)} cm`]);
     if (tr.runs === 2) rows.push(['🔂', `1. tur ${st.run1 != null ? fmtT(st.run1) : '…'} · 2. tur ${st.run2 != null ? fmtT(st.run2) : st.run1 != null ? 'sürüyor' : '—'}`]);
     if (ls.length) rows.push(['〰', ls.map((b) => (b ? '■' : '□')).join(' ')]);

@@ -1116,6 +1116,63 @@ function corridorBot() {
   return k.c;
 }
 
+ROBOT_CODE.convoy = `// Konvoy: çizgiyi izle, öndeki robotu 30 cm arayla takip et (adaptif hız, PID).
+// Hata = ölçülen aralık − 30. Uzaklaşınca hızlan, yaklaşınca yavaşla; I terimi lider sabit
+// hızla giderken gereken PWM'i (kalıcı hatayı) kendisi bulur, D yaklaşma hızına tepki verir.
+${MOTORS}${SONAR}
+const int SOL = 2, SAG = 3;
+const int TRIG = 11, ECHO = 12;
+const float HEDEF = 30;                 // cm
+const float KP = 5.0, KI = 3.0, KD = 2.0;
+float integral = 0, oncekiHata = 0;
+int hiz = 0;
+unsigned long sonOlcum = 0;
+
+void setup() {
+  motorKur();
+  pinMode(SOL, INPUT); pinMode(SAG, INPUT);
+  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  unsigned long simdi = millis();
+  if (simdi - sonOlcum >= 40) {          // 25 Hz hız denetimi
+    float dt = (simdi - sonOlcum) / 1000.0;
+    sonOlcum = simdi;
+    long d = mesafe(TRIG, ECHO);
+    float hata = min(d, 80L) - HEDEF;
+    integral = constrain(integral + hata * dt, -30, 60);   // sarmayı (windup) sınırla
+    float turev = (hata - oncekiHata) / dt;
+    oncekiHata = hata;
+    hiz = constrain(KP * hata + KI * integral + KD * turev, 0, 230);
+    if (d < 12) { hiz = 0; integral = min(integral, 0.0); } // çok yakın: hemen dur
+  }
+  bool s = digitalRead(SOL), r = digitalRead(SAG);
+  if (hiz < 25)     motorlar(0, 0);
+  else if (s && !r) motorlar(-hiz / 2, hiz + 20);
+  else if (!s && r) motorlar(hiz + 20, -hiz / 2);
+  else              motorlar(hiz, hiz);
+  delay(2);
+}
+`;
+
+function convoyBot() {
+  const k = base(ROBOT_CODE.convoy);
+  const { c, b, P, W } = k;
+  [
+    ['2', -6],
+    ['3', 2],
+  ].forEach(([pin, x]) => {
+    const s = c.addComponent('tcrt5000', {}, { x, z: 10 });
+    W(P(b, '5V'), P(s, 'VCC'), 'red');
+    W(P(b, 'GND'), P(s, 'GND'), 'black');
+    W(P(b, pin), P(s, 'OUT'), pin === '2' ? 'blue' : 'green');
+  });
+  sonar(k, '11', '12', { x: -2, z: 14 });
+  return c;
+}
+
 export const ROBOT_PROJECTS = [
   { group: G, name: 'Çizgi izleyen robot', build: lineFollower, robot: { track: 'oval' } },
   { group: G, name: 'Engelden kaçan robot', build: obstacleAvoider, robot: { track: 'obstacles' } },
@@ -1134,4 +1191,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Çizgi labirenti: öğren ve kısa yoldan git (2 tur)', build: lineMaze2Bot, robot: { track: 'linemaze2' } },
   { group: G, name: 'Çizgide engel: dolaş ve çizgiye dön', build: lineBlockBot, robot: { track: 'lineblock' } },
   { group: G, name: 'Koridor ortası: iki yan sonarla PD', build: corridorBot, robot: { track: 'corridor' } },
+  { group: G, name: 'Konvoy: lideri 30 cm arayla takip (PID)', build: convoyBot, robot: { track: 'convoy' } },
 ];

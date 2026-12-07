@@ -224,3 +224,24 @@ export function buildArmScene(world) {
   sync(world);
   return { g, sync };
 }
+
+/** Konvoy lideri: mavi gövde, arka plaka (sonar hedefi) ve yavaşlarken yanan fren lambaları. */
+export function buildLeader(r = 8) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.BoxGeometry(r * 1.9, 4, r * 1.5), std(0x2563eb, { roughness: 0.4, metalness: 0.2 }), 0, 3.2, 0));
+  g.add(mesh(new THREE.BoxGeometry(r * 0.9, 2.2, r * 1.2), std(0x1e3a8a, { roughness: 0.3 }), -1, 6.2, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.6, 4.5, r * 1.6), std(0xe5e7eb, { roughness: 0.6 }), -r * 0.98, 3.4, 0));
+  for (const [x, z] of [[r * 0.6, r * 0.78], [r * 0.6, -r * 0.78], [-r * 0.6, r * 0.78], [-r * 0.6, -r * 0.78]]) {
+    const w = mesh(new THREE.CylinderGeometry(2.4, 2.4, 1.4, 18), std(0x111827, { roughness: 0.9 }), x, 2.4, z);
+    w.rotation.x = Math.PI / 2;
+    g.add(w);
+  }
+  const lights = [];
+  for (const z of [-r * 0.55, r * 0.55]) {
+    const l = mesh(new THREE.BoxGeometry(0.5, 1, 2), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0x000000 }), -r * 1.02, 4.6, z);
+    lights.push(l);
+    g.add(l);
+  }
+  g.userData.brake = (on) => lights.forEach((l) => l.material.emissive.setHex(on ? 0xff2222 : 0x000000));
+  return g;
+}

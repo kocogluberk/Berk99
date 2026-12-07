@@ -295,6 +295,18 @@ Object.assign(TRACKS, {
     goal: LM.goal,
     goalText: 'Kavşaklarda karar vererek labirentin bitişine (sağ alttaki daire) ulaş',
   },
+  convoy: {
+    id: 'convoy',
+    name: 'Konvoy (lider robot)',
+    kind: 'line',
+    size: { w: 300, h: 180 },
+    lines: [{ pts: stadium(140, 55), closed: true }],
+    walls: border(300, 180),
+    start: { x: 40, z: 55, th: Math.PI },
+    // lider: çizgide 45 cm önde; hız profili (s sonu, cm/s), 24 s'de bir tekrarlar
+    leader: { r: 8, gap0: 45, target: 30, warm: 4, accel: 60, decel: 90, period: 24, profile: [[6, 25], [10, 40], [13, 12], [15, 0], [20, 35], [24, 20]] },
+    goalText: 'Öndeki lider robotu çizgide 30 cm arayla 40 s takip et: o hızlanınca hızlan, durunca dur, çarpma',
+  },
   lineblock: {
     id: 'lineblock',
     name: 'Çizgide engel',
@@ -537,7 +549,69 @@ export class RobotWorld {
       this.stats.upright = 0;
       this.stats.fallen = false;
     }
+    this.lead = null;
+    if (tr.leader && this._lines[0]) {
+      // lider robot: çizgi üstünde, bizim robotun gideceği yönde gap0 cm önde
+      const L = this._lines[0];
+      const n0 = this._nearest(s.x, s.z);
+      const n1 = this._nearest(s.x + Math.cos(s.th) * 3, s.z + Math.sin(s.th) * 3);
+      let ds = n1.s - n0.s;
+      if (Math.abs(ds) > L.length / 2) ds -= Math.sign(ds) * L.length;
+      const dir = ds >= 0 ? 1 : -1;
+      this.lead = { s: n0.s + dir * tr.leader.gap0, dir, v: 0, t: 0, x: 0, z: 0, th: 0 };
+      this._leadPlace();
+      this.stats.follow = { gap: 0, sq: 0, T: 0, rms: null, min: Infinity };
+    }
     this.version = (this.version || 0) + 1;
+  }
+
+  /** Lider robotu çizgideki yerine koy (konum, yön) ve engel olarak kaydet. */
+  _leadPlace() {
+    const P = this.lead;
+    const L = this._lines[0];
+    const sv = ((P.s % L.length) + L.length) % L.length;
+    const sg = L.segs.find((g) => sv >= g.s0 && sv <= g.s0 + g.len) || L.segs[L.segs.length - 1];
+    const u = sg.len ? (sv - sg.s0) / sg.len : 0;
+    P.x = sg.a[0] + (sg.b[0] - sg.a[0]) * u;
+    P.z = sg.a[1] + (sg.b[1] - sg.a[1]) * u;
+    P.th = Math.atan2(sg.b[1] - sg.a[1], sg.b[0] - sg.a[0]) + (P.dir < 0 ? Math.PI : 0);
+    this.obstacles = [{ x: P.x, z: P.z, r: this.track.leader.r }];
+  }
+
+  /** Lider: hız profilini sınırlı ivmeyle izler; takip aralığı istatistiği. */
+  _leadStep(h) {
+    const P = this.lead;
+    const ld = this.track.leader;
+    P.t += h;
+    const tp = P.t % ld.period;
+    const vt = (ld.profile.find((q) => tp < q[0]) || ld.profile[ld.profile.length - 1])[1];
+    P.v += clamp((vt - P.v) / 0.3, -ld.decel, ld.accel) * h;
+    P.s += P.dir * P.v * h;
+    this._leadPlace();
+    const R = this.robot;
+    const f = this.stats.follow;
+    // temas: robot liderin içine giremez; ilk değişte çarpma sayılır
+    const dcc = Math.hypot(P.x - R.x, P.z - R.z);
+    const minD = ROBOT.radius + ld.r;
+    const touching = dcc < minD;
+    if (touching) {
+      const ux = (R.x - P.x) / (dcc || 1e-6);
+      const uz = (R.z - P.z) / (dcc || 1e-6);
+      R.x += ux * (minD - dcc);
+      R.z += uz * (minD - dcc);
+      if (!P.touch) {
+        this.stats.collisions++;
+        this.events.push({ type: 'hit', x: P.x + ux * ld.r, z: P.z + uz * ld.r, speed: 0.3, t: this.stats.time });
+      }
+    }
+    P.touch = touching;
+    f.gap = Math.hypot(P.x - R.x, P.z - R.z) - ROBOT.sonarAhead - ld.r;
+    if (P.t > ld.warm) {
+      f.sq += (f.gap - ld.target) ** 2 * h;
+      f.T += h;
+      f.rms = Math.sqrt(f.sq / f.T);
+      f.min = Math.min(f.min, f.gap);
+    }
   }
 
   /** Sumo rakibinin zorluğu: kolay | orta | zor (sonraki raunttan geçerli). */
@@ -672,6 +746,7 @@ export class RobotWorld {
       R.th = (((R.th + s.w * h) % TAU) + TAU) % TAU;
       this._collide(s, h);
       if (this.opp) this._sumoStep(s, h);
+      if (this.lead) this._leadStep(h);
       this.stats.distance += Math.hypot(R.x - x0, R.z - z0);
       this.stats.energy += (Math.abs(inp.VL * R.wl.I) + Math.abs(inp.VR * R.wr.I)) * h;
     }
@@ -1116,6 +1191,8 @@ export class RobotWorld {
         return st.laps >= 1 && st.collisions === 0;
       case 'corridor':
         return st.goal && st.collisions === 0;
+      case 'convoy':
+        return st.time >= 40 && st.collisions === 0 && st.follow?.rms != null && st.follow.rms < 10;
       case 'obstacles':
         return st.time >= 60 && st.collisions === 0 && st.distance >= 500;
       default:

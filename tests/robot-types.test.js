@@ -183,6 +183,31 @@ test('koridor: iki yan sonarlı PD kodu çarpmadan ortadan gider, kötü kazanç
   assert.ok(!b.done() && b.stats.collisions > 0, 'kötü kazançla çarpmalı');
 });
 
+test('konvoy: PID kodu lideri 30 cm arayla çarpmadan izler, yalnız P geride kalır ve çarpar', () => {
+  const { w } = run('Konvoy', 42, { track: 'convoy' });
+  const f = w.stats.follow;
+  assert.ok(w.done() && w.stats.collisions === 0, JSON.stringify(w.stats));
+  assert.ok(f.rms < 10 && f.min > 12, `rms ${f.rms}, min ${f.min}`);
+  // lider gerçekten durup kalkıyor: hız profili 0'a iniyor
+  const z = createWorld('convoy', { sonars: 1 });
+  let stopped = false, fast = false;
+  for (let k = 0; k < 20 * 50; k++) {
+    z.step(0.02, {});
+    if (z.lead.v < 1 && z.stats.time > 5) stopped = true;
+    if (z.lead.v > 35) fast = true;
+  }
+  assert.ok(stopped && fast, 'lider durmalı ve hızlanmalı');
+  const c = ROBOT_PROJECTS.find((x) => x.name.startsWith('Konvoy')).build();
+  const u = c.components.find((k) => k.type === 'uno');
+  u.props.code = u.props.code.replace('KP = 5.0, KI = 3.0, KD = 2.0', 'KP = 5.0, KI = 0.0, KD = 0.0');
+  const sim = new Simulation(c);
+  const map = autoMap(c);
+  const b = createWorld('convoy', worldOpts(map));
+  applyMotors(b, c, map);
+  for (let k = 0; k < 42 * 25 && !b.done(); k++) advanceWithRobot(sim, 1 / 25, b, c, map, { budgetMs: 1e9 });
+  assert.ok(!b.done() && (b.stats.collisions > 0 || b.stats.follow.rms > 10), 'yalnız P başarısız olmalı');
+});
+
 test('sonar haritası: duvara bakan ışın uçta dolu, yolda boş hücre işaretler; tarayan robot alanı keşfeder', () => {
   const z = createWorld('free', { sonars: 1 });
   z.robot.x = 100;

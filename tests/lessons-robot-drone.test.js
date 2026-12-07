@@ -28,7 +28,7 @@ const doSteps = (l) => l.steps.map((s, i) => [s, i]).filter(([s]) => (s.kind || 
 const codeStep = (l) => l.steps.find((s) => s.code);
 
 test('20.x robot dersleri: çözüm koduyla tüm "yap" adımları geçer', () => {
-  const plan = { 'l20-motor': 6, 'l20-enkoder': 10, 'l20-pid': 30, 'l20-kol': 25, 'l20-denge': 31, 'l20-sumo': 40, 'l20-labirent': 60, 'l20-engel': 30, 'l20-koridor': 20 };
+  const plan = { 'l20-motor': 6, 'l20-enkoder': 10, 'l20-pid': 30, 'l20-kol': 25, 'l20-denge': 31, 'l20-sumo': 40, 'l20-labirent': 60, 'l20-engel': 30, 'l20-koridor': 20, 'l20-konvoy': 42 };
   try {
     for (const [id, secs] of Object.entries(plan)) {
       const l = L(id);
@@ -38,7 +38,7 @@ test('20.x robot dersleri: çözüm koduyla tüm "yap" adımları geçer', () =>
         if (id === 'l20-denge' && i === 0) continue;
         // engel dersinin ilk adımı çarpmayı ister: başlangıç koduyla ayrıca denenir
         if (id === 'l20-engel' && i === 0) continue;
-        if (id === 'l20-koridor' && i === 0) continue;
+        if ((id === 'l20-koridor' || id === 'l20-konvoy') && i === 0) continue;
         assert.ok(s.check(x), `${id} adım ${i + 1}: ${s.text.slice(0, 60)}`);
       }
     }
@@ -46,6 +46,8 @@ test('20.x robot dersleri: çözüm koduyla tüm "yap" adımları geçer', () =>
     assert.ok(eg.steps[0].check(inWorld(eg, null, 30)), 'sonarsız çizgi izleyen kutuya çarpmalı');
     const ko = L('l20-koridor');
     assert.ok(ko.steps[0].check(inWorld(ko, null, 20)), 'kötü kazançla koridorda çarpmalı');
+    const kv = L('l20-konvoy');
+    assert.ok(kv.steps[0].check(inWorld(kv, null, 42)), 'yalnız P ile konvoy başarısız olmalı');
     const d = L('l20-denge');
     assert.ok(d.steps[0].check(inWorld(d, null, 6)), 'kazançsız denge robotu devrilmeli');
     const p = L('l20-pid');

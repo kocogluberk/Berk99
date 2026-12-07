@@ -1424,6 +1424,34 @@ export const CHALLENGES = [
     solution: () => robotProject('Koridor ortası'),
   },
   {
+    id: 'c-robot-konvoy',
+    title: 'Konvoy: adaptif takip mesafesi',
+    difficulty: 3,
+    robot: 'convoy',
+    brief: 'Öndeki mavi lider robot çizgide hızlanıp yavaşlıyor, ara ara duruyor. Robotun önündeki HC-SR04 (TRIG **11**, ECHO **12**) aralığı ölçüyor; çizgi sensörleri **2** ve **3**. Başlangıç kodu yalnız P denetimi kullanıyor (**KI = 0, KD = 0**): lider sabit hızla giderken robot hep geride kalır, frenlerken de liderin arkasına çarpar. I ve D terimlerini ekle: 40 s boyunca **30 cm** arayı koru, **çarpma**.',
+    lesson: 'l20-konvoy',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'hcsr04', 'tcrt5000', 'irobstacle'],
+    hint: 'P tek başına kalıcı hata bırakır: lider 30 cm/s giderken PWM’i sıfırdan büyük tutmak için hata sıfır olamaz. I terimi bu PWM’i biriktirir (KI 2–4); sarmayı sınırla. D terimi (KD 1–3) lider frenlerken aralığın hızla kapandığını görür ve erken yavaşlatır.',
+    start: () => robotProject('Konvoy', ROBOT_CODE.convoy.replace('KP = 5.0, KI = 3.0, KD = 2.0', 'KP = 5.0, KI = 0.0, KD = 0.0')),
+    score(x) {
+      const r = robotRun(x, 'convoy', 42);
+      const st = r.st;
+      const f = st.follow || {};
+      const rms = f.rms;
+      const fmt = (v) => (v != null ? v.toFixed(1).replace('.', ',') : '—');
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `40 s takip etti (${sec(st.time)})`, ok: st.time >= 40, req: true },
+        { text: `Lidere çarpmadı (${st.collisions} çarpma)`, ok: st.time >= 40 && st.collisions === 0, req: true },
+        { text: `Aralık hatası (karesel ort.) 10 cm’den az (${fmt(rms)} cm)`, ok: rms != null && rms < 10, req: true },
+        { text: `En yakın aralık 15 cm’den fazla (${fmt(f.min)} cm)`, ok: f.min != null && f.min > 15 },
+        { text: `Aralık hatası 8 cm’den az (${fmt(rms)} cm)`, ok: rms != null && rms < 8 },
+      ]);
+    },
+    solution: () => robotProject('Konvoy'),
+  },
+  {
     id: 'c-robot-labirent2tur',
     title: 'Çizgi labirenti: öğren ve kısa yoldan git',
     difficulty: 3,
