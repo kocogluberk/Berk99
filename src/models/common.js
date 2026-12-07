@@ -1,14 +1,23 @@
 // 3B modeller için ortak malzemeler ve yardımcılar.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SurfStandardMaterial, classify, surfParams } from './real/surface.js';
 
 export const WIRE_Y = 0.18;
 
 const matCache = new Map();
-/** Paylaşılan standart malzeme (renk/metallik/pürüzlülük anahtarıyla önbelleklenir). */
+/**
+ * Paylaşılan standart malzeme (renk/metallik/pürüzlülük anahtarıyla önbelleklenir). Yüzey sınıfı extra.surf ile
+ * verilir, yoksa tahmin edilir; ara metallik değerleri fiziksel karşılığa (metal ya da değil) yuvarlanır.
+ */
 export function mat(color, metalness = 0.1, roughness = 0.6, extra = {}) {
   const key = `${color}|${metalness}|${roughness}|${JSON.stringify(extra)}`;
-  if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra }));
+  if (!matCache.has(key)) {
+    const { surf: cls, ...rest } = extra;
+    const metal = metalness >= 0.5 ? 1 : 0;
+    const k = cls ?? classify({ color, metal, rough: roughness, opacity: rest.transparent ? (rest.opacity ?? 1) : 1 });
+    matCache.set(key, new SurfStandardMaterial({ color, metalness: metal, roughness, ...rest }).setSurf(surfParams(k)));
+  }
   return matCache.get(key);
 }
 

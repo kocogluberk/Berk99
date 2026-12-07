@@ -4,6 +4,7 @@
 // LED, pin başlığı, baskı devre kartı (lehim maskesi + serigrafi + pedler), SMD kılıflar, kristal, vida klemens.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { surf, classify, SurfStandardMaterial, surfParams } from './surface.js';
 
 export const UNIT_MM = 5.08;
 /** milimetre → sahne birimi */
@@ -11,68 +12,48 @@ export const mm = (v) => v / UNIT_MM;
 
 // ---------------------------------------------------------------- malzemeler
 
-const cache = new Map();
-/** Önbellekli fiziksel malzeme */
-export function pbr(color, { metal = 0, rough = 0.6, clearcoat = 0, transmission = 0, opacity = 1, ior, thickness, emissive, map, noise = true } = {}) {
-  const key = JSON.stringify([color, metal, rough, clearcoat, transmission, opacity, ior, thickness, emissive, map ? map.uuid : 0, noise]);
-  if (cache.has(key)) return cache.get(key);
-  const P = { color, metalness: metal, roughness: rough };
-  if (map) P.map = map;
-  if (emissive != null) P.emissive = emissive;
-  let m;
-  if (clearcoat || transmission) {
-    m = new THREE.MeshPhysicalMaterial({ ...P, clearcoat, clearcoatRoughness: 0.15, transmission, ior: ior ?? 1.5, thickness: thickness ?? 0.2 });
-  } else m = new THREE.MeshStandardMaterial(P);
-  if (opacity < 1) {
-    m.transparent = true;
-    m.opacity = opacity;
-  }
-  if (noise && !metal && !transmission) m.roughnessMap = grainTex();
-  cache.set(key, m);
-  return m;
+/**
+ * Önbellekli fiziksel malzeme. Yüzey sınıfı (kalay, epoksi, kauçuk...) opts.surf ile verilir; verilmezse renk,
+ * metallik ve pürüzden tahmin edilir (surface.js → classify). Mikro yüzey dokusu sınıftan gelir.
+ */
+export function pbr(color, { metal = 0, rough = 0.6, clearcoat = 0, transmission = 0, opacity = 1, ior, thickness, emissive, map, surf: cls, ...micro } = {}) {
+  const k = cls ?? classify({ color, metal, rough, clearcoat, transmission, opacity });
+  const o = { rough, metal: metal >= 0.5 ? 1 : 0 };
+  if (clearcoat) o.clearcoat = clearcoat;
+  if (transmission) o.transmission = transmission;
+  if (opacity < 1) o.opacity = opacity;
+  if (ior != null) o.ior = ior;
+  if (thickness != null) o.thickness = thickness;
+  if (emissive != null) o.emissive = emissive;
+  if (map) o.map = map;
+  for (const n of ['tile', 'nrm', 'ra', 'ao', 'env', 'micro']) if (micro[n] != null) o[n] = micro[n];
+  return surf(k, color, o);
 }
 
-let grain = null;
-/** Plastik ve maske yüzeyleri için ince pürüz dokusu (bilgisayar grafiği gibi kusursuz görünmesin) */
+/** Eski ad: UV'ye gerilen pürüz dokusu kalktı (mikro yüzey artık gölgelendiricide); çağıranlar için boş döner */
 export function grainTex() {
-  if (grain) return grain;
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d');
-  const img = ctx.createImageData(128, 128);
-  let s = 12345;
-  for (let i = 0; i < img.data.length; i += 4) {
-    s = (s * 16807) % 2147483647;
-    const v = 200 + ((s / 2147483647) * 55) | 0;
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
-    img.data[i + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  grain = new THREE.CanvasTexture(c);
-  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-  grain.repeat.set(4, 4);
-  return grain;
+  return null;
 }
 
+// çıplak metaller sınıfın yayımlanmış yansıtma rengini kullanır (renk verilmez)
 export const M = {
-  tin: () => pbr(0xd9dce1, { metal: 1, rough: 0.28 }), // kalaylı bakır bacak
-  gold: () => pbr(0xe8c66a, { metal: 1, rough: 0.22 }), // altın kaplama pin
-  copper: () => pbr(0xc8773c, { metal: 1, rough: 0.32 }),
-  nickel: () => pbr(0xbfc4ca, { metal: 1, rough: 0.35 }),
-  alu: () => pbr(0xc6cbd1, { metal: 0.9, rough: 0.35 }),
-  steel: () => pbr(0x9aa1a9, { metal: 0.95, rough: 0.4 }),
-  brass: () => pbr(0xc9a44a, { metal: 1, rough: 0.35 }),
-  solder: () => pbr(0xcfd3d8, { metal: 1, rough: 0.18 }),
-  epoxy: () => pbr(0x1b1c1f, { rough: 0.62 }), // kalıp epoksi (IC, TO-92)
-  black: () => pbr(0x141518, { rough: 0.55 }),
-  nylon: () => pbr(0x1d1e22, { rough: 0.7 }), // başlık plastiği
-  white: () => pbr(0xf1f1ee, { rough: 0.55 }),
-  cream: () => pbr(0xe9e2cf, { rough: 0.7 }),
-  fr4: () => pbr(0xb9a46a, { rough: 0.8 }), // kart kenarı (cam elyaf)
-  ceramic: () => pbr(0xe8e4da, { rough: 0.85 }),
-  rubber: () => pbr(0x101012, { rough: 0.9 }),
-  glass: () => pbr(0xe8f2f4, { rough: 0.05, opacity: 0.35, noise: false }),
+  tin: () => surf('tin'), // kalaylı bakır bacak
+  gold: () => surf('gold'), // altın kaplama pin
+  copper: () => surf('copper'),
+  nickel: () => surf('nickel'),
+  alu: () => surf('alu'),
+  steel: () => surf('steel'),
+  brass: () => surf('brass'),
+  solder: () => surf('solder'),
+  epoxy: () => surf('epoxy'), // kalıp epoksi (IC, TO-92)
+  black: () => surf('abs', 0x141518, { rough: 0.55 }),
+  nylon: () => surf('pbt'), // başlık plastiği
+  white: () => surf('abs', 0xf1f1ee, { rough: 0.55 }),
+  cream: () => surf('abs', 0xe9e2cf, { rough: 0.7 }),
+  fr4: () => surf('fr4'), // kart kenarı (cam elyaf)
+  ceramic: () => surf('ceramic'),
+  rubber: () => surf('rubber'),
+  glass: () => surf('glass'),
 };
 
 export const MASK = {
@@ -273,7 +254,7 @@ export function pcb(w, d, { color = 'green', t = mm(1.6), radius = mm(1), holes 
     uv.setXY(i, (pos.getX(i) + w / 2) / w, 1 - (pos.getZ(i) + d / 2) / d);
   }
   tex.flipY = true;
-  const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.05, roughnessMap: grainTex() });
+  const topMat = new SurfStandardMaterial({ map: tex, roughness: 0.42, metalness: 0 }).setSurf(surfParams('mask'));
   const board = new THREE.Mesh(geo, [topMat, M.fr4()]);
   g.add(board);
   g.userData.pcbTex = tex;

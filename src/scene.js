@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { studioEnv, fitShadow, useStudioTone, KEY_DIR } from './render-env.js';
+import { setSurfaceTier } from './models/real/surface.js';
 import { QUALITY, AUTO, AUTO_STEPS, AutoQuality, RefreshMeter, expectedInterval, autoStart, gpuName, saveAutoStep, setLiveStep, savedQuality, pixelRatioFor } from './render-quality.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { termKey } from './circuit.js';
@@ -494,6 +495,7 @@ export class CircuitView {
   _applyQuality(q, pr = Infinity) {
     const Q = QUALITY[q];
     const prev = QUALITY[this.quality];
+    setSurfaceTier(q);
     const first = this._qualityApplied !== true;
     this._qualityApplied = true;
     this.quality = q;
