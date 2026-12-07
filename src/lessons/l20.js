@@ -1,5 +1,6 @@
 // Seviye 20 — Robotik
-// Motor ve tork, enkoderle ölçülü sürüş, PID çizgi takibi, robot kol kinematiği, denge robotu, sumo stratejisi.
+// Motor ve tork, enkoderle ölçülü sürüş, PID çizgi takibi, robot kol kinematiği, denge robotu, sumo stratejisi,
+// çizgi labirenti (kavşakta karar verme).
 // Uygulamalar Robot dünyasında (Araçlar → 🤖 Robot dünyası) yapılır; adımlar dünyanın son durumunu okur.
 import { robotCircuit, ROBOT_CODE, ROBOT_PROJECTS } from '../presets-robot.js';
 import { serialHas, noError, hasCode, sketch, sym, ARROW_DEF, plot } from './kit.js';
@@ -303,5 +304,44 @@ export const L20 = [
     ],
     summary: ['F_max = μ·m·g: kütle ve lastik kazanır.', 'Ara → saldır → kaç durum makinesi.', 'Kenar kontrolü her şeyden önce.'],
     further: 'Robot dünyasında rakip seviyesini **zor** yap. Arama yönünü rakibin son görüldüğü yöne çevirmek kazanma oranını artırıyor mu?',
+  },
+
+  // ------------------------------------------------------------------ 20.7 çizgi labirenti
+  {
+    id: 'l20-labirent',
+    level: 20,
+    title: '20.7 Çizgi labirenti ve karar verme',
+    tagline: 'Kavşağı tanı, kuralı uygula, çıkmazdan dön',
+    duration: '45 dk',
+    parts: ['Arduino Uno', 'L298N', '2 × TT motor', "5'li analog çizgi sensörü"],
+    goals: ['Sensör desenlerinden kavşak türünü (T, +, köşe, çıkmaz) tanımak', 'Sol el kuralını durum makinesi olarak kodlamak', 'Sensör–tekerlek uzaklığını hesaba katarak dönmek'],
+    theory: [
+      { h: 'Kavşaklar sensörde nasıl görünür?' },
+      { p: '5’li dizinin ortası (S3) çizgiyi izlerken kenar sensörleri (S1 solda, S5 sağda) yalnızca **yan bir yol** gelince siyah görür. Ortası da siyahken S1 siyahsa solda yol var; S5 siyahsa sağda. Kavşağı geçince ortası hâlâ siyahsa **düz** yol da vardır. Hiçbir sensör siyah değilse **çıkmaz yol**.' },
+      { table: { head: ['Desen (S1…S5)', 'Anlamı'], rows: [['□□■□□', 'Düz çizgi: izle'], ['■■■□□', 'Solda yol (sol köşe ya da sol T)'], ['□□■■■', 'Sağda yol'], ['■■■■■', 'T ya da + kavşak'], ['□□□□□', 'Çıkmaz (ya da bitiş/boşluk)']] } },
+      { box: 'mistake', text: 'Robot çizgide hafifçe salınırken bir kenar sensörü tek başına siyah görebilir. Kavşak saymak için **ortası da** siyah olmalı; yoksa robot her salınımda “kavşak” sanar.' },
+      { h: 'Sensör tekerleklerden önde' },
+      { p: 'Dizi, tekerlek ekseninin **9 cm önünde**. Kavşağı gördüğün anda dönersen robot yolun 9 cm gerisinde döner ve yeni yolu ıskalar. Önce **t = d / v** kadar ileri git (9 cm, 35 cm/s → ~0,26 s), sonra yerinde dön; dönüşü, ortadaki sensör yeni çizgiyi bulunca bitir.' },
+      { h: 'Sol el kuralı' },
+      { p: 'Sol elini duvara (çizgiye) koyup yürüyen biri, labirentte **döngü yoksa** mutlaka çıkışa varır. Kavşakta öncelik: **sol > düz > sağ**; çıkmazda **geri dön**. Robotun kararları kısa bir durum makinesidir: İZLE → (kavşak) → İLERLE → KARAR → DÖN → İZLE.' },
+      { box: 'tip', text: 'Robot dünyasında **📈 Telemetri**’yi aç: kavşakta sol/sağ motor gerilimlerinin ters işaretli olduğu yerler dönüşlerdir; çizgi konumu grafiği izlemenin ne kadar düzgün olduğunu gösterir.' },
+    ],
+    setup: () => withProjectCode('Çizgi labirenti', ROBOT_CODE.pidLine),
+    setupText: "Çizgi labirenti robotu kurulu ama kodu yalnızca **PID çizgi izleme** yapıyor: kavşakta karar vermiyor.",
+    world: { robot: 'linemaze' },
+    steps: [
+      { text: 'Robot dünyasında **Çizgi labirenti** pistini seç ve başlat. Robot çizgiyi izler ama ilk kavşakta karar veremez (en az 40 cm yol).', check: () => onTrack('linemaze') && (robotStats()?.distance ?? 0) > 40, why: 'PID yalnızca “çizginin neresindeyim” der; kavşakta hangi yola gideceğini söylemez.' },
+      { kind: 'predict', text: 'Robot bir **T kavşağına** (sol ve sağ yol var, düz yok) geldi. Sol el kuralına göre ne yapar?', options: ['Sağa döner', 'Sola döner', 'Düz gider', 'Geri döner'], answer: 1, why: 'Öncelik sol > düz > sağ: sol yol varsa her zaman sola.' },
+      { kind: 'calc', text: 'Dizi tekerleklerin **9 cm** önünde, robot **35 cm/s** gidiyor. Kavşağı görünce dönmeden önce kaç saniye ilerlemeli?', unit: 's', answer: 0.257, tol: 0.06, why: 't = d / v = 9 / 35 ≈ 0,26 s: tekerlekler kavşağın üstüne gelir, robot yerinde dönünce dizi yeni yolun üstüne düşer.' },
+      { text: '**Kod görevi:** kavşakları tanı ve sol el kuralını uygula; robot labirentin **bitişine** (sağ alttaki daire) varsın.', code: true, solution: ROBOT_CODE.lineMaze, check: (x) => onTrack('linemaze') && !!robotStats()?.goal && noError(x), why: 'Kenar + orta sensörle kavşağı tanı, tekerlekler kavşağa gelene dek ilerle, sol > düz > sağ, çıkmazda dön.' },
+      { kind: 'predict', text: 'Sol el kuralı hangi labirentte **çıkışı bulamayabilir**?', options: ['Çok uzun koridorlu', 'Hedef, döngü içindeki bir “ada”da ise', 'Sağa dönüşü çok olan', 'Çizgisi kalın olan'], answer: 1, why: 'Döngüsü olan labirentte duvarı izleyen robot adanın çevresini dolaşır, ortadaki hedefe hiç ulaşamaz. O zaman haritalama (ör. Trémaux, flood fill) gerekir.' },
+    ],
+    quiz: [
+      { q: 'Kavşak tespitinde neden yalnızca S1’in siyah görmesi yetmez?', options: ['S1 bozuk olabilir', 'Çizgi izlerken salınımda S1 tek başına siyah görebilir', 'S1 analog değildir', 'Kural öyle'], answer: 1, explain: 'Orta sensörün de siyah olması, gerçekten yan yol olduğunu doğrular.' },
+      { q: 'Dönüş ne zaman bitirilmeli?', options: ['Sabit 500 ms sonra', 'Ortadaki sensör yeni çizgiyi bulunca', 'Enkoder 20 darbe sayınca', 'Hiç'], answer: 1, explain: 'Sabit süre pil gerilimine ve zemine bağlıdır; sensör geri bildirimi her koşulda doğru açıda durdurur.' },
+      { q: 'İlk turda kaydedilen dönüş dizisi “S B L” (sağ, geri, sol) bir çıkmaza girip dönmeyi gösterir. Kısa yolda bu üçlü neye indirgenir?', options: ['L', 'S', 'B (geri)', 'R’den sonra L'], answer: 2, explain: 'Sağ + 180° + sol = 180°: kısa yolda bu kavşakta geri dönülür, yani o dal hiç ziyaret edilmez. (Klasik kısa yol kuralları: LBR→B, LBS→R, SBL→R, SBS→B, RBL→B, LBL→S.)' },
+    ],
+    summary: ['Kavşak = orta + kenar sensörü siyah; çıkmaz = hepsi beyaz.', 'Önce sensör–tekerlek uzaklığı kadar ilerle, sonra dön.', 'Sol el kuralı: sol > düz > sağ, çıkmazda geri; döngüsüz labirentte çıkışı garanti eder.'],
+    further: 'İlk geçişte her kavşaktaki kararı bir diziye kaydet (L, S, R, B) ve kısa yol kurallarıyla sadeleştir; ikinci turda robot çıkmazlara hiç girmeden bitişe gitsin.',
   },
 ];

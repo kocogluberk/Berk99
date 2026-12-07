@@ -28,7 +28,7 @@ const doSteps = (l) => l.steps.map((s, i) => [s, i]).filter(([s]) => (s.kind || 
 const codeStep = (l) => l.steps.find((s) => s.code);
 
 test('20.x robot dersleri: çözüm koduyla tüm "yap" adımları geçer', () => {
-  const plan = { 'l20-motor': 6, 'l20-enkoder': 10, 'l20-pid': 30, 'l20-kol': 25, 'l20-denge': 31, 'l20-sumo': 40 };
+  const plan = { 'l20-motor': 6, 'l20-enkoder': 10, 'l20-pid': 30, 'l20-kol': 25, 'l20-denge': 31, 'l20-sumo': 40, 'l20-labirent': 60 };
   try {
     for (const [id, secs] of Object.entries(plan)) {
       const l = L(id);
