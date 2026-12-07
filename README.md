@@ -30,8 +30,23 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
   - etiketli LiPo;
   - uçuş kartı ve güç kartı dokuları.
 - **Uçuş alanı:** gök ve ufuk pusu, büyük lekeli çim (doku tekrarı görünmez), toprak yol, beton pistler, cepheli binalar.
+- **Son işleme (yalnız Yüksek):**
+  - 4× MSAA kenar yumuşatma;
+  - ortam gölgelendirmesi (GTAO): köşe, tekerlek altı ve parça birleşimlerinde temas gölgesi;
+  - yalnız parlak kaynaklarda (LED, ikaz lambası, ampul) ışıma;
+  - hafif vinyet ve renk dengesi.
+  - Kare bütçesi koruması: kareler 42 ms'yi aşarsa önce ortam gölgelendirmesi, sonra ışıma kendiliğinden kapanır.
+- **Yıpranma ve yakın çekim:**
+  - Yüksek kipte 512 px dokular;
+  - metalde ince çizikler, akrilik ve cilada parmak izi, zeminde toz;
+  - fırçalanmış metalde yönlü (anizotropik) parlama;
+  - baskı devrelerde yol ve via kabartısı.
+- **Model detayları** (Yüksek ve Dengeli):
+  - Robot araba: pirinç ara direkler ve vidalar, Uno pin başlıkları, DC jak, kristal, klemens vidaları, Dupont konnektörleri, lastik yanağı yazısı, sonar tel örgüsü.
+  - Drone: bakır stator sargıları, pervane somunu, kol LED'leri, XT60 ve güç kabloları, pil kayışı, VTX anteni, ESC kartı, TPU kamera yuvası.
+  - Uçuş alanı: üç ağaç türü (çam, yapraklı, kavak; kabuk dokulu), çatı korkuluğu ve klima ünitesi, çim öbekleri (yalnız Yüksek).
 - **Kaliteye göre kademeli:** Ayarlar → Görüntü kalitesi seçimini izler.
-  - **Yüksek:** ortam yansıması, pürüz ve normal haritaları, 2048 yumuşak gölge.
+  - **Yüksek:** son işleme, ortam yansıması, pürüz ve normal haritaları, 2048 yumuşak gölge.
   - **Dengeli:** renk dokuları ve gölge; telefon için hafif.
   - **Pil tasarrufu:** düz malzemeler, eski görünümden de hızlı.
 

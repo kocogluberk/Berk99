@@ -574,7 +574,7 @@ export function wmat(kind, color, opts = {}) {
   }
   if (physical && clearcoat) {
     // cila üstünde leke / parmak izi
-    m.clearcoatRoughness = 0.2;
+    m.clearcoatRoughness = 0.1;
     m.clearcoatRoughnessMap = textureSet('glass').roughnessMap;
   }
   if (!physical && clearcoat) m.roughness = Math.max(0.12, rough * 0.6); // cilanın yerine daha parlak yüzey

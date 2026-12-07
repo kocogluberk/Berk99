@@ -45,7 +45,7 @@ const GradeShader = {
 };
 
 /** Çalışma süresi ölçeri (saf, test edilebilir) */
-export function frameGuard({ budget = BUDGET_MS, window = 30, gap = 250 } = {}) {
+export function frameGuard({ budget = BUDGET_MS, window = 12, gap = 1500 } = {}) {
   const s = [];
   let last = 0;
   let level = 0; // 0: hepsi açık, 1: AO kapalı, 2: AO + bloom kapalı
@@ -53,16 +53,24 @@ export function frameGuard({ budget = BUDGET_MS, window = 30, gap = 250 } = {}) 
     get level() {
       return level;
     },
-    /** her çizimde çağrılır; düzey düştüyse true döner */
-    tick(now) {
+    /**
+     * Her çizimde çağrılır; düzey düştüyse true döner.
+     * now: zaman damgası; cost: bu çizimin kendi süresi (ms). Kareler arası süre (gap'e kadar) ölçülür;
+     * daha uzun aralıkta yalnız çizimin kendisi bütçeyi aşıyorsa o süre sayılır. Karar ortancaya göre verilir.
+     */
+    tick(now, cost = 0) {
       const dt = now - last;
       last = now;
-      if (dt <= 0 || dt > gap) return false; // seyrek (isteğe bağlı) çizimler ölçülmez
-      s.push(dt);
+      let sample;
+      if (dt > 0 && dt <= gap) sample = Math.max(dt, cost);
+      else if (cost > budget) sample = cost;
+      else return false;
+      s.push(sample);
       if (s.length > window) s.shift();
       if (s.length < window || level >= 2) return false;
-      const avg = s.reduce((a, b) => a + b, 0) / s.length;
-      if (avg > budget) {
+      // ortanca: isteğe bağlı çizimde araya giren tek uzun bekleme yanlış alarm vermesin
+      const med = [...s].sort((a, b) => a - b)[s.length >> 1];
+      if (med > budget) {
         level++;
         s.length = 0;
         return true;
@@ -158,8 +166,9 @@ export function makePost(renderer, scene, camera, opts = {}) {
         ao.gtaoMaterial.defines.PERSPECTIVE_CAMERA = c.isPerspectiveCamera ? 1 : 0;
         ao.gtaoMaterial.needsUpdate = true;
       }
-      if (!globalThis.__noPostGuard && guard.tick(performance.now())) applyLevel();
+      const t0 = performance.now();
       composer.render();
+      if (!globalThis.__noPostGuard && guard.tick(t0, performance.now() - t0)) applyLevel();
     },
     setSize(sw, sh) {
       composer.setPixelRatio(renderer.getPixelRatio());

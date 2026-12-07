@@ -40,8 +40,18 @@ test('kare bütçesi aşılırsa önce AO, sonra bloom kapanır', () => {
 test('seyrek (isteğe bağlı) çizimler ölçülmez', () => {
   const g = frameGuard({ budget: 40, window: 5 });
   let t = 0;
-  for (let i = 0; i < 30; i++) g.tick((t += 1000));
+  for (let i = 0; i < 30; i++) g.tick((t += 3000), 5);
   assert.equal(g.level, 0);
+  // çok yavaş cihaz: kareler seyrek görünür ama her çizimin kendisi bütçeyi aşar
+  for (let i = 0; i < 6; i++) g.tick((t += 700), 600);
+  assert.equal(g.level, 1);
   g.reset();
+  // isteğe bağlı çizim: uzun bekleme + hızlı kare çiftleri ortancayı bozmaz
+  for (let i = 0; i < 20; i++) {
+    g.tick((t += 1200), 3);
+    g.tick((t += 16), 3);
+    g.tick((t += 16), 3);
+  }
+  assert.equal(g.level, 0);
   assert.equal(g.level, 0);
 });
