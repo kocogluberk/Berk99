@@ -396,6 +396,20 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
       roof.position.set(o.x, o.h + 0.1, o.z);
       roof.castShadow = true;
       g.add(b, roof);
+    } else if (o.type === 'zone') {
+      // uçuşa yasak bölge: yarı saydam kırmızı hacim, kenar çizgileri, zeminde çizgili alan ve ad etiketi
+      const geo = new THREE.BoxGeometry(o.w, o.h, o.d);
+      const vol = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
+      vol.position.set(o.x, o.h / 2, o.z);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.7 }));
+      edges.position.copy(vol.position);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.d), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.25, depthWrite: false }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(o.x, 0.03, o.z);
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(`⛔ ${o.name}`, { bg: '#ef4444', fg: '#fff', w: 320, h: 80, font: 'bold 40px sans-serif' }) }));
+      tag.scale.set(4, 1, 1);
+      tag.position.set(o.x, o.h + 0.8, o.z);
+      g.add(vol, edges, floor, tag);
     } else if (o.type === 'ring') {
       const ringM = new THREE.Mesh(new THREE.TorusGeometry(o.r, o.tube, 10, 48), mat(0xff7a1a, { roughness: 0.4, emissive: 0x401800 }));
       ringM.position.set(...o.c);

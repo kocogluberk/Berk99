@@ -23,6 +23,10 @@ const ring = (id, X, Y, h, headingDeg, r = 1.5) => {
 const tree = (X, Y, h = 6, r = 1.6) => ({ type: 'tree', x: X, z: -Y, h, r, trunk: h * 0.35 });
 const box = (X, Y, w, d, h, name) => ({ type: 'box', x: X, z: -Y, w, d, h, name });
 
+/** Uçuşa yasak bölge (dikdörtgen, her yükseklikte): X1..X2 doğu, Y1..Y2 kuzey. */
+const zone = (name, X1, Y1, X2, Y2) => ({ type: 'zone', name, X1, Y1, X2, Y2, x: (X1 + X2) / 2, z: -(Y1 + Y2) / 2, w: X2 - X1, d: Y2 - Y1, h: 14 });
+export const inZone = (o, X, Y, pay = 0) => X > o.X1 - pay && X < o.X2 + pay && Y > o.Y1 - pay && Y < o.Y2 + pay;
+
 const SCENERY = [tree(-14, 10), tree(-18, -6, 7), tree(22, 18, 8), tree(26, -14), tree(-6, -22, 5), tree(8, 26, 7)];
 
 /** Hareketli aracın güvertesindeki işaretin konumu (X doğu, Y kuzey). */
@@ -556,6 +560,107 @@ void loop() {}
       };
     },
   },
+  yasak: {
+    name: 'Yasak bölgeler',
+    desc: 'Hastane, trafo merkezi ve okulun üstü uçuşa yasak (her yükseklikte). Kalkış noktasından (26, 24) pistine yasak bölgelere girmeden, kısa bir yoldan uç ve in.',
+    limit: 150,
+    zones: [zone('Hastane', 5, -6, 12, 12), zone('Trafo merkezi', 12, 4, 30, 10), zone('Okul', 15, 19, 21, 32)],
+    obstacles() {
+      return [...this.zones, ...SCENERY];
+    },
+    pads: [
+      { X: 0, Y: 0, r: 1, kind: 'home' },
+      { X: 26, Y: 24, r: 2, kind: 'target' },
+    ],
+    code: `// Yasak bölgeler: 2 m'lik ızgarada BFS ile en kısa yolu bul, görüş hattıyla kısalt.
+// yasakMi(x, y, pay): nokta, payla genişletilmiş bir yasak bölgenin içindeyse 1.
+const int N = 23;                 // 23 × 23 hücre → X, Y: −10 … 34 m
+const float X0 = -10, Y0 = -10, H = 2;
+const float PAY = 1.5;            // bölge kenarından güvenlik payı (m)
+const float HX = 26, HY = 24;     // hedef pist
+int onceki[529];                  // BFS: her hücreye hangi hücreden gelindi
+int kuyruk[529];
+int yol[529];
+
+float hx(int i) { return X0 + (i % N) * H; }
+float hy(int i) { return Y0 + (i / N) * H; }
+int hucre(float x, float y) { return (int)((y - Y0) / H + 0.5) * N + (int)((x - X0) / H + 0.5); }
+
+// İki nokta arasındaki doğru parçası yasak bölgelere değmiyor mu? (0,5 m adımla örnekle)
+bool hatAcik(float x1, float y1, float x2, float y2) {
+  float d = sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+  int n = (int)(d / 0.5) + 1;
+  for (int k = 0; k <= n; k++) {
+    float t = (float)k / n;
+    if (yasakMi(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, PAY)) return false;
+  }
+  return true;
+}
+
+void setup() {
+  Serial.begin(9600);
+  Serial.print("Yasak bölge sayısı: ");
+  Serial.println(bolgeSayisi());
+  int bas = hucre(0, 0), son = hucre(HX, HY);
+  for (int i = 0; i < N * N; i++) onceki[i] = -1;
+  int ilk = 0, bit = 0;
+  kuyruk[bit++] = bas;
+  onceki[bas] = bas;
+  int dx[4] = {1, -1, 0, 0};
+  int dy[4] = {0, 0, 1, -1};
+  while (ilk < bit) {                       // genişlik öncelikli arama
+    int c = kuyruk[ilk++];
+    if (c == son) break;
+    for (int k = 0; k < 4; k++) {
+      int cx = c % N + dx[k], cy = c / N + dy[k];
+      if (cx < 0 || cy < 0 || cx >= N || cy >= N) continue;
+      int nb = cy * N + cx;
+      if (onceki[nb] != -1 || yasakMi(hx(nb), hy(nb), PAY)) continue;
+      onceki[nb] = c;
+      kuyruk[bit++] = nb;
+    }
+  }
+  if (onceki[son] == -1) { Serial.println("Yol bulunamadı!"); return; }
+  int n = 0;                                // hedeften geriye izle: yol[0] = hedef
+  for (int c = son; c != bas; c = onceki[c]) yol[n++] = c;
+  yol[n++] = bas;
+  Serial.print("Izgara yolu: ");
+  Serial.print(n);
+  Serial.println(" hücre");
+
+  hizAyarla(4);
+  kalkis(10);                               // ağaçların (8 m) üstünde uç
+  float x = 0, y = 0;
+  int i = n - 1;
+  while (i > 0) {
+    int j = 0;                              // hedefe en yakın, düz görülen hücre
+    while (j < i - 1 && !hatAcik(x, y, hx(yol[j]), hy(yol[j]))) j++;
+    x = hx(yol[j]);
+    y = hy(yol[j]);
+    Serial.print("Ara nokta: ");
+    Serial.print(x);
+    Serial.print(", ");
+    Serial.println(y);
+    git(x, y, 10);
+    i = j;
+  }
+  in();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const d = Math.hypot(run.body.pos[0] - 26, -run.body.pos[2] - 24);
+      const landed = !run.fc.armed && run.body.pos[1] < 0.05 && !run.body.crashed;
+      const z = Object.entries(run.zoneT || {});
+      if (z.length) return { ok: false, score: 0, text: `Yasak bölgeye girildi: ${z.map(([n, t]) => `${n} (${t.toFixed(1).replace('.', ',')} s)`).join(', ')}` };
+      if (!landed || d > 3) return { ok: false, score: 0, text: 'Hedef piste inilmedi.' };
+      let L = 0;
+      for (let k = 1; k < run.trail.length; k++) L += Math.hypot(run.trail[k].X - run.trail[k - 1].X, run.trail[k].Y - run.trail[k - 1].Y);
+      const score = Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, L - 58) * 1.5 - Math.max(0, d - 1.5) * 10)));
+      return { ok: true, score, text: `Yol ${L.toFixed(1)} m, hedefe ${d.toFixed(1)} m` };
+    },
+  },
   orman: {
     name: 'Orman geçidi',
     desc: 'Ağaçların arasından kuzeydeki açıklığa (0, 32) uç ve in. Taçların üstüne çıkmak yasak (en çok 4,5 m); ön engel sensörüyle (onMesafe) yolunu bul.',
@@ -669,6 +774,9 @@ export const MISSION_API = [
   ['salinim()', 'swingAngle', 'Askılı yükün ipinin düşeyle açısı (°); ip gevşekse 0.'],
   ['salinimX(), salinimY()', 'swingX', 'Salınım açısının doğu / kuzey bileşeni (°, yük o yönde).'],
   ['yukYerde()', 'loadOnGround', 'Askılı yük yere değiyorsa 1.'],
+  ['bolgeSayisi()', 'zoneCount', 'Uçuşa yasak bölge sayısı.'],
+  ['bolgeX1(i), bolgeY1(i), bolgeX2(i), bolgeY2(i)', 'zoneX1', 'i. yasak bölgenin köşeleri (m): X1…X2 doğu, Y1…Y2 kuzey.'],
+  ['yasakMi(x, y, pay)', 'isForbidden', '(x, y) noktası pay metre genişletilmiş bir yasak bölgedeyse 1.'],
   ['fotografCek()', 'takePhoto', 'Konumu kaydeden fotoğraf.'],
 ];
 
@@ -925,6 +1033,12 @@ export class MissionRun {
       salinimX: () => run.body.slingAngle().ax / D2R,
       salinimY: () => -run.body.slingAngle().az / D2R,
       yukYerde: () => (run.body.sling?.onGround ? 1 : 0),
+      bolgeSayisi: () => (run.mission.zones || []).length,
+      bolgeX1: ([i]) => run.mission.zones?.[num(i)]?.X1 ?? 0,
+      bolgeY1: ([i]) => run.mission.zones?.[num(i)]?.Y1 ?? 0,
+      bolgeX2: ([i]) => run.mission.zones?.[num(i)]?.X2 ?? 0,
+      bolgeY2: ([i]) => run.mission.zones?.[num(i)]?.Y2 ?? 0,
+      yasakMi: ([x, y, pay]) => ((run.mission.zones || []).some((o) => inZone(o, num(x), num(y), num(pay))) ? 1 : 0),
       fotografCek: () => {
         const e = est();
         run.photos.push({ X: e.x, Y: -e.zz, h: e.z - fc.home.alt, yaw: e.yaw, t: run.t });
@@ -957,7 +1071,7 @@ export class MissionRun {
       },
     };
     // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde' };
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi' };
     for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
     return {
       builtins: new Map(Object.entries(api)),
@@ -1016,6 +1130,9 @@ export class MissionRun {
     const e = this.body.pos;
     if (Math.round(this.t / DT) % 25 === 0) {
       this.trail.push({ t: this.t, X: e[0], Y: -e[2], h: e[1] });
+      if (this.mission.zones && e[1] > 0.3) {
+        for (const o of this.mission.zones) if (inZone(o, e[0], -e[2])) (this.zoneT ||= {})[o.name] = (this.zoneT[o.name] || 0) + 25 * DT;
+      }
       for (const [i, [X, Y]] of (this.mission.points || []).entries()) if (e[1] > 1 && Math.hypot(e[0] - X, -e[2] - Y) < 2.5) this.visited.add(i);
       const mv = this.mission.mover;
       if (mv && this.t >= 15 && this.t <= 55) {

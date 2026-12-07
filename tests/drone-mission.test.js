@@ -212,3 +212,16 @@ test('drone görevi: askılı yük — ip gerilince yükü taşır, sarkaç peri
   const r2 = finish(new MissionRun({ ...PRESETS.fs5 }, 'aski', rough));
   assert.ok(!r2.ok || r2.stars < 2, r2.text);
 });
+
+test('drone görevi: yasak bölgeler — BFS örnek kodu bölgelere girmeden hedefe iner, düz uçuş bölgeye girer', () => {
+  const r = new MissionRun({ ...PRESETS.fs5 }, 'yasak', MISSIONS.yasak.code);
+  const res = finish(r);
+  assert.ok(res.ok && res.stars === 3, res.text);
+  assert.ok(!r.zoneT, 'bölgeye girilmemeli');
+  assert.ok(r.serial.some((l) => /Ara nokta/.test(l.text)), 'ara noktalar yazılmalı');
+  const api = new MissionRun({ ...PRESETS.fs5 }, 'yasak', 'void setup(){ Serial.begin(9600); Serial.println(bolgeSayisi()); Serial.println(yasakMi(8, 4, 0)); Serial.println(yasakMi(0, 0, 1.5)); Serial.println(bolgeX2(1)); } void loop(){}');
+  for (let k = 0; k < 20; k++) api.step(0.1);
+  assert.deepEqual(api.serial.map((l) => l.text.trim()), ['3', '1', '0', '30']);
+  const straight = finish(new MissionRun({ ...PRESETS.fs5 }, 'yasak', 'void setup(){ kalkis(10); git(26, 24, 10); in(); } void loop(){}'));
+  assert.ok(!straight.ok && /Yasak bölgeye girildi: Hastane/.test(straight.text), straight.text);
+});
