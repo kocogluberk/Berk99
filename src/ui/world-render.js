@@ -1,0 +1,138 @@
+// Robot dünyası ve drone atölyesi için ortak görüntü katmanı: kalite kademesi, ton eşleme, ortam yansıması
+// (PMREM), gökyüzü / stüdyo arka planı. Ana sahnedeki (src/scene.js) kalite ayarını izler.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { QUALITY, AUTO, AUTO_STEPS, savedQuality, autoCap } from '../render-quality.js';
+import { setWorldTier } from '../models/real/textures.js';
+
+/** Kayıtlı kalite seçiminden dünya kademesi ('high' | 'balanced' | 'low') */
+export function pickTier(env = globalThis) {
+  const q = savedQuality(env);
+  if (q !== AUTO && QUALITY[q]) return q;
+  return AUTO_STEPS[autoCap(env)].q;
+}
+
+/** Kademe ayarları */
+export function tierOpts(tier) {
+  const Q = QUALITY[tier] || QUALITY.high;
+  return {
+    tier,
+    antialias: Q.antialias,
+    pixelRatio: Q.pixelRatio,
+    shadows: Q.shadows,
+    shadowSize: Q.shadowSize,
+    soft: Q.softShadows,
+    env: Q.environment,
+  };
+}
+
+/** Kademeye göre WebGLRenderer kurar ve doku kademesini ayarlar. */
+export function makeWorldRenderer(tier = pickTier()) {
+  const o = tierOpts(tier);
+  setWorldTier(tier);
+  const r = new THREE.WebGLRenderer({ antialias: o.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  r.setPixelRatio(Math.min(o.pixelRatio, window.devicePixelRatio || 1));
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  r.shadowMap.enabled = o.shadows;
+  r.shadowMap.type = o.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.05;
+  r.userData = { ...(r.userData || {}), world: o };
+  return r;
+}
+
+/** Güneş gölge haritası boyutu (kademe) */
+export const shadowSize = (r, base = 2048) => Math.min(base, r.userData?.world?.shadowSize || 1024);
+
+function equirect(draw, w = 512, h = 256) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  return t;
+}
+
+/** Açık hava göğü: zenitte koyu mavi, ufukta açık pus, yerde yeşil-gri; güneş halesi. */
+export function skyTexture({ sunAz = 0.62, sunEl = 0.62 } = {}) {
+  return equirect((g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#3d79c7');
+    gr.addColorStop(0.32, '#78aee6');
+    gr.addColorStop(0.48, '#cfe3f3');
+    gr.addColorStop(0.5, '#d4e2ea');
+    gr.addColorStop(0.56, '#c8d7de');
+    gr.addColorStop(1, '#a9b8b4');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    // güneş
+    const sx = sunAz * w;
+    const sy = (0.5 - sunEl / Math.PI) * h;
+    const halo = g.createRadialGradient(sx, sy, 0, sx, sy, h * 0.35);
+    halo.addColorStop(0, 'rgba(255,250,235,1)');
+    halo.addColorStop(0.05, 'rgba(255,246,220,0.9)');
+    halo.addColorStop(0.25, 'rgba(255,236,200,0.25)');
+    halo.addColorStop(1, 'rgba(255,236,200,0)');
+    g.fillStyle = halo;
+    g.fillRect(0, 0, w, h);
+    // ince bulut tülleri
+    g.globalAlpha = 0.18;
+    g.fillStyle = '#ffffff';
+    let s = 7;
+    const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 40; i++) {
+      const x = r() * w;
+      const y = h * (0.12 + r() * 0.3);
+      g.beginPath();
+      g.ellipse(x, y, 30 + r() * 70, 4 + r() * 8, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  });
+}
+
+/** Stüdyo: koyu lacivert, ufukta hafif aydınlık bant (yansımalarda yumuşak ışık kutusu). */
+export function studioTexture() {
+  return equirect((g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#20253f');
+    gr.addColorStop(0.42, '#2c3253');
+    gr.addColorStop(0.5, '#3a4166');
+    gr.addColorStop(0.56, '#20243a');
+    gr.addColorStop(1, '#121424');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    // üstte iki ışık kutusu (metallerde parlama verir)
+    g.fillStyle = 'rgba(255,255,255,0.55)';
+    g.fillRect(w * 0.2, h * 0.12, w * 0.12, h * 0.08);
+    g.fillRect(w * 0.62, h * 0.16, w * 0.1, h * 0.06);
+  });
+}
+
+/**
+ * Sahneye arka plan + ortam yansıması uygular. kind: 'sky' | 'studio'
+ * Dönen nesne dispose() ile serbest bırakılır.
+ */
+export function applyBackdrop(renderer, scene, kind = 'studio', { fog = null } = {}) {
+  const o = renderer.userData?.world || tierOpts('high');
+  const bg = kind === 'sky' ? skyTexture() : studioTexture();
+  scene.background = bg;
+  let envTex = null;
+  if (o.env) {
+    const pm = new THREE.PMREMGenerator(renderer);
+    if (kind === 'sky') envTex = pm.fromEquirectangular(bg).texture;
+    else envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    pm.dispose();
+    scene.environment = envTex;
+    scene.environmentIntensity = kind === 'sky' ? 0.8 : 0.55;
+  }
+  if (fog) scene.fog = fog;
+  return {
+    dispose() {
+      bg.dispose();
+      envTex?.dispose();
+    },
+  };
+}
