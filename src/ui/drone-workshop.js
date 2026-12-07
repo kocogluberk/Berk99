@@ -1989,7 +1989,9 @@ export class DroneWorkshop {
     const tx = pos[0] - Math.cos(yaw) * dist;
     const tz = pos[2] + Math.sin(yaw) * dist;
     const ty = Math.max(0.3, pos[1] + dist * 0.35);
-    const a = this._camInit ? Math.min(1, dt * 3) : 1;
+    // görev hızlandırılmış oynatılıyorsa (2×–8×) kamera da o oranda hızlı izlemeli
+    const rate = this.tab === 'mission' && this.misRun && !this.misRun.result ? this.misSpeed || 1 : 1;
+    const a = this._camInit ? Math.min(1, dt * 3 * rate) : 1;
     this._camInit = true;
     cam.position.x += (tx - cam.position.x) * a;
     cam.position.y += (ty - cam.position.y) * a;
