@@ -2,14 +2,15 @@
 // (PMREM), gökyüzü / stüdyo arka planı. Ana sahnedeki (src/scene.js) kalite ayarını izler.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { QUALITY, AUTO, AUTO_STEPS, savedQuality, autoCap } from '../render-quality.js';
+import { QUALITY, worldStep } from '../render-quality.js';
 import { setWorldTier } from '../models/real/textures.js';
 
-/** Kayıtlı kalite seçiminden dünya kademesi ('high' | 'balanced' | 'low') */
+/**
+ * Dünya kademesi ('high' | 'balanced' | 'low'): sabit kalite seçimi ya da (Otomatik kipte) ana sahnenin
+ * o an çalıştığı basamak. Tezgâhı Yüksek'te çizebilen telefon ve tablet robot/drone pencerelerini de Yüksek'te açar.
+ */
 export function pickTier(env = globalThis) {
-  const q = savedQuality(env);
-  if (q !== AUTO && QUALITY[q]) return q;
-  return AUTO_STEPS[autoCap(env)].q;
+  return worldStep(env).q;
 }
 
 /** Kademe ayarları */
@@ -28,8 +29,12 @@ export function tierOpts(tier) {
 }
 
 /** Kademeye göre WebGLRenderer kurar ve doku kademesini ayarlar. */
-export function makeWorldRenderer(tier = pickTier()) {
+export function makeWorldRenderer(tier) {
+  // kademe verilmediyse ana sahnenin basamağı: piksel oranı sınırı da oradan gelir
+  const step = tier ? { q: tier, pr: Infinity } : worldStep();
+  tier = step.q;
   const o = tierOpts(tier);
+  o.pixelRatio = Math.min(o.pixelRatio, step.pr);
   setWorldTier(tier);
   const r = new THREE.WebGLRenderer({ antialias: o.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: true });
   r.setPixelRatio(Math.min(o.pixelRatio, window.devicePixelRatio || 1));

@@ -214,8 +214,10 @@ export function buildLab(tr, { tier = 'high', floorY = -0.3, home = false, desk 
   texs.push(view);
   // gün ışığı manzarası: tonlamadan önce biraz parlak (ışık kaynağı gibi)
   const glow = mk(new THREE.MeshBasicMaterial({ map: view, color: new THREE.Color(1.35, 1.35, 1.35) }));
+  // Pil tasarrufunda dünya malzemeleri dokusuz gelir: zemin düz renkte kalır
+  const concrete = tier === 'high' || home ? null : wmat('concrete', 0xffffff).map;
   const M = {
-    floor: home ? wmat('parquet', 0xa47a52, { rough: 0.45 }) : tier === 'high' ? wmat('concrete', 0x8c9096, { rough: 0.42, normal: 0.35 }) : mk(new THREE.MeshLambertMaterial({ color: 0x8c9096, map: wmat('concrete', 0xffffff).map.clone() })),
+    floor: home ? wmat('parquet', 0xa47a52, { rough: 0.45 }) : tier === 'high' ? wmat('concrete', 0x8c9096, { rough: 0.42, normal: 0.35 }) : mk(new THREE.MeshLambertMaterial({ color: 0x8c9096, map: concrete ? concrete.clone() : null })),
     // boyalı sıva: düz, mat; doku haritası yok (ekranın büyük kısmını kaplar, ucuz kalsın)
     // Yüksek dışında mat boyalı yüzeyler Lambert (yansıma hesabı yok; ekranın büyük kısmında ucuz)
     wall: tier === 'high' ? wmat(null, home ? 0xebe3d6 : 0xe4e2dc, { rough: 0.92 }) : mk(new THREE.MeshLambertMaterial({ color: home ? 0xebe3d6 : 0xe4e2dc })),

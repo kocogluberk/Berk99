@@ -1,6 +1,7 @@
 // Robot dünyası ve drone atölyesi için son işleme (yalnız Yüksek kip):
 // MSAA → ortam gölgelendirmesi (GTAO, yarım çözünürlük) → [alan derinliği (isteğe bağlı)] → ışıma (bloom) → vinyet → ton eşleme.
 // Dengeli / Pil tasarrufu kiplerinde render() doğrudan renderer.render çağırır (ek maliyet yok).
+// Kare hızı düşerse sırayla alan derinliği, AO, bloom kapanır, yetmezse çözünürlük iner; düzelince geri açılır.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -15,6 +16,8 @@ export const postFor = (tier) => tier === 'high';
 
 /** Kare bütçesi: ardışık çizimlerin ortancası bu süreyi aşarsa sırayla (alan derinliği), AO, bloom kapanır */
 export const BUDGET_MS = 42;
+/** Efektler kapandıktan sonra da bütçe aşılıyorsa piksel oranı bu katsayılarla düşer (telefonda Yüksek kip için güvenlik ağı) */
+export const GUARD_SCALES = [0.8, 0.65];
 
 const GradeShader = {
   uniforms: {
@@ -45,17 +48,24 @@ const GradeShader = {
     }`,
 };
 
-/** Çalışma süresi ölçeri (saf, test edilebilir) */
-export function frameGuard({ budget = BUDGET_MS, window = 12, gap = 1500, levels = 2 } = {}) {
+/**
+ * Çalışma süresi ölçeri (saf, test edilebilir).
+ * recover > 0 ise kapatılan efekt geri açılır: ortanca bütçenin `recover` katının altında `hold` kare boyunca
+ * kalırsa bir düzey geri çıkar; geri açınca yine yavaşlarsa bekleme süresi iki katına çıkar (salınım olmasın).
+ */
+export function frameGuard({ budget = BUDGET_MS, window = 12, gap = 1500, levels = 2, recover = 0, hold = 240 } = {}) {
   const s = [];
   let last = 0;
   let level = 0; // 0: hepsi açık; her düzeyde bir efekt daha kapanır (en çok `levels`)
+  let calm = 0; // ortancanın eşiğin altında kaldığı kare sayısı
+  let wait = hold;
+  let since = Infinity; // son geri açmadan beri ölçülen kare sayısı
   return {
     get level() {
       return level;
     },
     /**
-     * Her çizimde çağrılır; düzey düştüyse true döner.
+     * Her çizimde çağrılır; düzey değiştiyse true döner.
      * now: zaman damgası; cost: bu çizimin kendi süresi (ms). Kareler arası süre (gap'e kadar) ölçülür;
      * daha uzun aralıkta yalnız çizimin kendisi bütçeyi aşıyorsa o süre sayılır. Karar ortancaya göre verilir.
      */
@@ -68,20 +78,36 @@ export function frameGuard({ budget = BUDGET_MS, window = 12, gap = 1500, levels
       else return false;
       s.push(sample);
       if (s.length > window) s.shift();
-      if (s.length < window || level >= levels) return false;
+      since++;
+      if (s.length < window) return false;
       // ortanca: isteğe bağlı çizimde araya giren tek uzun bekleme yanlış alarm vermesin
       const med = [...s].sort((a, b) => a - b)[s.length >> 1];
       if (med > budget) {
+        calm = 0;
+        if (level >= levels) return false;
+        if (since < wait * 2) wait = Math.min(wait * 2, 7200);
         level++;
         s.length = 0;
         return true;
       }
+      if (recover > 0 && level > 0 && med < budget * recover) {
+        if (++calm >= wait) {
+          level--;
+          calm = 0;
+          since = 0;
+          s.length = 0;
+          return true;
+        }
+      } else calm = 0;
       return false;
     },
     reset() {
       s.length = 0;
       level = 0;
       last = 0;
+      calm = 0;
+      wait = hold;
+      since = Infinity;
     },
   };
 }
@@ -173,11 +199,21 @@ export function makePost(renderer, scene, camera, opts = {}) {
   composer.addPass(new OutputPass());
 
   const off = dof ? 1 : 0; // alan derinliği varsa ilk kapanan odur
-  const guard = frameGuard({ levels: 2 + off });
+  const fx = 2 + off;
+  const guard = frameGuard({ levels: fx + GUARD_SCALES.length, recover: 0.6 });
+  const basePR = renderer.getPixelRatio();
   const applyLevel = () => {
     if (dof) dof.enabled = dofWant && guard.level < 1;
     ao.enabled = guard.level < 1 + off;
-    bloom.enabled = guard.level < 2 + off;
+    bloom.enabled = guard.level < fx;
+    // efektlerin hepsi kapalıyken de yavaşsa çözünürlük düşer (kare hızı düzelince geri çıkar)
+    const pr = basePR * (guard.level > fx ? GUARD_SCALES[guard.level - fx - 1] : 1);
+    if (Math.abs(renderer.getPixelRatio() - pr) > 1e-3) {
+      const sz = renderer.getSize(new THREE.Vector2());
+      renderer.setPixelRatio(pr);
+      composer.setPixelRatio(pr);
+      composer.setSize(sz.x, sz.y);
+    }
   };
   return {
     enabled: true,

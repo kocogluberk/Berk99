@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildLab, LAB_MARGIN } from '../src/ui/robot-lab.js';
+import { setWorldTier } from '../src/models/real/textures.js';
 
 const meshes = (g) => {
   let n = 0;
@@ -37,4 +38,17 @@ test('robot kol tezgâhı: zemin aşağıda, ayaklar var', () => {
   const box = new THREE.Box3().setFromObject(lab.group);
   assert.ok(Math.abs(box.min.y + 90) < 1);
   lab.dispose();
+});
+
+test('Pil tasarrufu kademesinde (dokusuz malzemeler) atölye çökmeden kurulur', () => {
+  setWorldTier('low');
+  try {
+    for (const opts of [{}, { home: true }, { desk: true, floorY: -90 }]) {
+      const lab = buildLab({ size: { w: 300, h: 200 } }, { tier: 'low', ...opts });
+      assert.ok(meshes(lab.group) >= 3);
+      lab.dispose();
+    }
+  } finally {
+    setWorldTier('high');
+  }
 });

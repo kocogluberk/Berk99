@@ -66,3 +66,34 @@ test('alan derinliği varken üç düzey: önce DOF, sonra AO, sonra bloom', () 
   for (let i = 0; i < 20; i++) g.tick((t += 60));
   assert.equal(g.level, 3);
 });
+
+test('kare hızı düzelince kapatılan efekt geri açılır; yine yavaşlarsa bekleme uzar', () => {
+  const g = frameGuard({ budget: 40, window: 5, levels: 2, recover: 0.6, hold: 30 });
+  let t = 0;
+  const run = (dt, n) => {
+    let changes = 0;
+    for (let i = 0; i < n; i++) changes += g.tick((t += dt)) ? 1 : 0;
+    return changes;
+  };
+  run(60, 6);
+  assert.equal(g.level, 1);
+  // bütçenin biraz altı (30 ms): geri açmak için yeterince rahat değil
+  assert.equal(run(30, 200), 0);
+  assert.equal(g.level, 1);
+  // rahat (16 ms): 30 kare sonra geri açılır
+  assert.equal(run(16, 20), 0);
+  assert.equal(run(16, 40), 1);
+  assert.equal(g.level, 0);
+  // geri açınca hemen yine yavaş: kapanır ve bir sonraki deneme iki kat bekler
+  run(60, 3);
+  assert.equal(g.level, 1);
+  assert.equal(run(16, 50), 0, 'ilk bekleme süresinde geri açılmaz');
+  assert.equal(run(16, 30), 1);
+  assert.equal(g.level, 0);
+  // geri açma kapalıyken (varsayılan) hiç açılmaz
+  const h = frameGuard({ budget: 40, window: 5 });
+  let u = 0;
+  for (let i = 0; i < 6; i++) h.tick((u += 60));
+  for (let i = 0; i < 2000; i++) h.tick((u += 16));
+  assert.equal(h.level, 1);
+});

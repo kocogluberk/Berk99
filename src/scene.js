@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { QUALITY, AUTO, AUTO_STEPS, AutoQuality, autoCap, savedQuality, pixelRatioFor } from './render-quality.js';
+import { QUALITY, AUTO, AUTO_STEPS, AutoQuality, RefreshMeter, expectedInterval, autoStart, gpuName, saveAutoStep, setLiveStep, savedQuality, pixelRatioFor } from './render-quality.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { termKey } from './circuit.js';
 import { getPart, localTerminals } from './parts/index.js';
@@ -63,6 +63,8 @@ export class CircuitView {
     this._activeUntil = 0;
     this._fastUntil = 0;
     this._tickAt = 0;
+    this._refresh = new RefreshMeter();
+    this._sinceRender = 0;
     this._emitters = [];
     this._shadowAt = 0;
     this._loopOn = false;
@@ -164,11 +166,13 @@ export class CircuitView {
   _initRenderer() {
     // kalite ayarı (Otomatik / Yüksek / Dengeli / Pil tasarrufu): piksel oranı, gölge, ortam yansıması, ışık sayısı
     this.qualityMode = savedQuality();
-    this.quality = this.qualityMode === AUTO ? AUTO_STEPS[autoCap()].q : this.qualityMode;
+    // otomatik kip: ekran kartı sınıfına (ve bu cihazda daha önce oturan basamağa) göre başlar
+    const first = this.qualityMode === AUTO ? AUTO_STEPS[autoStart().step] : { q: this.qualityMode, pr: Infinity };
+    this.quality = first.q;
     const Q = QUALITY[this.quality];
     // MSAA yalnızca oluştururken seçilebilir: pil tasarrufunda kapalı (değişiklik yeniden başlatınca geçerli)
     const r = new THREE.WebGLRenderer({ antialias: Q.antialias, powerPreference: 'high-performance' });
-    r.setPixelRatio(pixelRatioFor(this.quality, window.devicePixelRatio));
+    r.setPixelRatio(pixelRatioFor(this.quality, window.devicePixelRatio, first.pr));
     r.shadowMap.enabled = Q.shadows;
     r.shadowMap.type = Q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     // statik gölge: yalnızca sahne yapısı değişince (markShadows) ya da sim çalışırken seyrek yenilenir
@@ -414,11 +418,14 @@ export class CircuitView {
   setQuality(mode) {
     this.qualityMode = mode === AUTO || QUALITY[mode] ? mode : 'high';
     if (this.qualityMode === AUTO) {
-      this.auto = new AutoQuality({ cap: autoCap() });
+      this.auto = new AutoQuality(autoStart());
+      this._autoSaved = this.auto.step;
+      setLiveStep(this.auto.step);
       const s = AUTO_STEPS[this.auto.step];
       this._applyQuality(s.q, s.pr);
     } else {
       this.auto = null;
+      setLiveStep(null);
       this._applyQuality(this.qualityMode);
     }
   }
@@ -1941,8 +1948,16 @@ export class CircuitView {
 
   _tick() {
     const t0 = performance.now();
+    // ekranın yenileme aralığı (rAF her ekran karesinde gelir): otomatik kalite beklenen kare aralığını buna göre hesaplar
+    const period = this._refresh.tick(t0, this._sinceRender >= 2);
+    this._sinceRender++;
+    const budget = this._frameBudget(t0);
     // 1 ms tolerans: rAF zamanlaması titrer, 60 Hz ekranda kare atlanmasın
-    if (t0 - this._tickAt < this._frameBudget(t0) - 1.5) return;
+    if (t0 - this._tickAt < budget - 1.5) {
+      // çizim gerekmediği için beklenen kare: bir sonraki çizimle arası kare süresi sayılmaz
+      if (budget === FRAME_MS_IDLE) this._prevRendered = false;
+      return;
+    }
     this._tickAt = t0;
     // boşta/örtülüyken kareler ~50–67 ms arayla gelir: sınır bundan büyük olmalı, yoksa simülasyon gerçek zamanın gerisinde kalır
     const dt = Math.min(0.1, this.clock.getDelta());
@@ -1960,17 +1975,25 @@ export class CircuitView {
     if (this.live && now - this._shadowAt > (COARSE ? LIVE_SHADOW_MS_TOUCH : LIVE_SHADOW_MS)) this.renderer.shadowMap.needsUpdate = true;
     this._syncWireEnds();
     if (this.renderer.shadowMap.needsUpdate) this._shadowAt = now;
-    // otomatik kalite: art arda çizilen karelerin aralığını ölç
+    // otomatik kalite: art arda çizilen karelerin aralığını, bu ekranda ve bu kare sınırında beklenen aralıkla karşılaştır.
+    // Bilerek 30 kareye sınırlanan (dokunmatikte simülasyon sürerken) ya da 60 Hz'den yavaş ekranda gelen kareler
+    // kaliteyi yükseltmek için kanıt sayılmaz; sınırı tutturdukları sürece düşürmek için de sebep değildir.
     if (this.auto && this._lastRenderAt && this._prevRendered) {
-      const step = this.auto.sample(now - this._lastRenderAt);
+      const step = this.auto.sample(now - this._lastRenderAt, expectedInterval(budget, period), budget <= FRAME_MS + 0.5 && !this._refresh.slow);
       if (step != null) {
         const s = AUTO_STEPS[step];
+        setLiveStep(step);
         this._applyQuality(s.q, s.pr);
         this.cb.onQualityAuto?.(s.q);
+      } else if (this.auto.settled && this._autoSaved !== this.auto.step) {
+        // basamak bir süredir değişmedi: bu ekran kartı için hatırla (sonraki açılış buradan başlar)
+        this._autoSaved = this.auto.step;
+        saveAutoStep(this.auto.step, gpuName());
       }
     }
     this._lastRenderAt = now;
     this._prevRendered = true;
+    this._sinceRender = 0;
     if (this.guideGroup.children.length) {
       const k = 0.55 + 0.45 * Math.sin(performance.now() / 260);
       this.guideGroup.children.forEach((o) => {

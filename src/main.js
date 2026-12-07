@@ -52,7 +52,7 @@ const openPhoto = (...a) => loadPhoto().then((m) => m.openPhoto(...a));
 import { PRICES } from './prices.js';
 import { initPalette } from './ui/palette.js';
 import { analyzeSafety, hazardLevels } from './safety.js';
-import { QUALITY, QUALITY_KEYS, AUTO, saveQuality, defaultQuality } from './render-quality.js';
+import { QUALITY, QUALITY_KEYS, AUTO, saveQuality, defaultQuality, AUTO_STEPS } from './render-quality.js';
 import { initMobileLayout } from './ui/mobile-layout.js';
 import { SolderTool } from './solder/solder-tool.js';
 import { initAndroidLayout } from './ui/android-layout.js';
@@ -287,8 +287,8 @@ function updateStatusBar() {
 
 function simBudget() {
   const base = defaultQuality() === 'high' ? 14 : 8;
-  // otomatik kalite en alt kademelere indiyse cihaz zorlanıyor: simülasyona daha az süre ver
-  return view.auto && view.auto.step >= 2 ? Math.round(base * 0.75) : base;
+  // otomatik kalite en alt iki basamağa indiyse cihaz zorlanıyor: simülasyona daha az süre ver
+  return view.auto && view.auto.step >= AUTO_STEPS.length - 2 ? Math.round(base * 0.75) : base;
 }
 
 function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {

@@ -585,7 +585,8 @@ function buildRobot(o = {}) {
   const bumpers = [];
   for (let i = 0; i < (o.bumpers || 0); i++) {
     const side = o.bumpers === 1 ? 0 : i === 0 ? -1 : 1;
-    const plate = add(new THREE.BoxGeometry(0.3, 2, o.bumpers === 1 ? 12 : 6), wmat('brushed', 0xb5bcc4, { metal: 0.8, rough: 0.35 }), 10.6, 2.8, side * 3.4);
+    // her plakanın kendi malzemesi: basılınca yalnız o plaka kızarır (önbellekteki ortak malzeme boyanmaz)
+    const plate = add(new THREE.BoxGeometry(0.3, 2, o.bumpers === 1 ? 12 : 6), wmat('brushed', 0xb5bcc4, { metal: 0.8, rough: 0.35 }).clone(), 10.6, 2.8, side * 3.4);
     add(new THREE.BoxGeometry(1.4, 1, 1), std(0x111111), 9.8, 4.2, side * 3.4);
     bumpers.push(plate);
   }
