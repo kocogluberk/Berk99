@@ -154,6 +154,48 @@ export const EXTRA = {
     { q: 'Konum tut modunun açı modundan farkı?', options: ['GPS ile rüzgâra karşı yerinde kalır', 'Motorları kapatır', 'Kamera kullanır', 'Fark yok'], answer: 0, explain: 'Hız/konum döngüsü eğimi kendisi ayarlar.' },
     { q: 'PID ayarında oran darbesinde %60 aşım ve titreşim var. İlk adım?', options: ['D’yi artır ya da P’yi azalt', 'I’yı artır', 'Pili büyüt', 'Pervaneyi küçült'], answer: 0, explain: 'Az sönüm: D sönüm ekler, P itişi azaltır.' },
   ],
+  22: [
+    { q: 'Thevenin eşdeğeri 8 V, 2 MΩ olan bir düğüm 10 MΩ iç dirençli voltmetreyle ölçülüyor. Alet kaç volt gösterir?', options: ['8,00 V', '6,67 V', '4,00 V', '1,33 V'], answer: 1, explain: 'V = V_th · R_m / (R_th + R_m) = 8 · 10 / 12 ≈ 6,67 V; yükleme hatası −%16,7.' },
+    { q: 'Wheatstone köprüsünde R1 = 2 kΩ, R2 = 5 kΩ oran kollarıyla denge R3 = 1,2 kΩ’da sağlanıyor (R1·R_x = R2·R3). R_x?', options: ['480 Ω', '1,2 kΩ', '3 kΩ', '8,33 kΩ'], answer: 2, explain: 'R_x = R3 · R2 / R1 = 1,2 k · 5 / 2 = 3 kΩ. Sonuç kaynak geriliminden bağımsızdır.' },
+    { q: '±%1’lik iki dirençle kurulan 2:1 gerilim bölücüde (k = 0,5) çıkışın dirençlerden kaynaklanan en kötü durum bağıl hatası?', options: ['±%0,5', '±%1', '±%2', '±%4'], answer: 1, explain: '(1 − k) · (t₁ + t₂) = 0,5 · %2 = %1. İki direnç aynı yönde saparsa hata sıfırdır.' },
+    { q: 'Osiloskopta V_tt = 8 V okunan sinüs, 3 V’luk DC seviye üzerine binmiş. True RMS (DC dahil) ölçen alet yaklaşık kaç volt gösterir?', options: ['2,83 V', '4,12 V', '5,83 V', '7,00 V'], answer: 1, explain: 'V_ac,rms = 8 / (2√2) ≈ 2,83 V; V_rms = √(3² + 2,83²) ≈ 4,12 V.' },
+    { q: 'Bir iki kapılı devrenin girişinde 1,5 V, çıkışında 0,3 V (RMS) ölçülüyor. Gerilim kazancı?', options: ['−5 dB', '−7 dB', '−14 dB', '−20 dB'], answer: 2, explain: '20 · log₁₀(0,3 / 1,5) = 20 · log₁₀(0,2) ≈ −14 dB.' },
+  ],
+  23: [
+    { q: 'Bir sistemin adım cevabı s(t) = 1 − e^(−t/τ) ise dürtü cevabı h(t) nedir?', options: ['τ·e^(−t/τ)', '(1/τ)·e^(−t/τ)', '1 − e^(−t/τ)', 't·e^(−t/τ)'], answer: 1, explain: 'DZD sistemde h(t) = ds/dt = (1/τ)·e^(−t/τ).' },
+    { q: '±5 V, 100 Hz kare dalganın temel bileşeninin (100 Hz) tepe genliği yaklaşık kaç volttur?', options: ['3,18 V', '5 V', '6,37 V', '10 V'], answer: 2, explain: '4A/π = 20/π ≈ 6,37 V: temel bileşen kare dalganın tepesinden büyüktür.' },
+    { q: 'H(s) = (1 + s/1000) / (1 + s/100) sisteminin çok yüksek frekanstaki kazancı kaç dB’dir?', options: ['0 dB', '−10 dB', '−20 dB', '−40 dB'], answer: 2, explain: 's → ∞ için H → 100/1000 = 0,1 → −20 dB. Kutup −20 dB/dekad düşürür, bir dekad sonraki sıfır eğimi geri alır.' },
+    { q: 'Sönüm oranı ζ = 0,25 olan ikinci derece alçak geçiren sistemin doğal frekanstaki kazancı |H(jω₀)| kaçtır?', options: ['0,25', '0,5', '2', '4'], answer: 2, explain: '|H(jω₀)| = Q = 1/(2ζ) = 2.' },
+    { q: '70 Hz’lik bir sinüs f_s = 100 Hz ile örnekleniyor. Örneklerden hangi frekans okunur?', options: ['70 Hz', '35 Hz', '30 Hz', '170 Hz'], answer: 2, explain: '70 Hz > f_s/2 = 50 Hz: örtüşme olur, |70 − 100| = 30 Hz görünür.' },
+  ],
+  24: [
+    { q: 'Paralel plakalı kondansatörde plaka alanı 2 katına, plaka aralığı da 2 katına çıkarılırsa kapasitans?', options: ['4 katına çıkar', 'Değişmez', 'Yarıya iner', '2 katına çıkar'], answer: 1, explain: 'C = εA/d: pay ve payda aynı oranda büyür.' },
+    { q: 'N = 200 sarımlı solenoidin endüktansı 4 mH. Aynı gövdeye 600 sarım sarılırsa endüktans?', options: ['12 mH', '36 mH', '1,33 mH', '4 mH'], answer: 1, explain: 'L ∝ N²: 3² = 9 kat → 36 mH.' },
+    { q: 'İdeal bir trafonun primerine sabit (DC) akım uygulanıyor. Kararlı halde sekonder gerilimi?', options: ['n · V_primer', 'Sıfır', 'V_primer / n', 'Sonsuz'], answer: 1, explain: 'e = −N·dΦ/dt; akı değişmiyorsa endüklenen gerilim yoktur.' },
+    { q: 'Bir Hall levhasında akım ve levha aynı kalırken manyetik akı yoğunluğu 3 katına çıkarılıyor. Hall gerilimi?', options: ['Değişmez', '3 katına çıkar', '9 katına çıkar', '1/3’üne iner'], answer: 1, explain: 'V_H = I·B/(n·q·t): B ile doğru orantılı.' },
+    { q: 'C = 1 µF kondansatörün gerilimi 2000 V/s hızla artıyor. Plakalar arasındaki yer değiştirme akımı?', options: ['0,5 mA', '2 mA', '2 A', '0 (yalıtkandan akım geçmez)'], answer: 1, explain: 'I_d = C·dv/dt = 10⁻⁶ · 2000 = 2 mA; tellerdeki iletim akımına eşittir.' },
+  ],
+  25: [
+    { q: 'Bir trafonun boşta deneyinde 230 V’ta 0,2 A ve 15 W ölçülüyor. Bu güç esas olarak neyi gösterir?', options: ['Bakır (sargı) kaybını', 'Demir (çekirdek) kaybını', 'Yük gücünü', 'Kaçak reaktansı'], answer: 1, explain: 'Boşta akım çok küçük olduğundan I²R ihmal edilir; ölçülen güç histerezis ve girdap akımı kayıplarıdır.' },
+    { q: '48 V, R_a = 0,4 Ω DC motorun kalkış akımını 30 A ile sınırlamak için gereken seri yol verme direnci?', options: ['0,4 Ω', '1,2 Ω', '1,6 Ω', '2,0 Ω'], answer: 1, explain: 'R_toplam = 48 / 30 = 1,6 Ω → R_yol = 1,6 − 0,4 = 1,2 Ω.' },
+    { q: 'K = 0,2 V·s/rad, R_a = 1 Ω motor 100 V’ta 2 N·m moment üretiyor. Hız kaç rad/s?', options: ['500', '450', '490', '400'], answer: 1, explain: 'I = T/K = 10 A → E = 100 − 10 = 90 V → ω = 90 / 0,2 = 450 rad/s.' },
+    { q: '12 V’luk H-köprüde anahtar başına düşüm 1 V, D = 0,6. Motorun ortalama gerilimi?', options: ['7,2 V', '6,6 V', '6,0 V', '10 V'], answer: 2, explain: 'İletimde 12 − 2 = 10 V; V_ort = 0,6 × 10 = 6 V.' },
+    { q: '2 kutuplu, 50 Hz asenkron motor 2850 dev/dk’da dönüyor. Kayma?', options: ['%2,5', '%5', '%10', '%0'], answer: 1, explain: 'n_s = 120·50/2 = 3000 dev/dk → s = 150/3000 = %5.' },
+  ],
+  26: [
+    { q: '12 V RMS sekonderli trafo, ideal köprü doğrultucu, filtre yok. Çıkışın ortalama (DC) değeri?', options: ['≈ 5,4 V', '≈ 10,8 V', '12 V', '≈ 17 V'], answer: 1, explain: 'V_m = 12·√2 ≈ 17 V; tam dalga ortalaması 2V_m/π ≈ 10,8 V.' },
+    { q: 'Köprü doğrultucu + 2200 µF, yük akımı 0,5 A, 50 Hz şebeke. Dalgalanmanın üst sınırı yaklaşık?', options: ['≈ 0,23 V', '≈ 2,3 V', '≈ 4,5 V', '≈ 23 V'], answer: 1, explain: 'ΔV ≈ I/(f_d·C) = 0,5/(100 · 2200·10⁻⁶) ≈ 2,3 V (tam dalgada f_d = 100 Hz).' },
+    { q: 'Yarım dalga tristörlü doğrultucuda tetikleme açısı 0°’den 90°’ye çıkarılırsa ortalama çıkış?', options: ['Değişmez', 'Yarıya iner', 'Dörtte bire iner', 'Sıfır olur'], answer: 1, explain: 'V_ort = V_m(1 + cos α)/2π: (1 + 0)/(1 + 1) = 1/2.' },
+    { q: '15 V girişten 5 V, 0,8 A veren doğrusal regülatör soğutucusuz TO-220 kılıfta (θ_JA = 50 °C/W), ortam 25 °C. Jonksiyon sıcaklığı?', options: ['65 °C', '125 °C', '225 °C', '425 °C'], answer: 3, explain: 'P_D = (15 − 5)·0,8 = 8 W → T_J = 25 + 8·50 = 425 °C: soğutucusuz çalışamaz.' },
+    { q: '24 V DC’den beslenen H-köprü kare dalga eviricinin çıkışındaki temel bileşenin tepe değeri?', options: ['≈ 15,3 V', '≈ 21,6 V', '24 V', '≈ 30,6 V'], answer: 3, explain: 'V₁ = 4·V_DC/π = 4·24/π ≈ 30,6 V (RMS’i 0,9·24 = 21,6 V).' },
+  ],
+  27: [
+    { q: 'İleri yol kazancı G = 500, geri besleme H = 0,02 olan negatif geri beslemeli sistemde G %20 azalırsa kapalı çevrim kazancı yaklaşık ne kadar azalır?', options: ['%20', '%10', '≈ %2', '%0,02'], answer: 2, explain: 'T = GH = 10 → duyarlılık 1/(1 + T) = 1/11; %20 / 11 ≈ %2 (tam değer %2,2).' },
+    { q: 'Bir sürecin adım cevabı 8 s’de son değerin %98’ine oturuyor ve aşım yok. Birinci derece modelin zaman sabiti yaklaşık?', options: ['8 s', '4 s', '2 s', '0,5 s'], answer: 2, explain: 't_s ≈ 4τ → τ ≈ 2 s.' },
+    { q: 'G(s) = 1/(τs + 1) süreç, K = 9 oransal kontrol ve birim geri beslemeyle 2 V’luk adım referansa kalıcı durum hatası?', options: ['0 V', '0,2 V', '0,22 V', '1,8 V'], answer: 1, explain: 'e_ss = r/(1 + K) = 2/10 = 0,2 V; çıkış 1,8 V’ta kalır.' },
+    { q: 'Kapalı çevrim kutupları s = −3 ± j4 rad/s. Sönüm oranı ve yaklaşık yüzde aşım?', options: ['ζ = 0,8; %1,5', 'ζ = 0,6; %9,5', 'ζ = 0,75; %2,8', 'ζ = 0,6; %25'], answer: 1, explain: 'ω_n = 5, ζ = 3/5 = 0,6 → M_p = exp(−π·0,6/0,8) ≈ %9,5.' },
+    { q: 'Üç özdeş gecikmeli süreç 1/(τs + 1)³ oransal kontrolle hangi kazançta kararlılık sınırına gelir ve hangi açısal frekansta salınır?', options: ['K = 2; 1/τ', 'K = 8; √3/τ', 'K = 29; √6/τ', 'Hiçbir K’de kararsız olmaz'], answer: 1, explain: 'Routh: τ(8 − K)/3 = 0 → K = 8. Her kademe −60° → ωτ = √3; orada süreç kazancı 1/8.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */
