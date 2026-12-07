@@ -20,6 +20,12 @@ import { L18 } from './l18.js';
 import { L19 } from './l19.js';
 import { L20 } from './l20.js';
 import { L21 } from './l21.js';
+import { L22 } from './l22.js';
+import { L23 } from './l23.js';
+import { L24 } from './l24.js';
+import { L25 } from './l25.js';
+import { L26 } from './l26.js';
+import { L27 } from './l27.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -44,13 +50,19 @@ export const LEVELS = [
   { n: 17, track: 'uni', title: 'Elektronik I: diyot ve transistör devreleri', desc: 'Shockley diyot denklemi ve yük doğrusu, kırpıcı/kenetleyici/katlayıcı, BJT gerilim bölücü kutuplama ve kararlılık, ortak emetör yükselteç ve küçük sinyal modeli, MOSFET kare yasası ve ortak kaynak yükselteç.' },
   { n: 18, track: 'uni', title: 'Elektronik II: op-amp devreleri ve osilatörler', desc: 'İdeal op-amp kuralları, evirici/evirmeyen yükselteç, toplayıcı ve fark yükselteci, integratör ve türev alıcı, Sallen–Key aktif filtre, Schmitt tetikleyici ve relaksasyon osilatörü.' },
   { n: 19, track: 'uni', title: 'Sayısal sistemler, güç elektroniği ve kontrol', desc: 'Boole cebri ve Karnaugh haritası, D flip-flop ile sayıcı (sonlu durum makinesi), buck ve boost dönüştürücü, Arduino ile PI geri besleme kontrolü.' },
+  { n: 22, track: 'uni', title: 'Devre Teorisi ve Ölçme Laboratuvarı', desc: 'Ölçme tekniği: ölçü aletinin yükleme etkisi, Wheatstone köprüsü, tolerans ve belirsizlik yayılımı, osiloskopla tepe/RMS/faz ölçümü, iki kapılı devrede kazanç (dB) ve kesim frekansı.' },
+  { n: 23, track: 'uni', title: 'Lineer Sistem Teorisi: sinyaller ve sistemler', desc: 'Doğrusal zamanla değişmez sistemler, dürtü ve adım cevabı, Fourier serisi ve harmonikler, transfer fonksiyonu ve Bode çizimi, ikinci derece sistemler, örnekleme.' },
+  { n: 24, track: 'uni', title: 'Elektromanyetik Alan ve Dalga Teorisi', desc: 'Gauss yasası ve kapasitans, Ampère yasası ve endüktans, Faraday yasası ve karşılıklı endüksiyon, manyetik kuvvet, Maxwell denklemleri ve elektromanyetik dalga. Alan büyüklükleri devrede ölçülen değerlere bağlanır.' },
+  { n: 25, track: 'uni', title: 'Elektrik Makineleri', desc: 'Transformatör, DC makinenin eşdeğer devresi ve zıt EMK, hız–moment karakteristiği, PWM ve H-köprü ile sürme, fırçasız ve adım motorları.' },
+  { n: 26, track: 'uni', title: 'Güç Elektroniği', desc: 'Kontrolsüz ve kondansatör filtreli doğrultucular, tristörle faz kontrolü, regülatör verimi ve ısıl tasarım, evirici temeli. Dalga biçimleri osiloskopla ölçülür.' },
+  { n: 27, track: 'uni', title: 'Kontrol Sistemleri', desc: 'Blok diyagram ve geri besleme, birinci derece sistem tanılama, kalıcı durum hatası ve sistem tipi, ikinci derece kapalı çevrim ve aşım, Routh–Hurwitz kararlılığı ve kazanç payı.' },
 ];
 
 /** Seviye listesinin bölümleri: temel kurs ve üniversite dersleri */
 export const TRACKS = [
   { id: 'basic', title: 'Temel kurs', desc: 'Sıfırdan başlayıp Arduino, sensörler, güç ve lehime kadar.' },
-  { id: 'uni', title: 'Üniversite', desc: 'Elektrik-elektronik mühendisliği lisans konuları: devre analizi, geçici hal, AC güç, elektronik I–II, sayısal sistemler, güç elektroniği ve kontrol.' },
+  { id: 'uni', title: 'Üniversite', desc: 'Kırıkkale Üniversitesi Elektrik-Elektronik Mühendisliği lisans öğretim planındaki derslere göre: Devre Teorisi 1–2 ve ölçme laboratuvarı, Elektronik 1–2, Sayısal Elektronik, Lineer Sistem Teorisi, Elektromanyetik Alan ve Dalga Teorisi, Elektrik Makineleri, Güç Elektroniği, Kontrol Sistemleri.' },
 ];
 export const trackOf = (lv) => lv.track || 'basic';
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17, ...L18, ...L19, ...L20, ...L21];
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17, ...L18, ...L19, ...L20, ...L21, ...L22, ...L23, ...L24, ...L25, ...L26, ...L27];

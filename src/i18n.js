@@ -487,6 +487,8 @@ const DICT = {
   'Geçici hal: birinci ve ikinci derece devreler': 'Transients: first- and second-order circuits',
   'AC devre analizi ve güç': 'AC circuit analysis and power', 'Elektronik I: diyot ve transistör devreleri': 'Electronics I: diode and transistor circuits',
   'Elektronik II: op-amp devreleri ve osilatörler': 'Electronics II: op-amp circuits and oscillators',
+  'Devre Teorisi ve Ölçme Laboratuvarı': 'Circuit Theory and Measurement Laboratory', 'Lineer Sistem Teorisi: sinyaller ve sistemler': 'Linear System Theory: signals and systems',
+  'Elektromanyetik Alan ve Dalga Teorisi': 'Electromagnetic Field and Wave Theory', 'Elektrik Makineleri': 'Electrical Machines', 'Güç Elektroniği': 'Power Electronics', 'Kontrol Sistemleri': 'Control Systems',
   'Sayısal sistemler, güç elektroniği ve kontrol': 'Digital systems, power electronics and control',
   'Robotik': 'Robotics', 'Drone': 'Drone',
   '20.1 Motor, tork ve robotun hızı': '20.1 Motor, torque and robot speed', '20.2 Enkoderle ölçülü sürüş': '20.2 Measured driving with encoders',
