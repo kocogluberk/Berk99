@@ -240,6 +240,21 @@ test('paralel park: yan sonarla dar boşluğu geçer, uygun boşluğa çarpmadan
   assert.ok(!b.done() && !b.stats.parkIn && b.robot.x > 120, 'eşik büyükse robot boşluk bulmadan sona gitmeli');
 });
 
+test('jiroskop: MPU6050 getGyroZ/getAngleZ gövde dönüşünü izler; kaygan zeminde jiroskoplu kare kapanır, enkoderli açılır', () => {
+  const { w } = run('Jiroskopla kare', 20, { track: 'gyrosquare' });
+  const st = w.stats;
+  assert.ok(w.done() && st.checkpoints === 3 && st.homeErr < 5, JSON.stringify(st));
+  const c = ROBOT_PROJECTS.find((x) => x.name.startsWith('Jiroskopla kare')).build();
+  const u = c.components.find((k) => k.type === 'uno');
+  u.props.code = u.props.code.replace('const bool JIRO = true;', 'const bool JIRO = false;');
+  const sim = new Simulation(c);
+  const map = autoMap(c);
+  const b = createWorld('gyrosquare', worldOpts(map));
+  applyMotors(b, c, map);
+  for (let k = 0; k < 18 * 25 && !b.done(); k++) advanceWithRobot(sim, 1 / 25, b, c, map, { budgetMs: 1e9 });
+  assert.ok(!b.done() && b.stats.checkpoints < 3, 'enkoderle yön kaygan zeminde kaymalı');
+});
+
 test('sonar haritası: duvara bakan ışın uçta dolu, yolda boş hücre işaretler; tarayan robot alanı keşfeder', () => {
   const z = createWorld('free', { sonars: 1 });
   z.robot.x = 100;

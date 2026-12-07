@@ -214,7 +214,8 @@ export function writeSensors(world, circuit, map, sim = null) {
       const deg = (r) => Math.round((r * 180) / Math.PI);
       set(c, 'tiltX', R.tilt != null ? Math.round(R.tilt * 1800 / Math.PI) / 10 : deg(R.roll || 0));
       if (R.tilt == null) set(c, 'tiltY', deg(R.pitch || 0));
-      c.gyro = [R.tiltRate != null ? (R.tiltRate * 180) / Math.PI : 0, 0, (R.w * 180) / Math.PI];
+      // °/s; Z ekseni yukarı (gerçek MPU6050 gibi): sola dönüş +, robotun th’si ise sağa artar
+      c.gyro = [R.tiltRate != null ? (R.tiltRate * 180) / Math.PI : 0, 0, (-R.w * 180) / Math.PI];
     }
   }
   // tekerlek enkoderleri: disk açısından kenar sayısı (20 delik → tur başına 40 kenar)

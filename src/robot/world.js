@@ -324,6 +324,24 @@ Object.assign(TRACKS, {
     goal: { x: -100, z: -30, r: 8 },
     goalText: 'Yalnız tekerlek enkoderleriyle konumunu hesapla: A (80, 0) → B (120, 60) → C (40, 90) noktalarından geç ve başlangıca dön (x ileri, y sağ, cm)',
   },
+  gyrosquare: {
+    id: 'gyrosquare',
+    name: 'Kaygan zeminde kare',
+    kind: 'arena',
+    size: { w: 260, h: 220 },
+    lines: [],
+    walls: border(260, 220),
+    zones: [{ x: 0, z: 0, w: 250, h: 210, mu: 0.3, color: '#bfe3ff', label: 'kaygan zemin (μ 0,3)' }],
+    start: { x: -50, z: -50, th: 0 },
+    // 100 cm’lik kare, sağa dönüşlerle: A → B → C → başlangıç
+    checks: [
+      { x: 50, z: -50, r: 10, label: 'A' },
+      { x: 50, z: 50, r: 10, label: 'B' },
+      { x: -50, z: 50, r: 10, label: 'C' },
+    ],
+    goal: { x: -50, z: -50, r: 10 },
+    goalText: 'Kaygan zeminde kenarı 100 cm olan kareyi çiz: A, B, C köşelerinden geç ve başlangıçta dur (dönüşlerde tekerlekler kayar)',
+  },
   parking: (() => {
     // Kaldırım (z = 45) boyunca park etmiş üç araç; aralarında 30 cm (dar) ve 50 cm (uygun) boşluk.
     // Robot z = 0 şeridinde +x yönünde ilerler, sağ yan sonarla boşlukları ölçer.
@@ -912,7 +930,7 @@ export class RobotWorld {
   _progress(dt) {
     const R = this.robot;
     const st = this.stats;
-    if (this.track.id === 'odometry' && st.goal) {
+    if ((this.track.id === 'odometry' || this.track.id === 'gyrosquare') && st.goal) {
       // eve dönüş: robot durduğunda başlangıca kalan uzaklık
       st.homeErr = Math.hypot(R.x - this.track.start.x, R.z - this.track.start.z);
       st.homeStill = Math.abs(R.v) < 1 && Math.abs(R.w) < 0.2 ? (st.homeStill || 0) + dt : 0;
@@ -1246,6 +1264,8 @@ export class RobotWorld {
       case 'corridor':
         return st.goal && st.collisions === 0;
       case 'odometry':
+        return st.goal && st.collisions === 0 && st.homeStill > 0.5;
+      case 'gyrosquare':
         return st.goal && st.collisions === 0 && st.homeStill > 0.5;
       case 'parking':
         return !!st.parkIn && st.collisions === 0 && st.parkAng < 12 && st.parkStill > 0.5;

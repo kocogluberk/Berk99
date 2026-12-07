@@ -494,6 +494,9 @@ export function cLibraries(rt, fmtPrint) {
       let temp = 25;
       let gx = 0;
       let gy = 0;
+      let gz = 0;
+      let az = 0; // yaw: MPU6050_light gibi update() içinde gyro Z'nin integrali (manyetometre yok → kayar)
+      let lastT = null;
       const read = () => {
         const m = M.i2cFind('mpu6050', 3, 2);
         if (!m) return false;
@@ -502,6 +505,7 @@ export function cLibraries(rt, fmtPrint) {
         temp = m.props.temp;
         gx = m.gyro?.[0] ?? 0; // °/s — robot dünyası (denge robotu) yazar
         gy = m.gyro?.[1] ?? 0;
+        gz = m.gyro?.[2] ?? 0; // robot dünyası: sağa dönüş +
         return true;
       };
       const rad = (d) => (d * Math.PI) / 180;
@@ -511,16 +515,19 @@ export function cLibraries(rt, fmtPrint) {
         calcGyroOffsets: () => {},
         update: () => {
           read();
+          const t = rt.time;
+          if (lastT != null && t > lastT) az += gz * Math.min(0.1, t - lastT);
+          lastT = t;
         },
         getAngleX: () => ax,
         getAngleY: () => ay,
-        getAngleZ: () => 0,
+        getAngleZ: () => az,
         getAccX: () => -Math.sin(rad(ay)),
         getAccY: () => Math.sin(rad(ax)),
         getAccZ: () => Math.cos(rad(ax)) * Math.cos(rad(ay)),
         getGyroX: () => gx,
         getGyroY: () => gy,
-        getGyroZ: () => 0,
+        getGyroZ: () => gz,
         getTemp: () => temp,
       };
     },

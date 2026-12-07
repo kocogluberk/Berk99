@@ -1452,6 +1452,32 @@ export const CHALLENGES = [
     solution: () => robotProject('Paralel park'),
   },
   {
+    id: 'c-robot-jiro',
+    title: 'Kaygan zeminde kare: jiroskop',
+    difficulty: 3,
+    robot: 'gyrosquare',
+    brief: 'Zemin kaygan (μ 0,3). Robot kenarı **100 cm** olan kareyi çizip başlangıca dönmeli: **A, B, C** köşelerinden geç, başlangıçta dur. İki tekerlek enkoderi (**2**, **3**) ve bir **MPU6050** (A4/A5) var; ama kod yönü yalnız enkoderle ölçüyor ve her yerinde dönüşte tekerlekler kayıyor. Yönü gövdeden ölç.',
+    lesson: 'l20-jiro',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'wheelenc', 'mpu6050'],
+    hint: 'mpu.update() her döngüde; mpu.getAngleZ() sola dönüşte artar (°). Dönüşü hedef açıya göre bitir (yaklaşınca yavaşla, durunca kalan hatayı düzelt), düz giderken (hedef − açı) ile küçük bir P düzeltmesi yap.',
+    start: () => robotProject('Jiroskopla kare', ROBOT_CODE.gyro.replace('const bool JIRO = true;', 'const bool JIRO = false;')),
+    score(x) {
+      const r = robotRun(x, 'gyrosquare', 25);
+      const st = r.st;
+      const e = st.homeErr;
+      const fmt = (v) => (v != null ? v.toFixed(1).replace('.', ',') : '—');
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `A, B, C köşelerinden sırayla geçti (${st.checkpoints}/3)`, ok: st.checkpoints >= 3, req: true },
+        { text: `Başlangıca döndü ve durdu (${fmt(e)} cm)`, ok: st.goal && st.homeStill > 0.5 && st.collisions === 0, req: true },
+        { text: `Başlangıca 3 cm’den yakın (${fmt(e)} cm)`, ok: st.goal && e != null && e < 3 },
+        { text: `18 s’den kısa (${st.goal ? sec(st.time) : '—'})`, ok: st.goal && st.time < 18 },
+      ]);
+    },
+    solution: () => robotProject('Jiroskopla kare'),
+  },
+  {
     id: 'c-robot-odometri',
     title: 'Odometri: enkoderle konum hesabı',
     difficulty: 3,

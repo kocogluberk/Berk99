@@ -1372,6 +1372,115 @@ function parkingBot() {
   return c;
 }
 
+ROBOT_CODE.gyro = `// Jiroskopla kare: kaygan zeminde 100 cm’lik kare çiz.
+// Düz gidişte yol enkoderden, yön MPU6050 jiroskobundan (getAngleZ: sola dönüş +, °).
+// Kaygan zeminde yerinde dönerken tekerlekler kayar: enkoder “döndüm” der ama gövde dönmemiştir.
+${MOTORS}
+#include <Wire.h>
+#include <MPU6050_light.h>
+MPU6050 mpu(Wire);
+
+const bool JIRO = true;                 // false: yönü yalnız enkoderle ölç (kaymaya açık)
+const float ADIM = 20.73 / 40;          // CHANGE: turda 40 kenar
+const float ACIKLIK = 13.0;
+volatile long solSay = 0, sagSay = 0;
+float hedefYon = 0;                     // MPU açısı cinsinden (°)
+
+void solKesme() { solSay++; }
+void sagKesme() { sagSay++; }
+
+long oku(volatile long &n) { noInterrupts(); long v = n; interrupts(); return v; }
+
+void dur(int ms) {
+  motorlar(0, 0);
+  unsigned long t0 = millis();
+  while (millis() - t0 < ms) { mpu.update(); delay(5); }
+}
+
+// cm kadar düz git; yön hatasını jiroskopla düzelt
+void ileri(float cm) {
+  long a0 = oku(solSay), b0 = oku(sagSay);
+  while (true) {
+    mpu.update();
+    float yol = ((oku(solSay) - a0) + (oku(sagSay) - b0)) / 2.0 * ADIM;
+    if (yol >= cm) break;
+    long dA = oku(solSay) - a0, dB = oku(sagSay) - b0;
+    // + ise sola dönmek gerek. Enkoderle: sol tekerlek fazla gittiyse robot sağa sapmıştır
+    float e = JIRO ? hedefYon - mpu.getAngleZ() : (dA - dB) * ADIM / ACIKLIK * 57.3;
+    int duz = constrain(e * 8, -60, 60);
+    int v = cm - yol < 15 ? 120 : 170;
+    motorlar(v - duz, v + duz);
+    delay(5);
+  }
+  dur(300);
+}
+
+// sağa derece kadar yerinde dön
+void sagaDon(float derece) {
+  hedefYon -= derece;
+  if (JIRO) {
+    for (int deneme = 0; deneme < 3; deneme++) {
+      unsigned long t0 = millis();
+      while (millis() - t0 < 4000) {
+        mpu.update();
+        float e = hedefYon - mpu.getAngleZ();
+        if (abs(e) < 1.0) break;
+        int h = abs(e) > 25 ? 150 : 115;
+        if (e < 0) motorlar(h, -h); else motorlar(-h, h);
+        delay(5);
+      }
+      dur(250);
+      if (abs(hedefYon - mpu.getAngleZ()) < 2.0) break;
+    }
+  } else {
+    // enkoder: her tekerlek (derece/360)·π·ACIKLIK kadar yol almalı
+    float yay = derece / 360.0 * PI * ACIKLIK;
+    long a0 = oku(solSay);
+    while ((oku(solSay) - a0) * ADIM < yay) { mpu.update(); motorlar(150, -150); delay(5); }
+    dur(250);
+  }
+}
+
+void setup() {
+  motorKur();
+  pinMode(2, INPUT); pinMode(3, INPUT);
+  attachInterrupt(digitalPinToInterrupt(2), solKesme, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(3), sagKesme, CHANGE);
+  Serial.begin(9600);
+  Wire.begin();
+  mpu.begin();
+  mpu.calcOffsets();                    // dururken jiroskop sıfırını ölç
+  for (int k = 0; k < 4; k++) {
+    ileri(100);
+    if (k < 3) sagaDon(90);
+    Serial.print("Köşe "); Serial.print(k + 1);
+    Serial.print(": yön "); Serial.println(mpu.getAngleZ(), 1);
+  }
+}
+
+void loop() {}
+`;
+
+function gyroBot() {
+  const k = base(ROBOT_CODE.gyro);
+  const { c, b, P, W } = k;
+  const m = c.addComponent('mpu6050', {}, { x: -10, z: 4 });
+  W(P(b, '5V'), P(m, 'VCC'), 'red');
+  W(P(b, 'GND'), P(m, 'GND'), 'black');
+  W(P(b, 'A4'), P(m, 'SDA'), 'blue');
+  W(P(b, 'A5'), P(m, 'SCL'), 'yellow');
+  [
+    ['2', -8],
+    ['3', 8],
+  ].forEach(([pin, x]) => {
+    const e = c.addComponent('wheelenc', {}, { x, z: 16 });
+    W(P(b, '5V'), P(e, 'VCC'), 'red');
+    W(P(b, 'GND'), P(e, 'GND'), 'black');
+    W(P(b, pin), P(e, 'D0'), pin === '2' ? 'blue' : 'green');
+  });
+  return c;
+}
+
 ROBOT_CODE.convoy = `// Konvoy: çizgiyi izle, öndeki robotu 30 cm arayla takip et (adaptif hız, PID).
 // Hata = ölçülen aralık − 30. Uzaklaşınca hızlan, yaklaşınca yavaşla; I terimi lider sabit
 // hızla giderken gereken PWM'i (kalıcı hatayı) kendisi bulur, D yaklaşma hızına tepki verir.
@@ -1450,4 +1559,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Konvoy: lideri 30 cm arayla takip (PID)', build: convoyBot, robot: { track: 'convoy' } },
   { group: G, name: 'Odometri: enkoderle üç nokta ve eve dönüş', build: odometryBot, robot: { track: 'odometry' } },
   { group: G, name: 'Paralel park: yan sonarla boşluk ölçme', build: parkingBot, robot: { track: 'parking' } },
+  { group: G, name: 'Jiroskopla kare: kaygan zeminde yön tutma', build: gyroBot, robot: { track: 'gyrosquare' } },
 ];
