@@ -1097,7 +1097,7 @@ export class RobotWindow {
     this.controls.addEventListener('change', () => (this._dirty = Math.max(this._dirty, 2)));
     this._buildScene();
     // son işleme (yalnız Yüksek kip; diğerlerinde doğrudan çizim). Sahne birimi cm.
-    this.post = makePost(r, this.scene, this.camera, { ao: { radius: 5, thickness: 6, intensity: 0.95 } });
+    this.post = makePost(r, this.scene, this.camera, { ao: { radius: 5, thickness: 6, intensity: 0.95 }, dof: { aperture: 0.00004, maxblur: 0.006 } });
     const size = () => {
       const w = Math.max(50, host.clientWidth);
       const h = Math.max(50, host.clientHeight);
@@ -1183,6 +1183,7 @@ export class RobotWindow {
     // mekân: robotik atölyesi (robot süpürge: ev odası); oda duvarları görünür arka plandır, sis yok
     this._backdrop = applyBackdrop(this.renderer, scene, 'studio');
     scene.background = new THREE.Color(0x2a2d33);
+    this.renderer.toneMappingExposure = 1.0; // iç mekân: beyaz pist matı patlamasın
     const home = !!tr.furniture;
     const lab = buildLab(tr, { tier: worldTier(), home, floorY: this.world.isArm ? -90 : -0.3, desk: !!this.world.isArm });
     scene.add(lab.group);
@@ -1644,7 +1645,9 @@ export class RobotWindow {
       // serbest kipe geçişte kamera yerinde kalsın
       this.controls.target.set(f.look[0], f.look[1], f.look[2]);
       busy ||= f.moving;
-    }
+      // alan derinliği (Yüksek): odak robotta
+      this.post?.setDOF(true, Math.hypot(f.pos[0] - p.x, f.pos[1] - p.y - 4, f.pos[2] - p.z));
+    } else this.post?.setDOF(false);
     return busy;
   }
 

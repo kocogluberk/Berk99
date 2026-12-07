@@ -13,20 +13,34 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - **Prosedürel yüzeyler:** Yüzeyler kod içinde üretilen dokularla kaplanır, dışarıdan dosya ya da bağımlılık gelmez.
   - Dokular: karbon fiber örgü, fırçalanmış ve eloksal metal, ok desenli lastik, ahşap ve parke, kumaş, vinil, beton, toprak, çim, pencereli bina cephesi, delikli motor çanı.
   - Her doku renk, pürüz ve normal haritası olarak döşenebilir biçimde üretilir; büyük ve küçük kutularda aynı yoğunlukta durur.
-- **Robot araba:**
-  - dişli lastikler ve 6 kollu jant;
-  - metal kutulu TT motorlar;
+- **Mekânlar:**
+  - Robotlar bir robotik atölyesinde yarışır. Pist matı beton zemine serilidir ve çevresinde sarı-siyah güvenlik şeridi vardır.
+  - Atölyede pencerelerden gün ışığı ve tavan ışık panelleri vardır. Tezgâhlarda osiloskop, havya istasyonu, dizüstü ve 3B yazıcı durur; ayrıca alet panosu, çelik raf, beyaz tahta ve tabure bulunur.
+  - Robot süpürge kendi ev odasında çalışır; robot kol bir tezgâhın üstündedir.
+  - Drone tasarımı açık havada, uçuş sahasındaki katlanır masada yapılır. Uçuş alanında kalkış pistinin köşelerinde trafik konileri durur.
+  - Atölyenin statik parçaları malzemeye göre tek ağda birleştirilir. Pil tasarrufu kipinde yalnız zemin, duvarlar ve pencere ışığı kalır.
+- **Takip kamerası:**
+  - Robot pozu iki simülasyon adımı arasında ara değerle her karede çizilir.
+  - Kamera robotun yönünü ve konumunu kritik sönümlü yayla izler. Çizgi izleyen robot yalpalasa da görüntü kaymaz.
+  - Varsayılan çekim alçaktır (robotun 45 cm arkası, 22 cm yükseklik), robot kadrajı doldurur.
+  - Yüksek kipte arka plan hafif flu olur (alan derinliği).
+- **Robot araba (gerçek ölçü ve renk):**
+  - 3 mm şeffaf akrilik şase;
+  - 65×26 mm dişli lastikler ve sarı ABS jant;
+  - mat sarı dişli kutulu TT motorlar;
   - baskı devreli Arduino Uno ve L298N (yollar, pedler, entegre, serigrafi);
-  - kanatlı alüminyum soğutucu;
-  - parlak 18650 hücreler.
+  - kanatlı alüminyum soğutucu ve 18650 hücreler;
+  - Ø1.6 mm Dupont kablolar;
+  - TCRT5000 çizgi sensörü modülü.
+  - Sensör ışınları görünür ama sahneyi kaplamaz.
 - **Robot sahneleri:**
   - Pist zemini türüne göre vinil baskı, kontrplak ya da parke; robot süpürge odasında kumaş kanepe, ahşap dolap ve cam masa.
-  - Sumo ringi kauçuk kaplı, robot kol eloksal alüminyumdan.
-  - Arabalar cilalı boyalı.
+  - Sumo ringi kauçuk kaplıdır. Rakip mini sumo siyah eloksal alüminyum gövdelidir. Robot kolda alüminyum braket ve siyah MG996R servolar vardır.
+  - Arabalar gerçek tonlarda cilalı boyalı.
 - **Drone:**
   - vernikli karbon gövde ve kollar;
-  - soğutma delikli motor çanı;
-  - yarı saydam polikarbonat pervaneler;
+  - soğutma delikli, koyu titanyum motor çanı;
+  - gerçek profilli, yarı saydam polikarbonat pervaneler (önde turuncu, arkada füme);
   - etiketli LiPo;
   - uçuş kartı ve güç kartı dokuları.
 - **Uçuş alanı:** gök ve ufuk pusu, büyük lekeli çim (doku tekrarı görünmez), toprak yol, beton pistler, cepheli binalar.
@@ -34,8 +48,9 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
   - 4× MSAA kenar yumuşatma;
   - ortam gölgelendirmesi (GTAO): köşe, tekerlek altı ve parça birleşimlerinde temas gölgesi;
   - yalnız parlak kaynaklarda (LED, ikaz lambası, ampul) ışıma;
+  - robot takip çekiminde alan derinliği (odak robotta);
   - hafif vinyet ve renk dengesi.
-  - Kare bütçesi koruması: kareler 42 ms'yi aşarsa önce ortam gölgelendirmesi, sonra ışıma kendiliğinden kapanır.
+  - Kare bütçesi koruması: kareler 42 ms'yi aşarsa sırayla alan derinliği, ortam gölgelendirmesi ve ışıma kendiliğinden kapanır.
 - **Yıpranma ve yakın çekim:**
   - Yüksek kipte 512 px dokular;
   - metalde ince çizikler, akrilik ve cilada parmak izi, zeminde toz;

@@ -1,5 +1,5 @@
 // Robot dünyası ve drone atölyesi için son işleme (yalnız Yüksek kip):
-// MSAA → ortam gölgelendirmesi (GTAO, yarım çözünürlük) → ışıma (bloom, yalnız parlak kaynaklar) → vinyet → ton eşleme.
+// MSAA → ortam gölgelendirmesi (GTAO, yarım çözünürlük) → [alan derinliği (isteğe bağlı)] → ışıma (bloom) → vinyet → ton eşleme.
 // Dengeli / Pil tasarrufu kiplerinde render() doğrudan renderer.render çağırır (ek maliyet yok).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -8,11 +8,12 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 
 /** Son işleme bu kademede açık mı */
 export const postFor = (tier) => tier === 'high';
 
-/** Kare bütçesi: ardışık çizimlerin ortalaması bu süreyi aşarsa önce AO, sonra bloom kapanır */
+/** Kare bütçesi: ardışık çizimlerin ortancası bu süreyi aşarsa sırayla (alan derinliği), AO, bloom kapanır */
 export const BUDGET_MS = 42;
 
 const GradeShader = {
@@ -45,10 +46,10 @@ const GradeShader = {
 };
 
 /** Çalışma süresi ölçeri (saf, test edilebilir) */
-export function frameGuard({ budget = BUDGET_MS, window = 12, gap = 1500 } = {}) {
+export function frameGuard({ budget = BUDGET_MS, window = 12, gap = 1500, levels = 2 } = {}) {
   const s = [];
   let last = 0;
-  let level = 0; // 0: hepsi açık, 1: AO kapalı, 2: AO + bloom kapalı
+  let level = 0; // 0: hepsi açık; her düzeyde bir efekt daha kapanır (en çok `levels`)
   return {
     get level() {
       return level;
@@ -67,7 +68,7 @@ export function frameGuard({ budget = BUDGET_MS, window = 12, gap = 1500 } = {})
       else return false;
       s.push(sample);
       if (s.length > window) s.shift();
-      if (s.length < window || level >= 2) return false;
+      if (s.length < window || level >= levels) return false;
       // ortanca: isteğe bağlı çizimde araya giren tek uzun bekleme yanlış alarm vermesin
       const med = [...s].sort((a, b) => a - b)[s.length >> 1];
       if (med > budget) {
@@ -87,6 +88,7 @@ export function frameGuard({ budget = BUDGET_MS, window = 12, gap = 1500 } = {})
 
 /**
  * opts.ao: { radius, thickness, intensity } — sahnenin birim ölçeğine göre (robot cm, drone m)
+ * opts.dof: { aperture, maxblur } — alan derinliği geçişi kurulur (başta kapalı; setDOF ile açılır)
  */
 export function makePost(renderer, scene, camera, opts = {}) {
   const tier = renderer.userData?.world?.tier || 'high';
@@ -99,6 +101,7 @@ export function makePost(renderer, scene, camera, opts = {}) {
       },
       setSize() {},
       setAO() {},
+      setDOF() {},
       dispose() {},
     };
   }
@@ -142,6 +145,26 @@ export function makePost(renderer, scene, camera, opts = {}) {
   ao.blendIntensity = opts.ao?.intensity ?? 0.9;
   composer.addPass(ao);
 
+  // alan derinliği: odak dışı arka plan hafif bulanık (yakın çekim fotoğraf hissi); kare bütçesinde ilk kapanan
+  let dof = null;
+  if (opts.dof) {
+    dof = new BokehPass(scene, camera, { focus: 50, aperture: opts.dof.aperture ?? 0.00003, maxblur: opts.dof.maxblur ?? 0.005 });
+    dof.enabled = false;
+    // derinlik çiziminde arka plan rengi derinlik gibi okunmasın (AO'daki gibi)
+    const dofRender = dof.render.bind(dof);
+    dof.render = (...a) => {
+      const bg = dof.scene.background;
+      dof.scene.background = null;
+      try {
+        dofRender(...a);
+      } finally {
+        dof.scene.background = bg;
+      }
+    };
+    composer.addPass(dof);
+  }
+  let dofWant = false;
+
   const bloom = new UnrealBloomPass(new THREE.Vector2(w >> 1, h >> 1), opts.bloom?.strength ?? 0.3, 0.4, opts.bloom?.threshold ?? 1.7);
   composer.addPass(bloom);
 
@@ -149,20 +172,26 @@ export function makePost(renderer, scene, camera, opts = {}) {
   composer.addPass(grade);
   composer.addPass(new OutputPass());
 
-  const guard = frameGuard();
+  const off = dof ? 1 : 0; // alan derinliği varsa ilk kapanan odur
+  const guard = frameGuard({ levels: 2 + off });
   const applyLevel = () => {
-    ao.enabled = guard.level < 1;
-    bloom.enabled = guard.level < 2;
+    if (dof) dof.enabled = dofWant && guard.level < 1;
+    ao.enabled = guard.level < 1 + off;
+    bloom.enabled = guard.level < 2 + off;
   };
   return {
     enabled: true,
     composer,
-    passes: { rp, ao, bloom, grade },
+    passes: { rp, ao, bloom, grade, dof },
     guard,
     render(s = st.scene, c = st.camera) {
       if (s !== rp.scene || c !== rp.camera) {
         rp.scene = ao.scene = s;
         rp.camera = ao.camera = c;
+        if (dof) {
+          dof.scene = s;
+          dof.camera = c;
+        }
         ao.gtaoMaterial.defines.PERSPECTIVE_CAMERA = c.isPerspectiveCamera ? 1 : 0;
         ao.gtaoMaterial.needsUpdate = true;
       }
@@ -174,6 +203,13 @@ export function makePost(renderer, scene, camera, opts = {}) {
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(sw, sh);
     },
+    /** Alan derinliği aç/kapa; focus: kameradan odak uzaklığı (sahne birimi) */
+    setDOF(on, focus) {
+      if (!dof) return;
+      dofWant = !!on;
+      dof.enabled = dofWant && guard.level < 1;
+      if (focus != null) dof.uniforms.focus.value = focus;
+    },
     setAO(p = {}) {
       ao.updateGtaoMaterial(p);
       if (p.intensity != null) ao.blendIntensity = p.intensity;
@@ -181,6 +217,7 @@ export function makePost(renderer, scene, camera, opts = {}) {
     dispose() {
       ao.dispose();
       bloom.dispose();
+      dof?.dispose();
       composer.dispose();
       rt.dispose();
     },

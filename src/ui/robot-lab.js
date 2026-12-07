@@ -111,8 +111,11 @@ class Batch {
       L.geos.forEach((g) => g.dispose());
       geos.forEach((g) => g.dispose());
       const m = new THREE.Mesh(merged, mat);
+      // gölge haritası yalnız pisti kapsar: oda yüzeyleri gölge örneklemez (büyük alanlarda piksel maliyeti)
       m.castShadow = L.cast;
-      m.receiveShadow = true;
+      m.receiveShadow = false;
+      // pist ve robottan sonra çizilsin: önde kalan yüzeylerin arkasındaki pikseller derinlik testinde elenir
+      m.renderOrder = 2;
       m.matrixAutoUpdate = false;
       m.updateMatrix();
       group.add(m);
@@ -212,10 +215,11 @@ export function buildLab(tr, { tier = 'high', floorY = -0.3, home = false, desk 
   // gün ışığı manzarası: tonlamadan önce biraz parlak (ışık kaynağı gibi)
   const glow = mk(new THREE.MeshBasicMaterial({ map: view, color: new THREE.Color(1.35, 1.35, 1.35) }));
   const M = {
-    floor: home ? wmat('parquet', 0xa47a52, { rough: 0.45 }) : wmat('concrete', 0x8c9096, { rough: 0.42, normal: 0.35 }),
-    // boyalı sıva: düz, mat (beton lekesi yok)
-    wall: wmat('mdf', home ? 0xebe3d6 : 0xe4e2dc, { rough: 0.9, normal: 0.12 }),
-    ceil: detail ? wmat(null, 0xeeeeec, { rough: 0.95 }) : null,
+    floor: home ? wmat('parquet', 0xa47a52, { rough: 0.45 }) : tier === 'high' ? wmat('concrete', 0x8c9096, { rough: 0.42, normal: 0.35 }) : mk(new THREE.MeshLambertMaterial({ color: 0x8c9096, map: wmat('concrete', 0xffffff).map.clone() })),
+    // boyalı sıva: düz, mat; doku haritası yok (ekranın büyük kısmını kaplar, ucuz kalsın)
+    // Yüksek dışında mat boyalı yüzeyler Lambert (yansıma hesabı yok; ekranın büyük kısmında ucuz)
+    wall: tier === 'high' ? wmat(null, home ? 0xebe3d6 : 0xe4e2dc, { rough: 0.92 }) : mk(new THREE.MeshLambertMaterial({ color: home ? 0xebe3d6 : 0xe4e2dc })),
+    ceil: detail ? (tier === 'high' ? wmat(null, 0xeeeeec, { rough: 0.95 }) : mk(new THREE.MeshLambertMaterial({ color: 0xeeeeec }))) : null,
     skirt: wmat(null, home ? 0xf2efe8 : 0x3b3f45, { rough: 0.55 }),
     steel: wmat('brushed', 0x9aa1aa, { metal: 0.8, rough: 0.4 }),
     frame: wmat('brushed', home ? 0xf3f1ec : 0xc3c8ce, { metal: home ? 0 : 0.7, rough: 0.35 }),

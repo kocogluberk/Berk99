@@ -55,3 +55,14 @@ test('seyrek (isteğe bağlı) çizimler ölçülmez', () => {
   assert.equal(g.level, 0);
   assert.equal(g.level, 0);
 });
+
+test('alan derinliği varken üç düzey: önce DOF, sonra AO, sonra bloom', () => {
+  const g = frameGuard({ budget: 40, window: 5, levels: 3 });
+  let t = 0;
+  for (let k = 1; k <= 3; k++) {
+    for (let i = 0; i < 6; i++) g.tick((t += 60));
+    assert.equal(g.level, k);
+  }
+  for (let i = 0; i < 20; i++) g.tick((t += 60));
+  assert.equal(g.level, 3);
+});
