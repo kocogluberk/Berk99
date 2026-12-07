@@ -8,7 +8,7 @@ import { DroneBody, qEuler } from '../drone/dynamics.js';
 import { FlightController, stepFlight, MODES, PID_PROFILES } from '../drone/fc.js';
 import { MISSIONS, MISSION_API, MissionRun, rankScore } from '../drone/mission.js';
 import { MANEUVERS, runManeuver } from '../drone/tune.js';
-import { buildDroneModel, buildFlyWorld, addSky, buildRover, buildVictim, buildSearchArea } from './drone-scene.js';
+import { buildDroneModel, buildFlyWorld, addSky, buildRover, buildVictim, buildSearchArea, buildSlung } from './drone-scene.js';
 import { highlight } from './editor.js';
 import { t } from '../i18n.js';
 
@@ -1876,6 +1876,12 @@ export class DroneWorkshop {
       this.victim = buildVictim();
       s.add(this.victim);
     }
+    this.slung = null;
+    if (key !== 'fly' && MISSIONS[key.slice(4)].sling) {
+      this.slung = buildSlung();
+      s.add(this.slung.group);
+      this.slung.set([0, 0, 0], [0.5, 0.1, 0], false);
+    }
     this.world.trail.visible = this.showTrail !== false;
     if (key === 'fly') this.world.setWind(this._windVec());
     else this.world.setWind(MISSIONS[key.slice(4)].wind || [0, 0, 0]);
@@ -1945,6 +1951,8 @@ export class DroneWorkshop {
         this._missionStep(dt);
         moving = !!this.misRun;
         if (this.rover) this._roverAt(this.misRun?.t ?? 0);
+        const S = this.misRun?.body.sling;
+        if (this.slung && S) this.slung.set(this.misRun.body.pos, S.p, S.attached);
       }
       const body = this._activeBody();
       const d = this.drone;

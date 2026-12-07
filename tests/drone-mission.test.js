@@ -182,3 +182,33 @@ test('drone görevi: arama-kurtarma — kazazede tohuma göre değişir, örnek 
   const r2 = finish(new MissionRun({ ...PRESETS.fs5 }, 'arama', wrong, { victimSeed: 2 }));
   assert.ok(!r2.ok, r2.text);
 });
+
+test('drone görevi: askılı yük — ip gerilince yükü taşır, sarkaç periyodu √(L/g) ile uyumlu, havadan bırakan kod geçmez', async () => {
+  const { DroneBody } = await import('../src/drone/dynamics.js');
+  // sabit tutulan gövdede (pos ve hız sıfırlanır) serbest sarkaç: T = 2π√(L/g)
+  const b = new DroneBody({ ...PRESETS.fs5 }, { noise: 0 });
+  b.pos = [0, 10, 0];
+  const S = b.attachSling(3, 0.15);
+  S.p = [3 * Math.sin(0.15), 10 - 3 * Math.cos(0.15), 0];
+  S.v = [0, 0, 0];
+  S.onGround = false;
+  const cross = [];
+  let prev = S.p[0];
+  for (let i = 0; i < 20000; i++) {
+    b.vel = [0, 0, 0];
+    b._slingStep(0.0005, [0, 0, 0]);
+    if (prev > 0 && S.p[0] <= 0) cross.push(i * 0.0005);
+    prev = S.p[0];
+  }
+  const T = cross[1] - cross[0];
+  const T0 = 2 * Math.PI * Math.sqrt(3 / 9.81);
+  assert.ok(Math.abs(T - T0) / T0 < 0.03, `periyot ${T.toFixed(2)} s, beklenen ${T0.toFixed(2)} s`);
+  assert.ok(Math.abs(S.tension - 0.15 * 9.81) < 0.6, `gerilme ${S.tension}`);
+  // örnek kod: paket alanda, yerde bırakılır, yumuşak değer
+  const r = finish(new MissionRun({ ...PRESETS.f450 }, 'aski', MISSIONS.aski.code));
+  assert.ok(r.ok && r.stars === 3, r.text);
+  // havadan bırakan, hızlı uçan kod
+  const rough = `void setup(){ hizAyarla(8); kalkis(6); git(14, 12, 6); yukBirak(); eveDon(); } void loop(){}`;
+  const r2 = finish(new MissionRun({ ...PRESETS.fs5 }, 'aski', rough));
+  assert.ok(!r2.ok || r2.stars < 2, r2.text);
+});

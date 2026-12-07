@@ -556,3 +556,26 @@ export function buildSearchArea({ x0, x1, y0, y1 }) {
   line.computeLineDistances();
   return line;
 }
+
+/** Askılı yük: karton paket + ip. set(dronePos, yükPos, bağlı mı) */
+export function buildSlung() {
+  const group = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.3), mat(0xc8955a, { roughness: 0.9 }));
+  box.castShadow = true;
+  const tape = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.205, 0.05), mat(0x8a5a2b, { roughness: 0.7 }));
+  box.add(tape);
+  const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]);
+  const rope = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x2b2b2b }));
+  rope.frustumCulled = false;
+  group.add(box, rope);
+  const set = (d, p, attached) => {
+    box.position.set(p[0], p[1], p[2]);
+    rope.visible = attached;
+    if (!attached) return;
+    const a = geo.attributes.position;
+    a.setXYZ(0, d[0], d[1] - 0.03, d[2]);
+    a.setXYZ(1, p[0], p[1] + 0.1, p[2]);
+    a.needsUpdate = true;
+  };
+  return { group, set };
+}

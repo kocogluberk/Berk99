@@ -490,6 +490,72 @@ void loop() {}
       return { ok: landed && home < 3, score, text: `Kazazede ${m.t.toFixed(0)}. saniyede bulundu, işaret ${d.toFixed(1)} m${landed && home < 3 ? '' : '; eve inilmedi'}` };
     },
   },
+  aski: {
+    name: 'Askılı yük',
+    desc: 'Drone’un altında 3 m’lik ipin ucunda paket (kalkış ağırlığının %25’i) var. Kalkınca ip gerilir ve paket yerden kalkar; hızlanıp yavaşlarken sarkaç gibi sallanır. Paketi (14, 12) alanına yavaşça yere koy, ipi bırak ve eve dön. Yere sert çarpma ve sallanarak bırakma puan kaybettirir.',
+    limit: 160,
+    sling: { L: 3, frac: 0.25 },
+    obstacles: () => [...SCENERY],
+    pads: [
+      { X: 0, Y: 0, r: 1, kind: 'home' },
+      { X: 14, Y: 12, r: 1.5, kind: 'drop' },
+    ],
+    code: `// Askılı yük: 3 m ipteki paketi (14, 12) alanına yavaşça koy
+// salinim(): ipin düşeyle açısı (°), yukYerde(): paket yerde mi
+// Sarkaç periyodu T = 2π·√(L/g) ≈ 3,5 s: ani hızlanma paketi sallar.
+const float H = 6;                 // paket yerden ~3 m yüksekte uçar
+
+void sakinlesmeyiBekle() {         // açı 5 derecenin altında 0,5 s kalana dek
+  int sakin = 0;
+  while (sakin < 5) {
+    if (salinim() < 5) sakin++; else sakin = 0;
+    bekle(100);
+  }
+}
+
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(2);                    // yavaş seyir: küçük ivme, küçük salınım
+  kalkis(H);                       // ip gerilir, paket yerden kalkar
+  sakinlesmeyiBekle();
+  git(14, 12, H);
+  sakinlesmeyiBekle();
+  hizAyarla(0.6);
+  float h = H;
+  while (!yukYerde() && h > 2.5) { // paket yere değene dek yavaşça alçal
+    h -= 0.25;
+    git(14, 12, h);
+  }
+  Serial.print("Paket yerde, salınım ");
+  Serial.println(salinim());
+  bekle(500);
+  yukBirak();
+  hizAyarla(4);
+  eveDon();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const S = run.body.sling;
+      const drop = run.drops[0];
+      const landed = !run.fc.armed && run.body.onGround && !run.body.crashed;
+      const home = Math.hypot(run.body.pos[0], run.body.pos[2]);
+      if (!drop) return { ok: false, score: 0, text: 'İp bırakılmadı.' };
+      const X = S.p[0];
+      const Y = -S.p[2];
+      const d = Math.hypot(X - 14, Y - 12);
+      const imp = S.impact;
+      if (d > 1.5) return { ok: false, score: 0, text: `Paket alana ${d.toFixed(1)} m uzakta (en çok 1,5 m).` };
+      const sw = (S.maxSwing * 180) / Math.PI;
+      const score = Math.round(40 + (drop.h < 0.3 ? 20 : drop.h < 1 ? 8 : 0) + (imp < 1 ? 15 : imp < 2 ? 7 : 0) + (sw < 15 ? 10 : sw < 25 ? 5 : 0) + (landed && home < 3 ? 15 : 0));
+      return {
+        ok: landed && home < 3 && drop.h < 1,
+        score,
+        text: `Paket alana ${d.toFixed(1)} m, bırakırken ${drop.h < 0.05 ? 'yerdeydi' : `${drop.h.toFixed(1)} m yüksekteydi`}; yere çarpma ${imp.toFixed(1)} m/s, en büyük salınım ${sw.toFixed(0)}°${landed && home < 3 ? '' : '; eve inilmedi'}`,
+      };
+    },
+  },
   orman: {
     name: 'Orman geçidi',
     desc: 'Ağaçların arasından kuzeydeki açıklığa (0, 32) uç ve in. Taçların üstüne çıkmak yasak (en çok 4,5 m); ön engel sensörüyle (onMesafe) yolunu bul.',
@@ -599,7 +665,10 @@ export const MISSION_API = [
   ['isiX(), isiY()', 'heatX', 'Isı kaynağının drone’a göre konumu (m, doğu/kuzey).'],
   ['isaretle()', 'mark', 'Şu anki konumu kurtarma ekibine bildir.'],
   ['motorKapat()', 'disarm', 'Motorları hemen durdur (havadaysa düşer!).'],
-  ['yukBirak()', 'dropPayload', 'Yükü bırak (kütle azalır).'],
+  ['yukBirak()', 'dropPayload', 'Yükü bırak (kütle azalır); askılı yükte ipi çözer.'],
+  ['salinim()', 'swingAngle', 'Askılı yükün ipinin düşeyle açısı (°); ip gevşekse 0.'],
+  ['salinimX(), salinimY()', 'swingX', 'Salınım açısının doğu / kuzey bileşeni (°, yük o yönde).'],
+  ['yukYerde()', 'loadOnGround', 'Askılı yük yere değiyorsa 1.'],
   ['fotografCek()', 'takePhoto', 'Konumu kaydeden fotoğraf.'],
 ];
 
@@ -632,6 +701,7 @@ export class MissionRun {
       this.notes.push(`Yıpranmış pil: kapasite ${Math.round(P.battery.mah * k)} mAh (%${Math.round(k * 100)}).`);
     }
     this.payloadKg = m.payload ? this.body.m.mass * m.payload : 0;
+    if (m.sling) this.body.attachSling(m.sling.L, this.body.m.mass * m.sling.frac);
     this.body.extraMass = this.payloadKg;
     this.fc = new FlightController(s, { gps: true });
     if (m.deck && m.mover) {
@@ -832,6 +902,14 @@ export class MissionRun {
       },
       mesafeYon: ([deg]) => (run.sel.extras.includes('tof') ? run.body.rayFront(4, -num(deg) * D2R) : -1),
       yukBirak: () => {
+        const S = run.body.sling;
+        if (S?.attached) {
+          const a = run.body.slingAngle();
+          run.drops.push({ X: S.p[0], Y: -S.p[2], h: S.p[1] - 0.1, swing: a.a / D2R, t: run.t });
+          run.body.releaseSling();
+          run.body.events.push({ type: 'drop', t: run.t });
+          return 1;
+        }
         if (!run.payloadKg) {
           run._print('Uyarı: bu görevde taşınan yük yok.\n');
           return 0;
@@ -843,6 +921,10 @@ export class MissionRun {
         run.body.events.push({ type: 'drop', t: run.t });
         return 1;
       },
+      salinim: () => run.body.slingAngle().a / D2R,
+      salinimX: () => run.body.slingAngle().ax / D2R,
+      salinimY: () => -run.body.slingAngle().az / D2R,
+      yukYerde: () => (run.body.sling?.onGround ? 1 : 0),
       fotografCek: () => {
         const e = est();
         run.photos.push({ X: e.x, Y: -e.zz, h: e.z - fc.home.alt, yaw: e.yaw, t: run.t });
@@ -875,7 +957,7 @@ export class MissionRun {
       },
     };
     // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek' };
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde' };
     for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
     return {
       builtins: new Map(Object.entries(api)),

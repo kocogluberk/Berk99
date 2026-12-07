@@ -109,6 +109,7 @@ export class DroneBody {
     this.extraMass = 0; // yük bırakma vb.
     this.platform = null; // hareketli iniş platformu: (t) => {x, z, top, vx, vz, heading, hx, hz}
     this.onPlatform = false;
+    this.sling = null; // askılı yük: attachSling() ile
     this.turb = [0, 0, 0];
     this.R = rng(this.opts.seed);
     this.events = [];
@@ -127,6 +128,29 @@ export class DroneBody {
   /** Arıza: i. pervanenin itki verimi (0,3..1; kırık uç ≈ 0,6). */
   damageProp(i, eff = 0.6) {
     if (i >= 0 && i < this.propEff.length) this.propEff[i] = Math.max(0.3, Math.min(1, eff));
+  }
+
+  /**
+   * Askılı yük: L metre ipin ucunda m kg'lık paket. İp yalnızca gerilince çeker (yay + sönüm);
+   * paket yerçekimi, hava sürüklemesi ve zeminle etkileşir. Başlangıçta paket drone'un yanında yerde.
+   */
+  attachSling(L = 3, m = 0.3) {
+    this.sling = { L, m, p: [this.pos[0] + 0.5, 0.1, this.pos[2]], v: [0, 0, 0], k: 4000, c: 10, cda: 0.05, tension: 0, onGround: true, impact: 0, maxSwing: 0, attached: true };
+    return this.sling;
+  }
+
+  /** İpi bırak: paket serbest kalır (yere düşer). */
+  releaseSling() {
+    if (this.sling) this.sling.attached = false;
+  }
+
+  /** İpin düşeyle açısı (rad) ve doğu/güney bileşenleri; ip gevşekse 0. */
+  slingAngle() {
+    const S = this.sling;
+    if (!S || !S.attached || S.tension <= 0) return { a: 0, ax: 0, az: 0 };
+    const d = V.sub(S.p, this.pos);
+    const dn = -d[1] || 1e-6;
+    return { a: Math.atan2(Math.hypot(d[0], d[2]), dn), ax: Math.atan2(d[0], dn), az: Math.atan2(d[2], dn) };
   }
 
   /** Bütün arızaları temizle. */
@@ -239,6 +263,7 @@ export class DroneBody {
     // kuaterniyon: q̇ = ½ q ⊗ (0, ω)
     const dq = qMul(this.q, [0, w[0], w[1], w[2]]);
     this.q = qNorm([this.q[0] + 0.5 * dq[0] * h, this.q[1] + 0.5 * dq[1] * h, this.q[2] + 0.5 * dq[2] * h, this.q[3] + 0.5 * dq[3] * h]);
+    if (this.sling) F = V.add(F, this._slingStep(h, wind));
     // öteleme
     const acc = V.mul(F, 1 / mass);
     this.acc = acc;
@@ -248,6 +273,44 @@ export class DroneBody {
     this.t += h;
     this._ground(h);
     this._obstacles();
+  }
+
+  /** Askılı yükü h kadar ilerlet; drone'a etkiyen ip kuvvetini döndür. */
+  _slingStep(h, wind) {
+    const S = this.sling;
+    let Fd = [0, 0, 0];
+    let Fl = [0, -S.m * G, 0];
+    S.tension = 0;
+    if (S.attached) {
+      const d = V.sub(S.p, this.pos);
+      const len = V.len(d);
+      if (len > S.L) {
+        const u = V.mul(d, 1 / len);
+        const vr = V.dot(V.sub(S.v, this.vel), u);
+        const T = Math.max(0, S.k * (len - S.L) + S.c * vr);
+        S.tension = T;
+        Fd = V.mul(u, T);
+        Fl = V.add(Fl, V.mul(u, -T));
+      }
+    }
+    const va = V.sub(S.v, wind);
+    Fl = V.add(Fl, V.mul(va, -0.5 * RHO * S.cda * V.len(va)));
+    S.v = V.add(S.v, V.mul(Fl, h / S.m));
+    S.p = V.add(S.p, V.mul(S.v, h));
+    if (S.p[1] <= 0.1) {
+      if (!S.onGround && S.v[1] < 0) {
+        S.impact = Math.max(S.impact, -S.v[1]);
+        this.events.push({ type: 'load', speed: -S.v[1], t: this.t });
+      }
+      S.onGround = true;
+      S.p[1] = 0.1;
+      if (S.v[1] < 0) S.v[1] = 0;
+      const k = Math.exp(-12 * h);
+      S.v[0] *= k;
+      S.v[2] *= k;
+    } else S.onGround = false;
+    if (S.attached && S.tension > 0 && !S.onGround) S.maxSwing = Math.max(S.maxSwing, this.slingAngle().a);
+    return Fd;
   }
 
   /** Zemin teması: iniş takımı yayı, sürtünme, sert inişte kırılma. */
