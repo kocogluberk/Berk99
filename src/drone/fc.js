@@ -28,7 +28,7 @@ export const PID_PROFILES = {
 };
 
 /** Kazanç ölçekleri (motor zaman sabitine göre). */
-export const TUNE = { kp: 2, ki: 1.5, kd: 0.25, ka: 4, kaMax: 9 };
+export const TUNE = { kp: 2, ki: 1.5, kd: 0.7, ka: 4, kaMax: 9 };
 
 
 /** Birinci derece alçak geçiren süzgeç. */
@@ -147,6 +147,8 @@ export class FlightController {
     this.gyroLp = [new PT1(150), new PT1(100), new PT1(150)];
     this.accLp = [new PT1(15), new PT1(15), new PT1(15)];
     this.spLp = [new PT1(10), new PT1(10), new PT1(10)];
+    this.gyroBias = [0, 0, 0];
+    this.gyroCalN = 0;
     this.gpsAcc = [0, 0];
     this._gv = null;
     this.prevW = [0, 0, 0];
@@ -291,7 +293,12 @@ export class FlightController {
   _estimate(s) {
     const e = this.est;
     // jiroskop süzgeci
-    const w = s.gyro.map((x, i) => this.gyroLp[i].f(x));
+    // jiroskop kalibrasyonu: silahlanmamış ve yerdeyken sıfır kaymasını öğren (Betaflight açılış kalibrasyonu gibi)
+    if (!this.armed && V.len(s.gyro) < 0.15) {
+      const k = this.gyroCalN < 500 ? 1 / ++this.gyroCalN : 0.002;
+      this.gyroBias = this.gyroBias.map((b, i) => b + (s.gyro[i] - b) * k);
+    }
+    const w = s.gyro.map((x, i) => this.gyroLp[i].f(x - this.gyroBias[i]));
     e.w = w;
     // açı: kuaterniyon integrali + ivmeölçerle düzeltme (yalnız |a| ≈ g iken)
     let corr = [0, 0, 0];
