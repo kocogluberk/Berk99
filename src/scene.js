@@ -1,7 +1,7 @@
 // Three.js sahnesi: devrenin 3B gösterimi, akım animasyonu ve fare etkileşimi.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { studioEnv, fitShadow, useStudioTone, KEY_DIR } from './render-env.js';
 import { QUALITY, AUTO, AUTO_STEPS, AutoQuality, RefreshMeter, expectedInterval, autoStart, gpuName, saveAutoStep, setLiveStep, savedQuality, pixelRatioFor } from './render-quality.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { termKey } from './circuit.js';
@@ -28,9 +28,21 @@ const FRAME_MS = 1000 / 60;
 const FRAME_MS_LIVE_TOUCH = 1000 / 30; // dokunmatikte simülasyon canlıyken, etkileşim yokken
 const FRAME_MS_IDLE = 1000 / 20; // çizim gerekmiyorken onFrame (simülasyon/lehim kontrolü) sıklığı
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+// tezgâh pozlaması (ton eğrisi: render-env.js → useStudioTone)
+const EXPOSURE = 1.0;
+// ışık şiddetleri: yukarı bakan beyaz yüzeyde anahtar ≈ %50, ortam (yansıma haritası + yarımküre + kenar) ≈ %50
+// → gölge içi aydınlığın yarısı kadar kalır (yumuşak stüdyo gölgesi), beyazlar patlamaz
+const KEY_LIGHT = 2.0;
+const RIM_LIGHT = 0.5;
 // kare başına çağrılan işlevlerin geçici nesneleri (her karede yeni nesne → çöp toplayıcı takılmaları)
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _box = new THREE.Box3();
+const _box2 = new THREE.Box3();
+// açık temada stüdyo zaten aydınlık: yansıma şiddeti bu katsayıyla çarpılır
+const ENV_LIGHT_THEME = 0.8;
+// anizotropik süzmenin uygulandığı doku yuvaları
+const TEX_SLOTS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'alphaMap', 'clearcoatNormalMap'];
 const _m1 = new THREE.Matrix4();
 
 export class CircuitView {
@@ -178,8 +190,8 @@ export class CircuitView {
     // statik gölge: yalnızca sahne yapısı değişince (markShadows) ya da sim çalışırken seyrek yenilenir
     r.shadowMap.autoUpdate = false;
     r.shadowMap.needsUpdate = true;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    // ürün renkleri (direnç bantları, kablo ve LED renkleri) solmasın, koyular ezilmesin: stüdyo ton eğrisi
+    useStudioTone(r, EXPOSURE);
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.container.appendChild(r.domElement);
     this.renderer = r;
@@ -223,13 +235,16 @@ export class CircuitView {
 
     this.toolGroup = new THREE.Group(); // havya, lehim teli gibi araç modelleri (devreden bağımsız)
     scene.add(this.toolGroup);
+    // Stüdyo düzeni: anahtar (önden-soldan, gölge düşürür) + arkadan kenar ışığı + zayıf ortam; yumuşak dolgu
+    // ve yansımalar stüdyo ortam haritasından gelir (render-env.js). Şiddetler kademeye göre _applyQuality'de.
     this.hemi = new THREE.HemisphereLight(0xe6ecf5, 0x14173a, 0.85);
     scene.add(this.hemi);
-    const fill = new THREE.DirectionalLight(0xcfd8e6, 0.35);
-    fill.position.set(-18, 14, -10);
-    scene.add(fill);
-    const sun = new THREE.DirectionalLight(0xffffff, 1.55);
-    sun.position.set(12, 30, 14);
+    const rim = new THREE.DirectionalLight(0xdfe7f5, RIM_LIGHT);
+    rim.position.set(16, 12, -14);
+    scene.add(rim);
+    this.rim = rim;
+    const sun = new THREE.DirectionalLight(0xfffaf2, KEY_LIGHT);
+    sun.position.copy(KEY_DIR).multiplyScalar(36);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0004;
@@ -240,6 +255,7 @@ export class CircuitView {
     sc.right = sc.top = 40;
     sc.far = 90;
     scene.add(sun);
+    scene.add(sun.target); // gölge kamerası devrenin üstüne taşınır (_fitShadow): hedef de sahne ağacında olmalı
 
     // Işık havuzu: en parlak ampul / LED'lere atanır (sabit sayı → gölgelendirici yeniden derlenmez)
     this.lightPool = [];
@@ -433,7 +449,7 @@ export class CircuitView {
   /**
    * Pahalı malzeme özelliklerini kaliteye uydurur. Geçirgenlik (transmission) three.js'te her karede
    * tüm opak sahneyi ikinci kez çizdirir: yüksek kalite dışında yerine düz saydamlık kullanılır.
-   * Doku anizotropisi de kalite sınırına çekilir (yalnız henüz yüklenmemiş dokularda etkili).
+   * Doku anizotropisi de kademeye çekilir (Yüksek: cihazın en yükseği; eğik bakışta yazı ve kart dokuları net kalır).
    */
   _liteMats(root) {
     const Q = QUALITY[this.quality] || QUALITY.high;
@@ -451,16 +467,41 @@ export class CircuitView {
             m.needsUpdate = true;
           }
         }
-        if (m.map && m.map.anisotropy > Q.aniso) m.map.anisotropy = Q.aniso;
+        for (const k of TEX_SLOTS) if (m[k]) this._setAniso(m[k], Q.aniso);
       }
     });
   }
 
+  /**
+   * Dokunun anizotropik süzme düzeyi. Doku ekran kartına yüklenmişse yeniden yüklemeden (görüntüyü baştan
+   * göndermeden) yalnız süzme parametresi değiştirilir; yüklenmemişse ilk yüklemede uygulanır.
+   */
+  _setAniso(tex, n) {
+    if (tex.anisotropy === n || !tex.isTexture || tex.isCubeTexture) return;
+    tex.anisotropy = n;
+    const r = this.renderer;
+    const p = r.properties.get(tex);
+    // three ile aynı koşul: yalnız mip zinciri olan, doğrusal süzülen dokular
+    if (!p.__webglTexture || tex.magFilter === THREE.NearestFilter) return;
+    if (tex.minFilter !== THREE.LinearMipmapLinearFilter && tex.minFilter !== THREE.NearestMipmapLinearFilter) return;
+    if (!r.extensions.has('EXT_texture_filter_anisotropic')) return;
+    const gl = r.getContext();
+    r.state.bindTexture(gl.TEXTURE_2D, p.__webglTexture);
+    gl.texParameterf(gl.TEXTURE_2D, r.extensions.get('EXT_texture_filter_anisotropic').TEXTURE_MAX_ANISOTROPY_EXT, Math.max(1, Math.min(n, r.capabilities.getMaxAnisotropy())));
+    p.__currentAnisotropy = n;
+  }
+
   _applyQuality(q, pr = Infinity) {
     const Q = QUALITY[q];
-    const prevTx = QUALITY[this.quality]?.transmission;
+    const prev = QUALITY[this.quality];
+    const first = this._qualityApplied !== true;
+    this._qualityApplied = true;
     this.quality = q;
-    if (prevTx !== Q.transmission) this._liteMats(this.circuitGroup);
+    if (first || prev.transmission !== Q.transmission || prev.aniso !== Q.aniso) {
+      this._liteMats(this.circuitGroup);
+      this._liteMats(this.toolGroup);
+      this._setAniso(this.table.material.map, Q.aniso);
+    }
     const r = this.renderer;
     r.setPixelRatio(pixelRatioFor(q, window.devicePixelRatio, pr));
     this.lightPool.forEach((l, i) => (l.visible = i < Q.lights));
@@ -475,18 +516,31 @@ export class CircuitView {
         if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true));
       });
     }
-    if (Q.environment) {
-      if (!this._envTex) {
-        const pm = new THREE.PMREMGenerator(r);
-        this._envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-        pm.dispose();
-      }
-      this.scene.environment = this._envTex;
-      this.scene.environmentIntensity = Q.envIntensity * (this._theme === 'light' ? 1.15 : 1);
-    } else this.scene.environment = null;
+    this._applyEnv();
     this.hemi.intensity = Q.hemi;
     this._resize?.();
     this.markShadows();
+  }
+
+  /** Ortam yansıması: stüdyo ışık düzeni (tema başına bir harita; Pil tasarrufunda kapalı) */
+  _applyEnv() {
+    const Q = QUALITY[this.quality];
+    const light = this._theme === 'light';
+    if (Q.environment) {
+      this.scene.environment = studioEnv(this.renderer, { light });
+      this.scene.environmentIntensity = Q.envIntensity * (light ? ENV_LIGHT_THEME : 1);
+    } else this.scene.environment = null;
+  }
+
+  /** Gölge kamerasını devrenin (ve araçların) sınırlarına oturt: aynı haritayla daha ince gölge */
+  _fitShadow() {
+    const box = _box.setFromObject(this.circuitGroup);
+    if (this.toolGroup.children.length) box.union(_box2.setFromObject(this.toolGroup));
+    const { texel } = fitShadow(this.sun, box, { dir: KEY_DIR });
+    const sh = this.sun.shadow;
+    // sapma doku pikseliyle ölçeklenir: ince dokuda leke (acne) ve kopma (peter-panning) olmasın
+    sh.normalBias = texel * 1.6;
+    sh.bias = (-texel * 0.5) / (sh.camera.far - sh.camera.near);
   }
 
   /** Açık / koyu tema: sahne arka planı ve masa tonu. */
@@ -497,9 +551,10 @@ export class CircuitView {
     this.scene.background?.dispose?.();
     this.scene.background = makeBackground(light);
     this.scene.fog.color.setHex(light ? 0xe4e5f3 : 0x12152e);
-    if (this.scene.environment) this.scene.environmentIntensity = QUALITY[this.quality].envIntensity * (light ? 1.15 : 1);
+    this._applyEnv();
     const old = this.table.material.map;
     this.table.material.map = makeTableTexture(light);
+    this.table.material.map.anisotropy = QUALITY[this.quality].aniso;
     this.table.material.needsUpdate = true;
     old?.dispose();
     this.invalidate();
@@ -508,6 +563,7 @@ export class CircuitView {
   /** Görünümün PNG ekran görüntüsü (data URL). */
   screenshot() {
     this._syncWireEnds();
+    if (this.renderer.shadowMap.needsUpdate && this.renderer.shadowMap.enabled) this._fitShadow();
     this.renderer.render(this.scene, this.camera);
     return this.renderer.domElement.toDataURL('image/png');
   }
@@ -1974,7 +2030,10 @@ export class CircuitView {
     }
     if (this.live && now - this._shadowAt > (COARSE ? LIVE_SHADOW_MS_TOUCH : LIVE_SHADOW_MS)) this.renderer.shadowMap.needsUpdate = true;
     this._syncWireEnds();
-    if (this.renderer.shadowMap.needsUpdate) this._shadowAt = now;
+    if (this.renderer.shadowMap.needsUpdate) {
+      this._shadowAt = now;
+      if (this.renderer.shadowMap.enabled) this._fitShadow();
+    }
     // otomatik kalite: art arda çizilen karelerin aralığını, bu ekranda ve bu kare sınırında beklenen aralıkla karşılaştır.
     // Bilerek 30 kareye sınırlanan (dokunmatikte simülasyon sürerken) ya da 60 Hz'den yavaş ekranda gelen kareler
     // kaliteyi yükseltmek için kanıt sayılmaz; sınırı tutturdukları sürece düşürmek için de sebep değildir.

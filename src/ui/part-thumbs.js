@@ -2,14 +2,14 @@
 // Sırayla (kuyrukta) çizilir; bellekte ve localStorage'da (sürüm anahtarlı, açılışlar arası) önbelleklenir.
 // Bir çizim hata verse bile kuyruk ilerler; kuyruk boşalınca gizli WebGL bağlamı bırakılır.
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { studioEnv, disposeEnvs, useStudioTone, KEY_DIR } from '../render-env.js';
 import { buildModel } from '../models/index.js';
 import { getPart } from '../parts/index.js';
 
 const W = 256;
 const H = 168;
 // modeller değişince VERSION artırılır: eski resimler okunmaz, ilk açılışta temizlenir
-const VERSION = 'v2';
+const VERSION = 'v3';
 const PREFIX = 'devre3b.thumb.';
 const mem = new Map();
 let renderer = null;
@@ -39,9 +39,9 @@ function releaseSoon() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
     if (pending || !renderer) return;
+    disposeEnvs(renderer);
     renderer.dispose();
     renderer.forceContextLoss?.();
-    scene?.environment?.dispose?.();
     renderer = null;
     scene = null;
     camera = null;
@@ -61,17 +61,18 @@ function setup() {
   renderer.setPixelRatio(1);
   renderer.setSize(W, H, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  // tezgâhla aynı stüdyo düzeni (aydınlık oda: küçük karede gölge tarafı da okunur), aynı ton eşleme
+  useStudioTone(renderer, 1.0);
   scene = new THREE.Scene();
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.6;
-  pm.dispose();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x222222, 0.6));
-  const key = new THREE.DirectionalLight(0xffffff, 1.6);
-  key.position.set(4, 8, 6);
+  scene.environment = studioEnv(renderer, { light: true });
+  scene.environmentIntensity = 0.42;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x333333, 0.15));
+  const key = new THREE.DirectionalLight(0xfffaf2, 2.0);
+  key.position.copy(KEY_DIR).multiplyScalar(12);
   scene.add(key);
+  const rim = new THREE.DirectionalLight(0xdfe7f5, 0.5);
+  rim.position.set(16, 12, -14);
+  scene.add(rim);
   camera = new THREE.PerspectiveCamera(30, W / H, 0.05, 500);
   return true;
 }

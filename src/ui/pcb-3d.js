@@ -2,7 +2,7 @@
 // parçaların gerçek ölçülü modelleri. Ayrı bir küçük three.js sahnesi; pencere kapanınca tamamen serbest bırakılır.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { studioEnv, disposeEnvs, useStudioTone, KEY_DIR } from '../render-env.js';
 import { pcb, mm } from '../models/real/kit.js';
 import { buildModel } from '../models/index.js';
 import { padsOf } from '../pcb/place.js';
@@ -18,18 +18,20 @@ export function mountPcb3d(host, design, circuit) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ antialias: !coarse, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(coarse ? 1.5 : 2, window.devicePixelRatio || 1));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // tezgâhla aynı stüdyo ışığı ve ton eşleme: kart ve parçalar iki pencerede aynı görünür
+  useStudioTone(renderer);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   host.innerHTML = '';
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1b1d24);
-  const pm = new THREE.PMREMGenerator(renderer);
-  const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = env;
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(4, 10, 6);
-  scene.add(sun, new THREE.AmbientLight(0xffffff, 0.35));
+  scene.environment = studioEnv(renderer);
+  scene.environmentIntensity = 0.4;
+  const sun = new THREE.DirectionalLight(0xfffaf2, 2.0);
+  sun.position.copy(KEY_DIR).multiplyScalar(12);
+  const rim = new THREE.DirectionalLight(0xdfe7f5, 0.5);
+  rim.position.set(16, 12, -14);
+  scene.add(sun, rim, new THREE.HemisphereLight(0xe6ecf5, 0x20222c, 0.15));
 
   // kart: maske rengi + yollar + pedler + ipek baskı (kanvas dokusu)
   const X = (x) => mm(x) - W / 2;
@@ -147,8 +149,7 @@ export function mountPcb3d(host, design, circuit) {
     // etkileyeceğinden yalnız bu sahneye ait kart kaynakları bırakılır; GL bağlamı zaten tümüyle kapanır.
     board.traverse((o) => o.geometry?.dispose());
     board.userData.pcbTex?.dispose();
-    env.dispose();
-    pm.dispose();
+    disposeEnvs(renderer);
     renderer.dispose();
     renderer.forceContextLoss?.();
     host.innerHTML = '';

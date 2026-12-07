@@ -3,9 +3,9 @@
 // Otomatik (varsayılan): ekran kartının sınıfına göre başlar, kare hızı düşerse kademe kademe iner, düzelince geri çıkar.
 
 export const QUALITY = {
-  high: { label: 'Yüksek', pixelRatio: 2, shadows: true, shadowSize: 2048, softShadows: true, environment: true, envIntensity: 0.5, hemi: 0.3, lights: 6, antialias: true, transmission: true, aniso: 8 },
-  balanced: { label: 'Dengeli', pixelRatio: 1.5, shadows: true, shadowSize: 1024, softShadows: false, environment: true, envIntensity: 0.45, hemi: 0.35, lights: 3, antialias: true, transmission: false, aniso: 4 },
-  low: { label: 'Pil tasarrufu', pixelRatio: 1, shadows: false, shadowSize: 512, softShadows: false, environment: false, envIntensity: 0, hemi: 0.95, lights: 0, antialias: false, transmission: false, aniso: 1 },
+  high: { label: 'Yüksek', pixelRatio: 2, shadows: true, shadowSize: 2048, softShadows: true, environment: true, envIntensity: 0.36, hemi: 0.12, lights: 6, antialias: true, transmission: true, aniso: 16 },
+  balanced: { label: 'Dengeli', pixelRatio: 1.5, shadows: true, shadowSize: 1024, softShadows: true, environment: true, envIntensity: 0.36, hemi: 0.12, lights: 3, antialias: true, transmission: false, aniso: 4 },
+  low: { label: 'Pil tasarrufu', pixelRatio: 1, shadows: false, shadowSize: 512, softShadows: false, environment: false, envIntensity: 0, hemi: 1.2, lights: 0, antialias: false, transmission: false, aniso: 1 },
 };
 export const AUTO = 'auto';
 export const QUALITY_KEYS = Object.keys(QUALITY);
