@@ -425,6 +425,8 @@ const DICT = {
   'Drone görevi: halka parkuru': 'Drone mission: ring course', 'Drone görevi: hassas iniş': 'Drone mission: precision landing',
   'Drone görevi: paket teslimatı': 'Drone mission: package delivery', 'Drone görevi: rüzgârlı gün': 'Drone mission: windy day',
   '🛩 Drone atölyesini aç': '🛩 Open the drone workshop', '🤖 Robot dünyasını aç': '🤖 Open the robot world',
+  '“Görevi başlat” drone atölyesini görevin başlangıç tasarımıyla açar. Tasarla, ayarla ya da kodla; hazır olunca “Değerlendir”e bas.': '“Start challenge” opens the drone workshop with the starting design. Design, tune or code; press “Evaluate” when ready.',
+  '“Görevi başlat” başlangıç robotunu kurar ve robot dünyasını açar. Kodu düzelt, pistte dene; hazır olunca “Değerlendir”e bas.': '“Start challenge” builds the starting robot and opens the robot world. Fix the code, try it on the track; press “Evaluate” when ready.',
 };
 
 const PATTERNS = [

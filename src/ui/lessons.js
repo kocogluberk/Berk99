@@ -304,12 +304,18 @@ export class LessonPanel {
       <div class="ls-top"><button type="button" class="small ls-back">← Dersler</button><span class="ls-badge ch">🎯 Tasarım görevi · ${'●'.repeat(c.difficulty)}${'○'.repeat(3 - c.difficulty)}</span></div>
       <h2 class="ls-title">${esc(c.title)} <span class="ch-best">${'★'.repeat(best)}${'☆'.repeat(3 - best)}</span></h2>
       <div class="ls-box note"><b>📋 Problem</b><div>${md(c.brief)}</div></div>
-      <p class="ls-meta">🧰 İzin verilen parçalar: ${c.allowed.map((t) => `<span class="chip-s">${esc(PART[t] || t)}</span>`).join(' ')}</p>
+      ${c.drone ? '' : `<p class="ls-meta">🧰 İzin verilen parçalar: ${c.allowed.map((t) => `<span class="chip-s">${esc(PART[t] || t)}</span>`).join(' ')}</p>`}
       <div class="ch-actions">
         <button type="button" class="primary small ch-start">⚡ Görevi başlat</button>
         <button type="button" class="small ch-eval">✔ Değerlendir</button>
       </div>
-      <p class="hint">“Görevi başlat” başlangıç tezgâhını kurar ve Parçalar sekmesini izin verilen parçalarla sınırlar. Devreni kurunca “Değerlendir”e bas.</p>
+      <p class="hint">${
+        c.drone
+          ? '“Görevi başlat” drone atölyesini görevin başlangıç tasarımıyla açar. Tasarla, ayarla ya da kodla; hazır olunca “Değerlendir”e bas.'
+          : c.robot
+            ? '“Görevi başlat” başlangıç robotunu kurar ve robot dünyasını açar. Kodu düzelt, pistte dene; hazır olunca “Değerlendir”e bas.'
+            : '“Görevi başlat” başlangıç tezgâhını kurar ve Parçalar sekmesini izin verilen parçalarla sınırlar. Devreni kurunca “Değerlendir”e bas.'
+      }</p>
       ${
         r
           ? `<div class="ch-result ${r.ok ? 'ok' : 'bad'}">
