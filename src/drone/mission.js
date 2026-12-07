@@ -199,6 +199,46 @@ void loop() {}
       return { ok: avg < 1.5, score: Math.round(Math.max(0, 100 - avg * 40)), text: `Ortalama sapma ${avg.toFixed(2)} m` };
     },
   },
+  kesif: {
+    name: 'Fotoğraf keşfi',
+    desc: 'Haritadaki dört keşif işaretinin her birinin üstünden 4–10 m yükseklikte fotoğraf çek (fotografCek), sonra eve dönüp in.',
+    limit: 150,
+    targets: [[12, -6], [22, 8], [6, 18], [-10, 8]],
+    obstacles: () => [box(14, 2, 3, 4, 6, 'Su deposu'), ...SCENERY],
+    pads: [
+      { X: 0, Y: 0, r: 1, kind: 'home' },
+      ...[[12, -6], [22, 8], [6, 18], [-10, 8]].map(([X, Y], i) => ({ X, Y, r: 1.2, kind: 'photo', label: i + 1 })),
+    ],
+    code: `// Fotoğraf keşfi: dört işaretin üstünden fotoğraf çek
+// Diziler ve döngüyle: her hedefe git, sallanma dursun, çek
+float hx[4] = {12, 22, 6, -10};
+float hy[4] = {-6, 8, 18, 8};
+
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(6);
+  kalkis(8);               // su deposu (6 m) üstünden güvenle uç
+  for (int i = 0; i < 4; i++) {
+    git(hx[i], hy[i], 8);
+    bekle(600);            // görüntü bulanık olmasın
+    fotografCek();
+  }
+  eveDon();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const T = MISSIONS.kesif.targets;
+      const got = T.map(([X, Y]) => run.photos.some((p) => Math.hypot(p.X - X, p.Y - Y) < 2 && p.h >= 4 && p.h <= 10));
+      const n = got.filter(Boolean).length;
+      const home = Math.hypot(run.body.pos[0], run.body.pos[2]);
+      const landed = !run.fc.armed && run.body.pos[1] < 0.05 && !run.body.crashed && home < 2.5;
+      const t = run.landT ?? run.t;
+      const score = Math.max(0, Math.min(100, n * 20 + (landed ? 20 : 0) - (n === 4 ? Math.max(0, Math.round((t - 80) / 3)) : 0)));
+      return { ok: n === 4 && landed, score, text: `${n}/4 hedef fotoğraflandı${landed ? '' : ', eve inilmedi'}, süre ${t.toFixed(1)} s` };
+    },
+  },
   orman: {
     name: 'Orman geçidi',
     desc: 'Ağaçların arasından kuzeydeki açıklığa (0, 32) uç ve in. Taçların üstüne çıkmak yasak (en çok 4,5 m); ön engel sensörüyle (onMesafe) yolunu bul.',

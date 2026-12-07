@@ -296,11 +296,27 @@ function grassTexture() {
   return t;
 }
 
-function padTexture(kind) {
+function padTexture(kind, label) {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
-  if (kind === 'drop') {
+  if (kind === 'photo') {
+    // keşif hedefi: mavi-beyaz kare işaret + numara
+    g.fillStyle = '#1e5bd8';
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, 128, 128);
+    g.fillRect(128, 128, 128, 128);
+    g.fillStyle = '#111';
+    g.beginPath();
+    g.arc(128, 128, 62, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.font = 'bold 84px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(label ?? '📷'), 128, 134);
+  } else if (kind === 'drop') {
     g.fillStyle = 'rgba(245,197,24,0.85)';
     g.fillRect(0, 0, 256, 256);
     g.strokeStyle = '#111';
@@ -397,8 +413,8 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
   for (const p of pads) {
     const r = p.r || 1;
     const m = new THREE.Mesh(
-      p.kind === 'drop' ? new THREE.PlaneGeometry(2 * r, 2 * r) : new THREE.CircleGeometry(r, 48),
-      new THREE.MeshStandardMaterial({ map: padTexture(p.kind), transparent: p.kind === 'drop', roughness: 0.8 }),
+      p.kind === 'drop' || p.kind === 'photo' ? new THREE.PlaneGeometry(2 * r, 2 * r) : new THREE.CircleGeometry(r, 48),
+      new THREE.MeshStandardMaterial({ map: padTexture(p.kind, p.label), transparent: p.kind === 'drop', roughness: 0.8 }),
     );
     m.rotation.x = -Math.PI / 2;
     m.position.set(p.X, 0.012, -p.Y);

@@ -21,6 +21,7 @@ const KEY = {
   board: 'devre3b.droneBoard',
   code: 'devre3b.droneCode.',
   pid: 'devre3b.dronePid',
+  lap: 'devre3b.droneLap',
 };
 function store() {
   try {
@@ -918,7 +919,7 @@ export class DroneWorkshop {
       this.fc.setProfile(this.pidState.profile || 'dengeli');
       this.fc.setPid(this.pidState.pid || {});
     }
-    this.flight = { ver: this.selVer, t: 0, rings: new Set() };
+    this.flight = { ver: this.selVer, t: 0, rings: new Set(), nextRing: 1, lapStart: null };
     this.fc.setMode(this.flyMode === 'pos' && !this.fc.hasGps ? 'alt' : this.flyMode);
     this.thrStick = this.fc.mode === 'acro' || this.fc.mode === 'angle' ? 0 : 0.5;
     this.afterTakeoff = false;
@@ -1073,9 +1074,10 @@ export class DroneWorkshop {
     if (fc.mode !== 'acro' && fc.mode !== 'angle' && fc.armed) this.flight.modeT = (this.flight.modeT || 0) + Math.min(dt, 0.05);
     for (let i = n0; i < body.events.length; i++) {
       const ev = body.events[i];
+      if (ev.type === 'ring') this._ringLap(ev.id);
       if (ev.type === 'ring' && !this.flight.rings.has(ev.id)) {
         this.flight.rings.add(ev.id);
-        this._flash(`⭕ ${ev.id}. halkadan geçtin`);
+        if (ev.id !== 1 && ev.id !== 4) this._flash(`⭕ ${ev.id}. halkadan geçtin`);
       }
       if (ev.type === 'crash') this._banner(`💥 ${ev.reason} — <b>R</b> ya da ↺ Baştan`, 'bad');
     }
@@ -1096,6 +1098,33 @@ export class DroneWorkshop {
     b.innerHTML = html;
     b.className = `dw-banner ${cls}`;
     b.hidden = false;
+  }
+
+  /** Halka yarışı: 1 → 2 → 3 → 4 sırasıyla geçilince tur süresi; en iyi süre saklanır. */
+  _ringLap(id) {
+    const F = this.flight;
+    if (id === 1) {
+      F.nextRing = 2;
+      F.lapStart = F.t;
+      this._flash('⏱ Halka turu başladı: 2 → 3 → 4');
+      return;
+    }
+    if (id !== F.nextRing || F.lapStart == null) return;
+    F.nextRing++;
+    if (id < 4) return;
+    const lap = F.t - F.lapStart;
+    F.lapStart = null;
+    F.nextRing = 1;
+    let best = null;
+    try {
+      best = Number(store()?.getItem(KEY.lap)) || null;
+      if (!best || lap < best) store()?.setItem(KEY.lap, String(lap));
+    } catch {
+      /* depolama yok */
+    }
+    const rec = !best || lap < best;
+    F.lastLap = lap;
+    this._flash(rec ? `🏁 Halka turu ${nf(lap, 1)} s — yeni rekor!` : `🏁 Halka turu ${nf(lap, 1)} s (en iyi ${nf(best, 1)} s)`);
   }
 
   _flash(text) {
@@ -1130,6 +1159,7 @@ export class DroneWorkshop {
       `<span>⏱ ${mm}:${String(ss).padStart(2, '0')}</span>`,
       this.wind.speed ? `<span>🌬 ${nf(this.wind.speed, 1)} m/s</span>` : '',
       this.flight.rings.size ? `<span>⭕ ${this.flight.rings.size}/4</span>` : '',
+      this.flight.lapStart != null ? `<span class="warn">⏱ ${nf(this.flight.t - this.flight.lapStart, 1)} s → ${this.flight.nextRing}</span>` : this.flight.lastLap != null ? `<span>🏁 ${nf(this.flight.lastLap, 1)} s</span>` : '',
       fc.failsafe ? `<span class="bad">FAILSAFE: ${esc(fc.failsafe)}</span>` : '',
       ...warn.map((w) => `<span class="warn">⚠ ${esc(w)}</span>`),
     ].join('');
