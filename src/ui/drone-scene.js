@@ -28,7 +28,8 @@ function labelTexture(text, { bg = '#f5c518', fg = '#111', w = 256, h = 96, font
 const PCB = new Map();
 /** Güç dağıtım kartı / uçuş kartı yüzeyi: maske, yollar, pedler, serigrafi (tuval, önbellekli) */
 function pcbMat(kind = 'pdb') {
-  if (PCB.has(kind)) return PCB.get(kind);
+  const pkey = `${kind}|${worldTier()}`;
+  if (PCB.has(pkey)) return PCB.get(pkey);
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
@@ -74,9 +75,11 @@ function pcbMat(kind = 'pdb') {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
-  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.4, metalness: 0.1 });
+  const d = detailMaps('pcb', 2, 2);
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: d.roughnessMap ? 0.4 / d.meanR : 0.4, metalness: 0.1, roughnessMap: d.roughnessMap, normalMap: d.normalMap });
+  if (d.normalMap) m.normalScale.set(0.6, 0.6);
   m.userData.shared = true;
-  PCB.set(kind, m);
+  PCB.set(pkey, m);
   return m;
 }
 
@@ -228,7 +231,7 @@ export function buildDroneModel(sel) {
   const batt = new THREE.Mesh(
     new THREE.BoxGeometry(1.9 * k, 0.62 * k, 1 * k),
     (() => {
-      const shrink = wmat('mdf', 0x15171c, { rough: 0.3, clearcoat: 1, repeat: 0.3 });
+      const shrink = wmat('plastic', 0x15171c, { rough: 0.3, clearcoat: 1, repeat: 0.3 });
       const label = mat(0xffffff, { roughness: 0.3, map: batteryLabel(P.battery) });
       return [shrink, shrink, label, label, shrink, shrink];
     })(),
@@ -522,7 +525,7 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
   for (const o of obstacles) {
     if (o.type === 'tree') {
       const t = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, o.trunk + 0.5, 10), wmat('wood', 0x6b4f2a, { rough: 0.95, rotate: Math.PI / 2, repeat: [1, 2], normal: 2 }));
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, o.trunk + 0.5, 10), wmat('bark', 0x6b4f2a, { rough: 0.95, repeat: [1, 2], normal: 2.5 }));
       trunk.position.y = (o.trunk + 0.5) / 2;
       const leaf = wmat('grass', TREE_TONES[Math.abs(Math.round(o.x * 7 + o.z * 3)) % TREE_TONES.length], { rough: 0.85, repeat: 3, normal: 1.5 });
       const c1 = new THREE.Mesh(new THREE.ConeGeometry(o.r, (o.h - o.trunk) * 0.7, 10), leaf);

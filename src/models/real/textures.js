@@ -249,7 +249,114 @@ const GEN = {
       return { h: 0.8, c: [0.9 + 0.1 * s, 0.9 + 0.1 * s, 0.92 + 0.08 * s], r: 0.55 + 0.45 * s };
     });
   },
+  // baskı devre: lehim maskesi altında yollar (yatay/dikey + 45°), pedler ve vialar; renk tint ile (yeşil/mavi/siyah)
+  pcb(N) {
+    return field(N, (u, v) => {
+      const k = 16;
+      const cx = Math.floor(u * k);
+      const cy = Math.floor(v * k);
+      const fx = u * k - cx;
+      const fy = v * k - cy;
+      const hv = hash2(cx, cy, 17);
+      let tr = 0;
+      if (hv < 0.35 && Math.abs(fy - 0.5) < 0.07) tr = 1; // yatay yol
+      else if (hv > 0.65 && Math.abs(fx - 0.5) < 0.07) tr = 1; // dikey yol
+      else if (hv > 0.45 && hv < 0.55 && Math.abs(fx - fy) < 0.09) tr = 1; // 45° yol
+      const via = hash2(cx, cy, 29) > 0.86 && Math.hypot(fx - 0.5, fy - 0.5) < 0.16;
+      const hole = via && Math.hypot(fx - 0.5, fy - 0.5) < 0.07;
+      const n = vnoise(u, v, 128, 31);
+      if (hole) return { h: 0, c: [0.12, 0.12, 0.12], r: 1 };
+      if (via) return { h: 0.9, c: [1.35, 1.2, 0.85], r: 0.35 }; // kalaylı halka
+      const g = (tr ? 1.12 : 0.92) + 0.06 * n;
+      return { h: tr ? 0.75 : 0.5 + 0.05 * n, c: [g, g, g], r: tr ? 0.32 : 0.42 + 0.1 * n };
+    });
+  },
+  // kauçuk: çok ince gözenek, mat
+  rubber(N) {
+    return field(N, (u, v) => {
+      const p = vnoise(u, v, 192, 101);
+      const n = fbm(u, v, 16, 2, 102);
+      const g = 0.9 + 0.08 * n;
+      return { h: p * 0.6 + n * 0.2, c: [g, g, g], r: 0.85 + 0.15 * p };
+    });
+  },
+  // kumlanmış plastik: ince tane, hafif parlak
+  plastic(N) {
+    return field(N, (u, v) => {
+      const p = vnoise(u, v, 160, 111);
+      const n = fbm(u, v, 8, 2, 112);
+      const g = 0.95 + 0.05 * n;
+      return { h: p * 0.5, c: [g, g, g], r: 0.75 + 0.25 * p };
+    });
+  },
+  // cam: düz; pürüzde leke / parmak izi
+  glass(N) {
+    return field(N, (u, v) => {
+      const sm = smudge(u, v, 121);
+      return { h: 0.5, c: [1, 1, 1], r: 0.15 + 0.85 * sm };
+    });
+  },
+  // ağaç kabuğu: v boyunca (gövde yönü) uzanan derin oluklar
+  bark(N) {
+    return field(N, (u, v) => {
+      const d = fbm(u, v, 4, 3, 131) * 0.6;
+      const ridge = Math.abs(Math.sin((u * 12 + d) * Math.PI));
+      const crack = vnoise(u * 1, v, 64, 132) > 0.78 ? 1 : 0;
+      const n = fbm(u, v, 16, 3, 133);
+      const h = ridge ** 0.5 * (1 - crack * 0.6) * 0.8 + n * 0.2;
+      const g = 0.62 + 0.38 * h;
+      return { h, c: [g * 1.03, g, g * 0.92], r: 0.9 + 0.1 * n };
+    });
+  },
 };
+
+/** Leke / parmak izi alanı 0–1 (1: temiz). Döşenebilir. */
+function smudge(u, v, seed) {
+  const blob = fbm(u, v, 3, 3, seed);
+  const ring = Math.abs(Math.sin(Math.hypot(((u * 3) % 1) - 0.5, ((v * 3) % 1) - 0.5) * 90));
+  const print = clamp01((blob - 0.55) * 6) * (0.6 + 0.4 * ring);
+  return clamp01(1 - print * 0.8 - clamp01((fbm(u, v, 8, 2, seed + 1) - 0.62) * 4) * 0.3);
+}
+
+/**
+ * Yıpranma katmanı: pürüzlülük çarpanı (ve tozda hafif renk açılması).
+ * scratch: metal üstünde ince, rastgele yönlü çizikler; smudge: leke/parmak izi; dust: dağınık toz.
+ */
+export function wearField(type, N, seed = 7) {
+  const r = new Float32Array(N * N);
+  const c = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const u = x / N;
+      const v = y / N;
+      let k = 1;
+      let lift = 0;
+      if (type === 'scratch') {
+        // 3 yönde ince çizgi alanı; yalnız gürültünün yüksek olduğu yerlerde görünür
+        let s = 0;
+        for (let j = 0; j < 3; j++) {
+          const a = hash2(j, seed, 3) * Math.PI;
+          const t = (u * Math.cos(a) + v * Math.sin(a)) * (40 + j * 23);
+          const line = 1 - Math.min(1, Math.abs((t % 1) - 0.5) * 18);
+          s = Math.max(s, line * (vnoise(u, v, 8, seed + j) > 0.66 ? 1 : 0));
+        }
+        k = 1 + 0.45 * s;
+      } else if (type === 'smudge') {
+        k = 0.75 + 0.5 * (1 - smudge(u, v, seed));
+      } else if (type === 'dust') {
+        const d = clamp01((fbm(u, v, 4, 3, seed) - 0.5) * 3);
+        k = 1 + 0.25 * d;
+        lift = 0.06 * d;
+      }
+      r[y * N + x] = k;
+      c[y * N + x] = lift;
+    }
+  }
+  return { r, c };
+}
+
+/** Doku türü → yıpranma tipi */
+export const WEAR = { brushed: 'scratch', anodized: 'scratch', bell: 'scratch', carbon: 'smudge', plastic: 'smudge', pcb: 'smudge', vinyl: 'dust', parquet: 'dust', wood: 'dust', mdf: 'dust', concrete: 'dust' };
 
 export const TEXTURE_KINDS = Object.keys(GEN);
 
@@ -357,8 +464,25 @@ export function mapsForTier(t) {
 
 // ---------------------------------------------------------------- GPU dokuları
 
-const SIZE = { carbon: 256, brushed: 256, anodized: 128, tread: 256, wood: 256, parquet: 256, mdf: 128, fabric: 256, vinyl: 256, concrete: 256, asphalt: 256, grass: 256, dirt: 256, facade: 256, tiles: 256, bell: 256 };
-const NSTR = { brushed: 1.2, anodized: 1.2, wood: 0.5, vinyl: 1.2, mdf: 2, parquet: 2.5 };
+const SIZE = { carbon: 256, brushed: 256, anodized: 128, tread: 256, wood: 256, parquet: 256, mdf: 128, fabric: 256, vinyl: 256, concrete: 256, asphalt: 256, grass: 256, dirt: 256, facade: 256, tiles: 256, bell: 256, pcb: 256, rubber: 128, plastic: 128, glass: 128, bark: 256 };
+const NSTR = { brushed: 1.2, anodized: 1.2, wood: 0.5, vinyl: 1.2, mdf: 2, parquet: 2.5, pcb: 1.6, plastic: 0.8, rubber: 1.5, glass: 0 };
+
+/** Kademeye göre doku kenarı: Yüksek kipte iki kat (en çok 512) — yakın çekimde keskin örgü, lif, yol */
+export const texSize = (kind, tier = TIER) => {
+  const n = SIZE[kind] || 256;
+  return tier === 'high' ? Math.min(512, n * 2) : n;
+};
+
+/** Yıpranma katmanını üretim alanına uygular (yerinde): pürüz çarpanı + tozda renk açılması */
+export function applyWear(f, type) {
+  if (!type) return f;
+  const w = wearField(type, f.N);
+  for (let i = 0; i < f.N * f.N; i++) {
+    f.r[i] = Math.min(1, f.r[i] * w.r[i]);
+    if (w.c[i]) for (let k = 0; k < 3; k++) f.c[i * 3 + k] += w.c[i];
+  }
+  return f;
+}
 const TEX = new Map();
 
 const ANISO = { high: 8, balanced: 2, low: 1 };
@@ -378,8 +502,9 @@ function dataTex(bytes, N, srgb) {
 export function textureSet(kind) {
   const key = `${kind}|${TIER}`;
   if (TEX.has(key)) return TEX.get(key);
-  const N = SIZE[kind] || 256;
+  const N = texSize(kind);
   const f = generate(kind, N);
+  if (TIER === 'high') applyWear(f, WEAR[kind]);
   const set = {
     map: dataTex(packColor(f.c, N), N, true),
     roughnessMap: dataTex(packRough(f.r, N), N, false),
@@ -439,8 +564,19 @@ export function wmat(kind, color, opts = {}) {
   if (emissive != null) P.emissive = emissive;
   if (emissiveIntensity != null) P.emissiveIntensity = emissiveIntensity;
   if (side) P.side = side;
-  const physical = TIER === 'high' && (clearcoat || transmission);
+  // fırçalanmış metal Yüksek kipte yönlü (anizotropik) parlama alır
+  const aniso = TIER === 'high' && kind === 'brushed' && metal > 0.5;
+  const physical = TIER === 'high' && (clearcoat || transmission || aniso);
   const m = physical ? new THREE.MeshPhysicalMaterial({ ...P, clearcoat, clearcoatRoughness: 0.12, transmission, thickness: 0.5, ior: 1.5 }) : new THREE.MeshStandardMaterial(P);
+  if (aniso) {
+    m.anisotropy = 0.65;
+    m.anisotropyRotation = rotate;
+  }
+  if (physical && clearcoat) {
+    // cila üstünde leke / parmak izi
+    m.clearcoatRoughness = 0.3;
+    m.clearcoatRoughnessMap = textureSet('glass').roughnessMap;
+  }
   if (!physical && clearcoat) m.roughness = Math.max(0.12, rough * 0.6); // cilanın yerine daha parlak yüzey
   if (opacity < 1 || (transmission && !physical)) {
     m.transparent = true;

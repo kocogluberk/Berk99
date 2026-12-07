@@ -57,7 +57,7 @@ function equirect(draw, w = 512, h = 256) {
 }
 
 /** Açık hava göğü: zenitte koyu mavi, ufukta açık pus, yerde yeşil-gri; güneş halesi. */
-export function skyTexture({ sunAz = 0.62, sunEl = 0.62 } = {}) {
+export function skyTexture({ sunAz = 0.62, sunEl = 0.62, hi = false } = {}) {
   return equirect((g, w, h) => {
     const gr = g.createLinearGradient(0, 0, 0, h);
     gr.addColorStop(0, '#3d79c7');
@@ -79,6 +79,7 @@ export function skyTexture({ sunAz = 0.62, sunEl = 0.62 } = {}) {
     g.fillStyle = halo;
     g.fillRect(0, 0, w, h);
     // ince bulut tülleri
+    const k = w / 512;
     g.globalAlpha = 0.18;
     g.fillStyle = '#ffffff';
     let s = 7;
@@ -87,11 +88,23 @@ export function skyTexture({ sunAz = 0.62, sunEl = 0.62 } = {}) {
       const x = r() * w;
       const y = h * (0.12 + r() * 0.3);
       g.beginPath();
-      g.ellipse(x, y, 30 + r() * 70, 4 + r() * 8, 0, 0, Math.PI * 2);
+      g.ellipse(x, y, (30 + r() * 70) * k, (4 + r() * 8) * k, 0, 0, Math.PI * 2);
       g.fill();
     }
     g.globalAlpha = 1;
-  });
+    // ufuk çizgisinde uzak ağaç/tepe silueti: metallerde ve camda gerçekçi yansıma kenarı verir
+    g.fillStyle = 'rgba(96,118,104,0.55)';
+    g.beginPath();
+    g.moveTo(0, h * 0.5);
+    for (let x = 0; x <= w; x += 4 * k) {
+      const t = x / w;
+      const hill = 0.012 * Math.sin(t * Math.PI * 6) + 0.008 * Math.sin(t * Math.PI * 22 + 1) + 0.004 * Math.sin(t * Math.PI * 70);
+      g.lineTo(x, h * (0.497 - Math.max(0, hill)));
+    }
+    g.lineTo(w, h * 0.5);
+    g.closePath();
+    g.fill();
+  }, hi ? 1024 : 512, hi ? 512 : 256);
 }
 
 /** Stüdyo: koyu lacivert, ufukta hafif aydınlık bant (yansımalarda yumuşak ışık kutusu). */
@@ -146,7 +159,7 @@ export function applyBackdrop(renderer, scene, kind = 'studio', { fog = null } =
   // dokulu arka plan tam ekran bir çizim daha demek: telefonda (dengeli/pil) düz renk yeter
   const bg = o.tier === 'high' ? screenGradient(kind) : null;
   scene.background = bg || new THREE.Color(kind === 'sky' ? 0xa9cbea : 0x1d2138);
-  const eq = o.env && kind === 'sky' ? skyTexture() : null;
+  const eq = o.env && kind === 'sky' ? skyTexture({ hi: o.tier === 'high' }) : null;
   let envTex = null;
   if (o.env) {
     const pm = new THREE.PMREMGenerator(renderer);

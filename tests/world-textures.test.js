@@ -86,3 +86,28 @@ test('boxUV: dünya ölçekli UV (aynı doku büyük ve küçük kutuda aynı yo
   for (let i = 0; i < uv.count; i++) max = Math.max(max, Math.abs(uv.getX(i)), Math.abs(uv.getY(i)));
   assert.ok(Math.abs(max - 1) < 1e-6); // 40 cm / 20 cm tekrar → ±1
 });
+
+test('doku boyutu kademeye göre: Yüksek kipte iki kat (en çok 512)', async () => {
+  const T = await import('../src/models/real/textures.js');
+  assert.equal(T.texSize('carbon', 'high'), 512);
+  assert.equal(T.texSize('carbon', 'balanced'), 256);
+  assert.equal(T.texSize('anodized', 'high'), 256);
+  assert.equal(T.texSize('anodized', 'low'), 128);
+});
+
+test('yıpranma katmanı sınırlı ve döşenebilir', async () => {
+  const T = await import('../src/models/real/textures.js');
+  for (const type of ['scratch', 'smudge', 'dust']) {
+    const N = 64;
+    const w = T.wearField(type, N);
+    for (let i = 0; i < N * N; i++) {
+      assert.ok(w.r[i] >= 0.5 && w.r[i] <= 1.5, `${type} pürüz çarpanı ${w.r[i]}`);
+      assert.ok(w.c[i] >= 0 && w.c[i] <= 0.1);
+    }
+  }
+  const f = T.generate('brushed', 32);
+  const before = Float32Array.from(f.r);
+  T.applyWear(f, 'scratch');
+  assert.ok(f.r.every((v, i) => v >= before[i] - 1e-6 && v <= 1), 'çizik pürüzü yalnız artırır, 1 ile sınırlı');
+  assert.ok(Object.keys(T.WEAR).every((k) => T.TEXTURE_KINDS.includes(k)));
+});

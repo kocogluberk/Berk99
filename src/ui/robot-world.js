@@ -224,7 +224,8 @@ function std(color, o = {}) {
 const BOARD = new Map();
 /** Kartların üst yüzü: lehim maskesi, bakır yollar, serigrafi, IC ve pedler (tuval dokusu, önbellekli) */
 function boardMat(kind) {
-  if (BOARD.has(kind)) return BOARD.get(kind);
+  const bkey = `${kind}|${worldTier()}`;
+  if (BOARD.has(bkey)) return BOARD.get(bkey);
   const cv = document.createElement('canvas');
   cv.width = 256;
   cv.height = 200;
@@ -284,9 +285,11 @@ function boardMat(kind) {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.05 });
+  // Yüksek kipte maske altındaki yol / via kabartısı ve maske parlaklığı (pürüz + normal haritası)
+  const d = detailMaps('pcb', 3, 2.4);
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: d.roughnessMap ? 0.42 / d.meanR : 0.42, metalness: 0.05, roughnessMap: d.roughnessMap, normalMap: d.normalMap });
   m.userData.shared = true;
-  BOARD.set(kind, m);
+  BOARD.set(bkey, m);
   return m;
 }
 
@@ -307,7 +310,7 @@ function buildRobot(o = {}) {
   const holeMat = wmat(null, 0x0b1020, { rough: 0.5 });
   for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.28, 0.28, 0.5, 10), holeMat, 8.2 - i * 0.9, 5.22, i % 2 ? 5.9 : -5.9);
   // TT motorlar: sarı plastik gövde + gümüş motor kutusu + vida başları
-  const yellow = wmat('mdf', 0xf2c14e, { rough: 0.45, repeat: 0.5 });
+  const yellow = wmat('plastic', 0xf2c14e, { rough: 0.45, repeat: 0.5 });
   const can = wmat('brushed', 0xc9ced6, { metal: 0.9, rough: 0.3 });
   const wheels = [];
   for (const side of [-1, 1]) {
@@ -322,7 +325,7 @@ function buildRobot(o = {}) {
     const tire = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheelR, ROBOT.wheelR, 2.4, 40), wmat('tread', 0x1c1c1e, { rough: 0.85, repeat: [3, 1], rotate: Math.PI / 2, normal: 1.4 }));
     tire.rotation.x = Math.PI / 2;
     tire.castShadow = true;
-    const rimMat = wmat('mdf', 0xf5d76e, { rough: 0.4, repeat: 0.3 });
+    const rimMat = wmat('plastic', 0xf5d76e, { rough: 0.4, repeat: 0.3 });
     const rim = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheelR * 0.62, ROBOT.wheelR * 0.62, 2.5, 28), rimMat);
     rim.rotation.x = Math.PI / 2;
     const hub = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.6, 2.6), rimMat);
@@ -343,14 +346,14 @@ function buildRobot(o = {}) {
   // Arduino Uno (baskı devre dokusu, başlıklar, USB, ATmega), L298N (kırmızı kart + alüminyum soğutucu), 2×18650 yuva
   add(new THREE.BoxGeometry(6.9, 0.18, 5.3), boardMat('uno'), -1.5, 5.55, -2.8);
   add(new THREE.BoxGeometry(1.6, 1.1, 1.2), wmat('brushed', 0xc9ced6, { metal: 0.95, rough: 0.25 }), -4.4, 6.2, -4.2);
-  add(new THREE.BoxGeometry(3.4, 0.35, 0.9), wmat(null, 0x15161a, { rough: 0.5 }), -1.2, 5.85, -3.1);
-  for (const dz of [-5.15, -0.55]) add(new THREE.BoxGeometry(5.2, 0.75, 0.25), wmat(null, 0x111214, { rough: 0.6 }), -1.3, 6.0, dz);
+  add(new THREE.BoxGeometry(3.4, 0.35, 0.9), wmat('plastic', 0x15161a, { rough: 0.5 }), -1.2, 5.85, -3.1);
+  for (const dz of [-5.15, -0.55]) add(new THREE.BoxGeometry(5.2, 0.75, 0.25), wmat('plastic', 0x111214, { rough: 0.6 }), -1.3, 6.0, dz);
   add(new THREE.BoxGeometry(4.3, 0.18, 4.3), boardMat('l298'), 3.5, 5.55, 3.3);
   const sink = wmat('anodized', 0x2b2e35, { metal: 0.7, rough: 0.45 });
   add(new THREE.BoxGeometry(2.4, 0.4, 2.4), sink, 3.5, 5.85, 3.3);
   for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(2.4, 2.2, 0.16), sink, 3.5, 7.1, 3.3 - 1.1 + i * 0.44);
-  for (const dz of [1.6, 2.4, 4.2, 5.0]) add(new THREE.BoxGeometry(0.7, 0.8, 0.6), wmat(null, 0x1e5ad8, { rough: 0.4 }), 5.3, 5.95, dz);
-  add(new RoundedBoxGeometry(7.6, 1.9, 4.4, 2, 0.25), wmat('mdf', 0x161719, { rough: 0.55, repeat: 0.4 }), -5.5, 6.3, 3.6);
+  for (const dz of [1.6, 2.4, 4.2, 5.0]) add(new THREE.BoxGeometry(0.7, 0.8, 0.6), wmat('plastic', 0x1e5ad8, { rough: 0.4 }), 5.3, 5.95, dz);
+  add(new RoundedBoxGeometry(7.6, 1.9, 4.4, 2, 0.25), wmat('plastic', 0x161719, { rough: 0.55, repeat: 0.4 }), -5.5, 6.3, 3.6);
   for (const dz of [-1, 1]) {
     const cell = add(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 24), wmat(null, 0x2563eb, { rough: 0.25, clearcoat: 1 }), -5.5, 6.8, 3.6 + dz * 1);
     cell.rotation.z = Math.PI / 2;
@@ -1186,7 +1189,7 @@ export class RobotWindow {
       if (tr.table) {
         const t = tr.table;
         // temperli cam masa üstü (altındaki robot görünsün)
-        const top = new THREE.Mesh(new RoundedBoxGeometry(t.w, 2, t.h, 2, 0.8), wmat(null, 0xbfe3e0, { rough: 0.04, opacity: 0.32, clearcoat: 1 }));
+        const top = new THREE.Mesh(new RoundedBoxGeometry(t.w, 2, t.h, 2, 0.8), wmat('glass', 0xbfe3e0, { rough: 0.04, opacity: 0.32, clearcoat: 1 }));
         top.position.set(t.x, t.y + 1.5, t.z);
         scene.add(top);
       }

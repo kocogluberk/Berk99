@@ -75,7 +75,7 @@ export function buildBalancer() {
   for (const y of [1.5, 8, 14.5]) body.add(mesh(new THREE.BoxGeometry(6, 0.4, half * 2 - 3), plate, 0, y, 0));
   for (const [x, z] of [[-2.6, -5], [2.6, -5], [-2.6, 5], [2.6, 5]]) body.add(mesh(new THREE.CylinderGeometry(0.25, 0.25, 13.5, 8), wmat('brushed', 0xd0d4da, { metal: 0.95, rough: 0.25 }), x, 8, z));
   // TT motorlar (sarı) alt katın altında
-  for (const s of [-1, 1]) body.add(mesh(new RoundedBoxGeometry(2.2, 2.2, 7, 2, 0.35), wmat('mdf', 0xf2c14e, { rough: 0.45, repeat: 0.5 }), 0, 0, s * 4));
+  for (const s of [-1, 1]) body.add(mesh(new RoundedBoxGeometry(2.2, 2.2, 7, 2, 0.35), wmat('plastic', 0xf2c14e, { rough: 0.45, repeat: 0.5 }), 0, 0, s * 4));
   body.add(mesh(new THREE.BoxGeometry(4.3, 0.25, 4.3), std(0xc62828), 0, 2, 0)); // L298N
   body.add(mesh(new THREE.BoxGeometry(2.2, 2.2, 2.4), std(0x222222, { metalness: 0.5 }), 0, 3.3, 0));
   body.add(mesh(new THREE.BoxGeometry(5.3, 0.25, 6.9), std(0x0f7c8a), 0, 8.4, 0)); // Uno
@@ -92,7 +92,7 @@ export function buildBalancer() {
     w.position.set(0, r, side * half);
     const tire = mesh(new THREE.CylinderGeometry(r, r, 2.4, 40), TIRE());
     tire.rotation.x = Math.PI / 2;
-    const hub = mesh(new THREE.BoxGeometry(4.2, 0.6, 2.5), wmat('mdf', 0xf5d76e, { rough: 0.4, repeat: 0.3 }));
+    const hub = mesh(new THREE.BoxGeometry(4.2, 0.6, 2.5), wmat('plastic', 0xf5d76e, { rough: 0.4, repeat: 0.3 }));
     w.add(tire, hub);
     g.add(w);
     wheels.push(w);
@@ -149,7 +149,7 @@ export function buildArmScene(world) {
   };
   world.cubes.forEach((c) => cubes.push(cubeMesh(c)));
   // kol: taban (dönen), omuz, dirsek, bilek, kıskaç
-  const servoMat = wmat('mdf', 0x1e40af, { rough: 0.4, repeat: 0.3 });
+  const servoMat = wmat('plastic', 0x1e40af, { rough: 0.4, repeat: 0.3 });
   const link = wmat('anodized', 0xf59e0b, { metal: 0.65, rough: 0.35 }); // turuncu eloksal alüminyum
   const base = mesh(new THREE.CylinderGeometry(5, 5.6, 2.2, 48), wmat('anodized', 0x2b313c, { metal: 0.7, rough: 0.4 }), 0, 1.1, 0);
   g.add(base);
