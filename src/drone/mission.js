@@ -6,7 +6,7 @@ import { CInterp, cFormat } from '../mcu/cinterp.js';
 import { CodeError } from '../mcu/lexer.js';
 import { DroneBody } from './dynamics.js';
 import { FlightController, stepFlight, DT } from './fc.js';
-import { G } from './design.js';
+import { G, analyze } from './design.js';
 
 const STMT = 4e-6;
 const D2R = Math.PI / 180;
@@ -296,6 +296,68 @@ void loop() {}
       return { ok: true, score, text: `Aracın üstünde %${pct}, ortalama uzaklık ${avg.toFixed(1)} m` };
     },
   },
+  devriye: {
+    name: 'Pil bütçeli devriye',
+    desc: 'Pil yıpranmış: tam dolu ama kapasitesi düşük. Sekiz devriye noktasını sırayla dolaş (her biri +10 puan) ve pil bitmeden eve dön (+20). Pil kritik düzeye inerse drone olduğu yere iner: görev başarısız. Ne zaman dönmen gerektiğini pil() ile hesapla.',
+    limit: 240,
+    obstacles: () => [...SCENERY],
+    // yıpranmış pil: tam dolu ama kapasite ~52 s askıya yetecek kadar (~52 s, tasarıma göre); sekiz noktanın hepsine yetmez
+    capacity: (A) => Math.min(1, (52 * 0.8) / (0.9 * Math.max(0.5, A.tHover) * 60)),
+    points: [[14, 4], [22, 14], [12, 24], [-2, 28], [-14, 20], [-22, 8], [-18, -6], [-6, -12]],
+    pads: [
+      { X: 0, Y: 0, r: 1, kind: 'home' },
+      ...[[14, 4], [22, 14], [12, 24], [-2, 28], [-14, 20], [-22, 8], [-18, -6], [-6, -12]].map(([X, Y], i) => ({ X, Y, r: 1.2, kind: 'photo', label: String(i + 1) })),
+    ],
+    code: `// Pil bütçeli devriye: kaç noktaya gidip güvenle dönebilirim?
+// pil(): kalan şarj (%). Kendi tüketimini ölç: harcanan % / geçen süre.
+float px[] = {14, 22, 12, -2, -14, -22, -18, -6};
+float py[] = {4, 14, 24, 28, 20, 8, -6, -12};
+const float HIZ = 5;        // m/s
+const float YEDEK = 12;     // % güvenlik payı (iniş + ölçüm hatası)
+
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(HIZ);
+  int bas = pil();
+  unsigned long t0 = millis();
+  kalkis(10);            // ağaçların (en çok 8 m) üstünde uç
+  for (int i = 0; i < 8; i++) {
+    float gecen = (millis() - t0) / 1000.0;
+    float oran = (bas - pil()) / gecen;           // %/s
+    if (oran < 0.2) oran = 0.2;                   // ilk ölçüm kaba: alt sınır
+    float x = konumX(), y = konumY();
+    float d1 = sqrt(pow(px[i] - x, 2) + pow(py[i] - y, 2));
+    float d2 = sqrt(px[i] * px[i] + py[i] * py[i]);
+    float gerek = oran * ((d1 + d2) / HIZ + 12);  // git + eve dön + iniş/hızlanma payı
+    Serial.print("Pil %");
+    Serial.print(pil());
+    Serial.print(", gereken %");
+    Serial.println(gerek + YEDEK);
+    if (pil() < gerek + YEDEK) {
+      Serial.println("Pil yetmez: eve dönüyorum");
+      break;
+    }
+    git(px[i], py[i], 10);
+    Serial.print("Nokta ");
+    Serial.println(i + 1);
+  }
+  eveDon();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const n = run.visited.size;
+      const landed = !run.fc.armed && run.body.pos[1] < 0.05 && !run.body.crashed;
+      const home = Math.hypot(run.body.pos[0], run.body.pos[2]);
+      const batt = run.fc.failsafe === 'bat';
+      if (batt || (landed && home > 3)) return { ok: false, score: 0, text: `Pil bitti, ${home.toFixed(0)} m uzağa inildi (${n} nokta).` };
+      if (!landed) return { ok: false, score: 0, text: `Eve inilmedi (${n} nokta).` };
+      if (n < 3) return { ok: false, score: 0, text: `Yalnızca ${n} nokta (en az 3).` };
+      const score = Math.min(100, n * 10 + 20);
+      return { ok: true, score, text: `${n}/8 nokta, eve dönüldü (pil %${Math.round(run.body.soc * 100)})` };
+    },
+  },
   orman: {
     name: 'Orman geçidi',
     desc: 'Ağaçların arasından kuzeydeki açıklığa (0, 32) uç ve in. Taçların üstüne çıkmak yasak (en çok 4,5 m); ön engel sensörüyle (onMesafe) yolunu bul.',
@@ -425,6 +487,12 @@ export class MissionRun {
     this.sel = s;
     this.body = new DroneBody(s, { noise: opts.noise ?? 1, seed: opts.seed ?? 11, wind: m.wind || [0, 0, 0], gust: m.gust || 0 });
     this.body.obstacles = m.obstacles();
+    if (m.capacity) {
+      const P = this.body.m.P;
+      const k = m.capacity(analyze(s));
+      this.body.m.P = { ...P, battery: { ...P.battery, mah: P.battery.mah * k } };
+      this.notes.push(`Yıpranmış pil: kapasite ${Math.round(P.battery.mah * k)} mAh (%${Math.round(k * 100)}).`);
+    }
     this.payloadKg = m.payload ? this.body.m.mass * m.payload : 0;
     this.body.extraMass = this.payloadKg;
     this.fc = new FlightController(s, { gps: true });
@@ -442,6 +510,7 @@ export class MissionRun {
     this.drops = [];
     this.photos = [];
     this.follow = [];
+    this.visited = new Set();
     this.flown = false;
     this.landT = null;
     this.holdFrom = null;
@@ -672,6 +741,7 @@ export class MissionRun {
     const e = this.body.pos;
     if (Math.round(this.t / DT) % 25 === 0) {
       this.trail.push({ t: this.t, X: e[0], Y: -e[2], h: e[1] });
+      for (const [i, [X, Y]] of (this.mission.points || []).entries()) if (e[1] > 1 && Math.hypot(e[0] - X, -e[2] - Y) < 2.5) this.visited.add(i);
       const mv = this.mission.mover;
       if (mv && this.t >= 15 && this.t <= 55) {
         const p = mv(this.t);

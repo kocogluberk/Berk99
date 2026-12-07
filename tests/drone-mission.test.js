@@ -130,3 +130,17 @@ test('drone görevi: araç takibi — yonel() beklemez, örnek kod aracın üst�
   finish(r3);
   assert.equal(r3.error, null);
 });
+
+test('drone görevi: pil bütçeli devriye — yıpranmış pil, örnek kod zamanında döner, hesapsız kod pilde kalır', () => {
+  const naive = `float px[] = {14, 22, 12, -2, -14, -22, -18, -6}; float py[] = {4, 14, 24, 28, 20, 8, -6, -12};
+void setup(){ hizAyarla(5); kalkis(10); for (int i = 0; i < 8; i++) git(px[i], py[i], 10); eveDon(); } void loop(){}`;
+  for (const id of ['fs5', 'f450']) {
+    const r = new MissionRun({ ...PRESETS[id] }, 'devriye', MISSIONS.devriye.code);
+    assert.match(r.notes.join(' '), /Yıpranmış pil/);
+    const res = finish(r);
+    assert.ok(res.ok && r.visited.size >= 4 && r.visited.size < 8, `${id}: ${res.text}`);
+    assert.ok(r.serial.some((l) => /eve dönüyorum/.test(l.text)));
+    const bad = finish(new MissionRun({ ...PRESETS[id] }, 'devriye', naive));
+    assert.ok(!bad.ok, `${id} hesapsız: ${bad.text}`);
+  }
+});
