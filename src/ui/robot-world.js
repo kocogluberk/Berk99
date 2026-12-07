@@ -970,6 +970,28 @@ export class RobotWindow {
       fill.position.set(s.x, 0.22, s.z);
       scene.add(fill);
     }
+    // ışık pisti: sırayla yanan lambalar (direk + ampul + yerde ışık halkası)
+    this.lamps = [];
+    if (tr.lamp) {
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.4 });
+      for (const ck of tr.checks || []) {
+        const g = new THREE.Group();
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.2, tr.lamp.h, 10), postMat);
+        post.position.y = tr.lamp.h / 2;
+        const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0x000000, roughness: 0.3 });
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 12), bulbMat);
+        bulb.position.y = tr.lamp.h + 2;
+        const haloMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0, depthWrite: false });
+        const halo = new THREE.Mesh(new THREE.CircleGeometry(30, 32), haloMat);
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.3;
+        g.add(post, bulb, halo);
+        g.position.set(ck.x, 0, ck.z);
+        scene.add(g);
+        this.lamps.push({ bulbMat, haloMat });
+      }
+      this._lampOn = -1;
+    }
     this.leadMesh = null;
     if (tr.leader) {
       this.leadMesh = buildLeader(tr.leader.r);
@@ -1101,6 +1123,18 @@ export class RobotWindow {
       this.oppMesh.position.set(o.x, o.out ? -6 : 0, o.z);
       this.oppMesh.rotation.y = -o.th;
       this.oppMesh.userData.led.material.color.setHex(o.mode === 'saldir' ? 0xef4444 : o.mode === 'kac' ? 0x38bdf8 : 0xffd166);
+    }
+    if (this.lamps?.length) {
+      const on = this.world.stats.checkpoints;
+      if (on !== this._lampOn) {
+        this._lampOn = on;
+        this.lamps.forEach((l, i) => {
+          const lit = i === on;
+          l.bulbMat.emissive.setHex(lit ? 0xffcc33 : 0x000000);
+          l.bulbMat.emissiveIntensity = lit ? 2.2 : 0;
+          l.haloMat.opacity = lit ? 0.28 : 0;
+        });
+      }
     }
     const P = this.world.lead;
     if (this.leadMesh && P) {
@@ -1291,6 +1325,7 @@ export class RobotWindow {
     }
     if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
     if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
+    if (tr.lamp && this.world.opts?.ldrs) rows.push(['💡', this.world.ldrLux(this.world.opts.ldrs).map((v) => `${v} lx`).join(' · ')]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
     if (this.showOcc && this._occStats) rows.push(['🗺', `keşif %${Math.round(this._occStats.known * 100)} · engel ${this._occStats.occupied} hücre · isabet %${Math.round(this._occStats.precision * 100)}`]);
     if (st.parkErr != null) rows.push(['🅿', `${st.parkIn ? 'park yerinde' : 'dışarıda'} · açı ${st.parkAng.toFixed(0)}°`]);

@@ -255,6 +255,33 @@ test('jiroskop: MPU6050 getGyroZ/getAngleZ gövde dönüşünü izler; kaygan ze
   assert.ok(!b.done() && b.stats.checkpoints < 3, 'enkoderle yön kaygan zeminde kaymalı');
 });
 
+test('ışığa giden robot: çapraz bağlı iki LDR sırayla yanan üç lambaya ulaşır, düz bağlı olan kaçar', () => {
+  const w0 = createWorld('light', { ldrs: 2 });
+  // lamba A robotun sağ önünde: sağ göz daha çok ışık görmeli
+  w0.robot.x = 40;
+  w0.robot.z = 20;
+  w0.robot.th = 0;
+  const [l, r] = w0.ldrLux(2);
+  assert.ok(r > l && l > 20, `sol ${l} sağ ${r}`);
+  w0.robot.x = -60;
+  w0.robot.z = 60;
+  w0.robot.th = Math.PI; // lambaya sırtını dönünce iki göz de ortam ışığına yakın
+  const [lb, rb] = w0.ldrLux(2);
+  assert.ok(lb < 40 && rb < 40, `arkada ${lb} ${rb}`);
+  const { w } = run('Işığa giden robot', 20, { track: 'light' });
+  assert.ok(w.done() && w.stats.checkpoints === 3 && w.stats.collisions === 0, JSON.stringify(w.stats));
+  const c = ROBOT_PROJECTS.find((x) => x.name.startsWith('Işığa giden robot')).build();
+  const u = c.components.find((k) => k.type === 'uno');
+  u.props.code = u.props.code.replace('motorlar(BAZ + d, BAZ - d);', 'motorlar(BAZ - d, BAZ + d);');
+  const sim = new Simulation(c);
+  const map = autoMap(c);
+  assert.equal(map.ldrs.length, 2);
+  const b = createWorld('light', worldOpts(map));
+  applyMotors(b, c, map);
+  for (let k = 0; k < 20 * 25; k++) advanceWithRobot(sim, 1 / 25, b, c, map, { budgetMs: 1e9 });
+  assert.equal(b.stats.checkpoints, 0, 'düz bağlı araç ışıktan kaçmalı');
+});
+
 test('sonar haritası: duvara bakan ışın uçta dolu, yolda boş hücre işaretler; tarayan robot alanı keşfeder', () => {
   const z = createWorld('free', { sonars: 1 });
   z.robot.x = 100;

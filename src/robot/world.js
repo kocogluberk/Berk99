@@ -342,6 +342,23 @@ Object.assign(TRACKS, {
     goal: { x: -50, z: -50, r: 10 },
     goalText: 'Kaygan zeminde kenarı 100 cm olan kareyi çiz: A, B, C köşelerinden geç ve başlangıçta dur (dönüşlerde tekerlekler kayar)',
   },
+  light: {
+    id: 'light',
+    name: 'Işığa git',
+    kind: 'arena',
+    size: { w: 300, h: 220 },
+    lines: [],
+    walls: [...border(300, 220), ...box(0, 0, 24, 24)],
+    start: { x: -110, z: 70, th: -0.4 },
+    // sırayla yanan üç lamba: robot yanan lambaya varınca o söner, sıradaki yanar
+    checks: [
+      { x: 90, z: 60, r: 14, label: 'A', lamp: true },
+      { x: 80, z: -70, r: 14, label: 'B', lamp: true },
+      { x: -100, z: -55, r: 14, label: 'C', lamp: true },
+    ],
+    lamp: { h: 12, k: 400, ambient: 20 },
+    goalText: 'İki LDR ile yanan lambaya git: varınca o söner, sıradaki yanar. A, B ve C lambalarına ortadaki kutuya çarpmadan ulaş',
+  },
   parking: (() => {
     // Kaldırım (z = 45) boyunca park etmiş üç araç; aralarında 30 cm (dar) ve 50 cm (uygun) boşluk.
     // Robot z = 0 şeridinde +x yönünde ilerler, sağ yan sonarla boşlukları ölçer.
@@ -1066,6 +1083,29 @@ export class RobotWorld {
     });
   }
 
+  /**
+   * Robotun önündeki iki LDR'nin gördüğü ışık (lx): [sol, sağ]. Sensörler ±30° dışa bakar;
+   * yanan lambadan gelen ışık uzaklığın karesiyle azalır, açıyla (1+cosθ)²/4 kadar zayıflar.
+   */
+  ldrLux(n = 2) {
+    const L = this.track.lamp;
+    const amb = L?.ambient ?? 300;
+    const lamp = L ? this.track.checks?.[this.stats.checkpoints] : null;
+    const R = this.robot;
+    const sides = n === 1 ? [0] : [-1, 1];
+    return sides.map((s) => {
+      if (!lamp) return amb;
+      const [x, z] = this.local(8, 4 * s);
+      const a = R.th + s * 0.52;
+      const dx = lamp.x - x;
+      const dz = lamp.z - z;
+      const d = Math.hypot(dx, dz, L.h);
+      const cos = (Math.cos(a) * dx + Math.sin(a) * dz) / d;
+      const g = ((1 + cos) / 2) ** 2;
+      return Math.round(Math.min(5000, amb + (L.k * g) / (d / 100) ** 2));
+    });
+  }
+
   /** Bir noktanın altındaki çizgiye uzaklık (kesikli çizginin boşluğu uzak sayılır). */
   lineDist(x, z) {
     let best = Infinity;
@@ -1267,6 +1307,8 @@ export class RobotWorld {
         return st.goal && st.collisions === 0 && st.homeStill > 0.5;
       case 'gyrosquare':
         return st.goal && st.collisions === 0 && st.homeStill > 0.5;
+      case 'light':
+        return st.checkpoints >= 3 && st.collisions === 0;
       case 'parking':
         return !!st.parkIn && st.collisions === 0 && st.parkAng < 12 && st.parkStill > 0.5;
       case 'convoy':

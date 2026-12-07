@@ -1481,6 +1481,52 @@ function gyroBot() {
   return c;
 }
 
+ROBOT_CODE.light = `// Işığa giden robot (Braitenberg aracı): iki LDR öne, ±30° dışa bakar.
+// LDR 5V'tan analog girişe, 1 kΩ toprağa: ışık arttıkça gerilim yükselir.
+// Çapraz bağlantı: SAĞ göz daha parlaksa SOL teker hızlanır → robot ışığa döner.
+${MOTORS}
+const int SOL_GOZ = A0, SAG_GOZ = A1;
+const int BAZ = 130;          // düz gidiş PWM
+const float K = 0.6;          // dönüş kazancı (PWM / ADC farkı)
+const int KARANLIK = 330;     // iki gözün toplamı bunun altındaysa ışık arkada: ara
+
+void setup() {
+  motorKur();
+  Serial.begin(9600);
+}
+
+void loop() {
+  int sol = analogRead(SOL_GOZ);
+  int sag = analogRead(SAG_GOZ);
+  if (sol + sag < KARANLIK) {
+    motorlar(120, -120);                       // ışık görünmüyor: yerinde dön, ara
+  } else {
+    int d = constrain((sag - sol) * K, -150, 150);
+    motorlar(BAZ + d, BAZ - d);                // çapraz: sağ parlak → sol hızlı → sağa dön
+  }
+  Serial.print(sol); Serial.print(","); Serial.println(sag);
+  delay(20);
+}
+`;
+
+function lightBot() {
+  const k = base(ROBOT_CODE.light);
+  const { c, b, P, W } = k;
+  [
+    ['A0', -6, 'LDR1 (sol göz)'],
+    ['A1', 6, 'LDR2 (sağ göz)'],
+  ].forEach(([pin, x, label], i) => {
+    const l = c.addComponent('ldr', { lux: 20 }, { x, z: 14 });
+    l.label = label;
+    const r = c.addComponent('resistor', { resistance: 1000 }, { x, z: 9 });
+    W(P(b, '5V'), { id: l.id, t: 0 }, 'red');
+    W({ id: l.id, t: 1 }, { id: r.id, t: 0 }, i ? 'green' : 'blue');
+    W({ id: r.id, t: 1 }, P(b, 'GND'), 'black');
+    W({ id: l.id, t: 1 }, P(b, pin), i ? 'green' : 'blue');
+  });
+  return c;
+}
+
 ROBOT_CODE.convoy = `// Konvoy: çizgiyi izle, öndeki robotu 30 cm arayla takip et (adaptif hız, PID).
 // Hata = ölçülen aralık − 30. Uzaklaşınca hızlan, yaklaşınca yavaşla; I terimi lider sabit
 // hızla giderken gereken PWM'i (kalıcı hatayı) kendisi bulur, D yaklaşma hızına tepki verir.
@@ -1560,4 +1606,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Odometri: enkoderle üç nokta ve eve dönüş', build: odometryBot, robot: { track: 'odometry' } },
   { group: G, name: 'Paralel park: yan sonarla boşluk ölçme', build: parkingBot, robot: { track: 'parking' } },
   { group: G, name: 'Jiroskopla kare: kaygan zeminde yön tutma', build: gyroBot, robot: { track: 'gyrosquare' } },
+  { group: G, name: 'Işığa giden robot: iki LDR ile Braitenberg aracı', build: lightBot, robot: { track: 'light' } },
 ];

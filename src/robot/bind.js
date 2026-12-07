@@ -12,6 +12,7 @@ export const BUMPER_TYPES = ['microswitch'];
 export const IMU_TYPES = ['mpu6050'];
 export const SERVO_TYPES = ['servo'];
 export const BT_TYPES = ['hc05'];
+export const LDR_TYPES = ['ldr'];
 export const ARM_KEYS = ['base', 'shoulder', 'elbow', 'grip'];
 
 const num = (l) => {
@@ -46,6 +47,7 @@ export function autoMap(circuit, prev = null) {
     bumpers: list(BUMPER_TYPES, 2, 'bumpers'),
     imus: list(IMU_TYPES, 1, 'imus'),
     arm: list(SERVO_TYPES, 4, 'arm'),
+    ldrs: list(LDR_TYPES, 2, 'ldrs'),
     bt: pick(BT_TYPES)[0]?.id ?? null,
     scan: null,
   };
@@ -89,6 +91,7 @@ export function worldOpts(map) {
     bumpers: map.bumpers.length,
     scan: !!map.scan,
     imu: map.imus.length > 0,
+    ldrs: map.ldrs?.length || 0,
   };
 }
 
@@ -199,6 +202,13 @@ export function writeSensors(world, circuit, map, sim = null) {
         changed = true;
       }
     }
+  }
+  if (map.ldrs?.length && world.ldrLux) {
+    // LDR: etiket sırasıyla sol, sağ (LDR1 sol)
+    world.ldrLux(map.ldrs.length).forEach((lx, i) => {
+      const c = byId(map.ldrs[i]);
+      if (c) set(c, 'lux', lx);
+    });
   }
   if (map.bumpers?.length) {
     const b = world.bumpers();

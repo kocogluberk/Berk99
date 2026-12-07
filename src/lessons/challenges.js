@@ -1453,6 +1453,30 @@ export const CHALLENGES = [
     solution: () => robotProject('Paralel park'),
   },
   {
+    id: 'c-robot-isik',
+    title: 'Işığa git: Braitenberg aracı',
+    difficulty: 2,
+    robot: 'light',
+    brief: 'Arenada sırayla yanan üç lamba var: robot yanan lambaya varınca o söner, sıradakini yakarsın. Robotun önünde iki **LDR** gözü (A0 sol, A1 sağ; 1 kΩ bölücü) var ama kod düz bağlı ve robot ışıktan kaçıyor. **A, B, C** lambalarına ortadaki kutuya çarpmadan ulaş.',
+    lesson: 'l20-isik',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'ldr', 'resistor'],
+    hint: 'Çapraz bağla: sağ göz parlaksa SOL tekeri hızlandır (motorlar(BAZ + d, BAZ − d), d = K·(sağ − sol)). İki göz de karanlıksa lamba arkadadır: yerinde dönüp ara.',
+    start: () => robotProject('Işığa giden robot', ROBOT_CODE.light.replace('motorlar(BAZ + d, BAZ - d);                // çapraz: sağ parlak → sol hızlı → sağa dön', 'motorlar(BAZ - d, BAZ + d);                // düz: sağ parlak → sağ hızlı → sola dön')),
+    score(x) {
+      const r = robotRun(x, 'light', 30);
+      const st = r.st;
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `A, B, C lambalarına ulaştı (${st.checkpoints}/3)`, ok: st.checkpoints >= 3, req: true },
+        { text: 'Kutuya ya da duvara çarpmadı', ok: st.collisions === 0, req: true },
+        { text: `15 s’den kısa (${st.checkpoints >= 3 ? sec(st.time) : '—'})`, ok: st.checkpoints >= 3 && st.time < 15 },
+        { text: `Yol 650 cm’den kısa: lambalara dolanmadan gitti (${Math.round(st.distance)} cm)`, ok: st.checkpoints >= 3 && st.distance < 650 },
+      ]);
+    },
+    solution: () => robotProject('Işığa giden robot'),
+  },
+  {
     id: 'c-robot-jiro',
     title: 'Kaygan zeminde kare: jiroskop',
     difficulty: 3,
