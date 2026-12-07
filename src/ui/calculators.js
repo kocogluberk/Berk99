@@ -376,7 +376,7 @@ export class ToolsPanel {
   }
 
   render() {
-    const anyExtra = this.opts.openGlossary || this.opts.openFormulas || this.opts.openData || this.opts.openPhoto || this.opts.openPcb || this.opts.openRobot;
+    const anyExtra = this.opts.openGlossary || this.opts.openFormulas || this.opts.openData || this.opts.openPhoto || this.opts.openPcb || this.opts.openRobot || this.opts.openDrone;
     const extra = !anyExtra ? '' : `<div class="tools-top">
         ${this.opts.openGlossary ? '<button type="button" class="small" data-gl="1">📖 Sözlük</button>' : ''}
         ${this.opts.openFormulas ? '<button type="button" class="small" data-fm="1">🧾 Formül kartları</button>' : ''}
@@ -384,6 +384,7 @@ export class ToolsPanel {
         ${this.opts.openPhoto ? '<button type="button" class="small" data-ph="1">📷 Fotoğraftan kur</button>' : ''}
         ${this.opts.openPcb ? '<button type="button" class="small" data-pcb="1">🟩 PCB tasarla</button>' : ''}
         ${this.opts.openRobot ? '<button type="button" class="small" data-robot="1">🤖 Robot dünyası</button>' : ''}
+        ${this.opts.openDrone ? '<button type="button" class="small" data-drone="1">🛩 Drone atölyesi</button>' : ''}
       </div>`;
     this.root.innerHTML = `<div class="tools">
       <h2 class="pane-title">${esc(this.opts.title || 'Araçlar')}</h2>
@@ -405,6 +406,7 @@ export class ToolsPanel {
     this.root.querySelector('[data-dl]')?.addEventListener('click', () => this.opts.openData());
     this.root.querySelector('[data-pcb]')?.addEventListener('click', () => this.opts.openPcb());
     this.root.querySelector('[data-robot]')?.addEventListener('click', () => this.opts.openRobot());
+    this.root.querySelector('[data-drone]')?.addEventListener('click', () => this.opts.openDrone());
     this.root.querySelector('[data-ph]')?.addEventListener('click', () => this.opts.openPhoto());
     for (const d of this.root.querySelectorAll('details.calc')) {
       const calc = this.calcs.find((c) => c.id === d.dataset.id);

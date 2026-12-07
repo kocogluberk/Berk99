@@ -364,6 +364,7 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   getCtx: () => ({ circuit, sim }),
   toast: (m, k) => toast(m, k),
   openRobot: (o) => robotWorld.open(o),
+  openDrone: (o) => droneShop.open(o),
   setLibraryFilter: (types, label) => library.setFilter(types, label),
   printCertificate: (html) => printDocument(html, 'devre3b-sertifika.pdf'),
   // kodlama dersleri: devredeki ilk kartın kodunu değiştir / düzenleyiciyi aç
@@ -390,6 +391,7 @@ var tools = new ToolsPanel($('#pane-tools'), {
   openData: () => dataLab.open(),
   openPcb: () => pcbEditor.open(),
   openRobot: () => robotWorld.open(),
+  openDrone: () => droneShop.open(),
   openFormulas: () => openFormulas({ print: (body) => printDocument(printPage('Arcyra — formül kartları', body), 'formul-kartlari.pdf') }),
   selected: () => {
     const s = view.selected;
@@ -806,6 +808,18 @@ const loadRobot = lazy(() =>
   }),
 );
 var robotWorld = { open: (o) => loadRobot().then((w) => w.open(o)) };
+// Drone atölyesi: tasarım hesapları, 3B uçuş, PID ayarı, kodla görev (ayrı 3B sahne, ilk açılışta yüklenir)
+const loadDrone = lazy(() =>
+  import('./ui/drone-workshop.js').then(
+    ({ DroneWorkshop }) =>
+      new DroneWorkshop($('#drone-modal'), {
+        occlude: (on) => view.setOccluded(on || schematic.visible),
+        toast: (m, k) => toast(m, k),
+        save: (o) => saveBlob(o),
+      }),
+  ),
+);
+var droneShop = { open: (o) => loadDrone().then((w) => w.open(o)) };
 // Yapay zekâ asistanı (Claude): devreyi görür, açıklar, araçlarla düzeltir; ilk açılışta yüklenir
 let aiPanel = null;
 const loadAssistant = lazy(() =>
@@ -3112,6 +3126,7 @@ const palette = initPalette({
     items.push({ group: t('Komutlar'), icon: '📈', label: t('Veri analizi ve grafik çizici'), run: () => dataLab.open() });
     items.push({ group: t('Komutlar'), icon: '🟩', label: t('PCB tasarla (Gerber)'), run: () => pcbEditor.open() });
     items.push({ group: t('Komutlar'), icon: '🤖', label: t('Robot dünyası'), run: () => robotWorld.open() });
+    items.push({ group: t('Komutlar'), icon: '🛩', label: t('Drone atölyesi'), run: () => droneShop.open() });
     items.push({ group: t('Komutlar'), icon: '✦', label: t('Yapay zekâ asistanı'), hint: 'Ctrl+I', run: () => assistant.open() });
     const lng = $('#lang');
     items.push({
@@ -3241,6 +3256,7 @@ window.__app = {
   ui: {
     pcb: () => pcbEditor.open(),
     robot: (o) => robotWorld.open(o),
+    drone: (o) => droneShop.open(o),
     data: () => dataLab.open(),
     glossary: () => openGlossary(),
     palette: () => palette.open(),
