@@ -1,9 +1,10 @@
 // Robot dünyası ve drone atölyesi için ortak görüntü katmanı: kalite kademesi, ton eşleme, ortam yansıması
 // (PMREM), gökyüzü / stüdyo arka planı. Ana sahnedeki (src/scene.js) kalite ayarını izler.
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { studioScene, bakeEnv } from '../render-env.js';
 import { QUALITY, worldStep } from '../render-quality.js';
-import { setWorldTier } from '../models/real/textures.js';
+import { setWorldTier, setWorldUnit } from '../models/real/textures.js';
 
 /**
  * Dünya kademesi ('high' | 'balanced' | 'low'): sabit kalite seçimi ya da (Otomatik kipte) ana sahnenin
@@ -23,13 +24,14 @@ export function tierOpts(tier) {
     shadows: Q.shadows,
     shadowSize: Q.shadowSize,
     soft: Q.softShadows,
-    // ortam yansıması (PMREM) yalnız yüksek kipte: telefonda piksel başına en pahalı terim
-    env: Q.environment && tier === 'high',
+    // ortam yansıması (PMREM) yalnız Yüksek'te: robot/drone sahnesinde Dengeli'ye açınca kare maliyeti ~%30 artıyor (ölçüldü)
+    env: !!Q.environment && tier === 'high',
   };
 }
 
 /** Kademeye göre WebGLRenderer kurar ve doku kademesini ayarlar. */
-export function makeWorldRenderer(tier) {
+export function makeWorldRenderer(tier, { unit = 10 } = {}) {
+  setWorldUnit(unit);
   // kademe verilmediyse ana sahnenin basamağı: piksel oranı sınırı da oradan gelir
   const step = tier ? { q: tier, pr: Infinity } : worldStep();
   tier = step.q;
@@ -155,31 +157,70 @@ export function screenGradient(kind = 'studio') {
 }
 
 /**
+ * Robot atölyesinin yansıma düzeni: soldaki (−x) pencere bandı, tavandaki iki panel sırası, karşı duvardan
+ * sönük dolgu. Yönler sahnedeki güneş ışığıyla (−260, 300, −40) uyumlu: parlamalar gölgelerle aynı taraftan gelir.
+ */
+export const WORKSHOP_LIGHTS = [
+  { name: 'window', dir: [-1, 0.42, -0.15], dist: 14, w: 16, h: 7, color: 0xfff1dc, power: 3.2 },
+  { name: 'panel1', dir: [-0.3, 1, 0.25], dist: 12, w: 9, h: 1.6, color: 0xf4f6fb, power: 4.5 },
+  { name: 'panel2', dir: [0.35, 1, -0.3], dist: 12, w: 9, h: 1.6, color: 0xf4f6fb, power: 4.5 },
+  { name: 'fill', dir: [1, 0.3, 0.45], dist: 16, w: 14, h: 8, color: 0xd6dcea, power: 0.8 },
+];
+const WORKSHOP_ROOM = { wall: [0.2, 0.2, 0.21], floor: [0.34, 0.32, 0.3] };
+export const SKY_SUN = [30, 50, 20];
+
+/** Fizik tabanlı gök (Sky.js) + zemin: yalnız yansıma haritası için. Güneş diski çıkarılır (yönlü ışık zaten parlama verir). */
+export function skyScene(sun = SKY_SUN) {
+  const scene = new THREE.Scene();
+  const sky = new Sky();
+  sky.scale.setScalar(60);
+  const u = sky.material.uniforms;
+  u.turbidity.value = 3.5;
+  u.rayleigh.value = 1.5;
+  u.mieCoefficient.value = 0.004;
+  u.mieDirectionalG.value = 0.8;
+  u.sunPosition.value.set(sun[0], sun[1], sun[2]).normalize();
+  sky.material.fragmentShader = sky.material.fragmentShader.replace(/L0 \+= \( vSunE \* 19000\.0 \* Fex \) \* sundisk;/, '');
+  scene.add(sky);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(0.16, 0.2, 0.1) }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.6;
+  scene.add(ground);
+  return scene;
+}
+
+/**
  * Sahneye arka plan + ortam yansıması uygular. kind: 'sky' | 'studio'
  * Dönen nesne dispose() ile serbest bırakılır.
  */
 export function applyBackdrop(renderer, scene, kind = 'studio', { fog = null } = {}) {
   const o = renderer.userData?.world || tierOpts('high');
+  const hi = o.tier === 'high';
   // görünen arka plan: ekran düzleminde dikey gradyan (küre örneklemeye göre çok ucuz); küre doku yalnız yansıma için
   // dokulu arka plan tam ekran bir çizim daha demek: telefonda (dengeli/pil) düz renk yeter
-  const bg = o.tier === 'high' ? screenGradient(kind) : null;
+  const bg = hi ? screenGradient(kind) : null;
   scene.background = bg || new THREE.Color(kind === 'sky' ? 0xa9cbea : 0x1d2138);
-  const eq = o.env && kind === 'sky' ? skyTexture({ hi: o.tier === 'high' }) : null;
+  let eq = null;
+  let envRT = null;
   let envTex = null;
   if (o.env) {
-    const pm = new THREE.PMREMGenerator(renderer);
-    if (kind === 'sky') envTex = pm.fromEquirectangular(eq).texture;
-    else envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    pm.dispose();
+    if (kind === 'sky' && !hi) {
+      // Dengeli: boyanmış gök dokusu (tek doku okuma, pişirme ucuz)
+      eq = skyTexture({ hi: false });
+      const pm = new THREE.PMREMGenerator(renderer);
+      envRT = pm.fromEquirectangular(eq);
+      pm.dispose();
+    } else envRT = bakeEnv(renderer, kind === 'sky' ? skyScene() : studioScene({ lights: WORKSHOP_LIGHTS, room: WORKSHOP_ROOM }), kind === 'sky' ? 0.02 : 0.03);
+    envTex = envRT.texture;
     scene.environment = envTex;
-    scene.environmentIntensity = kind === 'sky' ? 0.8 : 0.55;
+    scene.environmentIntensity = (kind === 'sky' ? (hi ? 0.5 : 0.65) : hi ? 0.55 : 0.45);
   }
   if (fog) scene.fog = fog;
   return {
     dispose() {
       bg?.dispose();
       eq?.dispose();
-      envTex?.dispose();
+      envRT?.dispose();
     },
   };
 }

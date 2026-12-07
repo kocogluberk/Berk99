@@ -1,4 +1,5 @@
 // Robot dünyasının özel sahneleri: sumo rakibi, denge robotu gövdesi, masaüstü robot kol.
+import { surfStd } from '../models/real/surface.js';
 import * as THREE from 'three';
 import { ARM, armFK } from '../robot/arm.js';
 import { SUMO } from '../robot/sumo.js';
@@ -17,7 +18,11 @@ export function realPaint(c) {
 }
 const PAINT = (c) => wmat(null, realPaint(c), { rough: 0.3, metal: 0.35, clearcoat: 1 });
 
-const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
+function std(color, o = {}) {
+  // atölye birimi cm: mikro doku 10 mm/birim ölçeğiyle döşenir
+  const m = surfStd({ color, roughness: 0.6, metalness: 0, ...o });
+  return m.setSurf({ unit: 10, env: 1 });
+}
 
 function mesh(geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat);

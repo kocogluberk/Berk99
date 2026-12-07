@@ -4,6 +4,7 @@
 // Renk haritası "çarpan" olarak üretilir (ortalama ≈ 0,9): aynı doku farklı renklerdeki malzemelerde kullanılır.
 // Kalite kademesi: low → doku yok; balanced → renk dokusu; high → + pürüzlülük ve normal haritası.
 import * as THREE from 'three';
+import { surfOwn, classify } from './surface.js';
 
 // ---------------------------------------------------------------- gürültü
 
@@ -555,9 +556,40 @@ const MATS = new Map();
  * kind: doku türü (ya da null → düz malzeme); color; opts: { rough, metal, repeat: [u, v] | n, normal: ölçek,
  *   clearcoat, opacity, emissive, emissiveIntensity, side, physical, transmission, envIntensity }
  */
+let WORLD_UNIT = 10;
+/** Sahne biriminin milimetre karşılığı (robot atölyesi 10 = cm, drone 1000 = m): düz yüzeylerin mikro dokusu buna göre döşenir */
+export function setWorldUnit(mm) {
+  WORLD_UNIT = mm > 0 ? mm : 10;
+}
+export const worldUnit = () => WORLD_UNIT;
+
+/** Dokusuz (düz renkli) yüzey: tezgâhtaki yüzey sınıflarından biri (mikro doku, yansımasız metallik sınırı, sınıf parlaklığı) */
+function flatSurf(color, opts) {
+  const { rough = 0.6, metal = 0, clearcoat = 0, opacity = 1, emissive, emissiveIntensity, side, transmission = 0, envIntensity, surf: cls } = opts;
+  const hi = TIER === 'high';
+  // hafif saydam renkli plastik (pervane, kılıf) cam sayılmaz: kendi rengini korur
+  const k = cls ?? classify({ color, metal, rough, clearcoat, transmission, opacity: opacity >= 0.6 ? 1 : opacity });
+  const o = { rough, metal: metal >= 0.5 ? 1 : 0, clearcoat: hi ? clearcoat : 0, transmission: hi ? transmission : 0, unit: opts.unit ?? WORLD_UNIT, env: opts.env ?? 1 }; // sınıf parlaklık kazancı tezgâh stüdyosuna göre ayarlı: burada 1
+  o.opacity = opacity < 1 ? opacity : transmission && !hi ? 0.45 : 1;
+  if (!hi && clearcoat) o.rough = Math.max(0.12, rough * 0.6);
+  if (emissive != null) o.emissive = emissive;
+  if (emissiveIntensity != null) o.emissiveIntensity = emissiveIntensity;
+  if (side) o.side = side;
+  const m = surfOwn(k, color, o);
+  if (m.transparent) m.depthWrite = m.opacity > 0.6;
+  if (envIntensity != null) m.envMapIntensity = envIntensity;
+  return m;
+}
+
 export function wmat(kind, color, opts = {}) {
-  const key = JSON.stringify([TIER, kind, color, opts]);
+  const key = JSON.stringify([TIER, kind, color, opts, kind ? 0 : WORLD_UNIT]);
   if (MATS.has(key)) return MATS.get(key);
+  if (!kind) {
+    const m = flatSurf(color, opts);
+    m.userData.shared = true;
+    MATS.set(key, m);
+    return m;
+  }
   const { rough = 0.6, metal = 0, repeat = 1, normal = 1, rotate = 0, clearcoat = 0, opacity = 1, emissive, emissiveIntensity, side, transmission = 0, envIntensity } = opts;
   const use = mapsForTier(TIER);
   const P = { color, metalness: metal, roughness: rough };

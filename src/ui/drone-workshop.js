@@ -1703,7 +1703,7 @@ export class DroneWorkshop {
     const host = this.$('.dw-canvas');
     const coarse = matchMedia('(pointer: coarse)').matches;
     this.coarse = coarse;
-    const r = makeWorldRenderer();
+    const r = makeWorldRenderer(undefined, { unit: 1000 }); // drone sahnesi metre
     host.innerHTML = '';
     host.appendChild(r.domElement);
     this.renderer = r;

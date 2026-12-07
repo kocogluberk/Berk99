@@ -453,7 +453,7 @@ function mixin(Base) {
     _syncSurf() {
       const s = this.surf;
       this._surfU.surfTex.value = microTex(s.micro);
-      this._surfU.surfP.value.set(UNIT_MM / s.tile, s.nrm, s.ra, s.ao);
+      this._surfU.surfP.value.set((s.unit ?? UNIT_MM) / s.tile, s.nrm, s.ra, s.ao);
       this._surfU.surfE.value.set(s.env, METAL_CAP);
     }
     onBeforeRender() {
@@ -567,7 +567,9 @@ export const surfPhys = (params = {}) => fromParams(SurfPhysicalMaterial, params
 /** Sınıfın mikro yüzey ayarları (setSurf'e verilecek biçimde) */
 export function surfParams(cls, o = {}) {
   const C = SURFACES[cls];
-  return { cls, micro: o.micro ?? C.micro, tile: o.tile ?? C.tile, nrm: o.nrm ?? C.nrm ?? 0, ra: o.ra ?? C.ra ?? 0, ao: o.ao ?? C.ao ?? 0, env: o.env ?? C.env ?? 1 };
+  const P = { cls, micro: o.micro ?? C.micro, tile: o.tile ?? C.tile, nrm: o.nrm ?? C.nrm ?? 0, ra: o.ra ?? C.ra ?? 0, ao: o.ao ?? C.ao ?? 0, env: o.env ?? C.env ?? 1 };
+  if (o.unit) P.unit = o.unit; // sahne biriminin milimetre karşılığı (tezgâh 5,08; robot 10; drone 1000)
+  return P;
 }
 
 /** Testler için: önbellekleri boşalt */

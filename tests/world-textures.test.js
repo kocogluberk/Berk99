@@ -76,6 +76,7 @@ test('kalite kademesi: low dokusuz, balanced yalnız renk, high + pürüz + norm
   assert.ok(!wmat(null, 0x123456, { clearcoat: 1 }).isMeshPhysicalMaterial);
   assert.equal(tierOpts('low').env, false);
   assert.equal(tierOpts('high').env, true);
+  assert.equal(tierOpts('balanced').env, false);
   setWorldTier('high');
 });
 
@@ -110,4 +111,34 @@ test('yıpranma katmanı sınırlı ve döşenebilir', async () => {
   T.applyWear(f, 'scratch');
   assert.ok(f.r.every((v, i) => v >= before[i] - 1e-6 && v <= 1), 'çizik pürüzü yalnız artırır, 1 ile sınırlı');
   assert.ok(Object.keys(T.WEAR).every((k) => T.TEXTURE_KINDS.includes(k)));
+});
+
+test('düz (dokusuz) dünya yüzeyleri yüzey sınıfı alır; birim sahneye göre', async () => {
+  const { wmat, setWorldUnit, setWorldTier } = await import('../src/models/real/textures.js');
+  setWorldTier('high');
+  setWorldUnit(10);
+  const a = wmat(null, 0xd9dce1, { metal: 1, rough: 0.2 });
+  assert.equal(a.isSurfMaterial, true);
+  assert.equal(a.metalness, 1);
+  assert.equal(a.surf.unit, 10);
+  assert.equal(a.surf.env, 1);
+  assert.equal(wmat(null, 0xd9dce1, { metal: 1, rough: 0.2 }), a);
+  // hafif saydam renkli plastik cam sınıfına düşmez (pervane rengi solmasın)
+  const prop = wmat(null, 0xff6a3d, { rough: 0.18, opacity: 0.8, clearcoat: 1 });
+  assert.notEqual(prop.surf.cls, 'glass');
+  assert.equal(prop.transparent, true);
+  setWorldUnit(1000);
+  const b = wmat(null, 0xd9dce1, { metal: 1, rough: 0.2 });
+  assert.notEqual(b, a);
+  assert.equal(b.surf.unit, 1000);
+  setWorldUnit(10);
+});
+
+test('atölye ışık düzeni ve gök sahnesi', async () => {
+  const { WORKSHOP_LIGHTS, skyScene } = await import('../src/ui/world-render.js');
+  assert.ok(WORKSHOP_LIGHTS.find((l) => l.name === 'window').dir[0] < 0); // pencere güneşle aynı tarafta (−x)
+  const s = skyScene();
+  const sky = s.children.find((c) => c.isSky);
+  assert.ok(sky);
+  assert.doesNotMatch(sky.material.fragmentShader, /\* sundisk;/); // güneş diski yansımaya pişirilmez
 });

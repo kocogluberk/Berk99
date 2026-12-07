@@ -1,5 +1,6 @@
 // Robot dünyası penceresi: devredeki motorlar bir robot arabanın tekerleklerini, sensörler gövdedeki
 // TCRT5000 / HC-SR04'ü sürer. Ayrı küçük three.js sahnesi; yalnızca bir şey değişince çizer.
+import { surfStd } from '../models/real/surface.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createWorld, SCENES, SCENE_IDS, registerTrack, unregisterTrack, ROBOT, LINE_WIDTH, lineOffsets, SONAR_DIRS } from '../robot/world.js';
@@ -230,7 +231,9 @@ function rampMesh(world, r, tex, size) {
 }
 
 function std(color, o = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
+  // atölye birimi cm: mikro doku 10 mm/birim ölçeğiyle döşenir
+  const m = surfStd({ color, roughness: 0.6, metalness: 0, ...o });
+  return m.setSurf({ unit: 10, env: 1 });
 }
 
 const BOARD = new Map();
