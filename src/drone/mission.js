@@ -255,7 +255,8 @@ void loop() {}
       }
       const avg = sum / pts.length;
       const cover = [[10, 0], [10, 10], [0, 10]].every(([x, y]) => pts.some((p) => Math.hypot(p.X - x, p.Y - y) < 1.5));
-      const score = cover ? Math.round(Math.max(0, 100 - avg * 80)) : 0;
+      // GPS ±1 m: konum tutmanın gürültü tabanı ~0,3 m; bu payın üstündeki sapma puan kaybettirir
+      const score = cover ? Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, avg - 0.3) * 70))) : 0;
       return { ok: cover && avg < 0.6, score, text: `Ortalama sapma ${avg.toFixed(2)} m${cover ? '' : ', köşelere varılmadı'}` };
     },
   },
