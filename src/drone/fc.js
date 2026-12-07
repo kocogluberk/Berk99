@@ -278,6 +278,7 @@ export class FlightController {
 
   land(at = null) {
     const e = this.est;
+    this.stallT = 0;
     this.landPt = at || { x: e.x, z: e.zz };
     this.mode = 'land';
     this.events.push({ type: 'mode', mode: 'land', t: this.t });
@@ -640,9 +641,13 @@ export class FlightController {
           rollSp = 0;
           pitchSp = 0;
         }
-        if (agl < 0.15 && Math.abs(e.vz) < 0.3) {
+        // iniş algılama: yere yakın ve durgun — ya da alçalma komutuna rağmen dikey hız yok
+        // (yüksek bir yüzeye, ör. hareketli platforma değdi)
+        this.stallT = agl < 2.5 && e.vz > -0.1 ? (this.stallT || 0) + DT : 0;
+        if ((agl < 0.15 && Math.abs(e.vz) < 0.3) || this.stallT > 1.2) {
           this.landT += DT;
-          if (this.landT > 0.6) {
+          if (this.landT > 0.6 || this.stallT > 1.2) {
+            this.stallT = 0;
             this.disarm('İndi');
             this.events.push({ type: 'landed', t: this.t });
             this.landT = 0;

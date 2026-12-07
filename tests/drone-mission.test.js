@@ -144,3 +144,24 @@ void setup(){ hizAyarla(5); kalkis(10); for (int i = 0; i < 8; i++) git(px[i], p
     assert.ok(!bad.ok, `${id} hesapsız: ${bad.text}`);
   }
 });
+
+test('drone görevi: hareketli araca iniş — güverte zemin olur, örnek kod işarete iner, yüksekten bırakmak çarpar', () => {
+  const M = MISSIONS.platform;
+  for (const id of ['fs5', 'hex']) {
+    const r = new MissionRun({ ...PRESETS[id] }, 'platform', M.code);
+    const res = finish(r);
+    assert.ok(res.ok && res.stars === 3, `${id}: ${res.text}`);
+    assert.ok(r.body.onPlatform && Math.abs(r.body.pos[1] - M.deck.top) < 0.01);
+    // indikten sonra araçla birlikte gider
+    const v = Math.hypot(r.body.vel[0], r.body.vel[2]);
+    assert.ok(Math.abs(v - Math.hypot(M.mover(r.t).vx, M.mover(r.t).vy)) < 0.2, `hız ${v}`);
+  }
+  // aracın başladığı yere inmek: araç gitmiş olur
+  const naive = `void setup(){ kalkis(4); git(0, 5, 4); in(); } void loop(){}`;
+  const r2 = finish(new MissionRun({ ...PRESETS.fs5 }, 'platform', naive));
+  assert.ok(!r2.ok, r2.text);
+  // 3 m'den motor kapatmak: düşer
+  const drop = `void setup(){ kalkis(3); motorKapat(); } void loop(){}`;
+  const r3 = finish(new MissionRun({ ...PRESETS.fs5 }, 'platform', drop));
+  assert.ok(!r3.ok && /Kaza/.test(r3.text), r3.text);
+});

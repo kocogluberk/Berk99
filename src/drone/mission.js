@@ -25,6 +25,12 @@ const box = (X, Y, w, d, h, name) => ({ type: 'box', x: X, z: -Y, w, d, h, name 
 
 const SCENERY = [tree(-14, 10), tree(-18, -6, 7), tree(22, 18, 8), tree(26, -14), tree(-6, -22, 5), tree(8, 26, 7)];
 
+/** Hareketli aracın güvertesindeki işaretin konumu (X doğu, Y kuzey). */
+export function deckMarker(m, t) {
+  const p = m.mover(t);
+  return { X: p.X + m.deck.off * Math.cos(p.heading), Y: p.Y + m.deck.off * Math.sin(p.heading), p };
+}
+
 export const MISSIONS = {
   halka: {
     name: 'Halka parkuru',
@@ -296,6 +302,77 @@ void loop() {}
       return { ok: true, score, text: `Aracın üstünde %${pct}, ortalama uzaklık ${avg.toFixed(1)} m` };
     },
   },
+  platform: {
+    name: 'Hareketli araca iniş',
+    desc: 'Oval yolda ~1,2 m/s giden aracın güvertesindeki işarete in. Aşağı bakan kamera işareti yakından görür (isaretGor, isaretX/Y); üstteyken motorKapat() ile bırak. İşaret merkezine uzaklık puanlanır.',
+    limit: 110,
+    obstacles: () => [...SCENERY],
+    pads: [{ X: 0, Y: 0, r: 1, kind: 'home' }],
+    // araç: (0, 14) merkezli 14 × 9 m oval, ~1,2 m/s; durmaz
+    mover(t) {
+      const w = 0.1;
+      const a = w * Math.max(0, t) - Math.PI / 2;
+      const X = 14 * Math.cos(a);
+      const Y = 14 + 9 * Math.sin(a);
+      const vx = -14 * w * Math.sin(a);
+      const vy = 9 * w * Math.cos(a);
+      return { X, Y, vx, vy, heading: Math.atan2(vy, vx) };
+    },
+    // güverte: aracın üstü (1,6 × 1,0 m, 0,68 m yükseklik); işaret burnun 0,3 m gerisinde
+    deck: { off: -0.3, top: 0.68, hx: 0.8, hz: 0.5 },
+    code: `// Hareketli araca iniş
+// hedefX/Y(): aracın konumu (araçtaki GPS vericisi) — yaklaşmak için
+// isaretGor(): kamera güvertedeki işareti görüyor mu (alçakta, yakında)
+// isaretX/Y(): işaretin drone'a göre konumu (m, doğu/kuzey) — cm hassasiyet
+// motorKapat(): motorları durdur (üstündeyken bırakmak için)
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(6);
+  kalkis(4);
+  float h = 4;
+  int alcak = 0;          // güvertenin üstünde kaç döngüdür bekliyor
+  // lidar varsa irtifa alttaki yüzeyden (güverteden) ölçülür; yoksa barometre: yerden
+  float taban = mesafe() >= 0 ? 0 : 0.68;
+  float eskiX = hedefX(), eskiY = hedefY();
+  unsigned long son = millis();
+  while (millis() < 100000) {
+    float x = hedefX(), y = hedefY();
+    float dt = (millis() - son) / 1000.0;
+    float vx = 0, vy = 0;
+    if (dt > 0) { vx = (x - eskiX) / dt; vy = (y - eskiY) / dt; }
+    eskiX = x; eskiY = y; son = millis();
+    float hx = x, hy = y;
+    if (isaretGor()) {
+      float ix = isaretX(), iy = isaretY();
+      hx = konumX() + ix;
+      hy = konumY() + iy;
+      float d = sqrt(ix * ix + iy * iy);
+      if (d < 0.4 && h > taban + 0.2) h = h - 0.05;   // ortadaysan alçal
+      if (d > 1.0 && h < 3) h = h + 0.1;      // kaçırdıysan yüksel
+      if (h <= taban + 0.2) alcak++; else alcak = 0;
+      // güvertenin ~20 cm üstünde 1 s oturduysa ve tam ortadaysa bırak
+      if (alcak > 10 && d < 0.25 && irtifa() < taban + 0.35) {
+        motorKapat();
+        break;
+      }
+    }
+    yonel(hx + vx * 0.6, hy + vy * 0.6, h);   // aracın biraz önünü hedefle
+    bekle(100);
+  }
+  Serial.println("Araca indim!");
+}
+
+void loop() {}
+`,
+    score(run) {
+      const b = run.body;
+      if (!b.onPlatform || run.fc.armed) return { ok: false, score: 0, text: 'Aracın üstüne inilmedi.' };
+      const m = deckMarker(run.mission, run.t);
+      const d = Math.hypot(b.pos[0] - m.X, -b.pos[2] - m.Y);
+      const score = Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, d - 0.15) * 120)));
+      return { ok: true, score, text: `Güvertede; işarete uzaklık ${d.toFixed(2)} m` };
+    },
+  },
   devriye: {
     name: 'Pil bütçeli devriye',
     desc: 'Pil yıpranmış: tam dolu ama kapasitesi düşük. Sekiz devriye noktasını sırayla dolaş (her biri +10 puan) ve pil bitmeden eve dön (+20). Pil kritik düzeye inerse drone olduğu yere iner: görev başarısız. Ne zaman dönmen gerektiğini pil() ile hesapla.',
@@ -461,6 +538,9 @@ export const MISSION_API = [
   ['mesafeYon(derece)', 'distanceAt', 'Burundan derece kadar sağa (+) / sola (−) ölçüm (m); ToF yoksa −1.'],
   ['hedefX(), hedefY()', 'targetX', 'Takip edilen aracın konumu (m); araç yoksa 0.'],
   ['yonel(x, y, h)', 'steerTo', 'Hedef noktayı ver ama bekleme (hareketli hedef için).'],
+  ['isaretGor()', 'markerSeen', 'Aşağı bakan kamera araçtaki iniş işaretini görüyorsa 1.'],
+  ['isaretX(), isaretY()', 'markerX', 'İşaretin drone’a göre konumu (m, doğu/kuzey).'],
+  ['motorKapat()', 'disarm', 'Motorları hemen durdur (havadaysa düşer!).'],
   ['yukBirak()', 'dropPayload', 'Yükü bırak (kütle azalır).'],
   ['fotografCek()', 'takePhoto', 'Konumu kaydeden fotoğraf.'],
 ];
@@ -496,6 +576,13 @@ export class MissionRun {
     this.payloadKg = m.payload ? this.body.m.mass * m.payload : 0;
     this.body.extraMass = this.payloadKg;
     this.fc = new FlightController(s, { gps: true });
+    if (m.deck && m.mover) {
+      const dk = m.deck;
+      this.body.platform = (t) => {
+        const p = m.mover(t);
+        return { x: p.X, z: -p.Y, vx: p.vx, vz: -p.vy, heading: p.heading, top: dk.top, hx: dk.hx, hz: dk.hz };
+      };
+    }
     this.serial = [];
     this.partial = '';
     this.t = 0;
@@ -637,6 +724,26 @@ export class MissionRun {
         fc.goto(w.x, w.z, fc.home.alt + (h === undefined ? est().z - fc.home.alt : num(h)), run.speed);
         return 1;
       },
+      isaretGor: () => {
+        if (!run.mission.deck) return 0;
+        const m = deckMarker(run.mission, run.t);
+        const b = run.body.pos;
+        const agl = b[1] - run.mission.deck.top;
+        return agl > 0.05 && agl < 8 && Math.hypot(b[0] - m.X, -b[2] - m.Y) < agl * 0.8 + 0.6 ? 1 : 0;
+      },
+      isaretX: () => {
+        if (!run.mission.deck) return 0;
+        return deckMarker(run.mission, run.t).X - run.body.pos[0] + run.body.R.n() * 0.02;
+      },
+      isaretY: () => {
+        if (!run.mission.deck) return 0;
+        return deckMarker(run.mission, run.t).Y + run.body.pos[2] + run.body.R.n() * 0.02;
+      },
+      motorKapat: () => {
+        if (!fc.armed) return 0;
+        fc.disarm('Motorlar kapatıldı');
+        return 1;
+      },
       mesafeYon: ([deg]) => (run.sel.extras.includes('tof') ? run.body.rayFront(4, -num(deg) * D2R) : -1),
       yukBirak: () => {
         if (!run.payloadKg) {
@@ -682,7 +789,7 @@ export class MissionRun {
       },
     };
     // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', dropPayload: 'yukBirak', takePhoto: 'fotografCek' };
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', dropPayload: 'yukBirak', takePhoto: 'fotografCek' };
     for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
     return {
       builtins: new Map(Object.entries(api)),
@@ -750,7 +857,7 @@ export class MissionRun {
     }
     if (this.flown && !this.fc.armed && this.landT == null && !this.wait) this.landT = this.t;
     // bitiş: indi ve program bitti / bekliyor değil; çarpma; süre sınırı
-    const landedIdle = this.flown && !this.fc.armed && this.body.pos[1] < 0.05 && (this.done || !this.wait) && this.t - (this.landT ?? this.t) > 0.5;
+    const landedIdle = this.flown && !this.fc.armed && this.body.onGround && (this.done || !this.wait) && this.t - (this.landT ?? this.t) > 0.5;
     if (landedIdle || this.body.crashed || this.t > this.timeLimit || (this.error && !this.fc.armed)) this._finish();
   }
 

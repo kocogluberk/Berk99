@@ -107,6 +107,8 @@ export class DroneBody {
     this.crashed = false;
     this.crashReason = null;
     this.extraMass = 0; // yük bırakma vb.
+    this.platform = null; // hareketli iniş platformu: (t) => {x, z, top, vx, vz, heading, hx, hz}
+    this.onPlatform = false;
     this.turb = [0, 0, 0];
     this.R = rng(this.opts.seed);
     this.events = [];
@@ -249,11 +251,32 @@ export class DroneBody {
   }
 
   /** Zemin teması: iniş takımı yayı, sürtünme, sert inişte kırılma. */
+  /** Drone hareketli platformun üstünde mi? {p, gh} (gh: zemin yüksekliği) */
+  _platformAt() {
+    if (!this.platform) return null;
+    const p = this.platform(this.t);
+    const dx = this.pos[0] - p.x;
+    const dz = this.pos[2] - p.z;
+    // araç çerçevesi: yerel x burun yönü (dünyada (cos h, -sin h))
+    const lx = dx * Math.cos(p.heading) - dz * Math.sin(p.heading);
+    const lz = dx * Math.sin(p.heading) + dz * Math.cos(p.heading);
+    return { p, inside: Math.abs(lx) < p.hx && Math.abs(lz) < p.hz };
+  }
+
   _ground(h) {
-    if (this.pos[1] > 0) {
+    const pf = this._platformAt();
+    let gh = 0;
+    this.onPlatform = false;
+    if (pf?.inside) {
+      // yanından girerse çarpma; üstten gelirse güverte zemin olur
+      if (this.pos[1] >= pf.p.top - 0.2) gh = pf.p.top;
+      else if (!this.crashed) this._crash('Araca çarptı');
+    }
+    if (this.pos[1] > gh) {
       this.onGround = false;
       return;
     }
+    if (gh > 0) this.onPlatform = true;
     const vy = this.vel[1];
     const up = qRot(this.q, [0, 1, 0]);
     if (!this.onGround && !this.crashed) {
@@ -262,12 +285,14 @@ export class DroneBody {
       if (impact > 3.5 || (impact > 0.6 && up[1] < 0.5)) this._crash(impact > 3.5 ? `Sert çarpma (${impact.toFixed(1)} m/s)` : 'Yan yattı');
     }
     this.onGround = true;
-    this.pos[1] = 0;
+    this.pos[1] = gh;
     if (this.vel[1] < 0) this.vel[1] = 0;
-    // yatay sürtünme
+    // yatay sürtünme (platformdaysa onun hızına doğru)
     const k = Math.exp(-8 * h);
-    this.vel[0] *= k;
-    this.vel[2] *= k;
+    const pvx = this.onPlatform ? pf.p.vx : 0;
+    const pvz = this.onPlatform ? pf.p.vz : 0;
+    this.vel[0] = pvx + (this.vel[0] - pvx) * k;
+    this.vel[2] = pvz + (this.vel[2] - pvz) * k;
     // ayaklar gövdeyi düzeltir (itki ağırlıktan azsa)
     if (this.thrust < this.mass * G * 0.9) {
       const e = qEuler(this.q);
@@ -375,7 +400,8 @@ export class DroneBody {
       this._gpsErr = (this._gpsErr || [0, 0]).map((e) => e * 0.98 + R.n() * 0.12 * nz);
       this._gps = { x: this.pos[0] + this._gpsErr[0], z: this.pos[2] + this._gpsErr[1], vx: this.vel[0] + R.n() * 0.05 * nz, vz: this.vel[2] + R.n() * 0.05 * nz, fresh: true };
     } else this._gps.fresh = false;
-    const lidar = this.pos[1] < 8 ? this.pos[1] / Math.max(0.3, qRot(this.q, [0, 1, 0])[1]) + R.n() * 0.01 * nz : 12;
+    const agl = this.pos[1] - (this._platformAt()?.inside ? this.platform(this.t).top : 0);
+    const lidar = agl < 8 ? agl / Math.max(0.3, qRot(this.q, [0, 1, 0])[1]) + R.n() * 0.01 * nz : 12;
     const mag = qEuler(this.q).yaw + R.n() * 0.01 * nz + 0.02 * nz; // pusula (küçük sapma)
     // ESC telemetrisi (çift yönlü DShot): motor devri, rad/s
     const rpm = this.omega.slice();
