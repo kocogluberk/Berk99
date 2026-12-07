@@ -1426,6 +1426,31 @@ export const CHALLENGES = [
     solution: () => robotProject('Koridor ortası'),
   },
   {
+    id: 'c-robot-park',
+    title: 'Paralel park',
+    difficulty: 3,
+    robot: 'parking',
+    brief: 'Kaldırım boyunca üç araç park etmiş; aralarında **30 cm** (dar) ve **50 cm** (uygun) iki boşluk var. Robotun sağ yanında bir HC-SR04 (TRIG **4**, ECHO **13**), önünde bir HC-SR04 (**11/12**) ve iki tekerlek enkoderi (**2**, **3**) var. Kod boşlukları ölçüp **38 cm**’den uzun olanı arıyor ama hiçbirini bulamıyor. Düzelt: robot dar boşluğu geçsin, uygun boşluğa **çarpmadan** girsin ve kaldırıma **paralel** dursun.',
+    lesson: 'l20-park',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'hcsr04', 'wheelenc'],
+    hint: 'Seri monitöre bak: ölçülen boşluklar 14,5 ve 33,7 cm. Sonarın ±15° konisi köşeleri erken görür ve boşluğu ~16 cm kısa ölçer. GEREKEN’i iki ölçümün arasına (ör. 25) koy.',
+    start: () => robotProject('Paralel park', ROBOT_CODE.parking.replace('const float GEREKEN = 25;', 'const float GEREKEN = 38;')),
+    score(x) {
+      const r = robotRun(x, 'parking', 20);
+      const st = r.st;
+      const ang = st.parkIn ? `${st.parkAng.toFixed(1).replace('.', ',')}°` : '—';
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: 'Uygun boşluğa girdi ve durdu', ok: !!st.parkIn && st.parkStill > 0.5, req: true },
+        { text: `Hiçbir araca ya da kaldırıma çarpmadı (${st.collisions})`, ok: st.collisions === 0, req: true },
+        { text: `Kaldırıma paralel: 6°’den az (${ang})`, ok: !!st.parkIn && st.parkAng < 6 },
+        { text: `Boşluğun ortasına 8 cm’den yakın (${st.parkIn ? st.parkErr.toFixed(1).replace('.', ',') : '—'} cm)`, ok: !!st.parkIn && st.parkErr < 8 },
+      ]);
+    },
+    solution: () => robotProject('Paralel park'),
+  },
+  {
     id: 'c-robot-odometri',
     title: 'Odometri: enkoderle konum hesabı',
     difficulty: 3,

@@ -57,6 +57,7 @@ export const META = {
   'Joystick ile robot kol': M(2, 'İki joystick dört servoyu (taban, omuz, dirsek, kıskaç) sürer; küpleri elle kutulara taşı.', 'l20-kol'),
   'Robot kol: ters kinematikle al-bırak': M(3, 'Hedef noktadan eklem açılarını hesaplayan ters kinematik fonksiyonu; kol küpleri kendi başına kutulara taşır.', 'l20-kol'),
   'Koridor ortası: iki yan sonarla PD': M(3, 'Sağ ve sol HC-SR04 ile iki duvara uzaklığı ölçer; hata = sağ − sol farkını PD ile sıfırlayarak virajlı koridorun ortasından gider, önde duvar yakınsa yavaşlar.', 'l20-koridor'),
+  'Paralel park: yan sonarla boşluk ölçme': M(3, 'Sağ yan HC-SR04 ile kaldırım boyundaki boşlukları yakalar, enkoder odometrisiyle uzunluklarını ölçer (sonar konisi ~16 cm kısaltır), dar boşluğu geçer; uygun boşluğun ortasında yerinde dönerek park eder ve kaldırıma paralel durur.', 'l20-park'),
   'Odometri: enkoderle üç nokta ve eve dönüş': M(3, 'Çizgi ya da sonar olmadan, yalnız iki tekerlek enkoderiyle (CHANGE: turda 40 kenar) konumunu x, y, θ olarak hesaplar; A → B → C noktalarına dönerek gider ve başlangıca ~5 cm hatayla döner.', 'l20-odometri'),
   'Konvoy: lideri 30 cm arayla takip (PID)': M(3, 'Çizgiyi iki TCRT5000 ile izler; öndeki HC-SR04 lider robota aralığı ölçer ve hız PID ile ayarlanır: lider hızlanınca hızlanır, frenleyince yavaşlar, 30 cm arayı korur.', 'l20-konvoy'),
   'Çizgide engel: dolaş ve çizgiye dön': M(3, 'İki TCRT5000 ile çizgiyi izler; HC-SR04 çizginin üstündeki kutuyu görünce dikdörtgen bir yolla etrafından dolaşır, çizgiyi bulup yeniden hizalanır.', 'l20-engel'),

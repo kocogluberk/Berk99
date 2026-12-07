@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createWorld, SCENES, SCENE_IDS, registerTrack, unregisterTrack, ROBOT, LINE_WIDTH, lineOffsets, SONAR_DIRS } from '../robot/world.js';
 import { autoMap, advanceWithRobot, MOTOR_TYPES, applyMotors, clearEmf, worldOpts, scanAngle, btSend, ARM_KEYS } from '../robot/bind.js';
-import { sumoRing, buildOpponent, buildLeader, buildBalancer, buildArmScene } from './robot-scenes.js';
+import { sumoRing, buildOpponent, buildLeader, buildParkedCar, buildBalancer, buildArmScene } from './robot-scenes.js';
 import { OPP_LEVELS } from '../robot/sumo.js';
 import { Telemetry } from '../robot/telemetry.js';
 import { t } from '../i18n.js';
@@ -932,7 +932,7 @@ export class RobotWindow {
     const wallMat = std(tr.kind === 'maze' ? 0xb08d57 : 0x64748b, { roughness: 0.7 });
     const edgeMat = std(0x3b4261, { roughness: 0.7 });
     const { w, h } = tr.size;
-    for (const [x1, z1, x2, z2] of tr.walls) {
+    for (const [x1, z1, x2, z2] of tr.visWalls != null ? tr.walls.slice(0, tr.visWalls) : tr.walls) {
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.5) continue;
       const border = (Math.abs(Math.abs(x1) - w / 2) < 0.5 && Math.abs(Math.abs(x2) - w / 2) < 0.5) || (Math.abs(Math.abs(z1) - h / 2) < 0.5 && Math.abs(Math.abs(z2) - h / 2) < 0.5);
@@ -949,6 +949,26 @@ export class RobotWindow {
       scene.add(sumoRing());
       this.oppMesh = buildOpponent();
       scene.add(this.oppMesh);
+    }
+    for (const car of tr.cars || []) {
+      const m = buildParkedCar(car.w, car.h, car.color);
+      m.position.set(car.x, 0, car.z);
+      scene.add(m);
+    }
+    if (tr.slot) {
+      // hedef park yeri: yeşil çerçeve
+      const s = tr.slot;
+      const mat = new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.85 });
+      for (const [x, z, w, d] of [[s.x, s.z - s.h / 2, s.w, 1.2], [s.x - s.w / 2, s.z, 1.2, s.h], [s.x + s.w / 2, s.z, 1.2, s.h]]) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(x, 0.25, z);
+        scene.add(m);
+      }
+      const fill = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.12, depthWrite: false }));
+      fill.rotation.x = -Math.PI / 2;
+      fill.position.set(s.x, 0.22, s.z);
+      scene.add(fill);
     }
     this.leadMesh = null;
     if (tr.leader) {
@@ -1273,6 +1293,7 @@ export class RobotWindow {
     if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
     if (this.showOcc && this._occStats) rows.push(['🗺', `keşif %${Math.round(this._occStats.known * 100)} · engel ${this._occStats.occupied} hücre · isabet %${Math.round(this._occStats.precision * 100)}`]);
+    if (st.parkErr != null) rows.push(['🅿', `${st.parkIn ? 'park yerinde' : 'dışarıda'} · açı ${st.parkAng.toFixed(0)}°`]);
     if (st.homeErr != null) rows.push(['🧭', `başlangıca ${st.homeErr.toFixed(1).replace('.', ',')} cm`]);
     if (st.follow) {
       const f = st.follow;

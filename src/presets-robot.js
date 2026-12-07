@@ -1226,6 +1226,152 @@ function odometryBot() {
   return c;
 }
 
+ROBOT_CODE.parking = `// Paralel park: sağ yan sonarla boşluk ara, enkoderle uzunluğunu ölç, yerinde dönerek park et.
+// Sağ sonar araç yanını ~19 cm, boşlukta kaldırımı ~39 cm görür. Boşluk ≥ GEREKEN ise park et.
+// Enkoderler: sol D0 → 2, sağ D0 → 3 (CHANGE: turda 40 kenar). x ileri, y sağ (cm); θ sağa artar.
+${MOTORS}${SONAR}
+const int T_ON = 11, E_ON = 12;          // ön sonar
+const int T_SAG = 4, E_SAG = 13;         // sağ yan sonar
+const float ADIM = 20.73 / 40;           // bir kenarda alınan yol (cm)
+const float ACIKLIK = 14.0;               // ölçülen 13 cm; yerinde dönüşte tekerlek kayar → kalibre edilmiş etkin değer
+// Sonarın ±15° konisi araç köşelerini erken görür: ölçülen boşluk gerçeğinden ~16 cm kısa çıkar.
+// Robot yerinde dönebilsin diye gerçek boşluk ≥ ~40 cm olmalı → ölçülen ≥ 25 cm.
+const float GEREKEN = 25;
+const int ESIK = 30;                     // sonar > ESIK → boşluk
+volatile long solSay = 0, sagSay = 0;
+long solEski = 0, sagEski = 0;
+int solYon = 1, sagYon = 1;
+float x = 0, y = 0, th = 0;
+
+void solKesme() { solSay++; }
+void sagKesme() { sagSay++; }
+
+void sur(int sol, int sag) {
+  if (sol != 0) solYon = sol > 0 ? 1 : -1;
+  if (sag != 0) sagYon = sag > 0 ? 1 : -1;
+  motorlar(sol, sag);
+}
+
+void guncelle() {
+  noInterrupts();
+  long a = solSay, b = sagSay;
+  interrupts();
+  float dL = (a - solEski) * ADIM * solYon;
+  float dR = (b - sagEski) * ADIM * sagYon;
+  solEski = a; sagEski = b;
+  float d = (dL + dR) / 2;
+  float orta = th + (dL - dR) / ACIKLIK / 2;
+  x += d * cos(orta);
+  y += d * sin(orta);
+  th += (dL - dR) / ACIKLIK;
+}
+
+float aciFark(float a) {
+  while (a > PI) a -= 2 * PI;
+  while (a < -PI) a += 2 * PI;
+  return a;
+}
+
+void dur() {
+  motorlar(0, 0);
+  unsigned long t0 = millis();
+  while (millis() - t0 < 150) guncelle();
+}
+
+// Yerinde dön. Atalet yüzünden robot durduktan sonra biraz daha döner:
+// hedefe yaklaşırken yavaşla, durunca kalan hatayı kısa bir düzeltmeyle kapat (en çok 3 deneme).
+void yoneDon(float hedef) {
+  for (int deneme = 0; deneme < 3; deneme++) {
+    unsigned long t0 = millis();
+    while (millis() - t0 < 4000) {
+      guncelle();
+      float e = aciFark(hedef - th);
+      if (abs(e) < 0.03) break;
+      int h = abs(e) > 0.5 ? 140 : 110;
+      if (e > 0) sur(h, -h); else sur(-h, h);
+      delay(2);
+    }
+    dur();
+    if (abs(aciFark(hedef - th)) < 0.05) break;
+  }
+}
+
+// θ = 0 yönünde ileri/geri giderek x = hx noktasına gel (yön düzeltmeli)
+void xeGit(float hx) {
+  while (true) {
+    guncelle();
+    float kalan = hx - x;
+    if (abs(kalan) < 0.8) break;
+    int v = abs(kalan) < 10 ? 110 : 170;
+    if (kalan < 0) v = -v;
+    int duz = constrain(aciFark(0 - th) * 200, -50, 50);
+    if (v < 0) duz = -duz;                 // geri giderken düzeltme ters
+    sur(v + duz, v - duz);
+  }
+  dur();
+}
+
+void setup() {
+  motorKur();
+  pinMode(T_ON, OUTPUT); pinMode(E_ON, INPUT);
+  pinMode(T_SAG, OUTPUT); pinMode(E_SAG, INPUT);
+  pinMode(2, INPUT); pinMode(3, INPUT);
+  attachInterrupt(digitalPinToInterrupt(2), solKesme, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(3), sagKesme, CHANGE);
+  Serial.begin(9600);
+
+  // 1) Kaldırım boyunca ilerle, boşlukları ölç
+  bool bosta = false, arabaGordu = false;   // ilk araçtan önceki açık alan boşluk sayılmaz
+  float bas = 0, bitis = 0;
+  while (true) {
+    guncelle();
+    long sag = mesafe(T_SAG, E_SAG);
+    if (sag <= ESIK) arabaGordu = true;
+    if (!bosta && arabaGordu && sag > ESIK) { bosta = true; bas = x; }
+    if (bosta && sag <= ESIK) {
+      bosta = false;
+      bitis = x;
+      float L = bitis - bas;
+      Serial.print("Bosluk: "); Serial.print(L, 1); Serial.println(" cm");
+      if (L >= GEREKEN) break;               // uygun boşluk bulundu
+      Serial.println("Dar, devam");
+    }
+    int duz = constrain(aciFark(0 - th) * 200, -50, 50);
+    sur(150 + duz, 150 - duz);
+    delay(5);
+  }
+  dur();
+  // 2) Boşluğun ortasına geri gel
+  xeGit((bas + bitis) / 2);
+  // 3) Kaldırıma dön, ön sonarla yaklaş
+  yoneDon(PI / 2);
+  while (mesafe(T_ON, E_ON) > 4) { guncelle(); sur(110, 110); delay(5); }
+  dur();
+  // 4) Kaldırıma paralel ol
+  yoneDon(0);
+  Serial.print("Park edildi: x="); Serial.print(x, 1); Serial.print(" y="); Serial.println(y, 1);
+}
+
+void loop() {}
+`;
+
+function parkingBot() {
+  const k = base(ROBOT_CODE.parking);
+  const { c, b, P, W } = k;
+  sonar(k, '11', '12', { x: 2, z: 12 });
+  sonar(k, '4', '13', { x: 10, z: 6 });
+  [
+    ['2', -8],
+    ['3', 8],
+  ].forEach(([pin, x]) => {
+    const e = c.addComponent('wheelenc', {}, { x, z: 16 });
+    W(P(b, '5V'), P(e, 'VCC'), 'red');
+    W(P(b, 'GND'), P(e, 'GND'), 'black');
+    W(P(b, pin), P(e, 'D0'), pin === '2' ? 'blue' : 'green');
+  });
+  return c;
+}
+
 ROBOT_CODE.convoy = `// Konvoy: çizgiyi izle, öndeki robotu 30 cm arayla takip et (adaptif hız, PID).
 // Hata = ölçülen aralık − 30. Uzaklaşınca hızlan, yaklaşınca yavaşla; I terimi lider sabit
 // hızla giderken gereken PWM'i (kalıcı hatayı) kendisi bulur, D yaklaşma hızına tepki verir.
@@ -1303,4 +1449,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Koridor ortası: iki yan sonarla PD', build: corridorBot, robot: { track: 'corridor' } },
   { group: G, name: 'Konvoy: lideri 30 cm arayla takip (PID)', build: convoyBot, robot: { track: 'convoy' } },
   { group: G, name: 'Odometri: enkoderle üç nokta ve eve dönüş', build: odometryBot, robot: { track: 'odometry' } },
+  { group: G, name: 'Paralel park: yan sonarla boşluk ölçme', build: parkingBot, robot: { track: 'parking' } },
 ];

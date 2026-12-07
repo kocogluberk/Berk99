@@ -324,6 +324,29 @@ Object.assign(TRACKS, {
     goal: { x: -100, z: -30, r: 8 },
     goalText: 'Yalnız tekerlek enkoderleriyle konumunu hesapla: A (80, 0) → B (120, 60) → C (40, 90) noktalarından geç ve başlangıca dön (x ileri, y sağ, cm)',
   },
+  parking: (() => {
+    // Kaldırım (z = 45) boyunca park etmiş üç araç; aralarında 30 cm (dar) ve 50 cm (uygun) boşluk.
+    // Robot z = 0 şeridinde +x yönünde ilerler, sağ yan sonarla boşlukları ölçer.
+    const cars = [
+      { x: -110, z: 35, w: 40, h: 20, color: 0xdc2626 },
+      { x: -40, z: 35, w: 40, h: 20, color: 0x16a34a },
+      { x: 50, z: 35, w: 40, h: 20, color: 0xf59e0b },
+    ];
+    const vis = [...border(340, 150), [-170, 45, 170, 45]];
+    return {
+      id: 'parking',
+      name: 'Paralel park',
+      kind: 'arena',
+      size: { w: 340, h: 150 },
+      lines: [],
+      walls: [...vis, ...cars.flatMap((c) => box(c.x, c.z, c.w, c.h))],
+      visWalls: vis.length,
+      cars,
+      slot: { x: 5, z: 35, w: 50, h: 20 },
+      start: { x: -150, z: 0, th: 0 },
+      goalText: 'Sağ yan sonarla park boşluklarını ölç: 30 cm’lik dar boşluğu geç, 50 cm’lik boşluğa çarpmadan gir ve kaldırıma paralel dur',
+    };
+  })(),
   lineblock: {
     id: 'lineblock',
     name: 'Çizgide engel',
@@ -894,6 +917,15 @@ export class RobotWorld {
       st.homeErr = Math.hypot(R.x - this.track.start.x, R.z - this.track.start.z);
       st.homeStill = Math.abs(R.v) < 1 && Math.abs(R.w) < 0.2 ? (st.homeStill || 0) + dt : 0;
     }
+    const slot = this.track.slot;
+    if (slot) {
+      // park: robot gövdesi boşluğun içinde mi, kaldırıma paralel mi, durdu mu?
+      const a = Math.abs(((R.th % Math.PI) + Math.PI) % Math.PI);
+      st.parkAng = (Math.min(a, Math.PI - a) * 180) / Math.PI;
+      st.parkErr = Math.hypot(R.x - slot.x, R.z - slot.z);
+      st.parkIn = Math.abs(R.x - slot.x) <= slot.w / 2 - ROBOT.radius + 2 && R.z >= slot.z - slot.h / 2 + ROBOT.radius - 4;
+      st.parkStill = st.parkIn && Math.abs(R.v) < 1 && Math.abs(R.w) < 0.2 ? (st.parkStill || 0) + dt : 0;
+    }
     const checks = this.track.checks || [];
     if (checks.length && st.checkpoints < checks.length) {
       const c = checks[st.checkpoints];
@@ -1215,6 +1247,8 @@ export class RobotWorld {
         return st.goal && st.collisions === 0;
       case 'odometry':
         return st.goal && st.collisions === 0 && st.homeStill > 0.5;
+      case 'parking':
+        return !!st.parkIn && st.collisions === 0 && st.parkAng < 12 && st.parkStill > 0.5;
       case 'convoy':
         return st.time >= 40 && st.collisions === 0 && st.follow?.rms != null && st.follow.rms < 10;
       case 'obstacles':

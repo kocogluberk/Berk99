@@ -245,3 +245,22 @@ export function buildLeader(r = 8) {
   g.userData.brake = (on) => lights.forEach((l) => l.material.emissive.setHex(on ? 0xff2222 : 0x000000));
   return g;
 }
+
+/** Park etmiş araç (paralel park pisti): w uzunluk (x), h genişlik (z), cm. */
+export function buildParkedCar(w, h, color = 0xdc2626) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.BoxGeometry(w, 7, h - 2), std(color, { roughness: 0.35, metalness: 0.3 }), 0, 6.5, 0));
+  g.add(mesh(new THREE.BoxGeometry(w * 0.5, 6, h - 5), std(color, { roughness: 0.35, metalness: 0.3 }), -w * 0.05, 13, 0));
+  g.add(mesh(new THREE.BoxGeometry(w * 0.52, 3.4, h - 4.4), std(0x1e293b, { roughness: 0.1, metalness: 0.6 }), -w * 0.05, 12.6, 0)); // cam bandı
+  for (const x of [w * 0.32, -w * 0.32])
+    for (const z of [h / 2 - 2, -(h / 2 - 2)]) {
+      const t = mesh(new THREE.CylinderGeometry(4, 4, 2.4, 18), std(0x111827, { roughness: 0.9 }), x, 4, z);
+      t.rotation.x = Math.PI / 2;
+      g.add(t);
+    }
+  for (const z of [h * 0.3, -h * 0.3]) {
+    g.add(mesh(new THREE.BoxGeometry(0.6, 1.6, 3), std(0xfef3c7, { emissive: 0x665500 }), w / 2, 7, z));
+    g.add(mesh(new THREE.BoxGeometry(0.6, 1.6, 3), std(0x991b1b), -w / 2, 7, z));
+  }
+  return g;
+}

@@ -224,6 +224,22 @@ test('odometri: enkoderle (CHANGE) üç noktadan geçip başlangıca 6 cm’den 
   assert.ok(!b.done() && b.stats.checkpoints < 3, 'yanlış ölçekle noktalar ıskalanmalı');
 });
 
+test('paralel park: yan sonarla dar boşluğu geçer, uygun boşluğa çarpmadan girip paralel durur; GEREKEN = 38 bulamaz', () => {
+  const { w } = run('Paralel park', 20, { track: 'parking' });
+  const st = w.stats;
+  assert.ok(w.done() && st.parkIn && st.collisions === 0, JSON.stringify(st));
+  assert.ok(st.parkAng < 6 && st.parkErr < 8, `açı ${st.parkAng}, merkez ${st.parkErr}`);
+  const c = ROBOT_PROJECTS.find((x) => x.name.startsWith('Paralel park')).build();
+  const u = c.components.find((k) => k.type === 'uno');
+  u.props.code = u.props.code.replace('const float GEREKEN = 25;', 'const float GEREKEN = 38;');
+  const sim = new Simulation(c);
+  const map = autoMap(c);
+  const b = createWorld('parking', worldOpts(map));
+  applyMotors(b, c, map);
+  for (let k = 0; k < 12 * 25; k++) advanceWithRobot(sim, 1 / 25, b, c, map, { budgetMs: 1e9 });
+  assert.ok(!b.done() && !b.stats.parkIn && b.robot.x > 120, 'eşik büyükse robot boşluk bulmadan sona gitmeli');
+});
+
 test('sonar haritası: duvara bakan ışın uçta dolu, yolda boş hücre işaretler; tarayan robot alanı keşfeder', () => {
   const z = createWorld('free', { sonars: 1 });
   z.robot.x = 100;
