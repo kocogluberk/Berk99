@@ -133,6 +133,7 @@ export function parseC(src, opts = {}) {
     let ptr = false;
     while (at('*') || at('&')) ptr = next().v === '*' || ptr; // işaretçi/referans: değer gibi ele alınır
     const r = typeOf(words.filter((w) => !QUALIFIERS.has(w)), words.includes('const'));
+    if (words.includes('static')) r.isStatic = true;
     // char* metin demektir: String gibi ele al
     if (ptr && words.includes('char')) r.ty = 's';
     // byte* / uint8_t* (ör. MQTT yükü) dizi olarak geçer
@@ -435,6 +436,8 @@ export function parseC(src, opts = {}) {
         const ty = parseType();
         const d = declRest(ty.ty, ty.isConst, ident('değişken adı'), line);
         expect(';', 'bildirim sonu');
+        // fonksiyon içindeki static: değer çağrılar arasında korunur
+        if (ty.isStatic) for (const x of d) x.isStatic = true;
         return d;
       }
     }

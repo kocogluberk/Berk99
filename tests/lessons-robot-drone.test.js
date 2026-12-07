@@ -1,0 +1,113 @@
+// Seviye 20/21: ders adımlarının denetimleri, çözüm koduyla robot dünyasında / drone atölyesi durumunda geçmeli.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { LESSONS } from '../src/lessons/index.js';
+import { Simulation } from '../src/sim/simulation.js';
+import { createWorld } from '../src/robot/world.js';
+import { autoMap, advanceWithRobot, worldOpts, applyMotors } from '../src/robot/bind.js';
+import { PRESETS } from '../src/drone/catalog.js';
+import { analyze } from '../src/drone/design.js';
+import { runManeuver } from '../src/drone/tune.js';
+import { MissionRun, MISSIONS } from '../src/drone/mission.js';
+
+const L = (id) => LESSONS.find((l) => l.id === id);
+
+/** Dersin devresini (isteğe bağlı kodla) robot dünyasında çalıştır; dünya globalThis.__robotWorld olur. */
+function inWorld(lesson, code, secs, track = lesson.world.robot) {
+  const c = lesson.setup();
+  if (code) c.components.find((k) => k.type === 'uno').props.code = code;
+  const sim = new Simulation(c);
+  const map = autoMap(c);
+  const w = createWorld(track, worldOpts(map));
+  if (!w.isArm) applyMotors(w, c, map);
+  globalThis.__robotWorld = w;
+  for (let k = 0; k < secs * 25; k++) advanceWithRobot(sim, 1 / 25, w, c, map, { budgetMs: 1e9 });
+  return { circuit: c, sim };
+}
+const doSteps = (l) => l.steps.map((s, i) => [s, i]).filter(([s]) => (s.kind || 'do') === 'do');
+const codeStep = (l) => l.steps.find((s) => s.code);
+
+test('20.x robot dersleri: çözüm koduyla tüm "yap" adımları geçer', () => {
+  const plan = { 'l20-motor': 6, 'l20-enkoder': 10, 'l20-pid': 30, 'l20-kol': 25, 'l20-denge': 31, 'l20-sumo': 40 };
+  try {
+    for (const [id, secs] of Object.entries(plan)) {
+      const l = L(id);
+      const x = inWorld(l, codeStep(l)?.solution, secs);
+      for (const [s, i] of doSteps(l)) {
+        // denge dersinin ilk adımı devrilmeyi ister: başlangıç koduyla ayrıca denenir
+        if (id === 'l20-denge' && i === 0) continue;
+        assert.ok(s.check(x), `${id} adım ${i + 1}: ${s.text.slice(0, 60)}`);
+      }
+    }
+    const d = L('l20-denge');
+    assert.ok(d.steps[0].check(inWorld(d, null, 6)), 'kazançsız denge robotu devrilmeli');
+    const p = L('l20-pid');
+    const stub = inWorld(p, null, 8);
+    assert.ok(!p.steps[2].check(stub), 'sıfır kazançla S-viraj bitmemeli');
+  } finally {
+    delete globalThis.__robotWorld;
+  }
+});
+
+test('21.1–21.2 drone devre dersleri: itki standı ve ESC kalibrasyonu adımları', () => {
+  const run = (c, secs, each) => {
+    const sim = new Simulation(c);
+    for (let k = 0; k < secs * 60; k++) {
+      each?.(k / 60, c, sim);
+      sim.advance(1 / 60);
+    }
+    return { circuit: c, sim };
+  };
+  const it = L('l21-itki');
+  const c1 = it.setup();
+  const pot = c1.components.find((k) => k.type === 'potentiometer');
+  const x40 = run(c1, 4, (t) => (pot.props.position = t < 2 ? 0 : 45));
+  assert.ok(it.steps[0].check(x40), 'pot %45 → motor dönmeli');
+  const x100 = run(it.setup(), 5, (t, c) => (c.components.find((k) => k.type === 'potentiometer').props.position = t < 2 ? 0 : 100));
+  assert.ok(it.steps[5].check(x100), 'tam gazda itki > 1200 g');
+  const kv = L('l21-kv');
+  const c2 = kv.setup();
+  const btn = c2.components.find((k) => k.type === 'button');
+  const x = run(c2, 9, (t) => {
+    const ph = t - 5;
+    btn.props.pressed = ph > 0 && ph % 0.8 < 0.15 && ph < 2.4;
+  });
+  assert.ok(kv.steps[0].check(x), 'ESC kalibre ve silahlı');
+  assert.ok(kv.steps[2].check(x), 'gaz %30 ve motor dönüyor');
+});
+
+test('21.3–21.6 drone atölyesi dersleri: atölye durumundan adımlar', () => {
+  const stats = (o) => (globalThis.__droneShop = { lessonStats: () => o });
+  try {
+    const fs5 = { ...PRESETS.fs5 };
+    stats({ sel: fs5, design: analyze(fs5) });
+    const t = L('l21-tasarim');
+    assert.ok(t.steps[0].check({}));
+    assert.ok(!t.steps[4].check({}), '5" freestyle 8 dk agresif uçamaz');
+    stats({ sel: PRESETS.lr7, design: analyze(PRESETS.lr7) });
+    assert.ok(t.steps[4].check({}), '7" uzun menzil görevi geçer');
+
+    const p = L('l21-pid');
+    const bad = runManeuver(fs5, 'rate', { roll: { p: 110, i: 80, d: 5, ff: 120 } });
+    stats({ tune: { kind: 'rate', metrics: bad.metrics } });
+    assert.ok(p.steps[0].check({}) && p.steps[3].check({}), 'kötü ayarda aşım > %30');
+    assert.ok(!p.steps[4].check({}));
+    const good = runManeuver(fs5, 'rate', null, { profile: 'dengeli' });
+    stats({ tune: { kind: 'rate', metrics: good.metrics } });
+    assert.ok(p.steps[4].check({}), `dengeli profil görevi geçer (%${good.metrics.overshoot.toFixed(1)})`);
+
+    const m = L('l21-mod');
+    stats({ flight: { maxAlt: 2.4, modeT: 12 } });
+    assert.ok(m.steps[0].check({}) && m.steps[2].check({}));
+
+    const g = L('l21-gorev');
+    for (const [i, id] of [[0, 'halka'], [3, 'inis'], [4, 'teslimat']]) {
+      const r = new MissionRun(fs5, id, MISSIONS[id].code);
+      while (!r.result && r.t < 400) r.step(0.1);
+      stats({ mission: { id, ...r.result } });
+      assert.ok(g.steps[i].check({}), `${id}: ${r.result.text}`);
+    }
+  } finally {
+    delete globalThis.__droneShop;
+  }
+});

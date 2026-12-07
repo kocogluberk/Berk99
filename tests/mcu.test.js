@@ -202,3 +202,18 @@ test('Simülasyon: Arduino analogRead potansiyometreyi izler', () => {
   const last = Number(st.serial[st.serial.length - 1]);
   assert.ok(Math.abs(last - 767) <= 3, `A0=${last}`);
 });
+
+test('C: fonksiyon içi static değişken çağrılar arasında değerini korur', () => {
+  const code = `
+int say() { static int n = 0; n++; return n; }
+void setup() { Serial.begin(9600); }
+void loop() {
+  static int k = 10;
+  k += 5;
+  if (k <= 25) { Serial.print(say()); Serial.print(" "); Serial.println(k); }
+  delay(50);
+}`;
+  const { st } = run(code, 'uno', 0.5);
+  assert.equal(st.error, null);
+  assert.deepEqual(st.serial.slice(0, 3), ['1 15', '2 20', '3 25']);
+});

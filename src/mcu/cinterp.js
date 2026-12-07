@@ -159,6 +159,17 @@ export class CInterp {
         yield* this.evG(s.e, scope);
         return null;
       case 'Decl':
+        if (s.isStatic) {
+          // static yerel: ilk çalışmada bir kez kurulur, sonra aynı değişken nesnesi kullanılır
+          this.statics ??= new Map();
+          let v = this.statics.get(s);
+          if (!v) {
+            this.declare(s, scope);
+            v = scope.vars.get(s.name);
+            this.statics.set(s, v);
+          } else scope.vars.set(s.name, v);
+          return null;
+        }
         if (s.init && !s.isArr && hasUserCall(s.init)) {
           const v = yield* this.evG(s.init, scope);
           scope.vars.set(s.name, { ty: s.ty, val: coerce(s.ty, v), arr: false });
