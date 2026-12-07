@@ -370,7 +370,7 @@ export const PARTS = [
     name: 'Buton (push button)',
     prefix: 'BTN',
     category: 'Giriş',
-    desc: 'Basılı tutulduğu sürece devreyi kapatır. 3B sahnede üzerine basılı tut. İki butona birden: dokunmatikte iki parmakla; fareyle birine Shift+tık (basılı kilitlenir), ötekine bas.',
+    desc: 'Basılı tutulduğu sürece devreyi kapatır. 3B sahnede üzerine basılı tut. İki butona birden: dokunmatikte iki parmakla; fareyle birine çift tıkla (basılı kilitlenir, tek tıkla bırakılır), ötekine bas.',
     terminals: twoTerm(1),
     defaults: () => ({ pressed: false }),
     schema: [{ kind: 'action', label: 'Basılı tut', action: 'press' }],

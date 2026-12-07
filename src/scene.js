@@ -1299,7 +1299,7 @@ export class CircuitView {
     this.touchIds = new Set();
     // basılı butonlar: işaretçi (parmak / fare) → parça. Birden çok parmak aynı anda ayrı butonları basılı tutabilir.
     this.presses = new Map();
-    this.latched = new Set(); // Shift+tık ile basılı kilitlenen butonlar (fareyle iki butona birden basmak için)
+    this.latched = new Set(); // çift tıkla basılı kilitlenen butonlar (fareyle iki butona birden basmak için)
     el.addEventListener(
       'pointerdown',
       (e) => {
@@ -1657,17 +1657,12 @@ export class CircuitView {
     if (hit?.kind !== 'comp') return;
     const c = this.circuit.getComponent(hit.id);
     if (this._pressable(c.id)) {
-      // Shift+tık: butonu basılı kilitle / kilidi aç (fareyle ikinci butona basabilmek için)
-      if (e.shiftKey && e.pointerType !== 'touch') {
-        if (this.latched.delete(c.id)) this.cb.onPress?.(c.id, false);
-        else {
-          this.latched.add(c.id);
-          this.cb.onPress?.(c.id, true);
-        }
-        this.downInfo = null;
-        return;
-      }
-      this.latched.delete(c.id); // düz tık kilidi çözer (bırakınca buton da bırakılır)
+      // fareyle çift tık: buton basılı kilitlenir (ikinci butona basabilmek için); tek tık kilidi çözer
+      const now = performance.now();
+      const dbl = e.pointerType !== 'touch' && this._lastPress?.id === c.id && now - this._lastPress.t < 320;
+      this._lastPress = { id: c.id, t: dbl ? 0 : now };
+      if (dbl) this.latched.add(c.id);
+      else this.latched.delete(c.id);
       this._press(e.pointerId, c.id);
       return;
     }
