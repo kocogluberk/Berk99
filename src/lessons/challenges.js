@@ -1355,7 +1355,7 @@ export const CHALLENGES = [
     brief: 'Oval çizgi pistinin karşı düzlüğünde **çizginin tam üstünde 14 × 14 cm’lik bir kutu** var. Çizgiyi izle; önündeki HC-SR04 (TRIG **11**, ECHO **12**) kutuyu görünce **çarpmadan etrafından dolaş**, çizgiye geri dön ve turu tamamla. Başlangıç kodu yalnızca çizgiyi izliyor: kutuya çarpar.',
     allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'tcrt5000', 'hcsr04'],
     hint: 'Sonarı her döngüde değil ~40 ms’de bir ölç (pulseIn zaman alır). 18 cm’den yakında: dur, yerinde sağa 90°, ~30 cm ilerle, sola 90°, kutuyu geçecek kadar ilerle, sola 90°, sensör çizgiyi görene dek ilerle. Çizgiyi bulunca biraz ilerleyip sensör çizgiyi yeniden görene dek sağa dön: çizgi izleme kaldığı yerden devam eder.',
-    lesson: 'l12-robot',
+    lesson: 'l20-engel',
     start: () => robotProject('Çizgide engel', ROBOT_CODE.line),
     score(x) {
       const r = robotRun(x, 'lineblock', 60);

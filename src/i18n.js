@@ -437,6 +437,8 @@ const DICT = {
   '20.5 Denge robotu (ters sarkaç)': '20.5 Balancing robot (inverted pendulum)', '20.6 Sumo stratejisi': '20.6 Sumo strategy', '20.7 Çizgi labirenti ve karar verme': '20.7 Line maze and decision making', 'Kavşağı tanı, kuralı uygula, çıkmazdan dön': 'Recognise the junction, apply the rule, turn back at dead ends',
   '21.1 İtki ve pervane': '21.1 Thrust and propellers', '21.2 Motor KV, ESC ve LiPo pil': '21.2 Motor KV, ESC and LiPo battery',
   '21.3 Drone tasarım hesabı': '21.3 Drone design calculation', '21.4 Uçuş kartı ve PID ayarı': '21.4 Flight controller and PID tuning',
+  '20.8 Çizgide engel: dolaş ve geri dön': '20.8 Obstacle on the line: go around and come back', 'İki sensörü birleştir: çizgiyi izle, engeli sonarla gör, rotayı geçici olarak değiştir': 'Combine two sensors: follow the line, see the obstacle with sonar, change course temporarily',
+  '21.8 Hareketli hedefe hassas iniş': '21.8 Precision landing on a moving target', 'GPS ile yaklaş, kamerayla kilitlen, göreli konumla in': 'Approach with GPS, lock on with the camera, land using relative position',
   '21.5 Uçuş modları': '21.5 Flight modes', '21.6 Otonom görev kodu': '21.6 Autonomous mission code',  '21.7 Engel algılama ve keşif uçuşu': '21.7 Obstacle sensing and survey flight', 'onMesafe() ile ağaçların arasından geç, hedefleri fotoğrafla': 'Weave through trees with frontDistance(), photograph the targets',
   'Robot kol: tüm küpleri taşı': 'Robot arm: move all cubes', 'Sumo: maçı kazan': 'Sumo: win the match',
   'Denge robotu: 30 saniye ayakta': 'Balancing robot: 30 seconds upright', 'Enkoder: tam 1 metre + 90°': 'Encoder: exactly 1 metre + 90°',
