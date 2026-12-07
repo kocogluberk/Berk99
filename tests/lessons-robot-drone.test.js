@@ -146,6 +146,12 @@ test('21.3–21.6 drone atölyesi dersleri: atölye durumundan adımlar', () => 
       stats({ mission: { id: 'yasak', ...r.result } });
       assert.ok(L('l21-yasak').steps[0].check({}), r.result.text);
     }
+    {
+      const r = new MissionRun({ ...PRESETS.fs5 }, 'hat', MISSIONS.hat.code);
+      while (!r.result && r.t < 400) r.step(0.1);
+      stats({ mission: { id: 'hat', ...r.result } });
+      assert.ok(L('l21-hat').steps[0].check({}), r.result.text);
+    }
     stats({ mission: { id: 'kesif', ok: true, stars: 1 } });
     assert.ok(!e.steps[3].check({}), 'tek yıldızlı keşif geçmemeli');
   } finally {
