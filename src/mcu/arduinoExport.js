@@ -29,6 +29,7 @@ export const LIBS = [
   { use: /\bAdafruit_BMP280\b/, headers: ['Adafruit_BMP280.h'], libs: ['Adafruit BMP280 Library'] },
   { use: /\bBH1750\b/, headers: ['Wire.h', 'BH1750.h'], libs: ['BH1750'] },
   { use: /\bQMC5883LCompass\b/, headers: ['Wire.h', 'QMC5883LCompass.h'], libs: ['QMC5883LCompass'] },
+  { use: /\bHX711\b/, headers: ['HX711.h'], libs: ['HX711 Arduino Library'] },
   { use: /\bAdafruit_TCS34725\b/, headers: ['Wire.h', 'Adafruit_TCS34725.h'], libs: ['Adafruit TCS34725'] },
   { use: /\bTinyGPSPlus\b/, headers: ['TinyGPSPlus.h'], libs: ['TinyGPSPlus'] },
   { use: /\bWiFi\s*\.|\bWiFiClient\b/, headers: ['WiFi.h'], libs: [] },

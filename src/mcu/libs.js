@@ -409,6 +409,51 @@ export function cLibraries(rt, fmtPrint) {
         getDeviceCount: () => n,
       };
     },
+    HX711: () => {
+      // 24 bit yük hücresi ADC: ham = sıfır kayması + gram × katsayı + gürültü
+      let dt = null;
+      let OFFSET = 0;
+      let SCALE = 1;
+      let seed = 12345;
+      const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+      const dev = () => (dt == null ? null : M.find('hx711', 2, dt, 2.6));
+      const raw = () => {
+        const m = dev();
+        if (!m) return 0;
+        const g = M.stateOf(m).grams || 0;
+        return Math.round(84213 + g * (m.props.rawPerGram || 420) + noise() * 160);
+      };
+      const avg = (n) => {
+        const k = Math.max(1, Math.min(50, n || 1));
+        let s = 0;
+        for (let i = 0; i < k; i++) s += raw();
+        return s / k;
+      };
+      return {
+        begin: ([d]) => {
+          dt = d;
+        },
+        is_ready: () => (dev() ? 1 : 0),
+        wait_ready: () => {},
+        read: () => raw(),
+        read_average: ([n = 10]) => Math.round(avg(n)),
+        get_value: ([n = 1]) => avg(n) - OFFSET,
+        get_units: ([n = 1]) => (avg(n) - OFFSET) / (SCALE || 1),
+        tare: ([n = 10]) => {
+          OFFSET = avg(n);
+        },
+        set_scale: ([f = 1]) => {
+          SCALE = f || 1;
+        },
+        get_scale: () => SCALE,
+        set_offset: ([o = 0]) => {
+          OFFSET = o;
+        },
+        get_offset: () => OFFSET,
+        power_down: () => {},
+        power_up: () => {},
+      };
+    },
     Adafruit_TCS34725: () => {
       // ham kanal değerleri: renk (0–255) × kazanç; açık kanal üçünün toplamına yakın
       let rgb = [0, 0, 0];

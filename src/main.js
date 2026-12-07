@@ -1489,6 +1489,12 @@ function bindFields(body, c, def) {
         def.turn(c, sim.states.get(c.id), act === 'encTurn' ? c.props.slots || 20 : 1);
         return;
       }
+      if (def.actions?.[act]) {
+        record();
+        def.actions[act](c, sim.states.get(c.id));
+        changed();
+        return;
+      }
       if (act === 'freshBattery') {
         record();
         c.props.soc = 1;

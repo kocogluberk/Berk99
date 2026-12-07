@@ -31,4 +31,32 @@ export const ROBOT_SHEETS = {
     ['Renkli kavşakta karar veren robot', 'Renge göre nesne ayıklama', 'Renk sıcaklığı ve lux ölçümü'],
     ['Sensör zemine 3–10 mm yakın olmalı.', 'Ortam ışığı değişince oranlar kayar: LED’i açık tut.', 'Simülatörde readRed/readGreen/readBlue ve red8/green8/blue8 kullan.'],
   ),
+  lipo4s: S(
+    [['Hücre', '4S1P LiPo (4 × 3,7 V)'], ['Gerilim', '16,8 V dolu · 14,8 V nominal · 13,2 V boş'], ['Kapasite', '1300 mAh'], ['Boşalma', '100C sürekli (130 A)'], ['İç direnç', '~5,5 mΩ / hücre'], ['Ağırlık', '~168 g'], ['Konnektör', 'XT60 + JST-XH denge']],
+    { '+': 'Artı (kırmızı, XT60)', '−': 'Eksi (siyah, XT60)' },
+    'Lityum polimer hücreler seri bağlanarak gerilim toplanır. Yüksek C değeri iç direncin çok düşük olduğunu gösterir: 100 A çekilince bile gerilim yalnızca ~2,5 V düşer (sarkma). Gerilim yük altında ölçülürse hücre durumu yanlış okunur.',
+    ['5" FPV drone', 'İtki test standı', 'Yüksek akımlı RC araçlar'],
+    ['Hücre başına 3,3 V altına boşaltma: kalıcı hasar.', 'Şişmiş pili kullanma, ateşe dayanıklı torbada şarj et.', 'Depolarken hücre başına 3,8 V (depolama şarjı).', 'Kısa devre yüzlerce amper akıtır: XT60 kapağını tak.'],
+  ),
+  esc: S(
+    [['Sürekli akım', '30 A (anlık 40 A, 10 s)'], ['Pil', '2–6S LiPo'], ['Giriş', 'PWM 1000–2000 µs (50–490 Hz), Oneshot, DShot'], ['Yazılım', 'BLHeli_S'], ['BEC', '5 V / 2 A doğrusal'], ['Ağırlık', '~25 g']],
+    { 'B+': 'Pil artı (kırmızı kalın kablo)', 'B−': 'Pil eksi (siyah kalın kablo)', SİN: 'Gaz sinyali (beyaz/sarı servo kablosu)', '5V': 'BEC 5 V çıkışı (kırmızı ince)', GND: 'Sinyal toprağı (siyah/kahverengi ince)', A: 'Motor fazı A', B: 'Motor fazı B', C: 'Motor fazı C' },
+    'Altı MOSFET’ten oluşan üç fazlı köprü motor sargılarını sırayla anahtarlar. Rotorun konumu, o an boşta kalan sargıdaki geri EMF’nin sıfırdan geçişinden bulunur (sensörsüz). Gaz sinyali MOSFET’lerin PWM doluluğunu belirler.',
+    ['Drone motorlarını sürmek', 'RC uçak/araç motoru', 'İtki standında Arduino ile gaz kontrolü (Servo.writeMicroseconds)'],
+    ['Açılışta gaz en düşükte olmalı; yoksa silahlanmaz (güvenlik).', 'Açılışta tam gaz → kalibrasyon kipi: sonra en düşüğe çek.', 'Pervaneyi ilk denemede takma!', 'Sinyal toprağını Arduino GND’ye bağla.'],
+  ),
+  bldc: S(
+    [['Tip', 'Dış rotorlu fırçasız (outrunner), 12N14P'], ['KV', 'volt başına boşta dev/dk (ör. 2450)'], ['Faz direnci', '~50 mΩ (2207)'], ['En yüksek akım', '~48 A (2207, 10 s)'], ['Mil', 'M5 vidalı, 5 mm']],
+    { A: 'Faz A (ESC çıkışı)', B: 'Faz B', C: 'Faz C' },
+    'Sabit stator sargılarında dönen manyetik alan, mıknatıslı dış çanı (rotoru) peşinden sürükler. Hız ≈ KV × gerilim (boşta); pervane yükü altında daha düşük. Tork ∝ akım: I = (V − ω/KV)/R. Pervanenin itkisi devrin karesiyle, gücü küpüyle artar.',
+    ['Drone ve RC uçak', 'İtki/verim ölçümü (g/W)', 'Gimbal (düşük KV)'],
+    ['Pervane yönü ve vidanın yönü motor dönüşüyle uyumlu olmalı.', 'Büyük pervane + yüksek KV = aşırı akım, motor yanar.', 'Yön değiştirmek için herhangi iki fazı yer değiştir.'],
+  ),
+  hx711: S(
+    [['ADC', '24 bit, 10 / 80 örnek/s'], ['Kazanç', '128 (A kanalı) / 64 / 32'], ['Yük hücresi', '5 kg, 1 mV/V, alüminyum çubuk'], ['Besleme', '2,6 – 5,5 V, ~1,5 mA'], ['Arayüz', 'DT (veri) + SCK (saat), seri']],
+    { VCC: 'Besleme', GND: 'Toprak', DT: 'Veri çıkışı (dijital pine)', SCK: 'Saat girişi (dijital pine)' },
+    'Yük hücresindeki dört gerinim ölçer bir Wheatstone köprüsü oluşturur; çubuk eğilince dirençler değişir ve köprüde birkaç mikrovoltluk gerilim oluşur. HX711 bunu 128 kat yükseltip 24 bitlik sayıya çevirir. gram = (ham − sıfır kayması) / katsayı.',
+    ['Motor itki standı', 'Mutfak/kargo terazisi', 'Kuvvet ve tork ölçümü'],
+    ['Önce tare() ile boşta sıfırla.', 'Katsayıyı bilinen bir ağırlıkla bul: katsayı = (ham − sıfır) / gram.', 'Titreşim okumayı oynatır: get_units(5) ile ortalama al.', 'Yük hücresinin ok işareti kuvvet yönünü gösterir.'],
+  ),
 };

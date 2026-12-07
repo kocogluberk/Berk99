@@ -28,7 +28,7 @@ export const ICONS = {
   mq2: '💨', soundsensor: '🎤', rain: '🌧️', flame: '🔥', acs712: '⚡', bmp280: '🌡️', bh1750: '🔆', hall: '🧲', irobstacle: '🚧', touch: '👆', l298n: '🛞', relaymod: '🔌', lm2596: '🔋', tp4056: '🔋', vibmotor: '📳', fan: '🌀', solenoid: '🔒', mosfetmod: '⚙️', trafficmod: '🚦', rgbstrip: '🌈', sevseg4: '🔢', slidepot: '🎚️', rc522: '💳', nrf24: '📡', ds3231: '⏰', sdcard: '💾', sw420: '〰️', qmc5883: '🧭', neo6m: '🛰️',
   hc02: '⊽', hc14: '¬', hc10: '⊼', hc11: '∧', hc27: '⊽', cd4001: '⊽', cd4011: '⊼', cd4069: '¬', cd4070: '⊕', cd4071: '∨', cd4081: '∧', cd4093: '⊼', lm741: '△', tl072: '△', lm324: '△', lm393: '⋗', lm339: '⋗', mcp6002: '△', lm386: '🔊', lm7809: '⎓', lm7812: '⎓', l78l05: '⎓', lp2950: '⎓', lm2940: '⎓', tl431: '⎓',
   scr: '⊳|', triac: '⇋', tvs: '🛡️', mov: '🛡️', photodiode: '👁️', polyfuse: '🧯', crystal: '💎', tantalum: '🟠', resnet: '▤', ferrite: '⬭', toggle: '🔀', rocker: '⏻', microswitch: '🔘', bigbutton: '🔴', barreljack: '🔌', usbc: '🔌', lipo: '🔋', term2: '🔩', term3: '🔩',
-  piezo: '🔔', pump: '💧', ttmotor: '🛞', laser: '🔴', peltier: '❄️', electromagnet: '🧲', tcrt5000: '➖', wheelenc: '⚙️', linearray5: '〰️', sharpir: '📏', tcs34725: '🎨', waterlevel: '💧', mq135: '💨', mq7: '💨', ldrmod: '☀️', max4466: '🎤', uvsensor: '🌞', adxl335: '📐', flex: '〽️', fsr: '👇',
+  piezo: '🔔', pump: '💧', ttmotor: '🛞', laser: '🔴', peltier: '❄️', electromagnet: '🧲', tcrt5000: '➖', wheelenc: '⚙️', linearray5: '〰️', sharpir: '📏', tcs34725: '🎨', lipo4s: '🔋', esc: '🎛️', bldc: '🌀', hx711: '⚖️', waterlevel: '💧', mq135: '💨', mq7: '💨', ldrmod: '☀️', max4466: '🎤', uvsensor: '🌞', adxl335: '📐', flex: '〽️', fsr: '👇',
   oled: '🖼️', keypad: '🔢', encoder: '🎚️', irrecv: '📡', tm1637: '⏲️', max7219: '🔳', mpu6050: '🧭', hc05: '📱', solar: '☀️', logic8: '📊',
 };
 

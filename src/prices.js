@@ -16,4 +16,5 @@ export const PRICES = {
   piezo: 8, pump: 70, ttmotor: 45, laser: 25, peltier: 140, electromagnet: 180,
   tcrt5000: 20, waterlevel: 15, mq135: 60, mq7: 60, ldrmod: 15, max4466: 70, uvsensor: 120, adxl335: 150, flex: 450, fsr: 280,
   wheelenc: 35, linearray5: 110, sharpir: 260, tcs34725: 180,
+  lipo4s: 1150, esc: 450, bldc: 760, hx711: 220,
 };
