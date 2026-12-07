@@ -3,6 +3,11 @@ import * as THREE from 'three';
 import { ARM, armFK } from '../robot/arm.js';
 import { SUMO } from '../robot/sumo.js';
 import { BAL } from '../robot/balance.js';
+import { wmat, boxUV } from '../models/real/textures.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const TIRE = () => wmat('tread', 0x1c1c1e, { rough: 0.85, repeat: [3, 1], rotate: Math.PI / 2, normal: 1.4 });
+const PAINT = (c) => wmat(null, c, { rough: 0.3, metal: 0.35, clearcoat: 1 });
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
 
@@ -18,9 +23,10 @@ function mesh(geo, mat, x = 0, y = 0, z = 0) {
 export function sumoRing() {
   const g = new THREE.Group();
   const R = SUMO.ring;
-  const base = mesh(new THREE.CylinderGeometry(R + 1, R + 3, 2.5, 96), std(0x2a2a30, { roughness: 0.8 }), 0, -1.25, 0);
-  const top = mesh(new THREE.CylinderGeometry(R - SUMO.edge, R - SUMO.edge, 0.12, 96), std(0x101012, { roughness: 0.55 }), 0, 0.06, 0);
-  const edge = mesh(new THREE.RingGeometry(R - SUMO.edge, R, 96), std(0xf4f4f4, { roughness: 0.5 }));
+  const base = mesh(new THREE.CylinderGeometry(R + 1, R + 3, 2.5, 96), wmat('wood', 0x3b2a20, { rough: 0.6, repeat: 3 }), 0, -1.25, 0);
+  // kauçuk kaplı üst yüzey (ince pürüzlü), boyalı beyaz kenar
+  const top = mesh(new THREE.CylinderGeometry(R - SUMO.edge, R - SUMO.edge, 0.12, 96), wmat('asphalt', 0x2a2a2e, { rough: 0.8, repeat: 6, normal: 0.5 }), 0, 0.06, 0);
+  const edge = mesh(new THREE.RingGeometry(R - SUMO.edge, R, 96), wmat('mdf', 0xf4f4f4, { rough: 0.45, repeat: 4 }));
   edge.rotation.x = -Math.PI / 2;
   edge.position.y = 0.13;
   // başlangıç çizgileri (shikiri): iki kahverengi şerit
@@ -33,18 +39,18 @@ export function sumoRing() {
 export function buildOpponent() {
   const g = new THREE.Group();
   const r = SUMO.oppR;
-  const body = mesh(new THREE.BoxGeometry(r * 1.6, 4.2, r * 1.7), std(0xc81e2a, { roughness: 0.35, metalness: 0.2 }), -1, 3.3, 0);
+  const body = mesh(new RoundedBoxGeometry(r * 1.6, 4.2, r * 1.7, 3, 0.8), PAINT(0xc81e2a), -1, 3.3, 0);
   // kama (ön bıçak): eğik ince plaka
-  const blade = mesh(new THREE.BoxGeometry(5, 0.3, r * 1.8), std(0xcfd4dc, { metalness: 0.85, roughness: 0.25 }), r * 0.85, 1.2, 0);
+  const blade = mesh(new THREE.BoxGeometry(5, 0.3, r * 1.8), wmat('brushed', 0xd5dae1, { metal: 0.95, rough: 0.22 }), r * 0.85, 1.2, 0);
   blade.rotation.z = 0.42;
-  const top = mesh(new THREE.BoxGeometry(r * 1.2, 0.3, r * 1.2), std(0x111827), -2, 5.5, 0);
+  const top = mesh(new THREE.BoxGeometry(r * 1.2, 0.3, r * 1.2), wmat('carbon', 0x2a2d33, { rough: 0.35, clearcoat: 1, repeat: 2 }), -2, 5.5, 0);
   for (const z of [-3, 3]) {
     const eye = mesh(new THREE.CylinderGeometry(0.8, 0.8, 1, 16), std(0xd1d5db, { metalness: 0.8, roughness: 0.25 }), r * 0.55, 4.2, z);
     eye.rotation.z = Math.PI / 2;
     g.add(eye);
   }
   for (const side of [-1, 1]) {
-    const w = mesh(new THREE.CylinderGeometry(2.6, 2.6, 1.8, 24), std(0x18181b, { roughness: 0.9 }), -2, 2.6, side * (r * 0.9));
+    const w = mesh(new THREE.CylinderGeometry(2.6, 2.6, 1.8, 32), TIRE(), -2, 2.6, side * (r * 0.9));
     w.rotation.x = Math.PI / 2;
     g.add(w);
   }
@@ -65,18 +71,18 @@ export function buildBalancer() {
   const body = new THREE.Group();
   body.position.y = r; // eksen tekerlek merkezinde
   g.add(body);
-  const plate = std(0x2b3a67, { roughness: 0.25, transparent: true, opacity: 0.9 });
+  const plate = wmat(null, 0x1e2a52, { rough: 0.12, clearcoat: 1, opacity: 0.88 });
   for (const y of [1.5, 8, 14.5]) body.add(mesh(new THREE.BoxGeometry(6, 0.4, half * 2 - 3), plate, 0, y, 0));
-  for (const [x, z] of [[-2.6, -5], [2.6, -5], [-2.6, 5], [2.6, 5]]) body.add(mesh(new THREE.CylinderGeometry(0.25, 0.25, 13.5, 8), std(0xc0c4cc, { metalness: 0.8 }), x, 8, z));
+  for (const [x, z] of [[-2.6, -5], [2.6, -5], [-2.6, 5], [2.6, 5]]) body.add(mesh(new THREE.CylinderGeometry(0.25, 0.25, 13.5, 8), wmat('brushed', 0xd0d4da, { metal: 0.95, rough: 0.25 }), x, 8, z));
   // TT motorlar (sarı) alt katın altında
-  for (const s of [-1, 1]) body.add(mesh(new THREE.BoxGeometry(2.2, 2.2, 7), std(0xf2c14e), 0, 0, s * 4));
+  for (const s of [-1, 1]) body.add(mesh(new RoundedBoxGeometry(2.2, 2.2, 7, 2, 0.35), wmat('mdf', 0xf2c14e, { rough: 0.45, repeat: 0.5 }), 0, 0, s * 4));
   body.add(mesh(new THREE.BoxGeometry(4.3, 0.25, 4.3), std(0xc62828), 0, 2, 0)); // L298N
   body.add(mesh(new THREE.BoxGeometry(2.2, 2.2, 2.4), std(0x222222, { metalness: 0.5 }), 0, 3.3, 0));
   body.add(mesh(new THREE.BoxGeometry(5.3, 0.25, 6.9), std(0x0f7c8a), 0, 8.4, 0)); // Uno
   body.add(mesh(new THREE.BoxGeometry(1.6, 0.2, 2), std(0x1d4ed8), 0, 8.7, 3)); // MPU6050
   body.add(mesh(new THREE.BoxGeometry(4.4, 1.9, 7.6), std(0x111111), 0, 15.8, 0)); // pil yuvası
   for (const dz of [-1, 1]) {
-    const cell = mesh(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 16), std(0x2563eb, { roughness: 0.35 }), dz * 1, 16.5, 0);
+    const cell = mesh(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 24), wmat(null, 0x2563eb, { rough: 0.25, clearcoat: 1 }), dz * 1, 16.5, 0);
     cell.rotation.x = Math.PI / 2;
     body.add(cell);
   }
@@ -84,9 +90,9 @@ export function buildBalancer() {
   for (const side of [-1, 1]) {
     const w = new THREE.Group();
     w.position.set(0, r, side * half);
-    const tire = mesh(new THREE.CylinderGeometry(r, r, 2.4, 28), std(0x1a1a1a, { roughness: 0.9 }));
+    const tire = mesh(new THREE.CylinderGeometry(r, r, 2.4, 40), TIRE());
     tire.rotation.x = Math.PI / 2;
-    const hub = mesh(new THREE.BoxGeometry(4.2, 0.6, 2.5), std(0xf5d76e));
+    const hub = mesh(new THREE.BoxGeometry(4.2, 0.6, 2.5), wmat('mdf', 0xf5d76e, { rough: 0.4, repeat: 0.3 }));
     w.add(tire, hub);
     g.add(w);
     wheels.push(w);
@@ -100,8 +106,8 @@ export function buildArmScene(world) {
   const tr = world.track;
   const { w, h } = tr.size;
   // ahşap masa + kesim matı
-  g.add(mesh(new THREE.BoxGeometry(w, 2, h), std(0xa8794c, { roughness: 0.75 }), 0, -1, 0));
-  const mat = mesh(new THREE.BoxGeometry(46, 0.15, 40), std(0x1f6f5c, { roughness: 0.9 }), 6, 0.08, 0);
+  g.add(mesh(boxUV(new THREE.BoxGeometry(w, 2, h), 40), wmat('wood', 0xb07f52, { rough: 0.5 }), 0, -1, 0));
+  const mat = mesh(new THREE.BoxGeometry(46, 0.15, 40), wmat('vinyl', 0x1f6f5c, { rough: 0.85, repeat: 2 }), 6, 0.08, 0);
   g.add(mat);
   const grid = new THREE.GridHelper(40, 20, 0x8fd3c0, 0x4f9f8a);
   grid.position.set(6, 0.17, 0);
@@ -137,15 +143,15 @@ export function buildArmScene(world) {
   // küpler (besleme bandında sonradan eklenenler için gerektikçe üretilir)
   const cubes = [];
   const cubeMesh = (c) => {
-    const m = mesh(new THREE.BoxGeometry(ARM.cube, ARM.cube, ARM.cube), std(c.color, { roughness: 0.4 }));
+    const m = mesh(new RoundedBoxGeometry(ARM.cube, ARM.cube, ARM.cube, 2, ARM.cube * 0.08), std(c.color, { roughness: 0.35 }));
     g.add(m);
     return m;
   };
   world.cubes.forEach((c) => cubes.push(cubeMesh(c)));
   // kol: taban (dönen), omuz, dirsek, bilek, kıskaç
-  const servoMat = std(0x1e40af, { roughness: 0.45 });
-  const link = std(0xf59e0b, { roughness: 0.4 }); // turuncu akrilik
-  const base = mesh(new THREE.CylinderGeometry(5, 5.6, 2.2, 32), std(0x334155, { roughness: 0.5 }), 0, 1.1, 0);
+  const servoMat = wmat('mdf', 0x1e40af, { rough: 0.4, repeat: 0.3 });
+  const link = wmat('anodized', 0xf59e0b, { metal: 0.65, rough: 0.35 }); // turuncu eloksal alüminyum
+  const base = mesh(new THREE.CylinderGeometry(5, 5.6, 2.2, 48), wmat('anodized', 0x2b313c, { metal: 0.7, rough: 0.4 }), 0, 1.1, 0);
   g.add(base);
   const turret = new THREE.Group();
   turret.position.y = 2.2;
@@ -159,9 +165,9 @@ export function buildArmScene(world) {
   const upper = mesh(new THREE.BoxGeometry(1, 1.4, 1.6), link);
   const fore = mesh(new THREE.BoxGeometry(1, 1.2, 1.4), link);
   const elbowJ = mesh(new THREE.CylinderGeometry(1, 1, 2.2, 18), servoMat);
-  const wristJ = mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.8, 16), std(0x94a3b8, { metalness: 0.7 }));
+  const wristJ = mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.8, 16), wmat('brushed', 0xc5cbd3, { metal: 0.95, rough: 0.25 }));
   const wristRod = mesh(new THREE.BoxGeometry(1, 1, 1), link);
-  const jawMat = std(0x94a3b8, { metalness: 0.7, roughness: 0.3 });
+  const jawMat = wmat('brushed', 0xc5cbd3, { metal: 0.95, rough: 0.25 });
   const jawL = mesh(new THREE.BoxGeometry(0.5, 2.6, 1.6), jawMat);
   const jawR = mesh(new THREE.BoxGeometry(0.5, 2.6, 1.6), jawMat);
   const gripServo = mesh(new THREE.BoxGeometry(2.3, 1.2, 2.3), servoMat);
@@ -228,11 +234,11 @@ export function buildArmScene(world) {
 /** Konvoy lideri: mavi gövde, arka plaka (sonar hedefi) ve yavaşlarken yanan fren lambaları. */
 export function buildLeader(r = 8) {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(r * 1.9, 4, r * 1.5), std(0x2563eb, { roughness: 0.4, metalness: 0.2 }), 0, 3.2, 0));
-  g.add(mesh(new THREE.BoxGeometry(r * 0.9, 2.2, r * 1.2), std(0x1e3a8a, { roughness: 0.3 }), -1, 6.2, 0));
+  g.add(mesh(new RoundedBoxGeometry(r * 1.9, 4, r * 1.5, 3, 0.9), PAINT(0x2563eb), 0, 3.2, 0));
+  g.add(mesh(new RoundedBoxGeometry(r * 0.9, 2.2, r * 1.2, 3, 0.6), wmat(null, 0x0f172a, { rough: 0.05, metal: 0.5, clearcoat: 1 }), -1, 6.2, 0));
   g.add(mesh(new THREE.BoxGeometry(0.6, 4.5, r * 1.6), std(0xe5e7eb, { roughness: 0.6 }), -r * 0.98, 3.4, 0));
   for (const [x, z] of [[r * 0.6, r * 0.78], [r * 0.6, -r * 0.78], [-r * 0.6, r * 0.78], [-r * 0.6, -r * 0.78]]) {
-    const w = mesh(new THREE.CylinderGeometry(2.4, 2.4, 1.4, 18), std(0x111827, { roughness: 0.9 }), x, 2.4, z);
+    const w = mesh(new THREE.CylinderGeometry(2.4, 2.4, 1.4, 28), TIRE(), x, 2.4, z);
     w.rotation.x = Math.PI / 2;
     g.add(w);
   }
@@ -249,14 +255,17 @@ export function buildLeader(r = 8) {
 /** Park etmiş araç (paralel park pisti): w uzunluk (x), h genişlik (z), cm. */
 export function buildParkedCar(w, h, color = 0xdc2626) {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(w, 7, h - 2), std(color, { roughness: 0.35, metalness: 0.3 }), 0, 6.5, 0));
-  g.add(mesh(new THREE.BoxGeometry(w * 0.5, 6, h - 5), std(color, { roughness: 0.35, metalness: 0.3 }), -w * 0.05, 13, 0));
-  g.add(mesh(new THREE.BoxGeometry(w * 0.52, 3.4, h - 4.4), std(0x1e293b, { roughness: 0.1, metalness: 0.6 }), -w * 0.05, 12.6, 0)); // cam bandı
+  g.add(mesh(new RoundedBoxGeometry(w, 7, h - 2, 3, 2.2), PAINT(color), 0, 6.5, 0));
+  g.add(mesh(new RoundedBoxGeometry(w * 0.5, 6, h - 5, 3, 2), PAINT(color), -w * 0.05, 13, 0));
+  g.add(mesh(new RoundedBoxGeometry(w * 0.52, 3.4, h - 4.4, 2, 1.2), wmat(null, 0x0f172a, { rough: 0.05, metal: 0.5, clearcoat: 1 }), -w * 0.05, 12.6, 0)); // cam bandı
   for (const x of [w * 0.32, -w * 0.32])
     for (const z of [h / 2 - 2, -(h / 2 - 2)]) {
-      const t = mesh(new THREE.CylinderGeometry(4, 4, 2.4, 18), std(0x111827, { roughness: 0.9 }), x, 4, z);
+      const t = mesh(new THREE.CylinderGeometry(4, 4, 2.4, 32), TIRE(), x, 4, z);
       t.rotation.x = Math.PI / 2;
       g.add(t);
+      const hub = mesh(new THREE.CylinderGeometry(2.4, 2.4, 2.5, 20), wmat('brushed', 0xc5cbd3, { metal: 0.95, rough: 0.25 }), x, 4, z);
+      hub.rotation.x = Math.PI / 2;
+      g.add(hub);
     }
   for (const z of [h * 0.3, -h * 0.3]) {
     g.add(mesh(new THREE.BoxGeometry(0.6, 1.6, 3), std(0xfef3c7, { emissive: 0x665500 }), w / 2, 7, z));

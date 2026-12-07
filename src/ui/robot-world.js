@@ -8,6 +8,9 @@ import { sumoRing, buildOpponent, buildLeader, buildParkedCar, buildBalancer, bu
 import { OPP_LEVELS } from '../robot/sumo.js';
 import { Telemetry } from '../robot/telemetry.js';
 import { t } from '../i18n.js';
+import { wmat, boxUV, patternCanvas, detailMaps, worldTier } from '../models/real/textures.js';
+import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { loadTracks, addResult, leaderboard, codeSummary, GhostRecorder, ghostAt, saveGhost, loadGhost } from '../robot/tracks.js';
 
 /** Tarayıcı depolaması (kapalıysa null: kayıtlar yalnızca oturumda kalmaz). */
@@ -32,10 +35,26 @@ function floorTexture(track) {
   const g = cv.getContext('2d');
   const X = (x) => (x + w / 2) * k;
   const Z = (z) => (z + h / 2) * k;
-  g.fillStyle = track.kind === 'line' ? '#eceff3' : track.kind === 'maze' ? '#d9c9a8' : track.kind === 'sumo' ? '#3a3f55' : '#cfd6de';
+  const base = track.kind === 'line' ? 0xeceff3 : track.kind === 'maze' ? 0xd9c9a8 : track.kind === 'sumo' ? 0x3a3f55 : 0xcfd6de;
+  g.fillStyle = '#' + base.toString(16).padStart(6, '0');
   g.fillRect(0, 0, cv.width, cv.height);
+  // malzeme deseni (vinil baskı / kontrplak / parke); pürüz ve normal haritası aynı tekrarla hizalanır
+  let detail = null;
+  if (worldTier() !== 'low') {
+    const [kind, tint, T] = track.furniture ? ['parquet', 0xd29a62, 90] : track.kind === 'maze' ? ['wood', 0xe2cfa6, 70] : track.kind === 'sumo' ? ['concrete', 0x3a3f55, 80] : ['vinyl', base, 60];
+    const rx = Math.max(1, Math.round(w / T));
+    const ry = Math.max(1, Math.round(h / T));
+    const pc = patternCanvas(kind, tint);
+    const pat = g.createPattern(pc, 'repeat');
+    if (pat && typeof DOMMatrix !== 'undefined') {
+      pat.setTransform(new DOMMatrix().scale(((w / rx) * k) / pc.width, ((h / ry) * k) / pc.height));
+      g.fillStyle = pat;
+      g.fillRect(0, 0, cv.width, cv.height);
+      detail = { kind, rx, ry };
+    }
+  }
   // 10 cm ızgara
-  g.strokeStyle = 'rgba(0,0,0,0.06)';
+  g.strokeStyle = track.furniture ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,0.06)';
   g.lineWidth = 1;
   for (let x = -w / 2; x <= w / 2; x += 10) {
     g.beginPath();
@@ -117,8 +136,30 @@ function floorTexture(track) {
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
+  tex.userData.detail = detail;
   return tex;
+}
+
+/** Zemin malzemesi: pist tuvali + (kademeye göre) aynı desenle hizalı pürüz/normal haritası */
+function floorMaterial(tr) {
+  const map = floorTexture(tr);
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.85 });
+  const det = map.userData.detail;
+  if (det) {
+    const d = detailMaps(det.kind, det.rx, -det.ry);
+    const want = det.kind === 'parquet' ? 0.5 : det.kind === 'vinyl' ? 0.62 : 0.8;
+    if (d.roughnessMap) {
+      m.roughnessMap = d.roughnessMap;
+      m.roughness = Math.min(1, want / d.meanR);
+    }
+    if (d.normalMap) {
+      m.normalMap = d.normalMap;
+      const ns = det.kind === 'vinyl' ? 0.25 : 0.6;
+      m.normalScale.set(ns, ns);
+    }
+  }
+  return m;
 }
 
 /** Rampa: zemin dokusunu taşıyan, yüksekliği world.ground'dan gelen ızgara yüzey + yan duvarlar. */
@@ -179,6 +220,75 @@ function std(color, o = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
 }
 
+const BOARD = new Map();
+/** Kartların üst yüzü: lehim maskesi, bakır yollar, serigrafi, IC ve pedler (tuval dokusu, önbellekli) */
+function boardMat(kind) {
+  if (BOARD.has(kind)) return BOARD.get(kind);
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 200;
+  const g = cv.getContext('2d');
+  const uno = kind === 'uno';
+  g.fillStyle = uno ? '#0a7383' : '#b3161e';
+  g.fillRect(0, 0, 256, 200);
+  // bakır yollar (maskenin altından hafif parlak)
+  g.strokeStyle = uno ? 'rgba(120,220,230,0.28)' : 'rgba(255,140,140,0.3)';
+  g.lineWidth = 2;
+  let sd = uno ? 3 : 9;
+  const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 26; i++) {
+    const x = 20 + r() * 216;
+    const y = 20 + r() * 160;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (r() - 0.5) * 60, y);
+    g.lineTo(x + (r() - 0.5) * 60, y + (r() - 0.5) * 60);
+    g.stroke();
+  }
+  // pedler ve delikler
+  g.fillStyle = '#d8c27a';
+  for (let i = 0; i < 18; i++) {
+    g.beginPath();
+    g.arc(30 + i * 11, 12, 3.2, 0, Math.PI * 2);
+    g.arc(30 + i * 11, 188, 3.2, 0, Math.PI * 2);
+    g.fill();
+  }
+  for (const [x, y] of [[8, 8], [248, 8], [8, 192], [248, 192]]) {
+    g.fillStyle = '#e8e8e8';
+    g.beginPath();
+    g.arc(x, y, 6, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#111';
+    g.beginPath();
+    g.arc(x, y, 3.5, 0, Math.PI * 2);
+    g.fill();
+  }
+  // entegre
+  g.fillStyle = '#16171a';
+  if (uno) g.fillRect(110, 110, 110, 30);
+  else g.fillRect(70, 60, 110, 80);
+  g.fillStyle = '#cfd3d8';
+  for (let i = 0; i < (uno ? 14 : 8); i++) {
+    if (uno) {
+      g.fillRect(114 + i * 7.6, 104, 3, 6);
+      g.fillRect(114 + i * 7.6, 140, 3, 6);
+    } else g.fillRect(76 + i * 13, 140, 5, 14);
+  }
+  // serigrafi
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  g.font = 'bold 22px Arial';
+  g.fillText(uno ? 'UNO' : 'L298N', uno ? 30 : 80, uno ? 70 : 40);
+  g.font = '12px Arial';
+  g.fillText(uno ? 'ARDUINO' : 'MOTOR DRIVER', uno ? 30 : 80, uno ? 90 : 176);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.05 });
+  m.userData.shared = true;
+  BOARD.set(kind, m);
+  return m;
+}
+
 /** Basit robot araba modeli (cm). Yerel +x ileri, +z sağ. */
 function buildRobot(o = {}) {
   const nLines = o.lines || 0;
@@ -191,39 +301,66 @@ function buildRobot(o = {}) {
     g.add(m);
     return m;
   };
-  // şasi (akrilik plaka)
-  add(new THREE.BoxGeometry(21, 0.4, 13.5), std(0x2b3a67, { roughness: 0.25, transparent: true, opacity: 0.9 }), 0.5, 5.2, 0);
-  // TT motorlar (sarı) + tekerlekler
+  // şasi: füme akrilik plaka (yuvarlatılmış kenar, cilalı) + delik dizisi
+  add(new RoundedBoxGeometry(21, 0.45, 13.5, 2, 0.2), wmat(null, 0x1e2a52, { rough: 0.12, clearcoat: 1, opacity: 0.88 }), 0.5, 5.2, 0);
+  const holeMat = wmat(null, 0x0b1020, { rough: 0.5 });
+  for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.28, 0.28, 0.5, 10), holeMat, 8.2 - i * 0.9, 5.22, i % 2 ? 5.9 : -5.9);
+  // TT motorlar: sarı plastik gövde + gümüş motor kutusu + vida başları
+  const yellow = wmat('mdf', 0xf2c14e, { rough: 0.45, repeat: 0.5 });
+  const can = wmat('brushed', 0xc9ced6, { metal: 0.9, rough: 0.3 });
   const wheels = [];
   for (const side of [-1, 1]) {
-    add(new THREE.BoxGeometry(7, 2.2, 2.2), std(0xf2c14e), 0, 3.3, side * 3.6);
+    add(new RoundedBoxGeometry(5.6, 2.2, 2.2, 2, 0.35), yellow, 0.7, 3.3, side * 3.6);
+    const motor = add(new THREE.CylinderGeometry(1.05, 1.05, 2.4, 20), can, -3.3, 3.3, side * 3.6);
+    motor.rotation.z = Math.PI / 2;
+    add(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 8), can, 1.6, 4.45, side * 3.6);
+    add(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 8), can, -0.6, 4.45, side * 3.6);
     const w = new THREE.Group();
     w.position.set(0, ROBOT.wheelR, side * (ROBOT.track / 2));
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheelR, ROBOT.wheelR, 2.4, 28), std(0x1a1a1a, { roughness: 0.9 }));
+    // lastik: sırtta ok desenli diş (normal haritası), jant: sarı plastik disk + 6 kol
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheelR, ROBOT.wheelR, 2.4, 40), wmat('tread', 0x1c1c1e, { rough: 0.85, repeat: [3, 1], rotate: Math.PI / 2, normal: 1.4 }));
     tire.rotation.x = Math.PI / 2;
     tire.castShadow = true;
-    const hub = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.6, 2.5), std(0xf5d76e));
-    w.add(tire, hub);
+    const rimMat = wmat('mdf', 0xf5d76e, { rough: 0.4, repeat: 0.3 });
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheelR * 0.62, ROBOT.wheelR * 0.62, 2.5, 28), rimMat);
+    rim.rotation.x = Math.PI / 2;
+    const hub = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.6, 2.6), rimMat);
+    const hub2 = hub.clone();
+    hub2.rotation.z = Math.PI / 3;
+    const hub3 = hub.clone();
+    hub3.rotation.z = -Math.PI / 3;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.7, 12), wmat(null, 0x9aa1a9, { metal: 0.9, rough: 0.3 }));
+    cap.rotation.x = Math.PI / 2;
+    w.add(tire, rim, hub, hub2, hub3, cap);
     g.add(w);
     wheels.push(w);
   }
-  // sarhoş teker
-  add(new THREE.SphereGeometry(1.2, 16, 12), std(0xc0c4cc, { metalness: 0.8, roughness: 0.3 }), -8, 1.2, 0);
-  add(new THREE.CylinderGeometry(0.4, 0.4, 3.2, 8), std(0xc0c4cc, { metalness: 0.8 }), -8, 3.6, 0);
-  // Arduino Uno, L298N (kırmızı + soğutucu), pil yuvası
-  add(new THREE.BoxGeometry(6.9, 0.25, 5.3), std(0x0f7c8a), -1.5, 5.6, -2.8);
-  add(new THREE.BoxGeometry(1.6, 1.1, 1.2), std(0xb0b6bd, { metalness: 0.7 }), -4.4, 6.2, -4.2);
-  add(new THREE.BoxGeometry(4.3, 0.25, 4.3), std(0xc62828), 3.5, 5.6, 3.3);
-  add(new THREE.BoxGeometry(2.2, 2.4, 2.4), std(0x222222, { metalness: 0.5 }), 3.5, 6.9, 3.3);
-  add(new THREE.BoxGeometry(7.6, 1.9, 4.4), std(0x111111), -5.5, 6.3, 3.6);
+  // sarhoş teker: krom bilye + pirinç gövde
+  add(new THREE.SphereGeometry(1.2, 24, 16), wmat(null, 0xdfe3e8, { metal: 1, rough: 0.12 }), -8, 1.2, 0);
+  add(new THREE.CylinderGeometry(1.4, 1.6, 1.2, 20), wmat('brushed', 0xc9a44a, { metal: 0.9, rough: 0.35 }), -8, 2.4, 0);
+  for (const [dx, dz] of [[-8, -1.6], [-8, 1.6]]) add(new THREE.CylinderGeometry(0.35, 0.35, 2.6, 8), wmat(null, 0xc0c4cc, { metal: 0.9, rough: 0.3 }), dx, 3.9, dz);
+  // Arduino Uno (baskı devre dokusu, başlıklar, USB, ATmega), L298N (kırmızı kart + alüminyum soğutucu), 2×18650 yuva
+  add(new THREE.BoxGeometry(6.9, 0.18, 5.3), boardMat('uno'), -1.5, 5.55, -2.8);
+  add(new THREE.BoxGeometry(1.6, 1.1, 1.2), wmat('brushed', 0xc9ced6, { metal: 0.95, rough: 0.25 }), -4.4, 6.2, -4.2);
+  add(new THREE.BoxGeometry(3.4, 0.35, 0.9), wmat(null, 0x15161a, { rough: 0.5 }), -1.2, 5.85, -3.1);
+  for (const dz of [-5.15, -0.55]) add(new THREE.BoxGeometry(5.2, 0.75, 0.25), wmat(null, 0x111214, { rough: 0.6 }), -1.3, 6.0, dz);
+  add(new THREE.BoxGeometry(4.3, 0.18, 4.3), boardMat('l298'), 3.5, 5.55, 3.3);
+  const sink = wmat('anodized', 0x2b2e35, { metal: 0.7, rough: 0.45 });
+  add(new THREE.BoxGeometry(2.4, 0.4, 2.4), sink, 3.5, 5.85, 3.3);
+  for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(2.4, 2.2, 0.16), sink, 3.5, 7.1, 3.3 - 1.1 + i * 0.44);
+  for (const dz of [1.6, 2.4, 4.2, 5.0]) add(new THREE.BoxGeometry(0.7, 0.8, 0.6), wmat(null, 0x1e5ad8, { rough: 0.4 }), 5.3, 5.95, dz);
+  add(new RoundedBoxGeometry(7.6, 1.9, 4.4, 2, 0.25), wmat('mdf', 0x161719, { rough: 0.55, repeat: 0.4 }), -5.5, 6.3, 3.6);
   for (const dz of [-1, 1]) {
-    const cell = add(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 16), std(0x2563eb, { roughness: 0.35 }), -5.5, 6.8, 3.6 + dz * 1);
+    const cell = add(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 24), wmat(null, 0x2563eb, { rough: 0.25, clearcoat: 1 }), -5.5, 6.8, 3.6 + dz * 1);
     cell.rotation.z = Math.PI / 2;
+    const tip = add(new THREE.CylinderGeometry(0.35, 0.35, 6.9, 12), wmat(null, 0xd9dce1, { metal: 1, rough: 0.25 }), -5.5, 6.8, 3.6 + dz * 1);
+    tip.rotation.z = Math.PI / 2;
   }
-  // kablolar (motor → L298N, pil → L298N, Uno → L298N): ince eğri tüpler
+  // kablolar (motor → L298N, pil → L298N, Uno → L298N): parlak PVC kılıflı eğri tüpler
   const cable = (pts, color) => {
     const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.18, 6), std(color, { roughness: 0.5 }));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.18, 8), wmat(null, color, { rough: 0.32 }));
+    m.castShadow = true;
     g.add(m);
   };
   cable([[1, 3.6, -4.6], [2, 6.2, -2], [3.5, 5.9, 1.6]], 0xdc2626);
@@ -819,11 +956,7 @@ export class RobotWindow {
     const host = this.$('.rw-canvas');
     const coarse = matchMedia('(pointer: coarse)').matches;
     this.coarse = coarse;
-    const r = new THREE.WebGLRenderer({ antialias: !coarse, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-    r.setPixelRatio(Math.min(coarse ? 1.5 : 2, window.devicePixelRatio || 1));
-    r.outputColorSpace = THREE.SRGBColorSpace;
-    r.shadowMap.enabled = !coarse;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    const r = makeWorldRenderer();
     host.innerHTML = '';
     host.appendChild(r.domElement);
     this.renderer = r;
@@ -894,10 +1027,15 @@ export class RobotWindow {
       o.geometry?.dispose();
       const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
       for (const m of ms) {
+        if (m.userData?.shared) continue; // önbellekli doku malzemeleri pencereler arasında paylaşılır
         m.map?.dispose();
+        m.roughnessMap?.dispose();
+        m.normalMap?.dispose();
         m.dispose();
       }
     });
+    this._backdrop?.dispose();
+    this._backdrop = null;
   }
 
   _buildScene() {
@@ -905,20 +1043,25 @@ export class RobotWindow {
     this._disposeScene();
     const tr = this.world.track;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1b1e2e);
-    scene.fog = new THREE.Fog(0x1b1e2e, 600, 1600);
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x404060, 1.4);
-    const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+    this._backdrop = applyBackdrop(this.renderer, scene, 'studio', { fog: new THREE.Fog(0x22273f, 700, 1800) });
+    const envOn = !!scene.environment;
+    const hemi = new THREE.HemisphereLight(0xf2f4ff, 0x3a3550, envOn ? 0.45 : 1.4);
+    const sun = new THREE.DirectionalLight(0xfff4e6, envOn ? 1.55 : 1.8);
     sun.position.set(-120, 300, 160);
     sun.castShadow = true;
     const S = Math.max(tr.size.w, tr.size.h) * 0.6;
     Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 10, far: 800 });
-    sun.shadow.mapSize.set(1024, 1024);
-    scene.add(hemi, sun);
+    const ss = shadowSize(this.renderer, S > 200 ? 2048 : 1024);
+    sun.shadow.mapSize.set(ss, ss);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.4;
+    // karşı taraftan soğuk dolgu ışığı (gölgesiz)
+    const fill = new THREE.DirectionalLight(0xbfd2ff, envOn ? 0.3 : 0.3);
+    fill.position.set(200, 120, -150);
+    scene.add(hemi, sun, fill);
     this.armScene = null;
     this.oppMesh = null;
     if (this.world.isArm) {
-      scene.background = new THREE.Color(0x1d2233);
       scene.fog = null;
       Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45 });
       this.armScene = buildArmScene(this.world);
@@ -930,23 +1073,24 @@ export class RobotWindow {
       return;
     }
     // zemin (pist) ve masa
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(tr.size.w, tr.size.h), new THREE.MeshStandardMaterial({ map: floorTexture(tr), roughness: 0.85 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(tr.size.w, tr.size.h), floorMaterial(tr));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
-    const table = new THREE.Mesh(new THREE.BoxGeometry(tr.size.w + 60, 4, tr.size.h + 60), std(0x2a2f45, { roughness: 0.9 }));
+    const table = new THREE.Mesh(boxUV(new THREE.BoxGeometry(tr.size.w + 60, 4, tr.size.h + 60), 90), wmat('wood', 0x7a5236, { rough: 0.55, normal: 0.6 }));
+    table.receiveShadow = true;
     table.position.y = -2.05;
     scene.add(table);
     // duvarlar (dış çerçeve alçak kenar, iç engeller/labirent tam yükseklik)
-    const wallMat = std(tr.kind === 'maze' ? 0xb08d57 : 0x64748b, { roughness: 0.7 });
-    const edgeMat = std(0x3b4261, { roughness: 0.7 });
+    const wallMat = tr.kind === 'maze' ? wmat('wood', 0xd2ab76, { rough: 0.6 }) : wmat('mdf', 0xe6e8ec, { rough: 0.7 });
+    const edgeMat = wmat('brushed', 0xb8bec6, { metal: 0.85, rough: 0.35 });
     const { w, h } = tr.size;
     for (const [x1, z1, x2, z2] of tr.visWalls != null ? tr.walls.slice(0, tr.visWalls) : tr.walls) {
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.5) continue;
       const border = (Math.abs(Math.abs(x1) - w / 2) < 0.5 && Math.abs(Math.abs(x2) - w / 2) < 0.5) || (Math.abs(Math.abs(z1) - h / 2) < 0.5 && Math.abs(Math.abs(z2) - h / 2) < 0.5);
       const hh = border && tr.kind !== 'maze' ? 6 : WALL_H;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(len + 2, hh, 2), border && tr.kind !== 'maze' ? edgeMat : wallMat);
+      const m = new THREE.Mesh(boxUV(new THREE.BoxGeometry(len + 2, hh, 2), 40), border && tr.kind !== 'maze' ? edgeMat : wallMat);
       m.position.set((x1 + x2) / 2, hh / 2, (z1 + z2) / 2);
       m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
       m.castShadow = true;
@@ -982,36 +1126,49 @@ export class RobotWindow {
     // robot süpürge: mobilyalar, masa tablası ve toz katmanı
     this.dustMesh = null;
     if (tr.furniture) {
-      const std = (color, rough = 0.8) => new THREE.MeshStandardMaterial({ color, roughness: rough });
+      const fab = (color) => wmat('fabric', color, { rough: 0.9, repeat: 6, normal: 0.8 });
+      const std = (color, rough = 0.8) => wmat(null, color, { rough });
+      const uv = (geo, t = 40) => boxUV(geo, t);
       for (const f of tr.furniture) {
         const g = new THREE.Group();
         if (f.kind === 'sofa') {
-          const seat = new THREE.Mesh(new THREE.BoxGeometry(f.w, 14, f.h), std(f.color));
+          const seat = new THREE.Mesh(new RoundedBoxGeometry(f.w, 14, f.h, 3, 2.5), fab(f.color));
           seat.position.y = 7;
-          const back = new THREE.Mesh(new THREE.BoxGeometry(f.w, 22, 10), std(f.color));
+          const back = new THREE.Mesh(new RoundedBoxGeometry(f.w, 22, 10, 3, 3), fab(f.color));
           back.position.set(0, 18, -f.h / 2 + 5);
-          const cush = new THREE.Mesh(new THREE.BoxGeometry(f.w - 24, 5, f.h - 14), std(0x94a3b8));
+          const cush = new THREE.Mesh(new RoundedBoxGeometry(f.w - 24, 5, f.h - 14, 3, 2), fab(0x94a3b8));
           cush.position.set(0, 16, 4);
           for (const sx of [-1, 1]) {
-            const arm = new THREE.Mesh(new THREE.BoxGeometry(10, 20, f.h), std(f.color));
+            const arm = new THREE.Mesh(new RoundedBoxGeometry(10, 20, f.h, 3, 3), fab(f.color));
             arm.position.set(sx * (f.w / 2 - 5), 10, 0);
             g.add(arm);
           }
           g.add(seat, back, cush);
         } else if (f.kind === 'cabinet') {
-          const body = new THREE.Mesh(new THREE.BoxGeometry(f.w, 60, f.h), std(f.color, 0.6));
+          const body = new THREE.Mesh(uv(new THREE.BoxGeometry(f.w, 60, f.h), 50), wmat('wood', f.color, { rough: 0.5 }));
           body.position.y = 30;
-          const line = new THREE.Mesh(new THREE.BoxGeometry(0.6, 56, 0.6), std(0x422006));
+          const line = new THREE.Mesh(new THREE.BoxGeometry(0.6, 56, 0.6), std(0x2a1505));
+          const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.6, 12), wmat(null, 0xc9a44a, { metal: 1, rough: 0.3 }));
+          knob.rotation.z = Math.PI / 2;
+          knob.position.set(-f.w / 2 - 0.9, 34, f.h * 0.18);
+          g.add(knob);
           line.position.set(-f.w / 2 - 0.3, 30, 0);
           g.add(body, line);
         } else if (f.kind === 'pot') {
-          const pot = new THREE.Mesh(new THREE.CylinderGeometry(f.w / 2, f.w / 2 - 3, 18, 18), std(f.color));
+          const pot = new THREE.Mesh(new THREE.CylinderGeometry(f.w / 2, f.w / 2 - 3, 18, 28), wmat('concrete', f.color, { rough: 0.45, clearcoat: 0.6, normal: 0.4 }));
           pot.position.y = 9;
-          const leaves = new THREE.Mesh(new THREE.SphereGeometry(f.w / 2 + 4, 14, 10), std(0x15803d));
-          leaves.position.y = 30;
-          g.add(pot, leaves);
+          const soil = new THREE.Mesh(new THREE.CylinderGeometry(f.w / 2 - 1, f.w / 2 - 1, 0.5, 24), wmat('dirt', 0x4a3424, { rough: 1 }));
+          soil.position.y = 17.6;
+          g.add(pot, soil);
+          // yapraklar: birkaç ikosahedron kümesi (tonları farklı)
+          const lr = f.w / 2 + 4;
+          [[0, 30, 0, 1, 0x1f7a3a], [-lr * 0.45, 26, lr * 0.2, 0.7, 0x2f8f45], [lr * 0.4, 27, -lr * 0.25, 0.72, 0x166534], [0.1 * lr, 36, 0.3 * lr, 0.6, 0x3a9d4f]].forEach(([x, y, z, k, c]) => {
+            const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(lr * k, 1), wmat('grass', c, { rough: 0.7, repeat: 2 }));
+            lf.position.set(x, y, z);
+            g.add(lf);
+          });
         } else if (f.kind === 'leg') {
-          const leg = new THREE.Mesh(new THREE.BoxGeometry(f.w, tr.table?.y ?? 22, f.h), std(0x78350f, 0.6));
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(f.w / 2, f.w / 2, tr.table?.y ?? 22, 16), wmat('brushed', 0xb9bec6, { metal: 0.9, rough: 0.3 }));
           leg.position.y = (tr.table?.y ?? 22) / 2;
           g.add(leg);
         }
@@ -1021,7 +1178,8 @@ export class RobotWindow {
       }
       if (tr.table) {
         const t = tr.table;
-        const top = new THREE.Mesh(new THREE.BoxGeometry(t.w, 3, t.h), new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.5, transparent: true, opacity: 0.55 }));
+        // temperli cam masa üstü (altındaki robot görünsün)
+        const top = new THREE.Mesh(new RoundedBoxGeometry(t.w, 2, t.h, 2, 0.8), wmat(null, 0xbfe3e0, { rough: 0.04, opacity: 0.32, clearcoat: 1 }));
         top.position.set(t.x, t.y + 1.5, t.z);
         scene.add(top);
       }
@@ -1045,12 +1203,16 @@ export class RobotWindow {
     // ışık pisti: sırayla yanan lambalar (direk + ampul + yerde ışık halkası)
     this.lamps = [];
     if (tr.lamp) {
-      const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.4 });
+      const postMat = wmat('brushed', 0x8b95a3, { metal: 0.85, rough: 0.35 });
+      const baseMat = wmat('anodized', 0x23262d, { metal: 0.6, rough: 0.5 });
       for (const ck of tr.checks || []) {
         const g = new THREE.Group();
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.2, tr.lamp.h, 10), postMat);
         post.position.y = tr.lamp.h / 2;
-        const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0x000000, roughness: 0.3 });
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.5, 1.2, 24), baseMat);
+        foot.position.y = 0.6;
+        g.add(foot);
+        const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0x000000, roughness: 0.15 });
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 12), bulbMat);
         bulb.position.y = tr.lamp.h + 2;
         const haloMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0, depthWrite: false });
