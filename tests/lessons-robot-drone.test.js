@@ -175,6 +175,21 @@ test('21.3–21.6 drone atölyesi dersleri: atölye durumundan adımlar', () => 
       stats({ mission: { id: 'cati', ...r.result } });
       assert.ok(L('l21-cati').steps[0].check({}), r.result.text);
     }
+    {
+      const r = new MissionRun({ ...PRESETS.fs5 }, 'ikmal', MISSIONS.ikmal.code);
+      while (!r.result && r.t < 400) r.step(0.1);
+      stats({ mission: { id: 'ikmal', ...r.result } });
+      assert.ok(L('l21-ikmal').steps[0].check({}), r.result.text);
+      assert.ok(r.parcel?.landed && Math.hypot(r.drops[0].X, r.drops[0].Y - 30) < 3, 'paket hedefe yakın inmeli');
+      // rüzgârı hesaba katmadan hedefin üstünden bırakan kod ıskalar
+      const b = new MissionRun({ ...PRESETS.fs5 }, 'ikmal', MISSIONS.ikmal.code.replace('  git(bx, by, H);\n', '  git(TX, TY, H);\n'));
+      while (!b.result && b.t < 400) b.step(0.1);
+      assert.ok(!b.result.ok && b.result.score === 0, `rüzgârsız hesap ıskalamalı: ${b.result.text}`);
+      // hedefin çevresinde alçalmak yasak
+      const c = new MissionRun({ ...PRESETS.fs5 }, 'ikmal', MISSIONS.ikmal.code.replace('const float H = 14;', 'const float H = 8;'));
+      while (!c.result && c.t < 400) c.step(0.1);
+      assert.ok(!c.result.ok && /12 m/.test(c.result.text), c.result.text);
+    }
     stats({ mission: { id: 'kesif', ok: true, stars: 1 } });
     assert.ok(!e.steps[3].check({}), 'tek yıldızlı keşif geçmemeli');
   } finally {

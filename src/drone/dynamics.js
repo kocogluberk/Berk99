@@ -120,6 +120,11 @@ export class DroneBody {
     this.propEff = new Array(n).fill(1);
   }
 
+  /** Şu anki rüzgâr (ortalama + türbülans), dünya ekseninde m/s. */
+  windNow() {
+    return this._wind || V.add(this.opts.wind, this.turb || [0, 0, 0]);
+  }
+
   /** Arıza: i. motor kesilir (on=true) ya da onarılır. */
   failMotor(i, on = true) {
     if (i >= 0 && i < this.motorOff.length) this.motorOff[i] = on;
@@ -242,6 +247,7 @@ export class DroneBody {
     const gs = this.opts.gust * 2.5;
     for (let k = 0; k < 3; k++) this.turb[k] += (-this.turb[k] / 1.5) * h + gs * Math.sqrt(2 * h / 1.5) * this.R.n() * (k === 1 ? 0.4 : 1);
     const wind = V.add(this.opts.wind, this.turb);
+    this._wind = wind;
     const vAir = V.sub(this.vel, wind);
     const sp = V.len(vAir);
     // kuvvetler (dünya): itki + yerçekimi + sürükleme (karesel gövde + doğrusal rotor sürüklemesi)

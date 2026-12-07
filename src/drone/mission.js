@@ -159,6 +159,63 @@ void loop() {}
       return { ok: inZone && landed && home < 3, score, text: `Paket alana ${d.toFixed(1)} m, eve ${home.toFixed(1)} m` };
     },
   },
+  ikmal: {
+    name: 'Rüzgârda hava ikmali',
+    desc: 'Dağdaki ekibe ilaç kutusunu paraşütle bırak: hedef (0, 30), etrafı ağaçlarla çevrili, 12 m’nin altına inmek yasak. Paraşütlü paket ~4 m/s ile iner ve rüzgârla birlikte sürüklenir. Rüzgârı anemometreyle (ruzgarX/Y) ölç, düşüş süresini hesapla ve bırakma noktasını rüzgâra karşı kaydır; sonra eve dön.',
+    limit: 120,
+    wind: [3.2, 0, 2.4],
+    gust: 0.2,
+    payload: 0.12,
+    airdrop: { sink: 4, tauV: 0.35, tauH: 0.6, minAlt: 12, target: [0, 30] },
+    obstacles: () => [tree(-5, 26, 9), tree(5, 34, 10), tree(4, 25, 8), tree(-4, 35, 9), ...SCENERY],
+    pads: [
+      { X: 0, Y: 0, r: 1, kind: 'home' },
+      { X: 0, Y: 30, r: 2, kind: 'drop' },
+    ],
+    code: `// Rüzgârda hava ikmali: paketi (0, 30) hedefine paraşütle bırak.
+// Paket bırakıldığı yükseklikten ~4 m/s ile iner; düşerken yatayda rüzgârla birlikte gider.
+// Sürüklenme ≈ rüzgâr × düşüş süresi → bırakma noktasını rüzgâra KARŞI o kadar kaydır.
+const float TX = 0, TY = 30;
+const float H = 14;           // bırakma yüksekliği (12 m altı yasak)
+const float INIS = 4.0;       // paraşütle iniş hızı (m/s)
+
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(5);
+  kalkis(H);
+  git(TX, TY - 8, H);         // hedefin önüne gel, rüzgârı ölç
+  float wx = 0, wy = 0;
+  for (int i = 0; i < 40; i++) { // 4 s ortalama: hamleleri bastır
+    wx += ruzgarX(); wy += ruzgarY();
+    bekle(100);
+  }
+  wx /= 40; wy /= 40;
+  // düşüş süresi h / 4 m/s; paket rüzgâr hızına ~0,6 s'de yetişir, o kadar az sürüklenir
+  float t = irtifa() / INIS - 0.3;
+  float bx = TX - wx * t, by = TY - wy * t;
+  Serial.print("Rüzgâr "); Serial.print(wx); Serial.print(", "); Serial.print(wy);
+  Serial.print(" m/s → bırakma noktası "); Serial.print(bx); Serial.print(", "); Serial.println(by);
+  git(bx, by, H);
+  bekle(1500);                // dur: paketin ilk hızı drone'un hızıdır
+  yukBirak();
+  bekle(4000);                // paket insin
+  eveDon();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const drop = run.drops[0];
+      const home = Math.hypot(run.body.pos[0], run.body.pos[2]);
+      const landed = !run.fc.armed && run.body.pos[1] < 0.05 && !run.body.crashed;
+      if (!drop) return { ok: false, score: 0, text: 'Paket bırakılmadı.' };
+      if (run.lowAlt) return { ok: false, score: 0, text: `Hedef çevresinde 12 m’nin altına inildi (${run.lowAlt.toFixed(1)} m).` };
+      if (!Number.isFinite(drop.X)) return { ok: false, score: 0, text: 'Paket henüz inmedi.' };
+      const d = Math.hypot(drop.X - 0, drop.Y - 30);
+      const score = Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, d - 1) * 12)) - (landed && home < 2 ? 0 : 30));
+      return { ok: d < 3 && landed && home < 3, score: Math.max(0, score), text: `Paket hedefe ${d.toFixed(1)} m (bırakma ${drop.h.toFixed(0)} m), eve ${home.toFixed(1)} m` };
+    },
+  },
   kare: {
     name: 'Kare çiz',
     desc: '10 m kenarlı bir kare çiz (köşe (0,0) → (10,0) → (10,10) → (0,10)) ve başladığın yere in. İzin kareye uzaklığı puanlanır.',
@@ -971,7 +1028,9 @@ export const MISSION_API = [
   ['isiX(), isiY()', 'heatX', 'Isı kaynağının drone’a göre konumu (m, doğu/kuzey).'],
   ['isaretle()', 'mark', 'Şu anki konumu kurtarma ekibine bildir.'],
   ['motorKapat()', 'disarm', 'Motorları hemen durdur (havadaysa düşer!).'],
-  ['yukBirak()', 'dropPayload', 'Yükü bırak (kütle azalır); askılı yükte ipi çözer.'],
+  ['yukBirak()', 'dropPayload', 'Yükü bırak (kütle azalır); askılı yükte ipi çözer; hava ikmalinde paraşütlü paket düşer.'],
+  ['ruzgarX()', 'windX', 'Anemometre: rüzgârın doğu bileşeni (m/s, rüzgârın estiği yön; anlık, türbülanslı).'],
+  ['ruzgarY()', 'windY', 'Anemometre: rüzgârın kuzey bileşeni (m/s).'],
   ['salinim()', 'swingAngle', 'Askılı yükün ipinin düşeyle açısı (°); ip gevşekse 0.'],
   ['salinimX(), salinimY()', 'swingX', 'Salınım açısının doğu / kuzey bileşeni (°, yük o yönde).'],
   ['yukYerde()', 'loadOnGround', 'Askılı yük yere değiyorsa 1.'],
@@ -1239,11 +1298,24 @@ export class MissionRun {
           return 0;
         }
         const e = est();
-        run.drops.push({ X: e.x, Y: -e.zz, h: e.z - fc.home.alt, t: run.t });
+        if (run.mission.airdrop) {
+          // paraşütlü paket: bırakıldığı yerden düşmeye başlar, iniş noktası yere değince yazılır
+          const B = run.body;
+          run.parcel = { p: [B.pos[0], B.pos[1] - 0.15, B.pos[2]], v: [B.vel[0], B.vel[1], B.vel[2]], landed: false };
+          run.drops.push({ X: NaN, Y: NaN, relX: B.pos[0], relY: -B.pos[2], h: B.pos[1], t: run.t });
+        } else run.drops.push({ X: e.x, Y: -e.zz, h: e.z - fc.home.alt, t: run.t });
         run.body.extraMass = 0;
         run.payloadKg = 0;
         run.body.events.push({ type: 'drop', t: run.t });
         return 1;
+      },
+      ruzgarX: () => {
+        const w = run.body.windNow();
+        return Math.round((w[0] + run.body.R.n() * 0.15) * 100) / 100;
+      },
+      ruzgarY: () => {
+        const w = run.body.windNow();
+        return Math.round((-w[2] + run.body.R.n() * 0.15) * 100) / 100;
       },
       salinim: () => run.body.slingAngle().a / D2R,
       salinimX: () => run.body.slingAngle().ax / D2R,
@@ -1302,7 +1374,7 @@ export class MissionRun {
       },
     };
     // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', lineSeen: 'hatGor', lineX: 'hatX', lineY: 'hatY', lineHeading: 'hatYon', lineEnd: 'hatSonu', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi', lookAt: 'bak' };
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', lineSeen: 'hatGor', lineX: 'hatX', lineY: 'hatY', lineHeading: 'hatYon', lineEnd: 'hatSonu', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi', lookAt: 'bak', windX: 'ruzgarX', windY: 'ruzgarY' };
     for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
     return {
       builtins: new Map(Object.entries(api)),
@@ -1325,6 +1397,25 @@ export class MissionRun {
   step(dt) {
     const n = Math.max(1, Math.round(dt / DT));
     for (let i = 0; i < n && !this.result; i++) this._step();
+  }
+
+  /** Paraşütlü paket: düşey hız ~4 m/s'ye, yatay hız rüzgâra yaklaşır (τ ≈ 0,6 s). */
+  _parcelStep(h) {
+    const P = this.parcel;
+    const A = this.mission.airdrop;
+    const W = this.body.windNow ? this.body.windNow() : this.mission.wind || [0, 0, 0];
+    const kx = h / A.tauH;
+    P.v[0] += (W[0] - P.v[0]) * kx;
+    P.v[2] += (W[2] - P.v[2]) * kx;
+    P.v[1] += (-A.sink - P.v[1]) * (h / A.tauV);
+    for (let i = 0; i < 3; i++) P.p[i] += P.v[i] * h;
+    if (P.p[1] <= 0.1) {
+      P.p[1] = 0.1;
+      P.landed = true;
+      const d = this.drops[this.drops.length - 1];
+      if (d) Object.assign(d, { X: P.p[0], Y: -P.p[2], landT: this.t });
+      this._print(`📦 Paket yere indi: (${P.p[0].toFixed(1)}, ${(-P.p[2]).toFixed(1)})\n`);
+    }
   }
 
   _step() {
@@ -1357,6 +1448,12 @@ export class MissionRun {
         this._print(`💥 ${ev.reason}\n`);
         this.done = true;
       }
+    }
+    if (this.parcel && !this.parcel.landed) this._parcelStep(DT);
+    const AD = this.mission.airdrop;
+    if (AD && this.body.pos[1] > 0.3) {
+      const dT = Math.hypot(this.body.pos[0] - AD.target[0], -this.body.pos[2] - AD.target[1]);
+      if (dT < 10 && this.body.pos[1] < AD.minAlt - 0.5) this.lowAlt = Math.min(this.lowAlt ?? Infinity, this.body.pos[1]);
     }
     const e = this.body.pos;
     if (Math.round(this.t / DT) % 25 === 0) {

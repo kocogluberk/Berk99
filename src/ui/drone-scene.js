@@ -644,6 +644,33 @@ export function buildSearchArea({ x0, x1, y0, y1 }) {
 }
 
 /** Askılı yük: karton paket + ip. set(dronePos, yükPos, bağlı mı) */
+/** Paraşütlü ikmal paketi: kutu + kubbe + ipler. set(p, landed): konum (dünya). */
+export function buildParcel() {
+  const group = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.3), mat(0xffffff, { roughness: 0.8 }));
+  const cross = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.225, 0.08), mat(0xdc2626));
+  const cross2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.225, 0.31), mat(0xdc2626));
+  box.add(cross, cross2);
+  box.castShadow = true;
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf97316, { side: THREE.DoubleSide, roughness: 0.9 }));
+  canopy.position.y = 1.4;
+  canopy.scale.y = 0.55;
+  const pts = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    pts.push(new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(Math.cos(a) * 0.88, 1.4, Math.sin(a) * 0.88));
+  }
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x334155 }));
+  group.add(box, canopy, lines);
+  group.visible = false;
+  const set = (p, landed) => {
+    group.visible = true;
+    group.position.set(p[0], p[1], p[2]);
+    canopy.visible = lines.visible = !landed;
+  };
+  return { group, set };
+}
+
 export function buildSlung() {
   const group = new THREE.Group();
   const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.3), mat(0xc8955a, { roughness: 0.9 }));

@@ -8,7 +8,7 @@ import { DroneBody, qEuler } from '../drone/dynamics.js';
 import { FlightController, stepFlight, MODES, PID_PROFILES } from '../drone/fc.js';
 import { MISSIONS, MISSION_API, MissionRun, rankScore } from '../drone/mission.js';
 import { MANEUVERS, runManeuver } from '../drone/tune.js';
-import { buildDroneModel, buildFlyWorld, addSky, buildRover, buildVictim, buildSearchArea, buildSlung } from './drone-scene.js';
+import { buildDroneModel, buildFlyWorld, addSky, buildRover, buildVictim, buildSearchArea, buildSlung, buildParcel } from './drone-scene.js';
 import { highlight } from './editor.js';
 import { t } from '../i18n.js';
 
@@ -1876,6 +1876,11 @@ export class DroneWorkshop {
       this.victim = buildVictim();
       s.add(this.victim);
     }
+    this.parcelMesh = null;
+    if (key !== 'fly' && MISSIONS[key.slice(4)].airdrop) {
+      this.parcelMesh = buildParcel();
+      s.add(this.parcelMesh.group);
+    }
     this.slung = null;
     if (key !== 'fly' && MISSIONS[key.slice(4)].sling) {
       this.slung = buildSlung();
@@ -1953,6 +1958,11 @@ export class DroneWorkshop {
         if (this.rover) this._roverAt(this.misRun?.t ?? 0);
         const S = this.misRun?.body.sling;
         if (this.slung && S) this.slung.set(this.misRun.body.pos, S.p, S.attached);
+        const Pc = this.misRun?.parcel;
+        if (this.parcelMesh) {
+          if (Pc) this.parcelMesh.set(Pc.p, Pc.landed);
+          else this.parcelMesh.group.visible = false;
+        }
       }
       const body = this._activeBody();
       const d = this.drone;
