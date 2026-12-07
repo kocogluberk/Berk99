@@ -138,3 +138,11 @@ test('robot kol renk ayıklama: besleme sırayla küp verir, sensör rengi okur,
   assert.ok(w.stats.goal && w.stats.placed === 6 && w.stats.wrong === 0, JSON.stringify(w.stats));
   assert.ok(w.stats.goalTime < 30, `süre ${w.stats.goalTime}`);
 });
+
+test('çizgide engel: örnek kod kutunun etrafından dolaşıp turu çarpmadan bitirir, düz çizgi izleyen çarpar', () => {
+  const { w } = run('Çizgide engel', 60, { track: 'lineblock' });
+  assert.ok(w.done() && w.stats.laps === 1 && w.stats.collisions === 0, JSON.stringify(w.stats));
+  assert.ok(w.stats.lapTimes[0] < 30, `tur ${w.stats.lapTimes[0]}`);
+  const plain = run('Çizgi izleyen robot', 40, { track: 'lineblock' });
+  assert.ok(!plain.w.done() && plain.w.stats.collisions > 0);
+});

@@ -295,6 +295,16 @@ Object.assign(TRACKS, {
     goal: LM.goal,
     goalText: 'Kavşaklarda karar vererek labirentin bitişine (sağ alttaki daire) ulaş',
   },
+  lineblock: {
+    id: 'lineblock',
+    name: 'Çizgide engel',
+    kind: 'line',
+    size: { w: 300, h: 200 },
+    lines: [{ pts: stadium(140, 55), closed: true }],
+    walls: [...border(300, 200), ...box(30, -55, 14, 14)],
+    start: { x: 0, z: 55, th: Math.PI },
+    goalText: 'Çizginin üstündeki kutuya çarpmadan etrafından dolaş, çizgiye geri dön ve turu tamamla',
+  },
   linemaze2: {
     id: 'linemaze2',
     name: 'Çizgi labirenti: iki tur',
@@ -744,15 +754,18 @@ export class RobotWorld {
     if (!L) return;
     const near = this._nearest(R.x, R.z);
     if (near.d > 6) st.offLine += dt;
-    if (near.d > 15 || !L.closed) {
+    if (!L.closed) {
       this._prog = null;
       return;
     }
+    // çizgiden uzaklaşınca son konum saklanır: kısa bir dolaşmadan (engel) dönünce aradaki yol sayılır,
+    // pistin içinden kestirme (yarım tur) sayılmaz
+    if (near.d > 15) return;
     if (this._prog != null) {
       let ds = near.s - this._prog;
       if (ds > L.length / 2) ds -= L.length;
       if (ds < -L.length / 2) ds += L.length;
-      this._accum += ds;
+      if (Math.abs(ds) < 100) this._accum += ds;
       const laps = Math.floor(Math.abs(this._accum) / L.length);
       if (laps > st.laps && st.checkpoints < checks.length) {
         // kontrol noktaları atlandı: tur sayılmaz
@@ -948,6 +961,8 @@ export class RobotWorld {
         return (st.sumo?.wins || 0) >= 2;
       case 'balance':
         return st.upright >= 30 && !st.fallen;
+      case 'lineblock':
+        return st.laps >= 1 && st.collisions === 0;
       case 'obstacles':
         return st.time >= 60 && st.collisions === 0 && st.distance >= 500;
       default:

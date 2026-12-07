@@ -1348,6 +1348,31 @@ export const CHALLENGES = [
     solution: () => robotProject('Çizgi labirenti'),
   },
   {
+    id: 'c-robot-cizgiengel',
+    title: 'Çizgide engel: dolaş ve geri dön',
+    difficulty: 3,
+    robot: 'lineblock',
+    brief: 'Oval çizgi pistinin karşı düzlüğünde **çizginin tam üstünde 14 × 14 cm’lik bir kutu** var. Çizgiyi izle; önündeki HC-SR04 (TRIG **11**, ECHO **12**) kutuyu görünce **çarpmadan etrafından dolaş**, çizgiye geri dön ve turu tamamla. Başlangıç kodu yalnızca çizgiyi izliyor: kutuya çarpar.',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'tcrt5000', 'hcsr04'],
+    hint: 'Sonarı her döngüde değil ~40 ms’de bir ölç (pulseIn zaman alır). 18 cm’den yakında: dur, yerinde sağa 90°, ~30 cm ilerle, sola 90°, kutuyu geçecek kadar ilerle, sola 90°, sensör çizgiyi görene dek ilerle. Çizgiyi bulunca biraz ilerleyip sensör çizgiyi yeniden görene dek sağa dön: çizgi izleme kaldığı yerden devam eder.',
+    lesson: 'l12-robot',
+    start: () => robotProject('Çizgide engel', ROBOT_CODE.line),
+    score(x) {
+      const r = robotRun(x, 'lineblock', 60);
+      const st = r.st;
+      const t = st.lapTimes?.[0];
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `Kutuya çarpmadı (${st.collisions} çarpma)`, ok: st.laps >= 1 && st.collisions === 0, req: true },
+        { text: `Bir tur tamamlandı (${st.laps})`, ok: st.laps >= 1, req: true },
+        { text: `Tur 30 s’den kısa (${t != null ? sec(t) : '—'})`, ok: t != null && t < 30 },
+        { text: `Çizgi dışında 6 s’den az (${sec(st.offLine)})`, ok: st.laps >= 1 && st.offLine < 6 },
+      ]);
+    },
+    solution: () => robotProject('Çizgide engel'),
+  },
+  {
     id: 'c-robot-labirent2tur',
     title: 'Çizgi labirenti: öğren ve kısa yoldan git',
     difficulty: 3,

@@ -929,6 +929,73 @@ export function robotCircuit(kind, code) {
 }
 
 const G = 'Robotlar';
+ROBOT_CODE.lineBlock = `// Çizgide engel: çizgiyi izle; HC-SR04 öndeki kutuyu görünce etrafından dolaş ve çizgiye geri dön.
+// TCRT5000'ler siyahta HIGH verir. Dolaşma: kutunun çevresinde dikdörtgen çiz, çizgiyi bulunca hizalan.
+// Süreler bu robota göre ayarlandı (HIZ 140 ≈ 45 cm/s, 160 ile yerinde 90° ≈ 0,26 s).
+${MOTORS}${SONAR}
+const int SOL = 2, SAG = 3;
+const int TRIG = 11, ECHO = 12;
+const int HIZ = 140;
+const int ENGEL = 18;            // cm: bundan yakınsa dolaş
+const int DON90 = 260;           // ms: yerinde 90° dönüş
+const int YANA = 750;            // ms: çizgiden ~30 cm yana
+const int GEC = 1400;            // ms: kutunun yanından geçiş (~60 cm)
+unsigned long sonOlcum = 0;
+
+void dolas() {
+  Serial.println("Engel! Dolaşıyorum");
+  motorlar(0, 0);       delay(150);
+  motorlar(160, -160);  delay(DON90);   // yerinde sağa 90°: çizgiden yana çık
+  motorlar(HIZ, HIZ);   delay(YANA);    // kutunun yanına kadar
+  motorlar(-160, 160);  delay(DON90);   // sola 90°: yeniden yol yönünde
+  motorlar(HIZ, HIZ);   delay(GEC);     // kutunun yanından geç
+  motorlar(-160, 160);  delay(DON90);   // sola 90°: çizgiye doğru
+  motorlar(HIZ, HIZ);
+  while (!digitalRead(SOL) && !digitalRead(SAG)) delay(2);   // çizgiyi bul
+  Serial.println("Çizgi bulundu");
+  motorlar(HIZ, HIZ);   delay(250);     // gövde çizginin üstüne gelsin
+  motorlar(150, -150);  delay(150);     // sağa dönmeye başla (sensör çizgiden çıksın)
+  while (!digitalRead(SOL) && !digitalRead(SAG)) delay(2);   // sensör çizgiyi yeniden görünce
+  motorlar(0, 0);                       // çizgi yönündeyiz: izlemeye devam
+}
+
+void setup() {
+  motorKur();
+  pinMode(SOL, INPUT); pinMode(SAG, INPUT);
+  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  if (millis() - sonOlcum > 40) {       // sonar ~25 kez/s
+    sonOlcum = millis();
+    long d = mesafe(TRIG, ECHO);
+    if (d > 0 && d < ENGEL) { dolas(); return; }
+  }
+  bool s = digitalRead(SOL), r = digitalRead(SAG);
+  if (s && !r)      motorlar(-70, HIZ + 20);
+  else if (!s && r) motorlar(HIZ + 20, -70);
+  else              motorlar(HIZ, HIZ);
+  delay(2);
+}
+`;
+
+function lineBlockBot() {
+  const k = base(ROBOT_CODE.lineBlock);
+  const { c, b, P, W } = k;
+  [
+    ['2', -6],
+    ['3', 2],
+  ].forEach(([pin, x]) => {
+    const s = c.addComponent('tcrt5000', {}, { x, z: 10 });
+    W(P(b, '5V'), P(s, 'VCC'), 'red');
+    W(P(b, 'GND'), P(s, 'GND'), 'black');
+    W(P(b, pin), P(s, 'OUT'), pin === '2' ? 'blue' : 'green');
+  });
+  sonar(k, '11', '12', { x: -2, z: 14 });
+  return c;
+}
+
 export const ROBOT_PROJECTS = [
   { group: G, name: 'Çizgi izleyen robot', build: lineFollower, robot: { track: 'oval' } },
   { group: G, name: 'Engelden kaçan robot', build: obstacleAvoider, robot: { track: 'obstacles' } },
@@ -944,4 +1011,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Tarayan radarlı engelden kaçan', build: radarBot, robot: { track: 'obstacles' } },
   { group: G, name: 'Çizgi labirenti çözen robot (sol el kuralı)', build: lineMazeBot, robot: { track: 'linemaze' } },
   { group: G, name: 'Çizgi labirenti: öğren ve kısa yoldan git (2 tur)', build: lineMaze2Bot, robot: { track: 'linemaze2' } },
+  { group: G, name: 'Çizgide engel: dolaş ve çizgiye dön', build: lineBlockBot, robot: { track: 'lineblock' } },
 ];
