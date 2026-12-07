@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mat, cyl, box } from './common.js';
 import { NOTE_SIZES, paperColor, inkColor, luminance, fitLines, noteKey } from '../parts/note-style.js';
+import { surfStd } from './real/surface.js';
 
 const FONT = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
@@ -71,7 +72,7 @@ function build(c) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   const edge = mat(0xe5e7eb);
-  const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+  const face = surfStd({ map: tex, roughness: 0.85 });
   const card = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, 0.04), [edge, edge, edge, edge, face, edge]);
   const postH = 0.35;
   card.position.set(0, postH + ch / 2 + 0.02, 0);
@@ -116,7 +117,7 @@ function solar() {
     }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const top = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.4, emissive: 0x1d4ed8, emissiveIntensity: 0 });
+  const top = surfStd({ map: tex, roughness: 0.25, metalness: 0.4, emissive: 0x1d4ed8, emissiveIntensity: 0 });
   const frame = mat(0x9ca3af, 0.8, 0.3);
   const panel = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 2.4), [frame, frame, top, frame, frame, frame]);
   panel.position.set(0, 0.75, -1.6);

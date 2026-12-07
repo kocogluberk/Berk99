@@ -10,6 +10,7 @@ import { MODELS as V9 } from '../v9.js';
 import { drawScopeCanvas } from '../extra.js';
 import { LED_COLORS } from '../../parts/semi.js';
 import { localTerminals } from '../../parts/index.js';
+import { surfStd } from './surface.js';
 
 // ---------------------------------------------------------------- yardımcılar
 
@@ -43,7 +44,7 @@ function canvasPlane(w, h, pw, ph, { lit = false } = {}) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const mat = lit ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }) : new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const mat = lit ? surfStd({ map: tex, roughness: 0.7 }) : new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   m.userData.keep = true;
   m.userData.draw = (fn) => {
@@ -162,7 +163,7 @@ function digit3d(g, cx, cz, y, col, { w = 7.4, h = 14.2, t = 1.55 } = {}) {
   const mats = {};
   const sx = (u, v) => [cx - W / 2 + u + (H / 2 - v) * SEG_SLANT, cz - H / 2 + v];
   for (const k of SEG_KEYS) {
-    const m = new THREE.MeshStandardMaterial({ color: SEG_OFF, emissive: col, emissiveIntensity: 0, roughness: 0.5, toneMapped: false });
+    const m = surfStd({ color: SEG_OFF, emissive: col, emissiveIntensity: 0, roughness: 0.5, toneMapped: false });
     let pts;
     if (k === 'dp') {
       const u = W + Tt * 0.75;
@@ -257,7 +258,7 @@ function lamp(c) {
     prof.push([mm(5.7) * Math.cos(ang), yc + mm(6.3) * Math.sin(ang)]);
   }
   prof.splice(prof.length - 1, 1, [mm(0.7), yc + mm(6.28)], [mm(0.45), yc + mm(6.9)], [0.0005, yc + mm(7)]);
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0xfff6d5, transparent: true, opacity: 0.3, roughness: 0.05, emissive: 0xffd27a, emissiveIntensity: 0, depthWrite: false });
+  const glassMat = surfStd({ color: 0xfff6d5, transparent: true, opacity: 0.3, roughness: 0.05, emissive: 0xffd27a, emissiveIntensity: 0, depthWrite: false });
   g.add(lathe(prof, glassMat, 40));
   // iç yapı: cam boncuk, iki besleme teli, spiral tungsten flaman
   const wm = pbr(0x9aa0a6, { metal: 1, rough: 0.4 });
@@ -267,7 +268,7 @@ function lamp(c) {
     g.add(w);
   }
   g.add(at(new THREE.Mesh(new THREE.SphereGeometry(mm(0.95), 14, 10), pbr(0xece6d6, { rough: 0.2, opacity: 0.75, noise: false })), 0, y1 + mm(2.3), 0));
-  const filMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4f, emissive: 0xffaa33, emissiveIntensity: 0, toneMapped: false });
+  const filMat = surfStd({ color: 0x4a4a4f, emissive: 0xffaa33, emissiveIntensity: 0, toneMapped: false });
   const fil = new THREE.Mesh(new THREE.TubeGeometry(new Helix(-mm(1.9), mm(1.9), fy, mm(0.32), 9), 110, mm(0.07), 5, false), filMat);
   g.add(fil);
   addGlow(g, { y: yc + mm(0.4), radius: 0.55, color: 0xffd27a, haloScale: 0.7 });
@@ -424,10 +425,10 @@ function speaker() {
   const R = mm(14);
   // mıknatıs kabı (arka) + boyalı sac şase
   g.add(at(cylY(mm(6.4), mm(6.4), mm(3.2), pbr(0x6d7177, { metal: 0.9, rough: 0.45 }), 32), 0, mm(2.1), zc));
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1c1d20, metalness: 0.35, roughness: 0.5, side: THREE.DoubleSide });
+  const frameMat = surfStd({ color: 0x1c1d20, metalness: 0.35, roughness: 0.5, side: THREE.DoubleSide });
   g.add(at(lathe([[mm(6.4), mm(3.6)], [mm(8), mm(3.8)], [mm(12.6), mm(5.6)], [R, mm(5.7)], [R, mm(6.3)], [mm(12.7), mm(6.3)]], frameMat, 48), 0, 0, zc));
   // mylar diyafram: kenar oluğu + eşmerkezli kırışıklar; ortada toz kapağı
-  const mylar = new THREE.MeshStandardMaterial({ color: 0xcfd3d8, metalness: 0.1, roughness: 0.22, side: THREE.DoubleSide });
+  const mylar = surfStd({ color: 0xcfd3d8, metalness: 0.1, roughness: 0.22, side: THREE.DoubleSide });
   const prof = [];
   for (let i = 0; i <= 30; i++) {
     const r = mm(12.7) - (i / 30) * mm(9.3);
@@ -478,7 +479,7 @@ function bargraph(c) {
   const top = lift + H;
   const segs = [];
   for (let i = 0; i < 10; i++) {
-    const m = new THREE.MeshStandardMaterial({ color: 0x5a5e58, emissive: col, emissiveIntensity: 0, roughness: 0.45 });
+    const m = surfStd({ color: 0x5a5e58, emissive: col, emissiveIntensity: 0, roughness: 0.45 });
     g.add(at(rbox(mm(1.7), mm(0.2), mm(5.4), m, mm(0.05)), terms[i].x, top + mm(0.02), 0));
     segs.push(m);
   }
@@ -666,7 +667,7 @@ function trafficmod(c) {
   const cols = [0xff2a2a, 0xffb000, 0x22ff44];
   const lensCol = [0xd8262b, 0xf2b31b, 0x2ac85a];
   const lights = lh.map((h, i) => {
-    const m = new THREE.MeshStandardMaterial({ color: offTint(lensCol[i]), emissive: cols[i], emissiveIntensity: 0, roughness: 0.28, transparent: true, opacity: 0.94 });
+    const m = surfStd({ color: offTint(lensCol[i]), emissive: cols[i], emissiveIntensity: 0, roughness: 0.28, transparent: true, opacity: 0.94 });
     const r = mm(4);
     const prof = [[0.0005, 0], [mm(4.5), 0], [mm(4.5), mm(1)], [r, mm(1)], [r, mm(9.5) - r]];
     for (let k = 1; k <= 10; k++) {
@@ -754,12 +755,12 @@ function rgbstrip(c) {
   tex.needsUpdate = true;
   tex.repeat.set(n, 1);
   const topY = mm(0.53);
-  const topM = new THREE.Mesh(new THREE.PlaneGeometry(len, W), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 }));
+  const topM = new THREE.Mesh(new THREE.PlaneGeometry(len, W), surfStd({ map: tex, roughness: 0.45 }));
   topM.rotation.x = -Math.PI / 2;
   topM.userData.keep = true;
   g.add(at(topM, cx, topY, zc));
   // 5050 LED'ler (beyaz gövde + yuvarlak pencere) ve 1206 dirençler
-  const ledMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.3 });
+  const ledMat = surfStd({ color: 0xf1f5f9, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.3 });
   const bodyGeo = new THREE.BoxGeometry(mm(5), mm(1.5), mm(5));
   const lensGeo = new THREE.CylinderGeometry(mm(2.2), mm(2.2), mm(0.1), 24);
   const bodyM = pbr(0xf3f2ee, { rough: 0.45 });
@@ -959,7 +960,7 @@ function logicprobe(c) {
   const defs = [[0xff2020, 0xd8262b], [0x22ff44, 0x22a04a], [0xffcc00, 0xe0a91c]];
   const leds = defs.map(([col, lens], i) => {
     const off = offTint(lens);
-    const m = new THREE.MeshStandardMaterial({ color: off, emissive: col, emissiveIntensity: 0, roughness: 0.25 });
+    const m = surfStd({ color: off, emissive: col, emissiveIntensity: 0, roughness: 0.25 });
     const x = mm(7.4 + i * 1.6);
     pen.add(at(new THREE.Mesh(new THREE.SphereGeometry(mm(0.6), 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), m), x, R - mm(0.12), 0));
     return { m, col, off, pos: x };
@@ -1465,7 +1466,7 @@ function logic8(c) {
   });
   g.add(at(pr, 0, H + mm(0.07), zc));
   // durum LED'i ve USB-C
-  g.add(at(cylY(mm(0.6), mm(0.6), mm(0.1), new THREE.MeshStandardMaterial({ color: 0x9ec5ff, emissive: 0x3b82f6, emissiveIntensity: 1.4 }), 14), W / 2 - mm(2.5), H + mm(0.06), zc - D / 2 + mm(2.5)));
+  g.add(at(cylY(mm(0.6), mm(0.6), mm(0.1), surfStd({ color: 0x9ec5ff, emissive: 0x3b82f6, emissiveIntensity: 1.4 }), 14), W / 2 - mm(2.5), H + mm(0.06), zc - D / 2 + mm(2.5)));
   g.add(at(rbox(mm(9), mm(3.2), mm(0.3), pbr(0x0c0d0f, { rough: 0.4 }), mm(1.2)), 0, H / 2, zc - D / 2 - mm(0.05)));
   // kablo demeti: siyah konnektör gövdesi + 9 renkli tel + gri test kancaları
   const hz = zfront + mm(2.2);

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mat, metal, copper, blackPlastic, box, cyl, hcyl, leg, wireSeg, textPlane, screen, WIRE_Y, addGlow, perceived, lampLevel, filamentColor } from './common.js';
 import { LED_COLORS } from '../parts/semi.js';
+import { surfStd, surfPhys } from './real/surface.js';
 
 const DIM_GRAY = new THREE.Color(0x5a5e66);
 
@@ -100,7 +101,7 @@ function junction() {
 // ---------------------------------------------------------------- pasifler
 
 function resistor(c) {
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xd8c29d, roughness: 0.6 });
+  const bodyMat = surfStd({ color: 0xd8c29d, roughness: 0.6 });
   const { g, body } = axial(1, 1.1, 0.2, bodyMat, 0.32);
   const bands = new THREE.Group();
   body.add(bands);
@@ -183,7 +184,7 @@ function electrolytic() {
   const g = new THREE.Group();
   const can = new THREE.Group();
   can.position.y = 0.25;
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.4, metalness: 0.3 });
+  const bodyMat = surfStd({ color: 0x1e3a8a, roughness: 0.4, metalness: 0.3 });
   const body = cyl(0.42, 0.42, 1.2, bodyMat, 28);
   body.position.y = 0.6;
   can.add(body);
@@ -223,7 +224,7 @@ function inductor() {
 
 function fuse() {
   const g = new THREE.Group();
-  const glass = hcyl(0.2, 1.1, new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.35, roughness: 0.05, depthWrite: false }));
+  const glass = hcyl(0.2, 1.1, surfStd({ color: 0xe0f2fe, transparent: true, opacity: 0.35, roughness: 0.05, depthWrite: false }));
   glass.position.y = 0.4;
   g.add(glass);
   for (const x of [-0.6, 0.6]) {
@@ -294,7 +295,7 @@ function button() {
 function relay() {
   const g = new THREE.Group();
   // Songle tipi röle: mavi plastik küp, siyah taban, üstte baskı
-  const shell = new THREE.MeshPhysicalMaterial({ color: 0x1f56c9, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.35 });
+  const shell = surfPhys({ color: 0x1f56c9, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.35 });
   g.add(box(2.4, 1.1, 2.6, shell, 0, 0.8, 0));
   g.add(box(2.42, 0.18, 2.62, mat(0x141518, 0.05, 0.6), 0, 0.2, 0));
   const lbl = textPlane('SONGLE', 1.8, 0.38, { color: '#eef2f8', font: 'bold 84px sans-serif', px: 512 });
@@ -306,7 +307,7 @@ function relay() {
   const l3 = textPlane('10A 250VAC  10A 30VDC', 2.0, 0.24, { color: '#c9d3e2', font: '600 52px sans-serif', px: 768 });
   l3.position.set(0, 1.36, 0.15);
   g.add(l3);
-  const ind = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0xff2222, emissiveIntensity: 0 }));
+  const ind = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), surfStd({ color: 0x7f1d1d, emissive: 0xff2222, emissiveIntensity: 0 }));
   ind.position.set(0.8, 1.38, 0.8);
   g.add(ind);
   g.userData.ind = ind;
@@ -321,11 +322,11 @@ function lamp() {
   const base = cyl(0.28, 0.3, 0.45, metal());
   base.position.y = 0.52;
   g.add(base);
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0xfff6d5, transparent: true, opacity: 0.35, roughness: 0.05, emissive: 0xffd27a, emissiveIntensity: 0, depthWrite: false });
+  const glassMat = surfStd({ color: 0xfff6d5, transparent: true, opacity: 0.35, roughness: 0.05, emissive: 0xffd27a, emissiveIntensity: 0, depthWrite: false });
   const glass = new THREE.Mesh(new THREE.SphereGeometry(0.55, 32, 24), glassMat);
   glass.position.y = 1.2;
   g.add(glass);
-  const filMat = new THREE.MeshStandardMaterial({ color: 0x553311, emissive: 0xffaa33, emissiveIntensity: 0, toneMapped: false });
+  const filMat = surfStd({ color: 0x553311, emissive: 0xffaa33, emissiveIntensity: 0, toneMapped: false });
   const fil = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 8, 24, Math.PI), filMat);
   fil.position.y = 1.15;
   g.add(fil);
@@ -424,7 +425,7 @@ function meter(kind) {
 function diodeModel(bodyColor, bandColor, glass = false) {
   return () => {
     const bodyMat = glass
-      ? new THREE.MeshStandardMaterial({ color: bodyColor, transparent: true, opacity: 0.75, roughness: 0.1 })
+      ? surfStd({ color: bodyColor, transparent: true, opacity: 0.75, roughness: 0.1 })
       : mat(bodyColor, 0.1, 0.5);
     const { g, body } = axial(1, 0.85, 0.17, bodyMat, 0.3);
     const band = hcyl(0.175, 0.1, mat(bandColor, 0.3, 0.4));
@@ -437,7 +438,7 @@ function diodeModel(bodyColor, bandColor, glass = false) {
 function led(c) {
   const g = new THREE.Group();
   const color = (LED_COLORS[c.props.color] || LED_COLORS.red).hex;
-  const domeMat = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.6, roughness: 0.15, emissive: color, emissiveIntensity: 0 });
+  const domeMat = surfStd({ color, transparent: true, opacity: 0.6, roughness: 0.15, emissive: color, emissiveIntensity: 0 });
   const dome = new THREE.Group();
   dome.position.y = 0.95;
   const cylm = cyl(0.25, 0.25, 0.4, domeMat, 24);
@@ -459,7 +460,7 @@ function led(c) {
 
 function rgbled() {
   const g = new THREE.Group();
-  const domeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.55, roughness: 0.2, emissive: 0x000000, emissiveIntensity: 1 });
+  const domeMat = surfStd({ color: 0xf8fafc, transparent: true, opacity: 0.55, roughness: 0.2, emissive: 0x000000, emissiveIntensity: 1 });
   const dome = cyl(0.3, 0.3, 0.45, domeMat, 24);
   dome.position.y = 1.0;
   g.add(dome);
@@ -489,7 +490,7 @@ function sevenseg(c) {
   const color = (LED_COLORS[c.props.color] || LED_COLORS.red).hex;
   const segs = {};
   for (const [k, [x, z, w, d]] of Object.entries(SEG_SHAPES)) {
-    const m = new THREE.MeshStandardMaterial({ color: 0x2a1a1a, emissive: color, emissiveIntensity: 0, toneMapped: false });
+    const m = surfStd({ color: 0x2a1a1a, emissive: color, emissiveIntensity: 0, toneMapped: false });
     const s = box(w, 0.03, d, m, x * 1.3 - 0.05, 0.915, z * 1.3);
     if (k === 'b' || k === 'c' || k === 'e' || k === 'f') s.rotation.y = 0.08;
     g.add(s);

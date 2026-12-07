@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mat, metal, blackPlastic, box, cyl, wireSeg, screen } from './common.js';
 import { localTerminals } from '../parts/index.js';
 import { KEYPAD_KEYS, NEC_KEYS } from '../parts/modules2.js';
+import { surfStd } from './real/surface.js';
 
 const GOLD = () => mat(0xd4af37, 0.9, 0.3);
 
@@ -111,7 +112,7 @@ function keypad(c) {
     ctx.fillText(k, 32, 34);
     const tex = new THREE.CanvasTexture(lbl);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), surfStd({ map: tex, transparent: true, roughness: 0.65, metalness: 0, surf: 'ink' }));
     pl.rotation.x = -Math.PI / 2;
     pl.position.y = 0.085;
     cap.add(pl);
@@ -167,7 +168,7 @@ function irrecv(c) {
     btn.position.set(-0.55 + col * 0.55, 0.33, -1.7 + r * 0.55);
     remote.add(btn);
   });
-  const ledMat = new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff2020, emissiveIntensity: 0 });
+  const ledMat = surfStd({ color: 0x330000, emissive: 0xff2020, emissiveIntensity: 0 });
   const led = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), ledMat);
   led.position.set(0, 0.3, 2.25);
   remote.add(led);
@@ -198,13 +199,13 @@ function tm1637(c) {
     const segs = [];
     for (let k = 0; k < 7; k++) {
       const [x, z, w, dd] = SEG_RECT[k];
-      const m = new THREE.MeshStandardMaterial({ color: 0x220a0a, emissive: color, emissiveIntensity: 0 });
+      const m = surfStd({ color: 0x220a0a, emissive: color, emissiveIntensity: 0 });
       g.add(box(w * 1.1, 0.02, dd * 1.1, m, -1.75 + d * 1.15 + (d > 1 ? 0.2 : 0) + x * 1.1, 1.01, -1.35 + z * 1.1));
       segs.push(m);
     }
     digits.push(segs);
   }
-  const colon = new THREE.MeshStandardMaterial({ color: 0x220a0a, emissive: color, emissiveIntensity: 0 });
+  const colon = surfStd({ color: 0x220a0a, emissive: color, emissiveIntensity: 0 });
   for (const z of [-0.3, 0.3]) g.add(box(0.1, 0.02, 0.1, colon, 0.1, 1.01, -1.35 + z));
   headerLegs(g, c, 0.5);
   Object.assign(g.userData, { digits, colon, glow: { y: 1.4, z: -1.35, color } });
@@ -219,7 +220,7 @@ function max7219(c) {
   const leds = [];
   for (let r = 0; r < 8; r++) {
     for (let col = 0; col < 8; col++) {
-      const m = new THREE.MeshStandardMaterial({ color: 0x3a0a0a, emissive: 0xff2020, emissiveIntensity: 0 });
+      const m = surfStd({ color: 0x3a0a0a, emissive: 0xff2020, emissiveIntensity: 0 });
       const l = cyl(0.17, 0.17, 0.05, m, 12);
       l.position.set(-1.68 + col * 0.48, 1.1, -4.03 + r * 0.48);
       g.add(l);
@@ -254,7 +255,7 @@ function hc05(c) {
   const g = pcb(3.0, 4.0, 0x1d4ed8, 0.55);
   g.add(box(2.4, 0.2, 2.8, mat(0x15803d, 0.1, 0.5), 0, 0.72, -2.4));
   g.add(box(1.2, 0.15, 0.6, metal(), 0, 0.85, -3.4));
-  const ledMat = new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff2020, emissiveIntensity: 0 });
+  const ledMat = surfStd({ color: 0x330000, emissive: 0xff2020, emissiveIntensity: 0 });
   g.add(box(0.15, 0.08, 0.15, ledMat, 1.1, 0.64, -0.6));
   headerLegs(g, c, 0.5);
   Object.assign(g.userData, { ledMat });

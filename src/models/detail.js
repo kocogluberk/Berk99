@@ -5,6 +5,7 @@ import { mat, metal, blackPlastic, box, cyl, hcyl, wireSeg, mergeStatic, addGlow
 import { MODELS as BASE } from './parts.js';
 import { LED_COLORS, BJT_MODELS, NMOS_MODELS } from '../parts/semi.js';
 import { localTerminals } from '../parts/index.js';
+import { surfStd, surfPhys } from './real/surface.js';
 
 const LEAD = mat(0xd4d7dc, 0.95, 0.25); // kalaylı bacak
 const LEAD_R = 0.028;
@@ -35,7 +36,7 @@ function print(lines, w, h, { color = '#e5e7eb', weight = 700, px = 512, rot = 0
     ctx.font = `${weight} ${size}px ${family}`;
     lines.forEach((l, i) => ctx.fillText(l, align === 'center' ? W / 2 : 8, (H / n) * (i + 0.5) + 1));
   });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), surfStd({ map: tex, transparent: true, depthWrite: false, roughness: 0.65, metalness: 0, surf: 'ink' }));
   m.rotation.set(-Math.PI / 2, 0, rot);
   return m;
 }
@@ -90,7 +91,7 @@ function resistor(c) {
   if (wire) {
     // tel sargılı: beyaz seramik dikdörtgen gövde, baskılı değer
     const L = p.ratedPower >= 10 ? 1.9 : 1.6;
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.9 });
+    const bodyMat = surfStd({ color: 0xf1efe9, roughness: 0.9 });
     g.add(box(L, 0.42, 0.42, bodyMat, 0, 0.36, 0));
     const lab = print([`${p.ratedPower}W ${fmtR(p.resistance)} J`], L * 0.9, 0.3, { color: '#2b2b2b' });
     lab.position.set(0, 0.575, 0);
@@ -101,7 +102,7 @@ function resistor(c) {
   }
   const k = R_SCALE[p.ratedPower] ?? 1;
   const metalFilm = p.kind === 'metal';
-  const bodyMat = new THREE.MeshStandardMaterial({ color: metalFilm ? 0x6a9fd8 : 0xd9c39a, roughness: 0.55 });
+  const bodyMat = surfStd({ color: metalFilm ? 0x6a9fd8 : 0xd9c39a, roughness: 0.55 });
   const L = 0.62 * k;
   const R = 0.12 * k;
   // "köpek kemiği" profili: uç kapakları gövdeden biraz kalın
@@ -172,7 +173,7 @@ function capacitor(c) {
   const p = c.props;
   if (p.kind === 'film') {
     // polyester film (MKT) kutu
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xb8322a, roughness: 0.35 });
+    const bodyMat = surfStd({ color: 0xb8322a, roughness: 0.35 });
     g.add(box(1.0, 0.75, 0.42, bodyMat, 0, 0.62, 0));
     const lab = print(['MKT', `${capCode(p.capacitance)}J ${p.ratedVoltage || 100}V`], 0.9, 0.36, { color: '#f4e9d8' });
     lab.rotation.set(0, 0, 0);
@@ -182,7 +183,7 @@ function capacitor(c) {
     return g;
   }
   // seramik disk: daldırma kaplama (şişkin kenar)
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xd08a2c, roughness: 0.45 });
+  const bodyMat = surfStd({ color: 0xd08a2c, roughness: 0.45 });
   const pts = [[0, 0.001], [0.06, 0.2], [0.1, 0.31], [0.08, 0.36], [0, 0.37]].map(([z, r]) => new THREE.Vector2(r, z));
   const half = new THREE.LatheGeometry(pts, 32);
   half.rotateX(Math.PI / 2);
@@ -237,7 +238,7 @@ function electrolytic(c) {
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     ctx.fillRect(0, H * 0.02, W, H * 0.04);
   });
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: sleeveTex, roughness: 0.35, metalness: 0.15 });
+  const bodyMat = surfStd({ color: 0xffffff, map: sleeveTex, roughness: 0.35, metalness: 0.15 });
   const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40, 1, true), bodyMat);
   body.position.y = h / 2;
   body.rotation.y = -Math.PI * 0.2; // şerit +x (katot) tarafına
@@ -259,7 +260,7 @@ function electrolytic(c) {
     ctx.lineTo(W * 0.82, W * 0.78);
     ctx.stroke();
   });
-  const top = new THREE.Mesh(new THREE.CircleGeometry(r * 0.97, 40), new THREE.MeshStandardMaterial({ map: topTex, metalness: 0.6, roughness: 0.35 }));
+  const top = new THREE.Mesh(new THREE.CircleGeometry(r * 0.97, 40), surfStd({ map: topTex, metalness: 0.6, roughness: 0.35 }));
   top.rotation.x = -Math.PI / 2;
   top.position.y = h + 0.003;
   can.add(top);
@@ -302,7 +303,7 @@ function led(c) {
   const H = R * 2.1;
   const color = (LED_COLORS[p.color] || LED_COLORS.red).hex;
   const clear = p.lens === 'clear';
-  const domeMat = new THREE.MeshPhysicalMaterial({
+  const domeMat = surfPhys({
     color,
     transparent: true,
     opacity: clear ? 0.42 : 0.82,
@@ -356,7 +357,7 @@ function diode(c) {
   const g = new THREE.Group();
   const y = 0.3;
   const bodyMat = L.glass
-    ? new THREE.MeshPhysicalMaterial({ color: L.body, transparent: true, opacity: 0.8, roughness: 0.1, clearcoat: 1 })
+    ? surfPhys({ color: L.body, transparent: true, opacity: 0.8, roughness: 0.1, clearcoat: 1 })
     : mat(L.body, 0.1, 0.45);
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(L.r, L.len * 2 - 2 * L.r, 8, 24).rotateZ(Math.PI / 2), bodyMat);
   body.position.y = y;
@@ -463,7 +464,7 @@ function batteryModel(c) {
       ctx.font = `600 ${H * 0.12}px Arial`;
       ctx.fillText('ALKALINE · 6LR61', W * 0.66, H * 0.72);
     });
-    const side = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.2 });
+    const side = surfStd({ map: tex, roughness: 0.45, metalness: 0.2 });
     const plain = mat(0x121417, 0.2, 0.45);
     const blk = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 1.1), [plain, plain, side, plain, plain, plain]);
     blk.position.y = 0.36;
@@ -525,7 +526,7 @@ function batteryModel(c) {
     }
   });
   tex.wrapS = THREE.RepeatWrapping;
-  const bodyMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4, metalness: 0.25 });
+  const bodyMat = surfStd({ map: tex, roughness: 0.4, metalness: 0.25 });
   const geo = new THREE.CylinderGeometry(r, r, len, 40, 1, true);
   geo.rotateZ(Math.PI / 2);
   const body = new THREE.Mesh(geo, bodyMat);

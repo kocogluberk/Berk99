@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mat, box, cyl } from './common.js';
 import { protoLayout, PB_TOP, PB_PITCH } from '../parts/protoboard.js';
+import { surfStd } from './real/surface.js';
 
 const BOARD_T = 0.08;
 const padGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.014, 18);
@@ -188,7 +189,7 @@ function silkscreen(L) {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(L.width, L.depth), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(L.width, L.depth), surfStd({ map: tex, transparent: true, depthWrite: false, roughness: 0.65, metalness: 0, surf: 'ink' }));
   mesh.rotation.x = -Math.PI / 2;
   mesh.raycast = () => {};
   return mesh;

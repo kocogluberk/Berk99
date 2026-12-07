@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { studioEnv, fitShadow, useStudioTone, KEY_DIR } from './render-env.js';
-import { setSurfaceTier } from './models/real/surface.js';
+import { setSurfaceTier, surfStd, surfPhys } from './models/real/surface.js';
 import { QUALITY, AUTO, AUTO_STEPS, AutoQuality, RefreshMeter, expectedInterval, autoStart, gpuName, saveAutoStep, setLiveStep, savedQuality, pixelRatioFor } from './render-quality.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { termKey } from './circuit.js';
@@ -269,7 +269,7 @@ export class CircuitView {
     const boardTex = makeTableTexture(false);
     const table = new THREE.Mesh(
       new THREE.BoxGeometry(TABLE_W, 0.4, TABLE_D),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, map: boardTex, roughness: 0.92, metalness: 0.0 }),
+      surfStd({ color: 0xffffff, map: boardTex, roughness: 0.92, metalness: 0.0, surf: 'esd' }),
     );
     table.position.y = -0.2;
     table.receiveShadow = true;
@@ -302,8 +302,8 @@ export class CircuitView {
     this.viaGroup = new THREE.Group();
     scene.add(this.viaGroup);
     this.viaGeo = new THREE.SphereGeometry(0.16, 14, 10);
-    this.viaMat = new THREE.MeshStandardMaterial({ color: 0x6d6af7, emissive: 0x0b3a80, roughness: 0.4 });
-    this.viaSelMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, roughness: 0.4 });
+    this.viaMat = surfStd({ color: 0x6d6af7, emissive: 0x0b3a80, roughness: 0.4 });
+    this.viaSelMat = surfStd({ color: 0xf97316, emissive: 0xc2410c, roughness: 0.4 });
     this.selectedVia = null;
 
     // Fare altındaki terminal vurgusu
@@ -327,7 +327,7 @@ export class CircuitView {
     this.setQuality(this.qualityMode);
 
     this.probeMarkers = [0xef4444, 0x111827].map((c) => {
-      const m = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 16), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.4 }));
+      const m = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 16), surfStd({ color: c, emissive: c, emissiveIntensity: 0.4 }));
       m.rotation.x = Math.PI;
       m.visible = false;
       scene.add(m);
@@ -744,7 +744,7 @@ export class CircuitView {
     const key = `${hex}|${sel ? 1 : 0}`;
     let m = this._wireMats.get(key);
     if (!m) {
-      m = new THREE.MeshPhysicalMaterial({ color: hex, roughness: 0.42, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.35 });
+      m = surfPhys({ color: hex, roughness: 0.42, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.35, surf: 'pvc' });
       if (sel) {
         m.emissive.setHex(0x6d6af7);
         m.emissiveIntensity = 0.6;
@@ -785,7 +785,7 @@ export class CircuitView {
       for (const o of [this._tips, this._rings, this._sleeves]) if (o) (this.scene.remove(o), o.dispose());
       const tipGeo = (this._tipGeo ??= new THREE.CylinderGeometry(0.035, 0.035, 0.16, 8));
       const ringGeo = (this._ringGeo ??= new THREE.TorusGeometry(0.13, 0.022, 4, 12));
-      this._tips = new THREE.InstancedMesh(tipGeo, new THREE.MeshStandardMaterial({ color: 0xd8dce2, metalness: 0.92, roughness: 0.28 }), cap);
+      this._tips = new THREE.InstancedMesh(tipGeo, surfStd({ color: 0xd3d5d8, metalness: 1, roughness: 0.28, surf: 'tin' }), cap);
       this._rings = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }), cap);
       this._rings.renderOrder = 2;
       // kablo renginde konektör başlıkları: renk örnek başına (instanceColor), tek çizim çağrısı
@@ -793,7 +793,7 @@ export class CircuitView {
         this._sleeveGeo = new THREE.BoxGeometry(0.17, 0.26, 0.17);
         this._sleeveGeo.userData.shared = true;
       }
-      this._sleeves = new THREE.InstancedMesh(this._sleeveGeo, new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.35 }), cap);
+      this._sleeves = new THREE.InstancedMesh(this._sleeveGeo, surfPhys({ color: 0xffffff, roughness: 0.42, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.35, surf: 'pvc' }), cap);
       this._sleeves.castShadow = true;
       this._sleeves.setColorAt(0, new THREE.Color());
       for (const o of [this._tips, this._rings, this._sleeves]) {
@@ -1150,7 +1150,7 @@ export class CircuitView {
       this.endGroup = new THREE.Group();
       this.scene.add(this.endGroup);
       const geo = new THREE.SphereGeometry(0.17, 16, 12);
-      const mat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x0f5132, roughness: 0.35, transparent: true, opacity: 0.92, depthTest: false });
+      const mat = surfStd({ color: 0x22c55e, emissive: 0x0f5132, roughness: 0.35, transparent: true, opacity: 0.92, depthTest: false });
       for (const end of ['a', 'b']) {
         const m = new THREE.Mesh(geo, mat);
         m.userData.wireEnd = end;

@@ -5,6 +5,7 @@ import { dipModel } from './extra.js';
 import { to92 } from './parts.js';
 import { LED_COLORS } from '../parts/semi.js';
 import { localTerminals } from '../parts/index.js';
+import { surfStd } from './real/surface.js';
 
 function legs3(g, y = 0.3) {
   for (const x of [-0.5, 0, 0.5]) g.add(wireSeg([x, y, 0], [x, 0, 0], 0.03));
@@ -66,7 +67,7 @@ function dipswitch(c) {
 
 function reed() {
   const g = new THREE.Group();
-  const glass = hcyl(0.16, 1.3, new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.35, roughness: 0.05 }));
+  const glass = hcyl(0.16, 1.3, surfStd({ color: 0xe0f2fe, transparent: true, opacity: 0.35, roughness: 0.05 }));
   glass.position.y = 0.35;
   g.add(glass);
   g.add(box(0.62, 0.03, 0.06, mat(0x9ca3af, 0.9, 0.3), -0.3, 0.35, 0));
@@ -126,7 +127,7 @@ function bargraph(c) {
   const col = (LED_COLORS[c.props.color] || LED_COLORS.green).hex;
   const segs = [];
   for (let i = 0; i < 10; i++) {
-    const m = new THREE.MeshStandardMaterial({ color: 0x1f2937, emissive: col, emissiveIntensity: 0 });
+    const m = surfStd({ color: 0x1f2937, emissive: col, emissiveIntensity: 0 });
     const s = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, 1.4), m);
     s.position.set(terms[i].x, 1.01, 0);
     g.add(s);
@@ -140,7 +141,7 @@ function bargraph(c) {
 
 function domeLed(colorHex, opacity = 0.55) {
   const g = new THREE.Group();
-  const domeMat = new THREE.MeshStandardMaterial({ color: colorHex, transparent: true, opacity, roughness: 0.15, emissive: 0x7c3aed, emissiveIntensity: 0 });
+  const domeMat = surfStd({ color: colorHex, transparent: true, opacity, roughness: 0.15, emissive: 0x7c3aed, emissiveIntensity: 0 });
   const body = cyl(0.25, 0.25, 0.4, domeMat, 24);
   body.position.y = 0.95;
   g.add(body);

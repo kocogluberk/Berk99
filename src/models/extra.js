@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mat, metal, copper, blackPlastic, box, cyl, wireSeg, textPlane, screen } from './common.js';
 import { localTerminals } from '../parts/index.js';
+import { surfStd, surfPhys } from './real/surface.js';
 
 const LEG = mat(0xc9ccd1, 0.9, 0.3);
 
@@ -267,7 +268,7 @@ function logicprobe() {
   body.rotation.z = Math.PI / 2;
   body.position.set(0, 0.5, -0.6);
   g.add(body);
-  const ledMat = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0x000000, emissiveIntensity: 2 });
+  const ledMat = surfStd({ color: 0x333333, emissive: 0x000000, emissiveIntensity: 2 });
   const led = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), ledMat);
   led.position.set(0.4, 0.72, -0.6);
   g.add(led);
@@ -311,7 +312,7 @@ function servo() {
   const body = new THREE.Group();
   body.position.set(0, 0, -3);
   // SG90: yarı saydam mavi plastik gövde, montaj kulakları (vida delikli), dişli kulesi, yan etiket
-  const shell = new THREE.MeshPhysicalMaterial({ color: 0x2457d6, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.3, transparent: true, opacity: 0.94 });
+  const shell = surfPhys({ color: 0x2457d6, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.3, transparent: true, opacity: 0.94 });
   body.add(box(2.4, 1.3, 1.25, shell, 0, 0.65, 0));
   body.add(box(3.2, 0.1, 1.25, shell, 0, 1.0, 0));
   for (const s of [-1, 1]) {
@@ -409,7 +410,7 @@ function hcsr04(c) {
     t.rotation.x = Math.PI / 2;
     t.position.set(x, 1.3, -1.6);
     g.add(t);
-    const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.64, 32), new THREE.MeshStandardMaterial({ map: meshTex, color: 0xffffff, roughness: 0.8, metalness: 0.2 }));
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.64, 32), surfStd({ map: meshTex, color: 0xffffff, roughness: 0.8, metalness: 0.2 }));
     mesh.position.set(x, 1.3, -2.105);
     mesh.rotation.y = Math.PI;
     g.add(mesh);
@@ -454,7 +455,7 @@ function dht(c) {
 
 function pir(c) {
   const g = pcb(3, 3, 0x15803d, 0.6);
-  const domeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, transparent: true, opacity: 0.92, emissive: 0xff2222, emissiveIntensity: 0 });
+  const domeMat = surfStd({ color: 0xf8fafc, roughness: 0.3, transparent: true, opacity: 0.92, emissive: 0xff2222, emissiveIntensity: 0 });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1.1, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
   dome.position.set(0, 0.65, -1.65);
   g.add(dome);
@@ -477,7 +478,7 @@ function neopixel(c) {
     g.add(torus);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const m = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x000000, emissiveIntensity: 2.2 });
+      const m = surfStd({ color: 0xf8fafc, emissive: 0x000000, emissiveIntensity: 2.2 });
       const l = box(0.4, 0.12, 0.4, m, Math.cos(a) * r, 0.72, -r - 0.8 + Math.sin(a) * r);
       g.add(l);
       leds.push(m);
@@ -485,7 +486,7 @@ function neopixel(c) {
   } else {
     g.add(box(n * 0.8 + 0.2, 0.08, 0.7, base, (n * 0.8) / 2 - 0.4, 0.5, -1.0));
     for (let i = 0; i < n; i++) {
-      const m = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x000000, emissiveIntensity: 2.2 });
+      const m = surfStd({ color: 0xf8fafc, emissive: 0x000000, emissiveIntensity: 2.2 });
       g.add(box(0.45, 0.14, 0.45, m, i * 0.8, 0.6, -1.0));
       leds.push(m);
     }
@@ -522,7 +523,7 @@ function stepper(c) {
   labelOn(g, 'ULN2003', 1.4, 0.3, 0, 1.01, -1.2, '#d1d5db', 'bold 60px sans-serif');
   const leds = [];
   for (let i = 0; i < 4; i++) {
-    const m = new THREE.MeshStandardMaterial({ color: 0x3f1d1d, emissive: 0xff2020, emissiveIntensity: 0 });
+    const m = surfStd({ color: 0x3f1d1d, emissive: 0xff2020, emissiveIntensity: 0 });
     g.add(box(0.2, 0.12, 0.2, m, -0.9 + i * 0.6, 0.66, -2.2));
     leds.push(m);
   }

@@ -242,8 +242,10 @@ export const SURFACES = {
   ledClear: { color: 0xffffff, rough: 0.08, tx: 0.9, ior: 1.55, micro: 'smudge', tile: 8, nrm: 0, ra: 0.3, env: 1.8 },
   ledDiffused: { color: 0xffffff, rough: 0.45, tx: 0.55, ior: 1.55, micro: 'matte', tile: 3, nrm: 0.15, ra: 0.2, env: 1.5 },
   acrylic: { color: 0xf2f6f8, rough: 0.08, opacity: 0.4, ior: 1.49, cc: 0.4, micro: 'smudge', tile: 12, nrm: 0, ra: 0.4, env: 1.8 },
+  // baskı / etiket mürekkebi: kendi dokusu var, mikro kabartı yok
+  ink: { color: 0xffffff, rough: 0.65, micro: 'smudge', tile: 8, nrm: 0, ra: 0, env: 1 },
   esd: { color: 0x2a2f4a, rough: 0.82, micro: 'pore', tile: 6, nrm: 0.35, ra: 0.15, ao: 0.2, env: 0.6 },
-  screenGlass: { color: 0x050608, rough: 0.06, cc: 1, micro: 'smudge', tile: 14, nrm: 0, ra: 0.5, env: 1.8 },
+  screenGlass: { color: 0x050608, rough: 0.06, cc: 1, micro: 'smudge', tile: 14, nrm: 0, ra: 0.5, env: 0.18 },
 };
 export const SURFACE_CLASSES = Object.keys(SURFACES);
 
@@ -464,6 +466,19 @@ export function classify({ color = 0x808080, metal = 0, rough = 0.6, clearcoat =
   if (hsl.l < 0.16) return rough < 0.6 ? 'pbt' : 'epoxy';
   return 'abs';
 }
+
+function fromParams(Mat, params) {
+  const { surf: cls, ...P } = params;
+  if (P.metalness != null) P.metalness = P.metalness >= 0.5 ? 1 : 0;
+  const k = cls ?? classify({ color: P.color ?? 0xffffff, metal: P.metalness ?? 0, rough: P.roughness ?? 1, clearcoat: P.clearcoat ?? 0, transmission: P.transmission ?? 0, opacity: P.transparent ? (P.opacity ?? 1) : 1 });
+  return new Mat(P).setSurf(surfParams(k));
+}
+/**
+ * three biçimli parametrelerle kendi örneği olan yüzey malzemesi (eski `new MeshStandardMaterial({...})` yerine).
+ * params.surf: sınıf (yoksa tahmin edilir). Ara metallik değerleri metal / metal değil olarak yuvarlanır.
+ */
+export const surfStd = (params = {}) => fromParams(SurfStandardMaterial, params);
+export const surfPhys = (params = {}) => fromParams(SurfPhysicalMaterial, params);
 
 /** Sınıfın mikro yüzey ayarları (setSurf'e verilecek biçimde) */
 export function surfParams(cls, o = {}) {

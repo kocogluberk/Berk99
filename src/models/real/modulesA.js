@@ -10,6 +10,7 @@ import { localTerminals } from '../../parts/index.js';
 import { KEYPAD_KEYS, NEC_KEYS } from '../../parts/modules2.js';
 import { MODELS as EXTRA } from '../extra.js';
 import { MODELS as MOD2 } from '../modules2.js';
+import { surfStd } from './surface.js';
 
 const T = (c) => localTerminals(c).map((p) => [p.x, p.z]);
 const HB = mm(2.5); // başlık plastiği yüksekliği: kart alt yüzü
@@ -63,7 +64,7 @@ function facePlane(w, d, draw, { px, rough = 0.5, metal = 0, max = 512 } = {}) {
   const p = px ?? Math.min(140, max / Math.max(w, d));
   const S = { px: p, w, d, x: (u) => (u + w / 2) * p, z: (u) => (u + d / 2) * p, r: (u) => u * p, silk: '#f2f2ee', padCol: '#d4d7dc' };
   const tex = canvasTex(w * p, d * p, (ctx) => draw(ctx, S));
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tex, roughness: rough, metalness: metal, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), surfStd({ map: tex, roughness: rough, metalness: metal, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   m.rotation.x = -Math.PI / 2;
   m.userData.keep = true;
   return m;
@@ -80,7 +81,7 @@ function ledSmd(s, g, x, y, z, color, { rot = 0, size = 0.8 } = {}) {
   const body = rbox(mm(2 * size), mm(0.45), mm(1.25 * size), pbr(0xeee7d2, { rough: 0.5 }), mm(0.05));
   body.rotation.y = rot;
   s.add(at(body, x, y + mm(0.22), z));
-  const m = new THREE.MeshStandardMaterial({ color: 0xd9d2c4, emissive: color, emissiveIntensity: 0, roughness: 0.25 });
+  const m = surfStd({ color: 0xd9d2c4, emissive: color, emissiveIntensity: 0, roughness: 0.25 });
   const lens = rbox(mm(1.3 * size), mm(0.35), mm(1.0 * size), m, mm(0.1));
   lens.rotation.y = rot;
   g.add(at(lens, x, y + mm(0.6), z));
@@ -190,7 +191,7 @@ const meshMat = (rep = 2) => {
   const t = meshTex().clone();
   t.repeat.set(rep, rep);
   t.needsUpdate = true;
-  meshMat[key] = new THREE.MeshStandardMaterial({ map: t, metalness: 0.6, roughness: 0.45 });
+  meshMat[key] = surfStd({ map: t, metalness: 0.6, roughness: 0.45 });
   return meshMat[key];
 };
 
@@ -564,7 +565,7 @@ function dht(c) {
   // gövde: alt taban + ızgaralı ön kapak (yüz yukarı)
   const bodyCol = white ? 0xeeeeea : 0x3f8fe0;
   s.add(at(rbox(sw, sh, sl, pbr(bodyCol, { rough: 0.55 }), mm(0.5)), sx, top + mm(0.3) + sh / 2, sz));
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(sw - mm(0.9), sl - mm(0.9)), new THREE.MeshStandardMaterial({ map: gridTex(white), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -1 }));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(sw - mm(0.9), sl - mm(0.9)), surfStd({ map: gridTex(white), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -1 }));
   face.rotation.x = -Math.PI / 2;
   face.userData.keep = true;
   g.add(at(face, sx, top + mm(0.3) + sh + mm(0.01), sz));
@@ -633,7 +634,7 @@ function pir(c) {
   // lens tabanı (kare beyaz çerçeve) ve Fresnel kubbe Ø23
   const lensWhite = pbr(0xf4f2ec, { rough: 0.6 });
   s.add(at(rbox(mm(24.2), mm(3.2), mm(24.2), lensWhite, mm(0.6)), cx, top + mm(1.6), cz));
-  const domeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: fresnelTex(), roughness: 0.55, emissive: 0xff2222, emissiveIntensity: 0 });
+  const domeMat = surfStd({ color: 0xffffff, map: fresnelTex(), roughness: 0.55, emissive: 0xff2222, emissiveIntensity: 0 });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(mm(11.5), 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
   dome.position.set(cx, top + mm(3.1), cz);
   g.add(dome);
@@ -749,7 +750,7 @@ function neopixel(c) {
     b.rotation.y = rot;
     s.add(at(b, x, TOP + mm(0.75), z));
     if (!ring) chip0805(s, x, z - mm(3.9), TOP, 'c');
-    const m = new THREE.MeshStandardMaterial({ color: 0xf8fafc, map: ws2812Tex(), emissive: 0x000000, emissiveIntensity: 2.2, roughness: 0.25 });
+    const m = surfStd({ color: 0xf8fafc, map: ws2812Tex(), emissive: 0x000000, emissiveIntensity: 2.2, roughness: 0.25 });
     const top = new THREE.Mesh(new THREE.PlaneGeometry(mm(4.4), mm(4.4)), m);
     top.rotation.set(-Math.PI / 2, 0, rot);
     top.userData.keep = true;
@@ -881,7 +882,7 @@ function stepper(c) {
   const leds = [];
   for (let i = 0; i < 4; i++) {
     const [x, z] = B.P(mm(12.6), -mm(4.5) + i * mm(3.2));
-    const m = new THREE.MeshStandardMaterial({ color: 0x7a1d1d, emissive: 0xff2020, emissiveIntensity: 0, roughness: 0.35 });
+    const m = surfStd({ color: 0x7a1d1d, emissive: 0xff2020, emissiveIntensity: 0, roughness: 0.35 });
     const led = lathe([[mm(0.01), 0], [mm(1.75), 0], [mm(1.75), mm(0.9)], [mm(1.5), mm(0.9)], [mm(1.5), mm(3.4)], [mm(1.2), mm(4.4)], [mm(0.6), mm(4.85)], [mm(0.01), mm(5)]], m, 16);
     led.userData.keep = true;
     g.add(at(led, x, top + mm(1), z));
@@ -1019,7 +1020,7 @@ function oled(c) {
   const { s, top } = B;
   // cam modül 26,7 × 19,26 × 1,4 mm: üst cam + sürücü çıkıntısı, FPC kartın arka kenarından dolanır
   const gz = B.cz - d / 2 + mm(3) + mm(19.26) / 2;
-  const glass = pbr(0x0b0c0f, { rough: 0.12, metal: 0.25 });
+  const glass = pbr(0x0b0c0f, { rough: 0.12, surf: 'screenGlass' });
   s.add(at(rbox(mm(26.7), mm(0.7), mm(19.26), glass, mm(0.1)), B.cx, top + mm(0.25) + mm(0.35), gz));
   s.add(at(rbox(mm(26.7), mm(0.7), mm(16.4), glass, mm(0.1)), B.cx, top + mm(0.95) + mm(0.35), gz + mm(1.43)));
   s.add(at(rbox(mm(13), mm(0.4), mm(0.9), pbr(0x2a2c31, { metal: 0.4, rough: 0.3 }), 0), B.cx, top + mm(1.15), gz - mm(8.3)));
@@ -1146,7 +1147,7 @@ function keypad(c) {
   rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   rg.setIndex(idx);
   rg.computeVertexNormals();
-  const rib = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ map: ribbonTex, roughness: 0.4, side: THREE.DoubleSide }));
+  const rib = new THREE.Mesh(rg, surfStd({ map: ribbonTex, roughness: 0.4, side: THREE.DoubleSide }));
   rib.userData.keep = true;
   g.add(rib);
   g.userData.keys = keys;
@@ -1254,7 +1255,7 @@ function irrecv(c) {
   }, { rough: 0.45 });
   g.add(at(face, 0, mm(6.52), rz));
   g.add(bake(s));
-  const ledMat = new THREE.MeshStandardMaterial({ color: 0x5a5560, emissive: 0xff2020, emissiveIntensity: 0, roughness: 0.2, transparent: true, opacity: 0.85 });
+  const ledMat = surfStd({ color: 0x5a5560, emissive: 0xff2020, emissiveIntensity: 0, roughness: 0.2, transparent: true, opacity: 0.85 });
   const led = new THREE.Mesh(new THREE.SphereGeometry(mm(1.8), 14, 10), ledMat);
   led.position.set(0, mm(3.5), rz + rl / 2 + mm(0.4));
   led.userData.keep = true;
@@ -1311,7 +1312,7 @@ function tm1637(c) {
     const segs = [];
     const ox = dx + [-10.9, -3.9, 3.9, 10.9][k] * mm(1);
     for (const [sx, sz, horiz] of SEG) {
-      const m = new THREE.MeshStandardMaterial({ color: offM, emissive: color, emissiveIntensity: 0, roughness: 0.5 });
+      const m = surfStd({ color: offM, emissive: color, emissiveIntensity: 0, roughness: 0.5 });
       const mesh = new THREE.Mesh(horiz ? geoH : geoV, m);
       const z = sz * hz * 2;
       mesh.position.set(ox + sx * hx - z * slant, fy, dz + z);
@@ -1322,7 +1323,7 @@ function tm1637(c) {
     }
     digits.push(segs);
   }
-  const colon = new THREE.MeshStandardMaterial({ color: offM, emissive: color, emissiveIntensity: 0, roughness: 0.5 });
+  const colon = surfStd({ color: offM, emissive: color, emissiveIntensity: 0, roughness: 0.5 });
   for (const z of [-1.4, 1.4]) {
     const dot = new THREE.Mesh(new THREE.CylinderGeometry(mm(0.55), mm(0.55), mm(0.05), 12), colon);
     dot.position.set(dx - mm(z) * slant, fy, dz + mm(z));
@@ -1373,7 +1374,7 @@ function max7219(c) {
   mapT.colorSpace = THREE.SRGBColorSpace;
   const emT = new THREE.CanvasTexture(emC);
   emT.colorSpace = THREE.SRGBColorSpace;
-  const fm = new THREE.MeshStandardMaterial({ map: mapT, emissive: 0xffffff, emissiveMap: emT, emissiveIntensity: 1, roughness: 0.45 });
+  const fm = surfStd({ map: mapT, emissive: 0xffffff, emissiveMap: emT, emissiveIntensity: 1, roughness: 0.45 });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(mm(31.6), mm(31.6)), fm);
   face.rotation.x = -Math.PI / 2;
   face.position.set(mx, my + mm(7.82), mz);
@@ -1502,7 +1503,7 @@ function hc05(c) {
   });
   const { s, top } = B;
   const [lx, lz] = B.P(mm(5.8), B.loc[0][1] - mm(7.4));
-  const ledMat = new THREE.MeshStandardMaterial({ color: 0xd9d2c4, emissive: 0xff2020, emissiveIntensity: 0, roughness: 0.25 });
+  const ledMat = surfStd({ color: 0xd9d2c4, emissive: 0xff2020, emissiveIntensity: 0, roughness: 0.25 });
   s.add(at(rbox(mm(1.6), mm(0.45), mm(1), pbr(0xeee7d2, { rough: 0.5 }), mm(0.05)), lx, top + mm(0.22), lz));
   const lens = rbox(mm(1.0), mm(0.3), mm(0.8), ledMat, mm(0.08));
   g.add(at(lens, lx, top + mm(0.55), lz));

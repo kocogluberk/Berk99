@@ -5,6 +5,7 @@ import { mm, M, pbr, at, rbox, cylY, cylX, cylZ, lathe, latheX, wirePath, strip,
 import { addGlow } from '../common.js';
 import { MODELS as BASE } from '../parts.js';
 import { localTerminals } from '../../parts/index.js';
+import { surfStd } from './surface.js';
 
 const T = (c) => localTerminals(c).map((p) => [p.x, p.z]);
 const ease = (a, b, dt, k) => a + (b - a) * Math.min(1, (dt || 0) * k);
@@ -199,7 +200,7 @@ function cellMesh(info, label, s = -1) {
   const geo = new THREE.CylinderGeometry(r, r, L - mm(0.8), 40, 1, true);
   geo.rotateZ(s < 0 ? PI / 2 : -PI / 2);
   const tex = cellTex(info, label);
-  g.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.32, metalness: 0.15 })));
+  g.add(new THREE.Mesh(geo, surfStd({ map: tex, roughness: 0.32, metalness: 0.15 })));
   // omuz kıvrımları ve uç kapakları
   for (const e of [-1, 1]) {
     const sh = latheX(e < 0 ? [[0, r * 0.9], [mm(0.4), r]] : [[0, r], [mm(0.4), r * 0.9]], M.nickel(), 40);
@@ -316,7 +317,7 @@ function coinCell(pins) {
   // BS-7 tipi tutucu: yuvarlak taban + açık önlü yarım çember duvar
   g.add(at(cylY(mm(12), mm(12), mm(1.6), abs, 48), 0, mm(0.8), zc));
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(mm(12), mm(12), mm(4.6), 40, 1, true, PI * 0.72, PI * 1.56), pbr(0x17181a, { rough: 0.55 }));
-  wall.material = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.55, side: THREE.DoubleSide });
+  wall.material = surfStd({ color: 0x17181a, roughness: 0.55, side: THREE.DoubleSide });
   wall.position.set(0, mm(2.3), zc);
   g.add(wall);
   // CR2032: Ø20 × 3,2 mm, + kutup üst yüz
@@ -651,7 +652,7 @@ function solar(c) {
   pivot.position.set(0, mm(4), -mm(9));
   pivot.rotation.x = tilt;
   g.add(pivot);
-  const top = new THREE.MeshStandardMaterial({ map: solarTex(), roughness: 0.16, metalness: 0.15, emissive: 0x1a3cff, emissiveIntensity: 0, roughnessMap: grainTex() });
+  const top = surfStd({ map: solarTex(), roughness: 0.16, metalness: 0.15, emissive: 0x1a3cff, emissiveIntensity: 0, roughnessMap: grainTex() });
   const edge = pbr(0x141517, { rough: 0.6 });
   const panel = new THREE.Mesh(new THREE.BoxGeometry(PW, PT, PD), [edge, edge, top, edge, edge, edge]);
   panel.position.set(0, PT / 2, -PD / 2);
@@ -891,7 +892,7 @@ function fuse(c) {
   const yF = mm(7);
   const capR = mm(2.75);
   const capL = mm(6);
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.1, depthWrite: false });
+  const glassMat = surfStd({ color: 0xe0f2fe, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.1, depthWrite: false });
   const glass = cylX(mm(2.5), mm(15), glassMat, 32);
   glass.position.y = yF;
   g.add(glass);
@@ -918,7 +919,7 @@ function fuse(c) {
   capTxt.position.set(-(mm(10) - capL / 2), yF, capR + mm(0.02));
   g.add(capTxt);
   // klipsler (kalaylı fosfor bronz): yarım çember kavrama + gövde + taban + pin
-  clipMat ??= new THREE.MeshStandardMaterial({ color: 0xd2d6da, metalness: 1, roughness: 0.3, side: THREE.DoubleSide });
+  clipMat ??= surfStd({ color: 0xd2d6da, metalness: 1, roughness: 0.3, side: THREE.DoubleSide });
   const rC = capR + mm(0.25);
   for (const [px, pz] of pins) {
     const s = Math.sign(px) || 1;
@@ -981,7 +982,7 @@ function supercap(c) {
   const F = fmtF(c.props.capacitance);
   const tex = canvasTex(512, 256, (ctx, w, h) => capLabelDraw(ctx, w, h, F));
   tex.wrapS = THREE.RepeatWrapping;
-  const sleeveMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, roughnessMap: grainTex() });
+  const sleeveMat = surfStd({ map: tex, roughness: 0.35, roughnessMap: grainTex() });
   const sideH = L - mm(2.4);
   can.add(at(new THREE.Mesh(new THREE.CylinderGeometry(r, r, sideH, 48, 1, true, -PI), sleeveMat), 0, lift + mm(1.6) + sideH / 2, 0));
   const dark = pbr(0x121316, { rough: 0.35 });
@@ -1045,8 +1046,8 @@ function transformer(c) {
   const CX = mm(20);
   const CY = mm(24);
   const CZ = mm(10);
-  const steelSide = new THREE.MeshStandardMaterial({ map: lamTex(true), metalness: 0.6, roughness: 0.45 });
-  const steelTop = new THREE.MeshStandardMaterial({ map: lamTex(false), metalness: 0.6, roughness: 0.45 });
+  const steelSide = surfStd({ map: lamTex(true), metalness: 0.6, roughness: 0.45 });
+  const steelTop = surfStd({ map: lamTex(false), metalness: 0.6, roughness: 0.45 });
   const face = pbr(0x80858c, { metal: 0.7, rough: 0.42 });
   const core = new THREE.Mesh(new THREE.BoxGeometry(CX, CY, CZ), [steelSide, steelSide, steelTop, steelTop, face, face]);
   core.position.set(0, cy0 + CY / 2, 0);
@@ -1295,7 +1296,7 @@ function relay(c) {
   g.add(at(rbox(mm(0.8), mm(11), mm(3), cu, 0), mm(7.5), yb + mm(5.5), -mm(4)), at(rbox(mm(0.8), mm(11), mm(3), cu, 0), mm(7.5), yb + mm(5.5), mm(4)));
   g.add(at(cylY(mm(0.9), mm(0.9), mm(0.6), M.solder(), 12), mm(5.6), yb + mm(10.2), 0), at(cylY(mm(0.9), mm(0.9), mm(0.6), M.solder(), 12), mm(5.6), yb + mm(12.8), 0));
   // kapak
-  const cover = new THREE.MeshStandardMaterial({ color: 0x2a5fd6, roughness: 0.28, metalness: 0.05, transparent: true, opacity: 0.7 });
+  const cover = surfStd({ color: 0x2a5fd6, roughness: 0.28, metalness: 0.05, transparent: true, opacity: 0.7 });
   g.add(at(rbox(L, H - baseH, W, cover, mm(0.6)), 0, yb + (H - baseH) / 2, 0));
   const lbl = decal(L * 0.92, W * 0.86, (ctx, w, h) => {
     ctx.fillStyle = '#eef3fb';
@@ -1352,7 +1353,7 @@ function rgbled(c) {
   const fl = r + mm(0.4);
   const Hd = mm(8.6);
   const lift = mm(3);
-  const domeMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, roughness: 0.38, metalness: 0, transparent: true, opacity: 0.9, emissive: 0x000000, emissiveIntensity: 0 });
+  const domeMat = surfStd({ color: 0xb8bcc4, roughness: 0.38, metalness: 0, transparent: true, opacity: 0.9, emissive: 0x000000, emissiveIntensity: 0 });
   const prof = [[0.0005, 0], [fl, 0], [fl, mm(1)], [r, mm(1)], [r, Hd - r]];
   for (let i = 1; i <= 12; i++) {
     const a = (i / 12) * (PI / 2);

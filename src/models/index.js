@@ -19,6 +19,7 @@ import { MODELS as REAL_ROBOT } from './real/robotparts.js';
 import { MODELS as REAL_DRONE } from './real/droneparts.js';
 import { getPart, localTerminals } from '../parts/index.js';
 import { WIRE_Y, mergeStatic } from './common.js';
+import { surfStd } from './real/surface.js';
 
 const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE, ...REAL_POWER, ...REAL_OUTPUT, ...REAL_MOD_A, ...REAL_MOD_B, ...REAL_NEW, ...REAL_ROBOT, ...REAL_DRONE };
 
@@ -30,9 +31,9 @@ for (const geo of [markerGeo, pinGeo, junctionGeo]) geo.userData.shared = true;
 
 /** Statik mesh birleştirme açık mı (karşılaştırma ve tanılama için kapatılabilir). */
 export const MODEL_OPTS = { merge: true };
-const markerMat = new THREE.MeshStandardMaterial({ color: 0x8e949c, metalness: 0.85, roughness: 0.38 }); // lehim pedi tonu
-const pinMat = new THREE.MeshStandardMaterial({ color: 0xe5c158, metalness: 0.9, roughness: 0.3 });
-const junctionMat = new THREE.MeshStandardMaterial({ color: 0xb0b6bf, metalness: 0.8, roughness: 0.3 });
+const markerMat = surfStd({ color: 0x8e949c, metalness: 0.85, roughness: 0.38 }); // lehim pedi tonu
+const pinMat = surfStd({ color: 0xe5c158, metalness: 0.9, roughness: 0.3 });
+const junctionMat = surfStd({ color: 0xb0b6bf, metalness: 0.8, roughness: 0.3 });
 
 /** Parça için 3B nesne. Alt nesnelerin userData.compId'si tıklama tespiti içindir. */
 export function buildModel(comp) {

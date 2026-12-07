@@ -8,6 +8,7 @@ import { MODELS as BASE } from '../parts.js';
 import { MODELS as V5 } from '../v5.js';
 import { LED_COLORS, BJT_MODELS, NMOS_MODELS } from '../../parts/semi.js';
 import { localTerminals } from '../../parts/index.js';
+import { surfStd } from './surface.js';
 
 const T = (c) => localTerminals(c).map((p) => [p.x, p.z]);
 
@@ -30,7 +31,7 @@ function resistor(c) {
     // tel sargılı seramik (SQP 5 W: 22 × 9,5 × 9 mm; 10 W: 48 × 9,5 × 9)
     const L = mm(p.ratedPower >= 10 ? 26 : 22);
     const s = mm(9.5);
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf3f1ea, roughness: 0.92 });
+    const bodyMat = surfStd({ color: 0xf3f1ea, roughness: 0.92 });
     const y = s / 2 + mm(1);
     g.add(at(rbox(L, s, s, bodyMat, mm(0.8)), 0, y, 0));
     g.add(at(printText([`${p.ratedPower}W ${fmtR(p.resistance)}J`], L * 0.8, s * 0.5, { color: '#1f2937', opacity: 0.95 }), 0, y + s / 2 + mm(0.02), 0));
@@ -42,7 +43,7 @@ function resistor(c) {
   const metalFilm = p.kind === 'metal';
   const L = mm(lMm);
   const R = mm(dMm) / 2;
-  const bodyMat = new THREE.MeshStandardMaterial({ color: metalFilm ? 0x5f95d6 : 0xd8c29a, roughness: 0.5 });
+  const bodyMat = surfStd({ color: metalFilm ? 0x5f95d6 : 0xd8c29a, roughness: 0.5 });
   // köpek kemiği profili: uç kapakları gövdeden %10 kalın
   const prof = [
     [-L / 2, 0.0005],

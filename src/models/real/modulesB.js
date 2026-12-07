@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mm, UNIT_MM, M, pbr, at, rbox, cylY, cylX, lathe, printText, decal, canvasTex, wirePath, strip, extrudeXZ, circlePts, pcb, silkText, silkRect, silkPad, headerDown, maleHeaderUp, smd, electrolyticCan, to220 } from './kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { localTerminals } from '../../parts/index.js';
+import { surfStd } from './surface.js';
 
 const u = mm;
 const tmm = (v) => v * UNIT_MM; // sahne birimi → mm
@@ -230,7 +231,7 @@ function led(t, x, z, color, rot = 0) {
   g.add(at(rbox(u(1.6), u(0.3), u(0.8), pbr(0xece6d6, { rough: 0.5 }), u(0.05)), 0, u(0.15), 0));
   for (const s of [-1, 1]) g.add(at(rbox(u(0.3), u(0.32), u(0.82), M.tin(), 0), s * u(0.65), u(0.16), 0));
   const off = new THREE.Color(color).lerp(new THREE.Color(0xf2efe6), 0.62).multiplyScalar(0.8);
-  const m = new THREE.MeshStandardMaterial({ color: off, emissive: color, emissiveIntensity: 0, roughness: 0.25, transparent: true, opacity: 0.92 });
+  const m = surfStd({ color: off, emissive: color, emissiveIntensity: 0, roughness: 0.25, transparent: true, opacity: 0.92 });
   const lens = rbox(u(1.0), u(0.28), u(0.72), m, u(0.08));
   g.add(at(lens, 0, u(0.42), 0));
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(u(4.5), u(4.5)), new THREE.MeshBasicMaterial({ map: glowTex(), color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -602,7 +603,7 @@ function touch(c) {
     },
   });
   const { g, top } = B;
-  const padMat = new THREE.MeshStandardMaterial({ color: 0xd0383e, roughness: 0.38, metalness: 0.15, emissive: 0xffc04a, emissiveIntensity: 0 });
+  const padMat = surfStd({ color: 0xd0383e, roughness: 0.38, metalness: 0.15, emissive: 0xffc04a, emissiveIntensity: 0 });
   const pad = cylY(u(4.25), u(4.25), u(0.05), padMat, 40);
   pad.position.set(0, u(0.03), u(-2.6));
   top.add(pad);

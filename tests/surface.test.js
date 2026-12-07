@@ -159,3 +159,25 @@ test('kademe: program anahtarı ve yeniden derleme işareti', () => {
   assert.ok(Math.abs(sh.uniforms.surfP.value.x - 5.08 / S.SURFACES.epoxy.tile) < 1e-6);
   assert.equal(sh.uniforms.surfE.value.y, S.METAL_CAP);
 });
+
+test('three biçimli parametrelerle yüzey: surfStd / surfPhys; yazılar ve ekranlar ışıklı', async () => {
+  const a = S.surfStd({ color: 0xd8dce2, metalness: 0.92, roughness: 0.28 });
+  assert.ok(a.isSurfMaterial && a.metalness === 1 && a.surf.cls === 'tin');
+  assert.notEqual(a, S.surfStd({ color: 0xd8dce2, metalness: 0.92, roughness: 0.28 }));
+  assert.equal(S.surfStd({ color: 0x333333, metalness: 0.05, surf: 'esd' }).surf.cls, 'esd');
+  assert.equal(S.surfStd({ color: 0x333333, metalness: 0.05 }).metalness, 0);
+  const p = S.surfPhys({ color: 0xff0000, clearcoat: 0.4, surf: 'pvc' });
+  assert.ok(p.isMeshPhysicalMaterial && p.clearcoat === 0.4);
+  assert.equal(S.surfStd({ color: 0xffffff, transparent: true, opacity: 0.4 }).surf.cls, 'glass');
+  const { printText, decal } = await import('../src/models/real/kit.js');
+  const { screen, textPlane } = await import('../src/models/common.js');
+  for (const m of [printText('ABC', 1, 0.5), decal(1, 1, () => {}), textPlane('x', 1, 1)]) {
+    assert.ok(m.material.isMeshStandardMaterial, 'baskı ışıklı olmalı');
+    assert.equal(m.material.surf.cls, 'ink');
+    assert.ok(m.material.map);
+  }
+  const sc = screen(1, 0.5);
+  assert.ok(sc.material.isMeshPhysicalMaterial && sc.material.emissiveMap && sc.material.clearcoat === 1);
+  assert.equal(sc.material.surf.cls, 'screenGlass');
+  assert.equal(typeof sc.userData.draw, 'function');
+});

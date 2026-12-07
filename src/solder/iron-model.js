@@ -1,7 +1,8 @@
 // Havya, lehim teli, pompa ve fitil için basit 3B modeller (sahnenin araç grubunda durur).
 import * as THREE from 'three';
+import { surfStd } from '../models/real/surface.js';
 
-const m = (color, metalness = 0.2, roughness = 0.5, extra = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
+const m = (color, metalness = 0.2, roughness = 0.5, extra = {}) => surfStd({ color, metalness, roughness, ...extra });
 
 /** Ucu orijinde, gövdesi yukarı-geriye eğik havya. setHeat(0..1) ucu kızartır. */
 export function buildIron() {

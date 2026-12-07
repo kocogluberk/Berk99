@@ -7,6 +7,7 @@ import { mm, M, pbr, at, rbox, cylY, cylX, cylZ, lathe, latheX, wirePath, strip,
 import { dipWith, pkg92, pkg220 } from './passive.js';
 import { addGlow } from '../common.js';
 import { localTerminals } from '../../parts/index.js';
+import { surfStd, surfPhys } from './surface.js';
 
 const T = (c) => localTerminals(c).map((p) => [p.x, p.z]);
 const PI = Math.PI;
@@ -75,7 +76,7 @@ function ledChip(x, z, y, color, rot = 0) {
   const g = new THREE.Group();
   g.add(at(rbox(mm(1.6), mm(0.4), mm(0.8), pbr(0xf3eedf, { rough: 0.5 }), mm(0.05)), 0, mm(0.2), 0));
   const c = new THREE.Color(color);
-  const mat = new THREE.MeshStandardMaterial({ color: c.clone().lerp(new THREE.Color(0xffffff), 0.45), emissive: c, emissiveIntensity: 0, roughness: 0.25, transparent: true, opacity: 0.92 });
+  const mat = surfStd({ color: c.clone().lerp(new THREE.Color(0xffffff), 0.45), emissive: c, emissiveIntensity: 0, roughness: 0.25, transparent: true, opacity: 0.92 });
   g.add(at(rbox(mm(1.1), mm(0.3), mm(0.75), mat, mm(0.1)), 0, mm(0.5), 0));
   for (const s of [-1, 1]) g.add(at(rbox(mm(0.3), mm(0.42), mm(0.82), M.tin(), 0), s * mm(0.7), mm(0.21), 0));
   g.position.set(x, y, z);
@@ -324,7 +325,7 @@ function tantalum(c) {
   const cv = uF * V;
   const [w, h, t] = cv <= 120 ? [4.6, 7.5, 3] : cv <= 400 ? [5.5, 8.8, 3.5] : [6.5, 10.5, 4.2];
   const lift = mm(2.4);
-  const bodyMat = new THREE.MeshPhysicalMaterial({ color: 0xe3a11c, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.2 });
+  const bodyMat = surfPhys({ color: 0xe3a11c, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.2 });
   const geo = new THREE.SphereGeometry(1, 32, 22);
   // damla: üst yarım küre geniş, alt kısım daralır
   const pos = geo.attributes.position;
@@ -859,7 +860,7 @@ function laser(c) {
   // ön mercek ve ışık noktası
   const tipZ = lz - mm(6.8);
   g.add(at(cylZ(mm(2), mm(0.2), pbr(0x101012, { rough: 0.1 }), 24), lx, ly, tipZ));
-  const dotMat = new THREE.MeshStandardMaterial({ color: 0x5a1010, emissive: 0xff1a1a, emissiveIntensity: 0, roughness: 0.2 });
+  const dotMat = surfStd({ color: 0x5a1010, emissive: 0xff1a1a, emissiveIntensity: 0, roughness: 0.2 });
   g.add(at(cylZ(mm(0.7), mm(0.25), dotMat, 16), lx, ly, tipZ - mm(0.05)));
   // ışın: toplamalı karışımlı ince koni
   const beamMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
@@ -898,7 +899,7 @@ function peltier(c) {
     for (let i = 0; i < 18; i++) ctx.fillRect(4 + i * 14, 6, 8, H - 12);
   });
   pel.wrapS = THREE.RepeatWrapping;
-  const mid = rbox(mm(39), mm(2.2), mm(39), new THREE.MeshStandardMaterial({ map: pel, roughness: 0.7 }), 0);
+  const mid = rbox(mm(39), mm(2.2), mm(39), surfStd({ map: pel, roughness: 0.7 }), 0);
   g.add(at(mid, 0, mm(1.9), zc));
   const lbl = ptext(['TEC1-12706', 'S/N 2311A'], mm(26), mm(10), { color: '#22252a', opacity: 0.9, weight: 700 });
   g.add(at(lbl, 0, mm(3.81), zc));
@@ -954,7 +955,7 @@ function meshMat(rx, ry) {
     const t = meshTexture().clone();
     t.repeat.set(rx, ry);
     t.needsUpdate = true;
-    meshMats[k] = new THREE.MeshStandardMaterial({ map: t, metalness: 0.75, roughness: 0.42 });
+    meshMats[k] = surfStd({ map: t, metalness: 0.75, roughness: 0.42 });
   }
   return meshMats[k];
 }
@@ -1083,7 +1084,7 @@ function waterlevel(c) {
   const [, tipZ] = P(0, -31);
   const wGeo = new THREE.BoxGeometry(W + mm(2), mm(4), 1);
   wGeo.translate(0, 0, 0.5);
-  const water = new THREE.Mesh(wGeo, new THREE.MeshStandardMaterial({ color: 0x3f8fe0, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.32, depthWrite: false }));
+  const water = new THREE.Mesh(wGeo, surfStd({ color: 0x3f8fe0, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.32, depthWrite: false }));
   water.position.set(cx, mm(3.3), tipZ - mm(0.5));
   water.raycast = () => {};
   water.scale.z = 1e-3;
@@ -1255,7 +1256,7 @@ function flex(c) {
   const N = 28;
   const geo = new THREE.BoxGeometry(Ws, Ls, Ts, 1, N, 1);
   geo.translate(0, Ls / 2, 0);
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4 });
+  const mat = surfStd({ map: tex, roughness: 0.4 });
   const bar = new THREE.Mesh(geo, [pbr(0x1c1d20, { rough: 0.5 }), pbr(0x1c1d20, { rough: 0.5 }), pbr(0x1c1d20, { rough: 0.5 }), pbr(0x1c1d20, { rough: 0.5 }), mat, pbr(0xd8cfae, { rough: 0.5 })]);
   bar.position.y = base;
   g.add(bar);

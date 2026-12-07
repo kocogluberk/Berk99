@@ -5,6 +5,7 @@ import { mm, M, pbr, at, rbox, cylY, wirePath, printText } from './kit.js';
 import { moduleBoard, ledChip, setLed, r0603, c0603 } from './newparts.js';
 import { localTerminals } from '../../parts/index.js';
 import { MOTORS, PROPS } from '../../drone/catalog.js';
+import { surfStd } from './surface.js';
 
 const PI = Math.PI;
 /** Kart üstünde birkaç 0603 direnç/kondansatör */
@@ -17,7 +18,7 @@ const wire = (pts, col, r = mm(0.9)) => wirePath(pts.map(([x, y, z]) => new THRE
 /** Kare doku etiketi (pil sargısı) */
 function wrapLabel(text, sub, w, d, bg, fg = '#111') {
   const m = printText([text, sub], w, d, { color: fg, weight: 800 });
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: bg, roughness: 0.5 }));
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(w, d), surfStd({ color: bg, roughness: 0.5 }));
   back.rotation.x = -PI / 2;
   const g = new THREE.Group();
   g.add(back, at(m, 0, mm(0.05), 0));

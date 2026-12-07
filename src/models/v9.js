@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mat, metal, blackPlastic, box, cyl, hcyl, wireSeg, textPlane, screen, leg } from './common.js';
 import { localTerminals } from '../parts/index.js';
 import { LED_COLORS } from '../parts/semi.js';
+import { surfStd } from './real/surface.js';
 
 const GOLD = () => mat(0xd4af37, 0.9, 0.3);
 const PCB = {
@@ -67,7 +68,7 @@ function moduleBoard(c, { w = 0, d = 2.2, color = PCB.blue, y = 0.55, label = ''
 
 /** Küçük SMD LED (durum göstergesi) */
 function smdLed(color, x, y, z) {
-  const m = new THREE.MeshStandardMaterial({
+  const m = surfStd({
     color: 0x334155,
     emissive: color,
     emissiveIntensity: 0,
@@ -474,7 +475,7 @@ function trafficmod(c) {
     color: PCB.black,
   });
   const lights = [0xef4444, 0xf59e0b, 0x22c55e].map((col, i) => {
-    const m = new THREE.MeshStandardMaterial({
+    const m = surfStd({
       color: 0x3f3f46,
       emissive: col,
       emissiveIntensity: 0,
@@ -499,7 +500,7 @@ function rgbstrip(c) {
   g.add(box(len, 0.05, 0.9, mat(0xf8fafc, 0.1, 0.6), len / 2 - 0.9, 0.03, z));
   const leds = [];
   for (let i = 0; i < n * 2; i++) {
-    const m = new THREE.MeshStandardMaterial({
+    const m = surfStd({
       color: 0xf1f5f9,
       emissive: 0xffffff,
       emissiveIntensity: 0,

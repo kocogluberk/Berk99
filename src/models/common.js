@@ -1,7 +1,7 @@
 // 3B modeller için ortak malzemeler ve yardımcılar.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SurfStandardMaterial, classify, surfParams } from './real/surface.js';
+import { SurfStandardMaterial, classify, surfParams, surfStd, surfPhys } from './real/surface.js';
 
 export const WIRE_Y = 0.18;
 
@@ -79,21 +79,21 @@ export function textPlane(text, w, h, { color = '#ffffff', bg = null, font = 'bo
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: !bg }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), surfStd({ map: tex, transparent: !bg, roughness: 0.65, metalness: 0, surf: 'ink' }));
   m.rotation.x = -Math.PI / 2;
   m.userData.canvas = c;
   m.userData.tex = tex;
   return m;
 }
 
-/** Değişebilen ekran (ölçü aletleri için): draw(ctx, w, h) ile yeniden çizilir. */
+/** Değişebilen ekran (ölçü aletleri için): draw(ctx, w, h) ile yeniden çizilir. İçerik ışıyan katman, üstünde yansıyan cam. */
 export function screen(w, h, px = 256) {
   const c = document.createElement('canvas');
   c.width = px;
   c.height = Math.round((px * h) / w);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), surfPhys({ color: 0x000000, emissive: 0xffffff, emissiveMap: tex, roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, surf: 'screenGlass' }));
   m.rotation.x = -Math.PI / 2;
   m.userData.draw = (fn) => {
     const ctx = c.getContext('2d');

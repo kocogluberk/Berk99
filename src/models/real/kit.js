@@ -4,7 +4,7 @@
 // LED, pin başlığı, baskı devre kartı (lehim maskesi + serigrafi + pedler), SMD kılıflar, kristal, vida klemens.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { surf, classify, SurfStandardMaterial, surfParams } from './surface.js';
+import { surf, classify, SurfStandardMaterial, surfParams, surfStd, surfPhys } from './surface.js';
 
 export const UNIT_MM = 5.08;
 /** milimetre → sahne birimi */
@@ -110,7 +110,7 @@ export function printText(lines, w, d, { color = '#d9dade', weight = 600, family
     if (TEXT_CACHE.size >= 400) TEXT_CACHE.delete(TEXT_CACHE.keys().next().value);
     TEXT_CACHE.set(key, tex);
   }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), surfStd({ map: tex, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, roughness: 0.7, metalness: 0, surf: 'ink' }));
   m.rotation.x = -Math.PI / 2;
   m.userData.keep = true;
   m.renderOrder = 1;
@@ -120,7 +120,7 @@ export function printText(lines, w, d, { color = '#d9dade', weight = 600, family
 /** Herhangi bir düzlem dokulu yüz (dikey yüzeyler için rotasyonu çağıran ayarlar) */
 export function decal(w, h, draw, { px = 96, opacity = 1, transparent = true } = {}) {
   const tex = canvasTex(w * UNIT_MM * px * 0.5, h * UNIT_MM * px * 0.5, draw);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent, opacity, depthWrite: !transparent, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), surfStd({ map: tex, transparent, opacity, depthWrite: !transparent, polygonOffset: true, polygonOffsetFactor: -2, roughness: 0.6, metalness: 0, surf: 'ink' }));
   m.userData.keep = true;
   return m;
 }
@@ -662,7 +662,7 @@ export function electrolyticCan(uF, V, { sleeve = '#1d2a6b', stripe = '#c8cbd2',
     ctx.restore();
   });
   tex.wrapS = THREE.RepeatWrapping;
-  const sleeveMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0, roughnessMap: grainTex() });
+  const sleeveMat = surfStd({ map: tex, roughness: 0.35, metalness: 0, roughnessMap: grainTex() });
   // gövde: kılıf açık silindir (tam uv: yazı ve şerit doğru sarılır) + alt boyun ve üst kıvrım
   const sideH = l - mm(2.6);
   const sideGeo = new THREE.CylinderGeometry(r, r, sideH, 48, 1, true);
@@ -783,7 +783,7 @@ export function ledPackage(pins, { size = 5, color = 0xff2a2a, lens = 'diffused'
   const cz = (pins[0][1] + pins[1][1]) / 2;
   const tint = new THREE.Color(color);
   const clear = lens === 'clear';
-  const lensMat = new THREE.MeshPhysicalMaterial({
+  const lensMat = surfPhys({
     color: clear ? tint.clone().lerp(new THREE.Color(0xffffff), 0.75) : tint,
     roughness: clear ? 0.05 : 0.35,
     transmission: clear ? 0.92 : 0.45,
@@ -929,7 +929,7 @@ export function tact6(x, z, y, { cap = 0x222326, h = 5 } = {}) {
 export function smdLed(x, z, y, color = 0xff2a2a) {
   const g = new THREE.Group();
   g.add(at(rbox(mm(2), mm(0.5), mm(1.25), pbr(0xf1ebd8, { rough: 0.5 }), mm(0.05)), x, y + mm(0.25), z));
-  const lens = rbox(mm(1.3), mm(0.35), mm(1.0), new THREE.MeshPhysicalMaterial({ color, roughness: 0.2, transmission: 0.5, thickness: 0.05, transparent: true, opacity: 0.9 }), mm(0.1));
+  const lens = rbox(mm(1.3), mm(0.35), mm(1.0), surfPhys({ color, roughness: 0.2, transmission: 0.5, thickness: 0.05, transparent: true, opacity: 0.9 }), mm(0.1));
   g.add(at(lens, x, y + mm(0.62), z));
   g.userData.lens = lens;
   return g;

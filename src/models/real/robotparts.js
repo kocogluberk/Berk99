@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mm, M, pbr, at, rbox, cylY, smd, silkText, trace } from './kit.js';
 import { moduleBoard, ledChip, setLed, r0603, c0603, trim3362, mmL as L } from './newparts.js';
+import { surfStd } from './surface.js';
 
 const PI = Math.PI;
 
@@ -114,7 +115,7 @@ function tcs34725(c) {
   // beyaz LED (5050) ve LDO
   const led = new THREE.Group();
   led.add(at(rbox(mm(5), mm(1.6), mm(5), pbr(0xf6f4ee, { rough: 0.4 }), mm(0.2)), 0, mm(0.8), 0));
-  const lm = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff2c8, emissiveIntensity: 0, roughness: 0.2 });
+  const lm = surfStd({ color: 0xfff6d8, emissive: 0xfff2c8, emissiveIntensity: 0, roughness: 0.2 });
   led.add(at(cylY(mm(1.9), mm(1.9), mm(0.2), lm, 20), 0, mm(1.65), 0));
   led.userData.mat = lm;
   led.position.set(sx + mm(5.6), top, sz);

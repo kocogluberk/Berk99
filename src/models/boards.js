@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mat, metal, blackPlastic, box, cyl, mergeStatic } from './common.js';
 import { breadboardLayout, BB_TOP } from '../parts/breadboard.js';
 import { BOARDS } from '../mcu/boards.js';
+import { surfStd, surfPhys } from './real/surface.js';
 
 // ---------------------------------------------------------------- breadboard
 
@@ -73,7 +74,7 @@ function labelTexture(L) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(L.width, L.depth), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(L.width, L.depth), surfStd({ map: tex, transparent: true, depthWrite: false, roughness: 0.65, metalness: 0, surf: 'ink' }));
   m.rotation.x = -Math.PI / 2;
   return m;
 }
@@ -99,7 +100,7 @@ function boardModel(key) {
     const thick = 0.12;
     const lift = spec.breadboardFriendly ? 0.35 : 0.3;
     // lehim maskesi: hafif parlak vernik (clearcoat); kenarlar FR4 rengi
-    const pcbTop = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: pcbTexture(spec, key, cx, cz, w, d), roughness: 0.5, metalness: 0.05, clearcoat: 0.55, clearcoatRoughness: 0.35 });
+    const pcbTop = surfPhys({ color: 0xffffff, map: pcbTexture(spec, key, cx, cz, w, d), roughness: 0.5, metalness: 0.05, clearcoat: 0.55, clearcoatRoughness: 0.35 });
     const edge = mat(new THREE.Color(spec.color).multiplyScalar(0.55).getHex(), 0.05, 0.7);
     const pcb = new THREE.Mesh(new THREE.BoxGeometry(w, thick, d), [edge, edge, pcbTop, edge, edge, edge]);
     pcb.position.set(cx, lift, cz);
@@ -135,8 +136,8 @@ function boardModel(key) {
     const details = DETAILS[key];
     if (details) details(g, { cx, cz, w, d, top });
     // güç ve dahili LED'ler
-    const onMat = new THREE.MeshStandardMaterial({ color: 0x14532d, emissive: 0x22ff55, emissiveIntensity: 1.5 });
-    const ledMat = new THREE.MeshStandardMaterial({ color: 0x3b2a00, emissive: key === 'esp32' ? 0x3b82f6 : key === 'uno' || key === 'nano' ? 0xffaa00 : 0x22ff55, emissiveIntensity: 0 });
+    const onMat = surfStd({ color: 0x14532d, emissive: 0x22ff55, emissiveIntensity: 1.5 });
+    const ledMat = surfStd({ color: 0x3b2a00, emissive: key === 'esp32' ? 0x3b82f6 : key === 'uno' || key === 'nano' ? 0xffaa00 : 0x22ff55, emissiveIntensity: 0 });
     const ledPos = LED_POS[key] || [cx, cz];
     g.add(box(0.22, 0.08, 0.14, onMat, ledPos[0] + 0.4, top + 0.04, ledPos[1]));
     const bled = box(0.22, 0.08, 0.14, ledMat, ledPos[0], top + 0.04, ledPos[1]);
@@ -275,7 +276,7 @@ function headerStrips(pins) {
 /** Kart üstünde DIP entegre: n pin/yan, 0,5 aralık */
 function dipChip(g, perSide, x, top, z, lines) {
   const len = perSide * 0.5;
-  const epoxy = new THREE.MeshPhysicalMaterial({ color: 0x141518, roughness: 0.55, metalness: 0.05, clearcoat: 0.25, clearcoatRoughness: 0.6 });
+  const epoxy = surfPhys({ color: 0x141518, roughness: 0.55, metalness: 0.05, clearcoat: 0.25, clearcoatRoughness: 0.6 });
   g.add(box(len, 0.42, 1.5, epoxy, x, top + 0.36, z));
   const notch = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.02, 16, 1, false, 0, Math.PI), mat(0x050505, 0, 1));
   notch.rotation.y = -Math.PI / 2;
@@ -298,7 +299,7 @@ function dipChip(g, perSide, x, top, z, lines) {
 
 /** Kart üstünde QFP (kare, dört yanında bacak) */
 function qfp(g, x, top, z, size, text) {
-  g.add(box(size, 0.16, size, new THREE.MeshPhysicalMaterial({ color: 0x17181b, roughness: 0.5, clearcoat: 0.2 }), x, top + 0.08, z));
+  g.add(box(size, 0.16, size, surfPhys({ color: 0x17181b, roughness: 0.5, clearcoat: 0.2 }), x, top + 0.08, z));
   const pin = mat(0xd8dce2, 0.92, 0.28);
   const n = Math.max(4, Math.round(size / 0.12));
   for (let i = 0; i < n; i++) {
@@ -435,7 +436,7 @@ function addChipText(g, text, x, y, z, w, h, color = '#d1d5db') {
   ctx.fillText(text, c.width / 2, c.height / 2);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), surfStd({ map: tex, transparent: true, depthWrite: false, roughness: 0.65, metalness: 0, surf: 'ink' }));
   m.rotation.x = -Math.PI / 2;
   m.position.set(x, y, z);
   g.add(m);
