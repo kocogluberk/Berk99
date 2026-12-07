@@ -196,6 +196,19 @@ export function buildDroneModel(sel) {
     ld.position.set(0, -0.01, 0.01);
     root.add(ld);
   }
+  if (ex.has('tof')) {
+    // ön ToF: küçük kart + iki göz (verici/alıcı)
+    const tof = new THREE.Group();
+    tof.add(new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.018), mat(0x6c2bd9, { roughness: 0.6 })));
+    for (const s of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.003, 10), mat(0x050505, { metalness: 0.5, roughness: 0.2 }));
+      eye.rotation.z = Math.PI / 2;
+      eye.position.set(0.003, 0, s * 0.0045);
+      tof.add(eye);
+    }
+    tof.position.set(cw / 2 + 0.004, -0.004, 0);
+    root.add(tof);
+  }
   if (ex.has('rx')) {
     for (const s of [-1, 1]) {
       const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0012, 0.05, 4), mat(0x111));

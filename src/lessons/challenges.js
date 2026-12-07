@@ -133,6 +133,7 @@ const MISSION_CH = {
   halka: { title: 'Drone görevi: halka parkuru', diff: 2, brief: 'Dört halkanın ortasından **sırayla** geç ve kalkış pistine in. Halkalar: 1 (8, 0) h 3, 2 (16, 8) h 4, 3 (8, 16) h 5, 4 (0, 8) h 3 — X doğu, Y kuzey, metre.', hint: 'Her halka için önündeki ve arkasındaki noktayı sırayla git() ile ver; halkanın yüksekliğinde uç.', bonus: [(r) => ({ text: '★★ ya da daha iyi', ok: r.stars >= 2 }), (r) => ({ text: `★★★ (${r.score} puan)`, ok: r.stars >= 3 })] },
   inis: { title: 'Drone görevi: hassas iniş', diff: 2, brief: 'Kuzeydoğudaki iniş pistinin (18, 12) **tam ortasına** in. Arada 4 m’lik bir bina var.', hint: 'Binanın üstünden yüksekte uç, hedefin üstünde alçal, bekle(1500) ile sallanmayı söndür, sonra in().', bonus: [(r) => ({ text: `Puan ≥ 70 (${r.score})`, ok: r.score >= 70 }), (r) => ({ text: `40 s’den kısa (${sec(r.t)})`, ok: r.t < 40 })] },
   teslimat: { title: 'Drone görevi: paket teslimatı', diff: 3, brief: 'Paketi (−10, 24) noktasındaki teslim alanına **bırak** (yukBirak) ve eve dön. Paket drone’un kütlesine eklenir.', hint: 'Yüksekten uç, alanın üstünde alçal, yukBirak(), sonra yeniden yüksel ve eve dön.', bonus: [(r) => ({ text: '★★ ya da daha iyi', ok: r.stars >= 2 }), (r) => ({ text: `★★★ (${r.score} puan)`, ok: r.stars >= 3 })] },
+  orman: { title: 'Drone görevi: orman geçidi', diff: 3, brief: 'Üç sıra ağacın arasındaki **geçitleri** ön engel sensörüyle (onMesafe) bul ve kuzeydeki açıklığa (0, 32) in. **4,5 m’nin üstüne çıkma** (taçların üstünden uçmak yasak).', hint: 'Burnu kuzeye çevir (don(-90)), 1 m’lik adımlarla ilerle; onMesafe() < 3 ise ileri gitme, sıra boyunca 1,5 m yana kay ve yeniden bak. Kenara gelince arama yönünü çevir.', bonus: [(r) => ({ text: `Puan ≥ 80 (${r.score})`, ok: r.score >= 80 }), (r) => ({ text: `120 s’den kısa (${sec(r.t)})`, ok: r.t < 120 })] },
   ruzgar: { title: 'Drone görevi: rüzgârlı gün', diff: 3, brief: 'Güçlü ve hamleli rüzgârda **20 s** havada kal ve verilen noktalar arasında uç; ortalama sapma puanlanır.', hint: 'Düşük hız (hizAyarla(2)) ve noktalarda kısa bekleme isabeti artırır. Konum tutma rüzgârı düzeltir ama gecikmeyle.', bonus: [(r) => ({ text: `Puan ≥ 65 (${r.score})`, ok: r.score >= 65 }), (r) => ({ text: `80 mAh’ten az pil (${Math.round(r.mah || 0)} mAh)`, ok: (r.mah || 0) < 80 })] },
 };
 function missionChallenge(id) {
@@ -1346,7 +1347,7 @@ export const CHALLENGES = [
     },
     solution: () => droneBench({ sel: { ...DRONE_PRESETS.fs5 }, profile: 'dengeli', pid: { roll: { p: 45, i: 80, d: 30, ff: 120 } } }),
   },
-  ...['halka', 'inis', 'teslimat', 'ruzgar'].map((id) => missionChallenge(id)),
+  ...['halka', 'inis', 'teslimat', 'orman', 'ruzgar'].map((id) => missionChallenge(id)),
 ];
 
 /** Her görevin "boş/başlangıç" hâli puan almamalı, çözümü 3 yıldız almalı (testler bunu doğrular). */

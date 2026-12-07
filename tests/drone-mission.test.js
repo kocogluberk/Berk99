@@ -88,3 +88,22 @@ test('görev skor tablosu: puana göre sıralı, eşitlikte kısa süre önde, e
   assert.equal(rankScore(r.list, { score: 10, t: 5, date: 100 }).rank, 0, 'tabloya giremeyen 0');
   assert.equal(rankScore(undefined, { score: 1, t: 1, date: 1 }).rank, 1);
 });
+
+test('drone görevi: ön ToF sensörü engeli görür, orman geçidi örnek kodu başarılı', async () => {
+  const { DroneBody } = await import('../src/drone/dynamics.js');
+  const b = new DroneBody(PRESETS.fs5, { noise: 0 });
+  b.pos = [0, 3, 0];
+  b.obstacles = [{ type: 'tree', x: 3, z: 0, h: 7, r: 1.5, trunk: 2.45 }];
+  const d = b.rayFront(4);
+  assert.ok(d > 1 && d < 2.2, `ağaç önde: ${d}`);
+  assert.equal(b.rayFront(4, Math.PI / 2), 4, 'yana bakınca boş');
+  b.obstacles = [{ type: 'box', x: 0, z: -3, w: 2, d: 2, h: 5 }];
+  assert.ok(Math.abs(b.rayFront(4, Math.PI / 2) - 1.7) < 0.05, 'kuzeye (sola) bakan ışın kutuyu görür');
+  const r = new MissionRun(PRESETS.f450, 'orman', MISSIONS.orman.code);
+  const res = finish(r);
+  assert.ok(res.ok, res.text);
+  assert.ok(r.notes.some((n) => /ToF/.test(n)), 'ToF tasarıma eklendi');
+  const cheat = new MissionRun(PRESETS.fs5, 'orman', 'void setup(){ kalkis(9); git(0,32,9); in(); } void loop(){}');
+  const c = finish(cheat);
+  assert.ok(!c.ok && /Taçların/.test(c.text), c.text);
+});

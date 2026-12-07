@@ -369,6 +369,7 @@ export const EXTRAS = {
   hd: { name: "Aksiyon kamerası (gövdesiz)", weight: 54, price: 9000 },
   gimbal: { name: "2 eksen gimbal + kamera", weight: 160, price: 4200 },
   lidar: { name: "Alt mesafe sensörü (lidar)", weight: 5, price: 700 },
+  tof: { name: "Ön engel sensörü (ToF, 4 m)", weight: 3, price: 450 },
 };
 
 /** Hazır tasarımlar (seçimler + yük). */

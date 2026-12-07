@@ -145,6 +145,7 @@ const EXTRA_POS = {
   hd: [0.15, 35],
   gimbal: [0.3, -40],
   lidar: [0, -8],
+  tof: [0.42, 0],
 };
 
 /** Pilin varsayılan yeri: büyük gövdede altta, diğerlerinde üstte. */

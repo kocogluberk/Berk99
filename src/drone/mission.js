@@ -199,6 +199,75 @@ void loop() {}
       return { ok: avg < 1.5, score: Math.round(Math.max(0, 100 - avg * 40)), text: `Ortalama sapma ${avg.toFixed(2)} m` };
     },
   },
+  orman: {
+    name: 'Orman geçidi',
+    desc: 'Ağaçların arasından kuzeydeki açıklığa (0, 32) uç ve in. Taçların üstüne çıkmak yasak (en çok 4,5 m); ön engel sensörüyle (onMesafe) yolunu bul.',
+    limit: 200,
+    needs: ['tof'],
+    ceiling: 4.5,
+    // üç sıra ağaç; her sırada tek geçit (X = 4, −3, 1)
+    obstacles: () => [
+      ...[[8, 4], [16, -3], [24, 1]].flatMap(([Y, gap], k) =>
+        [-13, -10.2, -7.4, -4.6, -1.8, 1, 3.8, 6.6, 9.4, 12.2]
+          .map((X) => X + k * 0.7)
+          .filter((X) => Math.abs(X - gap) > 2.9)
+          .concat([gap - 3.3, gap + 3.3])
+          .map((X, i) => tree(X, Y + (i % 2) * 0.4, 6 + ((i * 7) % 5) * 0.4, 1.5)),
+      ),
+      ...SCENERY,
+    ],
+    pads: [
+      { X: 0, Y: 0, r: 1, kind: 'home' },
+      { X: 0, Y: 32, r: 2, kind: 'target' },
+    ],
+    code: `// Orman geçidi: ön engel sensörüyle ağaçların arasından geç
+// onMesafe(): burnun önündeki engele uzaklık (m, en çok 4)
+// mesafeYon(a): burundan a derece sağa (+) / sola (−) bakan ölçüm
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(1.5);          // yavaş: sensörün tepki süresi olsun
+  kalkis(3);               // taçların altında kal (en çok 4,5 m)
+  float x = 0, y = 0;
+  int yonX = 1;            // arama yönü: +1 doğu (sağ), −1 batı (sol)
+  bool ariyor = false;     // bir sıranın önünde geçit mi arıyoruz?
+  don(-90);                // burnu kuzeye çevir (kısa git() yönü değiştirmez)
+  while (y < 29) {
+    if (onMesafe() < 3) {
+      // önü kapalı: sıra boyunca yana kayarak geçit ara
+      if (!ariyor) {
+        // yeni sıra: çapraz bakışla hangi yan daha açık?
+        yonX = (mesafeYon(35) >= mesafeYon(-35)) ? 1 : -1;
+        ariyor = true;
+      }
+      if (x > 10) yonX = -1;
+      if (x < -10) yonX = 1;
+      x += 1.5 * yonX;
+      Serial.print("Engel! x = ");
+      Serial.println(x);
+      git(x, y, 3);        // yana kay (burun kuzeyde kalır)
+    } else {
+      ariyor = false;
+      y = konumY() + 1;    // 1 m ileri
+      git(x, y, 3);
+    }
+  }
+  git(0, 32, 3);
+  in();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const d = Math.hypot(run.body.pos[0], -run.body.pos[2] - 32);
+      const landed = !run.fc.armed && run.body.pos[1] < 0.05 && !run.body.crashed;
+      const maxH = run.trail.reduce((m, p) => Math.max(m, p.h), 0);
+      if (maxH > 4.5) return { ok: false, score: 0, text: `Taçların üstüne çıkıldı (en yüksek ${maxH.toFixed(1)} m > 4,5 m)` };
+      if (!landed || d > 4) return { ok: false, score: 0, text: 'Açıklığa inilmedi.' };
+      const t = run.landT ?? run.t;
+      const score = Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, d - 1) * 15 - Math.max(0, t - 100) / 2)));
+      return { ok: true, score, text: `Açıklığa ${d.toFixed(1)} m, süre ${t.toFixed(1)} s` };
+    },
+  },
 };
 
 // halka puanı
@@ -229,6 +298,8 @@ export const MISSION_API = [
   ['pil()', 'battery', 'Pil yüzdesi (%).'],
   ['pilGerilim()', 'batteryVoltage', 'Pil gerilimi (V).'],
   ['mesafe()', 'distance', 'Alttaki lidarla yere uzaklık (m); lidar yoksa −1.'],
+  ['onMesafe()', 'frontDistance', 'Öndeki engele uzaklık (m, en çok 4); ToF sensörü yoksa −1.'],
+  ['mesafeYon(derece)', 'distanceAt', 'Burundan derece kadar sağa (+) / sola (−) ölçüm (m); ToF yoksa −1.'],
   ['yukBirak()', 'dropPayload', 'Yükü bırak (kütle azalır).'],
   ['fotografCek()', 'takePhoto', 'Konumu kaydeden fotoğraf.'],
 ];
@@ -246,6 +317,11 @@ export class MissionRun {
     if (!s.extras.includes('gps')) {
       s.extras.push('gps');
       this.notes.push('Görev için tasarıma GPS + pusula eklendi (+9 g).');
+    }
+    for (const k of m.needs || []) {
+      if (s.extras.includes(k)) continue;
+      s.extras.push(k);
+      if (k === 'tof') this.notes.push('Görev için tasarıma ön engel sensörü (ToF) eklendi (+3 g).');
     }
     this.sel = s;
     this.body = new DroneBody(s, { noise: opts.noise ?? 1, seed: opts.seed ?? 11, wind: m.wind || [0, 0, 0], gust: m.gust || 0 });
@@ -383,6 +459,8 @@ export class MissionRun {
       pil: () => Math.round(run.body.soc * 100),
       pilGerilim: () => run.body.vbat,
       mesafe: () => (run.sel.extras.includes('lidar') ? run.body.sensors().lidar : -1),
+      onMesafe: () => (run.sel.extras.includes('tof') ? run.body.rayFront(4) : -1),
+      mesafeYon: ([deg]) => (run.sel.extras.includes('tof') ? run.body.rayFront(4, -num(deg) * D2R) : -1),
       yukBirak: () => {
         if (!run.payloadKg) {
           run._print('Uyarı: bu görevde taşınan yük yok.\n');
@@ -427,7 +505,7 @@ export class MissionRun {
       },
     };
     // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', dropPayload: 'yukBirak', takePhoto: 'fotografCek' };
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', distanceAt: 'mesafeYon', dropPayload: 'yukBirak', takePhoto: 'fotografCek' };
     for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
     return {
       builtins: new Map(Object.entries(api)),

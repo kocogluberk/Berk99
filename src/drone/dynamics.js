@@ -278,6 +278,50 @@ export class DroneBody {
     }
   }
 
+  /**
+   * Öne bakan ToF mesafe sensörü: burun yönünde yatay ışın, engellerin bu yükseklikteki
+   * kesitine (ağaç: gövde ya da taç dairesi, kutu: dikdörtgen) uzaklık. Menzil maxD (m).
+   * Sensörün görüş konisi, engeller `beam` (m) kadar şişirilerek yaklaşıklanır.
+   */
+  rayFront(maxD = 4, yawOff = 0, beam = 0.3) {
+    const yaw = qEuler(this.q).yaw + yawOff;
+    const dx = Math.cos(yaw);
+    const dz = -Math.sin(yaw);
+    const [px, y, pz] = this.pos;
+    let best = maxD;
+    for (const o of this.obstacles) {
+      if (o.type === 'tree') {
+        if (y >= o.h) continue;
+        const r = (y < o.trunk ? 0.18 : o.r * (1 - (y - o.trunk) / (o.h - o.trunk + 0.01))) + beam;
+        const ox = o.x - px;
+        const oz = o.z - pz;
+        const tc = ox * dx + oz * dz;
+        const d2 = ox * ox + oz * oz - tc * tc;
+        if (d2 > r * r) continue;
+        const th = Math.sqrt(r * r - d2);
+        const t = tc - th >= 0 ? tc - th : tc + th >= 0 ? 0 : -1;
+        if (t >= 0 && t < best) best = t;
+      } else if (o.type === 'box') {
+        if (y >= o.h || y < 0) continue;
+        let t0 = 0;
+        let t1 = best;
+        for (const [p, d, c, half] of [[px, dx, o.x, o.w / 2 + beam], [pz, dz, o.z, o.d / 2 + beam]]) {
+          if (Math.abs(d) < 1e-9) {
+            if (Math.abs(p - c) > half) t0 = Infinity;
+            continue;
+          }
+          let a = (c - half - p) / d;
+          let b = (c + half - p) / d;
+          if (a > b) [a, b] = [b, a];
+          t0 = Math.max(t0, a);
+          t1 = Math.min(t1, b);
+        }
+        if (t0 <= t1 && t0 < best) best = t0;
+      }
+    }
+    return best >= maxD ? maxD : Math.max(0, best + this.R.n() * 0.01 * this.opts.noise);
+  }
+
   _crash(reason) {
     if (this.crashed) return;
     this.crashed = true;
