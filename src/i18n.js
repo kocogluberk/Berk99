@@ -467,6 +467,8 @@ const DICT = {
   'önceki': 'previous', 'hedef': 'target', 'ölçüm': 'measured', 'hedef ve tepki': 'target and response', 'Oran darbesi (akro)': 'Rate pulse (acro)', 'PID terimleri (roll iç döngü, bilgi için)': 'PID terms (roll inner loop, for reference)', 'PID terimleri (moment katkısı)': 'PID terms (torque contribution)', 'Motor çıkışları (%)': 'Motor outputs (%)',
   'Renkli kavşak': 'Color junction',
   'İzi göster': 'Show trail',
+  'Harita (sonar)': 'Map (sonar)',
+  'Sonar ölçümlerinden doluluk ızgarası: ışın boyunca boş (mavi), uçta engel (kırmızı)': 'Occupancy grid from sonar readings: free along the beam (blue), obstacle at the end (red)',
   'Hayalet tur (henüz yok)': 'Ghost lap (none yet)',
   'Kendi pistini çiz: çizgi, duvar, engel, rampa, renkli bölge, kontrol noktası': 'Draw your own track: line, wall, obstacle, ramp, colored zone, checkpoint',
   'Rakibi ringin dışına it: 3 rauntta 2 galibiyet (beyaz kenarı gör, düşme)': 'Push the opponent out of the ring: win 2 of 3 rounds (watch the white edge, don’t fall off)',

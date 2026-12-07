@@ -176,7 +176,11 @@ export function writeSensors(world, circuit, map, sim = null) {
   const scan = scanAngle(sim, map);
   map.sonars.forEach((id, i) => {
     const c = byId(id);
-    if (c) set(c, 'distance', Math.round(world.sonar(i, i === 0 ? scan : 0)));
+    if (!c) return;
+    const ex = i === 0 ? scan : 0;
+    const d = world.sonar(i, ex);
+    set(c, 'distance', Math.round(d));
+    world.mapRay?.(i, ex, d);
   });
   if (map.arrays?.length) {
     const c = byId(map.arrays[0]);

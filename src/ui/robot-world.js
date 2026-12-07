@@ -370,6 +370,7 @@ export class RobotWindow {
               <button type="button" data-cam="free">Serbest</button>
             </div>
             <label class="rw-check"><input type="checkbox" class="rw-trail" checked> İzi göster</label>
+            <label class="rw-check" title="Sonar ölçümlerinden doluluk ızgarası: ışın boyunca boş (mavi), uçta engel (kırmızı)"><input type="checkbox" class="rw-occ"> 🗺 Harita (sonar)</label>
             <div class="rw-telebox"><label class="rw-check" title="Son 10 saniye: sol/sağ motor gerilimi, hız ve ana sensör — PID ayarı için"><input type="checkbox" class="rw-teleon"> 📈 Telemetri</label><button type="button" class="rw-telecsv" title="Telemetriyi CSV olarak kaydet" hidden>⬇ CSV</button></div>
             <p class="muted rw-telestat" hidden></p>
             <div class="rw-ctl"></div>
@@ -400,6 +401,12 @@ export class RobotWindow {
     $('.rw-trail').onchange = (e) => {
       this.showTrail = e.target.checked;
       if (this.trailLine) this.trailLine.visible = this.showTrail;
+      this._dirty = 2;
+    };
+    $('.rw-occ').onchange = (e) => {
+      this.showOcc = e.target.checked;
+      if (this.occMesh) this.occMesh.visible = this.showOcc;
+      this._occVer = -1;
       this._dirty = 2;
     };
     this.tele = new Telemetry(10);
@@ -581,6 +588,13 @@ export class RobotWindow {
   /** Robotu başa al ve programı baştan başlat. */
   restart() {
     this.world.reset();
+    if (this.occMesh) {
+      const { cv, tex } = this.occMesh.userData;
+      cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+      tex.needsUpdate = true;
+      this._occStats = null;
+      this._occVer = -1;
+    }
     this.rec.reset();
     clearEmf(this.o.getCircuit());
     this.$('.rw-done').hidden = true;
@@ -936,6 +950,28 @@ export class RobotWindow {
       this.oppMesh = buildOpponent();
       scene.add(this.oppMesh);
     }
+    // doluluk ızgarası katmanı (sonar haritası): 5 cm hücre = 1 piksel
+    {
+      const cell = 5;
+      const nx = Math.ceil(tr.size.w / cell) + 2; // world._occInit ile aynı ızgara
+      const nz = Math.ceil(tr.size.h / cell) + 2;
+      const cv = document.createElement('canvas');
+      cv.width = nx;
+      cv.height = nz;
+      const tex = new THREE.CanvasTexture(cv);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(nx * cell, nz * cell), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = 0.2;
+      m.renderOrder = 1;
+      m.visible = !!this.showOcc;
+      m.userData = { cv, tex };
+      scene.add(m);
+      this.occMesh = m;
+      this._occVer = -1;
+    }
     // iz çizgisi
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3000 * 3), 3));
@@ -1047,6 +1083,27 @@ export class RobotWindow {
     const ls = this.map?.lines.length ? this.world.lineSensors(this.map.lines.length) : [];
     rb.lineLeds.forEach((m, i) => m.material.color.setHex(ls[i] ? 0xef4444 : 0x22c55e));
     rb.irRays.forEach((m, i) => (m.material.opacity = ls[i] ? 0.08 : 0.28));
+    // sonar haritası (4 Hz)
+    const occ = this.world.occ;
+    if (this.showOcc && this.occMesh && occ && occ.version !== this._occVer && performance.now() - (this._occAt || 0) > 250) {
+      this._occAt = performance.now();
+      this._occVer = occ.version;
+      const { cv, tex } = this.occMesh.userData;
+      if (cv.width === occ.nx && cv.height === occ.nz) {
+        const g = cv.getContext('2d');
+        const img = g.createImageData(occ.nx, occ.nz);
+        const d = img.data;
+        for (let k = 0; k < occ.lo.length; k++) {
+          const v = occ.lo[k];
+          const o = k * 4;
+          if (v > 1) [d[o], d[o + 1], d[o + 2], d[o + 3]] = [239, 68, 68, 235];
+          else if (v < -0.5) [d[o], d[o + 1], d[o + 2], d[o + 3]] = [56, 189, 248, 70 + Math.min(90, -v * 30)];
+        }
+        g.putImageData(img, 0, 0);
+        tex.needsUpdate = true;
+        this._occStats = this.world.mapStats();
+      }
+    }
     // iz
     if (this.trailLine) {
       const tr = this.world.trail;
@@ -1201,6 +1258,7 @@ export class RobotWindow {
     if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
     if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
+    if (this.showOcc && this._occStats) rows.push(['🗺', `keşif %${Math.round(this._occStats.known * 100)} · engel ${this._occStats.occupied} hücre · isabet %${Math.round(this._occStats.precision * 100)}`]);
     if (tr.center && st.centerErr != null) rows.push(['↔', `ortadan sapma ${st.centerErr.toFixed(1).replace('.', ',')} cm · en çok ${Math.round(st.centerMax)} cm`]);
     if (tr.runs === 2) rows.push(['🔂', `1. tur ${st.run1 != null ? fmtT(st.run1) : '…'} · 2. tur ${st.run2 != null ? fmtT(st.run2) : st.run1 != null ? 'sürüyor' : '—'}`]);
     if (ls.length) rows.push(['〰', ls.map((b) => (b ? '■' : '□')).join(' ')]);

@@ -182,3 +182,25 @@ test('koridor: iki yan sonarlı PD kodu çarpmadan ortadan gider, kötü kazanç
   for (let k = 0; k < 20 * 25 && !b.done(); k++) advanceWithRobot(sim, 1 / 25, b, c, map, { budgetMs: 1e9 });
   assert.ok(!b.done() && b.stats.collisions > 0, 'kötü kazançla çarpmalı');
 });
+
+test('sonar haritası: duvara bakan ışın uçta dolu, yolda boş hücre işaretler; tarayan robot alanı keşfeder', () => {
+  const z = createWorld('free', { sonars: 1 });
+  z.robot.x = 100;
+  z.robot.th = 0; // sağ duvar x = 200
+  for (let k = 0; k < 5; k++) {
+    z.stats.time += 0.1;
+    z.mapRay(0, 0, z.sonar(0));
+  }
+  const s = z.mapStats();
+  assert.equal(s.occupied, 1);
+  assert.equal(s.precision, 1);
+  const M = z.occ;
+  const cell = (x, zz) => M.lo[Math.floor((zz - M.z0) / M.cell) * M.nx + Math.floor((x - M.x0) / M.cell)];
+  assert.ok(cell(150, 0) < -0.5, 'ışın yolu boş');
+  assert.ok(cell(202, 0) > 1, 'duvar dolu (x = 200 yüzü)');
+  z.reset();
+  assert.equal(z.occ, null);
+  const { w } = run('Tarayan radarlı', 30, { stop: false });
+  const m = w.mapStats();
+  assert.ok(m.known > 0.2 && m.occupied > 30 && m.precision > 0.45, JSON.stringify(m));
+});

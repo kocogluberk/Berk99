@@ -512,6 +512,8 @@ export class RobotWorld {
     this.stats = { time: 0, distance: 0, collisions: 0, laps: 0, lapTimes: [], bestLap: null, offLine: 0, goal: false, goalTime: null, energy: 0, maxSpeed: 0, checkpoints: 0 };
     this.events = [];
     this.trail = [[s.x, s.z]];
+    this.occ = null; // doluluk ızgarası (mapRay ile dolar)
+    this._mapT = null;
     this._contact = false;
     this._sinceContact = 1;
     this._prog = null;
@@ -1018,6 +1020,77 @@ export class RobotWorld {
     const side = i === 1 ? ROBOT.radius - 3 : i === 2 ? -(ROBOT.radius - 3) : 0;
     const [ox, oz] = this.local(ahead, side);
     return clamp(this._ray(ox, oz, R.th + dir, (15 * Math.PI) / 180, 3), 2, 400);
+  }
+
+  /**
+   * Doluluk ızgarası (haritalama): i. sonarın ölçümü d ile ışın boyunca hücreler "boş", uçtaki hücre "dolu"
+   * olarak log-olasılıkla güncellenir. Konum robotun kendi bildiği (odometri) kabul edilir. 20 Hz'e kısılır.
+   */
+  mapRay(i, extra, d) {
+    const st = this.stats;
+    const last = (this._mapT ||= []);
+    if (last[i] != null && st.time - last[i] < 0.05) return;
+    last[i] = st.time;
+    const M = this.occ || this._occInit();
+    const R = this.robot;
+    const ahead = i === 0 ? ROBOT.sonarAhead : 0;
+    const side = i === 1 ? ROBOT.radius - 3 : i === 2 ? -(ROBOT.radius - 3) : 0;
+    const [ox, oz] = this.local(ahead, side);
+    const a = R.th + (SONAR_DIRS[i] ?? 0) + extra;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const hit = d < 390;
+    const end = Math.min(d, 390);
+    const cellOf = (x, z) => {
+      const cx = Math.floor((x - M.x0) / M.cell);
+      const cz = Math.floor((z - M.z0) / M.cell);
+      return cx >= 0 && cz >= 0 && cx < M.nx && cz < M.nz ? cz * M.nx + cx : -1;
+    };
+    const endCell = hit ? cellOf(ox + ca * end, oz + sa * end) : -2;
+    let prev = -1;
+    for (let r = 0; r < end - M.cell * 0.5; r += M.cell * 0.5) {
+      const k = cellOf(ox + ca * r, oz + sa * r);
+      if (k < 0 || k === prev || k === endCell) continue;
+      prev = k;
+      M.lo[k] = Math.max(-3, M.lo[k] - 0.4);
+    }
+    if (endCell >= 0) M.lo[endCell] = Math.min(4, M.lo[endCell] + 0.9);
+    M.version++;
+  }
+
+  _occInit() {
+    const cell = 5;
+    const { w, h } = this.track.size;
+    const nx = Math.ceil(w / cell) + 2; // kenar duvarları için birer hücre pay
+    const nz = Math.ceil(h / cell) + 2;
+    this.occ = { cell, nx, nz, x0: -(nx * cell) / 2, z0: -(nz * cell) / 2, lo: new Float32Array(nx * nz), version: 0 };
+    return this.occ;
+  }
+
+  /** Haritanın özeti: keşfedilen alan oranı, dolu hücre sayısı ve dolu hücrelerin gerçek duvara yakınlığı (isabet). */
+  mapStats() {
+    const M = this.occ;
+    if (!M) return { known: 0, occupied: 0, precision: 0 };
+    let known = 0;
+    let occ = 0;
+    let good = 0;
+    for (let k = 0; k < M.lo.length; k++) {
+      const v = M.lo[k];
+      if (Math.abs(v) > 0.5) known++;
+      if (v > 1) {
+        occ++;
+        const x = M.x0 + ((k % M.nx) + 0.5) * M.cell;
+        const z = M.z0 + (Math.floor(k / M.nx) + 0.5) * M.cell;
+        if (this._wallDist(x, z) < M.cell * 1.5) good++;
+      }
+    }
+    return { known: known / M.lo.length, occupied: occ, precision: occ ? good / occ : 0 };
+  }
+
+  _wallDist(x, z) {
+    let q = Infinity;
+    for (const w of this.track.walls || []) q = Math.min(q, segDist2(x, z, w[0], w[1], w[2], w[3]).d2);
+    return Math.sqrt(q);
   }
 
   /** Görev başarıldı mı? (parkura göre) */
