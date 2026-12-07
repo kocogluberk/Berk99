@@ -12,6 +12,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - **Gerçekçi fizik:** DC motor modeli (τ = Kt·(V − Ke·ω)/R, 1:48 dişli, ölü bölge), kütle ve dönme ataleti, lastik kayması (boyuna/yanal μ), kaygan zemin ve rampalar, çarpışmada sekme; motor akımı devreye geri yansır, pil boşaldıkça robot yavaşlar. Dönen tekerlekler, sensör ışınları, iz çizgisi, kıvılcım; HUD’da hız, motor akımları, pil.
 - **Yeni sensörler:** tekerlek enkoderi (20 delik, kesmeyle sayılır), 5’li analog çizgi dizisi, Sharp GP2Y0A21 IR mesafe, TCS34725 renk sensörü (`Adafruit_TCS34725`), tampon anahtarı, servo üstünde tarayan sonar.
 - **Yeni robot türleri:** 4 servolu **robot kol** (ileri/ters kinematik, küp al-bırak), **mini sumo** (rakip yapay zekâ, itişme fiziği, 3 raunt), **denge robotu** (ters sarkaç + MPU6050 + PID), **Bluetooth kumandalı araba**; ayrıca PID çizgi izleyen, enkoderle 1 m + 90° ve tarayan radarlı projeler.
+- **📈 Telemetri:** robot penceresinde son 10 saniyenin sol/sağ motor gerilimi, hızı ve ana sensörü (çizgi konumu, eğim, mesafe) canlı grafik olarak çizilir; sensör salınımının genliği ve frekansı PID ayarını kolaylaştırır, CSV olarak indirilebilir.
 - **Pist editörü ve yarışlar:** çizgi/duvar/engel/renk bölgesi/rampa/kontrol noktası/hedef araçları, kendi pistlerim (JSON dışa/içe aktarma), tur zamanı, hayalet tur, pist başına ilk 10 skor tablosu.
 
 ### 🛩 Drone atölyesi (Araçlar → 🛩 Drone atölyesi, komut paleti)

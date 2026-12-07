@@ -1809,6 +1809,11 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
 .rw-view { position: relative; min-height: 0; background: #1b1e2e; }
 .rw-canvas { position: absolute; inset: 0; }
 .rw-canvas canvas { display: block; touch-action: none; }
+.rw-tele { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 150px; width: calc(100% - 20px); border-radius: 10px; pointer-events: none; }
+@media (max-height: 520px) { .rw-tele { height: 112px; } }
+.rw-telebox { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rw-telebox button { padding: 4px 10px; font-size: 12px; }
+.rw-telestat { margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .rw-hud { position: absolute; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 20px); pointer-events: none; }
 .rw-hud span { background: rgba(15, 17, 30, 0.72); color: #eef; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; backdrop-filter: blur(4px); }
 .rw-done { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: #16a34a; color: #fff; font-weight: 600; border-radius: 999px; padding: 8px 18px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }

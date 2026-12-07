@@ -6,6 +6,8 @@ import { createWorld, SCENES, SCENE_IDS, registerTrack, unregisterTrack, ROBOT, 
 import { autoMap, advanceWithRobot, MOTOR_TYPES, applyMotors, clearEmf, worldOpts, scanAngle, btSend, ARM_KEYS } from '../robot/bind.js';
 import { sumoRing, buildOpponent, buildBalancer, buildArmScene } from './robot-scenes.js';
 import { OPP_LEVELS } from '../robot/sumo.js';
+import { Telemetry } from '../robot/telemetry.js';
+import { t } from '../i18n.js';
 import { loadTracks, addResult, leaderboard, codeSummary, GhostRecorder, ghostAt, saveGhost, loadGhost } from '../robot/tracks.js';
 
 /** Tarayıcı depolaması (kapalıysa null: kayıtlar yalnızca oturumda kalmaz). */
@@ -347,7 +349,7 @@ export class RobotWindow {
       <div class="modal-card rw-card" role="dialog" aria-modal="true" aria-label="Robot dünyası">
         <div class="modal-head"><div><h2>🤖 Robot dünyası</h2><p class="muted">Devrendeki motorlar tekerlekleri, sensörler gerçek pisti görür. Kodu değiştir, robotun nasıl davrandığını izle.</p></div><button type="button" class="ds-close" title="Kapat (Esc)">✕</button></div>
         <div class="rw-body">
-          <div class="rw-view"><div class="rw-canvas"></div><div class="rw-hud no-i18n"></div><div class="rw-done" hidden>🏁 Görev tamamlandı!</div></div>
+          <div class="rw-view"><div class="rw-canvas"></div><div class="rw-hud no-i18n"></div><div class="rw-done" hidden>🏁 Görev tamamlandı!</div><canvas class="rw-tele" hidden></canvas></div>
           <aside class="rw-side">
             <label class="rw-field">Pist <select class="rw-track"></select></label>
             <button type="button" class="rw-edit" title="Kendi pistini çiz: çizgi, duvar, engel, rampa, renkli bölge, kontrol noktası">✏️ Pist editörü</button>
@@ -362,6 +364,8 @@ export class RobotWindow {
               <button type="button" data-cam="free">Serbest</button>
             </div>
             <label class="rw-check"><input type="checkbox" class="rw-trail" checked> İzi göster</label>
+            <div class="rw-telebox"><label class="rw-check" title="Son 10 saniye: sol/sağ motor gerilimi, hız ve ana sensör — PID ayarı için"><input type="checkbox" class="rw-teleon"> 📈 Telemetri</label><button type="button" class="rw-telecsv" title="Telemetriyi CSV olarak kaydet" hidden>⬇ CSV</button></div>
+            <p class="muted rw-telestat" hidden></p>
             <div class="rw-ctl"></div>
             <div class="rw-race"></div>
             <h4>Bağlantılar</h4>
@@ -391,6 +395,12 @@ export class RobotWindow {
       this.showTrail = e.target.checked;
       if (this.trailLine) this.trailLine.visible = this.showTrail;
       this._dirty = 2;
+    };
+    this.tele = new Telemetry(10);
+    $('.rw-teleon').onchange = (e) => this.setTelemetry(e.target.checked);
+    $('.rw-telecsv').onclick = () => {
+      if (!this.tele.rows.length) return this.o.toast?.('Henüz telemetri yok: robotu çalıştır.', 'warn');
+      this.o.save?.({ name: `robot-telemetri-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`, data: this.tele.csv(), mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
     };
     modal.querySelectorAll('[data-cam]').forEach((b) => (b.onclick = () => this.setCam(b.dataset.cam)));
     // Bluetooth kumanda: ok tuşları / WASD (pencere açıkken, yazı alanında değilken)
@@ -632,9 +642,13 @@ export class RobotWindow {
       this.world = createWorld(this.trackId, opts);
       if (this.oppLevel) this.world.setOpponent?.(this.oppLevel);
       this.world.reset();
+      this.tele?.clear();
+      if (this.teleOn && this.world.isArm) this.setTelemetry(false);
     } else this.world.opts = { ...this.world.opts, ...opts };
     if (!this.world.isArm) applyMotors(this.world, c, this.map);
     globalThis.__robotWorld = this.world;
+    const tb = this.$('.rw-telebox');
+    if (tb) tb.hidden = !!this.world.isArm;
     this.$('.rw-goal').textContent = `Görev: ${SCENES[this.trackId].goalText}`;
     this.$('.rw-done').hidden = !this.world.done();
     this._doneShown = this.world.done();
@@ -816,6 +830,7 @@ export class RobotWindow {
       const v = this.world.version;
       if (v !== this._seen) {
         this._seen = v;
+        if (this.teleOn) this._teleSample();
         this._sync(dt);
         this._dirty = Math.max(this._dirty, 1);
       }
@@ -823,6 +838,7 @@ export class RobotWindow {
       if (now - this._hudAt > 200) {
         this._hudAt = now;
         this._hud();
+        if (this.teleOn) this._teleDraw();
       }
       if (this._dirty > 0) {
         this._dirty--;
@@ -1078,6 +1094,61 @@ export class RobotWindow {
       this.camera.position.lerp(want, k);
       this.camera.lookAt(R.x + c * 25, 0, R.z + s * 25);
     }
+  }
+
+  /** Telemetri panelini aç/kapat (robot kol modunda yok). */
+  setTelemetry(on) {
+    this.teleOn = !!on && !this.world.isArm;
+    const cb = this.$('.rw-teleon');
+    if (cb) cb.checked = this.teleOn;
+    this.$('.rw-tele').hidden = !this.teleOn;
+    this.$('.rw-telecsv').hidden = !this.teleOn;
+    this.$('.rw-telestat').hidden = !this.teleOn;
+    if (this.teleOn) this._teleDraw();
+  }
+
+  /** Ana sensör: denge → eğim, 5'li dizi → çizgi konumu, iki çizgi sensörü → sapma, sonar/IR → mesafe. */
+  _teleSensor() {
+    const w = this.world;
+    const m = this.map;
+    if (w.bal) return ['eğim (°)', (w.robot.tilt * 180) / Math.PI];
+    if (m?.arrays.length) {
+      const a = w.lineArray(5);
+      const sum = a.reduce((x, y) => x + y, 0);
+      return ['çizgi konumu (−2…2)', sum > 0.05 ? a.reduce((x, y, i) => x + y * (i - 2), 0) / sum : null];
+    }
+    if (m?.lines.length >= 2) {
+      const ls = w.lineSensors(m.lines.length);
+      return ['çizgi (sol − / sağ +)', (ls[ls.length - 1] ? 1 : 0) - (ls[0] ? 1 : 0)];
+    }
+    if (m?.sonars.length) return ['ön mesafe (cm)', w.sonar(0, m.scan ? scanAngle(this.o.getSim?.(), m) : 0)];
+    if (m?.irs.length) return ['IR mesafe (cm)', w.irDistance()];
+    return ['', null];
+  }
+
+  _teleSample() {
+    const w = this.world;
+    const [VL, VR] = w.lastV || [0, 0];
+    const [label, val] = this._teleSensor();
+    this.tele.sensorLabel = label ? t(label) : '';
+    this.tele.push(w.stats.time, VL, VR, w.robot.v ?? 0, val);
+  }
+
+  _teleDraw() {
+    const cv = this.$('.rw-tele');
+    if (!cv || cv.hidden) return;
+    this.tele.draw(cv, { dpr: Math.min(2, window.devicePixelRatio || 1), labels: { left: t('sol motor'), right: t('sağ motor'), speed: t('hız') } });
+    const S = this.tele.stats();
+    const el = this.$('.rw-telestat');
+    if (!S) {
+      el.textContent = t('Robotu çalıştır: son 10 saniye burada çizilir.');
+      return;
+    }
+    const n1 = (x) => x.toFixed(1).replace('.', ',');
+    const parts = [`${t('ort. hız')} ${n1(S.v)} cm/s`];
+    if (S.sRms != null) parts.push(`${t('sensör salınımı')} ±${n1(S.sRms)}`);
+    if (S.freq != null && S.freq > 0.05) parts.push(`${n1(S.freq)} Hz`);
+    el.textContent = parts.join(' · ');
   }
 
   _hud() {

@@ -522,6 +522,7 @@ export class RobotWorld {
   /** dt saniye ilerlet; VL/VR sol/sağ motor uç gerilimi (V, + ileri). Fizik 0,5 ms alt adımlarla. */
   step(dt, VL, VR) {
     if (!(dt > 0)) return;
+    this.lastV = [VL || 0, VR || 0]; // telemetri için
     if (this.bal) return this._stepBalance(dt, VL, VR);
     const R = this.robot;
     const n = Math.max(1, Math.ceil(dt / 0.0005));
