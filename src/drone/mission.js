@@ -27,6 +27,29 @@ const box = (X, Y, w, d, h, name) => ({ type: 'box', x: X, z: -Y, w, d, h, name 
 const zone = (name, X1, Y1, X2, Y2) => ({ type: 'zone', name, X1, Y1, X2, Y2, x: (X1 + X2) / 2, z: -(Y1 + Y2) / 2, w: X2 - X1, d: Y2 - Y1, h: 14 });
 export const inZone = (o, X, Y, pay = 0) => X > o.X1 - pay && X < o.X2 + pay && Y > o.Y1 - pay && Y < o.Y2 + pay;
 
+/** Yerdeki hat (boru hattı): kırık çizgi, X doğu / Y kuzey. */
+const pipe = (pts) => ({ type: 'pipe', pts });
+/** Kırık çizgide (X, Y)'ye en yakın nokta: uzaklık d, nokta (qx, qy), baştan yay uzunluğu s, yön (rad). */
+export function nearestOnPath(pts, X, Y) {
+  let best = { d: Infinity, qx: 0, qy: 0, s: 0, dir: 0 };
+  let acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1];
+    const [bx, by] = pts[i];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const L = Math.hypot(dx, dy);
+    const t = Math.max(0, Math.min(1, ((X - ax) * dx + (Y - ay) * dy) / (L * L)));
+    const qx = ax + dx * t;
+    const qy = ay + dy * t;
+    const d = Math.hypot(X - qx, Y - qy);
+    if (d < best.d) best = { d, qx, qy, s: acc + L * t, dir: Math.atan2(dy, dx) };
+    acc += L;
+  }
+  best.total = acc;
+  return best;
+}
+
 const SCENERY = [tree(-14, 10), tree(-18, -6, 7), tree(22, 18, 8), tree(26, -14), tree(-6, -22, 5), tree(8, 26, 7)];
 
 /** Hareketli aracın güvertesindeki işaretin konumu (X doğu, Y kuzey). */
@@ -661,6 +684,55 @@ void loop() {}
       return { ok: true, score, text: `Yol ${L.toFixed(1)} m, hedefe ${d.toFixed(1)} m` };
     },
   },
+  hat: {
+    name: 'Boru hattı denetimi',
+    desc: 'Yerdeki ~58 m’lik kıvrımlı boru hattını (vana: (0, 6)) baştan sona aşağı bakan kamerayla izle (hatGor, hatX/Y, hatYon), sonra eve dönüp in. Hattın en az %90’ı 2 m’den yakından görülmeli; hattın üstünden ne kadar az saparsan o kadar puan.',
+    limit: 150,
+    path: [[0, 6], [0, 14], [6, 20], [6, 28], [-4, 34], [-14, 30], [-18, 20]],
+    obstacles() {
+      return [pipe(this.path), ...SCENERY];
+    },
+    pads: [{ X: 0, Y: 0, r: 1, kind: 'home' }],
+    code: `// Boru hattı denetimi: aşağı bakan kamerayla hattı izle (P denetimi + ileri bakış).
+// hatGor(): kamera hattı görüyor mu · hatX(), hatY(): hatta en yakın noktaya vektör (m)
+// hatYon(): hattın o noktadaki yönü (°, 0 = doğu, 90 = kuzey) · hatSonu(): hattın sonundaysan 1
+const float H = 8;          // ağaçların (7 m) üstünde; kamera yerde ~3,6 m yarıçap görür
+const float ILERI = 3.0;    // hat boyunca ileri bakış mesafesi (m)
+const float KP = 1.5;       // yana sapmayı düzeltme kazancı
+
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(2);             // hızlı uçarsan virajlarda hattan açılırsın
+  kalkis(H);
+  git(0, 6, H);             // hattın başlangıcı (vana)
+  while (!hatSonu()) {
+    if (!hatGor()) { Serial.println("Hat kayboldu!"); break; }
+    float a = hatYon() * PI / 180;
+    // hedef = hattın üstündeki en yakın nokta + hat yönünde biraz ileri
+    float hx = konumX() + KP * hatX() + ILERI * cos(a);
+    float hy = konumY() + KP * hatY() + ILERI * sin(a);
+    yonel(hx, hy, H);
+    bekle(100);
+  }
+  Serial.println("Hattın sonu: eve dönülüyor");
+  eveDon();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const H = run.pipeT;
+      const landed = !run.fc.armed && run.body.onGround && !run.body.crashed;
+      const home = Math.hypot(run.body.pos[0], run.body.pos[2]);
+      const total = nearestOnPath(this.path, 0, 0).total;
+      const cov = H ? H.cells.size / Math.ceil(total) : 0;
+      if (cov < 0.9) return { ok: false, score: 0, text: `Hattın %${Math.round(cov * 100)}’i izlendi (en az %90).` };
+      const rms = Math.sqrt(H.sq / Math.max(1, H.n));
+      const ok = landed && home < 3;
+      const score = Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, rms - 0.6) * 30 - (1 - cov) * 100 - (ok ? 0 : 30))));
+      return { ok, score, text: `Hattın %${Math.round(cov * 100)}’i izlendi, sapma ${rms.toFixed(2)} m${ok ? '' : '; eve inilmedi'}` };
+    },
+  },
   orman: {
     name: 'Orman geçidi',
     desc: 'Ağaçların arasından kuzeydeki açıklığa (0, 32) uç ve in. Taçların üstüne çıkmak yasak (en çok 4,5 m); ön engel sensörüyle (onMesafe) yolunu bul.',
@@ -774,6 +846,10 @@ export const MISSION_API = [
   ['salinim()', 'swingAngle', 'Askılı yükün ipinin düşeyle açısı (°); ip gevşekse 0.'],
   ['salinimX(), salinimY()', 'swingX', 'Salınım açısının doğu / kuzey bileşeni (°, yük o yönde).'],
   ['yukYerde()', 'loadOnGround', 'Askılı yük yere değiyorsa 1.'],
+  ['hatGor()', 'lineSeen', 'Aşağı bakan kamera yerdeki hattı görüyorsa 1 (yerde ~0,45·h yarıçap).'],
+  ['hatX(), hatY()', 'lineX', 'Hatta en yakın noktanın drone’a göre konumu (m, doğu/kuzey).'],
+  ['hatYon()', 'lineHeading', 'Hattın o noktadaki yönü (°, 0 = doğu, 90 = kuzey; baştan sona doğru).'],
+  ['hatSonu()', 'lineEnd', 'Hattın son 1,5 metresinin üstündeysen 1.'],
   ['bolgeSayisi()', 'zoneCount', 'Uçuşa yasak bölge sayısı.'],
   ['bolgeX1(i), bolgeY1(i), bolgeX2(i), bolgeY2(i)', 'zoneX1', 'i. yasak bölgenin köşeleri (m): X1…X2 doğu, Y1…Y2 kuzey.'],
   ['yasakMi(x, y, pay)', 'isForbidden', '(x, y) noktası pay metre genişletilmiş bir yasak bölgedeyse 1.'],
@@ -1033,6 +1109,21 @@ export class MissionRun {
       salinimX: () => run.body.slingAngle().ax / D2R,
       salinimY: () => -run.body.slingAngle().az / D2R,
       yukYerde: () => (run.body.sling?.onGround ? 1 : 0),
+      hatGor: () => {
+        const P = run.mission.path;
+        if (!P) return 0;
+        const b = run.body.pos;
+        return b[1] > 2 && b[1] < 16 && nearestOnPath(P, b[0], -b[2]).d < b[1] * 0.45 ? 1 : 0;
+      },
+      hatX: () => (run.mission.path ? nearestOnPath(run.mission.path, run.body.pos[0], -run.body.pos[2]).qx - run.body.pos[0] + run.body.R.n() * 0.15 : 0),
+      hatY: () => (run.mission.path ? nearestOnPath(run.mission.path, run.body.pos[0], -run.body.pos[2]).qy + run.body.pos[2] + run.body.R.n() * 0.15 : 0),
+      hatYon: () => (run.mission.path ? (nearestOnPath(run.mission.path, run.body.pos[0], -run.body.pos[2]).dir * 180) / Math.PI : 0),
+      hatSonu: () => {
+        const P = run.mission.path;
+        if (!P) return 0;
+        const n = nearestOnPath(P, run.body.pos[0], -run.body.pos[2]);
+        return n.total - n.s < 1.5 && n.d < 3 ? 1 : 0;
+      },
       bolgeSayisi: () => (run.mission.zones || []).length,
       bolgeX1: ([i]) => run.mission.zones?.[num(i)]?.X1 ?? 0,
       bolgeY1: ([i]) => run.mission.zones?.[num(i)]?.Y1 ?? 0,
@@ -1071,7 +1162,7 @@ export class MissionRun {
       },
     };
     // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi' };
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', lineSeen: 'hatGor', lineX: 'hatX', lineY: 'hatY', lineHeading: 'hatYon', lineEnd: 'hatSonu', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi' };
     for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
     return {
       builtins: new Map(Object.entries(api)),
@@ -1130,6 +1221,16 @@ export class MissionRun {
     const e = this.body.pos;
     if (Math.round(this.t / DT) % 25 === 0) {
       this.trail.push({ t: this.t, X: e[0], Y: -e[2], h: e[1] });
+      if (this.mission.path && e[1] > 2 && e[1] < 16) {
+        const n = nearestOnPath(this.mission.path, e[0], -e[2]);
+        const H = (this.pipeT ||= { cells: new Set(), sq: 0, n: 0 });
+        if (!H.end && n.d < 2) H.cells.add(Math.floor(n.s));
+        if (n.total - n.s < 1.5 && n.d < 3) H.end = true; // hattın sonu: sapma ölçümü biter
+        if (H.cells.size > 0 && !H.end) {
+          H.sq += n.d * n.d;
+          H.n++;
+        }
+      }
       if (this.mission.zones && e[1] > 0.3) {
         for (const o of this.mission.zones) if (inZone(o, e[0], -e[2])) (this.zoneT ||= {})[o.name] = (this.zoneT[o.name] || 0) + 25 * DT;
       }

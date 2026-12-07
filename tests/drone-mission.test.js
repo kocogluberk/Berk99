@@ -225,3 +225,16 @@ test('drone görevi: yasak bölgeler — BFS örnek kodu bölgelere girmeden hed
   const straight = finish(new MissionRun({ ...PRESETS.fs5 }, 'yasak', 'void setup(){ kalkis(10); git(26, 24, 10); in(); } void loop(){}'));
   assert.ok(!straight.ok && /Yasak bölgeye girildi: Hastane/.test(straight.text), straight.text);
 });
+
+test('drone görevi: boru hattı — kamera API’si ve örnek kod hattı %90+ izleyip eve iner', async () => {
+  const { nearestOnPath } = await import('../src/drone/mission.js');
+  const n = nearestOnPath([[0, 0], [10, 0], [10, 10]], 4, 2);
+  assert.ok(Math.abs(n.d - 2) < 1e-9 && n.qx === 4 && n.qy === 0 && Math.abs(n.s - 4) < 1e-9 && n.total === 20);
+  assert.ok(Math.abs(nearestOnPath([[0, 0], [10, 0], [10, 10]], 12, 5).dir - Math.PI / 2) < 1e-9);
+  const r = new MissionRun({ ...PRESETS.fs5 }, 'hat', MISSIONS.hat.code);
+  const res = finish(r);
+  assert.ok(res.ok && res.stars === 3, res.text);
+  assert.ok(r.pipeT.cells.size >= 52 && Math.sqrt(r.pipeT.sq / r.pipeT.n) < 0.9, res.text);
+  const lazy = finish(new MissionRun({ ...PRESETS.fs5 }, 'hat', 'void setup(){ kalkis(8); git(0, 6, 8); git(-18, 20, 8); eveDon(); } void loop(){}'));
+  assert.ok(!lazy.ok && /izlendi \(en az %90\)/.test(lazy.text), lazy.text);
+});

@@ -396,6 +396,34 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
       roof.position.set(o.x, o.h + 0.1, o.z);
       roof.castShadow = true;
       g.add(b, roof);
+    } else if (o.type === 'pipe') {
+      // yerdeki boru hattı: sarı boru parçaları, eklem flanşları, başta vana
+      const pm = mat(0xe0b020, { roughness: 0.5, metalness: 0.3 });
+      const fm = mat(0x6b7280, { roughness: 0.5, metalness: 0.5 });
+      for (let i = 1; i < o.pts.length; i++) {
+        const [ax, ay] = o.pts[i - 1];
+        const [bx, by] = o.pts[i];
+        const L = Math.hypot(bx - ax, by - ay);
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, L, 10), pm);
+        seg.position.set((ax + bx) / 2, 0.18, -(ay + by) / 2);
+        seg.rotation.set(Math.PI / 2, 0, 0);
+        seg.rotation.order = 'YXZ';
+        seg.rotation.y = Math.atan2(bx - ax, -(by - ay)) + Math.PI;
+        seg.castShadow = true;
+        g.add(seg);
+      }
+      for (const [X, Y] of o.pts) {
+        const f = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.4, 12), fm);
+        f.position.set(X, 0.18, -Y);
+        g.add(f);
+      }
+      const [vx, vy] = o.pts[0];
+      const valve = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.06, 8, 20), mat(0xdc2626));
+      valve.rotation.x = -Math.PI / 2;
+      valve.position.set(vx, 0.75, -vy);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 6), fm);
+      stem.position.set(vx, 0.45, -vy);
+      g.add(valve, stem);
     } else if (o.type === 'zone') {
       // uçuşa yasak bölge: yarı saydam kırmızı hacim, kenar çizgileri, zeminde çizgili alan ve ad etiketi
       const geo = new THREE.BoxGeometry(o.w, o.h, o.d);
