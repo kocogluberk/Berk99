@@ -1278,6 +1278,28 @@ export const CHALLENGES = [
     solution: () => robotProject('PID çizgi'),
   },
   {
+    id: 'c-robot-cizgilabirent',
+    title: 'Çizgi labirenti: sol el kuralı',
+    difficulty: 3,
+    robot: 'linemaze',
+    brief: "5'li çizgi dizisiyle (A0–A4) **çizgi labirentinin** bitişine (sağ alttaki daire) ulaş. Labirentte T ve + kavşaklar, köşeler ve **çıkmaz yollar** var; başlangıç kodu yalnızca çizgiyi izliyor. 60 s’den kısa sürmek yıldız getirir.",
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'linearray5'],
+    hint: "Kenar sensörü (S1 ya da S5) ortadakiyle birlikte siyahsa kavşaktasın: tekerlekler kavşağa gelene dek ~0,25 s ilerle, yolları not et. Öncelik **sol > düz > sağ**; hiçbir sensör siyah değilse çıkmazdasın, yerinde dön. Dönüşü ortadaki sensör çizgiyi yeniden bulunca bitir.",
+    lesson: 'l20-pid',
+    start: () => robotCircuit('lineMaze', ROBOT_CODE.pidLine),
+    score(x) {
+      const r = robotRun(x, 'linemaze', 120);
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: 'Labirentin bitişine vardı', ok: !!r.st.goal, req: true },
+        { text: `60 s’den kısa (${r.st.goalTime != null ? sec(r.st.goalTime) : '—'})`, ok: r.st.goalTime != null && r.st.goalTime < 60 },
+        { text: `40 s’den kısa (${r.st.goalTime != null ? sec(r.st.goalTime) : '—'})`, ok: r.st.goalTime != null && r.st.goalTime < 40 },
+      ]);
+    },
+    solution: () => robotProject('Çizgi labirenti'),
+  },
+  {
     id: 'c-robot-yaris',
     title: 'Yarış: sekiz pistinde tur',
     difficulty: 2,

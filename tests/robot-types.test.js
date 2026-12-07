@@ -107,3 +107,9 @@ test('tarayan radarlı robot 30 s çarpmadan dolaşır', () => {
   assert.ok(w.stats.distance > 300);
   assert.ok(w instanceof RobotWorld);
 });
+
+test('çizgi labirenti: sol el kuralı projesi kavşak ve çıkmazlardan geçip bitişe varır', () => {
+  const { w } = run('Çizgi labirenti', 120);
+  assert.ok(w.done() && w.stats.goal, `bitişe varmadı (${w.stats.time.toFixed(1)} s)`);
+  assert.ok(w.stats.goalTime < 60, `süre ${w.stats.goalTime}`);
+});

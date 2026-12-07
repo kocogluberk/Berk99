@@ -412,6 +412,81 @@ void loop() {
 }
 `;
 
+ROBOT_CODE.lineMaze = `// Çizgi labirenti çözen robot — SOL EL KURALI (5'li dizi S1..S5 → A0..A4)
+// Kavşakta öncelik: sol > düz > sağ; çıkmaz yolda geri dön. Ağaç biçimli her labirent çözülür.
+${MOTORS}
+const int S[5] = {A0, A1, A2, A3, A4};
+const int ESIK = 500;                 // beyaz ~100, siyah ~900
+const int HIZ = 110;
+bool sb[5];
+int kavsak = 0;
+
+void oku() {
+  for (int i = 0; i < 5; i++) sb[i] = analogRead(S[i]) > ESIK;
+}
+
+void izle() {                           // P denetimiyle çizgi takibi
+  long pay = 0, payda = 0;
+  for (int i = 0; i < 5; i++) {
+    int v = analogRead(S[i]) - 100;
+    if (v < 0) v = 0;
+    pay += (long)v * (i - 2);
+    payda += v;
+  }
+  if (payda < 150) { motorlar(HIZ, HIZ); return; }
+  int d = (pay * 45) / payda;
+  motorlar(HIZ + d, HIZ - d);
+}
+
+void don(int yon) {                      // −1 sol, +1 sağ: yerinde dön, ortadaki sensör çizgiyi bulana dek
+  motorlar(yon * 140, -yon * 140);
+  delay(220);                            // önce bulunduğun çizgiden çık
+  oku();
+  while (!sb[2]) { delay(2); oku(); }
+  motorlar(0, 0);
+  delay(40);
+}
+
+void setup() {
+  motorKur();
+  Serial.begin(9600);
+  delay(300);                            // sensörler otursun
+}
+
+void loop() {
+  oku();
+  bool bos = !sb[0] && !sb[1] && !sb[2] && !sb[3] && !sb[4];
+  if ((sb[0] || sb[4]) && sb[2]) {
+    // kavşak (ortası çizgide, kenar sensörü yan yolu görüyor): dizi tekerleklerin 9 cm önünde — tekerlekler kavşağa gelene dek ilerle, yolları not et
+    bool sol = sb[0], sag = sb[4];
+    motorlar(HIZ, HIZ);
+    unsigned long t0 = millis();
+    while (millis() - t0 < 260) {
+      oku();
+      if (sb[0]) sol = true;
+      if (sb[4]) sag = true;
+      delay(2);
+    }
+    oku();
+    bool duz = sb[1] || sb[2] || sb[3];
+    kavsak++;
+    Serial.print("Kavşak ");
+    Serial.print(kavsak);
+    Serial.print(sol ? " sol" : "");
+    Serial.print(duz ? " düz" : "");
+    Serial.println(sag ? " sağ" : "");
+    if (sol) don(-1);
+    else if (!duz && sag) don(1);
+  } else if (bos) {
+    Serial.println("Çıkmaz yol: geri dön");
+    don(1);
+  } else {
+    izle();
+  }
+  delay(3);
+}
+`;
+
 ROBOT_CODE.encoder = `// Enkoderle tam ölçü: 1 m düz git, yerinde 90° dön, dur.
 // Enkoderler: sol D0 → 2, sağ D0 → 3 (kesme). Disk 20 delik; tekerlek Ø66 mm.
 ${MOTORS}
@@ -588,6 +663,16 @@ function pidLine() {
   return c;
 }
 
+function lineMazeBot() {
+  const k = base(ROBOT_CODE.lineMaze);
+  const { c, b, P, W } = k;
+  const a = c.addComponent('linearray5', { s1: 0, s2: 0, s3: 0, s4: 0, s5: 0 }, { x: -2, z: 11 });
+  W(P(b, '5V'), P(a, 'VCC'), 'red');
+  W(P(b, 'GND'), P(a, 'GND'), 'black');
+  ['A0', 'A1', 'A2', 'A3', 'A4'].forEach((pin, i) => W(P(b, pin), P(a, `S${i + 1}`), ['blue', 'green', 'yellow', 'orange', 'purple'][i]));
+  return c;
+}
+
 function encoderBot() {
   const k = base(ROBOT_CODE.encoder);
   const { c, b, P, W } = k;
@@ -614,9 +699,9 @@ function radarBot() {
   return c;
 }
 
-/** Robot devresi: kind = line | avoid | maze | sumo | balance | bt | armJoy | armAuto | pidLine | encoder | radar; code verilirse kartın kodu o olur. */
+/** Robot devresi: kind = line | avoid | maze | sumo | balance | bt | armJoy | armAuto | pidLine | lineMaze | encoder | radar; code verilirse kartın kodu o olur. */
 export function robotCircuit(kind, code) {
-  const c = { line: lineFollower, avoid: obstacleAvoider, maze: mazeSolver, sumo: sumoBot, balance: balanceBot, bt: btCar, armJoy: armJoystick, armAuto, pidLine, encoder: encoderBot, radar: radarBot }[kind]();
+  const c = { line: lineFollower, avoid: obstacleAvoider, maze: mazeSolver, sumo: sumoBot, balance: balanceBot, bt: btCar, armJoy: armJoystick, armAuto, pidLine, lineMaze: lineMazeBot, encoder: encoderBot, radar: radarBot }[kind]();
   if (code != null) c.components.find((k) => k.type === 'uno').props.code = code;
   return c;
 }
@@ -634,4 +719,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'PID çizgi izleyen (5\'li dizi)', build: pidLine, robot: { track: 'scurve' } },
   { group: G, name: 'Enkoderle 1 m + 90° dönüş', build: encoderBot, robot: { track: 'free' } },
   { group: G, name: 'Tarayan radarlı engelden kaçan', build: radarBot, robot: { track: 'obstacles' } },
+  { group: G, name: 'Çizgi labirenti çözen robot (sol el kuralı)', build: lineMazeBot, robot: { track: 'linemaze' } },
 ];

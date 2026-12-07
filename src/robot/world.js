@@ -264,6 +264,39 @@ Object.assign(TRACKS, {
   },
 });
 
+// Çizgi labirenti: 50 cm ızgarada düz çizgilerden kavşaklar ve çıkmaz yollar (ağaç: döngü yok)
+function lineMaze() {
+  const G = 50;
+  const P = (c, r) => [-100 + c * G, 75 - r * G];
+  const E = [
+    [[0, 0], [1, 0]], [[1, 0], [2, 0]], [[2, 0], [3, 0]],
+    [[1, 0], [1, 1]], [[1, 1], [0, 1]], [[1, 1], [1, 2]],
+    [[1, 2], [2, 2]], [[2, 2], [2, 3]], [[2, 2], [3, 2]],
+    [[3, 2], [3, 1]], [[3, 1], [2, 1]], [[3, 1], [4, 1]],
+    [[4, 1], [4, 0]], [[4, 1], [4, 2]], [[4, 2], [4, 3]],
+  ];
+  const lines = E.map(([a, b]) => ({ pts: [P(...a), P(...b)], closed: false }));
+  const s = P(0, 0);
+  lines.unshift({ pts: [[s[0] - 40, s[1]], s], closed: false }); // giriş
+  const g = P(4, 0);
+  return { lines, start: { x: s[0] - 34, z: s[1], th: 0 }, goal: { x: g[0], z: g[1], r: 10 } };
+}
+const LM = lineMaze();
+
+Object.assign(TRACKS, {
+  linemaze: {
+    id: 'linemaze',
+    name: 'Çizgi labirenti',
+    kind: 'line',
+    size: { w: 320, h: 230 },
+    lines: LM.lines,
+    walls: border(320, 230),
+    start: LM.start,
+    goal: LM.goal,
+    goalText: 'Kavşaklarda karar vererek labirentin bitişine (sağ alttaki daire) ulaş',
+  },
+});
+
 Object.assign(TRACKS, {
   sumo: {
     id: 'sumo',
@@ -872,6 +905,7 @@ export class RobotWorld {
         return st.laps >= 1;
       case 'maze':
       case 'scurve':
+      case 'linemaze':
         return st.goal;
       case 'sumo':
         return (st.sumo?.wins || 0) >= 2;
