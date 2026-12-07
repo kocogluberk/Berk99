@@ -118,6 +118,7 @@ export class FlightController {
     this.base.pYaw = 0.5 / Math.max(tm, 0.02);
     this.base.iYaw = 0.35 * this.base.pYaw;
     this.kYaw = clamp(this.base.pYaw / 4, 0.8, 3); // yaw açısı → oran
+    this.kvr = kvr;
   }
 
   setProfile(id) {
@@ -144,6 +145,8 @@ export class FlightController {
     this.rcTimeout = 0.5;
     this.t = 0;
     this.out = new Array(this.m.n).fill(0);
+    this.lost = new Array(this.m.n).fill(false); // ESC telemetrisiyle algılanan ölü motorlar
+    this._lostT = new Array(this.m.n).fill(0);
     this.I = { roll: 0, pitch: 0, yaw: 0 };
     this.Dlp = { roll: new PT1(90), pitch: new PT1(90), yaw: new PT1(60) };
     this.gyroLp = [new PT1(150), new PT1(100), new PT1(150)];
@@ -418,6 +421,28 @@ export class FlightController {
     return tq;
   }
 
+  /**
+   * Motor kaybı algılama (ESC devir telemetrisi): komut verildiği hâlde devir beklenenin
+   * çok altındaysa 0,15 s sonra motor "ölü" sayılır; mikser onu doyma hesabından çıkarır.
+   */
+  _motorWatch(s) {
+    if (!s.rpm || !this.armed) return;
+    const v = this.vbatF || this.Vh;
+    for (let i = 0; i < this.m.n; i++) {
+      const u = this.out[i];
+      if (this.lost[i]) continue;
+      const bad = u > 0.25 && s.rpm[i] < 0.2 * u * v * this.kvr;
+      this._lostT[i] = bad ? this._lostT[i] + DT : 0;
+      if (this._lostT[i] > 0.15) {
+        this.lost[i] = true;
+        const left = this.lost.filter((x) => !x).length;
+        this.events.push({ type: 'motorLost', motor: i, t: this.t });
+        this.warnings.add(`Motor ${i + 1} arızalı (ESC devri yok)`);
+        if (this.m.n <= 4 || left < this.m.n - 1) this.events.push({ type: 'warn', text: 'Motor kaybı: bu gövde dengeyi koruyamaz', t: this.t });
+      }
+    }
+  }
+
   /** Mikser: toplam gaz (0..1) + tork → motor komutları. Airmode: doymada eksen otoritesi korunur. */
   _mix(thr, tq) {
     const n = this.m.n;
@@ -429,8 +454,10 @@ export class FlightController {
       const y = clamp((tq[1] * -L.dir) / (this.kQ * n), -0.25, 0.25);
       u[i] = r + p + y;
     }
-    const mn = Math.min(...u);
-    const mx = Math.max(...u);
+    // ölü motorlar doyma hesabına girmez (yoksa sürekli "tam gaz" isteği toplam gazı keser)
+    const live = u.filter((_, i) => !this.lost[i]);
+    const mn = Math.min(...(live.length ? live : u));
+    const mx = Math.max(...(live.length ? live : u));
     const span = mx - mn;
     let scale = 1;
     if (span > 1) scale = 1 / span;
@@ -438,16 +465,17 @@ export class FlightController {
     const idle = 0.04;
     if (this.airmode !== false) {
       if (base + mx * scale > 1) base = 1 - mx * scale;
-      if (base + mn * scale < idle) base = idle - mn * scale;
+      // motor kaybında karşı motor rölantiye iner; toplam gazı yükseltmek drone'u tırmandırır
+      if (base + mn * scale < idle && !this.lost.some(Boolean)) base = idle - mn * scale;
     }
     this.sat = span > 1 || base + mx * scale > 1.001 || base + mn * scale < idle - 1e-3;
-    for (let i = 0; i < n; i++) u[i] = clamp(base + u[i] * scale, idle, 1);
+    for (let i = 0; i < n; i++) u[i] = this.lost[i] ? 0 : clamp(base + u[i] * scale, idle, 1);
     return u;
   }
 
   /** Toplam itki (N) → gaz (pil gerilimi ve eğimle düzeltilmiş). */
   _thrustToU(T) {
-    const per = Math.max(0, T / this.m.n);
+    const per = Math.max(0, T / Math.max(1, this.m.n - this.lost.filter(Boolean).length));
     const v = Math.max(0.5, this.vbatF || this.Vh);
     return clamp(this.uh * Math.sqrt(per / this.Th) * (this.Vh / v), 0.04, 1);
   }
@@ -525,6 +553,7 @@ export class FlightController {
     this.vbatF = this.vbatF == null ? s.vbat : this.vbatF + (s.vbat - this.vbatF) * 0.01;
     const e = this.est;
     this._safety(s);
+    this._motorWatch(s);
     const up = qRot(e.q, [0, 1, 0]);
     if (!this.armed) {
       this.out.fill(0);

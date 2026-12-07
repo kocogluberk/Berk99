@@ -112,6 +112,25 @@ export class DroneBody {
     this.events = [];
     this.obstacles = this.obstacles || [];
     this.maxG = 0;
+    // arıza senaryoları: motor kesik (ESC/motor arızası), pervane verimi (kırık uç → < 1)
+    this.motorOff = new Array(n).fill(false);
+    this.propEff = new Array(n).fill(1);
+  }
+
+  /** Arıza: i. motor kesilir (on=true) ya da onarılır. */
+  failMotor(i, on = true) {
+    if (i >= 0 && i < this.motorOff.length) this.motorOff[i] = on;
+  }
+
+  /** Arıza: i. pervanenin itki verimi (0,3..1; kırık uç ≈ 0,6). */
+  damageProp(i, eff = 0.6) {
+    if (i >= 0 && i < this.propEff.length) this.propEff[i] = Math.max(0.3, Math.min(1, eff));
+  }
+
+  /** Bütün arızaları temizle. */
+  repair() {
+    this.motorOff.fill(false);
+    this.propEff.fill(1);
   }
 
   _ocv() {
@@ -149,7 +168,7 @@ export class DroneBody {
     let A = 0.35;
     let B = 0;
     for (let i = 0; i < this.omega.length; i++) {
-      const u = this.u[i];
+      const u = this.motorOff[i] ? 0 : this.u[i];
       A -= (u * this.omega[i]) / kvr / P.motor.rm;
       B += (u * u * 0.985) / P.motor.rm;
     }
@@ -164,18 +183,21 @@ export class DroneBody {
     const hh = Math.max(Rr * 0.5, this.pos[1] + 0.03);
     const ge = hh < 4 * Rr ? Math.min(1.35, 1 / (1 - (Rr / (4 * hh)) ** 2)) : 1;
     for (let i = 0; i < this.omega.length; i++) {
-      const Veff = this.u[i] * Vb * 0.985;
+      const off = this.motorOff[i];
+      const ui = off ? 0 : this.u[i];
+      const Veff = ui * Vb * 0.985;
       const w = this.omega[i];
-      let I = (Veff - w / kvr) / P.motor.rm;
+      let I = off ? 0 : (Veff - w / kvr) / P.motor.rm;
       if (I < 0) I = Math.max(I, -2); // sınırlı geri besleme (aktif fren)
       const nrev = w / TAU;
-      const Q = M.cq * RHO * nrev * nrev * D ** 5;
+      const pe = this.propEff[i];
+      const Q = M.cq * RHO * nrev * nrev * D ** 5 * (0.5 + 0.5 * pe);
       const tauM = kt * (I - Math.sign(w || I) * P.motor.i0);
       this.omega[i] = Math.max(0, w + ((tauM - Q) / M.Jr) * h);
-      const T = M.ct * duct * RHO * nrev * nrev * D ** 4 * ge;
+      const T = M.ct * duct * RHO * nrev * nrev * D ** 4 * ge * pe;
       this.T[i] = T;
       this.I[i] = I;
-      Itot += Math.max(0, I) * this.u[i];
+      Itot += Math.max(0, I) * ui;
       thrust += T;
       const L = this.layout[i];
       // r × (0, T, 0) = (−rz·T, 0, rx·T)
@@ -355,6 +377,8 @@ export class DroneBody {
     } else this._gps.fresh = false;
     const lidar = this.pos[1] < 8 ? this.pos[1] / Math.max(0.3, qRot(this.q, [0, 1, 0])[1]) + R.n() * 0.01 * nz : 12;
     const mag = qEuler(this.q).yaw + R.n() * 0.01 * nz + 0.02 * nz; // pusula (küçük sapma)
-    return { gyro, acc, baro, gps: this._gps, lidar, mag, vbat: this.vbat, ibat: this.Ibat, mah: this.mah };
+    // ESC telemetrisi (çift yönlü DShot): motor devri, rad/s
+    const rpm = this.omega.slice();
+    return { gyro, acc, baro, gps: this._gps, lidar, mag, vbat: this.vbat, ibat: this.Ibat, mah: this.mah, rpm };
   }
 }

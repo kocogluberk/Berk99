@@ -819,6 +819,14 @@ export class DroneWorkshop {
       <label class="rw-field">Yönden esiyor: <b class="dw-wdv">${this.wind.dir}°</b><input type="range" class="dw-wdir" min="0" max="345" step="15" value="${this.wind.dir}"></label>
       <label class="rw-field">Hamle (türbülans): <b class="dw-gv">%${Math.round(this.wind.gust * 100)}</b><input type="range" class="dw-gust" min="0" max="1" step="0.1" value="${this.wind.gust}"></label>
       <label class="rw-check"><input type="checkbox" class="dw-trail" ${this.showTrail !== false ? 'checked' : ''}> Uçuş izi</label>
+      <h4>Arıza testi</h4>
+      <label class="rw-field">Motor <select class="dw-fm"></select></label>
+      <div class="dw-flyacts2 dw-faults">
+        <button type="button" data-fault="motor" title="Motor ya da ESC yanar: o kolun itkisi tamamen kesilir">⚡ Motoru kes</button>
+        <button type="button" data-fault="prop" title="Pervane ucu kırılır: o motorun itkisi %40 düşer">🪓 Pervaneyi kır</button>
+        <button type="button" data-fault="fix" title="Bütün arızaları onar">🔧 Onar</button>
+      </div>
+      <p class="muted dw-note">Quad tek motorla dengesini kaybeder; heksa bir motoru giderse uçuş kartı ESC devrinden arızayı anlar ve kalan beş motorla uçmaya devam eder. Havada dene!</p>
       <h4>Kumanda (Mode 2)</h4>
       <ul class="dw-keys muted">
         <li><kbd>W</kbd><kbd>S</kbd> gaz / tırmanma · <kbd>A</kbd><kbd>D</kbd> yaw</li>
@@ -854,11 +862,33 @@ export class DroneWorkshop {
       this._applyWind();
     };
     $('.dw-wind').oninput = $('.dw-wdir').oninput = $('.dw-gust').oninput = wind;
+    side.querySelectorAll('[data-fault]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          const body = this.body;
+          if (!body) return;
+          const i = +$('.dw-fm').value;
+          const k = b.dataset.fault;
+          if (k === 'motor') body.failMotor(i);
+          else if (k === 'prop') body.damageProp(i, 0.6);
+          else {
+            body.repair();
+            if (this.fc) {
+              this.fc.lost.fill(false);
+              this.fc._lostT.fill(0);
+              for (const w of [...this.fc.warnings]) if (/^Motor \d+ arızalı/.test(w)) this.fc.warnings.delete(w);
+            }
+          }
+          this._flash(k === 'motor' ? `⚡ M${i + 1} kesildi` : k === 'prop' ? `🪓 M${i + 1} pervanesi kırıldı (itki −%40)` : '🔧 Arızalar onarıldı');
+          this._dirty = Math.max(this._dirty || 0, 2);
+        }),
+    );
     $('.dw-trail').onchange = (e) => {
       this.showTrail = e.target.checked;
       if (this.world) this.world.trail.visible = this.showTrail;
     };
     if (!this.flight || this.flight.ver !== this.selVer) this._resetFlight();
+    $('.dw-fm').innerHTML = this.body.u.map((_, i) => `<option value="${i}">M${i + 1}</option>`).join('');
     this._buildWorldScene('fly');
     this.setCam(this.cam);
     this._syncFlyUi();
@@ -1053,6 +1083,7 @@ export class DroneWorkshop {
     for (let i = f0; i < fc.events.length; i++) {
       const ev = fc.events[i];
       if (ev.type === 'failsafe' || ev.type === 'warn') this._flash(`⚠ ${ev.reason || ev.text || ev.kind}`);
+      if (ev.type === 'motorLost') this._flash(`⚠ Uçuş kartı: M${ev.motor + 1} devri yok, mikser kalan motorlara geçti`);
       if (ev.type === 'arm-fail') this._flash(`Silahlanamadı: ${ev.reason}`);
       if (ev.type === 'disarm' && ev.reason !== 'Elle') this._flash(`Motorlar kapandı: ${ev.reason}`);
       if (/arm|disarm|mode/.test(ev.type)) ui = true;
@@ -1104,7 +1135,13 @@ export class DroneWorkshop {
     ].join('');
     // motor çubukları
     this.$('.dw-motors').innerHTML = fc.out
-      .map((u, i) => `<div title="M${i + 1}"><i style="height:${Math.round(clamp(u, 0, 1) * 100)}%;background:${u > 0.97 ? '#ef4444' : '#8b7cf6'}"></i><small>${i + 1}</small></div>`)
+      .map((u, i) => {
+        const dead = this.body.motorOff[i];
+        const hurt = this.body.propEff[i] < 1;
+        const col = dead ? '#6b7280' : u > 0.97 ? '#ef4444' : hurt ? '#f59e0b' : '#8b7cf6';
+        const h = dead ? 100 : Math.round(clamp(u, 0, 1) * 100);
+        return `<div title="M${i + 1}${dead ? ' ✕' : hurt ? ' ⚠' : ''}"><i style="height:${h}%;background:${col}${dead ? ';opacity:.45' : ''}"></i><small>${dead ? '✕' : i + 1}</small></div>`;
+      })
       .join('');
     this._horizon(eu);
   }

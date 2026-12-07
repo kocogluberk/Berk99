@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DroneBody, qEuler, qFromEuler, qRot } from '../src/drone/dynamics.js';
-import { FlightController, stepFlight } from '../src/drone/fc.js';
+import { FlightController, stepFlight, DT } from '../src/drone/fc.js';
 import { analyze, balance } from '../src/drone/design.js';
 import { PRESETS } from '../src/drone/catalog.js';
 
@@ -181,4 +181,32 @@ test('drone fizik: ağırlık merkezi öndeyse eşit gazda burun düşer, uçuş
   assert.ok(fc.armed && !body.crashed && Math.abs(body.pos[1] - 2) < 0.2, `irtifa ${body.pos[1]}`);
   const e = qEuler(body.q);
   assert.ok(Math.abs(e.pitch) < 0.06 && Math.abs(e.roll) < 0.06, `düz kalmalı ${e.pitch} ${e.roll}`);
+});
+
+test('arıza: quad tek motor kaybında düşer, heksa ESC telemetrisiyle algılayıp uçmaya devam eder', () => {
+  const fly = (p, fault) => {
+    const sel = { ...PRESETS[p], extras: [...(PRESETS[p].extras || []), 'gps'] };
+    const b = new DroneBody(sel, { noise: 1, seed: 3 });
+    const fc = new FlightController(sel, { gps: true });
+    fc.takeoff(5);
+    let t = 0;
+    let minAlt = 99;
+    while (t < 18 && !b.crashed) {
+      if (Math.abs(t - 8) < DT / 2) fault(b);
+      stepFlight(b, fc, DT);
+      t += DT;
+      if (t > 8) minAlt = Math.min(minAlt, b.pos[1]);
+    }
+    return { b, fc, minAlt };
+  };
+  const q = fly('fs5', (b) => b.failMotor(0));
+  assert.ok(q.b.crashed, 'quad düşmeli');
+  const h = fly('hex', (b) => b.failMotor(0));
+  assert.ok(!h.b.crashed && h.fc.armed, 'heksa uçmaya devam eder');
+  assert.deepEqual(h.fc.lost.map(Boolean), [true, false, false, false, false, false]);
+  assert.ok(h.fc.events.some((e) => e.type === 'motorLost' && e.motor === 0));
+  assert.ok(h.minAlt > 3.5 && Math.abs(h.b.pos[1] - 5) < 0.4, `irtifa korunur (${h.minAlt.toFixed(2)} → ${h.b.pos[1].toFixed(2)})`);
+  const p = fly('fs5', (b) => b.damageProp(1, 0.6));
+  assert.ok(!p.b.crashed && Math.abs(p.b.pos[1] - 5) < 0.3, 'kırık pervaneyle quad dengede kalır');
+  assert.ok(!p.fc.lost.some(Boolean), 'kırık pervane motor kaybı sayılmaz');
 });
