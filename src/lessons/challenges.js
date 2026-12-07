@@ -1404,6 +1404,7 @@ export const CHALLENGES = [
     difficulty: 3,
     robot: 'corridor',
     brief: '50 cm genişliğinde, sağa ve sola kıvrılan bir koridor. Robotta üç HC-SR04 var: ön (TRIG **11**, ECHO **12**), sağ (**3**, **4**) ve sol (**2**, **13**). Başlangıç kodu PD denetimini kuruyor ama kazançlar kötü: **KP = 5, KD = 0** ile robot salınır ve ilk virajda duvara çarpar. Kazançları (ve gerekirse hızı) ayarla: koridorun sonuna **çarpmadan**, ortadan az saparak ulaş.',
+    lesson: 'l20-koridor',
     allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'hcsr04'],
     hint: 'Önce KD = 0 bırakıp KP’yi düşür (ör. 1,5–2,5): salınım küçülür. Sonra KD ekle: türev ms başına hata olduğu için KD 100–200 gibi büyük sayılar gerekir. Düzeltmeyi ±80 ile sınırla; önde duvar yakınsa yavaşla.',
     start: () => robotProject('Koridor ortası', ROBOT_CODE.corridor.replace('KP = 2.5, KD = 150.0', 'KP = 5.0, KD = 0.0')),

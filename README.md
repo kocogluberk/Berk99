@@ -40,8 +40,8 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - **İtki standı (devre):** 4S LiPo, ESC (servo darbesi, silahlanma, kalibrasyon, BEC), fırçasız motor + pervane, HX711 yük hücresi (`HX711` kütüphanesi) ve iki proje: *Drone motoru itki test standı*, *ESC kalibrasyonu ve Servo ile gaz*.
 
 ### İçerik
-- **Seviye 20 · Robotik** (8 ders): motor ve tork · enkoderle ölçülü sürüş · PID ile çizgi takibi · robot kol kinematiği · denge robotu · sumo stratejisi · çizgi labirenti ve karar verme · çizgide engel (katmanlı davranış).
-- **Seviye 21 · Drone** (8 ders): itki ve pervane · motor KV, ESC ve LiPo · tasarım hesabı · uçuş kartı ve PID ayarı · uçuş modları · otonom görev kodu · engel algılama ve keşif uçuşu · hareketli hedefe hassas iniş.
+- **Seviye 20 · Robotik** (9 ders): motor ve tork · enkoderle ölçülü sürüş · PID ile çizgi takibi · robot kol kinematiği · denge robotu · sumo stratejisi · çizgi labirenti ve karar verme · çizgide engel (katmanlı davranış) · koridorun ortası (iki sensörle PD).
+- **Seviye 21 · Drone** (9 ders): itki ve pervane · motor KV, ESC ve LiPo · tasarım hesabı · uçuş kartı ve PID ayarı · uçuş modları · otonom görev kodu · engel algılama ve keşif uçuşu · hareketli hedefe hassas iniş · askılı yük (drone ve sarkaç).
 - **12 yeni tasarım görevi:** robot kol, sumo, denge, enkoder, PID çizgi, sekiz pistinde yarış; uzun uçuş tasarımı, aşımsız PID, halka parkuru, hassas iniş, teslimat, rüzgârlı gün. Drone görevleri atölyedeki tasarımı/PID’i/kodu başsız uçuşla puanlar.
 - Sözlüğe 18 terim (tork, geri EMF, enkoder, kinematik, ters sarkaç, itki, T/W, KV, ESC, C değeri, airmode, ileri besleme, yer etkisi, failsafe…) ve 8 formül kartı; sınav havuzları.
 - C yorumlayıcısı fonksiyon içi `static` değişkenleri destekler (ders çözümleri bunlarla doğrulanır).
@@ -301,7 +301,7 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 
 ### Dersler
 
-**Öğretici simülasyon:** 21 seviyede 130 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13 ve 20–21, 100 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 21 seviyede 132 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13 ve 20–21, 102 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
 
 - **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.

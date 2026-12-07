@@ -28,7 +28,7 @@ const doSteps = (l) => l.steps.map((s, i) => [s, i]).filter(([s]) => (s.kind || 
 const codeStep = (l) => l.steps.find((s) => s.code);
 
 test('20.x robot dersleri: çözüm koduyla tüm "yap" adımları geçer', () => {
-  const plan = { 'l20-motor': 6, 'l20-enkoder': 10, 'l20-pid': 30, 'l20-kol': 25, 'l20-denge': 31, 'l20-sumo': 40, 'l20-labirent': 60, 'l20-engel': 30 };
+  const plan = { 'l20-motor': 6, 'l20-enkoder': 10, 'l20-pid': 30, 'l20-kol': 25, 'l20-denge': 31, 'l20-sumo': 40, 'l20-labirent': 60, 'l20-engel': 30, 'l20-koridor': 20 };
   try {
     for (const [id, secs] of Object.entries(plan)) {
       const l = L(id);
@@ -38,11 +38,14 @@ test('20.x robot dersleri: çözüm koduyla tüm "yap" adımları geçer', () =>
         if (id === 'l20-denge' && i === 0) continue;
         // engel dersinin ilk adımı çarpmayı ister: başlangıç koduyla ayrıca denenir
         if (id === 'l20-engel' && i === 0) continue;
+        if (id === 'l20-koridor' && i === 0) continue;
         assert.ok(s.check(x), `${id} adım ${i + 1}: ${s.text.slice(0, 60)}`);
       }
     }
     const eg = L('l20-engel');
     assert.ok(eg.steps[0].check(inWorld(eg, null, 30)), 'sonarsız çizgi izleyen kutuya çarpmalı');
+    const ko = L('l20-koridor');
+    assert.ok(ko.steps[0].check(inWorld(ko, null, 20)), 'kötü kazançla koridorda çarpmalı');
     const d = L('l20-denge');
     assert.ok(d.steps[0].check(inWorld(d, null, 6)), 'kazançsız denge robotu devrilmeli');
     const p = L('l20-pid');
@@ -126,6 +129,12 @@ test('21.3–21.6 drone atölyesi dersleri: atölye durumundan adımlar', () => 
       while (!r.result && r.t < 400) r.step(0.1);
       stats({ mission: { id: 'platform', ...r.result } });
       assert.ok(pl.steps[0].check({}), r.result.text);
+    }
+    {
+      const r = new MissionRun({ ...PRESETS.lr7 }, 'aski', MISSIONS.aski.code);
+      while (!r.result && r.t < 400) r.step(0.1);
+      stats({ mission: { id: 'aski', ...r.result } });
+      assert.ok(L('l21-aski').steps[0].check({}), r.result.text);
     }
     stats({ mission: { id: 'kesif', ok: true, stars: 1 } });
     assert.ok(!e.steps[3].check({}), 'tek yıldızlı keşif geçmemeli');

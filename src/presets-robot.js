@@ -1097,6 +1097,10 @@ void loop() {
   float hata = sag - sol;
   float turev = (hata - oncekiHata) / dt;
   oncekiHata = hata;
+  if (on < 12 && abs(hata) < 10) {             // önde duvar, iki yan dengeli: koridorun sonu
+    motorlar(0, 0);
+    return;
+  }
   int duz = constrain(KP * hata + KD * turev, -80, 80);
   int hiz = on < 30 ? 130 : HIZ;              // önde duvar (viraj) → yavaşla
   motorlar(hiz + duz, hiz - duz);
