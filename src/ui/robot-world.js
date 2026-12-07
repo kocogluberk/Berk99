@@ -332,6 +332,14 @@ function buildRobot(o = {}) {
     add(new THREE.BoxGeometry(1.4, 1, 1), std(0x111111), 9.8, 4.2, side * 3.4);
     bumpers.push(plate);
   }
+  // LDR gözleri: önde ±30° dışa bakan, kırmızı yüzlü fotodirençler (küçük direk üstünde)
+  for (let i = 0; i < Math.min(2, o.ldrs || 0); i++) {
+    const side = o.ldrs === 1 ? 0 : i === 0 ? -1 : 1;
+    add(new THREE.CylinderGeometry(0.25, 0.25, 2.4, 6), std(0x9ca3af, { metalness: 0.5 }), 8, 4.6, side * 4);
+    const eye = add(new THREE.CylinderGeometry(0.9, 0.9, 0.5, 16), std(0xb91c1c, { roughness: 0.4 }), 8.3, 6, side * 4);
+    eye.rotation.z = Math.PI / 2;
+    eye.rotation.y = -side * 0.52;
+  }
   g.rotation.order = 'YZX';
   return { g, wheels, lineLeds, sonarBeams, irRays, arrayRays, irBeam, colorSpot, bumpers, scanHead };
 }
@@ -709,6 +717,7 @@ export class RobotWindow {
         ${this.map.colors.map((id) => `<li>🎨 ${lab(id)} → renk sensörü (alt)</li>`).join('')}
         ${this.map.bumpers.map((id, i, a) => `<li>🛡 ${lab(id)} → tampon (${a.length === 1 ? 'ön' : i === 0 ? 'sol' : 'sağ'})</li>`).join('')}
         ${this.map.imus.map((id) => `<li>📐 ${lab(id)} → eğim/jiroskop (gövde)</li>`).join('')}
+        ${(this.map.ldrs || []).map((id, i, a) => `<li>💡 ${lab(id)} → ışık gözü (${a.length === 1 ? 'ön' : i === 0 ? 'sol' : 'sağ'})</li>`).join('')}
         ${Object.entries(worldOpts(this.map)).every(([, v]) => !v) ? '<li class="muted">Sensör yok: robot yalnızca kodla sürülür.</li>' : ''}
       </ul>
       <p class="muted rw-note">Motor ilk ucu (+) daha yüksek gerilimdeyse tekerlek ileri döner. Sensörler etiket sırasıyla yerleşir.</p>`;
