@@ -1,1 +1,575 @@
-export const L27 = [];
+// Seviye 27 — Kontrol Sistemleri (üniversite, otomatik kontrol)
+// Blok diyagram ve geri besleme duyarlılığı, birinci derece sistem tanılama, kalıcı durum hatası ve sistem tipi,
+// ikinci derece kapalı çevrim ve aşım, Routh–Hurwitz kararlılığı ile kazanç/faz payı.
+import { lab, first, comps, scopePP, plot, sketch, sym, byLabel, ARROW_DEF } from './kit.js';
+import { scopeFit } from './l16.js';
+import { scopeFreq } from './l18.js';
+
+const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+const GEN_R = 50;
+
+/** ±V çift besleme + toprak düğümü */
+function dual(L, x, z, v = 9) {
+  const sp = L.add('dcsupply', { voltage: v }, x, z - 3, 1);
+  const sn = L.add('dcsupply', { voltage: v }, x, z + 3, 1);
+  const g = L.add('ground', {}, x + 3, z);
+  sp.label = `+${v} V`;
+  sn.label = `−${v} V`;
+  L.wire(L.T(sp, '−'), L.T(g, 0), 'black');
+  L.wire(L.T(sn, '+'), L.T(g, 0), 'black');
+  return { gnd: L.T(g, 0), vcc: L.T(sp, '+'), vee: L.T(sn, '−') };
+}
+function opamp(L, x, z, P) {
+  const u = L.add('lm358', {}, x, z);
+  L.wire(L.T(u, 'VCC'), P.vcc, 'red');
+  L.wire(L.T(u, 'GND'), P.vee, 'blue');
+  return u;
+}
+/** LM358'in n. yarısını (1 ya da 2) gerilim izleyici yapar: giriş terminali → çıkış terminali */
+function follower(L, u, n, from) {
+  L.wire(from, L.T(u, `IN${n}+`), 'yellow');
+  L.wire(L.T(u, `IN${n}−`), L.T(u, `OUT${n}`), 'green');
+  return L.T(u, `OUT${n}`);
+}
+const vSigned = (x, label) => {
+  const m = comps(x, 'voltmeter').find((c) => c.label === label);
+  return x.sim.result?.comp.get(m?.id)?.V ?? 0;
+};
+
+/**
+ * Osiloskop kaydından adım cevabı ölçüleri. CH1 = giriş (kare dalga), CH2 = çıkış.
+ * Son tamamlanmış yükselen adım incelenir. Dönen: { y0, yf, t63, tr, ts, tp, mp } (süreler saniye, mp yüzde).
+ */
+export function stepInfo(x, scope) {
+  const buf = x.sim.states.get(scope?.id)?.buf;
+  if (!buf || buf.length < 20) return null;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const s of buf) {
+    if (s[1] == null) continue;
+    lo = Math.min(lo, s[1]);
+    hi = Math.max(hi, s[1]);
+  }
+  if (!(hi - lo > 1e-3)) return null;
+  const mid = (lo + hi) / 2;
+  const ups = [];
+  const downs = [];
+  for (let i = 1; i < buf.length; i++) {
+    if (buf[i - 1][1] < mid && buf[i][1] >= mid) ups.push(i);
+    if (buf[i - 1][1] >= mid && buf[i][1] < mid) downs.push(i);
+  }
+  let a = -1;
+  let b = -1;
+  for (let k = ups.length - 1; k >= 0 && a < 0; k--) {
+    const d = downs.find((i) => i > ups[k]);
+    if (d != null) [a, b] = [ups[k], d];
+  }
+  if (a < 0 && ups.length) [a, b] = [ups[ups.length - 1], buf.length];
+  if (a < 1 || b - a < 20) return null;
+  const t0 = buf[a - 1][0];
+  const y0 = buf[a - 1][2];
+  const tail = Math.max(3, Math.floor((b - a) * 0.05));
+  let yf = 0;
+  for (let i = b - tail; i < b; i++) yf += buf[i][2] / tail;
+  const d = yf - y0;
+  if (Math.abs(d) < 1e-6) return null;
+  const n = (i) => (buf[i][2] - y0) / d;
+  const cross = (lv) => {
+    for (let i = a; i < b; i++) {
+      if (n(i) >= lv) {
+        const p = n(i - 1);
+        return buf[i - 1][0] + ((lv - p) / (n(i) - p)) * (buf[i][0] - buf[i - 1][0]) - t0;
+      }
+    }
+    return null;
+  };
+  let pk = -Infinity;
+  let tp = 0;
+  let ts = 0;
+  for (let i = a; i < b; i++) {
+    if (n(i) > pk) [pk, tp] = [n(i), buf[i][0] - t0];
+    if (Math.abs(n(i) - 1) > 0.02) ts = buf[i][0] - t0;
+  }
+  return { y0, yf, t63: cross(0.632), tr: (cross(0.9) ?? 0) - (cross(0.1) ?? 0), ts, tp, mp: Math.max(0, pk - 1) * 100 };
+}
+const info = (x) => stepInfo(x, first(x, 'scope'));
+
+// ---------------------------------------------------------------- sayısal değerler
+// 27.1: µA741 modeli — orta noktada açık çevrim kazancı A = aol/2 = 100 000; R_g = 100 Ω, R_f = 1 MΩ
+const A1 = 1e5;
+const RG1 = 100;
+const RF1 = 1e6;
+const VG1 = (1 * 10) / 100010; // giriş bölücüsü: 1 V · 10 Ω / (100 kΩ + 10 Ω)
+const acl = (rf, rg = RG1, A = A1) => A / (1 + (A * rg) / (rg + rf));
+const ID1 = 1 + RF1 / RG1;
+const T1 = (A1 * RG1) / (RG1 + RF1);
+// 27.2: R1 = 1 kΩ (+50 Ω jeneratör), R2 = 1 kΩ, C = 100 µF
+const K2 = 1000 / (1000 + 1000 + GEN_R);
+const RP2 = (1000 * (1000 + GEN_R)) / (2000 + GEN_R);
+const TAU2 = RP2 * 100e-6;
+const C2B = 0.02 / RP2 / 1e-6; // τ = 20 ms için µF
+// 27.3: süreç τ = 10 kΩ · 10 µF = 0,1 s; K = R_f / R_i = 4; T_i = R_f · C_i
+const K3 = 4;
+// 27.4: iki tamponlu RC kademesi τ = 0,1 s; K = 1 + R_f/R_g
+const TAU4 = 0.1;
+const zetaOf = (K) => 1 / Math.sqrt(1 + K);
+const mpOf = (z) => (z >= 1 ? 0 : Math.exp((-Math.PI * z) / Math.sqrt(1 - z * z)) * 100);
+const tpOf = (K) => (Math.PI * TAU4) / Math.sqrt(K);
+// 27.5: üç tamponlu RC kademesi τ = 10 ms
+const TAU5 = 0.01;
+const F180 = Math.sqrt(3) / (2 * Math.PI * TAU5);
+const WC5 = Math.sqrt(4 ** (2 / 3) - 1); // K = 4 için kazanç geçiş frekansı (ωτ)
+const PM5 = 180 - (3 * Math.atan(WC5) * 180) / Math.PI;
+
+/** n özdeş gecikmeli (τ = 1) süreç + K kazançlı birim geri besleme: birim adım cevabı noktaları */
+function loopStep(K, n, tEnd, ti = 0) {
+  const xs = new Array(n).fill(0);
+  let z = 0;
+  const dt = 0.002;
+  const pts = [];
+  for (let t = 0; t <= tEnd; t += dt) {
+    if (Math.round(t / dt) % 10 === 0) pts.push([t, xs[n - 1]]);
+    const e = 1 - xs[n - 1];
+    if (ti) z += (e * dt) / ti;
+    let u = K * (e + z);
+    for (let i = 0; i < n; i++) {
+      xs[i] += (u - xs[i]) * dt;
+      u = xs[i];
+    }
+  }
+  return pts;
+}
+
+const loopFig = (g, h, r = 'R', e = 'E', y = 'Y') =>
+  sketch(
+    `${ARROW_DEF}${sym.arrow(15, 60, 78, 60, r)}<circle class="sk-s" cx="90" cy="60" r="12"/>${sym.text(72, 50, '+', 'sk-p')}${sym.text(76, 88, '−', 'sk-p')}${sym.arrow(102, 60, 160, 60, e)}${sym.box(200, 60, 80, 40, g)}${sym.arrow(240, 60, 360, 60, y)}${sym.dot(300, 60)}${sym.wire([[300, 60], [300, 130], [240, 130]])}${sym.box(200, 130, 80, 36, h)}${sym.wire([[160, 130], [90, 130]])}${sym.arrow(90, 130, 90, 73, '')}`,
+    380,
+    160,
+  );
+
+export const L27 = [
+  // ------------------------------------------------------------------ 27.1
+  {
+    id: 'l27-geribesleme',
+    level: 27,
+    title: '27.1 Blok diyagram, kapalı çevrim ve duyarlılık',
+    tagline: 'Geri besleme kazancı harcar, kararlılık satın alır',
+    duration: '35 dk',
+    parts: ['Op-amp (µA741)', 'Ayarlı güç kaynağı ×3', 'Direnç ×4', 'Voltmetre ×2'],
+    goals: ['Blok diyagramı indirgeyip kapalı çevrim transfer fonksiyonunu yazmak', 'Çevrim kazancı T = Aβ ile ideal kazançtan sapmayı hesaplamak', 'Geri beslemenin ileri yol kazancındaki değişime duyarlılığı 1/(1 + T) oranında azalttığını ölçmek'],
+    theory: [
+      { h: 'Açık ve kapalı çevrim' },
+      { p: '**Açık çevrimde** çıkış, girişin ileri yol kazancıyla çarpımıdır: Y = G·R. G’deki her değişim (sıcaklık, yaşlanma, yük) çıkışa aynen yansır. **Kapalı çevrimde** çıkış ölçülür (H), referansla karşılaştırılır ve yalnızca **hata** E = R − H·Y yükseltilir.' },
+      { fig: loopFig('G(s)', 'H(s)'), caption: 'Temel geri beslemeli yapı: toplama noktası, ileri yol G, geri besleme yolu H.' },
+      { formula: 'Y = G·(R − H·Y)   →   Y/R = G / (1 + G·H)', where: 'G·H = T: **çevrim kazancı** (çevrim bir yerinden kesilip dolaşıldığında görülen kazanç). T ≫ 1 ise Y/R ≈ 1/H: sonuç yalnızca geri besleme elemanına bağlıdır.' },
+      { table: { head: ['İndirgeme kuralı', 'Eşdeğer'], rows: [['Seri bloklar G₁, G₂', 'G₁·G₂'], ['Paralel bloklar', 'G₁ + G₂'], ['Negatif geri besleme', 'G / (1 + GH)'], ['Pozitif geri besleme', 'G / (1 − GH)']] } },
+      { h: 'Evirmeyen yükselteç bir kontrol çevrimidir' },
+      { p: 'Op-amp ileri yol (G = A), R_f–R_g bölücüsü geri besleme yoludur (H = β = R_g/(R_g + R_f)). İdeal kazanç 1/β = 1 + R_f/R_g; sonlu A ile gerçek kazanç biraz küçüktür.' },
+      { formula: 'A_cl = A / (1 + A·β) = (1/β) · T/(1 + T)        bağıl hata ≈ 1/(1 + T)', where: `Simülatördeki µA741 modelinde çıkış sıfır civarındayken açık çevrim kazancı A ≈ ${A1.toLocaleString('tr')} (100 dB) alınır.` },
+      { formula: 'Duyarlılık:  S = (dA_cl/A_cl) / (dA/A) = 1 / (1 + A·β)', where: 'A %50 değişse bile kapalı çevrim kazancı yalnızca %50/(1 + T) kadar değişir. Bedeli: kazanç 1 + T kat küçülür.' },
+      { box: 'tip', text: 'Geri beslemenin dört kazanımı aynı çarpandan gelir: duyarlılık, doğrusal olmama (distorsiyon) ve çıkış empedansı 1 + T’ye bölünür; bant genişliği 1 + T ile çarpılır. Bu simülatördeki op-amp modeli frekanstan bağımsızdır; bant genişliği etkisi burada görülmez.' },
+    ],
+    setup() {
+      const L = lab();
+      const sp = L.add('dcsupply', { voltage: 9 }, -13, -3, 1);
+      const sn = L.add('dcsupply', { voltage: 9 }, -13, 3, 1);
+      const g = L.add('ground', {}, -10, 0);
+      const vs = L.add('dcsupply', { voltage: 1 }, -8, -6, 1);
+      const ra = L.add('resistor', { resistance: 100000 }, -4, -8);
+      const rb = L.add('resistor', { resistance: 10 }, -1, -5, 1);
+      const u = L.add('lm741', {}, 3, 0);
+      const rf = L.add('resistor', { resistance: RF1 }, 4, -5);
+      const rg = L.add('resistor', { resistance: RG1 }, -1, 4, 1);
+      const vi = L.add('voltmeter', {}, -5, 1, 1);
+      const vo = L.add('voltmeter', {}, 10, 1, 1);
+      sp.label = '+9 V';
+      sn.label = '−9 V';
+      vs.label = '1 V';
+      ra.label = 'R_a';
+      rb.label = 'R_b';
+      rf.label = 'R_f';
+      rg.label = 'R_g';
+      vi.label = 'v_g';
+      vo.label = 'v_çıkış';
+      const G = L.T(g, 0);
+      L.wire(L.T(sp, '−'), G, 'black');
+      L.wire(L.T(sn, '+'), G, 'black');
+      L.wire(L.T(u, 'V+'), L.T(sp, '+'), 'red');
+      L.wire(L.T(u, 'V−'), L.T(sn, '−'), 'blue');
+      L.wire(L.T(vs, '−'), G, 'black');
+      L.wire(L.T(vs, '+'), L.T(ra, 0), 'red');
+      L.wire(L.T(ra, 1), L.T(rb, 0), 'yellow');
+      L.wire(L.T(rb, 1), G, 'black');
+      L.wire(L.T(rb, 0), L.T(u, 'IN+'), 'yellow');
+      L.wire(L.T(u, 'OUT'), L.T(rf, 1), 'green');
+      L.wire(L.T(rf, 0), L.T(u, 'IN−'), 'green');
+      L.wire(L.T(u, 'IN−'), L.T(rg, 0), 'green');
+      L.wire(L.T(rg, 1), G, 'black');
+      L.wire(L.T(vi, '+'), L.T(rb, 0), 'blue');
+      L.wire(L.T(vi, '−'), G, 'black');
+      L.wire(L.T(vo, '+'), L.T(u, 'OUT'), 'orange');
+      L.wire(L.T(vo, '−'), G, 'black');
+      L.note('Evirmeyen yükselteç: G = A (op-amp), H = β = R_g/(R_g + R_f)', 0, -11);
+      return L.c;
+    },
+    setupText: '±9 V beslemeli µA741 **evirmeyen yükselteç**: R_f = 1 MΩ, R_g = 100 Ω. Giriş, 1 V’un 100 kΩ / 10 Ω bölücüsüyle elde edilen **v_g ≈ 0,1 mV**. Voltmetreler girişi ve çıkışı ölçüyor.',
+    steps: [
+      { kind: 'calc', text: 'İdeal (A → ∞) kapalı çevrim kazancı 1/β = 1 + R_f/R_g kaç?', unit: '', answer: ID1, tol: 0.01, why: '1 + 1 000 000 / 100 = 10 001.' },
+      { kind: 'calc', text: `A = ${A1.toLocaleString('tr')} ile gerçek kapalı çevrim kazancı A/(1 + Aβ) kaç?`, unit: '', answer: acl(RF1), tol: 0.02, why: `T = Aβ = 100 000 / 10 001 ≈ ${fmt(T1)} → A_cl = 100 000 / ${fmt(1 + T1)} ≈ ${fmt(acl(RF1), 0)}. İdealden belirgin biçimde küçük.` },
+      { kind: 'measure', text: 'Çıkış voltmetresi kaç **mV** gösteriyor?', unit: 'mV', answer: (x) => vSigned(x, 'v_çıkış') * 1000, tol: 0.02, abs: 2, why: `v_g ≈ ${fmt(VG1 * 1e6, 1)} µV × ${fmt(acl(RF1), 0)} ≈ ${fmt(VG1 * acl(RF1) * 1000, 0)} mV. İdeal kazançla 1000 mV olurdu.` },
+      { kind: 'calc', text: 'Kazancın ideal değerden bağıl sapması 1/(1 + T) yüzde kaç?', unit: '%', answer: 100 / (1 + T1), tol: 0.03, why: `1 / (1 + ${fmt(T1)}) ≈ %${fmt(100 / (1 + T1), 1)}: çevrim kazancı yalnızca 10 olduğundan hata büyük.` },
+      { text: 'Yalnızca **R_f**’yi değiştirerek ideal kazancı **101** yap: çevrim kazancı ≈ 1000’e çıksın.', hint: '1 + R_f/100 = 101 → R_f = 10 kΩ.', check: (x) => { const rf = byLabel(x, 'R_f').props.resistance; const rg = byLabel(x, 'R_g').props.resistance; return rg === RG1 && Math.abs(1 + rf / rg - 101) <= 3; }, why: 'Kazançtan vazgeçtikçe çevrim kazancı T = Aβ büyür; hata 1/(1 + T) ≈ %0,1’e iner.' },
+      { kind: 'measure', text: 'Yeni çıkış gerilimi kaç **mV**?', unit: 'mV', answer: (x) => vSigned(x, 'v_çıkış') * 1000, tol: 0.02, abs: 0.05, why: `≈ ${fmt(VG1 * 1e6, 1)} µV × ${fmt(acl(1e4), 1)} ≈ ${fmt(VG1 * acl(1e4) * 1000, 2)} mV: ideal 101 ile fark binde bir.` },
+      { kind: 'predict', text: 'Op-amp ısınıp açık çevrim kazancı yarıya (50 000) düşerse, kazancı 101 olan bu devrenin çıkışı ne kadar değişir?', options: ['%50 azalır', 'Yaklaşık %0,1 azalır', 'İki katına çıkar', 'Hiç değişmez, tam olarak aynı kalır'], answer: 1, why: `S = 1/(1 + T): %50’lik değişim ≈ %50/1000 mertebesine iner (${fmt(acl(1e4), 2)} → ${fmt(acl(1e4, RG1, 5e4), 2)}).` },
+    ],
+    quiz: [
+      { q: 'G = 200, H = 0,1 olan negatif geri beslemeli sistemin kapalı çevrim kazancı?', options: ['20', '≈ 9,52', '200', '0,1'], answer: 1, explain: '200 / (1 + 20) ≈ 9,52; 1/H = 10’a yakın.' },
+      { q: 'Çevrim kazancı T = 99 iken G %10 artarsa kapalı çevrim kazancı yaklaşık ne kadar artar?', options: ['%10', '%1', '%0,1', '%99'], answer: 2, explain: 'S = 1/(1 + T) = 1/100 → %10 × 0,01 = %0,1.' },
+      { q: 'T ≫ 1 iken kapalı çevrim kazancını ne belirler?', options: ['İleri yol kazancı G', 'Geri besleme elemanı: 1/H', 'Besleme gerilimi', 'G·H çarpımı'], answer: 1, explain: 'G/(1 + GH) → 1/H.' },
+      { q: 'Geri beslemenin bedeli nedir?', options: ['Duyarlılık artar', 'Kazanç 1 + T kat küçülür', 'Distorsiyon artar', 'Bant genişliği daralır'], answer: 1, explain: 'Kazanç harcanır; karşılığında duyarlılık ve distorsiyon azalır, bant genişler.' },
+    ],
+    summary: ['Kapalı çevrim: Y/R = G/(1 + GH); T = GH çevrim kazancıdır.', 'T ≫ 1 ise kazanç ≈ 1/H: yalnızca geri besleme elemanına bağlı.', 'İdealden sapma ve duyarlılık 1/(1 + T): T = 10’da %9, T = 1000’de %0,1.', 'Evirmeyen yükselteç: G = A, H = β = R_g/(R_g + R_f).'],
+  },
+
+  // ------------------------------------------------------------------ 27.2
+  {
+    id: 'l27-birinci',
+    level: 27,
+    title: '27.2 Birinci derece sistemin tanılanması',
+    tagline: 'Adım cevabından K ve τ',
+    duration: '30 dk',
+    parts: ['Sinyal jeneratörü (kare)', 'Direnç ×2', 'Kondansatör (100 µF)', 'Osiloskop'],
+    goals: ['Adım cevabından statik kazanç K ve zaman sabiti τ’yu çıkarmak', 'Yükselme ve yerleşme zamanını τ cinsinden ifade etmek', 'Kutbun yeri ile cevap hızı arasındaki ilişkiyi kurmak'],
+    theory: [
+      { h: 'Birinci derece model' },
+      { formula: 'G(s) = K / (τ·s + 1)        y(t) = K·A·(1 − e^(−t/τ))', where: 'A: adım genliği. K: statik (DC) kazanç = Δy/Δu. τ: zaman sabiti. Kutup s = −1/τ’dadır; sola gittikçe cevap hızlanır.' },
+      { p: 'Fırın, DC motor hızı, sıvı seviyesi, RC devresi… pek çok süreç iyi bir yaklaşıkla bu modele uyar. **Tanılama**: sürece bir adım uygula, çıkışı kaydet, iki sayıyı eğriden oku.' },
+      { fig: plot({ series: [{ fn: (t) => 1 - Math.exp(-t), label: 'y / (K·A)' }], x0: 0, x1: 5, y0: 0, y1: 1.1, xlabel: 't / τ', ylabel: 'y / y(∞)', marks: [{ x: 1, y: 0.632, label: '%63,2 (t = τ)' }, { x: 2.2, y: 0.889, label: '' }, { x: 4, y: 0.982, label: '%98 (4τ)' }], hlines: [{ y: 1, label: 'son değer' }] }), caption: 'Normalize adım cevabı. Başlangıç teğeti son değeri t = τ’da keser.' },
+      { table: { head: ['Ölçü', 'Tanım', 'Birinci derece için'], rows: [['Zaman sabiti τ', 'Son değerin %63,2’sine ulaşma', 'τ'], ['Yükselme zamanı t_r', '%10 → %90', 'τ·ln 9 ≈ 2,2 τ'], ['Yerleşme zamanı t_s', '±%2 bandına girme', 'τ·ln 50 ≈ 3,9 τ ≈ 4 τ'], ['Aşım', 'Tepe − son değer', 'Yok']] } },
+      { h: 'Bu deneydeki süreç' },
+      { p: 'Jeneratör (50 Ω) → R₁ → çıkış düğümü; düğümden toprağa R₂ ve C. Thévenin ile: K = R₂/(R₁′ + R₂), τ = (R₁′ ‖ R₂)·C; R₁′ = R₁ + 50 Ω.' },
+      { box: 'tip', text: 'Gerçek süreçlerde çoğu zaman bir de **ölü zaman** (gecikme) görülür: G(s) = K·e^(−Ls)/(τs + 1). Simülatördeki RC süreçte ölü zaman yoktur; burada yalnızca K ve τ tanılanır.' },
+    ],
+    setup() {
+      const L = lab();
+      const g = L.add('funcgen', { waveform: 'square', freq: 0.5, amplitude: 2.5, offset: 2.5 }, -11, 0, 1);
+      const r1 = L.add('resistor', { resistance: 1000 }, -5, -4);
+      const r2 = L.add('resistor', { resistance: 1000 }, 0, 0, 1);
+      const c = L.add('electrolytic', { capacitance: 100, ratedVoltage: 16 }, 5, 0, 1);
+      const sc = L.add('scope', { timeDiv: 0.2, vDiv1: 1, vDiv2: 1 }, 2, 8);
+      r1.label = 'R1';
+      r2.label = 'R2';
+      c.label = 'C';
+      L.wire(L.T(g, 'Çıkış'), L.T(r1, 0), 'red');
+      L.wire(L.T(r1, 1), L.T(r2, 0), 'orange');
+      L.wire(L.T(r1, 1), L.T(c, '+'), 'orange');
+      L.wire(L.T(r2, 1), L.T(g, 'GND'), 'black');
+      L.wire(L.T(c, '−'), L.T(g, 'GND'), 'black');
+      L.wire(L.T(sc, 'CH1'), L.T(g, 'Çıkış'), 'yellow');
+      L.wire(L.T(sc, 'CH2'), L.T(r1, 1), 'blue');
+      L.wire(L.T(sc, 'GND'), L.T(g, 'GND'), 'black');
+      L.note('Süreç: u (CH1) → R1 → y (CH2); y’den toprağa R2 ‖ C', 0, -8);
+      return L.c;
+    },
+    setupText: 'Jeneratör 0 ↔ 5 V kare dalga (0,5 Hz) üretiyor: her yükselen kenar bir **adım girişidir**. Süreç: **R1 = 1 kΩ**, toprağa **R2 = 1 kΩ ‖ C = 100 µF**. CH1 giriş u, CH2 çıkış y. İlk tam adım için birkaç saniye bekle.',
+    steps: [
+      { kind: 'measure', text: 'Adım sonunda çıkışın oturduğu **son değer** kaç V? (CH2)', unit: 'V', answer: (x) => info(x)?.yf ?? 0, tol: 0.03, abs: 0.03, why: `y(∞) = K · 5 V ≈ ${fmt(K2 * 5)} V.` },
+      { kind: 'calc', text: 'Statik kazanç K = Δy/Δu = R2/(R1′ + R2) kaç? (R1′ = 1050 Ω)', unit: '', answer: K2, tol: 0.02, why: `1000 / 2050 ≈ ${fmt(K2, 3)}.` },
+      { kind: 'calc', text: 'Zaman sabiti τ = (R1′ ‖ R2)·C kaç **ms**?', unit: 'ms', answer: TAU2 * 1000, tol: 0.02, why: `(1050 · 1000 / 2050) Ω · 100 µF ≈ ${fmt(RP2, 1)} Ω · 100 µF ≈ ${fmt(TAU2 * 1000, 1)} ms.` },
+      { kind: 'measure', text: 'Osiloskopta çıkışın son değerin **%63,2**’sine ulaşma süresi kaç **ms**?', unit: 'ms', answer: (x) => (info(x)?.t63 ?? 0) * 1000, tol: 0.05, abs: 1.5, why: 'Tanım gereği bu süre τ’dur: hesapla aynı çıkmalı.' },
+      { kind: 'measure', text: '%10 → %90 **yükselme zamanı** kaç **ms**?', unit: 'ms', answer: (x) => (info(x)?.tr ?? 0) * 1000, tol: 0.05, abs: 3, why: `t_r = τ·ln 9 ≈ 2,2 · ${fmt(TAU2 * 1000, 1)} ≈ ${fmt(TAU2 * 2197, 0)} ms.` },
+      { kind: 'calc', text: '±%2 yerleşme zamanı t_s ≈ 4τ kaç **ms**?', unit: 'ms', answer: 4 * TAU2 * 1000, tol: 0.04, why: `4 · ${fmt(TAU2 * 1000, 1)} ≈ ${fmt(TAU2 * 4000, 0)} ms (tam değer τ·ln 50 ≈ 3,9τ).` },
+      { text: 'Yalnızca **C**’yi değiştirerek süreci hızlandır: **τ = 20 ms ± %10** olsun.', hint: `C = τ / (R1′ ‖ R2) = 0,02 / ${fmt(RP2, 1)} ≈ ${fmt(C2B, 0)} µF.`, check: (x) => { const c = byLabel(x, 'C').props.capacitance; const tau = RP2 * c * 1e-6; return byLabel(x, 'R1').props.resistance === 1000 && byLabel(x, 'R2').props.resistance === 1000 && Math.abs(tau - 0.02) <= 0.002; }, why: 'Kutup s = −1/τ = −50 rad/s’ye taşındı; K değişmedi çünkü DC’de kondansatör açık devredir.' },
+    ],
+    quiz: [
+      { q: 'Birinci derece bir süreçte adımdan 3 s sonra çıkış son değerin %63’ünde. Yerleşme zamanı (±%2)?', options: ['3 s', '6,6 s', '≈ 12 s', '30 s'], answer: 2, explain: 'τ = 3 s → t_s ≈ 4τ = 12 s.' },
+      { q: 'G(s) = 5/(0,2s + 1). Kutup ve DC kazanç?', options: ['s = −0,2; 5', 's = −5; 5', 's = −5; 25', 's = +5; 1'], answer: 1, explain: 'Kutup −1/τ = −5 rad/s; G(0) = 5.' },
+      { q: 'Giriş 2 V’luk adım, çıkış 0 V’tan 3 V’a oturuyor. K?', options: ['0,67', '1,5', '6', '3'], answer: 1, explain: 'K = Δy/Δu = 3/2.' },
+      { q: 'Birinci derece sistemin adım cevabında aşım olur mu?', options: ['Evet, her zaman', 'Hayır: tek gerçek kutup üstel yaklaşır', 'Yalnızca K > 1 ise', 'Yalnızca τ küçükse'], answer: 1, explain: 'Salınım için karmaşık eşlenik kutup çifti gerekir.' },
+    ],
+    summary: ['G(s) = K/(τs + 1): K = Δy/Δu, τ = %63,2’ye ulaşma süresi.', 't_r ≈ 2,2τ, t_s(±%2) ≈ 4τ; aşım yok.', 'Kutup s = −1/τ: τ küçüldükçe kutup sola gider, cevap hızlanır.', 'RC süreçte K yalnızca dirençlere, τ direnç ve kondansatöre bağlıdır.'],
+  },
+
+  // ------------------------------------------------------------------ 27.3
+  {
+    id: 'l27-kalici',
+    level: 27,
+    title: '27.3 Kalıcı durum hatası ve sistem tipi',
+    tagline: 'Oransal kontrol neden hedefe varamaz',
+    duration: '35 dk',
+    parts: ['Op-amp (LM358, çift)', 'Direnç ×4', 'Kondansatör ×2', 'Anahtar', 'Ayarlı güç kaynağı ×3', 'Voltmetre ×2'],
+    goals: ['Son değer teoremiyle kalıcı durum hatasını hesaplamak', 'Tip 0 sistemde P kontrolün e_ss = r/(1 + K) hatasını ölçmek', 'İntegral etkisinin sistem tipini yükseltip hatayı sıfırladığını göstermek'],
+    theory: [
+      { h: 'Son değer teoremi' },
+      { formula: 'E(s) = R(s) / (1 + L(s))        e_ss = lim(s→0) s·E(s)', where: 'L(s) = C(s)·G(s): açık çevrim transfer fonksiyonu (birim geri besleme). Yalnızca kapalı çevrim kararlıysa geçerlidir.' },
+      { p: 'L(s)’nin orijindeki kutup sayısı (serbest integratör sayısı) **sistem tipidir**. Adım girişte R(s) = r/s olduğundan e_ss = r/(1 + L(0)).' },
+      { table: { head: ['Tip', 'Adım (r)', 'Rampa (v·t)', 'Sabit'], rows: [['0', 'r / (1 + K_p)', '∞', 'K_p = L(0)'], ['1', '0', 'v / K_v', 'K_v = lim s·L(s)'], ['2', '0', '0', 'K_a = lim s²·L(s)']] } },
+      { h: 'P kontrol + RC süreç (tip 0)' },
+      { p: 'C(s) = K, G(s) = 1/(τs + 1) → L(0) = K. Çıkış y_ss = r·K/(1 + K), hata e_ss = r/(1 + K). Hata **zorunludur**: süreç y kadar giriş ister, P kontrolör ise ancak hata varken çıkış üretir (u = K·e).' },
+      { h: 'PI kontrol (tip 1)' },
+      { formula: 'C(s) = K·(1 + 1/(T_i·s))   →   L(s) = K·(T_i·s + 1) / (T_i·s·(τs + 1))', where: 'Orijinde bir kutup: L(0) → ∞, adım hatası sıfır. İntegratör, hata sıfır olduktan sonra da gereken u değerini “hafızasında” tutar.' },
+      { fig: plot({ series: [{ pts: loopStep(4, 1, 6), label: 'P (K = 4)' }, { pts: loopStep(4, 1, 6, 0.4), label: 'PI (T_i = 0,4τ)' }], x0: 0, x1: 6, y0: 0, y1: 1.2, xlabel: 't / τ', ylabel: 'y / r', hlines: [{ y: 1, label: 'referans' }, { y: 0.8, label: '' }] }), caption: 'P kontrol 0,8’de kalır (e_ss = %20); PI referansa oturur.' },
+      { p: 'Devrede kontrolör **evirici toplayıcıdır**: u = −(Z_f/R_i)·(v_ref + y). Toplayıcı işaret çevirdiği için referans −r olarak uygulanır; böylece u = K·(r − y). Z_f = R_f iken P (K = R_f/R_i); R_f’ye seri C_i eklenince PI olur (T_i = R_f·C_i).' },
+      { box: 'mistake', text: '“Kazancı çok büyütürsem hata sıfırlanır” düşüncesi yanlıştır: hata 1/(1 + K) ile küçülür ama sıfır olmaz; büyük K doyuma ve (yüksek dereceli süreçlerde) kararsızlığa götürür.' },
+    ],
+    setup() {
+      const L = lab();
+      const P = dual(L, -14, 0);
+      const ref = L.add('dcsupply', { voltage: 1 }, -9, -6, 1);
+      const rr = L.add('resistor', { resistance: 10000 }, -5, -8);
+      const ry = L.add('resistor', { resistance: 10000 }, -5, -4);
+      const u = opamp(L, 1, 0, P);
+      const rf = L.add('resistor', { resistance: 40000 }, -1, -9);
+      const ci = L.add('capacitor', { capacitance: 1, kind: 'film' }, 4, -9);
+      const sw = L.add('switch', { closed: true }, 4, -12);
+      const rp = L.add('resistor', { resistance: 10000 }, 7, -4);
+      const cp = L.add('capacitor', { capacitance: 10, kind: 'film' }, 10, -1, 1);
+      const vy = L.add('voltmeter', {}, 6, 7, 1);
+      const vu = L.add('voltmeter', {}, 11, 7, 1);
+      ref.label = 'Referans (−r)';
+      rr.label = 'R_r';
+      ry.label = 'R_y';
+      rf.label = 'R_f';
+      ci.label = 'C_i';
+      sw.label = 'İntegral (aç = PI)';
+      rp.label = 'R_s';
+      cp.label = 'C_s';
+      vy.label = 'y';
+      vu.label = 'u';
+      L.wire(L.T(ref, '+'), P.gnd, 'black');
+      L.wire(L.T(ref, '−'), L.T(rr, 0), 'yellow');
+      L.wire(L.T(rr, 1), L.T(u, 'IN1−'), 'yellow');
+      L.wire(L.T(ry, 1), L.T(u, 'IN1−'), 'yellow');
+      L.wire(L.T(u, 'IN1+'), P.gnd, 'black');
+      L.wire(L.T(u, 'IN1−'), L.T(rf, 0), 'green');
+      L.wire(L.T(rf, 1), L.T(ci, 0), 'green');
+      L.wire(L.T(ci, 1), L.T(u, 'OUT1'), 'green');
+      L.wire(L.T(sw, 0), L.T(ci, 0), 'white');
+      L.wire(L.T(sw, 1), L.T(ci, 1), 'white');
+      L.wire(L.T(u, 'OUT1'), L.T(rp, 0), 'orange');
+      L.wire(L.T(rp, 1), L.T(cp, 0), 'orange');
+      L.wire(L.T(cp, 1), P.gnd, 'black');
+      const yb = follower(L, u, 2, L.T(rp, 1));
+      L.wire(yb, L.T(ry, 0), 'blue');
+      L.wire(L.T(vy, '+'), yb, 'blue');
+      L.wire(L.T(vy, '−'), P.gnd, 'black');
+      L.wire(L.T(vu, '+'), L.T(u, 'OUT1'), 'orange');
+      L.wire(L.T(vu, '−'), P.gnd, 'black');
+      L.note('Kontrolör (evirici toplayıcı) → süreç R_s·C_s (τ = 0,1 s) → izleyici → geri besleme', 0, -15);
+      return L.c;
+    },
+    setupText: 'Referans **r = 1 V** (toplayıcıya −1 V olarak girer). Kontrolör: R_r = R_y = 10 kΩ, **R_f = 40 kΩ** → K = 4; C_i anahtarla kısa devre (P kontrol). Süreç: R_s = 10 kΩ, C_s = 10 µF (K_süreç = 1, τ = 0,1 s). Voltmetreler çıkış **y** ve kontrol işareti **u**’yu ölçüyor.',
+    steps: [
+      { kind: 'calc', text: 'P kontrolde (K = 4, r = 1 V) kalıcı durum hatası e_ss kaç V?', unit: 'V', answer: 1 / (1 + K3), tol: 0.02, why: 'e_ss = r/(1 + K) = 1/5 = 0,2 V → y_ss = 0,8 V.' },
+      { kind: 'measure', text: '**y** voltmetresi kaç V gösteriyor?', unit: 'V', answer: (x) => vSigned(x, 'y'), tol: 0.02, abs: 0.01, why: 'y = r·K/(1 + K) = 0,8 V: referansın %20 altında kalıyor.' },
+      { text: 'Yalnızca **R_f**’yi büyüterek (anahtar kapalı, P kontrol) hatayı **50 mV’un altına** indir.', hint: '1/(1 + K) ≤ 0,05 → K ≥ 19 → R_f ≥ 190 kΩ (ör. 200 kΩ).', check: (x) => first(x, 'switch').props.closed && Math.abs(1 - vSigned(x, 'y')) <= 0.05 && vSigned(x, 'y') < 0.999, why: 'K = 20 ile y ≈ 0,952 V: hata küçüldü ama sıfır olmadı. Her on kat iyileşme on kat kazanç ister.' },
+      { kind: 'predict', text: 'Hata tam sıfır olsaydı P kontrolörün çıkışı u = K·e ne olurdu?', options: ['r kadar', 'Sıfır: süreç beslenmez, çıkış düşer', 'Sonsuz', 'K kadar'], answer: 1, why: 'Bu yüzden tip 0 çevrimde hata zorunludur: süreç girişini ancak sıfırdan farklı bir hata üretebilir.' },
+      { text: '**İntegral** anahtarını **aç** (C_i devreye girsin): çıkış referansa otursun (|r − y| ≤ 5 mV).', hint: 'Anahtar açılınca Z_f = R_f + 1/(sC_i): PI kontrolör. Birkaç zaman sabiti bekle.', check: (x) => !first(x, 'switch').props.closed && Math.abs(1 - vSigned(x, 'y')) <= 0.005, why: 'Açık çevrimde orijine bir kutup eklendi: sistem tip 1 oldu, adım hatası sıfır.' },
+      { kind: 'measure', text: 'Hata sıfırken kontrolör çıkışı **u** kaç V?', unit: 'V', answer: (x) => vSigned(x, 'u'), tol: 0.02, abs: 0.01, why: 'u = 1 V: süreç (K = 1) 1 V çıkış için 1 V giriş ister. Bu gerilimi artık hata değil, C_i üzerinde birikmiş integral sağlıyor.' },
+      { kind: 'calc', text: 'PI ayarlıyken referans v = 2 V/s eğimli rampa olsaydı kalıcı hata v/K_v kaç **mV** olurdu? (K_v = K/T_i, K = 4, T_i = R_f·C_i = 40 ms)', unit: 'mV', answer: (2 / (4 / 0.04)) * 1000, tol: 0.02, why: 'K_v = lim s·L(s) = K/T_i = 100 s⁻¹ → e_ss = 2/100 = 0,02 V = 20 mV. Tip 1 sistem rampayı sabit hatayla izler.' },
+    ],
+    quiz: [
+      { q: 'L(s) = 10/((s + 1)(s + 2)) birim geri beslemede adım girişe kalıcı hata (r = 1)?', options: ['0', '1/11', '1/6', '1/5'], answer: 2, explain: 'K_p = L(0) = 5 → 1/(1 + 5).' },
+      { q: 'L(s) = 20/(s(s + 4)). Sistem tipi ve birim rampa hatası?', options: ['Tip 0; ∞', 'Tip 1; 0,2', 'Tip 1; 0', 'Tip 2; 0'], answer: 1, explain: 'Bir integratör: K_v = 20/4 = 5 → 1/5.' },
+      { q: 'PI kontrolörün adım hatasını sıfırlamasının nedeni?', options: ['Kazancı sonsuz yapması', 'Açık çevrime orijinde kutup eklemesi (DC kazanç sonsuz)', 'Süreci hızlandırması', 'Geri beslemeyi pozitif yapması'], answer: 1, explain: 'L(0) → ∞ ⇒ e_ss = r/(1 + L(0)) = 0.' },
+      { q: 'Son değer teoremi hangi koşulda kullanılabilir?', options: ['Her zaman', 'Kapalı çevrim kararlıysa (s·E(s)’nin kutupları sol yarı düzlemde)', 'Yalnızca tip 0 sistemlerde', 'Yalnızca rampa girişte'], answer: 1, explain: 'Kararsız sistemde sınır yoktur; formül anlamsız bir sayı verir.' },
+    ],
+    summary: ['e_ss = lim s·R(s)/(1 + L(s)); sistem tipi = L(s)’deki integratör sayısı.', 'Tip 0 + adım: e_ss = r/(1 + K_p); kazanç hatayı küçültür, sıfırlamaz.', 'İntegral etkisi tipi 1 yapar: adım hatası 0, rampa hatası v/K_v.', 'PI’de kalıcı halde u’yu hata değil integratör taşır.'],
+  },
+
+  // ------------------------------------------------------------------ 27.4
+  {
+    id: 'l27-ikinci',
+    level: 27,
+    title: '27.4 İkinci derece kapalı çevrim: sönüm ve aşım',
+    tagline: 'Kazanç arttıkça hızlanır ama sallanır',
+    duration: '40 dk',
+    parts: ['Op-amp (LM358, çift) ×2', 'Sinyal jeneratörü (kare)', 'Direnç ×8', 'Kondansatör ×2', 'Osiloskop'],
+    goals: ['Kapalı çevrim karakteristik denkleminden ω_n ve ζ’yi bulmak', 'Yüzde aşım ve tepe zamanını ζ ve ω_n ile hesaplayıp ölçmek', 'Kazanç artışının kalıcı hata ile aşım arasındaki ödünleşimini görmek'],
+    theory: [
+      { h: 'Standart ikinci derece biçim' },
+      { formula: 'T(s) = K_dc · ω_n² / (s² + 2ζω_n·s + ω_n²)', where: 'ω_n: doğal frekans, ζ: sönüm oranı. 0 < ζ < 1 ise kutuplar karmaşık eşleniktir: s = −ζω_n ± jω_n√(1 − ζ²).' },
+      { formula: 'M_p = exp(−πζ / √(1 − ζ²))        t_p = π / (ω_n·√(1 − ζ²))        t_s ≈ 4 / (ζ·ω_n)', where: 'M_p: aşımın son değere oranı; t_p: ilk tepeye ulaşma süresi; t_s: ±%2 yerleşme.' },
+      { table: { head: ['ζ', '1,0', '0,707', '0,5', '0,333', '0,2'], rows: [['Aşım M_p', '%0', '%4,3', '%16,3', '%32,9', '%52,7']] } },
+      { h: 'İki gecikmeli süreç + oransal kontrol' },
+      { p: 'Tamponla ayrılmış iki özdeş RC kademesi: G(s) = 1/(τs + 1)². Birim geri besleme ve K kazancıyla karakteristik denklem (τs + 1)² + K = 0, yani τ²s² + 2τs + (1 + K) = 0.' },
+      { formula: 'ω_n = √(1 + K) / τ        ζ = 1 / √(1 + K)        y_ss = r·K / (1 + K)', where: 'ζ·ω_n = 1/τ sabittir: kutuplar düşey bir doğru üzerinde yukarı–aşağı açılır (kök yer eğrisi). Yerleşme zamanı değişmez; salınım frekansı ve aşım artar.' },
+      { fig: plot({ series: [1, 3, 8].map((k) => ({ pts: loopStep(k, 2, 8).map(([t, y]) => [t, (y * (1 + k)) / k]), label: `K = ${k} (ζ = ${fmt(zetaOf(k))})` })), x0: 0, x1: 8, y0: 0, y1: 1.5, xlabel: 't / τ', ylabel: 'y / y(∞)', hlines: [{ y: 1, label: '' }] }), caption: 'Son değere göre normalize adım cevapları: K büyüdükçe ζ küçülür, aşım artar.' },
+      { fig: loopFig('K', '1', 'r', 'e', 'y'), caption: 'Devrenin blok diyagramı: fark yükselteci (toplama noktası) → K → 1/(τs+1)² → y; birim geri besleme.' },
+      { box: 'tip', text: 'Tasarım ödünleşimi: K’yi büyütmek kalıcı hatayı 1/(1 + K) ile küçültür ama ζ’yi düşürür. İkisini birlikte iyileştirmek için kontrolöre dinamik (PI, PD, öncü/artçı dengeleyici) eklemek gerekir.' },
+    ],
+    setup() {
+      const L = lab();
+      const P = dual(L, -17, 0);
+      const g = L.add('funcgen', { waveform: 'square', freq: 0.5, amplitude: 0.25, offset: 0.25 }, -12, -7, 1);
+      const ra = L.add('resistor', { resistance: 100000 }, -8, -9);
+      const rb = L.add('resistor', { resistance: 100000 }, -5, -6, 1);
+      const rc = L.add('resistor', { resistance: 100000 }, -8, 3);
+      const rd = L.add('resistor', { resistance: 100000 }, -3, 6);
+      const u1 = opamp(L, -2, 0, P);
+      const rf = L.add('resistor', { resistance: 20000 }, 2, -6);
+      const rg = L.add('resistor', { resistance: 10000 }, -1, -9, 1);
+      const r1 = L.add('resistor', { resistance: 10000 }, 6, -6);
+      const c1 = L.add('capacitor', { capacitance: 10, kind: 'film' }, 8, -3, 1);
+      const u2 = opamp(L, 10, 2, P);
+      const r2 = L.add('resistor', { resistance: 10000 }, 14, -4);
+      const c2 = L.add('capacitor', { capacitance: 10, kind: 'film' }, 16, -1, 1);
+      const sc = L.add('scope', { timeDiv: 0.2, vDiv1: 0.2, vDiv2: 0.2 }, 4, 11);
+      rf.label = 'R_f';
+      rg.label = 'R_g';
+      r1.label = 'R1';
+      c1.label = 'C1';
+      r2.label = 'R2';
+      c2.label = 'C2';
+      u1.label = 'U1 (fark + K)';
+      u2.label = 'U2 (tamponlar)';
+      // toplama noktası: U1/1 birim kazançlı fark yükselteci → e = r − y
+      L.wire(L.T(g, 'GND'), P.gnd, 'black');
+      L.wire(L.T(g, 'Çıkış'), L.T(ra, 0), 'yellow');
+      L.wire(L.T(ra, 1), L.T(u1, 'IN1+'), 'yellow');
+      L.wire(L.T(u1, 'IN1+'), L.T(rb, 0), 'yellow');
+      L.wire(L.T(rb, 1), P.gnd, 'black');
+      L.wire(L.T(rc, 1), L.T(u1, 'IN1−'), 'blue');
+      L.wire(L.T(u1, 'IN1−'), L.T(rd, 0), 'green');
+      L.wire(L.T(rd, 1), L.T(u1, 'OUT1'), 'green');
+      // kazanç: U1/2 evirmeyen, K = 1 + R_f/R_g
+      L.wire(L.T(u1, 'OUT1'), L.T(u1, 'IN2+'), 'white');
+      L.wire(L.T(u1, 'IN2−'), L.T(rg, 0), 'green');
+      L.wire(L.T(rg, 1), P.gnd, 'black');
+      L.wire(L.T(u1, 'IN2−'), L.T(rf, 0), 'green');
+      L.wire(L.T(rf, 1), L.T(u1, 'OUT2'), 'green');
+      // süreç: R1C1 → tampon → R2C2 → tampon
+      L.wire(L.T(u1, 'OUT2'), L.T(r1, 0), 'orange');
+      L.wire(L.T(r1, 1), L.T(c1, 0), 'orange');
+      L.wire(L.T(c1, 1), P.gnd, 'black');
+      const b1 = follower(L, u2, 1, L.T(r1, 1));
+      L.wire(b1, L.T(r2, 0), 'orange');
+      L.wire(L.T(r2, 1), L.T(c2, 0), 'orange');
+      L.wire(L.T(c2, 1), P.gnd, 'black');
+      const y = follower(L, u2, 2, L.T(r2, 1));
+      L.wire(y, L.T(rc, 0), 'blue');
+      L.wire(L.T(sc, 'CH1'), L.T(g, 'Çıkış'), 'yellow');
+      L.wire(L.T(sc, 'CH2'), y, 'blue');
+      L.wire(L.T(sc, 'GND'), P.gnd, 'black');
+      L.note('r (CH1) → [fark] → K = 1 + R_f/R_g → R1C1 → tampon → R2C2 → tampon → y (CH2)', 0, -13);
+      return L.c;
+    },
+    setupText: 'Referans 0 ↔ 0,5 V kare dalga (0,5 Hz). U1’in ilk yarısı **fark yükselteci** (e = r − y), ikinci yarısı **K = 1 + R_f/R_g = 3** kazanç. Süreç: tamponla ayrılmış iki RC (10 kΩ, 10 µF; τ = 0,1 s). CH1 referans, CH2 çıkış. İlk tam adım için ~3 s bekle.',
+    steps: [
+      { kind: 'calc', text: 'K = 3 için sönüm oranı ζ = 1/√(1 + K) kaç?', unit: '', answer: zetaOf(3), tol: 0.02, why: '1/√4 = 0,5; ω_n = √4 / 0,1 = 20 rad/s.' },
+      { kind: 'calc', text: 'Beklenen yüzde aşım M_p kaç?', unit: '%', answer: mpOf(zetaOf(3)), tol: 0.03, why: `exp(−π·0,5/√0,75) ≈ ${fmt(mpOf(0.5) / 100, 3)} → %${fmt(mpOf(0.5), 1)}.` },
+      { kind: 'measure', text: 'Osiloskopta çıkışın (CH2) **yüzde aşımını** ölç: (tepe − son değer) / (son değer − başlangıç).', unit: '%', answer: (x) => info(x)?.mp ?? 0, tol: 0.08, abs: 1, why: 'Hesapla aynı: iki kutup −10 ± j17,3 rad/s’de.' },
+      { kind: 'measure', text: 'Adımdan ilk tepeye kadar geçen süre t_p kaç **ms**?', unit: 'ms', answer: (x) => (info(x)?.tp ?? 0) * 1000, tol: 0.06, abs: 6, why: `t_p = π/(ω_n√(1 − ζ²)) = π·τ/√K ≈ ${fmt(tpOf(3) * 1000, 0)} ms.` },
+      { kind: 'measure', text: 'Çıkışın oturduğu son değer kaç **mV**? (referans 500 mV)', unit: 'mV', answer: (x) => (info(x)?.yf ?? 0) * 1000, tol: 0.03, abs: 5, why: 'y_ss = r·K/(1 + K) = 500 · 3/4 = 375 mV: P kontrolün kalıcı hatası (27.3).' },
+      { text: 'Kalıcı hatayı küçültmek için yalnızca **R_f**’yi değiştirerek **K = 8** yap ve yeni adımı bekle: çıkış en az 430 mV’a otursun.', hint: 'K = 1 + R_f/R_g = 8 → R_f = 70 kΩ. Yeni yükselen kenarın tamamlanması için ~3 s bekle.', check: (x) => { const k = 1 + byLabel(x, 'R_f').props.resistance / byLabel(x, 'R_g').props.resistance; const s = info(x); return Math.abs(k - 8) <= 0.5 && !!s && s.yf >= 0.43 && s.mp >= 25; }, why: 'y_ss = 500 · 8/9 ≈ 444 mV: hata %25’ten %11’e indi; ama ζ = 1/3 oldu.' },
+      { kind: 'measure', text: 'K = 8 iken yüzde aşım kaç oldu?', unit: '%', answer: (x) => info(x)?.mp ?? 0, tol: 0.08, abs: 1.5, why: `ζ = 1/3 → M_p = exp(−π/√8) ≈ %${fmt(mpOf(1 / 3), 1)}: hata azaldı, aşım iki katına çıktı.` },
+    ],
+    quiz: [
+      { q: 'ζ = 0,6 için yüzde aşım yaklaşık?', options: ['%0', '%9,5', '%16,3', '%25'], answer: 1, explain: 'exp(−π·0,6/0,8) = exp(−2,356) ≈ 0,095.' },
+      { q: 's² + 6s + 25 = 0 için ω_n ve ζ?', options: ['25 rad/s; 6', '5 rad/s; 0,6', '5 rad/s; 1,2', '6 rad/s; 0,5'], answer: 1, explain: 'ω_n² = 25, 2ζω_n = 6 → ζ = 0,6.' },
+      { q: 'Aşım yalnızca neye bağlıdır?', options: ['ω_n', 'ζ', 'Adım genliğine', 'K_dc'], answer: 1, explain: 'M_p = exp(−πζ/√(1 − ζ²)): yalnızca sönüm oranı.' },
+      { q: 'Bu dersteki çevrimde K artınca yerleşme zamanı t_s ≈ 4/(ζω_n) nasıl değişir?', options: ['Kısalır', 'Uzar', 'Değişmez: ζω_n = 1/τ sabit', 'Sonsuz olur'], answer: 2, explain: 'Kutupların gerçek kısmı −1/τ’da kalır; yalnız sanal kısım büyür.' },
+    ],
+    summary: ['Standart biçim: s² + 2ζω_n s + ω_n²; kutuplar −ζω_n ± jω_n√(1 − ζ²).', 'M_p = exp(−πζ/√(1 − ζ²)) yalnızca ζ’ye bağlı; t_p = π/ω_d.', 'İki gecikme + K: ζ = 1/√(1 + K), ω_n = √(1 + K)/τ.', 'K ↑ → kalıcı hata ↓, aşım ↑: P kontrolün temel ödünleşimi.'],
+  },
+
+  // ------------------------------------------------------------------ 27.5
+  {
+    id: 'l27-kararlilik',
+    level: 27,
+    title: '27.5 Kararlılık: Routh–Hurwitz, kazanç ve faz payı',
+    tagline: 'Üç kutup, kritik kazanç ve sürekli salınım',
+    duration: '45 dk',
+    parts: ['Op-amp (LM358, çift) ×2', 'Sinyal jeneratörü (sinüs)', 'Direnç ×6', 'Kondansatör ×3', 'Anahtar', 'Osiloskop'],
+    goals: ['Routh–Hurwitz ölçütüyle kararlılık sınırındaki kazancı bulmak', 'Açık çevrim frekans cevabından faz geçiş frekansını, kazanç ve faz payını okumak', 'Kritik kazancın üstünde çevrimin sürekli salınıma girdiğini gözlemek'],
+    theory: [
+      { h: 'Kararlılık' },
+      { p: 'Doğrusal bir sistem, karakteristik denkleminin **tüm kökleri sol yarı düzlemdeyse** kararlıdır. Birinci ve ikinci derece çevrimler (27.2, 27.4) her pozitif K için kararlıdır; üçüncü kutup eklenince durum değişir.' },
+      { h: 'Routh–Hurwitz' },
+      { p: 'Üç özdeş gecikme G(s) = 1/(τs + 1)³ ve K kazancı: (τs + 1)³ + K = 0 → τ³s³ + 3τ²s² + 3τs + (1 + K) = 0.' },
+      { table: { head: ['Satır', '1. sütun', '2. sütun'], rows: [['s³', 'τ³', '3τ'], ['s²', '3τ²', '1 + K'], ['s¹', '(9τ³ − τ³(1 + K)) / 3τ² = τ(8 − K)/3', '0'], ['s⁰', '1 + K', '']] } },
+      { formula: 'Birinci sütunda işaret değişimi olmamalı:   −1 < K < 8        K_kr = 8,   ω_kr = √3 / τ', where: 'K = 8’de s¹ satırı sıfırlanır; yardımcı denklem 3τ²s² + 9 = 0 → s = ±j√3/τ: sönümsüz salınım.' },
+      { h: 'Frekans bölgesinde aynı sonuç' },
+      { p: 'Her gecikme −arctan(ωτ) faz ekler. Toplam faz −180° olduğunda (her kademe −60°, ωτ = √3) negatif geri besleme pozitife döner. Bu **faz geçiş frekansında** süreç kazancı (1/√(1 + 3))³ = 1/8’dir: çevrim kazancı K/8 = 1 olursa salınım kendini besler (Barkhausen koşulu).' },
+      { formula: 'Kazanç payı  GM = K_kr / K  (dB: 20·log)        Faz payı  PM = 180° + ∠L(jω_c),  |L(jω_c)| = 1', where: `K = 4 için GM = 2 (6 dB); ω_c·τ ≈ ${fmt(WC5)} → PM ≈ ${fmt(PM5, 0)}°.` },
+      { fig: plot({ series: [4, 8].map((k) => ({ pts: loopStep(k, 3, 16).map(([t, y]) => [t, (y * (1 + k)) / k]), label: `K = ${k}` })), x0: 0, x1: 16, y0: 0, y1: 2.2, xlabel: 't / τ', ylabel: 'y / y(∞)', hlines: [{ y: 1, label: '' }] }), caption: 'Üç gecikmeli çevrimin adım cevabı: K = 4’te sönümlü, K = K_kr = 8’de sabit genlikli salınım.' },
+      { box: 'tip', text: 'Ziegler–Nichols’ün “nihai kazanç” yöntemi tam olarak bu deneydir: K sürekli salınıma kadar artırılır (K_u), periyot ölçülür (T_u); P için K = 0,5·K_u, PI için K = 0,45·K_u ve T_i = T_u/1,2 seçilir.' },
+      { box: 'mistake', text: 'Doğrusal kuram K > 8’de genliğin sınırsız büyüdüğünü söyler. Gerçekte (ve simülasyonda) op-amp çıkışı besleme sınırında doyar; genlik sabitlenir, dalga kırpılır ve frekans ω_kr’den biraz sapar.' },
+    ],
+    setup() {
+      const L = lab();
+      const P = dual(L, -17, 0);
+      const g = L.add('funcgen', { waveform: 'sine', freq: 10, amplitude: 1 }, -12, -7, 1);
+      const rr = L.add('resistor', { resistance: 40000 }, -8, -9);
+      const ri = L.add('resistor', { resistance: 10000 }, -8, 4);
+      const sw = L.add('switch', { closed: false }, -12, 7);
+      const u1 = opamp(L, -2, 0, P);
+      const rf = L.add('resistor', { resistance: 40000 }, -3, -6);
+      const r1 = L.add('resistor', { resistance: 10000 }, 3, -6);
+      const c1 = L.add('capacitor', { capacitance: 1, kind: 'film' }, 5, -3, 1);
+      const r2 = L.add('resistor', { resistance: 10000 }, 3, 6);
+      const c2 = L.add('capacitor', { capacitance: 1, kind: 'film' }, 6, 9, 1);
+      const u2 = opamp(L, 10, 2, P);
+      const r3 = L.add('resistor', { resistance: 10000 }, 14, -4);
+      const c3 = L.add('capacitor', { capacitance: 1, kind: 'film' }, 16, -1, 1);
+      const sc = L.add('scope', { timeDiv: 0.02, vDiv1: 1, vDiv2: 0.5 }, 2, 14);
+      rr.label = 'R_r';
+      ri.label = 'R_i';
+      rf.label = 'R_f';
+      sw.label = 'Çevrim';
+      r1.label = 'R1';
+      c1.label = 'C1';
+      r2.label = 'R2';
+      c2.label = 'C2';
+      r3.label = 'R3';
+      c3.label = 'C3';
+      u1.label = 'U1 (−K, tampon 1)';
+      u2.label = 'U2 (tampon 2, 3)';
+      // evirici toplayıcı: u = −(R_f/R_r)·r − (R_f/R_i)·y
+      L.wire(L.T(g, 'GND'), P.gnd, 'black');
+      L.wire(L.T(g, 'Çıkış'), L.T(rr, 0), 'yellow');
+      L.wire(L.T(rr, 1), L.T(u1, 'IN1−'), 'yellow');
+      L.wire(L.T(ri, 1), L.T(u1, 'IN1−'), 'blue');
+      L.wire(L.T(u1, 'IN1+'), P.gnd, 'black');
+      L.wire(L.T(u1, 'IN1−'), L.T(rf, 0), 'green');
+      L.wire(L.T(rf, 1), L.T(u1, 'OUT1'), 'green');
+      // üç tamponlu RC kademesi
+      L.wire(L.T(u1, 'OUT1'), L.T(r1, 0), 'orange');
+      L.wire(L.T(r1, 1), L.T(c1, 0), 'orange');
+      L.wire(L.T(c1, 1), P.gnd, 'black');
+      const b1 = follower(L, u1, 2, L.T(r1, 1));
+      L.wire(b1, L.T(r2, 0), 'orange');
+      L.wire(L.T(r2, 1), L.T(c2, 0), 'orange');
+      L.wire(L.T(c2, 1), P.gnd, 'black');
+      const b2 = follower(L, u2, 1, L.T(r2, 1));
+      L.wire(b2, L.T(r3, 0), 'orange');
+      L.wire(L.T(r3, 1), L.T(c3, 0), 'orange');
+      L.wire(L.T(c3, 1), P.gnd, 'black');
+      const y = follower(L, u2, 2, L.T(r3, 1));
+      L.wire(y, L.T(sw, 0), 'blue');
+      L.wire(L.T(sw, 1), L.T(ri, 0), 'blue');
+      L.wire(L.T(sc, 'CH1'), L.T(u1, 'OUT1'), 'yellow');
+      L.wire(L.T(sc, 'CH2'), y, 'blue');
+      L.wire(L.T(sc, 'GND'), P.gnd, 'black');
+      L.note('u (CH1) → R1C1 → tampon → R2C2 → tampon → R3C3 → tampon → y (CH2) → [Çevrim] → R_i → −K', 0, -13);
+      return L.c;
+    },
+    setupText: 'Üç tamponlu RC kademesi (10 kΩ, 1 µF; τ = 10 ms) ve evirici toplayıcı: K = R_f/R_i = 4. **Çevrim** anahtarı açık: şu an **açık çevrim** ölçülüyor; jeneratör (sinüs, 1 V, 10 Hz) R_r üzerinden u’yu sürüyor. CH1 süreç girişi u, CH2 süreç çıkışı y.',
+    steps: [
+      { kind: 'calc', text: 'Sürecin fazının −180° olduğu frekans f = √3/(2πτ) kaç **Hz**?', unit: 'Hz', answer: F180, tol: 0.02, why: `Her kademe −60°: ωτ = tan 60° = √3 → ω = 173,2 rad/s → f ≈ ${fmt(F180, 1)} Hz.` },
+      { text: 'Jeneratör frekansını bu **faz geçiş frekansına** ayarla (± 0,5 Hz).', hint: `f ≈ ${fmt(F180, 1)} Hz. CH2, CH1’e göre tam ters fazda görünmeli.`, check: (x) => Math.abs(first(x, 'funcgen').props.freq - F180) <= 0.5 && !first(x, 'switch').props.closed, why: 'Bu frekansta süreç işareti tam ters çevirir: eviricinin −1’i ile birlikte çevrim fazı 360° olur.' },
+      { kind: 'measure', text: 'Bu frekansta süreç kazancı |y| / |u| kaç? (CH2 genliği / CH1 genliği)', unit: '', answer: (x) => { const sc = first(x, 'scope'); const f = first(x, 'funcgen').props.freq; const a = scopeFit(x, sc, 1, f); const b = scopeFit(x, sc, 2, f); return a && b && a.amp > 1e-6 ? b.amp / a.amp : 0; }, tol: 0.05, abs: 0.005, why: '(1/√(1 + 3))³ = 1/8 = 0,125: her kademe genliği yarıya indirir.' },
+      { kind: 'calc', text: 'Routh–Hurwitz’e göre kararlılık sınırındaki kazanç K_kr kaç?', unit: '', answer: 8, tol: 0.01, why: 's¹ satırı τ(8 − K)/3 = 0 → K = 8. Frekans bölgesinde de aynı: K · (1/8) = 1.' },
+      { kind: 'calc', text: 'K = 4 için kazanç payı kaç **dB**?', unit: 'dB', answer: 20 * Math.log10(2), tol: 0.03, why: 'GM = K_kr/K = 2 → 20·log 2 ≈ 6,02 dB: kazanç iki katına çıkarsa çevrim sınıra gelir.' },
+      { text: '**Çevrim** anahtarını kapat, jeneratör genliğini **0,1 V**’a indir (küçük bir bozucu kalsın) ve **R_f**’yi büyüterek **K ≥ 10** yap: çıkışta sürekli salınım oluşsun.', hint: 'K = R_f/R_i = 10 → R_f = 100 kΩ. Genlik büyüyüp op-amp doyuma girene kadar 1–2 s bekle.', check: (x) => { const k = byLabel(x, 'R_f').props.resistance / byLabel(x, 'R_i').props.resistance; const sc = first(x, 'scope'); return first(x, 'switch').props.closed && first(x, 'funcgen').props.amplitude <= 0.2 && k > 8 && (scopePP(x, sc, 2) ?? 0) >= 1.5; }, why: 'K > K_kr: bir kutup çifti sağ yarı düzleme geçti. Küçücük bozucu üstel olarak büyür, genliği yalnızca doyum sınırlar.' },
+      { kind: 'measure', text: 'Salınımın frekansı kaç **Hz**? (CH2)', unit: 'Hz', answer: (x) => scopeFreq(x, first(x, 'scope'), 2), tol: 0.08, abs: 1.5, why: `Yaklaşık ω_kr/2π ≈ ${fmt(F180, 1)} Hz: çevrim, fazın −180° olduğu frekansta salınır. Doyum yüzünden biraz sapabilir.` },
+    ],
+    quiz: [
+      { q: 's³ + 6s² + 11s + (6 + K) = 0 hangi K aralığında kararlıdır?', options: ['K < 6', '−6 < K < 60', 'K < 66', 'Her K > 0'], answer: 1, explain: 's¹ satırı (66 − 6 − K)/6 > 0 → K < 60; s⁰: 6 + K > 0.' },
+      { q: 'Faz geçiş frekansında |L(jω)| = 0,25 ise kazanç payı?', options: ['0,25 (−12 dB)', '4 (≈ 12 dB)', '2 (6 dB)', '0'], answer: 1, explain: 'GM = 1/|L| = 4 → 20·log 4 ≈ 12 dB.' },
+      { q: 'Kazanç geçiş frekansında ∠L = −135° ise faz payı?', options: ['135°', '45°', '−45°', '225°'], answer: 1, explain: 'PM = 180° − 135° = 45°.' },
+      { q: 'İki kutuplu G(s) = 1/(τs + 1)² süreç, P kontrolle neden hiçbir K’de kararsız olmaz?', options: ['Kazancı küçüktür', 'Fazı −180°’ye yalnızca ω → ∞’da yaklaşır, hiç ulaşmaz', 'Geri besleme pozitiftir', 'Kutupları sağ yarı düzlemdedir'], answer: 1, explain: 'İki gecikme en çok −180° verir; sonlu frekansta faz payı her zaman pozitiftir.' },
+    ],
+    summary: ['Kararlılık: karakteristik denklemin tüm kökleri sol yarı düzlemde.', 'Routh tablosunun birinci sütununda işaret değişimi = sağ yarı düzlemdeki kök sayısı.', '1/(τs + 1)³ + K: K_kr = 8, ω_kr = √3/τ; faz −180°’de süreç kazancı 1/8.', 'GM = K_kr/K, PM = 180° + ∠L(jω_c); K > K_kr’de doyumla sınırlı sürekli salınım.'],
+  },
+];
