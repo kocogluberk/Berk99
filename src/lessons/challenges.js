@@ -1454,6 +1454,31 @@ export const CHALLENGES = [
     solution: () => robotProject('Paralel park'),
   },
   {
+    id: 'c-robot-hiz',
+    title: 'Tepede sabit hız: PI hız denetimi',
+    difficulty: 3,
+    robot: 'hillspeed',
+    brief: 'Düz bir şeritte ~9,5°’lik bir rampa var: 60 cm çıkış, 60 cm düz tepe, 60 cm iniş. Robot şerit boyunca **30 cm/s** gitmeli: hızın hedeften sapmasının karekök ortalaması (RMS) **6,5 cm/s’ten küçük** olsun ve sondaki hedefe varsın. İki tekerlek enkoderi var (**2**, **3**, CHANGE: turda 40 kenar); ama kod sabit PWM veriyor ve robot yokuşta duruyor.',
+    lesson: 'l20-hiz',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'wheelenc'],
+    hint: 'Her 100 ms’de kenar sayısından hız: v = kenar × (20,73/40) / 0,1. Ölçümü eskisiyle harmanla. PWM = 95 + KP·hata + KI·∫hata (integrali sınırla); her teker için ayrı.',
+    start: () => robotProject('Tepede sabit hız', ROBOT_CODE.hillspeed.replace('const float KP = 6.0, KI = 15.0;', 'const float KP = 0, KI = 0;')),
+    score(x) {
+      const r = robotRun(x, 'hillspeed', 20);
+      const st = r.st;
+      const f = (v) => (v != null && Number.isFinite(v) ? v.toFixed(1).replace('.', ',') : '—');
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: 'Rampayı aşıp hedefe vardı', ok: !!st.goal && st.collisions === 0, req: true },
+        { text: `Hız sapması (RMS) 6,5 cm/s’ten küçük (${f(st.speedRms)} cm/s)`, ok: (st.speedRms ?? 99) < 6.5, req: true },
+        { text: `RMS 5,5 cm/s’ten küçük (${f(st.speedRms)} cm/s)`, ok: (st.speedRms ?? 99) < 5.5 },
+        { text: `Yokuşta hiç 12 cm/s’in altına düşmedi (en düşük ${f(st.speedLog?.min)} cm/s)`, ok: (st.speedLog?.min ?? 0) >= 12 },
+      ]);
+    },
+    solution: () => robotProject('Tepede sabit hız'),
+  },
+  {
     id: 'c-robot-supurge',
     title: 'Robot süpürge: odayı süpür',
     difficulty: 2,

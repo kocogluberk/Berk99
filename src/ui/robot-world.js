@@ -1417,6 +1417,7 @@ export class RobotWindow {
     }
     if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
     if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
+    if (tr.speed) rows.push(['🎯', `hedef ${tr.speed.target} cm/s · sapma ${st.speedRms != null ? st.speedRms.toFixed(1).replace('.', ',') : '—'} cm/s`]);
     if (tr.clean) rows.push(['🧹', `%${((st.cleaned || 0) * 100).toFixed(1).replace('.', ',')} süpürüldü`]);
     if (tr.lamp && this.world.opts?.ldrs) rows.push(['💡', this.world.ldrLux(this.world.opts.ldrs).map((v) => `${v} lx`).join(' · ')]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);

@@ -302,6 +302,20 @@ test('robot süpürge: tamponla çarp-dön ve spiral odanın yarısından fazlas
   assert.ok(b.stats.cleaned < 0.4, `180° dönüşte süpürülen ${b.stats.cleaned}`);
 });
 
+test('tepede sabit hız: enkoder + PI rampada 30 cm/s’i tutar, sabit PWM yokuşta durur', () => {
+  const { w } = run('Tepede sabit hız', 20, { track: 'hillspeed' });
+  assert.ok(w.done() && w.stats.speedRms < 6.5 && w.stats.speedLog.min > 12, JSON.stringify({ rms: w.stats.speedRms, log: w.stats.speedLog }));
+  const c = ROBOT_PROJECTS.find((x) => x.name.startsWith('Tepede sabit hız')).build();
+  const u = c.components.find((k) => k.type === 'uno');
+  u.props.code = u.props.code.replace('const float KP = 6.0, KI = 15.0;', 'const float KP = 0, KI = 0;');
+  const sim = new Simulation(c);
+  const map = autoMap(c);
+  const b = createWorld('hillspeed', worldOpts(map));
+  applyMotors(b, c, map);
+  for (let k = 0; k < 15 * 25; k++) advanceWithRobot(sim, 1 / 25, b, c, map, { budgetMs: 1e9 });
+  assert.ok(!b.stats.goal && b.robot.x < 0, `sabit PWM yokuşta durmalı (x ${b.robot.x.toFixed(0)})`);
+});
+
 test('sonar haritası: duvara bakan ışın uçta dolu, yolda boş hücre işaretler; tarayan robot alanı keşfeder', () => {
   const z = createWorld('free', { sonars: 1 });
   z.robot.x = 100;

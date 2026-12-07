@@ -1595,6 +1595,71 @@ function vacuumBot() {
   return c;
 }
 
+ROBOT_CODE.hillspeed = `// Tepede sabit hız: her tekerleğin hızını enkoderle ölç, PI ile 30 cm/s'te tut.
+// Yokuşta motor zorlanır ve yavaşlar: hata büyür, I terimi PWM'i yükseltir.
+// İnişte yerçekimi iter: hız artar, PI PWM'i düşürür (gerekirse fren).
+${MOTORS}
+const float ADIM = 20.73 / 40;     // CHANGE: turda 40 kenar → kenar başına cm
+const float HEDEF = 30;            // cm/s
+const float KP = 6.0, KI = 15.0;   // PWM / (cm/s), PWM / cm
+const int ILERI = 95;              // düz zeminde ~30 cm/s veren taban PWM (ileri besleme)
+const float YOL = 300;             // cm: sonra dur
+volatile long solSay = 0, sagSay = 0;
+float iSol = 0, iSag = 0;
+float vSol = 0, vSag = 0;          // süzülmüş hızlar (cm/s)
+long oncekiSol = 0, oncekiSag = 0;
+float yol = 0;
+unsigned long sonT = 0;
+
+void solKesme() { solSay++; }
+void sagKesme() { sagSay++; }
+
+int pi(float v, float &integral) {
+  float e = HEDEF - v;
+  integral = constrain(integral + e * 0.1, -12, 12);    // sarma (windup) sınırı
+  return constrain(ILERI + KP * e + KI * integral, -255, 255);
+}
+
+void setup() {
+  motorKur();
+  pinMode(2, INPUT); pinMode(3, INPUT);
+  attachInterrupt(digitalPinToInterrupt(2), solKesme, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(3), sagKesme, CHANGE);
+  Serial.begin(9600);
+  sonT = millis();
+}
+
+void loop() {
+  if (millis() - sonT < 100) return;           // 10 Hz denetim: 100 ms'de ~6 kenar
+  float dt = (millis() - sonT) / 1000.0;
+  sonT = millis();
+  noInterrupts(); long a = solSay, b = sagSay; interrupts();
+  // kenar sayımı kaba (kenar başına ~5 cm/s): yeni ölçümü eskisiyle harmanla (alçak geçiren süzgeç)
+  vSol = 0.5 * vSol + 0.5 * (a - oncekiSol) * ADIM / dt;
+  vSag = 0.5 * vSag + 0.5 * (b - oncekiSag) * ADIM / dt;
+  oncekiSol = a; oncekiSag = b;
+  yol += (vSol + vSag) / 2 * dt;
+  if (yol >= YOL) { motorlar(0, 0); return; }
+  motorlar(pi(vSol, iSol), pi(vSag, iSag));
+  Serial.print(vSol); Serial.print(","); Serial.println(vSag);
+}
+`;
+
+function hillSpeedBot() {
+  const k = base(ROBOT_CODE.hillspeed);
+  const { c, b, P, W } = k;
+  [
+    ['2', -8],
+    ['3', 8],
+  ].forEach(([pin, x]) => {
+    const e = c.addComponent('wheelenc', {}, { x, z: 16 });
+    W(P(b, '5V'), P(e, 'VCC'), 'red');
+    W(P(b, 'GND'), P(e, 'GND'), 'black');
+    W(P(b, pin), P(e, 'D0'), pin === '2' ? 'blue' : 'green');
+  });
+  return c;
+}
+
 ROBOT_CODE.convoy = `// Konvoy: çizgiyi izle, öndeki robotu 30 cm arayla takip et (adaptif hız, PID).
 // Hata = ölçülen aralık − 30. Uzaklaşınca hızlan, yaklaşınca yavaşla; I terimi lider sabit
 // hızla giderken gereken PWM'i (kalıcı hatayı) kendisi bulur, D yaklaşma hızına tepki verir.
@@ -1676,4 +1741,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Jiroskopla kare: kaygan zeminde yön tutma', build: gyroBot, robot: { track: 'gyrosquare' } },
   { group: G, name: 'Işığa giden robot: iki LDR ile Braitenberg aracı', build: lightBot, robot: { track: 'light' } },
   { group: G, name: 'Robot süpürge: tamponla çarp-dön ve spiral', build: vacuumBot, robot: { track: 'vacuum' } },
+  { group: G, name: 'Tepede sabit hız: enkoder + PI hız denetimi', build: hillSpeedBot, robot: { track: 'hillspeed' } },
 ];

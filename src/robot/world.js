@@ -359,6 +359,20 @@ Object.assign(TRACKS, {
     lamp: { h: 12, k: 400, ambient: 20 },
     goalText: 'İki LDR ile yanan lambaya git: varınca o söner, sıradaki yanar. A, B ve C lambalarına ortadaki kutuya çarpmadan ulaş',
   },
+  hillspeed: {
+    id: 'hillspeed',
+    name: 'Tepede sabit hız',
+    kind: 'arena',
+    size: { w: 360, h: 90 },
+    lines: [],
+    walls: border(360, 90),
+    // 60 cm çıkış (~9,5°), 60 cm düz tepe, 60 cm iniş
+    ramps: [{ x: 10, z: 0, dir: 0, w: 180, d: 70, h: 10, up: 60 }],
+    start: { x: -160, z: 0, th: 0 },
+    goal: { x: 150, z: 0, r: 15 },
+    speed: { target: 30, x0: -130, x1: 130 },
+    goalText: 'Enkoderle hızını ölç ve rampanın her yerinde 30 cm/s’te kal (yokuşta yavaşlama, inişte hızlanma), sonda hedefte dur',
+  },
   vacuum: (() => {
     // 3 × 2,4 m oda: kanepe, bacaklı masa (robot altından geçer), dolap, saksı. Zemin 5 cm hücrelere bölünür.
     const furn = [
@@ -980,6 +994,17 @@ export class RobotWorld {
       st.homeErr = Math.hypot(R.x - this.track.start.x, R.z - this.track.start.z);
       st.homeStill = Math.abs(R.v) < 1 && Math.abs(R.w) < 0.2 ? (st.homeStill || 0) + dt : 0;
     }
+    const SP = this.track.speed;
+    if (SP && R.x > SP.x0 && R.x < SP.x1) {
+      // hız denetimi: ölçüm bölgesinde hedef hızdan sapmanın karekök ortalaması
+      const e = Math.abs(R.v) - SP.target;
+      const S = (st.speedLog ||= { sq: 0, t: 0, min: Infinity, max: 0 });
+      S.sq += e * e * dt;
+      S.t += dt;
+      S.min = Math.min(S.min, Math.abs(R.v));
+      S.max = Math.max(S.max, Math.abs(R.v));
+      st.speedRms = Math.sqrt(S.sq / S.t);
+    }
     if (this.clean) {
       // robot süpürge: gövdenin altındaki hücreler temizlenir (fırça çapı = gövde çapı)
       const C = this.clean;
@@ -1403,6 +1428,8 @@ export class RobotWorld {
         return st.goal && st.collisions === 0 && st.homeStill > 0.5;
       case 'light':
         return st.checkpoints >= 3 && st.collisions === 0;
+      case 'hillspeed':
+        return st.goal && st.collisions === 0 && (st.speedRms ?? 99) < 6.5;
       case 'vacuum':
         return (st.cleaned || 0) >= this.track.clean.target && st.time <= this.track.clean.limit;
       case 'parking':
