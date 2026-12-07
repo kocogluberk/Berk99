@@ -56,6 +56,7 @@ export const META = {
   'Bluetooth kumandalı araba': M(1, 'HC-05 üzerinden gelen F/B/L/R/S harfleriyle sürülen araba. Robot dünyasındaki kumanda tuşları ya da ok tuşlarıyla sür.', 'l12-robot'),
   'Joystick ile robot kol': M(2, 'İki joystick dört servoyu (taban, omuz, dirsek, kıskaç) sürer; küpleri elle kutulara taşı.', 'l20-kol'),
   'Robot kol: ters kinematikle al-bırak': M(3, 'Hedef noktadan eklem açılarını hesaplayan ters kinematik fonksiyonu; kol küpleri kendi başına kutulara taşır.', 'l20-kol'),
+  'Robot kol: renk sensörüyle ayıklama': M(3, 'Besleme noktasına sırayla gelen küplerin rengini TCS34725 ile okur, ters kinematikle alıp kırmızı / yeşil / mavi kutulara ayırır.', 'l20-kol'),
   "PID çizgi izleyen (5'li dizi)": M(3, "5'li analog çizgi dizisinden çizginin konumunu ağırlıklı ortalamayla bulur; PID ile S-virajı yumuşakça geçer.", 'l20-pid'),
   'Enkoderle 1 m + 90° dönüş': M(2, 'Tekerlek enkoderlerinin darbelerini kesmeyle sayar: tam 1 m düz gider, yerinde 90° döner.', 'l20-enkoder'),
   'Tarayan radarlı engelden kaçan': M(3, 'HC-SR04 bir servonun üstünde sağa-sola bakar; en açık yöne döner.', 'l12-robot'),

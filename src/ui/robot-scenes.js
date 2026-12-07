@@ -120,12 +120,21 @@ export function buildArmScene(world) {
     ])
       g.add(mesh(new THREE.BoxGeometry(sw, b.h, sd), bm, b.x + dx, b.h / 2, b.z + dz));
   }
-  // küpler
-  const cubes = world.cubes.map((c) => {
+  // besleme noktası: gri altlık + altında renk sensörü kartı (mor, beyaz LED)
+  if (tr.feed) {
+    const f = tr.feed;
+    g.add(mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.25, 28), std(0x6b7280, { roughness: 0.7 }), f.x, 0.12, f.z));
+    g.add(mesh(new THREE.BoxGeometry(2, 0.2, 2), std(0x6d28d9, { roughness: 0.5 }), f.x + 3.4, 0.1, f.z));
+    g.add(mesh(new THREE.SphereGeometry(0.3, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff7d6 }), f.x + 3.4, 0.3, f.z));
+  }
+  // küpler (besleme bandında sonradan eklenenler için gerektikçe üretilir)
+  const cubes = [];
+  const cubeMesh = (c) => {
     const m = mesh(new THREE.BoxGeometry(ARM.cube, ARM.cube, ARM.cube), std(c.color, { roughness: 0.4 }));
     g.add(m);
     return m;
-  });
+  };
+  world.cubes.forEach((c) => cubes.push(cubeMesh(c)));
   // kol: taban (dönen), omuz, dirsek, bilek, kıskaç
   const servoMat = std(0x1e40af, { roughness: 0.45 });
   const link = std(0xf59e0b, { roughness: 0.4 }); // turuncu akrilik
@@ -194,9 +203,16 @@ export function buildArmScene(world) {
     tipDot.position.copy(tip);
     tipShadow.position.set(tip.x, 0.2, tip.z);
     wd.cubes.forEach((c, i) => {
+      if (!cubes[i]) cubes.push(cubeMesh(c));
+      if (cubes[i].userData.hex !== c.color) {
+        cubes[i].material.color.set(c.color);
+        cubes[i].userData.hex = c.color;
+      }
+      cubes[i].visible = true;
       cubes[i].position.set(c.x, c.y + ARM.cube / 2, c.z);
       cubes[i].rotation.y = c.held ? -fk.yaw : 0;
     });
+    for (let i = wd.cubes.length; i < cubes.length; i++) cubes[i].visible = false;
   };
   sync(world);
   return { g, sync };

@@ -14,6 +14,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - **Yeni robot türleri:** 4 servolu **robot kol** (ileri/ters kinematik, küp al-bırak), **mini sumo** (rakip yapay zekâ, itişme fiziği, 3 raunt), **denge robotu** (ters sarkaç + MPU6050 + PID), **Bluetooth kumandalı araba**; ayrıca PID çizgi izleyen, enkoderle 1 m + 90° ve tarayan radarlı projeler.
 - **Çizgi labirenti:** 50 cm ızgarada T/+ kavşaklar, köşeler ve çıkmaz yollar; *Çizgi labirenti çözen robot (sol el kuralı)* projesi 5’li diziyle kavşağı tanır (sol > düz > sağ, çıkmazda geri dön) ve yeni tasarım göreviyle puanlanır.
 - **İki turlu çizgi labirenti:** yeni *Çizgi labirenti: iki tur* pistinde bitiş siyah bir disktir; robot 1. turda durunca başa taşınır. *Çizgi labirenti: öğren ve kısa yoldan git* projesi 1. turda kararlarını (L/S/R/B) kaydedip açı toplamıyla sadeleştirir (ör. `LBR → B`), 2. turda çıkmazlara girmeden gider (33 s → 16,5 s). HUD iki tur süresini gösterir; yeni tasarım görevi 2. tur süresini puanlar.
+- **Robot kol: renk ayıklama bandı:** yeni *Renk ayıklama bandı* sahnesinde besleme noktasına sırayla 6 küp gelir; altındaki TCS34725 renk sensörü küpün rengini okur. *Robot kol: renk sensörüyle ayıklama* projesi ters kinematikle her küpü kırmızı / yeşil / mavi kutusuna koyar (~21 s); HUD yanlış kutudaki küpleri sayar, yeni tasarım görevi doğruluk ve süreyi puanlar.
 - **📈 Telemetri:** robot penceresinde son 10 saniyenin sol/sağ motor gerilimi, hızı ve ana sensörü (çizgi konumu, eğim, mesafe) canlı grafik olarak çizilir; sensör salınımının genliği ve frekansı PID ayarını kolaylaştırır, CSV olarak indirilebilir.
 - **Pist editörü ve yarışlar:** çizgi/duvar/engel/renk bölgesi/rampa/kontrol noktası/hedef araçları, kendi pistlerim (JSON dışa/içe aktarma), tur zamanı, hayalet tur, pist başına ilk 10 skor tablosu.
 
@@ -288,7 +289,7 @@ Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduin
 
 **v1.19.0 ile gelen 3 robot projesi:** çizgi izleyen, engelden kaçan ve labirent çözen robot. Proje açılınca robot dünyası uygun pistle birlikte açılır.
 
-**v1.20.0 ile gelen 12 proje:** mini sumo, denge robotu, Bluetooth kumandalı araba, joystick ile robot kol, ters kinematikle al-bırak, PID çizgi izleyen (5’li dizi), enkoderle 1 m + 90°, tarayan radarlı engelden kaçan, çizgi labirenti çözen, iki turda kısa yolu öğrenen; drone motoru itki test standı, ESC kalibrasyonu.
+**v1.20.0 ile gelen 13 proje:** mini sumo, denge robotu, Bluetooth kumandalı araba, joystick ile robot kol, ters kinematikle al-bırak, renk sensörüyle ayıklayan kol, PID çizgi izleyen (5’li dizi), enkoderle 1 m + 90°, tarayan radarlı engelden kaçan, çizgi labirenti çözen, iki turda kısa yolu öğrenen; drone motoru itki test standı, ESC kalibrasyonu.
 
 Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `Adafruit_BMP280`, `BH1750` — gerçek karta yüklerken otomatik kurulur.
 

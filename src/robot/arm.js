@@ -75,7 +75,26 @@ export const ARM_SCENES = {
     ],
     goalText: 'Kırmızı küpü kırmızı kutuya, yeşil küpü yeşil kutuya taşı',
   },
+  armsort: {
+    id: 'armsort',
+    name: 'Renk ayıklama bandı',
+    kind: 'arm',
+    size: { w: 70, h: 56 },
+    cubes: [],
+    // besleme noktası: küpler sırayla gelir, altındaki renk sensörü (TCS34725) rengi okur
+    feed: { x: 17, z: 0, seq: ['red', 'blue', 'green', 'blue', 'red', 'green'] },
+    boxes: [
+      { id: 'red', color: 0xd9363e, x: 3, z: 16, w: 8, d: 8, h: 3 },
+      { id: 'green', color: 0x2eaa55, x: 3, z: -16, w: 8, d: 8, h: 3 },
+      { id: 'blue', color: 0x2f6fd6, x: 13, z: -12, w: 8, d: 8, h: 3 },
+    ],
+    goalText: 'Besleme noktasına gelen 6 küpün rengini sensörle oku ve her birini kendi rengindeki kutuya koy',
+  },
 };
+
+const CUBE_HEX = { red: 0xd9363e, green: 0x2eaa55, blue: 0x2f6fd6 };
+const CUBE_RGB = { red: [210, 40, 45], green: [40, 170, 70], blue: [40, 80, 210] };
+const TABLE_RGB = [120, 112, 100];
 
 export class ArmWorld {
   constructor(sceneId = 'arm') {
@@ -89,8 +108,11 @@ export class ArmWorld {
     const tr = this.track;
     this.angles = { base: 90, shoulder: 90, elbow: 90, grip: 90 };
     this.cubes = tr.cubes.map((c) => ({ ...c, y: 0, vy: 0, held: false, rest: true }));
-    this.stats = { time: 0, picks: 0, drops: 0, placed: 0, goal: false, goalTime: null, distance: 0, collisions: 0, energy: 0 };
+    this.stats = { time: 0, picks: 0, drops: 0, placed: 0, wrong: 0, goal: false, goalTime: null, distance: 0, collisions: 0, energy: 0 };
     this.events = [];
+    this._feedN = 0;
+    this._feedWait = 0;
+    if (tr.feed) this._spawn(0);
     this.trail = [];
     this.held = null;
     this.version = (this.version || 0) + 1;
@@ -99,6 +121,27 @@ export class ArmWorld {
   }
 
   setMotors() {}
+
+  /** Besleme noktasına sıradaki küpü bırak (y yüksekten düşer). */
+  _spawn(y = 4) {
+    const f = this.track.feed;
+    const id = f.seq[this._feedN++];
+    this.cubes.push({ id, color: CUBE_HEX[id], x: f.x, z: f.z, y, vy: 0, held: false, rest: y === 0, n: this._feedN });
+    this.events.push({ type: 'feed', id, n: this._feedN, t: this.stats.time });
+  }
+
+  /** Besleme noktasında duran (tutulmayan) küp. */
+  _atFeed() {
+    const f = this.track.feed;
+    if (!f) return null;
+    return this.cubes.find((c) => !c.held && Math.hypot(c.x - f.x, c.z - f.z) < 1.8 && c.y < 1) || null;
+  }
+
+  /** Renk sensörü (besleme noktasının altında): küp varsa onun rengi, yoksa masa. */
+  color() {
+    const c = this._atFeed();
+    return c ? CUBE_RGB[c.id] || [200, 200, 200] : TABLE_RGB;
+  }
 
   /** dt s ilerlet; angles: servo açıları (derece) {base, shoulder, elbow, grip}. */
   step(dt, angles) {
@@ -160,12 +203,24 @@ export class ArmWorld {
     }
     // kutudaki küpler
     let placed = 0;
+    let wrong = 0;
     for (const c of this.cubes) {
       const b = this.boxOf(c);
       if (b && c.rest && b.id === c.id) placed++;
+      else if (b && c.rest) wrong++;
     }
     this.stats.placed = placed;
-    const need = this.track.boxes.length;
+    this.stats.wrong = wrong;
+    // besleme: nokta boşalınca 1 s sonra sıradaki küp gelir
+    const f = this.track.feed;
+    if (f && this._feedN < f.seq.length) {
+      this._feedWait = this._atFeed() ? 0 : this._feedWait + dt;
+      if (this._feedWait > 1) {
+        this._feedWait = 0;
+        this._spawn();
+      }
+    }
+    const need = f ? f.seq.length : this.track.boxes.length;
     if (!this.stats.goal && placed >= need) {
       this.stats.goal = true;
       this.stats.goalTime = this.stats.time;

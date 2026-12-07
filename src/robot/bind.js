@@ -146,9 +146,20 @@ export function scanAngle(sim, map) {
 
 /** Sensör değerlerini devre parçalarına yaz. Değişen varsa true. */
 export function writeSensors(world, circuit, map, sim = null) {
-  if (world.isArm) return false;
   let changed = false;
   const byId = (id) => circuit.components.find((c) => c.id === id);
+  if (world.isArm) {
+    // kol masası: yalnızca besleme noktasındaki renk sensörü
+    const c = map.colors?.length && world.color ? byId(map.colors[0]) : null;
+    if (c) {
+      const rgb = world.color();
+      if (!c.rgb || c.rgb[0] !== rgb[0] || c.rgb[1] !== rgb[1] || c.rgb[2] !== rgb[2]) {
+        c.rgb = rgb;
+        changed = true;
+      }
+    }
+    return changed;
+  }
   const set = (c, k, v) => {
     if (c.props[k] !== v) {
       c.props[k] = v;

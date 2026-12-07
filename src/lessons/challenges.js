@@ -65,6 +65,26 @@ const robotBase = (r) => [
   { text: r.err ? `Program hatasız çalışıyor (hata: ${r.err.message})` : 'Program hatasız çalışıyor', ok: !r.err, req: true },
 ];
 const sec = (s) => `${s.toFixed(1).replace('.', ',')} s`;
+const ARM_SORT_STUB = `#include <Servo.h>
+#include <Wire.h>
+#include <Adafruit_TCS34725.h>
+Servo taban, omuz, dirsek, kiskac;
+Adafruit_TCS34725 renk;
+
+void setup() {
+  Serial.begin(9600);
+  taban.attach(3); omuz.attach(5); dirsek.attach(6); kiskac.attach(9);
+  renk.begin();
+}
+
+void loop() {
+  // besleme noktasındaki rengi oku ve yazdır; kolu sen sür
+  Serial.print(renk.readRed()); Serial.print(" ");
+  Serial.print(renk.readGreen()); Serial.print(" ");
+  Serial.println(renk.readBlue());
+  delay(500);
+}
+`;
 const ROBOT_STUB = `const int ENA = 5, IN1 = 7, IN2 = 8, IN3 = 9, IN4 = 10, ENB = 6;
 
 void motorlar(int sol, int sag) {      // -255 .. 255 (+ ileri)
@@ -1186,6 +1206,30 @@ export const CHALLENGES = [
       ]);
     },
     solution: () => robotProject('Robot kol: ters'),
+  },
+  {
+    id: 'c-robot-ayiklama',
+    title: 'Robot kol: renk ayıklama bandı',
+    difficulty: 3,
+    robot: 'armsort',
+    brief: 'Besleme noktasına **(17, 0)** sırayla 6 küp gelir (biri alınınca 1 s sonra sıradaki). Noktanın altındaki **TCS34725** renk sensörü (SDA → **A4**, SCL → **A5**) küpün rengini okur. Her küpü kendi rengindeki kutuya koy: kırmızı **(3, 16)**, yeşil **(3, −16)**, mavi **(13, −12)**. Servolar: taban **3**, omuz **5**, dirsek **6**, kıskaç **9**.',
+    allowed: ['uno', 'servo', 'battery', 'tcs34725'],
+    hint: 'readRed/readGreen/readBlue ham değerlerinin en büyüğü rengi söyler; kanallar birbirine yakınsa (en büyük < 1,5 × en küçük) noktada küp yok demektir. loop() içinde: renk yoksa bekle; varsa al → kutunun üstüne git → bırak → bekleme konumuna dön.',
+    lesson: 'l20-kol',
+    start: () => robotProject('Robot kol: renk', ARM_SORT_STUB),
+    score(x) {
+      const r = robotRun(x, 'armsort', 60);
+      const st = r.st;
+      return grade([
+        allowedCheck(x, this.allowed),
+        { text: 'Devrede en az 3 servo (kol eklemleri)', ok: r.motors, req: true },
+        { text: r.err ? `Program hatasız çalışıyor (hata: ${r.err.message})` : 'Program hatasız çalışıyor', ok: !r.err, req: true },
+        { text: `6 küp de doğru kutuda (${st.placed ?? 0}/6)`, ok: !!st.goal, req: true },
+        { text: `Yanlış kutuya küp yok (${st.wrong ?? 0})`, ok: !!st.goal && !st.wrong },
+        { text: `30 s içinde bitti (${st.goalTime != null ? sec(st.goalTime) : '—'})`, ok: st.goalTime != null && st.goalTime < 30 },
+      ]);
+    },
+    solution: () => robotProject('Robot kol: renk'),
   },
   {
     id: 'c-robot-sumo',

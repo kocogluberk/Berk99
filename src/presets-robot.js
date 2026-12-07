@@ -374,6 +374,87 @@ void setup() {
 void loop() {}
 `;
 
+ROBOT_CODE.armSort = `// Renk ayıklama kolu: besleme noktasına (17, 0) gelen küpün rengini TCS34725 ile oku,
+// ters kinematikle al ve kendi rengindeki kutuya bırak. Renk sensörü: SDA → A4, SCL → A5.
+// Kutular: kırmızı (3, 16), yeşil (3, −16), mavi (13, −12) — x ileri, z sağa (cm).
+#include <Wire.h>
+#include <Adafruit_TCS34725.h>
+${ARM_HEAD}Adafruit_TCS34725 renk;
+const float H0 = 7.5, L1 = 10.5, L2 = 10, L3 = 5.5;
+const float FX = 17, FZ = 0;                           // besleme noktası
+float aT = 90, aO = 90, aD = 90;
+float hT, hO, hD;
+int sayac = 0;
+
+bool tersKinematik(float x, float y, float z) {
+  float yaw = atan2(z, x);
+  float r = sqrt(x * x + z * z);
+  float ty = y + L3 - H0;
+  float c = (r * r + ty * ty - L1 * L1 - L2 * L2) / (2 * L1 * L2);
+  if (c < -1 || c > 1) return false;
+  float q = acos(c);
+  float a1 = atan2(ty, r) + atan2(L2 * sin(q), L1 + L2 * cos(q));
+  hT = 90 + degrees(yaw);
+  hO = degrees(a1);
+  hD = degrees(a1 - q) + 90;
+  return true;
+}
+
+void git(float x, float y, float z) {
+  if (!tersKinematik(x, y, z)) { Serial.println("Erisilemez!"); return; }
+  for (int i = 1; i <= 20; i++) {
+    float k = i / 20.0;
+    taban.write(aT + (hT - aT) * k);
+    omuz.write(aO + (hO - aO) * k);
+    dirsek.write(aD + (hD - aD) * k);
+    delay(20);
+  }
+  aT = hT; aO = hO; aD = hD;
+}
+
+void kiskacAc()    { kiskac.write(90); delay(250); }
+void kiskacKapat() { kiskac.write(25); delay(250); }
+
+// 0 = küp yok, 1 = kırmızı, 2 = yeşil, 3 = mavi
+int renkOku() {
+  long r = renk.readRed(), g = renk.readGreen(), b = renk.readBlue();
+  long mx = max(r, max(g, b)), mn = min(r, min(g, b));
+  if (mx * 2 < mn * 3) return 0;                       // gri masa: kanallar birbirine yakın
+  if (mx == r) return 1;
+  if (mx == g) return 2;
+  return 3;
+}
+
+void setup() {
+  Serial.begin(9600);
+  taban.attach(3); omuz.attach(5); dirsek.attach(6); kiskac.attach(9);
+  if (!renk.begin()) Serial.println("Renk sensoru yok!");
+  git(12, 12, 0);                                      // bekleme konumu
+}
+
+void loop() {
+  int c = renkOku();
+  if (c == 0) { delay(100); return; }
+  float x = 3, z = 16;                                 // kırmızı kutu
+  if (c == 2) { x = 3; z = -16; }
+  if (c == 3) { x = 13; z = -12; }
+  sayac++;
+  Serial.print(sayac);
+  Serial.print(". kup: ");
+  Serial.println(c == 1 ? "kirmizi" : c == 2 ? "yesil" : "mavi");
+  kiskacAc();
+  git(FX, 8, FZ);
+  git(FX, 2.1, FZ);
+  kiskacKapat();
+  git(FX, 10, FZ);
+  git(x, 10, z);
+  git(x, 7, z);
+  kiskacAc();
+  git(x, 12, z);
+  git(12, 12, 0);
+}
+`;
+
 ROBOT_CODE.pidLine = `// PID çizgi izleyen — 5'li analog sensör dizisi (S1..S5 → A0..A4).
 // Çizginin konumu ağırlıklı ortalamayla bulunur (−2000 .. +2000), PID ile yumuşak düzeltme.
 ${MOTORS}
@@ -759,6 +840,16 @@ function armBase(codeText) {
   return { c, b, P, W };
 }
 
+function armSort() {
+  const { c, b, P, W } = armBase(ROBOT_CODE.armSort);
+  const m = c.addComponent('tcs34725', {}, { x: 8, z: 11 });
+  W(P(b, '5V'), P(m, 'VIN'), 'red');
+  W(P(b, 'GND'), P(m, 'GND'), 'black');
+  W(P(b, 'A4'), P(m, 'SDA'), 'blue');
+  W(P(b, 'A5'), P(m, 'SCL'), 'yellow');
+  return c;
+}
+
 function armJoystick() {
   const { c, b, P, W } = armBase(ROBOT_CODE.armJoy);
   const j1 = c.addComponent('joystick', {}, { x: -8, z: 11 });
@@ -832,7 +923,7 @@ function radarBot() {
 
 /** Robot devresi: kind = line | avoid | maze | sumo | balance | bt | armJoy | armAuto | pidLine | lineMaze | lineMaze2 | encoder | radar; code verilirse kartın kodu o olur. */
 export function robotCircuit(kind, code) {
-  const c = { line: lineFollower, avoid: obstacleAvoider, maze: mazeSolver, sumo: sumoBot, balance: balanceBot, bt: btCar, armJoy: armJoystick, armAuto, pidLine, lineMaze: lineMazeBot, lineMaze2: lineMaze2Bot, encoder: encoderBot, radar: radarBot }[kind]();
+  const c = { line: lineFollower, avoid: obstacleAvoider, maze: mazeSolver, sumo: sumoBot, balance: balanceBot, bt: btCar, armJoy: armJoystick, armAuto, armSort, pidLine, lineMaze: lineMazeBot, lineMaze2: lineMaze2Bot, encoder: encoderBot, radar: radarBot }[kind]();
   if (code != null) c.components.find((k) => k.type === 'uno').props.code = code;
   return c;
 }
@@ -847,6 +938,7 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Bluetooth kumandalı araba', build: btCar, robot: { track: 'free' } },
   { group: G, name: 'Joystick ile robot kol', build: armJoystick, robot: { track: 'arm' } },
   { group: G, name: 'Robot kol: ters kinematikle al-bırak', build: armAuto, robot: { track: 'arm' } },
+  { group: G, name: 'Robot kol: renk sensörüyle ayıklama', build: armSort, robot: { track: 'armsort' } },
   { group: G, name: 'PID çizgi izleyen (5\'li dizi)', build: pidLine, robot: { track: 'scurve' } },
   { group: G, name: 'Enkoderle 1 m + 90° dönüş', build: encoderBot, robot: { track: 'free' } },
   { group: G, name: 'Tarayan radarlı engelden kaçan', build: radarBot, robot: { track: 'obstacles' } },

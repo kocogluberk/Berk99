@@ -1169,7 +1169,7 @@ export class RobotWindow {
         ['🦾', ARM_KEYS.map((k) => `${Math.round(A[k])}°`).join(' · ')],
         ['📍', `uç ${t.map((v) => v.toFixed(1).replace('.', ',')).join(' / ')} cm`],
         ['✋', this.world.held ? `tutuyor: ${this.world.held.id}` : `çene ${(this.world.gap ?? 0).toFixed(1).replace('.', ',')} cm`],
-        ['📦', `${st.placed} / ${tr.boxes.length} yerinde`],
+        ['📦', `${st.placed} / ${tr.feed ? tr.feed.seq.length : tr.boxes.length} yerinde${st.wrong ? ` · ${st.wrong} yanlış kutuda` : ''}`],
       ];
       const html = rows.map(([k, v]) => `<span><b>${k}</b> ${esc(v)}</span>`).join('');
       const hud = this.$('.rw-hud');

@@ -126,3 +126,15 @@ test('çizgi labirenti iki tur: 1. turda yol kaydedilir ve sadeleşir, 2. tur k�
   const t = createWorld('linemaze2');
   assert.ok(t.onLine(t.track.goal.x + 5, t.track.goal.z), 'bitiş diski sensörde siyah');
 });
+
+test('robot kol renk ayıklama: besleme sırayla küp verir, sensör rengi okur, kod 6 küpü doğru kutulara koyar', () => {
+  const w0 = createWorld('armsort');
+  assert.equal(w0.cubes.length, 1);
+  assert.deepEqual(w0.color(), [210, 40, 45], 'ilk küp kırmızı');
+  w0.cubes[0].x = 0; // küp noktadan alındı
+  for (let i = 0; i < 60; i++) w0.step(0.02, {});
+  assert.equal(w0.cubes.length, 2, '1 s sonra sıradaki küp gelir');
+  const { w } = run('Robot kol: renk', 60, { track: 'armsort' });
+  assert.ok(w.stats.goal && w.stats.placed === 6 && w.stats.wrong === 0, JSON.stringify(w.stats));
+  assert.ok(w.stats.goalTime < 30, `süre ${w.stats.goalTime}`);
+});
