@@ -181,3 +181,28 @@ test('three biçimli parametrelerle yüzey: surfStd / surfPhys; yazılar ve ekra
   assert.equal(sc.material.surf.cls, 'screenGlass');
   assert.equal(typeof sc.userData.draw, 'function');
 });
+
+test('kart malzeme haritası: ped metal, serigrafi mat ve kabarık, maske parlak, delik çukur', () => {
+  const W = 8;
+  const H = 4;
+  const px = new Uint8ClampedArray(W * H * 4);
+  const fill = (x0, x1, [r, g, b]) => {
+    for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) px.set([r, g, b, 255], (y * W + x) * 4);
+  };
+  fill(0, 2, [15, 107, 58]); // maske
+  fill(2, 4, [212, 215, 220]); // ped
+  fill(4, 6, [242, 242, 238]); // serigrafi
+  fill(6, 8, [42, 42, 42]); // delik
+  const f = S.pcbFields(px, W, H, { pads: ['#d4d7dc'], silk: '#f2f2ee' });
+  assert.equal(f.width, 4);
+  assert.equal(f.height, 2);
+  const at = (x) => [...f.data.slice(x * 4, x * 4 + 3)].map((v) => v / 255);
+  const [mask, pad, silk, hole] = [at(0), at(1), at(2), at(3)];
+  assert.ok(pad[2] > 0.95 && mask[2] === 0 && silk[2] === 0 && hole[2] === 0, 'yalnız ped metal');
+  assert.ok(silk[1] > 0.8 && pad[1] < mask[1] && hole[1] > 0.8, 'pürüz sırası');
+  assert.ok(silk[0] > pad[0] && pad[0] > mask[0] && mask[0] > hole[0], 'yükseklik sırası');
+  // tuval okunamazsa (tarayıcısız) malzeme olduğu gibi kalır
+  const m = S.surfOwn('mask');
+  assert.equal(S.applyPcbMaps(m, null), m);
+  assert.equal(m.metalnessMap, null);
+});

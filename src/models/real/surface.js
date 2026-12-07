@@ -198,6 +198,90 @@ export function microTex(kind) {
   return t;
 }
 
+// ---------------------------------------------------------------- baskı devre malzeme haritası
+
+const hexRgb = (h) => {
+  const c = new THREE.Color(h);
+  return [Math.round(c.r ** (1 / 2.2) * 255), Math.round(c.g ** (1 / 2.2) * 255), Math.round(c.b ** (1 / 2.2) * 255)];
+};
+const cssRgb = (s) => (typeof s === 'string' && s[0] === '#' ? [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)] : hexRgb(s));
+
+/**
+ * Kart renk dokusunun piksellerinden malzeme alanları (saf): ped rengi → çıplak metal, serigrafi → mat ve kabarık,
+ * çok koyu → delik, gerisi lehim maskesi. Yarı çözünürlükte RGBA: R = yükseklik, G = pürüz, B = metallik.
+ * rgba: W×H kaynak (üst satır önce); dönüş satırları ters (doku v yukarı).
+ */
+export function pcbFields(rgba, W, H, { pads = ['#d4d7dc', '#e2c36b'], silk = '#f2f2ee', maskRough = 0.36 } = {}) {
+  const P = pads.map(cssRgb);
+  const S = cssRgb(silk);
+  const w = Math.max(1, W >> 1);
+  const h = Math.max(1, H >> 1);
+  const out = new Uint8Array(w * h * 4);
+  const near = (r, g, b, c) => Math.max(0, 1 - (Math.abs(r - c[0]) + Math.abs(g - c[1]) + Math.abs(b - c[2])) / 70);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let hh = 0;
+      let rr = 0;
+      let mm = 0;
+      for (let k = 0; k < 4; k++) {
+        const sx = Math.min(W - 1, 2 * x + (k & 1));
+        const sy = Math.min(H - 1, 2 * y + (k >> 1));
+        const i = (sy * W + sx) * 4;
+        const r = rgba[i];
+        const g = rgba[i + 1];
+        const b = rgba[i + 2];
+        let wp = 0;
+        for (const c of P) wp = Math.max(wp, near(r, g, b, c));
+        const ws = wp > 0.5 ? 0 : near(r, g, b, S);
+        const hole = r + g + b < 150 && Math.max(r, g, b) - Math.min(r, g, b) < 14 ? 1 : 0;
+        mm += wp;
+        rr += maskRough + (0.3 - maskRough) * wp + (0.85 - maskRough) * ws + (0.9 - maskRough) * hole * (1 - wp);
+        hh += 0.45 + 0.35 * wp + 0.55 * ws - 0.45 * hole;
+      }
+      const o = ((h - 1 - y) * w + x) * 4;
+      out[o] = Math.round(Math.min(1, Math.max(0, hh / 4)) * 255);
+      out[o + 1] = Math.round(Math.min(1, Math.max(0.05, rr / 4)) * 255);
+      out[o + 2] = Math.round(Math.min(1, mm / 4) * 255);
+      out[o + 3] = 255;
+    }
+  }
+  return { data: out, width: w, height: h };
+}
+
+/** Kart tuvalinden malzeme haritası dokusu (tarayıcıda; tuval okunamazsa null) */
+export function pcbMaps(canvas, opts) {
+  try {
+    const W = canvas.width;
+    const H = canvas.height;
+    const img = canvas.getContext('2d').getImageData(0, 0, W, H);
+    if (!img?.data || img.data.length !== W * H * 4) return null;
+    const f = pcbFields(img.data, W, H, opts);
+    const t = new THREE.DataTexture(f.data, f.width, f.height, THREE.RGBAFormat);
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  } catch {
+    return null;
+  }
+}
+
+/** Kart üst yüzey malzemesine haritayı takar: pedler gerçek metal, maske parlak, serigrafi mat; Yüksek'te kabartı */
+export function applyPcbMaps(material, maps) {
+  if (!maps) return material;
+  material.roughnessMap = maps;
+  material.metalnessMap = maps;
+  material.roughness = 1;
+  material.metalness = 1;
+  if (TIER === 2) {
+    material.bumpMap = maps;
+    material.bumpScale = 1.2;
+  }
+  return material;
+}
+
 // ---------------------------------------------------------------- sınıflar
 
 /**

@@ -4,7 +4,7 @@
 // LED, pin başlığı, baskı devre kartı (lehim maskesi + serigrafi + pedler), SMD kılıflar, kristal, vida klemens.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { surf, classify, SurfStandardMaterial, surfParams, surfStd, surfPhys } from './surface.js';
+import { surf, classify, SurfStandardMaterial, surfParams, surfStd, surfPhys, pcbMaps, applyPcbMaps } from './surface.js';
 
 export const UNIT_MM = 5.08;
 /** milimetre → sahne birimi */
@@ -255,6 +255,10 @@ export function pcb(w, d, { color = 'green', t = mm(1.6), radius = mm(1), holes 
   }
   tex.flipY = true;
   const topMat = new SurfStandardMaterial({ map: tex, roughness: 0.42, metalness: 0 }).setSurf(surfParams('mask'));
+  // ped / maske / serigrafi ayrımı: pedler gerçek metal, serigrafi mat ve kabarık
+  const maps = pcbMaps(tex.image, { pads: [padCol], silk: S.silk });
+  applyPcbMaps(topMat, maps);
+  g.userData.pcbMaps = maps;
   const board = new THREE.Mesh(geo, [topMat, M.fr4()]);
   g.add(board);
   g.userData.pcbTex = tex;

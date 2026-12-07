@@ -149,6 +149,7 @@ export function mountPcb3d(host, design, circuit) {
     // etkileyeceğinden yalnız bu sahneye ait kart kaynakları bırakılır; GL bağlamı zaten tümüyle kapanır.
     board.traverse((o) => o.geometry?.dispose());
     board.userData.pcbTex?.dispose();
+    board.userData.pcbMaps?.dispose();
     disposeEnvs(renderer);
     renderer.dispose();
     renderer.forceContextLoss?.();

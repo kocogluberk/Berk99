@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mat, metal, blackPlastic, box, cyl, mergeStatic } from './common.js';
 import { breadboardLayout, BB_TOP } from '../parts/breadboard.js';
 import { BOARDS } from '../mcu/boards.js';
-import { surfStd, surfPhys } from './real/surface.js';
+import { surfStd, surfPhys, pcbMaps, applyPcbMaps } from './real/surface.js';
 
 // ---------------------------------------------------------------- breadboard
 
@@ -100,7 +100,10 @@ function boardModel(key) {
     const thick = 0.12;
     const lift = spec.breadboardFriendly ? 0.35 : 0.3;
     // lehim maskesi: hafif parlak vernik (clearcoat); kenarlar FR4 rengi
-    const pcbTop = surfPhys({ color: 0xffffff, map: pcbTexture(spec, key, cx, cz, w, d), roughness: 0.5, metalness: 0.05, clearcoat: 0.55, clearcoatRoughness: 0.35 });
+    const pcbMap = pcbTexture(spec, key, cx, cz, w, d);
+    const pcbTop = surfPhys({ color: 0xffffff, map: pcbMap, roughness: 0.5, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.3, surf: 'mask' });
+    if (pcbMap.image && !pcbMap.userData.maps) pcbMap.userData.maps = pcbMaps(pcbMap.image, { pads: ['#c7ccd2', '#e2c36b'], silk: '#f8fafc' }) || 'yok';
+    if (pcbMap.userData.maps !== 'yok') applyPcbMaps(pcbTop, pcbMap.userData.maps);
     const edge = mat(new THREE.Color(spec.color).multiplyScalar(0.55).getHex(), 0.05, 0.7);
     const pcb = new THREE.Mesh(new THREE.BoxGeometry(w, thick, d), [edge, edge, pcbTop, edge, edge, edge]);
     pcb.position.set(cx, lift, cz);
@@ -321,9 +324,11 @@ function pcbTexture(spec, key, cx, cz, w, d) {
   const W = Math.ceil(w * scale);
   const H = Math.ceil(d * scale);
   const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
+  // çizim 64 piksel/birim ölçeğinde yazılmıştır; doku iki kat çözünürlükte üretilir (yakın çekimde net serigrafi)
+  c.width = W * 2;
+  c.height = H * 2;
   const ctx = c.getContext('2d');
+  ctx.scale(2, 2);
   const base = new THREE.Color(spec.color);
   const css = (col, k = 1) => `rgb(${Math.round(col.r * 255 * k)},${Math.round(col.g * 255 * k)},${Math.round(col.b * 255 * k)})`;
   ctx.fillStyle = css(base);
