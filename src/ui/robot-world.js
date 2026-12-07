@@ -369,12 +369,12 @@ function buildRobot(o = {}) {
     g.add(m);
     return m;
   };
-  // şasi: füme akrilik plaka (yuvarlatılmış kenar, cilalı) + delik dizisi
-  add(new RoundedBoxGeometry(21, 0.45, 13.5, 2, 0.2), wmat(null, 0x1e2a52, { rough: 0.12, clearcoat: 1, opacity: 0.88 }), 0.5, 5.2, 0);
-  const holeMat = wmat(null, 0x0b1020, { rough: 0.5 });
-  for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.28, 0.28, 0.5, 10), holeMat, 8.2 - i * 0.9, 5.22, i % 2 ? 5.9 : -5.9);
+  // şasi: 2WD kitlerdeki gibi 3 mm şeffaf akrilik plaka (hafif gri-mavi ton, cilalı) + delik dizisi
+  add(new RoundedBoxGeometry(21, 0.3, 13.5, 2, 0.12), wmat(null, 0xd6e2ea, { rough: 0.06, clearcoat: 1, opacity: 0.42 }), 0.5, 5.2, 0);
+  const holeMat = wmat(null, 0x5d6670, { rough: 0.5 });
+  for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.2, 0.2, 0.34, 10), holeMat, 8.2 - i * 0.9, 5.2, i % 2 ? 5.9 : -5.9);
   // TT motorlar: sarı plastik gövde + gümüş motor kutusu + vida başları
-  const yellow = wmat('plastic', 0xf2c14e, { rough: 0.45, repeat: 0.5 });
+  const yellow = wmat('plastic', 0xe8b830, { rough: 0.5, repeat: 0.5 }); // TT dişli kutusu: mat sarı ABS
   const can = wmat('brushed', 0xc9ced6, { metal: 0.9, rough: 0.3 });
   const wheels = [];
   for (const side of [-1, 1]) {
@@ -386,11 +386,11 @@ function buildRobot(o = {}) {
     const w = new THREE.Group();
     w.position.set(0, ROBOT.wheelR, side * (ROBOT.track / 2));
     // lastik: sırtta ok desenli diş (normal haritası), jant: sarı plastik disk + 6 kol
-    const treadMat = wmat('tread', 0x1c1c1e, { rough: 0.85, repeat: [3, 1], rotate: Math.PI / 2, normal: 1.4 });
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheelR, ROBOT.wheelR, 2.4, 40), worldTier() === 'low' ? treadMat : [treadMat, sidewallMat(), sidewallMat()]);
+    const treadMat = wmat('tread', 0x1a1a1b, { rough: 0.85, repeat: [3, 1], rotate: Math.PI / 2, normal: 1.4 });
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheelR, ROBOT.wheelR, 2.6, 48), worldTier() === 'low' ? treadMat : [treadMat, sidewallMat(), sidewallMat()]);
     tire.rotation.x = Math.PI / 2;
     tire.castShadow = true;
-    const rimMat = wmat('plastic', 0xf5d76e, { rough: 0.4, repeat: 0.3 });
+    const rimMat = wmat('plastic', 0xe9bd2c, { rough: 0.45, repeat: 0.3 });
     const rim = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheelR * 0.62, ROBOT.wheelR * 0.62, 2.5, 28), rimMat);
     rim.rotation.x = Math.PI / 2;
     const hub = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.6, 2.6), rimMat);
@@ -420,7 +420,7 @@ function buildRobot(o = {}) {
   for (const dz of [1.6, 2.4, 4.2, 5.0]) add(new THREE.BoxGeometry(0.7, 0.8, 0.6), wmat('plastic', 0x1e5ad8, { rough: 0.4 }), 5.3, 5.95, dz);
   add(new RoundedBoxGeometry(7.6, 1.9, 4.4, 2, 0.25), wmat('plastic', 0x161719, { rough: 0.55, repeat: 0.4 }), -5.5, 6.3, 3.6);
   for (const dz of [-1, 1]) {
-    const cell = add(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 24), wmat(null, 0x2563eb, { rough: 0.25, clearcoat: 1 }), -5.5, 6.8, 3.6 + dz * 1);
+    const cell = add(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 24), wmat(null, 0x1f3f8f, { rough: 0.3, clearcoat: 0.6 }), -5.5, 6.8, 3.6 + dz * 1);
     cell.rotation.z = Math.PI / 2;
     const tip = add(new THREE.CylinderGeometry(0.35, 0.35, 6.9, 12), wmat(null, 0xd9dce1, { metal: 1, rough: 0.25 }), -5.5, 6.8, 3.6 + dz * 1);
     tip.rotation.z = Math.PI / 2;
@@ -428,15 +428,16 @@ function buildRobot(o = {}) {
   // kablolar (motor → L298N, pil → L298N, Uno → L298N): parlak PVC kılıflı eğri tüpler
   const cable = (pts, color) => {
     const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.18, 8), wmat(null, color, { rough: 0.32 }));
+    // Dupont kablo: Ø1.6 mm PVC kılıf
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.08, 6), wmat(null, color, { rough: 0.4 }));
     m.castShadow = true;
     g.add(m);
   };
-  cable([[1, 3.6, -4.6], [2, 6.2, -2], [3.5, 5.9, 1.6]], 0xdc2626);
-  cable([[1, 3.6, 4.6], [2.6, 5.4, 4.8], [3.8, 5.9, 4.6]], 0x111827);
-  cable([[-5.5, 7.4, 1.4], [-1, 7.6, 1.2], [2.4, 6, 2.2]], 0xef4444);
-  cable([[-1, 5.9, -0.6], [1, 7.4, 0.6], [2.6, 5.9, 1.8]], 0xf59e0b);
-  cable([[-2, 5.9, -0.4], [0.5, 7.2, 1.2], [2.8, 5.9, 2.4]], 0x22c55e);
+  cable([[1, 3.6, -4.6], [1.6, 5.0, -3.4], [2, 6.0, -2], [2.9, 6.1, 0.2], [3.5, 5.9, 1.6]], 0xb91c1c);
+  cable([[1, 3.6, 4.6], [1.8, 4.8, 4.9], [2.6, 5.4, 4.8], [3.8, 5.9, 4.6]], 0x141416);
+  cable([[-5.5, 7.4, 1.4], [-3.2, 7.2, 1.3], [-1, 7.0, 1.2], [1.2, 6.6, 1.7], [2.4, 6, 2.2]], 0xb91c1c);
+  cable([[-1, 5.9, -0.6], [0, 6.6, 0], [1, 6.8, 0.6], [2.6, 5.9, 1.8]], 0xd9a400);
+  cable([[-2, 5.9, -0.4], [-0.6, 6.5, 0.4], [0.5, 6.6, 1.2], [2.8, 5.9, 2.4]], 0x16a34a);
   // ince detaylar (Pil tasarrufu kipinde yok): pirinç ara direkler + vidalar, Uno başlık pinleri, DC jak, kristal,
   // klemens vidaları, Dupont konnektör gövdeleri. Tekrarlayan küçük parçalar tek çizimde (InstancedMesh).
   if (worldTier() !== 'low') {
@@ -477,19 +478,22 @@ function buildRobot(o = {}) {
     inst(new THREE.BoxGeometry(0.42, 0.04, 0.06), wmat(null, 0x30343a, { rough: 0.6 }), screws.map(([x, y, z]) => [x, y + 0.03, z]));
     // Dupont konnektör gövdeleri (kablo uçlarında siyah plastik)
     const ends = [[3.5, 5.9, 1.6], [3.8, 5.9, 4.6], [2.4, 6, 2.2], [2.6, 5.9, 1.8], [2.8, 5.9, 2.4], [-1, 5.9, -0.6], [-2, 5.9, -0.4]];
-    inst(new THREE.BoxGeometry(0.45, 0.45, 1.1), wmat('plastic', 0x0f1012, { rough: 0.45 }), ends.map(([x, y, z]) => [x, y + 0.2, z]));
+    inst(new THREE.BoxGeometry(0.25, 0.25, 1.4), wmat('plastic', 0x0f1012, { rough: 0.45 }), ends.map(([x, y, z]) => [x, y + 0.15, z]));
   }
   // çizgi sensörleri: ön alt; gösterge LED'i
   const lineLeds = [];
   const irRays = [];
   lineOffsets(nLines || 0).forEach((o) => {
     if (!nLines) return;
-    add(new THREE.BoxGeometry(1.2, 0.2, 1.8), std(0x1e3a8a), ROBOT.lineAhead, 1.1, o);
-    add(new THREE.BoxGeometry(0.4, 4, 0.4), std(0x777777, { metalness: 0.6 }), ROBOT.lineAhead - 0.6, 3.1, o);
-    const led = add(new THREE.SphereGeometry(0.35, 10, 8), new THREE.MeshBasicMaterial({ color: 0x22c55e }), ROBOT.lineAhead + 0.2, 1.4, o);
+    // TCRT5000 modülü: 32×14 mm mavi kart, altta siyah sensör bloğu (IR LED + fototransistör), pirinç ara direk
+    add(new THREE.BoxGeometry(3.2, 0.16, 1.4), wmat('pcb', 0x1d4fb8, { rough: 0.4 }), ROBOT.lineAhead - 0.8, 1.6, o);
+    add(new THREE.BoxGeometry(1.0, 0.6, 0.5), wmat('plastic', 0x121315, { rough: 0.35 }), ROBOT.lineAhead, 1.22, o);
+    add(new THREE.CylinderGeometry(0.15, 0.15, 3.4, 6), wmat('brushed', 0xc9a44a, { metal: 0.9, rough: 0.35 }), ROBOT.lineAhead - 2, 3.4, o);
+    // gösterge: SMD LED (0805), çizgi algılanınca renk değiştirir
+    const led = add(new THREE.BoxGeometry(0.2, 0.1, 0.13), new THREE.MeshBasicMaterial({ color: 0x22c55e }), ROBOT.lineAhead - 1.6, 1.72, o + 0.4);
     lineLeds.push(led);
     // IR ışını (zemine inen kırmızımsı koni)
-    const ray = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.22, depthWrite: false }));
+    const ray = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.1, depthWrite: false }));
     ray.position.set(ROBOT.lineAhead, 0.5, o);
     g.add(ray);
     irRays.push(ray);
@@ -506,7 +510,7 @@ function buildRobot(o = {}) {
     s.rotation.y = -dir;
     if (i === 0 && o.scan) {
       // SG90 servo gövdesi (mavi) + kol; sonar kolun üstünde döner
-      add(new THREE.BoxGeometry(2.3, 2.2, 1.2), std(0x1e40af), ahead + 3, 6.6, 0);
+      add(new THREE.BoxGeometry(2.3, 2.2, 1.2), wmat('plastic', 0x2f4fa8, { rough: 0.35 }), ahead + 3, 6.6, 0);
       scanHead = s;
     }
     const board = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2, 4.5), wmat('pcb', 0x2f5fd0, { rough: 0.4, repeat: [1, 2] }));
@@ -522,7 +526,7 @@ function buildRobot(o = {}) {
       grille.position.set(1.31, 0, dz);
       s.add(grille);
     }
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.02, 1, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.02, 1, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }));
     beam.rotation.z = -Math.PI / 2;
     s.add(beam);
     g.add(s);
@@ -531,11 +535,11 @@ function buildRobot(o = {}) {
   // 5'li çizgi dizisi: ön altta siyah çubuk + 5 IR ışını
   const arrayRays = [];
   if (o.array) {
-    add(new THREE.BoxGeometry(2, 0.2, 9), std(0x111317), ROBOT.arrayAhead, 1.3, 0);
+    add(new THREE.BoxGeometry(2, 0.16, 9), wmat('pcb', 0x16181c, { rough: 0.45 }), ROBOT.arrayAhead, 1.3, 0);
     add(new THREE.BoxGeometry(0.4, 4, 0.4), std(0x777777, { metalness: 0.6 }), ROBOT.arrayAhead - 0.8, 3.2, -3.5);
     add(new THREE.BoxGeometry(0.4, 4, 0.4), std(0x777777, { metalness: 0.6 }), ROBOT.arrayAhead - 0.8, 3.2, 3.5);
     for (let i = 0; i < 5; i++) {
-      const ray = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.25, depthWrite: false }));
+      const ray = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.1, depthWrite: false }));
       ray.position.set(ROBOT.arrayAhead, 0.6, (i - 2) * ROBOT.arraySpacing);
       g.add(ray);
       arrayRays.push(ray);
@@ -562,8 +566,8 @@ function buildRobot(o = {}) {
   // Sharp IR (siyah gövde, iki göz) ve ışını
   let irBeam = null;
   if (o.ir) {
-    add(new THREE.BoxGeometry(1.3, 1.4, 3), std(0x16171a, { roughness: 0.4 }), ROBOT.irAhead - 0.6, 3.6, 0);
-    irBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff2d55, transparent: true, opacity: 0.35, depthWrite: false }));
+    add(new THREE.BoxGeometry(1.3, 1.4, 3), wmat('plastic', 0x16171a, { rough: 0.4 }), ROBOT.irAhead - 0.6, 3.6, 0);
+    irBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff2d55, transparent: true, opacity: 0.16, depthWrite: false }));
     irBeam.rotation.z = -Math.PI / 2;
     irBeam.position.y = 3.6;
     g.add(irBeam);
@@ -571,8 +575,8 @@ function buildRobot(o = {}) {
   // renk sensörü kartı + beyaz LED lekesi
   let colorSpot = null;
   if (o.color) {
-    add(new THREE.BoxGeometry(2, 0.2, 2), std(0x1546a3), ROBOT.colorAt[0], 1.5, ROBOT.colorAt[1]);
-    colorSpot = new THREE.Mesh(new THREE.CircleGeometry(1, 18), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
+    add(new THREE.BoxGeometry(2, 0.16, 2), wmat('pcb', 0x1546a3, { rough: 0.4 }), ROBOT.colorAt[0], 1.5, ROBOT.colorAt[1]);
+    colorSpot = new THREE.Mesh(new THREE.CircleGeometry(0.8, 18), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }));
     colorSpot.rotation.x = -Math.PI / 2;
     colorSpot.position.set(ROBOT.colorAt[0], 0.12, ROBOT.colorAt[1]);
     g.add(colorSpot);
@@ -581,7 +585,7 @@ function buildRobot(o = {}) {
   const bumpers = [];
   for (let i = 0; i < (o.bumpers || 0); i++) {
     const side = o.bumpers === 1 ? 0 : i === 0 ? -1 : 1;
-    const plate = add(new THREE.BoxGeometry(0.4, 2, o.bumpers === 1 ? 12 : 6), std(0x9ca3af, { metalness: 0.6, roughness: 0.3 }), 10.6, 2.8, side * 3.4);
+    const plate = add(new THREE.BoxGeometry(0.3, 2, o.bumpers === 1 ? 12 : 6), wmat('brushed', 0xb5bcc4, { metal: 0.8, rough: 0.35 }), 10.6, 2.8, side * 3.4);
     add(new THREE.BoxGeometry(1.4, 1, 1), std(0x111111), 9.8, 4.2, side * 3.4);
     bumpers.push(plate);
   }
@@ -1538,7 +1542,7 @@ export class RobotWindow {
     rb.wheels[1].rotation.z -= (R.vr * dt) / ROBOT.wheelR;
     const ls = this.map?.lines.length ? this.world.lineSensors(this.map.lines.length) : [];
     rb.lineLeds.forEach((m, i) => m.material.color.setHex(ls[i] ? 0xef4444 : 0x22c55e));
-    rb.irRays.forEach((m, i) => (m.material.opacity = ls[i] ? 0.08 : 0.28));
+    rb.irRays.forEach((m, i) => (m.material.opacity = ls[i] ? 0.03 : 0.12));
     // sonar haritası (4 Hz)
     const occ = this.world.occ;
     if (this.showOcc && this.occMesh && occ && occ.version !== this._occVer && performance.now() - (this._occAt || 0) > 250) {
@@ -1585,7 +1589,7 @@ export class RobotWindow {
     if (rb.scanHead) rb.scanHead.rotation.y = -scan;
     if (rb.arrayRays.length) {
       const arr = this.world.lineArray(5);
-      rb.arrayRays.forEach((m, i) => (m.material.opacity = 0.3 - 0.24 * arr[i]));
+      rb.arrayRays.forEach((m, i) => (m.material.opacity = 0.12 - 0.09 * arr[i]));
     }
     if (rb.irBeam) {
       const d = this.world.irDistance();

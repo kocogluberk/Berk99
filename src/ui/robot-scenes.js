@@ -7,7 +7,15 @@ import { wmat, boxUV } from '../models/real/textures.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const TIRE = () => wmat('tread', 0x1c1c1e, { rough: 0.85, repeat: [3, 1], rotate: Math.PI / 2, normal: 1.4 });
-const PAINT = (c) => wmat(null, c, { rough: 0.3, metal: 0.35, clearcoat: 1 });
+// gerçek araç boyası: oyuncaksı parlak tonlar biraz söndürülür (doygunluk ↓, açıklık ↓)
+export function realPaint(c) {
+  const col = new THREE.Color(c);
+  const hsl = {};
+  col.getHSL(hsl);
+  col.setHSL(hsl.h, hsl.s * 0.72, hsl.l * 0.88);
+  return col.getHex();
+}
+const PAINT = (c) => wmat(null, realPaint(c), { rough: 0.3, metal: 0.35, clearcoat: 1 });
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
 
@@ -35,11 +43,11 @@ export function sumoRing() {
   return g;
 }
 
-/** Rakip sumo robotu: kırmızı alçak kama gövde, ön bıçak, iki sensör gözü. */
+/** Rakip sumo robotu (mini sumo, 10×10 cm sınıfı): siyah eloksal alüminyum kama gövde, paslanmaz ön bıçak, iki sensör gözü. */
 export function buildOpponent() {
   const g = new THREE.Group();
   const r = SUMO.oppR;
-  const body = mesh(new RoundedBoxGeometry(r * 1.6, 4.2, r * 1.7, 3, 0.8), PAINT(0xc81e2a), -1, 3.3, 0);
+  const body = mesh(new RoundedBoxGeometry(r * 1.6, 4.2, r * 1.7, 3, 0.5), wmat('anodized', 0x24272d, { metal: 0.65, rough: 0.42 }), -1, 3.3, 0);
   // kama (ön bıçak): eğik ince plaka
   const blade = mesh(new THREE.BoxGeometry(5, 0.3, r * 1.8), wmat('brushed', 0xd5dae1, { metal: 0.95, rough: 0.22 }), r * 0.85, 1.2, 0);
   blade.rotation.z = 0.42;
@@ -54,7 +62,8 @@ export function buildOpponent() {
     w.rotation.x = Math.PI / 2;
     g.add(w);
   }
-  const led = mesh(new THREE.SphereGeometry(0.6, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffd166 }), -2, 6, 0);
+  // durum LED'i: 3 mm (kapaklı), üst plakada
+  const led = mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.35, 10), new THREE.MeshBasicMaterial({ color: 0xffd166 }), -2, 5.8, 0);
   g.add(body, blade, top, led);
   g.userData.led = led;
   return g;
@@ -71,18 +80,18 @@ export function buildBalancer() {
   const body = new THREE.Group();
   body.position.y = r; // eksen tekerlek merkezinde
   g.add(body);
-  const plate = wmat(null, 0x1e2a52, { rough: 0.12, clearcoat: 1, opacity: 0.88 });
+  const plate = wmat(null, 0xd6e2ea, { rough: 0.06, clearcoat: 1, opacity: 0.42 });
   for (const y of [1.5, 8, 14.5]) body.add(mesh(new THREE.BoxGeometry(6, 0.4, half * 2 - 3), plate, 0, y, 0));
   for (const [x, z] of [[-2.6, -5], [2.6, -5], [-2.6, 5], [2.6, 5]]) body.add(mesh(new THREE.CylinderGeometry(0.25, 0.25, 13.5, 8), wmat('brushed', 0xd0d4da, { metal: 0.95, rough: 0.25 }), x, 8, z));
   // TT motorlar (sarı) alt katın altında
-  for (const s of [-1, 1]) body.add(mesh(new RoundedBoxGeometry(2.2, 2.2, 7, 2, 0.35), wmat('plastic', 0xf2c14e, { rough: 0.45, repeat: 0.5 }), 0, 0, s * 4));
+  for (const s of [-1, 1]) body.add(mesh(new RoundedBoxGeometry(2.2, 2.2, 7, 2, 0.35), wmat('plastic', 0xe8b830, { rough: 0.5, repeat: 0.5 }), 0, 0, s * 4));
   body.add(mesh(new THREE.BoxGeometry(4.3, 0.25, 4.3), std(0xc62828), 0, 2, 0)); // L298N
   body.add(mesh(new THREE.BoxGeometry(2.2, 2.2, 2.4), std(0x222222, { metalness: 0.5 }), 0, 3.3, 0));
   body.add(mesh(new THREE.BoxGeometry(5.3, 0.25, 6.9), std(0x0f7c8a), 0, 8.4, 0)); // Uno
   body.add(mesh(new THREE.BoxGeometry(1.6, 0.2, 2), std(0x1d4ed8), 0, 8.7, 3)); // MPU6050
   body.add(mesh(new THREE.BoxGeometry(4.4, 1.9, 7.6), std(0x111111), 0, 15.8, 0)); // pil yuvası
   for (const dz of [-1, 1]) {
-    const cell = mesh(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 24), wmat(null, 0x2563eb, { rough: 0.25, clearcoat: 1 }), dz * 1, 16.5, 0);
+    const cell = mesh(new THREE.CylinderGeometry(0.9, 0.9, 6.5, 24), wmat(null, 0x1f3f8f, { rough: 0.3, clearcoat: 0.6 }), dz * 1, 16.5, 0);
     cell.rotation.x = Math.PI / 2;
     body.add(cell);
   }
@@ -92,7 +101,7 @@ export function buildBalancer() {
     w.position.set(0, r, side * half);
     const tire = mesh(new THREE.CylinderGeometry(r, r, 2.4, 40), TIRE());
     tire.rotation.x = Math.PI / 2;
-    const hub = mesh(new THREE.BoxGeometry(4.2, 0.6, 2.5), wmat('plastic', 0xf5d76e, { rough: 0.4, repeat: 0.3 }));
+    const hub = mesh(new THREE.BoxGeometry(4.2, 0.6, 2.5), wmat('plastic', 0xe9bd2c, { rough: 0.45, repeat: 0.3 }));
     w.add(tire, hub);
     g.add(w);
     wheels.push(w);
@@ -149,8 +158,8 @@ export function buildArmScene(world) {
   };
   world.cubes.forEach((c) => cubes.push(cubeMesh(c)));
   // kol: taban (dönen), omuz, dirsek, bilek, kıskaç
-  const servoMat = wmat('plastic', 0x1e40af, { rough: 0.4, repeat: 0.3 });
-  const link = wmat('anodized', 0xf59e0b, { metal: 0.65, rough: 0.35 }); // turuncu eloksal alüminyum
+  const servoMat = wmat('plastic', 0x18191c, { rough: 0.45, repeat: 0.3 }); // MG996R: siyah gövde
+  const link = wmat('brushed', 0xbfc5cc, { metal: 0.85, rough: 0.32 }); // fırçalanmış alüminyum braket
   const base = mesh(new THREE.CylinderGeometry(5, 5.6, 2.2, 48), wmat('anodized', 0x2b313c, { metal: 0.7, rough: 0.4 }), 0, 1.1, 0);
   g.add(base);
   const turret = new THREE.Group();
@@ -173,9 +182,9 @@ export function buildArmScene(world) {
   const gripServo = mesh(new THREE.BoxGeometry(2.3, 1.2, 2.3), servoMat);
   g.add(upper, fore, elbowJ, wristJ, wristRod, jawL, jawR, gripServo);
   // uç izi (hedef nokta göstergesi)
-  const tipDot = mesh(new THREE.SphereGeometry(0.35, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+  const tipDot = mesh(new THREE.SphereGeometry(0.2, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
   g.add(tipDot);
-  const tipShadow = new THREE.Mesh(new THREE.CircleGeometry(0.8, 18), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.45, depthWrite: false }));
+  const tipShadow = new THREE.Mesh(new THREE.CircleGeometry(0.8, 18), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.22, depthWrite: false }));
   tipShadow.rotation.x = -Math.PI / 2;
   g.add(tipShadow);
   const V = (p) => new THREE.Vector3(p[0], p[1], p[2]);
