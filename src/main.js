@@ -823,10 +823,12 @@ var droneShop = { open: (o) => loadDrone().then((w) => w.open(o)) };
 // Yapay zekâ asistanı (Claude): devreyi görür, açıklar, araçlarla düzeltir; ilk açılışta yüklenir
 let aiPanel = null;
 const loadAssistant = lazy(() =>
-  Promise.all([import('./ui/assistant.js'), import('./assistant/context.js')]).then(([{ AssistantPanel }, { summarizeCircuit }]) => {
+  Promise.all([import('./ui/assistant.js'), import('./assistant/context.js'), import('./assistant/drone.js')]).then(([{ AssistantPanel }, { summarizeCircuit }, { droneSummary }]) => {
     const summary = () => {
       const sel = view.selected?.kind === 'comp' ? circuit.getComponent(view.selected.id)?.label : null;
-      return summarizeCircuit(circuit, sim, { hazards: sim.result ? analyzeSafety(circuit, sim) : [], selected: sel });
+      const txt = summarizeCircuit(circuit, sim, { hazards: sim.result ? analyzeSafety(circuit, sim) : [], selected: sel });
+      const ds = globalThis.__droneShop;
+      return ds && droneSummary ? `${txt}\n\n${droneSummary(ds.sel, ds.lessonStats())}` : txt;
     };
     aiPanel = new AssistantPanel($('#ai-panel'), {
       app: {
@@ -840,6 +842,12 @@ const loadAssistant = lazy(() =>
         run: (secs) => runSimFor(secs).then(summary),
         select: (ids) => view.select(ids.length === 1 ? { kind: 'comp', id: ids[0] } : { kind: 'multi', ids }),
         summary,
+        droneDesign: () => (globalThis.__droneShop ? { ...globalThis.__droneShop.sel } : null),
+        setDrone: (sel) =>
+          loadDrone().then((w) => {
+            w.applyState({ sel });
+            w.open({ tab: 'design' });
+          }),
       },
       summary,
       lang: () => lang(),

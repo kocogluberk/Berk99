@@ -1369,7 +1369,7 @@ html, body { overscroll-behavior: none; }
 .lv9 { --lvc: #60a5fa; } .lv10 { --lvc: #facc15; } .lv11 { --lvc: #fb923c; } .lv12 { --lvc: #f59e0b; }
 .lv13 { --lvc: #ef4444; }
 .lv14 { --lvc: #818cf8; } .lv15 { --lvc: #22d3ee; } .lv16 { --lvc: #a78bfa; } .lv17 { --lvc: #34d399; }
-.lv18 { --lvc: #f0abfc; } .lv19 { --lvc: #fbbf24; }
+.lv18 { --lvc: #f0abfc; } .lv19 { --lvc: #fbbf24; } .lv20 { --lvc: #2dd4bf; } .lv21 { --lvc: #38bdf8; }
 .ls-track { margin-top: 14px; }
 .ls-track-h { display: flex; align-items: baseline; gap: 8px; margin: 6px 2px 2px; font-size: 15px; }
 .ls-track-h small { margin-left: auto; color: var(--muted); font-weight: 500; font-size: 12px; }

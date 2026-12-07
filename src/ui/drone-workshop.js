@@ -357,9 +357,48 @@ export class DroneWorkshop {
     return !this.m.hidden;
   }
 
-  open({ tab, mission, preset } = {}) {
+  /** Derslerin okuduğu özet (globalThis.__droneShop.lessonStats()) */
+  lessonStats() {
+    const A = this.analysis || analyze(this.sel);
+    return {
+      sel: { ...this.sel },
+      design: A,
+      tune: this.tuneRes ? { kind: this.tuneRes.kind, metrics: this.tuneRes.metrics } : null,
+      mission: this.lastMission || null,
+      flight: this.flight ? { t: this.flight.t, maxAlt: this.flight.maxAlt || 0, modeT: this.flight.modeT || 0, rings: this.flight.rings?.size || 0, mode: this.fc?.mode } : null,
+      tab: this.tab,
+    };
+  }
+
+  /** Görevlerin puanladığı durum: tasarım, geçerli PID ve görev kodları */
+  challengeState() {
+    const ps = this.pidState || { profile: 'dengeli', pid: {} };
+    const prof = PID_PROFILES[ps.profile] || PID_PROFILES.dengeli;
+    const cur = (ax) => ({ ...prof[ax], ...(ps.pid?.[ax] || {}) });
+    const pid = { roll: cur('roll'), pitch: cur('pitch'), yaw: cur('yaw'), rate: ps.pid?.rate ?? prof.rate, angle: ps.pid?.angle ?? prof.angle };
+    const codes = {};
+    for (const id of Object.keys(MISSIONS)) codes[id] = this._missionCode(id);
+    return { sel: { ...this.sel, extras: [...(this.sel.extras || [])] }, pid, profile: ps.profile, codes };
+  }
+
+  /** Görev başlangıcı: tasarımı, PID'i ve görev kodunu yükle */
+  applyState(st) {
+    if (st.sel) {
+      this.sel = { ...st.sel, extras: [...(st.sel.extras || [])] };
+      this._designChanged(false);
+    }
+    if (st.pid) {
+      this.pidState = { profile: st.profile || 'dengeli', pid: JSON.parse(JSON.stringify(st.pid)) };
+      save(KEY.pid, this.pidState);
+    }
+    for (const [id, code] of Object.entries(st.codes || {})) store()?.setItem(KEY.code + id, code);
+  }
+
+  open({ tab, mission, preset, state } = {}) {
+    globalThis.__droneShop = this;
     this.m.hidden = false;
     this.o.occlude?.(true);
+    if (state) this.applyState(state);
     if (preset && PRESETS[preset]) this.applyPreset(preset, false);
     if (mission && MISSIONS[mission]) this.misId = mission;
     this._mount();
@@ -772,6 +811,8 @@ export class DroneWorkshop {
     const f0 = fc.events.length;
     stepFlight(body, fc, Math.min(dt, 0.05));
     this.flight.t += Math.min(dt, 0.05);
+    this.flight.maxAlt = Math.max(this.flight.maxAlt || 0, body.pos[1]);
+    if (fc.mode !== 'acro' && fc.mode !== 'angle' && fc.armed) this.flight.modeT = (this.flight.modeT || 0) + Math.min(dt, 0.05);
     for (let i = n0; i < body.events.length; i++) {
       const ev = body.events[i];
       if (ev.type === 'ring' && !this.flight.rings.has(ev.id)) {
@@ -1249,6 +1290,7 @@ export class DroneWorkshop {
     side.querySelector('.dw-go').disabled = false;
     side.querySelector('.dw-stop').disabled = true;
     const r = run.result || { ok: false, score: 0, stars: 0, text: run.error?.message || '' };
+    this.lastMission = { id: this.misId, ...r };
     const box = side.querySelector('.dw-result');
     box.hidden = false;
     box.className = `dw-result ${r.ok ? 'ok' : 'bad'}`;

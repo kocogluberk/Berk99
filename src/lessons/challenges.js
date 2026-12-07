@@ -9,7 +9,11 @@ import { perfResistors, kitBoard, brokenBoard, summary as solderSummary } from '
 import { solderPerfect, clearJoint } from '../solder/board.js';
 import { createWorld } from '../robot/world.js';
 import { autoMap, advanceWithRobot, worldOpts, applyMotors } from '../robot/bind.js';
-import { robotCircuit, ROBOT_CODE } from '../presets-robot.js';
+import { robotCircuit, ROBOT_CODE, ROBOT_PROJECTS } from '../presets-robot.js';
+import { PRESETS as DRONE_PRESETS } from '../drone/catalog.js';
+import { analyze as analyzeDrone } from '../drone/design.js';
+import { runManeuver } from '../drone/tune.js';
+import { MissionRun, MISSIONS } from '../drone/mission.js';
 
 // ---------------------------------------------------------------- yardımcılar
 
@@ -77,6 +81,79 @@ void loop() {
   motorlar(150, 150);   // TODO: sensörleri oku ve karar ver
 }
 `;
+
+// ---------------------------------------------------------------- v1.20 robot / drone görev yardımcıları
+const robotProject = (name, code) => {
+  const c = ROBOT_PROJECTS.find((p) => p.name.startsWith(name)).build();
+  if (code != null) c.components.find((k) => k.type === 'uno').props.code = code;
+  return c;
+};
+/** Hiç hareket etmeyen başlangıç kodu (motorlar duruk) */
+const IDLE_STUB = ROBOT_STUB.replace('motorlar(150, 150);   // TODO: sensörleri oku ve karar ver', 'motorlar(0, 0);   // TODO: sensörleri oku ve karar ver');
+const armStub = () =>
+  robotProject(
+    'Robot kol: ters',
+    `#include <Servo.h>
+// Robot kol: taban → 3, omuz → 5, dirsek → 6, kıskaç → 9
+Servo taban, omuz, dirsek, kiskac;
+
+void setup() {
+  taban.attach(3); omuz.attach(5); dirsek.attach(6); kiskac.attach(9);
+  // TODO: ters kinematikle küpleri kutulara taşı
+}
+
+void loop() {}
+`,
+  );
+
+/** Drone görev tezgâhı: devre boş, drone durumu devreye iliştirilir (atölye açıksa onun durumu puanlanır). */
+function droneBench(st) {
+  const c = new Circuit();
+  const codes = {};
+  for (const id of Object.keys(MISSIONS)) codes[id] = st.codes?.[id] ?? MISSION_STUB;
+  c.drone = { profile: 'dengeli', ...st, codes };
+  return c;
+}
+const droneState = (x) => globalThis.__droneShop?.challengeState?.() || x.circuit.drone || { sel: { ...DRONE_PRESETS.fs5 }, codes: {} };
+const MISSION_STUB = `// Görev kodu: kalkis(m), git(x, y, h), bekle(ms), in(), yukBirak() …
+void setup() {
+  kalkis(3);
+  // TODO: rotayı yaz
+  in();
+}
+
+void loop() {}
+`;
+function flyMission(d, id) {
+  const r = new MissionRun(d.sel, id, d.codes?.[id] ?? '');
+  while (!r.result && r.t < 400) r.step(0.1);
+  return r.result || { ok: false, score: 0, stars: 0, text: 'Süre doldu', t: r.t, mah: 0 };
+}
+const MISSION_CH = {
+  halka: { title: 'Drone görevi: halka parkuru', diff: 2, brief: 'Dört halkanın ortasından **sırayla** geç ve kalkış pistine in. Halkalar: 1 (8, 0) h 3, 2 (16, 8) h 4, 3 (8, 16) h 5, 4 (0, 8) h 3 — X doğu, Y kuzey, metre.', hint: 'Her halka için önündeki ve arkasındaki noktayı sırayla git() ile ver; halkanın yüksekliğinde uç.', bonus: [(r) => ({ text: '★★ ya da daha iyi', ok: r.stars >= 2 }), (r) => ({ text: `★★★ (${r.score} puan)`, ok: r.stars >= 3 })] },
+  inis: { title: 'Drone görevi: hassas iniş', diff: 2, brief: 'Kuzeydoğudaki iniş pistinin (18, 12) **tam ortasına** in. Arada 4 m’lik bir bina var.', hint: 'Binanın üstünden yüksekte uç, hedefin üstünde alçal, bekle(1500) ile sallanmayı söndür, sonra in().', bonus: [(r) => ({ text: `Puan ≥ 70 (${r.score})`, ok: r.score >= 70 }), (r) => ({ text: `40 s’den kısa (${sec(r.t)})`, ok: r.t < 40 })] },
+  teslimat: { title: 'Drone görevi: paket teslimatı', diff: 3, brief: 'Paketi (−10, 24) noktasındaki teslim alanına **bırak** (yukBirak) ve eve dön. Paket drone’un kütlesine eklenir.', hint: 'Yüksekten uç, alanın üstünde alçal, yukBirak(), sonra yeniden yüksel ve eve dön.', bonus: [(r) => ({ text: '★★ ya da daha iyi', ok: r.stars >= 2 }), (r) => ({ text: `★★★ (${r.score} puan)`, ok: r.stars >= 3 })] },
+  ruzgar: { title: 'Drone görevi: rüzgârlı gün', diff: 3, brief: 'Güçlü ve hamleli rüzgârda **20 s** havada kal ve verilen noktalar arasında uç; ortalama sapma puanlanır.', hint: 'Düşük hız (hizAyarla(2)) ve noktalarda kısa bekleme isabeti artırır. Konum tutma rüzgârı düzeltir ama gecikmeyle.', bonus: [(r) => ({ text: `Puan ≥ 65 (${r.score})`, ok: r.score >= 65 }), (r) => ({ text: `80 mAh’ten az pil (${Math.round(r.mah || 0)} mAh)`, ok: (r.mah || 0) < 80 })] },
+};
+function missionChallenge(id) {
+  const M = MISSION_CH[id];
+  return {
+    id: `c-drone-${id}`,
+    title: M.title,
+    difficulty: M.diff,
+    drone: { tab: 'mission', mission: id },
+    brief: `**Drone atölyesi → Görev** sekmesinde **${MISSIONS[id].name}** haritasını seç ve görev kodunu yaz. ${M.brief}`,
+    allowed: ['uno'],
+    hint: M.hint,
+    lesson: 'l21-gorev',
+    start: () => droneBench({ sel: { ...DRONE_PRESETS.fs5 } }),
+    score(x) {
+      const r = flyMission(droneState(x), id);
+      return grade([{ text: `Görev başarılı (${r.text})`, ok: !!r.ok, req: true }, ...M.bonus.map((b) => ({ ...b(r), ok: !!r.ok && b(r).ok }))]);
+    },
+    solution: () => droneBench({ sel: { ...DRONE_PRESETS.fs5 }, codes: { [id]: MISSIONS[id].code } }),
+  };
+}
 
 // ---------------------------------------------------------------- görevler
 
@@ -1082,6 +1159,194 @@ export const CHALLENGES = [
       return b.c;
     },
   },
+  // ================================================================ v1.20 robot görevleri
+  {
+    id: 'c-robot-kol',
+    title: 'Robot kol: tüm küpleri taşı',
+    difficulty: 3,
+    robot: 'arm',
+    brief: 'Dört servolu robot kolla masadaki **renkli küpleri** kendi renklerindeki kutulara taşı. Servolar: taban **3**, omuz **5**, dirsek **6**, kıskaç **9**. Küplerin ve kutuların konumları sahnede yazar (cm).',
+    allowed: ['uno', 'servo', 'battery', 'joystick'],
+    hint: 'Ters kinematik: d² = r² + (h − H₀)², cos θ₂ = (d² − L₁² − L₂²)/(2L₁L₂). Her küp için: üstüne git → in → kıskacı kapat → kalk → kutunun üstüne git → bırak. Servoları küçük adımlarla sür.',
+    lesson: 'l20-kol',
+    start: () => armStub(),
+    score(x) {
+      const r = robotRun(x, 'arm', 25);
+      return grade([
+        allowedCheck(x, this.allowed),
+        { text: 'Devrede en az 3 servo (kol eklemleri)', ok: r.motors, req: true },
+        { text: r.err ? `Program hatasız çalışıyor (hata: ${r.err.message})` : 'Program hatasız çalışıyor', ok: !r.err, req: true },
+        { text: `En az bir küp kutusunda (${r.st.placed ?? 0})`, ok: (r.st.placed ?? 0) >= 1, req: true },
+        { text: 'Tüm küpler kutularında', ok: !!r.st.goal },
+        { text: `15 s içinde bitti (${r.st.goalTime != null ? sec(r.st.goalTime) : '—'})`, ok: r.st.goalTime != null && r.st.goalTime < 15 },
+      ]);
+    },
+    solution: () => robotProject('Robot kol: ters'),
+  },
+  {
+    id: 'c-robot-sumo',
+    title: 'Sumo: maçı kazan',
+    difficulty: 3,
+    robot: 'sumo',
+    brief: 'Sumo ringinde rakip robotu **iki raunt** yen. Kenar sensörleri (TCRT5000) pin **2** ve **3**, rakip sonarı HC-SR04 **TRIG 11 / ECHO 12**. Ringin beyaz kenarına basan robot çıkmış sayılır.',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'tcrt5000', 'hcsr04', 'sharpir', 'irobstacle'],
+    hint: 'Durum makinesi: ARA (yerinde dön) → rakip < 40 cm → SALDIR (tam gaz). Her döngüde önce kenar sensörlerine bak: beyaz görürsen geri çekil ve dön.',
+    lesson: 'l20-sumo',
+    start: () => robotProject('Mini sumo', IDLE_STUB),
+    score(x) {
+      const r = robotRun(x, 'sumo', 40);
+      const s = r.st.sumo || { wins: 0, losses: 0 };
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `En az bir raunt kazandı (${s.wins})`, ok: s.wins >= 1, req: true },
+        { text: 'Maçı kazandı (2 raunt)', ok: s.wins >= 2 },
+        { text: `Hiç raunt kaybetmedi (${s.losses})`, ok: s.wins >= 1 && s.losses === 0 },
+      ]);
+    },
+    solution: () => robotProject('Mini sumo'),
+  },
+  {
+    id: 'c-robot-denge',
+    title: 'Denge robotu: 30 saniye ayakta',
+    difficulty: 3,
+    robot: 'balance',
+    brief: 'İki tekerlekli **denge robotunu** devrilmeden ayakta tut. MPU6050 eğim açısını ve açısal hızı verir; motorlar L298N’de. 30 s ayakta kalmak ve yerinden çok kaymamak yıldız getirir.',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'mpu6050'],
+    hint: 'u = Kp·açı + Kd·açısal_hız. Önce Kd = 0 ile Kp’yi robot devrilmeye direnip salınana kadar artır, sonra Kd ile salınımı söndür. Döngüde delay kullanma.',
+    lesson: 'l20-denge',
+    start: () => robotProject('Denge robotu', ROBOT_CODE.balance.replace(/float Kp = [^;]+;/, 'float Kp = 0;').replace(/float Kd = [^;]+;/, 'float Kd = 0;')),
+    score(x) {
+      const r = robotRun(x, 'balance', 31);
+      const up = r.st.upright ?? 0;
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `En az 15 s ayakta (${sec(up)})`, ok: up >= 15, req: true },
+        { text: '30 s devrilmedi', ok: up >= 30 && !r.st.fallen },
+        { text: `Yerinden 20 cm’den az kaydı (${Math.abs(r.w.robot?.x ?? 0).toFixed(0)} cm)`, ok: up >= 15 && Math.abs(r.w.robot?.x ?? 99) < 20 },
+      ]);
+    },
+    solution: () => robotProject('Denge robotu'),
+  },
+  {
+    id: 'c-robot-enkoder',
+    title: 'Enkoder: tam 1 metre + 90°',
+    difficulty: 2,
+    robot: 'free',
+    brief: 'Tekerlek enkoderlerini (sol D0 → **2**, sağ D0 → **3**, 20 delik, Ø6,6 cm) kesmeyle say. Robot **tam 1 m** düz gitsin, sonra yerinde **90° sağa** dönsün ve dursun.',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'wheelenc'],
+    hint: '1 m ≈ 96,5 darbe. Yerinde 90° için her tekerlek π·13/4 ≈ 10,2 cm ≈ 9,9 darbe. Sol − sağ darbe farkını PWM’e ekleyerek düz git; hedefe yaklaşınca yavaşla.',
+    lesson: 'l20-enkoder',
+    start: () => robotProject('Enkoderle', IDLE_STUB),
+    score(x) {
+      const r = robotRun(x, 'free', 10, false);
+      const R = r.w.robot || { x: 0, z: 0, th: 0 };
+      const d = Math.hypot(R.x, R.z);
+      const deg = (((R.th * 180) / Math.PI) % 360 + 360) % 360;
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `Başlangıçtan 1 m ± 8 cm uzakta (${d.toFixed(0)} cm)`, ok: Math.abs(d - 100) < 8, req: true },
+        { text: `90° ± 12° döndü (${deg.toFixed(0)}°)`, ok: Math.abs(d - 100) < 8 && Math.abs(deg - 90) < 12 },
+        { text: '1 m ± 3 cm (hassas)', ok: Math.abs(d - 100) < 3 },
+      ]);
+    },
+    solution: () => robotProject('Enkoderle'),
+  },
+  {
+    id: 'c-robot-pid',
+    title: 'PID çizgi: S-viraj',
+    difficulty: 3,
+    robot: 'scurve',
+    brief: "5'li analog çizgi sensörü (A0–A4) ile **S-viraj** pistini sonuna kadar izle. Hedefe 9 s’den kısa sürede ve çizgiden neredeyse hiç çıkmadan varmak yıldız getirir.",
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'linearray5'],
+    hint: 'Konum = Σ vᵢ·(i−2)·1000 / Σ vᵢ. Sol = taban + u, sağ = taban − u, u = Kp·e + Kd·Δe. Kp ≈ 0,07, Kd ≈ 0,9 iyi bir başlangıçtır.',
+    lesson: 'l20-pid',
+    start: () => robotProject('PID çizgi', ROBOT_CODE.pidLine.replace('float Kp = 0.07, Ki = 0.0, Kd = 0.9;', 'float Kp = 0.0, Ki = 0.0, Kd = 0.0;')),
+    score(x) {
+      const r = robotRun(x, 'scurve', 30);
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: 'S-virajın sonuna vardı', ok: !!r.st.goal, req: true },
+        { text: `9 s’den kısa (${r.st.goalTime != null ? sec(r.st.goalTime) : '—'})`, ok: r.st.goalTime != null && r.st.goalTime < 9 },
+        { text: `Çizgiden neredeyse hiç çıkmadı (${sec(r.st.offLine)})`, ok: !!r.st.goal && r.st.offLine < 0.5 },
+      ]);
+    },
+    solution: () => robotProject('PID çizgi'),
+  },
+  {
+    id: 'c-robot-yaris',
+    title: 'Yarış: sekiz pistinde tur',
+    difficulty: 2,
+    robot: 'eight',
+    brief: 'İki TCRT5000 (pin 2 ve 3) ile **sekiz pistinde** bir tur at. Ortadaki **kesişimde** iki sensör birlikte siyah görür: robot kolunu şaşırmamalı. Hızlı tur ve çarpışmasız sürüş yıldız getirir.',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'tcrt5000', 'irobstacle'],
+    hint: 'İki sensör de siyahsa **düz git**: kesişim böyle geçilir. Robot dünyasının 🏁 yarış modu en iyi turunu hayalet olarak gösterir.',
+    lesson: 'l12-robot',
+    start: () => robotCircuit('line', ROBOT_STUB),
+    score(x) {
+      const r = robotRun(x, 'eight', 65);
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `65 s içinde bir tur (${r.st.laps})`, ok: r.st.laps >= 1, req: true },
+        { text: `Tur 62 s’den kısa (${r.st.bestLap != null ? sec(r.st.bestLap) : '—'})`, ok: r.st.bestLap != null && r.st.bestLap < 62 },
+        { text: 'Hiç çarpmadı ve çizgiden çıkmadı', ok: r.st.laps >= 1 && r.st.collisions === 0 && r.st.offLine < 1 },
+      ]);
+    },
+    solution: () => robotCircuit('line', ROBOT_CODE.line),
+  },
+
+  // ================================================================ v1.20 drone görevleri
+  {
+    id: 'c-drone-tasarim',
+    title: 'Drone: uzun uçuş tasarımı',
+    difficulty: 2,
+    drone: { tab: 'design' },
+    brief: '**Drone atölyesi → Tasarla**’da parçaları seç: **itki/ağırlık ≥ 4** ve **agresif uçuşta ≥ 8 dk** uçan bir drone tasarla. Görev 5" freestyle tasarımıyla başlar (agresif uçuş ~4,5 dk).',
+    allowed: ['uno'],
+    hint: 'Düşük KV motor + büyük pervane + yüksek enerjili pil (Li-ion) verimi (g/W) yükseltir. Gövde pervaneyi sığdırmalı. Kırmızı uyarı bırakma.',
+    lesson: 'l21-tasarim',
+    start: () => droneBench({ sel: { ...DRONE_PRESETS.fs5 } }),
+    score(x) {
+      const d = droneState(x);
+      const A = analyzeDrone(d.sel);
+      const errs = A.warn.filter((w) => w.level === 'err');
+      return grade([
+        { text: `İtki/ağırlık ≥ 4 (${A.tw.toFixed(1)})`, ok: A.tw >= 4, req: true },
+        { text: `Agresif uçuş ≥ 8 dk (${A.tAgg.toFixed(1)} dk)`, ok: A.tAgg >= 8, req: true },
+        { text: errs.length ? `Kırmızı uyarı yok (${errs[0].text})` : 'Kırmızı uyarı yok', ok: !errs.length },
+        { text: `Fiyat ≤ 20 000 TL (${Math.round(A.price).toLocaleString('tr-TR')} TL)`, ok: A.price <= 20000 },
+      ]);
+    },
+    solution: () => droneBench({ sel: { ...DRONE_PRESETS.lr7 } }),
+  },
+  {
+    id: 'c-drone-pid',
+    title: 'Drone: aşımsız PID',
+    difficulty: 3,
+    drone: { tab: 'pid' },
+    brief: '**Drone atölyesi → PID ayarı**. Görev roll eksenini kötü ayarlanmış (P yüksek, D çok düşük) olarak başlatır: oran darbesinde büyük aşım ve titreşim var. Ayarı düzelt: **aşım < %15**.',
+    allowed: ['uno'],
+    hint: 'D sönüm ekler, P’yi azaltmak aşımı düşürür; FF çubuk tepkisini hızlandırır. “Dengeli” profil iyi bir referanstır.',
+    lesson: 'l21-pid',
+    start: () => droneBench({ sel: { ...DRONE_PRESETS.fs5 }, profile: 'dengeli', pid: { roll: { p: 120, i: 80, d: 5, ff: 120 } } }),
+    score(x) {
+      const d = droneState(x);
+      const m = runManeuver(d.sel, 'rate', d.pid || null, { profile: d.profile }).metrics;
+      const os = m ? m.overshoot : Infinity;
+      return grade([
+        { text: m ? 'Manevra çarpmadan tamamlandı' : 'Drone manevrada düştü', ok: !!m, req: true },
+        { text: `Oran darbesinde aşım < %15 (%${Number.isFinite(os) ? os.toFixed(0) : '—'})`, ok: os < 15, req: true },
+        { text: `Aşım < %11 ve en fazla 1 salınım (${m ? m.osc : '—'})`, ok: !!m && os < 11 && m.osc <= 1 },
+        { text: `Oturma süresi < 0,1 s (${m?.settle != null ? `${(m.settle * 1000).toFixed(0)} ms` : '—'})`, ok: m?.settle != null && m.settle < 0.1 },
+      ]);
+    },
+    solution: () => droneBench({ sel: { ...DRONE_PRESETS.fs5 }, profile: 'dengeli', pid: { roll: { p: 45, i: 80, d: 30, ff: 120 } } }),
+  },
+  ...['halka', 'inis', 'teslimat', 'ruzgar'].map((id) => missionChallenge(id)),
 ];
 
 /** Her görevin "boş/başlangıç" hâli puan almamalı, çözümü 3 yıldız almalı (testler bunu doğrular). */

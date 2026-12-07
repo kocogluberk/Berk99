@@ -1,0 +1,307 @@
+// Seviye 20 — Robotik
+// Motor ve tork, enkoderle ölçülü sürüş, PID çizgi takibi, robot kol kinematiği, denge robotu, sumo stratejisi.
+// Uygulamalar Robot dünyasında (Araçlar → 🤖 Robot dünyası) yapılır; adımlar dünyanın son durumunu okur.
+import { robotCircuit, ROBOT_CODE, ROBOT_PROJECTS } from '../presets-robot.js';
+import { serialHas, noError, hasCode, sketch, sym, ARROW_DEF, plot } from './kit.js';
+
+/** Robot dünyası açıksa son durum (ders adımları okur). */
+const robotStats = () => {
+  const w = globalThis.__robotWorld;
+  return w ? { ...w.stats, track: w.track?.id, robot: w.robot } : null;
+};
+const onTrack = (id) => robotStats()?.track === id;
+const project = (name) => ROBOT_PROJECTS.find((p) => p.name.startsWith(name)).build();
+/** Hazır projeyi kur, kodunu değiştir */
+function withProjectCode(name, code) {
+  const c = project(name);
+  const b = c.components.find((k) => k.type === 'uno' || k.type === 'nano');
+  b.props.code = code;
+  return c;
+}
+
+// ------------------------------------------------------------------ 20.1 motor ve tork
+
+const DRIVE = `// Motor ve tork: iki tekerleği aynı PWM ile sür
+// L298N: ENA→5, IN1→7, IN2→8, IN3→9, IN4→10, ENB→6
+const int ENA = 5, IN1 = 7, IN2 = 8, IN3 = 9, IN4 = 10, ENB = 6;
+int HIZ = 255;                       // PWM 0–255
+
+void motorlar(int sol, int sag) {    // -255 .. 255 (+ ileri)
+  digitalWrite(IN1, sol > 0); digitalWrite(IN2, sol < 0); analogWrite(ENA, abs(sol));
+  digitalWrite(IN3, sag > 0); digitalWrite(IN4, sag < 0); analogWrite(ENB, abs(sag));
+}
+
+void setup() {
+  int p[] = {ENA, IN1, IN2, IN3, IN4, ENB};
+  for (int i = 0; i < 6; i++) pinMode(p[i], OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  motorlar(HIZ, HIZ);
+}
+`;
+const SOFT = DRIVE.replace(
+  /void loop\(\) \{[\s\S]*$/,
+  `void loop() {
+  // yumuşak kalkış: PWM'i 1 saniyede 0 → HIZ
+  static int pwm = 0;
+  if (pwm < HIZ) {
+    pwm += 5;
+    if (pwm > HIZ) pwm = HIZ;
+    Serial.print("pwm:");
+    Serial.println(pwm);
+    delay(20);
+  }
+  motorlar(pwm, pwm);
+}
+`,
+);
+
+const ttCurve = plot({
+  series: [
+    { fn: (w) => 1.0 * (1 - w / 200), label: 'tork (kg·cm)', color: '#38bdf8' },
+    { fn: (w) => (w * 1.0 * (1 - w / 200)) / 50, label: 'güç (bağıl)', color: '#f59e0b' },
+  ],
+  x0: 0,
+  x1: 200,
+  y0: 0,
+  y1: 1.1,
+  xlabel: 'çıkış devri (dev/dk)',
+  ylabel: 'tork',
+  marks: [{ x: 100, y: 0.5, label: 'en yüksek güç' }],
+});
+
+// ------------------------------------------------------------------ 20.3 PID çizgi
+const PID_STUB = ROBOT_CODE.pidLine.replace('float Kp = 0.07, Ki = 0.0, Kd = 0.9;', 'float Kp = 0.0, Ki = 0.0, Kd = 0.0;   // TODO: ayarla');
+
+// ------------------------------------------------------------------ 20.5 denge
+const BAL_STUB = ROBOT_CODE.balance.replace(/float Kp = [^;]+;/, 'float Kp = 0;').replace(/float Kd = [^;]+;/, 'float Kd = 0;');
+
+export const L20 = [
+  // ------------------------------------------------------------------ 20.1
+  {
+    id: 'l20-motor',
+    level: 20,
+    title: '20.1 Motor, tork ve robotun hızı',
+    tagline: 'Gerilim → akım → tork → tekerlek kuvveti',
+    duration: '30 dk',
+    parts: ['Arduino Uno', 'L298N', '2 × TT motor (1:48)', '7,4 V pil'],
+    goals: ['DC motorun tork–hız doğrusunu okumak', 'Dişli oranının torku ve hızı nasıl değiştirdiğini hesaplamak', 'PWM ile hızı ayarlayıp yumuşak kalkış yazmak'],
+    theory: [
+      { h: 'DC motorun iki denklemi' },
+      { p: 'Fırçalı DC motorda tork akımla orantılıdır: **τ = Kt · I**. Motor dönerken bir **geri EMF** üretir: **E = Ke · ω**. Bu yüzden akım **I = (V − Ke·ω) / R** olur. Motor kilitliyken (ω = 0) akım en yüksektir (**kilitlenme akımı**), boşta dönerken geri EMF neredeyse besleme gerilimine ulaşır ve akım küçülür.' },
+      { fig: ttCurve },
+      { p: 'Grafikteki doğru **tork–hız eğrisi**dir: kilitlenme torkundan boşta devre kadar doğrusal azalır. Mekanik güç P = τ·ω, tam ortada (boşta devrin yarısında) en yüksektir. Robot yüklendikçe (yokuş, itişme) motor bu doğru üzerinde sola kayar: yavaşlar, akım artar.' },
+      { h: 'Dişli kutusu' },
+      { p: 'TT motorun içinde **1:48** dişli vardır: motor milinin ~9600 dev/dk’sı tekerlekte ~200 dev/dk’ya iner, tork da (kayıplar hariç) **48 kat** artar. Tekerlekte yere uygulanan kuvvet **F = τ / r**’dir; küçük tekerlek daha çok itiş, büyük tekerlek daha çok hız verir.' },
+      { table: { head: ['Büyüklük', 'TT motor (6 V)', 'Not'], rows: [['Boşta devir', '~200 dev/dk', 'tekerlekte'], ['Kilitlenme torku', '~1 kg·cm ≈ 0,1 N·m', 'tekerlekte'], ['Kilitlenme akımı', '~0,8 A', 'L298N’de 2 A sınırı'], ['Tekerlek', 'Ø 6,6 cm', 'r = 3,3 cm']] } },
+      { h: 'PWM ve L298N' },
+      { p: 'L298N’nin ENA/ENB girişine verilen **PWM** motorun ortalama gerilimini ayarlar; IN1/IN2 yönü seçer. L298N’nin bipolar transistörleri ~**1,5–2 V** düşürür: 7,4 V pilden motora ~5,5 V kalır. Çok düşük PWM’de motor **ölü bölge**de kalır: sürtünmeyi yenecek tork oluşmaz, motor vınlar ama dönmez.' },
+      { box: 'tip', text: 'Ani tam gaz, tekerleği kaydırır ve pil gerilimini anlık çökertir (Arduino resetlenebilir). **Yumuşak kalkış** — PWM’i birkaç yüz milisaniyede artırmak — iki sorunu da çözer.' },
+    ],
+    setup: () => robotCircuit('line', DRIVE),
+    setupText: 'Robot devresi hazır: L298N (ENA 5, IN1 7, IN2 8, IN3 9, IN4 10, ENB 6). Kod iki motoru **HIZ** değişkeniyle aynı PWM’de sürüyor.',
+    world: { robot: 'free' },
+    steps: [
+      { text: '**🤖 Robot dünyasını aç**, **Serbest alan** pistini seç ve simülasyonu başlat. Robot en az **50 cm** gitsin; HUD’da hızı izle.', check: () => onTrack('free') && (robotStats()?.distance ?? 0) > 50, why: 'Tam PWM’de motorlar tork–hız doğrusunun sağ ucuna, boşta devre yakın bir noktaya oturur.' },
+      { kind: 'calc', text: 'Tekerlekte tork **0,1 N·m**, tekerlek yarıçapı **3,3 cm**. Tek tekerleğin yere uyguladığı en büyük itiş kuvveti kaç N?', unit: 'N', answer: 3.03, tol: 0.04, why: 'F = τ / r = 0,1 / 0,033 ≈ 3 N. İki tekerlek ~6 N: 500 g’lık robotu ~12 m/s² ivmelendirebilir (sürtünme izin verirse).' },
+      { kind: 'predict', text: 'Robotu bir **rampaya** sürersen motor akımı ne olur?', options: ['Azalır', 'Artar, robot yavaşlar', 'Değişmez', 'Sıfır olur'], answer: 1, why: 'Yerçekimi bileşeni yük torku ekler: motor tork–hız doğrusunda sola kayar → ω düşer, geri EMF azalır, I = (V − Ke·ω)/R artar.' },
+      { kind: 'calc', text: 'Motor milinde 9600 dev/dk, dişli oranı **1:48**. Tekerlek kaç dev/dk döner?', unit: 'dev/dk', answer: 200, tol: 0.02, why: '9600 / 48 = 200 dev/dk. Tork da yaklaşık 48 kat (dişli verimi ~%70 ile ~34 kat) artar.' },
+      { text: '**Kod görevi:** PWM’i 0’dan **HIZ**’a yaklaşık 1 saniyede çıkaran **yumuşak kalkış** yaz (döngüde adım adım artır). Seri porta `pwm:` değerini yazdır.', code: true, solution: SOFT, check: (x) => noError(x) && hasCode(x, /pwm\s*\+=|pwm\s*\+\+|pwm\s*=\s*pwm\s*\+/) && serialHas(x, 'pwm:'), why: 'Rampalı kalkış tekerlek kaymasını ve pilden çekilen ani akım darbesini önler.' },
+    ],
+    quiz: [
+      { q: 'DC motorun torku neyle doğru orantılıdır?', options: ['Gerilimle', 'Akımla', 'Devirle', 'PWM frekansıyla'], answer: 1, explain: 'τ = Kt · I. Gerilim ve devir akımı belirler, tork akımdan doğar.' },
+      { q: 'Motor boşta dönerken akım neden küçüktür?', options: ['Direnç artar', 'Geri EMF besleme gerilimine yaklaşır', 'Dişli kutusu akımı keser', 'PWM sıfırdır'], answer: 1, explain: 'I = (V − Ke·ω)/R: ω büyüdükçe pay küçülür.' },
+      { q: 'Daha büyük tekerlek takarsan ne olur?', options: ['Hız ve itiş artar', 'Hız artar, itiş azalır', 'İkisi de azalır', 'Hiçbir şey'], answer: 1, explain: 'v = ω·r artar ama F = τ/r azalır.' },
+    ],
+    summary: ['τ = Kt·I, I = (V − Ke·ω)/R: tork–hız doğrusu.', 'Dişli: devir ÷ oran, tork × oran (verim kadar kayıpla).', 'F = τ/r; yumuşak kalkış kaymayı ve gerilim çökmesini önler.'],
+    further: 'Robot dünyasında **Rampa parkuru**nu seç; rampa üstünde HUD’daki motor akımı ve hızın nasıl değiştiğini not et.',
+  },
+
+  // ------------------------------------------------------------------ 20.2 enkoder
+  {
+    id: 'l20-enkoder',
+    level: 20,
+    title: '20.2 Enkoderle ölçülü sürüş',
+    tagline: 'Darbe say → yolu bil → tam 1 m git',
+    duration: '35 dk',
+    parts: ['Arduino Uno', 'L298N', '2 × TT motor', '2 × tekerlek enkoderi (20 delik, LM393)'],
+    goals: ['Enkoder darbesinden yol ve açı hesaplamak', 'Kesme (attachInterrupt) ile darbe saymak', 'İki tekerleği eşitleyerek düz gitmek ve yerinde 90° dönmek'],
+    theory: [
+      { h: 'Optik enkoder' },
+      { p: 'Tekerlek miline takılı **20 delikli disk**, LM393’lü optik çatalın arasından geçer. Her delik bir **darbe** üretir. Bir tur = 20 darbe; tekerlek çevresi π·d = π·6,6 ≈ **20,73 cm** olduğundan bir darbe ≈ **1,04 cm** yoldur.' },
+      { fig: sketch(`${ARROW_DEF}${sym.box(90, 80, 110, 60, 'enkoder diski')}${sym.arrow(150, 80, 215, 80, 'darbe')}${sym.box(270, 80, 100, 50, 'pin 2 kesme')}${sym.text(190, 150, 'yol = darbe × π·d / 20')}`, 380, 165) },
+      { h: 'Neden kesme?' },
+      { p: '`loop()` başka işle meşgulken (sonar ölçümü, `delay`) darbe kaçabilir. **attachInterrupt(digitalPinToInterrupt(2), sayac, RISING)** her yükselen kenarda küçük bir fonksiyonu anında çalıştırır. Kesmede değişen sayaç **volatile** tanımlanır; okurken `noInterrupts()`/`interrupts()` ile korunur.' },
+      { h: 'Düz gitmek ve dönmek' },
+      { p: 'İki motor asla tam aynı değildir: aynı PWM’de biri biraz hızlıdır ve robot yay çizer. Çözüm: **fark = solSay − sagSay** hatasını iki PWM’e ters yönde ekleyen basit **oransal (P)** düzeltme. Yerinde dönüşte iki tekerlek **zıt** yöne gider; her biri yarıçapı tekerlek açıklığının yarısı olan bir çember yayı çizer.' },
+      { table: { head: ['Hareket', 'Tekerlek başına yol', 'Darbe (Ø6,6, 20 delik)'], rows: [['1 m ileri', '100 cm', '≈ 96,5'], ['Yerinde 90° (açıklık 13 cm)', 'π·13/4 ≈ 10,2 cm', '≈ 9,9'], ['Yerinde 360°', 'π·13 ≈ 40,8 cm', '≈ 39,4']] } },
+      { box: 'tip', text: 'Darbe sayısı tam sayıdır: çözünürlük ~1 cm. Daha hassas ölçüm için daha çok delikli disk ya da motor miline takılı **manyetik enkoder** (dişliden önce: 48 kat çözünürlük) kullanılır.' },
+    ],
+    setup: () => project('Enkoderle'),
+    setupText: 'Enkoderli robot hazır: sol enkoder D0 → pin 2, sağ enkoder D0 → pin 3 (kesme). Kod 1 m gidip yerinde 90° dönüyor.',
+    world: { robot: 'free' },
+    steps: [
+      { kind: 'calc', text: 'Tekerlek Ø **6,6 cm**, disk **20 delik**. **1 m** için kaç darbe gerekir?', unit: 'darbe', answer: 96.5, tol: 0.02, why: '100 / (π·6,6 / 20) = 100 / 1,037 ≈ 96,5 darbe.' },
+      { text: 'Robot dünyasında **Serbest alan**’da kodu çalıştır. Robot 1 m gidip dönsün; seri portta **“Tamam”** yazsın.', check: (x) => onTrack('free') && serialHas(x, 'Tamam'), why: 'Kesme sayacı hedefe varınca motorlar frenlenir; dönüş için yeni hedef aynı fonksiyonla hesaplanır.' },
+      { kind: 'measure', text: 'Robotun başlangıçtan uzaklığı kaç cm? (Robot dünyası HUD’undaki **yol** ya da konum; dönüşten önceki düz kısım.)', unit: 'cm', answer: () => { const R = robotStats()?.robot; return R ? Math.hypot(R.x, R.z) : 100; }, tol: 0.08, why: 'Enkoder ölçümü ±1 darbe (~1 cm) hassastır; fren ve kayma birkaç cm ekler.' },
+      { kind: 'predict', text: '`fark` düzeltmesini silersen (iki motora sabit 170 PWM) ne olur?', options: ['Robot yine dümdüz gider', 'Hafif yay çizer, hedefte yana kaymış olur', 'Robot durur', 'Darbe sayılmaz'], answer: 1, why: 'Motorlar arasındaki küçük fark açısal hata biriktirir; P düzeltmesi bu hatayı her an sıfıra çeker.' },
+      { kind: 'calc', text: 'Tekerlek açıklığı **13 cm**. Yerinde **180°** dönmek için her tekerlek kaç cm yol almalı?', unit: 'cm', answer: 20.42, tol: 0.03, why: 'Yay = π · 13 · 180/360 = 20,4 cm ≈ 19,7 darbe.' },
+    ],
+    quiz: [
+      { q: 'Kesmede değişen sayaç değişkeni nasıl tanımlanmalı?', options: ['const', 'volatile', 'static', 'String'], answer: 1, explain: 'volatile, derleyicinin değeri yazmaçta saklayıp eskisini okumasını engeller.' },
+      { q: '20 delikli diskte bir darbe Ø6,6 cm tekerlekte ne kadar yol?', options: ['0,33 cm', '1,04 cm', '3,3 cm', '6,6 cm'], answer: 1, explain: 'π·6,6/20 ≈ 1,04 cm.' },
+      { q: 'Robot hedefte hep birkaç cm fazla gidiyor. İlk çözüm?', options: ['Hedefe yaklaşınca yavaşla / kısa fren', 'Daha hızlı git', 'Kesmeyi kapat', 'delay ekle'], answer: 0, explain: 'Robotun ataleti motor kesildikten sonra da yol aldırır; yavaşlama ve ters kısa fren bunu azaltır.' },
+    ],
+    summary: ['Darbe × (π·d / delik) = yol.', 'Kesme + volatile sayaç: darbe kaçmaz.', 'İki tekerleğin farkıyla P düzeltme → düz gidiş; zıt yön → yerinde dönüş.'],
+    further: 'Robotu 50 cm kenarlı bir **kare** çizdir (4 × ileri + 90° dön). Başlangıç noktasına ne kadar yakın döndüğünü ölç.',
+  },
+
+  // ------------------------------------------------------------------ 20.3 PID çizgi
+  {
+    id: 'l20-pid',
+    level: 20,
+    title: '20.3 PID ile çizgi takibi',
+    tagline: 'Zikzak değil, akıcı viraj: P, I ve D',
+    duration: '45 dk',
+    parts: ['Arduino Uno', 'L298N', '2 × TT motor', "5'li analog çizgi sensörü"],
+    goals: ['5 sensörden çizginin konumunu (ağırlıklı ortalama) hesaplamak', 'P, I, D terimlerinin etkisini gözlemek', 'Kp ve Kd’yi deneyerek S-virajı bitirmek'],
+    theory: [
+      { h: 'Açma-kapama yerine oransal' },
+      { p: '12.5’teki iki sensörlü robot yalnızca “sol/sağ” bilir: hep tam dönüş yapar, **zikzak** çizer. Beş analog sensör çizginin **ne kadar** kaydığını söyler. Konum, sensör okumalarının ağırlıklı ortalamasıdır: **konum = Σ vᵢ·(i−2)·1000 / Σ vᵢ** → −2000 (çok solda) … +2000 (çok sağda).' },
+      { h: 'PID' },
+      { p: '**Hata** e = konum (hedef 0). Düzeltme **u = Kp·e + Ki·Σe + Kd·Δe**. Sol motor = taban + u, sağ motor = taban − u.' },
+      { table: { head: ['Terim', 'Ne yapar', 'Fazlası'], rows: [['P (Kp)', 'Hatayla orantılı döner', 'Salınım (zikzak)'], ['I (Ki)', 'Kalıcı kaymayı siler', 'Yavaş, büyük salınım'], ['D (Kd)', 'Hatanın değişimine karşı koyar: sönüm', 'Gürültüye aşırı tepki']] } },
+      { fig: plot({ series: [{ fn: (t) => Math.exp(-t * 1.2) * Math.cos(t * 4), label: 'sadece P', color: '#f59e0b' }, { fn: (t) => Math.exp(-t * 3), label: 'P + D', color: '#22c55e' }], x0: 0, x1: 3, y0: -0.8, y1: 1.05, xlabel: 'zaman (s)', ylabel: 'hata' }) },
+      { h: 'Ayar yöntemi (elle)' },
+      { p: '1) Ki = Kd = 0, Kp’yi robot çizgiyi izleyip hafif salınana kadar artır. 2) Kd’yi salınım sönene kadar artır. 3) Gerekirse küçük Ki. 4) Taban hızı artır, gerekirse tekrarla. Çizgi izleyende genellikle **PD** yeterlidir.' },
+      { box: 'mistake', text: 'Çizgi tamamen kaybolunca Σvᵢ ≈ 0 olur ve konum anlamsızlaşır. Kod bu durumda **son görülen yöne** sert döner (sonKonum).' },
+    ],
+    setup: () => withProjectCode('PID çizgi', PID_STUB),
+    setupText: "5'li sensör dizisi A0–A4’e bağlı. Kod PID çatısını içeriyor ama **Kp = Ki = Kd = 0**: robot düz gider.",
+    world: { robot: 'scurve' },
+    steps: [
+      { text: 'Robot dünyasında **S-viraj** pistini seç ve başlat. Kazançlar sıfır: robot ilk virajda çizgiyi kaçırır (en az 30 cm yol).', check: () => onTrack('scurve') && (robotStats()?.distance ?? 0) > 30, why: 'u = 0 → iki motor eşit: robot çizgiyi umursamaz.' },
+      { kind: 'predict', text: 'Yalnızca **Kp = 0,2** verirsen (Kd = 0) robot nasıl gider?', options: ['Kusursuz izler', 'Çizgiyi izler ama sağa sola salınır', 'Hiç dönmez', 'Geri gider'], answer: 1, why: 'Büyük P sönümsüz bir yay gibidir: her düzeltmede hedefi aşar.' },
+      { text: '**Kod görevi:** Kp ve Kd’yi ayarla; robot **S-virajın sonundaki hedefe** ulaşsın. (Başlangıç için Kp ≈ 0,07, Kd ≈ 0,9.)', code: true, solution: ROBOT_CODE.pidLine, check: (x) => onTrack('scurve') && !!robotStats()?.goal && noError(x), why: 'P virajı yakalar, D salınımı söndürür; çizgi ortada kalır, robot hız kesmeden döner.' },
+      { kind: 'calc', text: 'Sensör okumaları (beyaz 100 çıkarılmış): v = **[0, 0, 400, 400, 0]**. Konum kaç? (konum = Σ vᵢ·(i−2)·1000 / Σ vᵢ)', unit: '', answer: 500, tol: 0.01, why: '(400·0 + 400·1000) / 800 = 500: çizgi ortanın yarım sensör sağında.' },
+    ],
+    quiz: [
+      { q: 'Robot çizgiyi izliyor ama sürekli salınıyor. Ne yaparsın?', options: ['Kp’yi artır', 'Kd’yi artır', 'Ki’yi artır', 'Taban hızı artır'], answer: 1, explain: 'D terimi hatanın değişimine karşı koyar: sönüm ekler.' },
+      { q: 'I terimi en çok hangi durumda işe yarar?', options: ['Kalıcı bir sapma varsa (ör. bir motor zayıf)', 'Gürültülü sensörde', 'Çizgi kaybolunca', 'Hiçbir zaman'], answer: 0, explain: 'İntegral küçük ama sürekli hatayı biriktirip giderir.' },
+      { q: 'Neden analog 5’li dizi iki dijital sensörden iyidir?', options: ['Daha ucuz', 'Hatanın büyüklüğünü de verir', 'Kod gerektirmez', 'Işık istemez'], answer: 1, explain: 'Oransal kontrol için hatanın büyüklüğü gerekir.' },
+    ],
+    summary: ['Konum = ağırlıklı ortalama (−2000…+2000).', 'u = Kp·e + Ki·Σe + Kd·Δe; sol = taban + u, sağ = taban − u.', 'Önce P, sonra D; çizgi izleyende PD çoğu zaman yeter.'],
+    further: 'Robot dünyasında **🏁 yarış** modunda S-viraj için en iyi süreni kaydet; taban hızı 150 → 200 yapıp Kd’yi yeniden ayarla.',
+  },
+
+  // ------------------------------------------------------------------ 20.4 robot kol
+  {
+    id: 'l20-kol',
+    level: 20,
+    title: '20.4 Robot kol: ileri ve ters kinematik',
+    tagline: 'Açılardan konuma, konumdan açılara',
+    duration: '45 dk',
+    parts: ['Arduino Uno', '4 × SG90 servo (taban, omuz, dirsek, kıskaç)', '5 V 2 A besleme'],
+    goals: ['İki eklemli düzlemsel kolun ucunu (ileri kinematik) hesaplamak', 'Kosinüs teoremiyle ters kinematik çözmek', 'Kodla küp alıp kutuya bırakmak'],
+    theory: [
+      { h: 'Eklemler ve uzuvlar' },
+      { p: 'Kolumuzda **taban** (dikey eksende döner), **omuz** ve **dirsek** (düşey düzlemde) ile **kıskaç** var. Uzunluklar: omuz yüksekliği H₀ = 7,5 cm, üst kol L₁ = 10,5 cm, ön kol L₂ = 10 cm, kıskaç L₃ = 5,5 cm.' },
+      { h: 'İleri kinematik' },
+      { p: 'Açılardan uca: düzlemde **r = L₁·cos θ₁ + L₂·cos(θ₁+θ₂)**, **h = H₀ + L₁·sin θ₁ + L₂·sin(θ₁+θ₂)**. Taban açısı φ ile **x = r·cos φ, z = r·sin φ**. Tek çözüm vardır.' },
+      { fig: sketch(`${sym.wire([[60, 140], [60, 110], [150, 60], [250, 100]])}${sym.dot(60, 110)}${sym.dot(150, 60)}${sym.dot(250, 100)}${sym.text(95, 75, 'L₁')}${sym.text(205, 70, 'L₂')}${sym.text(72, 128, 'θ₁', 'sk-t', 'start')}${sym.text(160, 82, 'θ₂', 'sk-t', 'start')}${sym.text(300, 104, 'uç (r, h)')}`, 380, 160) },
+      { h: 'Ters kinematik' },
+      { p: 'Uçtan açılara: hedefe uzaklık **d² = r² + (h − H₀)²**. Kosinüs teoremi: **cos θ₂ = (d² − L₁² − L₂²) / (2·L₁·L₂)**. Sonra θ₁ = atan2(h − H₀, r) − atan2(L₂·sin θ₂, L₁ + L₂·cos θ₂). |cos θ₂| > 1 ise hedef **erişilemez**. Genellikle iki çözüm (dirsek yukarı/aşağı) vardır; kod birini seçer.' },
+      { table: { head: ['Hedef', 'Durum'], rows: [['d < |L₁ − L₂|', 'çok yakın: erişilemez'], ['d > L₁ + L₂', 'çok uzak: erişilemez'], ['arada', 'iki çözüm']] } },
+      { box: 'tip', text: 'Servolar ani konum değişiminde çok akım çeker ve kol sallanır. Kodda hedefe **küçük adımlarla** (ör. 2°/20 ms) gitmek hem besleme çökmesini hem küpün kaymasını önler.' },
+    ],
+    setup: () => project('Robot kol: ters'),
+    setupText: 'Robot kol hazır: servolar taban 3, omuz 5, dirsek 6, kıskaç 9. Kod küplerin konumlarını biliyor ve ters kinematikle taşıyor.',
+    world: { robot: 'arm' },
+    steps: [
+      { kind: 'calc', text: 'θ₁ = 90°, θ₂ = −90° (L₁ = 10,5, L₂ = 10). Uç tabandan kaç cm **uzakta** (r)?', unit: 'cm', answer: 10, tol: 0.02, why: 'r = 10,5·cos 90° + 10·cos 0° = 0 + 10 = 10 cm; h = 7,5 + 10,5 = 18 cm.' },
+      { text: 'Robot dünyasında **Robot kol** sahnesini aç ve kodu çalıştır. Kol en az **bir küpü** hedef kutuya bıraksın.', check: () => onTrack('arm') && (robotStats()?.placed ?? 0) >= 1, why: 'Kod her küp için: üstüne git → in → kıskaç kapa → kalk → kutunun üstüne git → bırak.' },
+      { kind: 'predict', text: 'Hedef tabandan **30 cm** uzakta (L₁ + L₂ = 20,5). Ters kinematik ne döner?', options: ['İki çözüm', 'Tek çözüm', 'Çözüm yok (erişilemez)', 'Sonsuz çözüm'], answer: 2, why: 'd > L₁ + L₂ → cos θ₂ < −1… aralık dışı: kol uzansa da yetişemez.' },
+      { text: 'Görev tamamlansın: **tüm küpler** kutularda.', check: () => onTrack('arm') && !!robotStats()?.goal, why: 'Ters kinematik + adım adım hareket + kıskaç zamanlaması: endüstriyel “al-bırak” döngüsünün özü.' },
+    ],
+    quiz: [
+      { q: 'İleri kinematik neyi hesaplar?', options: ['Açılardan uç konumunu', 'Konumdan açıları', 'Servo akımını', 'Kol ağırlığını'], answer: 0, explain: 'İleri: eklem açıları → uç; ters: uç → eklem açıları.' },
+      { q: 'cos θ₂ = 1,3 çıktı. Anlamı?', options: ['Dirsek yukarı çözüm', 'Hedef erişilemez', 'Servo ters takılı', 'Hesap doğru'], answer: 1, explain: 'Kosinüs [−1, 1] dışında olamaz: hedef kolun çalışma alanı dışında.' },
+    ],
+    summary: ['İleri kinematik: açılar → (r, h) → (x, z).', 'Ters kinematik: kosinüs teoremi + atan2; erişilebilirlik kontrolü.', 'Servoları küçük adımlarla sür.'],
+    further: 'Joystick ile robot kol projesini aç; elle bir küp taşı ve kodun ters kinematikle ne kadar daha hızlı olduğunu karşılaştır.',
+  },
+
+  // ------------------------------------------------------------------ 20.5 denge
+  {
+    id: 'l20-denge',
+    level: 20,
+    title: '20.5 Denge robotu (ters sarkaç)',
+    tagline: 'Düşmek üzereyken altına koş',
+    duration: '45 dk',
+    parts: ['Arduino Uno', 'MPU6050', 'L298N', '2 × TT motor', '7,4 V pil'],
+    goals: ['Ters sarkacın neden kararsız olduğunu anlamak', 'Eğim açısı ve açısal hızla PD kontrol kurmak', 'Robotu 30 s ayakta tutmak'],
+    theory: [
+      { h: 'Kararsız denge' },
+      { p: 'Normal sarkaç aşağı asılıdır: itince geri döner (**kararlı**). Denge robotunun ağırlık merkezi tekerlek eksenin **üstündedir**: en küçük eğim yerçekimi torkunu büyütür, açı üstel olarak artar (**kararsız**). Robotun ayakta kalması için tekerlekler gövdenin **altına koşmalıdır**.' },
+      { h: 'Ölçüm: MPU6050' },
+      { p: 'İvmeölçer yerçekimi yönünden **açıyı**, jiroskop **açısal hızı** verir. İvmeölçer titreşimde gürültülü, jiroskop zamanla kayar; **tamamlayıcı filtre** ikisini birleştirir: **açı = 0,98·(açı + ω·dt) + 0,02·ivme_açısı**.' },
+      { h: 'PD kontrol' },
+      { p: '**u = Kp·açı + Kd·ω**. P, devrilme yönüne doğru sürer; D, açısal hıza karşı koyarak salınımı söndürür. Kp çok küçükse robot devrilir, çok büyükse titrer. Konumda kaymayı azaltmak için tekerlek hızından küçük bir terim eklenebilir.' },
+      { table: { head: ['Belirti', 'Neden', 'Çare'], rows: [['Yavaşça devriliyor', 'Kp düşük', 'Kp ↑'], ['Hızlı titreşim', 'Kp yüksek / Kd yüksek', 'Kd ↓ ya da Kp ↓'], ['Sallanarak devriliyor', 'Kd düşük', 'Kd ↑'], ['Bir yöne kayıp gidiyor', 'denge açısı kaymış', 'açı ofsetini düzelt']] } },
+      { box: 'warn', text: 'Kontrol döngüsü hızlı ve **düzenli** olmalı (≥ 100 Hz). `delay(100)` gibi uzun beklemeler denge robotunu kesinlikle devirir.' },
+    ],
+    setup: () => withProjectCode('Denge robotu', BAL_STUB),
+    setupText: 'Denge robotu hazır: MPU6050 I2C’de, motorlar L298N’de. Kodun PID çatısı var ama **Kp = Kd = 0**: robot devrilir.',
+    world: { robot: 'balance' },
+    steps: [
+      { text: 'Robot dünyasında **Denge** sahnesini aç ve başlat. Kazançlar sıfır: robot devrilecek.', check: () => onTrack('balance') && !!robotStats()?.fallen, why: 'u = 0: hiçbir düzeltme yok, yerçekimi torku eğimi büyütür.' },
+      { kind: 'predict', text: 'Yalnızca Kp verirsen (Kd = 0) ne olur?', options: ['Kusursuz durur', 'Giderek büyüyen salınımla devrilir', 'Hiç hareket etmez', 'Geri geri gider'], answer: 1, why: 'Sönüm olmadan her düzeltme hedefi aşar; salınım büyür.' },
+      { text: '**Kod görevi:** Kp ve Kd’yi ayarla; robot **30 saniye** devrilmeden dursun.', code: true, solution: ROBOT_CODE.balance, check: (x) => onTrack('balance') && (robotStats()?.upright ?? 0) >= 30 && !robotStats()?.fallen && noError(x), why: 'P devrilmeye karşı koşar, D açısal hızı söndürür: gövde dikey çevresinde küçük salınımlarla kalır.' },
+      { kind: 'calc', text: 'Tamamlayıcı filtre: önceki açı **2,0°**, jiroskop **10 °/s**, dt = **0,01 s**, ivmeölçer açısı **3,0°**. Yeni açı? (0,98 / 0,02)', unit: '°', answer: 2.118, tol: 0.01, why: '0,98·(2,0 + 10·0,01) + 0,02·3,0 = 2,058 + 0,06 = 2,118°. Jiroskop kısa vadeyi, ivmeölçer uzun vadeyi taşır.' },
+    ],
+    quiz: [
+      { q: 'Denge robotu neden kendi başına durmaz?', options: ['Ağırlık merkezi tekerlek ekseninin üstünde: kararsız', 'Motorlar zayıf', 'MPU yanlış', 'Pil ağır'], answer: 0, explain: 'Ters sarkaç: küçük eğimi yerçekimi büyütür.' },
+      { q: 'Tamamlayıcı filtre neyi birleştirir?', options: ['İki motoru', 'Jiroskop (kısa vade) ve ivmeölçer (uzun vade)', 'PWM ve yön', 'P ve D'], answer: 1, explain: 'Jiroskop kısa sürede doğru ama kayar; ivmeölçer uzun vadede doğru ama gürültülü.' },
+    ],
+    summary: ['Ters sarkaç kararsızdır: tekerlekler altına koşmalı.', 'Açı: tamamlayıcı filtre (0,98 jiro + 0,02 ivme).', 'u = Kp·açı + Kd·ω; hızlı ve düzenli döngü şart.'],
+    further: 'Robotun 1 m ileri gidip geri dönmesi için hedef açıyı küçük bir eğim (ör. 1–2°) yap: denge robotları böyle yürür.',
+  },
+
+  // ------------------------------------------------------------------ 20.6 sumo
+  {
+    id: 'l20-sumo',
+    level: 20,
+    title: '20.6 Sumo stratejisi',
+    tagline: 'Ara → saldır → kenardan kaç',
+    duration: '40 dk',
+    parts: ['Arduino Uno', 'L298N', '2 × TT motor', '2 × TCRT5000 (kenar)', 'HC-SR04 (rakip)'],
+    goals: ['Sumo kurallarını ve fiziğini (sürtünme, kütle, itiş) bilmek', 'Durum makinesiyle strateji yazmak', 'Rakibi 2 raunt yenmek'],
+    theory: [
+      { h: 'Ring ve kurallar' },
+      { p: 'Mini sumo: **77 cm** çaplı siyah ring, kenarında **beyaz** şerit. Robotlar en fazla 10 × 10 cm ve **500 g**. Ringin dışına ilk çıkan (ya da itilen) raundu kaybeder. 3 rauntta 2 alan kazanır.' },
+      { h: 'İtişmenin fiziği' },
+      { p: 'İki robot burun buruna itiştiğinde kazanan, yere daha çok **sürtünme kuvveti** (F = μ·m·g) aktarandır. Kütle ve lastik tutuşu belirleyicidir; motor torku tekerleği kaydıracak kadar fazlaysa fazlası boşa gider. Rampalı (eğik) ön kalkan rakibi hafifçe kaldırıp onun sürtünmesini azaltır.' },
+      { h: 'Durum makinesi' },
+      { table: { head: ['Durum', 'Ne yapar', 'Geçiş'], rows: [['ARA', 'Yerinde dön', 'sonar < 40 cm → SALDIR'], ['SALDIR', 'Tam gaz ileri', 'rakip kayboldu → ARA'], ['KAÇ', 'Geri + dön', 'kenar sensörü beyaz → (her durumdan) KAÇ']] } },
+      { p: '**Kenar kontrolü önceliklidir**: her döngüde önce TCRT5000’lere bakılır. Beyaz görülürse rakip ne kadar yakın olursa olsun önce geri çekilinir.' },
+      { box: 'tip', text: 'Raunt başında 5 s bekleme kuralı vardır (gerçekte). Robot dünyası raunt arası robotları yeniden dizer; HUD’da skor ve durum görünür.' },
+    ],
+    setup: () => project('Mini sumo'),
+    setupText: 'Sumo robotu hazır: kenar sensörleri pin 2 ve 3, HC-SR04 TRIG 11 / ECHO 12. Kod ara–saldır–kaç durum makinesi.',
+    world: { robot: 'sumo' },
+    steps: [
+      { kind: 'calc', text: 'Robot **0,5 kg**, lastik–ring sürtünmesi μ = **0,8**. Yere aktarabileceği en büyük itiş kuvveti kaç N? (g = 9,81)', unit: 'N', answer: 3.92, tol: 0.03, why: 'F = μ·m·g = 0,8 · 0,5 · 9,81 ≈ 3,9 N. Motorlar daha fazlasını verse tekerlek kayar.' },
+      { text: 'Robot dünyasında **Sumo ringi**ni aç ve başlat. Robotun en az **bir raunt** kazansın.', check: () => onTrack('sumo') && (robotStats()?.sumo?.wins ?? 0) >= 1, why: 'Ara → rakibi sonarla bul → tam gaz it; kenara gelince geri çekil.' },
+      { kind: 'predict', text: 'Kodda kenar kontrolünü **saldırı kontrolünden sonra** yaparsan ne olur?', options: ['Daha çok kazanır', 'Rakibi iterken kendisi de ringden çıkabilir', 'Fark etmez', 'Rakibi göremez'], answer: 1, why: 'Saldırı durumunda kenar görülse bile tam gaz devam eder: iki robot birlikte düşer, ilk dokunan kaybeder.' },
+      { text: 'Maçı kazan: **2 raunt**.', check: () => onTrack('sumo') && (robotStats()?.sumo?.wins ?? 0) >= 2, why: 'Strateji + kenar önceliği + itiş fiziği.' },
+    ],
+    quiz: [
+      { q: 'Sumoda kenar sensörü kontrolü neden en önce yapılır?', options: ['Daha hızlı olduğu için', 'Ringden çıkmak raundu kaybettirir; her durumdan önemli', 'Sonar yavaş olduğu için', 'Kural gereği'], answer: 1, explain: 'Güvenlik koşulu her zaman stratejinin önündedir.' },
+      { q: 'İtişmede kazananı en çok ne belirler?', options: ['LED sayısı', 'Yere aktarılan sürtünme kuvveti (μ·m·g)', 'Kodun uzunluğu', 'Sonar menzili'], answer: 1, explain: 'Tekerlek kaymadıkça itiş = sürtünme sınırına kadar motor kuvveti.' },
+    ],
+    summary: ['F_max = μ·m·g: kütle ve lastik kazanır.', 'Ara → saldır → kaç durum makinesi.', 'Kenar kontrolü her şeyden önce.'],
+    further: 'Robot dünyasında rakip seviyesini **zor** yap. Arama yönünü rakibin son görüldüğü yöne çevirmek kazanma oranını artırıyor mu?',
+  },
+];

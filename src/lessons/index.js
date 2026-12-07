@@ -18,6 +18,8 @@ import { L16 } from './l16.js';
 import { L17 } from './l17.js';
 import { L18 } from './l18.js';
 import { L19 } from './l19.js';
+import { L20 } from './l20.js';
+import { L21 } from './l21.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -33,6 +35,8 @@ export const LEVELS = [
   { n: 11, title: 'Devre tasarımı', desc: 'Gereksinimden prototipe tasarım süreci, parça seçimi ve datasheet okuma, güç bütçesi, güvenilir tasarım (pull-up, dekuplaj, tolerans) ve üretime hazırlık (malzeme listesi, dışa aktarma, PCB).' },
   { n: 12, title: 'Mini projeler', desc: 'Öğrendiklerini birleştiren uzun projeler: üç bölgeli park sensörü, akıllı ev ışığı, OLED ekranlı hava istasyonu ve durum makineli hırsız alarmı.' },
   { n: 13, title: 'Lehim', desc: 'Havya ile gerçek lehim tekniği: güvenlik ve ekipman, iyi eklem, soğuk eklem ve köprü, PCB kiti, pompa ve fitille sökme, kalkmış pedi tamir.' },
+  { n: 20, title: 'Robotik', desc: 'Motor ve tork, enkoderle ölçülü sürüş, PID çizgi takibi, robot kol kinematiği, denge robotu (ters sarkaç) ve sumo stratejisi. Uygulamalar **🤖 Robot dünyası**nda.' },
+  { n: 21, title: 'Drone', desc: 'İtki ve pervane, motor KV / ESC / LiPo, tasarım hesabı (itki/ağırlık, uçuş süresi), uçuş kartı ve PID ayarı, uçuş modları ve kodla otonom görev. İtki standı devresi + **🛩 Drone atölyesi**.' },
   // ---- Üniversite bölümü (track: 'uni')
   { n: 14, track: 'uni', title: 'Devre analizi', desc: 'Elektrik devreleri I: düğüm gerilimleri ve çevre akımları yöntemleri, süperpozisyon, Thevenin–Norton eşdeğerleri ve maksimum güç aktarımı. Her ders el hesabını simülasyon ölçümüyle doğrular.' },
   { n: 15, track: 'uni', title: 'Geçici hal: birinci ve ikinci derece devreler', desc: 'RC ve RL adım cevabı ve zaman sabiti, seri RLC’nin diferansiyel denklemi (ω₀, α, ζ), az/kritik/aşırı sönüm ve Laplace dönüşümüyle çözüm. Osiloskopla ölçerek.' },
@@ -49,4 +53,4 @@ export const TRACKS = [
 ];
 export const trackOf = (lv) => lv.track || 'basic';
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17, ...L18, ...L19];
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17, ...L18, ...L19, ...L20, ...L21];

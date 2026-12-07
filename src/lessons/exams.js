@@ -140,6 +140,20 @@ export const EXTRA = {
     { q: 'Boost dönüştürücü, V_g = 9 V, D = 0,25. İdeal V_ç?', options: ['6,75 V', '12 V', '36 V', '11,25 V'], answer: 1, explain: '9/(1 − 0,25) = 12 V.' },
     { q: 'P kontrolde döngü kazancı Kp·K = 9. Kalıcı hata hedefin yüzde kaçı?', options: ['%0', '%9', '%10', '%90'], answer: 2, explain: 'e_ss = r/(1 + 9) = r/10.' },
   ],
+  20: [
+    { q: 'Tekerlek çapı 6,6 cm, 200 dev/dk. Robotun hızı yaklaşık?', options: ['6,9 cm/s', '69 cm/s', '2 m/s', '13 cm/s'], answer: 1, explain: '200/60 · π · 6,6 ≈ 69 cm/s.' },
+    { q: 'Robot motorları aynı PWM’de ama robot hafif sola kayıyor. En iyi çözüm?', options: ['Daha çok pil', 'Enkoderle iki tekerleği eşitleyen geri besleme', 'delay eklemek', 'Sensörü sökmek'], answer: 1, explain: 'Açık çevrim motor farklarını düzeltemez.' },
+    { q: 'Robot kolunun ucu için “hedef erişilemez” ne zaman olur?', options: ['d > L₁ + L₂', 'd = L₁', 'Servo 90°’de', 'Hedef masada'], answer: 0, explain: 'Kol tam uzansa da yetişemez.' },
+    { q: 'Denge robotu kontrol döngüsü için hangisi en kötüdür?', options: ['5 ms aralıklı döngü', 'Tamamlayıcı filtre', 'delay(200) içeren döngü', 'PD kontrol'], answer: 2, explain: 'Ters sarkaç birkaç yüz ms’de devrilir.' },
+    { q: 'Sumo robotunda rakibi itme kuvvetinin üst sınırı nedir?', options: ['Motor gerilimi', 'μ·m·g (lastik sürtünmesi)', 'Sonar menzili', 'Pil kapasitesi'], answer: 1, explain: 'Bu sınırın üstündeki tork tekerleği kaydırır.' },
+  ],
+  21: [
+    { q: '4S LiPo dolu gerilimi?', options: ['14,8 V', '16,8 V', '12,6 V', '22,2 V'], answer: 1, explain: '4 × 4,2 V.' },
+    { q: '920KV motor 3S (12,6 V) ile yüksüz devir?', options: ['~11 600 dev/dk', '~920 dev/dk', '~73 dev/dk', '~29 000 dev/dk'], answer: 0, explain: '920 × 12,6 ≈ 11 590.' },
+    { q: 'Drone tüm itkisi 2 kg, ağırlığı 1 kg. T/W?', options: ['0,5', '1', '2', '4'], answer: 2, explain: '2/1 = 2: ancak sakin uçuş.' },
+    { q: 'Konum tut modunun açı modundan farkı?', options: ['GPS ile rüzgâra karşı yerinde kalır', 'Motorları kapatır', 'Kamera kullanır', 'Fark yok'], answer: 0, explain: 'Hız/konum döngüsü eğimi kendisi ayarlar.' },
+    { q: 'PID ayarında oran darbesinde %60 aşım ve titreşim var. İlk adım?', options: ['D’yi artır ya da P’yi azalt', 'I’yı artır', 'Pili büyüt', 'Pervaneyi küçült'], answer: 0, explain: 'Az sönüm: D sönüm ekler, P itişi azaltır.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */

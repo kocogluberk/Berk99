@@ -119,9 +119,11 @@ export const DRONE_META = {
   'Drone motoru itki test standı': M(
     3,
     "Potansiyometre ESC'ye 1000–2000 µs gaz verir; 2207 motor + 5\" pervanenin itkisini HX711 yük hücresi gram olarak ölçer. Seri çizicide gaz–itki eğrisini çiz, verimi (g/W) hesapla.",
+    'l21-itki',
   ),
   'ESC kalibrasyonu ve Servo ile gaz': M(
     2,
     "ESC açılışta tam gaz görünce kalibrasyon kipine girer; sonra en düşük gazı kaydeder. Servo kütüphanesinin writeMicroseconds() komutuyla gazı adım adım artır.",
+    'l21-kv',
   ),
 };

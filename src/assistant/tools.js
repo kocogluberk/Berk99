@@ -5,6 +5,7 @@ import { getPart, hasPart, allParts } from '../parts/index.js';
 import { RECOGNITION_SCHEMA, PHOTO_TYPES, buildFromSpec, propsFor } from '../photo/spec.js';
 import { parseSI } from '../ui/calculators.js';
 import { COLORS } from '../presets.js';
+import { DRONE_TOOL, applyDroneTool } from './drone.js';
 
 // ---------------------------------------------------------------- şema doğrulama
 
@@ -204,6 +205,7 @@ export const TOOL_DEFS = [
     description: buildDesc,
     input_schema: specSchema,
   },
+  DRONE_TOOL,
 ];
 
 /** API'ye gidecek araç listesi (akışta büyük girdiler parça parça gelsin). */
@@ -307,6 +309,7 @@ const APPLY = {
       .map(({ p }) => `${p.type} — ${p.name}`);
     return { text: hits.length ? hits.join('\n') : 'Eşleşen parça yok; daha genel bir kelime dene.' };
   },
+  drone_design: (app, input) => applyDroneTool(app, input),
   build_circuit(app, input) {
     const { code, ...spec } = input;
     const r = buildFromSpec({ ...spec, notes: '' });

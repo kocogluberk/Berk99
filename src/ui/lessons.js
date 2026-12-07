@@ -9,7 +9,7 @@ export { LESSONS };
 
 const KEY = 'devre3b.lessons.v5';
 const OPEN_KEY = 'devre3b.lessons.openLevels';
-export const LEVEL_ICONS = ['', '🔌', '⚖️', '🧩', '🔺', '〰️', '🔢', '💻', '📡', '🌐', '🔋', '📐', '🚀', '🔥', '🧮', '⏱️', '🌀', '🔬', '📶', '🎛️'];
+export const LEVEL_ICONS = ['', '🔌', '⚖️', '🧩', '🔺', '〰️', '🔢', '💻', '📡', '🌐', '🔋', '📐', '🚀', '🔥', '🧮', '⏱️', '🌀', '🔬', '📶', '🎛️', '🤖', '🛩️'];
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 /** Ders metni biçimi: **kalın**, *italik*, `kod`, satır sonu; HTML etiketlerine izin verilir (içerik bize ait). */
@@ -326,18 +326,20 @@ export class LessonPanel {
       this.render();
     };
     this.root.querySelector('.ch-start').onclick = () => {
-      this.opts.loadCircuit?.(c.start());
+      const bench = c.start();
+      this.opts.loadCircuit?.(bench);
       this.opts.setLibraryFilter?.(c.allowed, c.title);
-      this.opts.toast?.(c.robot ? 'Görev tezgâhı kuruldu. Kodu yaz, robot dünyasında dene; hazır olunca “Kontrol et”.' : 'Görev tezgâhı kuruldu. Parçalar sekmesinden izin verilen parçaları ekle.');
+      this.opts.toast?.(c.drone ? 'Drone atölyesi görev için hazırlandı. Tasarla / ayarla / kodla; hazır olunca “Kontrol et”.' : c.robot ? 'Görev tezgâhı kuruldu. Kodu yaz, robot dünyasında dene; hazır olunca “Kontrol et”.' : 'Görev tezgâhı kuruldu. Parçalar sekmesinden izin verilen parçaları ekle.');
       if (c.robot) this.opts.openRobot?.({ track: c.robot });
+      if (c.drone) this.opts.openDrone?.({ ...c.drone, state: bench.drone });
     };
     this.root.querySelector('.ch-eval').onclick = () => {
       const ctx = this.opts.getCtx?.();
       if (!ctx) return;
-      if (c.robot && !this._robotWait) {
+      if ((c.robot || c.drone) && !this._robotWait) {
         // pistte başsız deneme birkaç saniye sürer: önce bildirimi göster
         this._robotWait = true;
-        this.opts.toast?.('🤖 Robot pistte deneniyor…');
+        this.opts.toast?.(c.drone ? '🛩 Drone başsız uçuşta deneniyor…' : '🤖 Robot pistte deneniyor…');
         setTimeout(() => {
           this.root.querySelector('.ch-eval')?.click();
           this._robotWait = false;
@@ -542,9 +544,10 @@ export class LessonPanel {
     const done = this.stepsDone(l);
     const cur = l.steps.findIndex((_, i) => !done.has(i));
     const inputs = this.progress[l.id]?.inputs || {};
+    const wbtn = l.world?.drone ? '<button type="button" class="small ls-world">🛩 Drone atölyesini aç</button>' : l.world?.robot ? '<button type="button" class="small ls-world">🤖 Robot dünyasını aç</button>' : '';
     const setup = l.setup
-      ? `<div class="ls-setup"><div>${md(l.setupText || 'Bu dersin başlangıç devresini tezgâha kur.')}</div><button type="button" class="primary small ls-load">⚡ Başlangıç devresini kur</button><div class="hint">Mevcut devren silinir; Ctrl+Z ile geri alabilirsin.</div></div>`
-      : `<div class="ls-setup"><div>${md(l.setupText || 'Bu derste devreyi kendin kuracaksın. Boş tezgâh için araç çubuğunda **🗋 Yeni**, parçalar için **Malzemeler** sekmesi.')}</div></div>`;
+      ? `<div class="ls-setup"><div>${md(l.setupText || 'Bu dersin başlangıç devresini tezgâha kur.')}</div><button type="button" class="primary small ls-load">⚡ Başlangıç devresini kur</button> ${wbtn}<div class="hint">Mevcut devren silinir; Ctrl+Z ile geri alabilirsin.</div></div>`
+      : `<div class="ls-setup"><div>${md(l.setupText || 'Bu derste devreyi kendin kuracaksın. Boş tezgâh için araç çubuğunda **🗋 Yeni**, parçalar için **Malzemeler** sekmesi.')}</div>${wbtn}</div>`;
     const steps = l.steps
       .map((s, i) => {
         const ok = done.has(i);
@@ -629,10 +632,16 @@ export class LessonPanel {
         this.opts.loadCircuit?.(l.setup());
         this.opts.toast?.('Başlangıç devresi kuruldu.');
         if (l.id === 'l12-robot') this.opts.openRobot?.({ track: 'oval' });
+        else openWorld();
       } catch (err) {
         this.opts.toast?.(`Devre kurulamadı: ${err.message}`, 'bad');
       }
     });
+    const openWorld = () => {
+      if (l.world?.robot) this.opts.openRobot?.({ track: l.world.robot });
+      else if (l.world?.drone) this.opts.openDrone?.(l.world.drone);
+    };
+    r.querySelector('.ls-world')?.addEventListener('click', openWorld);
     r.querySelectorAll('.ls-calc').forEach((el) => {
       const b = l.theory[Number(el.dataset.calc)].calc;
       const upd = () => {

@@ -411,6 +411,20 @@ const DICT = {
   'AC devre analizi ve güç': 'AC circuit analysis and power', 'Elektronik I: diyot ve transistör devreleri': 'Electronics I: diode and transistor circuits',
   'Elektronik II: op-amp devreleri ve osilatörler': 'Electronics II: op-amp circuits and oscillators',
   'Sayısal sistemler, güç elektroniği ve kontrol': 'Digital systems, power electronics and control',
+  'Robotik': 'Robotics', 'Drone': 'Drone',
+  '20.1 Motor, tork ve robotun hızı': '20.1 Motor, torque and robot speed', '20.2 Enkoderle ölçülü sürüş': '20.2 Measured driving with encoders',
+  '20.3 PID ile çizgi takibi': '20.3 Line following with PID', '20.4 Robot kol: ileri ve ters kinematik': '20.4 Robot arm: forward and inverse kinematics',
+  '20.5 Denge robotu (ters sarkaç)': '20.5 Balancing robot (inverted pendulum)', '20.6 Sumo stratejisi': '20.6 Sumo strategy',
+  '21.1 İtki ve pervane': '21.1 Thrust and propellers', '21.2 Motor KV, ESC ve LiPo pil': '21.2 Motor KV, ESC and LiPo battery',
+  '21.3 Drone tasarım hesabı': '21.3 Drone design calculation', '21.4 Uçuş kartı ve PID ayarı': '21.4 Flight controller and PID tuning',
+  '21.5 Uçuş modları': '21.5 Flight modes', '21.6 Otonom görev kodu': '21.6 Autonomous mission code',
+  'Robot kol: tüm küpleri taşı': 'Robot arm: move all cubes', 'Sumo: maçı kazan': 'Sumo: win the match',
+  'Denge robotu: 30 saniye ayakta': 'Balancing robot: 30 seconds upright', 'Enkoder: tam 1 metre + 90°': 'Encoder: exactly 1 metre + 90°',
+  'PID çizgi: S-viraj': 'PID line: S-curve', 'Yarış: sekiz pistinde tur': 'Race: a lap of the figure-eight',
+  'Drone: uzun uçuş tasarımı': 'Drone: long-endurance design', 'Drone: aşımsız PID': 'Drone: PID without overshoot',
+  'Drone görevi: halka parkuru': 'Drone mission: ring course', 'Drone görevi: hassas iniş': 'Drone mission: precision landing',
+  'Drone görevi: paket teslimatı': 'Drone mission: package delivery', 'Drone görevi: rüzgârlı gün': 'Drone mission: windy day',
+  '🛩 Drone atölyesini aç': '🛩 Open the drone workshop', '🤖 Robot dünyasını aç': '🤖 Open the robot world',
 };
 
 const PATTERNS = [

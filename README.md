@@ -6,6 +6,28 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Robot dünyası 2.0 ve Drone atölyesi (v1.20.0)
+
+### 🤖 Robot dünyası 2.0
+- **Gerçekçi fizik:** DC motor modeli (τ = Kt·(V − Ke·ω)/R, 1:48 dişli, ölü bölge), kütle ve dönme ataleti, lastik kayması (boyuna/yanal μ), kaygan zemin ve rampalar, çarpışmada sekme; motor akımı devreye geri yansır, pil boşaldıkça robot yavaşlar. Dönen tekerlekler, sensör ışınları, iz çizgisi, kıvılcım; HUD’da hız, motor akımları, pil.
+- **Yeni sensörler:** tekerlek enkoderi (20 delik, kesmeyle sayılır), 5’li analog çizgi dizisi, Sharp GP2Y0A21 IR mesafe, TCS34725 renk sensörü (`Adafruit_TCS34725`), tampon anahtarı, servo üstünde tarayan sonar.
+- **Yeni robot türleri:** 4 servolu **robot kol** (ileri/ters kinematik, küp al-bırak), **mini sumo** (rakip yapay zekâ, itişme fiziği, 3 raunt), **denge robotu** (ters sarkaç + MPU6050 + PID), **Bluetooth kumandalı araba**; ayrıca PID çizgi izleyen, enkoderle 1 m + 90° ve tarayan radarlı projeler.
+- **Pist editörü ve yarışlar:** çizgi/duvar/engel/renk bölgesi/rampa/kontrol noktası/hedef araçları, kendi pistlerim (JSON dışa/içe aktarma), tur zamanı, hayalet tur, pist başına ilk 10 skor tablosu.
+
+### 🛩 Drone atölyesi (Araçlar → 🛩 Drone atölyesi, komut paleti)
+- **Tasarla:** gövde (tiny whoop’tan heksa kargoya), motor (KV, Rm, I0), pervane, ESC, LiPo/Li-ion pil, uçuş kartı ve ekler; motor–pervane–pil denge noktası çözülür. Kalkış ağırlığı, itki/ağırlık, askı gazı, akım, verim (g/W), uçuş süresi (askıda / agresif), en yüksek hız, pil C yükü, uç hızı (Mach), ısınma, fiyat; gaz–itki/akım/verim grafikleri, uyarılar ve döner 3B önizleme. 5 hazır tasarım.
+- **Uç:** 6 serbestlik dereceli fizik (motor gecikmesi, pil sarkması, yer etkisi, rüzgâr ve hamle, çarpışma), gürültülü IMU/barometre/GPS. Akro, açı, irtifa tut, konum tut, otomatik kalkış/iniş, eve dönüş, failsafe. Klavye (Mode 2), dokunmatik iki sanal çubuk, gamepad; takip/FPV/üstten/serbest kamera, yapay ufuk, motor çubukları.
+- **PID ayarı:** eksen başına P/I/D/FF, profiller; açı adımı, oran darbesi, yaw ve irtifa manevraları; setpoint–jiroskop, PID terimleri ve motor grafikleri (imleçli), yükselme/aşım/oturma/salınım metrikleri, öneriler, CSV kara kutu.
+- **Görev (kod):** Arduino benzeri C ile otonom uçuş — `kalkis`, `git`, `ileri`, `don`, `bekle`, `in`, `eveDon`, `yukBirak`, `irtifa`, `pil`… (İngilizce adlarla da). Halka parkuru, hassas iniş, paket teslimatı, kare çiz, rüzgârlı gün; puan, yıldız ve en iyi skor.
+- **İtki standı (devre):** 4S LiPo, ESC (servo darbesi, silahlanma, kalibrasyon, BEC), fırçasız motor + pervane, HX711 yük hücresi (`HX711` kütüphanesi) ve iki proje: *Drone motoru itki test standı*, *ESC kalibrasyonu ve Servo ile gaz*.
+
+### İçerik
+- **Seviye 20 · Robotik** (6 ders): motor ve tork · enkoderle ölçülü sürüş · PID ile çizgi takibi · robot kol kinematiği · denge robotu · sumo stratejisi.
+- **Seviye 21 · Drone** (6 ders): itki ve pervane · motor KV, ESC ve LiPo · tasarım hesabı · uçuş kartı ve PID ayarı · uçuş modları · otonom görev kodu.
+- **12 yeni tasarım görevi:** robot kol, sumo, denge, enkoder, PID çizgi, sekiz pistinde yarış; uzun uçuş tasarımı, aşımsız PID, halka parkuru, hassas iniş, teslimat, rüzgârlı gün. Drone görevleri atölyedeki tasarımı/PID’i/kodu başsız uçuşla puanlar.
+- Sözlüğe 18 terim (tork, geri EMF, enkoder, kinematik, ters sarkaç, itki, T/W, KV, ESC, C değeri, airmode, ileri besleme, yer etkisi, failsafe…) ve 8 formül kartı; sınav havuzları.
+- **Asistan:** drone atölyesi açıkken tasarım özeti asistana gider (“Drone tasarımımı açıkla”); yeni `drone_design` aracı tasarımı okur ya da değiştirir.
+
 ## Robot dünyası ve yapay zekâ asistanı (v1.19.0)
 
 ### 🤖 Robot dünyası
@@ -203,7 +225,7 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 
 ## Özellikler
 
-### Malzeme kütüphanesi (181 parça)
+### Malzeme kütüphanesi (188 parça)
 
 | Kategori | Parçalar |
 | --- | --- |
@@ -244,7 +266,7 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 - Kod düzenleyicide **renkli sözdizimi**, **otomatik tamamlama**, satır numaraları, hazır örnekler ve satır bazlı Türkçe hata mesajları; `Serial`/`print` çıktısı seri port ekranında, pin durumları canlı tabloda.
 - Programlar simülasyon zamanıyla senkron çalışır: `delay(500)` gerçekten yarım saniye bekletir, LED gerçekten yanıp söner.
 
-### Hazır projeler (117 adet)
+### Hazır projeler (127 adet)
 
 Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduino ile Blink, trafik ışığı, buton, potansiyometre, kayan ışık, 7 segment, buzzer; Raspberry Pi/Pico ile LED, buton, servo, mesafe sensörü; entegrelerle 555 flaşör, LDR + LM358 gece lambası, AND kapısı, 74HC595 ile 8 LED, 7805 regülatör, 555 tek atım ve PWM, NAND ile SR mandal, yarım toplayıcı, NOT kapısı, D flip-flop ile frekans bölücü, elektronik zar (555 + CD4017), LM339 voltaj göstergesi, PC817 optokuplör, L293D ile motor yönü; modüllerle servo, LCD hava durumu, park sensörü, NeoPixel, step motor; ölçümle trafo + doğrultucu, RC filtre ve Bode taraması, güneş paneliyle pil şarjı; yeni modüllerle OLED sıcaklık göstergesi, tuş takımı şifreli kilit, enkoderle LED parlaklığı (kesme), IR kumandayla LED, TM1637 sayaç, LED matris kayan kalp, MPU6050 su terazisi, Bluetooth ile LED, seri porttan komut; **IoT ve güç:** RFID kapı kilidi, SD karta veri kaydı, nRF24 ile iki kart arası kablosuz, L298N ile iki motor, gaz alarmı (MQ-2 + röle + fan), hava istasyonu (BMP280 + BH1750), DS3231 saat, 4 haneli sayaç.
 
@@ -254,11 +276,13 @@ Temel devreler; breadboard üzerinde LED, RC, transistörle motor, zener; Arduin
 
 **v1.19.0 ile gelen 3 robot projesi:** çizgi izleyen, engelden kaçan ve labirent çözen robot. Proje açılınca robot dünyası uygun pistle birlikte açılır.
 
+**v1.20.0 ile gelen 10 proje:** mini sumo, denge robotu, Bluetooth kumandalı araba, joystick ile robot kol, ters kinematikle al-bırak, PID çizgi izleyen (5’li dizi), enkoderle 1 m + 90°, tarayan radarlı engelden kaçan; drone motoru itki test standı, ESC kalibrasyonu.
+
 Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `Adafruit_BMP280`, `BH1750` — gerçek karta yüklerken otomatik kurulur.
 
 ### Dersler
 
-**Öğretici simülasyon:** 19 seviyede 113 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13, 83 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 21 seviyede 126 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13 ve 20–21, 96 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
 
 - **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.
@@ -280,6 +304,8 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 | 11 · Devre tasarımı | Gereksinimden prototipe tasarım döngüsü · datasheet okuma ve %50 güç payı · güç bütçesi ve pil ömrü · pull-up, dekuplaj, tolerans ve en kötü durum · malzeme listesi, dışa aktarma ve PCB kuralları |
 | 12 · Mini projeler | Üç bölgeli park sensörü · akıllı ev ışığı (PIR + LDR + röle + 12 V lamba) · OLED ekranlı hava istasyonu (DHT11 + BMP280) · durum makineli hırsız alarmı (şifre, seri komut) |
 | 13 · Lehim | Havya, alaşımlar, flux ve güvenlik · iyi eklem (ısıt → tel ver → çek) · soğuk eklem ve lehim köprüsü · ilk PCB kiti · pompa ve fitille sökme, kalkmış pedi jumper ile tamir |
+| 20 · Robotik | Motor, tork ve robotun hızı (geri EMF, dişli, yumuşak kalkış) · enkoderle ölçülü sürüş (kesme, 1 m + 90°) · PID ile çizgi takibi (5’li dizi, S-viraj) · robot kol ileri/ters kinematik · denge robotu (tamamlayıcı filtre, PD) · sumo stratejisi (durum makinesi, μ·m·g). Uygulamalar robot dünyasında. |
+| 21 · Drone | İtki ve pervane (itki standı, HX711) · motor KV, ESC kalibrasyonu ve LiPo C değeri · tasarım hesabı (T/W, askı gazı, uçuş süresi) · uçuş kartı ve PID ayarı · uçuş modları · otonom görev kodu. Drone atölyesinde. |
 
 **🎓 Üniversite bölümü** — tam türetmeler, çözümlü örnekler ve “sık hata” kutuları; her derste simülasyon ölçümü teorik sonuçla karşılaştırılır:
 

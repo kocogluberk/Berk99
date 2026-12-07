@@ -113,7 +113,9 @@ export class AssistantPanel {
   renderChips() {
     const box = this.el.querySelector('.ai-chips');
     box.hidden = this.messages.length > 0;
-    box.innerHTML = CHIPS[this.o.lang() === 'en' ? 'en' : 'tr'].map((c) => `<button type="button" class="chip">${esc(c)}</button>`).join('');
+    const en = this.o.lang() === 'en';
+    const chips = [...CHIPS[en ? 'en' : 'tr'], ...(globalThis.__droneShop ? [en ? 'Explain my drone design' : 'Drone tasarımımı açıkla'] : [])];
+    box.innerHTML = chips.map((c) => `<button type="button" class="chip">${esc(c)}</button>`).join('');
     box.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => this.ask(b.textContent)));
   }
 

@@ -324,3 +324,19 @@ test('masaüstü köprüsü gövdeyi sınırlar (model ve beta sabit)', () => {
   assert.equal(sanitize({ messages: [] }), null);
   assert.equal(sanitize(null), null);
 });
+
+test('asistan: drone_design aracı tasarımı okur ve değiştirir', async () => {
+  const { applyTool, TOOL_DEFS } = await import('../src/assistant/tools.js');
+  assert.ok(TOOL_DEFS.some((d) => d.name === 'drone_design'));
+  let cur = null;
+  const app = { record() {}, changed() {}, droneDesign: () => cur, setDrone: (sel) => (cur = sel) };
+  const r0 = await applyTool(app, 'drone_design', {});
+  assert.ok(r0.ok && /itki\/ağırlık/.test(r0.text), r0.text);
+  assert.equal(cur, null, 'girdisiz çağrı tasarımı değiştirmez');
+  const r1 = await applyTool(app, 'drone_design', { preset: 'lr7', payload: 200 });
+  assert.ok(r1.ok, r1.text);
+  assert.equal(cur.frame, 'lr7');
+  assert.equal(cur.payload, 200);
+  const bad = await applyTool(app, 'drone_design', { motor: 'yok' });
+  assert.equal(bad.ok, false);
+});
