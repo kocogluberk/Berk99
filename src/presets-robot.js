@@ -1527,6 +1527,74 @@ function lightBot() {
   return c;
 }
 
+ROBOT_CODE.vacuum = `// Robot süpürge: tampon anahtarlarıyla çarp-dön + başta ve arada spiral.
+// İki mikro anahtar önde (COM → GND, NO → pin; INPUT_PULLUP: basılıyken LOW).
+// Hep aynı açıyla dönen robot aynı çizgileri tekrar süpürür; rastgele açı odayı karıştırır.
+${MOTORS}
+const int TAMPON_SOL = 2, TAMPON_SAG = 3;
+const int HIZ = 230;
+const int DONUS = 250;        // en kısa dönüş (ms)
+const int RASTGELE = 150;     // dönüşe eklenen rastgele süre (ms); 0: hep aynı açı
+int carpma = 0;
+unsigned long sonCarpma = 0;
+
+bool basili(int pin) { return digitalRead(pin) == LOW; }
+
+// içten dışa spiral: dış teker hızlı, iç teker zamanla hızlanır (yarıçap büyür)
+void spiral(unsigned long ms) {
+  unsigned long t0 = millis();
+  while (millis() - t0 < ms) {
+    if (basili(TAMPON_SOL) || basili(TAMPON_SAG)) return;
+    int ic = map(millis() - t0, 0, ms, 40, HIZ - 20);
+    motorlar(HIZ, ic);
+    delay(5);
+  }
+}
+
+void setup() {
+  motorKur();
+  pinMode(TAMPON_SOL, INPUT_PULLUP);
+  pinMode(TAMPON_SAG, INPUT_PULLUP);
+  randomSeed(analogRead(A0));
+  Serial.begin(9600);
+  spiral(6000);
+}
+
+void loop() {
+  bool sol = basili(TAMPON_SOL), sag = basili(TAMPON_SAG);
+  if (sol || sag) {
+    carpma++;
+    motorlar(-150, -150); delay(220);                    // geri çekil
+    int yon = sol && !sag ? 1 : (sag && !sol ? -1 : (random(2) ? 1 : -1));
+    int sure = DONUS + random(RASTGELE + 1);
+    if (millis() - sonCarpma < 1200) sure += 350;        // art arda çarpma: köşedeyiz, daha çok dön
+    sonCarpma = millis();
+    motorlar(170 * yon, -170 * yon);                     // sol çarptıysa sağa dön
+    delay(sure);
+    if (carpma % 12 == 0) spiral(5000);                  // arada açık alanı spiral süpür
+    Serial.print("Çarpma: "); Serial.println(carpma);
+  } else {
+    motorlar(HIZ, HIZ);
+  }
+  delay(5);
+}
+`;
+
+function vacuumBot() {
+  const k = base(ROBOT_CODE.vacuum);
+  const { c, b, P, W } = k;
+  [
+    ['2', -7, 'S1 (sol tampon)'],
+    ['3', 7, 'S2 (sağ tampon)'],
+  ].forEach(([pin, x, label]) => {
+    const s = c.addComponent('microswitch', {}, { x, z: 16 });
+    s.label = label;
+    W(P(s, 'COM'), P(b, 'GND'), 'black');
+    W(P(s, 'NO'), P(b, pin), pin === '2' ? 'blue' : 'green');
+  });
+  return c;
+}
+
 ROBOT_CODE.convoy = `// Konvoy: çizgiyi izle, öndeki robotu 30 cm arayla takip et (adaptif hız, PID).
 // Hata = ölçülen aralık − 30. Uzaklaşınca hızlan, yaklaşınca yavaşla; I terimi lider sabit
 // hızla giderken gereken PWM'i (kalıcı hatayı) kendisi bulur, D yaklaşma hızına tepki verir.
@@ -1607,4 +1675,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Paralel park: yan sonarla boşluk ölçme', build: parkingBot, robot: { track: 'parking' } },
   { group: G, name: 'Jiroskopla kare: kaygan zeminde yön tutma', build: gyroBot, robot: { track: 'gyrosquare' } },
   { group: G, name: 'Işığa giden robot: iki LDR ile Braitenberg aracı', build: lightBot, robot: { track: 'light' } },
+  { group: G, name: 'Robot süpürge: tamponla çarp-dön ve spiral', build: vacuumBot, robot: { track: 'vacuum' } },
 ];

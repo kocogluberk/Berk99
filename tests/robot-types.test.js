@@ -282,6 +282,26 @@ test('ışığa giden robot: çapraz bağlı iki LDR sırayla yanan üç lambaya
   assert.equal(b.stats.checkpoints, 0, 'düz bağlı araç ışıktan kaçmalı');
 });
 
+test('robot süpürge: tamponla çarp-dön ve spiral odanın yarısından fazlasını süpürür, 180° dönen aynı şeritte kalır', () => {
+  const w0 = createWorld('vacuum', { bumpers: 2 });
+  assert.ok(w0.clean.total > 2000 && w0.clean.total < w0.clean.nx * w0.clean.nz, 'mobilya altı süpürülebilir sayılmamalı');
+  const build = (code) => {
+    const c = ROBOT_PROJECTS.find((x) => x.name.startsWith('Robot süpürge')).build();
+    const u = c.components.find((k) => k.type === 'uno');
+    if (code) u.props.code = code(u.props.code);
+    const sim = new Simulation(c);
+    const map = autoMap(c);
+    const w = createWorld('vacuum', worldOpts(map));
+    applyMotors(w, c, map);
+    for (let k = 0; k < 90 * 25; k++) advanceWithRobot(sim, 1 / 25, w, c, map, { budgetMs: 1e9 });
+    return w;
+  };
+  const w = build();
+  assert.ok(w.stats.cleaned >= 0.55 && w.cleanedIn(w.track.table) > 0.5, `süpürülen ${w.stats.cleaned}`);
+  const b = build((s) => s.replace('const int DONUS = 250;', 'const int DONUS = 700;').replace('const int RASTGELE = 150;', 'const int RASTGELE = 0;'));
+  assert.ok(b.stats.cleaned < 0.4, `180° dönüşte süpürülen ${b.stats.cleaned}`);
+});
+
 test('sonar haritası: duvara bakan ışın uçta dolu, yolda boş hücre işaretler; tarayan robot alanı keşfeder', () => {
   const z = createWorld('free', { sonars: 1 });
   z.robot.x = 100;

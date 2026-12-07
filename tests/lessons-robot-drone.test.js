@@ -28,7 +28,7 @@ const doSteps = (l) => l.steps.map((s, i) => [s, i]).filter(([s]) => (s.kind || 
 const codeStep = (l) => l.steps.find((s) => s.code);
 
 test('20.x robot dersleri: çözüm koduyla tüm "yap" adımları geçer', () => {
-  const plan = { 'l20-motor': 6, 'l20-enkoder': 10, 'l20-pid': 30, 'l20-kol': 25, 'l20-denge': 31, 'l20-sumo': 40, 'l20-labirent': 60, 'l20-engel': 30, 'l20-koridor': 20, 'l20-konvoy': 42, 'l20-odometri': 20, 'l20-park': 15, 'l20-jiro': 18, 'l20-isik': 15 };
+  const plan = { 'l20-motor': 6, 'l20-enkoder': 10, 'l20-pid': 30, 'l20-kol': 25, 'l20-denge': 31, 'l20-sumo': 40, 'l20-labirent': 60, 'l20-engel': 30, 'l20-koridor': 20, 'l20-konvoy': 42, 'l20-odometri': 20, 'l20-park': 15, 'l20-jiro': 18, 'l20-isik': 15, 'l20-supurge': 89 };
   try {
     for (const [id, secs] of Object.entries(plan)) {
       const l = L(id);
@@ -38,7 +38,7 @@ test('20.x robot dersleri: çözüm koduyla tüm "yap" adımları geçer', () =>
         if (id === 'l20-denge' && i === 0) continue;
         // engel dersinin ilk adımı çarpmayı ister: başlangıç koduyla ayrıca denenir
         if (id === 'l20-engel' && i === 0) continue;
-        if ((id === 'l20-koridor' || id === 'l20-konvoy' || id === 'l20-odometri' || id === 'l20-park' || id === 'l20-jiro' || id === 'l20-isik') && i === 0) continue;
+        if ((id === 'l20-koridor' || id === 'l20-konvoy' || id === 'l20-odometri' || id === 'l20-park' || id === 'l20-jiro' || id === 'l20-isik' || id === 'l20-supurge') && i === 0) continue;
         assert.ok(s.check(x), `${id} adım ${i + 1}: ${s.text.slice(0, 60)}`);
       }
     }
@@ -56,6 +56,8 @@ test('20.x robot dersleri: çözüm koduyla tüm "yap" adımları geçer', () =>
     assert.ok(jr.steps[0].check(inWorld(jr, null, 18)), 'yalnız enkoderle kare açılmalı');
     const li = L('l20-isik');
     assert.ok(li.steps[0].check(inWorld(li, null, 15)), 'düz bağlı Braitenberg aracı ışıktan kaçmalı');
+    const sp = L('l20-supurge');
+    assert.ok(sp.steps[0].check(inWorld(sp, null, 62)), '180° dönen süpürge 60 s’de %40’tan az süpürmeli');
     const d = L('l20-denge');
     assert.ok(d.steps[0].check(inWorld(d, null, 6)), 'kazançsız denge robotu devrilmeli');
     const p = L('l20-pid');

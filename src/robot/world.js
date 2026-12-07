@@ -359,6 +359,33 @@ Object.assign(TRACKS, {
     lamp: { h: 12, k: 400, ambient: 20 },
     goalText: 'İki LDR ile yanan lambaya git: varınca o söner, sıradaki yanar. A, B ve C lambalarına ortadaki kutuya çarpmadan ulaş',
   },
+  vacuum: (() => {
+    // 3 × 2,4 m oda: kanepe, bacaklı masa (robot altından geçer), dolap, saksı. Zemin 5 cm hücrelere bölünür.
+    const furn = [
+      { kind: 'sofa', x: -85, z: -98, w: 130, h: 44, color: 0x64748b },
+      { kind: 'cabinet', x: 127, z: 70, w: 46, h: 80, color: 0xa16207 },
+      { kind: 'pot', x: -128, z: 98, w: 24, h: 24, color: 0xb45309 },
+      { kind: 'leg', x: -2, z: -4, w: 5, h: 5 },
+      { kind: 'leg', x: 82, z: -4, w: 5, h: 5 },
+      { kind: 'leg', x: -2, z: 54, w: 5, h: 5 },
+      { kind: 'leg', x: 82, z: 54, w: 5, h: 5 },
+    ];
+    const vis = border(300, 240);
+    return {
+      id: 'vacuum',
+      name: 'Robot süpürge: oda',
+      kind: 'arena',
+      size: { w: 300, h: 240 },
+      lines: [],
+      walls: [...vis, ...furn.flatMap((f) => box(f.x, f.z, f.w, f.h))],
+      visWalls: vis.length,
+      furniture: furn,
+      table: { x: 40, z: 25, w: 92, h: 66, y: 22 },
+      clean: { cell: 5, limit: 90, target: 0.55 },
+      start: { x: -110, z: 20, th: 0 },
+      goalText: 'Tampon anahtarlarıyla mobilyalara çarpınca dön: 90 saniyede odanın en az %55’ini süpür (masanın altından da geçebilirsin)',
+    };
+  })(),
   parking: (() => {
     // Kaldırım (z = 45) boyunca park etmiş üç araç; aralarında 30 cm (dar) ve 50 cm (uygun) boşluk.
     // Robot z = 0 şeridinde +x yönünde ilerler, sağ yan sonarla boşlukları ölçer.
@@ -600,6 +627,7 @@ export class RobotWorld {
     this.events = [];
     this.trail = [[s.x, s.z]];
     this.occ = null; // doluluk ızgarası (mapRay ile dolar)
+    this.clean = this.track.clean ? this._cleanInit() : null;
     this._mapT = null;
     this._contact = false;
     this._sinceContact = 1;
@@ -952,6 +980,28 @@ export class RobotWorld {
       st.homeErr = Math.hypot(R.x - this.track.start.x, R.z - this.track.start.z);
       st.homeStill = Math.abs(R.v) < 1 && Math.abs(R.w) < 0.2 ? (st.homeStill || 0) + dt : 0;
     }
+    if (this.clean) {
+      // robot süpürge: gövdenin altındaki hücreler temizlenir (fırça çapı = gövde çapı)
+      const C = this.clean;
+      const r = ROBOT.radius;
+      const i0 = Math.max(0, Math.floor((R.x - r - C.x0) / C.cell));
+      const i1 = Math.min(C.nx - 1, Math.floor((R.x + r - C.x0) / C.cell));
+      const j0 = Math.max(0, Math.floor((R.z - r - C.z0) / C.cell));
+      const j1 = Math.min(C.nz - 1, Math.floor((R.z + r - C.z0) / C.cell));
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          const k = j * C.nx + i;
+          if (C.g[k] !== 1) continue;
+          const cx = C.x0 + (i + 0.5) * C.cell;
+          const cz = C.z0 + (j + 0.5) * C.cell;
+          if ((cx - R.x) ** 2 + (cz - R.z) ** 2 <= r * r) {
+            C.g[k] = 2;
+            C.done++;
+            C.version++;
+          }
+        }
+      st.cleaned = C.done / C.total;
+    }
     const slot = this.track.slot;
     if (slot) {
       // park: robot gövdesi boşluğun içinde mi, kaldırıma paralel mi, durdu mu?
@@ -1104,6 +1154,50 @@ export class RobotWorld {
       const g = ((1 + cos) / 2) ** 2;
       return Math.round(Math.min(5000, amb + (L.k * g) / (d / 100) ** 2));
     });
+  }
+
+  /** Süpürge: bir dikdörtgenin içindeki temizlenebilir hücrelerin temizlenen oranı (0..1). */
+  cleanedIn(r) {
+    const C = this.clean;
+    if (!C) return 0;
+    let n = 0;
+    let d = 0;
+    for (let j = 0; j < C.nz; j++)
+      for (let i = 0; i < C.nx; i++) {
+        const g = C.g[j * C.nx + i];
+        if (!g) continue;
+        const cx = C.x0 + (i + 0.5) * C.cell;
+        const cz = C.z0 + (j + 0.5) * C.cell;
+        if (Math.abs(cx - r.x) < r.w / 2 && Math.abs(cz - r.z) < r.h / 2) {
+          n++;
+          if (g === 2) d++;
+        }
+      }
+    return n ? d / n : 0;
+  }
+
+  /** Süpürge ızgarası: 0 = mobilya altı (temizlenemez), 1 = kirli, 2 = temiz. */
+  _cleanInit() {
+    const { w, h } = this.track.size;
+    const cell = this.track.clean.cell;
+    const nx = Math.round(w / cell);
+    const nz = Math.round(h / cell);
+    const g = new Uint8Array(nx * nz).fill(1);
+    const x0 = -w / 2;
+    const z0 = -h / 2;
+    let total = nx * nz;
+    for (const f of this.track.furniture || []) {
+      for (let j = 0; j < nz; j++)
+        for (let i = 0; i < nx; i++) {
+          const cx = x0 + (i + 0.5) * cell;
+          const cz = z0 + (j + 0.5) * cell;
+          if (g[j * nx + i] && Math.abs(cx - f.x) < f.w / 2 && Math.abs(cz - f.z) < f.h / 2) {
+            g[j * nx + i] = 0;
+            total--;
+          }
+        }
+    }
+    return { cell, nx, nz, x0, z0, g, total, done: 0, version: 0 };
   }
 
   /** Bir noktanın altındaki çizgiye uzaklık (kesikli çizginin boşluğu uzak sayılır). */
@@ -1309,6 +1403,8 @@ export class RobotWorld {
         return st.goal && st.collisions === 0 && st.homeStill > 0.5;
       case 'light':
         return st.checkpoints >= 3 && st.collisions === 0;
+      case 'vacuum':
+        return (st.cleaned || 0) >= this.track.clean.target && st.time <= this.track.clean.limit;
       case 'parking':
         return !!st.parkIn && st.collisions === 0 && st.parkAng < 12 && st.parkStill > 0.5;
       case 'convoy':

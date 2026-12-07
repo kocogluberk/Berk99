@@ -970,6 +970,69 @@ export class RobotWindow {
       fill.position.set(s.x, 0.22, s.z);
       scene.add(fill);
     }
+    // robot süpürge: mobilyalar, masa tablası ve toz katmanı
+    this.dustMesh = null;
+    if (tr.furniture) {
+      const std = (color, rough = 0.8) => new THREE.MeshStandardMaterial({ color, roughness: rough });
+      for (const f of tr.furniture) {
+        const g = new THREE.Group();
+        if (f.kind === 'sofa') {
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(f.w, 14, f.h), std(f.color));
+          seat.position.y = 7;
+          const back = new THREE.Mesh(new THREE.BoxGeometry(f.w, 22, 10), std(f.color));
+          back.position.set(0, 18, -f.h / 2 + 5);
+          const cush = new THREE.Mesh(new THREE.BoxGeometry(f.w - 24, 5, f.h - 14), std(0x94a3b8));
+          cush.position.set(0, 16, 4);
+          for (const sx of [-1, 1]) {
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(10, 20, f.h), std(f.color));
+            arm.position.set(sx * (f.w / 2 - 5), 10, 0);
+            g.add(arm);
+          }
+          g.add(seat, back, cush);
+        } else if (f.kind === 'cabinet') {
+          const body = new THREE.Mesh(new THREE.BoxGeometry(f.w, 60, f.h), std(f.color, 0.6));
+          body.position.y = 30;
+          const line = new THREE.Mesh(new THREE.BoxGeometry(0.6, 56, 0.6), std(0x422006));
+          line.position.set(-f.w / 2 - 0.3, 30, 0);
+          g.add(body, line);
+        } else if (f.kind === 'pot') {
+          const pot = new THREE.Mesh(new THREE.CylinderGeometry(f.w / 2, f.w / 2 - 3, 18, 18), std(f.color));
+          pot.position.y = 9;
+          const leaves = new THREE.Mesh(new THREE.SphereGeometry(f.w / 2 + 4, 14, 10), std(0x15803d));
+          leaves.position.y = 30;
+          g.add(pot, leaves);
+        } else if (f.kind === 'leg') {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(f.w, tr.table?.y ?? 22, f.h), std(0x78350f, 0.6));
+          leg.position.y = (tr.table?.y ?? 22) / 2;
+          g.add(leg);
+        }
+        g.traverse((m) => m.isMesh && ((m.castShadow = true), (m.receiveShadow = true)));
+        g.position.set(f.x, 0, f.z);
+        scene.add(g);
+      }
+      if (tr.table) {
+        const t = tr.table;
+        const top = new THREE.Mesh(new THREE.BoxGeometry(t.w, 3, t.h), new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.5, transparent: true, opacity: 0.55 }));
+        top.position.set(t.x, t.y + 1.5, t.z);
+        scene.add(top);
+      }
+      const C = this.world.clean;
+      if (C) {
+        const cv = document.createElement('canvas');
+        cv.width = C.nx;
+        cv.height = C.nz;
+        const tex = new THREE.CanvasTexture(cv);
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(C.nx * C.cell, C.nz * C.cell), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(C.x0 + (C.nx * C.cell) / 2, 0.18, C.z0 + (C.nz * C.cell) / 2);
+        m.userData = { cv, tex, ver: -1 };
+        scene.add(m);
+        this.dustMesh = m;
+      }
+    }
     // ışık pisti: sırayla yanan lambalar (direk + ampul + yerde ışık halkası)
     this.lamps = [];
     if (tr.lamp) {
@@ -1123,6 +1186,26 @@ export class RobotWindow {
       this.oppMesh.position.set(o.x, o.out ? -6 : 0, o.z);
       this.oppMesh.rotation.y = -o.th;
       this.oppMesh.userData.led.material.color.setHex(o.mode === 'saldir' ? 0xef4444 : o.mode === 'kac' ? 0x38bdf8 : 0xffd166);
+    }
+    const C = this.world.clean;
+    if (this.dustMesh && C && C.version !== this.dustMesh.userData.ver) {
+      // toz katmanı: kirli hücre kahverengi benekli, temiz hücre saydam
+      const u = this.dustMesh.userData;
+      u.ver = C.version;
+      const g2 = u.cv.getContext('2d');
+      const img = g2.createImageData(C.nx, C.nz);
+      for (let k = 0; k < C.g.length; k++) {
+        const o = k * 4;
+        if (C.g[k] === 1) {
+          const n = ((k * 2654435761) >>> 24) & 31;
+          img.data[o] = 150 + n;
+          img.data[o + 1] = 120 + n;
+          img.data[o + 2] = 80;
+          img.data[o + 3] = 120;
+        }
+      }
+      g2.putImageData(img, 0, 0);
+      u.tex.needsUpdate = true;
     }
     if (this.lamps?.length) {
       const on = this.world.stats.checkpoints;
@@ -1325,6 +1408,7 @@ export class RobotWindow {
     }
     if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
     if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
+    if (tr.clean) rows.push(['🧹', `%${((st.cleaned || 0) * 100).toFixed(1).replace('.', ',')} süpürüldü`]);
     if (tr.lamp && this.world.opts?.ldrs) rows.push(['💡', this.world.ldrLux(this.world.opts.ldrs).map((v) => `${v} lx`).join(' · ')]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
     if (this.showOcc && this._occStats) rows.push(['🗺', `keşif %${Math.round(this._occStats.known * 100)} · engel ${this._occStats.occupied} hücre · isabet %${Math.round(this._occStats.precision * 100)}`]);

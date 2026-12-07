@@ -1453,6 +1453,31 @@ export const CHALLENGES = [
     solution: () => robotProject('Paralel park'),
   },
   {
+    id: 'c-robot-supurge',
+    title: 'Robot süpürge: odayı süpür',
+    difficulty: 2,
+    robot: 'vacuum',
+    brief: 'Mobilyalı bir odada (kanepe, dolap, saksı, bacaklı masa) robot süpürge **90 saniyede** zeminin en az **%55’ini** süpürmeli. Önde iki tampon anahtarı var (**2** sol, **3** sağ; INPUT_PULLUP, basılıyken LOW). Şimdiki kod her çarpmada ~180° dönüyor ve aynı şeritte gidip geliyor.',
+    lesson: 'l20-supurge',
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'microswitch', 'hcsr04'],
+    hint: '180°’den farklı bir dönüş açısı (ör. 250 ms + rastgele 0–150 ms) robotu odaya dağıtır. Başta ve arada spiral at (iç teker zamanla hızlansın); art arda iki çarpmada daha uzun dön.',
+    start: () => robotProject('Robot süpürge', ROBOT_CODE.vacuum.replace('const int DONUS = 250;', 'const int DONUS = 700;').replace('const int RASTGELE = 150;', 'const int RASTGELE = 0;')),
+    score(x) {
+      const r = robotRun(x, 'vacuum', 90, false);
+      const st = r.st;
+      const pc = (v) => `%${((v || 0) * 100).toFixed(1).replace('.', ',')}`;
+      const under = r.w.cleanedIn(r.w.track.table);
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `90 s’de odanın en az %55’i süpürüldü (${pc(st.cleaned)})`, ok: (st.cleaned || 0) >= 0.55, req: true },
+        { text: `%62’den fazlası süpürüldü (${pc(st.cleaned)})`, ok: (st.cleaned || 0) >= 0.62 },
+        { text: `Masanın altının yarısından fazlası süpürüldü (${pc(under)})`, ok: under >= 0.5 },
+      ]);
+    },
+    solution: () => robotProject('Robot süpürge'),
+  },
+  {
     id: 'c-robot-isik',
     title: 'Işığa git: Braitenberg aracı',
     difficulty: 2,
