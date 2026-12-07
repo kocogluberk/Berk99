@@ -877,6 +877,7 @@ export class DroneWorkshop {
       this.body.opts.gust = this.wind.gust * (this.wind.speed > 0 ? 1 : 0);
     }
     this.world?.setWind(this._windVec());
+    this._dirty = Math.max(this._dirty || 0, 2);
   }
 
   _resetFlight() {
@@ -941,6 +942,7 @@ export class DroneWorkshop {
   }
 
   _syncFlyUi() {
+    this._dirty = Math.max(this._dirty || 0, 2);
     if (this.tab !== 'fly' || !this.fc) return;
     const side = this.$('.dw-side');
     const arm = side.querySelector('.dw-arm');
@@ -994,10 +996,12 @@ export class DroneWorkshop {
     }
     // oyun kumandası
     const pads = navigator.getGamepads?.() || [];
+    this._padActive = S.l.id != null || S.r.id != null;
     for (const gp of pads) {
       if (!gp || !gp.connected) continue;
       const dz = (v) => (Math.abs(v) < 0.08 ? 0 : v);
       const ax = gp.axes;
+      if (ax.some((v) => Math.abs(v) >= 0.08)) this._padActive = true;
       yaw = dz(ax[0]) || yaw;
       roll = dz(ax[2] ?? 0) || roll;
       pitch = -dz(ax[3] ?? 0) || pitch;
@@ -1629,6 +1633,7 @@ export class DroneWorkshop {
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.addEventListener('change', () => (this._dirty = Math.max(this._dirty, 2)));
+    this.controls.addEventListener('start', () => (this._userTurn = true));
     const size = () => {
       const w = Math.max(50, host.clientWidth);
       const h = Math.max(50, host.clientHeight);
@@ -1745,6 +1750,8 @@ export class DroneWorkshop {
     grid.position.y = -span * 0.069;
     this.turn.add(plate, grid);
     this.turn.add(d.group);
+    this._userTurn = false;
+    this._turnUntil = performance.now() + 12000;
     if (d.cg) d.cg.visible = true;
     d.group.position.set(0, 0, 0);
     d.group.quaternion.identity();
@@ -1826,15 +1833,20 @@ export class DroneWorkshop {
     if (this.tab === 'pid') return; // grafik sekmesi: 3B çizim yok
     let moving = false;
     if (this.tab === 'design') {
-      if (this.turn && !this._userTurn) this.turn.rotation.y += dt * 0.35;
-      this.drone?.spin(this.drone.props.map(() => 30), dt);
-      this.controls.update();
-      moving = true;
+      // döner tabla tasarım değişince 12 s döner (ya da kullanıcı görünümü tutunca durur); sonra boşta çizim yok
+      const turning = this.turn && !this._userTurn && now < (this._turnUntil || 0);
+      if (turning) {
+        this.turn.rotation.y += dt * 0.35;
+        this.drone?.spin(this.drone.props.map(() => 30), dt);
+      }
+      if (this.controls.update()) this._dirty = Math.max(this._dirty, 1);
+      moving = turning;
     } else {
       if (this.droneVer !== this.selVer) this._buildDroneMesh();
       if (this.tab === 'fly' && this.body) {
         this._flyStep(dt);
-        moving = true;
+        // yerde, silahsız ve tuşa basılmıyorsa sahne durgun: yalnızca değişince çiz
+        moving = !!(this.fc?.armed || !this.body.onGround || this.keys.size || this.body.crashed || this._padActive);
       } else if (this.tab === 'mission') {
         this._missionStep(dt);
         moving = !!this.misRun;
