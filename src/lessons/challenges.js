@@ -1302,6 +1302,30 @@ export const CHALLENGES = [
     solution: () => robotProject('Çizgi labirenti'),
   },
   {
+    id: 'c-robot-labirent2tur',
+    title: 'Çizgi labirenti: öğren ve kısa yoldan git',
+    difficulty: 3,
+    robot: 'linemaze2',
+    brief: "**İki turlu çizgi labirenti:** 1. turda labirenti gez ve kararlarını kaydet; bitişteki **siyah diskte** (5 sensör de siyah) dur — robot 1 s sonra başlangıca taşınır. 2. turda kaydettiğin yolu **sadeleştirip** çıkmazlara girmeden bitişe git. 2. tur süresi puanlanır.",
+    allowed: ['uno', 'l298n', 'ttmotor', 'motor', 'battery', 'linearray5'],
+    hint: "Her kavşak kararını bir char dizisine yaz (L, S, R; çıkmazda B). Dizinin sonu ‘x B y’ olduğunda üçünü tek karara indir: açıları topla (L = 270, S = 0, R = 90, B = 180), 360’a göre kalanı yeniden harfe çevir. Bitişte motorları durdur, sensörler diskten çıkana (başa taşınana) dek bekle, sonra kavşaklarda dizideki kararları sırayla uygula.",
+    lesson: 'l20-labirent',
+    start: () => robotCircuit('lineMaze', ROBOT_CODE.lineMaze),
+    score(x) {
+      const r = robotRun(x, 'linemaze2', 150);
+      const s2 = r.st.run2;
+      return grade([
+        allowedCheck(x, this.allowed),
+        ...robotBase(r),
+        { text: `1. turu bitirip bitişte durdu${r.st.run1 != null ? ` (${sec(r.st.run1)})` : ''}`, ok: r.st.run1 != null, req: true },
+        { text: '2. turda bitişe vardı', ok: !!r.st.goal && s2 != null, req: true },
+        { text: `2. tur, 1. turun %70’inden kısa (${s2 != null ? sec(s2) : '—'})`, ok: s2 != null && s2 < r.st.run1 * 0.7 },
+        { text: `2. tur 20 s’den kısa (${s2 != null ? sec(s2) : '—'})`, ok: s2 != null && s2 < 20 },
+      ]);
+    },
+    solution: () => robotProject('Çizgi labirenti: öğren'),
+  },
+  {
     id: 'c-robot-yaris',
     title: 'Yarış: sekiz pistinde tur',
     difficulty: 2,

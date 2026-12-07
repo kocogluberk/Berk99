@@ -113,3 +113,16 @@ test('çizgi labirenti: sol el kuralı projesi kavşak ve çıkmazlardan geçip 
   assert.ok(w.done() && w.stats.goal, `bitişe varmadı (${w.stats.time.toFixed(1)} s)`);
   assert.ok(w.stats.goalTime < 60, `süre ${w.stats.goalTime}`);
 });
+
+test('çizgi labirenti iki tur: 1. turda yol kaydedilir ve sadeleşir, 2. tur kısa yoldan ve daha hızlı', () => {
+  const { w, sim, c } = run('Çizgi labirenti: öğren', 150);
+  const st = w.stats;
+  const ser = sim.states.get(c.components.find((k) => k.type === 'uno').id)?.serial || '';
+  assert.ok(st.run1 != null, `1. tur bitmedi (${st.time.toFixed(1)} s)\n${String(ser).slice(-400)}`);
+  assert.ok(w.done() && st.goal, `2. tur bitmedi (${st.time.toFixed(1)} s)\n${String(ser).slice(-400)}`);
+  assert.ok(st.run2 < st.run1 * 0.75, `2. tur ${st.run2.toFixed(1)} s, 1. tur ${st.run1.toFixed(1)} s`);
+  assert.equal(w.raceTime(), st.run2);
+  // 1. tur durmazsa robot başa taşınmaz: tek turluk kod bitişte durmaz
+  const t = createWorld('linemaze2');
+  assert.ok(t.onLine(t.track.goal.x + 5, t.track.goal.z), 'bitiş diski sensörde siyah');
+});

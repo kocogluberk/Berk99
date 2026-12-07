@@ -60,6 +60,7 @@ export const META = {
   'Enkoderle 1 m + 90° dönüş': M(2, 'Tekerlek enkoderlerinin darbelerini kesmeyle sayar: tam 1 m düz gider, yerinde 90° döner.', 'l20-enkoder'),
   'Tarayan radarlı engelden kaçan': M(3, 'HC-SR04 bir servonun üstünde sağa-sola bakar; en açık yöne döner.', 'l12-robot'),
   'Çizgi labirenti çözen robot (sol el kuralı)': M(3, "5'li çizgi dizisi kavşakları ve çıkmazları tanır; sol el kuralıyla (sol > düz > sağ, çıkmazda geri dön) çizgi labirentinin bitişini bulur.", 'l20-pid'),
+  'Çizgi labirenti: öğren ve kısa yoldan git (2 tur)': M(3, '1. turda sol el kuralıyla gezer ve kararlarını kaydeder; çıkmaz dallarını açı toplamıyla sadeleştirir (LBR → B …), 2. turda kısa yoldan bitişe gider.', 'l20-labirent'),
   'Basit ampul': M(1, 'Pil, anahtar ve ampulden oluşan en basit kapalı devre. Anahtarla akımı aç-kapat.', 'l1-elektrik'),
   'Seri dirençler': M(1, 'Aynı akım, paylaşılan gerilim: seri bağlı dirençlerde Kirchhoff gerilim yasası.', 'l2-seri'),
   'Paralel ampuller': M(1, 'Aynı gerilim, paylaşılan akım: paralel kollar ve toplam akım.', 'l2-paralel'),

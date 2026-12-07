@@ -487,6 +487,131 @@ void loop() {
 }
 `;
 
+ROBOT_CODE.lineMaze2 = `// Çizgi labirenti — İKİ TUR: öğren, sadeleştir, kısa yoldan git (5'li dizi S1..S5 → A0..A4)
+// 1. tur: sol el kuralıyla gez, her kararı yol[] dizisine yaz (L sol, S düz, R sağ, B geri).
+//   Her "B" sonrası son üç kararı tek karara indir: açılar toplanır (L=270, S=0, R=90, B=180).
+// Bitiş: siyah disk (5 sensör de siyah) → dur; robot başa taşınınca 2. tur başlar.
+// 2. tur: her kavşakta sıradaki sadeleşmiş kararı uygula — çıkmazlara hiç girmez.
+${MOTORS}
+const int S[5] = {A0, A1, A2, A3, A4};
+const int ESIK = 500;
+const int HIZ = 110;
+bool sb[5];
+char yol[40];
+int n = 0;          // kayıtlı karar sayısı
+int tur = 1;
+int adim = 0;       // 2. turda sıradaki karar
+
+void oku() {
+  for (int i = 0; i < 5; i++) sb[i] = analogRead(S[i]) > ESIK;
+}
+
+void izle() {
+  long pay = 0, payda = 0;
+  for (int i = 0; i < 5; i++) {
+    int v = analogRead(S[i]) - 100;
+    if (v < 0) v = 0;
+    pay += (long)v * (i - 2);
+    payda += v;
+  }
+  if (payda < 150) { motorlar(HIZ, HIZ); return; }
+  int d = (pay * 45) / payda;
+  motorlar(HIZ + d, HIZ - d);
+}
+
+void don(int yon) {
+  motorlar(yon * 140, -yon * 140);
+  delay(220);
+  oku();
+  while (!sb[2]) { delay(2); oku(); }
+  motorlar(0, 0);
+  delay(40);
+}
+
+int aci(char c) {
+  if (c == 'L') return 270;
+  if (c == 'R') return 90;
+  if (c == 'B') return 180;
+  return 0;
+}
+
+void kaydet(char c) {
+  yol[n++] = c;
+  // ...xBy → tek karar (çıkmaza giden dal yoldan silinir)
+  if (n >= 3 && yol[n - 2] == 'B') {
+    int t = (aci(yol[n - 3]) + 180 + aci(yol[n - 1])) % 360;
+    n -= 3;
+    yol[n++] = t == 0 ? 'S' : t == 90 ? 'R' : t == 180 ? 'B' : 'L';
+  }
+}
+
+void yazYol() {
+  Serial.print("Kısa yol (");
+  Serial.print(n);
+  Serial.print("): ");
+  for (int i = 0; i < n; i++) Serial.print(yol[i]);
+  Serial.println();
+}
+
+void bitis() {
+  motorlar(0, 0);
+  if (tur == 2) {
+    Serial.println("2. tur bitti!");
+    while (true) delay(1000);
+  }
+  yazYol();
+  Serial.println("Bitiş! Başa taşınmayı bekliyorum...");
+  oku();
+  while (sb[0] && sb[4]) { delay(20); oku(); }   // disk altından çıkınca (başa taşındı)
+  delay(500);
+  tur = 2;
+  adim = 0;
+}
+
+void setup() {
+  motorKur();
+  Serial.begin(9600);
+  delay(300);
+}
+
+void loop() {
+  oku();
+  bool bos = !sb[0] && !sb[1] && !sb[2] && !sb[3] && !sb[4];
+  if ((sb[0] || sb[4]) && sb[2]) {
+    bool sol = sb[0], sag = sb[4];
+    motorlar(HIZ, HIZ);
+    unsigned long t0 = millis();
+    while (millis() - t0 < 260) {
+      oku();
+      if (sb[0]) sol = true;
+      if (sb[4]) sag = true;
+      delay(2);
+    }
+    oku();
+    if (sb[0] && sb[1] && sb[2] && sb[3] && sb[4]) { bitis(); return; }
+    bool duz = sb[1] || sb[2] || sb[3];
+    char k;
+    if (tur == 1) {
+      k = sol ? 'L' : duz ? 'S' : 'R';
+      kaydet(k);
+    } else {
+      k = adim < n ? yol[adim++] : 'S';
+    }
+    Serial.print(tur);
+    Serial.print(". tur kavşak: ");
+    Serial.println(k);
+    if (k == 'L') don(-1);
+    else if (k == 'R') don(1);
+  } else if (bos) {
+    if (tur == 1 && n > 0) kaydet('B');  // ilk kavşaktan önceki "çıkmaz" = sensörler henüz oturmadı
+    don(1);
+  } else {
+    izle();
+  }
+  delay(3);
+}
+`;
+
 ROBOT_CODE.encoder = `// Enkoderle tam ölçü: 1 m düz git, yerinde 90° dön, dur.
 // Enkoderler: sol D0 → 2, sağ D0 → 3 (kesme). Disk 20 delik; tekerlek Ø66 mm.
 ${MOTORS}
@@ -673,6 +798,12 @@ function lineMazeBot() {
   return c;
 }
 
+function lineMaze2Bot() {
+  const c = lineMazeBot();
+  c.components.find((k) => k.type === 'uno').props.code = ROBOT_CODE.lineMaze2;
+  return c;
+}
+
 function encoderBot() {
   const k = base(ROBOT_CODE.encoder);
   const { c, b, P, W } = k;
@@ -699,9 +830,9 @@ function radarBot() {
   return c;
 }
 
-/** Robot devresi: kind = line | avoid | maze | sumo | balance | bt | armJoy | armAuto | pidLine | lineMaze | encoder | radar; code verilirse kartın kodu o olur. */
+/** Robot devresi: kind = line | avoid | maze | sumo | balance | bt | armJoy | armAuto | pidLine | lineMaze | lineMaze2 | encoder | radar; code verilirse kartın kodu o olur. */
 export function robotCircuit(kind, code) {
-  const c = { line: lineFollower, avoid: obstacleAvoider, maze: mazeSolver, sumo: sumoBot, balance: balanceBot, bt: btCar, armJoy: armJoystick, armAuto, pidLine, lineMaze: lineMazeBot, encoder: encoderBot, radar: radarBot }[kind]();
+  const c = { line: lineFollower, avoid: obstacleAvoider, maze: mazeSolver, sumo: sumoBot, balance: balanceBot, bt: btCar, armJoy: armJoystick, armAuto, pidLine, lineMaze: lineMazeBot, lineMaze2: lineMaze2Bot, encoder: encoderBot, radar: radarBot }[kind]();
   if (code != null) c.components.find((k) => k.type === 'uno').props.code = code;
   return c;
 }
@@ -720,4 +851,5 @@ export const ROBOT_PROJECTS = [
   { group: G, name: 'Enkoderle 1 m + 90° dönüş', build: encoderBot, robot: { track: 'free' } },
   { group: G, name: 'Tarayan radarlı engelden kaçan', build: radarBot, robot: { track: 'obstacles' } },
   { group: G, name: 'Çizgi labirenti çözen robot (sol el kuralı)', build: lineMazeBot, robot: { track: 'linemaze' } },
+  { group: G, name: 'Çizgi labirenti: öğren ve kısa yoldan git (2 tur)', build: lineMaze2Bot, robot: { track: 'linemaze2' } },
 ];

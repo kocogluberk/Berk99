@@ -75,6 +75,12 @@ function floorTexture(track) {
     g.stroke();
   }
   g.setLineDash([]);
+  g.fillStyle = '#111';
+  for (const sp of track.spots || []) {
+    g.beginPath();
+    g.arc(X(sp.x), Z(sp.z), sp.r * k, 0, Math.PI * 2);
+    g.fill();
+  }
   // başlangıç işareti ve hedef
   const s = track.start;
   if (track.kind !== 'sumo') g.fillStyle = 'rgba(99,102,241,0.35)';
@@ -1058,6 +1064,7 @@ export class RobotWindow {
     if (this.world.events.length) {
       for (const e of this.world.events.splice(0)) {
         if (e.type === 'hit') this._spark(e);
+        if (e.type === 'run') this.o.toast?.(`🔂 1. tur bitti (${fmtT(e.run1)}): robot başa taşındı — 2. tur başlıyor`, 'ok');
         if (e.type === 'round') this.o.toast?.(e.result === 'W' ? '🥋 Raunt senin! Rakip ringden çıktı.' : e.result === 'L' ? '😵 Raundu kaybettin: robot ringden düştü.' : '🤝 Berabere (süre doldu).', e.result === 'W' ? 'ok' : e.result === 'L' ? 'warn' : '');
       }
     }
@@ -1194,6 +1201,7 @@ export class RobotWindow {
     if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
     if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
     if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
+    if (tr.runs === 2) rows.push(['🔂', `1. tur ${st.run1 != null ? fmtT(st.run1) : '…'} · 2. tur ${st.run2 != null ? fmtT(st.run2) : st.run1 != null ? 'sürüyor' : '—'}`]);
     if (ls.length) rows.push(['〰', ls.map((b) => (b ? '■' : '□')).join(' ')]);
     const scan = this.map?.scan ? scanAngle(this.o.getSim?.(), this.map) : 0;
     (this.map?.sonars || []).forEach((_, i) => rows.push(['📡', `${['ön', 'sağ', 'sol'][i]} ${Math.round(this.world.sonar(i, i === 0 ? scan : 0))} cm`]));

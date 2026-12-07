@@ -295,6 +295,19 @@ Object.assign(TRACKS, {
     goal: LM.goal,
     goalText: 'Kavşaklarda karar vererek labirentin bitişine (sağ alttaki daire) ulaş',
   },
+  linemaze2: {
+    id: 'linemaze2',
+    name: 'Çizgi labirenti: iki tur',
+    kind: 'line',
+    size: { w: 320, h: 230 },
+    lines: LM.lines,
+    spots: [{ x: LM.goal.x, z: LM.goal.z, r: 8 }],
+    walls: border(320, 230),
+    start: LM.start,
+    goal: LM.goal,
+    runs: 2,
+    goalText: '1. turda labirenti öğren, siyah bitiş diskinde dur (robot başa taşınır); 2. turda kısa yoldan bitişe git',
+  },
 });
 
 Object.assign(TRACKS, {
@@ -716,9 +729,16 @@ export class RobotWorld {
     if (this.track.goal && !st.goal) {
       const g = this.track.goal;
       if (Math.hypot(R.x - g.x, R.z - g.z) < g.r && st.checkpoints >= checks.length) {
-        st.goal = true;
-        st.goalTime = st.time;
-      }
+        if (this.track.runs === 2 && st.run1 == null) {
+          // 1. tur (keşif): robot bitişte durunca başlangıca taşınır, 2. tur başlar
+          this._still = Math.abs(R.v) < 1.5 && Math.abs(R.w) < 0.3 ? (this._still || 0) + dt : 0;
+          if (this._still > 1) this._nextRun();
+        } else {
+          st.goal = true;
+          st.goalTime = st.time;
+          if (st.run1 != null) st.run2 = st.time - st.run2Start;
+        }
+      } else this._still = 0;
     }
     const L = this._lines[0];
     if (!L) return;
@@ -759,6 +779,20 @@ export class RobotWorld {
     return best;
   }
 
+  /** İki turlu pist: 1. tur süresini yaz, robotu başlangıca taşı (kod çalışmaya devam eder). */
+  _nextRun() {
+    const st = this.stats;
+    const s = this.track.start;
+    const R = this.robot;
+    st.run1 = st.time;
+    st.run2Start = st.time;
+    Object.assign(R, { x: s.x, z: s.z, y: 0, th: s.th, vl: 0, vr: 0, v: 0, vy: 0, w: 0, wl: newWheel(), wr: newWheel(), pitch: 0, roll: 0 });
+    this.trail1 = this.trail;
+    this.trail = [[s.x, s.z]];
+    this._still = 0;
+    this.events.push({ type: 'run', n: 2, run1: st.run1, t: st.time });
+  }
+
   /** Dünya koordinatında, araca göre (ileri, yana) ofsetli nokta. */
   local(ahead, side) {
     const R = this.robot;
@@ -770,6 +804,7 @@ export class RobotWorld {
   /** Bir noktanın altında siyah çizgi var mı? (kesikli çizgilerde boşluklar beyaz) */
   onLine(x, z) {
     if (this.track.ring) return sumoDark(x, z);
+    for (const sp of this.track.spots || []) if ((x - sp.x) ** 2 + (z - sp.z) ** 2 <= sp.r * sp.r) return true;
     if (!this._lines.length) return false;
     for (const L of this._lines) {
       for (const sg of L.segs) {
@@ -794,6 +829,7 @@ export class RobotWorld {
   /** Bir noktanın altındaki çizgiye uzaklık (kesikli çizginin boşluğu uzak sayılır). */
   lineDist(x, z) {
     let best = Infinity;
+    for (const sp of this.track.spots || []) best = Math.min(best, Math.max(0, Math.hypot(x - sp.x, z - sp.z) - sp.r));
     for (const L of this._lines)
       for (const sg of L.segs) {
         const q = segDist2(x, z, sg.a[0], sg.a[1], sg.b[0], sg.b[1]);
@@ -906,6 +942,7 @@ export class RobotWorld {
       case 'maze':
       case 'scurve':
       case 'linemaze':
+      case 'linemaze2':
         return st.goal;
       case 'sumo':
         return (st.sumo?.wins || 0) >= 2;
@@ -925,7 +962,7 @@ export class RobotWorld {
   /** Yarış süresi: hedefe varış ya da ilk tur (yoksa null). */
   raceTime() {
     const st = this.stats;
-    if (st.goal) return st.goalTime;
+    if (st.goal) return st.run2 ?? st.goalTime;
     if (st.lapTimes?.length) return st.lapTimes[0];
     return null;
   }
