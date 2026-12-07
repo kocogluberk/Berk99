@@ -19,6 +19,9 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - **Uç:** 6 serbestlik dereceli fizik (motor gecikmesi, pil sarkması, yer etkisi, rüzgâr ve hamle, çarpışma), gürültülü IMU/barometre/GPS. Akro, açı, irtifa tut, konum tut, otomatik kalkış/iniş, eve dönüş, failsafe. Klavye (Mode 2), dokunmatik iki sanal çubuk, gamepad; takip/FPV/üstten/serbest kamera, yapay ufuk, motor çubukları.
 - **PID ayarı:** eksen başına P/I/D/FF, profiller; açı adımı, oran darbesi, yaw ve irtifa manevraları; setpoint–jiroskop, PID terimleri ve motor grafikleri (imleçli), yükselme/aşım/oturma/salınım metrikleri, öneriler, CSV kara kutu.
 - **Görev (kod):** Arduino benzeri C ile otonom uçuş — `kalkis`, `git`, `ileri`, `don`, `bekle`, `in`, `eveDon`, `yukBirak`, `irtifa`, `pil`… (İngilizce adlarla da). Halka parkuru, hassas iniş, paket teslimatı, kare çiz, rüzgârlı gün; puan, yıldız ve en iyi skor.
+- **Denge ve ağırlık merkezi:** pil üstte/altta seçilir, ileri-geri kaydırılır; ağırlık pastası, ağırlık merkezi işareti (3B), motor başına yük çubukları ve "ön motorlar %X fazla yükleniyor" uyarıları. Uçuş fiziği momentleri ağırlık merkezine göre hesaplar; dengesiz tasarım gerçekten burnunu düşürür, uçuş kartı I-terimiyle telafi eder.
+- **Skor tablosu ve kayıt:** her görev için ilk 10 (tasarım adı, tarih); uçuş sekmesinden kara kutu CSV indirme. Görev editöründe API tamamlama (↑/↓, Enter/Tab) ve imza ipuçları.
+- **İngilizce arayüz:** robot dünyası, pist editörü ve drone atölyesinin tüm metinleri dil seçimine uyar. Atölye boştayken çizim yapmaz (pil/ısı dostu).
 - **İtki standı (devre):** 4S LiPo, ESC (servo darbesi, silahlanma, kalibrasyon, BEC), fırçasız motor + pervane, HX711 yük hücresi (`HX711` kütüphanesi) ve iki proje: *Drone motoru itki test standı*, *ESC kalibrasyonu ve Servo ile gaz*.
 
 ### İçerik
@@ -26,6 +29,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - **Seviye 21 · Drone** (6 ders): itki ve pervane · motor KV, ESC ve LiPo · tasarım hesabı · uçuş kartı ve PID ayarı · uçuş modları · otonom görev kodu.
 - **12 yeni tasarım görevi:** robot kol, sumo, denge, enkoder, PID çizgi, sekiz pistinde yarış; uzun uçuş tasarımı, aşımsız PID, halka parkuru, hassas iniş, teslimat, rüzgârlı gün. Drone görevleri atölyedeki tasarımı/PID’i/kodu başsız uçuşla puanlar.
 - Sözlüğe 18 terim (tork, geri EMF, enkoder, kinematik, ters sarkaç, itki, T/W, KV, ESC, C değeri, airmode, ileri besleme, yer etkisi, failsafe…) ve 8 formül kartı; sınav havuzları.
+- C yorumlayıcısı fonksiyon içi `static` değişkenleri destekler (ders çözümleri bunlarla doğrulanır).
 - **Asistan:** drone atölyesi açıkken tasarım özeti asistana gider (“Drone tasarımımı açıkla”); yeni `drone_design` aracı tasarımı okur ya da değiştirir.
 
 ## Robot dünyası ve yapay zekâ asistanı (v1.19.0)
