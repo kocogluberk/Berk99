@@ -107,3 +107,26 @@ test('drone görevi: ön ToF sensörü engeli görür, orman geçidi örnek kodu
   const c = finish(cheat);
   assert.ok(!c.ok && /Taçların/.test(c.text), c.text);
 });
+
+test('drone görevi: araç takibi — yonel() beklemez, örnek kod aracın üstünde kalır, hover eden drone kalır', () => {
+  const M = MISSIONS.takip;
+  // araç elips üstünde ~2 m/s, 60 s'de durur
+  const a = M.mover(10);
+  const b = M.mover(10.1);
+  const v = Math.hypot(b.X - a.X, b.Y - a.Y) / 0.1;
+  assert.ok(v > 1.2 && v < 2.6, `araç hızı ${v.toFixed(2)} m/s`);
+  assert.deepEqual(M.mover(70), { ...M.mover(60), vx: 0, vy: 0 });
+  const r = new MissionRun({ ...PRESETS.f450 }, 'takip', M.code);
+  const res = finish(r);
+  assert.ok(res.ok && res.stars >= 2, res.text);
+  // aracın merkezinde bekleyen drone takip etmiş sayılmaz
+  const lazy = `void setup(){ kalkis(5); git(0, 15, 5); bekle(50000); eveDon(); } void loop(){}`;
+  const r2 = finish(new MissionRun({ ...PRESETS.f450 }, 'takip', lazy));
+  assert.ok(!r2.ok, r2.text);
+  assert.match(r2.text, /%\d+ \(en az %60\)/);
+  // İngilizce adlar
+  const en = `void setup(){ takeoff(4); float x = targetX(); steerTo(x, targetY(), 4); wait(200); land(); } void loop(){}`;
+  const r3 = new MissionRun({ ...PRESETS.f450 }, 'takip', en);
+  finish(r3);
+  assert.equal(r3.error, null);
+});

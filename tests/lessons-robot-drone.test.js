@@ -107,6 +107,17 @@ test('21.3–21.6 drone atölyesi dersleri: atölye durumundan adımlar', () => 
       stats({ mission: { id, ...r.result } });
       assert.ok(g.steps[i].check({}), `${id}: ${r.result.text}`);
     }
+
+    const e = L('l21-engel');
+    for (const [i, id] of [[0, 'orman'], [3, 'kesif']]) {
+      const f450 = { ...PRESETS.f450 };
+      const r = new MissionRun(f450, id, MISSIONS[id].code);
+      while (!r.result && r.t < 400) r.step(0.1);
+      stats({ mission: { id, ...r.result } });
+      assert.ok(e.steps[i].check({}), `${id}: ${r.result.text}`);
+    }
+    stats({ mission: { id: 'kesif', ok: true, stars: 1 } });
+    assert.ok(!e.steps[3].check({}), 'tek yıldızlı keşif geçmemeli');
   } finally {
     delete globalThis.__droneShop;
   }

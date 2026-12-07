@@ -8,7 +8,7 @@ import { DroneBody, qEuler } from '../drone/dynamics.js';
 import { FlightController, stepFlight, MODES, PID_PROFILES } from '../drone/fc.js';
 import { MISSIONS, MISSION_API, MissionRun, rankScore } from '../drone/mission.js';
 import { MANEUVERS, runManeuver } from '../drone/tune.js';
-import { buildDroneModel, buildFlyWorld, addSky } from './drone-scene.js';
+import { buildDroneModel, buildFlyWorld, addSky, buildRover } from './drone-scene.js';
 import { highlight } from './editor.js';
 import { t } from '../i18n.js';
 
@@ -1855,6 +1855,14 @@ export class DroneWorkshop {
     }
     this.world = buildFlyWorld(obstacles, pads);
     s.add(this.world.group);
+    this.rover = null;
+    const mover = key !== 'fly' && MISSIONS[key.slice(4)].mover;
+    if (mover) {
+      this.rover = buildRover();
+      this.rover.mover = mover;
+      s.add(this.rover.group);
+      this._roverAt(0);
+    }
     this.world.trail.visible = this.showTrail !== false;
     if (key === 'fly') this.world.setWind(this._windVec());
     else this.world.setWind(MISSIONS[key.slice(4)].wind || [0, 0, 0]);
@@ -1892,6 +1900,12 @@ export class DroneWorkshop {
     return null;
   }
 
+  /** Takip görevindeki aracı görev zamanına göre yerleştir. */
+  _roverAt(t) {
+    const p = this.rover.mover(t);
+    this.rover.set(p.X, p.Y, p.heading, Math.min(Math.max(0, t), 60) * 1.95);
+  }
+
   _dronePos() {
     return this._activeBody()?.pos || [0, 0, 0];
   }
@@ -1917,6 +1931,7 @@ export class DroneWorkshop {
       } else if (this.tab === 'mission') {
         this._missionStep(dt);
         moving = !!this.misRun;
+        if (this.rover) this._roverAt(this.misRun?.t ?? 0);
       }
       const body = this._activeBody();
       const d = this.drone;

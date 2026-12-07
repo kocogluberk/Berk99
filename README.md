@@ -23,6 +23,7 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - **Görev (kod):** Arduino benzeri C ile otonom uçuş — `kalkis`, `git`, `ileri`, `don`, `bekle`, `in`, `eveDon`, `yukBirak`, `irtifa`, `pil`… (İngilizce adlarla da). Halka parkuru, hassas iniş, paket teslimatı, kare çiz, rüzgârlı gün; puan, yıldız ve en iyi skor.
 - **Denge ve ağırlık merkezi:** pil üstte/altta seçilir, ileri-geri kaydırılır; ağırlık pastası, ağırlık merkezi işareti (3B), motor başına yük çubukları ve "ön motorlar %X fazla yükleniyor" uyarıları. Uçuş fiziği momentleri ağırlık merkezine göre hesaplar; dengesiz tasarım gerçekten burnunu düşürür, uçuş kartı I-terimiyle telafi eder.
 - **Orman geçidi görevi ve ön engel sensörü:** yeni ToF sensörü (4 m, `onMesafe()`, `mesafeYon(derece)`) ile üç sıra ağacın arasındaki geçitleri bul; taçların üstüne çıkmak yasak. Örnek kod sıra boyunca yana kayarak geçit arar.
+- **Araç takibi görevi:** elips yolda ~2 m/s giden kara aracını (3B model, üstünde iniş platformu) 40 s boyunca 3–8 m yükseklikte izle. Yeni komutlar `hedefX()`, `hedefY()` ve beklemeyen `yonel(x, y, h)`; örnek kod aracın hızını kestirip öngörüyle izler (5 hazır tasarımın hepsi ★★★).
 - **Fotoğraf keşfi görevi ve halka yarışı:** dört keşif işaretinin üstünden 4–10 m’de `fotografCek()`; Uç sekmesinde halkalar 1 → 4 sırayla geçilince tur süresi ve en iyi süre.
 - **Arıza testi (Uç sekmesi):** seçilen motoru kes ya da pervanesini kır. Quad tek motorla dengesini kaybeder; heksada uçuş kartı ESC devir telemetrisinden motor kaybını algılar, mikser ölü motoru doyma hesabından çıkarır ve kalan beş motorla irtifayı korur.
 - **Skor tablosu ve kayıt:** her görev için ilk 10 (tasarım adı, tarih); uçuş sekmesinden kara kutu CSV indirme. Görev editöründe API tamamlama (↑/↓, Enter/Tab) ve imza ipuçları.
@@ -30,8 +31,8 @@ Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üze
 - **İtki standı (devre):** 4S LiPo, ESC (servo darbesi, silahlanma, kalibrasyon, BEC), fırçasız motor + pervane, HX711 yük hücresi (`HX711` kütüphanesi) ve iki proje: *Drone motoru itki test standı*, *ESC kalibrasyonu ve Servo ile gaz*.
 
 ### İçerik
-- **Seviye 20 · Robotik** (6 ders): motor ve tork · enkoderle ölçülü sürüş · PID ile çizgi takibi · robot kol kinematiği · denge robotu · sumo stratejisi.
-- **Seviye 21 · Drone** (6 ders): itki ve pervane · motor KV, ESC ve LiPo · tasarım hesabı · uçuş kartı ve PID ayarı · uçuş modları · otonom görev kodu.
+- **Seviye 20 · Robotik** (7 ders): motor ve tork · enkoderle ölçülü sürüş · PID ile çizgi takibi · robot kol kinematiği · denge robotu · sumo stratejisi · çizgi labirenti ve karar verme.
+- **Seviye 21 · Drone** (7 ders): itki ve pervane · motor KV, ESC ve LiPo · tasarım hesabı · uçuş kartı ve PID ayarı · uçuş modları · otonom görev kodu · engel algılama ve keşif uçuşu.
 - **12 yeni tasarım görevi:** robot kol, sumo, denge, enkoder, PID çizgi, sekiz pistinde yarış; uzun uçuş tasarımı, aşımsız PID, halka parkuru, hassas iniş, teslimat, rüzgârlı gün. Drone görevleri atölyedeki tasarımı/PID’i/kodu başsız uçuşla puanlar.
 - Sözlüğe 18 terim (tork, geri EMF, enkoder, kinematik, ters sarkaç, itki, T/W, KV, ESC, C değeri, airmode, ileri besleme, yer etkisi, failsafe…) ve 8 formül kartı; sınav havuzları.
 - C yorumlayıcısı fonksiyon içi `static` değişkenleri destekler (ders çözümleri bunlarla doğrulanır).
@@ -291,7 +292,7 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 
 ### Dersler
 
-**Öğretici simülasyon:** 21 seviyede 126 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13 ve 20–21, 96 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 21 seviyede 128 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13 ve 20–21, 98 ders) ve **🎓 Üniversite** (Seviye 14–19, 30 ders; elektrik-elektronik mühendisliği lisans konuları). Her ders dört bölümden oluşur:
 
 - **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.

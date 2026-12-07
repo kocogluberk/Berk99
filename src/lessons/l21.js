@@ -1,5 +1,5 @@
 // Seviye 21 — Drone
-// İtki ve pervane, motor KV ve pil, tasarım hesabı, PID ayarı, uçuş modları, otonom görev kodu.
+// İtki ve pervane, motor KV ve pil, tasarım hesabı, PID ayarı, uçuş modları, otonom görev kodu, engel algılama ve keşif.
 // Devre dersleri itki standıyla; tasarım/uçuş dersleri Drone atölyesinde (Araçlar → 🛩 Drone atölyesi) yapılır.
 import { DRONE_PROJECTS } from '../presets-drone.js';
 import { serialHas, lastNum, stateOf, sketch, sym, ARROW_DEF, plot } from './kit.js';
@@ -259,6 +259,42 @@ export const L21 = [
     summary: ['kalkis → git … → in; konumlar X doğu, Y kuzey, h yükseklik.', 'Yüksel → yatay git → alçal → bekle → in.', 'Görev kodu uçuş kartının üstünde çalışır; PID ve konum döngüleri arka planda.'],
     further: '**Kare çiz** görevinde köşelere `bekle(500)` ekleyerek ortalama sapmayı düşürmeyi dene; **Rüzgârlı gün**de hızı düşürmenin etkisini ölç.',
   },
+
+  // ------------------------------------------------------------------ 21.7 engelden kaçınma ve keşif
+  {
+    id: 'l21-engel',
+    level: 21,
+    title: '21.7 Engel algılama ve keşif uçuşu',
+    tagline: 'onMesafe() ile ağaçların arasından geç, hedefleri fotoğrafla',
+    duration: '45 dk',
+    parts: ['Drone atölyesi (Görev)', 'Ön engel sensörü (ToF)'],
+    goals: ['ToF mesafe sensörünün ölçüm ışınını ve sınırlarını anlamak', 'Durma mesafesini hıza göre hesaplamak', 'Sensörle karar veren bir döngü kurmak (ara → kay → ilerle)', 'Nokta listesiyle keşif rotası yazmak'],
+    theory: [
+      { h: 'ToF: ışığın gidiş-dönüş süresi' },
+      { p: 'Ön engel sensörü (VL53L1X benzeri) kızılötesi bir darbe gönderir ve yansımanın dönüş süresini ölçer: **d = c·t / 2**. Menzili birkaç metredir; ölçüm tek bir çizgi değil, **dar bir koni**dir. Atölyede `onMesafe()` burnun önündeki engele uzaklığı (m, en çok 4) verir; `mesafeYon(a)` burundan **a derece** sağa (+) ya da sola (−) bakar.' },
+      { table: { head: ['Komut', 'Değer'], rows: [['onMesafe()', 'öndeki engele uzaklık (m); engel yoksa 4'], ['mesafeYon(35)', '35° sağdaki uzaklık'], ['mesafeYon(-35)', '35° soldaki uzaklık'], ['(sensör yoksa)', '−1']] } },
+      { h: 'Durma mesafesi' },
+      { p: 'Engeli gördüğün an duramazsın: önce kod döngüsü ve sensör gecikmesi (**tepki süresi t_r**), sonra fren (**a** yavaşlama). Toplam: **d = v·t_r + v² / (2a)**. Drone yatırarak fren yapar; 25° eğimle a ≈ g·tan25° ≈ 4,6 m/s². Hız iki katına çıkınca fren mesafesi **dört katına** çıkar: sık ağaçlıkta yavaş uç.' },
+      { box: 'mistake', text: 'Sensör yalnızca burnun yönüne bakar. `git()` yalnızca uzun yolda burnu hedefe çevirir; yan yana kayarken burun eski yönde kalır. Ormanda önce `don(-90)` ile burnu kuzeye çevir, sonra kısa adımlarla ilerle.' },
+      { h: 'Keşif rotası: diziler ve döngü' },
+      { p: 'Birden çok hedef noktasını iki diziye yaz (`float hx[] = {…}`, `float hy[] = {…}`) ve `for` döngüsüyle sırayla git → bekle → `fotografCek()`. Fotoğraf yalnızca hedefin **2 m** yakınında ve **4–10 m** yükseklikte sayılır: kamera yere bakar, çok alçakta görüş alanı dar, çok yüksekte çözünürlük düşük.' },
+      { box: 'tip', text: 'Görev sekmesinde 2B haritada drone’un izine bak: ormanda sıra önünde yana kaydığı “merdiven” deseni, sensörle karar verdiği yerlerdir.' },
+    ],
+    world: { drone: { tab: 'mission', mission: 'orman' } },
+    setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Görev** sekmesi. Orman görevi tasarıma ön engel sensörünü (ToF) kendisi ekler.',
+    steps: [
+      { text: '**Görev** sekmesinde **Orman geçidi**ni seç ve örnek kodu çalıştır: drone taçların altında kalarak açıklığa insin.', check: () => { const m = drone()?.mission; return m?.id === 'orman' && m.ok; }, why: 'Her sıranın önünde onMesafe() < 3 olunca drone yana kayar; geçidi bulunca ileri devam eder.' },
+      { kind: 'calc', text: 'Drone **2 m/s** ile uçuyor, tepki süresi **0,2 s**, fren yavaşlaması **4 m/s²**. Engeli gördükten sonra kaç metrede durur?', unit: 'm', answer: 0.9, tol: 0.05, why: 'd = v·t_r + v²/(2a) = 2·0,2 + 4/8 = 0,4 + 0,5 = 0,9 m. Sensör eşiği (3 m) bunun epey üstünde: güvenli.' },
+      { kind: 'predict', text: 'Aynı kodda `hizAyarla(1.5)` yerine `hizAyarla(6)` yazarsan en olası sonuç?', options: ['Daha hızlı ve aynı güvenlikte biter', 'Fren mesafesi ~16 kat artar; drone ağaca çarpabilir', 'Sensör daha uzağı görür', 'Drone yükselir'], answer: 1, why: 'v²/(2a): hız 4 kat → fren mesafesi 16 kat. Üstelik adımlar uzayınca sensör seyrek okunur.' },
+      { text: '**Keşif görevi:** **Keşif turu**nu bitir: dört hedefin fotoğrafını çek ve eve in (en az ★★).', check: () => { const m = drone()?.mission; return m?.id === 'kesif' && m.ok && m.stars >= 2; }, why: 'Dizi + for döngüsü: aynı git → bekle → fotoğraf sırası her hedefe uygulanır; sabit noktalar yerine liste kullanmak rotayı değiştirmeyi kolaylaştırır.' },
+      { kind: 'predict', text: 'Ormanda drone sıranın önünde **iki ağacın arasındaki dar boşluğu** (gövdeden biraz geniş) geçit sanıp girmeye çalışıyor. Hangi düzeltme en doğru?', options: ['Daha hızlı uç', 'Işını “şişir”: tek çizgi yerine gövde genişliği kadar şeridi ya da birkaç açıyı (±10°) kontrol et', 'Sensörü kapat', 'Daha yüksekten uç'], answer: 1, why: 'Tek çizgi ışın dar boşluğu açık görür; gövdenin kendisi + pervaneler sığmaz. Gerçek sistemler çoklu ışın ya da derinlik haritası kullanır.' },
+    ],
+    quiz: [
+      { q: 'ToF sensörü 20 ns’lik gidiş-dönüş süresi ölçtü. Engel kaç metrede? (c = 3·10⁸ m/s)', options: ['6 m', '3 m', '1,5 m', '0,3 m'], answer: 1, explain: 'd = c·t/2 = 3·10⁸ · 20·10⁻⁹ / 2 = 3 m.' },
+      { q: 'Hız iki katına çıkarsa fren (yavaşlama) mesafesi?', options: ['Aynı kalır', 'İki katına çıkar', 'Dört katına çıkar', 'Yarıya iner'], answer: 2, explain: 'v²/(2a): karesel.' },
+      { q: 'Orman görevinde neden taçların üstünden uçmak yasak?', options: ['Pil biter', 'Görev, sensörle engelden kaçınmayı öğretmek için 4,5 m tavan koyar (gerçekte: GPS’siz orman altı, kablo, tavan vb.)', 'Rüzgâr yok', 'Kamera çalışmaz'], answer: 1, explain: 'Gerçek uygulamalarda (orman envanteri, bina içi, köprü altı) yükselmek her zaman mümkün değildir.' },
+    ],
+    summary: ['ToF: d = c·t/2; ölçüm dar bir konidir, burnun yönüne bakar.', 'Durma mesafesi = v·t_r + v²/(2a): sık engelde yavaş uç.', 'Karar döngüsü: ölç → (kapalıysa) yana kay → (açıksa) ilerle; hedef listesi için dizi + for.'],
+    further: 'Orman kodunda yana kayma adımını 1,5 m’den 1 m’ye düşür ve süreyi karşılaştır; ardından mesafeYon(±20) ile iki açıyı daha kontrol ederek dar boşluklara hiç girmeyen bir sürüm yaz.',
+  },
 ];
-
-

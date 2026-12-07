@@ -493,3 +493,37 @@ export function addSky(scene, coarse) {
   scene.add(hemi, sun, sun.target);
   return { hemi, sun };
 }
+
+/** Takip görevi için küçük kara aracı (üstünde turuncu iniş platformu); +X ileri. */
+export function buildRover() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.0), mat(0x2b6cb0, { roughness: 0.5, metalness: 0.3 }));
+  body.position.y = 0.45;
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.9), mat(0x1e293b, { roughness: 0.2, metalness: 0.6 }));
+  cab.position.set(0.45, 0.85, 0);
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.04, 32), new THREE.MeshStandardMaterial({ map: padTexture('target'), roughness: 0.8 }));
+  deck.position.set(-0.3, 0.7, 0);
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.6, 6), mat(0xdddddd));
+  ant.position.set(0.55, 1.3, 0.3);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3b3b }));
+  led.position.set(0.55, 1.62, 0.3);
+  g.add(body, cab, deck, ant, led);
+  const wheels = [];
+  for (const [x, z] of [[0.5, 0.55], [0.5, -0.55], [-0.5, 0.55], [-0.5, -0.55]]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.18, 18), mat(0x111111, { roughness: 0.9 }));
+    w.rotation.x = Math.PI / 2;
+    w.position.set(x, 0.25, z);
+    g.add(w);
+    wheels.push(w);
+  }
+  g.traverse((m) => m.isMesh && (m.castShadow = true));
+  return {
+    group: g,
+    /** X doğu, Y kuzey (m); heading: doğudan saat yönü tersine (rad); dist: alınan yol (m) */
+    set(X, Y, heading, dist = 0) {
+      g.position.set(X, 0, -Y);
+      g.rotation.y = heading;
+      for (const w of wheels) w.rotation.y = -dist / 0.25;
+    },
+  };
+}

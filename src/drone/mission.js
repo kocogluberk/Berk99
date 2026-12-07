@@ -239,6 +239,63 @@ void loop() {}
       return { ok: n === 4 && landed, score, text: `${n}/4 hedef fotoğraflandı${landed ? '' : ', eve inilmedi'}, süre ${t.toFixed(1)} s` };
     },
   },
+  takip: {
+    name: 'Araç takibi',
+    desc: 'Elips yolda dolaşan kara aracını 3–8 m yükseklikte izle: 15.–55. saniyeler arasında aracın üstünde kal (hedefX/hedefY), sonra eve dönüp in.',
+    limit: 120,
+    obstacles: () => [...SCENERY],
+    pads: [{ X: 0, Y: 0, r: 1, kind: 'home' }],
+    // araç: (0, 15) merkezli 12 × 7 m elips, ~2 m/s; 60. saniyede durur
+    mover(t) {
+      const w = 0.2;
+      const tt = Math.min(Math.max(0, t), 60);
+      const a = w * tt - Math.PI / 2;
+      const X = 12 * Math.cos(a);
+      const Y = 15 + 7 * Math.sin(a);
+      const moving = t > 0 && t < 60;
+      const vx = moving ? -12 * w * Math.sin(a) : 0;
+      const vy = moving ? 7 * w * Math.cos(a) : 0;
+      return { X, Y, vx, vy, heading: Math.atan2(7 * Math.cos(a), -12 * Math.sin(a)) };
+    },
+    code: `// Araç takibi: hareketli aracın üstünde kal
+// hedefX(), hedefY(): aracın konumu (m) — araçtaki GPS vericisinden
+// yonel(x, y, h): beklemeden hedef ver (git() gibi varmayı beklemez)
+void setup() {
+  Serial.begin(9600);
+  hizAyarla(6);
+  kalkis(5);
+  float eskiX = hedefX(), eskiY = hedefY();
+  unsigned long son = millis();
+  while (millis() < 58000) {
+    float x = hedefX(), y = hedefY();
+    float dt = (millis() - son) / 1000.0;
+    // aracın hızını kestir ve biraz ilerisini hedefle (öngörü)
+    float vx = 0, vy = 0;
+    if (dt > 0) { vx = (x - eskiX) / dt; vy = (y - eskiY) / dt; }
+    yonel(x + vx * 0.8, y + vy * 0.8, 5);
+    eskiX = x; eskiY = y; son = millis();
+    bekle(100);
+  }
+  Serial.println("Takip bitti, eve dönüyorum");
+  eveDon();
+}
+
+void loop() {}
+`,
+    score(run) {
+      const S = run.follow || [];
+      const landed = !run.fc.armed && run.body.pos[1] < 0.05 && !run.body.crashed;
+      const home = Math.hypot(run.body.pos[0], run.body.pos[2]);
+      if (S.length < 20) return { ok: false, score: 0, text: 'Takip penceresi (15–55 s) tamamlanmadı.' };
+      const good = S.filter((s) => s.d < 3 && s.h >= 3 && s.h <= 8).length / S.length;
+      const avg = S.reduce((a, s) => a + s.d, 0) / S.length;
+      const pct = Math.round(good * 100);
+      if (good < 0.6) return { ok: false, score: 0, text: `Aracın üstünde kalma %${pct} (en az %60), ortalama uzaklık ${avg.toFixed(1)} m` };
+      if (!landed || home > 3) return { ok: false, score: 0, text: `Takip %${pct}; ama eve inilmedi.` };
+      const score = Math.round(Math.max(0, Math.min(100, good * 100 - Math.max(0, avg - 1) * 12)));
+      return { ok: true, score, text: `Aracın üstünde %${pct}, ortalama uzaklık ${avg.toFixed(1)} m` };
+    },
+  },
   orman: {
     name: 'Orman geçidi',
     desc: 'Ağaçların arasından kuzeydeki açıklığa (0, 32) uç ve in. Taçların üstüne çıkmak yasak (en çok 4,5 m); ön engel sensörüyle (onMesafe) yolunu bul.',
@@ -340,6 +397,8 @@ export const MISSION_API = [
   ['mesafe()', 'distance', 'Alttaki lidarla yere uzaklık (m); lidar yoksa −1.'],
   ['onMesafe()', 'frontDistance', 'Öndeki engele uzaklık (m, en çok 4); ToF sensörü yoksa −1.'],
   ['mesafeYon(derece)', 'distanceAt', 'Burundan derece kadar sağa (+) / sola (−) ölçüm (m); ToF yoksa −1.'],
+  ['hedefX(), hedefY()', 'targetX', 'Takip edilen aracın konumu (m); araç yoksa 0.'],
+  ['yonel(x, y, h)', 'steerTo', 'Hedef noktayı ver ama bekleme (hareketli hedef için).'],
   ['yukBirak()', 'dropPayload', 'Yükü bırak (kütle azalır).'],
   ['fotografCek()', 'takePhoto', 'Konumu kaydeden fotoğraf.'],
 ];
@@ -382,6 +441,7 @@ export class MissionRun {
     this.rings = [];
     this.drops = [];
     this.photos = [];
+    this.follow = [];
     this.flown = false;
     this.landT = null;
     this.holdFrom = null;
@@ -500,6 +560,14 @@ export class MissionRun {
       pilGerilim: () => run.body.vbat,
       mesafe: () => (run.sel.extras.includes('lidar') ? run.body.sensors().lidar : -1),
       onMesafe: () => (run.sel.extras.includes('tof') ? run.body.rayFront(4) : -1),
+      hedefX: () => (run.mission.mover ? run.mission.mover(run.t).X : 0),
+      hedefY: () => (run.mission.mover ? run.mission.mover(run.t).Y : 0),
+      yonel: ([X, Y, h]) => {
+        needArmed('yonel');
+        const w = toW(num(X), num(Y));
+        fc.goto(w.x, w.z, fc.home.alt + (h === undefined ? est().z - fc.home.alt : num(h)), run.speed);
+        return 1;
+      },
       mesafeYon: ([deg]) => (run.sel.extras.includes('tof') ? run.body.rayFront(4, -num(deg) * D2R) : -1),
       yukBirak: () => {
         if (!run.payloadKg) {
@@ -545,7 +613,7 @@ export class MissionRun {
       },
     };
     // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', distanceAt: 'mesafeYon', dropPayload: 'yukBirak', takePhoto: 'fotografCek' };
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', dropPayload: 'yukBirak', takePhoto: 'fotografCek' };
     for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
     return {
       builtins: new Map(Object.entries(api)),
@@ -602,7 +670,14 @@ export class MissionRun {
       }
     }
     const e = this.body.pos;
-    if (Math.round(this.t / DT) % 25 === 0) this.trail.push({ t: this.t, X: e[0], Y: -e[2], h: e[1] });
+    if (Math.round(this.t / DT) % 25 === 0) {
+      this.trail.push({ t: this.t, X: e[0], Y: -e[2], h: e[1] });
+      const mv = this.mission.mover;
+      if (mv && this.t >= 15 && this.t <= 55) {
+        const p = mv(this.t);
+        this.follow.push({ t: this.t, d: Math.hypot(e[0] - p.X, -e[2] - p.Y), h: e[1] });
+      }
+    }
     if (this.flown && !this.fc.armed && this.landT == null && !this.wait) this.landT = this.t;
     // bitiş: indi ve program bitti / bekliyor değil; çarpma; süre sınırı
     const landedIdle = this.flown && !this.fc.armed && this.body.pos[1] < 0.05 && (this.done || !this.wait) && this.t - (this.landT ?? this.t) > 0.5;
