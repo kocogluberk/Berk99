@@ -32,6 +32,27 @@ function measure(group) {
   return { meshes, tris: Math.round(tris), mats };
 }
 
+/**
+ * Sıkı malzeme denetimi: her yüzey bir yüzey sınıfı taşır (mikro doku + doğru yansıma). İzinli ışıksız yüzeyler
+ * yalnız efekt katmanlarıdır: derinliğe yazmayan saydam katman (ışıma, ışın, duman, ses halkası) ve kendi ışıyan
+ * gösterge dokusu (map + toneMapped: false). Yarım metal (0,15–0,85) yasak: yüzey ya metaldir ya değildir.
+ */
+function auditMaterial(m) {
+  if (!m?.isMaterial) return null;
+  if (m.isSurfMaterial) {
+    if (!m.surf?.cls) return 'yüzey sınıfı yok';
+    if (m.metalness > 0.15 && m.metalness < 0.85) return `yarım metal (${m.metalness})`;
+    return null;
+  }
+  if (m.isMeshBasicMaterial) {
+    if (m.transparent && !m.depthWrite) return null;
+    if (m.map && m.toneMapped === false) return null;
+    return 'ışıksız yüzey (efekt katmanı değil)';
+  }
+  return `sınıfsız malzeme (${m.type})`;
+}
+const audit = [];
+
 const types = allParts().map((p) => p.type);
 const now = {};
 const failures = [];
@@ -44,6 +65,8 @@ for (const type of types) {
     const finite = [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].every(Number.isFinite);
     if (!finite && m.meshes > 0 && type !== 'junction') failures.push(`${type}: sınırlar sonsuz`);
     for (const mat of m.mats) {
+      const why = auditMaterial(mat);
+      if (why) audit.push(`${type}: ${why}`);
       if (!mat?.isMaterial) failures.push(`${type}: malzeme değil`);
       else if (mat.color && ![mat.color.r, mat.color.g, mat.color.b].every(Number.isFinite)) failures.push(`${type}: renk sayı değil`);
     }
@@ -58,6 +81,10 @@ test('bütün parçalar tarayıcısız kurulur', () => {
   assert.ok(types.length >= 189, `parça sayısı ${types.length}`);
   assert.deepEqual(failures, []);
   for (const t of types) assert.ok(now[t][0] >= 1, `${t}: ağ yok`);
+});
+
+test('her parçanın her yüzeyi bir yüzey sınıfı taşır; ışıksız ya da yarım metal yüzey yok', () => {
+  assert.deepEqual(audit, []);
 });
 
 test('ağ ve üçgen sayıları başlangıç çizgisini aşmaz', () => {

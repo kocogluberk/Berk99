@@ -9,7 +9,7 @@ import { getPart } from '../parts/index.js';
 const W = 256;
 const H = 168;
 // modeller değişince VERSION artırılır: eski resimler okunmaz, ilk açılışta temizlenir
-const VERSION = 'v7';
+const VERSION = 'v8';
 const PREFIX = 'devre3b.thumb.';
 const mem = new Map();
 let renderer = null;

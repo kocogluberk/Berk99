@@ -590,7 +590,7 @@ export class CircuitView {
           if (this.quality !== 'high' || this.post) return;
           this._postGuard = this.qualityMode === AUTO ? 'fx' : false;
           // sahne birimi 5,08 mm: parça–tahta temasında birkaç milimetrelik gölge
-          this.post = makePost(this.renderer, this.scene, this.camera, { enabled: true, tone: 'studio', grade: false, guard: this._postGuard, ao: { radius: 0.45, thickness: 1.2, intensity: 0.85, samples: 6, denoise: { samples: 6, rings: 1, radius: 5 } }, bloom: { strength: 0.22, threshold: 1.05, scale: 0.5 } });
+          this.post = makePost(this.renderer, this.scene, this.camera, { enabled: true, tone: 'studio', grade: false, guard: this._postGuard, ao: { radius: 0.45, thickness: 1.2, intensity: 0.85, samples: 6, denoise: { samples: 6, rings: 1, radius: 5 } }, bloom: { strength: 0.22, threshold: 1.3, scale: 0.5 } });
           this._resize?.();
         })
         .catch(() => {

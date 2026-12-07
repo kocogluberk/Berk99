@@ -43,7 +43,7 @@ function resistor(c) {
   const metalFilm = p.kind === 'metal';
   const L = mm(lMm);
   const R = mm(dMm) / 2;
-  const bodyMat = surfStd({ color: metalFilm ? 0x5f95d6 : 0xd8c29a, roughness: 0.5 });
+  const bodyMat = surfStd({ color: metalFilm ? 0x5f95d6 : 0xd8c29a, roughness: 0.4, surf: 'lacquer' }); // vernikli gövde
   // köpek kemiği profili: uç kapakları gövdeden %10 kalın
   const prof = [
     [-L / 2, 0.0005],

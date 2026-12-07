@@ -481,7 +481,18 @@ Araçlar sekmesinde tüm kaynaklar canlı değerleriyle görünür. Kamera gör�
 
 ### 🎨 Görüntü kalitesi
 
-**Otomatik / Yüksek / Dengeli / Pil tasarrufu** (ayarlar ya da `Ctrl+K`). Otomatik (varsayılan) kare hızı düşünce kendiliğinden kademe indirir. Yüksek ve Dengeli'de gerçek yansımalar (ortam haritası), yumuşak gölgeler, parlak lehim maskeli baskı devre kartları kullanılır; Otomatik kip masaüstünde Yüksek'ten, telefonda Dengeli'den başlar. Pil tasarrufu gölge ve yansımayı kapatır.
+**Otomatik / Yüksek / Dengeli / Pil tasarrufu** (ayarlar ya da `Ctrl+K`). Otomatik (varsayılan) ekran kartına göre başlar, kare hızı düşünce kademe indirir, düzelince geri çıkar; telefon ve tablet de Yüksek'e çıkabilir.
+
+![Stüdyo ışığında tezgâh](gorsel-kalite-4.png)
+
+- **Stüdyo ışığı:** tezgâh bir ürün fotoğrafı stüdyosu gibi aydınlatılır (büyük ışık kutusu, tepe şeritleri, kenar ışığı); yansımalar bu düzenden gelir, gölge devrenin sınırlarına oturtulur, renkleri solduran ton eşleme yerine ürün renklerini koruyan eğri kullanılır.
+- **Yüzey kütüphanesi:** 189 parçanın her yüzeyi 36 malzeme sınıfından birini taşır (kalay, altın, bakır, lehim, entegre epoksisi, ABS, kauçuk, FR4, lehim maskesi, cam, LED epoksisi…). Her sınıfın kendi mikro dokusu vardır (kalıp matlığı, fırça izi, kaplama, cam elyaf örgüsü, gözenek); doku parçanın boyundan bağımsız, milimetre ölçeğinde döşenir.
+- **Kartlar:** baskı devrelerde pedler gerçek metal, maske cilalı, serigrafi mat; yazı ve baskılar ışıkla birlikte aydınlanıp kararır, ekranlar camın altından ışır.
+- **Pahlı kenarlar:** bacaklar, pinler ve gövdeler keskin kutu yerine pah kırılmış; kenarlarda ışık çizgisi oluşur.
+- **Yüksek:** temas gölgesi (parça–tahta arası), LED ışıması ve çoklu örnekleme. **Dengeli:** aynı malzemeler tek örnekli dokuyla, son işleme yok. **Pil tasarrufu:** gölge ve yansıma kapalı; metaller yine de kararmaz.
+- **Robot ve drone:** atölyenin kendi pencere/tavan ışıkları ve fizik tabanlı gök yansımaya pişirilir (Yüksek).
+
+Ölçüm (yazılım çizicide, bu turdan önceki sürüme göre kare maliyeti): Dengeli +%9, Pil tasarrufu −%6, Yüksek +%63 (son işleme dahil). Gerçek telefon ve tablette kare hızı cihaza göre değişir; Otomatik kip buna göre kademe seçer.
 
 ### Gerçek dünyaya köprü
 
