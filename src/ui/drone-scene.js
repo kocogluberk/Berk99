@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { parts, defaultBatPos, balance } from '../drone/design.js';
 import { motorLayout } from '../drone/dynamics.js';
+import { wmat, boxUV, textureSet, worldTier, fbm, detailMaps } from '../models/real/textures.js';
+import { applyBackdrop, shadowSize } from './world-render.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, ...o });
 
@@ -23,6 +25,85 @@ function labelTexture(text, { bg = '#f5c518', fg = '#111', w = 256, h = 96, font
   return t;
 }
 
+const PCB = new Map();
+/** Güç dağıtım kartı / uçuş kartı yüzeyi: maske, yollar, pedler, serigrafi (tuval, önbellekli) */
+function pcbMat(kind = 'pdb') {
+  if (PCB.has(kind)) return PCB.get(kind);
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const fc = kind === 'fc';
+  g.fillStyle = fc ? '#141518' : '#1d5e44';
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = fc ? 'rgba(220,180,90,0.35)' : 'rgba(140,220,170,0.3)';
+  g.lineWidth = fc ? 2 : 10;
+  let sd = fc ? 5 : 11;
+  const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < (fc ? 40 : 10); i++) {
+    const x = r() * 256;
+    const y = r() * 256;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (r() - 0.5) * 120, y);
+    g.lineTo(x + (r() - 0.5) * 120, y + (r() - 0.5) * 120);
+    g.stroke();
+  }
+  // köşe pedleri (lehim), orta yonga
+  g.fillStyle = '#d6c27e';
+  for (const [x, y] of [[24, 24], [232, 24], [24, 232], [232, 232]]) {
+    g.beginPath();
+    g.arc(x, y, fc ? 10 : 18, 0, Math.PI * 2);
+    g.fill();
+  }
+  if (fc) {
+    g.fillStyle = '#0a0a0b';
+    g.fillRect(96, 96, 64, 64);
+    g.fillStyle = '#9aa0a8';
+    for (let i = 0; i < 10; i++) {
+      g.fillRect(98 + i * 6, 90, 3, 6);
+      g.fillRect(98 + i * 6, 160, 3, 6);
+    }
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.font = 'bold 22px Arial';
+    g.fillText('F7', 112, 205);
+  } else {
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.font = 'bold 26px Arial';
+    g.fillText('+  PDB  -', 70, 136);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.4, metalness: 0.1 });
+  m.userData.shared = true;
+  PCB.set(kind, m);
+  return m;
+}
+
+/** Pil etiketi: marka şeridi, hücre/kapasite, C değeri */
+function batteryLabel(b) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 192;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 512, 0);
+  gr.addColorStop(0, '#f5c518');
+  gr.addColorStop(1, '#f08a1c');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 512, 192);
+  g.fillStyle = '#111';
+  g.fillRect(0, 140, 512, 52);
+  g.font = 'bold 72px Arial';
+  g.fillText(`${b.cells}S ${b.mah}`, 24, 100);
+  g.font = 'bold 34px Arial';
+  g.fillStyle = '#f5c518';
+  g.fillText(`LiPo  ${b.c ? b.c + 'C' : ''}  ${(b.cells * 3.7).toFixed(1)} V`, 24, 178);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
 /** Stator yazısından (ör. '22×07 mm') çap ve yükseklik (mm). */
 function statorSize(s) {
   const m = /(\d+(?:[.,]\d+)?)\s*[×x]\s*(\d+(?:[.,]\d+)?)/.exec(s || '');
@@ -34,7 +115,8 @@ function buildProp(p, front) {
   const D = p.d * 0.0254;
   const g = new THREE.Group();
   const col = front ? 0xff6a2b : 0x2b2f3a;
-  const bladeMat = mat(col, { roughness: 0.45, transparent: true, opacity: 0.95 });
+  // polikarbonat kanat: hafif saydam, parlak
+  const bladeMat = wmat(null, col, { rough: 0.22, opacity: 0.9, clearcoat: 1 });
   const pitchAng = Math.atan((p.pitch * 0.0254) / (Math.PI * D * 0.7));
   for (let b = 0; b < p.blades; b++) {
     const blade = new THREE.Mesh(new THREE.BoxGeometry(D / 2, 0.0012 + D * 0.004, D * 0.085), bladeMat);
@@ -67,21 +149,23 @@ export function buildDroneModel(sel) {
   const root = new THREE.Group();
   const whoop = !!P.frame.duct;
   const big = P.frame.wheelbase >= 400;
-  const carbon = mat(0x1b1d22, { roughness: 0.35, metalness: 0.3 });
-  const frameMat = big ? mat(0xe9ecef, { roughness: 0.5 }) : whoop ? mat(0x3a7bd5, { roughness: 0.4, transparent: true, opacity: 0.85 }) : carbon;
+  // karbon fiber örgü (vernikli), F450 gibi büyük gövdede enjeksiyon plastik, whoop'ta yarı saydam PP
+  const carbon = wmat('carbon', 0x5a5e66, { rough: 0.32, metal: 0.25, clearcoat: 1, normal: 0.8 });
+  const frameMat = big ? wmat('mdf', 0xe9ecef, { rough: 0.4, repeat: 4 }) : whoop ? mat(0x3a7bd5, { roughness: 0.3, transparent: true, opacity: 0.85 }) : carbon;
+  const cuv = (geo) => (big || whoop ? geo : boxUV(geo, 0.03));
   const plateT = big ? 0.0025 : 0.003;
   // merkez gövde
   const cw = Math.max(0.025, L * (big ? 0.5 : 0.42));
   const cd = Math.max(0.02, L * (big ? 0.5 : 0.3));
-  const bottom = new THREE.Mesh(new THREE.BoxGeometry(cw, plateT, cd), big ? mat(0x2d6a4f, { roughness: 0.5 }) : frameMat);
+  const bottom = new THREE.Mesh(cuv(new THREE.BoxGeometry(cw, plateT, cd)), big ? pcbMat() : frameMat);
   root.add(bottom);
   if (!whoop) {
-    const top = new THREE.Mesh(new THREE.BoxGeometry(cw * 0.9, plateT, cd * 0.9), big ? mat(0x2d6a4f) : carbon);
+    const top = new THREE.Mesh(boxUV(new THREE.BoxGeometry(cw * 0.9, plateT, cd * 0.9), 0.03), big ? pcbMat() : carbon);
     top.position.y = big ? 0.045 : 0.03;
     root.add(top);
     // ara parçalar (standoff)
     const so = new THREE.CylinderGeometry(0.0025, 0.0025, top.position.y, 6);
-    const al = mat(0xc0392b, { metalness: 0.7, roughness: 0.3 });
+    const al = wmat('anodized', 0xc0392b, { metal: 0.8, rough: 0.3 });
     for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const c = new THREE.Mesh(so, al);
       c.position.set((sx * cw) / 2.4, top.position.y / 2, (sz * cd) / 2.4);
@@ -92,25 +176,28 @@ export function buildDroneModel(sel) {
   const [sd, sh] = statorSize(P.motor.stator);
   const bellR = (sd + 5) / 2000;
   const bellH = (sh + 9) / 1000;
-  const motorMat = mat(0x30343c, { metalness: 0.8, roughness: 0.3 });
-  const bellMat = mat(whoop ? 0x9aa3ad : 0x6c5ce7, { metalness: 0.8, roughness: 0.25 });
+  const motorMat = wmat('brushed', 0x3a3f48, { metal: 0.85, rough: 0.35 });
+  const bellMat = wmat('bell', whoop ? 0xb7bec7 : 0x7d6cf0, { metal: 0.85, rough: 0.28 });
+  const shaftMat = wmat(null, 0xd9dce1, { metal: 1, rough: 0.2 });
   const props = [];
   for (let i = 0; i < n; i++) {
     const { pos, dir } = layout[i];
     const front = pos[0] > 0;
     const ang = Math.atan2(pos[2], pos[0]);
     const armW = whoop ? 0.004 : Math.max(0.006, L * 0.11);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(L, big ? 0.012 : 0.004, armW), big ? mat(front ? 0xe74c3c : 0xf1f2f6, { roughness: 0.5 }) : frameMat);
+    const arm = new THREE.Mesh(cuv(new THREE.BoxGeometry(L, big ? 0.012 : 0.004, armW)), big ? wmat('mdf', front ? 0xe74c3c : 0xf1f2f6, { rough: 0.35, repeat: 3 }) : frameMat);
     arm.position.set(pos[0] / 2, 0, pos[2] / 2);
     arm.rotation.y = -ang;
     root.add(arm);
     const mg = new THREE.Group();
     mg.position.set(pos[0], plateT, pos[2]);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(bellR * 0.95, bellR, bellH * 0.35, 18), motorMat);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(bellR * 0.95, bellR, bellH * 0.35, 28), motorMat);
     base.position.y = bellH * 0.17;
-    const bell = new THREE.Mesh(new THREE.CylinderGeometry(bellR, bellR, bellH * 0.65, 18), bellMat);
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(bellR * 0.97, bellR, bellH * 0.65, 32), bellMat);
     bell.position.y = bellH * 0.35 + bellH * 0.32;
-    mg.add(base, bell);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(bellR * 0.22, bellR * 0.22, bellH * 0.25, 12), shaftMat);
+    shaft.position.y = bellH * 1.0;
+    mg.add(base, bell, shaft);
     const pr = buildProp(P.prop, front);
     pr.g.position.y = bellH + 0.004;
     pr.disc.position.y = bellH + 0.004;
@@ -140,7 +227,11 @@ export function buildDroneModel(sel) {
   const k = Math.cbrt(vol / (1.9 * 1 * 0.62));
   const batt = new THREE.Mesh(
     new THREE.BoxGeometry(1.9 * k, 0.62 * k, 1 * k),
-    [mat(0x111318), mat(0x111318), mat(0xf5c518, { map: labelTexture(`${P.battery.cells}S ${P.battery.mah}`) }), mat(0x111318), mat(0x222), mat(0x222)],
+    (() => {
+      const shrink = wmat('mdf', 0x15171c, { rough: 0.3, clearcoat: 1, repeat: 0.3 });
+      const label = mat(0xffffff, { roughness: 0.3, map: batteryLabel(P.battery) });
+      return [shrink, shrink, label, label, shrink, shrink];
+    })(),
   );
   const topY = whoop ? 0.01 : big ? 0.047 : 0.032;
   const batTop = (sel.batPos || defaultBatPos(sel)) !== 'bottom';
@@ -149,7 +240,7 @@ export function buildDroneModel(sel) {
   else batt.position.set(bx, topY + 0.31 * k, 0);
   root.add(batt);
   // uçuş kartı yığını
-  const fc = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.03), mat(0x0f5132, { roughness: 0.5 }));
+  const fc = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.03), pcbMat('fc'));
   fc.position.y = big ? 0.02 : 0.015;
   root.add(fc);
   const ex = new Set(sel.extras || []);
@@ -157,8 +248,8 @@ export function buildDroneModel(sel) {
   if (ex.has('cama') || ex.has('camw') || ex.has('o3')) {
     const cs = ex.has('camw') ? 0.012 : 0.019;
     const cam = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(cs, cs, cs), mat(0x15171c));
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(cs * 0.33, cs * 0.38, cs * 0.6, 16), mat(0x050505, { metalness: 0.6, roughness: 0.15 }));
+    const body = new THREE.Mesh(new THREE.BoxGeometry(cs, cs, cs), wmat('anodized', 0x1c1f26, { metal: 0.6, rough: 0.4 }));
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(cs * 0.33, cs * 0.38, cs * 0.6, 24), wmat(null, 0x08090c, { metal: 0.6, rough: 0.08, clearcoat: 1 }));
     lens.rotation.z = -Math.PI / 2;
     lens.position.x = cs * 0.75;
     cam.add(body, lens);
@@ -357,18 +448,72 @@ function padTexture(kind, label) {
   return t;
 }
 
+/** İniş pisti: boyalı işaret dokusu + beton pürüzü (kademeye göre) */
+function padMaterial(p, r) {
+  const m = new THREE.MeshStandardMaterial({ map: padTexture(p.kind, p.label), transparent: p.kind === 'drop', roughness: 0.8 });
+  const d = detailMaps('concrete', Math.max(1, Math.round(r)), Math.max(1, Math.round(r)));
+  if (d.roughnessMap) {
+    m.roughnessMap = d.roughnessMap;
+    m.roughness = Math.min(1, 0.8 / d.meanR);
+  }
+  if (d.normalMap) {
+    m.normalMap = d.normalMap;
+    m.normalScale.set(0.5, 0.5);
+  }
+  return m;
+}
+
+const TREE_TONES = [0x2f6b2f, 0x3a7a34, 0x285e2c, 0x47803a];
+
+/** Zemin: alt bölümlü düzlem, köşe renkleriyle büyük ölçekli çim lekeleri (doku tekrarı belli olmasın) */
+function groundGeometry() {
+  const geo = new THREE.PlaneGeometry(240, 240, 96, 96);
+  if (worldTier() === 'low') return geo;
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) / 240 + 0.5;
+    const v = pos.getY(i) / 240 + 0.5;
+    const n = fbm(u, v, 6, 4, 101);
+    const dry = Math.max(0, Math.min(1, (fbm(u, v, 3, 3, 202) - 0.5) * 3));
+    const k = 0.78 + 0.35 * n;
+    col[i * 3] = k * (0.95 + 0.25 * dry);
+    col[i * 3 + 1] = k * (1 - 0.05 * dry);
+    col[i * 3 + 2] = k * (0.9 - 0.2 * dry);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+
+function groundMaterial() {
+  if (worldTier() === 'low') return new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1 });
+  const set = textureSet('grass');
+  const rep = (t) => {
+    const c = t.clone();
+    c.repeat.set(110, 110);
+    c.needsUpdate = true;
+    return c;
+  };
+  const m = new THREE.MeshStandardMaterial({ color: 0x6f9e4a, map: rep(set.map), roughnessMap: rep(set.roughnessMap), roughness: 1, vertexColors: true });
+  if (worldTier() === 'high') {
+    m.normalMap = rep(set.normalMap);
+    m.normalScale.set(0.45, 0.45);
+  }
+  return m;
+}
+
 /**
  * Uçuş alanı: çim, ağaçlar, binalar, halkalar, pistler, rüzgâr çorabı.
  * obstacles: DroneBody engel listesi; pads: [{ X, Y, r, kind }].
  */
 export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 'home' }]) {
   const g = new THREE.Group();
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1 }));
+  const ground = new THREE.Mesh(groundGeometry(), groundMaterial());
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   g.add(ground);
   // toprak yol
-  const path = new THREE.Mesh(new THREE.PlaneGeometry(60, 3), new THREE.MeshStandardMaterial({ color: 0xa08560, roughness: 1 }));
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(60, 3), worldTier() === 'low' ? new THREE.MeshStandardMaterial({ color: 0xa08560, roughness: 1 }) : wmat('dirt', 0xb39572, { rough: 0.95, repeat: [20, 1] }));
   path.rotation.x = -Math.PI / 2;
   path.position.set(10, 0.005, 5);
   path.receiveShadow = true;
@@ -377,9 +522,9 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
   for (const o of obstacles) {
     if (o.type === 'tree') {
       const t = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, o.trunk + 0.5, 8), mat(0x6b4f2a, { roughness: 0.95 }));
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, o.trunk + 0.5, 10), wmat('wood', 0x6b4f2a, { rough: 0.95, rotate: Math.PI / 2, repeat: [1, 2], normal: 2 }));
       trunk.position.y = (o.trunk + 0.5) / 2;
-      const leaf = mat(0x2f6b2f, { roughness: 0.9 });
+      const leaf = wmat('grass', TREE_TONES[Math.abs(Math.round(o.x * 7 + o.z * 3)) % TREE_TONES.length], { rough: 0.85, repeat: 3, normal: 1.5 });
       const c1 = new THREE.Mesh(new THREE.ConeGeometry(o.r, (o.h - o.trunk) * 0.7, 10), leaf);
       c1.position.y = o.trunk + (o.h - o.trunk) * 0.35;
       const c2 = new THREE.Mesh(new THREE.ConeGeometry(o.r * 0.7, (o.h - o.trunk) * 0.55, 10), leaf);
@@ -390,8 +535,8 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
       g.add(t);
     } else if (o.type === 'box' && o.style === 'tower') {
       // kafes iletişim kulesi: dört ayak, çapraz kuşaklar, kırmızı-beyaz bantlar, tepede anten ve ikaz lambası
-      const red = mat(0xd9342b, { roughness: 0.5, metalness: 0.4 });
-      const white = mat(0xf1f5f9, { roughness: 0.5, metalness: 0.4 });
+      const red = wmat('anodized', 0xd9342b, { rough: 0.4, metal: 0.45 });
+      const white = wmat('anodized', 0xf1f5f9, { rough: 0.4, metal: 0.45 });
       const hw = o.w / 2 - 0.15;
       const hd = o.d / 2 - 0.15;
       const band = 2.5;
@@ -428,22 +573,23 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8), new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2010, emissiveIntensity: 1.5 }));
       lamp.position.set(o.x, o.h + 3.1, o.z);
       g.add(mast, lamp);
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(o.w + 1, 0.2, o.d + 1), mat(0x9ca3af, { roughness: 0.9 }));
+      const pad = new THREE.Mesh(boxUV(new THREE.BoxGeometry(o.w + 1, 0.2, o.d + 1), 3), wmat('concrete', 0xa3a9b1, { rough: 0.9 }));
       pad.position.set(o.x, 0.1, o.z);
       pad.receiveShadow = true;
       g.add(pad);
     } else if (o.type === 'box') {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, o.d), mat(0xc8b8a0, { roughness: 0.85 }));
+      // cephe: kat ve pencere dokusu (4 pencere ≈ 12 m), çatı: beton döşeme + parapet
+      const b = new THREE.Mesh(boxUV(new THREE.BoxGeometry(o.w, o.h, o.d), 12, { offset: [0, o.h / 2, 0] }), wmat('facade', 0xd9cbb3, { rough: 0.85 }));
       b.position.set(o.x, o.h / 2, o.z);
       b.castShadow = b.receiveShadow = true;
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(o.w + 0.3, 0.2, o.d + 0.3), mat(0x7f2f1f));
+      const roof = new THREE.Mesh(boxUV(new THREE.BoxGeometry(o.w + 0.3, 0.2, o.d + 0.3), 3), wmat('concrete', 0x8a6a5a, { rough: 0.9 }));
       roof.position.set(o.x, o.h + 0.1, o.z);
       roof.castShadow = true;
       g.add(b, roof);
     } else if (o.type === 'pipe') {
       // yerdeki boru hattı: sarı boru parçaları, eklem flanşları, başta vana
-      const pm = mat(0xe0b020, { roughness: 0.5, metalness: 0.3 });
-      const fm = mat(0x6b7280, { roughness: 0.5, metalness: 0.5 });
+      const pm = wmat('anodized', 0xe0b020, { rough: 0.45, metal: 0.35 });
+      const fm = wmat('brushed', 0x7b828f, { rough: 0.4, metal: 0.8 });
       for (let i = 1; i < o.pts.length; i++) {
         const [ax, ay] = o.pts[i - 1];
         const [bx, by] = o.pts[i];
@@ -500,7 +646,7 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
     const r = p.r || 1;
     const m = new THREE.Mesh(
       p.kind === 'drop' || p.kind === 'photo' ? new THREE.PlaneGeometry(2 * r, 2 * r) : new THREE.CircleGeometry(r, 48),
-      new THREE.MeshStandardMaterial({ map: padTexture(p.kind, p.label), transparent: p.kind === 'drop', roughness: 0.8 }),
+      padMaterial(p, r),
     );
     m.rotation.x = -Math.PI / 2;
     m.position.set(p.X, 0.012, -p.Y);
@@ -509,12 +655,12 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
   }
   // rüzgâr çorabı
   const ws = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 4, 8), mat(0xdddddd, { metalness: 0.5 }));
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 4, 12), wmat('brushed', 0xdadde2, { metal: 0.9, rough: 0.3 }));
   pole.position.y = 2;
   ws.add(pole);
   const sockPivot = new THREE.Group();
   sockPivot.position.y = 3.9;
-  const sockMat = new THREE.MeshStandardMaterial({ color: 0xff5a1f, roughness: 0.8, side: THREE.DoubleSide });
+  const sockMat = wmat('fabric', 0xff5a1f, { rough: 0.9, side: THREE.DoubleSide, repeat: 2 });
   const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.28, 1.4, 12, 1, true), sockMat);
   sock.rotation.z = -Math.PI / 2;
   sock.position.x = 0.7;
@@ -562,28 +708,33 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
 }
 
 /** Gökyüzü + ışıklar + sis. */
-export function addSky(scene, coarse) {
-  scene.background = new THREE.Color(0x9fc9ef);
-  scene.fog = new THREE.Fog(0x9fc9ef, 60, 180);
-  const hemi = new THREE.HemisphereLight(0xdff1ff, 0x4f6b3a, 0.9);
-  const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+export function addSky(scene, coarse, renderer = null) {
+  let backdrop = null;
+  if (renderer) backdrop = applyBackdrop(renderer, scene, 'sky');
+  else scene.background = new THREE.Color(0x9fc9ef);
+  scene.fog = new THREE.Fog(renderer ? 0xcfdde5 : 0x9fc9ef, 55, 165);
+  const envOn = !!scene.environment;
+  const hemi = new THREE.HemisphereLight(0xdff1ff, 0x4f6b3a, envOn ? 0.45 : 0.9);
+  const sun = new THREE.DirectionalLight(0xfff3df, envOn ? 2.4 : 2.0);
   sun.position.set(30, 50, 20);
-  sun.castShadow = !coarse;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = renderer ? renderer.shadowMap.enabled : !coarse;
+  const ss = renderer ? shadowSize(renderer, 2048) : 2048;
+  sun.shadow.mapSize.set(ss, ss);
   const sc = sun.shadow.camera;
   sc.left = sc.bottom = -40;
   sc.right = sc.top = 40;
   sc.near = 1;
   sc.far = 140;
   sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
   scene.add(hemi, sun, sun.target);
-  return { hemi, sun };
+  return { hemi, sun, backdrop };
 }
 
 /** Takip görevi için küçük kara aracı (üstünde turuncu iniş platformu); +X ileri. */
 export function buildRover() {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.0), mat(0x2b6cb0, { roughness: 0.5, metalness: 0.3 }));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.0), wmat(null, 0x2b6cb0, { rough: 0.3, metal: 0.35, clearcoat: 1 }));
   body.position.y = 0.45;
   const cab = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.9), mat(0x1e293b, { roughness: 0.2, metalness: 0.6 }));
   cab.position.set(0.45, 0.85, 0);
@@ -596,7 +747,7 @@ export function buildRover() {
   g.add(body, cab, deck, ant, led);
   const wheels = [];
   for (const [x, z] of [[0.5, 0.55], [0.5, -0.55], [-0.5, 0.55], [-0.5, -0.55]]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.18, 18), mat(0x111111, { roughness: 0.9 }));
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.18, 28), wmat('tread', 0x1c1c1e, { rough: 0.85, repeat: [3, 1], rotate: Math.PI / 2, normal: 1.4 }));
     w.rotation.x = Math.PI / 2;
     w.position.set(x, 0.25, z);
     g.add(w);

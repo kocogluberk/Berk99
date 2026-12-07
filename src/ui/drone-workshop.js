@@ -8,9 +8,18 @@ import { DroneBody, qEuler } from '../drone/dynamics.js';
 import { FlightController, stepFlight, MODES, PID_PROFILES } from '../drone/fc.js';
 import { MISSIONS, MISSION_API, MissionRun, rankScore } from '../drone/mission.js';
 import { MANEUVERS, runManeuver } from '../drone/tune.js';
+import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js';
+import { wmat } from '../models/real/textures.js';
 import { buildDroneModel, buildFlyWorld, addSky, buildRover, buildVictim, buildSearchArea, buildSlung, buildParcel } from './drone-scene.js';
 import { highlight } from './editor.js';
 import { t } from '../i18n.js';
+
+/** Paylaşılan (önbellekli) doku malzemelerine dokunmadan malzeme ve dokularını serbest bırakır */
+function disposeMat(m) {
+  if (m.userData?.shared) return;
+  m.map?.dispose();
+  m.dispose();
+}
 
 const W_COLORS = ['#8b7cf6', '#06b6d4', '#22c55e', '#f59e0b', '#ef4444', '#eab308', '#ec4899', '#64748b', '#94a3b8'];
 const fmtShift = (v) => (v === 0 ? 'ortada' : `${Math.abs(v)} mm ${v > 0 ? 'öne' : 'geriye'}`);
@@ -1692,12 +1701,7 @@ export class DroneWorkshop {
     const host = this.$('.dw-canvas');
     const coarse = matchMedia('(pointer: coarse)').matches;
     this.coarse = coarse;
-    const r = new THREE.WebGLRenderer({ antialias: !coarse, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-    r.setPixelRatio(Math.min(coarse ? 1.5 : 2, window.devicePixelRatio || 1));
-    r.outputColorSpace = THREE.SRGBColorSpace;
-    r.shadowMap.enabled = !coarse;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
+    const r = makeWorldRenderer();
     host.innerHTML = '';
     host.appendChild(r.domElement);
     this.renderer = r;
@@ -1756,11 +1760,10 @@ export class DroneWorkshop {
     this.scene?.traverse((o) => {
       o.geometry?.dispose();
       const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
-      for (const m of ms) {
-        m.map?.dispose();
-        m.dispose();
-      }
+      for (const m of ms) disposeMat(m);
     });
+    this._backdrop?.dispose();
+    this._backdrop = null;
   }
 
   _buildDroneMesh() {
@@ -1770,7 +1773,7 @@ export class DroneWorkshop {
       this.drone.group.traverse((o) => {
         o.geometry?.dispose();
         const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
-        ms.forEach((m) => (m.map?.dispose(), m.dispose()));
+        ms.forEach(disposeMat);
       });
     }
     this.drone = buildDroneModel(this.sel);
@@ -1787,12 +1790,14 @@ export class DroneWorkshop {
     }
     this._disposeScene();
     const s = new THREE.Scene();
-    s.background = new THREE.Color(0x1b1e2e);
-    const hemi = new THREE.HemisphereLight(0xe8eeff, 0x30303a, 1.1);
-    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    this._backdrop = applyBackdrop(this.renderer, s, 'studio');
+    const envOn = !!s.environment;
+    const hemi = new THREE.HemisphereLight(0xe8eeff, 0x30303a, envOn ? 0.55 : 1.1);
+    const key = new THREE.DirectionalLight(0xffffff, envOn ? 2.4 : 2.2);
     key.position.set(1, 2, 1.4);
-    key.castShadow = !this.coarse;
-    key.shadow.mapSize.set(1024, 1024);
+    key.castShadow = this.renderer.shadowMap.enabled;
+    key.shadow.mapSize.set(shadowSize(this.renderer, 2048), shadowSize(this.renderer, 2048));
+    key.shadow.bias = -0.0003;
     const sc = key.shadow.camera;
     sc.left = sc.bottom = -1;
     sc.right = sc.top = 1;
@@ -1816,7 +1821,12 @@ export class DroneWorkshop {
     // döner tabla: model + ölçek halkası
     const span = d.dims.span;
     this.turn.clear();
-    const plate = new THREE.Mesh(new THREE.CylinderGeometry(span * 0.75, span * 0.78, span * 0.02, 64), new THREE.MeshStandardMaterial({ color: 0x2a2f45, roughness: 0.7 }));
+    // döner tabla: fırçalanmış alüminyum kenar + üstte kauçuk mat
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(span * 0.75, span * 0.78, span * 0.02, 96), [
+      wmat('brushed', 0x8d95a3, { metal: 0.9, rough: 0.35, repeat: [6, 1] }),
+      wmat('vinyl', 0x272b3d, { rough: 0.85, repeat: 3 }),
+      wmat('vinyl', 0x272b3d, { rough: 0.85, repeat: 3 }),
+    ]);
     plate.position.y = -span * 0.08;
     plate.receiveShadow = true;
     const grid = new THREE.PolarGridHelper(span * 0.74, 8, 4, 64, 0x4b5075, 0x3a3f5e);
@@ -1848,7 +1858,7 @@ export class DroneWorkshop {
     }
     this._disposeScene();
     const s = new THREE.Scene();
-    addSky(s, this.coarse);
+    this._backdrop = addSky(s, this.coarse, this.renderer).backdrop;
     let obstacles;
     let pads;
     if (key === 'fly') {
