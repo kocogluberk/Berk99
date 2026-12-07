@@ -109,6 +109,15 @@ export function makePost(renderer, scene, camera, opts = {}) {
   ao.setSize(w, h);
   // normal/derinlik çiziminde sahne arka planı kapatılır: dokulu arka plan düzlemi overrideMaterial ile
   // dünya uzayında çizilip derinliğe yazılıyor ve ekranın yarısını yanlışça gölgeliyordu
+  // derinliğe yazmayan saydam yüzeyler (ışınlar, hayalet tur, pervane diski, iz) AO'ya katılmaz
+  const aoHide = ao.overrideVisibility.bind(ao);
+  ao.overrideVisibility = () => {
+    aoHide();
+    ao.scene.traverse((o) => {
+      const m = o.material;
+      if (o.visible && m && !Array.isArray(m) && m.transparent && (!m.depthWrite || m.opacity < 0.5)) o.visible = false;
+    });
+  };
   const aoOverride = ao.renderOverride.bind(ao);
   ao.renderOverride = (r, m, t, c, a) => {
     const bg = ao.scene.background;

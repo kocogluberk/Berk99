@@ -293,7 +293,7 @@ const GEN = {
   glass(N) {
     return field(N, (u, v) => {
       const sm = smudge(u, v, 121);
-      return { h: 0.5, c: [1, 1, 1], r: 0.15 + 0.85 * sm };
+      return { h: 0.5, c: [1, 1, 1], r: 0.4 + 0.6 * sm };
     });
   },
   // ağaç kabuğu: v boyunca (gövde yönü) uzanan derin oluklar
@@ -574,7 +574,7 @@ export function wmat(kind, color, opts = {}) {
   }
   if (physical && clearcoat) {
     // cila üstünde leke / parmak izi
-    m.clearcoatRoughness = 0.3;
+    m.clearcoatRoughness = 0.2;
     m.clearcoatRoughnessMap = textureSet('glass').roughnessMap;
   }
   if (!physical && clearcoat) m.roughness = Math.max(0.12, rough * 0.6); // cilanın yerine daha parlak yüzey
