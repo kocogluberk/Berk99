@@ -3,17 +3,21 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CATALOG, EXTRAS, PRESETS } from '../drone/catalog.js';
-import { analyze, curves } from '../drone/design.js';
+import { analyze, curves, defaultBatPos } from '../drone/design.js';
 import { DroneBody, qEuler } from '../drone/dynamics.js';
 import { FlightController, stepFlight, MODES, PID_PROFILES } from '../drone/fc.js';
-import { MISSIONS, MISSION_API, MissionRun } from '../drone/mission.js';
+import { MISSIONS, MISSION_API, MissionRun, rankScore } from '../drone/mission.js';
 import { MANEUVERS, runManeuver } from '../drone/tune.js';
 import { buildDroneModel, buildFlyWorld, addSky } from './drone-scene.js';
 import { highlight } from './editor.js';
 
+const W_COLORS = ['#8b7cf6', '#06b6d4', '#22c55e', '#f59e0b', '#ef4444', '#eab308', '#ec4899', '#64748b', '#94a3b8'];
+const fmtShift = (v) => (v === 0 ? 'ortada' : `${Math.abs(v)} mm ${v > 0 ? 'öne' : 'geriye'}`);
+
 const KEY = {
   design: 'devre3b.droneDesign',
   best: 'devre3b.droneBest',
+  board: 'devre3b.droneBoard',
   code: 'devre3b.droneCode.',
   pid: 'devre3b.dronePid',
 };
@@ -481,8 +485,18 @@ export class DroneWorkshop {
         .join('')}</div>
       <label class="rw-field">Faydalı yük: <b class="dw-payv">${sel.payload || 0} g</b>
         <input type="range" class="dw-payload" min="0" max="1500" step="10" value="${sel.payload || 0}"></label>
+      <h4>Pil yerleşimi</h4>
+      <div class="rw-seg dw-batpos">${[
+        ['top', 'Üstte'],
+        ['bottom', 'Altta'],
+      ]
+        .map(([k, n]) => `<button type="button" data-bat="${k}" class="${(sel.batPos || defaultBatPos(sel)) === k ? 'on' : ''}">${n}</button>`)
+        .join('')}</div>
+      <label class="rw-field">İleri/geri kaydır: <b class="dw-bsv">${fmtShift(sel.batShift || 0)}</b>
+        <input type="range" class="dw-bshift" min="-40" max="40" step="2" value="${sel.batShift || 0}"></label>
       <h4>Ağırlık dağılımı</h4>
       <div class="dw-wbars">${this._weightBars(A)}</div>
+      ${this._balanceInfo(A)}
       <p class="muted dw-note">Fiyatlar yaklaşık (2026), yalnızca karşılaştırma içindir. Hesaplar deniz seviyesi, 25 °C, pil %85 dolu kabul eder.</p>`;
     side.querySelector('.dw-preset').onchange = (e) => e.target.value && this.applyPreset(e.target.value);
     side.querySelectorAll('[data-cat]').forEach(
@@ -500,6 +514,20 @@ export class DroneWorkshop {
           this._designChanged();
         }),
     );
+    side.querySelectorAll('[data-bat]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          this.sel.batPos = b.dataset.bat;
+          this._designChanged();
+        }),
+    );
+    const bs = side.querySelector('.dw-bshift');
+    bs.oninput = () => (side.querySelector('.dw-bsv').textContent = fmtShift(+bs.value));
+    bs.onchange = () => {
+      this.sel.batShift = +bs.value;
+      this._designChanged();
+    };
+    this._drawDonut(side.querySelector('.dw-donut'), A);
     const pl = side.querySelector('.dw-payload');
     pl.oninput = () => (side.querySelector('.dw-payv').textContent = `${pl.value} g`);
     pl.onchange = () => {
@@ -559,12 +587,61 @@ export class DroneWorkshop {
 
   _weightBars(A) {
     const tot = A.weight.total;
-    const cols = ['#8b7cf6', '#06b6d4', '#22c55e', '#f59e0b', '#ef4444', '#eab308', '#ec4899', '#64748b', '#94a3b8'];
     const rows = A.weight.items.filter(([, w]) => w > 0);
-    return `<div class="dw-wstack">${rows.map(([, w], i) => `<i style="flex:${w};background:${cols[i % cols.length]}"></i>`).join('')}</div>
+    const cols = W_COLORS;
+    return `<div class="dw-wdonut"><canvas class="dw-donut" width="120" height="120" aria-label="Ağırlık pasta grafiği"></canvas>
       <ul class="dw-wlist">${rows
         .map(([n, w], i) => `<li><i style="background:${cols[i % cols.length]}"></i>${esc(n)}<span>${nf(w, w < 10 ? 1 : 0)} g · %${Math.round((w / tot) * 100)}</span></li>`)
-        .join('')}</ul>`;
+        .join('')}</ul></div>`;
+  }
+
+  /** Halka (donut) grafik: parçaların ağırlık payları; ortada toplam. */
+  _drawDonut(cv, A) {
+    if (!cv) return;
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    const S = 120;
+    cv.width = S * dpr;
+    cv.height = S * dpr;
+    cv.style.width = cv.style.height = `${S}px`;
+    const g = cv.getContext('2d');
+    if (!g) return;
+    g.scale(dpr, dpr);
+    const rows = A.weight.items.filter(([, w]) => w > 0);
+    const tot = A.weight.total;
+    let a = -Math.PI / 2;
+    rows.forEach(([, w], i) => {
+      const da = (w / tot) * Math.PI * 2;
+      g.beginPath();
+      g.arc(S / 2, S / 2, 56, a, a + da);
+      g.arc(S / 2, S / 2, 34, a + da, a, true);
+      g.closePath();
+      g.fillStyle = W_COLORS[i % W_COLORS.length];
+      g.fill();
+      a += da;
+    });
+    const css = getComputedStyle(cv);
+    g.fillStyle = css.color || '#e5e7eb';
+    g.textAlign = 'center';
+    g.font = '600 15px system-ui, sans-serif';
+    g.fillText(`${Math.round(tot)} g`, S / 2, S / 2 + 2);
+    g.font = '10px system-ui, sans-serif';
+    g.globalAlpha = 0.7;
+    g.fillText('toplam', S / 2, S / 2 + 16);
+  }
+
+  /** Ağırlık merkezi ve askıda motor yükleri. */
+  _balanceInfo(A) {
+    const b = A.balance;
+    const side = Math.abs(b.x) < 0.5 ? 'tam ortada' : `${nf(Math.abs(b.x), 1)} mm ${b.x > 0 ? 'önde' : 'arkada'}`;
+    const cls = b.maxLoad > 1.12 ? 'warn' : 'good';
+    const bars = b.loads
+      .map((l, i) => `<span title="Motor ${i + 1}: askıda ×${nf(l, 2)}"><small>×${nf(l, 2)}</small><i style="height:${Math.round((l / b.maxLoad) * 60)}%"></i><small>M${i + 1}${b.x !== 0 ? (Math.abs(b.loads[i] - 1) < 1e-6 ? '' : l > 1 ? ' ön' : ' arka') : ''}</small></span>`)
+      .join('');
+    return `<div class="dw-cg ${cls}">
+      <p><b>Ağırlık merkezi:</b> ${side} · ${nf(Math.abs(b.z), 0)} mm ${b.z >= 0 ? 'motor tablasının üstünde' : 'altında'}</p>
+      <p class="muted">Ön motorlar yükün %${Math.round(b.front * 100)}'ini taşır; en yüklü motor eşit payın ×${nf(b.maxLoad, 2)} katını taşır.</p>
+      <div class="dw-loads" aria-label="Motor başına askı yükü">${bars}</div>
+    </div>`;
   }
 
   // ============================================================ UÇ
@@ -579,7 +656,8 @@ export class DroneWorkshop {
         <button type="button" class="dw-land" title="Bulunduğun yere in (L)">🛬 İn</button>
         <button type="button" class="dw-rth" title="Eve dön (H)" ${hasGps ? '' : 'disabled'}>🏠 Eve dön</button>
       </div>
-      <button type="button" class="dw-reset" title="Kalkış pistine al (R)">↺ Baştan</button>
+      <div class="dw-flyacts2"><button type="button" class="dw-reset" title="Kalkış pistine al (R)">↺ Baştan</button>
+      <button type="button" class="dw-flycsv" title="Son 30 saniyenin kara kutu kaydı: hedef/ölçülen açısal hız, PID terimleri, motorlar, pil">⬇ Uçuş kaydı (CSV)</button></div>
       <h4>Uçuş modu</h4>
       <div class="rw-seg dw-modes">${['acro', 'angle', 'alt', 'pos']
         .map((m, i) => `<button type="button" data-mode="${m}" title="${esc(MODES[m].name)} (${i + 1})" ${m === 'pos' && !hasGps ? 'disabled' : ''}>${MODES[m].short}</button>`)
@@ -614,6 +692,11 @@ export class DroneWorkshop {
     $('.dw-land').onclick = () => this.fc?.land();
     $('.dw-rth').onclick = () => this.fc?.armed && this.fc.setMode('rth');
     $('.dw-reset').onclick = () => this._resetFlight();
+    $('.dw-flycsv').onclick = () => {
+      const csv = this.fc?.bb?.csv();
+      if (!csv) return this.o.toast?.('Henüz uçuş kaydı yok: önce uç.', 'warn');
+      this.o.save?.({ name: `drone-ucus-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`, data: csv, mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
+    };
     side.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => this._setFlyMode(b.dataset.mode)));
     side.querySelectorAll('[data-cam]').forEach((b) => (b.onclick = () => this.setCam(b.dataset.cam)));
     $('.dw-fpv').oninput = (e) => {
@@ -1195,6 +1278,7 @@ export class DroneWorkshop {
         .map(([k, n]) => `<button type="button" data-cam="${k}" class="${k === this.cam ? 'on' : ''}">${n}</button>`)
         .join('')}</div>
       <div class="dw-result" hidden></div>
+      <details class="dw-board"${(load(KEY.board, {})[id] || []).length ? '' : ' hidden'}><summary>🏆 Skor tablosu (ilk 10)</summary><div class="dw-boardlist">${this._boardHtml(id)}</div></details>
       <details class="dw-api"><summary>Drone komutları</summary><table>${MISSION_API.map(
         ([tr, en, d]) => `<tr><td><code>${esc(tr)}</code><br><small class="muted">${esc(en)}</small></td><td>${esc(d)}</td></tr>`,
       ).join('')}<tr><td><code>Serial.println(x)</code></td><td>Seri ekrana yaz.</td></tr></table></details>`;
@@ -1238,6 +1322,15 @@ export class DroneWorkshop {
       paint();
     };
     const $ = (s) => side.querySelector(s);
+    $('.dw-board').onclick = (e) => {
+      if (!e.target.closest('.dw-boardclr')) return;
+      const boards = load(KEY.board, {});
+      delete boards[this.misId];
+      save(KEY.board, boards);
+      const bd = $('.dw-board');
+      bd.querySelector('.dw-boardlist').innerHTML = this._boardHtml(this.misId);
+      bd.hidden = true;
+    };
     $('.dw-mis').onchange = (e) => {
       this.misId = e.target.value;
       this.misRun = null;
@@ -1284,6 +1377,27 @@ export class DroneWorkshop {
     this._missionDone();
   }
 
+  /** Tasarımın kısa adı: hazır tasarımla aynıysa onun adı, değilse gövde + motor. */
+  _designLabel() {
+    const s = this.sel;
+    const same = (p) => ['frame', 'motor', 'prop', 'esc', 'battery', 'fc'].every((k) => p[k] === s[k]);
+    const pre = Object.values(PRESETS).find(same);
+    if (pre) return pre.name;
+    return `${CATALOG.frame[s.frame]?.name || s.frame} · ${CATALOG.motor[s.motor]?.name || s.motor}`;
+  }
+
+  _boardHtml(id, hi = 0) {
+    const list = load(KEY.board, {})[id] || [];
+    if (!list.length) return '<p class="muted">Henüz kayıt yok.</p>';
+    const d = (ms) => new Date(ms).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' });
+    return `<ol class="dw-scores">${list
+      .map(
+        (e, i) =>
+          `<li class="${i + 1 === hi ? 'me' : ''}"><b>${e.score}</b><span>${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)}</span><span>${nf(e.t, 1)} s · ${e.mah} mAh</span><small title="${esc(e.design || '')}">${esc(e.design || '')} · ${d(e.date)}</small></li>`,
+      )
+      .join('')}</ol><button type="button" class="dw-boardclr small">Tabloyu temizle</button>`;
+  }
+
   _missionDone() {
     const run = this.misRun;
     const side = this.$('.dw-side');
@@ -1296,12 +1410,23 @@ export class DroneWorkshop {
     box.className = `dw-result ${r.ok ? 'ok' : 'bad'}`;
     let rec = '';
     if (r.ok) {
+      const boards = load(KEY.board, {});
+      const entry = { score: r.score, stars: r.stars, t: r.t, mah: Math.round(r.mah || 0), date: Date.now(), design: this._designLabel() };
+      const { list, rank } = rankScore(boards[this.misId], entry);
+      boards[this.misId] = list;
+      save(KEY.board, boards);
+      if (rank) rec += `<br>📋 Skor tablosunda ${rank}. sıra`;
+      const bd = side.querySelector('.dw-board');
+      if (bd) {
+        bd.hidden = false;
+        bd.querySelector('.dw-boardlist').innerHTML = this._boardHtml(this.misId, rank);
+      }
       const best = load(KEY.best, {});
       const prev = best[this.misId];
       if (!prev || r.score > prev.score || (r.score === prev.score && r.t < prev.t)) {
         best[this.misId] = { score: r.score, stars: r.stars, t: r.t, date: Date.now() };
         save(KEY.best, best);
-        rec = '<br>🏆 Yeni rekor!';
+        rec = '<br>🏆 Yeni rekor!' + rec;
         side.querySelector('.dw-best').textContent = `En iyi: ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ${r.score} puan · ${nf(r.t, 1)} s`;
         this.o.onMission?.(this.misId, r);
       }
@@ -1477,6 +1602,7 @@ export class DroneWorkshop {
     grid.position.y = -span * 0.069;
     this.turn.add(plate, grid);
     this.turn.add(d.group);
+    if (d.cg) d.cg.visible = true;
     d.group.position.set(0, 0, 0);
     d.group.quaternion.identity();
     const cam = this.camera;

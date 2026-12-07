@@ -82,7 +82,8 @@ export class DroneBody {
   constructor(sel, opts = {}) {
     this.sel = sel;
     this.m = physicalModel(sel);
-    this.layout = motorLayout(this.m.n, this.m.arm);
+    // itki momentleri ağırlık merkezine göre: AM öndeyse motorlar ona göre geride kalır
+    this.layout = motorLayout(this.m.n, this.m.arm).map((L) => ({ ...L, pos: [L.pos[0] - (this.m.cgX || 0), 0, L.pos[2]] }));
     this.opts = { wind: [0, 0, 0], gust: 0, noise: 1, seed: 7, ...opts };
     this.reset();
   }

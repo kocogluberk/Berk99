@@ -108,6 +108,8 @@ export class FlightController {
     this.tauM = M.Jr / (kt * kt / P.motor.rm + (2 * h.motor.Q) / w);
     this.sx = this.layout.reduce((s, L) => s + L.pos[2] * L.pos[2], 0); // roll kolu (gövde z)
     this.sz = this.layout.reduce((s, L) => s + L.pos[0] * L.pos[0], 0); // pitch kolu (gövde x)
+    this.armX = this.layout.reduce((s, L) => s + Math.abs(L.pos[0]), 0);
+    this.armZ = this.layout.reduce((s, L) => s + Math.abs(L.pos[2]), 0);
     // temel kazançlar (Betaflight "45/80/30/120" bunlara karşılık gelir)
     const tm = clamp(this.tauM, 0.008, 0.25);
     this.base = { p: TUNE.kp / tm, i: TUNE.ki / tm, d: TUNE.kd, ff: 0.6 };
@@ -402,7 +404,8 @@ export class FlightController {
       const relax = 1 - clamp(spHp / (30 * D2R), 0, 1);
       let iNew = this.I[ax] + Ki * err * DT * relax;
       // anti-windup: doymada ve yerdeyken I donar, sınır
-      const iLim = 12;
+      // sınır: eksenin kontrol otoritesinin ~%15'i (ağırlık merkezi kaymasını tutabilsin), en az 12 rad/s²
+      const iLim = isYaw ? 12 : Math.max(12, (0.15 * this.kT * 0.5 * (k === 0 ? this.armZ : this.armX)) / I);
       if (this.sat && Math.sign(err) === Math.sign(this.I[ax])) iNew = this.I[ax];
       if (this._grounded) iNew *= 0.98;
       this.I[ax] = clamp(iNew, -iLim, iLim);

@@ -507,3 +507,14 @@ export class MissionRun {
 
 export { toW };
 export const MISSION_G = G;
+
+/**
+ * Skor tablosuna ekle: puana göre azalan, eşitlikte kısa süre önde; en çok `max` kayıt.
+ * Dönüş: { list, rank } (rank 1'den başlar; tabloya giremezse 0).
+ */
+export function rankScore(list, entry, max = 10) {
+  const all = [...(Array.isArray(list) ? list : []), entry].sort((a, b) => b.score - a.score || a.t - b.t || a.date - b.date);
+  const top = all.slice(0, max);
+  const i = top.indexOf(entry);
+  return { list: top, rank: i + 1 };
+}

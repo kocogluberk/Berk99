@@ -135,6 +135,73 @@ export function weights(sel) {
   return { items, total };
 }
 
+/** Ekipmanın gövdedeki yeri: x ileri (yarıçap R'nin oranı), z yukarı (mm). */
+const EXTRA_POS = {
+  rx: [-0.3, 5],
+  gps: [-0.35, 30],
+  camw: [0.3, 5],
+  cama: [0.35, 5],
+  o3: [-0.1, 10],
+  hd: [0.15, 35],
+  gimbal: [0.3, -40],
+  lidar: [0, -8],
+};
+
+/** Pilin varsayılan yeri: büyük gövdede altta, diğerlerinde üstte. */
+export const defaultBatPos = (sel) => (parts(sel).frame.wheelbase >= 400 ? "bottom" : "top");
+
+/**
+ * Ağırlık merkezi ve askıda motor yükleri.
+ * sel.batPos: 'top' | 'bottom', sel.batShift: pilin ileri kayması (mm, + ön).
+ * Dönüş: { x, z (mm; x + ön, z + yukarı), loads: [motor başına askı payı, 1 = eşit], maxLoad, front (ön motorların payı) }
+ */
+export function balance(sel) {
+  const P = parts(sel);
+  const W = weights(sel);
+  const n = P.frame.arms;
+  const R = P.frame.wheelbase / 2;
+  const pos = new Map([
+    ["Gövde", [0, 0]],
+    ["Motorlar", [0, 12]],
+    ["Pervaneler", [0, 22]],
+    ["ESC", [0, 6]],
+    ["Uçuş kartı", [0, 12]],
+    ["Yük", [0, -50]],
+    ["Kablo, vida, bant", [0, 0]],
+  ]);
+  const top = (sel.batPos || defaultBatPos(sel)) !== "bottom";
+  const th = 2.2 * Math.cbrt(P.battery.weight);
+  pos.set("Pil", [+sel.batShift || 0, top ? 14 + th : -(10 + th)]);
+  let ex = 0;
+  let ez = 0;
+  let ew = 0;
+  for (const k of sel.extras || []) {
+    const e = EXTRAS[k];
+    const [fx, z] = EXTRA_POS[k] || [0, 0];
+    if (!e) continue;
+    ex += e.weight * fx * R;
+    ez += e.weight * z;
+    ew += e.weight;
+  }
+  pos.set("Ekipman", ew ? [ex / ew, ez / ew] : [0, 0]);
+  let mx = 0;
+  let mz = 0;
+  const items = W.items.map(([name, w]) => {
+    const [x, z] = pos.get(name) || [0, 0];
+    mx += w * x;
+    mz += w * z;
+    return [name, w, x, z];
+  });
+  const x = mx / W.total;
+  const z = mz / W.total;
+  // en küçük normlu itki dağılımı: Σf = 1, Σf·xi = x (yunuslama dengesi), yuvarlanma simetrik
+  const xs = Array.from({ length: n }, (_, i) => R * Math.cos((n === 4 ? Math.PI / 4 : Math.PI / 6) + (i * 2 * Math.PI) / n));
+  const sxx = xs.reduce((s, v) => s + v * v, 0);
+  const loads = xs.map((xi) => (1 / n + (x * xi) / sxx) * n);
+  const front = xs.reduce((s, xi, i) => s + (xi > 1e-9 ? loads[i] / n : Math.abs(xi) <= 1e-9 ? loads[i] / n / 2 : 0), 0);
+  return { x, z, items, loads, maxLoad: Math.max(...loads), front, top };
+}
+
 /**
  * Tüm tasarım: N motor aynı gazla. Pil iç direnciyle sarkma, ESC'de duty → pil akımı = duty·I_motor.
  * throttle 0..1 → { V, Ibat, motor{...}, thrust (N toplam) }
@@ -321,11 +388,24 @@ export function analyze(sel) {
       "info",
       `Kalkış ağırlığı ${Math.round(W.total)} g: 250 g sınırına çok yakın.`,
     );
+  const bal = balance(sel);
+  const off = Math.abs(bal.x);
+  if (bal.maxLoad * hoverThr > 0.92)
+    add(
+      "err",
+      `Ağırlık merkezi ${off.toFixed(0)} mm ${bal.x > 0 ? "önde" : "arkada"}: en yüklü motor askıda bile tam gaza dayanıyor. Pili ${bal.x > 0 ? "geriye" : "öne"} kaydır.`,
+    );
+  else if (bal.maxLoad > 1.12)
+    add(
+      "warn",
+      `Ağırlık merkezi ${off.toFixed(0)} mm ${bal.x > 0 ? "önde" : "arkada"}: ${bal.x > 0 ? "ön" : "arka"} motorlar askıda %${Math.round((bal.maxLoad - 1) * 100)} fazla çalışır, ısınır ve yunuslama otoritesi azalır. Pili ${bal.x > 0 ? "geriye" : "öne"} kaydır.`,
+    );
   if (!warn.length) add("ok", "Tasarım dengeli: itki, akım ve pil uyumlu.");
   return {
     parts: P,
     arms: n,
     weight: W,
+    balance: bal,
     mass,
     full,
     hover,
@@ -398,5 +478,6 @@ export function physicalModel(sel) {
     cq,
     Jr,
     cda: P.frame.cda,
+    cgX: balance(sel).x / 1000, // ağırlık merkezinin ileri kayması (m)
   };
 }

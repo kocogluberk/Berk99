@@ -1,7 +1,7 @@
 // Drone atölyesi 3B yapıcıları: seçilen parçalardan gerçek ölçülü drone modeli ve uçuş alanı.
 // Birimler metre; dünya ekseni three.js ile aynı (y yukarı, x doğu, z güney).
 import * as THREE from 'three';
-import { parts } from '../drone/design.js';
+import { parts, defaultBatPos, balance } from '../drone/design.js';
 import { motorLayout } from '../drone/dynamics.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, ...o });
@@ -143,8 +143,10 @@ export function buildDroneModel(sel) {
     [mat(0x111318), mat(0x111318), mat(0xf5c518, { map: labelTexture(`${P.battery.cells}S ${P.battery.mah}`) }), mat(0x111318), mat(0x222), mat(0x222)],
   );
   const topY = whoop ? 0.01 : big ? 0.047 : 0.032;
-  if (big) batt.position.set(0, -0.03, 0);
-  else batt.position.set(0, topY + 0.31 * k, 0);
+  const batTop = (sel.batPos || defaultBatPos(sel)) !== 'bottom';
+  const bx = (+sel.batShift || 0) / 1000;
+  if (!batTop) batt.position.set(bx, big ? -0.03 : -(0.008 + 0.31 * k), 0);
+  else batt.position.set(bx, topY + 0.31 * k, 0);
   root.add(batt);
   // uçuş kartı yığını
   const fc = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.03), mat(0x0f5132, { roughness: 0.5 }));
@@ -220,9 +222,26 @@ export function buildDroneModel(sel) {
       o.receiveShadow = false;
     }
   });
+  // ağırlık merkezi işareti (yalnızca tasarım görünümünde gösterilir)
+  const bal = balance(sel);
+  const cg = new THREE.Group();
+  const rr = Math.max(0.006, L * 0.07);
+  const cgMats = [mat(0xfacc15, { roughness: 0.4, depthTest: false }), mat(0x111318, { roughness: 0.4, depthTest: false })];
+  for (let q = 0; q < 4; q++) {
+    const part = new THREE.Mesh(new THREE.SphereGeometry(rr, 16, 8, (q * Math.PI) / 2, Math.PI / 2), cgMats[q % 2]);
+    cg.add(part);
+  }
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.12, rr * 0.12, L * 1.2, 6), mat(0xfacc15, { transparent: true, opacity: 0.55, depthTest: false }));
+  cg.add(pole);
+  cg.position.set(bal.x / 1000, bal.z / 1000, 0);
+  cg.traverse((o) => (o.renderOrder = 10));
+  cg.visible = false;
+  cg.name = 'cg';
+  root.add(cg);
   const ang = new Array(n).fill(0);
   return {
     group: root,
+    cg,
     props,
     payload,
     dims: { span: 2 * L + P.prop.d * 0.0254, L },

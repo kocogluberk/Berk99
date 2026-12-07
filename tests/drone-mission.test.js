@@ -74,3 +74,17 @@ test('drone görevi: süre sınırı ve API listesi', () => {
   assert.match(res.text, /Süre doldu/);
   assert.ok(MISSION_API.length >= 15);
 });
+
+test('görev skor tablosu: puana göre sıralı, eşitlikte kısa süre önde, en çok 10 kayıt', async () => {
+  const { rankScore } = await import('../src/drone/mission.js');
+  let list = [];
+  for (let i = 0; i < 12; i++) list = rankScore(list, { score: 50 + i, t: 30, date: i }).list;
+  assert.equal(list.length, 10);
+  assert.equal(list[0].score, 61);
+  assert.equal(list.at(-1).score, 52);
+  const e = { score: 61, t: 20, date: 99 };
+  const r = rankScore(list, e);
+  assert.equal(r.rank, 1, 'aynı puanda daha kısa süre önde');
+  assert.equal(rankScore(r.list, { score: 10, t: 5, date: 100 }).rank, 0, 'tabloya giremeyen 0');
+  assert.equal(rankScore(undefined, { score: 1, t: 1, date: 1 }).rank, 1);
+});

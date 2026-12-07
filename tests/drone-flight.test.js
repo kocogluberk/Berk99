@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DroneBody, qEuler, qFromEuler, qRot } from '../src/drone/dynamics.js';
 import { FlightController, stepFlight } from '../src/drone/fc.js';
-import { analyze } from '../src/drone/design.js';
+import { analyze, balance } from '../src/drone/design.js';
 import { PRESETS } from '../src/drone/catalog.js';
 
 const fly = (k, opts = {}, fcOpts = {}) => {
@@ -29,7 +29,12 @@ test('drone fizik: kuaterniyon ve Euler tutarlı', () => {
 
 test('drone fizik: askı gazında itki ağırlığı karşılar, tasarım hesabıyla tutarlı', () => {
   for (const k of ['fs5', 'f450', 'hex']) {
-    const sel = PRESETS[k];
+    // pili kaydırıp ağırlık merkezini tam ortaya al
+    const p0 = PRESETS[k];
+    const b0 = balance(p0);
+    const wBat = b0.items.find(([n]) => n === 'Pil')[1];
+    const sel = { ...p0, batShift: -(b0.x * analyze(p0).weight.total) / wBat };
+    assert.ok(Math.abs(balance(sel).x) < 1e-9);
     const a = analyze(sel);
     const b = new DroneBody(sel, { noise: 0 });
     b.reset([0, 50, 0]);
@@ -154,4 +159,26 @@ test('uçuş kartı: heksa uçar, kara kutu CSV üretir', () => {
   const csv = fc.bb.csv().split('\n');
   assert.ok(csv.length > 500);
   assert.match(csv[0], /spRoll,spPitch/);
+});
+
+test('drone fizik: ağırlık merkezi öndeyse eşit gazda burun düşer, uçuş kartı I terimiyle dengeler', () => {
+  const sel = { ...PRESETS.fs5, batShift: 35 };
+  const bal = balance(sel);
+  assert.ok(bal.x > 10 && bal.front > 0.55 && bal.maxLoad > 1.12, JSON.stringify(bal.loads));
+  assert.ok(analyze(sel).warn.some((w) => /Ağırlık merkezi/.test(w.text)));
+  const b = new DroneBody(sel, { noise: 0 });
+  b.reset([0, 50, 0]);
+  b.setMotors(new Array(4).fill(analyze(sel).hoverThr));
+  b.step(0.3);
+  // burun aşağı: gövde ileri ekseni (x) aşağı bakar
+  assert.ok(qRot(b.q, [1, 0, 0])[1] < -0.05, 'burun düşmeli');
+  // uçuş kartı (otomatik kalkış, açı denetimi) düz tutar
+  const body = new DroneBody(sel, { noise: 0 });
+  const fc = new FlightController(sel);
+  stepFlight(body, fc, 0.1);
+  assert.ok(fc.takeoff(2).ok);
+  run(body, fc, 8);
+  assert.ok(fc.armed && !body.crashed && Math.abs(body.pos[1] - 2) < 0.2, `irtifa ${body.pos[1]}`);
+  const e = qEuler(body.q);
+  assert.ok(Math.abs(e.pitch) < 0.06 && Math.abs(e.roll) < 0.06, `düz kalmalı ${e.pitch} ${e.roll}`);
 });
