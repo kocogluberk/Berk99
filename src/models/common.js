@@ -25,8 +25,86 @@ export const metal = () => mat(0xc9ccd1, 0.9, 0.3);
 export const copper = () => mat(0xc87533, 0.85, 0.35);
 export const blackPlastic = () => mat(0x1c1d21, 0.1, 0.55);
 
+/**
+ * Pahlı kutu (24 köşe, 44 üçgen, indisli). Her köşe yalnız kendi yüzünün normalini taşır; pah yüzeyleri komşu
+ * yüz normalleri arasında yumuşar → kenar ışığı yakalayan, yuvarlatılmış görünen gerçekçi kenar.
+ * Pah payı en küçük kenarın yarısından büyük olamaz; çok küçük kutuda düz kutu döner.
+ */
+export function chamferBox(w, h, d, c) {
+  const half = [w / 2, h / 2, d / 2];
+  const ch = Math.min(c ?? Math.min(0.022, Math.min(w, h, d) * 0.12), Math.min(w, h, d) * 0.45);
+  if (!(ch > 0.0015)) return new THREE.BoxGeometry(w, h, d);
+  const pos = [];
+  const nor = [];
+  const id = (a, s, su, sv) => a * 8 + (s > 0 ? 4 : 0) + (su > 0 ? 2 : 0) + (sv > 0 ? 1 : 0);
+  const others = (a) => [(a + 1) % 3, (a + 2) % 3];
+  for (let a = 0; a < 3; a++) {
+    const [u, v] = others(a);
+    for (const s of [-1, 1]) for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+      const p = [0, 0, 0];
+      p[a] = s * half[a];
+      p[u] = su * (half[u] - ch);
+      p[v] = sv * (half[v] - ch);
+      const i = id(a, s, su, sv);
+      pos[i * 3] = p[0];
+      pos[i * 3 + 1] = p[1];
+      pos[i * 3 + 2] = p[2];
+      nor[i * 3] = a === 0 ? s : 0;
+      nor[i * 3 + 1] = a === 1 ? s : 0;
+      nor[i * 3 + 2] = a === 2 ? s : 0;
+    }
+  }
+  // köşe (ekseni a olan yüzde, dünya işaretleri sg[]) → köşe numarası
+  const vert = (a, sg) => {
+    const [u, v] = others(a);
+    return id(a, sg[a], sg[u], sg[v]);
+  };
+  const idx = [];
+  const P = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+  const tri = (i, j, k) => {
+    const [a, b, c2] = [P(i), P(j), P(k)];
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const e2 = [c2[0] - a[0], c2[1] - a[1], c2[2] - a[2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const m = [a[0] + b[0] + c2[0], a[1] + b[1] + c2[1], a[2] + b[2] + c2[2]];
+    if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] >= 0) idx.push(i, j, k);
+    else idx.push(i, k, j);
+  };
+  const quad = (i, j, k, l) => {
+    tri(i, j, k);
+    tri(i, k, l);
+  };
+  const S = [-1, 1];
+  // 6 yüz
+  for (let a = 0; a < 3; a++) for (const s of S) quad(id(a, s, -1, -1), id(a, s, 1, -1), id(a, s, 1, 1), id(a, s, -1, 1));
+  // 12 kenar pahı: a ve b yüzleri arasında, e ekseni boyunca
+  for (let a = 0; a < 3; a++) {
+    const b = (a + 1) % 3;
+    const e = (a + 2) % 3;
+    for (const sa of S) for (const sb of S) {
+      const sg = (se) => {
+        const g = [0, 0, 0];
+        g[a] = sa;
+        g[b] = sb;
+        g[e] = se;
+        return g;
+      };
+      quad(vert(a, sg(-1)), vert(a, sg(1)), vert(b, sg(1)), vert(b, sg(-1)));
+    }
+  }
+  // 8 köşe üçgeni
+  for (const sx of S) for (const sy of S) for (const sz of S) tri(vert(0, [sx, sy, sz]), vert(1, [sx, sy, sz]), vert(2, [sx, sy, sz]));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(48), 2));
+  g.setIndex(idx);
+  return g;
+}
+
 export function box(w, h, d, material, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  // çok malzemeli kutular (yüz grupları) düz kalır; tek malzemeli kutular pahlı
+  const m = new THREE.Mesh(Array.isArray(material) ? new THREE.BoxGeometry(w, h, d) : chamferBox(w, h, d), material);
   m.position.set(x, y, z);
   return m;
 }

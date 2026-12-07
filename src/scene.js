@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { studioEnv, fitShadow, useStudioTone, KEY_DIR } from './render-env.js';
-import { setSurfaceTier, surfStd, surfPhys } from './models/real/surface.js';
+import { setSurfaceTier, surfaceTier, surfStd, surfPhys } from './models/real/surface.js';
 import { QUALITY, AUTO, AUTO_STEPS, AutoQuality, RefreshMeter, expectedInterval, autoStart, gpuName, saveAutoStep, setLiveStep, savedQuality, pixelRatioFor } from './render-quality.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { termKey } from './circuit.js';
@@ -2210,7 +2210,7 @@ function wireGeometry(pts) {
   if (path.curves.length === 0) path.add(new THREE.LineCurve3(pts[0].clone(), pts[0].clone().add(new THREE.Vector3(0.001, 0, 0))));
   // boy başına 3 halka ve 6 kenar: kıvrımlar hâlâ yuvarlak görünür, üçgen sayısı ~%45 azalır
   const segs = Math.max(6, Math.ceil(path.getLength() * 3));
-  return new THREE.TubeGeometry(path, segs, 0.065, 6, false);
+  return new THREE.TubeGeometry(path, segs, 0.065, surfaceTier() === 'high' ? 10 : 6, false);
 }
 
 class Polyline {

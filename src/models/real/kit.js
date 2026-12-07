@@ -4,6 +4,7 @@
 // LED, pin başlığı, baskı devre kartı (lehim maskesi + serigrafi + pedler), SMD kılıflar, kristal, vida klemens.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { chamferBox } from '../common.js';
 import { surf, classify, SurfStandardMaterial, surfParams, surfStd, surfPhys, pcbMaps, applyPcbMaps } from './surface.js';
 
 export const UNIT_MM = 5.08;
@@ -129,7 +130,8 @@ export function decal(w, h, draw, { px = 96, opacity = 1, transparent = true } =
 
 export function rbox(w, h, d, material, r = 0.02, seg = 2) {
   const rr = Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4);
-  const m = new THREE.Mesh(rr > 0.002 ? new RoundedBoxGeometry(w, h, d, seg, rr) : new THREE.BoxGeometry(w, h, d), material);
+  // küçük yarıçapta 44 üçgenlik pahlı kutu aynı görünümü verir (yuvarlak kutu ~300 üçgen)
+  const m = new THREE.Mesh(rr > 0.03 ? new RoundedBoxGeometry(w, h, d, seg, rr) : rr > 0.002 ? chamferBox(w, h, d, rr) : new THREE.BoxGeometry(w, h, d), material);
   return m;
 }
 export function at(o, x = 0, y = 0, z = 0) {
@@ -173,7 +175,7 @@ export function strip(a, b, w, t, material = M.tin()) {
   const va = new THREE.Vector3(...a);
   const vb = new THREE.Vector3(...b);
   const len = va.distanceTo(vb);
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, Math.max(len, 1e-4), t), material);
+  const m = new THREE.Mesh(chamferBox(w, Math.max(len, 1e-4), t, Math.min(w, t) * 0.22), material);
   m.position.copy(va).add(vb).multiplyScalar(0.5);
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize());
   return m;

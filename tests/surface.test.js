@@ -206,3 +206,21 @@ test('kart malzeme haritası: ped metal, serigrafi mat ve kabarık, maske parlak
   assert.equal(S.applyPcbMaps(m, null), m);
   assert.equal(m.metalnessMap, null);
 });
+
+test('pahlı kutu: 44 üçgen, kapalı ağ, dış ölçü korunur', async () => {
+  const { chamferBox, box } = await import('../src/models/common.js');
+  const g = chamferBox(1, 0.5, 0.3, 0.03);
+  assert.equal(g.index.count / 3, 44);
+  assert.equal(g.attributes.position.count, 24);
+  assert.ok(g.attributes.uv && g.attributes.normal);
+  g.computeBoundingBox();
+  assert.ok(Math.abs(g.boundingBox.max.x - 0.5) < 1e-6 && Math.abs(g.boundingBox.min.y + 0.25) < 1e-6);
+  const edges = new Map();
+  const ix = g.index.array;
+  for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) edges.set(`${ix[i + k]}>${ix[i + ((k + 1) % 3)]}`, 1);
+  for (const k of edges.keys()) assert.ok(edges.has(k.split('>').reverse().join('>')), 'açık kenar');
+  // çok küçük kutu ve çok malzemeli kutu düz kalır
+  assert.equal(chamferBox(0.005, 0.005, 0.005).type, 'BoxGeometry');
+  assert.equal(box(1, 1, 1, [S.surf('abs'), S.surf('tin')]).geometry.type, 'BoxGeometry');
+  assert.equal(box(1, 1, 1, S.surf('abs')).geometry.index.count / 3, 44);
+});
