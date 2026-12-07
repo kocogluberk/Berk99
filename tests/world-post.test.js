@@ -97,3 +97,21 @@ test('kare hızı düzelince kapatılan efekt geri açılır; yine yavaşlarsa b
   for (let i = 0; i < 2000; i++) h.tick((u += 16));
   assert.equal(h.level, 1);
 });
+
+test('enabled seçeneği kademenin önüne geçer (tezgâh kendi kademesini verir)', () => {
+  let calls = 0;
+  const renderer = { userData: { world: { tier: 'high' } }, render: () => calls++ };
+  const p = makePost(renderer, {}, {}, { enabled: false, tone: 'studio', grade: false, guard: 'fx' });
+  assert.equal(p.enabled, false);
+  p.render();
+  assert.equal(calls, 1);
+});
+
+test('stüdyo çıkış geçişi ton eşlemeyi three parçalarıyla yapar (özel eğri de geçerli olur)', async () => {
+  const { StudioOutShader } = await import('../src/ui/world-post.js');
+  const f = StudioOutShader.fragmentShader;
+  assert.match(f, /#include <tonemapping_fragment>/);
+  assert.match(f, /#include <colorspace_fragment>/);
+  // ShaderMaterial öneki bu tanımları zaten ekler; elle eklenirse yeniden tanım hatası olur
+  assert.doesNotMatch(f, /tonemapping_pars_fragment|colorspace_pars_fragment/);
+});

@@ -207,6 +207,7 @@ export class CircuitView {
       const h = this.container.clientHeight;
       r.setSize(w, h);
       lr.setSize(w, h);
+      this.post?.setSize(w, h);
       this.invalidate?.();
       if (this.camera) {
         this.camera.aspect = w / Math.max(h, 1);
@@ -520,6 +521,7 @@ export class CircuitView {
     }
     this._applyEnv();
     this.hemi.intensity = Q.hemi;
+    this._syncPost();
     this._resize?.();
     this.markShadows();
   }
@@ -562,11 +564,46 @@ export class CircuitView {
     this.invalidate();
   }
 
+  /** Bir kare çizer: Yüksek kademede son işlemeyle (temas gölgesi + ışıma), diğerlerinde doğrudan */
+  _renderFrame() {
+    if (this.post) this.post.render(this.scene, this.camera);
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Son işleme yalnız Yüksek kademede kurulur. Otomatik kipte kare hızı düşerse önce temas gölgesi, sonra ışıma
+   * kapanır (yetmezse kademe iner); elle seçilen Yüksek'te hiçbir şey kapanmaz.
+   */
+  _syncPost() {
+    const want = this.quality === 'high';
+    const guard = this.qualityMode === AUTO ? 'fx' : false;
+    if (this.post && (!want || this._postGuard !== guard)) {
+      this.post.dispose();
+      this.post = null;
+    }
+    if (want && !this.post && !this._postLoading) {
+      // son işleme kodu yalnız gerektiğinde yüklenir (Dengeli / Pil tasarrufunda hiç inmez)
+      this._postLoading = true;
+      import('./ui/world-post.js')
+        .then(({ makePost }) => {
+          this._postLoading = false;
+          if (this.quality !== 'high' || this.post) return;
+          this._postGuard = this.qualityMode === AUTO ? 'fx' : false;
+          // sahne birimi 5,08 mm: parça–tahta temasında birkaç milimetrelik gölge
+          this.post = makePost(this.renderer, this.scene, this.camera, { enabled: true, tone: 'studio', grade: false, guard: this._postGuard, ao: { radius: 0.45, thickness: 1.2, intensity: 0.85, samples: 6, denoise: { samples: 6, rings: 1, radius: 5 } }, bloom: { strength: 0.22, threshold: 1.05, scale: 0.5 } });
+          this._resize?.();
+        })
+        .catch(() => {
+          this._postLoading = false;
+        });
+    }
+  }
+
   /** Görünümün PNG ekran görüntüsü (data URL). */
   screenshot() {
     this._syncWireEnds();
     if (this.renderer.shadowMap.needsUpdate && this.renderer.shadowMap.enabled) this._fitShadow();
-    this.renderer.render(this.scene, this.camera);
+    this._renderFrame();
     return this.renderer.domElement.toDataURL('image/png');
   }
 
@@ -2079,7 +2116,7 @@ export class CircuitView {
     const t = performance.now() / 1000;
     this.selRing.material.opacity = 0.6 + 0.3 * Math.sin(t * 4);
     for (const r of this.selRings) r.material = this.selRing.material;
-    this.renderer.render(this.scene, this.camera);
+    this._renderFrame();
     this.labelRenderer.render(this.scene, this.camera);
     this.renderCount++;
   }

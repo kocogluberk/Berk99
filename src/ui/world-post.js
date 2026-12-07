@@ -112,14 +112,36 @@ export function frameGuard({ budget = BUDGET_MS, window = 12, gap = 1500, levels
   };
 }
 
+/** Stüdyo ton eğrisiyle son çıktı (three'nin OutputPass'i özel ton eğrisini tanımaz): ton eşleme + sRGB */
+export const StudioOutShader = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  // ton eşleme ve renk uzayı kodunu three kendi ekler (çizicinin ton eşlemesi = stüdyo eğrisi)
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+    void main() {
+      gl_FragColor = texture2D(tDiffuse, vUv);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+};
+
 /**
+ * opts.enabled: kademeden bağımsız aç/kapa (tezgâh); opts.tone: 'studio' → stüdyo ton eğrisi;
+ * opts.grade: false → renk/köşe karartma geçişi yok; opts.guard: false → kare koruyucu yok, 'fx' → yalnız efekt kapatır
  * opts.ao: { radius, thickness, intensity } — sahnenin birim ölçeğine göre (robot cm, drone m)
  * opts.dof: { aperture, maxblur } — alan derinliği geçişi kurulur (başta kapalı; setDOF ile açılır)
  */
 export function makePost(renderer, scene, camera, opts = {}) {
   const tier = renderer.userData?.world?.tier || 'high';
   const st = { scene, camera };
-  if (!postFor(tier)) {
+  if (!(opts.enabled ?? postFor(tier))) {
     return {
       enabled: false,
       render(s = st.scene, c = st.camera) {
@@ -165,9 +187,10 @@ export function makePost(renderer, scene, camera, opts = {}) {
       ao.scene.background = bg;
     }
   };
-  const aoOpts = { radius: 0.25, distanceExponent: 1.6, thickness: 1, scale: 1, samples: 12, ...(opts.ao || {}) };
+  const { intensity: _aoI, denoise: aoDn, ...aoUser } = opts.ao || {};
+  const aoOpts = { radius: 0.25, distanceExponent: 1.6, thickness: 1, scale: 1, samples: 12, ...aoUser };
   ao.updateGtaoMaterial(aoOpts);
-  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12, ...(aoDn || {}) });
   ao.blendIntensity = opts.ao?.intensity ?? 0.9;
   composer.addPass(ao);
 
@@ -192,15 +215,26 @@ export function makePost(renderer, scene, camera, opts = {}) {
   let dofWant = false;
 
   const bloom = new UnrealBloomPass(new THREE.Vector2(w >> 1, h >> 1), opts.bloom?.strength ?? 0.3, 0.4, opts.bloom?.threshold ?? 1.7);
+  // opts.bloom.scale: ışıma zinciri daha küçük tabandan başlar (tezgâhta 0,5 → çeyrek çözünürlük)
+  const bloomScale = opts.bloom?.scale ?? 1;
+  if (bloomScale !== 1) {
+    const bloomSetSize = bloom.setSize.bind(bloom);
+    bloom.setSize = (sw, sh) => bloomSetSize(Math.max(8, Math.round(sw * bloomScale)), Math.max(8, Math.round(sh * bloomScale)));
+    bloom.setSize(w, h);
+  }
   composer.addPass(bloom);
 
   const grade = new ShaderPass(GradeShader);
-  composer.addPass(grade);
-  composer.addPass(new OutputPass());
+  if (opts.grade !== false) composer.addPass(grade);
+  let out = null;
+  if (opts.tone === 'studio') {
+    out = new ShaderPass(StudioOutShader);
+    composer.addPass(out);
+  } else composer.addPass(new OutputPass());
 
   const off = dof ? 1 : 0; // alan derinliği varsa ilk kapanan odur
   const fx = 2 + off;
-  const guard = frameGuard({ levels: fx + GUARD_SCALES.length, recover: 0.6 });
+  const guard = frameGuard({ levels: opts.guard === 'fx' ? fx : fx + GUARD_SCALES.length, recover: 0.6 });
   const basePR = renderer.getPixelRatio();
   const applyLevel = () => {
     if (dof) dof.enabled = dofWant && guard.level < 1;
@@ -233,7 +267,7 @@ export function makePost(renderer, scene, camera, opts = {}) {
       }
       const t0 = performance.now();
       composer.render();
-      if (!globalThis.__noPostGuard && guard.tick(t0, performance.now() - t0)) applyLevel();
+      if (opts.guard !== false && !globalThis.__noPostGuard && guard.tick(t0, performance.now() - t0)) applyLevel();
     },
     setSize(sw, sh) {
       composer.setPixelRatio(renderer.getPixelRatio());
