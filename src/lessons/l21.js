@@ -2,6 +2,8 @@
 // İtki ve pervane, motor KV ve pil, tasarım hesabı, PID ayarı, uçuş modları, otonom görev kodu, engel algılama ve keşif.
 // Devre dersleri itki standıyla; tasarım/uçuş dersleri Drone atölyesinde (Araçlar → 🛩 Drone atölyesi) yapılır.
 import { DRONE_PROJECTS } from '../presets-drone.js';
+import { MOTORS, PROPS, BATTERIES, PRESETS as DESIGNS } from '../drone/catalog.js';
+import { motorPoint, propCoeffs, cellOCV, analyze } from '../drone/design.js';
 import { serialHas, lastNum, stateOf, sketch, sym, ARROW_DEF, plot } from './kit.js';
 
 /** Drone atölyesi açıldıysa son durum (ders adımları okur). */
@@ -10,18 +12,66 @@ const project = (name) => DRONE_PROJECTS.find((p) => p.name.startsWith(name)).bu
 const bldc = (x) => stateOf(x, 'bldc');
 const escSt = (x) => stateOf(x, 'esc');
 
+// ------------------------------------------------------------------ konu anlatımı: sayılar ve şekiller
+// Örneklerdeki bütün sayılar aşağıdaki sabitlerden ve simülatörün kendi modelinden (drone/design.js) üretilir.
+const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+/** Tam sayı; beş ve daha çok basamakta binlik boşluğu (29 400). */
+const bin = (v) => {
+  const s = String(Math.round(v));
+  return s.length > 4 ? s.replace(/\B(?=(\d{3})+$)/g, ' ') : s;
+};
+/** Bilimsel gösterim: 2,82·10⁻⁴ */
+const sci = (v, d = 2) => {
+  const [m, e] = v.toExponential(d).split('e');
+  const up = { '-': '⁻', '+': '', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+  return `${m.replace('.', ',')}·10${[...e].map((ch) => up[ch]).join('')}`;
+};
+const G0 = 9.81;
+const RHO0 = 1.225;
+const IN = 0.0254;
+const rad = (deg) => (deg * Math.PI) / 180;
+const deg = (r) => (r * 180) / Math.PI;
+
+/** İtki standı (21.1, 21.2): 2207 2450KV + 5×4,3×3, pil 16,0 V / 26 mΩ, iki güç kablosu 1 mΩ. */
+const ST = { m: MOTORS.m2207a, p: PROPS.p5, E: 16.0, Rpil: 0.026, Rkablo: 0.002 };
+function standAt(thr) {
+  const R = ST.Rpil + ST.Rkablo;
+  const at = (V) => {
+    const mp = motorPoint(ST.m, ST.p, thr * V * 0.985);
+    return { mp, Ibat: mp.I * thr };
+  };
+  let lo = ST.E * 0.5;
+  let hi = ST.E;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (ST.E - at(mid).Ibat * R > mid) lo = mid;
+    else hi = mid;
+  }
+  const V = (lo + hi) / 2;
+  const { mp, Ibat } = at(V);
+  return { V, Vpil: ST.E - Ibat * ST.Rpil, rpm: mp.rpm, n: mp.rpm / 60, I: mp.I, Ibat, g: (mp.T / G0) * 1000, N: mp.T, P: V * Ibat };
+}
+/** ESC'nin darbe genişliğinden gaz hesabı (parts/drone.js escStep ile aynı). */
+const escThr = (us, min = 1000, max = 2000) => Math.max(0, Math.min(1, (us - min - 20) / (max - min - 20)));
+const CT5 = propCoeffs(ST.p).ct;
+const D5 = ST.p.d * IN;
+const S25 = standAt(0.25);
+const S50 = standAt(0.5);
+const S75 = standAt(0.75);
+const S100 = standAt(1);
+
 const thrustCurve = plot({
   series: [
-    { fn: (g) => 1850 * g * g, label: 'itki (g)', color: '#38bdf8' },
-    { fn: (g) => 1850 * g ** 1.5 * 0.8, label: 'güç (bağıl)', color: '#f59e0b', dash: true },
+    { fn: (g) => standAt(g).g, label: 'itki standı (model)', color: '#38bdf8', n: 50 },
+    { fn: (g) => S100.g * g * g, label: 'ideal: itki ∝ gaz²', color: '#f59e0b', dash: true },
   ],
   x0: 0,
   x1: 1,
   y0: 0,
-  y1: 1900,
+  y1: Math.ceil(S100.g / 200) * 200 + 200,
   xlabel: 'gaz (0–1)',
   ylabel: 'itki (g)',
-  marks: [{ x: 0.5, y: 462, label: '%50 gaz ≈ ¼ itki' }],
+  marks: [{ x: 0.5, y: S50.g, label: `%50 gaz: ${bin(S50.g)} g` }],
 });
 
 const stepFig = plot({
@@ -38,6 +88,96 @@ const stepFig = plot({
   ylabel: 'açı / hedef',
 });
 
+// ---- 21.1 itki standı
+const standFig = sketch(
+  `${ARROW_DEF}${sym.box(38, 75, 56, 30, 'Pot A0')}${sym.arrow(66, 75, 93, 75)}${sym.box(128, 75, 70, 30, 'Arduino')}${sym.arrow(163, 75, 198, 75)}${sym.text(180, 53, '1000–2000 µs', 'sk-al')}` +
+    `${sym.box(228, 75, 60, 30, 'ESC')}${sym.arrow(258, 75, 288, 75)}${sym.box(326, 75, 76, 30, 'Motor+perv.')}` +
+    `${sym.box(228, 22, 64, 26, 'LiPo 4S')}${sym.wire([[228, 35], [228, 60]])}` +
+    `${sym.arrow(326, 90, 326, 125)}${sym.text(334, 112, 'itki', 'sk-al', 'start')}${sym.box(326, 140, 80, 30, 'Yük hücresi')}` +
+    `${sym.arrow(286, 140, 163, 140, 'mV düzeyinde fark')}${sym.box(128, 140, 70, 30, 'HX711')}${sym.arrow(128, 125, 128, 90)}${sym.text(136, 112, 'DT 3 · SCK 2', 'sk-al', 'start')}`,
+  380,
+  165,
+);
+const HX = { sifir: 84213, katsayi: 420, gram: 300 };
+const HX_HAM = HX.sifir + HX.gram * HX.katsayi;
+const NK = { rpm1: 8000, g1: 250, rpm2: 12000 };
+const NK_G2 = NK.g1 * (NK.rpm2 / NK.rpm1) ** 2;
+const T50_N = CT5 * RHO0 * S50.n ** 2 * D5 ** 4;
+const TIP = Math.PI * D5 * S100.n;
+const standRow = (pct, s) => [`%${pct}`, bin(s.rpm), `${bin(s.g)} g`, `${fmt(s.Ibat, 1)} A`, `${fmt(s.g / s.P, 1)} g/W`];
+
+// ---- 21.2 KV, ESC, LiPo
+/** Servo darbesi zaman diyagramı: 20 ms çerçeve içinde 1000 / 1500 / 2000 µs. */
+const pwmFig = (() => {
+  const x0 = 70;
+  const W = 240; // 20 ms
+  const k = W / 20; // px / ms
+  const row = (y, ms, left, right) =>
+    `<path class="sk-w" d="M${x0 - 14} ${y} H${x0} V${y - 20} H${x0 + ms * k} V${y} H${x0 + W} V${y - 20} H${x0 + W + ms * k} V${y} H${x0 + W + 50}"/>` + sym.text(x0 - 18, y - 6, left, 'sk-t', 'end') + sym.text(x0 + 46, y - 26, right, 'sk-al', 'start');
+  const guide = (x) => `<path class="sk-s" style="stroke-width:.7;stroke-dasharray:2 3;opacity:.55" d="M${x} 14 V150"/>`;
+  return sketch(
+    `${ARROW_DEF}${guide(x0)}${guide(x0 + W)}${row(50, 1, '1000 µs', 'motor durur (silahlanma)')}${row(95, 1.5, '1500 µs', 'yaklaşık yarım gaz')}${row(140, 2, '2000 µs', 'tam gaz')}` +
+      `<path class="sk-a" d="M${x0} 160 H${x0 + W}" marker-end="url(#ar)" marker-start="url(#ar)"/>${sym.text(x0 + W / 2, 174, 'çerçeve: 20 ms (50 Hz)', 'sk-al')}`,
+    380,
+    180,
+  );
+})();
+const lipoFig = plot({
+  series: [{ fn: (s) => 4 * cellOCV(s, 'lipo'), label: '4S LiPo, yüksüz', color: '#38bdf8' }],
+  x0: 0,
+  x1: 1,
+  y0: 12.5,
+  y1: 17,
+  xlabel: 'şarj durumu (0 = boş, 1 = dolu)',
+  ylabel: 'paket gerilimi (V)',
+  hlines: [{ y: 14.8, label: 'nominal 14,8 V' }, { y: 13.2, label: 'boş 13,2 V' }],
+});
+const KV = { kv: ST.m.kv, V: ST.E };
+const KV_RPM0 = KV.kv * KV.V;
+const PW = { us: 1450 };
+const PW_THR = escThr(PW.us);
+const B4 = BATTERIES.b4s1300;
+const BAT = { ah: B4.mah / 1000, c: B4.c, I: Math.round(S75.Ibat) };
+const BAT_V = ST.E - BAT.I * ST.Rpil;
+const BAT_C = BAT.I / BAT.ah;
+const BAT_MIN = ((0.8 * BAT.ah) / BAT.I) * 60;
+const usRow = (us) => [`${us} µs`, `%${bin(escThr(us) * 100)}`];
+
+// ---- 21.3 tasarım hesabı: atölyenin kendi çözümleyicisinden (design.js analyze)
+const AN = Object.fromEntries(Object.entries(DESIGNS).map(([k, s]) => [k, analyze(s)]));
+const gTot = (a) => (a.full.thrust / G0) * 1000; // tam gaz toplam itki (g)
+const designRow = (k) => [DESIGNS[k].name, `${bin(AN[k].weight.total)} g`, fmt(AN[k].tw, 1), `%${bin(AN[k].hoverThr * 100)}`, `${fmt(AN[k].tHover, 1)} dk`, `${fmt(AN[k].tAgg, 1)} dk`];
+const powerFig = sketch(
+  `${ARROW_DEF}${sym.box(46, 60, 72, 34, 'LiPo')}${sym.arrow(82, 60, 126, 60)}${sym.text(104, 48, 'toplam', 'sk-al')}${sym.box(176, 60, 100, 44, '4’ü 1 arada ESC')}` +
+    [20, 48, 76, 104].map((y, i) => `${sym.arrow(226, 60, 290, y)}${sym.box(318, y, 52, 22, `M${i + 1}`)}`).join('') +
+    `${sym.text(350, 126, 'motor başına akım', 'sk-al', 'end')}` +
+    `${sym.box(176, 146, 100, 30, 'Uçuş kartı')}${sym.arrow(152, 82, 152, 131)}${sym.text(146, 110, 'BEC 5 V', 'sk-al', 'end')}${sym.arrow(200, 131, 200, 82)}${sym.text(206, 110, '4 × gaz sinyali', 'sk-al', 'start')}` +
+    `${sym.box(320, 152, 80, 26, 'Alıcı, GPS')}${sym.arrow(280, 152, 226, 148)}`,
+  380,
+  172,
+);
+/** Ağırlık sarmalı: 5" gövdede aynı hücre tipinden daha büyük pil. Askı akımı ∝ kütle^1,5 (itki için gereken güç). */
+const SP = { m0: AN.fs5.weight.total - BATTERIES.b4s1300.weight, k: BATTERIES.b4s1300.weight / BATTERIES.b4s1300.mah, mRef: AN.fs5.weight.total, iRef: AN.fs5.hover.Ibat };
+const spiralT = (mah) => (((mah / 1000) * 0.8 * 0.9) / (SP.iRef * ((SP.m0 + SP.k * mah) / SP.mRef) ** 1.5)) * 60;
+const SP_BEST = (2 * SP.m0) / SP.k;
+const spiralFig = plot({
+  series: [{ fn: spiralT, label: 'askı süresi (dk)', color: '#22c55e' }],
+  x0: 500,
+  x1: 12000,
+  y0: 0,
+  y1: Math.ceil(spiralT(SP_BEST) / 5) * 5 + 5,
+  xlabel: 'pil kapasitesi (mAh)',
+  ylabel: 'askı süresi (dk)',
+  marks: [{ x: SP_BEST, y: spiralT(SP_BEST), label: `tepe ≈ ${bin(SP_BEST / 100) * 100} mAh` }],
+  ticksX: [2000, 4000, 6000, 8000, 10000, 12000],
+});
+const HX6 = AN.hex;
+const LR = AN.lr7;
+const LR_B = BATTERIES.b6s4000;
+const LR_T = (((LR_B.mah / 1000) * 0.85) / LR.hover.Ibat) * 60 * 0.9;
+const FS = AN.fs5;
+const FS_B = BATTERIES.b4s1300;
+
 export const L21 = [
   // ------------------------------------------------------------------ 21.1 itki
   {
@@ -49,15 +189,38 @@ export const L21 = [
     parts: ['Arduino Uno', '4S LiPo', '45 A ESC', '2207 fırçasız motor + 5" pervane', 'HX711 + yük hücresi', 'Potansiyometre'],
     goals: ['Statik itkinin devrin karesiyle arttığını ölçmek', 'Pervane çapı ve adımının etkisini bilmek', 'İtki standında gaz–itki eğrisi çıkarmak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Kargo drone’u tasarlayan bir mühendisin ilk sorusu şudur: “Bu pervane bu motorla kaç gram kaldırır ve bunun için kaç amper ister?” Katalog sayıları iyimserdir. Bu yüzden ciddi her ekip motoru bir **itki standına** bağlar ve kendi gaz–itki eğrisini çıkarır. Bu derste aynısını yapacaksın.' },
+      { p: 'Drone havada asılı kalmak için tam ağırlığı kadar itki üretmelidir: 550 g’lık dört motorlu bir drone’da her pervane yaklaşık 138 g taşır. Fazlası tırmanma ve manevra payıdır. İtkinin neye bağlı olduğunu bilirsen pervane, motor ve pil seçimini deneme yanılmaya bırakmazsın.' },
       { h: 'İtki nereden gelir?' },
-      { p: 'Pervane kanatları birer küçük kanat profilidir: döndükçe havayı aşağı doğru hızlandırır. Newton’un üçüncü yasası: hava aşağı itilince pervane yukarı itilir. Statik itki: **T = Ct · ρ · n² · D⁴** (n: devir/saniye, D: çap metre, ρ ≈ 1,225 kg/m³, Ct: pervaneye özgü katsayı ≈ 0,08–0,15).' },
-      { fig: thrustCurve },
-      { p: 'İtki **devrin karesiyle** artar; çekilen güç ise yaklaşık **n³** ile. Bu yüzden gazı ikiye katlamak itkiyi dörde katlar ama akımı çok daha fazla artırır. Grafikteki gibi yarım gaz, tam itkinin yalnızca dörtte biri civarıdır.' },
+      { p: 'Pervane kanatları birer küçük kanat profilidir: döndükçe havayı aşağı doğru hızlandırır. Newton’un üçüncü yasası: hava aşağı itilince pervane yukarı itilir. Motor dururken (drone ilerlemiyorken) ölçülen itkiye **statik itki** denir.' },
+      { formula: 'T = Ct · ρ · n² · D⁴', where: `T: itki (N), n: devir (dev/s), D: pervane çapı (m), ρ ≈ 1,225 kg/m³ hava yoğunluğu, Ct: pervaneye özgü itki katsayısı (tipik 0,08–0,2; standdaki 5×4,3×3 pervane için simülatörde ${fmt(CT5, 3)})` },
+      { p: '**Neden n² ve D⁴?** Pervanenin süpürdüğü dairenin alanı D² ile, kanat ucunun hızı n·D ile orantılıdır. Havaya verilen hız uç hızıyla orantılı olduğu için saniyede itilen hava kütlesi ρ·D²·(n·D) kadardır; her kilograma verilen hız da yine n·D’dir. İtki, kütle akışı ile hızın çarpımıdır: ρ·D²·(n·D)·(n·D) = ρ·n²·D⁴. Kanadın şekli (adım, kanat sayısı, profil) tek bir sayıda, Ct’de toplanır.' },
+      { box: 'note', title: 'Benzetme: kürek', text: 'Pervaneyi suyu geriye iten bir kürek gibi düşünebilirsin: ne kadar çok suyu ne kadar hızlı itersen o kadar ileri gidersin. Benzetmenin bozulduğu yer: kürek suyu düz bir yüzeyle iter, pervane kanadı ise uçak kanadı gibi **kaldırma kuvveti** üretir. Bu yüzden kanadın açısı (adım) fazla büyürse hava kanattan ayrılır ve itki artmak yerine düşer.' },
+      { fig: thrustCurve, caption: 'Standdaki motor–pervane–pil modelinin gaz–itki eğrisi (mavi) ve “devir gazla orantılı” varsayımının verdiği karesel eğri (kesikli).' },
+      { p: `İtki **devrin karesiyle** artar; pervaneyi çevirmek için gereken güç ise yaklaşık **n³** ile. Devir gazla tam orantılı olsaydı yarım gaz, tam itkinin dörtte birini verirdi (kesikli eğri). Standda %50 gazda ${bin(S50.g)} g ölçersin: tam gazdaki ${bin(S100.g)} g’ın yaklaşık %${bin((S50.g / S100.g) * 100)}’i. Fark tam gaz tarafından gelir: akım büyüdükçe pil gerilimi sarkar ve sargı direnci devri keser, eğrinin ucu “ideal”in altında kalır.` },
+      { table: { head: ['Gaz', 'Devir (dev/dk)', 'İtki', 'Pil akımı', 'Verim'], rows: [standRow(25, S25), standRow(50, S50), standRow(75, S75), standRow(100, S100)] } },
+      { p: 'Tablonun son sütununa bak: gaz arttıkça her watt başına alınan itki (**g/W**) düşer. Tam gaz pahalıdır; verimli uçuş düşük gazda, büyük pervaneyle olur.' },
       { h: 'Çap, adım, kanat sayısı' },
-      { table: { head: ['Değişiklik', 'İtki', 'Akım / güç', 'Not'], rows: [['Çap ↑ (5" → 6")', '× (6/5)⁴ ≈ 2,1', 'çok artar', 'gövdeye sığmalı'], ['Adım ↑ (4,3 → 5)', '↑ (ileri uçuşta daha çok)', '↑', 'daha hızlı uçar'], ['Kanat 2 → 3', '≈ %15–20 ↑', '↑', 'daha çok tutuş, daha az verim'], ['Devir ↑', '∝ n²', '∝ n³', 'uç hızı Mach 0,6’ya yaklaşmamalı']] } },
-      { h: 'İtki standı' },
-      { p: 'Motor bir **yük hücresi**nin ucuna bağlanır. Pervane havayı aşağı itince hücre itki kadar kuvvet ölçer; **HX711** 24 bit ADC bu çok küçük gerilim farkını sayıya çevirir. Kod önce boşta **dara** alır (tare), sonra bilinen bir ağırlıkla bulunan katsayıya bölerek gram verir.' },
-      { box: 'warn', text: 'Gerçek standda: pervaneyi ilk denemede **takma**, motoru sağlam vidala, pervanenin dönme düzleminde durma. 5" pervane tam gazda saatte ~400 km uç hızına ulaşır.' },
+      { table: { head: ['Değişiklik', 'İtki', 'Akım / güç', 'Not'], rows: [['Çap ↑ (5" → 6")', '× (6/5)⁴ ≈ 2,1', 'çok artar', 'gövdeye sığmalı'], ['Adım ↑ (4,3 → 5)', '↑ (ileri uçuşta daha çok)', '↑', 'daha hızlı uçar'], ['Kanat 2 → 3', '≈ %15–25 ↑', '↑', 'daha çok tutuş, daha az verim'], ['Devir ↑', '∝ n²', '∝ n³', 'uç hızı Mach 0,6’yı geçmemeli']] } },
+      { p: '**Adım** (pitch), pervanenin bir turda kaymadan ilerleyeceği mesafedir: 5×4,3 pervane 5 inç çaplı, 4,3 inç adımlıdır. Tablodaki oranlar “aynı devirde” içindir. Gerçekte daha büyük pervane motoru daha çok yükler, motor aynı devre çıkamaz ve akım hızla artar.' },
+      { h: 'İtki standı nasıl ölçer?' },
+      { p: 'Motor bir **yük hücresi**nin ucuna bağlanır. Yük hücresi, üstüne yapıştırılmış gerinim ölçerlerin direnci eğilince değişen alüminyum bir çubuktur; itki kadar kuvvet, milivoltun altında bir gerilim farkı üretir. **HX711**, bu farkı yükseltip 24 bit sayıya çeviren ADC’dir. Kod önce boşta **dara** alır (tare), sonra bilinen bir ağırlıkla bulunan katsayıya bölerek gram verir.' },
+      { fig: standFig, caption: 'İtki standının sinyal yolu: pot gazı belirler, ESC motoru sürer, yük hücresi itkiyi tartar.' },
+      { code: `tarti.set_scale(420.0);          // katsayı: ham değer / gram
+tarti.tare(10);                  // motor dururken 10 örnek ortalaması = sıfır noktası
+float itki = tarti.get_units(4); // (ham − dara) / katsayı, 4 örnek ortalaması` },
+      { example: { title: 'Örnek 1: Ham değerden grama', q: `HX711 motor dururken ${bin(HX.sifir)} okuyor (dara). Motor çalışırken ham değer ${bin(HX_HAM)} oldu. Katsayı ${HX.katsayi} ham/gram ise itki kaç gram?`, given: [`dara = ${bin(HX.sifir)}`, `ham = ${bin(HX_HAM)}`, `katsayı = ${HX.katsayi} ham/g`], steps: [`Daradan arındır: ${bin(HX_HAM)} − ${bin(HX.sifir)} = ${bin(HX_HAM - HX.sifir)}.`, `Katsayıya böl: ${bin(HX_HAM - HX.sifir)} / ${HX.katsayi} = ${bin((HX_HAM - HX.sifir) / HX.katsayi)} g.`], result: `İtki ${HX.gram} g. Dara alınmasaydı sonuç ${bin(HX_HAM / HX.katsayi)} g çıkardı: yük hücresinin kendi sıfır kayması itki sanılırdı.`, verify: [(HX_HAM - HX.sifir) / HX.katsayi, HX.gram, 1e-9] } },
+      { example: { title: 'Örnek 2: Devir artınca itki', q: `Bir pervane ${bin(NK.rpm1)} dev/dk’da ${NK.g1} g itki veriyor. Aynı pervane ${bin(NK.rpm2)} dev/dk’da yaklaşık kaç gram verir?`, steps: [`Devir oranı: ${bin(NK.rpm2)} / ${bin(NK.rpm1)} = ${fmt(NK.rpm2 / NK.rpm1, 1)}.`, `İtki devrin karesiyle artar: ${fmt(NK.rpm2 / NK.rpm1, 1)}² = ${fmt((NK.rpm2 / NK.rpm1) ** 2, 2)}.`, `Yeni itki: ${NK.g1} × ${fmt((NK.rpm2 / NK.rpm1) ** 2, 2)} = ${fmt(NK_G2, 1)} g.`], result: `Yaklaşık ${bin(NK_G2)} g. Devir yalnızca %50 arttı ama itki iki katını geçti; gereken güç ise ${fmt((NK.rpm2 / NK.rpm1) ** 3, 2)} katına çıktı (n³).`, verify: [NK_G2, 562.5, 1e-6] } },
+      { example: { title: 'Örnek 3: Formülle standdaki itki', q: `Standda %50 gazda motor ${bin(S50.rpm)} dev/dk dönüyor. Pervane 5,1 inç (D = ${fmt(D5, 4)} m), Ct = ${fmt(CT5, 3)}. Statik itki kaç newton ve kaç gram?`, given: [`n = ${bin(S50.rpm)} / 60 = ${fmt(S50.n, 1)} dev/s`, `D⁴ = ${sci(D5 ** 4, 3)} m⁴`, 'ρ = 1,225 kg/m³'], steps: [`n² = ${fmt(S50.n, 1)}² ≈ ${bin(S50.n ** 2)}.`, `T = ${fmt(CT5, 3)} · 1,225 · ${bin(S50.n ** 2)} · ${sci(D5 ** 4, 3)} ≈ ${fmt(T50_N, 2)} N.`, `Grama çevir: ${fmt(T50_N, 2)} / 9,81 · 1000 ≈ ${bin((T50_N / G0) * 1000)} g.`], result: `Yaklaşık ${fmt(T50_N, 2)} N, yani ${bin((T50_N / G0) * 1000)} g: tablodaki %50 satırıyla aynı. Yük hücresi ve formül aynı şeyi iki ayrı yoldan söyler.`, verify: [T50_N, S50.N, 1e-6] } },
+      { h: 'Sık yapılan hatalar' },
+      { box: 'mistake', text: 'Darayı motor dönerken almak: o anki itki “sıfır” sayılır ve bütün ölçümler o kadar eksik çıkar. `tare()` her zaman motor dururken çağrılır.' },
+      { box: 'mistake', text: 'Gazı itkiyle doğru orantılı sanmak: “%50 gaz = yarım itki” değildir. Askıda kalma gazını tahmin ederken eğriyi kullan, cetveli değil.' },
+      { h: 'Simülatör ve gerçek stand' },
+      { list: [`**Modellenir:** pilin iç direnci (${bin(ST.Rpil * 1000)} mΩ) ve gerilim sarkması, her biri 1 mΩ olan kablolar, HX711 ham değerindeki küçük gürültü (gram olarak yarım gramın altında).`, '**Modellenmez:** motorun titreşimi, yer ve duvar yakınlığının hava akışına etkisi, motor ısındıkça artan sargı direnci. Standdaki pil deney boyunca boşalmaz; şarj durumunu parça ayarından sen seçersin.', `Standdaki ESC parçası 30 A’lık ayarla gelir. Tam gazda motor yaklaşık ${bin(S100.Ibat)} A çeker ve simülatör aşırı akım uyarısı yazar; gerçek bir ESC bu akımda yanar.`] },
+      { box: 'warn', text: `Gerçek standda: pervaneyi ilk denemede **takma**, motoru sağlam vidala, pervanenin dönme düzleminde durma, gözlük tak. Bu standda tam gazda kanat ucu saniyede ${bin(TIP)} m (saatte yaklaşık ${bin(TIP * 3.6)} km, Mach ${fmt(TIP / 343, 2)}) hızla döner; kırılan bir kanat mermi gibi fırlar.` },
+      { recap: ['Statik itki T = Ct·ρ·n²·D⁴: devrin karesi, çapın dördüncü kuvveti.', 'Güç yaklaşık n³ ile artar; gaz yükseldikçe g/W verimi düşer.', 'Gaz–itki eğrisi doğrusal değildir; tam gaza yakın pil sarkması eğriyi yatırır.', 'İtki standı: yük hücresi + HX711; önce dara, sonra katsayı.', 'Pervane takılı motor tehlikelidir: dönme düzleminden uzak dur.'] },
+      { check: [{ q: 'Aynı devirde 5 inç yerine 7 inç pervane takılırsa itki kabaca kaç katına çıkar?', a: '(7/5)⁴ ≈ 3,8 katına. İtki çapın dördüncü kuvvetiyle artar; ama motor o yükte aynı devri tutamaz.' }, { q: 'Devir %10 artarsa itki ve güç yaklaşık yüzde kaç artar?', a: 'İtki 1,1² = 1,21, yani %21; güç 1,1³ ≈ 1,33, yani %33 artar.' }, { q: 'Kod `tare()` çağırmadan `get_units()` okursa ne görürsün?', a: 'Yük hücresinin sıfır kayması da grama çevrilir; motor dururken bile yüzlerce gram okunur.' }, { q: 'Tabloda gaz arttıkça g/W neden düşüyor?', a: 'İtki n² ile, güç n³ ile arttığı için itki/güç oranı 1/n gibi azalır; ayrıca akım büyüdükçe sargı ve pil kayıpları (I²·R) artar.' }, { q: 'Yüksek rakımlı bir yerde (hava daha seyrek) aynı devirde itki ne olur?', a: 'Azalır: itki hava yoğunluğu ρ ile doğru orantılıdır.' }] },
     ],
     setup: () => project('Drone motoru itki'),
     setupText: 'İtki standı hazır: pot **A0** → gaz (1000–2000 µs) → ESC (pin 9) → 2207 motor + 5" pervane; HX711 DT 3, SCK 2. Pot başta en düşükte: ESC silahlanır.',
@@ -88,15 +251,36 @@ export const L21 = [
     parts: ['Arduino Uno', '4S 1300 mAh LiPo', '45 A ESC', '2207 1750KV motor', 'Buton'],
     goals: ['KV değerinden boşta devri hesaplamak', 'LiPo C değeri ve hücre sayısını okumak', 'ESC kalibrasyonunu ve silahlanmayı anlamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Aynı 2207 motor gövdesi mağazada iki ayrı KV ile satılır: 1750KV ve 2450KV. Yanlışını 6S pile takarsan pervane ucu ses hızına yaklaşır, motor dakikalar içinde yanar. Pilin üstündeki “4S 1300 mAh 100C” yazısı da süs değildir: kaç volt, ne kadar süre ve en çok kaç amper sorularının cevabıdır.' },
       { h: 'KV nedir?' },
       { p: '**KV**, fırçasız motorun yüksüz devrinin volt başına değeridir: 1750KV motor 16,8 V’ta yüksüz ~**29 400 dev/dk** döner. Yük altında (pervane) devir düşer. Düşük KV motor büyük pervaneyi yüksek gerilimle; yüksek KV motor küçük pervaneyi düşük gerilimle sürer. **Kt = 9,55 / KV** (N·m/A): düşük KV → amper başına daha çok tork.' },
+      { p: '**Neden böyle?** Dönen her motor aynı zamanda bir üreteçtir: sargılarında devirle orantılı bir **ters gerilim** (ters EMK) oluşur, büyüklüğü devir / KV kadardır. Sargıdan akan akımı pil gerilimi ile ters gerilimin farkı belirler. Yüksüz motor, ters gerilim pil gerilimine neredeyse eşitlenene kadar hızlanır; o noktada akım çok küçüktür. Pervane takınca motor yavaşlar, fark büyür, akım ve tork artar.' },
+      { formula: 'I = (V − n / KV) / Rm', where: 'V: motora uygulanan gerilim, n: devir (dev/dk), Rm: sargı direnci (standdaki 2207 için 0,052 Ω)' },
+      { box: 'note', title: 'Benzetme: bisiklet vitesi', text: 'Düşük KV düşük vitese benzer: az hız, çok tork, büyük pervaneyi rahat çevirir. Yüksek KV yüksek vitestir. Benzetmenin bozulduğu yer: vitesi yolda değiştirebilirsin, KV ise sargının tel sayısıyla fabrikada belirlenir. Hızı sen ancak gerilimle (hücre sayısı ve gaz) değiştirirsin.' },
       { table: { head: ['Drone', 'Motor', 'KV', 'Pil', 'Pervane'], rows: [['Tiny whoop', '0802', '19 000', '1S', '31 mm'], ['5" freestyle', '2207', '1750–2450', '4–6S', '5"'], ['7" uzun menzil', '2806,5', '1300', '6S', '7"'], ['F450', '2212', '920', '3S', '10"']] } },
       { h: 'ESC: elektronik hız kontrolcüsü' },
       { p: 'Fırçasız motorun üç sargısı sırayla anahtarlanmalıdır: ESC bunu MOSFET köprüleriyle yapar. Girişi servo gibi **1000–2000 µs** darbedir. Açılışta gaz en düşükteyse **silahlanır** (bip bip); açılışta gaz en yüksekteyse **kalibrasyon** kipine girer ve sonraki en düşük değeri kaydeder.' },
-      { fig: sketch(`${ARROW_DEF}${sym.box(60, 80, 80, 44, 'Arduino')}${sym.arrow(100, 80, 150, 80, '1000–2000 µs')}${sym.box(195, 80, 80, 44, 'ESC')}${sym.arrow(235, 80, 285, 80, 'A B C')}${sym.box(325, 80, 70, 44, 'BLDC')}${sym.box(195, 150, 80, 30, 'LiPo 4S')}${sym.wire([[195, 135], [195, 102]])}`, 380, 175) },
+      { fig: sketch(`${ARROW_DEF}${sym.box(60, 80, 80, 44, 'Arduino')}${sym.arrow(100, 80, 150, 80, '1000–2000 µs')}${sym.box(195, 80, 80, 44, 'ESC')}${sym.arrow(235, 80, 285, 80, 'A B C')}${sym.box(325, 80, 70, 44, 'BLDC')}${sym.box(195, 150, 80, 30, 'LiPo 4S')}${sym.wire([[195, 135], [195, 102]])}`, 380, 175), caption: 'Güç pilden ESC’ye, oradan üç faz kablosuyla motora gider. Arduino yalnızca ince bir sinyal teliyle “ne kadar gaz” olduğunu söyler.' },
+      { fig: pwmFig, caption: 'Gaz bilgisi darbenin genişliğindedir. Arduino Servo kütüphanesi darbeyi 20 ms’de bir yineler; `writeMicroseconds()` yalnızca genişliği değiştirir.' },
+      { table: { head: ['Darbe', 'ESC’nin gördüğü gaz'], rows: [usRow(1000), usRow(1020), usRow(1250), usRow(1500), usRow(1750), usRow(2000)] } },
+      { p: 'Tablonun ilk iki satırı aynı: bu ESC en alttaki 20 µs’yi **ölü bölge** sayar, böylece 1000 µs’deki küçük titremeler motoru kıpırdatmaz. Silahlanma için darbenin açılıştan sonra yaklaşık 0,3 s boyunca en düşükte kalması gerekir. Sinyal kesilirse motor durur ve ESC yeniden silahlanmayı bekler: bu bir güvenlik önlemidir.' },
       { h: 'LiPo pil' },
       { p: 'Bir LiPo hücresi 4,2 V dolu, 3,7 V nominal, **3,3–3,5 V** boş sayılır (altı hücreye zarar verir). **4S** = 4 seri hücre (16,8 V dolu). **C değeri** sürekli akım sınırıdır: 1300 mAh 100C → 130 A. Gerçekte iç direnç akımla gerilimi düşürür (**sarkma**); yüksek akımda pil ısınır.' },
+      { formula: 'V = E − I · R_iç', where: `E: yüksüz pil gerilimi, I: çekilen akım, R_iç: paketin iç direnci (standdaki 4S pilde ${bin(ST.Rpil * 1000)} mΩ)` },
+      { fig: lipoFig, caption: 'Yüksüz 4S LiPo gerilimi şarj durumuna göre (drone atölyesindeki pil modeli). Eğri ortada yatay, sonda diktir: gerilim 14 V’un altına indiyse geriye çok az enerji kalmıştır.' },
       { box: 'tip', text: 'Kullanılabilir kapasite ~%80’dir: uçuş süresi ≈ 0,8 · kapasite (Ah) / ortalama akım (A) · 60 dk.' },
+      { example: { title: 'Örnek 1: KV’den devir', q: `Standdaki 2207 motor ${KV.kv}KV. Pil ${fmt(KV.V, 1)} V iken yüksüz kaç dev/dk döner? Pervaneyle tam gazda ölçülen ${bin(S100.rpm)} dev/dk bunun yüzde kaçı?`, steps: [`Yüksüz devir = KV × V = ${KV.kv} × ${fmt(KV.V, 1)} = ${bin(KV_RPM0)} dev/dk.`, `Yük altındaki oran: ${bin(S100.rpm)} / ${bin(KV_RPM0)} = ${fmt(S100.rpm / KV_RPM0, 2)}.`], result: `Yüksüz ${bin(KV_RPM0)} dev/dk; pervaneyle bunun yaklaşık %${bin((S100.rpm / KV_RPM0) * 100)}’i. Aradaki fark, sargı direncinde ve sarkan pilde kaybolan gerilimdir.`, verify: [KV_RPM0, 39200, 1e-9] } },
+      { example: { title: 'Örnek 2: Darbe genişliğinden gaz', q: `Kod \`esc.writeMicroseconds(${PW.us})\` gönderiyor. ESC 1000–2000 µs’ye kalibreli ve alttaki 20 µs ölü bölge. Motor yüzde kaç gaz görür?`, given: ['min = 1000 µs, max = 2000 µs', 'ölü bölge = 20 µs'], steps: [`Kullanılabilir aralık: 2000 − 1000 − 20 = 980 µs.`, `Darbenin ölü bölgeden sonraki kısmı: ${PW.us} − 1000 − 20 = ${PW.us - 1020} µs.`, `Gaz = ${PW.us - 1020} / 980 = ${fmt(PW_THR, 3)}.`], result: `Yaklaşık %${bin(PW_THR * 100)} gaz. Ölü bölge yüzünden “(µs − 1000) / 10” kestirmesi birkaç puan fazla söyler.`, verify: [PW_THR, 430 / 980, 1e-9] } },
+      { example: { title: 'Örnek 3: Pil bu akıma dayanır mı?', q: `Standda %75 gazda ESC pilden yaklaşık ${BAT.I} A çekiyor. Pil 4S ${B4.mah} mAh ${BAT.c}C, yüksüz ${fmt(ST.E, 1)} V, iç direnci ${bin(ST.Rpil * 1000)} mΩ. Pil ucundaki gerilim, C yükü ve bu akımda dayanma süresi nedir?`, steps: [`Sarkma: I · R_iç = ${BAT.I} × ${fmt(ST.Rpil, 3)} = ${fmt(BAT.I * ST.Rpil, 2)} V; pil ucu ${fmt(ST.E, 1)} − ${fmt(BAT.I * ST.Rpil, 2)} = ${fmt(BAT_V, 2)} V.`, `C yükü: ${BAT.I} A / ${fmt(BAT.ah, 1)} Ah = ${bin(BAT_C)}C; sınır ${BAT.c}C (${bin(BAT.ah * BAT.c)} A).`, `Süre: 0,8 × ${fmt(BAT.ah, 1)} / ${BAT.I} × 60 = ${fmt(BAT_MIN, 1)} dk.`], result: `Pil ${fmt(BAT_V, 2)} V’a sarkar, ${bin(BAT_C)}C ile rahat çalışır ama bu gazda yalnızca ${fmt(BAT_MIN, 1)} dakika dayanır. Akım sınırı bol olsa da enerji çabuk biter.`, verify: [BAT_MIN, (0.8 * 1.3 * 60) / BAT.I, 1e-9] } },
+      { h: 'Sık yapılan hatalar' },
+      { box: 'mistake', text: 'Kalibrasyonu pervane takılıyken yapmak: kalibrasyon tam gaz darbesiyle başlar. ESC onu kalibrasyon yerine gaz sanarsa motor bir anda tam devire çıkar. Pervaneyi sök, önce Arduino’yu çalıştır, sonra pili tak.' },
+      { box: 'mistake', text: 'ESC’yi pilin C değerine bakarak seçmek: ESC’nin amper değeri **motorun** tam gazda çektiği akımdan büyük olmalıdır. Pil 130 A verebiliyor diye 30 A’lık ESC 50 A’ya dayanmaz.' },
+      { h: 'Simülatör ve gerçek dünya' },
+      { list: ['Simülatör üç fazın tek tek anahtarlanmasını ve motorun dönüş yönünü modellemez; gerçekte iki faz kablosunun yerini değiştirmek yönü çevirir.', 'Kalibrasyon ve silahlanma sıraları ile sinyal kesilince durma modellenir. Standdaki pilin gerilimi akımla sarkar ama pil boşalmaz ve ısınmaz.', 'Simülatörün C yorumlayıcısı `int` ara sonuçlarında 16 bit taşmayı uygulamaz. Gerçek Uno’da `gaz * 1000` gibi bir çarpım 32 767’yi aşınca taşar: büyük ara sonuçlarda `long` kullan.'] },
+      { box: 'warn', title: 'LiPo güvenliği', text: 'LiPo delinirse, kısa devre olursa ya da hücresi 4,2 V’un üstüne şarj edilirse alev alabilir. Yalnızca **dengeli (balance)** şarj aleti kullan, şarj sırasında başından ayrılma, pili yanmaz torbada sakla. Hücre başına 3,3 V’un altına indirme; şişmiş pili kullanma. Uzun süre bekleyecek pili hücre başına yaklaşık 3,8 V’ta bırak.' },
+      { recap: ['Yüksüz devir = KV × gerilim; yük altında devir düşer, akım artar: I = (V − n/KV) / Rm.', 'Kt = 9,55 / KV: düşük KV amper başına daha çok tork verir, büyük pervane ister.', 'ESC girişi 1000–2000 µs darbedir; açılışta düşük gaz silahlar, yüksek gaz kalibrasyona sokar.', 'LiPo: hücre 4,2 V dolu, 3,3 V altı zararlı; C × Ah = akım sınırı; V = E − I·R_iç.', 'Uçuş süresi ≈ 0,8 · Ah / A · 60 dakika.'] },
+      { check: [{ q: '920KV motor 3S dolu pille (12,6 V) yüksüz kaç dev/dk döner?', a: '920 × 12,6 ≈ 11 600 dev/dk. Büyük pervaneli F450 bu yüzden yavaş ama verimli döner.' }, { q: 'Motor pervaneyle yavaşlayınca akım neden artar?', a: 'Ters gerilim devirle orantılıdır; devir düşünce pil gerilimi ile ters gerilim arasındaki fark büyür ve I = (V − n/KV)/Rm artar.' }, { q: 'ESC açılışta 1500 µs görürse ne yapar?', a: 'Ne silahlanır ne kalibrasyona girer: gaz en düşükte olmadığı için bekler ve uyarı bipleri verir. Bu, motorun kazara dönmesini önler.' }, { q: '2200 mAh 40C pil sürekli en çok kaç amper verebilir?', a: '2,2 Ah × 40 = 88 A.' }, { q: 'İki pilin kapasitesi aynı, birinin iç direnci iki kat. Tam gazda fark ne olur?', a: 'İç direnci büyük olan daha çok sarkar (I·R_iç iki kat), motor daha az devir ve itki verir, pil de daha çok ısınır.' }] },
     ],
     setup: () => project('ESC kalibrasyonu'),
     setupText: 'ESC kalibrasyon devresi: kod açılışta 2000 µs, sonra 1000 µs gönderir; butona (pin 4) her basışta gaz %10 artar.',
@@ -128,14 +312,37 @@ export const L21 = [
     parts: ['Drone atölyesi (Tasarla)'],
     goals: ['İtki/ağırlık oranını ve askı gazını yorumlamak', 'Uçuş süresi–ağırlık dengesini kurmak', 'Uyarıları okuyup tasarımı düzeltmek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'İlk drone’unu yapanların en sık yaşadığı hayal kırıklığı: parçalar tek tek iyi, ama drone ya ağır kalıyor ya üç dakikada pili bitiriyor ya da ilk tam gazda ESC yanıyor. Hepsi lehimden önce, bir sayfalık hesapla görülebilir. Atölyenin **Tasarla** sekmesi bu hesabı yapar; bu derste sayıların nereden geldiğini öğreneceksin.' },
       { h: 'İtki/ağırlık (T/W)' },
       { p: 'Tüm motorların tam gaz itkisinin kalkış ağırlığına oranıdır. **T/W = 1** ancak havada asılı kalır; **2** sakin uçuş; **4–6** kameralı/uzun menzil; **8–12** freestyle/yarış. T/W yükseldikçe manevra payı artar ama motor ve pil ağırlaşır.' },
+      { formula: 'T/W = (motor sayısı × motor başına tam gaz itkisi) / kalkış ağırlığı', where: 'itki ve ağırlık aynı birimde (ikisi de gram ya da ikisi de newton)' },
+      { p: '**Kalkış ağırlığı** gövde, motorlar, pervaneler, ESC, uçuş kartı, pil, kamera ve yükün toplamıdır. Atölye buna kablo, vida ve bant için %5 ekler: bu küçük kalemler gerçekte de unutulur ve drone hep hesaptan ağır çıkar. **Tam gaz itkisi** katalogdaki tek motor değeri değildir: dört motor aynı anda tam gaz çekince pil sarkar ve her motor tek başına verdiğinden azını verir.' },
       { table: { head: ['Tür', 'T/W', 'Askı gazı', 'Uçuş'], rows: [['Kameralı / F450', '3–5', '%35–45', '12–20 dk'], ['5" freestyle', '8–12', '%20–30', '3–6 dk agresif'], ['7" uzun menzil', '4–6', '%25–35', '15–30 dk'], ['Kargo heksa', '2,5–3,5', '%45–55', '10–18 dk']] } },
+      { p: 'Atölyedeki üç hazır tasarımın hesaplanmış değerleri (5 inç freestyle’ı uygulamada kendin okuyacaksın):' },
+      { table: { head: ['Hazır tasarım', 'Ağırlık', 'T/W', 'Askı gazı', 'Askı süresi', 'Agresif süre'], rows: [designRow('whoop'), designRow('lr7'), designRow('hex')] } },
       { h: 'Askı noktası' },
       { p: 'Askıda her motor ağırlığın 1/n’ini taşır. Atölye bu itki için motor–pervane–pil denge noktasını çözer: **V_eff = d·V_pil**, **I = (V_eff − ω/Kv)/Rm**, motor torku = pervane torku. Sonuç: askı gazı, akım, verim (g/W) ve uçuş süresi.' },
+      { p: `Bu üç eşitliği sırayla oku. ESC gazı **d** oranında açık kalan bir anahtardır, motor ortalamada pil geriliminin d katını görür. Akım, bu gerilim ile motorun ters geriliminin farkından doğar (21.2). Devir, motorun torku pervanenin istediği torka eşit olana kadar değişir. **Askı gazı**, bu dengede toplam itkinin ağırlığa eşit olduğu gazdır. Kaba bir üst sınır istersen itkinin gazın karesiyle arttığını varsay: gaz ≈ 1/√(T/W). Heksa için bu %${bin(100 / Math.sqrt(HX6.tw))} verir; atölye pil sarkmasını da çözdüğü için %${bin(HX6.hoverThr * 100)} bulur.` },
+      { box: 'tip', text: 'Askı gazı %50’yi geçiyorsa drone rüzgâra ve ani manevraya cevap veremez; %20’nin altındaysa gaz çubuğu çok hassaslaşır. Kameralı uçuş için %30–45 rahat bir aralıktır.' },
+      { h: 'Akım bütçesi ve güç dağıtımı' },
+      { fig: powerFig, caption: 'Güç dağıtımı: pil bütün motorların toplam akımını verir, her ESC kanalı kendi motorunun akımını taşır. Uçuş kartı ve alıcı ESC’nin 5 V çıkışından (BEC) beslenir.' },
+      { list: ['**ESC**: amper değeri, tek motorun tam gazdaki akımından büyük olmalı. Atölye %85’in üstünde sarı, %100’ün üstünde kırmızı uyarı verir.', '**Pil**: C × Ah, bütün motorların toplam akımını karşılamalı. Kısa süreli aşım (patlama) kabul edilir, sürekli aşım pili şişirir.', '**Motor**: kendi en büyük akımı vardır; fazla büyük pervane ya da fazla hücre bu sınırı aşar ve sargıyı yakar.', '**Kablo ve konnektör**: 150 A ince kabloyu lehiminden söker. Atölye kablolar için 4 mΩ ek direnç sayar.'] },
       { h: 'Ağırlık sarmalı' },
       { p: 'Daha büyük pil daha uzun uçuş verir, ama daha ağırdır → askı akımı artar → kazanç azalır. Bir noktadan sonra pil büyütmek süreyi **kısaltır**. Uzun menzil için düşük KV + büyük pervane + yüksek enerji yoğunluklu **Li-ion** iyi bir çözümdür (ama C değeri düşüktür).' },
+      { fig: spiralFig, caption: `Basit model: 5 inç gövdeye (pilsiz ${bin(SP.m0)} g) aynı hücre tipinden gittikçe büyük pil takılıyor. Askı akımı ağırlığın 1,5’inci kuvvetiyle artar; süre önce uzar, sonra kısalır.` },
+      { p: `Eğrinin tepesi, pilin ağırlığı drone’un geri kalanının iki katına ulaştığı yerdedir (burada yaklaşık ${bin(SP_BEST / 100) * 100} mAh). Gerçekte oraya varılmaz: çok önce askı gazı %50’yi aşar ve drone uçulmaz hâle gelir.` },
+      { example: { title: 'Örnek 1: Heksa kargonun T/W oranı', q: `Heksa kargo tasarımının kalkış ağırlığı ${bin(HX6.weight.total)} g (500 g yük dahil). Altı motor tam gazda toplam ${bin(gTot(HX6))} g itki veriyor. T/W kaç? Askıda her motor kaç gram taşır?`, steps: [`T/W = ${bin(gTot(HX6))} / ${bin(HX6.weight.total)} = ${fmt(gTot(HX6) / HX6.weight.total, 2)}.`, `Askıda motor başına: ${bin(HX6.weight.total)} / 6 = ${bin(HX6.weight.total / 6)} g.`, `Motor başına tam gaz itkisi ${bin(gTot(HX6) / 6)} g olduğundan askıda itkinin %${bin((HX6.weight.total / gTot(HX6)) * 100)}’i kullanılır.`], result: `T/W ≈ ${fmt(HX6.tw, 1)}: kargo için yeterli, akrobasi için az. Yükü artırırsan oran hızla 2’ye yaklaşır.`, verify: [gTot(HX6) / HX6.weight.total, HX6.tw, 1e-6] } },
+      { example: { title: 'Örnek 2: 7 inç uzun menzilin askı süresi', q: `7 inç tasarım askıda pilden ${fmt(LR.hover.Ibat, 2)} A çekiyor. Pil 6S ${LR_B.mah} mAh Li-ion (kullanılabilir kapasite %85). Rüzgâr ve manevra için %10 pay bırakırsan askı süresi kaç dakika?`, given: [`kapasite = ${fmt(LR_B.mah / 1000, 1)} Ah`, 'kullanılabilir oran = 0,85 (LiPo’da 0,80)', 'pay çarpanı = 0,9'], steps: [`Kullanılabilir yük: ${fmt(LR_B.mah / 1000, 1)} × 0,85 = ${fmt((LR_B.mah / 1000) * 0.85, 2)} Ah.`, `Saat olarak süre: ${fmt((LR_B.mah / 1000) * 0.85, 2)} / ${fmt(LR.hover.Ibat, 2)} = ${fmt(((LR_B.mah / 1000) * 0.85) / LR.hover.Ibat, 3)} sa.`, `Dakika ve pay: ${fmt(((LR_B.mah / 1000) * 0.85) / LR.hover.Ibat, 3)} × 60 × 0,9 ≈ ${fmt(LR_T, 1)} dk.`], result: `Yaklaşık ${bin(LR_T)} dakika. Aynı drone agresif uçuşta ${fmt(LR.tAgg, 1)} dakika dayanır: ortalama akım iki katını geçer.`, verify: [LR_T, LR.tHover, 1e-6] } },
+      { example: { title: 'Örnek 3: 5 inç freestyle’ın akım bütçesi', q: `5 inç freestyle tam gazda motor başına ${fmt(FS.full.motor.I, 1)} A, pilden toplam ${bin(FS.full.Ibat)} A çekiyor. ESC ${FS.parts.esc.amps} A, pil ${FS_B.mah} mAh ${FS_B.c}C. ESC ve pil yeterli mi?`, steps: [`ESC: ${fmt(FS.full.motor.I, 1)} / ${FS.parts.esc.amps} = %${bin((FS.full.motor.I / FS.parts.esc.amps) * 100)}. Sınırın altında ama pay az.`, `Pilin sürekli sınırı: ${fmt(FS_B.mah / 1000, 1)} Ah × ${FS_B.c} = ${bin((FS_B.mah / 1000) * FS_B.c)} A.`, `Pilin gördüğü yük: ${bin(FS.full.Ibat)} A / ${fmt(FS_B.mah / 1000, 1)} Ah = ${bin(FS.cLoad)}C.`], result: `ESC dayanır. Pil ise tam gazda ${bin(FS.cLoad)}C ile ${FS_B.c}C sınırını aşar: atölyenin sarı uyarısı budur. Freestyle’da tam gaz birkaç saniye sürdüğü için kabul edilir.`, verify: [FS.full.Ibat / (FS_B.mah / 1000), FS.cLoad, 1e-9] } },
+      { h: 'Sık yapılan hatalar' },
+      { box: 'mistake', text: 'T/W’yi katalogdaki “tek motor, taze pil” itkisinden hesaplamak. Dört motor birlikte tam gaz çekince pil sarkar; gerçek toplam itki dört katın belirgin biçimde altında kalır.' },
+      { box: 'mistake', text: 'Uçuş süresini uzatmak için durmadan pil büyütmek. Kazanç küçülür, askı gazı yükselir. Önce verimi artır: daha büyük pervane, daha düşük KV, daha hafif gövde.' },
       { box: 'warn', text: 'Atölyedeki **⛔ kırmızı** uyarılar (pervane gövdeye sığmıyor, ESC/pil aşırı akım) gerçek hayatta yanık ya da kırık demektir. **⚠ sarı** uyarılar sınırda çalışma demektir.' },
+      { h: 'Atölye ve gerçek drone' },
+      { p: 'Atölye pil sarkmasını, ESC kaybını ve ağırlık merkezinin kaymasını hesaba katar. Hava yoğunluğunu deniz seviyesinde sabit alır; yüksek rakım ve sıcak hava modellenmez. Pervanelerin birbirinin ve gövdenin hava akışını bozması da hesapta yoktur: gerçek drone’da itki hesabın biraz altında kalır.' },
+      { recap: ['T/W = toplam tam gaz itkisi / kalkış ağırlığı; kullanım amacına göre 2 ile 12 arasında seçilir.', 'Askı gazı %50’nin altında olmalı; kaba üst sınır 1/√(T/W).', 'Akım bütçesi: ESC motor akımından, pilin C × Ah değeri toplam akımdan büyük olmalı.', 'Uçuş süresi ≈ kullanılabilir Ah / ortalama akım × 60; atölye ayrıca %10 pay düşer.', 'Ağırlık sarmalı: pili büyütmenin getirisi azalır, bir noktadan sonra süre kısalır.'] },
+      { check: [{ q: 'Kalkış ağırlığı 1200 g, dört motorun her biri tam gazda 900 g veriyor. T/W kaç ve bu drone ne için uygun?', a: '3600 / 1200 = 3. Sakin kameralı uçuş için uygun; akrobasi için az.' }, { q: 'T/W = 4 olan bir drone için kaba askı gazı tahmini nedir?', a: '1/√4 = 0,5, yani en çok %50. Pil sarkması hesaba katılınca gerçek değer bunun altında çıkar.' }, { q: 'Tek motor tam gazda 25 A çekiyor. 20 A, 30 A ve 45 A ESC’lerden hangisi en hafif güvenli seçimdir?', a: '30 A: akım sınırın %83’ünde kalır. 20 A yanar, 45 A gereksiz ağırlıktır.' }, { q: 'Aynı kapasitede LiPo yerine Li-ion takınca neden daha uzun uçulur ama tam gaz zayıflar?', a: 'Li-ion gram başına daha çok enerji taşır ve daha derin boşaltılabilir, ama C değeri düşük, iç direnci yüksektir: yüksek akımda gerilimi çok sarkar.' }, { q: 'Drone’a 150 g’lık kamera ekledin. Hangi üç değer kötüleşir?', a: 'T/W düşer, askı gazı ve askı akımı artar, dolayısıyla uçuş süresi kısalır.' }] },
     ],
     world: { drone: { tab: 'design' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Tasarla** sekmesi.',
