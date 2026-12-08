@@ -814,7 +814,7 @@ const beV = (h, tEnd, tau) => {
 };
 const E_BE = beV(0.25, 1, 0.1);
 const E_RK1 = rk4V(0.1, 0.1, 0.1);
-/** Simülatörün kondansatör ayrıklaştırması (src/parts/basic.js gearCoef): ilk adım geri Euler, sonra BDF2 */
+/** Simülatörün kondansatör ayrıklaştırması (src/parts/basic.js gearCoef/gearCommit): ilk iki adım geri Euler, sonra BDF2 */
 const gearV = (h, tEnd, tau, bdf2 = true) => {
   let x1 = 0;
   let x2 = 0;
@@ -825,12 +825,13 @@ const gearV = (h, tEnd, tau, bdf2 = true) => {
     v = (hc / h + 5 / tau) / (a / h + 1 / tau);
     x2 = x1;
     x1 = v;
-    n2 = true;
+    n2 = i >= 1;
   }
   return v;
 };
 const E_G2 = gearV(5e-4, 0.1, 0.1) - E_EX;
 const E_G1 = gearV(5e-4, 0.1, 0.1, false) - E_EX;
+const E_GR = E_G2 / (gearV(2.5e-4, 0.1, 0.1) - E_EX); // h yarıya inince hata oranı
 const ampFig = plot({
   series: [
     { fn: (q) => Math.abs(1 - q), label: 'ileri Euler |1 − x|' },
@@ -1453,20 +1454,21 @@ export const L30 = [
       },
       { h: 'Simülatörün zaman adımı: geri Euler ve Gear-2' },
       { p: 'Simülatör bir kondansatörü her zaman adımında örtük bir formülle ayrıklaştırır (src/parts/basic.js). Geri Euler’de i = C·(v_n − v_(n−1))/h’dir: bu, **C/h iletkenliği** ile ona paralel, önceki gerilimden gelen bir **akım kaynağıdır** (Newton’daki diyot eşdeğerinin benzeri). Devre böylece her adımda yalnızca dirençlerden ve kaynaklardan oluşur; Newton ve Gauss eleme (30.1 ve 30.2) bu “anlık” devreyi çözer.' },
-      { formula: 'Geri Euler:  i = (C/h)·(v_n − v_(n−1))\nGear-2 (BDF2):  i = (C/h)·(1,5·v_n − 2·v_(n−1) + 0,5·v_(n−2))', where: 'Adım boyu sabitse 2. dereceden Gear (BDF2) kullanılır; ilk adımda ve adım boyu değiştiğinde geri Euler. İkisi de koşulsuz kararlıdır; BDF2 ayrıca AC sinyallerde geri Euler’in yapay sönümünü yok eder.' },
+      { formula: 'Geri Euler:  i = (C/h)·(v_n − v_(n−1))\nGear-2 (BDF2):  i = (C/h)·(1,5·v_n − 2·v_(n−1) + 0,5·v_(n−2))', where: 'Adım boyu sabitse 2. dereceden Gear (BDF2) kullanılır; ilk adımlarda (geçmiş henüz yokken) ve adım boyu değiştiğinde geri Euler. İkisi de koşulsuz kararlıdır; BDF2 ayrıca AC sinyallerde geri Euler’in yapay sönümünü yok eder.' },
       { fig: compFig, caption: 'Kondansatörün her zaman adımındaki eşdeğeri: G = a·C/h iletkenliği ve geçmişten gelen akım kaynağı (geri Euler’de a = 1, Gear-2’de a = 1,5).' },
       {
         example: {
           title: 'Örnek 4: Simülatörün kendi hatası',
           q: 'Simülatörün temel adımı h = 0,5 ms. τ = 0,1 s’lik bu RC devresinde v(0,1 s)’yi geri Euler ve Gear-2 ile 200 adımda hesaplasaydık hata ne olurdu?',
-          given: ['h = 0,5 ms, h/τ = 0,005', 'ilk adım geri Euler, sonra BDF2'],
+          given: ['h = 0,5 ms, h/τ = 0,005', 'ilk iki adım geri Euler, sonra BDF2'],
           steps: [
             'Her adımda (a/h + 1/τ)·v_n = geçmiş/h + V_s/τ çözülür; geri Euler’de a = 1, geçmiş = v_(n−1); BDF2’de a = 1,5, geçmiş = 2·v_(n−1) − 0,5·v_(n−2).',
             `Yalnız geri Euler: hata ${fmt(E_G1 * 1000, 2)} mV (1. derece, h/τ ile orantılı).`,
             `Gear-2: hata ${fmt(E_G2 * 1e6, 1)} µV (2. derece, (h/τ)² ile orantılı).`,
+            `Sağlama: h = 0,25 ms ile Gear-2 hatası ${fmt(E_GR, 1)} kat küçülür; 2. derece bir yöntemden beklenen 4 kat.`,
           ],
           result: `Simülatörün kondansatör geriliminde bıraktığı yöntem hatası mikrovolt mertebesindedir; voltmetrede gördüğün değeri belirleyen ADC adımı (4,9 mV) ve pin çıkış direncidir, ayrıklaştırma değil.`,
-          verify: [Math.abs(E_G2), 2e-5, 0.5],
+          verify: [E_GR, 4, 0.1],
         },
       },
       {
@@ -1632,7 +1634,7 @@ export const L30 = [
       { box: 'tip', text: 'Sayısal türevde iki hata çekişir: h küçüldükçe kesme hatası (∝ h) azalır ama f(x + h) − f(x) farkındaki yuvarlama hatası (∝ ε/h) büyür; en iyi h ≈ √ε civarındadır. Simülatörde `float` 64 bit hesaplandığı için 32 bitlik yuvarlama etkileri burada görünmez; gerçek Uno’da görünür.' },
       { h: 'Sık yapılan hatalar ve gerçek dünya' },
       { box: 'mistake', text: '**log ile log10’u karıştırmak:** C’de `log(x)` doğal logaritmadır (ln); on tabanlı olan `log10(x)`’tur. Beta modeli ln R ile yazılır; log10 kullanırsan eğim B/ln 10 ≈ B/2,303 çıkar.' },
-      { box: 'mistake', text: '**Celsius ile 1/T:** 1/T dönüşümü yalnızca **kelvin** ile doğrudur. 1/(T + 273,15) yerine 1/T yazarsan nokta çiftleri doğru üzerinde durmaz ve 0 °C’de sıfıra bölersin.' },
+      { box: 'mistake', text: '**Celsius ile 1/T:** 1/T dönüşümü yalnızca **kelvin** ile doğrudur. t Celsius iken 1/(t + 273,15) yerine 1/t yazarsan nokta çiftleri doğru üzerinde durmaz ve 0 °C’de sıfıra bölersin.' },
       { box: 'note', title: 'Modellenmeyenler', text: 'Simülatörde NTC’nin sıcaklığını ayar olarak sen verirsin; içinden geçen akımın onu ısıtması (öz ısınma) **modellenmez**. Gerçek devrede bölücü akımı NTC’yi birkaç onda bir derece ısıtabilir; bu yüzden ölçüm akımı küçük tutulur. ADC referansının (5 V) oynaması da gerçek kartta ek bir hata kaynağıdır.' },
       { recap: ['İnterpolasyon noktalardan geçer (tablo okuma), eğri uydurma az parametreli bir modeli noktalara en yakın geçirir.', 'En küçük kareler: S = Σ(y − a·x − b)² en küçük; a = Sxy/Sxx, b = ȳ − a·x̄, doğru ağırlık merkezinden geçer.', 'Üstel modeller log dönüşümüyle doğrusallaşır: ln R = B·(1/T) + c; doğru biçimli model aralık dışında da tutar.', 'Uydurmanın kalitesi yalnızca veri aralığında geçerlidir; yanlış biçimli modelle dışdeğerleme hızla bozulur.', 'Yakın sayıları çıkarmak 32 bit float’ta basamak yok eder: toplamları ortalamadan sapmalarla hesapla.'] },
       {
