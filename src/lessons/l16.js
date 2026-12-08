@@ -472,7 +472,7 @@ export const L16 = [
       { p: 'Rezonansta bobin ve kondansatör gerilimleri birbirini götürür ama **ayrı ayrı** Q × V_kaynak kadardır. Q = 50 olan bir devrede 1 V’luk kaynak kondansatör üzerinde 50 V üretir: radyo alıcılarında seçicilik bu sayede elde edilir; güç sistemlerinde ise tehlikeli aşırı gerilimlere yol açabilir.' },
       { p: `**Türetme.** Rezonansta I = V/R, dolayısıyla V_C = I·X_C = V/(ω₀CR) = Q·V; aynı yolla V_L = I·ω₀L = Q·V. Bir ayrıntı: Q küçükken V_C’nin tepesi f₀’ın biraz altına kayar, ω = ω₀·√(1 − 1/(2Q²)) noktasında oluşur. Q = 2 için bu kayma yaklaşık %${fmt(VC_SHIFT, 1)} kadardır; Q büyüdükçe yok olur.` },
       { box: 'tip', text: 'Paralel LC’de durum tersidir: rezonansta empedans **en büyüktür** (ideal durumda sonsuz) ve kaynaktan çekilen akım en küçüktür. Bu yapı “tank devresi” olarak osilatörlerde kullanılır.' },
-      { table: { head: ['', 'Seri RLC', 'Paralel RLC'], rows: [['Rezonansta empedans', 'En küçük (= R)', 'En büyük (ideal LC’de ∞)'], ['Kaynak akımı', 'En büyük', 'En küçük'], ['Q kat büyüyen', 'V_L = V_C = Q·V', 'I_L = I_C = Q·I'], ['f₀ altında davranış', 'Kapasitif', 'Endüktif'], ['Tipik kullanım', 'Seçici filtre, ayar devresi', 'Osilatör tankı, tuzak filtre']] } },
+      { table: { head: ['Özellik', 'Seri RLC', 'Paralel RLC'], rows: [['Rezonansta empedans', 'En küçük (= R)', 'En büyük (ideal LC’de ∞)'], ['Kaynak akımı', 'En büyük', 'En küçük'], ['Q kat büyüyen', 'V_L = V_C = Q·V', 'I_L = I_C = Q·I'], ['f₀ altında davranış', 'Kapasitif', 'Endüktif'], ['Tipik kullanım', 'Seçici filtre, ayar devresi', 'Osilatör tankı, tuzak filtre']] } },
       { h: 'Çözümlü örnekler' },
       {
         example: {
@@ -704,7 +704,7 @@ export const L16 = [
       { formula: 'Q_C = P · (tan φ₁ − tan φ₂)      C = Q_C / (ω · V²)', where: 'φ₁: düzeltme öncesi, φ₂: hedef açı. pf = 1 için tan φ₂ = 0.' },
       { fig: FIG41_PH, caption: 'Akım fazörleri (V referans). Yükün akımı φ₁ kadar geride; kondansatör akımı yukarı doğru eklenir ve sanal kısmı sıfırlarsa kaynak akımı V ile aynı fazda ve en kısa olur.' },
       { formula: 'Admitansla:  Y_yük = 1/(R + jX_L) = G − jB   →   ω·C = B', where: `R = 20,5 Ω, X_L ≈ ${fmt(XL4, 1)} Ω → B ≈ ${fmt(B4 * 1000, 2)} mS → C ≈ ${fmt(CPF, 1)} µF.` },
-      { table: { head: ['', 'Düzeltme öncesi', 'pf = 1'], rows: [['Güç faktörü', fmt(PF4, 3), '1,000'], ['Kaynak akımı', `${fmt((12 / Math.hypot(RL4, XL4)) * 1000, 0)} mA`, `${fmt(((12 * RL4) / (RL4 * RL4 + XL4 * XL4)) * 1000, 0)} mA`], ['Aktif güç', 'aynı', 'aynı']] } },
+      { table: { head: ['Büyüklük', 'Düzeltme öncesi', 'pf = 1'], rows: [['Güç faktörü', fmt(PF4, 3), '1,000'], ['Kaynak akımı', `${fmt((12 / Math.hypot(RL4, XL4)) * 1000, 0)} mA`, `${fmt(((12 * RL4) / (RL4 * RL4 + XL4 * XL4)) * 1000, 0)} mA`], ['Aktif güç', 'aynı', 'aynı']] } },
       { fig: FIG41_I, caption: 'Uygulama devresinde kaynak akımının C_pf’ye göre değişimi (1 Ω şönt ve 0,2 Ω kaynak direnci dahil). Eğri dibe indikten sonra yeniden yükselir.' },
       { box: 'tip', text: 'Gereğinden büyük kondansatör (aşırı kompanzasyon) pf’yi kapasitif tarafa geçirir ve akım yeniden artar. Sanayide kademeli otomatik kompanzasyon panoları kullanılır.' },
       { h: 'Çözümlü örnekler' },
