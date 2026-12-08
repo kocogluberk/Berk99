@@ -52,6 +52,126 @@ void loop() {
 const HB_SOL = HB_CODE.replace('  // GÖREV: robot yerinde dönsün: sol motor geri (-200), sağ motor ileri (200).\n  motorlar(200, 200);', '  motorlar(-200, 200);');
 const motorI = (x, i) => rep(x, comps(x, 'motor')[i])?.I ?? 0;
 
+// ---------------------------------------------------------------- konu anlatımı: sayılar ve şekiller
+const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+const pct = (v, d = 0) => `%${fmt(v * 100, d)}`;
+
+// 10.1: pil süresi, şarj, güneş bütçesi
+const P = (() => {
+  // Örnek 1: 18650 ile çalışma süresi
+  const cap1 = 3000;
+  const i1 = 220;
+  const h1 = (cap1 * 0.8) / i1;
+  const wh1 = (3.7 * cap1) / 1000;
+  // Örnek 2: uygulama düzeneği (5 V, iç direnç 0,08 Ω), boşa yakın pil 3,2 V, 2500 mAh
+  const cap2 = 2500;
+  const tIdeal = cap2 / 1000 / 1;
+  const tReal = tIdeal * 1.25;
+  const vb1 = 3.2 + 1 * 0.08;
+  const pChip1 = (5 - vb1) * 1;
+  const vbH = 3.2 + 0.5 * 0.08;
+  const pChipH = (5 - vbH) * 0.5;
+  const effChg = vb1 / 5;
+  // Örnek 3: güneş paneli bütçesi (simülatörde 1 W, 6 V panel: Isc = 1 / 6 × 1,25 A)
+  const isc = (1 / 6) * 1.25;
+  const iPanel = 0.2;
+  const sunH = 4;
+  const iLoad = 20;
+  const use = iLoad * 24;
+  const harvest = iPanel * 1000 * sunH;
+  const harvestWinter = iPanel * 1000 * 2;
+  const autonomy = (2000 * 0.8) / use;
+  // kendini sına: 10 kΩ Rprog
+  const slow = 2000 / 130;
+  return { cap1, i1, h1, wh1, cap2, tIdeal, tReal, vb1, pChip1, vbH, pChipH, effChg, isc, iPanel, sunH, iLoad, use, harvest, harvestWinter, autonomy, slow };
+})();
+// Tipik Li-ion boşalma eğrisi (yaklaşık, d: kullanılan oran) ve simülatörün "gerçekçi boşalma" modeli (3,7 V etiket)
+const liionOcv = (d) => 4.2 - 0.15 * (1 - Math.exp(-d * 12)) - 0.45 * d - 0.6 * Math.exp(-(1 - d) * 18);
+const simOcv = (d) => {
+  const soc = 1 - d;
+  return 3.7 * (soc > 0.08 ? 0.86 + 0.14 * soc : (0.86 + 0.14 * 0.08) * (soc / 0.08));
+};
+const tpI = (vb, iset) => iset * Math.tanh(Math.max(0, 4.2 - vb) / 0.15);
+
+// 10.2: doğrusal ve buck
+const G = (() => {
+  // Örnek 1: 9 V → 5 V, 0,3 A, R_θJA = 65 °C/W
+  const p1 = (9 - 5) * 0.3;
+  const eff1 = 5 / 9;
+  const dT1 = p1 * 65;
+  const tj1 = 25 + dT1;
+  // Örnek 2: 12 V → 5 V, 1 A
+  const plin2 = (12 - 5) * 1;
+  const pout2 = 5 * 1;
+  const pin2 = pout2 / 0.85;
+  const iin2 = pin2 / 12;
+  const ploss2 = pin2 - pout2;
+  const duty2 = 5 / 12;
+  // Örnek 3: 7,4 V 2000 mAh paket → 3,3 V, 200 mA; I_q = 5 mA
+  const iLdo = 200 + 5;
+  const hLdo = 1600 / iLdo;
+  const iBuck = ((3.3 * 0.2) / (0.85 * 7.4)) * 1000 + 5;
+  const hBuck = 1600 / iBuck;
+  return { p1, eff1, dT1, tj1, plin2, pout2, pin2, iin2, ploss2, duty2, iLdo, hLdo, iBuck, hBuck };
+})();
+
+// 10.3: MOSFET
+const M = (() => {
+  const vg = (5 * 10000) / (10000 + 220);
+  const ipk = (5 / 220) * 1000;
+  const ipd = (5 / 10220) * 1000;
+  const rSim = 1 / (10 * (vg - 2)); // simülatörün kare yasası modeli (IRLZ44N: eşik 2 V, k = 10)
+  const p3 = 3 * 3 * 0.025;
+  const dT3 = p3 * 62;
+  const p10 = 10 * 10 * 0.025;
+  const dT10 = p10 * 62;
+  return { vg, ipk, ipd, rSim, p3, dT3, p10, dT10 };
+})();
+
+// 10.4: PWM ve sürücü kaybı
+const H = (() => {
+  const d1 = 180 / 255;
+  const v1 = 12 * d1;
+  const half = Math.round(255 * 0.5);
+  // Örnek 2: simülatörde L298N anahtarı 1,6 Ω, motor 20 Ω
+  const rL = 20 + 2 * 1.6;
+  const iL = 12 / rL;
+  const vmL = iL * 20;
+  const pL = iL * iL * 3.2;
+  const effL = vmL / 12;
+  const iM = 12 / 20.5;
+  const pM = iM * iM * 0.5;
+  const effM = 20 / 20.5;
+  const dPlot = 100 / 255;
+  return { d1, v1, half, rL, iL, vmL, pL, effL, iM, pM, effM, dPlot };
+})();
+const pwmPts = (() => {
+  const pts = [];
+  for (let k = 0; k < 3; k++) pts.push([k, 0], [k, 12], [k + H.dPlot, 12], [k + H.dPlot, 0], [k + 1, 0]);
+  return pts;
+})();
+
+// 10.5: koruma
+const K = (() => {
+  const iN = 1.2;
+  const lo = iN * 1.5;
+  const hi = iN * 2;
+  const fuse = [1, 1.5, 2, 2.5, 3, 4].find((f) => f >= lo && f <= hi);
+  const ratio = 20 / fuse;
+  // Örnek 2: 6 V paket, 2 A
+  const pD = 0.7 * 2;
+  const pS = 0.35 * 2;
+  const vP = 0.05 * 2;
+  const pP = 2 * 2 * 0.05;
+  // Örnek 3: uygulamadaki kısa devre (pil 0,3 Ω, sigorta 0,05 Ω, ampermetre 0,01 Ω, anahtar 1 mΩ, 5 kablo × 1 mΩ)
+  const rSc = 0.3 + 0.05 + 0.01 + 0.001 + 5 * 0.001;
+  const iSc = (9 - 1) / rSc;
+  const pBat = iSc * iSc * 0.3;
+  return { iN, lo, hi, fuse, ratio, pD, pS, vP, pP, rSc, iSc, pBat };
+})();
+const vSketch = (s, x, y) => `<g transform="rotate(90 ${x} ${y})">${s}</g>`;
+const coil = (x, y, n = 4) => `<path class="sk-s" d="M${x} ${y}${' a6 6 0 0 1 12 0'.repeat(n)}"/>`;
+
 export const L10 = [
   // ------------------------------------------------------------------ 10.1
   {
@@ -63,14 +183,33 @@ export const L10 = [
     parts: ['Güç kaynağı (5 V, USB)', 'TP4056', 'Li-ion pil', 'Ampermetre'],
     goals: ['mAh’den çalışma süresi hesaplamak', 'Li-ion şarjının sabit akım / sabit gerilim evrelerini anlamak', 'Şarj akımını ayarlamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Telefonun “%20 kaldı” dediğinde pilde kalan yükü tahmin ediyor. Taşınabilir bir proje yaparken aynı soruları sen soracaksın: bu pil devremi kaç saat çalıştırır, kaç saatte dolar ve dolarken güvende miyim?' },
       { h: 'Kapasite: mAh' },
       { p: 'Pilin kapasitesi **mAh** (miliamper-saat) ile verilir: 2000 mAh’lik pil 100 mA’i yaklaşık 20 saat, 1 A’i 2 saat verebilir. Gerçekte yüksek akımda kapasite düşer ve pil hiçbir zaman tam 0’a kadar kullanılmaz; hesapta **%80** pay bırakılır.' },
+      { p: 'Neden akım çarpı süre? Akım, saniyede geçen yük miktarıdır; süreyle çarpınca toplam yükü bulursun. 1 mAh, 1 mA’in 1 saatte taşıdığı yüktür (3,6 coulomb). Pili bir **su deposu** gibi düşün: kapasite hacim, akım musluktan akan debi. Benzetme iki yerde bozulur: depo boşaldıkça basınç (gerilim) düşer ve musluğu çok açarsan (yüksek akım) alabildiğin toplam miktar azalır.' },
       { formula: 't (saat) = kapasite (mAh) / akım (mA) × 0,8', where: 'Enerji: Wh = V × Ah. 3,7 V 2000 mAh = 7,4 Wh.' },
+      { p: 'Farklı gerilimdeki pilleri mAh ile değil **enerjiyle** (Wh) karşılaştır: 3,7 V 2000 mAh ile 1,5 V 2000 mAh aynı yükü taşır, ama ilki yaklaşık 2,5 kat enerji depolar.' },
+      { fig: plot({ series: [{ fn: liionOcv, label: 'tipik Li-ion (yaklaşık)' }, { fn: simOcv, label: 'simülatör, 3,7 V etiket', dash: true }], x0: 0, x1: 1, y0: 2.8, y1: 4.3, xlabel: 'Kullanılan kapasite (0 = dolu, 1 = boş)', ylabel: 'Pil gerilimi (V)', hlines: [{ y: 3.7, label: 'nominal 3,7 V' }] }), caption: 'Li-ion hücre dolu iken 4,2 V’tur, boşalmanın büyük bölümünde 3,6–3,9 V arasında yavaşça iner, sonunda hızla çöker. 3,7 V, bu eğrinin ortalamasıdır (nominal gerilim). Kesik çizgi, simülatörün “gerçekçi boşalma” modelidir: etiket geriliminden başlayan basit bir doğru ve en sonda çöküş.' },
       { h: 'Li-ion nasıl şarj edilir? (CC/CV)' },
+      { p: 'Boş pile doğrudan 4,2 V bağlarsan, aradaki gerilim farkı pilin küçük iç direncinden çok büyük bir akım geçirir. Bu yüzden şarj iki evrelidir. **Sabit akım (CC)** evresinde şarj devresi akımı ayarlanan değerde tutar, pilin gerilimi yavaşça yükselir. Gerilim 4,2 V’a ulaşınca **sabit gerilim (CV)** evresi başlar: gerilim 4,2 V’ta tutulur, pilin iç gerilimi hedefe yaklaştıkça fark ve dolayısıyla akım kendiliğinden azalır.' },
       { fig: plot({ series: [{ fn: (t) => (t < 60 ? 1 : Math.exp(-(t - 60) / 25)), label: 'akım (A)' }, { fn: (t) => (t < 60 ? 3.2 + t / 60 : 4.2) / 4.2, label: 'gerilim (÷4,2 V)', dash: true }], x0: 0, x1: 150, y0: 0, y1: 1.1, xlabel: 'Süre (dk)', ylabel: 'oran' }), caption: 'Önce sabit akım (CC) ile gerilim 4,2 V’a çıkar, sonra sabit gerilim (CV) evresinde akım azalır; ~%10’a düşünce şarj biter.' },
       { list: ['TP4056 bu işi tek çipte yapar: 5 V USB girişi, 4,2 V ± %1 bitiş gerilimi.', 'Şarj akımı **Rprog** direnciyle seçilir: 1,2 kΩ → 1 A, 10 kΩ → 130 mA.', 'Korumalı modüller pili 2,5 V altına inmekten ve kısa devreden de korur.'] },
+      { table: { head: ['Rprog', 'Şarj akımı', '2000 mAh pil için'], rows: [['1,2 kΩ', '1 A', '0,5C'], ['2,4 kΩ', '0,5 A', '0,25C'], ['10 kΩ', '130 mA', '0,065C']] } },
+      { p: '**C oranı**, akımı kapasiteye göre anlatır: 1C, pili 1 saatte boşaltacak (ya da dolduracak) akımdır. TP4056 **doğrusal** (lineer) bir şarj çipidir: 5 V ile pil gerilimi arasındaki fark, şarj akımıyla çarpılıp çipte ısıya dönüşür.' },
+      { fig: plot({ series: [{ fn: (v) => tpI(v, 1), label: 'ayar 1 A' }, { fn: (v) => tpI(v, 0.5), label: 'ayar 0,5 A' }], x0: 3, x1: 4.3, y0: 0, y1: 1.1, xlabel: 'Pil uçlarındaki gerilim (V)', ylabel: 'Şarj akımı (A)', vlines: [{ x: 4.2, label: '4,2 V' }] }), caption: 'Simülatördeki TP4056 modeli: pile giden akım yalnız pil uçlarındaki gerilime bağlıdır. Yaklaşık 3,9 V’a kadar ayara yakındır, sonra yumuşakça azalır ve 4,2 V’ta sıfır olur. Gerçek çipte CC’den CV’ye geçiş daha keskindir.' },
+      { example: { title: 'Örnek 1: 18650 ile çalışma süresi', q: `${P.cap1} mAh, 3,7 V’luk bir 18650 pil ortalama ${P.i1} mA çeken bir ESP32 projesini besliyor. %80 kullanılabilir kapasiteyle kaç saat çalışır, pilde kaç Wh enerji var?`, given: [`kapasite ${P.cap1} mAh`, `I = ${P.i1} mA`, 'V = 3,7 V'], steps: [`Kullanılabilir kapasite: ${P.cap1} × 0,8 = ${P.cap1 * 0.8} mAh.`, `Süre: ${P.cap1 * 0.8} / ${P.i1} = ${fmt(P.h1, 1)} saat.`, `Enerji: 3,7 V × ${fmt(P.cap1 / 1000, 0)} Ah = ${fmt(P.wh1, 1)} Wh.`, 'Enerjiyle hesap, araya regülatör girdiğinde işe yarar: yükün gücünü bilirsen gerilim dönüşümünden bağımsız olarak süreyi bulursun.'], result: `Yaklaşık ${fmt(P.h1, 1)} saat; pilde ${fmt(P.wh1, 1)} Wh enerji var.`, verify: [P.h1, 10.909, 0.001] } },
+      { example: { title: 'Örnek 2: şarj süresi ve TP4056’nın ısısı', q: `Uygulamadakine benzer bir düzenek: 5 V USB, 1 A’e ayarlı TP4056 ve iç direnci 0,08 Ω olan bir pil. Bu kez pil ${fmt(P.cap2 / 1000, 1)} Ah ve boşa yakın, 3,2 V. Boştan kabaca kaç saatte dolar? Şarjın başında çipte kaç W ısı oluşur?`, given: ['V_giriş = 5 V', 'I_şarj = 1 A', 'pil 3,2 V, 0,08 Ω', `kapasite ${P.cap2} mAh`], steps: [`Kayıpsız süre: ${fmt(P.cap2 / 1000, 1)} Ah / 1 A = ${fmt(P.tIdeal, 1)} saat.`, `CV evresinde akım azaldığı için süre uzar; kaba kural %25 eklemektir: ${fmt(P.tIdeal, 1)} × 1,25 ≈ ${fmt(P.tReal, 1)} saat.`, `Pil uçlarındaki gerilim, iç dirençte düşen kısımla birlikte: 3,2 + 1 × 0,08 = ${fmt(P.vb1)} V.`, `Çipteki ısı: (5 − ${fmt(P.vb1)}) × 1 = ${fmt(P.pChip1)} W. Şarjın verimi yalnız ${fmt(P.vb1)} / 5 ≈ ${pct(P.effChg)}.`, `Aynı pil 0,5 A ile: (5 − ${fmt(P.vbH)}) × 0,5 = ${fmt(P.pChipH)} W. Akımı yarıya indirmek ısıyı yarıdan fazla azaltır.`], result: `Yaklaşık ${fmt(P.tReal, 1)} saatte dolar; boş pilde çip başta ${fmt(P.pChip1)} W ısıtır. Simülatör 1,5 W’ın üstünde TP4056 için ısınma uyarısı gösterir.`, verify: [P.pChip1, 1.72, 0.001] } },
+      { example: { title: 'Örnek 3: güneş paneliyle enerji bütçesi', q: `Bahçedeki bir sensör 3,7 V, 2000 mAh’lik Li-ion pilden ortalama ${P.iLoad} mA çekiyor. 1 W, 6 V’luk bir panel tam güneşte (1000 W/m²) diyot üzerinden pile yaklaşık ${fmt(P.iPanel, 1)} A veriyor. Günde ${P.sunH} saatlik eşdeğer tam güneşle bütçe tutar mı? Hiç güneş olmazsa pil kaç gün dayanır?`, given: [`I_yük = ${P.iLoad} mA`, `I_panel ≈ ${fmt(P.iPanel, 1)} A`, `${P.sunH} saat eşdeğer tam güneş`, 'kapasite 2000 mAh'], steps: ['**Eşdeğer tam güneş saati**, günün bütün ışığını 1000 W/m²’lik saatlere çevirir. Panel akımı ışık şiddetiyle orantılı olduğu için doğrudan çarpılabilir.', `Günlük tüketim: ${P.iLoad} mA × 24 saat = ${P.use} mAh.`, `Günlük üretim: ${P.iPanel * 1000} mA × ${P.sunH} saat = ${P.harvest} mAh. Fark +${P.harvest - P.use} mAh: güneşli günlerde pil dolar.`, `Kışın günde 2 saatlik eşdeğer güneşte üretim ${P.harvestWinter} mAh’e iner ve tüketimin altında kalır: bütçe eksiye döner.`, `Güneşsiz dayanma: 2000 × 0,8 / ${P.use} = ${fmt(P.autonomy, 1)} gün.`], result: `Yazın bütçe artıda (+${P.harvest - P.use} mAh/gün), kışın eksiye döner. Pil güneşsiz yaklaşık ${fmt(P.autonomy, 1)} gün dayanır.`, verify: [P.autonomy, 3.333, 0.001] } },
       { box: 'warn', text: 'Li-ion pili 4,2 V’un üstüne şarj etmek, kısa devre etmek ya da delmek yangına yol açabilir. Daima koruma devreli pil ya da modül kullan; şişmiş pili hemen kullanmayı bırak.' },
+      { box: 'warn', text: 'Paneli yalnız bir diyotla pile bağlamak şarjı 4,2 V’ta durdurmaz: güneşli bir haftada pil aşırı dolar. Gerçek projede panel ile pil arasına uygun bir şarj denetleyicisi koy.' },
       { box: 'tip', text: 'Kural: şarj akımı en fazla **1C** (2000 mAh pil için 2 A). Daha düşük akım (0,5C) pil ömrünü uzatır.' },
+      { h: 'Sık yapılan hatalar ve gerçek dünya' },
+      { box: 'mistake', text: '3,7 V’u “dolu pil gerilimi” sanmak: dolu Li-ion 4,2 V’tur, 3,7 V boşalma boyunca ortalamadır. Ayrıca seri bağlı iki pilde mAh toplanmaz, gerilim toplanır; mAh paralel bağlantıda toplanır.' },
+      { box: 'mistake', text: 'TP4056 modülünde pili OUT uçlarına, yükü B uçlarına bağlamak. Pil B+/B− uçlarına, yük OUT+/OUT− uçlarına gelir; koruma devresi bu ikisinin arasındadır.' },
+      { box: 'note', title: 'Simülatörde', text: 'Uygulamadaki pilde “gerçekçi boşalma” kapalıdır: pil, iç dirençli sabit bir kaynaktır ve şarj olurken gerilimi kendiliğinden yükselmez. Dolmuş pili bu yüzden gerilimini 4,2 V yaparak taklit edersin. Ayar açılınca simülatör çekilen yükü sayar (doluluk yüzdesi), gerilimi yukarıdaki kesik çizgi gibi düşürür, iç direnci artırır; şarj edilebilir modelde şarj akımı doluluğu artırır. Yüksek akımda kapasite kaybı, sıcaklık, yaşlanma ve TP4056’nın 2,9 V altındaki düşük akımlı ön şarj evresi modellenmez. Her kablo 1 mΩ’dur.' },
+      { recap: ['Süre (saat) ≈ kapasite (mAh) × 0,8 / akım (mA); farklı gerilimleri Wh = V × Ah ile karşılaştır.', 'Li-ion şarjı: önce sabit akım (CC), 4,2 V’ta sabit gerilim (CV); akım ayarın onda birine inince biter.', 'TP4056’da akımı Rprog seçer; 0,5C–1C arası pile uygundur.', 'TP4056 doğrusal çalışır: (V_giriş − V_pil) × I kadar ısı üretir.', 'Güneş bütçesi: günlük üretim (akım × eşdeğer güneş saati) günlük tüketimi geçmeli; güneşsiz günler için pil payı bırak.', 'Li-ion pil 4,2 V’u aşmamalı ve kısa devre edilmemeli; korumalı pil ya da modül kullan.'] },
+      { check: [{ q: '1,5 V 2500 mAh bir AA pil mi, 3,7 V 1000 mAh bir Li-ion mu daha çok enerji depolar?', a: `AA: 1,5 × 2,5 = ${fmt(1.5 * 2.5)} Wh; Li-ion: 3,7 × 1 = ${fmt(3.7)} Wh. Neredeyse eşit: mAh tek başına enerjiyi söylemez.` }, { q: 'CV evresinde akım neden kendiliğinden azalır?', a: 'Şarj devresi pil uçlarını 4,2 V’ta tutar. Pilin iç gerilimi yükseldikçe 4,2 V ile arasındaki fark küçülür; iç dirençten geçen akım bu farkla orantılı olduğu için azalır.' }, { q: '10 kΩ Rprog ile 2000 mAh pil boştan kabaca kaç saatte dolar?', a: `130 mA ile kayıpsız 2000 / 130 ≈ ${fmt(P.slow, 1)} saat; CV payıyla ${fmt(P.slow * 1.25, 0)} saat civarı. Güvenli ama çok yavaş.` }, { q: 'TP4056’yı 5 V yerine 9 V ile beslersen ne olur?', a: 'Çipin çalışma aralığı (4,5–5,5 V) aşılır; ayrıca doğrusal çalıştığı için ısı (9 − V_pil) × I olur ve birkaç kat artar. Modül bozulabilir.' }, { q: 'Güneşli sensörün pili iki bulutlu günde bitti. Bütçede neleri değiştirebilirsin?', a: 'Tüketimi azaltmak (uyku modu), pil kapasitesini büyütmek ya da daha güçlü panel seçmek. Güneşsiz dayanma = kullanılabilir kapasite / günlük tüketim.' }] },
     ],
     setup() {
       const L = lab();
