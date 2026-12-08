@@ -953,6 +953,25 @@ export class CircuitView {
   }
 
   /** Parçanın modelini yeniden oluşturur (ör. LED rengi, breadboard boyutu değişti). */
+  /** Parçanın zemindeki kapladığı alan (dünya xz dikdörtgeni) ya da null */
+  footprint(id) {
+    const o = this.compObjs.get(id);
+    const b = o?.userData.bounds;
+    if (!o || !b || b.isEmpty()) return null;
+    o.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    const r = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+    for (const x of [b.min.x, b.max.x])
+      for (const z of [b.min.z, b.max.z]) {
+        v.set(x, 0, z).applyMatrix4(o.matrixWorld);
+        r.x0 = Math.min(r.x0, v.x);
+        r.x1 = Math.max(r.x1, v.x);
+        r.z0 = Math.min(r.z0, v.z);
+        r.z1 = Math.max(r.z1, v.z);
+      }
+    return r;
+  }
+
   rebuildComponent(id) {
     const old = this.compObjs.get(id);
     const c = this.circuit.getComponent(id);
@@ -1621,7 +1640,7 @@ export class CircuitView {
     if (drag?.via != null && drag.moved) {
       this._rebuildConductors();
       this.cb.onEdited?.();
-    } else if (drag?.moved) this.cb.onMoved?.(drag.id);
+    } else if (drag?.moved) this.cb.onMoved?.(drag.id, !drag.group);
     if (this.box) {
       this.box = null;
       this.boxEl.hidden = true;
@@ -1981,7 +2000,7 @@ export class CircuitView {
       return;
     }
     if (drag?.moved) {
-      this.cb.onMoved?.(drag.id);
+      this.cb.onMoved?.(drag.id, !drag.group);
       return;
     }
     if (moved || e.type === 'pointercancel') return;

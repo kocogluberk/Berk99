@@ -132,8 +132,19 @@ const view = new CircuitView($('#viewport'), {
     if (id == null || getPart(circuit.getComponent(id).type).breadboard) view.refreshPositions();
     else view.refreshComponent(id);
   },
-  onMoved: () => {
+  onMoved: (id, single) => {
     changed();
+    // tek parça başka bir parçanın üstüne bırakıldıysa en yakın boş yere kaydır
+    // (breadboard'a/karta takılan parçalar ve kartların kendisi yerinde kalır)
+    const c = single && id != null ? circuit.getComponent(id) : null;
+    if (c && c.type !== 'junction' && c.type !== 'note' && !getPart(c.type).breadboard && !(circuit.elev.get(c.id) > 0)) {
+      const p0 = { ...c.pos };
+      placeFree(c, { gap: 0.3, onlyIfOverlap: true });
+      if (c.pos.x !== p0.x || c.pos.z !== p0.z) {
+        changed();
+        setStatus(`${c.label} başka bir parçanın üstüne bırakıldı; yanındaki boş yere kaydırıldı.`);
+      }
+    }
     view.refreshPositions();
   },
   onConnect: (a, b) => {
@@ -681,32 +692,55 @@ initDevicesPanel($('#pane-devices'), {
 
 // ------------------------------------------------------------------ parça ekleme
 
-function addPart(type, pos, props = {}, rot = 0) {
+/**
+ * Yeni eklenen parçayı, gerçek kapladığı alana göre başka bir parçayla
+ * çakışmayan en yakın boş yere taşır (hedef noktadan dışa doğru arar).
+ */
+function placeFree(comp, { gap = 0.8, onlyIfOverlap = false } = {}) {
+  const own = view.footprint(comp.id);
+  if (!own) return;
+  const GAP = gap; // parçalar arasında bırakılan boşluk
+  const rel = { x0: own.x0 - comp.pos.x - GAP, x1: own.x1 - comp.pos.x + GAP, z0: own.z0 - comp.pos.z - GAP, z1: own.z1 - comp.pos.z + GAP };
+  const others = circuit.components
+    .filter((c) => c !== comp && c.type !== 'junction' && c.type !== 'note')
+    .map((c) => view.footprint(c.id))
+    .filter(Boolean);
+  if (!others.length) return;
+  const free = (x, z) => others.every((o) => x + rel.x1 <= o.x0 || x + rel.x0 >= o.x1 || z + rel.z1 <= o.z0 || z + rel.z0 >= o.z1);
+  const { x: cx, z: cz } = comp.pos;
+  // sürükle-bırak: yalnız gerçekten üst üste binince (yakın durmak serbest)
+  const touching = () => others.some((o) => Math.min(own.x1, o.x1) - Math.max(own.x0, o.x0) > 0.05 && Math.min(own.z1, o.z1) - Math.max(own.z0, o.z0) > 0.05);
+  if (onlyIfOverlap ? !touching() : free(cx, cz)) return;
+  // halka halka dışa doğru: önce sağ/sol (yan yana dizilsin), sonra yukarı/aşağı
+  for (let r = 1; r <= 80; r++) {
+    const cand = [];
+    for (let i = -r; i <= r; i++) cand.push([i, -r], [i, r], [-r, i], [r, i]);
+    cand.sort((a, b) => Math.hypot(a[0], a[1] * 1.3) - Math.hypot(b[0], b[1] * 1.3));
+    for (const [dx, dz] of cand) {
+      const x = cx + dx * 0.5;
+      const z = cz + dz * 0.5;
+      if (free(x, z)) {
+        comp.pos = { x, z };
+        view.rebuildComponent(comp.id);
+        return;
+      }
+    }
+  }
+}
+
+function addPart(type, pos, props = {}, rot = 0, { avoid = false } = {}) {
   pushRecent(type);
   record();
   const def = getPart(type);
+  const auto = !pos || avoid;
   if (!pos) {
     const t = view.controls.target;
     pos = { x: Math.round(t.x * 2) / 2, z: Math.round(t.z * 2) / 2 };
-    const lt = localTerminals({ type, props: def.defaults() });
-    const span = Math.max(2.5, ...lt.map((p) => Math.abs(p.x)), ...lt.map((p) => Math.abs(p.z))) * 1.2;
-    const free = (px, pz) =>
-      circuit.components.every((c) => {
-        const d = getPart(c.type);
-        if (d.breadboard && !def.board && !def.breadboard) return true;
-        return Math.hypot(c.pos.x - px, c.pos.z - pz) > span;
-      });
-    for (let k = 0; k < 300 && !free(pos.x, pos.z); k++) {
-      pos.x += 3;
-      if (k % 8 === 7) {
-        pos.x -= 24;
-        pos.z += 3;
-      }
-    }
   }
   const comp = circuit.addComponent(type, structuredClone(props), pos, rot);
   $('#empty').hidden = true;
   view.rebuild();
+  if (auto) placeFree(comp);
   changed();
   view.select({ kind: 'comp', id: comp.id });
   const hint = def.board
@@ -2400,7 +2434,8 @@ function copySelected() {
   if (s?.kind !== 'comp') return;
   const c = circuit.getComponent(s.id);
   if (!c || c.type === 'junction') return;
-  clipboard = { type: c.type, props: structuredClone(c.props), rot: c.rot, pos: { ...c.pos } };
+  // breadboard'a takılı parça: aynı adımla kaydırılır ki yine deliklere otursun
+  clipboard = { type: c.type, props: structuredClone(c.props), rot: c.rot, pos: { ...c.pos }, plugged: (circuit.elev.get(c.id) || 0) > 0 };
   setStatus(`${c.label} kopyalandı. Ctrl+V ile yapıştır.`);
 }
 
@@ -2408,19 +2443,29 @@ function paste() {
   if (!clipboard) return;
   if (clipboard.group) {
     record();
-    clipboard.off += 2;
-    const d = clipboard.off;
+    // kopya, grubun genişliği kadar yana kayar (delik adımına yuvarlanır): asıl grupla iç içe geçmez
+    if (clipboard.box === undefined) {
+      const fps = clipboard.group.map((g) => view.footprint(g.id)).filter(Boolean);
+      clipboard.box = fps.length ? { x0: Math.min(...fps.map((f) => f.x0)), x1: Math.max(...fps.map((f) => f.x1)), z0: Math.min(...fps.map((f) => f.z0)), z1: Math.max(...fps.map((f) => f.z1)) } : null;
+    }
+    const box = clipboard.box;
+    const step = box ? Math.max(2, Math.ceil(box.x1 - box.x0 + 1.5)) : 2;
+    const others = box ? circuit.components.map((c) => view.footprint(c.id)).filter(Boolean) : [];
+    const clear = (dx) => others.every((o) => box.x1 + dx + 0.8 <= o.x0 || box.x0 + dx - 0.8 >= o.x1 || box.z1 + 0.8 <= o.z0 || box.z0 - 0.8 >= o.z1);
+    let d = clipboard.off + step;
+    for (let k = 0; k < 40 && box && !clear(d); k++) d += step;
+    clipboard.off = d;
     const map = new Map();
     for (const g of clipboard.group) {
       const props = structuredClone(g.props);
       delete props.burned;
       delete props.blown;
-      const c = circuit.addComponent(g.type, props, { x: g.pos.x + d, z: g.pos.z + d }, g.rot);
+      const c = circuit.addComponent(g.type, props, { x: g.pos.x + d, z: g.pos.z }, g.rot);
       map.set(g.id, c.id);
     }
     for (const w of clipboard.wires) {
       const nw = circuit.addWire({ id: map.get(w.a.id), t: w.a.t }, { id: map.get(w.b.id), t: w.b.t }, w.color);
-      if (nw && w.via) nw.via = w.via.map((p) => ({ x: p.x + d, z: p.z + d }));
+      if (nw && w.via) nw.via = w.via.map((p) => ({ x: p.x + d, z: p.z }));
     }
     $('#empty').hidden = true;
     view.rebuild();
@@ -2428,11 +2473,12 @@ function paste() {
     view.select({ kind: 'multi', ids: [...map.values()] });
     return;
   }
-  const pos = { x: clipboard.pos.x + 2, z: clipboard.pos.z + 2 };
-  clipboard.pos = pos;
   const props = structuredClone(clipboard.props);
   delete props.burned;
   delete props.blown;
+  if (!clipboard.plugged) return addPart(clipboard.type, { ...clipboard.pos }, props, clipboard.rot, { avoid: true });
+  const pos = { x: clipboard.pos.x + 2, z: clipboard.pos.z + 2 };
+  clipboard.pos = pos;
   addPart(clipboard.type, pos, props, clipboard.rot);
 }
 
@@ -3279,6 +3325,7 @@ window.__app = {
   Circuit,
   lessons,
   load: (c) => loadCircuit(c),
+  addPart: (...a) => addPart(...a),
   // denetim betikleri için pencere açıcılar
   ui: {
     pcb: () => pcbEditor.open(),
