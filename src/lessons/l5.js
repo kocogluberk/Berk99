@@ -1,6 +1,121 @@
 // Seviye 5 — Alternatif akım ve ölçüm
 import { lab, first, comps, I, V, rep, meter, plot, sketch, sym, preset, scopePP } from './kit.js';
 
+const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+const SQ2 = Math.SQRT2;
+
+// 5.1: uygulama ve örnek sayıları
+const AC_RMS = 12;
+const AC_F = 50;
+const AC_VP = AC_RMS * SQ2;
+const MAINS = 230;
+const E1_RMS = 24;
+const E1_VP = E1_RMS * SQ2;
+const E2_F = 400;
+const E2_T = 1000 / E2_F; // ms
+const E2_DIV = 1; // ms/bölme
+const E2_N = (10 * E2_DIV) / E2_T;
+const E3_RMS = 6;
+const E3_R = 100;
+const E3_I = E3_RMS / (2 * E3_R);
+const E3_P = E3_I ** 2 * E3_R;
+const K1_VPP = 50;
+const K1_RMS = K1_VPP / 2 / SQ2;
+
+// 5.2
+const S1_TDIV = 2; // ms/bölme
+const S1_DX = 2.5;
+const S1_VDIV = 0.5;
+const S1_DY = 6;
+const S1_T = S1_DX * S1_TDIV; // ms
+const S1_F = 1000 / S1_T;
+const S1_VPP = S1_DY * S1_VDIV;
+const S2_F = 300;
+const S2_T = 1000 / S2_F; // ms
+const S2_OPTS = [0.5, 1, 2, 5];
+const S2_N = (10 * 1) / S2_T;
+const FG_R = 50; // jeneratör çıkış direnci (simülatör)
+const FG_A = 2;
+const S3_RL = 220;
+const S3_VP = (FG_A * S3_RL) / (S3_RL + FG_R);
+
+// 5.3
+const VD = 0.7;
+const TR_K = 0.0261;
+const TR_VS = MAINS * TR_K;
+const TR_IS = 0.5;
+const TR_IP = TR_IS * TR_K;
+const CAP_UF = 470;
+const R6_VP = 6 * SQ2;
+const R6_VDC = R6_VP - 2 * VD;
+const R6_I = R6_VDC / 1000;
+const R6_DV = R6_I / (2 * AC_F * CAP_UF * 1e-6);
+const C3_I = 0.1;
+const C3_DV = 1;
+const C3_UF = (C3_I / (2 * AC_F * C3_DV)) * 1e6;
+const K3_VDC = 24 * SQ2 - 2 * VD;
+
+// 5.4
+const XC = (f, c) => 1 / (2 * Math.PI * f * c);
+const XC50 = XC(50, 1e-6);
+const XC5K = XC(5000, 1e-6);
+const F2_R = 4700;
+const F2_C = 10e-9;
+const F2_FC = 1 / (2 * Math.PI * F2_R * F2_C);
+const F2_F = 1000;
+const F2_G = 1 / Math.sqrt(1 + (F2_F / F2_FC) ** 2);
+const F3_R = 1000;
+const F3_C = 1e-7;
+const F3_F = 3000;
+const F3_XC = XC(F3_F, F3_C);
+const F3_Z = Math.sqrt(F3_R ** 2 + F3_XC ** 2);
+const F3_G = F3_XC / F3_Z;
+const F3_PH = (Math.atan(F3_R / F3_XC) * 180) / Math.PI;
+const RC_ROWS = [0.1, 0.5, 1, 2, 10].map((k) => {
+  const g = 1 / Math.sqrt(1 + k * k);
+  return [String(k).replace('.', ','), fmt(g, 3), fmt(20 * Math.log10(g), 1), `−${fmt((Math.atan(k) * 180) / Math.PI, 0)}°`];
+});
+
+// Trafo + köprü + filtre şeması
+const coil = (x, y0, dir) => `<path class="sk-s" d="M${x} ${y0}${Array.from({ length: 4 }, () => ` a8 8 0 0 ${dir > 0 ? 1 : 0} 0 16`).join('')}"/>`;
+const PSU_FIG = sketch(
+  `<circle class="sk-s" cx="30" cy="75" r="14"/>${sym.text(30, 80, '~')}${sym.text(30, 108, '230 V')}` +
+    sym.wire([[30, 61], [30, 30], [80, 30], [80, 43]]) +
+    sym.wire([[30, 89], [30, 120], [80, 120], [80, 107]]) +
+    coil(80, 43, 1) +
+    coil(106, 43, -1) +
+    `<path class="sk-s" d="M91 40 V110 M95 40 V110"/>${sym.text(93, 22, 'trafo')}${sym.text(118, 140, '12 V ~', 'sk-t')}` +
+    sym.wire([[106, 43], [106, 62], [142, 62]]) +
+    sym.wire([[106, 107], [106, 88], [142, 88]]) +
+    sym.box(170, 75, 56, 56) +
+    sym.text(150, 66, '~') + sym.text(150, 92, '~') + sym.text(190, 66, '+') + sym.text(190, 92, '−') + sym.text(170, 118, 'köprü') +
+    sym.wire([[198, 62], [215, 62], [215, 30], [320, 30], [320, 50]]) +
+    sym.wire([[198, 88], [215, 88], [215, 120], [320, 120], [320, 100]]) +
+    sym.wire([[260, 30], [260, 50]]) + sym.wire([[260, 100], [260, 120]]) +
+    sym.cap(260, 75, '470 µF', true) + sym.resistor(320, 75, '1 kΩ', true) +
+    sym.dot(260, 30) + sym.dot(260, 120) + sym.text(236, 24, '+ V_DC') + sym.text(236, 138, '−'),
+  380,
+  150,
+);
+
+// Seri R + paralel C alçak geçiren filtre şeması
+const RC_FIG = sketch(
+  `<circle class="sk-s" cx="40" cy="80" r="14"/>${sym.text(40, 85, '~')}${sym.text(20, 84, 'Vg', 'sk-t', 'end')}` +
+    sym.wire([[40, 66], [40, 35], [95, 35]]) +
+    sym.resistor(120, 35, 'R') +
+    sym.wire([[145, 35], [250, 35]]) +
+    sym.wire([[200, 35], [200, 55]]) +
+    sym.cap(200, 80, 'C', true) +
+    sym.wire([[200, 105], [200, 125]]) +
+    sym.wire([[40, 94], [40, 125], [250, 125]]) +
+    sym.dot(200, 35) + sym.dot(200, 125) +
+    `<circle class="sk-s" cx="254" cy="35" r="3"/><circle class="sk-s" cx="254" cy="125" r="3"/>` +
+    sym.text(270, 84, 'Vç', 'sk-t', 'start') +
+    sym.text(310, 50, 'düşük f: geçer', 'sk-t') + sym.text(310, 112, 'yüksek f: C’den', 'sk-t') + sym.text(310, 126, 'toprağa akar', 'sk-t'),
+  380,
+  145,
+);
+
 export const L5 = [
   // ------------------------------------------------------------------ 5.1
   {
