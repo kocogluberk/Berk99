@@ -152,6 +152,27 @@ function divFig() {
   s += sym.text(266, 96, 'V_çıkış', 'sk-t', 'start');
   return sketch(s, 380, 175);
 }
+// 3.7 anahtarlar
+const A7 = { V: 9, Rl: 30, Prated: 5 };
+const A7_I = A7.V / A7.Rl;
+const A7_P = A7.V ** 2 / A7.Rl;
+const A7B = { V: 5, Rbz: 200, n: 6 }; // 2 anahtar + 4 kablo, her biri 1 mΩ
+const A7B_I = A7B.V / A7B.Rbz;
+const A7B_DROP = A7B_I * A7B.n * WIRE_R * 1e6; // µV
+// üç yerden kontrol: iki SPDT + ortada bir çapraz (DPDT) anahtar; her anahtar lambayı tersine çevirir
+const A7_STATES = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [k & 1, (k >> 1) & 1, (k >> 2) & 1]);
+const A7_ON = A7_STATES.filter(([a, b, c]) => (a ^ b ^ c) === 0).length;
+function andFig() {
+  let s = sym.battery(40, 87, `${A7B.V} V`);
+  s += sym.wire([[40, 62], [40, 35], [75, 35]]);
+  s += sym.switch(100, 35, 'Reed');
+  s += sym.wire([[125, 35], [165, 35]]);
+  s += sym.switch(190, 35, 'Eğim');
+  s += sym.wire([[215, 35], [265, 35]]);
+  s += sym.box(285, 35, 40, 22, 'BZ');
+  s += sym.wire([[305, 35], [330, 35], [330, 140], [40, 140], [40, 112]]);
+  return sketch(s, 380, 155);
+}
 function biasFig() {
   const loop = (ox, rev, label) => {
     let s = sym.battery(ox + 20, 80, '');
@@ -458,7 +479,7 @@ export const L3 = [
       { formula: 'I(t) = (V/R) · (1 − e^(−t/τ))        τ = L / R', where: 'R: devrenin toplam direnci (bobinin kendi sargı direnci dahil).' },
       { fig: plot({ series: [{ fn: (t) => L5.V * Math.exp(-t / L5_TAU), label: 'V_L (bobin)' }, { fn: (t) => L5.V * (1 - Math.exp(-t / L5_TAU)), label: 'V_R (dirençler)', color: '#f59e0b', dash: true }], x0: 0, x1: 5, y0: 0, y1: 5.5, xlabel: 'Zaman (s)', ylabel: 'Gerilim (V)' }), caption: 'Anahtar kapandıktan sonra: başta bütün gerilim bobinin üzerinde; akım arttıkça gerilim dirençlere geçer. İki eğrinin toplamı her an kaynağın gerilimidir.' },
       { fig: plot({ series: [{ fn: (t) => 454 * (1 - Math.exp(-t / 0.91)), label: 'akım' }], x0: 0, x1: 5, y0: 0, y1: 500, xlabel: 'Zaman (s)', ylabel: 'Akım (mA)', vlines: [{ x: 0.91, label: 'τ' }] }), caption: '5 V, 10 Ω + 1 Ω sargı, 10 H → τ ≈ 0,91 s.' },
-      { table: { head: ['', 'Kondansatör', 'Bobin'], rows: [['Depoladığı enerji', 'Elektrik alanında', 'Manyetik alanda'], ['Ani değişmesine izin vermediği', 'Gerilim', 'Akım'], ['Zaman sabiti', 'τ = R·C', 'τ = L/R'], ['DC’de (uzun sürede)', 'Açık devre', 'Kısa devre (yalnız tel direnci)']] } },
+      { table: { head: ['Özellik', 'Kondansatör', 'Bobin'], rows: [['Depoladığı enerji', 'Elektrik alanında', 'Manyetik alanda'], ['Ani değişmesine izin vermediği', 'Gerilim', 'Akım'], ['Zaman sabiti', 'τ = R·C', 'τ = L/R'], ['DC’de (uzun sürede)', 'Açık devre', 'Kısa devre (yalnız tel direnci)']] } },
       { box: 'warn', text: 'Bobinden geçen akım aniden kesilirse dI/dt çok büyür ve **yüzlerce volt**luk bir darbe oluşur. Röle ve motorları transistörle sürerken bu darbeyi söndürmek için **serbest geçiş diyotu** kullanılır (Seviye 4).' },
       { box: 'life', text: 'Trafolar, motorlar, hoparlörler, kablosuz şarj ve anahtarlamalı güç kaynakları bobinin manyetik özelliklerini kullanır.' },
       { h: 'Çözümlü örnekler' },
@@ -590,7 +611,11 @@ export const L3 = [
     parts: ['2 × SPDT anahtar', 'Reed anahtar', 'Eğim anahtarı', 'Ampul', 'Buzzer'],
     goals: ['SPST, SPDT anahtar türlerini ayırt etmek', 'İki yerden kontrol edilen lamba devresini (merdiven otomatiği) anlamak', 'Manyetik ve eğim anahtarlarını tanımak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Uzun bir koridorun bir ucunda lambayı yakıp öbür ucunda söndürebilmek, sıradan bir aç/kapa anahtarıyla mümkün değildir. Evlerdeki bu “vavien” düzeni, anahtarların iki konumlu türüyle kurulur. Kapı alarmları, çamaşır makinesinin kapak güvenliği ve devrilince kapanan elektrikli ısıtıcılar da farklı anahtar türlerinin işidir.' },
       { h: 'Anahtarların dili' },
+      { p: 'Anahtar adlarındaki iki kelimeyi bilirsen hepsini çözersin. **Kutup (pole)**, anahtarın aynı anda kumanda ettiği ayrı devre sayısıdır. **Konum (throw)**, her kutbun bağlanabileceği uç sayısıdır. Ortak uca **COM** denir. SPDT’de tek bir COM vardır ve ya A’ya ya B’ye bağlanır.' },
+      { p: '**Benzetme:** SPDT, demiryolundaki makas gibidir: gelen tren (akım) ya sol hatta ya sağ hatta gider, ikisine birden gidemez. Benzetme şurada bozulur: gerçek bir SPDT konum değiştirirken çok kısa bir süre iki uca da bağlı değildir; makasta ise tren her an bir rayın üzerindedir.' },
       { table: { head: ['Kısaltma', 'Anlamı', 'Örnek'], rows: [['SPST', 'Tek kutup, tek konum: aç / kapa', 'Basit anahtar, buton'], ['**SPDT**', 'Tek kutup, **iki konum**: ortak uç A’ya ya da B’ye', 'Merdiven/vavien anahtarı'], ['DPDT', 'İki kutup, iki konum', 'Motor yön değiştirme'], ['NO / NC', 'Normalde açık / normalde kapalı', 'Röle kontakları, kapı sensörü']] } },
       { h: 'İki yerden kontrol (vavien)' },
       { p: 'Merdivenin altından yakılıp üstünden söndürülen lamba **iki SPDT anahtarla** yapılır. Anahtarların A uçları birbirine, B uçları birbirine bağlanır; bir anahtarın ortak ucu kaynağa, diğerininki lambaya gider. İki anahtar **aynı** konumdaysa yol tamamlanır; hangisi değiştirilirse değiştirilsin durum tersine döner.' },
@@ -598,6 +623,21 @@ export const L3 = [
       { h: 'Akıllı anahtarlar' },
       { list: ['**Reed anahtar:** cam tüpteki iki dil, **mıknatıs** yaklaşınca birleşir. Kapı/pencere alarmı, bisiklet hız sensörü.', '**Eğim (tilt) anahtarı:** içindeki bilye dik konumda kontakları birleştirir, eğilince açar. Devrilme alarmı.', '**DIP anahtar:** devre kartında ayar seçmek için küçük anahtar grubu.', '**Röle:** bir bobinle çekilen, elektrikle kumanda edilen anahtar.'] },
       { box: 'life', text: 'Bir alarmda reed anahtar kapıya, mıknatıs kasaya takılır. Kapı açılınca mıknatıs uzaklaşır, kontak açılır ve alarm devresi bunu algılar.' },
+      { h: 'Anahtarlarla mantık' },
+      { p: 'Anahtarların konumları birer **mantık değeri** gibidir: kapalı = 1, açık = 0. Seri bağlı anahtarlar ancak hepsi kapalıyken akım geçirir; uygulamadaki alarmda reed ve eğim anahtarı böyle bağlıdır. Vavien devresinde ise lamba, iki anahtar **aynı** hattı seçtiğinde yanar.' },
+      { fig: andFig(), caption: 'Uygulamadaki alarm kolu: reed ve eğim anahtarı seri. Buzzer yalnızca iki kontak birden kapalıyken gerilim alır.' },
+      { table: { head: ['S1', 'S2', 'Lamba'], rows: ['A', 'B'].flatMap((a) => ['A', 'B'].map((b) => [a, b, a === b ? 'yanar' : 'söner'])) } },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: vavien lambasının akımı ve gücü', q: `Uygulamadaki ampul ${A7.Rl} Ω dirençli ve ${A7.V} V’a bağlı. Yandığında ne kadar akım çeker, kaç watt harcar? Anma gücü ${A7.Prated} W olduğuna göre güvende mi?`, steps: ['Yol tamamlandığında iki anahtar ve kablolar yalnızca birkaç mΩ ekler; ihmal edilir.', `I = V / R = ${A7.V} / ${A7.Rl} = ${fmt(A7_I, 1)} A.`, `P = V · I = ${A7.V} · ${fmt(A7_I, 1)} = ${fmt(A7_P, 1)} W.`], result: `Ampul ${fmt(A7_I, 1)} A çeker ve ${fmt(A7_P, 1)} W harcar; ${A7.Prated} W anma gücünün altında, güvende.`, verify: [A7_P, 2.7, 0.01] } },
+      { example: { title: 'Örnek 2: seri anahtarlar akımı azaltır mı?', q: `Alarm kolunda ${A7B.V} V, reed, eğim anahtarı ve buzzer seri. Simülatörde buzzer ${A7B.Rbz} Ω’luk bir yük gibidir; her anahtar ve her kablo 1 mΩ’dur. Buzzer akımını ve anahtarlarla kablolarda kaybolan gerilimi bul.`, steps: [`Toplam direnç: ${A7B.Rbz} Ω + ${A7B.n} · 1 mΩ ≈ ${A7B.Rbz} Ω.`, `I = ${A7B.V} / ${A7B.Rbz} = ${fmt(A7B_I * 1000, 0)} mA.`, `Kayıp: ${fmt(A7B_I * 1000, 0)} mA · ${A7B.n} mΩ = ${fmt(A7B_DROP, 0)} µV.`], result: `Buzzer ≈ ${fmt(A7B_I * 1000, 0)} mA çeker; anahtar ve kablolardaki kayıp yalnızca ${fmt(A7B_DROP, 0)} µV. Kapalı bir anahtar pratikte kablodur.`, verify: [A7B_I * 1000, 25, 0.001] } },
+      { example: { title: 'Örnek 3: üç yerden kontrol', q: 'Uzun bir koridorda lambayı üç yerden kontrol etmek istiyorsun. İki uçta SPDT, ortada A ve B hatlarını isteğe göre çapraz bağlayan bir anahtar (DPDT ile yapılır) var. Üç anahtarın kaç farklı konum birleşimi vardır, bunların kaçında lamba yanar?', steps: ['Her anahtarın 2 konumu var: 2 · 2 · 2 = 8 birleşim.', 'Herhangi bir anahtarı çevirmek lambayı tersine döndürür (yanıyorsa söner, sönükse yanar).', `Birleşimleri komşu çiftlere ayır: her çiftte biri yanık, biri sönük. Lamba ${A7_STATES.length} birleşimin ${A7_ON} tanesinde yanar.`], result: `${A7_STATES.length} birleşimin ${A7_ON}’ünde lamba yanar. Ortaya daha fazla çapraz anahtar ekleyerek istediğin kadar noktadan kontrol edebilirsin.`, verify: [A7_ON, 4, 0] } },
+      { h: 'Sık yapılan hatalar ve gerçek dünya' },
+      { box: 'mistake', text: 'SPDT’nin orta ucunu (COM) A ya da B sanmak. Kaynak ya da yük COM’a bağlanır; yanlış uca bağlarsan anahtar bir konumda devreyi hiç kapatmaz.' },
+      { box: 'mistake', text: 'Vavien devresinde A ve B hatlarını çapraz bağlamanın devreyi bozduğunu sanmak. Devre yine çalışır; yalnızca lamba anahtarlar **farklı** konumdayken yanar.' },
+      { p: 'Simülatörde kapalı bir anahtar 1 mΩ’luk bir bağlantıdır ve konum değişimi anlıktır. Gerçek kontaklar kapanırken birkaç milisaniye boyunca “zıplar” (açılıp kapanır); bu kontak sıçraması bu anahtarlar için **modellenmez**. Reed anahtarda mıknatısın uzaklığı da modellenmez: mıknatıs ya yakındır ya uzak. Gerçek reed ve eğim anahtarları küçük akımlar içindir; motor ya da ampul gibi büyük yükleri doğrudan bunlarla anahtarlamak kontakları aşındırır.' },
+      { h: 'Toparlayalım' },
+      { recap: ['Kutup, ayrı devre sayısı; konum, her kutbun bağlanabildiği uç sayısıdır.', 'SPDT’nin COM ucu ya A’ya ya B’ye bağlanır.', 'Vavien: iki SPDT, A–A ve B–B hatları; lamba iki anahtar aynı hattayken yanar.', 'Seri anahtarlar VE gibi çalışır; uygulamadaki alarm bunun örneğidir.', 'Reed mıknatısla, eğim anahtarı konumla kapanır; kapalı anahtar pratikte bir kablodur.'] },
+      { check: [{ q: 'DPDT bir anahtarın kaç ucu vardır?', a: '6: iki kutbun her biri için bir COM ve iki konum ucu.' }, { q: 'Vavien devresinde lamba yanıyor. Merdivenin üstündeki anahtarı çevirdin, sonra alttakini çevirdin. Lamba son durumda yanıyor mu?', a: 'Evet. Her çevirme durumu tersine döndürür; iki çevirme başa döndürür.' }, { q: 'Kapı alarmında reed anahtar normalde kapalı, kapı açılınca açılıyor. Kapı kapalıyken alarmın ötmemesi için buzzer nasıl bağlanmalı?', a: 'Buzzer, reed açıldığında çalışacak şekilde bağlanmalı; ör. reed kapalıyken bir röleyi çekili tutar, röle bırakınca NC kontağı buzzer’ı besler.' }, { q: 'Vavien devresini 9 V yerine 12 V ile beslesen aynı ampul güvende kalır mı?', a: `P = 12² / ${A7.Rl} = ${fmt(144 / A7.Rl, 1)} W; ${A7.Prated} W anma gücünün altında ama sınıra çok yakın. Ampul ısınır, ömrü kısalabilir.` }] },
     ],
     setup() {
       const L = lab();
