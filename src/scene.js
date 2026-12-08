@@ -1704,6 +1704,7 @@ export class CircuitView {
   }
 
   _releaseForGesture() {
+    this.pressDrag = null;
     if (this.wireDrag) {
       if (!this.wireDrag.hadPending) {
         this.pendingTerm = null;
@@ -1796,7 +1797,8 @@ export class CircuitView {
     }
     if (hit?.kind !== 'comp') return;
     const c = this.circuit.getComponent(hit.id);
-    if (this._pressable(c.id)) {
+    // simülasyon dururken buton sıradan bir parça gibi seçilir / taşınır
+    if (this.live && this._pressable(c.id)) {
       // fareyle çift tık: buton basılı kilitlenir (ikinci butona basabilmek için); tek tık kilidi çözer
       const now = performance.now();
       const dbl = e.pointerType !== 'touch' && this._lastPress?.id === c.id && now - this._lastPress.t < 320;
@@ -1804,8 +1806,15 @@ export class CircuitView {
       if (dbl) this.latched.add(c.id);
       else this.latched.delete(c.id);
       this._press(e.pointerId, c.id);
+      // basılıyken belirgin sürükleme: basma bırakılır, parça taşınır (bkz. _onMove)
+      this.pressDrag = { pointerId: e.pointerId, id: c.id, x: e.clientX, y: e.clientY, shift: e.shiftKey, touch: e.pointerType === 'touch' };
       return;
     }
+    this._startCompDrag(e, c);
+  }
+
+  /** Parça sürüklemesini başlatır (seçili çoklu parçalar ve breadboard üstündekiler birlikte). */
+  _startCompDrag(e, c) {
     const gp = this._groundPoint();
     if (gp) {
       this.drag = { id: c.id, offX: c.pos.x - gp.x, offZ: c.pos.z - gp.z, moved: false };
@@ -1832,6 +1841,18 @@ export class CircuitView {
   _onMove(e) {
     if (!this.circuit) return;
     this._setPointer(e);
+    const pd = this.pressDrag;
+    if (pd && e.pointerId === pd.pointerId && this.presses.size === 1 && !this.latched.has(pd.id)) {
+      if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > (pd.touch ? 16 : 8)) {
+        this.pressDrag = null;
+        this._release(e.pointerId);
+        const c = this.circuit.getComponent(pd.id);
+        if (c) {
+          this.downInfo = { x: pd.x, y: pd.y, hit: { kind: 'comp', id: c.id }, shift: pd.shift };
+          this._startCompDrag(e, c);
+        } else this.controls.enabled = true;
+      }
+    }
     if (this.mode === 'solder') {
       if (e.pointerId === this.feedTouch) return;
       const hit = this._pick();
@@ -2003,6 +2024,7 @@ export class CircuitView {
       else if (this.soldering && e.pointerId === this.solderPointer) this._endSolder();
       return;
     }
+    if (this.pressDrag?.pointerId === e.pointerId) this.pressDrag = null;
     if (this.presses.size) {
       // yalnız kalkan parmağın butonu bırakılır; diğerleri basılı kalır
       const id = this.presses.get(e.pointerId);
