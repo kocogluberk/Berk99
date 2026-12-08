@@ -55,7 +55,7 @@ P2.I1 = (P2.I * P2.R2) / (P2.R1 + P2.R2);
 P2.I2 = P2.I - P2.I1;
 const P3_R = par(24, 36);
 const P3_I = 6 / 24 + 6 / 36;
-const P_TAB = [1, 2, 3, 4, 5].map((n) => [String(n), `${fmt(100 / n, 1).replace(/,0$/, "")} Ω`, `${fmt((6 / (100 / n)) * 1000, 0)} mA`]);
+const P_TAB = [1, 2, 3, 4, 5].map((n) => [String(n), `${fmt(100 / n, 1).replace(/,0$/, '')} Ω`, `${fmt((6 / (100 / n)) * 1000, 0)} mA`]);
 
 // 2.4
 const B1 = { V: 5, R1: 1000, R2: 2000 };
@@ -350,7 +350,7 @@ export const L2 = [
       { q: 'Akım–gerilim grafiğinde daha dik doğru hangi direnci gösterir?', options: ['Daha büyük direnç', 'Daha küçük direnç', 'Aynı direnç', 'Sonsuz direnç'], answer: 1, explain: 'Eğim I/V = 1/R; dik doğru = küçük direnç = aynı gerilimde çok akım.' },
     ],
     summary: ['**V = I · R** — üç büyüklükten ikisini biliyorsan üçüncüsünü bulursun.', 'R sabitken akım gerilimle doğru orantılıdır; V sabitken akım dirençle ters orantılıdır.', 'I–V grafiği omik parçalar için bir doğrudur; eğimi 1/R.', 'Hesapta birimleri tutarlı kullan: V = mA × kΩ kısayolu pratiktir.'],
-    further: 'Direncin yerine bir ampul koy ve gerilimi 1 V adımlarla artırarak akımları not et. Ampul neden tam doğru vermiyor? (Flamanın direnci ısındıkça artar.)',
+    further: 'Direncin yerine bir ampul koy ve gerilimi 1 V adımlarla artırarak akımları not et. Simülatörde ampul sabit dirençli modellendiği için tam bir doğru elde edersin. Gerçek bir ampulde neden eğri çıkar? (Flamanın direnci ısındıkça artar; soğukken ölçülen direnç, yanarkenkinin onda biri kadar olabilir.)',
   },
 
   // ------------------------------------------------------------------ 2.2
