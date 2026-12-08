@@ -217,3 +217,11 @@ void loop() {
   assert.equal(st.error, null);
   assert.deepEqual(st.serial.slice(0, 3), ['1 15', '2 20', '3 25']);
 });
+
+test('C: Serial.print ondalıklı değerde ikinci argümanı basamak sayısı, tam sayıda taban sayar', () => {
+  const { st } = run(`void setup(){ float x = 3.14159; float y = 2; int n = 5;
+    Serial.println(x, 2); Serial.println(x, 4); Serial.println(x, 0); Serial.println(y, 2);
+    Serial.println(n, 2); Serial.println(255, 16); Serial.println(1.0 / 3, 3); }
+  void loop(){}`, 'uno', 0.05);
+  assert.deepEqual(st.serial, ['3.14', '3.1416', '3', '2.00', '101', 'FF', '0.333']);
+});

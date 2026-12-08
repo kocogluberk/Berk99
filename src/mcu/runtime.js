@@ -439,6 +439,8 @@ export class Runtime {
         if (a0.ty === 'f') return Number.isNaN(v) ? 'nan' : v.toFixed(2);
         if (a0.ty === 'i8') return String.fromCharCode(v);
       }
+      // gerçek Arduino: ondalıklı değerde ikinci argüman taban değil, basamak sayısıdır (print(1.5, 2) → "1.50")
+      if (typeof v === 'number' && base !== undefined && !Number.isNaN(v) && (a0?.ty === 'f' || !Number.isInteger(v))) return v.toFixed(Math.max(0, Math.min(20, Math.trunc(base))));
       return fmtNum(v, base);
     };
     const Serial = {
