@@ -14,11 +14,11 @@ const escSt = (x) => stateOf(x, 'esc');
 
 // ------------------------------------------------------------------ konu anlatımı: sayılar ve şekiller
 // Örneklerdeki bütün sayılar aşağıdaki sabitlerden ve simülatörün kendi modelinden (drone/design.js) üretilir.
-const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',').replace('-', '−');
 /** Tam sayı; beş ve daha çok basamakta binlik boşluğu (29 400). */
 const bin = (v) => {
   const s = String(Math.round(v));
-  return s.length > 4 ? s.replace(/\B(?=(\d{3})+$)/g, ' ') : s;
+  return (s.length > 4 ? s.replace(/\B(?=(\d{3})+$)/g, ' ') : s).replace('-', '−');
 };
 /** Bilimsel gösterim: 2,82·10⁻⁴ */
 const sci = (v, d = 2) => {
@@ -212,6 +212,343 @@ const OV_PCT = ((OVX.peak - OVX.sp) / OVX.sp) * 100;
 const MX = { thr: 0.4, roll: 0.06, pitch: 0.03 };
 // işaretler: sağa yatış için sol motorlar (+), ileri yunuslama için arka motorlar (+)
 const MX_OUT = [MX.thr - MX.roll - MX.pitch, MX.thr - MX.roll + MX.pitch, MX.thr + MX.roll + MX.pitch, MX.thr + MX.roll - MX.pitch];
+
+// ---- 21.5 uçuş modları
+/** Mode 2 kumanda: sol çubuk gaz + yaw, sağ çubuk pitch + roll. */
+const sticksFig = (() => {
+  const stick = (cx, name, up, side) =>
+    `${sym.box(cx, 88, 96, 96, '')}${sym.dot(cx, 88)}${sym.arrow(cx, 82, cx, 48)}${sym.arrow(cx, 94, cx, 128)}${sym.arrow(cx + 6, 88, cx + 40, 88)}${sym.arrow(cx - 6, 88, cx - 40, 88)}` +
+    `${sym.text(cx, 30, up, 'sk-al')}${sym.text(cx, 152, side, 'sk-al')}${sym.text(cx, 172, name)}`;
+  return sketch(`${ARROW_DEF}${stick(105, 'sol çubuk', 'gaz: yukarı / aşağı', 'yaw: sola / sağa dön')}${stick(275, 'sağ çubuk', 'pitch: ileri / geri', 'roll: sola / sağa yat')}`, 380, 180);
+})();
+const tiltFig = plot({
+  series: [{ fn: (a) => G0 * Math.tan(rad(a)), label: 'yatay ivme = g·tan θ', color: '#38bdf8' }],
+  x0: 0,
+  x1: 60,
+  y0: 0,
+  y1: 18,
+  xlabel: 'eğim açısı θ (°)',
+  ylabel: 'ivme (m/s²)',
+  marks: [{ x: 45, y: G0 * Math.tan(rad(45)), label: '45°: 1 g' }],
+  ticksX: [0, 15, 30, 45, 60],
+});
+const TL = { ang: 20, v: 10 };
+const TL_A = G0 * Math.tan(rad(TL.ang));
+const TH = { ang: 30 };
+const TH_K = 1 / Math.cos(rad(TH.ang));
+const FSX = { v: 12, t: 0.5, wind: 3, tw: 6 };
+
+// ---- 21.6 otonom görev: halka parkurunun örnek rotası (X doğu, Y kuzey)
+const HALKA_WP = [[0, 0], [4, 0], [12, 0], [16, 4], [16, 12], [12, 16], [4, 16], [0, 12], [0, 4], [0, 0]];
+const HALKA_RING = [[8, 0], [16, 8], [8, 16], [0, 8]];
+const pathLen = (pts) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+const HALKA_L = pathLen(HALKA_WP);
+const routeFig = plot({
+  series: [{ pts: HALKA_WP, label: 'git() noktaları', color: '#38bdf8' }],
+  x0: -4,
+  x1: 20,
+  y0: -4,
+  y1: 20,
+  xlabel: 'X: doğu (m)',
+  ylabel: 'Y: kuzey (m)',
+  marks: HALKA_RING.map(([x, y], i) => ({ x, y, label: `halka ${i + 1}` })),
+  ticksX: [0, 4, 8, 12, 16, 20],
+  ticksY: [0, 4, 8, 12, 16, 20],
+  h: 250,
+});
+const NAV = { a: 1.5, v: 5, leg: 8 }; // git(): planlı fren ivmesi (fc.js aNav)
+const NAV_D = NAV.v ** 2 / (2 * NAV.a);
+const NAV_VMAX = Math.sqrt(2 * NAV.a * NAV.leg);
+const FW = { x: 3, y: 2, yon: 30, m: 6 };
+const FW_X = FW.x + FW.m * Math.cos(rad(FW.yon));
+const FW_Y = FW.y + FW.m * Math.sin(rad(FW.yon));
+
+// ---- 21.7 engel algılama
+const C0 = 3e8;
+const A_NAV = 1.5; // git(): planlı fren (fc.js aNav)
+const A_HARD = G0 * Math.tan(rad(25)); // 25° eğimle sert fren
+const stopDist = (v, tr, a) => v * tr + (v * v) / (2 * a);
+const stopFig = plot({
+  series: [
+    { fn: (v) => stopDist(v, 0.2, A_NAV), label: 'yumuşak fren 1,5 m/s²', color: '#f59e0b' },
+    { fn: (v) => stopDist(v, 0.2, A_HARD), label: 'sert fren 4,6 m/s²', color: '#22c55e' },
+  ],
+  x0: 0,
+  x1: 6,
+  y0: 0,
+  y1: 8,
+  xlabel: 'hız (m/s)',
+  ylabel: 'durma mesafesi (m)',
+  hlines: [{ y: 4, label: 'sensör menzili 4 m' }],
+});
+/** Üstten: ön sensörün üç bakışı (0°, ±35°) ve bir sıra ağaç. */
+const tofFig = (() => {
+  const ox = 190;
+  const oy = 160;
+  const R = 110; // 4 m
+  const ray = (aDeg, label, anchor) => {
+    const x = ox + R * Math.sin(rad(aDeg));
+    const y = oy - R * Math.cos(rad(aDeg));
+    return `<path class="sk-a" style="stroke-dasharray:5 4" d="M${ox} ${oy} L${x.toFixed(1)} ${y.toFixed(1)}"/>` + sym.text(x + (aDeg ? Math.sign(aDeg) * 6 : 0), y - 6, label, 'sk-al', anchor);
+  };
+  const tree = (x, y) => `<circle class="sk-s" cx="${x}" cy="${y}" r="17"/>`;
+  let s = ARROW_DEF + [70, 118, 166, 262, 310].map((x) => tree(x, 74)).join('');
+  s += sym.text(214, 78, 'geçit') + ray(0, 'onMesafe()', 'middle') + ray(35, 'mesafeYon(35)', 'start') + ray(-35, 'mesafeYon(-35)', 'end');
+  s += sym.box(ox, oy + 8, 26, 16, '') + sym.text(ox, oy + 32, 'drone (burun yukarı)');
+  return sketch(s, 380, 200);
+})();
+const TOF = { d: 4 };
+const TOF_T = (2 * TOF.d) / C0;
+const SD = { v: 1.5, tr: 0.3 };
+const SD_D = stopDist(SD.v, SD.tr, A_NAV);
+const VM = { d: 2.5, tr: 0.2 };
+const VM_V = A_NAV * (-VM.tr + Math.sqrt(VM.tr ** 2 + (2 * VM.d) / A_NAV));
+
+// ---- 21.8 hareketli hedefe iniş
+const fallV = (h) => Math.sqrt(2 * G0 * h);
+const CRASH_V = 3.5; // atölyede dikey çarpma kaza sınırı (dynamics.js)
+const DECK = { top: 0.68, L: 1.6, W: 1.0, v: 1.2 };
+const dropFig = plot({
+  series: [{ fn: fallV, label: 'v = √(2·g·h)', color: '#38bdf8' }],
+  x0: 0,
+  x1: 1.5,
+  y0: 0,
+  y1: 6,
+  xlabel: 'bırakma yüksekliği h (m)',
+  ylabel: 'çarpma hızı (m/s)',
+  hlines: [{ y: CRASH_V, label: 'atölyede kaza sınırı 3,5 m/s' }],
+  marks: [{ x: 0.2, y: fallV(0.2), label: '0,2 m' }],
+});
+/** Yandan: işaretin üstünde “koni” kuralı. */
+const coneFig = sketch(
+  `${ARROW_DEF}${sym.box(190, 150, 130, 22, 'güverte')}${sym.dot(190, 139)}${sym.text(190, 176, 'işaret', 'sk-al')}` +
+    `<path class="sk-s" style="stroke-dasharray:5 4" d="M176 139 L120 30 M204 139 L260 30"/>` +
+    `${sym.box(180, 62, 44, 14, '')}${sym.text(180, 50, 'drone')}${sym.arrow(180, 72, 180, 108)}${sym.text(172, 96, 'alçal', 'sk-al', 'end')}` +
+    `${sym.box(310, 82, 44, 14, '')}${sym.arrow(310, 72, 310, 40)}${sym.text(318, 60, 'yüksel', 'sk-al', 'start')}` +
+    `${sym.text(190, 22, 'koninin içinde (d < 0,4 m): alçal')}${sym.text(372, 104, 'dışında (d > 1 m)', 'sk-t', 'end')}`,
+  380,
+  184,
+);
+const FX = { h: 0.5 };
+const H_MAX = CRASH_V ** 2 / (2 * G0);
+const LEAD = { t: 0.6 };
+const VE = { x1: 13.2, y1: 9.0, x2: 13.26, y2: 9.105, dt: 0.1 };
+const VE_VX = (VE.x2 - VE.x1) / VE.dt;
+const VE_VY = (VE.y2 - VE.y1) / VE.dt;
+
+// ---- 21.9 askılı yük
+const pendT = (L) => 2 * Math.PI * Math.sqrt(L / G0);
+const periodFig = plot({
+  series: [{ fn: pendT, label: 'T = 2π·√(L/g)', color: '#38bdf8' }],
+  x0: 0.25,
+  x1: 6,
+  y0: 0,
+  y1: 6,
+  xlabel: 'ip boyu L (m)',
+  ylabel: 'periyot T (s)',
+  marks: [{ x: 3, y: pendT(3), label: 'görevdeki ip: 3 m' }],
+  ticksX: [1, 2, 3, 4, 5, 6],
+});
+/** Yandan: ivmelenen drone ve geride kalan yük. */
+const slingFig = sketch(
+  `${ARROW_DEF}${sym.box(210, 40, 70, 18, 'drone')}${sym.arrow(250, 40, 320, 40, 'ivme a')}` +
+    `<path class="sk-s" style="stroke-dasharray:3 4;opacity:.6" d="M210 49 V150"/><path class="sk-s" d="M210 49 L150 140"/>${sym.box(146, 150, 22, 20, '')}` +
+    `${sym.text(190, 86, 'θ', 'sk-al')}${sym.text(166, 96, 'L', 'sk-t', 'end')}${sym.text(146, 178, 'yük')}` +
+    `${sym.arrow(146, 150, 146, 196)}${sym.text(154, 196, 'm·g', 'sk-al', 'start')}${sym.text(300, 110, 'tan θ = a / g', 'sk-t')}`,
+  380,
+  204,
+);
+const PX = { L: 2 };
+const AX = { a: 1, L: 3 };
+const AX_TH = Math.atan(AX.a / G0);
+const SW = { ang: 15, L: 3 };
+const SW_V = Math.sqrt(2 * G0 * SW.L * (1 - Math.cos(rad(SW.ang))));
+
+// ---- 21.10 yol planlama: görevdeki ızgara ve bölgeler (mission.js 'yasak' ile aynı sayılar)
+const ZN = { N: 23, X0: -10, Y0: -10, H: 2, PAY: 1.5, bas: [0, 0], hedef: [26, 24] };
+const ZONES = [
+  ['Hastane', 5, -6, 12, 12],
+  ['Trafo', 12, 4, 30, 10],
+  ['Okul', 15, 19, 21, 32],
+];
+const yasakMi = (x, y, pay) => ZONES.some(([, X1, Y1, X2, Y2]) => x > X1 - pay && x < X2 + pay && y > Y1 - pay && y < Y2 + pay);
+const zHx = (i) => ZN.X0 + (i % ZN.N) * ZN.H;
+const zHy = (i) => ZN.Y0 + Math.floor(i / ZN.N) * ZN.H;
+const zHucre = (x, y) => Math.floor((y - ZN.Y0) / ZN.H + 0.5) * ZN.N + Math.floor((x - ZN.X0) / ZN.H + 0.5);
+/** Genişlik öncelikli arama (örnek koddaki komşu sırasıyla). Dönüş: önceki[] ve uzaklık[]. */
+function bfs(W, Hh, bas, kapali) {
+  const onceki = new Array(W * Hh).fill(-1);
+  const uz = new Array(W * Hh).fill(-1);
+  const kuyruk = [bas];
+  onceki[bas] = bas;
+  uz[bas] = 0;
+  const dx = [1, -1, 0, 0];
+  const dy = [0, 0, 1, -1];
+  for (let ilk = 0; ilk < kuyruk.length; ilk++) {
+    const c = kuyruk[ilk];
+    for (let k = 0; k < 4; k++) {
+      const cx = (c % W) + dx[k];
+      const cy = Math.floor(c / W) + dy[k];
+      if (cx < 0 || cy < 0 || cx >= W || cy >= Hh) continue;
+      const nb = cy * W + cx;
+      if (onceki[nb] !== -1 || kapali(nb)) continue;
+      onceki[nb] = c;
+      uz[nb] = uz[c] + 1;
+      kuyruk.push(nb);
+    }
+  }
+  return { onceki, uz };
+}
+const Z_BAS = zHucre(...ZN.bas);
+const Z_SON = zHucre(...ZN.hedef);
+const Z_YOL = (() => {
+  const { onceki } = bfs(ZN.N, ZN.N, Z_BAS, (i) => yasakMi(zHx(i), zHy(i), ZN.PAY));
+  const yol = [];
+  for (let c = Z_SON; c !== Z_BAS; c = onceki[c]) yol.push(c);
+  yol.push(Z_BAS);
+  return yol; // yol[0] = hedef
+})();
+const hatAcik = (x1, y1, x2, y2) => {
+  const n = Math.floor(Math.hypot(x2 - x1, y2 - y1) / 0.5) + 1;
+  for (let k = 0; k <= n; k++) if (yasakMi(x1 + ((x2 - x1) * k) / n, y1 + ((y2 - y1) * k) / n, ZN.PAY)) return false;
+  return true;
+};
+/** Görüş hattıyla kısaltılmış ara noktalar (başlangıç dahil). */
+const Z_ARA = (() => {
+  const out = [ZN.bas];
+  let [x, y] = ZN.bas;
+  let i = Z_YOL.length - 1;
+  while (i > 0) {
+    let j = 0;
+    while (j < i - 1 && !hatAcik(x, y, zHx(Z_YOL[j]), zHy(Z_YOL[j]))) j++;
+    x = zHx(Z_YOL[j]);
+    y = zHy(Z_YOL[j]);
+    out.push([x, y]);
+    i = j;
+  }
+  return out;
+})();
+const Z_GRID_L = (Z_YOL.length - 1) * ZN.H;
+const Z_ARA_L = Z_ARA.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - Z_ARA[i][0], p[1] - Z_ARA[i][1]), 0);
+const zoneFig = plot({
+  series: [
+    ...ZONES.map(([, X1, Y1, X2, Y2]) => ({ pts: [[X1, Y1], [X2, Y1], [X2, Y2], [X1, Y2], [X1, Y1]], color: '#ef4444' })),
+    { pts: Z_YOL.map((c) => [zHx(c), zHy(c)]).reverse(), label: 'ızgara yolu (BFS)', color: '#94a3b8', dash: true },
+    { pts: Z_ARA, label: 'görüş hattıyla kısaltılmış', color: '#22c55e' },
+  ].map((s, k) => (k === 0 ? { ...s, label: 'yasak bölgeler' } : s)),
+  x0: -10,
+  x1: 34,
+  y0: -10,
+  y1: 34,
+  xlabel: 'X: doğu (m)',
+  ylabel: 'Y: kuzey (m)',
+  marks: [{ x: 0, y: 0, label: 'kalkış' }, { x: 26, y: 24, label: 'hedef' }],
+  ticksX: [-10, 0, 10, 20, 30],
+  ticksY: [-10, 0, 10, 20, 30],
+  h: 270,
+});
+/** Küçük bir ızgarada BFS dalgası: S başlangıç, # kapalı, sayılar başlangıca adım uzaklığı. */
+const MINI = { W: 5, H: 4, kapali: [5, 6, 7, 8] };
+const MINI_TXT = (() => {
+  const { uz } = bfs(MINI.W, MINI.H, 0, (i) => MINI.kapali.includes(i));
+  const rows = [];
+  for (let y = MINI.H - 1; y >= 0; y--) rows.push(Array.from({ length: MINI.W }, (_, x) => (y * MINI.W + x === 0 ? 'S' : MINI.kapali.includes(y * MINI.W + x) ? '#' : String(uz[y * MINI.W + x])).padStart(2)).join('  '));
+  return rows.join('\n');
+})();
+const MINI_FAR = bfs(MINI.W, MINI.H, 0, (i) => MINI.kapali.includes(i)).uz[(MINI.H - 1) * MINI.W];
+const ZP = { x: 13, y: 12.5 };
+
+// ---- 21.11 hat izleme
+const PIPE = [[0, 6], [0, 14], [6, 20], [6, 28], [-4, 34], [-14, 30], [-18, 20]];
+const PIPE_L = pathLen(PIPE);
+const CAM_K = 0.45; // yerde görülen yarıçap / yükseklik
+const pipeFig = plot({
+  series: [{ pts: PIPE, label: 'boru hattı', color: '#f59e0b' }],
+  x0: -22,
+  x1: 14,
+  y0: 0,
+  y1: 38,
+  xlabel: 'X: doğu (m)',
+  ylabel: 'Y: kuzey (m)',
+  marks: [{ x: 0, y: 6, label: 'vana (başlangıç)' }, { x: -18, y: 20, label: 'son' }],
+  ticksX: [-20, -10, 0, 10],
+  ticksY: [0, 10, 20, 30],
+  h: 250,
+});
+/** Üstten: hedef = konum + KP·sapma + L·yön. */
+const pursuitFig = sketch(
+  `${ARROW_DEF}<path class="sk-w" d="M30 120 H350"/>${sym.text(346, 136, 'hat (yön →)', 'sk-t', 'end')}` +
+    `${sym.box(110, 50, 30, 16, '')}${sym.text(110, 36, 'drone')}` +
+    `<path class="sk-s" style="stroke-dasharray:3 4;opacity:.6" d="M110 58 V120"/>${sym.text(102, 94, 'sapma', 'sk-t', 'end')}` +
+    `${sym.arrow(110, 58, 110, 150)}${sym.text(118, 158, 'KP·sapma', 'sk-al', 'start')}` +
+    `${sym.arrow(110, 150, 250, 150)}${sym.text(180, 168, 'L: ileri bakış', 'sk-al')}` +
+    `<path class="sk-a" style="stroke-dasharray:6 4" d="M124 58 L246 146" marker-end="url(#ar)"/>${sym.dot(250, 150)}${sym.text(258, 146, 'hedef', 'sk-t', 'start')}`,
+  380,
+  178,
+);
+const CM = { h: 6, sap: 4 };
+const PP = { x: 5, y: 2, kp: 1.5, L: 3 }; // hat doğuya gidiyor (y = 0), drone hattın 2 m kuzeyinde
+const PP_T = [PP.x + PP.L, PP.y + PP.kp * (0 - PP.y)];
+const RM = [0.2, 0.4, 0.3, 1.5];
+const RM_MEAN = RM.reduce((a, b) => a + b, 0) / RM.length;
+const RM_RMS = Math.sqrt(RM.reduce((a, b) => a + b * b, 0) / RM.length);
+
+// ---- 21.12 kule denetimi
+const TW = { X: 10, Y: 15, R: 7 };
+const polar = (aDeg, R = TW.R) => [TW.X + R * Math.cos(rad(aDeg)), TW.Y + R * Math.sin(rad(aDeg))];
+const towerFig = plot({
+  series: [
+    { pts: Array.from({ length: 73 }, (_, i) => polar(i * 5)), label: 'R = 7 m çemberi', color: '#94a3b8', dash: true },
+    { pts: [0, 90, 180, 270, 0].map((a) => polar(a)), label: 'uçulan kirişler', color: '#38bdf8' },
+    { pts: [[8.5, 13.5], [11.5, 13.5], [11.5, 16.5], [8.5, 16.5], [8.5, 13.5]], label: 'kule', color: '#ef4444' },
+  ],
+  x0: -2,
+  x1: 22,
+  y0: 3,
+  y1: 27,
+  xlabel: 'X: doğu (m)',
+  ylabel: 'Y: kuzey (m)',
+  marks: [0, 90, 180, 270].map((a) => ({ x: polar(a)[0], y: polar(a)[1], label: `${a}°` })),
+  ticksX: [0, 5, 10, 15, 20],
+  ticksY: [5, 10, 15, 20, 25],
+  h: 270,
+});
+const PL = { a1: 45, a2: 225 };
+const PL1 = polar(PL.a1);
+const PL2 = polar(PL.a2);
+const yonDeg = (dy, dx) => (deg(Math.atan2(dy, dx)) + 360) % 360;
+const PL1_YON = yonDeg(TW.Y - PL1[1], TW.X - PL1[0]);
+const CH = { n: [3, 4, 8] };
+const chordNear = (n) => TW.R * Math.cos(Math.PI / n);
+const chordLen = (n) => 2 * TW.R * Math.sin(Math.PI / n);
+
+// ---- 21.13 çatı takibi (mission.js 'cati' ile aynı bina profili: [Y1, Y2, yükseklik])
+const ROOFS = [[6, 14, 2], [14, 22, 7], [22, 30, 3], [30, 38, 8]];
+const AGL0 = 3;
+const roofSurface = (() => {
+  const p = [[0, 0], [6, 0]];
+  for (const [y1, y2, hh] of ROOFS) p.push([y1, hh], [y2, hh]);
+  p.push([38, 0], [46, 0]);
+  return p;
+})();
+const roofFig = plot({
+  series: [
+    { pts: roofSurface, label: 'yüzey (zemin ve çatılar)', color: '#94a3b8' },
+    { pts: roofSurface.map(([y, h]) => [y, h + AGL0]), label: 'hedef: yüzey + 3 m', color: '#22c55e', dash: true },
+  ],
+  x0: 0,
+  x1: 46,
+  y0: 0,
+  y1: 14,
+  xlabel: 'Y: kuzey (m)',
+  ylabel: 'yükseklik (m)',
+  ticksX: [0, 6, 14, 22, 30, 38, 46],
+  ticksY: [0, 2, 4, 6, 8, 10, 12],
+});
+const roofRow = ([y1, y2, hh], i) => [`Bina ${i + 1} (Y ${y1}–${y2})`, `${hh} m`, `${hh + AGL0} m`, `${AGL0} m`];
+const RX = { alt: 5.4, lid: 3.4 };
+const WL = { from: ROOFS[0][2], to: ROOFS[1][2], climb: 1.5 };
+const TR = { v1: 1.5, v2: 3, loop: 0.1, tetik: 1.5 };
 
 export const L21 = [
   // ------------------------------------------------------------------ 21.1 itki
@@ -471,13 +808,34 @@ oncekiOlcum = olcum;` },
     parts: ['Drone atölyesi (Uç)'],
     goals: ['Modların hangi sensörü ve döngüyü kullandığını bilmek', 'Klavye/joystick ile kalkış, askı ve iniş yapmak', 'Rüzgârda konum tutmayı gözlemek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Mağazadan alınan kameralı drone’un çubuklarını bırakırsın, olduğu yerde durur. Aynı şeyi bir yarış drone’unda yaparsan drone o anki eğimiyle uçup gider. İkisi de aynı fizikle uçar; fark, uçuş kartının çubuğu **neyin isteği** olarak yorumladığındadır. Buna uçuş modu denir ve yanlış modda kalkmak, ilk uçuş kazalarının en yaygın nedenidir.' },
       { h: 'Modlar' },
       { table: { head: ['Mod', 'Çubuk ne ister', 'Sensör', 'Bırakınca'], rows: [['Akro (oran)', 'dönüş hızı', 'jiroskop', 'olduğu açıda kalır'], ['Açı', 'eğim açısı', 'jiro + ivmeölçer', 'düzleşir, sürüklenir'], ['İrtifa tut', 'açı + tırmanma hızı', '+ barometre', 'yükseklik sabit'], ['Konum tut (GPS)', 'hız', '+ GPS/pusula', 'yerinde durur']] } },
+      { p: 'Tabloyu yukarıdan aşağı okurken her satırda bir **döngü daha** eklendiğini gör. Akroda yalnızca iç döngü (oran PID, 21.4) çalışır. Açı modu bunun üstüne açı döngüsünü koyar. İrtifa tut, gaz çubuğunu senden alıp bir yükseklik döngüsüne verir. Konum tut en üste bir de konum ve hız döngüsü ekler: GPS “şuradan kaydın” der, döngü drone’u geri yatırır. Her yeni döngü pilotun yükünü azaltır ama yeni bir sensöre güvenir; o sensör bozulursa mod da bozulur.' },
+      { list: ['**Akro**: çubuk ortada = “dönme”. Drone o anki açısını korur; düzeltmek senin işindir.', '**Açı**: çubuk ortada = “düz dur”. Çubuğu sonuna kadar itmek en büyük eğimi verir (atölyenin dengeli profilinde 45°).', '**İrtifa tut**: gaz çubuğu ortadayken yükseklik sabittir; çubuk yukarı ya da aşağı itilince drone o yönde tırmanma hızı alır.', '**Konum tut**: sağ çubuk eğim değil **yer hızı** ister; bırakınca drone durur ve rüzgâra karşı kendini yatırarak yerinde kalır.'] },
+      { h: 'Drone nasıl ilerler?' },
+      { p: 'Pervaneler yalnızca gövdenin “yukarı”sına doğru iter. Drone’u öne yatırırsan itkinin bir kısmı yatay olur ve drone o yöne hızlanır. Dikey bileşenin hâlâ ağırlığı taşıması gerekir; bu koşuldan yatay ivme **a = g · tan θ** çıkar. Eğimde aynı yüksekliği korumak için toplam itki de **1 / cos θ** katına çıkmalıdır: bu yüzden açı modunda keskin dönüşte gaz vermezsen drone irtifa kaybeder, irtifa tut modunda ise kart gazı kendisi artırır.' },
+      { fig: tiltFig, caption: 'Eğim açısına göre yatay ivme (yüksekliği koruyarak). 45°’de drone yerçekimi ivmesi kadar hızlanır.' },
+      { box: 'note', title: 'Benzetme: bisiklet', text: 'Açı modu yardımcı tekerlekli bisiklete benzer: bırakınca dik durur. Akro iki tekerlekli bisiklettir: denge sende, ama istediğin kadar yatabilirsin. Benzetmenin bozulduğu yer: bisiklet durunca devrilir; drone akroda “devrilmez”, yalnızca en son verdiğin açıda kalıp o yöne hızlanmayı sürdürür.' },
       { h: 'Mode 2 kumanda' },
       { p: 'Sol çubuk: **gaz** (yukarı/aşağı) ve **yaw** (sola/sağa dönüş). Sağ çubuk: **pitch** (ileri/geri) ve **roll** (yana yatma). Atölyede klavye: **W/S** gaz, **A/D** yaw, **oklar** pitch/roll, **Boşluk** silahla, **T** otomatik kalkış, **L** iniş, **H** eve dönüş.' },
+      { fig: sticksFig, caption: 'Mode 2 düzeni. Gaz çubuğu yaysızdır, bıraktığın yerde kalır; diğer üç eksen ortaya döner.' },
       { h: 'Güvenlik' },
       { p: 'Uçuş kartı ancak gaz sıfır ve drone düzken **silahlanır**. Kumanda sinyali kesilirse (**failsafe**) ya da pil kritikse otomatik iner; GPS varsa eve döner. Drone ters dönerse ya da çarparsa motorlar kapanır.' },
+      { table: { head: ['Silahlanmayı engelleyen durum', 'Neden'], rows: [['Gaz çubuğu sıfırda değil (akro, açı)', 'motorlar bir anda yüksek devirle başlamasın'], ['Gövde 25°’den fazla eğik', 'devrilmiş ya da elde tutulan drone kalkmasın'], ['Pil hücre gerilimi çok düşük', 'havada pil bitmesin'], ['Konum modunda GPS yok', 'mod dayandığı sensör olmadan çalışamaz']] } },
+      { example: { title: 'Örnek 1: Eğimden ivme', q: `Açı modunda sağ çubuğu iterek drone’u ${TL.ang}° öne yatırdın ve yüksekliği koruyorsun. Yatay ivme kaç m/s²? Duran drone ${TL.v} m/s hıza kaç saniyede ulaşır (hava direncini yok say)?`, steps: [`a = g · tan θ = 9,81 × tan ${TL.ang}° = 9,81 × ${fmt(Math.tan(rad(TL.ang)), 3)} = ${fmt(TL_A, 2)} m/s².`, `t = v / a = ${TL.v} / ${fmt(TL_A, 2)} = ${fmt(TL.v / TL_A, 1)} s.`], result: `İvme ${fmt(TL_A, 2)} m/s²; ${TL.v} m/s’ye yaklaşık ${fmt(TL.v / TL_A, 1)} saniyede çıkar. Küçük bir eğim bile drone’u birkaç saniyede koşu hızının çok üstüne taşır.`, verify: [TL_A, 3.5706, 1e-3] } },
+      { example: { title: 'Örnek 2: Eğimde gereken itki', q: `Drone ${TH.ang}° yatık dönüyor ve yükseklik kaybetmemesi isteniyor. Toplam itki, düz askıdakinin kaç katı olmalı?`, steps: [`Dikey bileşen T · cos θ ağırlığa eşit olmalı: T = W / cos θ.`, `1 / cos ${TH.ang}° = 1 / ${fmt(Math.cos(rad(TH.ang)), 3)} = ${fmt(TH_K, 3)}.`], result: `İtki %${bin((TH_K - 1) * 100)} artmalı. Açı modunda bunu gaz çubuğuyla sen verirsin; irtifa tut ve konum tut modlarında yükseklik döngüsü kendisi ekler.`, verify: [TH_K, 1.1547, 1e-4] } },
+      { example: { title: 'Örnek 3: Sinyal kesilince', q: `Atölyede uçuş kartı kumandadan ${fmt(FSX.t, 1)} s haber alamazsa failsafe’e geçer. Drone o sırada ${FSX.v} m/s ile uzaklaşıyorsa, failsafe başlayana kadar kaç metre yol alır? Ardından açı modunda ${FSX.wind} m/s rüzgârla ${FSX.tw} s sürüklenirse ne kadar daha kayar?`, steps: [`Failsafe’e kadar: ${FSX.v} × ${fmt(FSX.t, 1)} = ${fmt(FSX.v * FSX.t, 1)} m.`, `Rüzgârla sürüklenme: ${FSX.wind} × ${FSX.tw} = ${FSX.wind * FSX.tw} m.`], result: `Karar verilene kadar ${fmt(FSX.v * FSX.t, 1)} m, sürüklenmeyle ${FSX.wind * FSX.tw} m daha. GPS’li drone bu yüzden failsafe’te inmek yerine eve döner: GPS’siz drone bulunduğu yere iner ve rüzgâr onu taşır.`, verify: [FSX.v * FSX.t + FSX.wind * FSX.tw, 24, 1e-9] } },
+      { h: 'Sık yapılan hatalar' },
+      { box: 'mistake', text: 'Akro modunda kalkıp çubuğu bırakınca drone’un düzleşmesini beklemek. Akroda bırakmak “dönmeyi bırak” demektir, “düzleş” değil: eğimi ters çubukla sen geri alırsın.' },
+      { box: 'mistake', text: 'Açı modunu konum tutma sanmak. Açı modu yalnızca gövdeyi düz tutar; rüzgâr düz duran drone’u da taşır. Yerinde durmak için GPS’li konum tut gerekir.' },
       { box: 'tip', text: 'Yeni başlayan için **Konum tut** en kolayı, **Akro** en zorudur ama freestyle ve yarış pilotları akroda uçar: drone tam olarak istediğin açıda kalır.' },
+      { h: 'Atölye ve gerçek uçuş' },
+      { p: 'Atölyede barometre ve GPS ölçümleri gürültülüdür, rüzgâr ve hamle ayarlanabilir, pil uçtukça boşalır. Modellenmeyenler: GPS’in bina ve ağaç yanında uydu kaybetmesi, pusulanın motor akımından ve metal yapılardan etkilenmesi, kumanda menzili. Gerçekte konum tut modu bu yüzden ara sıra “kendi kendine” kayar; pilot her an açı moduna geçip elle uçurabilmelidir.' },
+      { box: 'warn', text: 'Gerçek drone’da silahlanmadan önce pervanelerin çevresinde kimse olmadığından emin ol, ilk kalkışı açık alanda ve kendinden en az birkaç metre uzakta yap. Dönen pervaneye el uzatılmaz: önce motorları kapat, sonra pili çıkar.' },
+      { recap: ['Mod, çubuğun neyi istediğini belirler: akroda dönüş hızı, açıda eğim, konum tutta yer hızı.', 'Her üst mod bir döngü ve bir sensör ekler: ivmeölçer, barometre, GPS.', 'İlerlemek için drone yatar: a = g·tan θ; eğimde itki 1/cos θ katına çıkmalıdır.', 'Mode 2: sol çubuk gaz ve yaw, sağ çubuk pitch ve roll.', 'Silahlanma koşulları ve failsafe, hatayı kazaya dönüşmeden yakalar.'] },
+      { check: [{ q: 'Konum tut modunda sağ çubuğu yarıya kadar ileri itip tutarsan ne olur?', a: 'Drone sabit bir hızla ileri gider (çubuk hız ister). Açı modunda aynı hareket sabit eğim, yani sürekli hızlanma demektir.' }, { q: 'Kapalı bir spor salonunda hangi mod çalışmaz, neden?', a: 'Konum tut: GPS sinyali olmadan konum döngüsünün ölçümü yoktur. Açı ve irtifa tut çalışır.' }, { q: '10° eğimde yatay ivme yaklaşık kaç m/s²?', a: '9,81 × tan 10° ≈ 1,7 m/s².' }, { q: 'Drone elindeyken ve 40° eğikken neden silahlanmaz?', a: 'Kart 25°’den fazla eğimde silahlanmayı reddeder: devrilmiş ya da elde tutulan drone’un motorları çalışmasın diye.' }, { q: 'İrtifa tut modu rüzgârlı havada yatay kaymayı önler mi?', a: 'Hayır. Yalnızca yüksekliği tutar; yatayda açı modu gibi davranır ve rüzgârla sürüklenir.' }] },
     ],
     world: { drone: { tab: 'fly' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Uç** sekmesi.',
@@ -505,13 +863,40 @@ oncekiOlcum = olcum;` },
     parts: ['Drone atölyesi (Görev)'],
     goals: ['Görev API’sini (kalkis, git, bekle, in, yukBirak) kullanmak', 'Koordinat sisteminde rota planlamak', 'Halka parkurunu ve hassas inişi kodla bitirmek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Tarla ilaçlayan, köprü fotoğraflayan ya da paket taşıyan drone’ların çoğunu kimse çubukla uçurmaz: rota önceden yazılır, drone onu kendi başına uçar. Pilotun işi çubuk oynatmaktan **doğru sırayı düşünmeye** kayar: nereye, hangi yükseklikten, hangi hızla, ne zaman bekleyerek.' },
       { h: 'Görev kartı' },
       { p: 'Görev sekmesindeki kod Arduino’ya benzer: `setup()` bir kez çalışır. Hareket komutları **engelleyicidir**: `git(x, y, h)` drone hedefe varınca (ya da zaman aşımında) döner. Konumlar metre: **X doğu, Y kuzey, h yükseklik**. Uçuş kartı arka planda konum tutma ve PID döngülerini çalıştırır.' },
+      { p: 'İki katman olduğunu aklında tut. Altta **uçuş kartı** vardır: dengeyi, yüksekliği ve konumu tutar (21.4 ve 21.5). Üstte senin kodun çalışır ve ona yalnızca hedef verir. Bir benzetme: sen yol tarifi veren yolcusun, uçuş kartı direksiyondaki sürücü. Benzetmenin bozulduğu yer: bu sürücü engelleri görmez. “Şuraya git” dediğinde arada bina varsa dümdüz içine uçar; yolu düşünmek tamamen senin işindir.' },
       { table: { head: ['Komut', 'Ne yapar'], rows: [['kalkis(h)', 'silahlan, h metreye tırman'], ['git(x, y, h)', 'noktaya uç (hizAyarla ile hız)'], ['ileri(m), don(°)', 'burnun yönüne göre hareket'], ['bekle(ms)', 'yerinde bekle'], ['in()', 'bulunduğu yere in, motorları kapat'], ['yukBirak()', 'paketi bırak'], ['irtifa(), konumX(), pil()', 'durum oku']] } },
+      { p: '`git()` şu üç koşul birlikte sağlanınca “vardım” der: hedefe yatayda yaklaşık 0,35 m’den yakın, yükseklik farkı 0,25 m’den az ve hız 0,6 m/s’nin altında. Yani drone hedefin üstünden hızla geçerse varmış sayılmaz; yavaşlayıp oturması beklenir. Yükseklik **kalkış noktasına göredir**: `git(10, 0, 4)` “kalkış pistinden 4 m yukarı” demektir, altındaki zeminin ya da çatının yüksekliği hesaba katılmaz.' },
+      { code: `void setup() {
+  hizAyarla(3);        // yatay hız: 3 m/s
+  kalkis(4);           // önce engelin üstüne çık
+  git(10, 0, 4);       // 10 m doğuya, aynı yükseklikte
+  git(10, 0, 1.5);     // hedefin üstünde alçal
+  bekle(1500);         // sallanma dursun
+  in();                // in ve motorları kapat
+}
+
+void loop() {}` },
       { h: 'Rota planlama' },
       { p: 'Engellerin üstünden geç: önce **yüksel**, sonra yatay git, hedefin üstünde **alçal**. Halkadan geçmek için halkanın **önündeki** ve **arkasındaki** noktaları sırayla ver: drone düz bir çizgide geçer.' },
-      { fig: sketch(`${ARROW_DEF}${sym.dot(40, 130)}${sym.text(40, 150, 'ev (0,0)')}${sym.arrow(40, 130, 40, 60, 'kalkis(3)')}${sym.arrow(40, 60, 200, 60, 'git(12,0,3)')}${sym.box(130, 60, 10, 30)}${sym.arrow(200, 60, 320, 60)}${sym.arrow(320, 60, 320, 125, 'in()')}`, 380, 165) },
+      { fig: sketch(`${ARROW_DEF}${sym.dot(40, 130)}${sym.text(40, 150, 'ev (0,0)')}${sym.arrow(40, 130, 40, 60, 'kalkis(3)')}${sym.arrow(40, 60, 200, 60, 'git(12,0,3)')}${sym.box(130, 60, 10, 30)}${sym.arrow(200, 60, 320, 60)}${sym.arrow(320, 60, 320, 125, 'in()')}`, 380, 165), caption: 'Yandan görünüş: yüksel, yatay git, hedefin üstünde alçal. Ortadaki dikdörtgen bir halkayı temsil eder.' },
+      { fig: routeFig, caption: `Halka parkurunun örnek rotası üstten. Her halkanın bir önüne, bir arkasına nokta verilmiş; rotanın toplam uzunluğu ${fmt(HALKA_L, 1)} m.` },
+      { p: 'Üstten görünüşte köşelere dikkat et: drone her `git()` noktasında yavaşlayıp oturduğu için köşe sayısı süreyi belirler. Çok nokta güvenli ama yavaş, az nokta hızlı ama halkayı çapraz geçme riski taşır.' },
       { box: 'tip', text: 'Hassas inişte hedefin üstünde **alçalıp bekle** (`bekle(1500)`): drone sallanmayı bitirsin, sonra `in()`. Rüzgârlı görevde konum tutma her şeyi düzeltmez; düşük hız (`hizAyarla(2)`) daha isabetlidir.' },
+      { example: { title: 'Örnek 1: Rotanın en kısa süresi', q: `Halka parkurunun örnek rotası ${fmt(HALKA_L, 1)} m. Drone hiç yavaşlamadan 4 m/s ile uçabilseydi tur kaç saniye sürerdi?`, steps: [`Düz ayaklar: 4 + 8 + 8 + 8 + 8 + 4 = 40 m; üç çapraz ayak: 3 × √(4² + 4²) = 3 × ${fmt(Math.hypot(4, 4), 2)} = ${fmt(3 * Math.hypot(4, 4), 2)} m.`, `Toplam ${fmt(HALKA_L, 1)} m; süre = ${fmt(HALKA_L, 1)} / 4 = ${fmt(HALKA_L / 4, 1)} s.`], result: `En az ${fmt(HALKA_L / 4, 1)} s. Gerçek tur bunun birkaç katı sürer: kalkış ve iniş vardır, drone dokuz noktanın her birinde yavaşlayıp oturur.`, verify: [HALKA_L, 40 + 3 * Math.sqrt(32), 1e-9] } },
+      { example: { title: 'Örnek 2: Fren mesafesi ve kısa ayaklar', q: `Uçuş kartı hedefe yaklaşırken yaklaşık ${fmt(NAV.a, 1)} m/s² ile yavaşlayacak biçimde hız planlar. \`hizAyarla(${NAV.v})\` dedin. Drone hedefe kaç metre kala yavaşlamaya başlar? ${NAV.leg} m’lik bir ayakta en çok hangi hıza çıkabilir?`, steps: [`Fren mesafesi d = v² / (2a) = ${NAV.v}² / (2 × ${fmt(NAV.a, 1)}) = ${fmt(NAV_D, 2)} m.`, `${NAV.leg} m’lik ayakta, sonda durabilmek için hız √(2·a·d) = √(2 × ${fmt(NAV.a, 1)} × ${NAV.leg}) = ${fmt(NAV_VMAX, 2)} m/s’yi geçemez.`], result: `${NAV.v} m/s için ${fmt(NAV_D, 1)} m fren gerekir; ${NAV.leg} m’lik ayakta drone ${fmt(NAV_VMAX, 1)} m/s’yi bile göremez. Kısa ayaklı rotalarda hızı artırmak süreyi kısaltmaz; nokta sayısını azaltmak kısaltır.`, verify: [NAV_D, 25 / 3, 1e-9] } },
+      { example: { title: 'Örnek 3: ileri() nereye götürür?', q: `Drone (${FW.x}, ${FW.y}) noktasında, burnu ${FW.yon}° yönüne bakıyor (0 = doğu, 90 = kuzey). \`ileri(${FW.m})\` komutundan sonra hangi noktada olur?`, steps: [`Doğu bileşeni: ${FW.m} × cos ${FW.yon}° = ${fmt(FW.m * Math.cos(rad(FW.yon)), 2)} m; kuzey bileşeni: ${FW.m} × sin ${FW.yon}° = ${fmt(FW.m * Math.sin(rad(FW.yon)), 2)} m.`, `x = ${FW.x} + ${fmt(FW.m * Math.cos(rad(FW.yon)), 2)} = ${fmt(FW_X, 2)}; y = ${FW.y} + ${fmt(FW.m * Math.sin(rad(FW.yon)), 2)} = ${fmt(FW_Y, 2)}.`], result: `Yaklaşık (${fmt(FW_X, 1)}, ${fmt(FW_Y, 1)}). \`git()\` haritaya göre, \`ileri()\` burna göre çalışır; ikisini karıştırırken önce \`yon()\` ile burnun nereye baktığını yazdır.`, verify: [Math.hypot(FW_X - FW.x, FW_Y - FW.y), FW.m, 1e-9] } },
+      { h: 'Sık yapılan hatalar' },
+      { box: 'mistake', text: '`kalkis()` çağırmadan `git()` yazmak: drone silahlı değildir, kod “önce kalkis() çağır” hatasıyla durur. Aynı şekilde `in()` komutundan sonra yeniden uçmak için yeniden `kalkis()` gerekir.' },
+      { box: 'mistake', text: 'Yatay giderken aynı komutta alçalmak: `git(18, 12, 1)` drone’u hedefe **çapraz** indirir ve yoldaki binaya çarptırır. Yüksekliği ayrı bir komutla, hedefin üstünde değiştir.' },
+      { h: 'Atölye ve gerçek otopilot' },
+      { p: 'Görev kodunda `int` 32 bittir; Arduino Uno’daki 16 bit sınırı burada yoktur. Görev başlarken tasarımda GPS yoksa atölye kendisi ekler. GPS konumu yaklaşık bir metre oynar ve bu kayma modellenir; `konumX()` gerçek yeri değil **tahmini** verir. Modellenmeyenler: uydu kaybı, pusula bozulması ve telemetri kopması. Gerçek otopilotlarda bu yüzden her görev için irtifa sınırı, sanal çit ve “bağlantı koparsa eve dön” kuralı tanımlanır.' },
+      { box: 'warn', text: 'Gerçek drone’da otonom görevi ilk kez çalıştırırken kumanda elinde ve elle moda geçmeye hazır ol. Pilin gidiş kadar dönüşe de yetmesi gerekir: görevi pilin en çok %70’iyle planla.' },
+      { recap: ['Görev kodu hedef verir; dengeyi ve konumu uçuş kartı tutar.', 'Hareket komutları engelleyicidir: drone varıp yavaşlamadan sonraki satıra geçilmez.', 'Koordinatlar: X doğu, Y kuzey, h kalkış noktasına göre yükseklik.', 'Güvenli sıra: yüksel, yatay git, hedefin üstünde alçal, bekle, in.', 'Kısa ayaklarda süreyi hız değil nokta sayısı belirler: fren mesafesi v²/(2a).'] },
+      { check: [{ q: '`git(0, 20, 5)` komutu drone’u hangi yöne götürür?', a: 'Kuzeye: X doğu, Y kuzeydir. Drone kalkış noktasının 20 m kuzeyine, 5 m yüksekliğe gider.' }, { q: 'Kodda `git(8, 0, 3);` satırından hemen sonra `Serial.println(konumX());` var. Yazılan değer neden tam 8 olmayabilir?', a: 'git() hedefe yaklaşık 0,35 m yaklaşınca döner ve konumX() GPS tahminidir; ikisi de küçük sapma içerir.' }, { q: '4 m yüksekliğindeki binanın arkasındaki piste inmek için en az kaç git() gerekir?', a: 'İki: biri binadan yüksekte hedefin üstüne, diğeri aynı noktada alçalmak için. Sonra in().' }, { q: 'Hızı 3 m/s’den 6 m/s’ye çıkarınca fren mesafesi nasıl değişir?', a: 'Dört katına çıkar (v² ile orantılı): 1,5 m/s² için 3 m’den 12 m’ye.' }, { q: 'bekle(1500) hassas inişte neyi düzeltir?', a: 'Drone hedefe varırken hâlâ biraz eğik ve hareketlidir; bekleme sırasında konum döngüsü sallanmayı söndürür, iniş merkeze daha yakın olur.' }] },
     ],
     world: { drone: { tab: 'mission', mission: 'halka' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Görev** sekmesi.',
@@ -540,15 +925,41 @@ oncekiOlcum = olcum;` },
     parts: ['Drone atölyesi (Görev)', 'Ön engel sensörü (ToF)'],
     goals: ['ToF mesafe sensörünün ölçüm ışınını ve sınırlarını anlamak', 'Durma mesafesini hıza göre hesaplamak', 'Sensörle karar veren bir döngü kurmak (ara → kay → ilerle)', 'Nokta listesiyle keşif rotası yazmak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Haritada görünmeyen engeller her yerdedir: yeni dikilmiş bir direk, bir vinç, bir ağaç dalı. Orman envanteri çıkaran ya da enkaz altında arama yapan drone’un elinde harita yoktur; yolunu **o anda ölçerek** bulur. Bu derste önceden yazılmış rota yerine sensöre bakıp karar veren bir döngü kuracaksın.' },
       { h: 'ToF: ışığın gidiş-dönüş süresi' },
       { p: 'Ön engel sensörü (VL53L1X benzeri) kızılötesi bir darbe gönderir ve yansımanın dönüş süresini ölçer: **d = c·t / 2**. Menzili birkaç metredir; ölçüm tek bir çizgi değil, **dar bir koni**dir. Atölyede `onMesafe()` burnun önündeki engele uzaklığı (m, en çok 4) verir; `mesafeYon(a)` burundan **a derece** sağa (+) ya da sola (−) bakar.' },
+      { p: 'İkiye bölme, ışığın yolu iki kez (gidiş ve dönüş) katetmesinden gelir. ToF, “time of flight” yani uçuş süresi demektir. Yarasanın sesle yaptığını ışıkla yapar; benzetmenin bozulduğu yer hızdır: ses 1 m’yi yaklaşık 3 milisaniyede, ışık 3 nanosaniyede alır. Bu yüzden ToF sensörü çok hızlı ölçer ama çok hassas bir saat ister.' },
       { table: { head: ['Komut', 'Değer'], rows: [['onMesafe()', 'öndeki engele uzaklık (m); engel yoksa 4'], ['mesafeYon(35)', '35° sağdaki uzaklık'], ['mesafeYon(-35)', '35° soldaki uzaklık'], ['(sensör yoksa)', '−1']] } },
+      { fig: tofFig, caption: 'Üstten görünüş: sensör yalnızca baktığı doğrultuyu ölçer. Önü kapalıysa çapraz iki bakış, geçidin hangi yanda olduğunu söyler.' },
       { h: 'Durma mesafesi' },
       { p: 'Engeli gördüğün an duramazsın: önce kod döngüsü ve sensör gecikmesi (**tepki süresi t_r**), sonra fren (**a** yavaşlama). Toplam: **d = v·t_r + v² / (2a)**. Drone yatırarak fren yapar; 25° eğimle a ≈ g·tan25° ≈ 4,6 m/s². Hız iki katına çıkınca fren mesafesi **dört katına** çıkar: sık ağaçlıkta yavaş uç.' },
+      { formula: 'd = v · t_r + v² / (2a)', where: 'v: hız (m/s), t_r: tepki süresi (s), a: yavaşlama ivmesi (m/s²)' },
+      { p: `İkinci terim nereden gelir? Sabit a ivmesiyle yavaşlayan cisim v/a saniyede durur ve bu sürede ortalama v/2 hızla gider: (v/2)·(v/a) = v²/(2a). 4,6 m/s² bir üst sınırdır. Atölyede \`git()\` hedefe yaklaşırken daha yumuşak, yaklaşık ${fmt(A_NAV, 1)} m/s² ile yavaşlar; hesapta bunu kullanmak güvenli tarafta kalır.` },
+      { fig: stopFig, caption: 'Tepki süresi 0,2 s iken durma mesafesi. Eğri kesikli çizgiyi geçtiği hızdan sonra sensör engeli gördüğünde artık çok geçtir.' },
+      { h: 'Karar döngüsü: ölç, karar ver, hareket et' },
+      { steps: ['Burnu gideceğin yöne çevir: sensör yalnızca oraya bakar.', '`onMesafe()` eşikten (örnekte 3 m) büyükse kısa bir adım ilerle.', 'Küçükse dur: çapraz iki bakışla (`mesafeYon(±35)`) hangi yanın daha açık olduğuna karar ver.', 'O yöne bir adım yana kay ve yeniden ölç. Önün açılınca ilerlemeye dön.'] },
       { box: 'mistake', text: 'Sensör yalnızca burnun yönüne bakar. `git()` yalnızca uzun yolda burnu hedefe çevirir; yan yana kayarken burun eski yönde kalır. Ormanda önce `don(-90)` ile burnu kuzeye çevir, sonra kısa adımlarla ilerle.' },
+      { p: 'Adımların kısa olması bilinçli bir seçimdir: `git()` engelleyici olduğu için drone yoldayken kod sensöre bakamaz. Adım ne kadar uzunsa drone o kadar “kör” uçar.' },
       { h: 'Keşif rotası: diziler ve döngü' },
       { p: 'Birden çok hedef noktasını iki diziye yaz (`float hx[] = {…}`, `float hy[] = {…}`) ve `for` döngüsüyle sırayla git → bekle → `fotografCek()`. Fotoğraf yalnızca hedefin **2 m** yakınında ve **4–10 m** yükseklikte sayılır: kamera yere bakar, çok alçakta görüş alanı dar, çok yüksekte çözünürlük düşük.' },
+      { code: `float hx[4] = {12, 22, 6, -10};   // hedeflerin X'leri
+float hy[4] = {-6, 8, 18, 8};     // aynı sırayla Y'leri
+
+for (int i = 0; i < 4; i++) {     // i = 0, 1, 2, 3
+  git(hx[i], hy[i], 8);           // i. hedefin üstüne
+  bekle(600);                     // sallanma dursun
+  fotografCek();
+}` },
       { box: 'tip', text: 'Görev sekmesinde 2B haritada drone’un izine bak: ormanda sıra önünde yana kaydığı “merdiven” deseni, sensörle karar verdiği yerlerdir.' },
+      { example: { title: 'Örnek 1: Işığın uçuş süresi', q: `Sensörün menzili ${TOF.d} m. Bu uzaklıktaki bir engelden dönen darbenin gidiş-dönüş süresi kaç nanosaniyedir? (c = 3·10⁸ m/s)`, steps: [`d = c·t/2 → t = 2d / c = 2 × ${TOF.d} / (3·10⁸).`, `t = ${sci(TOF_T, 2)} s = ${fmt(TOF_T * 1e9, 1)} ns.`], result: `Yaklaşık ${fmt(TOF_T * 1e9, 1)} ns. 1 cm’lik fark yalnızca ${fmt((0.02 / C0) * 1e12, 0)} pikosaniyedir: sensör bu yüzden tek darbe yerine binlerce darbenin ortalamasını alır.`, verify: [TOF_T * 1e9, 26.667, 1e-3] } },
+      { example: { title: 'Örnek 2: Örnek kodun durma mesafesi', q: `Orman kodu \`hizAyarla(${fmt(SD.v, 1).replace(',', '.')})\` ile uçuyor. Tepki süresi ${fmt(SD.tr, 1)} s, yavaşlama ${fmt(A_NAV, 1)} m/s² olsun. Drone engeli gördükten sonra kaç metrede durur?`, steps: [`Tepki yolu: v·t_r = ${fmt(SD.v, 1)} × ${fmt(SD.tr, 1)} = ${fmt(SD.v * SD.tr, 2)} m.`, `Fren yolu: v²/(2a) = ${fmt(SD.v ** 2, 2)} / ${fmt(2 * A_NAV, 1)} = ${fmt(SD.v ** 2 / (2 * A_NAV), 2)} m.`, `Toplam: ${fmt(SD.v * SD.tr, 2)} + ${fmt(SD.v ** 2 / (2 * A_NAV), 2)} = ${fmt(SD_D, 2)} m.`], result: `${fmt(SD_D, 1)} m. Koddaki 3 m’lik eşik bunun iki katından fazladır: pay boldur.`, verify: [SD_D, 1.2, 1e-9] } },
+      { example: { title: 'Örnek 3: En yüksek güvenli hız', q: `Engelin önünde en az 0,5 m pay kalsın istiyorsun; eşik 3 m olduğuna göre durma mesafesi en çok ${fmt(VM.d, 1)} m olabilir. t_r = ${fmt(VM.tr, 1)} s ve a = ${fmt(A_NAV, 1)} m/s² için en yüksek hız kaç m/s?`, steps: [`v·t_r + v²/(2a) = d denklemini v için çöz: v = a·(−t_r + √(t_r² + 2d/a)).`, `Kök içi: ${fmt(VM.tr ** 2, 2)} + 2 × ${fmt(VM.d, 1)} / ${fmt(A_NAV, 1)} = ${fmt(VM.tr ** 2 + (2 * VM.d) / A_NAV, 3)}; karekökü ${fmt(Math.sqrt(VM.tr ** 2 + (2 * VM.d) / A_NAV), 3)}.`, `v = ${fmt(A_NAV, 1)} × (${fmt(Math.sqrt(VM.tr ** 2 + (2 * VM.d) / A_NAV), 3)} − ${fmt(VM.tr, 1)}) = ${fmt(VM_V, 2)} m/s.`], result: `Yaklaşık ${fmt(VM_V, 1)} m/s. Bundan hızlı uçmak istersen ya eşiği büyütmelisin (ama menzil 4 m) ya da daha sık ölçmelisin.`, verify: [stopDist(VM_V, VM.tr, A_NAV), VM.d, 1e-9] } },
+      { h: 'Atölye ve gerçek sensör' },
+      { p: 'Atölyede ön sensör, yaklaşık 0,3 m yarıçaplı bir şeridi tarayan tek bir ışındır ve 4 m’de kesilir. Ağaçların tacı gövdesinden geniştir; sensör, uçtuğun yükseklikteki genişliği görür. Modellenmeyenler: güneş ışığının kızılötesi sensörü körleştirmesi, siyah ya da parlak yüzeylerin zayıf yansıtması, ince tellerin ve dalların hiç görülmemesi. Gerçek drone’lar bu yüzden birkaç sensörü (ToF, stereo kamera, radar) birlikte kullanır.' },
+      { box: 'warn', text: 'Gerçek hayatta engel sensörü bir **yardımcıdır**, garanti değildir. Elektrik tellerini, ince dalları ve camı çoğu sensör görmez; ağaçların arasında dönen pervane hem drone’a hem çevreye zarar verir. İnsanların yakınında sensöre güvenerek uçma.' },
+      { recap: ['ToF: d = c·t/2; menzil birkaç metre, ölçüm yalnızca sensörün baktığı yöndedir.', 'Durma mesafesi = v·t_r + v²/(2a): hız iki kat, fren yolu dört kat.', 'Karar döngüsü: ölç, kapalıysa yana kay, açıksa kısa adımla ilerle.', 'git() engelleyicidir: uzun adım atarken kod sensörü okuyamaz.', 'Çok hedefli rotada koordinatları diziye yaz, for döngüsüyle gez.'] },
+      { check: [{ q: 'Sensör 10 ns’lik gidiş-dönüş süresi ölçtü. Engel kaç metrede?', a: 'd = 3·10⁸ × 10·10⁻⁹ / 2 = 1,5 m.' }, { q: 'Drone doğuya bakarken kuzeye doğru yana kayıyor. onMesafe() neyi ölçer?', a: 'Doğudaki engeli. Sensör burna bağlıdır, hareket yönüne değil; kuzeyi görmek için burnu çevirmek ya da mesafeYon(-90) kullanmak gerekir.' }, { q: 'Tepki süresi 0,2 s’den 0,5 s’ye çıkarsa 3 m/s hızda durma mesafesi ne kadar uzar?', a: 'Yalnızca tepki yolu değişir: 3 × 0,3 = 0,9 m uzar.' }, { q: 'Keşif koduna beşinci bir hedef eklemek için nereleri değiştirirsin?', a: 'İki diziye birer eleman eklenir, dizi boyu ve for döngüsünün sınırı 5 yapılır. git/bekle/fotoğraf satırlarına dokunulmaz.' }, { q: 'mesafeYon(35) 4, mesafeYon(-35) 1,2 döndürdü. Hangi yana kaymalısın?', a: 'Sağa: sağ çapraz menzil sonuna kadar açık, sol çaprazda 1,2 m’de engel var.' }] },
     ],
     world: { drone: { tab: 'mission', mission: 'orman' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Görev** sekmesi. Orman görevi tasarıma ön engel sensörünü (ToF) kendisi ekler.',
@@ -576,14 +987,30 @@ oncekiOlcum = olcum;` },
     parts: ['Drone atölyesi (Görev)', 'Aşağı bakan kamera (iniş işareti)'],
     goals: ['GPS ile göreli (kamera) konum ölçümünün farkını anlamak', 'Hareketli hedefe öngörüyle yaklaşmak', 'Güvenli bırakma yüksekliğini düşme hızından hesaplamak', 'Lidarın alttaki yüzeyi ölçtüğünü hesaba katmak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Gemiye dönen keşif drone’u, hareket hâlindeki teslimat aracının tavanına konan kargo drone’u, şarj istasyonuna inen bahçe drone’u: hepsinde hedef ya hareket eder ya da GPS’in gösterebileceğinden çok daha küçüktür. Metre hatalı bir ölçümle bir metrelik güverteye inilmez. Çözüm, yaklaşırken ölçüm kaynağını değiştirmektir.' },
       { h: 'İki aşamalı yaklaşma' },
       { p: 'Uzaktayken araç konumu GPS’ten gelir (`hedefX/Y`): metre düzeyinde doğrudur, yaklaşmaya yeter. Güvertenin 1,6 × 1,0 m olduğunu düşün: iniş için **santimetre** gerekir. Aşağı bakan kamera iniş işaretini görünce (`isaretGor()`) **göreli** konumu verir (`isaretX/Y`): drone’un kendi GPS hatası bu farkta **sadeleşir**, çünkü hedef = kendi tahminim + göreli fark.' },
+      { p: '**Mutlak** ölçüm “haritada neredeyim” der, **göreli** ölçüm “hedef benden ne kadar uzakta” der. İkinci soru birincisinden çok daha kolay yanıtlanır. Bir benzetme: gözün kapalı bir odada kapıyı adım sayarak bulmaya çalışmak GPS’le inmeye benzer; gözünü açıp kapı koluna uzanmak kamerayla inmeye. Benzetmenin bozulduğu yer: kamera işareti yalnızca yakından ve aşağı bakarken görür. Uzaktan yaklaşmak için yine haritaya (GPS’e) ihtiyacın vardır.' },
       { table: { head: ['Ölçüm', 'Kaynak', 'Doğruluk', 'Ne zaman'], rows: [['hedefX/Y', 'araçtaki GPS vericisi', '~1 m', 'uzaktan yaklaşma'], ['isaretX/Y', 'kamera + işaret', '~2 cm', 'işaret görüş alanındayken'], ['mesafe()', 'alttaki lidar', '~1 cm', 'alttaki yüzeye (güverteye!) uzaklık']] } },
       { h: 'Öngörü ve alçalma' },
       { p: 'Araç 1,2 m/s gider; hedefi o an olduğu yere verirsen drone hep geride kalır. Aracın hızını iki ölçüm arasındaki farktan kestir ve **biraz ilerisini** (≈ 0,6 s) hedefle. Yalnızca işaret ortadayken (**d < 0,4 m**) alçal, kaçırırsan yüksel: bu, gerçek hassas iniş sistemlerinin de kullandığı “**koni**” kuralıdır.' },
+      { formula: 'hedef = ölçülen konum + hız × öngörü süresi', where: 'hız = (yeni konum − eski konum) / geçen süre; örnek kodda öngörü süresi 0,6 s' },
+      { fig: coneFig, caption: 'Koni kuralı: yükseldikçe izin verilen yatay hata büyür. İşaret koninin içindeyse alçal, dışına çıktıysa yükselip yeniden ortala.' },
+      { p: 'Koni neden işe yarar? Yüksekteyken kamera geniş bir alanı görür ve işareti kaybetmek zordur; alçaldıkça görüş alanı daralır. Ortalamadan alçalırsan işaret kadrajdan çıkar ve drone kör kalır. Örnek kod burada `git()` yerine `yonel()` kullanır: `yonel()` hedefi verir ama beklemez, böylece döngü saniyede on kez yeni hedef gönderebilir.' },
       { h: 'Ne zaman bırakmalı?' },
       { p: 'Güvertenin üstünde motorları kapatınca drone serbest düşer: çarpma hızı **v = √(2·g·h)**. 20 cm’den 2 m/s (iniş takımı dayanır), 1 m’den 4,4 m/s (kırılır). Uçuş kartı ayrıca, alçalma komutuna rağmen dikey hız sıfırsa (yüksek bir yüzeye değdi) kendiliğinden iner.' },
+      { p: 'Formül enerji korunumundan gelir: h yüksekliğindeki m kütlesinin potansiyel enerjisi m·g·h, yere varınca kinetik enerjiye (½·m·v²) dönüşür. Kütle iki tarafta sadeleşir; ağır drone da hafif drone da aynı hızla çarpar, ama ağır olanın enerjisi daha büyüktür.' },
+      { fig: dropFig, caption: 'Motorlar kapatılınca çarpma hızı. Eğri başta diktir: ilk 20 cm bile 2 m/s kazandırır.' },
       { box: 'mistake', text: 'Lidarlı tasarımda `irtifa()` güvertenin üstüne gelince **birden düşer**: lidar alttaki yüzeyi (güverteyi) ölçer. Bırakma kararını “irtifa < 0,9 m” gibi yerden bir eşikle verirsen lidarlı drone güvertenin 0,9 m üstünde motor kapatır ve çarpar. Örnek kod `mesafe() >= 0` ile lidar olup olmadığına bakar.' },
+      { example: { title: 'Örnek 1: Hangi yükseklikten bırakılabilir?', q: `Drone güvertenin ${fmt(FX.h, 1)} m üstünde motorlarını kapatırsa kaç m/s ile çarpar? Atölyede ${fmt(CRASH_V, 1)} m/s’den sert dikey çarpma kaza sayılıyor; bu sınıra hangi yükseklikte ulaşılır?`, steps: [`v = √(2·g·h) = √(2 × 9,81 × ${fmt(FX.h, 1)}) = √${fmt(2 * G0 * FX.h, 2)} = ${fmt(fallV(FX.h), 2)} m/s.`, `Sınır yüksekliği: h = v² / (2g) = ${fmt(CRASH_V, 1)}² / (2 × 9,81) = ${fmt(CRASH_V ** 2, 2)} / 19,62 = ${fmt(H_MAX, 2)} m.`], result: `${fmt(FX.h, 1)} m’den ${fmt(fallV(FX.h), 1)} m/s: sınıra yakın. ${fmt(H_MAX, 2)} m’nin üstünden bırakmak kazadır. Örnek kodun 20 cm’de beklemesi bu yüzdendir.`, verify: [fallV(H_MAX), CRASH_V, 1e-9] } },
+      { example: { title: 'Örnek 2: Öngörü olmazsa', q: `Araç ${fmt(DECK.v, 1)} m/s ile gidiyor. Drone’un komuta tepkisi yaklaşık ${fmt(LEAD.t, 1)} s gecikiyorsa, öngörüsüz izlemede işaretin ne kadar gerisinde kalır? Güverte ${fmt(DECK.L, 1)} m uzunluğunda; bu hata güverteye sığar mı?`, steps: [`Gecikmenin yol karşılığı: v·t = ${fmt(DECK.v, 1)} × ${fmt(LEAD.t, 1)} = ${fmt(DECK.v * LEAD.t, 2)} m.`, `Güvertenin yarı uzunluğu: ${fmt(DECK.L, 1)} / 2 = ${fmt(DECK.L / 2, 1)} m.`], result: `Drone ${fmt(DECK.v * LEAD.t, 2)} m geride kalır: güvertenin kenarına ${fmt((DECK.L / 2 - DECK.v * LEAD.t) * 100, 0)} cm kalmış demektir, işaret ise kadrajın ucundadır. ${fmt(LEAD.t, 1)} s’lik öngörü bu hatayı sıfıra yaklaştırır.`, verify: [DECK.v * LEAD.t, 0.72, 1e-9] } },
+      { example: { title: 'Örnek 3: İki ölçümden hız', q: `hedefX/Y ardışık iki döngüde (${fmt(VE.x1, 2)}; ${fmt(VE.y1, 3)}) ve (${fmt(VE.x2, 2)}; ${fmt(VE.y2, 3)}) okundu, arada ${fmt(VE.dt, 1)} s var. Aracın hız bileşenleri ve büyüklüğü nedir? 0,6 s sonra nerede olur?`, steps: [`vx = (${fmt(VE.x2, 2)} − ${fmt(VE.x1, 2)}) / ${fmt(VE.dt, 1)} = ${fmt(VE_VX, 2)} m/s; vy = (${fmt(VE.y2, 3)} − ${fmt(VE.y1, 3)}) / ${fmt(VE.dt, 1)} = ${fmt(VE_VY, 2)} m/s.`, `Büyüklük: √(${fmt(VE_VX, 2)}² + ${fmt(VE_VY, 2)}²) = ${fmt(Math.hypot(VE_VX, VE_VY), 2)} m/s.`, `0,6 s sonrası: x = ${fmt(VE.x2, 2)} + ${fmt(VE_VX, 2)} × 0,6 = ${fmt(VE.x2 + VE_VX * 0.6, 2)}; y = ${fmt(VE.y2, 3)} + ${fmt(VE_VY, 2)} × 0,6 = ${fmt(VE.y2 + VE_VY * 0.6, 2)}.`], result: `Araç ${fmt(Math.hypot(VE_VX, VE_VY), 2)} m/s ile kuzeydoğuya gidiyor; hedef olarak (${fmt(VE.x2 + VE_VX * 0.6, 2)}; ${fmt(VE.y2 + VE_VY * 0.6, 2)}) verilir. Konum farkı çok küçük olduğu için ölçümdeki ufak bir gürültü hızı epey oynatır.`, verify: [Math.hypot(VE_VX, VE_VY), 1.2093, 1e-3] } },
+      { h: 'Atölye ve gerçek sistem' },
+      { p: 'Atölyede `hedefX/Y` aracın konumunu gürültüsüz verir; metre düzeyindeki hata drone’un kendi GPS tahminindedir. Kamera ölçümüne birkaç santimetrelik gürültü eklenir ve işaret ancak drone güverteye yeterince yakın ve üstündeyken görünür. Modellenmeyenler: kameranın güneşte ya da karanlıkta işareti kaçırması, aracın sarsılması ve güvertenin eğilmesi, iki GPS arasındaki zaman gecikmesi. Gerçek sistemler bunun için kızılötesi işaretçi ya da santimetre doğruluklu RTK GPS kullanır.' },
+      { box: 'warn', text: '`motorKapat()` havada çağrılırsa drone taş gibi düşer. Gerçek drone’da motor kapatma anahtarını yalnızca acil durumda ya da drone yere değdikten sonra kullan; hareketli bir aracın üstündeki denemelerde çevrede kimse bulunmamalı.' },
+      { recap: ['Uzakta mutlak ölçüm (GPS), yakında göreli ölçüm (kamera): ortak hata sadeleşir.', 'Hareketli hedefte hızı iki ölçümden kestir, öngörü süresi kadar ilerisini hedefle.', 'Koni kuralı: işaret ortadayken alçal, kaçırınca yüksel.', 'Bırakma hızı v = √(2·g·h); kütleden bağımsızdır.', 'Lidar yerden değil alttaki yüzeyden yüksekliği verir: eşikleri buna göre kur.'] },
+      { check: [{ q: 'Drone’un GPS tahmini 1 m doğuya kaymışsa isaretX() değeri bundan etkilenir mi?', a: 'Hayır. Kamera işaretin drone’a göre yerini ölçer; GPS hatası bu ölçüme girmez.' }, { q: '0,3 m’den bırakılan drone kaç m/s ile çarpar?', a: '√(2 × 9,81 × 0,3) ≈ 2,4 m/s.' }, { q: 'Örnek kod neden git() yerine yonel() kullanıyor?', a: 'git() varana kadar bekler; hedef sürekli hareket ettiği için varış hiç gerçekleşmez ve döngü yeni ölçüm alamaz. yonel() beklemez.' }, { q: 'Araç aniden durursa öngörülü izleme ne yapar?', a: 'Bir iki döngü boyunca aracın önünü hedefler ve biraz ileri taşar; hız kestirimi sıfıra inince hedef yeniden aracın üstüne gelir.' }, { q: 'Lidarsız (barometreli) drone güvertenin 20 cm üstündeyken irtifa() yaklaşık kaç okur?', a: 'Güverte 0,68 m yüksekte olduğundan yaklaşık 0,88 m. Örnek koddaki taban değişkeni bu farkı taşır.' }] },
     ],
     world: { drone: { tab: 'mission', mission: 'platform' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Görev** sekmesi → **Hareketli araca iniş**.',
@@ -610,14 +1037,37 @@ oncekiOlcum = olcum;` },
     parts: ['Drone atölyesi (Görev)', '3 m ip + paket'],
     goals: ['Askılı yükün sarkaç gibi davrandığını ve periyodunu hesaplamak', 'İvmenin yükü ne kadar açılandırdığını bulmak', 'Yükü havadan bırakmanın çarpma hızını hesaplamak', 'Sensörle (salınım, yukYerde) karar veren bir teslimat yazmak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Yangın söndürme helikopterinin altındaki su kovası, şantiyede vinçle taşınan beton kalıbı, dağa malzeme indiren kargo drone’u: hepsi ipin ucunda yük taşır. Yük ipte olunca drone’un inmesine gerek kalmaz, pervaneler insandan uzak durur. Bedeli, ipin ucundaki yükün kendi kafasına göre sallanmasıdır.' },
       { h: 'İp gergin: drone + sarkaç' },
-      { p: 'Yük drone’a **ip** ile bağlı: ip yalnızca **çeker**, iter. Kalkışta ip gevşektir; drone 3 m’yi geçince gerilir ve paketi yerden kaldırır. Havada paket, asılma noktası hareket eden bir **sarkaçtır**: küçük açılarda periyodu **T = 2π·√(L/g)**, kütleden bağımsızdır. 3 m ipte T ≈ 3,5 s.' },
+      { p: 'Yük drone’a **ip** ile bağlı: ip yalnızca **çeker**, itemez. Kalkışta ip gevşektir; drone 3 m’yi geçince gerilir ve paketi yerden kaldırır. Havada paket, asılma noktası hareket eden bir **sarkaçtır**: küçük açılarda periyodu **T = 2π·√(L/g)**, kütleden bağımsızdır. 3 m ipte T ≈ 3,5 s.' },
+      { formula: 'T = 2π · √(L / g)', where: 'T: bir gidiş-dönüşün süresi (s), L: ip boyu (m), g = 9,81 m/s²' },
+      { p: '**Periyot**, yükün bir uçtan gidip aynı uca dönmesi için geçen süredir. Kütle neden yok? Ağır yükü geri çeken kuvvet daha büyüktür, ama hızlandırılması gereken kütle de aynı oranda büyüktür; ikisi sadeleşir. Geriye yalnızca ip boyu kalır: uzun ip yavaş, kısa ip hızlı sallanır. Salıncak iyi bir benzetmedir; bozulduğu yer, salıncağın bağlandığı dalın sabit olmasıdır. Drone’da “dal” hareket eder ve yük onu geri çeker: yük kalkış ağırlığının dörtte biri olduğundan her salınımda drone da sarsılır.' },
+      { fig: periodFig, caption: 'Periyot ip boyunun kareköküyle artar: ipi dört kat uzatmak periyodu yalnızca iki katına çıkarır.' },
       { p: 'Drone **a** ivmesiyle hızlanınca, ipin dengede durduğu açı **tan θ = a/g** olur: 2 m/s² için ~11,5°. Hızlanma bitince yük bu açıdan geri salınır; hava sürüklemesi dışında onu durduran bir şey yoktur. Yükün kütlesi drone’un %25’i olduğundan salınım drone’u da çeker.' },
+      { fig: slingFig, caption: 'Drone sağa hızlanırken yük geride kalır. İpteki kuvvetin dikey bileşeni ağırlığı taşır, yatay bileşeni yükü hızlandırır: oranları a/g’dir.' },
       { table: { head: ['Büyüklük', 'Formül', '3 m ip'], rows: [['periyot', 'T = 2π√(L/g)', '3,5 s'], ['denge açısı', 'tan θ = a/g', 'a = 2 m/s² → 11,5°'], ['düşme çarpması', 'v = √(2gh)', '1 m → 4,4 m/s']] } },
       { h: 'Yumuşak teslimat' },
       { p: 'Paketi havadan bırakmak hem hedefi ıskalatır (salınım) hem de paketi kırar. Doğru sıra: **yavaş uç** (küçük ivme, küçük salınım), hedefte **salınımın dinmesini bekle** (`salinim()` birkaç derecenin altında kalsın), **adım adım alçal**, paket yere değince (`yukYerde()`) ip gevşer: o an ipi çöz.' },
+      { code: `void sakinlesmeyiBekle() {   // açı 5°'nin altında 0,5 s kalana dek
+  int sakin = 0;
+  while (sakin < 5) {
+    if (salinim() < 5) sakin++;   // art arda sakin ölçüm sayısı
+    else sakin = 0;               // bir kez aştıysa baştan say
+    bekle(100);
+  }
+}` },
+      { p: 'Bu fonksiyon tek bir ölçüme güvenmez. Sarkaç her salınımda iki kez düşeyden geçer; o anda açı sıfırdır ama yük en hızlı hâlindedir. “Art arda beş ölçüm” koşulu, bu anlık sıfırları gerçek sakinlikten ayırır.' },
       { box: 'mistake', text: 'Salınımı bekleme süresini sabit (ör. `bekle(3000)`) yazmak: rüzgârda ya da farklı bir tasarımda salınım daha uzun sürer. Sensöre bak: “5°’nin altında 0,5 s kaldıysa” devam et.' },
       { box: 'tip', text: 'Gerçek kargo dronları da aynı sorunla uğraşır: vinçlerdeki “salınım önleyici” (anti-sway) kontrol, asılma noktasını yükün hızına göre hafifçe ileri-geri oynatarak salınımı söndürür. `salinimX/Y()` ile bunu deneyebilirsin.' },
+      { example: { title: 'Örnek 1: Kısa ipin periyodu', q: `İp ${PX.L} m’ye kısaltılırsa salınım periyodu kaç saniye olur? 3 m’lik ipe göre nasıl değişir?`, steps: [`T = 2π·√(L/g) = 2π × √(${PX.L} / 9,81) = 2π × ${fmt(Math.sqrt(PX.L / G0), 3)} = ${fmt(pendT(PX.L), 2)} s.`, `Oran: √(${PX.L} / 3) = ${fmt(Math.sqrt(PX.L / 3), 2)}.`], result: `${fmt(pendT(PX.L), 2)} s; 3 m’lik ipin periyodunun yaklaşık yüzde ${bin(Math.sqrt(PX.L / 3) * 100)}’si. Kısa ip daha hızlı sallanır ve daha çabuk söner, ama paket pervanelere yaklaşır.`, verify: [pendT(PX.L), 2.837, 1e-3] } },
+      { example: { title: 'Örnek 2: Yumuşak hızlanmada yük ne kadar geride kalır?', q: `Drone ${AX.a} m/s² ile hızlanıyor, ip ${AX.L} m. İp düşeyle kaç derece yapar ve yük drone’un yatayda kaç santimetre gerisinde kalır?`, steps: [`tan θ = a/g = ${AX.a} / 9,81 = ${fmt(AX.a / G0, 3)} → θ = ${fmt(deg(AX_TH), 1)}°.`, `Yatay sapma = L·sin θ = ${AX.L} × ${fmt(Math.sin(AX_TH), 3)} = ${fmt(AX.L * Math.sin(AX_TH), 2)} m.`], result: `Yaklaşık ${fmt(deg(AX_TH), 1)}° ve ${bin(AX.L * Math.sin(AX_TH) * 100)} cm. İvmeyi yarıya indirmek açıyı da yaklaşık yarıya indirir: yavaş uçmanın nedeni budur.`, verify: [deg(AX_TH), 5.82, 1e-2] } },
+      { example: { title: 'Örnek 3: Sallanan yükün hızı', q: `${SW.L} m ipteki yük ${SW.ang}° genlikle sallanıyor. En alt noktadan geçerken hızı kaç m/s’dir?`, given: ['Uçtaki yükseklik farkı: h = L·(1 − cos θ)', 'Enerji korunumu: v = √(2·g·h)'], steps: [`h = ${SW.L} × (1 − cos ${SW.ang}°) = ${SW.L} × ${fmt(1 - Math.cos(rad(SW.ang)), 4)} = ${fmt(SW.L * (1 - Math.cos(rad(SW.ang))), 3)} m.`, `v = √(2 × 9,81 × ${fmt(SW.L * (1 - Math.cos(rad(SW.ang))), 3)}) = ${fmt(SW_V, 2)} m/s.`], result: `${fmt(SW_V, 2)} m/s: yük yalnızca 10 cm kadar yükselip alçalır ama yatayda yürüme hızıyla gidip gelir. Bu hâlde yere konan paket sürüklenir ve hedeften kayar.`, verify: [SW_V, 1.416, 1e-2] } },
+      { h: 'Atölye ve gerçek yük' },
+      { p: 'Atölyede ip esnek ama sert bir bağ olarak, yük de hava sürüklemesi olan bir nokta kütle olarak modellenir; ip gevşeyince `salinim()` 0 döner. Modellenmeyenler: yükün kendi ekseninde dönmesi, ipin dolanması, pervane hava akımının yükü itmesi ve ipin bir engele takılması. Gerçekte en tehlikeli durum sonuncusudur: takılan ip drone’u yere çeker, bu yüzden gerçek sistemlerde ipi uzaktan ya da aşırı yükte ayıran bir kanca bulunur.' },
+      { box: 'warn', text: 'Askılı yükle uçarken ipin altında ve salınım alanında kimse durmamalı. Yük, drone’un göründüğü yerden metrelerce uzağa savrulabilir; ipi dönen pervanelerin yakınında elle tutmaya çalışma.' },
+      { recap: ['İpteki yük sarkaçtır: T = 2π·√(L/g); kütle periyodu değiştirmez.', 'İvmelenen drone’da ip tan θ = a/g açısıyla geride kalır: küçük ivme, küçük salınım.', 'İp yalnızca çeker; yük yere değince gevşer.', 'Sakinliği süreyle değil sensörle bekle: art arda birkaç küçük açı ölçümü.', 'Teslimat sırası: yavaş uç, bekle, adım adım alçal, yük yerdeyken ipi çöz.'] },
+      { check: [{ q: 'Paketin kütlesi iki katına çıkarsa salınım periyodu nasıl değişir?', a: 'Değişmez: T yalnızca ip boyuna ve g’ye bağlıdır. Ama drone’u çeken kuvvet büyür.' }, { q: 'İp 3 m’den 12 m’ye uzatılırsa periyot kaç katına çıkar?', a: 'İki katına (√4): yaklaşık 3,5 s’den 7 s’ye.' }, { q: 'salinim() bir an 0 okudu. Hemen alçalmaya başlamak neden hatalı olabilir?', a: 'Yük düşeyden geçerken açı sıfırdır ama hız en büyüktür. Art arda birkaç küçük ölçüm görmeden sakin sayılmaz.' }, { q: 'Drone 3 m/s² ile fren yaparsa ip hangi yöne ve yaklaşık kaç derece açılır?', a: 'Yük öne doğru gider; tan θ = 3/9,81 → θ ≈ 17°.' }, { q: 'yukYerde() 1 olduktan sonra neden yarım saniye beklenip ip çözülüyor?', a: 'Paketin yerde durulması ve ipin tamamen gevşemesi için; gergin ya da sallanan ipte çözülen paket sürüklenir.' }] },
     ],
     world: { drone: { tab: 'mission', mission: 'aski' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Görev** sekmesi → **Askılı yük**.',
@@ -644,15 +1094,33 @@ oncekiOlcum = olcum;` },
     parts: ['Drone atölyesi (Görev)'],
     goals: ['Haritayı hücrelere bölüp engelleri “kapalı hücre” olarak işaretlemek', 'Genişlik öncelikli aramanın (BFS) en kısa ızgara yolunu neden bulduğunu anlamak', 'onceki[] dizisiyle yolu hedeften geri izlemek', 'Görüş hattı kontrolüyle ızgara yolunu birkaç ara noktaya indirmek', 'GPS hatası için güvenlik payı bırakmak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Telefonundaki harita uygulaması, depoda raf arasında dolaşan robot, oyunlarda duvarın etrafından dolanan karakter ve robot süpürge aynı soruyu çözer: engellerin arasından A’dan B’ye en kısa yol hangisi? Drone için engel her zaman duvar değildir; havaalanı çevresi, hastane ya da kalabalık bir meydan gibi **uçulması yasak** bölgeler de engeldir ve üstünden geçmek çözüm sayılmaz.' },
       { h: 'Yasak bölge = kapalı hücre' },
       { p: 'Hastane, trafo merkezi ve okul gibi yerlerin üstü uçuşa yasaktır (gerçekte: havaalanı çevresi, askerî alan, kalabalık). Drone yükselerek kurtulamaz: **etrafından dolaşmak** gerekir. Bunu planlamanın en basit yolu haritayı **ızgaraya** bölmektir: her 2 m × 2 m hücre ya **açık** ya **kapalı**dır. `yasakMi(x, y, pay)` hücrenin merkezi, bölgenin **pay** kadar genişletilmiş hâlinin içindeyse 1 döndürür.' },
+      { p: 'Izgaranın yaptığı iş, sonsuz sayıda olası rotayı sayılabilir bir bulmacaya çevirmektir: artık soru “hangi hücreden hangi komşuya geçeyim” olur. Kod her hücreye tek bir **numara** verir: numara = satır × 23 + sütun. Böylece iki boyutlu harita, tek boyutlu dizilerde (`onceki[529]`) saklanabilir. Sütun için `i % 23`, satır için `i / 23` (tam sayı bölmesi) kullanılır.' },
+      { fig: zoneFig, caption: `Görev haritası. Kırmızı: yasak bölgeler. Kesikli: BFS’nin bulduğu ${Z_YOL.length} hücrelik basamaklı yol. Yeşil: görüş hattıyla kısaltılmış rota.` },
       { h: 'Genişlik öncelikli arama (BFS)' },
       { p: 'BFS başlangıç hücresinden başlar ve bir **kuyruk** kullanır: önce 1 adım uzaktaki komşuları, sonra 2 adım uzaktakileri… sırayla ziyaret eder. Her hücreyi ilk kez gördüğünde **nereden geldiğini** `onceki[hücre]` içine yazar. Hücreler mesafe sırasıyla çıktığı için hedefe ilk ulaşıldığında bulunan yol **en az adımlı** yoldur. Sonra hedeften başlayıp `onceki[]` zincirini izleyerek yolu geriye doğru çıkarırsın.' },
+      { p: '**Kuyruk**, ilk girenin ilk çıktığı bir sıradır (market kasası gibi). Suya atılan taşın halkalarını düşün: dalga her yöne aynı hızla yayılır ve bir noktaya ilk ulaşan halka oraya en kısa yoldan gelmiştir. Benzetmenin bozulduğu yer: su dalgası çapraz da yayılır, bu ızgarada ise yalnızca dört komşuya (doğu, batı, kuzey, güney) adım atılır. Bu yüzden BFS’nin “en kısa”sı en az **adım**lı yoldur, en az metreli değil.' },
+      { code: `${MINI_TXT}
+
+S: başlangıç   #: kapalı hücre   sayı: başlangıca adım uzaklığı` },
+      { p: `Yukarıdaki küçük ızgarada dalga duvara çarpınca sağdan dolanır: sol üst köşe kuş uçuşu 3 adım uzakta ama oraya ${MINI_FAR} adımda varılır. Her hücredeki sayı, komşularının en küçüğünden bir fazladır; yolu geri izlemek “sayısı bir küçük olan komşuya git” demektir. Kodda sayıları saklamaya gerek yoktur, \`onceki[]\` aynı işi görür.` },
       { table: { head: ['Adım', 'Ne yapar'], rows: [['onceki[] = −1', 'hiçbir hücre ziyaret edilmedi'], ['kuyruğa başlangıcı koy', 'onceki[bas] = bas'], ['kuyruktan al, 4 komşuya bak', 'açık ve ziyaret edilmemişse onceki[] yaz, kuyruğa ekle'], ['hedef çıkınca dur', 'onceki[] zincirini hedeften geri izle']] } },
       { h: 'Merdivenden düz çizgiye' },
       { p: 'Dört komşulu ızgara yolu basamaklıdır: 26 hücrelik yol 50 m tutar ve drone her köşede yavaşlar. **Görüş hattı** ile kısalt: bulunduğun noktadan, yolda hedefe en yakın ve arada yasak bölge olmayan hücreye **doğrudan** git. Doğru parçasını 0,5 m adımla örnekleyip her noktayı `yasakMi` ile denemek yeterlidir. Örnek kodda yol üç ara noktaya iner: (2, 14) → (26, 18) → (26, 24), toplam ~44,5 m.' },
-      { box: 'tip', text: 'Daha büyük haritalarda **A\*** algoritması BFS’nin akıllı hâlidir: kuyruğu “gidilen yol + hedefe kuş uçuşu” toplamına göre sıralar ve hedefe doğru olan hücreleri önce açar. Robot süpürgeler ve oyunlardaki karakterler yollarını böyle bulur.' },
+      { box: 'tip', text: 'Daha büyük haritalarda **A\\*** algoritması BFS’nin akıllı hâlidir: kuyruğu “gidilen yol + hedefe kuş uçuşu” toplamına göre sıralar ve hedefe doğru olan hücreleri önce açar. Robot süpürgeler ve oyunlardaki karakterler yollarını böyle bulur.' },
       { box: 'mistake', text: 'Payı sıfır almak: plan bölgenin tam kenarından geçer, GPS’in ±1 m hatası ve köşelerdeki taşma drone’u bölgeye sokar. Pay en az GPS hatası + taşma kadar olmalı (örnekte 1,5 m); ama çok büyük pay dar geçitleri kapatır ve yol uzar.' },
+      { box: 'mistake', text: 'Kuyruk dizisini küçük tutmak ya da `onceki[]` dizisini −1 ile doldurmayı unutmak. İlkinde program dizinin dışına yazar; ikincisinde her hücre “zaten görülmüş” sayılır ve arama hiç ilerlemez.' },
+      { example: { title: 'Örnek 1: Noktadan hücre numarasına', q: `Izgara X0 = Y0 = ${bin(ZN.X0)} m’den başlıyor, hücre aralığı ${ZN.H} m, her satırda ${ZN.N} hücre var. Kalkış noktası (0, 0) ve hedef (${ZN.hedef[0]}, ${ZN.hedef[1]}) hangi hücre numaralarına düşer?`, steps: [`(0, 0): sütun = (0 − (${bin(ZN.X0)})) / ${ZN.H} = ${(0 - ZN.X0) / ZN.H}, satır = ${(0 - ZN.Y0) / ZN.H}; numara = ${(0 - ZN.Y0) / ZN.H} × ${ZN.N} + ${(0 - ZN.X0) / ZN.H} = ${Z_BAS}.`, `(${ZN.hedef[0]}, ${ZN.hedef[1]}): sütun = (${ZN.hedef[0]} + 10) / 2 = ${(ZN.hedef[0] - ZN.X0) / ZN.H}, satır = (${ZN.hedef[1]} + 10) / 2 = ${(ZN.hedef[1] - ZN.Y0) / ZN.H}; numara = ${(ZN.hedef[1] - ZN.Y0) / ZN.H} × ${ZN.N} + ${(ZN.hedef[0] - ZN.X0) / ZN.H} = ${Z_SON}.`, `Geri dönüş: ${Z_SON} % ${ZN.N} = ${Z_SON % ZN.N} → x = ${bin(ZN.X0)} + ${Z_SON % ZN.N} × ${ZN.H} = ${zHx(Z_SON)}.`], result: `Kalkış ${Z_BAS}, hedef ${Z_SON} numaralı hücre. Koddaki \`hucre()\`, \`hx()\` ve \`hy()\` fonksiyonları tam olarak bu dönüşümleri yapar.`, verify: [zHx(Z_SON), ZN.hedef[0], 1e-9] } },
+      { example: { title: 'Örnek 2: Pay bir noktayı yasak yapar mı?', q: `Hastane X: 5…12 m, Y: −6…12 m aralığını kaplıyor. (${ZP.x}; ${fmt(ZP.y, 1)}) noktası pay 0 iken ve pay ${fmt(ZN.PAY, 1)} m iken yasak mı?`, steps: ['Pay 0: X = 13, bölgenin doğu kenarı 12’nin dışında → açık.', `Pay ${fmt(ZN.PAY, 1)}: bölge X: ${fmt(5 - ZN.PAY, 1)}…${fmt(12 + ZN.PAY, 1)}, Y: ${fmt(-6 - ZN.PAY, 1)}…${fmt(12 + ZN.PAY, 1)} olur.`, `${ZP.x} < ${fmt(12 + ZN.PAY, 1)} ve ${fmt(ZP.y, 1)} < ${fmt(12 + ZN.PAY, 1)} → genişletilmiş bölgenin içinde.`], result: `Paysız açık, ${fmt(ZN.PAY, 1)} m payla yasak. Pay, bölgeleri her yönde şişirerek planı kenardan uzak tutar.`, verify: [Number(yasakMi(ZP.x, ZP.y, ZN.PAY)) - Number(yasakMi(ZP.x, ZP.y, 0)), 1, 1e-9] } },
+      { example: { title: 'Örnek 3: Kısaltma ne kazandırır?', q: `Kısaltılmış rota ${Z_ARA.map((p) => `(${p[0]}, ${p[1]})`).join(' → ')}. Toplam uzunluğu kaç metre? ${Z_GRID_L} m’lik basamaklı yola göre yüzde kaç kısa?`, steps: Z_ARA.slice(1).map((p, i) => `${i + 1}. parça: √(${p[0] - Z_ARA[i][0]}² + ${p[1] - Z_ARA[i][1]}²) = ${fmt(Math.hypot(p[0] - Z_ARA[i][0], p[1] - Z_ARA[i][1]), 2)} m.`).concat([`Toplam ${fmt(Z_ARA_L, 1)} m; kazanç (${Z_GRID_L} − ${fmt(Z_ARA_L, 1)}) / ${Z_GRID_L} = %${bin((1 - Z_ARA_L / Z_GRID_L) * 100)}.`]), result: `${fmt(Z_ARA_L, 1)} m, yani %${bin((1 - Z_ARA_L / Z_GRID_L) * 100)} daha kısa. Asıl kazanç sürededir: ${Z_YOL.length - 1} küçük adım yerine ${Z_ARA.length - 1} uzun ayak uçulur ve drone çok daha az yavaşlar.`, verify: [Z_ARA_L, 44.473, 1e-3] } },
+      { h: 'Atölye ve gerçek planlama' },
+      { p: 'Görev kodunda `int` 32 bittir ve 529 elemanlı diziler sorun olmaz; aynı kod 2 kB belleği olan bir Arduino Uno’ya sığmaz. Atölyede bölgeler dikdörtgendir ve yerinde durur, GPS kayması modellenir. Modellenmeyenler: daire ya da çokgen biçimli gerçek hava sahası sınırları, geçici yasaklar ve başka hava araçları. Gerçek drone yazılımları yasak bölgeleri güncel bir veritabanından alır ve planı uçuş sırasında da yeniden denetler.' },
+      { box: 'warn', text: 'Gerçek hayatta yasak bölgeye girmek yalnızca puan kaybı değildir: havaalanı ve kalabalık alanların çevresinde izinsiz uçuş can güvenliğini tehlikeye atar ve cezası vardır. Uçmadan önce bulunduğun yerin kurallarını ve uçuşa kapalı bölgelerini kontrol et.' },
+      { recap: ['Haritayı ızgaraya böl: her hücre açık ya da kapalı; numara = satır × genişlik + sütun.', 'BFS kuyrukla dalga gibi yayılır; hedefe ilk varış en az adımlı yoldur.', 'onceki[] hem “görüldü mü” hem “nereden gelindi” bilgisini taşır; yol hedeften geri izlenir.', 'Görüş hattı, basamaklı yolu birkaç düz ayağa indirir.', 'Güvenlik payı GPS hatasını karşılar; fazlası geçitleri kapatır.'] },
+      { check: [{ q: '23 sütunlu ızgarada 100 numaralı hücrenin sütunu ve satırı nedir?', a: 'Sütun 100 % 23 = 8, satır 100 / 23 = 4 (tam sayı bölmesi).' }, { q: 'BFS’de kuyruk yerine “son giren ilk çıkar” (yığın) kullanılırsa ne değişir?', a: 'Arama derinlemesine gider; bir yol yine bulunur ama en az adımlı olması garanti değildir.' }, { q: 'Hücre aralığı 2 m yerine 1 m yapılırsa dizi boyu ve yol nasıl değişir?', a: 'Hücre sayısı yaklaşık dört katına çıkar (45 × 45 = 2025). Yol dar geçitleri daha iyi kullanır ama arama daha uzun sürer.' }, { q: 'Görüş hattı kontrolünde örnekleme adımı 0,5 m yerine 5 m olsaydı ne risk doğardı?', a: 'İki örnek arasında kalan dar bir bölge fark edilmez; “açık” sanılan doğru parçası yasak bölgeyi keser.' }, { q: 'Başlangıç hücresinin kendisi yasak bölgedeyse kod ne yapar?', a: 'BFS başlangıcın kapalı olup olmadığına bakmaz, komşulara yayılır; açık komşu varsa yol bulunur. Gerçek planlayıcı bunu ayrıca denetlemelidir.' }] },
     ],
     world: { drone: { tab: 'mission', mission: 'yasak' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Görev** sekmesi → **Yasak bölgeler**.',
@@ -679,13 +1147,36 @@ oncekiOlcum = olcum;` },
     parts: ['Drone atölyesi (Görev)', 'Aşağı bakan kamera'],
     goals: ['Kameranın yerde gördüğü alanın yükseklikle büyüdüğünü hesaplamak', 'Hedef noktayı “yana düzeltme + ileri bakış” olarak kurmak', 'İleri bakış mesafesi ve hızın viraj kesmeye etkisini görmek', 'Sapmayı karesel ortalamayla ölçmek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Kilometrelerce uzanan boru hatları, enerji nakil hatları, demiryolları ve sulama kanalları düzenli olarak gözle denetlenir. Bunu yürüyerek yapmak günler, drone ile yapmak dakikalar sürer. Hattın tam koordinatları çoğu zaman elde yoktur ya da eskidir; drone hattı **kamerasıyla görüp** izlemek zorundadır. Çizgi izleyen robotun (Seviye 20) havadaki hâli budur.' },
       { h: 'Kamera ne görür?' },
       { p: 'Aşağı bakan kameranın görüş açısı sabittir; yerde gördüğü dairenin yarıçapı **yükseklikle orantılı** büyür (örnekte ~0,45·h). 8 m’de ~3,6 m yarıçap: hat bu dairenin dışına çıkarsa **kaybolur**. Yüksek uçmak hattı tutmayı kolaylaştırır ama ayrıntı azalır; ağaçların (7 m) üstünde kalmak da gerekir.' },
+      { formula: 'r = h · tan(α / 2) ≈ 0,45 · h', where: 'r: yerde görülen dairenin yarıçapı, h: yükseklik, α: kameranın görüş açısı (burada yaklaşık 48°)' },
+      { fig: pipeFig, caption: `Görevdeki boru hattı üstten: ${fmt(PIPE_L, 1)} m uzunluğunda, altı düz parçadan oluşan kıvrımlı bir çizgi.` },
       { h: 'Hedef = düzeltme + ileri bakış' },
       { p: 'Kamera iki şey söyler: hatta en yakın noktaya vektör **(hatX, hatY)** ve hattın o noktadaki **yönü**. Hedefi şöyle kur: **hedef = konum + KP·(hatX, hatY) + L·(cos a, sin a)**. İlk terim drone’u hattın üstüne çeker (P denetimi), ikincisi hat boyunca **L metre ileriye** taşır. Yalnız ilk terimle drone hattın üstünde durur; yalnız ikincisiyle hattan uzaklaşır. Kara araçlarındaki “saf takip” (pure pursuit) da aynı fikirdir.' },
+      { fig: pursuitFig, caption: 'Hedef noktanın kuruluşu: önce hatta doğru KP katı kadar düzeltme, sonra hat yönünde L kadar ileri. Drone kesikli ok boyunca çapraz yaklaşır.' },
+      { p: '**P denetimi**, düzeltmeyi hatayla orantılı yapmak demektir: sapma iki katına çıkarsa düzeltme de iki katına çıkar. **Vektör**, hem büyüklüğü hem yönü olan bir oktur; (hatX, hatY) “hat şu kadar doğuda, şu kadar kuzeyde” der. Yön açısını vektöre çevirmek için kosinüs doğu, sinüs kuzey bileşenini verir. Bisiklet sürerken tekerleğin önüne değil birkaç metre ileriye bakmak gibidir; benzetmenin bozulduğu yer, drone’un gözünün ileriye değil **aşağıya** bakmasıdır. “İleri” burada görülen bir şey değil, hattın yönünden hesaplanan bir tahmindir. Hat keskin kıvrılıyorsa tahmin yanılır ve drone virajın içinden keser.' },
+      { code: `while (!hatSonu()) {
+  if (!hatGor()) { Serial.println("Hat kayboldu!"); break; }
+  float a = hatYon() * PI / 180;                      // derece → radyan
+  float hx = konumX() + KP * hatX() + ILERI * cos(a); // doğu bileşeni
+  float hy = konumY() + KP * hatY() + ILERI * sin(a); // kuzey bileşeni
+  yonel(hx, hy, H);                                   // hedefi ver, bekleme
+  bekle(100);                                         // saniyede 10 tur
+}` },
       { table: { head: ['Ayar', 'Etki'], rows: [['L büyük', 'yumuşak ama virajın içinden keser'], ['L küçük', 'virajda hatta yakın ama yavaş ve titrek'], ['hız yüksek', 'virajlarda dışa açılır, sapma artar'], ['KP büyük', 'hızlı düzeltir; çok büyükse hat üstünde salınır']] } },
       { box: 'tip', text: 'Sapmayı **karesel ortalama** (RMS) ile ölç: √(Σd²/n). Büyük sapmalar karesiyle cezalandırılır; birkaç kötü viraj ortalamayı belirgin büyütür. Görev puanı da böyle hesaplanır.' },
       { box: 'mistake', text: 'Yönü hedef olarak vermek: `yonel(konumX() + cos(a), …)` gibi çok yakın bir hedef drone’u durdurup kaldırır, GPS gürültüsü sapmayı büyütür. İleri bakışı en az 2–3 m yap ve döngüyü ~10 Hz (bekle(100)) çalıştır.' },
+      { box: 'mistake', text: '`hatYon()` derece verir, `cos()` ve `sin()` radyan ister. Çevirmeyi (× PI / 180) unutursan 90° yerine 90 radyan hesaplanır ve hedef rastgele bir yöne düşer.' },
+      { example: { title: 'Örnek 1: Hangi yükseklikte ne kadar görürüm?', q: `Kamera yerde ${fmt(CAM_K, 2)}·h yarıçaplı daire görüyor. ${CM.h} m’de yarıçap kaç metre? Hattan ${CM.sap} m yana sapsan bile görmeye devam etmek için en az hangi yükseklikte uçmalısın?`, steps: [`r = ${fmt(CAM_K, 2)} × ${CM.h} = ${fmt(CAM_K * CM.h, 1)} m.`, `Ters çevir: h = r / ${fmt(CAM_K, 2)} = ${CM.sap} / ${fmt(CAM_K, 2)} = ${fmt(CM.sap / CAM_K, 1)} m.`], result: `${CM.h} m’de ${fmt(CAM_K * CM.h, 1)} m; ${CM.sap} m’lik sapmayı kaldırmak için en az ${fmt(CM.sap / CAM_K, 1)} m. Yükseldikçe hat kaybolmaz ama borudaki çatlağı görmek zorlaşır.`, verify: [CM.sap / CAM_K, 8.889, 1e-3] } },
+      { example: { title: 'Örnek 2: Hedef noktayı kur', q: `Hat doğuya gidiyor (yön 0°) ve Y = 0 doğrusu üzerinde. Drone (${PP.x}, ${PP.y}) noktasında, yani hattın ${PP.y} m kuzeyinde. KP = ${fmt(PP.kp, 1)}, ileri bakış ${PP.L} m. Hedef nokta neresi?`, given: [`hatX = 0, hatY = ${bin(0 - PP.y)} (hat ${PP.y} m güneyde)`, 'cos 0° = 1, sin 0° = 0'], steps: [`Doğu: ${PP.x} + ${fmt(PP.kp, 1)} × 0 + ${PP.L} × 1 = ${PP_T[0]}.`, `Kuzey: ${PP.y} + ${fmt(PP.kp, 1)} × (${bin(0 - PP.y)}) + ${PP.L} × 0 = ${bin(PP_T[1])}.`], result: `Hedef (${PP_T[0]}, ${bin(PP_T[1])}): hattın ${Math.abs(PP_T[1])} m **öbür yanında**. KP 1’den büyük olduğu için düzeltme sapmadan fazladır. Sorun olmaz: drone oraya varmadan 0,1 s sonra yeni hedef hesaplanır ve sapma küçüldükçe hedef hatta yaklaşır.`, verify: [PP_T[1], -1, 1e-9] } },
+      { example: { title: 'Örnek 3: Ortalama mı, RMS mi?', q: `Dört ölçümde hatta uzaklık ${RM.map((v) => fmt(v, 1)).join('; ')} m çıktı. Aritmetik ortalama ve RMS kaçtır?`, steps: [`Ortalama: (${RM.map((v) => fmt(v, 1)).join(' + ')}) / 4 = ${fmt(RM_MEAN, 2)} m.`, `Kareler: ${RM.map((v) => fmt(v * v, 2)).join(' + ')} = ${fmt(RM.reduce((a, b) => a + b * b, 0), 2)}.`, `RMS = √(${fmt(RM.reduce((a, b) => a + b * b, 0), 2)} / 4) = √${fmt(RM.reduce((a, b) => a + b * b, 0) / 4, 3)} = ${fmt(RM_RMS, 2)} m.`], result: `Ortalama ${fmt(RM_MEAN, 2)} m, RMS ${fmt(RM_RMS, 2)} m. Tek kötü ölçüm (1,5 m) RMS’i ortalamanın belirgin biçimde üstüne taşıdı: RMS, “genelde iyiydi” savunmasını kabul etmez.`, verify: [RM_RMS, 0.7969, 1e-3] } },
+      { h: 'Atölye ve gerçek denetim' },
+      { p: 'Atölyede kamera hattı doğrudan “görür”: en yakın noktayı ve yönü hazır verir, ölçüme 15 cm kadar gürültü eklenir ve hat 2–16 m yükseklik aralığında algılanır. Gerçekte bu bilgiyi görüntüden çıkarmak işin en zor kısmıdır: gölge, çalı, benzer renkli yol ya da hattın toprağa gömülü kısmı kamerayı yanıltır. Görüntü işleme, gece görüşü ve hattın kısmen örtülmesi modellenmez.' },
+      { box: 'warn', text: 'Gerçek enerji nakil hatlarının yakınında uçmak tehlikelidir: teller sensörlerce zor görülür, yüksek gerilim pusulayı ve elektroniği bozabilir. Hat denetimi belirli bir yatay ve dikey güvenlik mesafesiyle, izinli olarak yapılır.' },
+      { recap: ['Kameranın yerde gördüğü yarıçap yükseklikle orantılıdır: r ≈ 0,45·h.', 'Hedef = konum + KP·sapma vektörü + L·hat yönü: düzeltme ve ilerleme tek hedefte birleşir.', 'L ve hız virajdaki davranışı belirler: büyük L keser, yüksek hız dışa açar.', 'Açıyı trigonometri fonksiyonlarına vermeden önce radyana çevir.', 'Sapmayı RMS ile ölç: büyük hatalar karesiyle ağırlık kazanır.'] },
+      { check: [{ q: 'Drone 10 m’de uçuyor. Hat en çok kaç metre yanda olursa hâlâ görülür?', a: '0,45 × 10 = 4,5 m.' }, { q: 'Hat kuzeye gidiyor (90°), ileri bakış 4 m. L·(cos a, sin a) vektörü nedir?', a: '(4·cos 90°, 4·sin 90°) = (0, 4): 4 m kuzey.' }, { q: 'KP = 0 yaparsan drone ne yapar?', a: 'Hattın yönünde ilerler ama yana sapmayı hiç düzeltmez; ilk virajda hattan uzaklaşır ve bir süre sonra hattı kaybeder.' }, { q: 'Sapmalar 1; 1; 1; 1 m ise ortalama ve RMS kaçtır? Ne zaman eşit olurlar?', a: 'İkisi de 1 m. Bütün değerler aynıysa eşittirler; değerler dağıldıkça RMS ortalamanın üstüne çıkar.' }, { q: 'Döngüde bekle(100) yerine bekle(1000) yazarsan ne olur?', a: 'Hedef saniyede bir güncellenir; drone 2 m/s ile iki güncelleme arasında 2 m yol alır, virajları geç fark eder ve sapma büyür.' }] },
     ],
     world: { drone: { tab: 'mission', mission: 'hat' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Görev** sekmesi → **Boru hattı denetimi**.',
@@ -712,14 +1203,40 @@ oncekiOlcum = olcum;` },
     parts: ['Drone atölyesi (Görev)', 'GPS + pusula', 'Ön kamera'],
     goals: ['Bir merkez çevresindeki noktaları kutupsal koordinatla (R, a) hesaplamak', 'Konum ile yönelimi (burun yönü) ayrı ayrı denetlemek', 'Bir noktaya dönmek için atan2 ile yön açısını bulmak', 'İç içe döngülerle (yükseklik × yan) denetim planı kurmak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Baz istasyonu kulesi, rüzgâr türbini, köprü ayağı, tarihî bir minare: bunları denetlemek için eskiden iple tırmanan bir teknisyen gerekirdi. Bugün drone yapının çevresinde döner ve her yandan fotoğraf çeker. İşin püf noktası iki sorudadır: çevredeki noktaları nasıl hesaplarım ve kamerayı her noktada yapıya nasıl çeviririm?' },
       { h: 'Merkez çevresinde noktalar' },
       { p: 'Kule (TX, TY)’de ise ondan **R** uzaklıkta, **a** açısındaki nokta **x = TX + R·cos a**, **y = TY + R·sin a** olur (a = 0 doğu, 90° kuzey). Dört yan için a = 0°, 90°, 180°, 270°: `for (k = 0; k < 4; k++) a = k·π/2`. Daha çok fotoğraf istersen 8 ya da 12 eşit açı kullan.' },
+      { p: 'Bir noktayı “şu kadar doğu, şu kadar kuzey” diye vermeye **kartezyen**, “şu kadar uzakta, şu yönde” diye vermeye **kutupsal** koordinat denir. Kutupsal anlatım çember üzerindeki noktalar için doğaldır: R sabit kalır, yalnızca açı değişir. Saat kadranı iyi bir benzetmedir: akrebin ucu hep aynı uzaklıktadır, yalnızca yönü değişir. Benzetmenin bozulduğu yer: saatte açı tepeden başlar ve saat yönünde artar; burada açı **doğudan** başlar ve **saat yönünün tersine** artar. `cos()` ve `sin()` açıyı radyan ister: 90° = π/2.' },
+      { fig: towerFig, caption: 'Üstten görünüş. Dört fotoğraf noktası çemberin üstündedir; drone aralarında çemberi değil düz kirişleri uçar ve kirişin ortasında kuleye en yakın konuma gelir.' },
       { h: 'Konum ayrı, yön ayrı' },
       { p: 'Çok rotorlu drone her yöne kayabilir: gittiği yön ile **burnunun baktığı yön** aynı olmak zorunda değil. `git()` burnu gidiş yönüne çevirir; kule için fotoğraf çekmeden önce burnu kuleye döndürmek gerekir: **bak(TX, TY)**. İçeride yapılan, hedef açıyı **atan2(TY − y, TX − x)** ile bulup yaw denetleyicisine vermektir.' },
+      { p: '**atan2(dy, dx)**, “dx kadar doğu, dy kadar kuzey” giden okun yön açısını verir. Sıradan arktanjant yalnızca dy/dx oranını bilir; (1, 1) ile (−1, −1) aynı oranı verdiği için kuzeydoğuyu güneybatıdan ayıramaz. atan2 iki sayının işaretine ayrı ayrı bakar ve −180° ile +180° arasında doğru çeyreği döndürür. Negatif sonucu pusula gibi 0–360 aralığına çevirmek için 360 eklersin.' },
       { table: { head: ['Yan', 'a', 'Nokta (R = 7)', 'Burun yönü'], rows: [['Doğu', '0°', '(17, 15)', '180° (batı)'], ['Kuzey', '90°', '(10, 22)', '270° (güney)'], ['Batı', '180°', '(3, 15)', '0° (doğu)'], ['Güney', '270°', '(10, 8)', '90° (kuzey)']] } },
+      { p: 'Tablodaki örüntüyü gör: burun yönü her zaman **a + 180°**’dir. Çemberin üstünde durup merkeze bakan biri, bulunduğu açının tam tersine bakar.' },
       { p: 'Bir yandan ötekine düz uçarken yol kuleye **R·cos 45° ≈ 0,71·R** kadar yaklaşır. R = 7 m’de bu ~5 m: 3 m’lik kule için güvenli. R’yi çok küçültürsen köşeden geçerken kuleye çarparsın.' },
+      { code: `for (int s = 0; s < 2; s++) {          // dış döngü: iki yükseklik
+  for (int k = 0; k < 4; k++) {        // iç döngü: dört yan
+    float a = k * PI / 2;              // 0, 90, 180, 270 derece (radyan)
+    git(TX + R * cos(a), TY + R * sin(a), seviye[s]);
+    bak(TX, TY);                       // kamerayı kuleye çevir
+    bekle(500);                        // dönüşten sonra sallanma dursun
+    fotografCek();
+  }
+}` },
+      { p: 'İç içe döngü 2 × 4 = 8 fotoğraf üretir. Sıra önemlidir: önce bir yükseklikte bütün yanlar, sonra öteki yükseklik. Tersini yaparsan drone her yanda bir aşağı bir yukarı gider ve tırmanmaya çok daha fazla pil harcar.' },
+      { table: { head: ['Fotoğrafın geçerli sayılması için', 'Sınır'], rows: [['Kuleye uzaklık', '5–9 m'], ['Yan açısından sapma', 'en çok ±25°'], ['Kulenin kadrajdaki yeri (burun yönü hatası)', 'en çok ±20°'], ['Yükseklik (6 m ve 14 m seviyeleri)', '±1,5 m']] } },
       { box: 'tip', text: 'Fotoğraftan önce kısa bir **bekle(500)** koy: dönüşten sonra drone birkaç derece salınır; fotoğrafın geçerli olması için kule kadrajın ±20° içinde olmalı.' },
       { box: 'mistake', text: '`git()` ile noktaya varıp hemen `fotografCek()` demek: burun gidiş yönüne baktığı için kamera kuleyi değil yanındaki boşluğu çeker. Görev sonucu “0/8 geçerli fotoğraf” der.' },
+      { box: 'mistake', text: 'atan2’ye parametreleri ters vermek: sıra **atan2(dy, dx)**’tir, önce kuzey farkı sonra doğu farkı. Ters yazarsan açı 45° doğrusuna göre yansır ve drone kuleye değil bambaşka bir yöne bakar.' },
+      { example: { title: 'Örnek 1: Çapraz noktalar', q: `Kule (${TW.X}, ${TW.Y})’te, R = ${TW.R} m. Sekiz noktalı bir turda kullanılacak a = ${PL.a1}° ve a = ${PL.a2}° noktalarının koordinatları nedir?`, steps: [`a = ${PL.a1}°: cos = sin = ${fmt(Math.cos(rad(PL.a1)), 3)}; x = ${TW.X} + ${TW.R} × ${fmt(Math.cos(rad(PL.a1)), 3)} = ${fmt(PL1[0], 2)}, y = ${TW.Y} + ${fmt(TW.R * Math.sin(rad(PL.a1)), 2)} = ${fmt(PL1[1], 2)}.`, `a = ${PL.a2}°: cos = sin = ${fmt(Math.cos(rad(PL.a2)), 3)}; x = ${TW.X} − ${fmt(-TW.R * Math.cos(rad(PL.a2)), 2)} = ${fmt(PL2[0], 2)}, y = ${TW.Y} − ${fmt(-TW.R * Math.sin(rad(PL.a2)), 2)} = ${fmt(PL2[1], 2)}.`], result: `(${fmt(PL1[0], 2)}; ${fmt(PL1[1], 2)}) ve (${fmt(PL2[0], 2)}; ${fmt(PL2[1], 2)}). İki nokta kulenin tam karşılıklı yanlarındadır: aralarındaki uzaklık 2R = ${2 * TW.R} m.`, verify: [Math.hypot(PL1[0] - PL2[0], PL1[1] - PL2[1]), 2 * TW.R, 1e-9] } },
+      { example: { title: 'Örnek 2: Kuleye bakış açısı', q: `Drone (${fmt(PL1[0], 2)}; ${fmt(PL1[1], 2)}) noktasında. Kuleye bakması için burun açısı kaç derece olmalı?`, steps: [`dx = ${TW.X} − ${fmt(PL1[0], 2)} = ${fmt(TW.X - PL1[0], 2)}; dy = ${TW.Y} − ${fmt(PL1[1], 2)} = ${fmt(TW.Y - PL1[1], 2)}.`, `atan2(${fmt(TW.Y - PL1[1], 2)}; ${fmt(TW.X - PL1[0], 2)}) = ${fmt(deg(Math.atan2(TW.Y - PL1[1], TW.X - PL1[0])), 0)}°: ikisi de negatif, yani güneybatı çeyreği.`, `0–360 aralığına çevir: ${fmt(deg(Math.atan2(TW.Y - PL1[1], TW.X - PL1[0])), 0)} + 360 = ${fmt(PL1_YON, 0)}°.`], result: `${fmt(PL1_YON, 0)}°, yani a + 180° = ${PL.a1} + 180. Sıradan arktanjant burada 45° derdi ve drone kuleye sırtını dönerdi.`, verify: [PL1_YON, PL.a1 + 180, 1e-9] } },
+      { example: { title: 'Örnek 3: Kaç nokta güvenli?', q: `Drone komşu noktalar arasında düz uçuyor. R = ${TW.R} m iken nokta sayısı 3, 4 ve 8 olursa yol kuleye en çok ne kadar yaklaşır? Fotoğraf için alt sınır 5 m.`, given: ['n eşit aralıklı noktada kirişin ortası merkeze R·cos(180°/n) uzaklıktadır'], steps: CH.n.map((n) => `n = ${n}: ${TW.R} × cos ${fmt(180 / n, 1)}° = ${fmt(chordNear(n), 2)} m; kiriş boyu ${fmt(chordLen(n), 2)} m.`), result: `Üç noktada yol kuleye ${fmt(chordNear(3), 1)} m’ye kadar sokulur: 1,5 m yarı genişlikli kuleye tehlikeli biçimde yakın. Dört noktada ${fmt(chordNear(4), 2)} m, sekiz noktada ${fmt(chordNear(8), 2)} m. Nokta arttıkça yol çembere yaklaşır.`, verify: [chordNear(4), 4.9497, 1e-4] } },
+      { h: 'Atölye ve gerçek denetim' },
+      { p: 'Atölyede “fotoğraf”, çekildiği anın konumunu, yüksekliğini ve burun yönünü kaydeden bir işarettir; görüntünün kendisi, netliği ve ışığı modellenmez. Kamera gövdeye sabittir ve burunla birlikte döner. Gerçek denetim drone’larında kamera çoğunlukla **gimbal** üstündedir: gövdeden bağımsız yukarı aşağı bakabilir ve titreşimi söndürür. Kule çevresindeki rüzgâr girdapları ve gergi telleri de modellenmez; gerçekte yapıya yakın uçuşun asıl tehlikeleri bunlardır.' },
+      { box: 'warn', text: 'Gerçek kulelerin gergi telleri ve antenleri incedir, sensörler ve kamera bunları çoğu zaman görmez. Yapıya yakın uçuşta güvenli mesafeyi büyük tut, pervane koruması kullan ve yapının altında kimse olmadığından emin ol.' },
+      { recap: ['Merkez çevresindeki nokta: x = TX + R·cos a, y = TY + R·sin a; açı doğudan başlar, saat yönünün tersine artar.', 'Konum ve burun yönü ayrı denetlenir: fotoğraftan önce bak() ile kamerayı çevir.', 'Bir noktaya bakış açısı atan2(dy, dx) ile bulunur; doğru çeyreği kendisi seçer.', 'n noktalı turda kirişler merkeze R·cos(180°/n) kadar yaklaşır: R’yi buna göre seç.', 'İç içe döngüde yavaş değişmesi gereken büyüklüğü (yükseklik) dışa koy.'] },
+      { check: [{ q: 'Kule (0, 0)’da, R = 10 m. a = 60° noktasının koordinatları nedir?', a: 'x = 10·cos 60° = 5, y = 10·sin 60° ≈ 8,66.' }, { q: 'Drone (4, 4)’te, hedef (1, 1)’de. Hedefe bakış açısı kaç derecedir?', a: 'atan2(1 − 4, 1 − 4) = atan2(−3, −3) = −135°, yani 225° (güneybatı).' }, { q: '12 fotoğraflık turda döngüdeki açı adımı ne olur?', a: '360° / 12 = 30°, radyan olarak k·PI/6.' }, { q: 'R = 6 m ve dört nokta kullanırsan kirişin ortasında kuleye uzaklık kaç metre olur, fotoğraf koşulunu neden zorlar?', a: '6 × cos 45° ≈ 4,2 m. Noktalar 6 m’de geçerlidir ama yol 5 m’nin altına iner; kuleye çarpma payı da azalır.' }, { q: 'bak() satırından sonra bekle(500) silinirse hangi koşul tehlikeye girer?', a: 'Kadraj koşulu (±20°): dönüş bittiği anda burun hâlâ birkaç derece salınıyor olabilir.' }] },
     ],
     world: { drone: { tab: 'mission', mission: 'kule' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Görev** sekmesi → **Kule denetimi**.',
@@ -746,14 +1263,37 @@ oncekiOlcum = olcum;` },
     parts: ['Drone atölyesi (Görev)', 'Alt lidar', 'Ön ToF sensörü'],
     goals: ['İrtifa (kalkış noktasına göre) ile yerden yüksekliği (AGL) ayırmak', 'Altındaki yüzeyin yüksekliğini irtifa − lidar ile bulmak', 'Lidarın yalnız aşağıyı gördüğünü, basamaklar için ileriye bakmak gerektiğini anlamak', '“Önce yükseklik, sonra ilerleme” kuralıyla güvenli denetim yazmak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Çatıdaki güneş panellerini denetleyen, tarlaya ilaç atan ya da engebeli arazinin haritasını çıkaran drone’un ortak isteği aynıdır: altındaki yüzeye **sabit uzaklıkta** kalmak. Yer düzse iş kolaydır. Altından bir bina ya da yamaç geçtiğinde “yükseklik” sözcüğü birden iki ayrı anlama gelir ve bunları karıştıran drone ya duvara çarpar ya da gökyüzüne kaçar.' },
       { h: 'İki farklı yükseklik' },
       { p: '**İrtifa** barometreyle ölçülür ve kalkış noktasına göredir; drone binanın üstünde de aynı kalır. **Yerden yükseklik (AGL)** ise altındaki yüzeye uzaklıktır: aşağı bakan **lidar** bunu ölçer ve bir çatının üstüne gelince birden küçülür. İkisinin farkı altındaki yüzeyin yüksekliğidir: **yüzey = irtifa − lidar**.' },
-      { p: 'Uçuş kartı da lidarı kullanır: yere yakınken irtifa tahminini lidarla düzeltir. Ama lidar barometreyle 1 m’den fazla çelişiyorsa (bina üstü) bu düzeltmeyi bırakır; yoksa çatıya gelince “alçaldım” sanıp tırmanırdı.' },
+      { formula: 'yüzey = irtifa − lidar        hedef irtifa = yüzey + AGL', where: 'irtifa: kalkış noktasına göre (barometre), lidar: alttaki yüzeye uzaklık, AGL: istenen yerden yükseklik (örnekte 3 m)' },
+      { p: 'AGL, İngilizce “above ground level” (yer seviyesinin üstü) sözünün kısaltmasıdır. Bir benzetme: apartmanda “kaçıncı kattayım” sorusu irtifadır, “tavana ne kadar var” sorusu lidardır. Benzetmenin bozulduğu yer: binada katlar yerinde durur; drone ilerledikçe altındaki “zemin” değişir, bu yüzden hesabı her döngüde yeniden yapmak gerekir. Barometre de kusursuz değildir: basınç hava durumuyla yavaşça kayar, ama kısa bir uçuş boyunca güvenilirdir.' },
+      { fig: roofFig, caption: 'Görevdeki bina profili yandan (gri) ve 3 m AGL için uçulması gereken irtifa (kesikli). Hedef çizgisi her bina kenarında sıçrar: drone bu sıçramaları dik tırmanış ve alçalışla karşılamalıdır.' },
+      { table: { head: ['Bölüm', 'Yüzey', 'Hedef irtifa', 'Lidarın okuması gereken'], rows: [['Zemin (Y 0–6)', '0 m', `${AGL0} m`, `${AGL0} m`], ...ROOFS.map(roofRow), ['Zemin (Y 38–46)', '0 m', `${AGL0} m`, `${AGL0} m`]] } },
+      { p: 'Tablonun son sütunu hep aynıdır: doğru uçan drone’da lidar sabit kalır, değişen irtifadır. Uçuş kartı da lidarı kullanır: yere yakınken irtifa tahminini lidarla düzeltir. Ama lidar barometreyle 1 m’den fazla çelişiyorsa (bina üstü) bu düzeltmeyi bırakır; yoksa çatıya gelince “alçaldım” sanıp tırmanırdı.' },
       { h: 'Lidar yalnız aşağıyı görür' },
       { p: 'Önündeki bina senden yüksekse lidar onu ancak **üstüne geldiğinde** görür; o zaman çok geçtir: duvara çarparsın. Basamaklar için **ön sensör** (ToF, ~4 m menzil) gerekir: duvarı görünce dur ve duvarın görünmediği yüksekliğe kadar tırman. Duvarın üstü açıldığında bulunduğun yükseklik yaklaşık çatı yüksekliğidir: AGL kadar daha yüksel ve çatıya geç.' },
       { table: { head: ['Durum', 'Ne yap'], rows: [['Önde duvar (onMesafe < 1,5)', 'ilerleme, tırman'], ['Duvarın üstü açıldı', 'taban = irtifa + AGL'], ['Yükseklik hatası > 1 m', 'önce yüksekliği düzelt'], ['Yeni çatının üstündesin', 'taban’ı bırak, yüzey + AGL’yi izle']] } },
+      { p: 'Aşağı basamak daha kolaydır: önünde duvar yoktur, lidar çatı bitince birden büyük bir değer okur ve hedef irtifa düşer. Yukarı basamakta ise iki sensör birlikte çalışır: ön sensör “dur ve tırman” der, lidar “artık çatının üstündesin” der. Aradaki sürede drone’un tutunacağı şey `taban` değişkenidir: duvarı gördüğü andan yeni çatıya varana kadar altına inmeyeceği yükseklik.' },
+      { code: `float yuzey = irtifa() - mesafe();        // altımdaki yüzey kaç metre yüksekte?
+bool duvar = onMesafe() < 1.5;            // önümde duvar var mı?
+float h = max(yuzey + AGL, taban);        // hedef irtifa
+float ileri = ADIM;
+if (duvar || abs(irtifa() - h) > 1.0) ileri = 0;   // önce yükseklik, sonra ilerleme
+yonel(0, konumY() + ileri, h);
+bekle(100);` },
       { box: 'tip', text: 'Puan yol boyunca 0,5 m’lik hücrelerde ölçülür: duvar önünde durup tırmanmak tek hücre sayılır, ama tırmanırken ilerlemek birçok hücreyi bandın dışına taşır. Bu yüzden “önce yükseklik, sonra ilerleme”.' },
       { box: 'mistake', text: 'Yalnız lidarla AGL tutmak: düz zeminde ve aşağı basamakta işe yarar, ama 2 m’lik çatıdan 7 m’lik binaya geçerken drone duvara çarpar.' },
+      { box: 'mistake', text: 'Ön sensörü burnu çevirmeden kullanmak. Sensör burna bağlıdır; drone doğuya bakarken kuzeye kayıyorsa `onMesafe()` kuzeydeki duvarı görmez. Örnek kod bu yüzden kalkıştan hemen sonra `don(-90)` ile burnu kuzeye çevirir.' },
+      { example: { title: 'Örnek 1: Altımda ne var?', q: `irtifa() ${fmt(RX.alt, 1)} m, mesafe() ${fmt(RX.lid, 1)} m okuyor. Altındaki yüzey kaç metre yüksekte? ${AGL0} m AGL için drone ne yapmalı?`, steps: [`Yüzey = irtifa − lidar = ${fmt(RX.alt, 1)} − ${fmt(RX.lid, 1)} = ${fmt(RX.alt - RX.lid, 1)} m.`, `Hedef irtifa = yüzey + AGL = ${fmt(RX.alt - RX.lid, 1)} + ${AGL0} = ${fmt(RX.alt - RX.lid + AGL0, 1)} m.`, `Fark: ${fmt(RX.alt, 1)} − ${fmt(RX.alt - RX.lid + AGL0, 1)} = ${fmt(RX.lid - AGL0, 1)} m fazla.`], result: `Drone ${fmt(RX.alt - RX.lid, 0)} m’lik çatının (1. bina) üstünde ve ${fmt(RX.lid - AGL0, 1)} m yüksekte: ${fmt(RX.lid - AGL0, 1)} m alçalmalı. Aynı sonuca “lidar ${fmt(RX.lid, 1)}, hedef ${AGL0}” diyerek de varılır.`, verify: [RX.alt - RX.lid, 2, 1e-9] } },
+      { example: { title: 'Örnek 2: Duvarın önünde ne kadar tırmanmalı?', q: `Drone ${WL.from} m’lik çatının üstünde ${AGL0} m AGL ile uçuyor. Önündeki bina ${WL.to} m. Yeni çatıda yine ${AGL0} m AGL için kaç metre tırmanmalı? Tırmanma hızı yaklaşık ${fmt(WL.climb, 1)} m/s ise bu ne kadar sürer?`, steps: [`Şimdiki irtifa: ${WL.from} + ${AGL0} = ${WL.from + AGL0} m; yeni hedef: ${WL.to} + ${AGL0} = ${WL.to + AGL0} m.`, `Tırmanış: ${WL.to + AGL0} − ${WL.from + AGL0} = ${WL.to - WL.from} m (binaların yükseklik farkı kadar).`, `Süre: ${WL.to - WL.from} / ${fmt(WL.climb, 1)} = ${fmt((WL.to - WL.from) / WL.climb, 1)} s.`], result: `${WL.to - WL.from} m, yaklaşık ${fmt((WL.to - WL.from) / WL.climb, 1)} saniye. Drone bu süre boyunca duvarın önünde bekler; ilerlemeye devam etseydi ${WL.from + AGL0} m irtifada ${WL.to} m’lik duvara çarpardı.`, verify: [WL.to - WL.from, 5, 1e-9] } },
+      { example: { title: 'Örnek 3: Tetik mesafesi hıza yeter mi?', q: `Kod duvarı ${fmt(TR.tetik, 1)} m’de fark ediyor (onMesafe < 1,5). Döngü ${fmt(TR.loop, 1)} s’de bir çalışıyor, drone yaklaşık ${fmt(A_NAV, 1)} m/s² ile yavaşlıyor. ${fmt(TR.v1, 1)} m/s ve ${TR.v2} m/s hızlarda durma mesafesi nedir?`, steps: [`${fmt(TR.v1, 1)} m/s: ${fmt(TR.v1, 1)} × ${fmt(TR.loop, 1)} + ${fmt(TR.v1, 1)}² / (2 × ${fmt(A_NAV, 1)}) = ${fmt(TR.v1 * TR.loop, 2)} + ${fmt(TR.v1 ** 2 / (2 * A_NAV), 2)} = ${fmt(stopDist(TR.v1, TR.loop, A_NAV), 2)} m.`, `${TR.v2} m/s: ${TR.v2} × ${fmt(TR.loop, 1)} + ${TR.v2}² / (2 × ${fmt(A_NAV, 1)}) = ${fmt(TR.v2 * TR.loop, 2)} + ${fmt(TR.v2 ** 2 / (2 * A_NAV), 2)} = ${fmt(stopDist(TR.v2, TR.loop, A_NAV), 2)} m.`], result: `${fmt(TR.v1, 1)} m/s’de ${fmt(stopDist(TR.v1, TR.loop, A_NAV), 1)} m: ${fmt(TR.tetik, 1)} m’lik tetik yeter. ${TR.v2} m/s’de ${fmt(stopDist(TR.v2, TR.loop, A_NAV), 1)} m gerekir: tetik mesafesini büyütmezsen drone duvara çarpar. Sensörün 4 m’lik menzili hızın üst sınırını belirler.`, verify: [stopDist(TR.v1, TR.loop, A_NAV), 0.9, 1e-9] } },
+      { h: 'Atölye ve gerçek arazi' },
+      { p: 'Atölyede lidar yaklaşık 8 m’ye kadar ölçer ve drone yatınca ışın eğik gittiği için biraz fazla okur; barometre ve lidar gürültülüdür. Binalar düz çatılı kutulardır. Modellenmeyenler: eğimli çatı ve ağaç tepesi gibi dağınık yüzeyler, lidarın cam ya da suda yanılması, rüzgârın bina kenarında oluşturduğu girdaplar. Gerçek arazi takibinde bu yüzden lidar ölçümü süzülür ve drone önündeki araziyi önceden bilmek için yükseklik haritası da kullanır.' },
+      { box: 'warn', text: 'Gerçekte çatıların ve binaların üstünde alçak uçuş, altındaki insanlar için risklidir ve çoğu yerde izne bağlıdır. Çatı kenarlarında ani rüzgâr drone’u duvara itebilir: güvenlik payını simülasyondakinden büyük tut.' },
+      { recap: ['İrtifa kalkış noktasına, AGL alttaki yüzeye göredir; yüzey = irtifa − lidar.', 'Sabit AGL uçuşunda lidar sabit kalır, irtifa yüzeyle birlikte değişir.', 'Lidar yalnız aşağıyı görür: yukarı basamak için ileriye bakan sensör şarttır.', 'Önce yüksekliği düzelt, sonra ilerle.', 'Tetik mesafesi durma mesafesinden büyük olmalı; sensör menzili hızı sınırlar.'] },
+      { check: [{ q: 'irtifa() 11 m, mesafe() 3 m. Hangi binanın üstündesin?', a: 'Yüzey 11 − 3 = 8 m: dördüncü bina.' }, { q: 'Drone 7 m’lik binadan 3 m’lik binaya geçti ve irtifasını değiştirmedi. Lidar ne okur?', a: 'İrtifa 10 m ise 10 − 3 = 7 m okur: AGL bandının (1,5–4,5 m) dışındadır, 4 m alçalmalıdır.' }, { q: 'Uçuş kartı bina üstünde lidarı irtifa düzeltmesinde neden kullanmaz?', a: 'Lidar barometreyle 1 m’den fazla çelişir. Kullansaydı “alçaldım” sanır ve gereksiz yere tırmanırdı.' }, { q: 'taban değişkeni olmasaydı duvarın üstü açıldığı anda ne olurdu?', a: 'Hedef yeniden “yüzey + AGL” olurdu; drone hâlâ alçak çatının üstünde olduğundan alçalmaya çalışır ve duvarla karşı karşıya kalırdı.' }, { q: 'AGL’yi 3 m’den 2 m’ye indirince ön sensörün tetik mesafesini neden büyütmek gerekebilir?', a: 'Drone duvara göre daha alçakta kalır, tırmanılacak yol uzar ve hata payı azalır; duvarı daha erken görmek gerekir.' }] },
     ],
     world: { drone: { tab: 'mission', mission: 'cati' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **Görev** sekmesi → **Çatı takibi**.',
