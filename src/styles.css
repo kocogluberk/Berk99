@@ -1054,6 +1054,7 @@ html, body { overscroll-behavior: none; }
 .haz.warn { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 7%, var(--panel-2)); }
 .haz-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
 .haz-head b { color: var(--text-strong); font-weight: 600; }
+.haz .haz-fix { margin: 4px 0 6px; }
 .haz-lv { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 999px; background: var(--panel-3); color: var(--muted); }
 .haz.danger .haz-lv { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
 .haz.warn .haz-lv { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }

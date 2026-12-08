@@ -1159,7 +1159,9 @@ function renderSafety() {
   const html = hazards
     .map(
       (h) => `<div class="haz ${h.level}" data-id="${esc(h.compId || '')}" role="button" tabindex="0">
-      <div class="haz-head"><span class="haz-ico">${SAFETY_ICON[h.level]}</span><span class="haz-lv">${t(SAFETY_LEVEL[h.level])}</span><b>${esc(h.title)}</b></div>
+      <div class="haz-head"><span class="haz-ico">${SAFETY_ICON[h.level]}</span><span class="haz-lv">${t(SAFETY_LEVEL[h.level])}</span><b>${esc(h.title)}</b></div>${
+        isDamaged(circuit.getComponent(h.compId)) ? `<button type="button" class="primary small wide haz-fix" data-repair="${esc(h.compId)}">🔧 ${esc(t(repairLabel(circuit.getComponent(h.compId))))}</button>` : ''
+      }
       <p><span class="muted">${t('Gerçekte')}:</span> ${esc(h.risk)}</p>
       <p><span class="muted">${t('Önlem')}:</span> ${esc(h.fix)}</p></div>`,
     )
@@ -1171,6 +1173,8 @@ function renderSafety() {
   }
 }
 $('#safety-body').addEventListener('click', (e) => {
+  const rep = e.target.closest('[data-repair]')?.dataset.repair;
+  if (rep) return repairComp(circuit.getComponent(rep));
   const id = e.target.closest('.haz')?.dataset.id;
   if (id && circuit.getComponent(id)) view.select({ kind: 'comp', id });
 });
@@ -1250,6 +1254,24 @@ function statusTag(c, r) {
 
 // ------------------------------------------------------------------ özellik paneli (şemadan)
 
+/** Yanmış / atmış parça (LED, direnç, sigorta, ampul…) */
+function isDamaged(c) {
+  return !!(c && (c.props.burned || c.props.blown));
+}
+/** Parçanın kendi onarım etiketi ("Sigortayı değiştir"…) ya da genel etiket */
+function repairLabel(c) {
+  return (getPart(c.type).schema || []).find((f) => f.action === 'repair')?.label || 'Yenisiyle değiştir';
+}
+/** Zarar gören parçayı yenisiyle değiştir (geri alınabilir) */
+function repairComp(c) {
+  if (!isDamaged(c)) return;
+  record();
+  c.props.burned = false;
+  c.props.blown = false;
+  toast(`${c.label} yenisiyle değiştirildi.`);
+  changed();
+}
+
 function renderProps() {
   const body = $('#props-body');
   const sel = view.selected;
@@ -1265,11 +1287,12 @@ function renderProps() {
   if (!c) return view.select(null);
   const def = getPart(c.type);
   const r = sim.result?.comp.get(c.id) || { V: 0, I: 0, P: 0 };
-  const fields = (def.schema || []).filter((f) => !f.when || f.when(c)).map((f, i) => fieldHTML(f, c, i)).join('');
+  const fields = (def.schema || []).filter((f) => !f.when || f.when(c)).map((f, i) => (f.action === 'repair' ? '' : fieldHTML(f, c, i))).join(''); // onarım düğmesi en üstte
   const I = def.source ? r.output ?? 0 : r.I;
   const showReadings = !def.breadboard && c.type !== 'junction' && c.type !== 'ground' && c.type !== 'note';
   body.innerHTML = `
     <div class="ptitle"><span class="pico lib-ico">${partGlyph(def)}</span><b>${c.label}</b><span>${esc(def.name)}</span></div>
+    ${isDamaged(c) ? `<button type="button" class="primary small wide" data-generic-repair="1">🔧 ${esc(repairLabel(c))}</button>` : ''}
     ${def.desc ? `<p class="hint desc">${esc(def.desc)}</p>` : ''}
     ${c.type !== 'junction' ? '<button type="button" class="small ds-open" data-ds="1">📄 Teknik bilgi kartı</button>' : ''}
     ${
@@ -1282,7 +1305,6 @@ function renderProps() {
     }
     ${c.type !== 'ground' && c.type !== 'note' && !def.breadboard ? `<details class="why" ${whyOpen ? 'open' : ''}><summary>🔎 Neden? <span class="muted">— canlı formüller</span></summary><div id="why-body">${explainHTML(c, { circuit, sim }, wireEndLabel)}</div></details>` : ''}
     ${c.type === 'multimeter' || c.type === 'logicprobe' ? '<div class="big-reading" id="big-read">—</div>' : ''}
-    ${(c.props.burned || c.props.blown) && !(def.schema || []).some((f) => f.action === 'repair') ? '<button type="button" class="primary small wide" data-generic-repair="1">🔧 Yenisiyle değiştir</button>' : ''}
     ${c.type === 'battery' && c.props.realistic ? `<div class="big-reading" id="soc-read">🔋 %${Math.round((c.props.soc ?? 1) * 100)}</div>` : ''}
     <div class="pfields">${fields}</div>
     ${sensorHTML(c)}
@@ -1295,13 +1317,7 @@ function renderProps() {
   bindWhy(body);
   body.querySelector('[data-ds]')?.addEventListener('click', () => openDatasheet(c.type, c));
   $('#p-rot')?.addEventListener('click', rotateSelected);
-  body.querySelector('[data-generic-repair]')?.addEventListener('click', () => {
-    record();
-    c.props.burned = false;
-    c.props.blown = false;
-    toast(`${c.label} yenisiyle değiştirildi.`);
-    changed();
-  });
+  body.querySelector('[data-generic-repair]')?.addEventListener('click', () => repairComp(c));
   bindModulePanel(body, c);
   bindSensor(body, c);
   $('#p-del').addEventListener('click', deleteSelected);
@@ -1509,12 +1525,8 @@ function bindFields(body, c, def) {
         changed();
         return;
       }
-      if (act === 'repair') {
-        c.props.burned = false;
-        c.props.blown = false;
-        toast(`${c.label} yenisiyle değiştirildi.`);
-        changed();
-      } else if (act === 'editCode') editCode(c);
+      if (act === 'repair') repairComp(c);
+      else if (act === 'editCode') editCode(c);
       else if (act === 'uploadReal') openUpload(c, { toast: (m, k) => toast(m, k) });
       else if (act === 'resetBoard') {
         const st = sim.states.get(c.id);
@@ -2037,6 +2049,7 @@ function showContextMenu({ hit, x, y }) {
     view.select({ kind: 'comp', id: c.id });
     const fixed = c.type === 'junction';
     items.push({ head: c.label, sub: def.name });
+    if (isDamaged(c)) items.push({ icon: 'bolt', label: repairLabel(c), run: () => repairComp(c) });
     if (c.type === 'switch' || def.toggleKey) items.push({ icon: 'bolt', label: c.type === 'switch' ? (c.props.closed ? 'Anahtarı aç' : 'Anahtarı kapat') : 'Aç / kapat', run: () => toggleSwitch(c.id) });
     if (def.board) items.push({ icon: 'code', label: 'Kodu düzenle', run: () => editCode(c) });
     items.push(
