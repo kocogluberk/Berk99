@@ -83,6 +83,228 @@ const PI_SOL = PI_CODE.replace('float Ki = 0.0;', 'float Ki = 5.0;');
 const lastE = (x) => lastNum(x, /e=(-?\d+)/);
 const lastY = (x) => lastNum(x, /y=(-?\d+)/);
 
+// ------------------------------------------------------------------ konu anlatımı: sayılar ve şekiller
+const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',').replace('-', '−');
+const VT = 0.02585;
+/** Simülatördeki Schottky (1N5819) modelinin ileri gerilimi: 0,1 A’de 0,35 V, n = 1,4 */
+const vfSch = (i) => 0.35 + 1.4 * VT * Math.log(Math.max(i, 1e-6) / 0.1);
+const bisect = (f, lo, hi) => {
+  for (let k = 0; k < 80; k++) {
+    const m = (lo + hi) / 2;
+    if (f(m) > 0) hi = m;
+    else lo = m;
+  }
+  return (lo + hi) / 2;
+};
+/** Simülatörde betikle ölçülen değerler (≈ 2,5 s sonra, bir periyodun ortalaması / tepe-tepe; seri monitör) */
+const SIM = { led: 0.0077, buck50: 5.67, buck75pp: 0.052, boost40: 19.4, boost40pp: 0.47, boost50: 23.25, boost75: 45.1, boost80: 54.9, piPeak: 431, piAwPeak: 401, kp10: 381, kp13lo: 379, kp13hi: 390 };
+
+// 19.1: doğruluk tablosu karşılaştırmaları (örneklerin sağlaması)
+const bitsOf = (m, n) => Array.from({ length: n }, (_, i) => (m >> (n - 1 - i)) & 1);
+const allRows = (n) => Array.from({ length: 2 ** n }, (_, m) => bitsOf(m, n));
+const diffRows = (f, g, rows) => rows.filter((r) => !!f(...r) !== !!g(...r)).length;
+const maj = (a, b, c) => a + b + c >= 2;
+const K1 = diffRows((a, b) => (!a && !b) || (!a && b) || (a && b), (a, b) => !a || b, allRows(2));
+const BCD = Array.from({ length: 10 }, (_, m) => bitsOf(m, 4));
+const ge5 = (a, b, c, d) => 8 * a + 4 * b + 2 * c + d >= 5;
+const K3a = diffRows(ge5, (a, b, c, d) => (a && !b && !c) || (!a && b && d) || (!a && b && c), BCD);
+const K3b = diffRows(ge5, (a, b, c, d) => a || (b && d) || (b && c), BCD);
+const majTable = { head: ['m', 'A', 'B', 'C', 'F'], rows: allRows(3).map((r, m) => [`m${m}`, ...r.map(String), maj(...r) ? '**1**' : '0']) };
+// LED akımı: 74HC32 çıkışı (simülatörde ≈ 40 Ω) + 330 Ω + yeşil LED (20 mA’de 2,2 V, n = 2)
+let ILED = 0.01;
+for (let k = 0; k < 40; k++) ILED = (5 - (2.2 + 2 * VT * Math.log(ILED / 0.02))) / (330 + 40);
+const VLED = 2.2 + 2 * VT * Math.log(ILED / 0.02);
+
+const gateFig = sketch(
+  `${[['A', 'B', 35, 'AB'], ['B', 'C', 90, 'BC'], ['A', 'C', 145, 'AC']].map(([p, q, y, o]) => `${sym.text(48, y - 4, p, 'sk-p', 'end')}${sym.text(48, y + 12, q, 'sk-p', 'end')}${sym.wire([[55, y - 8], [85, y - 8]])}${sym.wire([[55, y + 8], [85, y + 8]])}${sym.box(110, y, 50, 36, 'VE')}${sym.text(152, y - 5, o, 'sk-al')}`).join('')}${sym.wire([[135, 35], [170, 35], [170, 54], [192, 54]])}${sym.wire([[135, 90], [170, 90], [170, 70], [192, 70]])}${sym.box(220, 62, 56, 36, 'VEYA')}${sym.wire([[248, 62], [262, 62], [262, 102], [272, 102]])}${sym.wire([[135, 145], [262, 145], [262, 118], [272, 118]])}${sym.box(300, 110, 56, 36, 'VEYA')}${sym.wire([[328, 110], [360, 110]])}${sym.text(366, 114, 'F', 'sk-p', 'start')}${sym.text(220, 32, '74HC32', 'sk-al')}${sym.text(110, 172, '74HC08', 'sk-al')}`,
+  390,
+  180,
+);
+
+// 19.2: zamanlama, durum diyagramı, senkron tasarım
+const cnt = (t) => Math.max(0, Math.floor(t + 0.5)); // t: saat periyodu cinsinden; yükselen kenarlar t = 0,5; 1,5; …
+const tline = (fn, off) => Array.from({ length: 1601 }, (_, i) => { const t = i / 200; return [t, off + 0.8 * fn(t)]; });
+const timingPlot = plot({
+  series: [
+    { pts: tline((t) => (t - Math.floor(t) >= 0.5 ? 1 : 0), 4), label: 'CLK' },
+    { pts: tline((t) => cnt(t) & 1, 2), label: 'Q₁' },
+    { pts: tline((t) => (cnt(t) >> 1) & 1, 0), label: 'Q₂' },
+  ],
+  x0: 0,
+  x1: 8,
+  y0: -0.3,
+  y1: 5.2,
+  ticksY: [],
+  ticksX: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  xlabel: 'zaman (saat periyodu)',
+  ylabel: 'CLK · Q₁ · Q₂',
+});
+const stateFig = sketch(
+  `${ARROW_DEF}${[[90, 45, '00'], [290, 45, '01'], [290, 135, '10'], [90, 135, '11']].map(([x, y, s]) => `<circle class="sk-s" cx="${x}" cy="${y}" r="17"/>${sym.text(x, y + 5, s)}`).join('')}${sym.arrow(108, 45, 271, 45, '↑CLK')}${sym.arrow(290, 63, 290, 116)}${sym.text(300, 94, '↑CLK', 'sk-al', 'start')}${sym.arrow(272, 135, 109, 135, '↑CLK')}${sym.arrow(90, 117, 90, 64)}${sym.text(80, 94, '↑CLK', 'sk-al', 'end')}${sym.text(190, 172, 'durum = Q₂Q₁ (Moore: çıkış = durum)', 'sk-al')}`,
+  380,
+  180,
+);
+const syncTable = {
+  head: ['Q₂Q₁', 'Q₂⁺Q₁⁺', 'D₁ = Q̅₁', 'D₂ = Q₂ ⊕ Q₁'],
+  rows: [0, 1, 2, 3].map((s) => {
+    const q1 = s & 1;
+    const q2 = s >> 1;
+    const d1 = 1 - q1;
+    const d2 = q2 ^ q1;
+    return [`${q2}${q1}`, `${d2}${d1}`, String(d1), String(d2)];
+  }),
+};
+const XTAL = 32768;
+const N_XTAL = Math.log2(XTAL);
+const S2 = { f: 5, win: 0.5 * 10 };
+const S2_T4 = 4 / S2.f;
+const mod3 = (s) => {
+  const q1 = s & 1;
+  const q2 = s >> 1;
+  return ((q1 ? 1 : 0) << 1) | (!q2 && !q1 ? 1 : 0); // D₂ = Q₁, D₁ = Q̅₂·Q̅₁
+};
+let CYC3 = 0;
+for (let s = 0; CYC3 < 10; ) {
+  s = mod3(s);
+  CYC3++;
+  if (s === 0) break;
+}
+const FROM11 = mod3(3);
+
+// 19.3: buck tezgâhı (L = 47 mH, f = 500 Hz, C = 470 µF, R = 10 Ω, r_L = 0,2 Ω, r_ds ≈ 0,0125 Ω @ V_GS = 10 V)
+const BK = { Vg: 12, L: 0.047, f: 500, C: 470e-6, R: 10, rL: 0.2, rds: 0.0125 };
+const bkRipple = (D) => (BK.Vg * D * (1 - D)) / (BK.L * BK.f);
+const B75 = { D: 0.75 };
+B75.Vo = BK.Vg * B75.D;
+B75.Io = B75.Vo / BK.R;
+B75.dI = bkRipple(B75.D);
+B75.dV = B75.dI / (8 * BK.f * BK.C);
+B75.Rkr = (2 * BK.L * BK.f) / (1 - B75.D);
+/** Kayıplı buck: V_ç = D·V_g − (1 − D)·V_F − I·(r_L + D·r_ds) */
+const buckLoss = (D) => bisect((v) => v - (D * BK.Vg - (1 - D) * vfSch(v / BK.R) - (v / BK.R) * (BK.rL + D * BK.rds)), 0, BK.Vg);
+const B50 = { D: 0.5 };
+B50.Vo = buckLoss(B50.D);
+B50.Io = B50.Vo / BK.R;
+B50.VF = vfSch(B50.Io);
+B50.Pout = B50.Vo * B50.Io;
+B50.Pd = B50.VF * B50.Io * (1 - B50.D);
+B50.PrL = B50.Io ** 2 * BK.rL;
+B50.Pq = B50.Io ** 2 * BK.rds * B50.D;
+B50.eta = B50.Pout / (B50.Pout + B50.Pd + B50.PrL + B50.Pq);
+const B1 = { Vg: 19, Vo: 5, Io: 2 };
+B1.D = B1.Vo / B1.Vg;
+B1.Ig = B1.D * B1.Io;
+const LIN = { Vg: 12, Vo: 5, Io: 1, eta: 0.9 };
+const LIN_BUCK_PIN = (LIN.Vo * LIN.Io) / LIN.eta;
+const iLPlot = (() => {
+  const T = 1000 / BK.f;
+  const lo = B75.Io - B75.dI / 2;
+  const hi = B75.Io + B75.dI / 2;
+  const pts = [];
+  for (let k = 0; k < 2; k++) pts.push([k * T, lo], [k * T + B75.D * T, hi]);
+  pts.push([2 * T, lo]);
+  return plot({ series: [{ pts, label: 'i_L' }], x0: 0, x1: 2 * T, y0: 0.82, y1: 0.98, xlabel: 'zaman (ms)', ylabel: 'i_L (A)', hlines: [{ y: B75.Io, label: 'ortalama = V_ç/R' }], vlines: [{ x: B75.D * T, label: 'Q kesime' }] });
+})();
+
+// 19.4: boost tezgâhı (R = 68 Ω)
+const BS = { Vg: 12, L: 0.047, f: 500, C: 470e-6, R: 68, rL: 0.2, rds: 0.0125 };
+/** Kayıplı boost: (1 − D)·V_ç = V_g − I_L·(r_L + D·r_ds) − (1 − D)·V_F, I_L = V_ç/(R(1 − D)) */
+const boostLoss = (D) =>
+  bisect((v) => {
+    const iL = v / (BS.R * (1 - D));
+    return (1 - D) * v - (BS.Vg - iL * (BS.rL + D * BS.rds) - (1 - D) * vfSch(iL));
+  }, 0, 400);
+const X1 = { Vg: 3.7, Vo: 5, Io: 1 };
+X1.D = 1 - X1.Vg / X1.Vo;
+X1.Ig = X1.Io / (1 - X1.D);
+const X2 = { D: 0.4 };
+X2.Vo = BS.Vg / (1 - X2.D);
+X2.Io = X2.Vo / BS.R;
+X2.IL = X2.Io / (1 - X2.D);
+X2.dI = (BS.Vg * X2.D) / (BS.L * BS.f);
+X2.dV = (X2.Io * X2.D) / (BS.f * BS.C);
+const X3 = { D: 0.8 };
+X3.ideal = BS.Vg / (1 - X3.D);
+X3.Vo = boostLoss(X3.D);
+X3.IL = X3.Vo / (BS.R * (1 - X3.D));
+X3.VF = vfSch(X3.IL);
+X3.M = 1 / (1 - X3.D) / (1 + BS.rL / ((1 - X3.D) ** 2 * BS.R));
+const D63 = bisect((d) => boostLoss(d) - 63, 0.5, 0.93);
+const DPEAK = 1 - Math.sqrt(BS.rL / BS.R);
+const MPEAK = 1 / (2 * Math.sqrt(BS.rL / BS.R));
+const DCM680 = { R: 680, D: 0.5 };
+DCM680.IL = BS.Vg / (1 - DCM680.D) / DCM680.R / (1 - DCM680.D);
+DCM680.half = (BS.Vg * DCM680.D) / (BS.L * BS.f) / 2;
+const boostPlot = plot({
+  series: [
+    { fn: (d) => BS.Vg / (1 - d), label: 'ideal 12/(1 − D)', n: 200 },
+    { pts: Array.from({ length: 98 }, (_, i) => [i / 100, boostLoss(i / 100)]), label: 'kayıplı model' },
+  ],
+  x0: 0,
+  x1: 0.97,
+  y0: 0,
+  y1: 130,
+  xlabel: 'Görev oranı D',
+  ylabel: 'V_ç (V)',
+  hlines: [{ y: 63, label: 'C dayanma 63 V' }],
+  marks: [{ x: 0.4, y: SIM.boost40 }, { x: 0.5, y: SIM.boost50 }, { x: 0.75, y: SIM.boost75 }, { x: 0.8, y: SIM.boost80, label: 'simülatör' }],
+});
+
+// 19.5: RC tesisi ve ayrık PI döngüsü (uygulamadaki kodun modeli)
+const PL = { R: 10000, C: 47e-6, dt: 0.02, r: 400 };
+PL.tau = ((PL.R / 2) * PL.C);
+PL.K = (5 / 255) * 0.5 * (1023 / 5);
+PL.a = Math.exp(-PL.dt / PL.tau);
+PL.b = PL.K * (1 - PL.a);
+PL.kpMax = (1 + PL.a) / PL.b;
+function piRun(Kp, Ki, T = 3) {
+  let v = 0;
+  let integ = 0;
+  const out = [];
+  for (let k = 0; k * PL.dt <= T + 1e-9; k++) {
+    const y = Math.floor((v * 1023) / 5);
+    const e = PL.r - y;
+    integ += e * PL.dt;
+    const u = Math.min(255, Math.max(0, Kp * e + Ki * integ));
+    const vs = (5 * Math.trunc(u)) / 255 / 2;
+    out.push([k * PL.dt, y]);
+    v = vs + (v - vs) * Math.exp(-PL.dt / PL.tau);
+  }
+  return out;
+}
+const PI5 = piRun(2, 5);
+const PI5_PEAK = Math.max(...PI5.map((p) => p[1]));
+const piPlot = plot({
+  series: [
+    { pts: piRun(2, 0), label: 'yalnız P (Kp = 2)' },
+    { pts: PI5, label: 'PI, Ki = 5' },
+    { pts: piRun(2, 2), label: 'PI, Ki = 2' },
+  ],
+  x0: 0,
+  x1: 3,
+  y0: 0,
+  y1: 460,
+  xlabel: 't (s)',
+  ylabel: 'y (ADC)',
+  hlines: [{ y: PL.r, label: 'hedef r' }],
+});
+const P1 = { Kp: 5 };
+P1.e = PL.r / (1 + P1.Kp * PL.K);
+const TAU_CL = PL.tau / (1 + 2 * PL.K);
+const KP_MAX5 = (() => {
+  const a = Math.exp(-0.005 / PL.tau);
+  return (1 + a) / (PL.K * (1 - a));
+})();
+const AW_CODE = `// Anti-windup: u doyumdayken integrali biriktirme
+int y = analogRead(A0);
+int e = hedef - y;
+float u = Kp * e + Ki * (integral + e * 0.02);
+if (u > 0 && u < 255) {
+  integral = integral + e * 0.02;   // yalnız doyum dışında
+}
+u = constrain(u, 0, 255);
+analogWrite(9, (int)u);`;
+
 /** Buck/boost tezgâhı: 12 V kaynak, MOSFET, bobin, Schottky, elektrolitik, yük ve osiloskop */
 function converter(kind) {
   const L = lab();
@@ -146,14 +368,34 @@ export const L19 = [
     parts: ['74HC08 (VE)', '74HC32 (VEYA)', 'DIP anahtar', '10 kΩ çekme dirençleri', 'LED'],
     goals: ['Doğruluk tablosundan kanonik (minterm) ifadeyi yazmak', 'Karnaugh haritasında komşu 1’leri gruplayarak sadeleştirmek', 'Sadeleşmiş ifadeyi kapı entegreleriyle gerçeklemek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Bir uçağın hızını üç ayrı sensör ölçer; uçuş bilgisayarı **en az ikisinin** söylediğine güvenir. Biri bozulsa bile karar doğru kalır. Bu karar devresi, bu dersin konusu olan **çoğunluk (2/3 oylama) fonksiyonudur**. Aynı fonksiyonu daha az kapıyla kurmak; daha az yonga alanı, daha kısa gecikme ve daha az güç demektir. FPGA ve işlemci tasarım araçları bu sadeleştirmeyi her gün milyonlarca kez yapar.' },
       { h: 'Boole cebrinin temel kuralları' },
+      { p: 'Boole cebrinde değişkenler yalnız 0 ya da 1 olur; **·** VE, **+** VEYA, üst çizgi DEĞİL demektir. Her kural, değişkenin iki değeri tek tek denenerek kanıtlanır (**tam tümevarım**). Örneğin A + A·B = A, çünkü A = 1 ise iki taraf da 1, A = 0 ise iki taraf da 0’dır.' },
       { table: { head: ['Kural', 'VE biçimi', 'VEYA biçimi'], rows: [['Özdeşlik', 'A·1 = A', 'A + 0 = A'], ['Tümleme', 'A·A̅ = 0', 'A + A̅ = 1'], ['Yutma', 'A·(A + B) = A', 'A + A·B = A'], ['De Morgan', '(A·B)̅ = A̅ + B̅', '(A + B)̅ = A̅·B̅'], ['Birleştirme', 'A·B + A·B̅ = A', '(A + B)(A + B̅) = A']] } },
-      { p: '**Çoğunluk (2/3 oylama) fonksiyonu**: üç girişten en az ikisi 1 ise çıkış 1. Doğruluk tablosunda 4 satır 1 verir: m3, m5, m6, m7. Kanonik ifade **F = A̅BC + AB̅C + ABC̅ + ABC** — 4 adet 3-girişli VE ve bir 4-girişli VEYA ister.' },
+      { p: 'Sadeleştirmenin asıl aracı **birleştirme** kuralıdır ve iki adımda türetilir: A·B + A·B̅ = A·(B + B̅) (dağılma) = A·1 (tümleme) = A. Yalnız **bir** değişkende farklı olan iki çarpım terimi birleşir ve o değişken yok olur. Karnaugh haritası bu kuralı gözle uygulamanın yoludur.' },
+      { h: 'Doğruluk tablosundan kanonik ifadeye' },
+      { p: '**Minterm**, tüm değişkenleri birer kez içeren ve tablonun yalnız tek satırında 1 olan çarpımdır: m5 = A·B̅·C (101). Fonksiyonun 1 olduğu satırların mintermlerini VEYA’larsan **kanonik çarpımlar toplamı** (SOP) elde edersin. Her zaman doğrudur ama genellikle en pahalı biçimdir.' },
+      { table: majTable },
+      { p: '**Çoğunluk (2/3 oylama) fonksiyonu**: üç girişten en az ikisi 1 ise çıkış 1. Tabloda 4 satır 1 verir: m3, m5, m6, m7. Kanonik ifade **F = A̅BC + AB̅C + ABC̅ + ABC**; 4 adet 3-girişli VE ve bir 4-girişli VEYA ister.' },
+      { h: 'Karnaugh haritası' },
       { table: kmap },
-      { caption: 'Karnaugh haritası: sütunlar **Gray kodu** sırasında (00, 01, 11, 10) — komşu hücreler yalnız bir bitte farklıdır. Her dikey/yatay 2’li grup bir değişkeni yok eder.' },
-      { formula: 'F = A·B + B·C + A·C', where: 'Üç adet 2’li grup (BC sütunu, AB ve AC çiftleri). ABC hücresi üç grupta da kullanılır — örtüşme serbesttir. Sonuç: 3 adet 2-girişli VE + 2 adet 2-girişli VEYA → iki entegre (74HC08 + 74HC32).' },
+      { caption: 'Karnaugh haritası: sütunlar **Gray kodu** sırasında (00, 01, 11, 10), yani komşu hücreler yalnız bir bitte farklıdır. Her dikey/yatay 2’li grup bir değişkeni yok eder.' },
+      { p: 'Neden Gray sırası? Harita, komşu iki hücre birleştirme kuralına uyacak şekilde dizilir. m3 ile m7 (011 ve 111) yalnız A’da farklıdır: A̅BC + ABC = BC. İkilik sırada (00, 01, 10, 11) 01 ile 10 yan yana düşerdi ama iki bitte farklıdırlar ve birleşmezler.' },
+      { formula: 'F = A·B + B·C + A·C', where: 'Üç adet 2’li grup (BC sütunu, AB ve AC çiftleri). ABC hücresi üç grupta da kullanılır: örtüşme serbesttir. Sonuç: 3 adet 2-girişli VE + 2 adet 2-girişli VEYA, yani iki entegre (74HC08 + 74HC32).' },
+      { p: 'Aynı sonuca cebirle de varılır: ABC’yi **X + X = X** kuralıyla üç kez yaz ve her kopyayı bir komşusuyla birleştir: (A̅BC + ABC) + (AB̅C + ABC) + (ABC̅ + ABC) = BC + AC + AB. Haritadaki “örtüşen grup” tam olarak bu kopyalamadır.' },
+      { fig: gateFig, caption: 'Uygulamadaki gerçekleme: üç VE (74HC08) ve art arda iki VEYA (74HC32). İkinci VEYA, birincinin çıkışını AC ile birleştirir.' },
       { box: 'tip', text: 'Gruplama kuralları: grup boyutu 2’nin kuvveti (1, 2, 4, 8); gruplar mümkün olduğunca **büyük** ve **az** olmalı; harita kenarları birbirine komşudur (silindir/simit). Kullanılmayan girişler (“farketmez”, X) işine yarıyorsa 1 sayılabilir.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: cebirle sadeleştirme', q: 'F = A̅B̅ + A̅B + AB ifadesini en sade biçime getir ve doğruluk tablosuyla sağla.', steps: ['İlk iki terim yalnız B’de farklı: A̅B̅ + A̅B = A̅·(B̅ + B) = A̅.', 'Kalan: F = A̅ + AB. Dağılma: A̅ + AB = (A̅ + A)·(A̅ + B) = 1·(A̅ + B).', `Sağlama: dört satırın hepsinde iki ifade karşılaştırıldı; farklı satır sayısı ${K1}.`], result: 'F = A̅ + B (yalnız A = 1, B = 0 iken 0). Üç terim yerine bir DEĞİL ve bir VEYA.', verify: [K1, 0, 0] } },
+      { example: { title: 'Örnek 2: uygulama devresinde A = 1, B = 1, C = 0', q: 'Uygulama devresinde anahtarları A = 1, B = 1, C = 0 yaparsan hangi kapı çıkışları 1 olur, LED’den yaklaşık kaç mA geçer? Kapalı bir anahtarın 10 kΩ pull-down direnci kaç mA çeker?', given: ['V_CC = 5 V, LED direnci 330 Ω, pull-down 10 kΩ', 'Yeşil LED: 20 mA’de 2,2 V (simülatör modeli)', '74HC çıkış direnci ≈ 40 Ω (simülatör modeli)'], steps: ['VE kapıları: AB = 1, BC = 0, AC = 0. Birinci VEYA: AB + BC = 1; ikinci VEYA: 1 + AC = 1, yani F = 1 (m6).', `LED akımı: I = (5 V − V_LED) / (330 + 40) Ω. V_LED akıma zayıf bağlıdır; birkaç tekrarla V_LED ≈ ${fmt(VLED)} V, I ≈ ${fmt(ILED * 1000)} mA.`, `Pull-down: kapalı anahtarlı girişte 5 V / 10 kΩ = ${fmt(5 / 10, 1)} mA; açık anahtarlı girişte 0.`], result: `F = 1, LED ≈ ${fmt(ILED * 1000, 1)} mA ile yanar (simülatörde ölçülen ≈ ${fmt(SIM.led * 1000, 1)} mA). Her kapalı anahtar 0,5 mA harcar.`, verify: [ILED, SIM.led, 0.01] } },
+      { example: { title: 'Örnek 3: farketmez hücrelerle 4 değişken', q: 'BCD kodlu bir rakam (ABCD, A en anlamlı bit) 5 ya da daha büyükse 1 veren devreyi en az kapıyla tasarla. 1010–1111 kodları hiç gelmez.', steps: ['1’ler: m5, m6, m7, m8, m9. Farketmez (X): m10–m15.', 'X’leri kullanmadan en iyi gruplar: m8 + m9 → AB̅C̅, m5 + m7 → A̅BD, m6 + m7 → A̅BC. Üç adet 3-girişli VE.', 'X’leri 1 sayınca: A = 1 olan alt yarı (m8–m15) tek 8’li grup → A; m5, m7, m13, m15 → BD; m6, m7, m14, m15 → BC.', `Sağlama: 0–9 arası on kodda iki ifadenin hatalı satır sayısı ${K3a} ve ${K3b}.`], result: 'F = A + BD + BC: iki adet 2-girişli VE ve bir 3-girişli VEYA. Farketmez hücreler grupları büyüttü ve her terimden değişken düşürdü.', verify: [K3a + K3b, 0, 0] } },
+      { h: 'Sık yapılan hatalar ve gerçek dünya' },
       { box: 'mistake', text: 'CMOS girişini boşta bırakmak. 74HC girişleri çok yüksek empedanslıdır; boşta kalan giriş gürültüyle rastgele 0/1 olur. Bu devrede her anahtar çıkışı 10 kΩ ile GND’ye **çekiliyor** (pull-down).' },
+      { box: 'mistake', text: 'Çapraz hücreleri gruplamak (ör. m3 ile m6) ya da 3’lü, 6’lı grup kurmak. Grup yalnız dikdörtgen ve 2^k hücreli olabilir; çapraz hücreler iki bitte farklıdır. Kenar komşuluğunu (00 ve 10 sütunları) unutmak da daha büyük bir grubu kaçırtır.' },
+      { box: 'note', title: 'Simülatör ile gerçek fark', text: 'Simülatörde boşta kalan 74HC girişi 0 okunur ve parça uyarı verir; gerçek yongada aynı giriş rastgele değişir. Kapıların nanosaniye mertebesindeki yayılma gecikmesi modellenmez; bu yüzden giriş değişirken gerçek devrede görülebilen kısa “glitch”ler (hazard) burada görünmez.' },
+      { recap: ['Her Boole kuralı değişkenin iki değeri denenerek kanıtlanır; sadeleştirmenin özü A·X + A̅·X = X’tir.', 'Doğruluk tablosunun 1 satırları mintermlerdir; toplamları kanonik SOP verir.', 'Karnaugh haritası Gray sırasıyla dizilir; dikdörtgen, 2^k hücreli, olabildiğince büyük gruplar seçilir, kenarlar komşudur.', 'Örtüşen gruplar serbesttir (X + X = X); farketmez hücreler işine yarıyorsa 1 sayılır.', 'Çoğunluk fonksiyonu F = AB + BC + AC; CMOS girişleri asla boşta kalmaz.'] },
+      { check: [{ q: 'F = AB + A̅C + BC ifadesinde BC terimi gerekli mi?', a: 'Mantıksal olarak hayır (uzlaşma kuralı): BC = 1 iken ya A = 1 (AB = 1) ya da A = 0’dır (A̅C = 1). Terim yeni bir 1 eklemez. Gerçek devrede yine de eklenebilir; A değişirken oluşabilecek kısa glitch’i önler.' }, { q: '4 değişkenli haritada dört köşe hücresi (m0, m2, m8, m10) bir grup olur mu?', a: 'Evet. Harita bir simit gibidir: üst ile alt satır, sol ile sağ sütun komşudur. Dört köşe B̅D̅ terimini verir.' }, { q: 'Çoğunluk devresini yalnız NAND kapılarıyla nasıl kurarsın?', a: 'De Morgan: AB + BC + AC = ((AB)̅·(BC)̅·(AC)̅)̅. Üç adet 2-girişli NAND ve bir adet 3-girişli NAND yeter; iki katmanlı VE-VEYA, iki katmanlı NAND-NAND’e birebir dönüşür.' }, { q: 'Dört girişli “en az 3/4” çoğunluk fonksiyonu kaç minterm içerir?', a: 'Üç ya da dört girişin 1 olduğu satırlar: C(4,3) + C(4,4) = 4 + 1 = 5 minterm.' }] },
     ],
     setup() {
       const L = lab();
@@ -223,14 +465,33 @@ export const L19 = [
     parts: ['74HC74 (çift D flip-flop)', 'Sinyal jeneratörü (saat)', 'LED × 2', 'Osiloskop'],
     goals: ['D flip-flop’un kenar tetiklemeli davranışını açıklamak', 'Q̅ → D bağlantısıyla T (toggle) flip-flop elde etmek', 'Asenkron (ripple) sayıcının durum diyagramını çizmek ve frekans bölmeyi ölçmek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Kol saatindeki kuvars kristal saniyede 32 768 kez titreşir. Saniyeyi saymak için bu sinyal art arda **ikiye bölünür** ve sonunda 1 Hz kalır. Bilgisayarın her yazmacı, trafik ışığı denetleyicisi ve çamaşır makinesinin program seçicisi aynı yapıyı kullanır: bir **durum** saklayan bellek ve saat geldikçe sonraki durumu hesaplayan mantık.' },
       { h: 'Kombinasyonel ↔ ardışık' },
       { p: 'Kombinasyonel devrenin çıkışı yalnız **şu anki** girişlere bağlıdır. Ardışık devre bir **durum** (bellek) taşır: çıkış = f(durum, giriş), sonraki durum = g(durum, giriş). Bu bir **sonlu durum makinesidir (FSM)**. Durum, saatin yükselen kenarında güncellenir.' },
+      { p: '**Kenar tetikleme**, durumun yalnız saatin 0 → 1 geçtiği anda değişmesidir; saat 1’de beklerken D değişse bile Q değişmez. Bu sayede Q̅ kendi D girişine geri bağlanabilir: kenar anında eski Q̅ okunur, yeni Q yazılır ve döngü sonraki kenara kadar durur. Seviye tetiklemeli bir mandalda (latch) aynı bağlantı, saat 1 kaldıkça salınırdı. Gerçek yongada D, kenardan önce **kurulma süresi** (t_su) ve sonra **tutma süresi** (t_h) boyunca sabit kalmalıdır.' },
       { table: { head: ['CLK', 'D', 'Q⁺'], rows: [['↑', '0', '0'], ['↑', '1', '1'], ['0, 1, ↓', 'x', 'Q (değişmez)']] } },
       { formula: 'D = Q̅   ⇒   Q⁺ = Q̅  (her kenarda tersine döner)\nf_Q = f_CLK / 2', where: 'Bir T flip-flop frekansı ikiye böler. n tanesi zincirlenirse f_CLK / 2ⁿ: n bitlik sayıcı.' },
+      { p: 'Neden tam yarı? Q her yükselen kenarda bir kez değişir. Q’nun bir tam periyodu (0 → 1 → 0) iki değişim, yani **iki saat periyodu** sürer: T_Q = 2·T_CLK. Görev oranı da saatinki ne olursa olsun %50 çıkar.' },
       { p: '**Ripple yukarı sayıcı:** İkinci flip-flop’un saati birincinin **Q̅** çıkışından alınır. Q₁ 1 → 0 düşerken Q̅₁ 0 → 1 yükselir ve Q₂ döner: tam ikilik taşıma. Durumlar: 00 → 01 → 10 → 11 → 00 (Q₂Q₁).' },
+      { fig: timingPlot, caption: 'Zaman diyagramı: Q₁ her yükselen saat kenarında, Q₂ ise Q₁ her 1 → 0 düştüğünde döner. Q₂’nin periyodu dört saat periyodudur.' },
+      { fig: stateFig, caption: 'Durum diyagramı: dört durum, her yükselen kenarda bir ok. Çıkışlar doğrudan durumdan okunduğu için bu bir Moore makinesidir.' },
       { box: 'tip', text: 'Saat Q₁’den alınırsa (Q̅₁ yerine) Q₂, Q₁’in **yükselişinde** döner: 00 → 11 → 10 → 01 → 00, yani **aşağı** sayıcı.' },
-      { box: 'mistake', text: 'Ripple sayıcıyı yüksek hızda senkron sanmak. Her kat bir öncekinin gecikmesini ekler (t_pd ≈ 10–20 ns/kat); çıkışlar aynı anda değişmez ve kod çözücüde kısa “glitch”ler oluşur. Hızlı tasarımda **senkron sayıcı** (ortak saat + kombinasyonel sonraki-durum mantığı) kullanılır.' },
+      { h: 'Senkron tasarım: durum tablosundan devreye' },
+      { p: 'Senkron sayıcıda tüm flip-flop’lar **aynı** saati görür; sonraki durum kombinasyonel mantıkla hesaplanır. Yöntem: (1) durumları kodla, (2) her durumun sonraki durumunu tabloya yaz, (3) her D girişini bu tablodan Karnaugh ile sadeleştir. 2 bitlik yukarı sayıcı:' },
+      { table: syncTable },
+      { p: 'Q₁ her kenarda döner (D₁ = Q̅₁); Q₂ yalnız Q₁ = 1 iken döner (taşıma), bu da D₂ = Q₂ ⊕ Q₁ verir. Tüm çıkışlar aynı kenardan tek bir t_pd sonra değişir; ara durum oluşmaz.' },
       { box: 'tip', text: 'PRE̅ ve CLR̅ asenkron, aktif-düşük girişlerdir: normal çalışmada **1**’e (VCC) bağlanır. CLR̅’yi kısa süre 0 yapmak sayıcıyı sıfırlar.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: saat kristalinden 1 Hz', q: `Kuvars saat kristali ${XTAL} Hz’dir. 1 Hz elde etmek için kaç T flip-flop zincirlenmeli? 10. katın çıkış frekansı nedir?`, steps: ['Her kat ikiye böler: f_n = f_CLK / 2ⁿ.', `2ⁿ = ${XTAL} ⇒ n = log₂ ${XTAL} = ${N_XTAL}.`, `10. kat: ${XTAL} / 2¹⁰ = ${XTAL / 2 ** 10} Hz.`], result: `${N_XTAL} kat. Saat kristallerinin 2’nin tam kuvveti seçilmesinin nedeni budur.`, verify: [N_XTAL, 15, 0] } },
+      { example: { title: 'Örnek 2: uygulama sayıcısı, 5 Hz saatle', q: `Uygulamadaki sayıcının saatini ${S2.f} Hz yaparsan Q₁ ve Q₂ frekansları, her LED durumunun süresi ve osiloskobun ${S2.win} s’lik penceresinde (0,5 s/böl × 10) görünen Q₂ periyodu sayısı ne olur?`, steps: [`Q₁ = ${S2.f} / 2 = ${fmt(S2.f / 2, 1)} Hz, Q₂ = ${S2.f} / 4 = ${fmt(S2.f / 4)} Hz.`, `Durum her yükselen kenarda değişir: her durum 1/${S2.f} = ${fmt(1 / S2.f, 1)} s sürer; 4 durumluk tur ${fmt(S2_T4, 1)} s.`, `Pencere: ${S2.win} s / ${fmt(S2_T4, 1)} s = ${fmt(S2.win / S2_T4)} periyot.`], result: `Q₂ = ${fmt(S2.f / 4)} Hz; ekranda ${fmt(S2.win / S2_T4)} Q₂ periyodu görünür. Ölçümde tam periyot saymak için pencereyi kenarlarla hizalamak gerekir.`, verify: [S2.win / S2_T4, 6.25, 0.001] } },
+      { example: { title: 'Örnek 3: senkron mod-3 sayıcı', q: 'Q₂Q₁: 00 → 01 → 10 → 00 diye dönen senkron mod-3 sayıcının D₁ ve D₂ denklemlerini çıkar. Kullanılmayan 11 durumuna düşerse ne olur?', steps: ['Durum tablosu: 00 → 01, 01 → 10, 10 → 00; 11 farketmez (X).', 'D₁ (Q₁⁺) yalnız 00’da 1: D₁ = Q̅₂·Q̅₁.', 'D₂ (Q₂⁺) yalnız 01’de 1; 11’i X → 1 sayarsan Q₁ = 1 olan iki hücre 2’li grup olur: D₂ = Q₁.', `Sağlama: 00’dan başlayınca ${CYC3} kenarda başa dönülüyor. 11’den başlarsa ilk kenarda ${FROM11.toString(2).padStart(2, '0')} durumuna geçer, yani döngüye girer.`], result: 'D₁ = Q̅₂·Q̅₁ (bir NOR), D₂ = Q₁ (bir kablo). Sayıcı kendini düzeltir: yasak duruma takılmaz.', verify: [CYC3, 3, 0] } },
+      { h: 'Sık yapılan hatalar ve gerçek dünya' },
+      { box: 'mistake', text: 'Ripple sayıcıyı yüksek hızda senkron sanmak. Her kat bir öncekinin gecikmesini ekler (t_pd ≈ 10–20 ns/kat); çıkışlar aynı anda değişmez ve kod çözücüde kısa “glitch”ler oluşur. Hızlı tasarımda **senkron sayıcı** (ortak saat + kombinasyonel sonraki-durum mantığı) kullanılır.' },
+      { box: 'mistake', text: 'Kullanılmayan durumları unutmak. Mod-3 sayıcıda 11 durumu tasarlanmazsa, açılışta ya da bir gürültüde oraya düşen devre sonsuza dek takılabilir. Her yasak durumun nereye gittiğini tabloyla kontrol et.' },
+      { box: 'note', title: 'Simülatör ile gerçek fark', text: 'Simülatördeki 74HC74 saat kenarında D’yi anında okur: yayılma gecikmesi, kurulma/tutma ihlali ve metastabilite modellenmez, ripple sayıcının ara durumları görünmez. Boşta bırakılan CLR̅/PRE̅ simülatörde 1 kabul edilir; gerçek yongada bu girişler mutlaka VCC’ye bağlanır.' },
+      { recap: ['Ardışık devre: durum (flip-flop) + sonraki durum mantığı; durum saat kenarında güncellenir.', 'D = Q̅ bağlantısı T flip-flop yapar: f/2 ve %50 görev oranı; n kat f/2ⁿ verir.', 'Pozitif kenarlı flip-flop’larla ripple sayıcıda Q̅ zinciri yukarı, Q zinciri aşağı sayar.', 'Senkron tasarım: durum tablosu → her D için Karnaugh; kullanılmayan durumlar farketmez sayılır ama nereye gittikleri kontrol edilir.', 'Kat gecikmeleri ve kurulma/tutma süreleri gerçek hız sınırını belirler.'] },
+      { check: [{ q: 'Saat 1 iken D’yi değiştirirsen Q ne yapar?', a: 'Hiçbir şey. Kenar tetiklemeli flip-flop D’yi yalnız 0 → 1 geçişinde okur; seviye tetiklemeli mandal olsaydı Q, D’yi izlerdi.' }, { q: 'Uygulamadaki saatin görev oranı %30 olsaydı Q₁’in görev oranı ne olurdu?', a: '%50. Q₁ yalnız yükselen kenarlarda döner ve iki kenar arası tam bir periyottur; saatin yüksek kalma süresi sonuca girmez.' }, { q: '3 bitlik ripple yukarı sayıcıda her kat 15 ns gecikmeliyse 011 → 100 geçişinde neler görülür?', a: 'Q₁ 15 ns sonra düşer (010), Q₂ 30 ns sonra düşer (000), Q₃ 45 ns sonra yükselir (100). Yaklaşık 45 ns boyunca kod çözücü 010 ve 000 gibi yanlış değerler okuyabilir.' }, { q: 'Mod-5 sayıcı için en az kaç flip-flop gerekir?', a: '2² = 4 < 5 ≤ 2³ = 8 olduğu için 3. Üç durum kullanılmaz ve farketmez olarak tasarıma katılır.' }] },
     ],
     setup() {
       const L = lab();
