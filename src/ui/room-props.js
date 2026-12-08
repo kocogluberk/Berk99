@@ -770,6 +770,233 @@ export function setFixture(g, on, glow = 3) {
 const fabric = (c) => mat(c, 0.95, 0, { sheen: 0.5, sheenColor: 0xffffff });
 const woodM = (c = 0xa4805c) => mat(c, 0.55, 0, { map: parquetTex('oak') });
 
+// ---------------------------------------------------------------- dekor
+
+/** TV ekranındaki görüntü (dağ, göl, gün batımı) */
+function screenTex() {
+  return canvasTex('tv-screen', 512, 288, (ctx, w, h) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.62);
+    sky.addColorStop(0, '#203a6b');
+    sky.addColorStop(0.55, '#d9774a');
+    sky.addColorStop(1, '#f6c27a');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fff1c9';
+    ctx.beginPath();
+    ctx.arc(w * 0.62, h * 0.5, 22, 0, Math.PI * 2);
+    ctx.fill();
+    const hills = [['#3b3552', 0.5, 0.0], ['#272640', 0.56, 1.7], ['#18192b', 0.62, 3.1]];
+    for (const [c, base, ph] of hills) {
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 8) ctx.lineTo(x, h * base - Math.abs(Math.sin(x / 70 + ph)) * h * 0.14 - Math.sin(x / 23 + ph) * 4);
+      ctx.lineTo(w, h);
+      ctx.fill();
+    }
+    const lake = ctx.createLinearGradient(0, h * 0.66, 0, h);
+    lake.addColorStop(0, '#c86a45');
+    lake.addColorStop(1, '#141a33');
+    ctx.fillStyle = lake;
+    ctx.fillRect(0, h * 0.66, w, h * 0.34);
+    ctx.fillStyle = 'rgba(255,241,201,0.55)';
+    for (let i = 0; i < 9; i++) ctx.fillRect(w * 0.62 - 30 + Math.sin(i) * 10, h * 0.68 + i * 9, 60 - i * 5, 2);
+  }, { repeat: false });
+}
+
+/** Soyut tablo dokusu (tohuma göre farklı) */
+function artTex(seed = 1) {
+  return canvasTex('art-' + seed, 256, 320, (ctx, w, h) => {
+    const r = rng(seed * 7 + 3);
+    const pals = [
+      ['#efe6d6', '#c8553d', '#2d4b5f', '#e8b04b', '#8aa39b'],
+      ['#f1ede4', '#264653', '#2a9d8f', '#e9c46a', '#e76f51'],
+      ['#ece9e2', '#3d405b', '#81b29a', '#f2cc8f', '#e07a5f'],
+    ];
+    const pal = pals[seed % pals.length];
+    ctx.fillStyle = pal[0];
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 7; i++) {
+      ctx.fillStyle = pal[1 + Math.floor(r() * 4)];
+      ctx.globalAlpha = 0.75 + r() * 0.25;
+      const x = r() * w;
+      const y = r() * h;
+      const k = r();
+      ctx.beginPath();
+      if (k < 0.4) ctx.arc(x, y, 20 + r() * 60, 0, Math.PI * 2);
+      else if (k < 0.75) ctx.rect(x - 40, y - 30, 30 + r() * 90, 20 + r() * 80);
+      else {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 60 + r() * 60, y + 20);
+        ctx.lineTo(x + 10, y + 80 + r() * 40);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = pal[1];
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, h * (0.3 + r() * 0.4));
+    ctx.bezierCurveTo(w * 0.3, h * r(), w * 0.7, h * r(), w, h * (0.3 + r() * 0.4));
+    ctx.stroke();
+  }, { repeat: false });
+}
+
+/** Çerçeveli tablo (z = 0 duvar yüzü, +z odaya) */
+function wallArt(w = 0.6, h = 0.8, seed = 1, frameC = 0x1f2024) {
+  const g = new THREE.Group();
+  const fr = mat(frameC, 0.45, frameC === 0x1f2024 ? 0.1 : 0);
+  const t = 0.025;
+  g.add(at(box(w, t, 0.03, fr), 0, h / 2 - t / 2, 0.015));
+  g.add(at(box(w, t, 0.03, fr), 0, -h / 2 + t / 2, 0.015));
+  g.add(at(box(t, h, 0.03, fr), -w / 2 + t / 2, 0, 0.015));
+  g.add(at(box(t, h, 0.03, fr), w / 2 - t / 2, 0, 0.015));
+  g.add(at(box(w - 2 * t, h - 2 * t, 0.004, mat(0xf7f5f0, 0.9)), 0, 0, 0.006));
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t - 0.08, h - 2 * t - 0.08), mat(0xffffff, 0.85, 0, { map: artTex(seed) }));
+  g.add(at(art, 0, 0, 0.009));
+  g.add(at(box(w - 2 * t, h - 2 * t, 0.002, new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.08 })), 0, 0, 0.027));
+  return g;
+}
+
+/** Panel radyatör (pencere altı), vanalar ve borular */
+function radiator(w = 1.2, h = 0.6) {
+  const g = new THREE.Group();
+  const ribs = canvasTex('rad-ribs', 64, 8, (ctx, cw, ch) => {
+    const gr = ctx.createLinearGradient(0, 0, cw, 0);
+    gr.addColorStop(0, '#d9d9d6');
+    gr.addColorStop(0.5, '#ffffff');
+    gr.addColorStop(1, '#d9d9d6');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, cw, ch);
+  });
+  const m = mat(0xffffff, 0.35, 0, { map: ribs.clone() });
+  m.map.repeat.set(w / 0.05, 1);
+  m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping;
+  m.map.userData = {};
+  m.map.needsUpdate = true;
+  g.add(at(rbox(w, h, 0.1, 0.01, m), 0, h / 2 + 0.15, 0.08));
+  g.add(at(box(w, 0.012, 0.1, mat(0xf2f2ef, 0.4)), 0, h + 0.156, 0.08));
+  const chrome = mat(0xd6d8dc, 0.18, 1);
+  for (const sx of [-1, 1]) {
+    g.add(at(cyl(0.011, 0.011, 0.15, chrome, 12), sx * (w / 2 + 0.04), 0.075, 0.08));
+    g.add(at(cyl(0.022, 0.018, 0.06, sx < 0 ? mat(0xf4f4f2, 0.35) : chrome, 16), sx * (w / 2 + 0.04), sx < 0 ? 0.2 : 0.17, 0.08));
+  }
+  for (const sx of [-1, 1]) g.add(at(box(0.03, 0.05, 0.06, mat(0xd0d0cc, 0.4)), sx * (w / 2 - 0.15), h + 0.12, 0.02));
+  return g;
+}
+
+/** Ayaklı lambader (dekor) */
+function floorLamp() {
+  const g = new THREE.Group();
+  const blk = mat(0x1f2024, 0.4, 0.6);
+  g.add(at(cyl(0.16, 0.17, 0.025, blk, 28), 0, 0.0125, 0));
+  g.add(at(cyl(0.012, 0.012, 1.45, blk, 10), 0, 0.74, 0));
+  g.add(at(cyl(0.19, 0.24, 0.3, mat(0xf2ead8, 0.9, 0, { side: THREE.DoubleSide, sheen: 0.4 }), 32, true), 0, 1.55, 0));
+  return g;
+}
+
+/** Sehpa üstü: kitaplar, vazo, kâse */
+function tableDecor() {
+  const g = new THREE.Group();
+  const cols = [0x2d4b5f, 0xc8553d, 0xe8e2d4];
+  cols.forEach((c, i) => {
+    const b = rbox(0.24 - i * 0.02, 0.03, 0.17 - i * 0.01, 0.004, mat(c, 0.7));
+    b.rotation.y = 0.15 * (i - 1);
+    g.add(at(b, -0.25, 0.015 + i * 0.03, 0.02));
+  });
+  const vase = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.05, 0], [0.065, 0.06], [0.04, 0.16], [0.025, 0.2], [0.03, 0.22]].map(([x, y]) => new THREE.Vector2(x, y)), 24), mat(0x3e6b6a, 0.2, 0, { clearcoat: 0.8 }));
+  g.add(at(vase, 0.25, 0, -0.05));
+  const stem = mat(0x6b5a3a, 0.8);
+  for (let i = 0; i < 3; i++) {
+    const st = cyl(0.003, 0.004, 0.35, stem, 5);
+    st.rotation.z = (i - 1) * 0.25;
+    g.add(at(st, 0.25 + (i - 1) * 0.04, 0.37, -0.05));
+  }
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat(0xe9e4da, 0.3, 0, { side: THREE.DoubleSide }));
+  g.add(at(bowl, 0.0, 0.07, 0.1));
+  return g;
+}
+
+/** Duvar saati */
+function wallClock() {
+  const g = new THREE.Group();
+  const face = canvasTex('clock-face', 128, 128, (ctx, w) => {
+    ctx.fillStyle = '#f3efe6';
+    ctx.fillRect(0, 0, w, w);
+    ctx.fillStyle = '#222';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.fillRect(w / 2 + Math.sin(a) * 52 - 2, w / 2 - Math.cos(a) * 52 - 5, 4, i % 3 ? 6 : 12);
+    }
+    ctx.strokeStyle = '#222';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, w / 2);
+    ctx.lineTo(w / 2 + 22, w / 2 - 20);
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, w / 2);
+    ctx.lineTo(w / 2 - 8, w / 2 - 44);
+    ctx.stroke();
+  }, { repeat: false });
+  const rim = cyl(0.16, 0.16, 0.04, mat(0x1f2024, 0.4, 0.3), 40);
+  rim.rotation.x = Math.PI / 2;
+  g.add(at(rim, 0, 0, 0.02));
+  const f = new THREE.Mesh(new THREE.CircleGeometry(0.145, 40), mat(0xffffff, 0.6, 0, { map: face }));
+  g.add(at(f, 0, 0, 0.041));
+  return g;
+}
+
+/** Buzdolabı (kolon tipi) */
+function fridge() {
+  const g = new THREE.Group();
+  const st = mat(0xe4e6e9, 0.32, 0.25, { clearcoat: 0.4 });
+  g.add(at(rbox(0.6, 1.85, 0.62, 0.02, st), 0, 0.925, 0));
+  g.add(at(box(0.596, 0.006, 0.01, mat(0x2a2b2e, 0.5)), 0, 1.22, 0.311));
+  for (const y of [0.95, 1.5]) g.add(at(box(0.02, 0.35, 0.03, mat(0x8f939a, 0.25, 1)), 0.24, y, 0.33));
+  g.add(at(box(0.12, 0.06, 0.003, new THREE.MeshStandardMaterial({ color: 0x0b0e14, emissive: 0x3aa0ff, emissiveIntensity: 0.6 })), -0.15, 1.6, 0.312));
+  return g;
+}
+
+/** Davlumbaz (ocak üstü) */
+function hood(w = 0.6) {
+  const g = new THREE.Group();
+  const st = mat(0xdfe1e4, 0.3, 0.35);
+  g.add(at(box(w, 0.06, 0.5, st), 0, 0, 0));
+  g.add(at(box(w * 0.75, 0.32, 0.25, st), 0, 0.19, -0.12));
+  g.add(at(box(0.25, 0.7, 0.22, st), 0, 0.68, -0.14));
+  g.add(at(box(w - 0.04, 0.004, 0.44, mat(0x6b6f76, 0.5, 0.6)), 0, -0.032, 0));
+  return g;
+}
+
+/** Masa lambası (dekor) */
+function deskLamp() {
+  const g = new THREE.Group();
+  const m = mat(0x2b2d33, 0.35, 0.5);
+  g.add(at(cyl(0.07, 0.075, 0.02, m, 24), 0, 0.01, 0));
+  const a1 = cyl(0.008, 0.008, 0.34, m, 8);
+  a1.rotation.z = 0.35;
+  g.add(at(a1, -0.055, 0.17, 0));
+  const a2 = cyl(0.008, 0.008, 0.3, m, 8);
+  a2.rotation.z = -1.0;
+  g.add(at(a2, 0.0, 0.38, 0));
+  const sh = cyl(0.03, 0.07, 0.1, m, 24, true);
+  sh.rotation.z = -0.5;
+  g.add(at(sh, 0.14, 0.42, 0));
+  return g;
+}
+
+/** Havlu (askıda) ve banyo paspası */
+function towelSet() {
+  const g = new THREE.Group();
+  g.add(at(cyl(0.008, 0.008, 0.6, mat(0xd6d8dc, 0.15, 1), 10).rotateZ(Math.PI / 2), 0, 1.25, 0.06));
+  const t = rbox(0.5, 0.6, 0.03, 0.01, fabric(0x7aa6b8));
+  g.add(at(t, 0, 0.97, 0.07));
+  return g;
+}
+
 function sofa(w = 2.1, color = 0x7f8794) {
   const g = new THREE.Group();
   const f = fabric(color);
@@ -827,10 +1054,12 @@ function tvUnit(w = 1.8) {
   for (let i = 0; i < 3; i++) g.add(at(box(w / 3 - 0.01, 0.38, 0.004, mat(0xe2ddd2, 0.45)), -w / 3 + (i * w) / 3, 0.29, 0.212));
   const tv = new THREE.Group();
   tv.add(at(rbox(1.23, 0.71, 0.03, 0.006, mat(0x111216, 0.25, 0.3)), 0, 0, 0));
-  tv.add(at(box(1.2, 0.68, 0.002, mat(0x05070c, 0.05, 0, { clearcoat: 1, clearcoatRoughness: 0.05 })), 0, 0, 0.016));
+  tv.add(at(box(1.2, 0.68, 0.002, mat(0xffffff, 0.08, 0, { map: screenTex(), emissive: 0xffffff, emissiveMap: screenTex(), emissiveIntensity: 0.55, clearcoat: 1, clearcoatRoughness: 0.05 })), 0, 0, 0.016));
   tv.add(at(box(0.3, 0.02, 0.2, mat(0x222327, 0.3, 0.6)), 0, -0.4, 0.04));
   tv.add(at(box(0.05, 0.06, 0.03, mat(0x222327, 0.3, 0.6)), 0, -0.37, 0.0));
   g.add(at(tv, 0, 0.92, 0.05));
+  g.add(at(rbox(0.7, 0.06, 0.09, 0.02, mat(0x1d1e22, 0.6)), 0, 0.53, 0.12));
+  g.add(at(rbox(0.3, 0.04, 0.2, 0.01, mat(0x18191d, 0.4)), w / 2 - 0.3, 0.52, 0.05));
   return g;
 }
 
@@ -891,7 +1120,10 @@ function deskSet(withMonitor = true) {
     mon.add(at(box(0.22, 0.01, 0.16, mat(0x2b2b2e, 0.4, 0.6)), 0, 0.005, -0.02));
     g.add(at(mon, 0, 0.75, -0.2));
     g.add(at(rbox(0.42, 0.015, 0.13, 0.004, mat(0xe8e8e8, 0.5)), 0, 0.758, 0.1));
+    g.add(at(rbox(0.06, 0.012, 0.1, 0.005, mat(0xe8e8e8, 0.5)), 0.32, 0.757, 0.1));
   }
+  g.add(at(deskLamp(), -0.55, 0.75, -0.18));
+  [0x2d4b5f, 0xc8553d].forEach((c, i) => g.add(at(rbox(0.2, 0.025, 0.28, 0.004, mat(c, 0.7)), 0.5, 0.763 + i * 0.025, -0.15)));
   const ch = chair(0x30343c);
   ch.rotation.y = Math.PI;
   g.add(at(ch, 0, 0, 0.6));
@@ -908,7 +1140,7 @@ function kitchen(len) {
   for (let i = 0; i < n; i++) {
     g.add(at(rbox(0.596, 0.76, 0.56, 0.004, front), -w / 2 + 0.3 + i * 0.6, 0.48, 0));
     g.add(at(box(0.2, 0.012, 0.02, mat(0x9ea3aa, 0.3, 0.9)), -w / 2 + 0.3 + i * 0.6, 0.8, 0.29));
-    g.add(at(rbox(0.596, 0.7, 0.34, 0.004, front), -w / 2 + 0.3 + i * 0.6, 1.85, -0.11));
+    if (i !== n - 2) g.add(at(rbox(0.596, 0.7, 0.34, 0.004, front), -w / 2 + 0.3 + i * 0.6, 1.85, -0.11));
   }
   g.add(at(rbox(w + 0.02, 0.04, 0.62, 0.004, top), 0, 0.88, 0.02));
   // evye + ocak
@@ -922,6 +1154,13 @@ function kitchen(len) {
   }
   // tezgâh arası seramik
   g.add(at(box(w, 0.6, 0.01, mat(0xffffff, 0.15, 0, { map: tileTex('wall') })), 0, 1.2, -0.28));
+  // davlumbaz (ocak üstü)
+  g.add(at(hood(0.6), w / 2 - 0.9, 1.62, -0.03));
+  // tezgâh üstü: meyve kâsesi, kesme tahtası
+  g.add(at(rbox(0.36, 0.02, 0.24, 0.006, woodM(0xc49a6c)), -w / 2 + 1.25, 0.91, -0.05));
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat(0xf1ede4, 0.3, 0, { side: THREE.DoubleSide }));
+  g.add(at(bowl, 0.1 - (w > 2.4 ? 0.3 : 0), 1.0, 0.0));
+  for (const [x, z, c] of [[0.07, 0.02, 0xd94841], [0.13, -0.02, 0xf2c14e], [0.09, -0.04, 0x7bb04a]]) g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 10), mat(c, 0.4)), x - (w > 2.4 ? 0.3 : 0), 0.94, z));
   return g;
 }
 
@@ -948,6 +1187,10 @@ function bathroom(L, W) {
   sh.add(at(box(0.9, 2.0, 0.008, new THREE.MeshPhysicalMaterial({ color: 0xdff0f2, roughness: 0.05, transparent: true, opacity: 0.25 })), 0, 1.05, 0.45));
   sh.add(at(cyl(0.12, 0.12, 0.01, mat(0xd6d8dc, 0.15, 1), 24), 0, 2.05, -0.3));
   g.add(at(sh, L / 2 - 0.5, 0, -W / 2 + 0.5));
+  const tw = towelSet();
+  g.add(at(tw, -L / 2 + 0.02, 0, 0.1).rotateY(Math.PI / 2));
+  const bm = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.012, 0.45), fabric(0x9cc2cf));
+  g.add(at(bm, L / 2 - 0.5, 0.006, -W / 2 + 1.25));
   return g;
 }
 
@@ -1038,12 +1281,24 @@ function rug(w, d, tone) {
 export function furnish(room, L, W) {
   const g = new THREE.Group();
   const fit = (w, d) => L >= w && W >= d;
+  const winW = Math.min(1.8, L * 0.4);
+  // duvara asılanlar duvar grubuna takılır (duvar gizlenince onlar da gizlenir): { face, along, y, obj }
+  const wallItems = [];
+  g.userData.wallItems = wallItems;
+  const onWall = (face, along, y, obj) => wallItems.push({ face, along, y, obj });
+  // pencere altına radyatör; sol duvara (pano ve zayıf akım kutusundan uzak) tablo
+  const rad = () => onWall('N', 0, 0, radiator(Math.max(0.6, Math.min(1.4, winW - 0.2)), 0.55));
+  const artW = (seed, y = 1.55, w = 0.55, h = 0.75) => {
+    if (W < 3) return;
+    onWall('W', -W / 2 + Math.max(0.9, (W - 2.2) / 2), y, wallArt(w, h, seed));
+  };
   if (room === 'living' || room === 'corridor' || room === 'child') {
     if (room === 'corridor') {
       g.add(at(rug(Math.min(L - 0.8, 3), 0.8, 'red'), 0, 0, 0));
       if (fit(2, 1.6)) g.add(at(plant(1.2), L / 2 - 0.35, 0, -W / 2 + 0.35));
       const console_ = tableModel(1.1, 0.35, 0.8, woodM(0x8a6a4c));
       g.add(at(console_, 0.3, 0, -W / 2 + 0.25));
+      onWall('N', 0.3, 1.45, wallArt(0.9, 0.6, 3));
     } else if (room === 'child') {
       if (fit(3, 3)) g.add(at(bed(0.9, 1.95), L / 2 - 0.55, 0, -W / 2 + 1.05));
       if (fit(3, 2.5)) {
@@ -1053,6 +1308,8 @@ export function furnish(room, L, W) {
       }
       g.add(at(rug(1.6, 1.2, 'blue'), 0, 0, 0.3));
       if (fit(3.5, 3)) g.add(at(shelf(0.8, 1.6), -L / 2 + 0.17, 0, -0.2).rotateY(Math.PI / 2));
+      rad();
+      if (fit(3, 3)) onWall('E', -W / 2 + 1.05, 1.5, wallArt(0.5, 0.5, 2, 0xd9b48a));
     } else {
       const sw = Math.min(2.4, L - 1.6);
       if (fit(3, 3)) {
@@ -1062,7 +1319,12 @@ export function furnish(room, L, W) {
         const tv = tvUnit(Math.min(1.8, L - 2));
         tv.rotation.y = Math.PI;
         g.add(at(tv, 0.6, 0, W / 2 - 0.3));
+        g.add(at(tableDecor(), 0.2, 0.4, 0.05));
+        g.add(at(floorLamp(), 0.2 - sw / 2 - 0.3, 0, -W / 2 + 0.35));
+        if (fit(4, 3.4)) onWall('E', W / 2 - 0.55, 1.9, wallClock());
       }
+      rad();
+      artW(1);
       if (fit(3.5, 3)) g.add(at(plant(1.3), L / 2 - 0.35, 0, -W / 2 + 0.35));
       if (fit(4, 3.4)) g.add(at(shelf(0.9, 2), L / 2 - 0.17, 0, -0.1).rotateY(-Math.PI / 2));
     }
@@ -1073,14 +1335,21 @@ export function furnish(room, L, W) {
       for (const sx of [-1, 1]) g.add(at(nightstand(), 0.3 + sx * (Math.min(1.6, L - 1.4) / 2 + 0.3), 0, -W / 2 + 0.25));
       g.add(at(rug(2.2, 1.4, 'grey'), 0.3, 0, -W / 2 + 1.6));
     }
+    artW(2, 1.5, 0.5, 0.7);
     if (fit(3.6, 3.4)) {
       const wd = wardrobe(Math.min(1.8, W - 1.8));
       wd.rotation.y = -Math.PI / 2;
       g.add(at(wd, L / 2 - 0.31, 0, 0.3));
     }
   } else if (room === 'kitchen') {
-    const kl = Math.min(L - 0.6, 3.6);
-    g.add(at(kitchen(kl), L / 2 - kl / 2 - 0.3 > -L / 2 ? 0.2 : 0, 0, -W / 2 + 0.29));
+    // arka duvar: [buzdolabı] [tezgâh] [fırın kolonu (tesisattan, L/2 − 0,6)]
+    const hasF = L >= 3.6;
+    const x1 = L / 2 - 0.92;
+    const kl = Math.min(x1 - (-L / 2 + (hasF ? 0.7 : 0.1)), 4.2);
+    const kw = Math.max(2, Math.floor(kl / 0.6)) * 0.6;
+    g.add(at(kitchen(kl), x1 - kw / 2, 0, -W / 2 + 0.29));
+    if (hasF) g.add(at(fridge(), -L / 2 + 0.36, 0, -W / 2 + 0.33));
+    if (fit(3, 3)) onWall('W', W / 2 - 1.6, 1.95, wallClock());
     if (fit(3, 3.2)) {
       g.add(at(tableModel(1.2, 0.8, 0.75, woodM(0xb79063)), 0, 0, 0.5));
       for (const [x, z, ry] of [[-0.35, -0.05, 0], [0.35, -0.05, 0], [-0.35, 1.05, Math.PI], [0.35, 1.05, Math.PI]]) {
@@ -1096,12 +1365,16 @@ export function furnish(room, L, W) {
     for (let i = 0; i < n; i++) g.add(at(deskSet(true), -L / 2 + 1.3 + i * 1.6, 0, -W / 2 + 0.75));
     if (fit(3.5, 3.4)) g.add(at(shelf(0.9, 2), L / 2 - 0.17, 0, 0.4).rotateY(-Math.PI / 2));
     if (fit(3, 3)) g.add(at(plant(1.2), L / 2 - 0.35, 0, -W / 2 + 0.35));
+    rad();
+    artW(3);
   } else if (room === 'class') {
     g.add(classroom(L, W));
     const board = new THREE.Group();
     board.add(at(box(Math.min(3.6, L - 1.6), 1.2, 0.03, mat(0xf8f8f6, 0.12, 0, { clearcoat: 0.8 })), 0, 1.5, 0));
     board.add(at(box(Math.min(3.6, L - 1.6) + 0.06, 0.04, 0.08, mat(0x9ea3aa, 0.3, 0.9)), 0, 0.88, 0.03));
     g.add(at(board, L / 2 - 0.02, 0, 0).rotateY(-Math.PI / 2));
+    rad();
+    onWall('W', -W / 2 + 1.2, 2.2, wallClock());
   } else if (room === 'shop') {
     g.add(shopShelves(L, W));
     const counter = new THREE.Group();

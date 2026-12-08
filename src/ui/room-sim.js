@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { luxGrid, lampGrid, heatRGB, dropColor, pathLength, pointAt, lineLayout, apartmentLayout, lampsOn, onHoursUntil, daylight, clockText, roomInstall } from './room-model.js';
+import { luxGrid, lampGrid, heatRGB, dropColor, pathLength, pointAt, lineLayout, apartmentLayout, lampsOn, onHoursUntil, daylight, clockText, roomInstall, CIRCUIT_COLORS } from './room-model.js';
 import { fixtureById, beamM, FIXTURE_TYPES } from './fixtures.js';
 import { socketById } from './sockets.js';
 import {
@@ -125,6 +125,36 @@ function cableTube(pts, radius, color, emissive = 0.35) {
   const segs = Math.max(16, Math.round(pathLength(pts) * 10));
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.5, emissive: color, emissiveIntensity: emissive });
   return new THREE.Mesh(new THREE.TubeGeometry(polyCurve(pts), segs, radius, 8, false), m);
+}
+
+/** Spiral (koruge) boru dokusu: halkalı, yarı saydam gri */
+let ribTex = null;
+function conduitTube(pts, radius) {
+  if (!ribTex) {
+    const cv = document.createElement('canvas');
+    cv.width = 32;
+    cv.height = 4;
+    const ctx = cv.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 32, 0);
+    g.addColorStop(0, '#6d737c');
+    g.addColorStop(0.5, '#e4e7ec');
+    g.addColorStop(1, '#6d737c');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 32, 4);
+    ribTex = new THREE.CanvasTexture(cv);
+    ribTex.colorSpace = THREE.SRGBColorSpace;
+    ribTex.wrapS = ribTex.wrapT = THREE.RepeatWrapping;
+    ribTex.userData.keep = true;
+  }
+  const len = pathLength(pts);
+  const tex = ribTex.clone();
+  tex.userData = {};
+  tex.repeat.set(Math.max(1, Math.round(len * 60)), 1);
+  tex.needsUpdate = true;
+  const m = new THREE.MeshStandardMaterial({ color: 0xc4c9d1, map: tex, roughness: 0.55, transparent: true, opacity: 0.38, depthWrite: false });
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(polyCurve(pts), Math.max(16, Math.round(len * 10)), radius, 10, false), m);
+  mesh.renderOrder = 2;
+  return mesh;
 }
 
 export class RoomSim {
@@ -646,7 +676,14 @@ export class RoomSim {
     if (doorSpec) this.mount(doorModel(doorSpec.x1 - doorSpec.x0, doorSpec.h, WALL_T), 'S', (doorSpec.x0 + doorSpec.x1) / 2, 0);
     if (winSpec) this.mount(windowModel(winSpec.x1 - winSpec.x0, winSpec.y1 - winSpec.y0, WALL_T), 'N', 0, winSpec.y0);
     this.root.add(g);
-    if (furniture) this.root.add(furnish(room, L, W));
+    if (furniture) {
+      const fg = furnish(room, L, W);
+      for (const w of fg.userData.wallItems || []) {
+        w.obj.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
+        this.mount(w.obj, w.face, w.along, w.y);
+      }
+      this.root.add(fg);
+    }
     this.bounds = { L, W, H: wallH };
     this.labelScale = Math.min(2.4, Math.max(1, Math.max(L, W) / 5.5));
     return { door: doorSpec, window: winSpec, finish: fin };
@@ -675,6 +712,16 @@ export class RoomSim {
       const m = buatModel();
       this.mount(m, b.face, b.face === 'N' || b.face === 'S' ? b.p[0] : b.p[2], b.p[1]);
       const box = flushBox([]);
+      // içinde üç klemens (L, N, PE)
+      ['#7a4a26', '#2f6fdc', '#9bc53d'].forEach((c, i) => {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.018, 0.012), new THREE.MeshStandardMaterial({ color: 0xf2f2ef, roughness: 0.4 }));
+        w.position.set((i - 1) * 0.016, 0, -0.02);
+        const lev = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.005, 0.012), new THREE.MeshStandardMaterial({ color: 0xf28c28, roughness: 0.45 }));
+        lev.position.set((i - 1) * 0.016, 0.011, -0.02);
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 0.03, 6), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }));
+        core.position.set((i - 1) * 0.016, -0.022, -0.02);
+        box.add(w, lev, core);
+      });
       this.mount(box, b.face, b.face === 'N' || b.face === 'S' ? b.p[0] : b.p[2], b.p[1]);
       this.xrayObjs.push(box);
     }
@@ -730,6 +777,11 @@ export class RoomSim {
       if (Array.isArray(col)) cg.add(gradientTube(c.main, 0.011, col[0], col[1]));
       else cg.add(cableTube(c.main, 0.009, col));
       for (const b of c.branches) cg.add(cableTube(b, 0.008, Array.isArray(col) ? col[0] : col));
+      // kablonun içinden geçtiği boru (sıva altı spiral boru)
+      if (!c.noConduit) {
+        cg.add(conduitTube(c.main, c.id === 'light' ? 0.017 : 0.02));
+        for (const b of c.branches) cg.add(conduitTube(b, 0.017));
+      }
       if (withLabels) {
         // en uzun yatay parçanın ortasına kısa etiket
         let best = null;
@@ -745,6 +797,25 @@ export class RoomSim {
           cg.add(s);
         }
       }
+    }
+    if (withLabels) {
+      // tesisat noktalarının adları (yalnız Tesisat görünümünde)
+      const ls = 0.13 * (this.labelScale || 1);
+      const tagAt = (text, face, p, dy, border) => {
+        const tg = label(text, { h: ls, border });
+        const q = this.wallGroups[face];
+        const along = face === 'N' || face === 'S' ? p[0] : p[2];
+        const lx = face === 'N' ? along : face === 'S' ? -along : face === 'W' ? -along : along;
+        tg.position.set(lx, p[1] + dy, 0.12);
+        q.add(tg);
+        tg.userData.xray = true;
+        this.xrayObjs.push(tg);
+      };
+      tagAt(this.t('Sigorta kutusu'), 'W', inst.panel.p, 0.4, '#9aa3b2');
+      tagAt(this.t('Anahtar') + ' · 1,05 m', 'S', inst.switch.p, -0.17, CIRCUIT_COLORS.light);
+      for (const b of inst.buat) tagAt(this.t('Buat'), b.face, b.p, -0.14, CIRCUIT_COLORS.light);
+      inst.sockets.forEach((sk, i) => tagAt(`P${i + 1}`, sk.face, sk.p, 0.15, CIRCUIT_COLORS.socket));
+      if (inst.weakBox) tagAt(this.t('Zayıf akım kutusu'), 'W', inst.weakBox.p, -0.27, CIRCUIT_COLORS.weak);
     }
     this.root.add(cg);
     this.xrayObjs.push(cg);
@@ -767,7 +838,12 @@ export class RoomSim {
 
   circuitLegend(circuits, note = true) {
     return `<div class="rs-circ">${circuits
-      .map((c) => `<div class="rs-row"><span><i class="rs-sw" style="background:${c.color}"></i>${esc(this.t(c.name))}</span><b>${esc(c.cable.replace('NYM ', ''))} · ${esc(c.breaker)} · ${nf(c.len, 1)} m</b></div>`)
+      .map((c) => {
+        const pts = (c.points || []).filter(([n]) => n > 0).map(([n, w]) => `${n} ${this.t(w)}`).join(' · ');
+        const cores = (c.cores || []).map((k) => `<i class="rs-core" style="background:${k}"></i>`).join('');
+        const sub = c.conduit ? `<div class="rs-sub2">${cores}<span>${esc(this.t(c.conduit))}${pts ? ' · ' + esc(pts) : ''}</span></div>` : '';
+        return `<div class="rs-row"><span><i class="rs-sw" style="background:${c.color}"></i>${esc(this.t(c.name))}</span><b>${esc(c.cable.replace('NYM ', ''))} · ${esc(c.breaker)} · ${nf(c.len, 1)} m</b></div>${sub}`;
+      })
       .join('')}</div>${note ? `<p class="rs-note">${esc(this.t('Kablolar duvarda tesisat bölgelerinden (sarı şeritler: tavandan ve yerden 15–45 cm) yatay, köşe ve kapı kenarlarından dikey gider. Duvara delik açarken bu bölgelerden kaçın. Uzunluklar kutu paylarıyla birlikte metrajdır.'))}</p>` : ''}`;
   }
 

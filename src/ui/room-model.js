@@ -460,6 +460,15 @@ export function roomInstall(o) {
     circuits.push({ id: 'weak', name: 'TV / data (zayıf akım)', cable: 'Cat6 + RG6 koaksiyel', breaker: '—', color: CIRCUIT_COLORS.weak, main, branches: [] });
   }
 
+  // ayrıntılar: boru çapı, damar renkleri, bağlı nokta sayısı
+  const CORES = ['#7a4a26', '#2f6fdc', '#9bc53d'];
+  const meta = {
+    light: { conduit: 'Ø16 mm spiral boru', cores: CORES, points: [[lampsOut.length, 'armatür'], [1, 'anahtar'], [buat.length, 'buat']] },
+    socket: { conduit: 'Ø20 mm spiral boru', cores: CORES, points: [[sockets.length, 'priz']] },
+    special: { conduit: 'Ø20 mm spiral boru', cores: CORES, points: [[1, 'çıkış']] },
+    weak: { conduit: 'Ø20 mm ayrı boru', cores: ['#3b82f6', '#f97316', '#111827'], points: [[1, 'TV + data prizi']] },
+  };
+  for (const c of circuits) Object.assign(c, meta[c.id]);
   for (const c of circuits) c.len = pathLength(c.main) + c.branches.reduce((t, b) => t + pathLength(b), 0) + SLACK * (1 + (c.id === 'light' ? lampsOut.length + 1 : c.id === 'socket' ? sockets.length : 1));
   return { L, W, H, door, window, panel, weakBox, switch: sw, buat, lamps: lampsOut, sockets, special, weakOut, circuits, zones: { top: yTop, bottom: 0.3 } };
 }

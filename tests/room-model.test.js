@@ -157,3 +157,16 @@ test('lümen hesaplayıcısı model seçince akı/güç alanlarını doldurur; d
     }
   }
 });
+
+test('tesisat: her devrede boru, damar renkleri ve nokta sayısı var', () => {
+  const inst = roomInstall({ L: 5, W: 4, H: 2.8, lamps: [[-1, -1], [1, -1], [-1, 1], [1, 1]], sockets: 5, socketH: 0.3, special: 'klima', weak: true });
+  assert.equal(inst.circuits.length, 4);
+  for (const c of inst.circuits) {
+    assert.match(c.conduit, /^Ø(16|20) mm/);
+    assert.equal(c.cores.length, 3);
+    assert.ok(c.points.every(([n, w]) => n >= 1 && typeof w === 'string'));
+  }
+  const light = inst.circuits.find((c) => c.id === 'light');
+  assert.deepEqual(light.points[0], [4, 'armatür']);
+  assert.deepEqual(inst.circuits.find((c) => c.id === 'socket').points[0], [5, 'priz']);
+});
