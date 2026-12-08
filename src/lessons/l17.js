@@ -1,9 +1,12 @@
 // Seviye 17 — Elektronik I (üniversite)
 // Diyot modelleri ve yük doğrusu, kırpıcı/kenetleyici/katlayıcı, BJT kutuplama, ortak emetör yükselteç, MOSFET ortak kaynak.
-import { lab, first, I, V, scopePP, plot, sketch, sym, byLabel } from './kit.js';
+import { lab, first, I, V, scopePP, plot, sketch, sym, byLabel, loopSketch, ARROW_DEF } from './kit.js';
+import { DIODE_MODELS, BJT_MODELS, NMOS_MODELS, mosI } from '../parts/semi.js';
+import { VT as VT_SIM } from '../parts/util.js';
 
-const VT = 0.02585;
+const VT = VT_SIM; // 0,02585 V (25 °C), simülatörle aynı sabit
 const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+const mA = (a, d = 2) => fmt(a * 1000, d);
 
 /** Osiloskop kanalının son penceredeki en büyük / en küçük değeri */
 export function scopeMinMax(x, scope, ch) {
@@ -28,14 +31,77 @@ export function scopeGain(x) {
   return a && b ? b / a : 0;
 }
 
-// 17.1 diyot: 1N4148 modeli (0,72 V @ 10 mA, n = 1,9)
-const NVT = 1.9 * VT;
+// 17.1 diyot: 1N4148 modeli (0,72 V @ 10 mA, n = 1,9), parametreler src/parts/semi.js’ten
+const D4148 = DIODE_MODELS['1N4148'].p;
+const NVT = D4148.nVt; // n·V_T = 1,9 · 25,85 mV
+const N4148 = NVT / VT;
+const IS4148 = D4148.Is;
+const vdOf = (Id) => NVT * Math.log(Id / IS4148 + 1); // Shockley’in tersi
 function diodeOp(Vs, R) {
   let Id = (Vs - 0.7) / R;
   for (let i = 0; i < 60; i++) Id = (Vs - (0.72 + NVT * Math.log(Math.max(Id, 1e-9) / 0.01))) / R;
   return { Id, Vd: Vs - Id * R };
 }
+/** Basit yineleme adımları: I_k = (V_s − V_D,k−1)/R, V_D,k = nV_T·ln(I_k/I_S) */
+function diodeIter(Vs, R, k = 3) {
+  const out = [];
+  let vd = 0.7;
+  for (let i = 0; i < k; i++) {
+    const id = (Vs - vd) / R;
+    vd = vdOf(id);
+    out.push({ id, vd });
+  }
+  return out;
+}
 const D1 = diodeOp(5, 1000);
+// Parçalı doğrusal model: 1 mA ve 10 mA noktalarından geçen doğru
+const PWL_RD = (vdOf(0.01) - vdOf(0.001)) / 0.009;
+const PWL_VG = vdOf(0.001) - 0.001 * PWL_RD;
+const PWL_I = (5 - PWL_VG) / (1000 + PWL_RD);
+// Örnekler
+const DX1 = diodeOp(12, 2200);
+const DX1_IT = diodeIter(12, 2200, 3);
+const DX2 = diodeOp(3, 1000);
+const DX2_RD = NVT / DX2.Id;
+const DX3_RD = NVT / DX1.Id;
+const DX3_VD = (0.1 * DX3_RD) / (2200 + DX3_RD); // 100 mV tepe dalgalanmanın diyottaki payı
+
+// 17.2 kırpıcı: R = 1 kΩ + jeneratörün 50 Ω iç direnci, iki 1N4148
+const R_CLIP = 1000 + 50;
+/** Kırpıcı çıkışı: (v_g − v)/R = I_D1(v − V_b) − I_D2(−v), yarılama ile */
+function clipOut(vin, Vb, R = R_CLIP) {
+  const Id = (v) => IS4148 * (Math.exp(v / NVT) - 1);
+  let lo = -Math.abs(vin) - Math.abs(Vb) - 2;
+  let hi = Math.abs(vin) + Math.abs(Vb) + 2;
+  for (let i = 0; i < 80; i++) {
+    const m = (lo + hi) / 2;
+    const f = (vin - m) / R - Id(m - Vb) + Id(-m);
+    if (f > 0) lo = m;
+    else hi = m;
+  }
+  return (lo + hi) / 2;
+}
+// Örnek 1 (sabit düşüm): 10 V tepe, V_bias = 4 V, R = 1 kΩ
+const CX1_HI = 4 + 0.7;
+const CX1_I = (10 - CX1_HI) / 1000;
+// Örnek 2 (uygulama devresi, V_bias = 1,5 V): tepe akımı yinelemesi
+const CX2_IT = [];
+{
+  let v = 1.5 + 0.7;
+  for (let i = 0; i < 3; i++) {
+    const id = (5 - v) / R_CLIP;
+    v = 1.5 + vdOf(id);
+    CX2_IT.push({ id, v });
+  }
+}
+const CX2_HI = clipOut(5, 1.5);
+// Örnek 3: Arduino girişi koruması, 12 V hata, R = 10 kΩ, 5 V’a ve GND’ye 1N4148
+const CX3_I = (() => {
+  let id = (12 - 5.7) / 10000;
+  for (let i = 0; i < 40; i++) id = (12 - 5 - vdOf(id)) / 10000;
+  return id;
+})();
+const CX3_VIN = 5 + vdOf(CX3_I);
 
 // 17.3 BJT gerilim bölücü kutuplama: 12 V, R1 = 22k, R2 = 4,7k, RC = 2,2k, RE = 470
 export function bjtQ(beta, Is) {
