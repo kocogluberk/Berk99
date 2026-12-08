@@ -135,6 +135,203 @@ const dispPlot = plot({
   ylabel: 'normalize',
 });
 
+// ------------------------------------------------------------------ konu anlatımı: örnek sayıları ve şekiller
+// Çözümlü örneklerdeki bütün sayılar buradaki sabitlerden üretilir (verify ile el hesabına karşı denetlenir).
+const Q_E = 1.602e-19; // C
+/** Bilimsel gösterim: 2,82·10⁻⁴ */
+const sci = (v, d = 2) => {
+  const [m, e] = v.toExponential(d).split('e');
+  const up = { '-': '⁻', '+': '', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+  return `${m.replace('.', ',')}·10${[...e].map((ch) => up[ch]).join('')}`;
+};
+/** Uzunluğu uygun birimle yaz (km, m, cm, nm). */
+const lenStr = (m) => (m >= 1000 ? `${fmt(m / 1000, 0)} km` : m >= 1 ? `${fmt(m, 0)} m` : m >= 0.01 ? `${fmt(m * 100, 1)} cm` : `${fmt(m * 1e9, 0)} nm`);
+/** Küçük gerilimi uygun birimle yaz (mV, µV, nV, pV). */
+const voltStr = (v) => (v >= 1e-3 ? `${fmt(v * 1e3, 2)} mV` : v >= 1e-6 ? `${fmt(v * 1e6, 1)} µV` : v >= 1e-9 ? `${fmt(v * 1e9, 1)} nV` : `${fmt(v * 1e12, 0)} pV`);
+
+// 24.1 örnekleri
+const PP = { A: 50e-4, d: 0.2e-3, er: 3.3, V: 10 }; // polyester film kondansatör
+const PP_C = (EPS0 * PP.er * PP.A) / PP.d; // F
+const PP_E = PP.V / PP.d; // V/m
+const SPH = { r: 0.15, Eb: 3e6 }; // Van de Graaff kubbesi, havanın delinme alanı
+const SPH_Q = 4 * Math.PI * EPS0 * SPH.r ** 2 * SPH.Eb; // C
+const SH = { C2: 150, R: 470 }; // uygulama devresi, farklı C2
+const SH_CS = (C1 * SH.C2) / (C1 + SH.C2); // µF, seri eşdeğer
+const SH_V = (C1 * V1) / (C1 + SH.C2);
+const SH_W = 0.5 * SH_CS * 1e-6 * V1 ** 2; // J
+const SH_TAU = SH.R * SH_CS * 1e-6; // s
+const WE1 = 0.5 * EPS0 * 1e6 ** 2; // J/m³, 1 MV/m havada
+// 24.2 örnekleri
+const WIRE = { I: 10, r: 0.05 };
+const WIRE_B = (MU0 * WIRE.I) / (2 * Math.PI * WIRE.r); // T
+const AIRC = { N: 300, D: 0.02, l: 0.05 };
+const AIRC_A = Math.PI * (AIRC.D / 2) ** 2;
+const AIRC_L = (MU0 * AIRC.N ** 2 * AIRC_A) / AIRC.l; // H
+const RL = { R: 220, L: 2, t: 0.01 };
+const RL_RT = RL.R + GEN_R + 10;
+const RL_TAU = RL.L / RL_RT; // s
+const RL_I = 5 / RL_RT; // A
+const RL_IT = RL_I * (1 - Math.exp(-RL.t / RL_TAU)); // A
+const WM1 = 1 / (2 * MU0); // J/m³, 1 T havada
+// 24.3 örnekleri
+const RAIL = { B: 0.5, l: 0.2, v: 3, R: 2 };
+const RAIL_E = RAIL.B * RAIL.l * RAIL.v;
+const RAIL_I = RAIL_E / RAIL.R;
+const RAIL_F = RAIL.B * RAIL_I * RAIL.l;
+const QI = { N: 20, D: 0.04, B: 0.5e-3, f: 125e3 };
+const QI_A = Math.PI * (QI.D / 2) ** 2;
+const QI_PHI = QI.B * QI_A;
+const QI_E = QI.N * 2 * Math.PI * QI.f * QI_PHI; // V tepe
+const TR = { V1: 24, n: 0.5, Lm: 2, R: 1000 };
+const TR_I2 = (TR.n * TR.V1) / TR.R; // A
+const TR_IR = TR.n * TR_I2; // A, primere yansıyan
+const TR_IM = TR.V1 / (2 * Math.PI * 50 * TR.Lm); // A, mıknatıslanma
+const TR_I1 = Math.hypot(TR_IR, TR_IM);
+const CHK3 = 100 * 2 * Math.PI * 50 * 2e-3; // V, kendini sına
+// 24.4 örnekleri
+const SPK = { N: 60, d: 0.025, B: 1, I: 0.5 };
+const SPK_L = SPK.N * Math.PI * SPK.d;
+const SPK_F = SPK.B * SPK.I * SPK_L;
+const HALL2 = { t: 0.2e-3, n: 5e21, I: 2e-3, VH: 0.5e-3 };
+const HALL2_NQT = HALL2.n * Q_E * HALL2.t;
+const HALL2_B = (HALL2.VH * HALL2_NQT) / HALL2.I; // T
+const HT = { I: 5e-3, B: 0.02, t: 0.2e-3 }; // tablo koşulları
+const vh = (n) => (HT.I * HT.B) / (n * Q_E * HT.t);
+const RLY = { V: 5, R: 70, pull: 0.045, k: 1.3 };
+const RLY_I = RLY.k * RLY.pull;
+const RLY_RS = RLY.V / RLY_I - RLY.R;
+const RLY_I15 = RLY.V / (RLY.R + 15);
+const RLY_P15 = RLY_I15 ** 2 * RLY.R;
+const RLY_P0 = RLY.V ** 2 / RLY.R;
+// 24.5 örnekleri
+const C_CALC = 1 / Math.sqrt(MU0 * EPS0);
+const ETA0 = Math.sqrt(MU0 / EPS0);
+const LAM433 = C_LIGHT / 433e6;
+const FR4 = { er: 4.4, l: 0.15 };
+const FR4_V = C_LIGHT / Math.sqrt(FR4.er);
+const FR4_T = FR4.l / FR4_V;
+const AC5 = { f: 500, C: 0.1e-6, Rs: 100 };
+const AC5_XC = 1 / (2 * Math.PI * AC5.f * AC5.C);
+const AC5_Z = Math.hypot(AC5.Rs + GEN_R, AC5_XC);
+const AC5_I = (5 / AC5_Z) * 1000; // mA tepe
+const AC5_PH = (Math.atan(AC5_XC / AC5.Rs) * 180) / Math.PI;
+const SPEC = [
+  ['50 Hz (şebeke)', 50],
+  ['5 kHz (simülatördeki jeneratörün üst sınırı)', 5e3],
+  ['1 MHz (orta dalga radyo)', 1e6],
+  ['5 GHz (Wi-Fi)', 5e9],
+  ['540 THz (yeşil ışık)', 540e12],
+];
+
+const pointFig = sketch(
+  `${ARROW_DEF}<circle cx="190" cy="85" r="48" fill="none" class="sk-a" style="stroke-dasharray:5 4"/>${[0, 45, 90, 135, 180, 225, 270, 315]
+    .map((a) => {
+      const r = (a * Math.PI) / 180;
+      return sym.arrow((190 + 16 * Math.cos(r)).toFixed(1), (85 + 16 * Math.sin(r)).toFixed(1), (190 + 70 * Math.cos(r)).toFixed(1), (85 + 70 * Math.sin(r)).toFixed(1));
+    })
+    .join('')}<circle class="sk-s" cx="190" cy="85" r="12"/>${sym.text(190, 89, '+Q', 'sk-p')}${sym.text(250, 26, 'Gauss küresi (r)', 'sk-al', 'start')}${sym.text(190, 174, 'E her noktada küreye dik, büyüklüğü yalnız r’ye bağlı', 'sk-t')}`,
+  380,
+  180,
+);
+
+const ePlot = plot({
+  series: [
+    { fn: (r) => 1 / r ** 2, label: 'nokta yük: 1/r²' },
+    { fn: (r) => 1 / r, label: 'uzun tel: 1/r', dash: true },
+    { fn: () => 1, label: 'geniş plaka: sabit' },
+  ],
+  x0: 0.5,
+  x1: 3,
+  y0: 0,
+  y1: 4.2,
+  xlabel: 'uzaklık r (r = 1’de normalize)',
+  ylabel: 'E / E(1)',
+});
+
+const wirePlot = plot({
+  series: [{ fn: (r) => (r < 1 ? r : 1 / r), label: 'B / B(a)' }],
+  x0: 0,
+  x1: 5,
+  y0: 0,
+  y1: 1.1,
+  xlabel: 'r / a   (a: tel yarıçapı)',
+  ylabel: 'normalize',
+  vlines: [{ x: 1, label: 'r = a' }],
+});
+
+const solFig = sketch(
+  `${ARROW_DEF}${[80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300].map((x) => `<circle class="sk-s" cx="${x}" cy="55" r="6"/><circle class="sk-d" cx="${x}" cy="55" r="2"/><circle class="sk-s" cx="${x}" cy="115" r="6"/><path class="sk-s" d="M${x - 4} 111 L${x + 4} 119 M${x - 4} 119 L${x + 4} 111"/>`).join('')}${sym.arrow(80, 82, 300, 82)}${sym.text(312, 86, 'B', 'sk-p', 'start')}<rect x="110" y="96" width="160" height="52" fill="none" class="sk-a" style="stroke-dasharray:5 4"/>${sym.text(190, 93, 'h (içeride)', 'sk-al')}${sym.text(276, 146, 'dışarıda H ≈ 0', 'sk-t', 'start')}${sym.text(190, 168, 'Ampère halkası: H·h = (N/l)·h·I  →  H = N·I/l', 'sk-t')}${sym.text(20, 40, 'akım dışarı (•)', 'sk-t', 'start')}${sym.text(20, 136, 'içeri (×)', 'sk-t', 'start')}`,
+  380,
+  178,
+);
+
+const railFig = sketch(
+  `${ARROW_DEF}${sym.wire([
+    [60, 40],
+    [340, 40],
+  ])}${sym.wire([
+    [60, 130],
+    [340, 130],
+  ])}${sym.wire([
+    [60, 40],
+    [60, 60],
+  ])}${sym.wire([
+    [60, 110],
+    [60, 130],
+  ])}${sym.resistor(60, 85, 'R', true)}<rect class="sk-s" x="236" y="34" width="8" height="102"/>${[110, 160, 200, 290, 322]
+    .flatMap((x) => [65, 108].map((y) => sym.text(x, y, '×', 'sk-p')))
+    .join('')}${sym.arrow(252, 85, 300, 85, 'v')}${sym.arrow(226, 118, 226, 52)}${sym.text(218, 88, 'I', 'sk-al', 'end')}${sym.text(150, 30, 'alan A = l·x', 'sk-t')}${sym.text(352, 89, 'l', 'sk-t', 'start')}${sym.text(190, 158, 'B sayfaya giriyor (×) · Φ = B·l·x artıyor → e = B·l·v', 'sk-t')}`,
+  380,
+  170,
+);
+
+const relayPlot = plot({
+  series: [
+    {
+      pts: [
+        [0, 0],
+        [45, 0],
+        [45, 1],
+        [80, 1],
+      ],
+      label: 'akım artarken',
+    },
+    {
+      pts: [
+        [80, 1.03],
+        [20, 1.03],
+        [20, 0.03],
+        [0, 0.03],
+      ],
+      label: 'akım azalırken',
+      dash: true,
+    },
+  ],
+  x0: 0,
+  x1: 80,
+  y0: -0.1,
+  y1: 1.3,
+  xlabel: 'bobin akımı (mA)',
+  ylabel: 'kontak (0 açık, 1 çekili)',
+  ticksY: [0, 1],
+  vlines: [
+    { x: 20, label: 'bırakma' },
+    { x: 45, label: 'çekme' },
+  ],
+});
+
+const bagFig = sketch(
+  `${ARROW_DEF}${sym.wire([
+    [30, 85],
+    [190, 85],
+  ])}${sym.wire([
+    [220, 85],
+    [350, 85],
+  ])}<rect class="sk-s" x="190" y="45" width="6" height="80"/><rect class="sk-s" x="214" y="45" width="6" height="80"/>${sym.arrow(40, 72, 85, 72, 'I')}<ellipse cx="120" cy="85" rx="8" ry="40" fill="none" class="sk-a" style="stroke-dasharray:5 4"/><path d="M120 45 C 170 45, 205 50, 205 85 C 205 120, 170 125, 120 125" fill="none" class="sk-a" style="stroke-dasharray:2 3"/>${sym.text(108, 36, 'S₁', 'sk-al')}${sym.text(178, 36, 'S₂', 'sk-al')}${sym.text(205, 140, '∂D/∂t', 'sk-al')}${sym.text(20, 158, 'S₁ teli keser: iletim akımı I', 'sk-t', 'start')}${sym.text(20, 172, 'S₂ plakaların arasından geçer: yalnız yer değiştirme akımı', 'sk-t', 'start')}`,
+  380,
+  180,
+);
+
 export const L24 = [
   // ------------------------------------------------------------------ 24.1
   {
