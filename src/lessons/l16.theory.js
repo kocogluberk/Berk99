@@ -1,7 +1,7 @@
 // Seviye 16 konu anlatımı: ders açılınca yüklenir (başlangıç paketini küçük tutar).
 // Ders iskeleti (adımlar, sınav, kurulum) l16.js içindedir.
 import { plot, sketch, sym, ARROW_DEF } from './kit.js';
-import { fmt, deg, R1, XC1, TH1, RT2, F02, XL3, RT3, Z3, I3, W, RL4, XL4, B4, CPF, PF4, cx, cadd, cmul, cdiv, cabs, cpar, ZLw, ZCw, W02, E21, E22, E23, E31, E41, G4, E43, trafoP, E51, E52, E53 } from './l16.js';
+import { fmt, deg, R1, XC1, TH1, RT2, F02, XL3, RT3, W, RL4, XL4, B4, PF4, cx, cadd, cmul, cdiv, cabs, cpar, ZLw, ZCw, W02, E21, E22, E23, E31, E41, G4, E43, trafoP, E51, E52, E53 } from './l16.js';
 
 const triangle = sketch(
   `${ARROW_DEF}<path class="sk-s" d="M40 140 H300 V40 Z"/>${sym.text(170, 160, 'P (W): aktif güç')}${sym.text(312, 95, 'Q (VAr)', 'sk-t', 'start')}${sym.text(150, 78, 'S (VA)', 'sk-t', 'end')}${sym.text(85, 132, 'φ', 'sk-p')}`,
@@ -211,7 +211,7 @@ export const THEORY = {
       { table: { head: ['Eleman', 'Empedans Z', 'Akım–gerilim faz ilişkisi'], rows: [['Direnç', 'R', 'Aynı fazda'], ['Bobin', 'jωL', 'Gerilim akımdan 90° önde (ELI)'], ['Kondansatör', '1/(jωC) = −j/(ωC)', 'Akım gerilimden 90° önde (ICE)']] } },
       { formula: 'Seri RC:  Z = R − j·X_C,   |Z| = √(R² + X_C²),   θ = −arctan(X_C / R)', where: 'X_C = 1/(ωC). Akım gerilimden θ kadar öndedir.' },
       { fig: sketch(`${ARROW_DEF}${sym.arrow(60, 120, 330, 120, '')}${sym.text(330, 138, 'Re')}${sym.arrow(60, 160, 60, 20, '')}${sym.text(48, 24, 'Im', 'sk-t', 'end')}<path class="sk-a" d="M60 120 L230 120" marker-end="url(#ar)"/>${sym.text(145, 112, 'V_R (akımla aynı fazda)', 'sk-al')}<path class="sk-a" d="M230 120 L230 165" marker-end="url(#ar)"/>${sym.text(238, 150, '−jX_C·I', 'sk-al', 'start')}<path class="sk-a" d="M60 120 L230 165" marker-end="url(#ar)"/>${sym.text(120, 160, 'V (kaynak)', 'sk-al')}`, 380, 180), caption: 'Seri RC fazör diyagramı: kaynak gerilimi, V_R’den θ kadar geride; yani akım kaynak geriliminden öndedir.' },
-      { p: `Bu devrede f = 100 Hz, C = 1 µF → X_C ≈ ${fmt(XC1, 0)} Ω; R_toplam = 1050 Ω → |Z| ≈ ${fmt(Math.hypot(R1, XC1), 0)} Ω, θ ≈ ${fmt(TH1, 1)}°.` },
+      { p: 'Uygulamadaki devrede f = 100 Hz, C = 1 µF ve R_toplam = 1050 Ω. Önce X_C = 1/(2πfC)’yi, sonra θ = arctan(X_C / R)’yi bulacaksın; yukarıdaki örnekler aynı yolu izler.' },
       { fig: FIG11_CIRC, caption: 'Uygulama devresi. Jeneratörün 50 Ω iç direnci de seri R’ye eklenir; CH2, akımla aynı fazdaki v_R’yi gösterir.' },
       { fig: FIG11_TIME, caption: 'Aynı devrenin zaman ekseninde görüntüsü (100 Hz). Turuncu eğri (akım) maviden önce tepe yapar: kapasitif devrede akım öndedir.' },
       { box: 'tip', text: 'Osiloskopta faz farkı: iki dalganın aynı yöndeki sıfır geçişleri arasındaki süre Δt ölçülür, φ = 360° · Δt / T. Akımı görmek için direnç gerilimine bakılır (v_R = R·i).' },
@@ -353,7 +353,7 @@ export const THEORY = {
       { p: 'Fazörlerle V = V∠θ_v, I = I∠θ_i (RMS) yazılır ve **karmaşık güç** S = V·I* tanımlanır; I* akımın eşleniğidir (açısı ters işaretli). Böylece S = VI∠(θ_v − θ_i) = VI·cos φ + j·VI·sin φ = P + jQ. Eşlenik alınmasaydı açılar toplanırdı ve sonuç fiziksel bir şey anlatmazdı. V = Z·I koyarsan S = |I|²·Z = I²R + j·I²X bulunur: aktif güç yalnız dirençlerde, reaktif güç yalnız reaktanslarda oluşur.' },
       { fig: triangle, caption: 'Güç üçgeni. Karmaşık güç S = V·I* = P + jQ. Endüktif yükte Q > 0 (akım geride).' },
       { table: { head: ['Yük', 'φ', 'Q', 'Güç faktörü'], rows: [['Saf direnç', '0°', '0', '1'], ['R + L (motor, trafo)', '0° … 90°', '> 0 (çeker)', 'geri (endüktif)'], ['R + C', '−90° … 0°', '< 0 (üretir)', 'ileri (kapasitif)'], ['Saf L ya da saf C', '±90°', '±V·I', '0']] } },
-      { p: `Bu devrede R_toplam ≈ ${fmt(RT3, 1)} Ω (yük 10 Ω + sargı 0,5 Ω + kaynak 0,2 Ω), X_L = 2π·50·0,05 ≈ ${fmt(XL3, 1)} Ω → |Z| ≈ ${fmt(Z3, 1)} Ω, I ≈ ${fmt(I3 * 1000, 0)} mA, pf ≈ ${fmt(RT3 / Z3, 3)}.` },
+      { p: `Uygulamadaki devrede R_toplam ≈ ${fmt(RT3, 1)} Ω (yük 10 Ω + sargı 0,5 Ω + kaynak 0,2 Ω) ve X_L = 2π·50·0,05 ≈ ${fmt(XL3, 1)} Ω. |Z|’yi, akımı ve güç faktörünü bu iki sayıdan adımlarda sen bulacaksın.` },
       { box: 'tip', text: 'Elektrik sayacı (aktif) kWh’i sayar ama hatlar ve trafolar **görünür akımı** taşımak zorundadır. Bu yüzden sanayide düşük güç faktörü cezalandırılır (reaktif enerji bedeli).' },
       { h: 'Çözümlü örnekler' },
       {
@@ -420,8 +420,8 @@ export const THEORY = {
       },
       { formula: 'Q_C = P · (tan φ₁ − tan φ₂)      C = Q_C / (ω · V²)', where: 'φ₁: düzeltme öncesi, φ₂: hedef açı. pf = 1 için tan φ₂ = 0.' },
       { fig: FIG41_PH, caption: 'Akım fazörleri (V referans). Yükün akımı φ₁ kadar geride; kondansatör akımı yukarı doğru eklenir ve sanal kısmı sıfırlarsa kaynak akımı V ile aynı fazda ve en kısa olur.' },
-      { formula: 'Admitansla:  Y_yük = 1/(R + jX_L) = G − jB   →   ω·C = B', where: `R = 20,5 Ω, X_L ≈ ${fmt(XL4, 1)} Ω → B ≈ ${fmt(B4 * 1000, 2)} mS → C ≈ ${fmt(CPF, 1)} µF.` },
-      { table: { head: ['Büyüklük', 'Düzeltme öncesi', 'pf = 1'], rows: [['Güç faktörü', fmt(PF4, 3), '1,000'], ['Kaynak akımı', `${fmt((12 / Math.hypot(RL4, XL4)) * 1000, 0)} mA`, `${fmt(((12 * RL4) / (RL4 * RL4 + XL4 * XL4)) * 1000, 0)} mA`], ['Aktif güç', 'aynı', 'aynı']] } },
+      { formula: 'Admitansla:  Y_yük = 1/(R + jX_L) = G − jB   →   ω·C = B', where: `Uygulamada R = 20,5 Ω, X_L ≈ ${fmt(XL4, 1)} Ω. Önce B = X_L / (R² + X_L²)’yi, sonra C = B / ω’yı hesapla.` },
+      { table: { head: ['Büyüklük', 'Düzeltme öncesi', 'pf = 1'], rows: [['Güç faktörü', 'R / |Z_yük| (< 1)', '1,000'], ['Kaynak akımı', 'V / |Z_yük|', 'V·G (en küçük)'], ['Reaktif güç', 'yükün Q’su', 'kondansatör karşılar'], ['Aktif güç', 'aynı', 'aynı']] } },
       { fig: FIG41_I, caption: 'Uygulama devresinde kaynak akımının C_pf’ye göre değişimi (1 Ω şönt ve 0,2 Ω kaynak direnci dahil). Eğri dibe indikten sonra yeniden yükselir.' },
       { box: 'tip', text: 'Gereğinden büyük kondansatör (aşırı kompanzasyon) pf’yi kapasitif tarafa geçirir ve akım yeniden artar. Sanayide kademeli otomatik kompanzasyon panoları kullanılır.' },
       { h: 'Çözümlü örnekler' },
@@ -484,10 +484,10 @@ export const THEORY = {
           'Primerden görünen empedans: Z_giriş = V₁/I₁ = (V₂/n)/(n·I₂) = (1/n²)·(V₂/I₂) = Z_yük/n².',
         ],
       },
-      { p: 'Trafo yalnızca gerilim değiştirmez, **empedansı n² ile ölçekler**. 40 Ω iç dirençli bir kaynaktan 10 Ω’luk yüke en çok gücü aktarmak için yük, primerden 40 Ω görünmelidir: n² = 10/40 → **n = 0,5** (2:1 düşürücü). Lambalı ses yükselteçlerinin çıkış trafoları bunu yapar.' },
+      { p: 'Trafo yalnızca gerilim değiştirmez, **empedansı n² ile ölçekler**. 160 Ω iç dirençli bir kaynaktan 10 Ω’luk yüke en çok gücü aktarmak için yük, primerden 160 Ω görünmelidir: n² = 10/160 → **n = 0,25** (4:1 düşürücü). Lambalı ses yükselteçlerinin çıkış trafoları bunu yapar.' },
       { p: '**Neden R_yük = R_kaynak?** Kaynak V_s ve iç direnç R_s, yük R_L ise P = V_s²·R_L/(R_s + R_L)². R_L’ye göre türev alıp sıfıra eşitlersen (R_s + R_L) − 2R_L = 0 ⇒ R_L = R_s. Bu noktada gücün yarısı kaynağın iç direncinde harcanır: verim %50’dir. Bu yüzden uydurma sinyal ve ses devrelerinde aranır; şebekede amaç verimdir, uydurma yapılmaz.' },
       { fig: FIG51_EQ, caption: 'Simülatördeki trafonun eşdeğer devresi ve uygulamadaki kaynak: primer sargı 0,5 Ω, primerde 2 H mıknatıslanma endüktansı, ideal 1:n trafo, sekonder sargı 0,2 Ω.' },
-      { fig: FIG51_P, caption: 'Bu eşdeğer devreyle hesaplanan yük gücü (10 Ω yük). Tepe n ≈ 0,5 civarındadır; sargı dirençleri ve mıknatıslanma akımı yüzünden ideal üst sınıra tam ulaşılmaz.' },
+      { fig: FIG51_P, caption: 'Bu eşdeğer devreyle hesaplanan yük gücü (10 Ω yük). Tepe, n² = R_yük / R_kaynak koşulunun verdiği oranın yakınındadır; sargı dirençleri ve mıknatıslanma akımı yüzünden ideal üst sınıra tam ulaşılmaz.' },
       { h: 'Üç fazlı sistemler' },
       { p: 'Şebeke üç faz taşır: genlikleri eşit, aralarında 120° faz farkı olan üç sinüs. Dengeli yükte nötr akımı sıfırdır; aynı gücü taşımak için tek faza göre daha az iletken gerekir ve motorlar döner alan elde eder.' },
       { p: `**Türetme.** V_a = V∠0°, V_b = V∠−120°, V_c = V∠+120° yaz. Toplam: 1 + (−½ − j√3/2) + (−½ + j√3/2) = 0; dengeli yükte faz akımları da aynı simetriye sahip olduğu için nötr akımı sıfırdır. Hat gerilimi V_ab = V_a − V_b = V·[1 − (−½ − j√3/2)] = V·(3/2 + j√3/2) = √3·V∠30°. Kontrol: |1 − 1∠−120°| ≈ ${fmt(cabs(VAB), 4)} = √3, açı ${fmt(carg(VAB), 0)}°. 230 V faz gerilimi bu yüzden ≈ 400 V hat gerilimi verir.` },

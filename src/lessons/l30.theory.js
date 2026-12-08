@@ -470,7 +470,7 @@ export const THEORY = {
       { h: 'İkiye bölme (bisection)' },
       { p: 'f sürekli ve f(a)·f(b) < 0 ise [a, b] içinde en az bir kök vardır. Aralığın ortası c hesaplanır; f(c)’nin işaretine göre kökü içeren yarı tutulur. Her adımda aralık **yarıya** iner: yöntem asla ıraksamaz ama yavaştır (doğrusal yakınsama).' },
       { p: '**Neden çalışır?** Ara değer teoremi: sürekli bir fonksiyon negatiften pozitife geçerken sıfırdan geçmek zorundadır. n adım sonra genişlik (b − a)/2ⁿ olur; bunu ε’dan küçük yapmak aşağıdaki koşulu verir. Adım sayısı fonksiyonun biçimine bağlı değildir, önceden kesin bilinir.' },
-      { formula: 'n ≥ log₂((b − a) / ε)', where: 'ε: istenen aralık genişliği. [0, 1] V aralığını 1 mV’a indirmek için n = log₂(1000) = 9,97 → 10 adım; her adım yaklaşık bir ikilik basamak (bit) kazandırır.' },
+      { formula: 'n ≥ log₂((b − a) / ε)', where: 'ε: istenen aralık genişliği. [0, 2] V aralığını 1 mV’a indirmek için n = log₂(2000) = 10,97 → 11 adım; her adım yaklaşık bir ikilik basamak (bit) kazandırır.' },
       {
         example: {
           title: 'Örnek 1: R = 470 Ω için ikiye bölme',
@@ -580,7 +580,7 @@ export const THEORY = {
       { h: 'Gauss eleme' },
       { p: '**İleri eleme:** k. sütunda pivotun (A[k][k]) altındaki her eleman, pivot satırının **m = A[i][k]/A[k][k]** katı o satırdan çıkarılarak sıfırlanır; aynı işlem sağ tarafa da uygulanır. Sonuç üst üçgen bir sistemdir. **Geri yerine koyma:** son denklemde tek bilinmeyen kalır; bulunur, bir üst denklemde yerine konur ve yukarı doğru çıkılır.' },
       { formula: 'x_i = ( b_i − Σ_(j>i) A_ij·x_j ) / A_ii        i = n−1, …, 0', where: 'Eleme ≈ n³/3, geri yerine koyma ≈ n²/2 çarpma ister: n iki katına çıkınca süre 8 katına çıkar.' },
-      { p: `Bu devrede ilk çarpan m₂₁ = G₂₁/G₁₁ = ${fmt(N2.G[1][0] / N2.G[0][0], 4)}; eleme sonunda son satır ${fmt(N2.U[2][2], 4)}·V3 = ${fmt(N2.c[2], 4)} olur → V3 = ${fmt(N2.v[2], 3)} V, ardından V2 = ${fmt(N2.v[1], 3)} V ve V1 = ${fmt(N2.v[0], 3)} V.` },
+      { p: `Bu devrede ilk çarpan m₂₁ = G₂₁/G₁₁ = ${fmt(N2.G[1][0] / N2.G[0][0], 4)}; eleme sonunda son satır ${fmt(N2.U[2][2], 4)}·V3 = ${fmt(N2.c[2], 4)} olur. V3’ü bu satırdan, V2 ile V1’i geri yerine koymayla bulmak uygulamadaki görevin; sonucu voltmetrelerle karşılaştıracaksın.` },
       { fig: elimFig, caption: 'İleri eleme sütun sütun ilerler: k. adımda pivotun altı sıfırlanır. Sonunda kalan üst üçgen sistem, sondan başa doğru tek tek çözülür.' },
       { p: '**Neden çözüm değişmez?** Bir denklemin katını başka bir denklemden çıkarmak, iki denklemi birlikte sağlayan her x’i yine sağlar: sistem **eşdeğer** kalır. Eleme yalnızca bilinmeyenleri birbirinden ayıracak biçimde denklemleri “yeniden yazar”. Bu yüzden sağ taraf b’ye de **aynı** işlem uygulanmalıdır; yoksa başka bir sistemi çözmüş olursun.' },
       { box: 'mistake', text: '**Sıfır ya da çok küçük pivot:** A[k][k] = 0 ise bölme tanımsızdır; çok küçükse çarpan devleşir ve yuvarlama hatası büyür. Çare **kısmi pivotlama**: sütundaki mutlak değerce en büyük eleman pivot satırına alınır (satır değiş tokuşu). İletkenlik matrisi köşegen baskın olduğundan bu devrede pivotlama gerekmez.' },
@@ -748,7 +748,7 @@ export const THEORY = {
       { p: 'Bu uygulamada **Başlat** düğmesine bastığında kondansatörler dolar, motorlar hızlanır, drone havalanır. Bunların hepsi diferansiyel denklemdir ve hiçbiri formülle çözülmez: simülatör zamanı küçük adımlara böler ve her adımda “şimdiki durumdan bir sonrakine” geçer. Hangi geçiş kuralını seçtiğin hem doğruluğu hem de çözümün **patlayıp patlamayacağını** belirler.' },
       { h: 'Başlangıç değer problemi' },
       { p: 'Kondansatör akımı i = C·dv/dt ve dirençten geçen akım (V_s − v)/R eşitlenince birinci derece diferansiyel denklem çıkar. Bu denklemin kapalı çözümü bilinir (üstel), ama doğrusal olmayan ya da çok elemanlı devrelerde bilinmez; simülatörler zamanı h adımlarına bölüp çözümü **adım adım** ilerletir.' },
-      { formula: 'dv/dt = f(v) = (V_s − v) / τ,   v(0) = 0,   τ = R·C        Tam çözüm: v(t) = V_s·(1 − e^(−t/τ))', where: 'R = 10 kΩ, C = 10 µF → τ = 0,1 s. v(τ) = 5·(1 − e⁻¹) = 3,161 V.' },
+      { formula: 'dv/dt = f(v) = (V_s − v) / τ,   v(0) = 0,   τ = R·C        Tam çözüm: v(t) = V_s·(1 − e^(−t/τ))', where: 'R = 10 kΩ, C = 10 µF → τ = 0,1 s. t = τ’da v, V_s’nin %63’üne ulaşır.' },
       { p: '**Denklem nereden geliyor?** Kondansatör düğümünde KCL: dirençten gelen akım (V_s − v)/R, kondansatörün akımı C·dv/dt’ye eşittir. Her iki yanı C’ye bölünce dv/dt = (V_s − v)/(RC) olur. Sağ taraf yalnızca **şimdiki** v’ye bağlıdır: v’yi bilen, eğimi de bilir. Sayısal yöntemlerin hepsi bu eğimi kullanarak bir sonraki v’yi tahmin eder; farkları eğimi nerede ve kaç kez ölçtükleridir.' },
       { h: 'Euler yöntemi' },
       { formula: 'v_(n+1) = v_n + h·f(v_n)', where: 'Eğim adım boyunca sabit sayılır. Adım başına hata ∝ h², toplam (küresel) hata ∝ h: **1. derece** yöntem.' },

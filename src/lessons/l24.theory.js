@@ -360,7 +360,7 @@ export const THEORY = {
       { fig: plateFig, caption: 'Paralel plakalı kondansatör: düzgün alan E = σ/ε, gerilim V = E·d.' },
       { formula: 'C = Q / V = ε₀·ε_r·A / d', where: 'Kapasitans yalnızca **geometriye ve dielektriğe** bağlıdır; uygulanan gerilime değil.' },
       { p: 'Dielektrik neden C’yi büyütür? Alan, malzemenin moleküllerini kutuplar; yüzeylerde biriken bağlı yükler plaka yükünün bir kısmını örter ve aynı Q için E, dolayısıyla V, ε_r kat küçülür. C = Q/V de ε_r kat büyür. Pratik sınır **delinme alanıdır**: E bu değeri aşarsa dielektrik iletkenleşir ve kondansatör bozulur.' },
-      { table: { head: ['Dielektrik', 'ε_r (tipik)', 'Delinme alanı (tipik)'], rows: [['Hava', '1,0006', '≈ 3 MV/m'], ['Polyester (MKT)', '≈ 3,3', '≈ 300 MV/m'], ['Kâğıt (yağlı)', '≈ 3,5', '≈ 15 MV/m'], ['Seramik (X7R)', '≈ 2000–4000', '≈ 10 MV/m']] } },
+      { table: { head: ['Dielektrik', 'ε_r (tipik)', 'Delinme alanı (tipik)'], rows: [['Hava', '1,0006', '≈ 3 MV/m'], ['Polyester (MKT)', '≈ 3,3', '≈ 300 MV/m'], ['Kâğıt (yağlı)', '≈ 3,5', '≈ 15–40 MV/m (kalınlığa ve yağa bağlı)'], ['Seramik (X7R)', '≈ 2000–4000', '≈ 10 MV/m']] } },
       { h: 'Alanda depolanan enerji' },
       { formula: 'W = ½·C·V² = ½·Q·V        w_e = ½·ε·E²  (J/m³)', where: 'Enerji plakalarda değil, aradaki **alanda** depolanır: W = w_e × (A·d).' },
       { p: 'Nereden geliyor? Kondansatör q yükündeyken gerilimi v = q/C’dir; dq kadar yükü taşımak v·dq iş ister. 0’dan Q’ya toplarsan W = ∫(q/C)·dq = Q²/(2C) = ½CV². C = εA/d ve V = E·d yerine konunca W = ½εE²·(A·d) çıkar: enerji, alanın kapladığı hacimle orantılıdır.' },
