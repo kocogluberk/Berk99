@@ -217,6 +217,13 @@ export const EXTRA = {
     { q: '10 bit ADC, V_ref = 5 V. Girişte 1,6 V varken okunan kod yaklaşık?', options: ['160', '327', '512', '655'], answer: 1, explain: '1,6 · 1024 / 5 ≈ 327,7 → 327 (LSB = 4,88 mV).' },
     { q: 'Yazılımsal UART vericisinin bit süresi 104 µs yerine 116 µs çıkıyor. 9600 baud’luk alıcı 8N1 çerçeveyi doğru okur mu?', options: ['Evet, hata %2’nin altında', 'Evet, alıcı her bitte yeniden eşlenir', 'Hayır: %11 hata 9,5 bit sonra bir bitten fazla kayma yapar', 'Hayır, çünkü eşlik biti yok'], answer: 2, explain: 'Hata (116 − 104,2)/104,2 ≈ %11; sınır 0,5/9,5 ≈ %5,3. Alıcı yalnız başlangıç kenarında eşlenir, hata birikir.' },
   ],
+  29: [
+    { q: 'Bağımlı kaynak içeren bir devrenin Thevenin direnci test kaynağı yöntemiyle bulunurken ne yapılır?', options: ['Tüm kaynaklar sıfırlanır, dirençler seri/paralel toplanır', 'Yalnız bağımsız kaynaklar sıfırlanır, uçlara V_t uygulanıp I_t ölçülür: R_th = V_t / I_t', 'Yalnız bağımlı kaynaklar sıfırlanır', 'Uçlar kısa devre edilip gerilim ölçülür'], answer: 1, explain: 'Bağımlı kaynak devrenin bir özelliğidir ve yerinde kalır; yalnız bağımsız kaynaklar sıfırlanır.' },
+    { q: 'Bir T ağında seri kollar R_a = 1 kΩ ve R_b = 2 kΩ, şönt kol R_c = 3 kΩ. z₁₁ ve z₂₁ nedir?', options: ['1 kΩ ve 3 kΩ', '4 kΩ ve 3 kΩ', '4 kΩ ve 5 kΩ', '3 kΩ ve 2 kΩ'], answer: 1, explain: 'Çıkış açıkken z₁₁ = R_a + R_c = 4 kΩ, z₂₁ = R_c = 3 kΩ.' },
+    { q: 'Yıldız bağlı dengeli üç fazlı sistemde faz gerilimi 230 V ise hat gerilimi yaklaşık kaç volttur?', options: ['133 V', '230 V', '400 V', '460 V'], answer: 2, explain: 'V_h = √3 · V_f = 1,732 × 230 ≈ 398 V.' },
+    { q: 'Bağlaşımlı iki bobin seri bağlanıyor: yardımlaşan bağlantıda 9 H, karşıt bağlantıda 1 H ölçülüyor. Karşılıklı endüktans M kaç henry?', options: ['1 H', '2 H', '4 H', '5 H'], answer: 1, explain: 'M = (L_yard − L_karşıt) / 4 = (9 − 1) / 4 = 2 H.' },
+    { q: 'Bir süzgeçte frekans ekseni 10 katına taşınmak isteniyor (Q aynı kalacak). Elemanlar nasıl değişir?', options: ['Yalnız L 100’e bölünür', 'R 10 ile çarpılır', 'L ve C’nin ikisi de 10’a bölünür, R aynı kalır', 'L 10 ile çarpılır, C 10’a bölünür'], answer: 2, explain: 'Frekans ölçekleme: L′ = L/k_f, C′ = C/k_f; √(L/C) ve dolayısıyla Q korunur.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */
