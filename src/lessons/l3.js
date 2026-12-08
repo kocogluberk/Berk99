@@ -1,6 +1,109 @@
 // Seviye 3 — Bileşenleri tanıyalım
-import { lab, first, comps, I, V, rep, meter, plot, sketch, sym, ARROW_DEF, lit } from './kit.js';
+import { lab, first, comps, I, V, rep, meter, plot, sketch, sym, ARROW_DEF, lit, loopSketch } from './kit.js';
 import { powered } from '../presets.js';
+import { DIODE_MODELS, LED_COLORS, ledParams } from '../parts/semi.js';
+import { diodeIV } from '../parts/util.js';
+import { ldrR, ntcR } from '../parts/basic.js';
+
+// ---------------------------------------------------------------- konu anlatımı için ortak hesaplar
+// Sayılar elle yazılmaz: simülatörün parça modellerinden (diyot, LED, LDR, NTC) üretilir.
+const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+/** Diyot modelinde i akımını veren gerilim (ikiye bölme) */
+const vAt = (p, i) => {
+  let lo = 0;
+  let hi = 5;
+  for (let k = 0; k < 60; k++) {
+    const m = (lo + hi) / 2;
+    if (diodeIV(m, p).I < i) lo = m;
+    else hi = m;
+  }
+  return lo;
+};
+const E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82];
+/** Hesaplanan dirençten büyük ya da ona eşit ilk E12 değeri */
+const stdUp = (r) => {
+  for (let d = 1; d <= 1e6; d *= 10) for (const e of E12) if (e * d >= r - 1e-9) return e * d;
+  return null;
+};
+const WIRE_R = 1e-3; // simülasyonda her kablo 1 mΩ
+
+// 3.1 breadboard
+const BB = { V: 9, R: 470, vfG: LED_COLORS.green.vf };
+const BB_IG = (BB.V - BB.vfG) / BB.R; // A
+const BB_WIRE_UV = 2 * BB_IG * WIRE_R * 1e6; // iki kablodaki toplam düşüm, µV
+const BB_PPM = (BB_WIRE_UV * 1e-6) / (BB.V - BB.vfG) * 1e6;
+function bbFig() {
+  const X = (c) => 46 + c * 26;
+  const top = [0, 1, 2, 3, 4].map((r) => 62 + r * 11);
+  const bot = [0, 1, 2, 3, 4].map((r) => 136 + r * 11);
+  let s = '';
+  const rail = (y, color, label) => {
+    s += `<line x1="${X(0) - 10}" y1="${y}" x2="${X(11) + 10}" y2="${y}" style="stroke:${color};stroke-width:2"/>`;
+    s += sym.text(24, y + 4, label, 'sk-t');
+    for (let c = 0; c < 12; c++) s += `<circle cx="${X(c)}" cy="${y}" r="2.5" class="sk-s"/>`;
+  };
+  rail(24, '#60a5fa', '−');
+  rail(38, '#f87171', '+');
+  rail(196, '#f87171', '+');
+  rail(210, '#60a5fa', '−');
+  'abcde'.split('').forEach((r, i) => (s += sym.text(30, top[i] + 4, r, 'sk-t')));
+  'fghij'.split('').forEach((r, i) => (s += sym.text(30, bot[i] + 4, r, 'sk-t')));
+  for (let c = 0; c < 12; c++) for (const y of [...top, ...bot]) s += `<circle cx="${X(c)}" cy="${y}" r="2.5" class="sk-s"/>`;
+  s += `<rect x="${X(0) - 8}" y="${top[0] - 7}" width="16" height="58" rx="4" style="fill:none;stroke:#22c55e;stroke-width:2"/>`;
+  s += `<rect x="${X(0) - 8}" y="${bot[0] - 7}" width="16" height="58" rx="4" style="fill:none;stroke:#22c55e;stroke-width:2"/>`;
+  s += `<rect x="${X(0) - 10}" y="115" width="${X(11) - X(0) + 20}" height="10" style="fill:none;stroke:currentColor;stroke-dasharray:4 3;opacity:.6"/>`;
+  s += sym.text(X(11) + 14, 124, 'kanal', 'sk-t', 'start');
+  s += `<rect x="${X(6) - 9}" y="${top[4] - 5}" width="${X(9) - X(6) + 18}" height="${bot[0] - top[4] + 10}" rx="3" class="sk-s"/>`;
+  s += sym.text((X(6) + X(9)) / 2, 124, 'entegre', 'sk-t');
+  s += sym.resistor(X(3), top[0]) + sym.text(X(3), 54, 'doğru', 'sk-t');
+  s += sym.resistor(X(11), (top[0] + top[4]) / 2, '', true) + sym.text(X(11), 54, 'yanlış', 'sk-t');
+  return sketch(s, 380, 220);
+}
+
+// 3.2 diyot (simülatördeki 1N4007 modeli)
+const D4007 = DIODE_MODELS['1N4007'].p;
+const vD = (i) => vAt(D4007, i);
+const D_DEC = vD(0.01) - vD(0.001); // akım 10 katına çıkınca gerilim artışı (V)
+const D1 = { V: 9, R: 2200 };
+const D1_I0 = (D1.V - 0.7) / D1.R;
+const D1_VD = vD(D1_I0);
+const D1_I1 = (D1.V - D1_VD) / D1.R;
+const D2 = { V: 5, R: 470, R0: 1000 };
+const D2_I = (D2.V - 0.7) / D2.R;
+const D2_RATIO = D2.R0 / D2.R;
+const D2_DV = D_DEC * Math.log10(D2_RATIO);
+const D3 = { V: 6, I: 0.1, vfS: 0.35 };
+const D3_VD = vD(D3.I);
+// 3.3 LED (simülatördeki LED modeli: Vf 20 mA’de tanımlı)
+const LED_NVT = ledParams('red').nVt;
+const LED_DEC = LED_NVT * Math.LN10; // akım 10 katına çıkınca gerilim artışı
+const LED_D2X = LED_NVT * Math.LN2; // akım 2 katına çıkınca
+const LED_TAB = { V: 3.3, I: 0.01 };
+const L1 = { V: 5, vf: LED_COLORS.green.vf, I: 0.015 };
+const L1_R = (L1.V - L1.vf) / L1.I;
+const L1_STD = stdUp(L1_R);
+const L1_I = (L1.V - L1.vf) / L1_STD;
+const L2 = { V: 12, vf: LED_COLORS.red.vf, I: 0.02 };
+const L2_R = (L2.V - L2.vf) / L2.I;
+const L2_STD = stdUp(L2_R);
+const L2_I = (L2.V - L2.vf) / L2_STD;
+const L2_P = (L2.V - L2.vf) * L2_I;
+const L3S = { V: 9, R: 1000, vf: LED_COLORS.red.vf };
+const L3S_I = (L3S.V - L3S.vf) / L3S.R;
+const L3S_VF = vAt(ledParams('red'), L3S_I);
+function biasFig() {
+  const loop = (ox, rev, label) => {
+    let s = sym.battery(ox + 20, 80, '');
+    s += sym.wire([[ox + 20, 55], [ox + 20, 30], [ox + 45, 30]]);
+    s += sym.resistor(ox + 70, 30, '1 kΩ');
+    s += sym.wire([[ox + 95, 30], [ox + 105, 30]]);
+    s += rev ? `<g transform="rotate(180 ${ox + 130} 30)">${sym.diode(ox + 130, 30)}</g>` : sym.diode(ox + 130, 30);
+    s += sym.wire([[ox + 155, 30], [ox + 165, 30], [ox + 165, 130], [ox + 20, 130], [ox + 20, 105]]);
+    s += sym.text(ox + 92, 152, label, 'sk-t');
+    return s;
+  };
+  return sketch(loop(5, false, 'İleri kutuplama: akım var') + loop(195, true, 'Ters kutuplama: akım ≈ 0'), 380, 162);
+}
 
 export const L3 = [
   // ------------------------------------------------------------------ 3.1
@@ -13,13 +116,33 @@ export const L3 = [
     parts: ['Breadboard', 'Direnç', 'LED'],
     goals: ['Breadboard içindeki bağlantı şeritlerini tanımak', 'Güç raylarını kullanmak', 'Parçaları kısa devre yapmadan yerleştirmek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Bir devre fikrini denemenin en hızlı yolu breadboard’dur. Lehim olmadığı için hata da kalıcı değildir: yanlış takılan bacağı çeker, başka deliğe takarsın. Okul laboratuvarlarında, hobi setlerinde ve şirketlerin ilk prototiplerinde aynı beyaz plastik tahtayı görürsün.' },
+      { p: 'Breadboard hatalarının neredeyse hepsi tek bir nedenden doğar: hangi deliklerin içeride bağlı olduğunu bilmemek. Bu derste tahtanın içini “görerek” kullanmayı öğreneceksin.' },
       { h: 'İçeride ne var?' },
       { p: 'Breadboard’un plastik gövdesinin altında **metal yaylı şeritler** vardır. Bir deliğe takılan bacak, aynı şeritteki diğer deliklerle otomatik olarak bağlanır. Böylece lehim yapmadan, parçaları sökülüp takılabilir şekilde devre kurarsın.' },
-      { list: ['**Orta bölge:** her sütunda 5 delik (a–e) birbirine bağlıdır; f–j de ayrı bir 5’li gruptur. Ortadaki **kanal** iki tarafı ayırır — entegreler bu kanalın üstüne oturur.', '**Güç rayları:** kenarlardaki uzun sıralar (kırmızı + ve mavi −) boydan boya bağlıdır. Pilin uçları buraya bağlanır, her parça besleme alır.', 'Farklı sütunlar birbirine **bağlı değildir**; bağlamak için kablo (jumper) kullanılır.'] },
+      { list: ['**Orta bölge:** her sütunda 5 delik (a–e) birbirine bağlıdır; f–j de ayrı bir 5’li gruptur. Ortadaki **kanal** iki tarafı ayırır: entegreler bu kanalın üstüne oturur.', '**Güç rayları:** kenarlardaki uzun sıralar (kırmızı + ve mavi −) boydan boya bağlıdır. Pilin uçları buraya bağlanır, her parça besleme alır.', 'Farklı sütunlar birbirine **bağlı değildir**; bağlamak için kablo (jumper) kullanılır.'] },
+      { fig: bbFig(), caption: 'Yarım breadboard: üstte ve altta − / + rayları, ortada a–e ve f–j şeritleri (yeşil: bir sütunun iki ayrı şeridi), aralarında kanal. Entegre kanalın üstüne oturur; direnç iki ayrı sütuna takılır, aynı şeride takılırsa kısa devre olur.' },
+      { h: 'Şerit = düğüm' },
+      { p: '**Düğüm**, aralarında parça olmadan birbirine bağlı noktaların tümüdür. Breadboard’da her 5’li şerit bir düğümdür; bir kablo iki şeridi birleştirirse ikisi tek düğüm olur. Devre şemasında çizgilerin birleştiği her nokta tahtada bir şeride karşılık gelir. Yani devre kurmak, şemadaki her düğüme bir şerit ayırmak demektir.' },
+      { p: '**Benzetme:** her şerit, beş prizli bir uzatma kablosu gibidir: hangi prize taktığın fark etmez, hepsi aynı hatta. Benzetme şurada bozulur: uzatma kablosunda iki ayrı tel vardır, şeritte ise tek bir iletken. Bu yüzden bir parçanın iki bacağı aynı şeride girerse bacaklar birbirine kısa devre olur.' },
+      { table: { head: ['Delik', 'İçeride bağlı olduğu delikler', 'Bağlı olmadıkları (örnek)'], rows: [['a12', 'b12, c12, d12, e12', 'f12 (kanalın öbür yanı), a13'], ['g5', 'f5, h5, i5, j5', 'e5, g6'], ['Üst + ray', 'Üst + rayın bütün delikleri', 'Alt + ray (kabloyla bağlanır)']] } },
+      { p: 'Simülasyondaki yarım tahtada 30 sütun, tam boy tahtada 63 sütun vardır. Bir parçayı tahtaya sürüklediğinde bacakları deliklere oturur ve o deliğin şeridine bağlanır.' },
       { fig: sketch(`${[0, 1, 2, 3, 4, 5].map((c) => [0, 1, 2, 3, 4].map((r) => `<circle cx="${70 + c * 30}" cy="${40 + r * 16}" r="4" class="sk-s"/>`).join('')).join('')}${[0, 1, 2, 3, 4, 5].map((c) => `<rect x="${62 + c * 30}" y="32" width="16" height="80" rx="4" style="fill:none;stroke:#22c55e;stroke-width:2"/>`).join('')}${sym.text(165, 132, 'Her sütundaki 5 delik içeriden bağlı (yeşil)', 'sk-t')}<line x1="40" y1="150" x2="330" y2="150" style="stroke:#f87171;stroke-width:3"/>${sym.text(330, 145, '+ ray', 'sk-t', 'end')}`, 360, 165) },
       { box: 'mistake', text: 'İki uçlu bir parçanın (direnç, LED) iki bacağını **aynı sütuna** takmak, parçayı kısa devre eder: akım parça yerine metal şeritten geçer ve parça hiç çalışmaz.' },
       { box: 'tip', text: 'Simülasyonda bir parçayı breadboard’un üzerine sürüklediğinde bacakları en yakın deliklere oturur. Bir deliğin üzerine gelince hangi delikte olduğunu görürsün.' },
       { box: 'life', text: 'Prototipler breadboard’da denenir, çalışınca **delikli pertinaks** üzerine lehimlenir ya da **baskı devre (PCB)** tasarlanır.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: akımın yolunu delik delik izlemek', q: 'Üst + ray ile a3 arasında bir kablo var. Direnç b3–b7 deliklerine, LED’in anodu c7’ye, katodu c9’a takılı; d9’dan üst − raya bir kablo gidiyor. LED yanar mı? Akımın yolunu delik delik yaz.', steps: ['+ raydan gelen kablo a3’e girer. a3 ile b3 aynı a–e şeridinde: direncin ilk bacağı + raya bağlı.', 'Direncin öbür bacağı b7’de. b7 ile c7 aynı şeritte: LED’in anodu direncin çıkışına bağlı.', 'LED’in katodu c9’da; c9 ile d9 aynı şeritte, d9’dan kablo − raya gider.', 'Kontrol: her parçanın iki bacağı farklı şeritte ve döngü + raydan − raya kapanıyor.'], result: 'LED yanar (direnç uygunsa). Yol: + ray → a3/b3 şeridi → direnç → b7/c7 şeridi → LED → c9/d9 şeridi → − ray.' } },
+      { example: { title: 'Örnek 2: uygulama devresinde yeşil LED', q: `Uygulamadaki ${BB.V} V raylarını ve ${BB.R} Ω direnci kullanıyorsun ama kırmızı yerine yeşil LED takıyorsun. LED akımı yaklaşık kaç mA olur?`, given: [`V = ${BB.V} V`, `R = ${BB.R} Ω`, `Yeşil LED: Vf ≈ ${fmt(BB.vfG, 1)} V`], steps: [`Direncin üzerinde kalan gerilim: V_R = ${BB.V} − ${fmt(BB.vfG, 1)} = ${fmt(BB.V - BB.vfG, 1)} V.`, `Ohm yasası: I = V_R / R = ${fmt(BB.V - BB.vfG, 1)} V / ${BB.R} Ω ≈ ${fmt(BB_IG * 1000, 1)} mA.`, 'Breadboard şeritleri bu hesaba bir şey eklemez; yalnızca parçaları birleştiren iletkenlerdir.'], result: `Yeşil LED ≈ ${fmt(BB_IG * 1000, 1)} mA ile yanar. Kırmızı LED için aynı hesabı uygulamada sen yapacaksın.`, verify: [BB_IG * 1000, 14.47, 0.01] } },
+      { example: { title: 'Örnek 3: kablolar akımı etkiler mi?', q: 'Simülasyonda her kablonun direnci 1 mΩ’dur. Örnek 2’deki akım raylara giden iki kablodan geçiyor. Kablolarda toplam ne kadar gerilim düşer? Bu, LED akımını fark edilir biçimde değiştirir mi?', steps: [`Bir kablodaki düşüm: V = I · R = ${fmt(BB_IG * 1000, 1)} mA · 1 mΩ ≈ ${fmt(BB_WIRE_UV / 2, 1)} µV.`, `İki kablo: ≈ ${fmt(BB_WIRE_UV, 1)} µV.`, `Bunu direncin üzerindeki ${fmt(BB.V - BB.vfG, 1)} V ile karşılaştır: milyonda yaklaşık ${Math.round(BB_PPM)} kadar.`], result: 'Kablo direnci hesaba katılmayacak kadar küçük. Şeritlerin direnci ise simülasyonda hiç yoktur: aynı şeritteki delikler doğrudan aynı düğüm sayılır.', verify: [BB_WIRE_UV, 28.9, 0.01] } },
+      { h: 'Sık yapılan hatalar ve gerçek tahta' },
+      { box: 'mistake', text: 'Üst ve alt raylar kendiliğinden bağlı **değildir**. Uygulamadaki tahtada sağ uçtaki iki kısa kablo bu işi yapıyor; onları kaldırırsan alt raylara besleme gitmez.' },
+      { box: 'mistake', text: 'Entegreyi kanalın yalnız bir yanına takmak: karşılıklı bacaklar aynı şeride girer ve birbirine kısa devre olur.' },
+      { p: 'Simülasyonda şeritler kusursuzdur: aynı şeritteki delikler tek bir düğüm sayılır, direnç yoktur; her kablo 1 mΩ’dur. Gerçek tahtada yaylar zamanla gevşer, temas direnci oluşur, iyi oturmayan bir bacak devreyi ara ara koparır. Komşu şeritler arasında birkaç pikofaradlık kapasite de vardır; hızlı sinyallerde sorun çıkarır. Bunlar simülasyonda **modellenmez**. Bazı tam boy tahtalarda güç rayları ortadan ikiye bölünmüştür; simülasyondaki raylar ise boydan boya kesintisizdir.' },
+      { h: 'Toparlayalım' },
+      { recap: ['Her 5’li şerit (a–e ya da f–j) bir düğümdür; farklı sütunlar ancak kabloyla bağlanır.', 'Güç rayları boydan boya iletkendir; üst ve alt raylar kabloyla birleştirilir.', 'İki uçlu parçanın bacakları farklı şeritlere, entegreler kanalın üstüne takılır.', 'Şemadaki her düğüm tahtada bir şerit (ya da kabloyla birleşmiş şeritler) demektir.', 'Simülasyonda şeritler kusursuz, kablolar 1 mΩ’dur; gerçek tahtada temas sorunları olabilir.'] },
+      { check: [{ q: 'Direnç a4 ile a8 arasına takılı. e4’e takılan bir kablo direncin hangi ucuna bağlanır?', a: 'a4’teki ucuna: a4 ile e4 aynı a–e şeridindedir.' }, { q: 'Bir LED’in anodu c10’da, katodu h10’da. Bacaklar kısa devre mi?', a: 'Hayır. c10 a–e grubunda, h10 f–j grubunda; kanal iki grubu ayırır.' }, { q: 'Alt raya bağlı LED’ler yanmıyor, üst raya bağlı olanlar yanıyor. İlk neye bakarsın?', a: 'Üst ve alt rayları birleştiren kablolara: raylar kendiliğinden bağlı değildir.' }, { q: 'Şemada üç parçanın birleştiği bir nokta var. Breadboard’da bunu nasıl kurarsın?', a: 'Üç parçanın birer bacağını aynı 5’li şeride takarsın; yer yetmezse o şeritten başka bir şeride kablo çekersin.' }] },
     ],
     setup() {
       const B = powered(9);
@@ -53,15 +176,33 @@ export const L3 = [
     parts: ['Pil', 'Diyot (1N4007)', 'Direnç', 'Voltmetre'],
     goals: ['Diyotun akımı tek yönde geçirdiğini görmek', 'İletim gerilimini (~0,7 V) ölçmek', 'Diyotun akım–gerilim eğrisini yorumlamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Uzaktan kumandanın pilini ters taktığında kumanda çoğu zaman bozulmaz, yalnızca çalışmaz. Bunu genellikle tek bir diyot sağlar. Telefon şarj adaptörü prizdeki alternatif akımı doğru akıma çevirirken de diyot kullanır. Diyot, akımın **yönüne** göre davranışını değiştiren ilk parçadır; transistörün ve entegrelerin temelinde de aynı eklem vardır.' },
       { h: 'P-N eklemi' },
       { p: 'Diyot, iki farklı katkılanmış silisyum katmanından (P ve N) oluşur. Birleşim yerinde (eklem) bir **potansiyel engel** vardır. Anot (+) katoda göre yaklaşık **0,6–0,7 V** daha yüksek olunca engel aşılır ve akım akar. Ters yönde ise (katot daha yüksek) neredeyse hiç akım akmaz.' },
-      { fig: plot({ series: [{ fn: (v) => (v < 0 ? -0.0001 : Math.min(120, 1e-9 * Math.exp(v / 0.04) * 1000)), label: 'Silisyum diyot' }], x0: -2, x1: 1, y0: -10, y1: 100, xlabel: 'Diyot gerilimi V (V)', ylabel: 'Akım (mA)', vlines: [{ x: 0.7, label: '≈ 0,7 V' }] }), caption: 'Diyot eğrisi: ~0,6 V’a kadar neredeyse sıfır akım, sonra hızla artan akım. Ters yönde akım yok.' },
+      { p: '**Katkılama**, saf silisyuma çok az başka element eklemektir: N tipi fazladan serbest elektron, P tipi elektron eksikliği (**boşluk**) taşır. Eklemde elektronlar boşluklarla birleşir ve ortada yük taşıyıcısı kalmayan ince bir **tükenme bölgesi** oluşur. Bu bölge yalıtkandır. İleri yönde uygulanan gerilim bölgeyi daraltıp ortadan kaldırınca akım başlar; ters yöndeki gerilim bölgeyi genişletir, yol iyice kapanır.' },
+      { p: '**Benzetme:** diyot, su borusundaki tek yönlü vanaya (çek valf) benzer: suyu bir yönde geçirir, açılmak için de biraz basınç ister. Benzetme şurada bozulur: vananın basınç kaybı akışla belirgin biçimde büyür; diyotta ise akım 10 katına çıksa bile gerilim yalnızca yaklaşık 0,1 V artar.' },
+      { fig: plot({ series: [{ fn: (v) => Math.min(120, diodeIV(v, D4007).I * 1000), label: '1N4007 (simülatör modeli)' }], x0: -2, x1: 1, y0: -10, y1: 100, xlabel: 'Diyot gerilimi V (V)', ylabel: 'Akım (mA)', vlines: [{ x: 0.7, label: '≈ 0,7 V' }] }), caption: 'Diyot eğrisi: ~0,5 V’a kadar neredeyse sıfır akım, sonra hızla artan akım. Ters yönde yalnızca nanoamper düzeyinde sızıntı var.' },
+      { table: { head: ['Diyot akımı', 'V_D (simülatördeki 1N4007)'], rows: [0.001, 0.01, 0.1, 1].map((i) => [i < 1 ? `${i * 1000} mA` : '1 A', `${fmt(vD(i), 3)} V`]) } },
+      { p: `Tablo önemli bir şey söylüyor: akım her 10 katına çıktığında gerilim yalnızca ≈ ${fmt(D_DEC * 1000, 0)} mV artar. Bu yüzden “0,7 V” bir yaklaşıklıktır: birkaç mA’de silisyum diyot 0,5–0,6 V, yüz mA civarında 0,7 V düşürür. Hesapta 0,7 V kullanmak genellikle birkaç yüzdelik hata getirir, o kadar.` },
       { p: 'Diyot üzerinde gövdedeki **gri/beyaz bant katodu** gösterir. Şemada üçgen akım yönünü, çizgi katodu temsil eder.' },
       { fig: sketch(`${ARROW_DEF}${sym.diode(190, 50, 'Anot → Katot')}${sym.arrow(140, 80, 240, 80, 'akım bu yönde geçer')}${sym.text(120, 120, 'Anot (+)', 'sk-t')}${sym.text(260, 120, 'Katot (−, bant)', 'sk-t')}`, 380, 135) },
-      { formula: 'I = (V_kaynak − V_D) / R', where: 'V_D ≈ 0,7 V (silisyum) — Schottky diyotta ≈ 0,3 V, LED’de 1,8–3,2 V' },
+      { fig: biasFig(), caption: 'Solda anot + tarafta: diyot iletir. Sağda diyot ters: akım kesilir, kaynağın gerilimi diyotun uçlarında görülür.' },
+      { formula: 'I = (V_kaynak − V_D) / R', where: 'V_D ≈ 0,7 V (silisyum); Schottky diyotta ≈ 0,3 V, LED’de 1,8–3,2 V' },
       { h: 'Nerede kullanılır?' },
       { list: ['**Ters bağlantı koruması:** pil ters takılırsa devreyi korur.', '**Doğrultma:** AC’yi DC’ye çevirir (Seviye 5).', '**Serbest geçiş (flyback):** motor/röle bobinlerinin yüksek gerilim darbesini söndürür (Seviye 4).'] },
       { box: 'warn', text: 'Diyot akımı sınırlamaz! İletimdeki bir diyot neredeyse kısa devre gibidir; daima seri bir direnç ya da yük gerekir.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: 0,7 V yaklaşıklığı ne kadar doğru?', q: `${D1.V} V kaynak, ${fmt(D1.R / 1000, 1)} kΩ direnç ve ileri yönde bir 1N4007 seri bağlı. Akımı önce 0,7 V varsayımıyla bul, sonra tablodaki modelle bir kez düzelt.`, given: [`V = ${D1.V} V`, `R = ${fmt(D1.R / 1000, 1)} kΩ`], steps: [`İlk tahmin: I = (${D1.V} − 0,7) / ${D1.R} = ${fmt(D1_I0 * 1000, 2)} mA.`, `Bu akımda modelin diyot gerilimi ≈ ${fmt(D1_VD, 2)} V (tablodaki 1 mA ile 10 mA satırları arasında).`, `Düzeltilmiş akım: I = (${D1.V} − ${fmt(D1_VD, 2)}) / ${D1.R} ≈ ${fmt(D1_I1 * 1000, 2)} mA.`], result: `İki sonuç arasındaki fark yalnızca %${fmt(((D1_I1 - D1_I0) / D1_I0) * 100, 1)}. Kaynak gerilimi diyot geriliminden çok büyükse 0,7 V varsayımı yeterlidir.`, verify: [D1_I0 * 1000, 3.77, 0.01] } },
+      { example: { title: 'Örnek 2: uygulama devresinde direnci küçültmek', q: `Uygulamadaki devrede (${D2.V} V, ileri yönde diyot) ${D2.R0 / 1000} kΩ yerine ${D2.R} Ω direnç kullansaydın akım kaç mA olurdu? Diyot gerilimi ne kadar değişirdi?`, steps: [`0,7 V varsayımıyla: I = (${D2.V} − 0,7) / ${D2.R} ≈ ${fmt(D2_I * 1000, 2)} mA.`, `Direnç ${D2.R0} / ${D2.R} ≈ ${fmt(D2_RATIO, 2)} kat küçüldü, akım da yaklaşık bu kadar arttı.`, `Akım 10 katına çıkınca gerilim ≈ ${fmt(D_DEC * 1000, 0)} mV artıyordu; ${fmt(D2_RATIO, 2)} kat için artış ≈ ${fmt(D_DEC * 1000, 0)} · log₁₀(${fmt(D2_RATIO, 2)}) ≈ ${fmt(D2_DV * 1000, 0)} mV.`], result: `Akım iki katından fazla artar (≈ ${fmt(D2_I * 1000, 2)} mA) ama diyot gerilimi yalnızca ≈ ${fmt(D2_DV * 1000, 0)} mV yükselir. Akımı belirleyen dirençtir.`, verify: [D2_I * 1000, 9.15, 0.01] } },
+      { example: { title: 'Örnek 3: ters bağlantı koruması ne kadara mal olur?', q: `${D3.V} V’luk pil paketiyle ${D3.I * 1000} mA çeken bir cihazı besliyorsun. Pil ters takılmasın diye artı hatta seri bir diyot koyuyorsun. 1N4007 ve Schottky (≈ ${fmt(D3.vfS, 2)} V) için cihaza kalan gerilimi ve diyotta harcanan gücü karşılaştır.`, steps: [`1N4007, ${D3.I * 1000} mA’de ≈ ${fmt(D3_VD, 2)} V düşürür (tablo). Cihaza kalan: ${D3.V} − ${fmt(D3_VD, 2)} = ${fmt(D3.V - D3_VD, 2)} V.`, `Diyotun gücü: P = V_D · I = ${fmt(D3_VD, 2)} V · ${fmt(D3.I, 1)} A = ${fmt(D3_VD * D3.I * 1000, 0)} mW.`, `Schottky: cihaza ${fmt(D3.V - D3.vfS, 2)} V kalır, kayıp ${fmt(D3.vfS * D3.I * 1000, 0)} mW.`], result: 'Koruma diyotu ucuzdur ama bedava değildir: biraz gerilim ve ısı kaybı getirir. Pille çalışan cihazlarda bu yüzden Schottky tercih edilir.', verify: [D3_VD * D3.I * 1000, 72, 0.02] } },
+      { h: 'Sık yapılan hatalar ve gerçek dünya' },
+      { box: 'mistake', text: 'Diyotu bant ters yönde olacak şekilde takmak: devre çalışmaz ama bir şey de yanmaz. Diyotun uçlarını ölçersen kaynağın gerilimini görürsün; bu, “ters diyot” hatasının imzasıdır.' },
+      { box: 'mistake', text: '“Diyot zaten 0,7 V düşürüyor, kaynağa doğrudan bağlarım” düşüncesi. Gerilimdeki küçük bir artış akımı katlarca büyütür; akımı daima direnç ya da yük sınırlamalı.' },
+      { p: 'Simülatörün diyot modeli üstel eğriyi ve küçük ters sızıntıyı içerir. Gerçek 1N4007 ters yönde yaklaşık 1000 V’ta **kırılır** ve iletmeye başlar; simülatörde bu ters kırılma diyot için **modellenmez** (bu davranış için ayrı bir zener diyot parçası vardır). Diyotun ısınması ve sıcaklık arttıkça iletim geriliminin düşmesi de modellenmez; 1 A sınırını aşarsan simülatör yalnızca uyarı verir.' },
+      { h: 'Toparlayalım' },
+      { recap: ['P-N ekleminde yalıtkan bir tükenme bölgesi vardır; ileri gerilim onu ortadan kaldırınca akım başlar.', 'Diyot akımı yalnızca anottan katoda geçirir; bant katot tarafıdır.', `“0,7 V” bir yaklaşıklıktır: akım 10 katına çıkınca diyot gerilimi yalnızca ≈ ${fmt(D_DEC, 2)} V artar.`, 'Diyot akımı sınırlamaz; akımı seri direnç ya da yük belirler.', 'Ters yönde diyot kaynağın gerilimini tutar, akım pratikte sıfırdır.'] },
+      { check: [{ q: 'Ters bağlı bir diyotun uçlarında 9 V ölçtün. Bu ne anlama gelir?', a: 'Diyot ters kutuplanmış ve iletmiyor; akım olmadığı için seri dirençte gerilim düşmez, kaynağın tamamı diyotun üzerindedir.' }, { q: '5 V, 1 kΩ ve iki seri silisyum diyot. Akım yaklaşık kaç mA?', a: '(5 − 2 · 0,7) / 1000 = 3,6 mA. Her diyot ayrı bir gerilim düşümü getirir.' }, { q: 'Diyot akımı 1 mA’den 100 mA’e çıkıyor. Diyot gerilimi kabaca ne kadar artar?', a: `İki onluk (100 kat): yaklaşık 2 · ${fmt(D_DEC * 1000, 0)} ≈ ${fmt(2 * D_DEC * 1000, 0)} mV.` }, { q: 'Pille çalışan bir cihazda koruma diyotu olarak neden Schottky seçilir?', a: 'İletim gerilimi daha küçüktür (~0,3 V); cihaza daha çok gerilim kalır ve diyotta daha az güç ısıya dönüşür.' }] },
     ],
     setup() {
       const L = lab();
