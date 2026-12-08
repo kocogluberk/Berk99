@@ -203,6 +203,20 @@ export const EXTRA = {
     { q: 'Bir flip-flop zincirinde t_cq = 12 ns, aradaki mantık 28 ns ve t_kur = 10 ns ise en yüksek güvenli saat frekansı?', options: ['83 MHz', '50 MHz', '25 MHz', '20 MHz'], answer: 3, explain: 'T_min = 12 + 28 + 10 = 50 ns → f_max = 20 MHz.' },
     { q: '6 flip-flop’lu bir Johnson sayıcı 12 kHz saatle sürülüyor. Durum sayısı ve herhangi bir Q çıkışının frekansı?', options: ['6 durum, 2 kHz', '12 durum, 1 kHz', '64 durum, 187,5 Hz', '12 durum, 6 kHz'], answer: 1, explain: 'Johnson sayıcı 2n = 12 durum sayar; f_Q = f_saat / (2n) = 12 000 / 12 = 1 kHz, görev oranı %50.' },
   ],
+  30: [
+    { q: 'f(a)·f(b) < 0 olan [0, 4] aralığında ikiye bölme yöntemiyle kökü 1/256 genişliğinde bir aralığa sıkıştırmak için kaç adım gerekir?', options: ['8', '10', '12', '256'], answer: 1, explain: 'n = log₂((b − a)/ε) = log₂(4·256) = log₂ 1024 = 10.' },
+    { q: 'f(x) = x² − 2 için x₀ = 1’den başlayan Newton–Raphson’un ilk adımı x₁ kaçtır?', options: ['1,25', '1,414', '1,5', '2'], answer: 2, explain: 'x₁ = x₀ − f(x₀)/f′(x₀) = 1 − (−1)/2 = 1,5 (sonraki adım 1,4167; kök 1,4142).' },
+    { q: 'Düğüm gerilimleri yönteminde iletkenlik matrisinin köşegen dışı G₁₂ elemanı nedir?', options: ['1. düğüme bağlı tüm iletkenliklerin toplamı', '1 ve 2 düğümleri arasındaki iletkenliğin eksi işaretlisi', 'Kaynak akımı', 'Her zaman sıfır'], answer: 1, explain: 'Köşegen = düğümdeki iletkenlik toplamı; köşegen dışı = −(iki düğüm arasındaki iletkenlik). Matris simetriktir.' },
+    { q: 'f(0) = 0, f(1) = 1, f(2) = 4 örnekleriyle ∫₀² f dx için yamuk ve Simpson kuralları sırasıyla ne verir?', options: ['3 ve 8/3', '8/3 ve 3', '2,5 ve 3', '3 ve 3'], answer: 0, explain: 'Yamuk: 1·(0/2 + 1 + 4/2) = 3. Simpson: (1/3)·(0 + 4·1 + 4) = 8/3; f = x² için Simpson tamdır.' },
+    { q: 'τ = 2 ms olan RC devresi açık (ileri) Euler ile çözülüyor. Hangi adımda sayısal çözüm ıraksar?', options: ['h = 0,2 ms', 'h = 2 ms', 'h = 3 ms', 'h = 5 ms'], answer: 3, explain: 'Kararlılık koşulu |1 − h/τ| < 1 → h < 2τ = 4 ms. 5 ms’de çarpan −1,5: hata her adımda büyür.' },
+  ],
+  31: [
+    { q: '`PORTB = 0b00101100;` iken `PORTB ^= (1 << 3) | (1 << 0);` çalıştırılırsa yeni değer?', options: ['0b00100101', '0b00101101', '0b00100100', '0b00001001'], answer: 0, explain: 'Maske 0b00001001: bit 3 (1 → 0) ve bit 0 (0 → 1) çevrilir, diğer bitler korunur.' },
+    { q: '16 MHz saatli ATmega328P’de Timer1, N = 64 ön bölücü ve CTC kipinde 100 Hz’lik kesme için OCR1A?', options: ['249', '2499', '24999', '1562'], answer: 1, explain: 'OCR = f_clk / (N·f) − 1 = 16 000 000 / (64·100) − 1 = 2499.' },
+    { q: 'Bir buton kesmesi her basışta 5 kez tetikleniyor; sıçrama darbeleri ≈ 2 ms. R = 10 kΩ ile hangi C sıçramayı süzer ama basışı (≈ 100 ms) yutmaz?', options: ['1 nF', '100 nF', '1 µF', '100 µF'], answer: 2, explain: 'τ = 10 ms: sıçramanın 5 katı, basış süresinin onda biri. 100 nF (1 ms) yetmez, 100 µF (1 s) basışı da siler.' },
+    { q: '10 bit ADC, V_ref = 5 V. Girişte 1,6 V varken okunan kod yaklaşık?', options: ['160', '327', '512', '655'], answer: 1, explain: '1,6 · 1024 / 5 ≈ 327,7 → 327 (LSB = 4,88 mV).' },
+    { q: 'Yazılımsal UART vericisinin bit süresi 104 µs yerine 116 µs çıkıyor. 9600 baud’luk alıcı 8N1 çerçeveyi doğru okur mu?', options: ['Evet, hata %2’nin altında', 'Evet, alıcı her bitte yeniden eşlenir', 'Hayır: %11 hata 9,5 bit sonra bir bitten fazla kayma yapar', 'Hayır, çünkü eşlik biti yok'], answer: 2, explain: 'Hata (116 − 104,2)/104,2 ≈ %11; sınır 0,5/9,5 ≈ %5,3. Alıcı yalnız başlangıç kenarında eşlenir, hata birikir.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */

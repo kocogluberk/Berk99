@@ -528,12 +528,12 @@ export const L31 = [
       const uno = L.add('uno', { code: PORT_START }, 0, 0);
       for (let i = 0; i < 4; i++) {
         const r = L.add('resistor', { resistance: 220 }, -7 + i * 3, -9, 1);
-        const d = L.add('led', { color: ['red', 'yellow', 'green', 'blue'][i] }, -7 + i * 3, -14, 1);
+        const d = L.add('led', { color: 'red' }, -7 + i * 3, -14, 1);
         r.label = `R${i}`;
         d.label = `LED${i}`;
         L.wire(L.T(uno, String(8 + i)), L.T(r, 1), ['red', 'orange', 'green', 'blue'][i]);
-        L.wire(L.T(r, 0), L.T(d, 1), ['red', 'orange', 'green', 'blue'][i]);
-        L.wire(L.T(d, 0), L.T(uno, 'GND'), 'black');
+        L.wire(L.T(r, 0), L.T(d, 'Anot'), ['red', 'orange', 'green', 'blue'][i]);
+        L.wire(L.T(d, 'Katot'), L.T(uno, 'GND'), 'black');
       }
       const m8 = L.add('multimeter', { mode: 'vdc' }, -13, -6);
       m8.label = 'V_pin8';
