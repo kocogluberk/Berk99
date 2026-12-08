@@ -197,7 +197,7 @@ export function loopSketch(parts, srcLabel = '9 V', { meter: m } = {}) {
     s += sym.wire([[x - 15, top], [x, top]]);
   }
   s += sym.wire([[x, top], [x + 10, top], [x + 10, bot], [40, bot], [40, (top + bot) / 2 + 25]]);
-  if (m) s += sym.arrow(x - 40, top + 25, x - 70, top + 25, m);
+  if (m) s += sym.arrow(x - 70, top + 25, x - 40, top + 25, m);
   return sketch(s, x + 30, 170);
 }
 
