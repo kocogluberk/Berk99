@@ -302,6 +302,9 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 - **Kablo kesiti ve gerilim düşümü:** tek/üç faz, bakır/alüminyum; Ib ≤ In ≤ Iz kuralı ve %e sınırına göre en küçük uygun kesit, tüm adayların tablosuyla.
 - **Daire talep gücü:** kurulu güç, eşzamanlılık (ilk 8 kW %60, kalanı %40), akım ve ana sigorta.
 - **Enerji tüketimi ve fatura:** günlük/aylık/yıllık kWh ve TL; akkor, halojen ya da tasarruflu lambadan LED'e geçince yıllık tasarruf.
+- **Armatür çeşitleri ve modelleri:** 11 tür (gömme downlight, LED panel, plafonyer, spot, ray spot, sarkıt, etanj, LED şerit, avize, UFO, aplik) ve yaklaşık 30 model; güç, ışık akısı, renk sıcaklığı, CRI, IP, ışın açısı ve ölçü tablosu, artı/eksi yanlar, montaj notları. Aydınlatma hesabında model seçilince değerler forma dolar, ışın açısı hesaba katılır ve uygunsuz seçimlerde uyarı çıkar.
+- **Priz çeşitleri ve modelleri:** topraklı, çocuk korumalı, ikili, USB'li, IP44, sıva üstü IP54, CEE 230 V / 400 V, tezgâh içi açılır, TV ve data prizi; standart, koruma, montaj yüksekliği ve kullanım ipuçları.
+- **3B mekân önizlemesi:** girilen değerlerle oda yanda canlandırılır: armatürün akısı ve ışın açısıyla hesaplanan ışık ve gölgeler, parke/seramik/beton zemin, kapı, pencere ve oda türüne göre mobilya. **🔌 Tesisat** düğmesi duvarları saydamlaştırır; aydınlatma, priz, klima, fırın ve TV/data hatları renkli olarak tesisat bölgelerinden (tavandan ve yerden 15–45 cm şeritler, köşe ve kapı kenarında dikey inişler) geçer, göstergede kesit, sigorta ve metraj yazar. Armatür ve priz katalogları da göz hizasından, priz kasa/mekanizma/çerçeve parçalarıyla gösterilir.
 - Altta güvenlik notları (kaçak akım rölesi, topraklama, banyo). Hesaplar öğrenme ve ön boyutlandırma içindir; gerçek tesisatı yetkili elektrikçi yapmalıdır.
 
 ## Marka (v1.12.0, ad v1.13.1, logo v1.14.0)
