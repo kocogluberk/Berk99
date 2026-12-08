@@ -39,7 +39,7 @@ test('seviye 22: 5 ders, her biri 5–7 adım ve 4 soruluk sınav', () => {
   });
 });
 
-test('22.1 yükleme etkisi: voltmetre 10 MΩ, multimetre (A) 0,1 Ω', () => {
+test('22.1 yükleme etkisi: voltmetre 10 MΩ, multimetre (A) 10A jakında 0,01 Ω', () => {
   const t = open('l22-yukleme');
   near(t.ans(0), 5.7143, 0.001, 'hesap');
   near(t.ans(1), t.ans(0), 0.002, 'voltmetre = hesap');
@@ -55,9 +55,10 @@ test('22.1 yükleme etkisi: voltmetre 10 MΩ, multimetre (A) 0,1 Ω', () => {
   t.run(0.1);
   t.ok(3);
   near(t.ans(1), 6, 0.001, 'düşük empedansta yükleme yok');
-  // ampermetre: 1,5 V / (1,5 Ω + 0,1 Ω)
-  near(t.ans(4), 0.9375, 0.01, 'multimetre akımı');
-  near((1 - t.ans(4)) * 100, t.ans(5), 0.05, 'araya girme hatası %');
+  // ampermetre 10A jakında: 1,5 V / (1,5 Ω + 0,01 Ω + 3 mΩ kablo); 400 mA sigortası atmaz
+  near(t.ans(4), 0.9914, 0.002, 'multimetre akımı');
+  assert.equal(t.find('multimeter').props.blown, false, 'sigorta sağlam');
+  near(t.ans(6), (0.01 / 1.51) * 100, 0.001, 'araya girme hatası %');
 });
 
 test('22.2 Wheatstone köprüsü: sıfır ve sapma yöntemi aynı direnci verir', () => {

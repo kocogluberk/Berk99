@@ -116,6 +116,7 @@ export const PARTS = [
     category: 'Kaynaklar',
     desc: '4 hücre seri LiPo: dolu 16,8 V, nominal 14,8 V, boş 13,2 V. 100C → 130 A anlık akım verebilir; hücre başına ~5,5 mΩ iç direnç tam gazda gerilimi birkaç volt düşürür (sarkma). XT60 konnektör. Drone ve itki standı için.',
     terminals: twoTerm(1, ['+', '−']),
+    termY: undefined,
     defaults: () => ({ voltage: 16.0, internalR: 0.026 }),
     schema: [
       {

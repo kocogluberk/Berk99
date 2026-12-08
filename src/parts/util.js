@@ -10,6 +10,18 @@ export function twoTerm(half, names = ['1', '2']) {
   ];
 }
 
+/** Ölçü aleti / kaynak uçlarının rol renkleri (bağlantı direği, uç diski ve şema için ortak). */
+export const TERM_HEX = { red: 0xd42a2a, black: 0x1b1b1d, orange: 0xe2711d, yellow: 0xe6c229, cyan: 0x22c7d8, brown: 0x7a4a24, blue: 0x1d4fb8, gray: 0x9aa0a6 };
+/** Alet uçlarının bağlantı direği yüksekliği (birim): kablo direğin tepesine oturur. */
+export const POST_Y = 0.6;
+/**
+ * Uçlara rol rengi ve sahnede basılı kısa etiket ekler: specs[i] = [renk, etiket].
+ * Etiketli uçlar sahnede renkli bir bağlantı direği ve zemine basılı adla çizilir.
+ */
+export function tagTerms(terms, specs) {
+  return terms.map((t, i) => (specs[i] ? { ...t, color: TERM_HEX[specs[i][0]] ?? specs[i][0], tag: specs[i][1] } : t));
+}
+
 /** Taşmaya karşı korumalı üstel fonksiyon (80'in üstünde doğrusal devam eder). */
 export function sexp(a) {
   if (a > 80) return Math.exp(80) * (1 + a - 80);

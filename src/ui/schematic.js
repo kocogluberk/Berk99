@@ -37,7 +37,8 @@ export const SYMBOLS = {
   voltmeterCircle: [0, 0, 0.4, 'V'],
   acsource: 'M-1 0 H-0.4 M0.4 0 H1 M-0.22 0 Q-0.11 -0.2 0 0 Q0.11 0.2 0.22 0',
   acsourceCircle: [0, 0, 0.4],
-  funcgen: 'M-1 0 H-0.4 M0.4 0 H1 M-0.22 0 Q-0.11 -0.2 0 0 Q0.11 0.2 0.22 0',
+  // sinyal jeneratörü: AC kaynaktan ayırt edilsin diye kare dalga simgesi
+  funcgen: 'M-1 0 H-0.4 M0.4 0 H1 M-0.24 0.12 V-0.12 H0 V0.12 H0.24 V-0.12',
   funcgenCircle: [0, 0, 0.4],
   multimeter: 'M-1 0 H-0.4 M0.4 0 H1',
   multimeterCircle: [0, 0, 0.4, 'M'],
@@ -207,7 +208,17 @@ ${m.out}
       if (circ) inner += `<circle cx="0" cy="0" r="${circ[2] * Math.min(k, 26)}"/>${circ[3] ? `<text class="sch-sym" x="0" y="5" text-anchor="middle" transform="rotate(${-ang})">${circ[3]}</text>` : ''}`;
       const ty = Math.abs(ang) > 45 && Math.abs(ang) < 135 ? 0 : -16;
       const tx = ty === 0 ? 16 : 0;
-      return `<g class="${cls}" data-id="${c.id}"><g transform="translate(${mx} ${mz}) rotate(${ang})">${inner}</g><text x="${mx + tx}" y="${mz + ty}" text-anchor="${tx ? 'start' : 'middle'}">${label}</text></g>`;
+      // alet ve kaynak uçlarının kutbu / adı (+, −, L, N, ÇIKIŞ, GND): simgenin altında/yanında, uçların hemen içinde
+      const tags = [a, b]
+        .map((p, i) => {
+          if (!p.tag) return '';
+          const s = i ? -1 : 1;
+          const ux = (b.x - a.x) / (Math.hypot(b.x - a.x, b.z - a.z) || 1);
+          const uz = (b.z - a.z) / (Math.hypot(b.x - a.x, b.z - a.z) || 1);
+          return `<text class="sch-pinname" x="${p.x * S + s * ux * 9 - uz * (ty ? -12 : 12)}" y="${p.z * S + s * uz * 9 + (ty ? 13 : 4)}" text-anchor="middle">${esc(p.tag)}</text>`;
+        })
+        .join('');
+      return `<g class="${cls}" data-id="${c.id}"><g transform="translate(${mx} ${mz}) rotate(${ang})">${inner}</g>${tags}<text x="${mx + tx}" y="${mz + ty}" text-anchor="${tx ? 'start' : 'middle'}">${label}</text></g>`;
     }
     if (c.type === 'npn' || c.type === 'pnp' || c.type === 'nmos') {
       const cx = (terms.reduce((s, p) => s + p.x, 0) / terms.length) * S;
@@ -225,7 +236,7 @@ ${m.out}
     const h = Math.max(z1 - z0, 28);
     const showPins = terms.length <= 20;
     const pins = showPins
-      ? terms.map((p) => `<circle class="sch-pin" cx="${p.x * S}" cy="${p.z * S}" r="2.2"/><text class="sch-pinname" x="${p.x * S}" y="${p.z * S + (p.z * S - (z0 + z1) / 2 > 0 ? -5 : 11)}" text-anchor="middle">${esc(p.name)}</text>`).join('')
+      ? terms.map((p) => `<circle class="sch-pin" cx="${p.x * S}" cy="${p.z * S}" r="2.2"/><text class="sch-pinname" x="${p.x * S}" y="${p.z * S + (p.z * S - (z0 + z1) / 2 > 0 ? -5 : 11)}" text-anchor="middle">${esc(p.tag ?? p.name)}</text>`).join('')
       : '';
     return `<g class="${cls}" data-id="${c.id}"><rect x="${x0}" y="${(z0 + z1) / 2 - h / 2}" width="${x1 - x0}" height="${h}" rx="4"/>${pins}<text x="${(x0 + x1) / 2}" y="${z0 - 6}" text-anchor="middle">${label}</text><text class="sch-sym" x="${(x0 + x1) / 2}" y="${(z0 + z1) / 2 + 4}" text-anchor="middle">${esc(def.name.replace(/\s*\(.*\)/, ''))}</text></g>`;
   }

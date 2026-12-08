@@ -20,6 +20,7 @@ import { MODELS as REAL_DRONE } from './real/droneparts.js';
 import { getPart, localTerminals } from '../parts/index.js';
 import { WIRE_Y, mergeStatic } from './common.js';
 import { surfStd } from './real/surface.js';
+import { addStations } from './real/stations.js';
 
 const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE, ...REAL_POWER, ...REAL_OUTPUT, ...REAL_MOD_A, ...REAL_MOD_B, ...REAL_NEW, ...REAL_ROBOT, ...REAL_DRONE };
 
@@ -34,21 +35,29 @@ export const MODEL_OPTS = { merge: true };
 const markerMat = surfStd({ color: 0x8e949c, metalness: 0.85, roughness: 0.38 }); // lehim pedi tonu
 const pinMat = surfStd({ color: 0xe5c158, metalness: 0.9, roughness: 0.3 });
 const junctionMat = surfStd({ color: 0xb0b6bf, metalness: 0.8, roughness: 0.3 });
+// rol rengi tanımlı uçların (alet/kaynak) diskleri: renk başına tek paylaşılan malzeme
+const roleMats = new Map();
+const roleMat = (hex) => {
+  if (!roleMats.has(hex)) roleMats.set(hex, surfStd({ color: hex, metalness: 0.15, roughness: 0.4 }));
+  return roleMats.get(hex);
+};
 
 /** Parça için 3B nesne. Alt nesnelerin userData.compId'si tıklama tespiti içindir. */
 export function buildModel(comp) {
   const def = getPart(comp.type);
   const entry = MODELS[comp.type];
   const g = entry ? entry.build(comp) : new THREE.Group();
+  const terms = localTerminals(comp);
+  if (!def.breadboard) addStations(g, def, terms);
   // hareketsiz alt mesh'leri malzemeye göre birleştir (çizim çağrısı ↓); canlandırılanlar userData'dan başvurulur, kalır
   if (MODEL_OPTS.merge && !def.breadboard) mergeStatic(g);
   if (!def.breadboard) {
     const termY = def.termY ?? WIRE_Y;
-    localTerminals(comp).forEach((p, t) => {
+    terms.forEach((p, t) => {
       let m;
       if (comp.type === 'junction') m = new THREE.Mesh(junctionGeo, junctionMat);
       else if (def.board) m = new THREE.Mesh(pinGeo, pinMat);
-      else m = new THREE.Mesh(markerGeo, markerMat);
+      else m = new THREE.Mesh(markerGeo, p.color != null ? roleMat(p.color) : markerMat);
       m.position.set(p.x, termY - (def.board ? 0 : 0.03), p.z);
       m.userData.terminal = t;
       m.name = 'terminal';

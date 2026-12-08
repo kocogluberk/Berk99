@@ -1738,7 +1738,7 @@ function refreshReadings() {
     if (c?.type === 'logicprobe') big.textContent = r.level === 1 ? 'HIGH (1)' : r.level === 0 ? 'LOW (0)' : 'belirsiz / boşta';
     else if (r.reading) {
       const { value, unit } = r.reading;
-      big.textContent = value == null ? 'OL' : unit === 'Ω' ? fmt(value, 'Ω') : unit === 'V~' ? `${fmt(value, 'V')} AC` : fmt(value, unit);
+      big.textContent = r.reading.text ? `${r.reading.text} (sigorta atık)` : value == null ? 'OL' : unit === 'Ω' ? fmt(value, 'Ω') : unit === 'V~' ? `${fmt(value, 'V')} AC` : fmt(value, unit);
       if (r.beep) big.textContent += ' 🔊';
     }
   }

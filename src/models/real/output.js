@@ -4,13 +4,16 @@
 // parça tanımlarından alınır. Ölçü aletleri gerçek görünümlü ama masaya sığacak kadar küçültülmüştür.
 import * as THREE from 'three';
 import { mm, UNIT_MM, M, MASK, pbr, at, rbox, cylY, cylX, cylZ, lathe, extrudeXZ, roundRectPts, circlePts, printText, decal, canvasTex, pcb, silkText, silkPad, smd } from './kit.js';
-import { addGlow } from '../common.js';
+import { addGlow, mergeStatic } from '../common.js';
 import { MODELS as BASE } from '../parts.js';
 import { MODELS as V9 } from '../v9.js';
 import { drawScopeCanvas } from '../extra.js';
 import { LED_COLORS } from '../../parts/semi.js';
 import { localTerminals } from '../../parts/index.js';
 import { surfStd } from './surface.js';
+import { PROBE_Y, CROC_Y } from './stations.js';
+import { LA_WIRE as LA_COLORS } from '../../parts/instruments.js';
+import { POST_Y } from '../../parts/util.js';
 
 // ---------------------------------------------------------------- yardımcılar
 
@@ -97,7 +100,7 @@ function toParent(obj, p) {
  * Multimetre/osiloskop probu: metal ucu terminalde, gövde +z yönüne (izleyiciye) lean açısıyla yatık.
  * Dönüş: { top, axis } — kablo giriş noktası ve prob ekseni
  */
-function probe(g, x, z, handle, ring, lean = 0) {
+function probe(g, x, z, handle, ring, lean = 0, y0 = PROBE_Y) {
   const p = new THREE.Group();
   p.add(at(cylY(mm(0.12), mm(0.28), mm(2.2), M.steel(), 10), 0, mm(1.1), 0));
   p.add(at(cylY(mm(0.75), mm(0.45), mm(1.4), handle, 16), 0, mm(2.9), 0));
@@ -105,14 +108,14 @@ function probe(g, x, z, handle, ring, lean = 0) {
   p.add(at(cylY(mm(0.95), mm(1.05), mm(6), handle, 18), 0, mm(7.2), 0));
   if (ring) p.add(at(cylY(mm(1.08), mm(1.08), mm(0.9), ring, 18), 0, mm(9.2), 0));
   p.add(at(cylY(mm(0.45), mm(0.9), mm(1.6), M.rubber(), 14), 0, mm(11), 0));
-  p.position.set(x, 0, z);
+  p.position.set(x, y0, z);
   p.rotation.x = lean;
   g.add(p);
   const axis = new THREE.Vector3(0, Math.cos(lean), Math.sin(lean));
-  return { top: new THREE.Vector3(x, 0, z).addScaledVector(axis, mm(11.6)), axis };
+  return { top: new THREE.Vector3(x, y0, z).addScaledVector(axis, mm(11.6)), axis };
 }
 /** Timsah klips (ağız aşağı terminalde, +z yönüne lean açısıyla yatık). Dönüş: { top, axis } */
-function croc(g, x, z, color, lean = 0) {
+function croc(g, x, z, color, lean = 0, y0 = CROC_Y) {
   const p = new THREE.Group();
   p.add(lathe([[0.0005, mm(4)], [mm(0.95), mm(4)], [mm(1.3), mm(5)], [mm(1.15), mm(9)], [mm(0.65), mm(10.4)], [0.0005, mm(10.4)]], pbr(color, { rough: 0.5 }), 18));
   for (const s of [-1, 1]) {
@@ -120,11 +123,11 @@ function croc(g, x, z, color, lean = 0) {
     j.rotation.x = s * 0.07;
     p.add(at(j, 0, mm(2.3), s * mm(0.35)));
   }
-  p.position.set(x, 0, z);
+  p.position.set(x, y0, z);
   p.rotation.x = lean;
   g.add(p);
   const axis = new THREE.Vector3(0, Math.cos(lean), Math.sin(lean));
-  return { top: new THREE.Vector3(x, 0, z).addScaledVector(axis, mm(10.2)), axis };
+  return { top: new THREE.Vector3(x, y0, z).addScaledVector(axis, mm(10.2)), axis };
 }
 /** Prob/klips kablosunun son iki noktası: eksen boyunca girer */
 const tail = ({ top, axis }, k = mm(3)) => [top.clone().addScaledVector(axis, k), top];
@@ -936,7 +939,7 @@ function logicprobe(c) {
   const g = new THREE.Group();
   const [tip, gnd] = T(c);
   const pen = new THREE.Group();
-  pen.position.set(tip.x, 0, tip.z);
+  pen.position.set(tip.x, PROBE_Y, tip.z);
   const dir = new THREE.Vector3(-0.18, Math.sin(0.5), -Math.cos(0.5)).normalize();
   orient(pen, dir);
   const L = mm(24);
@@ -1078,8 +1081,7 @@ function funcgen(c) {
   key(box, -mm(8.4), mm(1.2), zF, 0x8a1d1d, 0.9, 0.9);
   const bY = mm(1.75);
   const bx1 = bnc(box, mm(2.2), bY, zF);
-  bnc(box, mm(4.9), bY, zF);
-  panelText(box, ['CH1      CH2'], mm(3.55), mm(3.25), zF, mm(5.2), mm(0.7));
+  panelText(box, ['OUTPUT 50 Ω'], mm(3.4), mm(3.25), zF, mm(5.2), mm(0.7));
   panelText(box, ['DDS SIGNAL GENERATOR'], -mm(4), mm(7.05), zF, mm(8), mm(0.6), '#aeb3ba');
   const zp = bncPlug(box, mm(2.2), bY, bx1, 0xd02a2a);
   // BNC → timsah kablosu: siyah koaksiyel, ayrımda kırmızı (sinyal) + siyah (toprak)
@@ -1088,8 +1090,10 @@ function funcgen(c) {
   g.add(cable([p0, [p0.x, p0.y - mm(0.3), p0.z + mm(1.5)], split], mm(0.75), M.rubber()));
   g.add(at(cylX(mm(1), mm(2.2), M.rubber(), 14), split.x, split.y, split.z));
   for (const [t, col, dx] of [[out, 0xc81e1e, -mm(1)], [gnd, 0x18191b, mm(1)]]) {
+    // kablo direğin arkasından yükselip timsaha üstten girer: direğin önü (uç etiketi, kullanıcının kablosu) açık kalır
     const cr = croc(g, t.x, t.z, col, 0.45);
-    g.add(cable([[split.x + dx, split.y, split.z], [split.x + dx * 3, mm(1), split.z + mm(2)], [t.x - Math.sign(t.x) * mm(1.5), mm(2), t.z + mm(4)], ...tail(cr)], mm(0.5), wireMat(col)));
+    const end = tail(cr, mm(4));
+    g.add(cable([[split.x + dx, split.y, split.z], [split.x + dx * 3.5, mm(0.9), split.z + mm(1)], [t.x * 0.78, mm(1.2), t.z - mm(2.5)], [t.x, end[0].y + mm(1), t.z + mm(1)], ...end], mm(0.5), wireMat(col)));
   }
   g.userData.disp = disp;
   return g;
@@ -1169,7 +1173,7 @@ const DIAL_LABELS = [[1.45, 'OFF'], [0.95, 'V⎓'], [0.5, 'V~'], [0, 'A'], [-0.5
 
 function multimeter(c) {
   const g = new THREE.Group();
-  const [pos, com] = T(c);
+  const [pos, com, hi] = T(c);
   const W = mm(13.5);
   const L = mm(21);
   const zf = -mm(2.5);
@@ -1215,7 +1219,7 @@ function multimeter(c) {
       ctx.stroke();
     }
     ctx.font = `700 ${mm(0.62) * k}px Arial`;
-    [[-mm(3.6), 'VΩmA', '#f87171'], [0, 'COM', '#e5e7eb'], [mm(3.6), '10A', '#f87171']].forEach(([x, t, col]) => {
+    [[-mm(3.6), '10A', '#fb923c'], [0, 'VΩmA', '#f87171'], [mm(3.6), 'COM', '#e5e7eb']].forEach(([x, t, col]) => {
       ctx.fillStyle = col;
       ctx.fillText(t, X(x), Z(zj - mm(1.9)));
     });
@@ -1241,18 +1245,24 @@ function multimeter(c) {
   knobG.rotation.y = DIAL[c.props.mode] ?? 0;
   g.add(knobG);
   // soketler ve takılı problar
-  [[-mm(3.6), 0xc8222a], [0, 0x1b1b1d], [mm(3.6), 0xc8222a]].forEach(([x, col]) => {
+  [[-mm(3.6), 0xd9641c], [0, 0xc8222a], [mm(3.6), 0x1b1b1d]].forEach(([x, col]) => {
     g.add(at(cylY(mm(1.15), mm(1.15), mm(0.3), pbr(col, { rough: 0.4 }), 18), x, ty + mm(0.05), zj));
     g.add(at(cylY(mm(0.6), mm(0.6), mm(0.05), pbr(0x050505), 14), x, ty + mm(0.22), zj));
   });
-  for (const [x, t, col] of [[-mm(3.6), pos, 0xc8222a], [0, com, 0x1b1b1d]]) {
+  // kırmızı prob tek jakta durur: teli takılı olan jakın (VΩmA / 10A) kablosu gösterilir (güncellemede seçilir)
+  const leads = [[-mm(3.6), hi, 0xc8222a], [0, pos, 0xc8222a], [mm(3.6), com, 0x1b1b1d]].map(([x, t, col]) => {
+    const lg = new THREE.Group();
     const pm = pbr(col, { rough: 0.4 });
-    g.add(at(cylY(mm(0.95), mm(1.05), mm(3.2), pm, 18), x, ty + mm(1.6), zj));
-    g.add(at(cylY(mm(0.55), mm(0.85), mm(1.2), pm, 16), x, ty + mm(3.8), zj));
-    const pr = probe(g, t.x, t.z, pm, null, 0.6);
-    g.add(cable([[x, ty + mm(4.3), zj], [x, ty + mm(6), zj + mm(1.2)], [(x + t.x) / 2, mm(8), zj + mm(5)], ...tail(pr, mm(3.5))], mm(0.5), wireMat(col === 0xc8222a ? 0xc81e1e : 0x1b1b1d)));
-  }
-  Object.assign(g.userData, { disp, knob: knobG });
+    lg.add(at(cylY(mm(0.95), mm(1.05), mm(3.2), pm, 18), x, ty + mm(1.6), zj));
+    lg.add(at(cylY(mm(0.55), mm(0.85), mm(1.2), pm, 16), x, ty + mm(3.8), zj));
+    const pr = probe(lg, t.x, t.z, pm, null, 0.6);
+    lg.add(cable([[x, ty + mm(4.3), zj], [x, ty + mm(6), zj + mm(1.2)], [(x + t.x) / 2, mm(8), zj + mm(5)], ...tail(pr, mm(3.5))], mm(0.5), wireMat(col === 0xc8222a ? 0xc81e1e : 0x1b1b1d)));
+    g.add(mergeStatic(lg));
+    return lg;
+  });
+  leads[0].visible = false;
+  leads[0].scale.setScalar(1e-4);
+  Object.assign(g.userData, { disp, knob: knobG, lead10: leads[0], leadMA: leads[1] });
   drawDmm(disp, c.props.mode, null, false);
   return g;
 }
@@ -1261,6 +1271,7 @@ function multimeter(c) {
 function dmmText(rd) {
   if (!rd) return { s: '----', u: '' };
   const base = rd.unit.replace('~', '');
+  if (rd.text) return { s: rd.text, u: '' };
   if (rd.value == null) return { s: 'O.L', u: `M${base}` };
   const v = rd.value;
   const a = Math.abs(v);
@@ -1367,13 +1378,16 @@ function scope(c) {
     const zp = bncPlug(box, bx[i], bY, zs[i], chCol[i]);
     const p0 = toParent(box, [bx[i], bY, zp]);
     const t = terms[i];
-    const pr = probe(g, t.x, t.z, pbr(0x3a3d42, { rough: 0.45 }), pbr(chCol[i], { rough: 0.5 }), 0.8);
-    g.add(cable([p0, [p0.x, p0.y - mm(1), p0.z + mm(2.5)], [(p0.x + t.x) / 2, mm(1.2), (p0.z + t.z) / 2], [t.x + mm(2.6), mm(1.6), t.z + mm(6)], ...tail(pr, mm(3.5))], mm(0.6), wireMat(cabCol[i])));
+    // kablo direğin arkasından yükselip proba üstten girer: direğin önü (uç etiketi, kullanıcının kablosu) açık kalır
+    const pr = probe(g, t.x, t.z, pbr(0x3a3d42, { rough: 0.45 }), pbr(chCol[i], { rough: 0.5 }), 0.7);
+    const end = tail(pr, mm(4));
+    g.add(cable([p0, [p0.x, p0.y - mm(1), p0.z + mm(2.5)], [(p0.x + t.x) / 2, mm(1), t.z - mm(6)], [t.x + mm(1.2), mm(1.2), t.z - mm(3.5)], [t.x, end[0].y + mm(1.5), t.z + mm(2)], ...end], mm(0.6), wireMat(cabCol[i])));
   }
   const gt = terms[2];
   const gp = toParent(box, [mm(12.2), bY - mm(0.9), zF + mm(2)]);
-  const cr = croc(g, gt.x, gt.z, 0x18191b, 0.6);
-  g.add(cable([gp, [gp.x, gp.y - mm(0.5), gp.z + mm(2)], [gt.x + mm(2.4), mm(1.5), gt.z + mm(4)], ...tail(cr)], mm(0.5), wireMat(0x18191b)));
+  const cr = croc(g, gt.x, gt.z, 0x18191b, 0.5);
+  const gend = tail(cr, mm(4));
+  g.add(cable([gp, [gp.x, gp.y - mm(0.5), gp.z + mm(2)], [gt.x + mm(2.5), mm(1), gt.z - mm(4)], [gt.x, gend[0].y + mm(1), gt.z + mm(1)], ...gend], mm(0.5), wireMat(0x18191b)));
   g.userData.disp = disp;
   drawScope(disp, c, null);
   return g;
@@ -1430,7 +1444,6 @@ function drawScope(disp, c, st) {
 
 // ---------------------------------------------------------------- mantık analizörü (8 kanal, alüminyum kutu)
 
-const LA_COLORS = [0x1b1b1b, 0x6b3a1f, 0xc81e1e, 0xe2711d, 0xe8c31b, 0x1f9a3c, 0x1f5fc8, 0x7b3fb5, 0x8b9096];
 
 function logic8(c) {
   const g = new THREE.Group();
@@ -1474,10 +1487,10 @@ function logic8(c) {
   terms.forEach((t, i) => {
     const sx = (i - 4) * mm(2.54);
     const wm = wireMat(LA_COLORS[i]);
-    const hy = mm(1.25);
+    const hy = POST_Y + mm(0.5);
     g.add(at(cylY(mm(0.65), mm(0.65), mm(5.2), pbr(0x9aa0a6, { rough: 0.5 }), 14), t.x, hy + mm(2.6), t.z));
     g.add(at(cylY(mm(0.35), mm(0.35), mm(1), pbr(0xd9dadc, { rough: 0.5 }), 10), t.x, hy + mm(5.7), t.z));
-    g.add(at(cylY(mm(0.12), mm(0.25), hy, M.steel(), 8), t.x, hy / 2, t.z));
+    g.add(at(cylY(mm(0.12), mm(0.25), mm(0.7), M.steel(), 8), t.x, hy - mm(0.35), t.z));
     g.add(cable([[sx, mm(2.4), hz + mm(2.3)], [sx, mm(2.3), hz + mm(4)], [(sx + t.x) / 2, mm(4), (hz + t.z) / 2 + mm(1)], [t.x, hy + mm(7.5), t.z - mm(1.5)], [t.x, hy + mm(5.2), t.z - mm(0.62)]], mm(0.38), wm, 6));
   });
   return g;
@@ -1611,10 +1624,18 @@ export const MODELS = {
   },
   multimeter: {
     build: multimeter,
-    update(obj, c, r, dt) {
+    update(obj, c, r, dt, env) {
       const ud = obj.userData;
       ud.knob.rotation.y = ease(ud.knob.rotation.y, DIAL[c.props.mode] ?? 0, dt, 10);
       every(ud, dt, 0.2, () => {
+        // kırmızı prob: teli olan jak; ikisi de telliyse ikisi de (uyarı ayrıca çıkar), hiçbiri değilse VΩmA
+        const w10 = !!env?.wired?.(c.id, 2);
+        const wMA = !w10 || !!env?.wired?.(c.id, 0);
+        // gizli kablo tıklamayı da yakalamasın: ışın testi görünmez ağları da sayar, bu yüzden küçültülür
+        for (const [lead, on] of [[ud.lead10, w10], [ud.leadMA, wMA]]) {
+          lead.visible = on;
+          lead.scale.setScalar(on ? 1 : 1e-4);
+        }
         const rd = r?.reading;
         const key = `${c.props.mode}|${dmmText(rd).s}|${rd?.unit}|${r?.beep}`;
         if (key === ud.key) return;

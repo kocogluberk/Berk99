@@ -48,6 +48,8 @@ const _m1 = new THREE.Matrix4();
 
 export class CircuitView {
   constructor(container, callbacks = {}) {
+    /** Parçanın t ucuna kablo takılı mı? (modeller prob kablosunu doğru jaka çizmek için sorar) */
+    this._wired = (id, t) => !!this.circuit?.wires.some((w) => (w.a.id === id && w.a.t === t) || (w.b.id === id && w.b.t === t));
     this.container = container;
     this.cb = callbacks;
     this.circuit = null;
@@ -1395,6 +1397,8 @@ export class CircuitView {
         if (o.name === 'terminal') term = o.userData.terminal;
         else if (o.name === 'holes' && h.instanceId != null) term = h.instanceId;
         else if (o.name === 'joint') term = o.userData.hole;
+        // alet/kaynak uçları: bağlantı direği, onu tutan prob ucu ya da timsah da "uç" sayılır (yakalaması kolay olsun)
+        else if (h.point.y < 2.2) term = this._stationTerm(o.userData.compId, h.point);
         return { kind: 'comp', id: o.userData.compId, term, point: h.point };
       }
     }
@@ -1410,6 +1414,34 @@ export class CircuitView {
   _groundPoint() {
     const p = new THREE.Vector3();
     return this.raycaster.ray.intersectPlane(this.groundPlane, p) ? p : null;
+  }
+
+  /**
+   * Etiketli (direkli) uçlardan tıklanan noktaya en yakın olanı; yoksa null.
+   * Direğin kendisi yatayda 0,45 birim içinde sayılır. Direği tutan prob/timsah öne (aletten uzağa) doğru yatık
+   * durduğu için yukarı çıktıkça izin verilen uzaklık artar; aletin arkadaki gövdesi (yerel −z) hiç sayılmaz.
+   */
+  _stationTerm(compId, point) {
+    const c = this.circuit.getComponent(compId);
+    if (!c) return null;
+    const a = (c.rot * Math.PI) / 2;
+    const fx = Math.round(Math.sin(a)); // parçanın yerel +z (ön) yönü, dünya ekseninde
+    const fz = Math.round(Math.cos(a));
+    const reach = 0.45 + 1.05 * Math.max(0, point.y - (this.circuit.elev?.get(compId) || 0) - 0.4);
+    let best = null;
+    let bd = reach ** 2;
+    this.circuit.terminalsOf(c).forEach((p, t) => {
+      if (!p.tag) return;
+      const dx = point.x - p.x;
+      const dz = point.z - p.z;
+      if (dx * fx + dz * fz < -0.25) return;
+      const d = dx * dx + dz * dz;
+      if (d < bd) {
+        bd = d;
+        best = t;
+      }
+    });
+    return best;
   }
 
   _nearestTerm(compId, point) {
@@ -2160,7 +2192,7 @@ export class CircuitView {
       for (const c of this.circuit.components) {
         const obj = this.compObjs.get(c.id);
         if (!obj) continue;
-        updateModel(obj, c, res?.comp.get(c.id), dt, { maxCurrent: this.maxCurrent, state: this.states?.get(c.id) });
+        updateModel(obj, c, res?.comp.get(c.id), dt, { maxCurrent: this.maxCurrent, state: this.states?.get(c.id), wired: this._wired });
         const ud = obj.userData;
         if (ud.glow && ud.glowLevel > 0.03) emitters.push([obj, ud]);
       }

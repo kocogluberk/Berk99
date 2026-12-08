@@ -89,3 +89,139 @@ test('multimetre direnç ölçer', () => {
   sim.advance(0.01);
   near(sim.result.comp.get(mm.id).reading.value, 4700, 5);
 });
+
+// ---------------------------------------------------------------- multimetre jakları ve sigortaları
+
+function mmCircuit(mode, jack, R, V = 12) {
+  const c = new Circuit();
+  const b = c.addComponent('dcsupply', { voltage: V }, { x: 0, z: 0 });
+  const r = c.addComponent('resistor', { resistance: R, ratedPower: 50 }, { x: 5, z: 0 });
+  const mm = c.addComponent('multimeter', { mode }, { x: 10, z: 0 });
+  c.addWire({ id: b.id, t: 0 }, { id: r.id, t: 0 });
+  c.addWire({ id: r.id, t: 1 }, { id: mm.id, t: jack });
+  c.addWire({ id: mm.id, t: 1 }, { id: b.id, t: 1 });
+  const sim = new Simulation(c);
+  const events = [];
+  const run = (n = 20) => {
+    for (let k = 0; k < n; k++) events.push(...(sim.advance(1 / 60).events || []));
+    return sim.result.comp.get(mm.id);
+  };
+  return { c, sim, mm, run, events, warn: () => sim.result.compWarnings?.get?.(mm.id) ?? sim.result.warnings.join(' ') };
+}
+
+test('multimetre uç sırası sabit: 0 = V/Ω/mA, 1 = COM, 10A jakı sonda', async () => {
+  const { getPart, localTerminals } = await import('../src/parts/index.js');
+  const c = new Circuit();
+  const mm = c.addComponent('multimeter', {}, { x: 0, z: 0 });
+  const names = localTerminals(mm).map((t) => t.name);
+  assert.deepEqual(names, ['V/Ω/mA (+)', 'COM (−)', '10A']);
+  assert.ok(getPart('multimeter').check);
+});
+
+test('multimetre: mA jakı 0,1 Ω şöntle, 10A jakı 0,01 Ω şöntle akım ölçer', () => {
+  let t = mmCircuit('a', 0, 100);
+  near(t.run().reading.value, 12 / 100.11, 1e-3);
+  assert.equal(t.mm.props.blown, false);
+  t = mmCircuit('a', 2, 12);
+  const r = t.run();
+  near(r.reading.value, 12 / 12.02, 2e-3);
+  assert.equal(r.jack, '10A');
+  assert.equal(t.mm.props.blown, false);
+});
+
+test('multimetre: mA jakından 400 mA üstü geçerse sigorta atar, FUSE yazar, onarılınca ölçer', () => {
+  const t = mmCircuit('a', 0, 12);
+  const r = t.run();
+  assert.equal(t.mm.props.blown, 'mA');
+  assert.equal(r.reading.text, 'FUSE');
+  assert.ok(t.events.some((e) => /400 mA sigortası attı/.test(e)));
+  assert.ok(Math.abs(t.sim.result.comp.get(t.c.components[1].id).I) < 1e-4, 'sigorta atınca akım kesilir');
+  assert.match(String(t.warn()), /sigorta atık/);
+  t.mm.props.blown = false;
+  t.c.components[1].props.resistance = 100;
+  t.sim.changed();
+  near(t.run().reading.value, 0.12, 2e-3);
+});
+
+test('multimetre: akım kademesinde kaynağa paralel bağlanınca sigorta atar (10A jakı da)', () => {
+  for (const jack of [0, 2]) {
+    const c = new Circuit();
+    const b = c.addComponent('dcsupply', { voltage: 12 }, { x: 0, z: 0 });
+    const mm = c.addComponent('multimeter', { mode: 'a' }, { x: 6, z: 0 });
+    c.addWire({ id: b.id, t: 0 }, { id: mm.id, t: jack });
+    c.addWire({ id: b.id, t: 1 }, { id: mm.id, t: 1 });
+    const sim = new Simulation(c);
+    for (let k = 0; k < 10; k++) sim.advance(1 / 60);
+    assert.equal(mm.props.blown, jack ? '10A' : 'mA');
+  }
+});
+
+test('multimetre: prob 10A jakında kalmışken gerilim ölçmek kısa devre yapar ve uyarır', () => {
+  const t = mmCircuit('vdc', 2, 100);
+  const r = t.run();
+  near(Math.abs(r.I10), 0.12, 2e-3);
+  assert.match(String(t.warn()), /10A jakında kalmış/);
+});
+
+test('multimetre: 10A ucu olmayan eski kayıt (iki kablolu) aynen çalışır', () => {
+  const t = mmCircuit('vdc', 0, 100);
+  near(t.run().reading.value, 12, 1e-3);
+  assert.equal(t.warn() == null || !/10A/.test(String(t.warn())), true);
+});
+
+test('osiloskop ×10 prob devreyi on kat az yükler', () => {
+  const v = (probe) => {
+    const c = new Circuit();
+    const b = c.addComponent('dcsupply', { voltage: 10 }, { x: 0, z: 0 });
+    const r = c.addComponent('resistor', { resistance: 1e6 }, { x: 5, z: 0 });
+    const sc = c.addComponent('scope', { probe1: probe }, { x: 10, z: 0 });
+    c.addWire({ id: b.id, t: 0 }, { id: r.id, t: 0 });
+    c.addWire({ id: r.id, t: 1 }, { id: sc.id, t: 0 });
+    c.addWire({ id: b.id, t: 1 }, { id: sc.id, t: 2 });
+    const sim = new Simulation(c);
+    for (let k = 0; k < 10; k++) sim.advance(1 / 60);
+    return sim.result.comp.get(sc.id).V;
+  };
+  near(v(1), 5, 0.01);
+  near(v(10), 10 * 10 / 11, 0.01);
+});
+
+test('ampermetre kaynağa paralel bağlanınca uyarır', () => {
+  const c = new Circuit();
+  const b = c.addComponent('dcsupply', { voltage: 12 }, { x: 0, z: 0 });
+  const a = c.addComponent('ammeter', {}, { x: 6, z: 0 });
+  c.addWire({ id: b.id, t: 0 }, { id: a.id, t: 0 });
+  c.addWire({ id: b.id, t: 1 }, { id: a.id, t: 1 });
+  const sim = new Simulation(c);
+  for (let k = 0; k < 5; k++) sim.advance(1 / 60);
+  assert.match(sim.result.warnings.join(' ') + String(sim.result.compWarnings?.get?.(a.id) ?? ''), /paralel bağlanmış olabilir/);
+});
+
+// ---------------------------------------------------------------- bağlantı noktaları (uç istasyonları)
+
+test('her alet ve kaynak ucunun rol rengi ve sahne etiketi var; kablo direğin tepesine oturur', async () => {
+  const { getPart, localTerminals } = await import('../src/parts/index.js');
+  const { POST_Y } = await import('../src/parts/util.js');
+  for (const type of ['multimeter', 'scope', 'logic8', 'logicprobe', 'ammeter', 'voltmeter', 'funcgen', 'dcsupply', 'acsource']) {
+    const def = getPart(type);
+    assert.equal(def.termY, POST_Y, `${type} termY`);
+    const terms = localTerminals({ type, props: def.defaults() });
+    for (const t of terms) {
+      assert.ok(t.tag && t.tag.length <= 5, `${type}.${t.name} etiketi`);
+      assert.equal(typeof t.color, 'number', `${type}.${t.name} rengi`);
+    }
+    // komşu uçlar yakalanabilir aralıkta
+    for (const a of terms) for (const b of terms) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 0.6, `${type}: ${a.name}–${b.name} çok yakın`);
+  }
+  // kaynaktan türetilen küçük parçalar (jak, USB-C, LiPo) zemin yüksekliğinde kalır
+  for (const type of ['barreljack', 'usbc', 'lipo', 'lipo4s']) assert.equal(getPart(type).termY, undefined, type);
+});
+
+test('uç sırası sabit: osiloskop, mantık analizörü ve mantık probu (kayıtlı kablolar indisle bağlanır)', async () => {
+  const { getPart } = await import('../src/parts/index.js');
+  const names = (t) => getPart(t).terminals.map((p) => p.name);
+  assert.deepEqual(names('scope'), ['CH1', 'CH2', 'GND']);
+  assert.deepEqual(names('logic8'), ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'GND']);
+  assert.deepEqual(names('logicprobe'), ['Uç', 'GND']);
+  assert.deepEqual(names('funcgen'), ['Çıkış', 'GND']);
+});

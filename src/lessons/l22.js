@@ -8,7 +8,7 @@ import { scopeFreq } from './l18.js';
 const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
 const GEN_R = 50; // sinyal jeneratörünün çıkış direnci
 const RM_V = 1e7; // voltmetre ve multimetrenin (V kademesi) iç direnci
-const RM_A = 0.1; // multimetrenin A kademesindeki şönt direnci
+const RM_A = 0.01; // multimetrenin 10A jakındaki şönt direnci (VΩmA jakı: 0,1 Ω, 400 mA sigortalı)
 const par = (a, b) => (a * b) / (a + b);
 const dB = (k) => 20 * Math.log10(k);
 
@@ -25,7 +25,7 @@ const mm = (x, label) => {
 const fgen = (x) => first(x, 'funcgen');
 const res = (x, label) => byLabel(x, label)?.props.resistance ?? 0;
 
-// 22.1: 12 V, R1 = R2 = 1 MΩ bölücü + 10 MΩ voltmetre; 1,5 V pil + 1,5 Ω yük + multimetre (A, 0,1 Ω)
+// 22.1: 12 V, R1 = R2 = 1 MΩ bölücü + 10 MΩ voltmetre; 1,5 V pil + 1,5 Ω yük + multimetre (A, 10A jakı, 0,01 Ω)
 const V1_IDEAL = 6;
 const V1_READ = (12 * par(1e6, RM_V)) / (1e6 + par(1e6, RM_V));
 const E1 = ((V1_IDEAL - V1_READ) / V1_IDEAL) * 100; // %
@@ -90,7 +90,7 @@ export const L22 = [
     goals: ['Voltmetrenin iç direncinin ölçülen düğümü nasıl yüklediğini Thevenin eşdeğeriyle hesaplamak', 'Ampermetrenin şönt direncinin araya girme (insertion) hatasını bulmak', 'Yükleme hatasını önceden kestirip kabul edilebilir sınıra indirecek devre empedansını seçmek'],
     theory: [
       { h: 'İdeal alet yoktur' },
-      { p: 'İdeal voltmetre hiç akım çekmez (R_m = ∞), ideal ampermetrenin üzerinde hiç gerilim düşmez (R_A = 0). Gerçek aletler bu sınırlara yalnızca yaklaşır. Bu simülatörde **voltmetre ve multimetrenin gerilim kademeleri 10 MΩ**, **osiloskop kanalları 1 MΩ**, **ampermetre 0,01 Ω**, **multimetrenin A kademesi 0,1 Ω** olarak modellenmiştir; gerçek el multimetrelerinin tipik değerleri de bunlardır.' },
+      { p: 'İdeal voltmetre hiç akım çekmez (R_m = ∞), ideal ampermetrenin üzerinde hiç gerilim düşmez (R_A = 0). Gerçek aletler bu sınırlara yalnızca yaklaşır. Bu simülatörde **voltmetre ve multimetrenin gerilim kademeleri 10 MΩ**, **osiloskop kanalları 1 MΩ**, **ampermetre 0,01 Ω** olarak modellenmiştir. Multimetrenin iki akım jakı vardır: **VΩmA jakı 0,1 Ω şöntlü ve 400 mA sigortalı**, **10A jakı 0,01 Ω şöntlü ve 10 A sigortalı**; gerçek el multimetrelerinin tipik değerleri de bunlardır.' },
       { h: 'Voltmetre: paralel yük' },
       { p: 'Voltmetre ölçtüğü iki düğüm arasına R_m direnci bağlar. Devrenin o iki uçtan görülen Thevenin eşdeğeri (V_th, R_th) ise alet, V_th yerine R_th ile R_m arasındaki bölücünün çıkışını okur.' },
       { fig: loadFig, caption: 'Gerilim bölücüyü ölçen voltmetre: R_m, R2’ye paralel gelir ve çıkışı aşağı çeker.' },
@@ -98,8 +98,9 @@ export const L22 = [
       { fig: plot({ series: [{ fn: (u) => (100 * 10 ** u) / (1 + 10 ** u), label: 'eksik okuma (%)' }], x0: -3, x1: 1, y0: 0, y1: 100, xlabel: 'log₁₀ (R_th / R_m)', ylabel: 'hata (%)', marks: [{ x: Math.log10(0.05), y: 100 * (0.05 / 1.05), label: 'bu deney: %4,8' }], vlines: [{ x: -2, label: '%1 kuralı' }] }), caption: 'Yükleme hatası yalnızca R_th / R_m oranına bağlıdır. R_m ≥ 100 · R_th ise hata %1’in altındadır.' },
       { h: 'Ampermetre: seri direnç' },
       { formula: 'I_okunan = V_th / (R_th + R_A)      bağıl hata = −R_A / (R_th + R_A)', where: 'R_A: ampermetrenin şönt (iç) direnci; R_th: aletin takıldığı kolun geri kalan toplam direnci. Düşük dirençli, düşük gerilimli devrelerde önemlidir.' },
-      { table: { head: ['Alet', 'İdeal', 'Bu simülatörde', 'Hata ne zaman büyür?'], rows: [['Voltmetre / multimetre (V)', 'R_m = ∞', '10 MΩ', 'Yüksek empedanslı düğüm (MΩ mertebesi)'], ['Osiloskop kanalı', 'R_m = ∞', '1 MΩ', '100 kΩ üstü kaynak direnci'], ['Ampermetre', 'R_A = 0', '0,01 Ω', 'Pratikte ihmal edilir'], ['Multimetre (A)', 'R_A = 0', '0,1 Ω', 'Birkaç Ω’luk yük, düşük gerilim']] } },
-      { box: 'tip', text: 'Gerçek osiloskop probunda dirençle birlikte ≈ 10–100 pF giriş kapasitesi de vardır; yüksek frekansta asıl yüklemeyi o yapar ve ×10 prob bu yüzden kullanılır. Bu simülatörde giriş kapasitesi **modellenmez**, yalnızca 1 MΩ direnç vardır.' },
+      { table: { head: ['Alet', 'İdeal', 'Bu simülatörde', 'Hata ne zaman büyür?'], rows: [['Voltmetre / multimetre (V)', 'R_m = ∞', '10 MΩ', 'Yüksek empedanslı düğüm (MΩ mertebesi)'], ['Osiloskop kanalı', 'R_m = ∞', '1 MΩ', '100 kΩ üstü kaynak direnci'], ['Ampermetre', 'R_A = 0', '0,01 Ω', 'Pratikte ihmal edilir'], ['Multimetre (A), VΩmA jakı', 'R_A = 0', '0,1 Ω (en çok 400 mA)', 'Birkaç Ω’luk yük, düşük gerilim'], ['Multimetre (A), 10A jakı', 'R_A = 0', '0,01 Ω (en çok 10 A)', '1 Ω altı yük']] } },
+      { box: 'tip', text: 'Gerçek osiloskop probunda dirençle birlikte ≈ 10–100 pF giriş kapasitesi de vardır; yüksek frekansta asıl yüklemeyi o yapar ve ×10 prob bu yüzden kullanılır. Bu simülatörde giriş kapasitesi **modellenmez**; osiloskobun ayarlarından kanal probu **×10** seçilirse giriş direnci 1 MΩ’dan 10 MΩ’a çıkar.' },
+      { box: 'warn', text: 'Akım ölçerken **jak seçimi** önemlidir: 400 mA’dan büyük akım VΩmA jakından geçirilirse sigorta atar ve ekranda FUSE yazar. Büyük akımda kırmızı prob **10A** jakına takılır. Ölçüm bitince probu VΩmA jakına geri al: 10A jakı her kademede COM’a neredeyse kısa devredir; orada unutulan probla gerilim ölçmeye kalkmak kaynağı kısa devre eder.' },
       { box: 'mistake', text: 'Hatayı aletin “hassasiyetine” bağlamak. Yükleme **sistematik** bir hatadır: aleti ne kadar pahalı alırsan al, R_th / R_m oranı aynıysa aynı yüzdeyle eksik okursun; ama hesaplanıp düzeltilebilir.' },
     ],
     setup() {
@@ -126,22 +127,22 @@ export const L22 = [
       b.label = 'Pil 1,5 V';
       m.label = 'A (multimetre)';
       rl.label = 'R_yük';
-      L.wire(L.T(b, '+'), L.T(m, 0), 'red');
+      L.wire(L.T(b, '+'), L.T(m, 2), 'red'); // ≈ 1 A: 10A jakı
       L.wire(L.T(m, 1), L.T(rl, 0), 'orange');
       L.wire(L.T(rl, 1), L.T(b, '−'), 'black');
       L.note('Deney A: 12 V → R1 → R2 bölücüsü, voltmetre R2 üzerinde', -6, 9);
-      L.note('Deney B: 1,5 V pil → multimetre (A) → R_yük = 1,5 Ω', 13, 9);
+      L.note('Deney B: 1,5 V pil → multimetre (A, 10A jakı) → R_yük = 1,5 Ω', 13, 9);
       return L.c;
     },
-    setupText: 'Solda **12 V** kaynağa bağlı **R1 = R2 = 1 MΩ** gerilim bölücü ve çıkışını ölçen voltmetre (ideal değer 6 V). Sağda bağımsız ikinci deney: **1,5 V** pil, seri bağlı multimetre (A kademesi) ve **1,5 Ω** yük (ideal akım 1 A).',
+    setupText: 'Solda **12 V** kaynağa bağlı **R1 = R2 = 1 MΩ** gerilim bölücü ve çıkışını ölçen voltmetre (ideal değer 6 V). Sağda bağımsız ikinci deney: **1,5 V** pil, seri bağlı multimetre (A kademesi, kırmızı uç **10A** jakında) ve **1,5 Ω** yük (ideal akım 1 A).',
     steps: [
       { kind: 'calc', text: 'Deney A: voltmetrenin iç direnci 10 MΩ. R2 ‖ R_m’yi hesaba katarak voltmetrenin **okuyacağı** gerilimi bul (V).', unit: 'V', answer: V1_READ, tol: 0.01, why: `R2 ‖ R_m = 1 M ‖ 10 M ≈ 909,1 kΩ → V = 12 · 909,1 / 1909,1 ≈ ${fmt(V1_READ, 3)} V. Thevenin yoluyla: V_th = 6 V, R_th = 500 kΩ → 6 · 10 / 10,5.` },
       { kind: 'measure', text: 'Voltmetre gerçekte kaç volt gösteriyor?', unit: 'V', answer: (x) => vm(x, 'V_çıkış'), tol: 0.01, abs: 0.01, why: 'Hesapla aynı: alet ideal 6 V’u değil, kendisinin de parçası olduğu devrenin gerilimini ölçer.' },
       { kind: 'calc', text: 'Yükleme hatası ideal değerin yüzde kaçı? (mutlak değer, %)', unit: '%', answer: E1, tol: 0.03, why: `R_th / (R_th + R_m) = 0,5 / 10,5 ≈ %${fmt(E1)}. Aynı sonuç: (6 − ${fmt(V1_READ, 3)}) / 6.` },
       { text: 'Bölme oranını (1/2) bozmadan, **R1 ve R2’yi eşit tutarak** değiştir: voltmetre 6 V’u en çok **%0,5** hatayla okusun.', hint: 'Hata = R_th / (R_th + 10 MΩ) ≤ 0,005 → R_th ≤ ≈ 50 kΩ → R1 = R2 ≤ 100 kΩ. Örneğin 10 kΩ + 10 kΩ.', check: (x) => { const a = res(x, 'R1'); return a >= 100 && a === res(x, 'R2') && Math.abs(vm(x, 'V_çıkış') - V1_IDEAL) <= 0.005 * V1_IDEAL; }, why: 'Düğümün Thevenin direnci alet direncinin en az 200’de birine indi. Bedeli: bölücü kaynaktan daha çok akım çeker; tasarım, yükleme hatası ile boşta akım arasında bir uzlaşmadır.' },
-      { kind: 'measure', text: 'Deney B: multimetre kaç **amper** gösteriyor?', unit: 'A', answer: (x) => Math.abs(mm(x, 'A (multimetre)')), tol: 0.01, abs: 0.005, why: `Aletin 0,1 Ω şöntü devreye seri girer: I = 1,5 / (1,5 + 0,1) ≈ ${fmt(I1_READ, 3)} A; alet yokken 1 A akardı. (Simülasyonda her bağlantı kablosu 1 mΩ’dur; üç kabloyla okuma ≈ 0,936 A çıkar.)` },
-      { kind: 'calc', text: 'Ampermetrenin araya girme hatası yüzde kaç? (mutlak değer, %)', unit: '%', answer: E1A, tol: 0.03, why: `R_A / (R_yük + R_A) = 0,1 / 1,6 = %${fmt(E1A)}. Şönt üzerinde 94 mV düşer (“burden voltage”): 1,5 V’luk devrede bu büyük bir paydır.` },
-      { kind: 'predict', text: 'Aynı multimetreyle (0,1 Ω) 12 V’luk kaynaktan beslenen 120 Ω’luk yükün akımı ölçülürse hata?', options: ['Yine ≈ %6', '≈ %0,08: ihmal edilebilir', 'Hata pozitif olur, alet fazla okur'], answer: 1, why: '0,1 / 120,1 ≈ %0,083. Hata aletin direncine değil, **aletin direncinin devre direncine oranına** bağlıdır.' },
+      { kind: 'measure', text: 'Deney B: multimetre kaç **amper** gösteriyor?', unit: 'A', answer: (x) => Math.abs(mm(x, 'A (multimetre)')), tol: 0.01, abs: 0.005, why: `10A jakının 0,01 Ω şöntü devreye seri girer: I = 1,5 / (1,5 + 0,01) ≈ ${fmt(I1_READ, 3)} A; alet yokken 1 A akardı. (Simülasyonda her bağlantı kablosu 1 mΩ’dur; üç kabloyla okuma ≈ 0,991 A çıkar.)` },
+      { kind: 'predict', text: 'Kırmızı uç 10A yerine **VΩmA** jakına takılsaydı ne olurdu?', options: ['Daha hassas ölçerdi, sakıncası yok', '≈ 0,94 A akar, 400 mA sigortası atar ve ekranda FUSE yazar', 'Alet gerilim ölçmeye başlardı'], answer: 1, why: 'VΩmA jakının şöntü 0,1 Ω’dur: I = 1,5 / 1,6 ≈ 0,94 A > 400 mA. Sigorta atınca kol açılır, akım kesilir. Beklenen akım belli değilse ölçüme **her zaman 10A jakından** başlanır.' },
+      { kind: 'calc', text: 'Ampermetrenin araya girme hatası yüzde kaç? (mutlak değer, %)', unit: '%', answer: E1A, tol: 0.03, why: `R_A / (R_yük + R_A) = 0,01 / 1,51 ≈ %${fmt(E1A)}. Şönt üzerinde ≈ 10 mV düşer (“burden voltage”). VΩmA jakının 0,1 Ω şöntüyle aynı devrede hata 0,1 / 1,6 ≈ %6,3 olurdu: küçük şönt, küçük hata. Hata aletin direncine değil, **aletin direncinin devre direncine oranına** bağlıdır: aynı 0,1 Ω, 120 Ω’luk bir yükte yalnızca %0,08 hata yapar.` },
     ],
     quiz: [
       { q: 'Thevenin direnci 100 kΩ olan bir düğüm 10 MΩ’luk voltmetreyle ölçülüyor. Yükleme hatası yaklaşık?', options: ['−%0,1', '−%1', '−%10', '+%1'], answer: 1, explain: '100 k / (100 k + 10 M) ≈ %0,99; alet eksik okur.' },

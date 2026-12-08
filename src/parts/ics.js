@@ -1,5 +1,5 @@
 // Entegre devreler: 555, LM358, 74HC mantık kapıları, 74HC595, regülatörler, optokuplör, mantık probu.
-import { twoTerm, diodeParams, diodeIV, stampDiode, stampNumeric, softmin, softmax, clamp } from './util.js';
+import { twoTerm, tagTerms, POST_Y, diodeParams, diodeIV, stampDiode, stampNumeric, softmin, softmax, clamp } from './util.js';
 import { dip, stampOut, supplyV, inLevel, sameOut } from './digital.js';
 
 function snapI(I) {
@@ -353,7 +353,8 @@ const PROBE = {
   prefix: 'LP',
   category: 'Ölçü',
   desc: 'Ucu dokunduğu noktanın mantık seviyesini gösterir: kırmızı HIGH (>2 V), yeşil LOW (<0,8 V), sarı belirsiz/boşta.',
-  terminals: twoTerm(0.5, ['Uç', 'GND']),
+  terminals: tagTerms(twoTerm(1, ['Uç', 'GND']), [['yellow', 'UÇ'], ['black', 'GND']]),
+  termY: POST_Y,
   prunable: true,
   defaults: () => ({}),
   stamp(ctx, c, st, e) {

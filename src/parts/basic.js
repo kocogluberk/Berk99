@@ -1,6 +1,6 @@
 // Kaynaklar, pasif parçalar, giriş/çıkış ve ölçü aletleri.
 import { NOTE_PAPERS, NOTE_INKS } from './note-style.js';
-import { twoTerm, clamp, actual, diodeIV, stampDiode, vcritOf } from './util.js';
+import { twoTerm, tagTerms, POST_Y, clamp, actual, diodeIV, stampDiode, vcritOf } from './util.js';
 
 const SW_R = 1e-3;
 
@@ -122,8 +122,10 @@ export const PARTS = [
     type: 'dcsupply',
     name: 'Ayarlı güç kaynağı',
     prefix: 'PS',
-    desc: 'Laboratuvar tipi ayarlanabilir DC güç kaynağı (0–30 V).',
-    terminals: twoTerm(1.5, ['+', '−']),
+    category: 'Kaynaklar',
+    desc: 'Laboratuvar tipi ayarlanabilir DC güç kaynağı (0–30 V). Kırmızı direk +, siyah direk −.',
+    terminals: tagTerms(twoTerm(1.5, ['+', '−']), [['red', '+'], ['black', '−']]),
+    termY: POST_Y,
     defaults: () => ({ voltage: 12, internalR: 0.01 }),
     schema: [{ key: 'voltage', label: 'Gerilim', kind: 'number', unit: 'V', min: 0, max: 30, slider: [0, 30, 0.1] }],
     ...voltageSource({}),
@@ -482,10 +484,12 @@ export const PARTS = [
     name: 'Ampermetre',
     prefix: 'A',
     category: 'Ölçü',
-    desc: 'Devreye seri bağlanır, üzerinden geçen akımı gösterir.',
-    terminals: twoTerm(1, ['+', '−']),
+    desc: 'Devreye seri bağlanır, üzerinden geçen akımı gösterir. Akım kırmızı (+) uçtan girip siyah (−) uçtan çıkarsa okuma pozitiftir.',
+    terminals: tagTerms(twoTerm(1, ['+', '−']), [['red', '+'], ['black', '−']]),
+    termY: POST_Y,
     defaults: () => ({}),
     ...resistive(() => 0.01),
+    warn: (c, st, r) => (Math.abs(r.I) > 10 ? `${c.label}: ${Math.abs(r.I).toFixed(0)} A — ampermetre kaynağa paralel bağlanmış olabilir. İç direnci çok küçüktür (0,01 Ω); yüke seri bağlanır.` : null),
   },
   {
     type: 'voltmeter',
@@ -493,7 +497,8 @@ export const PARTS = [
     prefix: 'VM',
     category: 'Ölçü',
     desc: 'Paralel bağlanır, iki ucu arasındaki gerilimi gösterir (10 MΩ iç direnç).',
-    terminals: twoTerm(1, ['+', '−']),
+    terminals: tagTerms(twoTerm(1, ['+', '−']), [['red', '+'], ['black', '−']]),
+    termY: POST_Y,
     defaults: () => ({}),
     ...resistive(() => 1e7),
   },
