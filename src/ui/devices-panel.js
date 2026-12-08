@@ -115,6 +115,7 @@ export function initDevicesPanel(root, o) {
       <header class="dv-head"><span class="dv-icon big" aria-hidden="true">${d.icon}</span><div><h3>${esc(t(d.name))}</h3><p>${esc(t(d.summary))}</p></div></header>
       <div class="dv-actions">${sim}${d.simNote ? `<span class="hint">${esc(t(d.simNote))}</span>` : ''}</div>
       <section><h4>${esc(t('Nasıl çalışır?'))}</h4><ol class="dv-steps">${d.steps.map((s) => `<li>${esc(t(s))}</li>`).join('')}</ol></section>
+      ${d.detail?.length ? `<section class="dv-more"><h4>${esc(t('Ayrıntılı anlatım'))}</h4>${d.detail.map((x) => `<p>${esc(t(x))}</p>`).join('')}</section>` : ''}
       <section><h4>${esc(t('Blok şeması'))}</h4>${blockDiagram(d)}</section>
       <section><h4>${esc(t('İçindeki elektronik parçalar'))}</h4><div class="dv-parts">${d.parts
         .map((p) => {
@@ -126,6 +127,9 @@ export function initDevicesPanel(root, o) {
           </div>`;
         })
         .join('')}</div></section>
+      ${d.specs?.length ? `<section><h4>${esc(t('Tipik değerler'))}</h4><table class="dv-specs"><tbody>${d.specs.map(([k, v]) => `<tr><th>${esc(t(k))}</th><td>${esc(t(v))}</td></tr>`).join('')}</tbody></table></section>` : ''}
+      ${d.faults?.length ? `<section><h4>${esc(t('Sık arızalar'))}</h4><div class="dv-faults">${d.faults.map(([sym, why]) => `<div class="dv-fault"><b>${esc(t(sym))}</b><span>${esc(t(why))}</span></div>`).join('')}</div></section>` : ''}
+      ${d.tips?.length ? `<section><h4>${esc(t('Bilinçli kullanım'))}</h4><ul class="dv-tips">${d.tips.map((x) => `<li>${esc(t(x))}</li>`).join('')}</ul></section>` : ''}
       <aside class="dv-safety"><b>⚠ ${esc(t('Güvenlik'))}</b><span>${esc(t(d.safety))}</span></aside>
       <aside class="dv-fact"><b>💡 ${esc(t('Biliyor muydun?'))}</b><span>${esc(t(d.fact))}</span></aside>
     </article>`;

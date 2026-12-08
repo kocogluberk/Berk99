@@ -3,6 +3,8 @@
 // parts[].type kütüphanedeki parçayı gösterir (3B küçük resim + teknik kart); type yoksa yalnız ad ve görev yazılır.
 // build: bu dosyadaki sadeleştirilmiş devre; project: aynı ilkeyi gösteren hazır projenin adı.
 import { table } from '../presets-extra.js';
+import { DEVICE_DETAILS } from './details.js';
+import { MORE_DEVICES } from './more.js';
 
 export const DEVICE_CATS = [
   ['home', 'Ev aletleri'],
@@ -811,6 +813,10 @@ export const DEVICES = [
   },
 ];
 
+// yeni cihazlar + ayrıntılı anlatım alanları (detail, specs, faults, tips) birleştirilir
+DEVICES.push(...MORE_DEVICES);
+for (const d of DEVICES) Object.assign(d, DEVICE_DETAILS[d.id] || {});
+
 /** Türkçe duyarsız arama */
 const fold = (s) =>
   String(s)
@@ -824,7 +830,7 @@ export function filterDevices(list, { q = '', cat = 'all' } = {}) {
   return list.filter((d) => {
     if (cat !== 'all' && d.cat !== cat) return false;
     if (!words.length) return true;
-    const hay = fold(`${d.name} ${d.summary} ${d.parts.map((p) => p.name).join(' ')}`);
+    const hay = fold(`${d.name} ${d.summary} ${d.parts.map((p) => p.name).join(' ')} ${(d.keywords || []).join(' ')}`);
     return words.every((w) => hay.includes(w));
   });
 }
