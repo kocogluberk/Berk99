@@ -295,7 +295,7 @@ const E22_C1 = (8 * 2) / Math.PI ** 2;
 const E22_FRAC = (E22_C1 / Math.SQRT2 / (2 / Math.sqrt(3))) ** 2;
 const att2 = (n) => 1 / Math.hypot(1, Q2 * (n - 1 / n)); // |H(nf₀)| / |H(f₀)|
 const E23 = (1 / 3) * att2(3); // çıkışta 3. harmonik / temel
-const H2ROWS = [1, 3, 5, 7].map((n) => [`${n}`, `${fmt((n * F02) / 1000, 2)} kHz`, `${fmt(4 / (n * Math.PI), 3)}·A`, n === 1 ? '1' : `1 / ${fmt(1 / att2(n), 1)}`, `${fmt((100 * att2(n)) / n, n === 1 ? 0 : 2)} %`]);
+const H2ROWS = [1, 3, 5, 7].map((n) => [`${n}`, `${fmt((n * F02) / 1000, 2)} kHz`, `${fmt(4 / (n * Math.PI), 3)}·A`, n === 1 ? '1' : `1 / ${fmt(1 / att2(n), 1)}`, `%${fmt((100 * att2(n)) / n, n === 1 ? 0 : 2)}`]);
 const SQ3_TH = (() => {
   // jeneratör f₀/3'te kare dalga: tüm tek harmoniklerin V_R (RMS) toplamı
   let s = 0;
@@ -417,13 +417,13 @@ export const L23 = [
     goals: ['Doğrusallık (toplamsallık + ölçekleme) ve zamanla değişmezlik özelliklerini tanımlamak', 'Dürtü cevabı h(t) ile adım cevabı s(t) arasındaki türev–integral ilişkisini kullanmak', 'Dar bir darbenin cevabını “alan × h(t)” ile kestirip osiloskopta doğrulamak', 'Konvolüsyon integralinin nereden geldiğini açıklamak'],
     theory: [
       { h: 'Neden önemli?' },
-      { box: 'life', text: 'Bir konser salonunun akustiğini ölçmek için mühendisler sahnede tek bir balon patlatır ve salondaki yankıyı kaydeder. Bu kısa kayıt, salonun **dürtü cevabı**dır. Sonra stüdyoda kuru kaydedilmiş bir kemanı bu kayıtla hesapla birleştirince (konvolüsyon) keman o salonda çalınmış gibi duyulur. Tek bir ölçüm, sistemin her girişe vereceği cevabı söyler: bu dersin ana fikri budur.' },
+      { box: 'life', text: 'Bir konser salonunun akustiğini ölçmek için mühendisler sahnede tek bir balon patlatır ve salondaki yankıyı kaydeder. Bu kısa kayıt salonun **dürtü cevabı**dır. Stüdyoda kaydedilmiş bir kemanı bu kayıtla hesapla birleştirince (konvolüsyon) keman o salonda çalınmış gibi duyulur. Tek ölçüm, her girişe verilecek cevabı söyler.' },
       { h: 'Sistem bakışı' },
       { p: 'Seviye 15’te RC devresini **devre** olarak çözdük (KGY, diferansiyel denklem). Şimdi aynı devreye **sistem** olarak bakıyoruz: içinde ne olduğuyla değil, bir giriş sinyali x(t)’yi hangi çıkış sinyali y(t)’ye dönüştürdüğüyle ilgileniyoruz. Devre, yay–kütle düzeneği ya da bir motor: denklemleri aynıysa sistem olarak da aynıdır.' },
       { fig: ltiFig, caption: 'Giriş–çıkış gösterimi. Zaman bölgesinde konvolüsyon, s bölgesinde çarpım.' },
       { table: { head: ['Özellik', 'Tanım', 'Sınama'], rows: [['Ölçekleme (homojenlik)', 'x → y ise  a·x → a·y', 'Girişi 2 katına çıkar: çıkış da tam 2 katı olmalı'], ['Toplamsallık', 'x₁ → y₁, x₂ → y₂ ise  x₁ + x₂ → y₁ + y₂', 'Süperpozisyon (Seviye 14)'], ['Zamanla değişmezlik', 'x(t − t₀) → y(t − t₀)', 'Aynı darbeyi daha geç uygula: cevap yalnızca kayar']] } },
       { p: 'İlk iki özellik birlikte **doğrusallık**tır; üçü birlikte **DZD** (doğrusal zamanla değişmez, İng. LTI) sistemi tanımlar. Sabit değerli R, L, C’den oluşan her devre DZD’dir. Diyot (doğrusal değil) ya da değeri zamanla değişen bir direnç (zamanla değişen) bu sınıfın dışındadır.' },
-      { p: 'Neden bu iki özellik bu kadar değerli? Çünkü karmaşık bir girişi basit parçalara bölmene, her parçanın cevabını ayrı bulmana ve sonuçları toplamana izin verir. Doğrusal olmayan bir sistemde parçaların cevapları birbirini etkiler; toplam, cevapların toplamı değildir. Gerçek devreler de ancak belli bir aralıkta DZD’dir: kondansatör dayanma gerilimini aşınca, yükselteç besleme gerilimine dayanınca (doyum) model bozulur.' },
+      { p: 'Bu özellikler karmaşık bir girişi basit parçalara bölüp her parçanın cevabını ayrı bulmana ve sonuçları toplamana izin verir. Doğrusal olmayan sistemde bu toplama geçersizdir. Gerçek devreler de ancak belli bir aralıkta DZD’dir: yükselteç besleme gerilimine dayanınca (doyum) model bozulur.' },
       { h: 'Dürtü cevabı ve konvolüsyon' },
       { p: 'Birim dürtü δ(t): süresi sıfıra giderken alanı 1 kalan darbe. Sistemin δ(t)’ye verdiği cevap **h(t)**’dir. Herhangi bir giriş, kaydırılmış ve ölçeklenmiş dar darbelerin toplamı olarak yazılabilir; her darbenin cevabı (alanı × kaydırılmış h) bilindiğine göre doğrusallık ve zamanla değişmezlik gereği toplam cevap:' },
       {
@@ -435,7 +435,7 @@ export const L23 = [
         ],
       },
       { formula: 'y(t) = ∫ x(λ) · h(t − λ) dλ  =  x(t) ∗ h(t)', where: 'Konvolüsyon integrali. Laplace bölgesinde Y(s) = H(s)·X(s); H(s), h(t)’nin Laplace dönüşümüdür.' },
-      { p: 'Konvolüsyonu bir **hafıza** gibi düşünebilirsin: çıkış, geçmiş girişlerin ağırlıklı toplamıdır ve ağırlık h(t − λ)’dır. RC devresinde h üstel azaldığı için yakın geçmiş çok, uzak geçmiş az sayılır; kondansatör eski olayları yavaş yavaş “unutur”. Benzetmenin bozulduğu yer: gerçek hafıza bilgiyi seçerek saklar, DZD sistem ise her girişi aynı h ile tartar.' },
+      { p: 'Konvolüsyonu bir **hafıza** gibi düşünebilirsin: çıkış, geçmiş girişlerin ağırlıklı toplamıdır ve ağırlık h(t − λ)’dır. RC devresinde h üstel azaldığı için yakın geçmiş çok, uzak geçmiş az sayılır; kondansatör eski olayları yavaş yavaş “unutur”. Benzetmenin sınırı: gerçek hafıza seçerek saklar, DZD sistem her girişi aynı h ile tartar.' },
       { h: 'RC devresinin dürtü ve adım cevabı' },
       {
         steps: [
@@ -449,7 +449,7 @@ export const L23 = [
       { fig: impulsePlot, caption: 'Dürtü cevabı adım cevabının türevidir: s(t)’nin t = 0’daki eğimi 1/τ, yani h(0⁺).' },
       { h: 'Gerçek darbe ile dürtü yaklaşımı' },
       { p: `Gerçek dürtü üretilemez; yerine süresi τ’dan çok kısa bir darbe kullanılır. Yüksekliği A, genişliği Δ ≪ τ olan darbenin **alanı** A·Δ’dır ve cevabı yaklaşık (A·Δ)·h(t) olur: tepe değeri **A·Δ/τ**. Bu devrede τ = 1050 Ω × 100 µF = ${fmt(TAU1 * 1000, 0)} ms, darbe 5 V × 10 ms → tepe ≈ ${fmt(A1 * D1 / TAU1, 3)} V (tam değer 5·(1 − e^(−Δ/τ)) = ${fmt(PK1, 3)} V).` },
-      { p: 'Yaklaşımın neden fazla verdiğini görmek kolay: darbe sürerken kondansatör dolmaya başlar ve R üzerindeki gerilim, dolayısıyla dolum akımı azalır. Dürtü yaklaşımı bu azalmayı yok sayar ve tüm yükün ilk eğimle aktığını varsayar. Δ/τ küçüldükçe bu hata da küçülür.' },
+      { p: 'Yaklaşım neden fazla verir? Darbe sürerken kondansatör dolar, R üzerindeki gerilim ve dolum akımı azalır; yaklaşım ise tüm yükün ilk eğimle aktığını varsayar.' },
       { fig: pulsePlot, caption: 'Alanı A·Δ olan darbelerin cevabı, alana bölünerek çizildi. Δ = 0,1τ’da eğri h(t)’ye neredeyse oturur; Δ = τ’da tepe belirgin biçimde düşük ve geç kalır.' },
       { box: 'tip', text: 'Dürtü yaklaşımında darbenin **biçimi** değil **alanı** önemlidir: 5 V × 10 ms ile 2,5 V × 20 ms neredeyse aynı cevabı verir. Çekiçle vurup bir yapının titreşimini ölçmek (modal analiz) tam olarak budur.' },
       { h: 'Çözümlü örnekler' },
@@ -469,7 +469,7 @@ export const L23 = [
           q: 'R = 2,2 kΩ, C = 10 µF olan RC alçak geçirene 3 V yüksekliğinde, 2 ms genişliğinde darbe uygulanıyor. Çıkışın tepe değerini dürtü yaklaşımıyla ve tam olarak hesapla; hata yüzde kaç?',
           given: ['τ = 2,2 kΩ × 10 µF = 22 ms', 'A = 3 V', 'Δ = 2 ms'],
           steps: [`Alan: A·Δ = 3 × 0,002 = 0,006 V·s. Yaklaşık tepe = alan/τ = 0,006/0,022 ≈ ${fmt(E12_APX, 4)} V.`, `Tam değer: darbe sonunda y = A·(1 − e^(−Δ/τ)) = 3·(1 − e^(−2/22)) ≈ ${fmt(E12_EX, 4)} V.`, `Bağıl hata: (${fmt(E12_APX, 4)} − ${fmt(E12_EX, 4)}) / ${fmt(E12_EX, 4)} ≈ %${fmt(((E12_APX - E12_EX) / E12_EX) * 100, 1)}.`],
-          result: `Δ/τ ≈ 0,09 için yaklaşım ≈ %${fmt(((E12_APX - E12_EX) / E12_EX) * 100, 1)} fazla verir. Kabaca hata ≈ Δ/(2τ) kadardır.`,
+          result: `Δ/τ ≈ 0,09 için yaklaşım ≈ %${fmt(((E12_APX - E12_EX) / E12_EX) * 100, 1)} fazla verir. Kabaca hata ≈ Δ/(2τ).`,
           verify: [E12_EX, 3 * (1 - Math.exp(-1 / 11)), 1e-9],
         },
       },
@@ -479,22 +479,21 @@ export const L23 = [
           q: 'Uygulamadaki devrede (R_toplam = 1050 Ω, C = 100 µF) giriş 0’dan 5 V’a sıçrıyor ve öyle kalıyor. Çıkış kaç ms’de 4 V’a ulaşır? 0,5 s sonra nerededir?',
           given: [`τ = ${fmt(TAU1 * 1000, 0)} ms`, 'A = 5 V'],
           steps: ['s(t) = 5·(1 − e^(−t/τ)) = 4 → e^(−t/τ) = 0,2.', `t = τ·ln 5 ≈ ${fmt(TAU1 * 1000, 0)} × ${fmt(Math.log(5), 3)} ≈ ${fmt(E13_T4 * 1000, 0)} ms.`, `t = 0,5 s ≈ ${fmt(0.5 / TAU1, 2)}τ: y = 5·(1 − e^(−${fmt(0.5 / TAU1, 2)})) ≈ ${fmt(E13_V05, 2)} V.`],
-          result: `≈ ${fmt(E13_T4 * 1000, 0)} ms’de 4 V; yarım saniyede son değerin %${fmt((E13_V05 / 5) * 100, 0)}’ine gelmiş olur. Görev oranı %50 olan 1 Hz kare dalgada her yarım periyot bu yüzden “tam bir adım cevabı” gibi görünür.`,
+          result: `≈ ${fmt(E13_T4 * 1000, 0)} ms’de 4 V; yarım saniyede çıkış ≈ ${fmt(E13_V05, 2)} V, yani son değerin ≈ %${fmt((E13_V05 / 5) * 100, 0)}’u. %50 görev oranlı 1 Hz kare dalgada her yarım periyot tam bir adım cevabıdır.`,
           verify: [E13_T4, 0.105 * Math.log(5), 0.001],
         },
       },
       { h: 'Sık yapılan hatalar ve gerçek dünya' },
       { box: 'mistake', title: 'Konvolüsyonu çarpma sanmak', text: 'y(t) = x(t)·h(t) yanlıştır. Zaman bölgesinde çarpım değil konvolüsyon vardır; çarpım yalnız s (ya da frekans) bölgesinde geçerlidir: Y(s) = H(s)·X(s).' },
       { box: 'mistake', title: 'Darbenin yüksekliğine bakmak', text: 'Dar darbede cevabı yükseklik değil **alan** belirler. Ama bu yalnız Δ ≪ τ iken doğrudur: Δ, τ ile karşılaştırılabilir hale gelince cevap artık h(t) biçiminde değildir.' },
-      { box: 'mistake', title: 'İç direnci unutmak', text: 'Jeneratörün 50 Ω çıkış direnci R ile seridir: τ = 1050 Ω × C. Bunu atlarsan zaman sabitini yaklaşık %5 küçük bulursun.' },
-      { box: 'note', title: 'Simülatör neyi modeller?', text: 'Jeneratör, ideal bir gerilim kaynağı ve ona seri 50 Ω olarak modellenir; kare dalganın kenarı bir zaman adımında anında değişir. Gerçek jeneratörlerin yükselme süresi sonludur, ama burada 10 ms’lik darbenin yanında önemsizdir. Bu devrede simülatörün zaman adımı 0,5 ms’dir, yani 10 ms’lik darbe 20 adımla çözülür. Kondansatör idealdir: kaçak akımı ve seri kayıp direnci modellenmez. Her kablo 1 mΩ’dur, burada ihmal edilebilir. Osiloskop ucu 1 MΩ ile yükler; 100 µF’lık kondansatörün yanında etkisi yoktur.' },
+      { box: 'mistake', title: 'İç direnci unutmak', text: 'Jeneratörün 50 Ω çıkış direnci R ile seridir: τ = 1050 Ω × C. Atlarsan τ’yu ≈ %5 küçük bulursun.' },
+      { box: 'note', title: 'Simülatör neyi modeller?', text: 'Jeneratör, ideal bir gerilim kaynağı ve ona seri 50 Ω olarak modellenir; kare dalganın kenarı bir zaman adımında anında değişir. Gerçek jeneratörün sonlu yükselme süresi 10 ms’lik darbenin yanında önemsizdir. Bu devrede simülatörün zaman adımı 0,5 ms’dir, yani 10 ms’lik darbe 20 adımla çözülür. Kondansatör idealdir: kaçak akımı ve seri kayıp direnci modellenmez. Her kablo 1 mΩ’dur, ihmal edilir.' },
       { recap: ['DZD sistem: ölçekleme + toplamsallık + zamanla değişmezlik; sabit R, L, C devreleri bu sınıftadır.', 'Konvolüsyon, girişi dar darbelere bölüp her birinin kaydırılmış h cevabını toplamaktan doğar: y = x ∗ h.', 'Zamanda konvolüsyon, s bölgesinde çarpımdır: Y(s) = H(s)·X(s).', 'RC için h(t) = (1/τ)e^(−t/τ), s(t) = 1 − e^(−t/τ); h = ds/dt.', 'Δ ≪ τ olan darbenin cevabı ≈ alan × h(t); yaklaşımın hatası kabaca Δ/(2τ).'] },
       {
         check: [
           { q: 'Bir sistemin girişini 3 µs geciktirdiğinde çıkışın biçimi de değişiyor. Sistem hangi özelliği sağlamıyor?', a: 'Zamanla değişmezliği. DZD sistemde gecikmiş giriş yalnız aynı miktarda gecikmiş çıkış verir; biçim değişmez.' },
           { q: 'τ = 1 ms olan RC devresine 1 µs’lik darbe mi, 1 ms’lik darbe mi dürtü sayılır?', a: '1 µs’lik darbe. Δ/τ = 0,001 olduğundan cevap neredeyse tam alan × h(t) olur; 1 ms’lik darbede Δ = τ ve yaklaşım belirgin biçimde bozulur.' },
           { q: 'Adım cevabı s(t) = 2·(1 − e^(−t/0,5)) olan sistemin dürtü cevabı nedir?', a: 'h(t) = ds/dt = 2 · (1/0,5)·e^(−t/0,5) = 4·e^(−2t) (t ≥ 0).' },
-          { q: 'Konvolüsyonda neden yalnız λ ≤ t için integral alınır?', a: 'Gerçek (nedensel) sistemlerde h(t < 0) = 0’dır: gelecekteki giriş şimdiki çıkışı etkileyemez.' },
           { q: 'Bir yükselteç küçük girişlerde ölçekleme sınamasını geçiyor, büyük girişlerde geçemiyor. Neden?', a: 'Büyük girişte çıkış besleme gerilimine dayanır (doyum). Sistem yalnız belli bir çalışma aralığında doğrusaldır.' },
         ],
       },
@@ -588,7 +587,7 @@ export const L23 = [
           q: '±2 V üçgen dalganın temel bileşeninin RMS değerini bul. Toplam gücün yüzde kaçı temel bileşendedir? (Üçgenin RMS değeri A/√3.)',
           given: ['A = 2 V'],
           steps: [`c₁ = 8A/π² = 16/π² ≈ ${fmt(E22_C1, 3)} V tepe → RMS ${fmt(E22_C1 / Math.SQRT2, 3)} V.`, `Üçgenin RMS’i: 2/√3 ≈ ${fmt(2 / Math.sqrt(3), 3)} V.`, `Güç oranı = (${fmt(E22_C1 / Math.SQRT2, 3)} / ${fmt(2 / Math.sqrt(3), 3)})² = 96/π⁴ ≈ ${fmt(E22_FRAC, 4)}.`],
-          result: `Gücün ≈ %${fmt(E22_FRAC * 100, 1)}’i temel bileşende; kare dalgada bu oran %81’di. Üçgen sinüse çok daha yakındır.`,
+          result: `Temel bileşenin güç payı ≈ %${fmt(E22_FRAC * 100, 1)}; kare dalgada bu pay %81’di. Üçgen sinüse çok daha yakındır.`,
           verify: [E22_FRAC, 96 / Math.PI ** 4, 1e-9],
         },
       },
@@ -673,10 +672,10 @@ export const L23 = [
     goals: ['Bir devrenin H(s) = V_ç(s)/V_g(s) transfer fonksiyonunu yazmak', 'Kutup ve sıfır frekanslarını bulup Bode genlik/faz eğrisini asimptotlarla çizmek', 'Kutupta −3 dB ve −20 dB/dekad eğimi, sıfırın eğimi geri aldığını ölçmek', 'En büyük faz gecikmesinin frekansını ve değerini hesaplamak'],
     theory: [
       { h: 'Neden önemli?' },
-      { p: 'Bir sıcaklık denetleyicisini ya da bir drone’un açı döngüsünü ayarlayan mühendis önce şu soruyu sorar: sistem hangi frekansta ne kadar kazanç veriyor ve ne kadar geciktiriyor? Fazla gecikme, geri beslemeli bir döngüyü salınıma sokar. Bu dersteki gecikme (lag) ağı, kontrol döngülerinde düşük frekans kazancını korurken yüksek frekansta kazancı kısmak için gerçekten kullanılan bir **dengeleyici**dir (kompanzatör). Bode çizimi de bu soruların cevabını tek bakışta veren dildir.' },
+      { p: 'Bir sıcaklık denetleyicisini ya da bir drone’un açı döngüsünü ayarlayan mühendis önce şu soruyu sorar: sistem hangi frekansta ne kadar kazanç veriyor ve ne kadar geciktiriyor? Fazla gecikme, geri beslemeli bir döngüyü salınıma sokar. Bu dersteki gecikme (lag) ağı, kontrol döngülerinde yüksek frekans kazancını kısmak için kullanılan bir **dengeleyici**dir (kompanzatör). Bode çizimi de bu soruların cevabını tek bakışta veren dildir.' },
       { h: 'Transfer fonksiyonu' },
       { p: 'Başlangıç koşulları sıfırken çıkışın Laplace dönüşümünün girişinkine oranı **H(s)**’dir. Devrede empedanslar R, sL, 1/(sC) yazılıp gerilim bölücü kurulur; sonuç s’nin iki polinomunun oranıdır. Payın kökleri **sıfırlar**, paydanın kökleri **kutuplar**dır.' },
-      { p: 'Kutup, H’nin sonsuza gittiği s değeridir; sistemin kendi doğal davranışını (e^(−ω_p·t) gibi sönen terimleri) belirler. Sıfır, H’nin sıfır olduğu s değeridir; o “karmaşık frekanstaki” girişi sistem tamamen yutar. Kutbun gerçek kısmı negatifse terim söner ve sistem kararlıdır.' },
+      { p: 'Kutup, H’nin sonsuza gittiği s değeridir; sistemin doğal davranışını (e^(−ω_p·t) gibi sönen terimleri) belirler. Sıfırda ise H = 0’dır. Kutbun gerçek kısmı negatifse terim söner ve sistem kararlıdır.' },
       { fig: lagFig, caption: 'Gecikme (lag) ağı: çıkış, R2 + C kolunun üzerinden alınır.' },
       {
         steps: [
@@ -684,7 +683,7 @@ export const L23 = [
           'Gerilim bölücü: H(s) = Z_ç / (R1 + Z_ç) = (R2 + 1/sC) / (R1 + R2 + 1/sC).',
           'Pay ve paydayı sC ile çarp: H(s) = (1 + sR2C) / (1 + s(R1 + R2)C).',
           'Standart biçim için ω_z = 1/(R2C), ω_p = 1/((R1 + R2)C) tanımla: H(s) = (1 + s/ω_z) / (1 + s/ω_p).',
-          'Uç değerler: s → 0’da H → 1 (kondansatör açık devre), s → ∞’da H → R2/(R1 + R2) (kondansatör kısa devre). Devreye bakarak da aynı sonuca varmak, türetmenin en iyi sağlamasıdır.',
+          'Uç değerler: s → 0’da H → 1 (kondansatör açık devre), s → ∞’da H → R2/(R1 + R2) (kondansatör kısa devre).',
         ],
       },
       { formula: 'H(s) = (R2 + 1/sC) / (R1 + R2 + 1/sC) = (1 + s/ω_z) / (1 + s/ω_p)\nω_z = 1 / (R2·C)        ω_p = 1 / ((R1 + R2)·C)', where: 'Bir sıfır (s = −ω_z) ve bir kutup (s = −ω_p); ω_p < ω_z. Kutup sol yarı düzlemde: sistem kararlı.' },
@@ -941,17 +940,78 @@ export const L23 = [
     parts: ['Arduino Uno (ADC)', 'Sinyal jeneratörü (sinüs)', 'Seri monitör'],
     goals: ['Örnekleme frekansı, Nyquist frekansı ve örnekleme teoremini ifade etmek', 'f_s/2’nin üstündeki bir sinyalin hangi frekansta görüneceğini hesaplamak', 'Örtüşmeyi Arduino ADC’siyle gözlemleyip örnekleme hızını artırarak gidermek', 'Örtüşme önleyici süzgecin neden ADC’den önce olması gerektiğini açıklamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Telefonundaki mikrofon, bir drone’un ivmeölçeri, bir dijital osiloskop: hepsi sürekli bir sinyali belirli aralıklarla ölçüp sayılara çevirir. Örnekleme hızı yanlış seçilirse ölçülen sayılar tutarlı ve “makul” görünür ama yanlıştır. Örneğin pervaneden gelen hızlı titreşim, yavaş bir sallanma gibi görünüp uçuş denetleyicisini yanıltabilir. Bu hatayı sonradan fark etmek de düzeltmek de olanaksızdır; tek çare doğru tasarımdır.' },
       { h: 'Sürekli sinyalden diziye' },
       { p: 'Mikrodenetleyici bir sinyali sürekli izleyemez; T_s aralıklarla ölçer: x[n] = x(n·T_s). Saniyedeki örnek sayısı **örnekleme frekansı** f_s = 1/T_s’dir. Soru şu: bu sayı dizisinden asıl sinyal eksiksiz geri kurulabilir mi?' },
       { formula: 'Örnekleme teoremi (Nyquist–Shannon):   f_s > 2·f_max', where: 'En yüksek frekans bileşeni f_max olan sinyal, bundan iki kattan hızlı örneklenirse bilgi kaybı olmaz. f_s/2’ye **Nyquist frekansı** denir.' },
       { p: 'Koşul sağlanmazsa örnekler, daha düşük frekanslı **başka** bir sinüsün örnekleriyle birebir aynı olur. Örnek dizisine bakarak ikisini ayırt etmek olanaksızdır; yüksek frekans, düşük frekansın kılığına girer: **örtüşme** (aliasing).' },
       { fig: aliasPlot, caption: '90 Hz’lik sinüs 100 Hz’de örnekleniyor (noktalar). Aynı noktalardan 10 Hz’lik bir sinüs de geçer: sistem 10 Hz “görür”.' },
+      { h: 'Örtüşme formülünün türetilmesi' },
+      {
+        steps: [
+          'f frekanslı sinüsün örnekleri: x[n] = sin(2π·f·n·T_s).',
+          'f yerine f + k·f_s koy (k tam sayı): sin(2π·f·n·T_s + 2π·k·n), çünkü f_s·T_s = 1. k·n tam sayı olduğundan 2π·k·n eklemek sinüsü değiştirmez: örnekler **aynıdır**.',
+          'f yerine f_s − f koy: sin(2π·n − 2π·f·n·T_s) = −sin(2π·f·n·T_s). Örnekler yalnız işaret değiştirir (faz 180° kayar); frekans yine f görünür.',
+          'Demek ki f, f_s − f, f + f_s, 2f_s − f, … aynı örnek dizisini üretir. Bunların arasında 0 … f_s/2 aralığına düşen yalnız bir tane vardır; ölçüm ona “katlanır”.',
+        ],
+      },
       { formula: 'f_görünen = | f − k·f_s |      (k: f’ye en yakın f_s katını veren tam sayı)', where: 'Sonuç her zaman 0 … f_s/2 aralığına “katlanır”. f_s = 100 Hz için: 60 Hz → 40 Hz, 90 Hz → 10 Hz, 110 Hz → 10 Hz, 130 Hz → 30 Hz.' },
       { fig: foldPlot, caption: 'Frekans katlanması: gerçek frekans arttıkça görünen frekans 0 ile f_s/2 arasında zikzak çizer.' },
+      { table: { head: ['Gerçek f', 'Nyquist’e (50 Hz) göre', 'Görünen f (f_s = 100 Hz)', 'Sonuç'], rows: ALIAS_ROWS } },
+      { p: 'Teorem neden tam olarak “2 kat” der? Her sinüsün bir “ikizi” f_s − f’dedir. f < f_s/2 ise ikizi f_s/2’nin üstüne düşer ve iki frekans ayrılabilir; ikisi tam f_s/2’de buluşur. Sinyaldeki her bileşen Nyquist frekansının altındaysa hiçbir bileşen bir başkasının ikizi olamaz ve dizi tek anlamlıdır.' },
+      { h: 'Uygulama programı frekansı nasıl ölçüyor?' },
+      { p: 'Program her örneği bir öncekiyle karşılaştırır: önceki örnek 512’nin altında, yenisi 512 ya da üstündeyse sinyal orta seviyeyi **yukarı doğru** geçmiştir. Her periyotta tam bir yukarı geçiş olduğundan 1 saniyedeki geçiş sayısı frekansı Hz cinsinden verir; çözünürlük ±1 Hz’dir. Önemli nokta: program sinyalin kendisini değil **örnek dizisini** sayar. Örtüşme varsa örnek dizisi görünen frekansta salındığı için sayaç da onu yazar.' },
       { h: 'Çözüm' },
       { p: 'Örtüşme bir kez oluştuktan sonra sayısal işlemle **giderilemez**: bilgi örnekleme anında kaybolmuştur. Bu yüzden ya f_s yükseltilir ya da ADC’den **önce** analog bir alçak geçiren (örtüşme önleyici) süzgeçle f_s/2’nin üstü bastırılır. Uygulamada süzgeç ideal olmadığından f_s, f_max’ın 2 değil 5–10 katı seçilir (ses CD’si: 20 kHz için 44,1 kHz).' },
-      { box: 'tip', text: 'Filmlerde hızlanan araba tekerleğinin geriye dönüyor görünmesi aynı olaydır: kamera saniyede 24 kare “örnekler”, jantın dönüş frekansı Nyquist sınırını aşınca görünen dönüş yavaşlar ya da ters döner.' },
+      { fig: adcFig, caption: 'Doğru sıra: önce analog süzgeç, sonra ADC. Süzgeç ADC’den sonra konursa örtüşmüş bileşen gerçek bir sinyalden ayırt edilemez.' },
+      { box: 'tip', text: 'Filmlerde hızlanan araba tekerleğinin geriye dönüyor görünmesi aynı olaydır: kamera saniyede 24 kare “örnekler”, jantın dönüş frekansı Nyquist sınırını aşınca görünen dönüş yavaşlar ya da ters döner. Benzetmenin sınırı: tekerlekte yön bilgisi de vardır (dönüş ters görünebilir); tek bir sinüs örneğinde ise “ters yön” yalnız 180°’lik bir faz kayması olarak görünür.' },
+      { h: 'Çözümlü örnekler' },
+      {
+        example: {
+          title: 'Örnek 1: Görünen frekansı bul',
+          q: 'f_s = 1 kHz ile örneklenen bir sistemde 1,3 kHz, 2,2 kHz ve 700 Hz’lik sinüsler hangi frekansta görünür?',
+          given: ['f_s = 1 kHz', 'Nyquist = 500 Hz'],
+          steps: [`1300 Hz: en yakın f_s katı 1000 → |1300 − 1000| = ${E51[0]} Hz.`, `2200 Hz: en yakın kat 2000 → |2200 − 2000| = ${E51[1]} Hz.`, `700 Hz: en yakın kat 1000 → |700 − 1000| = ${E51[2]} Hz.`],
+          result: `${E51[0]} Hz, ${E51[1]} Hz ve ${E51[2]} Hz. 1,3 kHz ile 700 Hz aynı örnek dizisini (faz farkıyla) verir: ikisi birbirinin ikizidir.`,
+          verify: [E51[0] + E51[1] + E51[2], 800, 1e-9],
+        },
+      },
+      {
+        example: {
+          title: 'Örnek 2: Tek kutuplu süzgeç yeter mi?',
+          q: 'f_s = 100 Hz’de 10 Hz’lik bir sinyal ölçüyorsun; girişte 1 V tepe 90 Hz parazit var. ADC’den önce kesim frekansı 10 Hz olan RC süzgeç koyarsan parazit ne kadar kalır, sinyalin kendisi ne kadar zayıflar?',
+          given: ['f_c = 10 Hz', 'parazit 90 Hz, 1 V', 'sinyal 10 Hz'],
+          steps: [`90 Hz’de |H| = 1/√(1 + 9²) ≈ ${fmt(E52_H90, 3)} → ${sf(dB(E52_H90), 1)} dB. Parazit ≈ ${fmt(E52_H90, 2)} V tepe kalır ve 10 Hz’e örtüşür.`, `10 Hz’de |H| = 1/√2 ≈ ${fmt(E52_H10, 3)}: istenen sinyal de %${fmt((1 - E52_H10) * 100, 0)} zayıflar.`, 'Kesimi düşürmek paraziti daha çok bastırır ama sinyali de bozar; tek kutup yalnız 20 dB/dekad eğim verir.'],
+          result: `Parazit yalnız ≈ ${fmt(1 / E52_H90, 1)} kat azalır, sinyal de zayıflar. Asıl çare f_s’yi yükseltmek (ör. 1 kHz: Nyquist 500 Hz) ya da daha dik, çok kutuplu süzgeç kullanmaktır.`,
+          verify: [E52_H90, 1 / Math.sqrt(82), 1e-9],
+        },
+      },
+      {
+        example: {
+          title: 'Örnek 3: Uygulama kodunda Ts = 20',
+          q: 'Uygulama programında `const int Ts = 20;` yazılırsa f_s ve Nyquist frekansı ne olur? Jeneratör 10 Hz ve 40 Hz’deyken seri monitörde hangi f değerlerini beklersin?',
+          given: ['T_s = 20 ms'],
+          steps: ['f_s = 1000/20 = 50 Hz → Nyquist 25 Hz.', '10 Hz < 25 Hz: doğru görünür, program ≈ 10 yazar (periyot başına 5 örnek).', `40 Hz > 25 Hz: |40 − 50| = ${E53} Hz görünür.`],
+          result: `Seri monitörde iki durumda da f ≈ ${E53} görürsün: 40 Hz, 10 Hz’in ikizi olur. Uygulamadaki 90 Hz’lik durumla aynı olay, yalnız sayılar farklı.`,
+          verify: [E53, 10, 1e-9],
+        },
+      },
+      { h: 'Sık yapılan hatalar ve gerçek dünya' },
+      { box: 'mistake', title: 'Tam 2 katı yeterli sanmak', text: 'f_s = 2·f’de periyot başına tam 2 örnek düşer; örnekler sıfır geçişlerine denk gelirse sinyal hiç görünmez. Koşul kesin eşitsizliktir ve pratikte bol pay bırakılır.' },
+      { box: 'mistake', title: 'Örtüşmeyi yazılımda süzmeye çalışmak', text: 'Örneklemeden sonra 90 Hz’lik parazit artık 10 Hz’lik bir sinüstür. Sayısal süzgeç onu gerçek 10 Hz’den ayıramaz. Örtüşme önleyici süzgeç **analog** olmalı ve ADC’den **önce** gelmelidir.' },
+      { box: 'mistake', title: 'Sinyali ADC aralığının dışına taşırmak', text: 'Uno’nun ADC’si 0–5 V ölçer. Ortası 0 V olan bir sinüsün eksi yarısı 0 okunur ve dalga kırpılır; kırpılmış dalga yeni harmonikler üretir. Bu yüzden jeneratöre 2,5 V DC kayma verildi.' },
       { box: 'warn', text: 'Gerçek Arduino Uno’da tek analogRead ≈ 0,1 ms sürer (en çok ≈ 9 kHz örnekleme) ve Serial.print çağrıları da zaman alır. Bu programda zamanlama millis() ile yapıldığından T_s tam sayı milisaniyedir; jeneratör 0,5–4,5 V arasında salındığı için ADC aralığının (0–5 V) içinde kalır.' },
+      { box: 'note', title: 'Simülatör neyi modeller?', text: 'Jeneratör gürültüsüz, ideal bir sinüs üretir; gerçek bir ölçümde gürültü ve şebeke paraziti de örtüşerek düşük frekansa katlanır. Bu derste yalnız programın kendi zamanlamasına (millis) dayanılır; analogRead’in süresi ve ADC’nin örnekle-tut devresinin ayrıntıları için simülatöre güvenme, gerçek kartın veri sayfasına bak.' },
+      { recap: ['Örnekleme: x[n] = x(nT_s), f_s = 1/T_s; Nyquist frekansı f_s/2.', 'Teorem: f_s > 2·f_max ise sinyal örneklerinden eksiksiz geri kurulur.', 'f, f + k·f_s ve k·f_s − f aynı örnek dizisini verir; görünen frekans |f − k·f_s|, 0…f_s/2 aralığına katlanır.', 'Program sinyali değil örnek dizisini ölçer; örtüşme varsa yanlış ama tutarlı sonuç yazar.', 'Çare: f_s’yi artır ya da ADC’den önce analog alçak geçiren süzgeç kullan; sonradan düzeltilemez.'] },
+      {
+        check: [
+          { q: 'f_s = 8 kHz olan bir telefon hattında 5 kHz’lik ton hangi frekansta duyulur?', a: '|5 − 8| = 3 kHz. 5 kHz, Nyquist frekansının (4 kHz) 1 kHz üstünde; 1 kHz altına katlanır.' },
+          { q: 'Bir ivmeölçer 1 kHz’de örnekleniyor ve motor titreşimi 1,02 kHz. Veride ne görürsün?', a: '|1020 − 1000| = 20 Hz’lik yavaş bir salınım. Gerçekte olmayan bu yavaş hareket denetleyiciyi yanıltabilir.' },
+          { q: 'Uygulama programında Ts = 5 yazarsan 90 Hz doğru ölçülür mü? Pay yeterli mi?', a: 'f_s = 200 Hz, Nyquist 100 Hz > 90 Hz: teorem sağlanır, ama periyot başına yalnız ≈ 2,2 örnek düşer. Pay çok dar; daha küçük Ts daha güvenlidir.' },
+          { q: 'Ses CD’si neden 40 kHz değil 44,1 kHz kullanır?', a: '20 kHz ile 22,05 kHz arasındaki boşluk, analog örtüşme önleyici süzgecin geçiş bandından durdurma bandına inebilmesi için pay bırakır.' },
+        ],
+      },
     ],
     setup() {
       const L = lab();
