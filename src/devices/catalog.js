@@ -326,7 +326,7 @@ export const DEVICES = [
       P('Kondansatör (X2 sınıfı)', 'AC’de direnç gibi davranıp akımı sınırlar, ısınmadan.', 'capacitor'),
       P('Köprü diyot', 'Dört diyotla AC’yi doğru akıma çevirir.', 'bridge'),
       P('Elektrolitik kondansatör', 'Gerilimi düzleştirir; titreşimi (flicker) azaltır.', 'electrolytic'),
-      P('Yüksek parlaklıkta LED’ler', 'Elektriği doğrudan ışığa çevirir; akkor ampulün ~1/8 enerjisini harcar.', 'led'),
+      P('Yüksek parlaklıkta LED’ler', 'Elektriği doğrudan ışığa çevirir; akkor ampulün ~1/7 enerjisini harcar.', 'led'),
       P('Boşaltma direnci', 'Ampul söndüğünde kondansatördeki yükü boşaltır.', 'resistor'),
       P('Alüminyum ısı kartı', 'LED’lerin ısısını gövdeye taşır; LED ömrünü belirler.'),
     ],
