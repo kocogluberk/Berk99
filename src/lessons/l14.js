@@ -511,7 +511,7 @@ export const L14 = [
     steps: [
       { kind: 'measure', text: 'R_L = 220 Ω iken yük gücü P_L = V·I kaç **mW**?', unit: 'mW', answer: (x) => V(x, first(x, 'voltmeter')) * I(x, first(x, 'ammeter')) * 1000, tol: 0.03, abs: 0.05, why: `100 · 220 / 1220² ≈ ${((100 * 220) / 1220 ** 2 * 1000).toFixed(2)} mW.` },
       { kind: 'calc', text: 'Bu kaynaktan alınabilecek **en büyük** güç kaç mW?', unit: 'mW', answer: 25, tol: 0.02, why: 'P_max = V_th² / (4 R_th) = 100 / 4000 = 25 mW.' },
-      { text: 'R_L’yi değiştirerek yük gücünü en az **24,5 mW** yap.', hint: 'R_L = R_th.', check: (x) => V(x, first(x, 'voltmeter')) * I(x, first(x, 'ammeter')) >= 0.0245, why: 'Eğri tepesinde düzdür: R_L 800 Ω–1,25 kΩ arasında güç %1’den az değişir.' },
+      { text: 'R_L’yi değiştirerek yük gücünü en az **24,5 mW** yap.', hint: 'R_L = R_th.', check: (x) => V(x, first(x, 'voltmeter')) * I(x, first(x, 'ammeter')) >= 0.0245, why: 'Eğri tepesinde düzdür: R_L 800 Ω–1,25 kΩ arasında güç en fazla ~%1,2 düşer.' },
       { kind: 'calc', text: 'Bu çalışma noktasında verim η kaç **%**?', unit: '%', answer: 50, tol: 0.03, why: 'η = R_L / (R_th + R_L) = 1/2.' },
       { kind: 'predict', text: 'R_L = 10 kΩ yapılırsa ne olur?', options: ['Güç de verim de artar', 'Güç azalır (~8,3 mW), verim artar (~%91)', 'Güç artar, verim azalır'], answer: 1, why: 'P = 100·10k/11k² ≈ 8,3 mW; η = 10/11 ≈ %91.' },
     ],
