@@ -371,7 +371,7 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 
 ### Dersler
 
-**Öğretici simülasyon:** 27 seviyede 174 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13 ve 20–21, 114 ders) ve **🎓 Üniversite** (Seviye 14–19 ve 22–27, 60 ders; Kırıkkale Üniversitesi Elektrik-Elektronik Mühendisliği lisans öğretim planındaki derslere göre). Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 32 seviyede 199 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13 ve 20–21, 114 ders) ve **🎓 Üniversite** (Seviye 14–19 ve 22–32, 85 ders; Kırıkkale Üniversitesi Elektrik-Elektronik Mühendisliği lisans öğretim planındaki derslere göre). Her ders dört bölümden oluşur:
 
 - **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.
@@ -412,8 +412,13 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 | 25 · Elektrik Makineleri | Trafo eşdeğer devresi, boşta deney ve verim · DC makinede zıt EMK, kalkış akımı ve yol verme · Hız–moment karakteristiği ve gerilimle hız kontrolü · PWM ve H-köprü ile sürme (V_ort = D·V) · Fırçasız motor + ESC, senkron hız ve kayma |
 | 26 · Güç Elektroniği | Kontrolsüz doğrultucular (V_m/π, 2V_m/π, dalgalanma faktörü) · Kondansatör filtresi, ΔV ≈ I/(f·C) ve diyot tepe akımı · Tristörle faz kontrolü, V_ort = V_m(1 + cos α)/2π · Doğrusal regülatörde kayıp, verim ve ısıl tasarım (θ_JA, T_J) · H-köprü evirici: kare dalga RMS’i, harmonikler, I²·R_DS(on) |
 | 27 · Kontrol Sistemleri | Blok diyagram, çevrim kazancı ve duyarlılık (op-amp) · Adım cevabından K ve τ tanılama · Kalıcı durum hatası, sistem tipi, P → PI · İkinci derece çevrim: ζ, aşım, tepe zamanı · Routh–Hurwitz, kazanç/faz payı, kritik kazançta salınım |
+| 28 · Sayısal Elektronik | İkiye tümleyen, yarım/tam toplayıcı ve elde zinciri · NAND çoklayıcı, 2→4 kod çözücü, NAND evrenselliği · SR mandal, D flip-flop, kurulma/tutma ve yarı kararlılık · Kaydırmalı yazmaç, halka ve Johnson sayıcı · Senkron tasarım: durum tablosu → uyarma denklemleri (mod-3 sayıcı) |
+| 29 · Devre Teorisi 2 | Bağımlı kaynak ve test kaynağı ile Thevenin · İki kapılı z, h, ABCD parametreleri ve kaskad · Üç faz: yıldız, √3 ve nötr akımı · Bağlaşımlı bobinler, M ve nokta kuralı · Bant durduran süzgeç tasarımı ve ölçekleme |
+| 30 · Nümerik Analiz | Kök bulma: ikiye bölme ve Newton–Raphson (diyot çalışma noktası) · Gauss eleme ile düğüm gerilimleri · Yamuk ve Simpson kuralıyla ortalama/RMS · Euler ve RK4 ile RC devresi, kararlılık h < 2τ · En küçük kareler, interpolasyon, NTC kalibrasyonu ve hata analizi |
+| 31 · Mikroişlemciler | G/Ç portları ve bit maskeleme (çıkış direnci, pull-up) · Zamanlayıcı/sayıcı: ön bölücü, CTC ve kaymasız periyot · Kesmeler, ISR kuralları ve sıçrama giderme · SAR ADC, LSB ve tam periyot ortalaması · UART çerçevesi, baud hatası ve eşlik |
+| 32 · Haberleşme Teorisi | AM: taşıyıcı + yan bantlar, modülasyon indeksi, zarf dedektöründe RC seçimi · LC ile kanal seçimi: yüklü Q, komşu kanal bastırması, bant genişliği · PWM üretimi (üçgen + karşılaştırıcı) ve alçak geçirenle demodülasyon · OOK/FSK: tank + zarf dedektörü + karar devresi, gecikme ve bit hızı · SNR (dB), Shannon kapasitesi, histerezisle gürültü bağışıklığı, eşlik biti |
 
-**Üniversite bölümü ↔ Kırıkkale Üniversitesi EEM dersleri:** Seviye 14–16 → Devre Teorisi 1–2 · Seviye 22 → Devre Teorisi ve Ölçme Laboratuvarı 1–2 · Seviye 17–18 → Elektronik 1–2 ve laboratuvarı · Seviye 19 → Sayısal Elektronik · Seviye 23 → Lineer Sistem Teorisi · Seviye 24 → Elektromanyetik Alan Teorisi, Elektromanyetik Dalga Teorisi · Seviye 25 → Elektrik Makineleri 1–2 ve laboratuvarı · Seviye 26 → Güç Elektroniği · Seviye 27 → Kontrol Sistemleri. Simülatörün modellemediği konular (alan dağılımı, çekirdek doyması, jonksiyon sıcaklığı, anahtarlama kayıpları, asenkron/senkron makine) derslerde yalnız teori ve el hesabı olarak yer alır ve dersin içinde belirtilir.
+**Üniversite bölümü ↔ Kırıkkale Üniversitesi EEM dersleri:** Seviye 14–16 → Devre Teorisi 1–2 · Seviye 22 → Devre Teorisi ve Ölçme Laboratuvarı 1–2 · Seviye 17–18 → Elektronik 1–2 ve laboratuvarı · Seviye 19 → Sayısal Elektronik · Seviye 23 → Lineer Sistem Teorisi · Seviye 24 → Elektromanyetik Alan Teorisi, Elektromanyetik Dalga Teorisi · Seviye 25 → Elektrik Makineleri 1–2 ve laboratuvarı · Seviye 26 → Güç Elektroniği · Seviye 27 → Kontrol Sistemleri · Seviye 28 → Sayısal Elektronik ve laboratuvarı · Seviye 29 → Devre Teorisi 2 · Seviye 30 → Nümerik Analiz, Bilgisayar Programlama · Seviye 31 → Mikroişlemciler · Seviye 32 → Haberleşme. Simülatörün modellemediği konular (alan dağılımı, çekirdek doyması, jonksiyon sıcaklığı, anahtarlama kayıpları, asenkron/senkron makine, yazmaç düzeyi erişim, FM ve gerçek gürültü) derslerde yalnız teori ve el hesabı olarak yer alır ve dersin içinde belirtilir.
 
 ### Öğrenme araçları
 
@@ -609,7 +614,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |
 | `src/solder/`, `src/parts/protoboard.js`, `src/models/protoboard.js`, `src/ui/solder-station.js` | Lehim simülatörü: eklem fiziği, kart yardımcıları, PCB kitleri, havya kipi, istasyon kartı, kart ve eklem modelleri |
-| `src/lessons/` | Ders içerikleri (seviye 1–27; 14–19 ve 22–27 üniversite bölümü), sınavlar, tasarım görevleri ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
+| `src/lessons/` | Ders içerikleri (seviye 1–32; 14–19 ve 22–32 üniversite bölümü), sınavlar, tasarım görevleri ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
 | `src/scene.js` | Sahne, kamera, akım animasyonu, fare etkileşimi |
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |

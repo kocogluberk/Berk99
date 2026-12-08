@@ -30,6 +30,7 @@ import { L28 } from './l28.js';
 import { L29 } from './l29.js';
 import { L30 } from './l30.js';
 import { L31 } from './l31.js';
+import { L32 } from './l32.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -64,13 +65,14 @@ export const LEVELS = [
   { n: 29, track: 'uni', title: 'Devre Teorisi 2: ileri konular', desc: 'Bağımlı kaynaklı devreler ve test kaynağıyla Thevenin, iki kapılı parametreler (z, h, ABCD) ve kaskad, üç fazlı sistemler ve nötr akımı, bağlaşımlı bobinler ve nokta kuralı, pasif süzgeç tasarımı ve ölçekleme.' },
   { n: 30, track: 'uni', title: 'Nümerik Analiz ve Bilgisayar Programlama', desc: 'Kodla sayısal yöntemler: ikiye bölme ve Newton–Raphson ile kök bulma, Gauss eleme ile düğüm gerilimleri, yamuk ve Simpson kuralı, Euler ve Runge–Kutta ile diferansiyel denklem, en küçük kareler ile eğri uydurma. Her sonuç devredeki ölçümle karşılaştırılır.' },
   { n: 31, track: 'uni', title: 'Mikroişlemciler ve Gömülü Sistemler', desc: 'Mikrodenetleyici mimarisi ve G/Ç portları, bit maskeleme, zamanlayıcı ve ön bölücü hesabı, kesmeler ve ISR kuralları, ardışıl yaklaşımlı ADC ve niceleme, UART çerçevesi ve baud zamanlaması. Mantık analizörüyle ölçerek.' },
+  { n: 32, track: 'uni', title: 'Haberleşme Teorisi', desc: 'Genlik modülasyonu ve zarf dedektörü, bant genişliği ve kanal seçimi, darbe genişlik modülasyonu ve demodülasyonu, FSK ile sayısal modülasyon, gürültü, SNR, Shannon kapasitesi ve hata sezme.' },
 ];
 
 /** Seviye listesinin bölümleri: temel kurs ve üniversite dersleri */
 export const TRACKS = [
   { id: 'basic', title: 'Temel kurs', desc: 'Sıfırdan başlayıp Arduino, sensörler, güç ve lehime kadar.' },
-  { id: 'uni', title: 'Üniversite', desc: 'Kırıkkale Üniversitesi Elektrik-Elektronik Mühendisliği lisans öğretim planındaki derslere göre: Devre Teorisi 1–2 ve ölçme laboratuvarı, Elektronik 1–2, Sayısal Elektronik, Lineer Sistem Teorisi, Elektromanyetik Alan ve Dalga Teorisi, Elektrik Makineleri, Güç Elektroniği, Kontrol Sistemleri.' },
+  { id: 'uni', title: 'Üniversite', desc: 'Kırıkkale Üniversitesi Elektrik-Elektronik Mühendisliği lisans öğretim planındaki derslere göre: Devre Teorisi 1–2 ve ölçme laboratuvarı, Elektronik 1–2, Sayısal Elektronik, Nümerik Analiz, Lineer Sistem Teorisi, Elektromanyetik Alan ve Dalga Teorisi, Elektrik Makineleri, Güç Elektroniği, Kontrol Sistemleri, Mikroişlemciler, Haberleşme.' },
 ];
 export const trackOf = (lv) => lv.track || 'basic';
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17, ...L18, ...L19, ...L20, ...L21, ...L22, ...L23, ...L24, ...L25, ...L26, ...L27, ...L28, ...L29, ...L30, ...L31];
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17, ...L18, ...L19, ...L20, ...L21, ...L22, ...L23, ...L24, ...L25, ...L26, ...L27, ...L28, ...L29, ...L30, ...L31, ...L32];

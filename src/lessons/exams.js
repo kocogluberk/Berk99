@@ -224,6 +224,13 @@ export const EXTRA = {
     { q: 'Bağlaşımlı iki bobin seri bağlanıyor: yardımlaşan bağlantıda 9 H, karşıt bağlantıda 1 H ölçülüyor. Karşılıklı endüktans M kaç henry?', options: ['1 H', '2 H', '4 H', '5 H'], answer: 1, explain: 'M = (L_yard − L_karşıt) / 4 = (9 − 1) / 4 = 2 H.' },
     { q: 'Bir süzgeçte frekans ekseni 10 katına taşınmak isteniyor (Q aynı kalacak). Elemanlar nasıl değişir?', options: ['Yalnız L 100’e bölünür', 'R 10 ile çarpılır', 'L ve C’nin ikisi de 10’a bölünür, R aynı kalır', 'L 10 ile çarpılır, C 10’a bölünür'], answer: 2, explain: 'Frekans ölçekleme: L′ = L/k_f, C′ = C/k_f; √(L/C) ve dolayısıyla Q korunur.' },
   ],
+  32: [
+    { q: 'Bir AM vericisinde taşıyıcı genliği 10 V, yan bantların her biri 3 V. Modülasyon indeksi ve zarfın en büyük değeri?', options: ['m = 0,3; 13 V', 'm = 0,6; 16 V', 'm = 0,6; 13 V', 'm = 0,15; 11,5 V'], answer: 1, explain: 'Yan bant genliği m·A_c/2 = 3 V → m = 0,6; V_max = A_c(1 + m) = 16 V.' },
+    { q: 'f_c = 100 kHz taşıyıcı, f_m = 2 kHz mesajla m = 0,5 indeksiyle modüle edilmiş. Zarf dedektörü için uygun RC hangisidir?', options: ['5 µs', '60 µs', '1 ms', '10 ms'], answer: 1, explain: '1/f_c = 10 µs ≪ RC ≤ √(1 − m²)/(2π·f_m·m) ≈ 138 µs → 60 µs uygundur. 5 µs taşıyıcıyı izler; 1 ms ve üstü zarfın inişine yetişemez (köşegen kırpılma).' },
+    { q: 'Seri RLC kanal seçicide L = 1 H ve toplam direnç 628 Ω. −3 dB bant genişliği ve 1 kHz’e ayarlandığında Q?', options: ['100 Hz; Q = 10', '628 Hz; Q = 1,6', '100 Hz; Q = 100', '1 kHz; Q = 1'], answer: 0, explain: 'BW = R_t/(2πL) = 628/6,28 = 100 Hz; Q = f₀/BW = 10.' },
+    { q: 'Üçgen taşıyıcı 1…4 V arasında salınıyor, karşılaştırıcı 0/5 V çıkış veriyor. Mesaj 2,5 V iken alçak geçiren süzgeç çıkışının ortalaması?', options: ['1,5 V', '2,5 V', '3,125 V', '5 V'], answer: 1, explain: 'D = (2,5 − 1)/(4 − 1) = 0,5 → ⟨v⟩ = D·V_CC = 2,5 V.' },
+    { q: 'Bant genişliği 4 kHz, SNR’si 20 dB olan bir kanalın Shannon kapasitesi yaklaşık?', options: ['8 kbit/s', '17,6 kbit/s', '26,6 kbit/s', '80 kbit/s'], answer: 2, explain: '20 dB → SNR = 100; C = 4000·log₂(101) ≈ 4000·6,66 ≈ 26,6 kbit/s.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */
