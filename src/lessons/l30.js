@@ -616,7 +616,7 @@ const K_K01 = newtonD(1000, 0.1).k;
 const K_EST = Math.round((K_V1 - VD1) / NVT);
 const K_G = guardedK(1000, 0, 1, 0.1);
 const K_FIG_B = bisTrace(1000, 0, 1, 20).map((r) => [r.k, lg(r.c - VD1)]);
-const K_FIG_N = newtonTrace(1000, 0.7, 9).map((r, k) => [k, lg(r.v - VD1)]);
+const K_FIG_N = newtonTrace(1000, 0.7, 9).map((r, k) => [k, lg(r.v - VD1)]).filter((q, i, a) => i === 0 || a[i - 1][1] > -14);
 const K_VCRIT = NVT * Math.log(NVT / (Math.SQRT2 * IS));
 const K_GUARD = `// Korumalı Newton: Newton adımı [a, b] dışına kaçarsa ikiye bölmeye düş
 float guvenliNewton(float a, float b, float v) {
@@ -645,13 +645,13 @@ const tangentFig = (() => {
   return plot({
     series: [
       { fn: mA, label: 'f(v) (mA)' },
-      { fn: (v) => 1000 * (t[0].f + t[0].d * (v - t[0].v)), label: 'v₀’daki teğet', dash: true },
-      { fn: (v) => 1000 * (t[1].f + t[1].d * (v - t[1].v)), label: 'v₁’deki teğet', dash: true },
+      { pts: [[t[0].v - t[0].dv, 0], [t[0].v, mA(t[0].v)]], label: 'v₀’daki teğet', dash: true },
+      { pts: [[t[1].v - t[1].dv, 0], [t[1].v, mA(t[1].v)]], label: 'v₁’deki teğet', dash: true },
     ],
     x0: 0.55,
-    x1: 0.72,
+    x1: 0.71,
     y0: -10,
-    y1: 70,
+    y1: 80,
     xlabel: 'v (V)',
     ylabel: 'f(v) (mA)',
     hlines: [{ y: 0 }],
@@ -909,7 +909,7 @@ const residFig = plot({
   xlabel: 'gerçek T (°C)',
   ylabel: 'T_dogru − T (°C)',
   hlines: [{ y: 0 }],
-  vlines: [{ x: 20, label: '20' }, { x: 40, label: '40 °C' }],
+  vlines: [{ x: 20 }, { x: 40 }],
   marks: TK.map((t) => ({ x: t, y: lineT(adcOf(t)) - t })),
 });
 
@@ -985,7 +985,7 @@ export const L30 = [
           verify: [K_NT[5].v - K_NT[5].dv, K_ROOT, 1e-6],
         },
       },
-      { fig: convFig, caption: 'R = 1 kΩ, aynı kök: ikiye bölmenin hatası düz bir çizgiyle (adım başına ×½) iner; Newton önce yavaş, köke yaklaşınca dikleşen bir eğriyle birkaç adımda makine duyarlığına ulaşır.' },
+      { fig: convFig, caption: 'R = 1 kΩ, aynı kök: ikiye bölmenin hatası zikzak yapsa da ortalamada adım başına ×½ (log ekseninde ≈ 0,3 birim) iner; Newton önce yavaş, köke yaklaşınca dikleşen bir eğriyle birkaç adımda makine duyarlığına ulaşır.' },
       { table: { head: ['Yöntem', 'Gereken', 'Yakınsama', 'Zayıf yanı'], rows: [['İkiye bölme', 'İşaret değiştiren aralık', 'Doğrusal (adım başına 1 bit)', 'Yavaş'], ['Newton–Raphson', 'Türev + iyi başlangıç', 'İkinci dereceden', 'Kötü başlangıçta yavaşlar ya da ıraksar'], ['Kiriş (secant)', 'İki başlangıç noktası', 'Üstel ≈ 1,62', 'Türev gerekmez; garanti yok']] } },
       { h: 'Kötü başlangıç ve korumalı Newton' },
       { box: 'mistake', text: '**Kötü başlangıç:** v₀ küçükse diyot eğrisi neredeyse yataydır (f′ ≈ 1/R) ve ilk adım tahmini volt mertebesinde ileri fırlatır; oradan geri dönüş adım başına yalnızca ≈ nV_T (49 mV) olur. SPICE bu yüzden eklem gerilimi adımını sınırlar (pnjlim). v₀ = 0 seçilirse ilk adım ≈ 5 V’a gider; gerçek Uno’da 32 bit `float` e^102’yi tutamaz (taşma → `inf`, sonra `nan`).' },
@@ -1205,7 +1205,7 @@ export const L30 = [
     steps: [
       { kind: 'calc', text: 'd1 düğümünün köşegen elemanı G₁₁ = 1/R1 + 1/R2 + 1/R4 kaç mS? (R1 = 1 kΩ, R2 = 2,2 kΩ, R4 = 4,7 kΩ)', unit: 'mS', answer: N2.G[0][0], tol: 0.01, why: '1 + 0,4545 + 0,2128 = 1,6673 mS. Köşegen, düğüme dokunan tüm iletkenliklerin toplamıdır.' },
       { kind: 'predict', text: 'A[0][2] ve A[2][0] neden sıfır?', options: ['R7 çok büyük olduğu için', 'd1 ile d3 arasında doğrudan bir direnç olmadığı için', 'Kaynak 5 V olduğu için', 'Gauss eleme sıfırladığı için'], answer: 1, why: 'Köşegen dışı eleman −(iki düğüm arasındaki iletkenlik). d1–d3 doğrudan bağlı değil. R7, d3’ü **kaynağa** bağlar; bu yüzden G₃₃’e ve sağ tarafa (V_s/R7) girer.' },
-      { text: '**Görev 1:** `geriYerineKoyma()` fonksiyonunu yaz. Seri monitördeki V1, V2, V3 üç voltmetreyle **5 mV** içinde uyuşmalı.', code: true, solution: GAUSS_SOL, check: (x) => gaussOk(x), why: `V1 = ${fmt(N2.v[0], 3)} V, V2 = ${fmt(N2.v[1], 3)} V, V3 = ${fmt(N2.v[2], 3)} V. Simülatör de aynı düğüm denklemlerini (değiştirilmiş düğüm analizi) çözer; fark yalnızca voltmetrelerin 10 MΩ yükünden gelir (< 1 mV).` },
+      { text: '**Görev 1:** `geriYerineKoyma()` fonksiyonunu yaz. Seri monitördeki V1, V2, V3 üç voltmetreyle **5 mV** içinde uyuşmalı.', code: true, solution: GAUSS_SOL, check: (x) => gaussOk(x), why: `V1 = ${fmt(N2.v[0], 3)} V, V2 = ${fmt(N2.v[1], 3)} V, V3 = ${fmt(N2.v[2], 3)} V. Simülatör de aynı düğüm denklemlerini (değiştirilmiş düğüm analizi) çözer; küçük fark voltmetrelerin 10 MΩ yükü, 5 V pininin iç direnci ve kablo dirençlerinden gelir (< 1 mV).` },
       { kind: 'measure', text: 'VM2 voltmetresi (d2 düğümü) kaç volt gösteriyor?', unit: 'V', answer: (x) => vm(x, 'VM2'), tol: 0.01, why: 'Hesapla aynı. Seri monitörün `Olcum:` satırı aynı düğümleri ADC ile okur; 4,9 mV’luk adım yüzünden son basamak oynar.' },
       { kind: 'calc', text: 'Sağlama: d2’ye KCL uygula. V1 ve V3 biliniyorsa V2 = (V1/R2 + V3/R3) / G₂₂ kaç volt?', unit: 'V', answer: N2.v[1], tol: 0.01, why: `(${fmt(N2.v[0], 3)}/2,2 + ${fmt(N2.v[2], 3)}/1) / ${fmt(N2.G[1][1], 4)} = ${fmt(N2.v[1], 3)} V. Çözümü denklemde yerine koymak (kalan r = b − A·x) her sayısal çözümün ucuz sağlamasıdır.` },
       { text: '**Görev 2:** Devrede **R5**’i 1 kΩ yap ve koddaki `R5` değerini de güncelle. Hesap ile voltmetreler yine uyuşmalı.', code: true, solution: GAUSS_SOL2, check: (x) => Math.abs(resOf(x, 'R5') - 1000) < 1 && gaussOk(x), why: `Yalnızca G₂₂ değişir (${fmt(N2.G[1][1], 4)} → ${fmt(N2B.G[1][1], 4)} mS) ama üç gerilim de değişir: V1 = ${fmt(N2B.v[0], 3)} V, V2 = ${fmt(N2B.v[1], 3)} V, V3 = ${fmt(N2B.v[2], 3)} V. Matris kurulumu kodda olduğu için tek satır değiştirmek yeter.` },
@@ -1595,7 +1595,7 @@ export const L30 = [
         }),
         caption: `Beş kalibrasyon noktası (20–40 °C) ve uydurulan doğru: T = ${fmt(FIT.a, 4)}·ADC ${FIT.b < 0 ? '−' : '+'} ${fmt(Math.abs(FIT.b), 2)}. Aralığın içinde iyi, dışında giderek kötü.`,
       },
-      { fig: residFig, caption: 'Doğru modelinin hatası (T_dogru − T). 20–40 °C arasında birkaç onda bir derece; aralığın dışında model ile sensörün biçimi ayrışır ve hata hızla büyür. Kalibrasyon noktaları (işaretler) yalnızca kapsadıkları aralık için bilgi taşır.' },
+      { fig: residFig, caption: 'Doğru modelinin hatası (T_dogru − T). 20–40 °C arasında birkaç onda bir derece; aralığın dışında model ile sensörün biçimi ayrışır ve hata hızla büyür. Dikey çizgiler kalibrasyon aralığının (20 °C ve 40 °C) sınırlarıdır; kalibrasyon noktaları (işaretler) yalnızca kapsadıkları aralık için bilgi taşır.' },
       { h: 'Doğrusallaştırma' },
       { formula: 'R(T) = R₀·e^(B·(1/T − 1/T₀))      →      ln R = B·(1/T) + c', where: 'T kelvin. x = 1/T, y = ln R alınırsa model **doğru** olur; eğim B (≈ 3950 K), kesim c = ln R₀ − B/T₀. Üstel, kuvvet (y = a·x^b) ve benzeri modeller böyle log dönüşümüyle doğrusal regresyona indirgenir.' },
       { p: 'Bölücüde NTC üstte, 10 kΩ alttadır: ADC = 1023·10k/(R + 10k) → R = 10 kΩ·(1023/ADC − 1). 25 °C’de R = 10 kΩ, gerilim 2,5 V, ADC ≈ 511.' },
@@ -1663,7 +1663,7 @@ export const L30 = [
     setupText: `**NTC + 10 kΩ** gerilim bölücüsü A0’a bağlı; NTC’nin sıcaklığı **32 °C**. Programda beş noktalı kalibrasyon tablosu var (20–40 °C → ADC ${AK[0]}–${AK[4]}). Tablo içi **interpolasyon** çalışıyor; en küçük kareler fonksiyonu \`ekk()\` yarım: eğim ve kesim 0 kalıyor.`,
     steps: [
       { kind: 'calc', text: `Tablodan elle interpolasyon yap: 30 °C → ADC ${AK[2]}, 35 °C → ADC ${AK[3]}. ADC = ${adcOf(32)} okunuyorsa sıcaklık kaç °C?`, unit: '°C', answer: interpT(adcOf(32)), tol: 0.01, why: `30 + 5·(${adcOf(32)} − ${AK[2]})/(${AK[3]} − ${AK[2]}) = ${fmt(interpT(adcOf(32)), 2)} °C. Gerçek sıcaklık 32 °C: iki yakın nokta arasında eğri neredeyse doğrudur.` },
-      { kind: 'measure', text: 'Seri monitörde **T_interp** kaç °C?', unit: '°C', answer: (x) => sn(x, 'T_interp = ') ?? 0, tol: 0.01, why: 'El hesabınla aynı; NTC’nin gerçek sıcaklığından farkı 0,1 °C’nin altında (ADC nicemlemesi).' },
+      { kind: 'measure', text: 'Seri monitörde **T_interp** kaç °C?', unit: '°C', answer: (x) => sn(x, 'T_interp = ') ?? 0, tol: 0.01, why: 'El hesabınla aynı; NTC’nin gerçek sıcaklığından farkı 0,1 °C’nin altında (çoğu 30–35 °C arasındaki doğrusal ara değerleme hatası, bir kısmı ADC nicemlemesi).' },
       { text: '**Görev 1:** `ekk()` içinde Sxy ve Sxx toplamlarını, ardından `egim` ve `kesim` değerlerini hesapla. **T_dogru**, NTC sıcaklığını **0,5 °C** içinde vermeli.', code: true, solution: FIT_SOL, check: (x) => { const t = tDogru(x); const a = sn(x, 'Dogru: a1 = '); return t != null && a != null && a > 0 && Math.abs(t - ntcT(x)) <= 0.5 && Math.abs(ntcT(x) - 30) <= 10 && noError(x); }, why: `a1 = ${fmt(FIT.a, 5)} °C/ADC, b1 = ${FIT.b < 0 ? '−' : ''}${fmt(Math.abs(FIT.b), 3)} °C. Doğru beş noktanın hiçbirinden tam geçmez ama hepsine en yakın olanıdır; 32 °C’de ${fmt(lineT(adcOf(32)), 2)} °C verir.` },
       { kind: 'predict', text: 'NTC 60 °C’ye ısıtılırsa (kalibrasyon aralığının dışı) doğru modeli ne gösterir?', options: ['Tam 60 °C', 'Birkaç derece düşük', 'Birkaç derece yüksek', 'Negatif bir değer'], answer: 1, why: 'Sıcaklık arttıkça ADC’nin duyarlığı azalır (eğri yukarı bükülür); 20–40 °C’nin eğimiyle uzatılan doğru bu bükülmeyi bilmez ve düşük kalır.' },
       { text: '**Görev 2:** NTC’nin sıcaklığını **60 °C** yap ve T_dogru’ya bak: hata **3 °C’den büyük** olmalı.', check: (x) => { const t = tDogru(x); return ntcT(x) === 60 && t != null && sn(x, 'Dogru: a1 = ') > 0 && Math.abs(t - 60) > 3 && Math.abs(t - 60) < 15 && noError(x); }, why: `ADC = ${adcOf(60)} → doğru ${fmt(lineT(adcOf(60)), 1)} °C der: ${fmt(60 - lineT(adcOf(60)), 1)} °C eksik. **Dışdeğerleme** (ekstrapolasyon), modelin biçimi yanlışsa güvenilmezdir; uydurmanın kalitesi yalnızca verinin kapsadığı aralıkta geçerlidir.` },

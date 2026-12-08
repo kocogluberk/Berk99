@@ -198,7 +198,7 @@ const OS_T = OS_M * T_CONV; // µs
 const OS_RATE = 1e6 / OS_T; // Hz
 const ADC_ROWS = [2, 4, 8, 16, 32, 64, 128].map((N) => {
   const f = F_CPU / N / 1000;
-  return [String(N), `${fmt(f, f < 1000 ? 1 : 0)} kHz`, `${fmt((13 * N) / 16, 3)} µs`, f >= 50 && f <= 200 ? 'tam 10 bit' : 'çözünürlük düşer'];
+  return [String(N), f >= 1000 ? `${fmt(f / 1000, 0)} MHz` : `${fmt(f, 0)} kHz`, `${String((13 * N) / 16).replace('.', ',')} µs`, f >= 50 && f <= 200 ? 'tam 10 bit' : 'çözünürlük düşer'];
 });
 const KOD_MAX = 1023;
 const OVF_S16 = (((KOD_MAX * 500 + 32768) % 65536) + 65536) % 65536 - 32768; // 16 bitlik int çarpımı
@@ -614,10 +614,10 @@ const frameFig = plot({
 });
 
 const mcuFig = sketch(
-  `${ARROW_DEF}${sym.box(60, 80, 100, 44, 'AVR çekirdeği')}${sym.text(60, 96, 'R0…R31 · ALU · PC', 'sk-al')}` +
+  `${ARROW_DEF}${sym.box(60, 80, 100, 44, 'AVR çekirdeği')}${sym.text(60, 96, 'R0…R31, ALU', 'sk-al')}` +
     `${sym.box(60, 150, 100, 28, 'Flash 32 kB')}${sym.arrow(60, 136, 60, 104)}${sym.text(66, 124, 'komut', 'sk-al', 'start')}` +
-    `${sym.wire([[110, 80], [370, 80]])}${sym.text(200, 75, 'veri yolu (8 bit)', 'sk-al')}` +
-    [['SRAM 2 kB', 'Timer0/1/2'], ['EEPROM 1 kB', 'ADC 10 bit'], ['G/Ç (B, C, D)', 'USART']]
+    `${sym.wire([[110, 80], [370, 80]])}${sym.text(283, 96, 'veri yolu', 'sk-al')}` +
+    [['SRAM 2 kB', 'Timer0/1/2'], ['EEPROM 1 kB', 'ADC 10 bit'], ['G/Ç B, C, D', 'USART']]
       .map(([a, b], i) => {
         const x = 160 + i * 82;
         return `${sym.box(x, 38, 78, 28, a)}${sym.wire([[x, 52], [x, 80]])}${sym.dot(x, 80)}${sym.box(x, 124, 78, 28, b)}${sym.wire([[x, 80], [x, 110]])}`;
@@ -646,7 +646,7 @@ const isrFig = sketch(
   `${ARROW_DEF}${sym.box(62, 35, 110, 26, 'komut k biter')}${sym.box(190, 35, 110, 26, 'bayrak ve I = 1?')}${sym.box(318, 35, 110, 26, 'PC yığına, I = 0')}` +
     `${sym.arrow(117, 35, 134, 35)}${sym.arrow(245, 35, 262, 35)}${sym.arrow(318, 48, 318, 91)}${sym.text(310, 74, '4 + 3 çevrim', 'sk-al', 'end')}` +
     `${sym.box(318, 105, 110, 26, 'vektör → JMP')}${sym.box(190, 105, 110, 26, 'ISR gövdesi')}${sym.box(62, 105, 110, 26, 'RETI: I = 1')}` +
-    `${sym.arrow(262, 105, 246, 105)}${sym.arrow(134, 105, 118, 105)}${sym.arrow(62, 118, 62, 136)}${sym.text(62, 150, 'loop(): komut k + 1')}` +
+    `${sym.arrow(262, 105, 246, 105)}${sym.arrow(134, 105, 118, 105)}${sym.arrow(62, 118, 62, 136)}${sym.text(10, 150, 'loop(): komut k + 1', 'sk-t', 'start')}` +
     `${sym.text(190, 140, 'saklama + gövde + geri yükleme', 'sk-al')}`,
   380,
   160,
@@ -660,7 +660,7 @@ const quantFig = plot({
   x0: 0,
   x1: 5,
   y0: 0,
-  y1: 8.5,
+  y1: 10,
   xlabel: 'V_giriş (V)',
   ylabel: 'Kod',
   ticksX: [0, 1.25, 2.5, 3.75, 5],
@@ -895,9 +895,9 @@ export const L31 = [
     setupText: 'Program **D8**’de `delayMicroseconds(500)` ile “1 kHz” kare dalga üretiyor ve 100 periyodun ortalama süresini seri porta yazıyor. Mantık analizörünün **D0** kanalı aynı pini kaydediyor (analizörü seçince zamanlama diyagramı açılır).',
     steps: [
       { kind: 'calc', text: 'Timer1 CTC kipinde, N = 8 ön bölücüyle OC1A pininde **1 kHz** kare dalga için OCR1A kaç olmalı?', unit: '', answer: OCR_1K, tol: 0.002, why: `OCR1A = f_clk / (2·N·f) − 1 = 16 000 000 / (2·8·1000) − 1 = ${OCR_1K}.` },
-      { kind: 'calc', text: 'Timer0 (8 bit, N = 64) kaç **ms**’de bir taşar?', unit: 'ms', answer: T0_OVF, tol: 0.005, why: `64 · 256 / 16 MHz = ${fmt(T0_OVF, 3)} ms. \`millis()\` bu taşmaları sayar; 0,024 ms’lik fazlalık ayrı bir kesir sayacıyla düzeltilir.` },
+      { kind: 'calc', text: 'Timer0 (8 bit, N = 64) kaç **ms**’de bir taşar?', unit: 'ms', answer: T0_OVF, tol: 0.005, why: `64 · 256 / 16 MHz = ${fmt(T0_OVF, 3)} ms. Gerçek kartta \`millis()\` bu taşmaları sayar; 0,024 ms’lik fazlalık ayrı bir kesir sayacıyla düzeltilir (simülatörde \`millis()\` doğrudan simülasyon saatinden okunur).` },
       { kind: 'measure', text: 'Başlangıç programının ürettiği dalganın gerçek periyodu kaç **µs**? (Seri porttaki “Periyot” ya da analizör kaydı)', unit: 'µs', answer: (x) => (laPeriod(x) ?? 0) * 1e6, tol: 0.005, abs: 2, why: `2 × 500 µs bekleme + döngüdeki 7 deyim × 4 µs = ${T_START} µs. Hedef 1000 µs idi.` },
-      { kind: 'calc', text: 'Periyot hatası yüzde kaç? (Bu hata bir saatte kaç saniye eder, düşün.)', unit: '%', answer: (T_START - 1000) / 10, tol: 0.06, why: `(${T_START} − 1000) / 1000 = %${fmt((T_START - 1000) / 10, 1)}: saatte ≈ ${fmt(3600 * (T_START - 1000) / 1000, 0)} s geri kalır. Kuvars kristalin hatası ise ≈ %0,005’tir.` },
+      { kind: 'calc', text: 'Periyot hatası yüzde kaç? (Bu hata bir saatte kaç saniye eder, düşün.)', unit: '%', answer: (T_START - 1000) / 10, tol: 0.06, why: `(${T_START} − 1000) / 1000 = %${fmt((T_START - 1000) / 10, 1)}: saatte ≈ ${fmt(3600 * (T_START - 1000) / 1000, 0)} s geri kalır. Kuvars kristalin hatası ise ≈ %0,005’tir (Uno R3’te MCU saatini veren seramik rezonatörde ≈ %0,1–0,5).` },
       { text: '**Görev 1:** `delay…` kullanmadan, `micros()` ile karşılaştırma eşleşmesi kur: ortalama periyot **1000 µs ± 2 µs** olsun.', code: true, hint: 'Yarım periyot 500 µs. Eşleşince `sonraki += 500;` yaz — `sonraki = micros();` yazarsan döngü süresi yine birikir (≈ 1016 µs).', check: (x) => { const T = laPeriod(x); return T != null && Math.abs(T * 1e6 - 1000) <= 2 && !hasCode(x, /\bdelay(Microseconds)?\s*\(/) && noError(x); }, solution: TIMER_SOL1, why: 'Her kenar planlanan ana göre üretildi: tek tek kenarlar birkaç µs seğirir ama hata birikmez. Donanım CTC’sinde seğirme de yoktur.' },
       { kind: 'predict', text: 'Aynı programda `sonraki += YARIM;` yerine `sonraki = micros() + YARIM;` yazılsaydı?', options: ['Fark etmez, ikisi de kesin', 'Periyot her turda döngü gecikmesi kadar uzar: kayma geri gelir', 'Dalga tamamen durur'], answer: 1, why: 'Eşleşmenin fark edildiği an ile planlanan an arasındaki gecikme her seferinde eklenir. Simülatörde sonuç ≈ 1016 µs olur.' },
       { text: '**Görev 2:** Timer1’de N = 64, OCR1A = 499 çevirme frekansı f = f_clk / (2·N·(1 + OCR)) verir. Programını **bu frekansa** ayarla (± %0,2).', code: true, hint: '16 MHz / (2·64·500) = 250 Hz → periyot 4000 µs, yarım periyot 2000 µs.', check: (x) => { const T = laPeriod(x); return T != null && Math.abs(1 / T - 250) <= 0.5 && !hasCode(x, /\bdelay(Microseconds)?\s*\(/) && noError(x); }, solution: TIMER_SOL2, why: 'Karşılaştırma değeri (yarım periyot) frekansı doğrudan belirler; ön bölücü büyüdükçe çözünürlük kabalaşır ama erişilebilen en uzun periyot artar.' },
@@ -935,7 +935,7 @@ export const L31 = [
           title: 'Örnek 1: Motor kodlayıcısının işlemci yükü',
           q: `Bir motor milinde tur başına ${ENC_PPR} darbelik kodlayıcı var; motor ${ENC_RPM} dev/dk dönüyor ve her yükselen kenar bir kesme. ISR toplam ${ISR_N} çevrim sürüyor (yanıt ${ISR_CYC.yanit} + JMP ${ISR_CYC.jmp} + yazmaç saklama/geri yükleme ${ISR_CYC.sakla} + gövde ${ISR_CYC.govde} + RETI ${ISR_CYC.reti}). İşlemci yükü kaçtır?`,
           given: ['f_clk = 16 MHz (1 çevrim = 62,5 ns)'],
-          steps: [`Kesme frekansı: ${ENC_PPR} · ${ENC_RPM} / 60 = ${F_ENC} Hz.`, `t_ISR = ${ISR_N} · 62,5 ns = ${fmt(T_ISR, 3)} µs.`, `Yük = f · t_ISR = ${F_ENC} · ${fmt(T_ISR, 3)} µs = ${fmt(LOAD_ENC, 1)} %.`],
+          steps: [`Kesme frekansı: ${ENC_PPR} · ${ENC_RPM} / 60 = ${F_ENC} Hz.`, `t_ISR = ${ISR_N} · 62,5 ns = ${fmt(T_ISR, 3)} µs.`, `Yük = f · t_ISR = ${F_ENC} · ${fmt(T_ISR, 3)} µs = %${fmt(LOAD_ENC, 1)}.`],
           result: `İşlemci zamanının ≈ %${fmt(LOAD_ENC, 1)}’i bu ISR’de geçer. Motor ${fmt(100 / LOAD_ENC, 1)} kat hızlansaydı ana programa hiç zaman kalmazdı; yüksek hızlarda kodlayıcıyı bir zamanlayıcının dış saat girişiyle (sayıcı kipi) saymak gerekir.`,
           verify: [LOAD_ENC, 13.31, 0.01],
         },
@@ -1117,7 +1117,7 @@ export const L31 = [
       { kind: 'calc', text: '10 bit, V_ref = 5 V için 1 LSB kaç **mV**?', unit: 'mV', answer: LSB * 1000, tol: 0.01, why: `5 V / 1024 = ${fmt(LSB * 1000, 2)} mV: ADC bundan küçük değişimleri ayırt edemez.` },
       { kind: 'calc', text: 'Bölücü çıkışı V = 5 · 4,7 / 14,7 V. Beklenen ADC kodu kaç?', unit: '', answer: CODE_DIV, tol: 0.004, why: `V = ${fmt(V_DIV, 4)} V → ${fmt(V_DIV, 4)} / ${fmt(LSB * 1000, 3)} mV = ${fmt(V_DIV / LSB, 1)} → ${CODE_DIV}.` },
       { kind: 'measure', text: 'Seri porttaki **Kod** değeri kaç?', unit: '', answer: (x) => lastNum(x, /Kod:\s*(\d+)/) ?? 0, tol: 0.003, abs: 1, why: `Kod × LSB = ${fmt(CODE_DIV * LSB, 3)} V; multimetre ${fmt(V_DIV, 3)} V gösterir: fark niceleme hatasıdır (< 1 LSB).` },
-      { kind: 'calc', text: 'ADC ön bölücüsü 128 iken bir çevrim (13 ADC saat çevrimi) kaç **µs** sürer?', unit: 'µs', answer: T_CONV, tol: 0.02, why: `f_ADC = 16 MHz / 128 = 125 kHz → 13 × 8 µs = ${fmt(T_CONV, 0)} µs. \`analogRead()\` bu süre boyunca programı bekletir.` },
+      { kind: 'calc', text: 'ADC ön bölücüsü 128 iken bir çevrim (13 ADC saat çevrimi) kaç **µs** sürer?', unit: 'µs', answer: T_CONV, tol: 0.02, why: `f_ADC = 16 MHz / 128 = 125 kHz → 13 × 8 µs = ${fmt(T_CONV, 0)} µs. Gerçek kartta \`analogRead()\` bu süre boyunca programı bekletir; simülatörde ise tek deyim (≈ 4 µs) sürer.` },
       { kind: 'measure', text: 'A1’deki uğultu yüzünden tek örneklerin **Tepe-tepe** yayılımı kaç LSB?', unit: 'LSB', answer: (x) => lastNum(x, /Tepe-tepe:\s*(\d+)/) ?? 0, tol: 0.04, abs: 2, why: `0,4 V tepe-tepe / ${fmt(LSB * 1000, 2)} mV ≈ ${fmt(HUM_PP, 0)} LSB: 10 bitlik çeviricinin alt 6 biti anlamsızlaşmış.` },
       { text: '**Görev:** `oku()` fonksiyonunda 16 örneği tam bir şebeke periyoduna (**20 ms**) yayarak ortala. **Tepe-tepe ≤ 3 LSB** olmalı.', code: true, hint: 'Örnekler arasında `delayMicroseconds(1234)` (16 × 1,25 ms = 20 ms). Örnekleri art arda (beklemeden) alırsan hepsi sinüsün aynı noktasına düşer: yayılım değişmez.', check: (x) => { const g = first(x, 'funcgen'); const n = lastNum(x, /Tepe-tepe:\s*(\d+)/); return n != null && n <= 3 && g?.props.amplitude >= 0.2 && g?.props.freq === 50 && noError(x); }, solution: ADC_SOL, why: 'Tam periyot üzerinde sinüsün ortalaması sıfırdır: geriye DC bileşen (2,5 V → kod ≈ 512) kalır. Yarım periyoda (10 ms) yayılsaydı yayılım yalnızca ≈ %35 azalırdı.' },
       { text: 'Yalnız **R2**’yi değiştirerek A0 kodunu ölçeğin ortasına (**512 ± 3**) getir.', hint: 'Kod 512 ⇔ V = 2,5 V ⇔ R2 = R1 = 10 kΩ.', check: (x) => { const n = lastNum(x, /Kod:\s*(\d+)/); return n != null && Math.abs(n - 512) <= 3 && byLabel(x, 'R1')?.props.resistance === 10000; }, why: 'Kod, girişin referansa **oranını** verir (oranlı ölçüm): bölücü de aynı 5 V’tan beslendiği için besleme gerilimi değişse bile kod değişmez.' },
