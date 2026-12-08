@@ -178,6 +178,41 @@ const LR_T = (((LR_B.mah / 1000) * 0.85) / LR.hover.Ibat) * 60 * 0.9;
 const FS = AN.fs5;
 const FS_B = BATTERIES.b4s1300;
 
+// ---- 21.4 PID
+/** Dört rotorlu X düzeni (üstten): komşu pervaneler zıt, çapraz pervaneler aynı yönde döner. */
+const quadFig = (() => {
+  const cx = 190;
+  const cy = 92;
+  const M = [
+    [252, 40, 'M1', 0],
+    [252, 144, 'M2', 1],
+    [128, 144, 'M3', 0],
+    [128, 40, 'M4', 1],
+  ];
+  let s = ARROW_DEF;
+  for (const [x, y, name, cw] of M) {
+    s += `<path class="sk-s" d="M${cx} ${cy} L${x} ${y}"/><circle class="sk-s" style="stroke-dasharray:3 3;opacity:.7" cx="${x}" cy="${y}" r="34"/>`;
+    s += cw ? `<path class="sk-a" d="M${x - 22} ${y} A22 22 0 0 1 ${x} ${y - 22}" marker-end="url(#ar)"/>` : `<path class="sk-a" d="M${x + 22} ${y} A22 22 0 0 0 ${x} ${y - 22}" marker-end="url(#ar)"/>`;
+    s += sym.text(x, y + 14, name);
+  }
+  s += sym.box(cx, cy, 34, 44, '') + sym.arrow(cx, cy + 8, cx, cy - 34) + sym.text(cx, cy - 40, 'ön', 'sk-al');
+  s += sym.text(318, 44, 'sağ', 'sk-t', 'start') + sym.text(62, 44, 'sol', 'sk-t', 'end');
+  s += sym.text(cx, 196, 'M1, M3: saat yönünün tersi · M2, M4: saat yönü', 'sk-t');
+  return sketch(s, 380, 204);
+})();
+const PIDX = { sp: 200, y: 150, yPrev: 140, dt: 0.002, kp: 0.002, ki: 0.01, kd: 0.00001, iPrev: 0.01 };
+const PID_E = PIDX.sp - PIDX.y;
+const PID_P = PIDX.kp * PID_E;
+const PID_I = PIDX.iPrev + PIDX.ki * PID_E * PIDX.dt;
+const PID_DR = (PIDX.y - PIDX.yPrev) / PIDX.dt;
+const PID_D = -PIDX.kd * PID_DR;
+const PID_U = PID_P + PID_I + PID_D;
+const OVX = { sp: 198, peak: 230 };
+const OV_PCT = ((OVX.peak - OVX.sp) / OVX.sp) * 100;
+const MX = { thr: 0.4, roll: 0.06, pitch: 0.03 };
+// işaretler: sağa yatış için sol motorlar (+), ileri yunuslama için arka motorlar (+)
+const MX_OUT = [MX.thr - MX.roll - MX.pitch, MX.thr - MX.roll + MX.pitch, MX.thr + MX.roll + MX.pitch, MX.thr + MX.roll - MX.pitch];
+
 export const L21 = [
   // ------------------------------------------------------------------ 21.1 itki
   {
@@ -371,14 +406,42 @@ float itki = tarti.get_units(4); // (ham − dara) / katsayı, 4 örnek ortalama
     parts: ['Drone atölyesi (PID ayarı)'],
     goals: ['Çift döngülü (açı → oran) kontrolü anlamak', 'Adım cevabında yükselme, aşım ve oturma süresini okumak', 'P, D ve FF ile cevabı düzeltmek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Dört pervaneli bir drone kendi hâline bırakılırsa bir saniyeden kısa sürede devrilir: onu havada tutan, saniyede yüzlerce kez düzeltme yapan uçuş kartıdır. Aynı gövde kötü PID ayarıyla titrer, motorlarını ısıtır ve videoyu jöle gibi sallar; iyi ayarla raya oturmuş gibi uçar. Parçaları değiştirmeden, yalnızca üç dört sayıyla.' },
       { h: 'Kontrol döngüleri' },
       { p: 'Uçuş kartı saniyede binlerce kez jiroskobu okur. **Dış döngü** (açı modu) açı hatasını istenen **dönüş hızına** çevirir; **iç döngü** (oran PID) bu hıza ulaşmak için motorlara fark komutu verir. **Mikser** roll/pitch/yaw komutlarını dört motora dağıtır.' },
-      { fig: sketch(`${ARROW_DEF}${sym.box(55, 70, 70, 36, 'açı P')}${sym.arrow(90, 70, 135, 70, 'ω hedef')}${sym.box(175, 70, 70, 36, 'oran PID')}${sym.arrow(210, 70, 245, 70)}${sym.box(280, 70, 60, 36, 'mikser')}${sym.arrow(310, 70, 350, 70, 'M1–4')}${sym.text(190, 140, 'jiroskop (gyro) → iç döngü, açı tahmini → dış döngü')}`, 380, 160) },
+      { fig: sketch(`${ARROW_DEF}${sym.box(55, 70, 70, 36, 'açı P')}${sym.arrow(90, 70, 135, 70, 'ω hedef')}${sym.box(175, 70, 70, 36, 'oran PID')}${sym.arrow(210, 70, 245, 70)}${sym.box(280, 70, 60, 36, 'mikser')}${sym.arrow(310, 70, 350, 70, 'M1–4')}${sym.text(190, 140, 'jiroskop (gyro) → iç döngü, açı tahmini → dış döngü')}`, 380, 160), caption: 'İç içe iki döngü: dıştaki “hangi hızla dönmeliyim” der, içteki o hızı tutturur.' },
+      { p: '**Neden iki döngü?** Jiroskop dönüş **hızını** doğrudan ve çok az gecikmeyle ölçer; açı ise hesapla tahmin edilir ve daha yavaştır. Hızlı ölçülen büyüklüğü içte, yavaş olanı dışta denetlemek hem kararlı hem çevik bir sistem verir. Motorlar ise yalnızca itki üretebilir: bir ekseni döndürmenin tek yolu bir taraftaki motorları hızlandırıp karşı taraftakileri yavaşlatmaktır.' },
+      { fig: quadFig, caption: 'Üstten X düzeni. Komşu pervaneler zıt yönde döner; böylece gövdeye verdikleri tepki torkları birbirini götürür ve drone kendi ekseninde dönmez.' },
+      { table: { head: ['İstek', 'Hızlanan motorlar', 'Yavaşlayan motorlar'], rows: [['Sağa yat (roll)', 'sol: M3, M4', 'sağ: M1, M2'], ['Burnu indir, ileri git (pitch)', 'arka: M2, M3', 'ön: M1, M4'], ['Sağa dön (yaw)', 'saat tersi dönenler: M1, M3', 'saat yönü dönenler: M2, M4'], ['Yüksel', 'hepsi', 'yok']] } },
+      { p: 'Yaw satırı en az sezgisel olanıdır: pervane bir yöne dönerken gövdeyi ters yöne iter. Saat yönünün tersine dönen iki pervaneyi hızlandırırsan gövde saat yönünde, yani sağa döner. Toplam itki değişmediği için drone yükselmez.' },
       { h: 'Terimler' },
       { table: { head: ['Terim', 'Etkisi', 'Fazlası'], rows: [['P', 'hataya orantılı tepki: hız', 'aşım, hızlı titreşim'], ['I', 'kalıcı hatayı ve rüzgârı siler', 'yavaş salınım, “I-windup”'], ['D', 'hatanın değişimine karşı: sönüm', 'gürültü, motor ısınması'], ['FF (ileri besleme)', 'çubuk hareketine doğrudan tepki', 'aşım (P’den bağımsız)']] } },
-      { fig: stepFig },
+      { p: '**Hata**, hedef ile ölçüm arasındaki farktır. Bir benzetme: direksiyonu şeride göre çeviren sürücü. P “şeritten ne kadar uzağım” diye bakar, I “uzun süredir hep aynı yana mı kayıyorum” diye, D “şeride ne hızla yaklaşıyorum, frenlemeli miyim” diye. Benzetmenin bozulduğu yer: sürücü yolu **görür** ve virajı önceden alır; PID yalnızca geçmişe ve şimdiye bakar. Önceden davranmayı FF sağlar: çubuk oynar oynamaz, hata oluşmasını beklemeden komut verir.' },
+      { code: `// Oran döngüsünün bir turu (sadeleştirilmiş), dt = 0,002 s
+hata = hedef - olcum;
+P = Kp * hata;
+I = I + Ki * hata * dt;               // birikir: kalıcı hatayı siler
+D = -Kd * (olcum - oncekiOlcum) / dt; // ölçümün değişimine karşı fren
+komut = P + I + D + FF;
+oncekiOlcum = olcum;` },
+      { p: 'D terimi hatadan değil **ölçümden** alınır: çubuğu aniden oynattığında hedef sıçrar, hatanın türevi dev bir “tekme” üretirdi. Ölçüm ise sıçramaz. I terimi motorlar doyduğunda (tam gaz ya da rölanti) dondurulur; yoksa birikmeye devam eder ve drone hedefi geçtikten sonra da uzun süre aynı yöne iter (**windup**).' },
+      { h: 'Adım cevabını okumak' },
+      { fig: stepFig, caption: 'Şematik adım cevabı: hedef (kesikli) aniden değişir; az sönümlü sistem hedefi aşar ve salınır, iyi ayarlı sistem hızla oturur.' },
       { p: '**Yükselme süresi** (%10 → %90), **aşım** (% olarak hedefin ne kadar üstüne çıktı), **oturma süresi** (±%5 bandına girip kaldığı an), **salınım** sayısı. İyi bir ayar: hızlı yükselme, %10’dan az aşım, salınım yok.' },
+      { steps: ['Hazır bir profille başla ve **oran darbesi**ni çalıştır: önce iç döngü ayarlanır.', 'Cevap yavaşsa P’yi artır; aşım ve hızlı titreşim başlayınca bir adım geri al.', 'Aşımı D ile söndür. D’yi gereğinden fazla açma: gürültüyü motorlara taşır.', 'Çubuk tepkisi geç geliyorsa FF ekle; aşım FF’den geliyorsa azalt.', 'Askıda yavaş kayma ya da kalıcı hata varsa I’yı artır. En son açı adımıyla dış döngüye bak.'] },
+      { example: { title: 'Örnek 1: Aşım yüzdesi', q: `Oran darbesinde hedef ${OVX.sp} °/s. Grafikte cevabın tepesi ${OVX.peak} °/s. Aşım yüzde kaç? ±%5 oturma bandı hangi aralıktır?`, steps: [`Aşım = (tepe − hedef) / hedef = (${OVX.peak} − ${OVX.sp}) / ${OVX.sp} = ${fmt(OV_PCT / 100, 3)}.`, `Yüzde olarak %${fmt(OV_PCT, 1)}.`, `Oturma bandı: ${OVX.sp} ± ${fmt(OVX.sp * 0.05, 1)} → ${fmt(OVX.sp * 0.95, 1)} ile ${fmt(OVX.sp * 1.05, 1)} °/s arası.`], result: `Aşım %${fmt(OV_PCT, 1)}: “%12’den az” hedefini tutturmaz. D’yi artırmak ya da P’yi biraz azaltmak gerekir.`, verify: [OV_PCT, 16.1616, 1e-4] } },
+      { example: { title: 'Örnek 2: PID’in bir adımı', q: `Hedef ${PIDX.sp} °/s, jiroskop ${PIDX.y} °/s okuyor; bir önceki okuma ${PIDX.yPrev} °/s idi. dt = ${fmt(PIDX.dt, 3)} s, Kp = ${fmt(PIDX.kp, 3)}, Ki = ${fmt(PIDX.ki, 2)}, Kd = ${sci(PIDX.kd, 0)}, I’nın eski değeri ${fmt(PIDX.iPrev, 3)}. Bu turda komut kaç olur? (FF = 0)`, steps: [`Hata = ${PIDX.sp} − ${PIDX.y} = ${PID_E} °/s.`, `P = ${fmt(PIDX.kp, 3)} × ${PID_E} = ${fmt(PID_P, 3)}.`, `I = ${fmt(PIDX.iPrev, 3)} + ${fmt(PIDX.ki, 2)} × ${PID_E} × ${fmt(PIDX.dt, 3)} = ${fmt(PID_I, 3)}.`, `Ölçümün değişim hızı = (${PIDX.y} − ${PIDX.yPrev}) / ${fmt(PIDX.dt, 3)} = ${bin(PID_DR)} °/s²; D = −${sci(PIDX.kd, 0)} × ${bin(PID_DR)} = ${fmt(PID_D, 3)}.`, `Komut = ${fmt(PID_P, 3)} + ${fmt(PID_I, 3)} − ${fmt(-PID_D, 3)} = ${fmt(PID_U, 3)}.`], result: `Komut ${fmt(PID_U, 3)} (gaz farkı olarak). P tek başına ${fmt(PID_P, 2)} isterdi; ölçüm hedefe hızla yaklaştığı için D bunun yarısını geri aldı. Sönüm tam olarak budur.`, verify: [PID_U, 0.061, 1e-6] } },
+      { example: { title: 'Örnek 3: Mikser', q: `Toplam gaz ${fmt(MX.thr, 2)}. PID sağa yatış için ${fmt(MX.roll, 2)}, ileri yunuslama için ${fmt(MX.pitch, 2)} istiyor (yaw 0). Dört motorun komutu ne olur?`, given: ['Sağa yatış: sol motorlar +, sağ motorlar −', 'İleri: arka motorlar +, ön motorlar −'], steps: [`M1 (ön sağ) = ${fmt(MX.thr, 2)} − ${fmt(MX.roll, 2)} − ${fmt(MX.pitch, 2)} = ${fmt(MX_OUT[0], 2)}.`, `M2 (arka sağ) = ${fmt(MX.thr, 2)} − ${fmt(MX.roll, 2)} + ${fmt(MX.pitch, 2)} = ${fmt(MX_OUT[1], 2)}.`, `M3 (arka sol) = ${fmt(MX.thr, 2)} + ${fmt(MX.roll, 2)} + ${fmt(MX.pitch, 2)} = ${fmt(MX_OUT[2], 2)}.`, `M4 (ön sol) = ${fmt(MX.thr, 2)} + ${fmt(MX.roll, 2)} − ${fmt(MX.pitch, 2)} = ${fmt(MX_OUT[3], 2)}.`], result: `Komutlar ${MX_OUT.map((v) => fmt(v, 2)).join(' / ')}. Ortalamaları yine ${fmt(MX_OUT.reduce((a, b) => a + b, 0) / 4, 2)}: toplam itki yaklaşık aynı kalır, yalnızca dağılımı değişir.`, verify: [MX_OUT.reduce((a, b) => a + b, 0) / 4, MX.thr, 1e-9] } },
+      { h: 'Sık yapılan hatalar' },
+      { box: 'mistake', text: 'Aşımı görünce yalnızca P’yi kısmak: aşım azalır ama drone hantallaşır. Önce D ile sönüm ekle; P’yi ancak hızlı titreşim varsa azalt.' },
+      { box: 'mistake', text: 'İki üç değeri aynı anda değiştirmek. Hangisinin neyi düzelttiğini bilemezsin. Her denemede tek değeri değiştir, manevrayı yeniden çalıştır, metrikleri karşılaştır.' },
+      { h: 'Atölye ve gerçek drone' },
+      { p: 'Atölyedeki PID sayıları Betaflight ölçeğindedir (dengeli profil: P 45, I 80, D 30, FF 120) ve gövdenin ataletine göre fiziksel kazançlara çevrilir; bu yüzden aynı sayılar küçük ve büyük drone’da makul uçar. Jiroskop gürültüsü, gazla artan gövde titreşimi ve motor gecikmesi modellenir. Eğik pervane ya da gevşek bir kol gibi mekanik arızalar modellenmez; gerçekte kötü ayarın en sık nedeni bunlardır.' },
       { box: 'tip', text: 'Gerçek drone’da D terimi gürültüyü de büyütür: D-terimi **alçak geçiren filtre**den geçer ve ölçümden (setpoint’ten değil) alınır. Motorlar sıcaksa D fazladır.' },
+      { box: 'warn', text: 'Gerçek drone’da PID denemelerini pervaneler takılıyken masada yapma. Kötü bir ayar motorları bir anda tam gaza çıkarabilir; denemeyi açık alanda, drone’dan uzakta ve düşük irtifada yap.' },
+      { recap: ['Dış döngü açı hatasını dönüş hızı hedefine, iç döngü (oran PID) hız hatasını motor komutuna çevirir.', 'Mikser: eksen komutları motor çiftleri arasında gaz farkı olarak dağıtılır; komşu pervaneler zıt döner.', 'P hız, D sönüm, I kalıcı hata, FF çubuk tepkisi.', 'Adım cevabı: yükselme süresi, aşım, oturma süresi ve salınım sayısıyla okunur.', 'Her denemede tek değeri değiştir; önce iç döngü, sonra dış döngü.'] },
+      { check: [{ q: 'Hedef 300 °/s, tepe 318 °/s. Aşım yüzde kaç?', a: '(318 − 300) / 300 = %6. İyi ayar sınırının (%10) altında.' }, { q: 'D terimi neden hatadan değil ölçümden hesaplanır?', a: 'Çubuk aniden oynayınca hata sıçrar ve türevi çok büyük bir tekme üretir. Ölçüm sıçramaz; sönüm etkisi aynı kalır.' }, { q: 'Drone’u sola döndürmek (yaw) için hangi pervaneler hızlanır?', a: 'Saat yönünde dönenler (M2, M4): gövdeye saat yönünün tersine tepki torku verirler.' }, { q: 'Cevap hızlı ama hedef çevresinde saniyede 10–15 kez titriyor. İlk şüpheli hangisi?', a: 'P çok yüksek (ya da D çok düşük). P’yi azalt ya da D ile sönüm ekle.' }, { q: 'Askıda drone rüzgâra karşı hep birkaç derece yatık kalıyor ama düzeltmiyor. Hangi terim eksik?', a: 'I: sürekli bir dış etkiyi yalnızca biriken integral terimi tam olarak karşılar.' }] },
     ],
     world: { drone: { tab: 'pid' } },
     setupText: 'Bu ders devre kurmaz: **🛩 Drone atölyesini aç** → **PID ayarı** sekmesi.',

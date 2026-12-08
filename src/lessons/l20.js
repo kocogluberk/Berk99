@@ -3,6 +3,9 @@
 // çizgi labirenti (kavşakta karar verme).
 // Uygulamalar Robot dünyasında (Araçlar → 🤖 Robot dünyası) yapılır; adımlar dünyanın son durumunu okur.
 import { robotCircuit, ROBOT_CODE, ROBOT_PROJECTS } from '../presets-robot.js';
+import { MOTORS, BODY, G, motorCurve } from '../robot/physics.js';
+import { BAL } from '../robot/balance.js';
+import { SUMO } from '../robot/sumo.js';
 import { serialHas, noError, hasCode, sketch, sym, ARROW_DEF, plot } from './kit.js';
 
 /** Robot dünyası açıksa son durum (ders adımları okur). */
@@ -79,6 +82,372 @@ const PID_STUB = ROBOT_CODE.pidLine.replace('float Kp = 0.07, Ki = 0.0, Kd = 0.9
 // ------------------------------------------------------------------ 20.5 denge
 const BAL_STUB = ROBOT_CODE.balance.replace(/float Kp = [^;]+;/, 'float Kp = 0;').replace(/float Kd = [^;]+;/, 'float Kd = 0;');
 
+// ------------------------------------------------------------------ konu anlatımı: ortak sabitler
+// Sayılar robot dünyasının fizik modelinden (src/robot/physics.js, balance.js, sumo.js) ve ders kodlarından türetilir.
+const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+const toDeg = (r) => (r * 180) / Math.PI;
+const toRad = (d) => (d * Math.PI) / 180;
+const TT = MOTORS.ttmotor;
+const VBAT = 7.4; // 2S Li-ion
+const V_NOM = 6;
+const L298_RSW = 1.6; // simülatördeki L298N: anahtar başına Ω (src/parts/v9.js)
+const R_LOOP = TT.R + 2 * L298_RSW; // sargı + iki anahtar
+const KE_OUT = TT.Ke * TT.gear; // tekerlek milinde geri EMF sabiti (V·s/rad)
+const KT_OUT = TT.gear * TT.eta * TT.Ke; // tekerlek milinde tork sabiti (N·m/A)
+const WHEEL_R = BODY.wheelR * 100; // cm
+const WHEEL_D = 2 * WHEEL_R;
+const CIRC = Math.PI * WHEEL_D; // cm
+const SLOTS = 20;
+const STEP_R = CIRC / SLOTS; // RISING: darbe başına cm
+const STEP_C = CIRC / (2 * SLOTS); // CHANGE: kenar başına cm
+const TRACK = BODY.track * 100; // tekerlek açıklığı (cm)
+const CURVE6 = motorCurve(TT, V_NOM);
+const RPM6 = (CURVE6.noLoad * 60) / (2 * Math.PI);
+const I_STALL6 = V_NOM / TT.R;
+const V_FREE = ((RPM6 * CIRC) / 60); // cm/s, 6 V boşta
+// düz zeminde sabit hızda motor başına akım: iç sürtünme + yuvarlanma direnci
+const I_CRUISE = TT.tauF / (TT.eta * TT.Ke) + (BODY.Crr * BODY.mass * G * BODY.wheelR) / 2 / KT_OUT;
+const I_IDLE = (0.036 / 12) * VBAT; // L298N boşta akımı (modeldeki 36 mA @ 12 V)
+// kalkış için gereken en küçük PWM (durgun sürtünmeyi yenmek)
+const PWM_START = (255 * TT.gear * TT.tauF * TT.staticK) / ((KT_OUT * VBAT) / R_LOOP);
+/** Düz zeminde kararlı hız (cm/s): PWM açıkken akım akar, kapalıyken motor serbest döner. */
+const speedAt = (pwm, iLoad = I_CRUISE) => (pwm <= PWM_START ? 0 : Math.max(0, ((VBAT - (iLoad * R_LOOP * 255) / pwm) / KE_OUT) * WHEEL_R));
+const pwmFor = (v, iLoad = I_CRUISE) => (255 * iLoad * R_LOOP) / (VBAT - (v / WHEEL_R) * KE_OUT);
+
+// --- 20.1
+const M1_RPM = 120; // örnek çalışma noktası (tekerlekte)
+const M1_W = (M1_RPM * 2 * Math.PI) / 60;
+const M1_E = KE_OUT * M1_W;
+const M1_I = (V_NOM - M1_E) / TT.R;
+const M1_TAU = KT_OUT * M1_I;
+const M1_F = M1_TAU / BODY.wheelR;
+const M1_IFULL = I_CRUISE; // tam PWM, düz zemin
+const M1_VDROP = M1_IFULL * 2 * L298_RSW;
+const M1_VMOT = VBAT - M1_VDROP;
+const M1_IBAT = 2 * I_CRUISE + I_IDLE;
+const M1_CAP = 2000; // mAh (örnek 18650 çifti)
+const M1_HOURS = M1_CAP / 1000 / M1_IBAT;
+const M1_PWM = 150;
+const M1_DUTY = M1_PWM / 255;
+
+// --- 20.2
+const E2_DIST = 50;
+const E2_PULSES = E2_DIST / STEP_R;
+const E2_ROUND = Math.floor(E2_PULSES + 0.5);
+const E2_REAL = E2_ROUND * STEP_R;
+const E2_ARC90 = (Math.PI * TRACK) / 4;
+const E2_P90 = E2_ARC90 / STEP_R;
+const E2_KP = 25;
+const E2_BASE = 170;
+const E2_L = 52;
+const E2_R = 50;
+const E2_FARK = (E2_L - E2_R) * E2_KP;
+const E2_ANG1 = toDeg(STEP_R / (TRACK / 2)); // yerinde dönüşte bir darbenin açısı
+
+// --- 20.3
+const linePos = (v) => v.reduce((s, x, i) => s + x * (i - 2) * 1000, 0) / v.reduce((s, x) => s + x, 0);
+const P3_V1 = [0, 300, 600, 0, 0];
+const P3_POS1 = linePos(P3_V1);
+const P3_RAW = [100, 100, 500, 900, 120];
+const P3_V2 = P3_RAW.map((x) => Math.max(0, x - 100));
+const P3_POS2 = linePos(P3_V2);
+const P3_KP = 0.07;
+const P3_KD = 0.9;
+const P3_BASE = 150;
+const P3_E = 300;
+const P3_PREV = 260;
+const P3_U = Math.trunc(P3_KP * P3_E + P3_KD * (P3_E - P3_PREV));
+
+// --- 20.4
+const A4 = { H0: 7.5, L1: 10.5, L2: 10, L3: 5.5 };
+const A4_T1 = 60;
+const A4_T2 = -60;
+const A4_R = A4.L1 * Math.cos(toRad(A4_T1)) + A4.L2 * Math.cos(toRad(A4_T1 + A4_T2));
+const A4_H = A4.H0 + A4.L1 * Math.sin(toRad(A4_T1)) + A4.L2 * Math.sin(toRad(A4_T1 + A4_T2));
+const A4_TR = 15; // hedef bilek (r, h − H0)
+const A4_TH = 5;
+const A4_D2 = A4_TR * A4_TR + A4_TH * A4_TH;
+const A4_COS = (A4_D2 - A4.L1 ** 2 - A4.L2 ** 2) / (2 * A4.L1 * A4.L2);
+const A4_Q = Math.acos(A4_COS);
+const A4_A1 = Math.atan2(A4_TH, A4_TR) + Math.atan2(A4.L2 * Math.sin(A4_Q), A4.L1 + A4.L2 * Math.cos(A4_Q));
+const A4_CHK = A4.L1 * Math.cos(A4_A1) + A4.L2 * Math.cos(A4_A1 - A4_Q);
+const A4_X = 20; // erişim örneği (kıskaç ucu)
+const A4_Z = 6;
+const A4_Y = 2.1;
+const A4_RR = Math.hypot(A4_X, A4_Z);
+const A4_TY = A4_Y + A4.L3 - A4.H0;
+const A4_DD = Math.hypot(A4_RR, A4_TY);
+const A4_CC = (A4_DD ** 2 - A4.L1 ** 2 - A4.L2 ** 2) / (2 * A4.L1 * A4.L2);
+
+// --- 20.5
+const B5_TAU = Math.sqrt((BAL.Jb + BAL.M * BAL.l ** 2) / (BAL.M * G * BAL.l)); // tekerlek sabitken devrilme zaman sabiti
+const B5_T2 = B5_TAU * Math.LN2;
+const B5_TH0 = 3;
+const B5_T = 0.3;
+const B5_TH = B5_TH0 * Math.cosh(B5_T / B5_TAU);
+const B5_KP = 150;
+const B5_KD = 6;
+const B5_ANG = 1;
+const B5_RATE = 10;
+const B5_OUT = B5_KP * B5_ANG + B5_KD * B5_RATE;
+const B5_A = 0.98;
+const B5_PREV = 4;
+const B5_GYRO = -20;
+const B5_DT = 0.005;
+const B5_ACC = 3.5;
+const B5_NEW = B5_A * (B5_PREV + B5_GYRO * B5_DT) + (1 - B5_A) * B5_ACC;
+const B5_FTAU = (B5_A * B5_DT) / (1 - B5_A);
+
+// --- 20.6
+const S6_N = BODY.mass * G * BODY.driveShare;
+const S6_FMAX = BODY.mu * S6_N;
+const S6_ISTALL = VBAT / R_LOOP;
+const S6_TAU = KT_OUT * S6_ISTALL - TT.gear * TT.tauF;
+const S6_FMOT = (2 * S6_TAU) / BODY.wheelR;
+const S6_M2 = 0.5;
+const S6_F2 = BODY.mu * S6_M2 * G * BODY.driveShare;
+const S6_V = 60; // cm/s
+const S6_SONAR = 70; // cm (ders kodundaki saldırı eşiği)
+const S6_TSOUND = (2 * S6_SONAR) / 34300; // s
+const S6_LOOP = 0.01;
+const S6_ADV = S6_V * (S6_LOOP + S6_TSOUND);
+
+// --- 20.7
+const L7_D = 9;
+const L7_T = 0.26; // koddaki ileri gitme süresi (s)
+const L7_V = L7_D / L7_T;
+const L7_V2 = 25;
+const L7_T2 = L7_D / L7_V2;
+const L7_ADC = [120, 870, 910, 880, 140];
+const L7_TH = 500;
+const L7_BITS = L7_ADC.map((v) => (v > L7_TH ? 1 : 0));
+const L7_ANG = { L: 270, S: 0, R: 90, B: 180 };
+const L7_SEQ = ['L', 'B', 'S'];
+const L7_SUM = L7_SEQ.reduce((s, k) => s + L7_ANG[k], 0) % 360;
+const L7_RES = Object.keys(L7_ANG).find((k) => L7_ANG[k] === L7_SUM);
+
+// --- 20.8
+const O8_V = 45;
+const O8_TH = 18;
+const O8_DT = 0.04;
+const O8_TECHO = (2 * O8_TH) / 34300;
+const O8_PULSE = O8_TH * 58; // µs (kodda /58)
+const O8_BOX = 20; // örnek kutu genişliği (cm)
+const O8_ROBOT = 18;
+const O8_PAY = 8;
+const O8_SIDE = O8_BOX / 2 + O8_ROBOT / 2 + O8_PAY;
+const O8_YANA_MS = 750;
+const O8_YANA = (O8_YANA_MS / 1000) * O8_V;
+const O8_T90 = 0.26;
+const O8_W = 90 / O8_T90; // °/s
+const O8_VLOW = 0.8; // düşük pilde hızın oranı (örnek)
+
+// --- 20.9
+const C9_W = 60;
+const C9_OFF = 6;
+const C9_MID = C9_W / 2 - C9_OFF;
+const C9_R = 17;
+const C9_L = 31;
+const C9_KP = 2.5;
+const C9_KD = 150;
+const C9_E = C9_R - C9_L;
+const C9_PREV = -11;
+const C9_DTMS = 20;
+const C9_DER = (C9_E - C9_PREV) / C9_DTMS;
+const C9_U = C9_KP * C9_E + C9_KD * C9_DER;
+const C9_UC = Math.max(-80, Math.min(80, C9_U));
+const C9_SPEED = 200;
+const C9_UBIG = 5 * -22; // KP = 5, e = −22
+
+// --- 20.10
+const K10_TARGET = 30;
+const K10_KP = 5;
+const K10_KI = 3;
+const K10_KD = 2;
+const K10_NEED = 100; // örnek: lidere eşlik için gereken PWM
+const K10_ESS = K10_NEED / K10_KP;
+const K10_INT = K10_NEED / K10_KI;
+const K10_E0 = 10;
+const K10_TFILL = K10_INT / K10_E0;
+const K10_DT = 0.04;
+const K10_GAP1 = 40;
+const K10_GAP0 = 42;
+const K10_ERR = K10_GAP1 - K10_TARGET;
+const K10_DER = (K10_GAP1 - K10_GAP0) / K10_DT;
+const K10_PD = K10_KP * K10_ERR + K10_KD * K10_DER;
+const K10_V = 30;
+const K10_HEAD = 0.5;
+const K10_GAPT = 15 + K10_HEAD * K10_V;
+
+// --- 20.11
+const D11_NL = 24;
+const D11_NR = 18;
+const D11_DL = D11_NL * STEP_C;
+const D11_DR = D11_NR * STEP_C;
+const D11_D = (D11_DL + D11_DR) / 2;
+const D11_DTH = (D11_DL - D11_DR) / TRACK;
+const D11_X = D11_D * Math.cos(D11_DTH / 2);
+const D11_Y = D11_D * Math.sin(D11_DTH / 2);
+const D11_HX = 60;
+const D11_HY = 40;
+const D11_ANG = toDeg(Math.atan2(D11_HY, D11_HX));
+const D11_DIST = Math.hypot(D11_HX, D11_HY);
+const D11_STEPANG = toDeg(STEP_C / TRACK);
+const D11_DRIFT = (len, errDeg) => len * Math.sin(toRad(errDeg));
+
+// --- 20.12
+const P12_HALF = 15;
+const P12_TAN = Math.tan(toRad(P12_HALF));
+const P12_D = 30;
+const P12_CUT = P12_D * P12_TAN;
+const P12_GAP = 60;
+const P12_MEAS = P12_GAP - 2 * P12_CUT;
+const P12_X0 = 82;
+const P12_X1 = 116;
+const P12_LEN = P12_X1 - P12_X0;
+const P12_MIDX = (P12_X0 + P12_X1) / 2;
+const P12_NEED = 25;
+const P12_B_REAL = 13;
+const P12_B_EFF = 14;
+const P12_ARC = (b) => (Math.PI * b) / 4;
+const P12_EDGES = (b) => P12_ARC(b) / STEP_C;
+
+// --- 20.13
+const J13_W = 120;
+const J13_T = 0.6;
+const J13_ANG = J13_W * J13_T;
+const J13_BIAS = 0.3;
+const J13_T2 = 90;
+const J13_DRIFT = J13_BIAS * J13_T2;
+const J13_OVER = 10; // kaygan zeminde dönüş başına fazla açı (ders gözlemi)
+const J13_SIDE = 80;
+const J13_SLIP = J13_SIDE * Math.sin(toRad(J13_OVER));
+const J13_KP = 4;
+const J13_ERR = 3;
+
+// --- 20.14
+const ldrOhm = (lux) => Math.max(100, Math.min(1e6, 10000 * Math.pow(lux / 10, -0.8))); // simülatördeki LDR eğrisi
+const adcOf = (lux, r = 1000) => Math.floor(((5 * r) / (ldrOhm(lux) + r) / 5) * 1023);
+const I14_LUX = 100;
+const I14_R = ldrOhm(I14_LUX);
+const I14_V = (5 * 1000) / (I14_R + 1000);
+const I14_ADC = Math.floor((I14_V / 5) * 1023);
+const I14_L = 380;
+const I14_Rr = 520;
+const I14_K = 0.6;
+const I14_BASE = 130;
+const I14_D = Math.trunc((I14_Rr - I14_L) * I14_K);
+const I14_E1 = 800; // 50 cm'deki örnek aydınlık (lx)
+const I14_D1 = 50;
+const I14_D2 = 150;
+const I14_E2 = I14_E1 * (I14_D1 / I14_D2) ** 2;
+const I14_ADC10K = adcOf(1000, 10000);
+const I14_ADC10K2 = adcOf(500, 10000);
+
+// --- 20.15
+const V15_W = 18;
+const V15_V = 25;
+const V15_T = 90;
+const V15_AREA = (V15_W / 100) * ((V15_V * V15_T) / 100);
+const V15_ROOM = 5;
+const V15_COV = 1 - Math.exp(-V15_AREA / V15_ROOM);
+const V15_TARGET = 0.9;
+const V15_TRAIL = -Math.log(1 - V15_TARGET) * V15_ROOM;
+const V15_TIME = V15_TRAIL / ((V15_W / 100) * (V15_V / 100));
+const V15_OUT = 230;
+const V15_IN = 115;
+const V15_RADIUS = (TRACK / 2) * ((speedAt(V15_OUT) + speedAt(V15_IN)) / (speedAt(V15_OUT) - speedAt(V15_IN)));
+
+// --- 20.16
+const H16_N = 5;
+const H16_DT = 0.1;
+const H16_V = (H16_N * STEP_C) / H16_DT;
+const H16_RES = STEP_C / H16_DT;
+const H16_RISE = 10; // rampa: 60 cm'de 10 cm yükselir
+const H16_RUN = 60;
+const H16_ANGLE = Math.atan2(H16_RISE, H16_RUN);
+const H16_FG = BODY.mass * G * Math.sin(H16_ANGLE);
+const H16_IEXTRA = (H16_FG * BODY.wheelR) / 2 / KT_OUT;
+const H16_INEED = I_CRUISE + H16_IEXTRA;
+const H16_PWM = 95;
+const H16_IMAX = ((H16_PWM / 255) * VBAT) / R_LOOP;
+const H16_TARGET = 30;
+const H16_PWMFLAT = pwmFor(H16_TARGET);
+const H16_PWMHILL = pwmFor(H16_TARGET, H16_INEED);
+const H16_KP = 6;
+const H16_KI = 15;
+const H16_INT = (H16_PWMHILL - H16_PWM) / H16_KI;
+const H16_PSS = (H16_PWMHILL - H16_PWM) / H16_KP;
+const H16_VOLD = 28;
+const H16_VNEW = 0.5 * H16_VOLD + 0.5 * H16_V;
+
+// ------------------------------------------------------------------ konu anlatımı: şekil yardımcıları
+const T = sym.text;
+const TL = (x, y, s) => sym.text(x, y, s, 'sk-t', 'start');
+const ln = (pts, dash = false) => `<path class="sk-s"${dash ? ' stroke-dasharray="4 3"' : ''} d="${pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ')}"/>`;
+const circ = (x, y, r, dash = false) => `<circle class="sk-s"${dash ? ' stroke-dasharray="4 3"' : ''} cx="${x}" cy="${y}" r="${r}"/>`;
+const arc = (x1, y1, r, x2, y2, sweep = 1, cls = 'sk-s') => `<path class="${cls}" d="M${x1} ${y1} A${r} ${r} 0 0 ${sweep} ${x2} ${y2}"/>`;
+
+/** Kapalı çevrim blok şeması: hedef → Σ → denetleyici → sistem → çıkış, ölçüm geri döner. */
+function loopFig(ref, ctrl, plant, sensor, out, u = 'u') {
+  return sketch(
+    `${ARROW_DEF}${TL(6, 38, ref)}${sym.arrow(6, 50, 58, 50)}${circ(70, 50, 11)}${T(70, 54, 'Σ')}${T(84, 43, '+')}${T(58, 76, '−')}${sym.arrow(81, 50, 112, 50, 'e')}${sym.box(158, 50, 92, 36, ctrl)}${sym.arrow(204, 50, 236, 50, u)}${sym.box(283, 50, 94, 36, plant)}${sym.arrow(330, 50, 374, 50)}${T(352, 38, out)}${sym.dot(345, 50)}${ln([[345, 50], [345, 118], [272, 118]])}${sym.box(214, 118, 116, 32, sensor)}${ln([[156, 118], [70, 118]])}${sym.arrow(70, 118, 70, 62)}`,
+    380,
+    145,
+  );
+}
+
+/** PWM zaman diyagramı: her satır bir görev oranı. */
+function pwmFig(rows) {
+  const x0 = 120;
+  const P = 60;
+  let s = '';
+  rows.forEach(([pwm, label], i) => {
+    const y = 42 + i * 44;
+    const d = pwm / 255;
+    let p = `M${x0} ${y}`;
+    for (let k = 0; k < 4; k++) {
+      const a = x0 + k * P;
+      p += d > 0 ? ` V${y - 24} H${(a + d * P).toFixed(1)}${d < 1 ? ` V${y} H${a + P}` : ` H${a + P}`}` : ` H${a + P}`;
+    }
+    s += `<path class="sk-w" d="${p}"/>${TL(6, y - 14, `PWM ${pwm}`)}${TL(6, y, label)}`;
+  });
+  s += ln([[x0, 20], [x0, 42 + (rows.length - 1) * 44 + 6]], true) + ln([[x0 + P, 20], [x0 + P, 42 + (rows.length - 1) * 44 + 6]], true) + T(x0 + P / 2, 14, 'bir periyot');
+  return sketch(s, 380, 42 + (rows.length - 1) * 44 + 16);
+}
+
+/** Enkoder D0 kare dalgası: yükselen kenarlar oklu, tüm kenarlar noktalı. */
+function encFig() {
+  const x0 = 30;
+  const P = 64;
+  const y = 78;
+  const yh = 44;
+  let p = `M${x0} ${y}`;
+  let marks = '';
+  for (let k = 0; k < 5; k++) {
+    const a = x0 + k * P + 16;
+    p += ` H${a} V${yh} H${a + P / 2} V${y}`;
+    marks += sym.arrow(a, 112, a, 84) + sym.dot(a, (y + yh) / 2) + sym.dot(a + P / 2, (y + yh) / 2);
+  }
+  p += ` H${x0 + 5 * P + 10}`;
+  return sketch(`${ARROW_DEF}<path class="sk-w" d="${p}"/>${marks}${TL(8, 30, 'D0')}${T(78, 38, 'delik')}${T(125, 96, 'dolu')}${TL(30, 128, 'ok: RISING (turda 20)')}${TL(30, 144, 'nokta: CHANGE, her kenar (turda 40)')}`, 380, 152);
+}
+
+/** Durum makinesi: yatay kutular, aralarında etiketli oklar ve alttan dönüş. */
+function fsmFig(states, forward, back) {
+  const n = states.length;
+  const w = 78;
+  const gap = (380 - 16 - n * w) / (n - 1);
+  const cx = (i) => 8 + w / 2 + i * (w + gap);
+  let s = ARROW_DEF;
+  states.forEach((st, i) => {
+    s += sym.box(cx(i), 52, w, 34, st);
+    if (i < n - 1) s += sym.arrow(cx(i) + w / 2, 52, cx(i + 1) - w / 2, 52, forward[i] || '');
+  });
+  s += ln([[cx(n - 1), 69], [cx(n - 1), 104], [cx(0), 104]]) + sym.arrow(cx(0), 104, cx(0), 70) + T(190, 120, back);
+  return sketch(s, 380, 130);
+}
+
 export const L20 = [
   // ------------------------------------------------------------------ 20.1
   {
@@ -90,16 +459,36 @@ export const L20 = [
     parts: ['Arduino Uno', 'L298N', '2 × TT motor (1:48)', '7,4 V pil'],
     goals: ['DC motorun tork–hız doğrusunu okumak', 'Dişli oranının torku ve hızı nasıl değiştirdiğini hesaplamak', 'PWM ile hızı ayarlayıp yumuşak kalkış yazmak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Elektrikli scooter yokuşta yavaşlar, matkap sert duvarda zorlanır ve ısınır, oyuncak araba halıda kalkamaz. Hepsinin arkasında aynı iki denklem var. Robotun neden kalkmadığını, neden yavaşladığını ya da pilin neden çabuk bittiğini bu derste hesapla söyleyebileceksin.' },
       { h: 'DC motorun iki denklemi' },
-      { p: 'Fırçalı DC motorda tork akımla orantılıdır: **τ = Kt · I**. Motor dönerken bir **geri EMF** üretir: **E = Ke · ω**. Bu yüzden akım **I = (V − Ke·ω) / R** olur. Motor kilitliyken (ω = 0) akım en yüksektir (**kilitlenme akımı**), boşta dönerken geri EMF neredeyse besleme gerilimine ulaşır ve akım küçülür.' },
-      { fig: ttCurve },
-      { p: 'Grafikteki doğru **tork–hız eğrisi**dir: kilitlenme torkundan boşta devre kadar doğrusal azalır. Mekanik güç P = τ·ω, tam ortada (boşta devrin yarısında) en yüksektir. Robot yüklendikçe (yokuş, itişme) motor bu doğru üzerinde sola kayar: yavaşlar, akım artar.' },
+      { p: 'Fırçalı DC motorda tork akımla orantılıdır: **τ = Kt · I**. Motor dönerken bir de dinamo gibi çalışır ve beslemeye karşı bir gerilim üretir: **geri EMF**, **E = Ke · ω**. Sargının direnci R ise besleme gerilimi ikiye bölünür: V = I·R + E. Buradan akım **I = (V − Ke·ω) / R** olur. Motor kilitliyken (ω = 0) akım en yüksektir (**kilitlenme akımı**), boşta dönerken geri EMF neredeyse besleme gerilimine ulaşır ve akım küçülür.' },
+      { formula: 'I = (V − Ke·ω) / R,   τ = Kt · I', where: 'V: motor uçlarındaki gerilim, ω: açısal hız (rad/s), R: sargı direnci, Ke ve Kt: motor sabitleri' },
+      { fig: ttCurve, caption: 'TT motorun tork–hız doğrusu (mavi) ve mekanik güç (turuncu). Yük arttıkça çalışma noktası sola kayar.' },
+      { p: 'Grafikteki doğru **tork–hız eğrisi**dir: kilitlenme torkundan boşta devre kadar doğrusal azalır, çünkü hız arttıkça geri EMF büyür ve akım düşer. Mekanik güç P = τ·ω, tam ortada (boşta devrin yarısında) en yüksektir. Robot yüklendikçe (yokuş, itişme) motor bu doğru üzerinde sola kayar: yavaşlar, akım artar.' },
+      { box: 'note', text: 'Benzetme: geri EMF, bisiklette hızlandıkça pedalın “boşa dönmesi” gibidir; hızlandıkça itecek fark kalmaz. Benzetmenin bozulduğu yer: bisiklette bacak kuvvetin sabit kalabilir, motorda ise hız arttıkça akım, yani tork kendiliğinden düşer.' },
       { h: 'Dişli kutusu' },
-      { p: 'TT motorun içinde **1:48** dişli vardır: motor milinin ~9600 dev/dk’sı tekerlekte ~200 dev/dk’ya iner, tork da (kayıplar hariç) **48 kat** artar. Tekerlekte yere uygulanan kuvvet **F = τ / r**’dir; küçük tekerlek daha çok itiş, büyük tekerlek daha çok hız verir.' },
-      { table: { head: ['Büyüklük', 'TT motor (6 V)', 'Not'], rows: [['Boşta devir', '~200 dev/dk', 'tekerlekte'], ['Kilitlenme torku', '~1 kg·cm ≈ 0,1 N·m', 'tekerlekte'], ['Kilitlenme akımı', '~0,8 A', 'L298N’de 2 A sınırı'], ['Tekerlek', 'Ø 6,6 cm', 'r = 3,3 cm']] } },
-      { h: 'PWM ve L298N' },
-      { p: 'L298N’nin ENA/ENB girişine verilen **PWM** motorun ortalama gerilimini ayarlar; IN1/IN2 yönü seçer. L298N’nin bipolar transistörleri ~**1,5–2 V** düşürür: 7,4 V pilden motora ~5,5 V kalır. Çok düşük PWM’de motor **ölü bölge**de kalır: sürtünmeyi yenecek tork oluşmaz, motor vınlar ama dönmez.' },
-      { box: 'tip', text: 'Ani tam gaz, tekerleği kaydırır ve pil gerilimini anlık çökertir (Arduino resetlenebilir). **Yumuşak kalkış** — PWM’i birkaç yüz milisaniyede artırmak — iki sorunu da çözer.' },
+      { p: `TT motorun içinde **1:48** dişli vardır: motor milinin ~9600 dev/dk’sı tekerlekte ~${fmt(RPM6, 0)} dev/dk’ya iner, tork da (kayıplar hariç) **48 kat** artar. Dişli enerji üretmez: hızdan verir, tork alır. Tekerlekte yere uygulanan kuvvet **F = τ / r**’dir; küçük tekerlek daha çok itiş, büyük tekerlek daha çok hız verir.` },
+      { table: { head: ['Büyüklük', 'TT motor (6 V)', 'Not'], rows: [['Boşta devir', `~${fmt(RPM6, 0)} dev/dk`, 'tekerlekte'], ['Kilitlenme torku', '~1 kg·cm ≈ 0,1 N·m', 'tekerlekte'], ['Kilitlenme akımı', `~${fmt(I_STALL6, 1)} A`, 'L298N’de 2 A sınırı'], ['Tekerlek', `Ø ${fmt(WHEEL_D, 1)} cm`, `r = ${fmt(WHEEL_R, 1)} cm`]] } },
+      { h: 'H köprüsü, PWM ve L298N' },
+      { p: 'Motoru iki yöne döndürmek için akımın yönünü çevirmek gerekir. **H köprüsü** dört anahtarla bunu yapar: çapraz iki anahtar kapanınca akım bir yönde, öteki çapraz kapanınca ters yönde akar. L298N’de iki H köprüsü vardır; IN1/IN2 yönü seçer, ENA köprüyü açıp kapatır.' },
+      { fig: sketch(`${ARROW_DEF}${ln([[110, 22], [270, 22]])}${T(190, 15, `+${fmt(VBAT, 1)} V`)}${ln([[110, 150], [270, 150]])}${T(190, 164, 'GND')}${sym.box(110, 52, 40, 24, 'S1')}${sym.box(270, 52, 40, 24, 'S3')}${sym.box(110, 120, 40, 24, 'S2')}${sym.box(270, 120, 40, 24, 'S4')}${ln([[110, 22], [110, 40]])}${ln([[110, 64], [110, 108]])}${ln([[110, 132], [110, 150]])}${ln([[270, 22], [270, 40]])}${ln([[270, 64], [270, 108]])}${ln([[270, 132], [270, 150]])}${sym.wire([[110, 86], [178, 86]])}${sym.wire([[202, 86], [270, 86]])}${sym.meter(190, 86, 'M')}${sym.dot(110, 86)}${sym.dot(270, 86)}${sym.arrow(125, 76, 165, 76, 'I')}${TL(20, 56, 'IN1 = 1')}${TL(300, 124, 'IN2 = 0')}${T(70, 90, 'OUT1')}${T(312, 90, 'OUT2')}`, 380, 172), caption: 'H köprüsü: IN1 = 1, IN2 = 0 iken S1 ve S4 iletir, akım soldan sağa akar. Girişleri çevirince S3 ve S2 iletir, motor ters döner.' },
+      { table: { head: ['IN1', 'IN2', 'ENA', 'Motor'], rows: [['1', '0', 'PWM', 'ileri, hız PWM ile'], ['0', '1', 'PWM', 'geri'], ['0', '0', '1', 'fren: iki uç da GND’de, motor kısa devre'], ['herhangi', 'herhangi', '0', 'serbest: çıkışlar açık, motor boşta yavaşlar']] } },
+      { p: `ENA’ya verilen **PWM** köprüyü saniyede yüzlerce kez açıp kapatır. **Görev oranı** D = PWM / 255, açık kalma süresinin periyoda oranıdır. Gerçek L298N’nin bipolar transistörleri ~**1,5–2 V** düşürür: ${fmt(VBAT, 1)} V pilden motora ~5,5 V kalır. Çok düşük PWM’de motor **ölü bölge**de kalır: sürtünmeyi yenecek tork oluşmaz, motor vınlar ama dönmez.` },
+      { fig: pwmFig([[64, '%25'], [M1_PWM, `%${fmt(M1_DUTY * 100, 0)}`], [230, '%90']]), caption: 'ENA’daki PWM: periyot aynı, açık kalma süresi değişir. Motorun ataleti bu darbeleri ortalar.' },
+      { fig: plot({ series: [{ fn: (p) => speedAt(p), label: 'hız (cm/s)', color: '#22c55e' }], x0: 0, x1: 255, y0: 0, y1: 80, xlabel: 'PWM (0–255)', ylabel: 'hız (cm/s)', vlines: [{ x: PWM_START, label: 'ölü bölge sonu' }], ticksX: [0, 50, 100, 150, 200, 255] }), caption: `Bu dersin robotunda düz zeminde hız (simülatör modelinden hesap). PWM ≈ ${fmt(Math.ceil(PWM_START), 0)}’in altında robot kalkmaz; üstünde hız PWM ile doğrusal artmaz.` },
+      { box: 'tip', text: 'Ani tam gaz, tekerleği kaydırır ve gerçek pilde gerilimi anlık çökertir (Arduino resetlenebilir). **Yumuşak kalkış**, yani PWM’i birkaç yüz milisaniyede artırmak, iki sorunu da çözer.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: boşta hız', q: `TT motor 6 V’ta tekerlekte ${fmt(RPM6, 0)} dev/dk veriyor. Tekerlek çapı ${fmt(WHEEL_D, 1)} cm ise robot yüksüzken en çok kaç cm/s gider?`, given: [`n = ${fmt(RPM6, 0)} dev/dk`, `d = ${fmt(WHEEL_D, 1)} cm`], steps: [`Tekerlek çevresi: π · d = π · ${fmt(WHEEL_D, 1)} ≈ ${fmt(CIRC)} cm. Her turda robot bu kadar ilerler.`, `Saniyedeki tur: ${fmt(RPM6, 0)} / 60 ≈ ${fmt(RPM6 / 60)} tur/s.`, `Hız: ${fmt(RPM6 / 60)} · ${fmt(CIRC)} ≈ ${fmt(V_FREE, 0)} cm/s.`], result: `Yaklaşık ${fmt(V_FREE, 0)} cm/s. Gerçekte sürtünme yüzünden biraz altında kalır.`, verify: [V_FREE, 69.1, 0.01] } },
+      { example: { title: 'Örnek 2: akım, tork ve itiş', q: `Robot rampada yavaşladı: tekerlek ${M1_RPM} dev/dk dönüyor, motor uçlarında 6 V var. Motor kaç amper çeker, tekerlekte kaç N itiş üretir? (Simülatörün TT modeli: R = ${fmt(TT.R, 1)} Ω, tekerlek milinde Ke = ${fmt(KE_OUT, 3)} V·s/rad, Kt = ${fmt(KT_OUT, 3)} N·m/A.)`, given: ['V = 6 V', `n = ${M1_RPM} dev/dk`, `r = ${fmt(WHEEL_R, 1)} cm`], steps: [`Açısal hız: ω = ${M1_RPM} · 2π / 60 ≈ ${fmt(M1_W)} rad/s.`, `Geri EMF: E = ${fmt(KE_OUT, 3)} · ${fmt(M1_W)} ≈ ${fmt(M1_E)} V.`, `Akım: I = (6 − ${fmt(M1_E)}) / ${fmt(TT.R, 1)} ≈ ${fmt(M1_I)} A.`, `Tork: τ = ${fmt(KT_OUT, 3)} · ${fmt(M1_I)} ≈ ${fmt(M1_TAU, 3)} N·m. İtiş: F = τ / r = ${fmt(M1_TAU, 3)} / ${fmt(BODY.wheelR, 3)} ≈ ${fmt(M1_F, 1)} N.`], result: `Motor ≈ ${fmt(M1_I)} A çeker ve tekerlekte ≈ ${fmt(M1_F, 1)} N üretir (iç sürtünme düşülmeden). Boştaki akımın birkaç katı: yük akımı artırır.`, verify: [M1_I, 0.392, 0.01] } },
+      { example: { title: 'Örnek 3: sürücüdeki kayıp ve pil süresi', q: `Simülatörde L298N’nin her anahtarı ${fmt(L298_RSW, 1)} Ω’luk bir direnç gibidir ve akım iki anahtardan geçer. Robot tam PWM’de düz giderken her motor ≈ ${fmt(M1_IFULL)} A çekiyor. Motor uçlarında kaç volt kalır? ${M1_CAP} mAh’lik pil bu sürüşte kaç saat dayanır?`, given: [`V_pil = ${fmt(VBAT, 1)} V`, `I = ${fmt(M1_IFULL)} A (motor başına)`, `sürücünün boşta akımı ≈ ${fmt(I_IDLE * 1000, 0)} mA`], steps: [`Sürücüdeki düşüm: I · 2 · ${fmt(L298_RSW, 1)} = ${fmt(M1_IFULL)} · ${fmt(2 * L298_RSW, 1)} ≈ ${fmt(M1_VDROP)} V.`, `Motor gerilimi: ${fmt(VBAT, 1)} − ${fmt(M1_VDROP)} ≈ ${fmt(M1_VMOT)} V.`, `Pilden çekilen toplam akım: 2 · ${fmt(M1_IFULL)} + ${fmt(I_IDLE, 3)} ≈ ${fmt(M1_IBAT)} A.`, `Süre: ${fmt(M1_CAP / 1000, 1)} Ah / ${fmt(M1_IBAT)} A ≈ ${fmt(M1_HOURS, 1)} saat.`], result: `Motorda ≈ ${fmt(M1_VMOT, 1)} V kalır; pil yaklaşık ${fmt(M1_HOURS, 1)} saat dayanır. Gerçek L298N’de düşüm ~2 V olduğundan motor daha az gerilim görür.`, verify: [M1_VMOT, 6.77, 0.01] } },
+      { h: 'Sık yapılan hatalar' },
+      { box: 'mistake', text: '“PWM yarıya inerse hız da yarıya iner” sanmak. ENA kapalıyken motor serbest döner ve hızını büyük ölçüde korur; sürtünme için gereken akım ise aynıdır. Yukarıdaki eğriye bak: PWM 128’de hız tam hızın yarısından fazladır, ölü bölgenin altında ise sıfırdır.' },
+      { box: 'mistake', text: 'Motoru doğrudan Arduino pininden beslemek. Bir pin en çok ~40 mA verebilir; TT motor kalkışta bunun yirmi katını ister. Motor akımı her zaman sürücüden ve ayrı pilden gelir; yalnızca GND ortaktır.' },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: [`Simülatör PWM’i dalga olarak çizmez: açık ve kapalı fazı ayrı çözer, süreyle ağırlıklı ortalamasını alır. Motor geriliminde okuduğun değer bu ortalamadır.`, `L298N’nin kaybı sabit 2 V değil, anahtar başına ${fmt(L298_RSW, 1)} Ω olarak modellenir; küçük akımda kayıp küçüktür.`, 'Bu devredeki pilin iç direnci 0’dır: kalkıştaki gerilim çökmesi ve Arduino’nun resetlenmesi **modellenmez**. Her kablo 1 mΩ sayılır.', 'Motor sargısının endüktansı, fırça gürültüsü ve ısınmayla direnç artışı modellenmez. Geri EMF, iç sürtünme, ölü bölge ve tekerlek kayması modellenir.'] },
+      { recap: ['Tork akımla orantılıdır: τ = Kt · I. Akımı gerilim ile geri EMF’nin farkı belirler: I = (V − Ke·ω) / R.', 'Tork–hız eğrisi bir doğrudur; yük artınca hız düşer, akım artar. En yüksek güç boşta devrin yarısındadır.', 'Dişli devri oranı kadar böler, torku (verim kadar kayıpla) oranı kadar çarpar. İtiş F = τ / r.', 'H köprüsü yönü, ENA’daki PWM görev oranı hızı ayarlar; IN1 = IN2 fren, ENA = 0 serbest bırakmadır.', `Ölü bölge: bu robotta PWM ≈ ${fmt(Math.ceil(PWM_START), 0)}’in altında tork durgun sürtünmeyi yenemez.`, 'Yumuşak kalkış tekerlek kaymasını ve akım darbesini azaltır.'] },
+      { check: [{ q: 'Motor kilitliyken neden en yüksek akımı çeker?', a: 'ω = 0 olduğu için geri EMF sıfırdır; I = V / R olur. Akımı sınırlayan tek şey sargı direncidir. Bu yüzden sıkışmış motor ısınır.' }, { q: 'Aynı motora 1:48 yerine 1:120 dişli takarsan hız ve itiş nasıl değişir?', a: 'Tekerlek devri 2,5 kat düşer, tork yaklaşık 2,5 kat artar. Robot yavaşlar ama daha dik yokuş çıkar ya da daha ağır yük iter.' }, { q: 'IN1 = 1, IN2 = 1 ve ENA = 1 iken motor ne yapar?', a: 'İki ucu da aynı gerilime bağlanır, üzerinde gerilim kalmaz. Dönüyorsa geri EMF sargıda kısa devre akımı akıtır ve motor hızla frenlenir.' }, { q: `PWM 60 verince robot kıpırdamıyor ama motor akım çekiyor. Neden?`, a: `Görev oranı %${fmt((60 / 255) * 100, 0)}: ortalama akımın ürettiği tork durgun sürtünmenin altında kalır (ölü bölge). Akım ısıya gider, iş yapılmaz.` }, { q: 'Yokuşta hızı düşen robotun pili düzdekine göre daha mı çabuk biter?', a: 'Evet. Hız düşünce geri EMF azalır, akım artar. Aynı sürede pilden daha çok yük çekilir.' }] },
     ],
     setup: () => robotCircuit('line', DRIVE),
     setupText: 'Robot devresi hazır: L298N (ENA 5, IN1 7, IN2 8, IN3 9, IN4 10, ENB 6). Kod iki motoru **HIZ** değişkeniyle aynı PWM’de sürüyor.',
@@ -130,15 +519,39 @@ export const L20 = [
     parts: ['Arduino Uno', 'L298N', '2 × TT motor', '2 × tekerlek enkoderi (20 delik, LM393)'],
     goals: ['Enkoder darbesinden yol ve açı hesaplamak', 'Kesme (attachInterrupt) ile darbe saymak', 'İki tekerleği eşitleyerek düz gitmek ve yerinde 90° dönmek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: '“2 saniye ileri git” komutu dolu pille 1 m, zayıf pille 80 cm demektir; halıda başka, parkede başka sonuç verir. Arabandaki kilometre sayacı süreye değil **tekerleğin dönüşüne** bakar. Depo robotları, yazıcı kafaları ve CNC tezgâhları da aynı şeyi yapar: hareketi ölçer, hedefe varınca durur. Bu derste robotuna bu sayacı takıyorsun.' },
       { h: 'Optik enkoder' },
-      { p: 'Tekerlek miline takılı **20 delikli disk**, LM393’lü optik çatalın arasından geçer. Her delik bir **darbe** üretir. Bir tur = 20 darbe; tekerlek çevresi π·d = π·6,6 ≈ **20,73 cm** olduğundan bir darbe ≈ **1,04 cm** yoldur.' },
-      { fig: sketch(`${ARROW_DEF}${sym.box(90, 80, 110, 60, 'enkoder diski')}${sym.arrow(150, 80, 215, 80, 'darbe')}${sym.box(270, 80, 100, 50, 'pin 2 kesme')}${sym.text(190, 150, 'yol = darbe × π·d / 20')}`, 380, 165) },
+      { p: `Tekerlek miline takılı **${SLOTS} delikli disk**, LM393’lü optik çatalın arasından geçer. Çatalın bir yanında kızılötesi LED, öbür yanında ışık algılayıcı vardır: delik gelince ışık geçer ve D0 HIGH olur, dolu kısım gelince LOW. Her delik bir **darbe** üretir. Bir tur = ${SLOTS} darbe; tekerlek çevresi π·d = π·${fmt(WHEEL_D, 1)} ≈ **${fmt(CIRC)} cm** olduğundan bir darbe ≈ **${fmt(STEP_R)} cm** yoldur.` },
+      { fig: sketch(`${ARROW_DEF}${sym.box(90, 80, 110, 60, 'enkoder diski')}${sym.arrow(150, 80, 215, 80, 'darbe')}${sym.box(270, 80, 100, 50, 'pin 2 kesme')}${sym.text(190, 150, 'yol = darbe × π·d / 20')}`, 380, 165), caption: 'Disk döner, çatal darbe üretir, Arduino her darbede sayacı bir artırır.' },
+      { fig: encFig(), caption: 'D0 çıkışı kare dalgadır. RISING yalnız yükselen kenarı, CHANGE her iki kenarı sayar.' },
+      { formula: 'yol = darbe × π · d / delik', where: `d: tekerlek çapı (${fmt(WHEEL_D, 1)} cm), delik: diskteki delik sayısı (${SLOTS})` },
       { h: 'Neden kesme?' },
-      { p: '`loop()` başka işle meşgulken (sonar ölçümü, `delay`) darbe kaçabilir. **attachInterrupt(digitalPinToInterrupt(2), sayac, RISING)** her yükselen kenarda küçük bir fonksiyonu anında çalıştırır. Kesmede değişen sayaç **volatile** tanımlanır; okurken `noInterrupts()`/`interrupts()` ile korunur.' },
+      { p: '`loop()` başka işle meşgulken (sonar ölçümü, `delay`) darbe kaçabilir. **attachInterrupt(digitalPinToInterrupt(2), sayac, RISING)** her yükselen kenarda küçük bir fonksiyonu anında çalıştırır: kapı zili gibi, kapıya bakıp durmana gerek kalmaz. Kesmede değişen sayaç **volatile** tanımlanır; okurken `noInterrupts()`/`interrupts()` ile korunur, çünkü `long` sayaç dört bayttır ve okumanın ortasında kesme gelirse yarısı eski, yarısı yeni değer okunabilir.' },
+      { code: `volatile long solSay = 0;
+void solKesme() { solSay++; }          // kısa tut: yalnızca say
+
+void setup() {
+  pinMode(2, INPUT);
+  attachInterrupt(digitalPinToInterrupt(2), solKesme, RISING);
+}` },
+      { box: 'note', text: 'Uno’da yalnız **pin 2 ve 3** dış kesme alır; iki enkoder bu iki pini doldurur. Kesme fonksiyonunda `delay` ve `Serial.print` kullanma: kesme bitene kadar başka her şey bekler.' },
       { h: 'Düz gitmek ve dönmek' },
-      { p: 'İki motor asla tam aynı değildir: aynı PWM’de biri biraz hızlıdır ve robot yay çizer. Çözüm: **fark = solSay − sagSay** hatasını iki PWM’e ters yönde ekleyen basit **oransal (P)** düzeltme. Yerinde dönüşte iki tekerlek **zıt** yöne gider; her biri yarıçapı tekerlek açıklığının yarısı olan bir çember yayı çizer.' },
-      { table: { head: ['Hareket', 'Tekerlek başına yol', 'Darbe (Ø6,6, 20 delik)'], rows: [['1 m ileri', '100 cm', '≈ 96,5'], ['Yerinde 90° (açıklık 13 cm)', 'π·13/4 ≈ 10,2 cm', '≈ 9,9'], ['Yerinde 360°', 'π·13 ≈ 40,8 cm', '≈ 39,4']] } },
+      { p: 'İki motor asla tam aynı değildir: aynı PWM’de biri biraz hızlıdır ve robot yay çizer. Çözüm: **fark = solSay − sagSay** hatasını iki PWM’e ters yönde ekleyen basit **oransal (P)** düzeltme. Sol öndeyse sol yavaşlar, sağ hızlanır; fark sıfıra döner. Yerinde dönüşte iki tekerlek **zıt** yöne gider; her biri çapı tekerlek açıklığı olan bir çemberin yayını çizer.' },
+      { fig: sketch(`${ARROW_DEF}${circ(120, 80, 52, true)}<rect class="sk-s" x="62" y="66" width="12" height="28" rx="2"/><rect class="sk-s" x="166" y="66" width="12" height="28" rx="2"/>${ln([[74, 80], [166, 80]])}${sym.dot(120, 80)}${T(120, 72, `B = ${fmt(TRACK, 0)} cm`)}${sym.arrow(50, 98, 50, 60)}${sym.arrow(190, 62, 190, 100)}${T(120, 150, 'merkez yerinde kalır')}${TL(222, 52, 'yay = π · B · α / 360')}${TL(222, 74, `90°: ${fmt(E2_ARC90, 1)} cm`)}${TL(222, 96, `360°: ${fmt(Math.PI * TRACK, 1)} cm`)}${TL(222, 118, `1 darbe ≈ ${fmt(E2_ANG1, 1)}°`)}`, 380, 160), caption: 'Yerinde dönüş (üstten): tekerlekler zıt yöne döner, her biri kesikli çember üzerinde yol alır.' },
+      { table: { head: ['Hareket', 'Tekerlek başına yol', `Darbe (Ø${fmt(WHEEL_D, 1)}, ${SLOTS} delik)`], rows: [['1 m ileri', '100 cm', `≈ ${fmt(100 / STEP_R, 1)}`], [`Yerinde 90° (açıklık ${fmt(TRACK, 0)} cm)`, `π·${fmt(TRACK, 0)}/4 ≈ ${fmt(E2_ARC90, 1)} cm`, `≈ ${fmt(E2_P90, 1)}`], ['Yerinde 360°', `π·${fmt(TRACK, 0)} ≈ ${fmt(Math.PI * TRACK, 1)} cm`, `≈ ${fmt((Math.PI * TRACK) / STEP_R, 1)}`]] } },
       { box: 'tip', text: 'Darbe sayısı tam sayıdır: çözünürlük ~1 cm. Daha hassas ölçüm için daha çok delikli disk ya da motor miline takılı **manyetik enkoder** (dişliden önce: 48 kat çözünürlük) kullanılır.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: yarım metre kaç darbe?', q: `Robotun ${E2_DIST} cm gitmesini istiyorsun. Kodun \`darbe()\` fonksiyonu sonucu en yakın tam sayıya yuvarlıyor. Hedef kaç darbe olur, robot gerçekte kaç cm gider?`, given: [`çevre = ${fmt(CIRC)} cm`, `${SLOTS} delik, RISING`], steps: [`Bir darbe: ${fmt(CIRC)} / ${SLOTS} ≈ ${fmt(STEP_R, 3)} cm.`, `Gereken: ${E2_DIST} / ${fmt(STEP_R, 3)} ≈ ${fmt(E2_PULSES, 1)} darbe.`, `Yuvarla: ${E2_ROUND} darbe. Yol: ${E2_ROUND} · ${fmt(STEP_R, 3)} ≈ ${fmt(E2_REAL, 1)} cm.`], result: `Hedef ${E2_ROUND} darbe; robot ≈ ${fmt(E2_REAL, 1)} cm gider. Yuvarlama hatası yarım darbeyi, yani ~0,5 cm’yi geçemez.`, verify: [E2_REAL, 49.75, 0.01] } },
+      { example: { title: 'Örnek 2: 90° dönüşün çözünürlüğü', q: `Tekerlek açıklığı ${fmt(TRACK, 0)} cm. Yerinde 90° dönüş kaç darbedir ve tek bir darbe kaç dereceye karşılık gelir?`, given: [`B = ${fmt(TRACK, 0)} cm`, `darbe = ${fmt(STEP_R, 3)} cm`], steps: [`Tam çember: π · ${fmt(TRACK, 0)} ≈ ${fmt(Math.PI * TRACK, 1)} cm. Dörtte biri: ${fmt(E2_ARC90, 1)} cm.`, `Darbe: ${fmt(E2_ARC90, 1)} / ${fmt(STEP_R, 3)} ≈ ${fmt(E2_P90, 1)}.`, `Bir darbenin açısı: yay / yarıçap = ${fmt(STEP_R, 3)} / ${fmt(TRACK / 2, 1)} rad ≈ ${fmt(E2_ANG1, 1)}°.`], result: `≈ ${fmt(E2_P90, 1)} darbe. Tek darbe ≈ ${fmt(E2_ANG1, 1)}° olduğundan dönüş açısı bundan ince ayarlanamaz; dönüşte hata, düz gidişe göre çok daha görünürdür.`, verify: [E2_ANG1, 9.14, 0.01] } },
+      { example: { title: 'Örnek 3: P düzeltmesi bir adımda ne yapar?', q: `Dersin kodunda \`fark = (solSay − sagSay) * ${E2_KP}\`, sol = ${E2_BASE} − fark, sağ = ${E2_BASE} + fark. Bir anda solSay = ${E2_L}, sagSay = ${E2_R}. Motorlara hangi PWM’ler gider?`, given: [`taban PWM = ${E2_BASE}`, `kazanç = ${E2_KP} PWM/darbe`], steps: [`Hata: ${E2_L} − ${E2_R} = ${E2_L - E2_R} darbe (sol ${fmt((E2_L - E2_R) * STEP_R, 1)} cm önde).`, `fark = ${E2_L - E2_R} · ${E2_KP} = ${E2_FARK}.`, `sol = ${E2_BASE} − ${E2_FARK} = ${E2_BASE - E2_FARK}, sağ = ${E2_BASE} + ${E2_FARK} = ${E2_BASE + E2_FARK}.`], result: `Sol ${E2_BASE - E2_FARK}, sağ ${E2_BASE + E2_FARK} PWM: sağ tekerlek hızlanıp farkı kapatır. Fark 4 darbe olsaydı sağ 270 çıkardı; \`constrain\` bunu 255’te keser.`, verify: [E2_BASE + E2_FARK, 220, 0] } },
+      { h: 'Sık yapılan hatalar' },
+      { box: 'mistake', text: 'Sayacı `volatile` yapmamak ya da `int` seçmek. `volatile` olmazsa derleyici değeri bir kez okuyup döngüde hep onu kullanabilir ve `while (solSay < hedef)` hiç bitmez. `int` ise gerçek Uno’da 32 767’de taşar: ~340 m sonra sayaç eksiye döner.' },
+      { box: 'mistake', text: 'Hedefe varınca yalnızca PWM’i sıfırlamak. Robotun ataleti birkaç darbe daha yol aldırır. Son darbelerde yavaşlamak ve çok kısa ters fren vermek (koddaki `motorlar(-80, -80); delay(30);`) fazlalığı azaltır.' },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Simülatördeki enkoder temiz bir kare dalga verir. Gerçek LM393 modülünde kenar tam eşikteyken titreşim, güneş ışığı ya da toz **sahte darbe** üretebilir; bunlar modellenmez.', 'Enkoder yönü bilmez: geri giderken de sayaç artar. Robot frenle geri kayarsa ölçüm olduğundan büyük çıkar.', 'Tekerlek kayması modellenir: tekerlek döner ama robot aynı kadar ilerlemezse enkoder yine sayar. Ölçtüğün şey tekerleğin dönüşüdür, robotun yolu değil.', 'Simülatörde iki motor özdeştir; gerçekte aynı PWM’de %5–10 hız farkı olağandır ve P düzeltmesi asıl orada işe yarar.'] },
+      { recap: [`Bir darbe = çevre / delik sayısı ≈ ${fmt(STEP_R)} cm; yol = darbe × bu adım.`, 'Darbeler kesmeyle sayılır; sayaç `volatile long` olur ve kesmeler kapatılarak okunur.', 'İki sayacın farkı düz gidişin hatasıdır; P düzeltmesi PWM’lere ters yönde eklenir.', `Yerinde dönüşte her tekerlek π·B·α/360 yol alır; tek darbe ≈ ${fmt(E2_ANG1, 0)}° olduğundan açı çözünürlüğü kabadır.`, 'Atalet hedefi aştırır: yaklaşırken yavaşla, sonda kısa fren ver.'] },
+      { check: [{ q: 'Tekerleği Ø 8 cm olanla değiştirirsen bir darbe kaç cm olur?', a: `π · 8 / ${SLOTS} ≈ ${fmt((Math.PI * 8) / SLOTS)} cm. Çözünürlük kabalaşır; koddaki çevre sabitini de güncellemen gerekir, yoksa robot her mesafeyi fazla gider.` }, { q: 'Darbeleri kesme yerine `loop()` içinde `digitalRead` ile saysan ne zaman sorun çıkar?', a: 'Döngü bir darbeden uzun sürdüğünde. Örneğin sonar ölçümü ya da `delay` sırasında gelen kenarlar görülmez ve robot hedefi aşar.' }, { q: 'Robot 1 m gidiyor ama hep sağa doğru hafif yay çiziyor; sayaçlar eşit. Neden olabilir?', a: 'Sayaçlar eşitse tekerlekler aynı kadar dönmüştür; fark mekaniktir: tekerlek çapları eşit değildir ya da biri kayıyordur. Enkoder bunu göremez.' }, { q: `Yerinde 45° dönüş için hedef kaç darbe olur?`, a: `Yay = π · ${fmt(TRACK, 0)} · 45 / 360 ≈ ${fmt((Math.PI * TRACK) / 8, 1)} cm ≈ ${fmt((Math.PI * TRACK) / 8 / STEP_R, 1)} darbe. Tam sayıya yuvarlanınca 5 darbe ≈ ${fmt(5 * E2_ANG1, 0)}° olur: hata birkaç derecedir.` }] },
     ],
     setup: () => project('Enkoderle'),
     setupText: 'Enkoderli robot hazır: sol enkoder D0 → pin 2, sağ enkoder D0 → pin 3 (kesme). Kod 1 m gidip yerinde 90° dönüyor.',
@@ -169,15 +582,40 @@ export const L20 = [
     parts: ['Arduino Uno', 'L298N', '2 × TT motor', "5'li analog çizgi sensörü"],
     goals: ['5 sensörden çizginin konumunu (ağırlıklı ortalama) hesaplamak', 'P, I, D terimlerinin etkisini gözlemek', 'Kp ve Kd’yi deneyerek S-virajı bitirmek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Duşta suyu ayarlarken musluğu önce çok açar, yanınca çok kısar, sonra küçük dokunuşlarla tam kıvamı bulursun. Arabanın hız sabitleyicisi, fırının termostatı, drone’un dengesi aynı işi yapar: ölç, hedefle karşılaştır, farka göre düzelt. Bu döngünün en yaygın biçimi **PID**’dir ve endüstrideki denetleyicilerin büyük çoğunluğu onu kullanır.' },
       { h: 'Açma-kapama yerine oransal' },
-      { p: '12.5’teki iki sensörlü robot yalnızca “sol/sağ” bilir: hep tam dönüş yapar, **zikzak** çizer. Beş analog sensör çizginin **ne kadar** kaydığını söyler. Konum, sensör okumalarının ağırlıklı ortalamasıdır: **konum = Σ vᵢ·(i−2)·1000 / Σ vᵢ** → −2000 (çok solda) … +2000 (çok sağda).' },
+      { p: '12.5’teki iki sensörlü robot yalnızca “sol/sağ” bilir: hep tam dönüş yapar, **zikzak** çizer. Beş analog sensör çizginin **ne kadar** kaydığını söyler. Her sensör altındaki siyahlığı bir sayıya çevirir: beyazda ~100, çizginin tam üstünde ~900. Konum, bu okumaların ağırlıklı ortalamasıdır: **konum = Σ vᵢ·(i−2)·1000 / Σ vᵢ** → −2000 (çok solda) … +2000 (çok sağda). Burada i sensörün sırası (0…4), (i−2)·1000 ise ağırlığıdır.' },
+      { fig: sketch(`<rect class="sk-d" x="222" y="14" width="20" height="96" opacity="0.55"/>${[0, 1, 2, 3, 4].map((i) => `${circ(110 + i * 40, 62, 9)}${T(110 + i * 40, 92, `S${i + 1}`)}${T(110 + i * 40, 126, String((i - 2) * 1000))}`).join('')}${TL(8, 66, 'sensörler')}${TL(8, 126, 'ağırlık')}${TL(8, 146, 'v (örnek)')}${[0, 0, 400, 400, 0].map((v, i) => T(110 + i * 40, 146, String(v))).join('')}${TL(300, 30, 'çizgi')}`, 380, 156), caption: 'Çizgi S3 ile S4’ün arasında: ikisi eşit okur, ağırlıklı ortalama iki ağırlığın ortasına düşer.' },
       { h: 'PID' },
-      { p: '**Hata** e = konum (hedef 0). Düzeltme **u = Kp·e + Ki·Σe + Kd·Δe**. Sol motor = taban + u, sağ motor = taban − u.' },
+      { p: '**Hata** e = konum (hedef 0). Düzeltme **u = Kp·e + Ki·Σe + Kd·Δe**. Sol motor = taban + u, sağ motor = taban − u. Çizgi sağdaysa e > 0, sol tekerlek hızlanır ve robot sağa, çizgiye döner.' },
+      { fig: loopFig('hedef 0', 'PID', 'motorlar', '5’li sensör', 'konum'), caption: 'Kapalı çevrim: ölçülen konum hedeften çıkarılır, hata denetleyiciye girer, çıkış motor farkına dönüşür.' },
       { table: { head: ['Terim', 'Ne yapar', 'Fazlası'], rows: [['P (Kp)', 'Hatayla orantılı döner', 'Salınım (zikzak)'], ['I (Ki)', 'Kalıcı kaymayı siler', 'Yavaş, büyük salınım'], ['D (Kd)', 'Hatanın değişimine karşı koyar: sönüm', 'Gürültüye aşırı tepki']] } },
-      { fig: plot({ series: [{ fn: (t) => Math.exp(-t * 1.2) * Math.cos(t * 4), label: 'sadece P', color: '#f59e0b' }, { fn: (t) => Math.exp(-t * 3), label: 'P + D', color: '#22c55e' }], x0: 0, x1: 3, y0: -0.8, y1: 1.05, xlabel: 'zaman (s)', ylabel: 'hata' }) },
+      { p: 'Neden üç terim? **P** şimdiki hataya bakar: yay gibi çeker, ama robot çizgiye vardığında hâlâ döndüğü için öbür yana taşar. **D** hatanın ne hızla değiştiğine, yani geleceğe bakar: çizgiye hızla yaklaşırken karşı yönde düzeltip freni erkenden çeker; yaydaki amortisör gibidir. **I** geçmişi toplar: küçük ama hiç kapanmayan bir sapma varsa (ör. bir motor zayıf) biriktikçe büyür ve onu siler.' },
+      { fig: plot({ series: [{ fn: (t) => Math.exp(-t * 1.2) * Math.cos(t * 4), label: 'sadece P', color: '#f59e0b' }, { fn: (t) => Math.exp(-t * 3), label: 'P + D', color: '#22c55e' }], x0: 0, x1: 3, y0: -0.8, y1: 1.05, xlabel: 'zaman (s)', ylabel: 'hata' }), caption: 'Temsilî tepki: yalnız P ile hata sıfırın çevresinde salınır; D eklenince salınmadan söner.' },
+      { box: 'note', text: 'Yay–amortisör benzetmesi salınımı iyi anlatır ama bir yerde bozulur: gerçek yay sınırsız çekebilir, motor ise en çok 255 PWM alır. Çıkış doyunca (saturation) PID’in hesabı ile robotun yaptığı ayrışır.' },
+      { h: 'Kodda bir tur' },
+      { code: `float hata = konum();                 // −2000 … +2000
+toplam = constrain(toplam + hata, -20000, 20000);
+float d = hata - onceki;              // bir turdaki değişim
+onceki = hata;
+int duz = Kp * hata + Ki * toplam + Kd * d;
+motorlar(constrain(TABAN + duz, -120, 255),
+         constrain(TABAN - duz, -120, 255));
+delay(5);` },
+      { p: 'Dikkat: türev burada saniyeye bölünmüyor; “bir turdaki değişim” olarak alınıyor. Bu yüzden Kd’nin sayısal değeri döngü süresine bağlıdır: `delay(5)` yerine `delay(10)` yazarsan aynı sönüm için Kd’yi yaklaşık yarıya indirmen gerekir.' },
       { h: 'Ayar yöntemi (elle)' },
-      { p: '1) Ki = Kd = 0, Kp’yi robot çizgiyi izleyip hafif salınana kadar artır. 2) Kd’yi salınım sönene kadar artır. 3) Gerekirse küçük Ki. 4) Taban hızı artır, gerekirse tekrarla. Çizgi izleyende genellikle **PD** yeterlidir.' },
-      { box: 'mistake', text: 'Çizgi tamamen kaybolunca Σvᵢ ≈ 0 olur ve konum anlamsızlaşır. Kod bu durumda **son görülen yöne** sert döner (sonKonum).' },
+      { steps: ['Ki = Kd = 0 yap; Kp’yi robot çizgiyi izleyip hafif salınana kadar artır.', 'Kd’yi salınım sönene kadar artır.', 'Gerekirse küçük bir Ki ekle.', 'Taban hızı artır; salınım dönerse 1–2. adımı tekrarla.'] },
+      { p: 'Çizgi izleyende genellikle **PD** yeterlidir: çizginin kendisi sürekli yön değiştirdiği için kalıcı hata birikmeye fırsat bulamaz.' },
+      { box: 'mistake', text: 'Çizgi tamamen kaybolunca Σvᵢ ≈ 0 olur ve konum anlamsızlaşır (sıfıra bölme). Kod bu durumda **son görülen yöne** sert döner (sonKonum).' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: konumu hesapla', q: `Beyaz değeri çıkarılmış okumalar v = [${P3_V1.join(', ')}]. Çizgi nerede, konum kaç?`, given: ['ağırlıklar: −2000, −1000, 0, +1000, +2000'], steps: [`Pay: ${P3_V1[1]} · (−1000) + ${P3_V1[2]} · 0 = ${P3_V1[1] * -1000}.`, `Payda: ${P3_V1[1]} + ${P3_V1[2]} = ${P3_V1[1] + P3_V1[2]}.`, `Konum: ${P3_V1[1] * -1000} / ${P3_V1[1] + P3_V1[2]} ≈ ${fmt(P3_POS1, 0)}.`], result: `Konum ≈ ${fmt(P3_POS1, 0)}: çizgi ortanın solunda, S3’e S2’den daha yakın (sensör aralığının üçte biri kadar solda).`, verify: [P3_POS1, -333.33, 0.001] } },
+      { example: { title: 'Örnek 2: ham okumadan konuma', q: `analogRead değerleri [${P3_RAW.join(', ')}]. Kod önce her birinden 100 çıkarıyor (eksi olursa 0). Konum kaç?`, given: ['beyaz ≈ 100, siyah ≈ 900'], steps: [`100 çıkar: [${P3_V2.join(', ')}].`, `Pay: ${P3_V2[2]} · 0 + ${P3_V2[3]} · 1000 + ${P3_V2[4]} · 2000 = ${P3_V2[3] * 1000 + P3_V2[4] * 2000}.`, `Payda: ${P3_V2[2]} + ${P3_V2[3]} + ${P3_V2[4]} = ${P3_V2.reduce((a, b) => a + b, 0)}.`, `Konum: ${P3_V2[3] * 1000 + P3_V2[4] * 2000} / ${P3_V2.reduce((a, b) => a + b, 0)} ≈ ${fmt(P3_POS2, 0)}.`], result: `Konum ≈ ${fmt(P3_POS2, 0)}: çizgi S3 ile S4 arasında, S4’e daha yakın. Beyazı çıkarmasaydın beş sensörün zemini de ortalamaya girer, sonucu sıfıra doğru çekerdi.`, verify: [P3_POS2, 688.52, 0.001] } },
+      { example: { title: 'Örnek 3: PD çıkışı ve motorlar', q: `Kp = ${fmt(P3_KP)}, Kd = ${fmt(P3_KD, 1)}, Ki = 0, taban ${P3_BASE}. Önceki turda hata ${P3_PREV}, bu turda ${P3_E}. Motorlara kaç PWM gider?`, given: [`e = ${P3_E}`, `Δe = ${P3_E} − ${P3_PREV} = ${P3_E - P3_PREV}`], steps: [`P terimi: ${fmt(P3_KP)} · ${P3_E} = ${fmt(P3_KP * P3_E, 0)}.`, `D terimi: ${fmt(P3_KD, 1)} · ${P3_E - P3_PREV} = ${fmt(P3_KD * (P3_E - P3_PREV), 0)}.`, `u = ${fmt(P3_KP * P3_E, 0)} + ${fmt(P3_KD * (P3_E - P3_PREV), 0)} = ${P3_U}.`, `sol = ${P3_BASE} + ${P3_U} = ${P3_BASE + P3_U}, sağ = ${P3_BASE} − ${P3_U} = ${P3_BASE - P3_U}.`], result: `Sol ${P3_BASE + P3_U}, sağ ${P3_BASE - P3_U} PWM. Hata büyürken D terimi P’den büyük: robot çizgiden uzaklaştığını görüp sert döner. Hata küçülmeye başlayınca Δe eksi olur ve D dönüşü yumuşatır.`, verify: [P3_BASE + P3_U, 207, 0] } },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Simülatörde sensör okumaları gürültüsüzdür. Gerçek sensörlerde okuma birkaç birim oynar; D terimi bu oynamayı büyütür, bu yüzden gerçekte türev çoğu zaman süzülür.', 'Gerçek dizide her sensörün beyaz ve siyah değeri farklıdır; önce **kalibrasyon** (en küçük ve en büyük okumayı kaydetme) gerekir. Simülatörde beş sensör özdeştir.', 'Ortam ışığı ve sensörün yerden yüksekliği gerçekte okumayı değiştirir; bunlar modellenmez.', 'Motorların ataleti, ölü bölge ve tekerlek kayması modellenir: fazla Kp ile salınımı simülatörde de görürsün.'] },
+      { recap: ['Konum, sensör okumalarının ağırlıklı ortalamasıdır: −2000 … +2000, hedef 0.', 'u = Kp·e + Ki·Σe + Kd·Δe; sol = taban + u, sağ = taban − u.', 'P şimdiye, I geçmişe, D geleceğe bakar: P çeker, D söndürür, I kalıcı sapmayı siler.', 'Ayar sırası: önce Kp, sonra Kd, gerekirse küçük Ki; çizgi izleyende PD çoğu zaman yeter.', 'Türev döngü başına alınıyorsa Kd döngü süresine bağlıdır.', 'Çizgi kaybolunca payda sıfıra gider: son görülen yöne dön.'] },
+      { check: [{ q: 'v = [0, 0, 0, 500, 500] ise konum kaç ve çizgi nerede?', a: '(500·1000 + 500·2000) / 1000 = 1500: çizgi S4 ile S5’in tam arasında, robotun epey sağında.' }, { q: 'Robot düz çizgide hep 2–3 mm sağdan gidiyor ama salınmıyor. Hangi terim eksik?', a: 'I terimi. Kalıcı küçük hata P ile tam kapanmaz; integral onu biriktirip siler. Çizgi izlemede genelde önemsenmez.' }, { q: 'Taban hızı 150’den 220’ye çıkardın, robot virajda salınmaya başladı. Neden?', a: 'Robot aynı sürede daha çok yol alır, hata daha hızlı değişir; ayrıca taban + u 255’te doyduğu için düzeltme payı küçülür. Kd’yi artırmak ya da virajda hızı düşürmek gerekir.' }, { q: 'Kd’yi çok büyütürsen gerçek robotta ne görürsün?', a: 'Sensör gürültüsündeki küçük sıçramalar büyük motor komutlarına dönüşür: robot titrer, motorlar ısınır. Simülatörde gürültü olmadığı için bu etki daha az görünür.' }, { q: 'Hata 0 ve Δe = 0 iken Ki = 0 ise motorlar ne alır?', a: 'u = 0 olur; iki motor da taban PWM’i alır ve robot düz gider.' }] },
     ],
     setup: () => withProjectCode('PID çizgi', PID_STUB),
     setupText: "5'li sensör dizisi A0–A4’e bağlı. Kod PID çatısını içeriyor ama **Kp = Ki = Kd = 0**: robot düz gider.",
@@ -207,15 +645,31 @@ export const L20 = [
     parts: ['Arduino Uno', '4 × SG90 servo (taban, omuz, dirsek, kıskaç)', '5 V 2 A besleme'],
     goals: ['İki eklemli düzlemsel kolun ucunu (ileri kinematik) hesaplamak', 'Kosinüs teoremiyle ters kinematik çözmek', 'Kodla küp alıp kutuya bırakmak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Bardağa uzanırken “omzumu 40°, dirseğimi 75° açayım” diye düşünmezsin; yalnızca bardağın **yerini** bilirsin, açıları beynin bulur. Fabrikadaki kaynak robotu, 3B yazıcı ve ameliyat robotu da aynı soruyu çözer: uç şu noktaya gitsin, eklemler kaç derece olmalı? Bu derste o hesabı iki eklemli bir kol için kendin yapacaksın.' },
       { h: 'Eklemler ve uzuvlar' },
-      { p: 'Kolumuzda **taban** (dikey eksende döner), **omuz** ve **dirsek** (düşey düzlemde) ile **kıskaç** var. Uzunluklar: omuz yüksekliği H₀ = 7,5 cm, üst kol L₁ = 10,5 cm, ön kol L₂ = 10 cm, kıskaç L₃ = 5,5 cm.' },
+      { p: `Kolumuzda **taban** (dikey eksende döner), **omuz** ve **dirsek** (düşey düzlemde) ile **kıskaç** var. **Eklem** dönen yer, **uzuv** iki eklem arasındaki sert parçadır. Uzunluklar: omuz yüksekliği H₀ = ${fmt(A4.H0, 1)} cm, üst kol L₁ = ${fmt(A4.L1, 1)} cm, ön kol L₂ = ${fmt(A4.L2, 0)} cm, kıskaç L₃ = ${fmt(A4.L3, 1)} cm. Taban, kolun hangi yöne bakacağını seçer; omuz ve dirsek o yöndeki düşey düzlemde uzaklığı ve yüksekliği ayarlar. Böylece üç boyutlu soru, iki boyutlu bir üçgen sorusuna iner.` },
       { h: 'İleri kinematik' },
-      { p: 'Açılardan uca: düzlemde **r = L₁·cos θ₁ + L₂·cos(θ₁+θ₂)**, **h = H₀ + L₁·sin θ₁ + L₂·sin(θ₁+θ₂)**. Taban açısı φ ile **x = r·cos φ, z = r·sin φ**. Tek çözüm vardır.' },
-      { fig: sketch(`${sym.wire([[60, 140], [60, 110], [150, 60], [250, 100]])}${sym.dot(60, 110)}${sym.dot(150, 60)}${sym.dot(250, 100)}${sym.text(95, 75, 'L₁')}${sym.text(205, 70, 'L₂')}${sym.text(72, 128, 'θ₁', 'sk-t', 'start')}${sym.text(160, 82, 'θ₂', 'sk-t', 'start')}${sym.text(300, 104, 'uç (r, h)')}`, 380, 160) },
+      { p: 'Açılardan uca: düzlemde **r = L₁·cos θ₁ + L₂·cos(θ₁+θ₂)**, **h = H₀ + L₁·sin θ₁ + L₂·sin(θ₁+θ₂)**. Burada θ₁ üst kolun yatayla açısı, θ₂ ön kolun üst kola göre bükümüdür; her uzuv, kendi açısının kosinüsü kadar ileri, sinüsü kadar yukarı katkı yapar. Taban açısı φ ile **x = r·cos φ, z = r·sin φ**. Tek çözüm vardır: açılar belliyse uç bellidir.' },
+      { fig: sketch(`${sym.wire([[60, 140], [60, 110], [150, 60], [250, 100]])}${sym.dot(60, 110)}${sym.dot(150, 60)}${sym.dot(250, 100)}${sym.text(95, 75, 'L₁')}${sym.text(205, 70, 'L₂')}${sym.text(72, 128, 'θ₁', 'sk-t', 'start')}${sym.text(160, 82, 'θ₂', 'sk-t', 'start')}${sym.text(300, 104, 'uç (r, h)')}`, 380, 160), caption: 'Yandan görünüş: omuz, dirsek ve bilek noktaları. θ₂ burada eksi (ön kol aşağı bükülü).' },
       { h: 'Ters kinematik' },
-      { p: 'Uçtan açılara: hedefe uzaklık **d² = r² + (h − H₀)²**. Kosinüs teoremi: **cos θ₂ = (d² − L₁² − L₂²) / (2·L₁·L₂)**. Sonra θ₁ = atan2(h − H₀, r) − atan2(L₂·sin θ₂, L₁ + L₂·cos θ₂). |cos θ₂| > 1 ise hedef **erişilemez**. Genellikle iki çözüm (dirsek yukarı/aşağı) vardır; kod birini seçer.' },
+      { p: 'Uçtan açılara: omuz, dirsek ve bilek bir **üçgen** oluşturur. İki kenarı (L₁, L₂) bilinir; üçüncü kenar omuzdan hedefe uzaklıktır: **d² = r² + (h − H₀)²**. Üç kenarı bilinen üçgenin açıları kosinüs teoremiyle bulunur: **cos θ₂ = (d² − L₁² − L₂²) / (2·L₁·L₂)**. Sonra θ₁ = atan2(h − H₀, r) − atan2(L₂·sin θ₂, L₁ + L₂·cos θ₂). |cos θ₂| > 1 ise hedef **erişilemez**. Genellikle iki çözüm (dirsek yukarı/aşağı) vardır: θ₂’nin artı ve eksi değeri aynı noktaya varır; kod birini seçer.' },
+      { fig: sketch(`${ARROW_DEF}${ln([[70, 130], [160, 40]])}${ln([[160, 40], [290, 90]])}${ln([[70, 130], [290, 90]], true)}${ln([[70, 130], [290, 130]], true)}${ln([[290, 130], [290, 90]], true)}${sym.dot(70, 130)}${sym.dot(160, 40)}${sym.dot(290, 90)}${T(100, 78, 'L₁')}${T(232, 54, 'L₂')}${T(185, 104, 'd')}${T(180, 146, 'r')}${TL(296, 114, 'h − H₀')}${TL(30, 134, 'omuz')}${T(160, 30, 'dirsek')}${TL(298, 88, 'bilek')}`, 380, 156), caption: 'Ters kinematiğin üçgeni: L₁ ve L₂ sabit, d hedefe göre değişir. d büyüdükçe dirsek açılır.' },
       { table: { head: ['Hedef', 'Durum'], rows: [['d < |L₁ − L₂|', 'çok yakın: erişilemez'], ['d > L₁ + L₂', 'çok uzak: erişilemez'], ['arada', 'iki çözüm']] } },
+      { p: `Dersteki kolda kıskaç hep **dik aşağı** bakar (paralel bağlantılı kol). Bu yüzden kıskaç ucunu y yüksekliğine götürmek için bilek L₃ kadar yukarıda olmalıdır: kod üçgeni **y + L₃ − H₀** yüksekliğiyle kurar. Servo açıları da doğrudan θ değildir:` },
+      { table: { head: ['Servo', 'Yazılan açı', 'Anlamı'], rows: [['taban', '90 + φ', '90°: tam ileri'], ['omuz', 'θ₁', 'üst kolun yatayla açısı'], ['dirsek', '(θ₁ + θ₂) + 90', 'ön kolun yatayla açısı + 90'], ['kıskaç', '90 açık, 25 kapalı', '']] } },
       { box: 'tip', text: 'Servolar ani konum değişiminde çok akım çeker ve kol sallanır. Kodda hedefe **küçük adımlarla** (ör. 2°/20 ms) gitmek hem besleme çökmesini hem küpün kaymasını önler.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: ileri kinematik', q: `θ₁ = ${A4_T1}°, θ₂ = ${A4_T2}° ise bilek tabandan ne kadar uzakta ve masadan ne kadar yüksekte?`, given: [`L₁ = ${fmt(A4.L1, 1)} cm, L₂ = ${fmt(A4.L2, 0)} cm, H₀ = ${fmt(A4.H0, 1)} cm`], steps: [`Ön kolun yatayla açısı: θ₁ + θ₂ = ${A4_T1 + A4_T2}°: ön kol yatay.`, `r = ${fmt(A4.L1, 1)} · cos ${A4_T1}° + ${fmt(A4.L2, 0)} · cos ${A4_T1 + A4_T2}° = ${fmt(A4.L1 * Math.cos(toRad(A4_T1)))} + ${fmt(A4.L2, 0)} = ${fmt(A4_R)} cm.`, `h = ${fmt(A4.H0, 1)} + ${fmt(A4.L1, 1)} · sin ${A4_T1}° + ${fmt(A4.L2, 0)} · sin ${A4_T1 + A4_T2}° = ${fmt(A4.H0, 1)} + ${fmt(A4.L1 * Math.sin(toRad(A4_T1)))} + 0 ≈ ${fmt(A4_H)} cm.`], result: `Bilek ${fmt(A4_R)} cm ileride, ${fmt(A4_H)} cm yüksekte. Kıskaç ucu bunun ${fmt(A4.L3, 1)} cm altındadır.`, verify: [A4_R, 15.25, 0.001] } },
+      { example: { title: 'Örnek 2: ters kinematik', q: `Bileği r = ${A4_TR} cm ileriye, omuz hizasından ${A4_TH} cm yukarıya götürmek istiyorsun. Dirsek yukarı çözümde θ₂ ve θ₁ kaç derece?`, given: [`r = ${A4_TR} cm, h − H₀ = ${A4_TH} cm`, `L₁ = ${fmt(A4.L1, 1)} cm, L₂ = ${fmt(A4.L2, 0)} cm`], steps: [`d² = ${A4_TR}² + ${A4_TH}² = ${A4_D2}.`, `cos θ₂ = (${A4_D2} − ${fmt(A4.L1 ** 2)} − ${fmt(A4.L2 ** 2, 0)}) / (2 · ${fmt(A4.L1, 1)} · ${fmt(A4.L2, 0)}) ≈ ${fmt(A4_COS, 3)}; büküm ≈ ${fmt(toDeg(A4_Q), 1)}°. Dirsek yukarı için θ₂ = −${fmt(toDeg(A4_Q), 1)}°.`, `Hedefin açısı: atan2(${A4_TH}, ${A4_TR}) ≈ ${fmt(toDeg(Math.atan2(A4_TH, A4_TR)), 1)}°.`, `θ₁ = ${fmt(toDeg(Math.atan2(A4_TH, A4_TR)), 1)}° + atan2(${fmt(A4.L2, 0)} · sin ${fmt(toDeg(A4_Q), 1)}°, ${fmt(A4.L1, 1)} + ${fmt(A4.L2, 0)} · cos ${fmt(toDeg(A4_Q), 1)}°) ≈ ${fmt(toDeg(A4_A1), 1)}°.`, `Sağlama (ileri kinematik): ${fmt(A4.L1, 1)} · cos ${fmt(toDeg(A4_A1), 1)}° + ${fmt(A4.L2, 0)} · cos ${fmt(toDeg(A4_A1 - A4_Q), 1)}° ≈ ${fmt(A4_CHK, 1)} cm.`], result: `θ₁ ≈ ${fmt(toDeg(A4_A1), 1)}°, θ₂ ≈ −${fmt(toDeg(A4_Q), 1)}°. Servolara omuz ≈ ${fmt(toDeg(A4_A1), 0)}°, dirsek ≈ ${fmt(toDeg(A4_A1 - A4_Q) + 90, 0)}° yazılır.`, verify: [A4_CHK, A4_TR, 0.001] } },
+      { example: { title: 'Örnek 3: bu küp alınabilir mi?', q: `Bir küp x = ${A4_X} cm ileride, z = ${A4_Z} cm yanda duruyor; kıskaç ucu y = ${fmt(A4_Y, 1)} cm’ye inmeli. Kol yetişir mi?`, given: [`L₁ + L₂ = ${fmt(A4.L1 + A4.L2, 1)} cm`, `L₃ = ${fmt(A4.L3, 1)} cm, H₀ = ${fmt(A4.H0, 1)} cm`], steps: [`Yatay uzaklık: r = √(${A4_X}² + ${A4_Z}²) ≈ ${fmt(A4_RR)} cm.`, `Bileğin omuza göre yüksekliği: ${fmt(A4_Y, 1)} + ${fmt(A4.L3, 1)} − ${fmt(A4.H0, 1)} = ${fmt(A4_TY, 1)} cm.`, `d = √(${fmt(A4_RR)}² + ${fmt(A4_TY, 1)}²) ≈ ${fmt(A4_DD)} cm.`, `Karşılaştır: ${fmt(A4_DD)} > ${fmt(A4.L1 + A4.L2, 1)}. cos θ₂ ≈ ${fmt(A4_CC, 3)} > 1.`], result: `Yetişmez: kol tam uzansa da ${fmt(A4_DD - A4.L1 - A4.L2, 1)} cm kısa kalır. Kod bu durumda “Erisilemez!” yazıp o hareketi atlar.`, verify: [A4_CC, 1.039, 0.01] } },
+      { h: 'Sık yapılan hatalar' },
+      { box: 'mistake', text: 'Trigonometri fonksiyonlarına derece vermek. Arduino’da `sin`, `cos`, `acos`, `atan2` **radyan** ile çalışır; servo ise derece ister. Hesabı radyanla yap, yalnızca `write` öncesinde `degrees()` ile çevir.' },
+      { box: 'mistake', text: '`acos` çağırmadan önce aralığı denetlememek. Erişilemeyen hedefte kosinüs 1’i aşar, `acos` sayı olmayan bir sonuç (nan) döndürür ve servolara anlamsız açı gider. Önce `if (c < -1 || c > 1)` ile ele.' },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Simülatörde servo hedefe 600 °/s sabit hızla döner; omuz 15–170°, dirsek 10–170° ile sınırlıdır. Sınır dışına düşen çözüm de erişilemez sayılır.', 'Kolun ağırlıkla sarkması, dişli boşluğu ve servoların titremesi **modellenmez**: uç, hesaplanan noktaya tam gider. Gerçek SG90 kolda birkaç milimetre sapma olağandır.', 'Küp, kıskaç kapanırken ucun yaklaşık 1,5 cm yakınındaysa tutulmuş sayılır; gerçekte çenelerin sürtünmesi ve küpün dönmesi işi zorlaştırır.', 'Dört servonun akımı gerçek kartın 5 V pinini aşar; ayrı 5 V 2 A besleme bu yüzden parça listesindedir.'] },
+      { recap: ['İleri kinematik: açılar → uç. r = L₁·cos θ₁ + L₂·cos(θ₁+θ₂), h = H₀ + L₁·sin θ₁ + L₂·sin(θ₁+θ₂).', 'Ters kinematik: uç → açılar. Omuz–dirsek–bilek üçgenine kosinüs teoremi uygulanır.', '|cos θ₂| > 1 ise hedef çalışma alanının dışındadır; içerideyse dirsek yukarı ve aşağı iki çözüm vardır.', 'Taban açısı atan2(z, x) ile ayrı bulunur; soru düşey düzleme iner.', 'Kıskaç dik aşağı baktığı için bilek, uçtan L₃ kadar yukarıda hedeflenir.', 'Hareketi küçük adımlara böl: kol sallanmaz, küp kaymaz.'] },
+      { check: [{ q: 'Kol tam uzanmışken (θ₂ = 0) bilek omuzdan en çok ne kadar uzağa gider?', a: `L₁ + L₂ = ${fmt(A4.L1 + A4.L2, 1)} cm. Bu, çalışma alanının dış sınırıdır; tam sınırda tek çözüm kalır.` }, { q: 'İleri kinematikte tek, ters kinematikte iki çözüm çıkmasının nedeni nedir?', a: 'Açılar verilince her uzvun yeri kesinleşir. Uç verilince ise üçgen, omuz–bilek doğrusunun iki yanına da kurulabilir: dirsek yukarı ya da aşağı.' }, { q: 'Hedef x = 0, z = 12 cm’de. Taban servosuna kaç derece yazılır?', a: 'φ = atan2(12, 0) = 90°; servo açısı 90 + 90 = 180°. Kol tam yana bakar.' }, { q: 'Kod neden doğrudan hedef açıyı yazmak yerine 25 ara adım kullanıyor?', a: 'Servo tek sıçramada en yüksek hızıyla döner, kol sallanır ve tutulan küp kayabilir. Ara adımlar hareketi yumuşatır; gerçekte besleme akımındaki ani darbeyi de azaltır.' }] },
     ],
     setup: () => project('Robot kol: ters'),
     setupText: 'Robot kol hazır: servolar taban 3, omuz 5, dirsek 6, kıskaç 9. Kod küplerin konumlarını biliyor ve ters kinematikle taşıyor.',
