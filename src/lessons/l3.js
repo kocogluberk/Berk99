@@ -91,6 +91,67 @@ const L2_P = (L2.V - L2.vf) * L2_I;
 const L3S = { V: 9, R: 1000, vf: LED_COLORS.red.vf };
 const L3S_I = (L3S.V - L3S.vf) / L3S.R;
 const L3S_VF = vAt(ledParams('red'), L3S_I);
+// 3.4 kondansatör
+const C4 = { V: 9, R: 10000, C: 470e-6 };
+const C4_TAU = C4.R * C4.C;
+const C4_E = 0.5 * C4.C * C4.V ** 2;
+const C4_Q = C4.C * C4.V;
+const C4_I0 = C4.V / C4.R;
+const C4_T8 = C4_TAU * Math.log(C4.V / (C4.V - 8));
+const C4_VM = 10e6 * C4.C; // voltmetrenin 10 MΩ iç direnciyle boşalma zaman sabiti
+const FL = { C: 100e-6, V: 300 };
+const FL_E = 0.5 * FL.C * FL.V ** 2;
+const C2 = { R: 22000, C: 100e-6, V: 5, t: 2 };
+const C2_TAU = C2.R * C2.C;
+const C2_VT = C2.V * (1 - Math.exp(-C2.t / C2_TAU));
+// 3.5 bobin
+const L5 = { V: 5, L: 10, R: 10, Rw: 1 };
+const L5_TAU = L5.L / (L5.R + L5.Rw);
+const L5_DIDT = L5.V / L5.L; // A/s, t = 0 anında
+const L5_I10 = L5_DIDT * 0.01; // 10 ms sonra yaklaşık akım (A)
+const LB = { L: 0.1, R: 47 };
+const LB_TAU = LB.L / LB.R;
+const L5B = { R: 22 };
+const L5B_RT = L5B.R + L5.Rw;
+const L5B_I = L5.V / L5B_RT;
+const L5B_TAU = L5.L / L5B_RT;
+const L5B_E = 0.5 * L5.L * L5B_I ** 2;
+const coil = (x, y, label = '') => `<path class="sk-s" d="M${x - 25} ${y} H${x - 20} a5 5 0 0 1 10 0 a5 5 0 0 1 10 0 a5 5 0 0 1 10 0 a5 5 0 0 1 10 0 H${x + 25}"/>${label ? sym.text(x, y - 12, label) : ''}`;
+function rlFig() {
+  let s = sym.battery(40, 87, `${L5.V} V`);
+  s += sym.wire([[40, 62], [40, 35], [85, 35]]);
+  s += sym.switch(110, 35, 'S');
+  s += sym.wire([[135, 35], [165, 35]]);
+  s += sym.resistor(190, 35, `${L5.R} Ω`);
+  s += sym.wire([[215, 35], [245, 35]]);
+  s += coil(270, 35, `L, sargı ${L5.Rw} Ω`);
+  s += sym.wire([[295, 35], [320, 35], [320, 140], [40, 140], [40, 112]]);
+  return sketch(s, 380, 160);
+}
+// 3.6 sensörler (simülatördeki LDR ve NTC modelleri)
+const S6 = { V: 5, Rtop: 10000 };
+const divOut = (r) => (S6.V * r) / (S6.Rtop + r);
+const ohmTxt = (r) => (r >= 1000 ? `${fmt(r / 1000, 1)} kΩ` : `${fmt(r, 0)} Ω`);
+const S1_LX = 100;
+const S1_R = ldrR(S1_LX);
+const S1_V = divOut(S1_R);
+const S2_T = 50;
+const S2_R = ntcR(S2_T);
+const S2_V = divOut(S2_R);
+const S3 = { T0: 25, T1: 31 };
+const S3_DV = (S3.T1 - S3.T0) * 10; // mV
+function divFig() {
+  let s = ARROW_DEF + sym.battery(40, 90, `${S6.V} V`);
+  s += sym.wire([[40, 65], [40, 20], [180, 20], [180, 35]]);
+  s += sym.resistor(180, 60, '10 kΩ', true);
+  s += sym.wire([[180, 85], [180, 100]]);
+  s += sym.resistor(180, 125, 'LDR', true);
+  s += sym.arrow(130, 100, 166, 116) + sym.arrow(130, 120, 166, 134);
+  s += sym.wire([[180, 150], [180, 165], [40, 165], [40, 115]]);
+  s += sym.dot(180, 92) + sym.wire([[180, 92], [260, 92]]) + sym.dot(260, 92);
+  s += sym.text(266, 96, 'V_çıkış', 'sk-t', 'start');
+  return sketch(s, 380, 175);
+}
 function biasFig() {
   const loop = (ox, rev, label) => {
     let s = sym.battery(ox + 20, 80, '');
@@ -309,17 +370,34 @@ export const L3 = [
     parts: ['Pil', 'SPDT anahtar', 'Direnç', 'Elektrolitik kondansatör', 'Voltmetre'],
     goals: ['Kondansatörün yük depoladığını görmek', 'Zaman sabitini τ = R·C hesaplamak', 'Şarj ve deşarj eğrilerini (%63, %99) yorumlamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Fotoğraf makinesinin flaşı patlamadan önce duyduğun ince ıslık, bir kondansatörün dolma sesidir: pil enerjiyi yavaşça kondansatöre aktarır, kondansatör de onu bir anda lambaya boşaltır. Arduino kartındaki küçük silindirler de kondansatördür; beslemedeki ani düşüşleri doldururlar. Gecikme, zamanlama ve filtreleme devrelerinin hepsi bu derste öğreneceğin RC şarjına dayanır.' },
       { h: 'Yapısı' },
       { p: 'Kondansatör, aralarında yalıtkan (dielektrik) bulunan iki iletken plakadır. Gerilim uygulanınca bir plakada + yük, diğerinde − yük birikir. Biriken yük gerilimle orantılıdır; orantı sabiti **kapasitedir (C)**, birimi **farad (F)**.' },
       { formula: 'Q = C · V        E = ½ · C · V²', where: 'Q: depolanan yük (C) · C: kapasite (F) · V: gerilim · E: depolanan enerji (J). Pratikte µF (10⁻⁶ F), nF, pF kullanılır.' },
       { h: 'RC şarjı' },
       { p: 'Bir direnç üzerinden doldurulan kondansatörün gerilimi **üstel** artar: başta hızlı, sonra giderek yavaşlar. Hızı **zaman sabiti τ = R·C** belirler.' },
+      { p: 'Neden yavaşlar? Dolum akımı direncin üzerindeki gerilimle belirlenir: I = (V − V_C) / R. Başta kondansatör boştur (V_C = 0), akım en büyüktür. Kondansatör doldukça V_C kaynağa yaklaşır, aradaki fark ve dolayısıyla akım küçülür; daha az akım daha yavaş dolum demektir. Kalan fark her τ süresinde yaklaşık üçte birine (%37’ye) iner.' },
+      { p: '**Benzetme:** sabit seviyeli bir depodan ince bir hortumla bir kovayı doldurduğunu düşün. Seviyeler arasındaki fark azaldıkça akış yavaşlar; hortum ne kadar inceyse (büyük R) ve kova ne kadar genişse (büyük C) dolum o kadar uzun sürer. Benzetme şurada bozulur: kovaya su gerçekten girer, kondansatörde ise yük yalıtkanı geçmez: bir plakaya ne kadar yük gelirse öbür plakadan o kadar yük ayrılır.' },
+      { fig: loopSketch([{ kind: 'resistor', label: `${C4.R / 1000} kΩ` }, { kind: 'cap', label: `${Math.round(C4.C * 1e6)} µF` }], `${C4.V} V`), caption: 'Uygulamadaki şarj yolu (anahtar A’da). Anahtar B’ye geçince direncin sol ucu pil yerine GND’ye bağlanır ve kondansatör aynı direnç üzerinden boşalır.' },
       { formula: 'V_C(t) = V · (1 − e^(−t/τ))        τ = R · C', where: '1τ’da %63, 3τ’da %95, 5τ’da %99 dolar. Deşarjda V_C = V₀ · e^(−t/τ).' },
+      { table: { head: ['Süre', 'Şarjda dolan', 'Deşarjda kalan'], rows: [1, 2, 3, 4, 5].map((n) => [`${n}τ`, `%${fmt((1 - Math.exp(-n)) * 100, 1)}`, `%${fmt(Math.exp(-n) * 100, 1)}`]) } },
       { fig: plot({ series: [{ fn: (t) => 9 * (1 - Math.exp(-t / 4.7)), label: 'şarj' }, { fn: (t) => 9 * Math.exp(-t / 4.7), label: 'deşarj', color: '#f59e0b', dash: true }], x0: 0, x1: 25, y0: 0, y1: 9.5, xlabel: 'Zaman (s)', ylabel: 'V_C (V)', vlines: [{ x: 4.7, label: 'τ = 4,7 s' }], hlines: [{ y: 9 * 0.632, label: '%63' }] }), caption: 'R = 10 kΩ, C = 470 µF → τ = 4,7 s.' },
       { h: 'Nerelerde kullanılır?' },
       { list: ['**Filtreleme:** güç kaynaklarındaki dalgalanmayı yumuşatır.', '**Zamanlama:** 555 gibi devrelerde gecikme ve frekans üretir.', '**Enerji deposu:** kamera flaşı, süperkapasitörler.', '**Kuplaj:** DC’yi engelleyip AC sinyali geçirir.'] },
       { box: 'warn', text: 'Elektrolitik kondansatörler **kutupludur**: − ucu (gövdedeki şerit) her zaman eksi tarafa bağlanmalı. Ters bağlanırsa ya da dayanma gerilimi aşılırsa ısınıp patlar.' },
       { calc: { title: 'Zaman sabiti', inputs: [{ k: 'R', label: 'R', unit: 'kΩ', v: 10 }, { k: 'C', label: 'C', unit: 'µF', v: 470 }], out: (v) => { const t = v.R * 1000 * v.C * 1e-6; return `τ = **${t.toFixed(3)} s** · %99 dolma (5τ): ${(5 * t).toFixed(2)} s`; } } },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: uygulamadaki kondansatör ne kadar enerji tutar?', q: `Uygulamadaki ${Math.round(C4.C * 1e6)} µF’lık kondansatör ${C4.V} V’a tam dolduğunda kaç coulomb yük ve kaç joule enerji depolar? Bunu ${Math.round(FL.C * 1e6)} µF’lık, ${FL.V} V’a dolan bir flaş kondansatörüyle karşılaştır.`, steps: [`µF’ı farada çevir: ${Math.round(C4.C * 1e6)} µF = ${fmt(C4.C * 1e3, 2)} · 10⁻³ F.`, `Q = C · V = ${fmt(C4.C * 1e3, 2)} · 10⁻³ · ${C4.V} ≈ ${fmt(C4_Q * 1000, 2)} mC.`, `E = ½ · C · V² = ½ · ${fmt(C4.C * 1e3, 2)} · 10⁻³ · ${C4.V ** 2} ≈ ${fmt(C4_E * 1000, 1)} mJ.`, `Flaş: E = ½ · ${fmt(FL.C * 1e3, 1)} · 10⁻³ · ${FL.V}² = ${fmt(FL_E, 1)} J.`], result: `Uygulamadaki kondansatör ≈ ${fmt(C4_E * 1000, 1)} mJ tutar. Flaş kondansatörü daha küçük olduğu halde yaklaşık ${Math.round(FL_E / C4_E)} kat fazla enerji depolar, çünkü enerji gerilimin **karesiyle** büyür.`, verify: [C4_E * 1000, 19.0, 0.01] } },
+      { example: { title: 'Örnek 2: belli bir anda gerilim kaç volt?', q: `${C2.R / 1000} kΩ ve ${Math.round(C2.C * 1e6)} µF’lık boş bir kondansatör, ${C2.V} V’a bağlanıyor. ${C2.t} saniye sonra kondansatörün gerilimi kaç volt olur?`, steps: [`τ = R · C = ${C2.R} · ${fmt(C2.C * 1e6, 0)} · 10⁻⁶ = ${fmt(C2_TAU, 1)} s.`, `t / τ = ${C2.t} / ${fmt(C2_TAU, 1)} ≈ ${fmt(C2.t / C2_TAU, 2)}; e^(−${fmt(C2.t / C2_TAU, 2)}) ≈ ${fmt(Math.exp(-C2.t / C2_TAU), 3)}.`, `V_C = ${C2.V} · (1 − ${fmt(Math.exp(-C2.t / C2_TAU), 3)}) ≈ ${fmt(C2_VT, 2)} V.`], result: `${C2.t} s sonra ≈ ${fmt(C2_VT, 2)} V. Süre τ’dan biraz kısa olduğu için %63’ün biraz altında kaldı.`, verify: [C2_VT, 2.98, 0.01] } },
+      { example: { title: 'Örnek 3: uygulamada 8 V’a ne zaman ulaşılır?', q: `Uygulamadaki devrede (${C4.V} V, ${C4.R / 1000} kΩ, ${Math.round(C4.C * 1e6)} µF) anahtar A’ya alındığı anda akım kaç mA’dir? Kondansatör yaklaşık kaç saniyede 8 V’u geçer?`, steps: [`İlk anda V_C = 0; direncin üzerinde ${C4.V} V vardır: I₀ = ${C4.V} / ${C4.R} = ${fmt(C4_I0 * 1000, 1)} mA.`, `8 V için 1 − e^(−t/τ) = 8 / ${C4.V} → e^(−t/τ) = 1 / ${C4.V}.`, `t = τ · ln ${C4.V}. τ’yu uygulamada hesaplayacaksın; ln ${C4.V} ≈ ${fmt(Math.log(C4.V), 2)} olduğu için t ≈ ${fmt(Math.log(C4.V), 2)} τ ≈ ${fmt(C4_T8, 1)} s.`], result: `İlk akım ${fmt(C4_I0 * 1000, 1)} mA; kondansatör ≈ ${fmt(C4_T8, 1)} s sonra 8 V’u geçer. Ölçüm adımında bu kadar beklemen gerekir.`, verify: [C4_T8, 10.33, 0.01] } },
+      { h: 'Sık yapılan hatalar ve gerçek dünya' },
+      { box: 'mistake', text: 'Birimleri çevirmeden çarpmak: 10 kΩ × 470 µF için “10 × 470 = 4700 s” yazmak. Önce ohm ve farada çevir: 10 000 Ω × 0,000470 F.' },
+      { box: 'mistake', text: '“Bir τ sonra kondansatör dolar” sanmak. Bir τ’da yalnızca %63 dolar; pratikte dolu saymak için 5τ beklenir.' },
+      { p: `Simülatörde elektrolitik kondansatör, uçlarındaki ters gerilim 1,5 V’u ya da gerilim dayanma geriliminin 1,2 katını aşınca patlar. Gerçek kondansatörlerde bir miktar **sızıntı akımı** ve iç direnç (ESR) vardır; simülatörün kondansatör modelinde bunlar yoktur. Yine de uygulamada kondansatör yavaşça boşalır, çünkü voltmetrenin 10 MΩ iç direnci uçlara paraleldir: bu yolun zaman sabiti ≈ ${fmt(C4_VM / 60, 0)} dakikadır. Elektrolitiklerin kapasitesi ±%20 sapabilir; simülatör bu toleransı yalnızca toleranslar ayarı açıkken uygular.` },
+      { h: 'Toparlayalım' },
+      { recap: ['Kondansatör iki plaka arasında yük depolar: Q = C · V, E = ½ · C · V².', 'Şarj akımı kalan gerilim farkıyla orantılıdır; bu yüzden dolum üsteldir.', 'τ = R · C: 1τ’da %63, 3τ’da %95, 5τ’da %99.', 'Deşarj da aynı τ ile üsteldir: 1τ sonra gerilimin %37’si kalır.', 'Enerji gerilimin karesiyle artar; elektrolitikler kutupludur ve dayanma gerilimi aşılmamalıdır.'] },
+      { check: [{ q: 'Aynı dirençle kapasiteyi yarıya indirirsen dolum süresi nasıl değişir?', a: 'Yarıya iner: τ = R · C ve C yarıya inmiştir.' }, { q: 'Şarjın ilk anında kondansatörün gerilimi kaçtır, akımı neyle sınırlanır?', a: 'Gerilim 0 V’tur; kondansatör o an kısa devre gibi davranır ve akımı yalnızca seri direnç sınırlar: I₀ = V / R.' }, { q: 'Bir kondansatörün gerilimini iki katına çıkarırsan depoladığı enerji kaç katına çıkar?', a: '4 katına: E = ½ · C · V², gerilimin karesiyle orantılıdır.' }, { q: '9 V’a dolu bir kondansatör deşarj oluyor. 2τ sonra yaklaşık kaç volt kalır?', a: `9 · e⁻² ≈ ${fmt(9 * Math.exp(-2), 1)} V (%${fmt(Math.exp(-2) * 100, 1)}).` }] },
     ],
     setup() {
       const L = lab();
@@ -367,15 +445,33 @@ export const L3 = [
     parts: ['Güç kaynağı', 'Anahtar', 'Direnç', 'Bobin', 'Ampermetre'],
     goals: ['Bobinin akım değişimine karşı koyduğunu görmek', 'RL zaman sabitini τ = L/R hesaplamak', 'Bobinin manyetik alanda enerji depoladığını anlamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Telefonunu kablosuz şarj aletine koyduğunda enerji, iki bobin arasındaki manyetik alanla aktarılır. Bilgisayar adaptörlerindeki küçük halkalar, hoparlörler, motorlar ve röleler de bobindir. Bobinin davranışını anlamazsan bir röleyi transistörle sürdüğünde transistörün neden yandığını da anlayamazsın.' },
       { h: 'Manyetik alan ve indüksiyon' },
       { p: 'Telden geçen akım çevresinde **manyetik alan** oluşturur. Tel sarılarak bobin yapılırsa alan güçlenir. Akım değişince alan da değişir ve bu değişim bobinde, değişime **karşı koyan** bir gerilim indükler (Lenz yasası).' },
       { formula: 'V_L = L · dI/dt        E = ½ · L · I²', where: 'L: endüktans, birimi henry (H) · dI/dt: akımın değişim hızı' },
+      { p: '**Endüktans (L)**, bobinin akım değişimine ne kadar güçlü karşı koyduğunun ölçüsüdür. 1 H’lik bir bobinde akım saniyede 1 A değişirse uçlarında 1 V indüklenir. Sarım sayısı ve demir çekirdek endüktansı büyütür.' },
       { p: 'Sonuç: bobin akımın **ani** değişmesine izin vermez. Anahtar kapanınca akım sıfırdan başlayıp üstel olarak artar; kondansatördeki gerilimin davranışına çok benzer.' },
+      { p: 'Neden üstel? Anahtar kapandığı anda akım sıfırdır, dirençlerde gerilim düşmez; kaynağın bütün gerilimi bobinin üzerindedir ve akım en hızlı o anda artar. Akım büyüdükçe dirençlere daha çok gerilim düşer, bobine kalan gerilim ve dolayısıyla artış hızı azalır. Sonunda akım değişmez, V_L = 0 olur ve bobin yalnızca sargı direnci olan bir tel gibi kalır.' },
+      { p: '**Benzetme:** bobin, ağır bir volan (dönen çark) gibidir. Akım dönüş hızına, endüktans kütleye karşılık gelir: ağır çarkı hızlandırmak da durdurmak da zaman ister. Benzetme şurada bozulur: çarkı frenlediğinde enerji yavaşça ısıya dönüşür; bobinin akımını bir anahtarla birden kesersen enerji kaçacak yol bulamaz ve yüksek bir gerilim darbesi olarak ortaya çıkar.' },
+      { fig: rlFig(), caption: 'Uygulamadaki RL devresi. Ampermetre alt hatta seri bağlıdır; iç direnci (0,01 Ω) hesapta ihmal edilebilir.' },
       { formula: 'I(t) = (V/R) · (1 − e^(−t/τ))        τ = L / R', where: 'R: devrenin toplam direnci (bobinin kendi sargı direnci dahil).' },
+      { fig: plot({ series: [{ fn: (t) => L5.V * Math.exp(-t / L5_TAU), label: 'V_L (bobin)' }, { fn: (t) => L5.V * (1 - Math.exp(-t / L5_TAU)), label: 'V_R (dirençler)', color: '#f59e0b', dash: true }], x0: 0, x1: 5, y0: 0, y1: 5.5, xlabel: 'Zaman (s)', ylabel: 'Gerilim (V)' }), caption: 'Anahtar kapandıktan sonra: başta bütün gerilim bobinin üzerinde; akım arttıkça gerilim dirençlere geçer. İki eğrinin toplamı her an kaynağın gerilimidir.' },
       { fig: plot({ series: [{ fn: (t) => 454 * (1 - Math.exp(-t / 0.91)), label: 'akım' }], x0: 0, x1: 5, y0: 0, y1: 500, xlabel: 'Zaman (s)', ylabel: 'Akım (mA)', vlines: [{ x: 0.91, label: 'τ' }] }), caption: '5 V, 10 Ω + 1 Ω sargı, 10 H → τ ≈ 0,91 s.' },
       { table: { head: ['', 'Kondansatör', 'Bobin'], rows: [['Depoladığı enerji', 'Elektrik alanında', 'Manyetik alanda'], ['Ani değişmesine izin vermediği', 'Gerilim', 'Akım'], ['Zaman sabiti', 'τ = R·C', 'τ = L/R'], ['DC’de (uzun sürede)', 'Açık devre', 'Kısa devre (yalnız tel direnci)']] } },
       { box: 'warn', text: 'Bobinden geçen akım aniden kesilirse dI/dt çok büyür ve **yüzlerce volt**luk bir darbe oluşur. Röle ve motorları transistörle sürerken bu darbeyi söndürmek için **serbest geçiş diyotu** kullanılır (Seviye 4).' },
       { box: 'life', text: 'Trafolar, motorlar, hoparlörler, kablosuz şarj ve anahtarlamalı güç kaynakları bobinin manyetik özelliklerini kullanır.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: küçük bir bobinin zaman sabiti', q: `${LB.L * 1000} mH’lik bir bobin ${LB.R} Ω’luk toplam dirençle bir kaynağa bağlanıyor. τ kaç milisaniye, akım yaklaşık ne kadar sürede oturur?`, steps: [`Birimi çevir: ${LB.L * 1000} mH = ${fmt(LB.L, 1)} H.`, `τ = L / R = ${fmt(LB.L, 1)} / ${LB.R} ≈ ${fmt(LB_TAU * 1000, 2)} ms.`, `Akım 5τ sonra son değerinin %99’una ulaşır: 5 · ${fmt(LB_TAU * 1000, 2)} ≈ ${fmt(5 * LB_TAU * 1000, 1)} ms.`], result: `τ ≈ ${fmt(LB_TAU * 1000, 2)} ms; akım ${fmt(5 * LB_TAU * 1000, 1)} ms içinde oturur. Gerçek devrelerdeki bobinler çoğunlukla mH düzeyindedir, bu yüzden olaylar milisaniyelerde biter.`, verify: [LB_TAU * 1000, 2.13, 0.01] } },
+      { example: { title: 'Örnek 2: uygulamada anahtarın kapandığı an', q: `Uygulamadaki devrede (${L5.V} V, ${L5.L} H) anahtar kapandığı anda bobinin uçlarındaki gerilim kaç volttur? Akım hangi hızla artmaya başlar, ilk 10 ms’de yaklaşık ne kadar olur?`, steps: [`t = 0’da akım sıfırdır; dirençlerde gerilim düşmez. Kaynağın bütün gerilimi bobinin üzerindedir: V_L = ${L5.V} V.`, `V_L = L · dI/dt → dI/dt = ${L5.V} / ${L5.L} = ${fmt(L5_DIDT, 1)} A/s.`, `İlk 10 ms’de akım hemen hemen bu hızla artar: ${fmt(L5_DIDT, 1)} A/s · 0,01 s ≈ ${fmt(L5_I10 * 1000, 0)} mA.`], result: `Başlangıçta V_L = ${L5.V} V ve akım ${fmt(L5_DIDT * 1000, 0)} mA/s hızla artar; ilk 10 ms’de yalnızca ≈ ${fmt(L5_I10 * 1000, 0)} mA. Ampermetrede yavaş artışı bu yüzden görürsün.`, verify: [L5_DIDT, 0.5, 0.001] } },
+      { example: { title: 'Örnek 3: farklı dirençle enerji', q: `Uygulamadaki ${L5.L} H’lik bobini (sargı ${L5.Rw} Ω) ${L5.R} Ω yerine ${L5B.R} Ω’luk dirençle ${L5.V} V’a bağlasaydın son akım, τ ve bobinde depolanan enerji ne olurdu?`, steps: [`Toplam direnç: ${L5B.R} + ${L5.Rw} = ${L5B_RT} Ω. Son akım: I = ${L5.V} / ${L5B_RT} ≈ ${fmt(L5B_I * 1000, 0)} mA.`, `τ = L / R = ${L5.L} / ${L5B_RT} ≈ ${fmt(L5B_TAU, 3)} s.`, `E = ½ · L · I² = ½ · ${L5.L} · ${fmt(L5B_I, 3)}² ≈ ${fmt(L5B_E, 3)} J.`], result: `Son akım ≈ ${fmt(L5B_I * 1000, 0)} mA, τ ≈ ${fmt(L5B_TAU, 3)} s, enerji ≈ ${fmt(L5B_E, 3)} J. Büyük direnç akımı da süreyi de küçültür; enerji akımın karesiyle düşer.`, verify: [L5B_E, 0.236, 0.01] } },
+      { h: 'Sık yapılan hatalar ve gerçek dünya' },
+      { box: 'mistake', text: 'τ’yu L · R diye yazmak. RL devresinde τ = L / R’dir: direnç büyüdükçe akım **daha çabuk** oturur (RC devresinin tersine).' },
+      { box: 'mistake', text: 'Sargı direncini unutmak. Bobin ideal bir tel değildir; DC’de akımı dirençlerle birlikte o da sınırlar. Ayrıca simülatörde endüktans **mH** cinsinden girilir: 10 H = 10 000 mH.' },
+      { p: 'Simülatörde anahtar açıldığında bobinin akımı bir sonraki adımda sıfıra iner; gerçekte görülen yüksek gerilim darbesi ve anahtar kontağındaki kıvılcım **gösterilmez**. Bu yüzden simülasyonda bir şey yanmaması, gerçek devrede serbest geçiş diyotuna gerek olmadığı anlamına gelmez. Bobin modeli doğrusaldır: büyük akımlarda demir çekirdeğin **doyması** (endüktansın düşmesi) da modellenmez.' },
+      { h: 'Toparlayalım' },
+      { recap: ['Değişen akım, değişime karşı koyan bir gerilim indükler: V_L = L · dI/dt.', 'Anahtar kapandığı anda bütün gerilim bobinin üzerindedir; akım sıfırdan üstel olarak artar.', 'τ = L / R (toplam direnç, sargı dahil); 5τ sonra akım oturmuş sayılır.', 'Kararlı DC’de bobin yalnızca sargı direnci olan bir teldir.', 'Enerji E = ½ · L · I²; akım aniden kesilirse bu enerji yüksek gerilim darbesi olur.'] },
+      { check: [{ q: 'Bir RL devresinde direnci iki katına çıkarırsan τ nasıl değişir?', a: 'Yarıya iner: τ = L / R. Son akım da yarıya iner.' }, { q: 'Anahtar kapandıktan çok sonra bobinin uçlarında ne kadar gerilim kalır?', a: 'Yalnızca sargı direncindeki düşüm (I · R_sargı); akım artık değişmediği için indüklenen gerilim sıfırdır.' }, { q: 'Bobinden geçen akım iki katına çıkarsa depolanan enerji kaç katına çıkar?', a: '4 katına: E = ½ · L · I².' }, { q: 'Kondansatör gerilimin, bobin ise akımın ani değişmesine izin vermez. Bobinin bu özelliği röle sürerken neden tehlikelidir?', a: 'Transistör akımı birden kestiğinde bobin akımı sürdürmeye çalışır ve çok yüksek bir gerilim üretir; bu gerilim transistörü bozabilir. Serbest geçiş diyotu akıma bir yol açar.' }] },
     ],
     setup() {
       const L = lab();
@@ -417,8 +513,13 @@ export const L3 = [
     parts: ['LDR', 'NTC', 'LM35', 'Dirençler', 'Voltmetre'],
     goals: ['Direnci değişen sensörleri gerilim bölücüyle okumak', 'LDR ve NTC’nin davranışını karşılaştırmak', 'LM35’in doğrudan gerilim çıkışını yorumlamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Telefonun ekranı güneşte kendiliğinden parlaklaşır, kombinin termostatı oda ısınınca brülörü kapatır, bahçe lambası akşam olunca yanar. Hepsinde bir **sensör** fiziksel bir büyüklüğü elektrik sinyaline çevirir. Bir devre ancak ölçebildiğine tepki verebilir; bu ders, ışığı ve sıcaklığı gerilime çevirmenin iki temel yolunu gösteriyor.' },
       { h: 'Değişken dirençli sensörler' },
       { p: 'Pek çok sensör bir fiziksel büyüklüğü **dirence** çevirir. Mikrodenetleyiciler direnç ölçemez ama gerilim ölçebilir; bu yüzden sensör bir **gerilim bölücünün** parçası yapılır (Ders 2.4).' },
+      { p: '**Pasif sensör** kendi başına sinyal üretmez, yalnızca direnci değişir; okumak için ona bir akım gönderen devre gerekir. LDR ve NTC böyledir. **Aktif sensör** (LM35 gibi) beslemeyi kendisi alır ve doğrudan gerilim verir.' },
+      { fig: divFig(), caption: 'Uygulamadaki bölücü: üstte sabit 10 kΩ, altta LDR. Çıkış LDR’nin üzerindeki gerilimdir; karanlıkta LDR’nin direnci büyür, çıkış yükselir.' },
+      { p: '**Benzetme:** bölücüde kaynak gerilimi iki direnç arasında, dirençleri oranında paylaşılır; iki parçalı bir yokuşta daha uzun parçada daha çok yükseklik kaybedilmesi gibi. Benzetme şurada bozulur: bölücünün çıkışına küçük dirençli bir yük bağlarsan alt kol değişir ve oran bozulur. Bu yüzden çıkış, voltmetre ya da analog giriş gibi çok az akım çeken bir yere bağlanır.' },
       { table: { head: ['Sensör', 'Ölçtüğü', 'Davranış'], rows: [['**LDR** (foto direnç)', 'Işık', 'Aydınlıkta ~yüz Ω, karanlıkta ~MΩ'], ['**NTC termistör**', 'Sıcaklık', 'Isındıkça direnci **düşer** (25 °C’ta 10 kΩ)'], ['Potansiyometre', 'Konum/açı', 'Orta uç konuma göre'], ['**Fototransistör**', 'Işık (hızlı)', 'Işıkla akım geçirir']] } },
       { fig: plot({ series: [{ fn: (lx) => Math.min(1000, 10 * Math.pow(Math.max(lx, 0.5) / 10, -0.8)), label: 'LDR direnci (kΩ)' }], x0: 1, x1: 1000, y0: 0, y1: 100, xlabel: 'Işık (lüks)', ylabel: 'Direnç (kΩ)' }), caption: 'LDR direnci ışık arttıkça hızla düşer.' },
       { formula: 'V_çıkış = V · R_alt / (R_üst + R_alt)', where: 'Sensör alttaysa: sensör direnci artınca çıkış artar.' },
