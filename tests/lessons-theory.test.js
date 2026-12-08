@@ -6,7 +6,7 @@ import { LEVELS, LESSONS } from '../src/lessons/index.js';
 import { theoryWords } from '../src/ui/lessons.js';
 
 /** Anlatımı genişletilmiş seviyeler (partiler ilerledikçe eklenir). LEVELS=7,13 ile tek seviye denenebilir. */
-export const EXPANDED = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21];
+export const EXPANDED = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21];
 const only = process.env.LEVELS ? process.env.LEVELS.split(',').map(Number) : EXPANDED;
 const uni = (n) => LEVELS.find((v) => v.n === n)?.track === 'uni';
 const strs = (v, out = []) => {

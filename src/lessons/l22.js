@@ -1,11 +1,16 @@
 // Seviye 22 — Devre Teorisi ve Ölçme Laboratuvarı (üniversite)
 // Ölçme tekniği: aletin yükleme etkisi, Wheatstone köprüsü (sıfır ve sapma yöntemi), tolerans ve belirsizlik
 // yayılımı, osiloskopla tepe/RMS/periyot/faz ölçümü, iki kapılı devrede kazanç (dB) ve kesim frekansı.
-import { lab, first, comps, scopePP, plot, sketch, sym, byLabel, ARROW_DEF } from './kit.js';
+import { lab, first, comps, scopePP, plot, sketch, sym, byLabel, ARROW_DEF, loopSketch } from './kit.js';
 import { phaseDeg } from './l16.js';
 import { scopeFreq } from './l18.js';
 
+import { MM_SHUNT_MA, MM_SHUNT_10A, MM_FUSE_MA, scopeRin } from '../parts/instruments.js';
+import { WIRE_RESISTANCE } from '../sim/solver.js';
+
 const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+/** İşaretli biçim: eksi için uzun eksi işareti */
+const sfmt = (v, d = 2) => (v < 0 ? '−' : '') + fmt(Math.abs(v), d);
 const GEN_R = 50; // sinyal jeneratörünün çıkış direnci
 const RM_V = 1e7; // voltmetre ve multimetrenin (V kademesi) iç direnci
 const RM_A = 0.01; // multimetrenin 10A jakındaki şönt direnci (VΩmA jakı: 0,1 Ω, 400 mA sigortalı)
@@ -62,6 +67,78 @@ const gainDb = (x) => {
   return vi > 1e-6 && vo > 1e-9 ? dB(vo / vi) : -200;
 };
 
+// ------------------------------------------------ konu anlatımı örnekleri (sayılar koddan üretilir)
+const RIN1 = scopeRin(1); // osiloskop ×1 prob
+const RIN10 = scopeRin(10); // ×10 prob
+// 22.1 Örnek 1: 10 V, 100 kΩ + 100 kΩ bölücü, 10 MΩ voltmetre
+const E11_RTH = par(100e3, 100e3);
+const E11_V = (5 * RM_V) / (E11_RTH + RM_V);
+const E11_ERR = (100 * E11_RTH) / (E11_RTH + RM_V);
+// 22.1 Örnek 2: V_th = 2 V, R_th = 200 kΩ algılayıcı çıkışı, osiloskop ×1 ve ×10
+const E12_RTH = 200e3;
+const E12_V1 = (2 * RIN1) / (E12_RTH + RIN1);
+const E12_V10 = (2 * RIN10) / (E12_RTH + RIN10);
+const E12_FIX = (E12_V1 * (E12_RTH + RIN1)) / RIN1; // düzeltilmiş değer
+// 22.1 Örnek 3: uygulamadaki pil devresi, yük 3 Ω; üç kablo × 1 mΩ
+const E13_RL = 3;
+const E13_W = 3 * WIRE_RESISTANCE;
+const E13_IMA = 1.5 / (E13_RL + MM_SHUNT_MA + E13_W);
+const E13_I10 = 1.5 / (E13_RL + MM_SHUNT_10A + E13_W);
+const E13_ERR = ((1.5 / E13_RL - E13_I10) / (1.5 / E13_RL)) * 100;
+// 22.1 kendini sına: 4,90 V okuma, R_th = 200 kΩ, R_m = 10 MΩ
+const C1_FIX = (4.9 * (200e3 + RM_V)) / RM_V;
+const C1_ISHORT = 12 / (0.01 + MM_SHUNT_10A + 2 * WIRE_RESISTANCE); // güç kaynağı iç direnci 0,01 Ω
+
+// 22.2 Örnek 1: R1 = 2 kΩ, R2 = 5 kΩ, denge R3 = 1,36 kΩ
+const E21_RX = (1360 * 5000) / 2000;
+// 22.2 Örnek 2: 350 Ω gerinim ölçer, GF = 2, ε = 500 µm/m, V_s = 5 V
+const E22_X = 2 * 500e-6;
+const E22_APX = ((5 * E22_X) / 4) * 1000; // mV
+const E22_EX = ((5 * E22_X) / (2 * (2 + E22_X))) * 1000; // mV
+// 22.2 Örnek 3: uygulama köprüsü 25 °C’de dengeli (R3 = 10 kΩ), NTC 30 °C
+const E23_RX = ntc(30);
+const E23_VB = (10 * E23_RX) / (10000 + E23_RX);
+const E23_VAB = 5 - E23_VB;
+const E23_APX = (10 * (10000 - E23_RX)) / 40000;
+const RTH_BR = par(10000, 8200) + par(10000, 10000); // A–B arasından görülen direnç (başlangıç)
+
+// 22.3 Örnek 1: P = V·I, V = 12,0 V ± 0,1 V, I = 0,500 A ± 0,005 A
+const E31_EV = (0.1 / 12) * 100;
+const E31_EI = (0.005 / 0.5) * 100;
+const E31_WC = E31_EV + E31_EI;
+const E31_RSS = Math.hypot(E31_EV, E31_EI);
+// 22.3 Örnek 2: ±(%0,8 + 3 sayım), 0,01 V çözünürlük
+const E32_U = 0.008 * 3.3 + 3 * 0.01;
+const E32_U05 = 0.008 * 0.5 + 3 * 0.01;
+// 22.3 Örnek 3: V_s = 10 V ± %0,5, R1 = R2 = 10 kΩ ± %1
+const E33_WC = 0.5 + 0.5 * 2 * 1; // %
+const E33_EXACT = (((10.05 * 10100) / (9900 + 10100) - 5) / 5) * 100;
+const E33_RSS = Math.hypot(0.5, 0.5 * 1, 0.5 * 1);
+
+// 22.4 Örnek 1: 0,5 ms/bölme, periyot 3,2 bölme; 0,5 V/bölme, V_tt 5,6 bölme
+const E41_T = 3.2 * 0.5; // ms
+const E41_F = 1000 / E41_T;
+const E41_VTT = 5.6 * 0.5;
+const E41_RMS = E41_VTT / (2 * Math.SQRT2);
+// 22.4 Örnek 2: f = 400 Hz, Δt = 0,30 ms geride, R = 4,7 kΩ → C?
+const E42_PH = 360 * 0.3e-3 * 400;
+const E42_FC = 400 / Math.tan((E42_PH * Math.PI) / 180);
+const E42_C = 1 / (2 * Math.PI * 4700 * E42_FC); // F
+// 22.4 Örnek 3: uygulama devresi 100 Hz’de, sonra 1 V DC kayma
+const E43_H = 1 / Math.hypot(1, 100 / FC4);
+const E43_RMS = (5 / Math.SQRT2) * E43_H;
+const E43_PH = (Math.atan(100 / FC4) * 180) / Math.PI;
+const E43_DT = (E43_PH / 360) * 10; // ms
+const E43_TOT = Math.hypot(1, E43_RMS);
+
+// 22.5 Örnek 2: R = 4,7 kΩ, C = 22 nF, f = 5 kHz
+const E52_FC = 1 / (2 * Math.PI * 4700 * 22e-9);
+const E52_H = 1 / Math.hypot(1, 5000 / E52_FC);
+const E52_PH = (Math.atan(5000 / E52_FC) * 180) / Math.PI;
+// 22.5 Örnek 3: uygulama devresi 1 kHz’de, yüksüz ve 1 kΩ yüklü
+const E53_U = dB(1 / Math.hypot(1, 1000 / FC5));
+const E53_L = dB(0.5 / Math.hypot(1, 1000 / (2 * FC5)));
+
 const loadFig = sketch(
   `${sym.battery(40, 90, 'V_s')}${sym.wire([[40, 65], [40, 25], [95, 25]])}${sym.resistor(120, 25, 'R1')}${sym.wire([[145, 25], [270, 25]])}${sym.dot(180, 25)}${sym.wire([[180, 25], [180, 62]])}${sym.resistor(180, 87, 'R2', true)}${sym.wire([[180, 112], [180, 150]])}${sym.dot(180, 150)}${sym.wire([[270, 25], [270, 62]])}${sym.resistor(270, 87, 'R_m', true)}${sym.wire([[270, 112], [270, 150], [40, 150], [40, 115]])}${sym.meter(325, 87, 'V', 'alet')}${sym.text(225, 170, 'R2 ‖ R_m: alet, ölçtüğü devrenin parçasıdır')}`,
   380,
@@ -77,6 +154,58 @@ const twoPortFig = sketch(
   380,
   170,
 );
+const ammFig = loopSketch([{ kind: 'resistor', label: 'R_A (şönt)' }, { kind: 'resistor', label: 'R_yük' }], '1,5 V');
+const jackCirc = (x, cls, name, l1, l2) =>
+  `<circle class="sk-s" cx="${x}" cy="75" r="13"/><circle class="sk-d" cx="${x}" cy="75" r="5"/>${sym.text(x, 50, name, cls)}${sym.text(x, 112, l1)}${sym.text(x, 128, l2)}`;
+const jackFig = sketch(
+  `${sym.box(190, 85, 350, 120, '')}${jackCirc(70, 'sk-p', '10A', `${fmt(MM_SHUNT_10A)} Ω şönt`, '10 A sigorta')}${jackCirc(190, 'sk-p', 'COM', 'siyah prob', 'her ölçümde')}${jackCirc(310, 'sk-p', 'VΩmA', `V, Ω, ${fmt(MM_SHUNT_MA, 1)} Ω şönt`, `${MM_FUSE_MA * 1000} mA sigorta`)}${sym.text(190, 162, 'Kırmızı prob tek jakta durur; siyah prob hep COM’dadır.')}`,
+  380,
+  170,
+);
+const ntcBridge = (t) => 5 - (10 * ntc(t)) / (10000 + ntc(t));
+const bridgeTFig = plot({
+  series: [{ fn: ntcBridge, label: 'tam ifade' }, { fn: (t) => (10 * (10000 - ntc(t))) / 40000, label: 'V_s·ΔR/4R yaklaşımı', dash: true }],
+  x0: 0,
+  x1: 60,
+  y0: -4,
+  y1: 3,
+  xlabel: 'NTC sıcaklığı (°C)',
+  ylabel: 'V_AB (V)',
+  hlines: [{ y: 0, label: '' }],
+  marks: [{ x: 25, y: 0, label: 'denge (25 °C)' }, { x: 40, y: VAB40, label: '40 °C' }],
+});
+// hedef tahtası: doğruluk ve kesinlik (sabit noktalar)
+const PTS_A = [[-4, -3], [3, -5], [-2, 4], [5, 2], [0, -1], [-5, 1]];
+const PTS_B = [[-14, 30], [-38, 12], [25, -30], [33, 22], [-26, -28], [8, 40]];
+const target = (cx, pts, dx, dy, l1, l2) =>
+  `<circle class="sk-s" cx="${cx}" cy="80" r="55"/><circle class="sk-s" cx="${cx}" cy="80" r="33"/><circle class="sk-s" cx="${cx}" cy="80" r="11"/>${pts.map(([x, y]) => sym.dot(cx + dx + x, 80 + dy + y)).join('')}${sym.text(cx, 155, l1)}${sym.text(cx, 170, l2)}`;
+const dartFig = sketch(`${target(100, PTS_A, 26, -22, 'kesin ama doğru değil', '(sistematik hata)')}${target(280, PTS_B, 0, 0, 'ortalaması doğru, kesin değil', '(rastgele hata)')}`, 380, 178);
+const rmsFig = plot({
+  series: [{ fn: (t) => 5 * Math.sin(2 * Math.PI * t), label: 'v(t), V_t = 5 V' }, { fn: (t) => 25 * Math.sin(2 * Math.PI * t) ** 2, label: 'v²(t)' }],
+  x0: 0,
+  x1: 2,
+  y0: -6,
+  y1: 26,
+  xlabel: 't / T (periyot)',
+  ylabel: 'V  ve  V²',
+  hlines: [{ y: 12.5, label: 'ortalama v² = V_t²/2 = 12,5' }],
+});
+const rcPortFig = sketch(
+  `${sym.meter(40, 85, '~', 'jeneratör')}${sym.wire([[40, 73], [40, 30], [80, 30]])}${sym.resistor(105, 30, 'R')}${sym.wire([[130, 30], [240, 30]])}${sym.dot(70, 30)}${sym.dot(175, 30)}${sym.wire([[175, 30], [175, 60]])}${sym.cap(175, 85, 'C', true)}${sym.wire([[175, 110], [175, 140]])}${sym.wire([[40, 97], [40, 140], [330, 140]])}${sym.dot(175, 140)}${sym.dot(70, 140)}${sym.switch(265, 30, 'anahtar')}${sym.wire([[290, 30], [330, 30], [330, 60]])}${sym.resistor(330, 85, 'R_L', true)}${sym.wire([[330, 110], [330, 140]])}${sym.text(70, 22, 'V₁', 'sk-p')}${sym.text(205, 22, 'V₂', 'sk-p')}${sym.text(70, 162, 'giriş kapısı')}${sym.text(205, 162, 'çıkış kapısı')}`,
+  380,
+  170,
+);
+const phaseFig = plot({
+  series: [{ pts: Array.from({ length: 121 }, (_, i) => { const f = 10 ** (1.5 + i / 48); return [Math.log10(f), (-Math.atan(f / FC5) * 180) / Math.PI]; }), label: 'yüksüz' }, { pts: Array.from({ length: 121 }, (_, i) => { const f = 10 ** (1.5 + i / 48); return [Math.log10(f), (-Math.atan(f / (2 * FC5)) * 180) / Math.PI]; }), label: '1 kΩ yüklü' }],
+  x0: 1.5,
+  x1: 4,
+  y0: -90,
+  y1: 0,
+  xlabel: 'log₁₀ f (Hz)',
+  ylabel: 'faz (°)',
+  hlines: [{ y: -45, label: '−45°' }],
+  vlines: [{ x: Math.log10(FC5), label: 'f_c' }],
+});
 
 export const L22 = [
   // ------------------------------------------------------------------ 22.1
