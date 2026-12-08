@@ -5,7 +5,7 @@
 import { lab, first, comps, byLabel, scopePP, plot, sketch, sym, ARROW_DEF, serialHas, noError, codeOf } from './kit.js';
 import { scopeFit } from './l16.js';
 
-const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',').replace('-', '−');
 const GEN_R = 50; // sinyal jeneratörü çıkış direnci
 const SCOPE_R = 1e6; // osiloskop giriş direnci
 const par = (a, b) => (a * b) / (a + b);
@@ -341,6 +341,42 @@ const SNR5 = 20 * Math.log10(AS5 / AN5);
 const RIN5 = 10000;
 const RF_MAX5 = RIN5 * (VCC / (2 * AN5) - 1);
 const SHANNON = (3000 * Math.log2(1 + 1000)) / 1000;
+const K_B = 1.380649e-23;
+const vTherm = (R, B, T = 300) => Math.sqrt(4 * K_B * T * R * B);
+// Simülatörde ölçüldü (gürültü 0, sinyal 4 Hz): R_f → [V_TH, V_TL]
+const HY_SIM = [
+  [220000, 2.61, 2.385],
+  [100000, 2.74, 2.247],
+];
+const dbTable = [1, 3, 6, 10, 20, 30, 40].map((d) => [`${d} dB`, fmt(10 ** (d / 10), d >= 10 ? 0 : 2), fmt(10 ** (d / 20), d >= 40 ? 0 : d >= 20 ? 1 : 2)]);
+// Örnek 1: dB
+const E51_VS = 0.8;
+const E51_VN = 0.025;
+const E51_DB = 20 * Math.log10(E51_VS / E51_VN);
+// Örnek 2: Shannon, Wi-Fi benzeri kanal
+const E52_B = 20e6;
+const E52_DB = 25;
+const E52_C = E52_B * Math.log2(1 + 10 ** (E52_DB / 10));
+const E52_TARGET = 300e6;
+const E52_NEED_DB = 10 * Math.log10(2 ** (E52_TARGET / E52_B) - 1);
+// Örnek 3: eşlik bitinin kaçırdığı hatalar
+const E53_N = 9;
+const E53_P = 1e-3;
+const E53_P1 = E53_N * E53_P * (1 - E53_P) ** (E53_N - 1);
+const E53_P2 = ((E53_N * (E53_N - 1)) / 2) * E53_P ** 2 * (1 - E53_P) ** (E53_N - 2);
+const sci = (v, d = 2) => {
+  const e = Math.floor(Math.log10(Math.abs(v)));
+  const sup = String(e).replace('-', '⁻').replace(/\d/g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]);
+  return `${fmt(v / 10 ** e, d)}·10${sup}`;
+};
+const hystSketch = sketch(
+  `${ARROW_DEF}${sym.arrow(40, 140, 360, 140, '')}${sym.arrow(60, 150, 60, 20, '')}${sym.text(355, 158, 'v_giriş', 'sk-t', 'end')}${sym.text(68, 22, 'v_çıkış', 'sk-t', 'start')}` +
+    `<path class="sk-s" d="M60 125 H250 V45 H350"/><path class="sk-s" stroke-dasharray="5 4" d="M350 45 H150 V125"/>` +
+    `${sym.arrow(200, 125, 235, 125)}${sym.arrow(300, 45, 265, 45)}${sym.text(150, 158, 'V_TL')}${sym.text(250, 158, 'V_TH')}` +
+    `<path class="sk-s" d="M150 98 H250"/>${sym.text(200, 92, 'ΔV_H')}${sym.text(40, 49, '5 V', 'sk-t', 'end')}${sym.text(40, 129, '0', 'sk-t', 'end')}`,
+  380,
+  170,
+);
 const hyst5 = (x) => (VCC * P(x, 'R_in').resistance) / (P(x, 'R_in').resistance + P(x, 'R_f').resistance);
 const PAR_CODE = `// Cift eslik (even parity) ile hata sezme
 const byte VERI = 0x5A;          // gonderilecek 8 bit: 0101 1010
@@ -394,7 +430,6 @@ export const L32 = [
       { h: 'Neden modülasyon?' },
       { p: 'Ses gibi düşük frekanslı bir mesaj doğrudan yayınlanamaz: anten boyu dalga boyuyla orantılıdır ve bütün vericiler aynı bandı kullanırdı. Mesaj, yüksek frekanslı bir **taşıyıcının** genliğine (AM), frekansına (FM) ya da fazına (PM) bindirilir; her vericiye ayrı bir taşıyıcı frekansı verilir.' },
       { p: `Sayılarla bak: bir anten, boyu dalga boyunun (λ = c / f) dörtte biri kadar olduğunda verimli ışır. 1 kHz’lik bir ses tonu için λ/4 = ${fmt(lambda4(1e3) / 1000, 0)} km eder, yani anten kurmak olanaksızdır. Aynı ses 1 MHz’lik bir orta dalga taşıyıcısına bindirilince λ/4 = ${fmt(lambda4(1e6), 0)} m olur: bir yayın direği. Modülasyon, mesajı anteni ve kanalı olan bir frekans bölgesine **taşır**; mesajın kendisi değişmez.` },
-      { box: 'life', text: 'Orta dalga (MW) radyo yayını bugün de AM kullanır. Alıcının en basit hâli, bu dersteki zarf dedektörüdür: bir diyot, bir direnç ve bir kondansatör. Kristal radyolar pilsiz çalışır, çünkü gereken bütün enerji antenden gelen sinyalin kendisidir.' },
       { h: 'AM dalgası nereden çıkar?' },
       { p: 'Mesaj tek bir ton olsun: v_m(t) = A_m·cos ω_m t. AM’de taşıyıcının genliği sabit A_c yerine A_c + v_m(t) olur. A_c parantezine alınırsa **modülasyon indeksi** m = A_m / A_c ortaya çıkar: mesajın taşıyıcıya göre bağıl büyüklüğü. m ≤ 1 kaldıkça genlik hiç negatif olmaz ve tepeleri birleştiren eğri (**zarf**) mesajın kendisidir.' },
       { formula: 'v(t) = A_c·[1 + m·cos ω_m t]·sin ω_c t  =  A_c·sin ω_c t + (m·A_c/2)·sin(ω_c − ω_m)t + (m·A_c/2)·sin(ω_c + ω_m)t', where: 'm: modülasyon indeksi (0…1). Çarpım, trigonometrik özdeşlikle üç sinüsün toplamına açılır: taşıyıcı, alt yan bant, üst yan bant.' },
@@ -402,7 +437,7 @@ export const L32 = [
       { fig: amPlot, caption: 'AM dalgası ve zarfı. Zarftan: m = (V_max − V_min) / (V_max + V_min).' },
       { fig: spectrum('f_c', 'f_m', ['A_c', 'm·A_c / 2']), caption: 'AM spektrumu. Bilgi yan bantlardadır; tek tonlu mesajda bant genişliği 2·f_m.' },
       { p: 'Mesaj birçok frekans içerdiğinde (konuşma, müzik) her bileşen kendi yan bant çiftini üretir: f_c’nin altında mesaj spektrumunun ayna görüntüsü, üstünde kendisi durur. Bu yüzden AM’nin bant genişliği **mesajdaki en yüksek frekansın iki katıdır**.' },
-      { p: `Simülatördeki sinyal jeneratörünün modülasyon girişi yoktur. Bu yüzden AM dalgası **denklemin sağ tarafından** kurulur: seri bağlı üç jeneratör, taşıyıcı ${FC1} Hz / ${AC1} V, yan bantlar ${FC1 - FM1} Hz ve ${FC1 + FM1} Hz / ${ASB1} V. Toplamları tam olarak f_m = ${FM1} Hz ile modüle edilmiş bir AM dalgasıdır ve m = 2·A_yb / A_c olur. Spektrum çizimi soyut değildir: devrede gerçekten üç ayrı kaynak olarak duruyor.` },
+      { p: `Simülatördeki sinyal jeneratörünün modülasyon girişi yoktur. Bu yüzden AM dalgası **denklemin sağ tarafından** kurulur: seri bağlı üç jeneratör, taşıyıcı ${FC1} Hz / ${AC1} V, yan bantlar ${FC1 - FM1} Hz ve ${FC1 + FM1} Hz / ${ASB1} V. Toplamları tam olarak f_m = ${FM1} Hz ile modüle edilmiş bir AM dalgasıdır ve m = 2·A_yb / A_c olur.` },
       { h: 'Güç: bilgi nerede taşınır?' },
       { p: 'Genliği A olan bir sinüs R direncinde ortalama A²/(2R) güç harcar. Taşıyıcının payı A_c²/(2R), her yan bandınki (m·A_c/2)²/(2R) = m²·A_c²/(8R). İki yan bant toplam m²·A_c²/(4R) eder. Oranı alıp A_c²/(4R) ile sadeleştirince aşağıdaki sonuç çıkar. Taşıyıcı hiç bilgi taşımaz: frekansı ve genliği mesajdan bağımsızdır, yalnızca alıcıya “zarf burada” diye referans verir.' },
       { formula: 'P_yan bant / P_toplam = m² / (2 + m²)', where: 'm = 1’de bile gücün yalnız üçte biri bilgi taşır; taşıyıcı bastırılmış (DSB-SC) ve tek yan bant (SSB) yöntemleri bu yüzden geliştirilmiştir.' },
@@ -456,7 +491,6 @@ export const L32 = [
           { q: 'Zarf dedektörünün çıkışında mesajın yanında bir DC seviye de görülür. Nereden gelir, nasıl ayrılır?', a: 'Taşıyıcı genliğinden (A_c, eksi diyot düşümü). Seri bir kondansatör DC’yi atar; gerçek alıcılarda bu DC seviye otomatik kazanç kontrolü için kullanılır.' },
           { q: 'm = 0,8 iken izin verilen en büyük RC, m = 0,4’tekinin kaç katıdır (f_m aynı)?', a: `√(1 − m²)/m oranı: (0,6/0,8) / (0,917/0,4) ≈ ${fmt(CHK13)}. Derin modülasyonda pencere üçte birine daralır.` },
           { q: 'Bu deneyde taşıyıcıyı 50 kHz yapıp RC penceresini genişletebilir misin?', a: 'Hayır: simülatördeki jeneratör en çok 5 kHz üretir. Gerçekte taşıyıcıyı yükseltmek pencereyi genişletir, çünkü alt sınır 1/f_c küçülür.' },
-          { q: 'Bir yan bant tamamen süzülse (SSB) mesaj kaybolur mu?', a: 'Hayır: iki yan bant aynı bilgiyi ayna görüntüsü olarak taşır. Ama zarf artık mesajı izlemez; alıcı taşıyıcıyı yerelde yeniden üretip çarpan bir (eşevreli) dedektör kullanmalıdır.' },
         ],
       },
     ],
@@ -927,19 +961,73 @@ export const L32 = [
     parts: ['Sinyal jeneratörü × 2 (veri sinyali, girişim)', 'LM393 karşılaştırıcı', 'Dirençler', 'Multimetre', 'Osiloskop', 'Arduino Uno (eşlik biti kodu)'],
     goals: ['Sinyal–gürültü oranını dB olarak hesaplamak', 'Shannon kapasitesini ve bant genişliği–SNR takasını kullanmak', 'Karar devresine histerezis ekleyerek gürültü bağışıklığı sağlamak', 'Eşlik bitiyle tek bit hatasını sezmek ve sınırını bilmek'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Bir modemin hızını, bir Wi-Fi bağlantısının duvarın arkasında neden yavaşladığını, uzay sondalarının neden birkaç watt’la milyarlarca kilometreden veri gönderebildiğini aynı iki sayı belirler: kanalın bant genişliği ve sinyalin gürültüye oranı. Bu derste bu oranı ölçmeyi, onunla bir kanalın taşıyabileceği en yüksek bit hızını bulmayı ve gürültünün yine de bozduğu bitlere karşı iki savunmayı (histerezis ve eşlik biti) göreceksin.' },
       { h: 'Gürültü ve SNR' },
-      { p: 'Her kanal sinyale gürültü ekler: dirençlerin ısıl gürültüsü (P_n = k·T·B — bant genişliğiyle orantılı), yarı iletken gürültüsü, başka vericilerden girişim. Alıcının başarısını gürültünün mutlak değeri değil, sinyale **oranı** belirler:' },
+      { p: 'Her kanal sinyale gürültü ekler: dirençlerin ısıl gürültüsü (P_n = k·T·B, bant genişliğiyle orantılı), yarı iletken gürültüsü, başka vericilerden girişim. Alıcının başarısını gürültünün mutlak değeri değil, sinyale **oranı** belirler:' },
       { formula: 'SNR = P_s / P_n = (V_s,rms / V_n,rms)²        SNR_dB = 10·log₁₀(P_s/P_n) = 20·log₁₀(V_s / V_n)', where: 'Aynı dirençte ölçülen RMS gerilimler. İki sinüs için RMS oranı tepe oranına eşittir.' },
+      { p: '**Neden bir yerde 10, öbüründe 20?** Desibel tanım gereği güç oranının 10·log₁₀’udur. Güç gerilimin karesiyle orantılı olduğundan (P = V²/R) log₁₀(V²) = 2·log₁₀V olur ve gerilim oranında çarpan 20’ye çıkar. Logaritma, çarpılan kazançları ve kayıpları toplanabilir hâle getirir: 20 dB’lik bir yükselteçten sonra 6 dB’lik bir kayıp, net 14 dB demektir.' },
+      { table: { head: ['dB', 'Güç oranı', 'Gerilim oranı'], rows: dbTable } },
+      { formula: 'V_n,rms = √(4·k·T·R·B)', where: `Isıl (Johnson) gürültü; k = 1,38·10⁻²³ J/K. Örneğin 10 kΩ, 300 K ve 10 kHz bant için ≈ ${fmt(vTherm(1e4, 1e4) * 1e6)} µV. Gürültü B ile büyüdüğünden süzgeç bandını gereğinden geniş tutmak SNR’yi düşürür.` },
       { h: 'Shannon kapasitesi' },
       { formula: 'C = B · log₂(1 + SNR)   [bit/s]', where: 'B: bant genişliği (Hz), SNR: doğrusal güç oranı (dB değil!). Bu hızın altında, uygun kodlamayla hata olasılığı istenildiği kadar küçültülebilir; üstünde hiçbir yöntemle hatasız iletim olmaz.' },
+      { p: 'Sezgisel kaynağı şudur: gürültü genliği V_n iken alıcı birbirinden yaklaşık V_n kadar ayrık seviyeleri güvenle ayırabilir; toplam genlik √(P_s + P_n) olduğundan ayırt edilebilir seviye sayısı M ≈ √(1 + SNR) olur. Nyquist’in 2B sembol/s’siyle çarpınca 2B·log₂√(1 + SNR) = B·log₂(1 + SNR) çıkar. (Bu bir türetme değil, akılda tutma yoludur; Shannon’ın ispatı olasılık kuramıyla yapılır.)' },
       { fig: snrPlot, caption: 'Hz başına kapasite. Yüksek SNR’de her 3 dB yaklaşık 1 bit/s/Hz kazandırır; bant genişliği ise kapasiteyi doğrusal artırır.' },
+      { p: 'Grafikteki kesikli doğru şuradan gelir: SNR ≫ 1 iken log₂(1 + SNR) ≈ log₂SNR = SNR_dB / (10·log₁₀2) ≈ SNR_dB / 3,01. SNR ≪ 1 iken ise ln(1 + x) ≈ x olduğundan C ≈ 1,44·B·SNR: kapasite güçle doğrusal artar. İlk bölgede bant genişliği, ikinci bölgede güç daha değerlidir.' },
       { h: 'Karar devresinde histerezis' },
       { p: 'Tek eşikli bir karşılaştırıcı, sinyal eşikten geçerken üzerindeki gürültü yüzünden defalarca konum değiştirir: tek bir kenar yerine bir **darbe salvosu** çıkar. Çıkıştan + girişe pozitif geri besleme (Schmitt) iki eşik oluşturur; gürültünün tepe-tepe değeri eşikler arasındaki farktan küçük kaldıkça çıkış tek kez değişir.' },
+      { fig: hystSketch, caption: 'Histerezisli karar devresinin aktarım eğrisi: giriş yükselirken V_TH’de, düşerken V_TL’de geçiş olur. Aradaki bölgede çıkış önceki durumunu korur.' },
+      { p: 'Eşikleri süperpozisyonla bulabilirsin. + girişin gerilimi, girişten R_in üzerinden ve çıkıştan R_f üzerinden gelen katkıların ağırlıklı ortalamasıdır: v₊ = (v_giriş·R_f + v_çıkış·R_in) / (R_in + R_f). Geçiş, v₊ referansa (burada 2,5 V) eşit olduğunda olur. Çıkış 0 iken bunu v_giriş için çözünce V_TH = V_ref·(1 + R_in/R_f); çıkış V_CC iken V_TL = V_ref·(1 + R_in/R_f) − V_CC·R_in/R_f. Fark V_CC·R_in/R_f’dir.' },
       { formula: 'ΔV_H = V_TH − V_TL ≈ V_CC · R_in / (R_in + R_f)        koşul:  ΔV_H > V_gürültü,tepe-tepe', where: 'R_in: sinyalle + giriş arasındaki direnç, R_f: çıkıştan + girişe geri besleme. Bedeli: karar anı gecikir ve ΔV_H’den küçük sinyaller hiç algılanmaz.' },
+      { p: 'Bu yaklaşık formül + düğümündeki sıçramadır ve girişe göre eşik farkı V_CC·R_in/R_f’den biraz küçüktür. R_f ≫ R_in iken ikisi neredeyse aynıdır; R_f küçüldükçe ayrılırlar. Bu derste (ve görev adımlarındaki hesapta) güvenli tarafta kalmak için yaklaşık formül kullanılır: onunla seçilen R_f gerçekte biraz daha geniş bir histerezis verir.' },
+      { table: { head: ['R_f', 'V_CC·R_in/(R_in + R_f)', 'V_CC·R_in/R_f', 'Simülatörde V_TH − V_TL'], rows: HY_SIM.map(([rf, th, tl]) => [`${rf / 1000} kΩ`, `${fmt((VCC * RIN5) / (RIN5 + rf), 3)} V`, `${fmt((VCC * RIN5) / rf, 3)} V`, `${fmt(th, 2)} − ${fmt(tl, 3)} = ${fmt(th - tl, 3)} V`]) } },
       { h: 'Hata sezme: eşlik biti' },
-      { p: 'Gürültü yine de bir biti çevirebilir. Gönderici veriye, 1’lerin toplam sayısını çift yapan bir **eşlik biti** ekler; alıcı sayıyı yeniden hesaplar. Tek sayıda bit hatası yakalanır, **çift sayıda hata gözden kaçar** ve hatanın yeri bilinmez. Daha güçlü kodlar (CRC, Hamming) daha çok artıklıkla daha fazlasını sezer ya da düzeltir — Shannon’ın vaat ettiği “kodlamayla hatasız iletim”in ilk adımıdır.' },
-      { box: 'tip', text: 'Simülatörde rastgele gürültü kaynağı yoktur. Bu derste “gürültü” yerine veri sinyaline seri bağlı 430 Hz’lik küçük bir sinüs (belirli bir girişim) kullanılıyor; SNR tanımı ve histerezisin etkisi aynen geçerlidir ama bit hata oranı (BER) gibi istatistiksel büyüklükler ölçülemez.' },
+      { p: 'Gürültü yine de bir biti çevirebilir. Gönderici veriye, 1’lerin toplam sayısını çift yapan bir **eşlik biti** ekler; alıcı sayıyı yeniden hesaplar. Tek sayıda bit hatası yakalanır, **çift sayıda hata gözden kaçar** ve hatanın yeri bilinmez. Daha güçlü kodlar (CRC, Hamming) daha çok artıklıkla daha fazlasını sezer ya da düzeltir: Shannon’ın vaat ettiği “kodlamayla hatasız iletim”in ilk adımıdır.' },
+      { code: 'byte eslik(byte b) {            // XOR zinciri: her 1 sonucu ceviri\n  byte p = 0;\n  for (int i = 0; i < 8; i++)\n    p ^= (b >> i) & 1;            // i. biti en sağa kaydir, maskele\n  return p;                       // 1\'ler tekse 1, ciftse 0\n}' },
+      { p: 'XOR’un toplama mod 2 olması burada iş görür: her 1 biti p’yi çevirir, 0’lar dokunmaz. İki bit birden çevrilirse p iki kez çevrilir ve başa döner; eşliğin çift hatayı görememesinin cebirsel nedeni budur.' },
+      { h: 'Çözümlü örnekler' },
+      {
+        example: {
+          title: 'Örnek 1: Ölçümden SNR’ye',
+          q: `Bir yükselteç çıkışında sinyal ${fmt(E51_VS, 1)} V RMS, sinyal kapalıyken ölçülen gürültü ${fmt(E51_VN * 1000, 0)} mV RMS. SNR’yi dB ve güç oranı olarak bul. Sinyal yarıya düşerse SNR kaç dB olur?`,
+          steps: [`Gerilim oranı ${fmt(E51_VS, 1)} / ${fmt(E51_VN, 3)} = ${fmt(E51_VS / E51_VN, 0)}.`, `SNR_dB = 20·log₁₀(${fmt(E51_VS / E51_VN, 0)}) ≈ ${fmt(E51_DB, 1)} dB.`, `Güç oranı = ${fmt(E51_VS / E51_VN, 0)}² = ${fmt((E51_VS / E51_VN) ** 2, 0)}.`, `Gerilim yarıya inince 20·log₁₀(0,5) ≈ −6 dB: ${fmt(E51_DB - 20 * Math.log10(2), 1)} dB.`],
+          result: `SNR ≈ ${fmt(E51_DB, 1)} dB (güç oranı ${fmt((E51_VS / E51_VN) ** 2, 0)}); sinyal yarıya inince ≈ ${fmt(E51_DB - 20 * Math.log10(2), 1)} dB. dB’de çarpanlar çıkarmaya dönüşür.`,
+          verify: [E51_DB, 30.1, 0.005],
+        },
+      },
+      {
+        example: {
+          title: 'Örnek 2: Band mı, güç mü?',
+          q: `Bir kablosuz kanal B = ${E52_B / 1e6} MHz ve SNR = ${E52_DB} dB. Shannon kapasitesi nedir? ${E52_TARGET / 1e6} Mbit/s için aynı bantta SNR kaç dB olmalı; bunun yerine bant iki katına çıkarılsa ne olur?`,
+          steps: [`${E52_DB} dB → SNR = 10^(${E52_DB}/10) ≈ ${fmt(10 ** (E52_DB / 10), 1)}.`, `C = ${E52_B / 1e6}·10⁶ · log₂(${fmt(1 + 10 ** (E52_DB / 10), 1)}) ≈ ${E52_B / 1e6}·10⁶ · ${fmt(Math.log2(1 + 10 ** (E52_DB / 10)), 2)} ≈ ${fmt(E52_C / 1e6, 0)} Mbit/s.`, `${E52_TARGET / 1e6} Mbit/s için log₂(1 + SNR) = ${E52_TARGET / E52_B} → SNR = 2^${E52_TARGET / E52_B} − 1 = ${2 ** (E52_TARGET / E52_B) - 1} → ≈ ${fmt(E52_NEED_DB, 1)} dB.`, `Bant 40 MHz, SNR ${E52_DB} dB: C ≈ ${fmt((2 * E52_C) / 1e6, 0)} Mbit/s (bant genişliği doğrusal etki eder).`],
+          result: `Kapasite ≈ ${fmt(E52_C / 1e6, 0)} Mbit/s. Hedef için SNR’yi ≈ ${fmt(E52_NEED_DB - E52_DB, 0)} dB artırmak (gücü ≈ ${fmt(10 ** ((E52_NEED_DB - E52_DB) / 10), 0)} kat) ya da bantı iki katına çıkarmak gerekir; Wi-Fi’nin hızlanmak için kanalları birleştirmesi bu yüzdendir.`,
+          verify: [E52_C / 1e6, 166.2, 0.005],
+        },
+      },
+      {
+        example: {
+          title: 'Örnek 3: Eşlik biti neyi kaçırır?',
+          q: `8 veri + 1 eşlik bitlik çerçevelerde her bit birbirinden bağımsız olarak p = ${sci(E53_P, 0)} olasılıkla bozuluyor. Bir çerçevede tam bir hata (sezilir) ve tam iki hata (sezilmez) olasılıkları nedir?`,
+          steps: [`Tam bir hata: n·p·(1 − p)^(n−1) = ${E53_N} · ${sci(E53_P, 0)} · ${fmt((1 - E53_P) ** (E53_N - 1), 4)} ≈ ${sci(E53_P1)}.`, `Tam iki hata: C(${E53_N}, 2)·p²·(1 − p)^(n−2) = ${(E53_N * (E53_N - 1)) / 2} · ${sci(E53_P ** 2, 0)} · ${fmt((1 - E53_P) ** (E53_N - 2), 4)} ≈ ${sci(E53_P2)}.`, `Oran: sezilemeyen çift hata, tek hatadan ≈ ${fmt(E53_P1 / E53_P2, 0)} kat daha seyrek.`],
+          result: `Tek hata ≈ ${sci(E53_P1)}, sezilmeyen çift hata ≈ ${sci(E53_P2)}. p küçükken eşlik biti hataların büyük çoğunluğunu yakalar; p büyüdükçe (ya da hatalar patlama hâlinde geldikçe) yetersiz kalır ve CRC gerekir.`,
+          verify: [E53_P2, 3.57e-5, 0.01],
+        },
+      },
+      { h: 'Sık hatalar ve simülatörle fark' },
       { box: 'mistake', text: 'Shannon formülüne dB değerini doğrudan yazmak. 30 dB → SNR = 10³; log₂(1 + 30) değil log₂(1 + 1000) alınır.' },
+      { box: 'mistake', text: 'Gürültüyü tepe değeriyle, sinyali RMS ile (ya da tersi) karşılaştırmak. SNR’de iki taraf aynı ölçüyle alınmalıdır; multimetrenin AC kademesi RMS gösterir.' },
+      { box: 'mistake', text: 'Histerezisi “ne kadar çok o kadar iyi” sanmak. ΔV_H sinyalin kendi salınımına yaklaşınca çıkış hiç değişmez; ayrıca geniş histerezis karar anını kaydırır ve bit kenarlarını geciktirir.' },
+      { box: 'tip', text: 'Simülatörde rastgele gürültü kaynağı yoktur. Bu derste “gürültü” yerine veri sinyaline seri bağlı 430 Hz’lik küçük bir sinüs (belirli bir girişim) kullanılıyor; SNR tanımı ve histerezisin etkisi aynen geçerlidir ama bit hata oranı (BER) gibi istatistiksel büyüklükler ölçülemez.' },
+      { list: ['Dirençlerin ısıl gürültüsü modellenmez: simülatördeki 10 kΩ tamamen sessizdir.', 'Jeneratörler 50 Ω çıkış dirençlidir ve en çok 5 kHz üretir. R_in = 10 kΩ’a eklenen 2 × 50 Ω eşikleri yüzde birin altında kaydırır.', 'LM393 açık kollektörlüdür; HIGH seviyesini 1 kΩ pull-up verir ve R_f bu düğümü biraz yükler. Model anlıktır: yayılma gecikmesi yoktur.'] },
+      { recap: ['SNR_dB = 10·log(P_s/P_n) = 20·log(V_s/V_n); dB çarpımları toplamaya çevirir.', 'Isıl gürültü √(4kTRB): bant genişledikçe gürültü de büyür.', 'Shannon: C = B·log₂(1 + SNR), SNR doğrusal. Yüksek SNR’de 3 dB ≈ 1 bit/s/Hz; düşük SNR’de C ≈ 1,44·B·SNR.', 'Schmitt eşikleri süperpozisyondan: giriş tarafında ΔV = V_CC·R_in/R_f; yaklaşık V_CC·R_in/(R_in + R_f) güvenli taraftadır. Koşul ΔV_H > gürültü tepe-tepe.', 'Eşlik biti tek sayıda bit hatasını sezer; çift hataları kaçırır, düzeltme yapmaz.'] },
+      {
+        check: [
+          { q: 'Bir kanalın SNR’si 3 dB artırılırsa yüksek SNR bölgesinde kapasite ne kadar değişir? B iki katına çıkarılırsa?', a: '3 dB güç oranını ikiye katlar: log₂ yaklaşık 1 artar, yani Hz başına ≈ 1 bit/s. B’yi ikiye katlamak (aynı SNR’de) kapasiteyi doğrudan iki katına çıkarır; ama gerçekte gürültü de B ile büyüdüğünden SNR biraz düşer.' },
+          { q: 'R_in = 10 kΩ, R_f = 150 kΩ, V_CC = 5 V, referans 2,5 V. Girişe göre V_TH ve V_TL kaçtır?', a: `V_TH = 2,5·(1 + 10/150) ≈ ${fmt(2.5 * (1 + 1 / 15))} V; V_TL = V_TH − 5·10/150 ≈ ${fmt(2.5 * (1 + 1 / 15) - 5 / 15)} V. Fark ≈ ${fmt(5 / 15)} V; yaklaşık formül ${fmt(50 / 160, 3)} V verirdi.` },
+          { q: 'Gürültü tepe-tepe değeri 0,3 V iken R_f = 220 kΩ yeterli olur mu?', a: 'Hayır: girişe göre histerezis yalnız ≈ 0,23 V, gürültünün tepe-tepe değerinden küçük. Eşik geçişlerinde yine fazladan darbe çıkabilir.' },
+          { q: '0xA5 baytının çift eşlik biti nedir? Kanalda 0x81 maskesiyle iki bit çevrilirse alıcı ne der?', a: '1010 0101’de dört tane 1 var: eşlik biti 0. 0x81 iki biti çevirir, 1’lerin sayısı yine çift kalır: alıcı “Hata yok” der, hata gözden kaçar.' },
+        ],
+      },
     ],
     setup() {
       const L = lab();
