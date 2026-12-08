@@ -1139,6 +1139,7 @@ export class CircuitView {
     if (this.soldering && mode !== 'solder') this._endSolder();
     this.mode = mode;
     this.pendingTerm = null;
+    this.wireDrag = null;
     this.previewLine.visible = false;
     if (mode !== 'probe') this.clearProbe();
     this.renderer.domElement.dataset.mode = mode;
@@ -1478,6 +1479,29 @@ export class CircuitView {
     return best;
   }
 
+  /** Parmak için tolerans: ekranda dokunulan noktaya en yakın uç (r piksel içinde), yoksa null. */
+  _touchTerm(e, r = 24) {
+    if (!this.circuit) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    let best = null;
+    let bd = r * r;
+    for (const c of this.circuit.components) {
+      this.circuit.terminalsOf(c).forEach((_, t) => {
+        v.copy(this.terminalPoint(c.id, t)).project(this.camera);
+        if (v.z > 1) return;
+        const dx = rect.left + ((v.x + 1) / 2) * rect.width - e.clientX;
+        const dy = rect.top + ((1 - v.y) / 2) * rect.height - e.clientY;
+        const d = dx * dx + dy * dy;
+        if (d < bd) {
+          bd = d;
+          best = { id: c.id, t };
+        }
+      });
+    }
+    return best;
+  }
+
   _termFromHit(hit) {
     if (!hit) return null;
     if (hit.kind === 'comp') {
@@ -1633,7 +1657,60 @@ export class CircuitView {
   }
 
   /** Çok parmaklı harekete geçerken süren tek parmak işlemini bitirir */
+  /** Kablo aracında uçtan başlayan basışın bitişi (bkz. _onDown). */
+  _endWireDrag(e) {
+    const wd = this.wireDrag;
+    const down = this.downInfo;
+    this.wireDrag = null;
+    this.downInfo = null;
+    this.controls.enabled = true;
+    const same = (p, q) => p && q && p.id === q.id && p.t === q.t;
+    const cancel = () => {
+      if (wd.hadPending) return;
+      this.pendingTerm = null;
+      this.previewLine.visible = false;
+    };
+    if (e.type === 'pointercancel' || !this.circuit) return cancel();
+    const moved = down ? Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 : false;
+    let end = null;
+    if (moved) {
+      this._setPointer(e);
+      const hit = this._pick();
+      end = (hit ? this._termFromHit(hit) : null) || (e.pointerType === 'touch' ? this._touchTerm(e) : null);
+      if (end) end = { id: end.id, t: end.t };
+    }
+    const connect = (a, b) => {
+      this.pendingTerm = { id: b.id, t: b.t };
+      this.previewLine.visible = false;
+      this.termHalo.visible = false;
+      this.cb.onConnect?.(a, b);
+      this.cb.onStatus?.('Kablo eklendi. Devam etmek için sonraki ucu seçin ya da Esc.');
+    };
+    // sürükleyerek çekildi: basılan uçtan bırakılan uca
+    if (moved && end && !same(end, wd.start)) return connect(wd.start, end);
+    this.previewLine.visible = false;
+    // boşlukta bırakılan sürükleme: kablo yok, önceki durum korunur
+    if (moved && !end) {
+      if (!wd.hadPending) this.cb.onStatus?.(`Başlangıç: ${this.termName(wd.start)}. Şimdi ikinci ucu seçin (iptal: Esc).`);
+      return;
+    }
+    // dokunma (ya da aynı uçta bırakılan küçük kayma)
+    if (!wd.hadPending) {
+      this.cb.onStatus?.(`Başlangıç: ${this.termName(wd.start)}. Şimdi ikinci ucu seçin (iptal: Esc).`);
+      return;
+    }
+    if (same(wd.start, this.pendingTerm)) return;
+    connect(this.pendingTerm, wd.start);
+  }
+
   _releaseForGesture() {
+    if (this.wireDrag) {
+      if (!this.wireDrag.hadPending) {
+        this.pendingTerm = null;
+        this.previewLine.visible = false;
+      }
+      this.wireDrag = null;
+    }
     this._releaseAll();
     const drag = this.drag;
     this.drag = null;
@@ -1662,6 +1739,18 @@ export class CircuitView {
       this.box = { x0: e.clientX - rect.left, y0: e.clientY - rect.top, rect, add: e.shiftKey || e.ctrlKey || e.metaKey, area: true };
       this.controls.enabled = false;
       this.renderer.domElement.setPointerCapture(e.pointerId);
+      return;
+    }
+    // kablo aracı: bir uca (pin/delik) basılınca kamera kilitlenir; parmak/fare sürüklenip başka uçta bırakılırsa kablo çekilir,
+    // yerinde bırakılırsa eskisi gibi "dokun-dokun" çalışır. Boşluktan başlayan hareket kamerayı döndürmeye devam eder.
+    if (this.mode === 'wire') {
+      const term = (hit ? this._termFromHit(hit) : null) || (e.pointerType === 'touch' ? this._touchTerm(e) : null);
+      if (!term) return;
+      this.wireDrag = { pointerId: e.pointerId, start: { id: term.id, t: term.t }, hadPending: !!this.pendingTerm };
+      if (!this.pendingTerm) this.pendingTerm = { id: term.id, t: term.t };
+      this.controls.enabled = false;
+      this._stopOrbit();
+      this.renderer.domElement.setPointerCapture?.(e.pointerId);
       return;
     }
     if (this.mode !== 'select') return;
@@ -1957,6 +2046,10 @@ export class CircuitView {
       }
       this.select({ kind: 'multi', ids: [...(b.add ? this.selectedIds() : []), ...ids] });
       return;
+    }
+    if (this.wireDrag) {
+      if (e.pointerId !== this.wireDrag.pointerId) return;
+      return this._endWireDrag(e);
     }
     if (!this.circuit || !this.downInfo) return;
     const moved = Math.hypot(e.clientX - this.downInfo.x, e.clientY - this.downInfo.y) > 5;
