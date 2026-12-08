@@ -377,7 +377,10 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 
 **Öğretici simülasyon:** 32 seviyede 199 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13 ve 20–21, 114 ders) ve **🎓 Üniversite** (Seviye 14–19 ve 22–32, 85 ders; Kırıkkale Üniversitesi Elektrik-Elektronik Mühendisliği lisans öğretim planındaki derslere göre). Her ders dört bölümden oluşur:
 
-- **📖 Konu:** teori, formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata / çözümlü örnek” kutuları, etkileşimli hesap araçları.
+- **📖 Konu:** üstte içindekiler şeridi ve tahmini okuma süresi; teori ve “neden böyle?” açıklamaları (üniversite derslerinde türetmeler), formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata” kutuları, etkileşimli hesap araçları. Her dersin anlatımı aynı iskeleti izler:
+  - **Çözümlü örnekler** (ders başına en az 2, kolaydan zora): verilenler, numaralı çözüm adımları ve vurgulu sonuç; çözüm önce kendin denemen için gizlidir (“Çözümü göster”). Örneklerdeki sayılar elle yazılmaz, ders dosyasındaki sabitlerden hesaplanır ve testte doğrulanır; devreyle ilgili olanlar simülatörde de denenmiştir.
+  - **Simülatör ile gerçek dünya farkı:** simülatörde modellenmeyen etkiler (ör. kapı gecikmesi, motor endüktansı, ADC dönüşüm süresi) açıkça belirtilir.
+  - **Özet** (4–6 madde) ve **Kendini sına** (4–5 soru, “Cevabı göster”; puanlanmaz, sınavdan ayrıdır).
 - **🔧 Uygulama:** tek tıkla kurulan başlangıç devresi; *kur/yap* adımları simülasyon tarafından otomatik kontrol edilir, *ölç* adımlarında değeri aletten okuyup yazarsın (simülasyondaki gerçek değerle ±%5 karşılaştırılır), ayrıca *hesapla*, *tahmin et* ve *gözlemle* adımları. Her adımdan sonra “🔎 Neden?” açıklaması.
 - **❓ Sınav:** açıklamalı çoktan seçmeli sorular.
 - **📝 Özet:** akılda kalması gerekenler ve “kendin dene” görevleri. İlerleme otomatik kaydedilir.
