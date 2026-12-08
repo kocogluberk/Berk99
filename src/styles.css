@@ -509,6 +509,27 @@ kbd { background: var(--panel-3); border: 1px solid var(--line-2); border-radius
 .ls-box.life { border-left-color: var(--ok); }
 .ls-box.example { border-left-color: var(--warn); }
 .ls-box.history { border-left-color: #a371f7; }
+/* konu anlatımı: içindekiler, çözümlü örnek, özet, kendini sına */
+.ls-toc { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 0 0 10px; }
+.ls-toc .t { font-size: 11px; color: var(--muted); margin-right: 4px; }
+.ls-toc button { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-toc button:hover { border-color: var(--accent); }
+.ls-ex { margin: 12px 0; padding: 9px 11px; border: 1px solid var(--line); border-left: 2px solid var(--warn); border-radius: 0 var(--radius) var(--radius) 0; background: var(--panel-2); font-size: 12.5px; }
+.ls-ex > b, .ls-recap > b, .ls-self > b { display: block; margin-bottom: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.ls-ex .q { color: var(--text-strong); }
+.ls-ex .g { margin-top: 4px; color: var(--muted); }
+.ls-ex details, .ls-self details { margin-top: 6px; }
+.ls-ex summary, .ls-self summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.ls-ex details[open] summary { margin-bottom: 4px; }
+.ls-ex ol { margin: 4px 0; padding-left: 20px; }
+.ls-ex li { margin: 3px 0; }
+.ls-ex .r { margin-top: 6px; padding: 5px 8px; border-radius: var(--radius); background: var(--input-bg); border: 1px solid var(--line); color: var(--text-strong); }
+.ls-recap { margin: 16px 0 10px; padding: 9px 11px; border: 1px solid var(--line); border-left: 2px solid var(--ok); border-radius: 0 var(--radius) var(--radius) 0; background: var(--panel-2); font-size: 12.5px; }
+.ls-recap ul { margin: 0; padding-left: 18px; }
+.ls-self { margin: 10px 0; padding: 9px 11px; border: 1px solid var(--line); border-left: 2px solid var(--accent); border-radius: 0 var(--radius) var(--radius) 0; background: var(--panel-2); font-size: 12.5px; }
+.ls-self summary { color: var(--text-strong); font-weight: 500; list-style-position: outside; }
+.ls-self summary .n { display: inline-block; min-width: 18px; color: var(--muted); font: 11px var(--mono); }
+.ls-self .a { margin: 4px 0 2px 18px; padding: 5px 8px; border-radius: var(--radius); background: var(--input-bg); border: 1px solid var(--line); }
 .ls-tablewrap { overflow-x: auto; }
 .ls-table { margin: 8px 0; font-size: 12px; }
 .ls-table td, .ls-table th { white-space: normal; padding: 4px 6px; text-align: left; font-family: var(--ui); }

@@ -44,6 +44,23 @@ export function parseNum(s) {
 }
 
 const KIND_TAG = { do: '🔧 Kur / yap', measure: '📏 Ölç', calc: '🧮 Hesapla', observe: '👀 Gözlemle', predict: '🤔 Tahmin et' };
+/** Çözümlü örnek: soru ve verilenler açık, çözüm "Çözümü göster" ile açılır */
+function exampleHTML(e, seen) {
+  const given = e.given ? `<div class="g"><b>Verilenler:</b> ${md(Array.isArray(e.given) ? e.given.join(' · ') : e.given)}</div>` : '';
+  return `<div class="ls-ex"><b>✏️ ${esc(e.title || 'Çözümlü örnek')}</b><div class="q">${autoLink(md(e.q || ''), seen)}</div>${given}<details><summary>Çözümü göster</summary><ol>${(e.steps || []).map((x) => `<li>${md(x)}</li>`).join('')}</ol>${e.result ? `<div class="r"><b>Sonuç:</b> ${md(e.result)}</div>` : ''}</details></div>`;
+}
+/** Anlatımın kelime sayısı (okuma süresi tahmini için) */
+export function theoryWords(theory) {
+  const txt = [];
+  const add = (v) => {
+    if (typeof v === 'string') txt.push(v.replace(/<[^>]*>/g, ' '));
+    else if (Array.isArray(v)) v.forEach(add);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'fig') add(x);
+  };
+  add(theory);
+  return txt.join(' ').split(/\s+/).filter(Boolean).length;
+}
+
 const BOX = {
   tip: ['💡', 'İpucu'],
   warn: ['⚠️', 'Dikkat'],
@@ -520,7 +537,10 @@ export class LessonPanel {
     const seen = new Set();
     const blocks = (l.theory || [])
       .map((b, i) => {
-        if (b.h) return `<h3>${md(b.h)}</h3>`;
+        if (b.h) return `<h3 id="ls-h${i}">${md(b.h)}</h3>`;
+        if (b.example) return exampleHTML(b.example, seen);
+        if (b.recap) return `<div class="ls-recap"><b>📌 Özet</b><ul>${b.recap.map((x) => `<li>${autoLink(md(x), seen)}</li>`).join('')}</ul></div>`;
+        if (b.check) return `<div class="ls-self"><b>🧠 Kendini sına</b><div class="hint">Önce kendin cevapla, sonra aç. Puanlanmaz.</div>${b.check.map((c, k) => `<details><summary><span class="n">${k + 1}</span>${md(c.q)}</summary><div class="a">${md(c.a)}</div></details>`).join('')}</div>`;
         if (b.p) return `<p>${autoLink(md(b.p), seen)}</p>`;
         if (b.list) return `<ul>${b.list.map((x) => `<li>${autoLink(md(x), seen)}</li>`).join('')}</ul>`;
         if (b.steps) return `<ol>${b.steps.map((x) => `<li>${md(x)}</li>`).join('')}</ol>`;
@@ -542,7 +562,11 @@ export class LessonPanel {
         return '';
       })
       .join('');
-    return `<div class="ls-theory">${blocks}</div>
+    // uzun anlatımlarda içindekiler şeridi ve tahmini okuma süresi
+    const heads = (l.theory || []).map((b, i) => (b.h ? [i, b.h] : null)).filter(Boolean);
+    const words = theoryWords(l.theory || []);
+    const toc = heads.length >= 4 ? `<nav class="ls-toc"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} dk okuma</span>${heads.map(([i, h]) => `<button type="button" data-h="ls-h${i}">${md(h)}</button>`).join('')}</nav>` : '';
+    return `${toc}<div class="ls-theory">${blocks}</div>
       <div class="ls-cta"><button type="button" class="primary ls-go">🔧 Uygulamaya geç →</button></div>`;
   }
 
@@ -648,6 +672,7 @@ export class LessonPanel {
       else if (l.world?.drone) this.opts.openDrone?.(l.world.drone);
     };
     r.querySelector('.ls-world')?.addEventListener('click', openWorld);
+    r.querySelectorAll('.ls-toc button').forEach((b) => b.addEventListener('click', () => r.querySelector(`#${b.dataset.h}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
     r.querySelectorAll('.ls-calc').forEach((el) => {
       const b = l.theory[Number(el.dataset.calc)].calc;
       const upd = () => {
