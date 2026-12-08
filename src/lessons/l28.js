@@ -135,6 +135,258 @@ const mod3Fig = sketch(
   172,
 );
 
+// ------------------------------------------------------------------ konu anlatımı: hesaplanan sayılar
+const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+/** Tam sayıyı uzun eksiyle yaz */
+const sn = (v) => (v < 0 ? `−${-v}` : String(v));
+/** n bitlik ikilik yazım (negatif sayılar ikiye tümleyen olarak maskelenir) */
+const toBin = (v, n) => (v & ((1 << n) - 1)).toString(2).padStart(n, '0');
+/** n bitlik deseni ikiye tümleyen olarak oku */
+const sval = (u, n) => (u >= 1 << (n - 1) ? u - (1 << n) : u);
+const SUB = '₀₁₂₃₄₅₆₇₈₉';
+/** Elde zincirli (ripple-carry) toplayıcı, bit bit: s[i] toplam, c[i] i. bite giren elde */
+function ripple(a, b, n, cin = 0) {
+  const s = [];
+  const c = [cin];
+  for (let i = 0; i < n; i++) {
+    const ai = (a >> i) & 1;
+    const bi = (b >> i) & 1;
+    s.push(ai ^ bi ^ c[i]);
+    c.push((ai & bi) | (c[i] & (ai ^ bi)));
+  }
+  const sum = s.reduce((t, v, i) => t + (v << i), 0);
+  return { s, c, sum, cout: c[n], v: c[n] ^ c[n - 1] };
+}
+const rippleSteps = (a, b, n, r) =>
+  r.s.map((si, i) => `Bit ${i}: ${(a >> i) & 1} + ${(b >> i) & 1} + elde ${r.c[i]} → S${SUB[i]} = ${si}, C${SUB[i + 1]} = ${r.c[i + 1]}`).join(' · ');
+
+// 28.1 — tam toplayıcı doğruluk tablosu ve elde için Karnaugh haritası
+const FA_ROWS = Array.from({ length: 8 }, (_, i) => {
+  const [a, b, c] = [(i >> 2) & 1, (i >> 1) & 1, i & 1];
+  return [a, b, c, a ^ b ^ c, (a & b) | (c & (a ^ b))];
+});
+const FA_CMIN = FA_ROWS.map((r, i) => (r[4] ? i : -1)).filter((i) => i >= 0);
+const GRAY2 = [0, 1, 3, 2]; // Karnaugh sütun sırası (BC: 00 01 11 10)
+const FA_KMAP = [0, 1].map((a) => [`A = ${a}`, ...GRAY2.map((bc) => String(FA_ROWS[(a << 2) | bc][4]))]);
+// Örnek 1: 5 − 7 (4 bit, A + B̅ + 1)
+const E1A = 5;
+const E1B = 7;
+const E1R = ripple(E1A, ~E1B & 15, 4, 1);
+// Örnek 2: 1011 + 0110 (işaretsiz 11 + 6, işaretli −5 + 6)
+const E2A = 0b1011;
+const E2B = 0b0110;
+const E2R = ripple(E2A, E2B, 4);
+// Örnek 3: 16 bitlik elde zincirinin gecikmesi
+const TG = 9; // ns, 74HC kapı gecikmesi (5 V, tipik mertebe)
+const E3N = 16;
+const E3T = E3N * 2 * TG + TG; // her bit eldede 2 kapı (VE + VEYA), sonda bir XOR
+const E3F = 1000 / E3T; // MHz
+
+// 28.2 — kod çözücü, NAND’den XOR, tehlike (hazard) zamanlaması, MUX ile fonksiyon
+const DEC_ROWS = [0, 1, 2, 3].map((v) => [String(v >> 1), String(v & 1), ...[0, 1, 2, 3].map((k) => (k === v ? '1' : '0'))]);
+const nand = (a, b) => 1 - (a & b);
+const XOR_ROWS = [0, 1, 2, 3].map((v) => {
+  const [a, b] = [v >> 1, v & 1];
+  const x = nand(a, b);
+  const p = nand(a, x);
+  const q = nand(b, x);
+  return [a, b, x, p, q, nand(p, q)].map(String);
+});
+const XOR_OK = XOR_ROWS.every((r) => Number(r[5]) === (Number(r[0]) ^ Number(r[1])));
+/** F(A,B,C) = Σm(1,2,4,7): 4→1 MUX’ta A,B seçme, C veri tarafında */
+const MUX_MT = [1, 2, 4, 7];
+const MUX_F = (v) => (MUX_MT.includes(v) ? 1 : 0);
+const MUX_D = [0, 1, 2, 3].map((ab) => {
+  const f0 = MUX_F(ab << 1);
+  const f1 = MUX_F((ab << 1) | 1);
+  return f0 === f1 ? String(f0) : f1 ? 'C' : 'C̅';
+});
+const MUX_CHECK = Array.from({ length: 8 }, (_, v) => {
+  const d = MUX_D[v >> 1];
+  const c = v & 1;
+  return (d === 'C' ? c : d === 'C̅' ? 1 - c : Number(d)) === MUX_F(v);
+}).every(Boolean);
+/** Çoğunluk fonksiyonu M(A,B,C) için Shannon açılımı (A’ya göre) */
+const MAJ = (a, b, c) => (a + b + c >= 2 ? 1 : 0);
+const MAJ_OK = Array.from({ length: 8 }, (_, v) => {
+  const [a, b, c] = [(v >> 2) & 1, (v >> 1) & 1, v & 1];
+  return (a ? b | c : b & c) === MAJ(a, b, c);
+}).every(Boolean);
+const hazardFig = (() => {
+  const s = [1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1];
+  const ns = s.map((_, i) => 1 - s[Math.max(0, i - 1)]); // S̅, bir dilim (bir kapı gecikmesi) geç
+  const y = s.map((v, i) => v | ns[i]); // D₀ = D₁ = 1
+  return timing(
+    [
+      { label: 'S', bits: s, color: '#94a3b8' },
+      { label: 'S̅ (gecikmeli)', bits: ns, color: '#f59e0b' },
+      { label: 'Y', bits: y, color: '#38bdf8' },
+    ],
+    'Zaman (1 dilim = 1 kapı gecikmesi)',
+  );
+})();
+
+// 28.3 — NAND mandal izi, f_max, MTBF, mandal–flip-flop karşılaştırması
+/** Aktif düşük NAND SR mandal: girişler (S̅, R̅), çıkış [Q, Q̅]; kapılar sırayla yerleşene kadar yinelenir */
+function nandLatch(seq, q0 = 0) {
+  let q = q0;
+  let nq = 1 - q0;
+  return seq.map(([s, r]) => {
+    for (let k = 0; k < 4; k++) {
+      q = nand(s, nq);
+      nq = nand(r, q);
+    }
+    return [q, nq];
+  });
+}
+const L_SEQ = [[1, 0], [1, 1], [0, 1], [1, 1], [1, 0], [0, 0]];
+const L_OUT = nandLatch(L_SEQ);
+const F_TCQ = 18; // ns
+const F_NG = 3; // kapı katmanı
+const F_TSU = 16; // ns
+const F_T = F_TCQ + F_NG * TG + F_TSU;
+const F_MAX = 1000 / F_T; // MHz
+const F_SLACK = 100 - F_T; // 10 MHz’de pay
+const M_TAU = 0.5; // ns
+const M_TW = 0.1; // ns
+const M_FC = 10e6;
+const M_FD = 1e6;
+const M_TR = 5; // ns
+const M_MTBF = Math.exp(M_TR / M_TAU) / (M_TW * 1e-9 * M_FC * M_FD); // s
+const M_TR2 = M_TR + 1e9 / M_FC; // bir periyot daha
+const M_LOG2 = M_TR2 / M_TAU / Math.LN10 - Math.log10(M_TW * 1e-9 * M_FC * M_FD); // log10(MTBF₂)
+const latchFig = (() => {
+  const clk = Array.from({ length: 16 }, (_, i) => Math.floor(i / 2) % 2);
+  const d = [0, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0];
+  const ql = [];
+  const qf = [];
+  let l = 0;
+  let f = 0;
+  for (let i = 0; i < 16; i++) {
+    if (clk[i]) l = d[i]; // saydam: saat 1 iken D’yi izler
+    if (clk[i] && !(clk[i - 1] ?? 0)) f = d[i - 1] ?? 0; // kenardan hemen önceki D
+    ql.push(l);
+    qf.push(f);
+  }
+  return timing(
+    [
+      { label: 'CLK', bits: clk, color: '#94a3b8' },
+      { label: 'D', bits: d, color: '#f59e0b' },
+      { label: 'Q (kapılı mandal)', bits: ql, color: '#f472b6' },
+      { label: 'Q (flip-flop)', bits: qf, color: '#38bdf8' },
+    ],
+    'Zaman (dilim)',
+    380,
+    220,
+  );
+})();
+
+// 28.4 — SIPO yükleme, 3 bitlik Johnson sayıcı ve kullanılmayan durumları
+const SIPO_WORD = [1, 1, 0, 1]; // hedef Q₀ Q₁ Q₂ Q₃
+const SIPO_SEND = SIPO_WORD.slice().reverse(); // önce Q₃’e gidecek bit gönderilir
+const SIPO_TRACE = (() => {
+  const r = [0, 0, 0, 0];
+  return SIPO_SEND.map((b) => {
+    r.pop();
+    r.unshift(b);
+    return r.slice();
+  });
+})();
+const sipoFig = (() => {
+  const n = SIPO_SEND.length * 2 + 2;
+  const clk = Array.from({ length: n }, (_, i) => i % 2);
+  const ser = Array.from({ length: n }, (_, i) => SIPO_SEND[Math.floor(i / 2)] ?? 0);
+  const q = [[], [], [], []];
+  const r = [0, 0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    if (clk[i] && !(clk[i - 1] ?? 0)) {
+      r.pop();
+      r.unshift(ser[i - 1]);
+    }
+    r.forEach((b, k) => q[k].push(b));
+  }
+  return timing(
+    [
+      { label: 'CLK', bits: clk, color: '#94a3b8' },
+      { label: 'SER', bits: ser, color: '#f59e0b' },
+      ...q.map((bits, k) => ({ label: `Q${SUB[k]}`, bits, color: ['#38bdf8', '#22c55e', '#f472b6', '#a78bfa'][k] })),
+    ],
+    'Zaman (yarım saat periyodu)',
+    380,
+    250,
+  );
+})();
+/** Johnson adımı: Q₀ ← Q̅ₙ₋₁, Qᵢ ← Qᵢ₋₁ (d1 verilirse Q₁’in girişi o fonksiyon) */
+const jStep = (s, d1) => s.map((_, i) => (i === 0 ? 1 - s[s.length - 1] : i === 1 && d1 ? d1(s) : s[i - 1]));
+const jName = (s) => s.join('');
+function jCycle(start, d1, max = 10) {
+  const out = [start];
+  let s = start;
+  for (let k = 0; k < max; k++) {
+    s = jStep(s, d1);
+    if (out.some((t) => jName(t) === jName(s))) return { path: out, back: jName(s) };
+    out.push(s);
+  }
+  return { path: out, back: null };
+}
+const J3 = jCycle([0, 0, 0]).path;
+const J3_F = 60; // Hz saat
+const J3_FQ = J3_F / (2 * 3);
+/** Her durumu döngüde tek başına seçen iki bitlik VE terimi (kaba kuvvet) */
+const J3_DEC = J3.map((s) => {
+  for (let i = 0; i < 3; i++)
+    for (let j = i + 1; j < 3; j++) {
+      const hit = J3.filter((t) => t[i] === s[i] && t[j] === s[j]);
+      if (hit.length === 1) return `${jName(s)} → Q${s[i] ? '' : '̅'}${SUB[i]}·Q${s[j] ? '' : '̅'}${SUB[j]}`;
+    }
+  return `${jName(s)} → ?`;
+});
+const J3_ALL = Array.from({ length: 8 }, (_, v) => [(v >> 2) & 1, (v >> 1) & 1, v & 1]);
+const J3_UNUSED = J3_ALL.filter((s) => !J3.some((t) => jName(t) === jName(s)));
+const J3_BAD = jCycle(J3_UNUSED[0]);
+const J3_FIX = (s) => s[0] & (s[1] | (1 - s[2])); // D₁ = Q₀·(Q₁ + Q̅₂)
+const J3_FIXPATH = jCycle(J3_UNUSED[0], J3_FIX, 4).path;
+const J3_FIX_MAIN = jCycle([0, 0, 0], J3_FIX).path.map(jName).join(',') === J3.map(jName).join(',');
+
+// 28.5 — Gray sayıcı, “101” algılayıcı, mod-3 Karnaugh haritaları, ripple–senkron hız karşılaştırması
+const GRAY_SEQ = [0b00, 0b01, 0b11, 0b10];
+const GRAY_NEXT = (q) => GRAY_SEQ[(GRAY_SEQ.indexOf(q) + 1) % 4];
+const GRAY_ROWS = GRAY_SEQ.map((q) => {
+  const n = GRAY_NEXT(q);
+  return [toBin(q, 2), toBin(n, 2), String(n >> 1), String(n & 1)];
+});
+const GRAY_OK = GRAY_SEQ.every((q) => {
+  const [q1, q0] = [q >> 1, q & 1];
+  return ((q0 << 1) | (1 - q1)) === GRAY_NEXT(q); // D₁ = Q₀, D₀ = Q̅₁
+});
+/** Mealy “101” algılayıcı (örtüşmeli): A = 00 hiçbir şey, B = 01 “1”, C = 10 “10” */
+const DET = { 0: [0, 1], 1: [2, 1], 2: [0, 1] }; // [X = 0 → , X = 1 →]
+const DET_Z = (s, x) => (s === 2 && x === 1 ? 1 : 0);
+const DET_NAME = ['A (00)', 'B (01)', 'C (10)'];
+const DET_ROWS = [0, 1, 2].map((s) => [DET_NAME[s], `${DET_NAME[DET[s][0]]}, Z = ${DET_Z(s, 0)}`, `${DET_NAME[DET[s][1]]}, Z = ${DET_Z(s, 1)}`]);
+const DET_OK = [0, 1, 2].every((s) =>
+  [0, 1].every((x) => {
+    const [q1, q0] = [s >> 1, s & 1];
+    const n = DET[s][x];
+    return (q0 & (1 - x)) === n >> 1 && x === (n & 1) && (q1 & x) === DET_Z(s, x); // D₁ = Q₀·X̅, D₀ = X, Z = Q₁·X
+  }),
+);
+const DET_IN = [1, 0, 1, 0, 1, 1, 0, 1];
+const DET_TRACE = (() => {
+  let s = 0;
+  return DET_IN.map((x) => {
+    const z = DET_Z(s, x);
+    s = DET[s][x];
+    return z;
+  });
+})();
+const M3_NEXT = { 0: 1, 1: 2, 2: 0 }; // 11 kullanılmaz
+const m3map = (bit) => [0, 1].map((q1) => [`Q₁ = ${q1}`, ...[0, 1].map((q0) => { const s = (q1 << 1) | q0; return s === 3 ? 'x' : String((M3_NEXT[s] >> bit) & 1); })]);
+const RC_N = 8;
+const RC_RIPPLE = RC_N * F_TCQ; // ns, son bitin yerleşmesi
+const RC_SYNC = F_TCQ + 2 * TG + F_TSU; // ns, VE + XOR
+const RC_RATIO = RC_RIPPLE / RC_SYNC;
+
 export const L28 = [
   // ------------------------------------------------------------------ 28.1
   {
@@ -146,16 +398,68 @@ export const L28 = [
     parts: ['74HC86 (XOR)', '74HC08 (VE)', '74HC32 (VEYA)', 'DIP anahtar', '10 kΩ çekme dirençleri', 'LED × 3'],
     goals: ['İkilik, onaltılık ve ikiye tümleyen gösterimler arasında dönüşüm yapmak', 'Yarım ve tam toplayıcının Boole ifadelerini doğruluk tablosundan türetmek', 'Elde zinciriyle çok bitli (ripple-carry) toplayıcı kurmak ve sonucu doğrulamak', 'Çıkarmanın ikiye tümleyenle toplamaya indirgendiğini açıklamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Telefonundaki işlemci saniyede milyarlarca toplama yapar; adres hesaplamak, piksel karıştırmak, döngü sayacını artırmak hep toplamadır. Çıkarma, karşılaştırma (A < B mi?) ve hatta çarpma da aynı toplayıcı donanımının üstüne kurulur. Bu derste o donanımın en küçük parçasını, tam toplayıcıyı, doğruluk tablosundan başlayarak kendin türeteceksin.' },
       { h: 'Konumsal sayı sistemleri' },
       { p: 'r tabanında bir sayının değeri basamakların ağırlıklı toplamıdır: **N = Σ dᵢ·rⁱ**. İkilikte (r = 2) ağırlıklar 1, 2, 4, 8…; 1011₂ = 8 + 2 + 1 = 11. Onaltılık (r = 16) dört biti tek basamakta toplar: 1011 0110₂ = B6₁₆ = 182. n bit ile işaretsiz olarak 0 … 2ⁿ − 1 arası gösterilir.' },
+      { p: 'Donanım neden ikilik kullanır? Bir telin yalnız iki durumu (düşük / yüksek) güvenle ayırt edilir; gürültü 0,3 V oynatsa bile 0 ile 5 V karışmaz. Onaltılık ise yalnız insan içindir: 32 bitlik bir adresi 8 basamakla okunur kılar, donanımda karşılığı yoktur.' },
+      { h: 'İkiye tümleyen: negatif sayılar neden böyle?' },
+      { p: 'n bitlik bir yazmaç sayıları **modülo 2ⁿ** tutar: 1111 + 1 = 0000 olur, çünkü beşinci bit sığmaz. Bu halkada “−x”, x’e eklendiğinde 0 veren sayıdır. Türetme: x + x̅ her bitte 1 verir, yani x + x̅ = 2ⁿ − 1. Her iki tarafa 1 ekle: x + (x̅ + 1) = 2ⁿ ≡ 0 (mod 2ⁿ). Demek ki x̅ + 1, x’in toplamaya göre tersidir.' },
       { formula: 'İkiye tümleyen:   −x  ≡  x̅ + 1   (mod 2ⁿ)\nAralık:   −2ⁿ⁻¹ … +2ⁿ⁻¹ − 1', where: 'x̅: bütün bitlerin tersi (bire tümleyen). 4 bitte +3 = 0011 → tersi 1100 → +1 → **1101 = −3**. En soldaki bit işareti taşır ve ağırlığı −2ⁿ⁻¹’dir: 1101 = −8 + 4 + 1 = −3.' },
-      { p: '**Çıkarma = toplama:** A − B = A + B̅ + 1. Aynı toplayıcı donanımı, B’yi XOR kapılarıyla (B ⊕ M) koşullu tersleyip ilk elde girişine M = 1 vererek çıkarıcıya dönüşür. **Taşma (overflow)** yalnız aynı işaretli iki sayı toplanıp sonuç ters işaretli çıkınca olur: V = C_n ⊕ C_(n−1).' },
+      { p: 'Bu gösterimin güzelliği: toplayıcı sayının işaretli mi işaretsiz mi olduğunu **bilmez**. Aynı bit deseni (ör. 1101) işaretsiz okunursa 13, ikiye tümleyen okunursa −3’tür; toplama kuralı ikisinde de aynıdır. Sıfırın tek gösterimi vardır (bire tümleyende +0 ve −0 vardı), bu yüzden karşılaştırma da kolaylaşır.' },
+      { p: '**Çıkarma = toplama:** A − B = A + B̅ + 1. Aynı toplayıcı donanımı, B’yi XOR kapılarıyla (B ⊕ M) koşullu tersleyip ilk elde girişine M = 1 vererek çıkarıcıya dönüşür. **Taşma (overflow)** yalnız aynı işaretli iki sayı toplanıp sonuç ters işaretli çıkınca olur: V = C_n ⊕ C_(n−1). Nedeni: en üst bite giren elde (C_(n−1)) ile çıkan elde (C_n) farklıysa, işaret biti “yanlış yöne” itilmiştir. Elde çıkışı C_n ise **işaretsiz** taşmayı gösterir; ikisi farklı şeylerdir.' },
       { h: 'Yarım ve tam toplayıcı' },
-      { table: { head: ['A', 'B', 'C_gir', 'Toplam S', 'Elde C_çık'], rows: [['0', '0', '0', '0', '0'], ['0', '1', '0', '1', '0'], ['1', '1', '0', '0', '1'], ['0', '1', '1', '0', '1'], ['1', '1', '1', '1', '1']] } },
-      { formula: 'Yarım toplayıcı:   S = A ⊕ B        C = A·B\nTam toplayıcı:     S = A ⊕ B ⊕ C_gir     C_çık = A·B + C_gir·(A ⊕ B)', where: 'S, 1’lerin sayısı **tek** ise 1’dir (eşlik); elde, en az iki giriş 1 ise 1’dir (çoğunluk fonksiyonu, 19.1). A ⊕ B ara sinyali (P, “yay”) iki yerde kullanılır: tam toplayıcı = iki yarım toplayıcı + bir VEYA.' },
+      { p: 'Tek bitlik toplamada iki çıkış vardır: o basamakta kalan **toplam** S ve bir üst basamağa giden **elde** C. En düşük bitte yalnız A ve B toplanır (**yarım toplayıcı**). Diğer bütün bitlerde alttan gelen elde de eklenir (**tam toplayıcı**, üç giriş). Tam doğruluk tablosu:' },
+      { table: { head: ['A', 'B', 'C_gir', 'Toplam S', 'Elde C_çık'], rows: FA_ROWS.map((r) => r.map(String)) } },
+      { p: `**Türetme.** S sütunu, girişlerdeki 1 sayısı tek iken 1’dir: bu tam olarak üç girişli XOR’dur. C_çık sütununda 1 olan satırlar (minterm) m${FA_CMIN.join(', m')}: C = A̅BC + AB̅C + ABC̅ + ABC. Son iki terim ortak AB içerir: ABC̅ + ABC = AB(C̅ + C) = AB. İlk iki terim C(A̅B + AB̅) = C(A ⊕ B) olur. Sonuç C_çık = AB + C(A ⊕ B). Karnaugh haritasında aynı fonksiyon üç ikili grup verir: AB + AC + BC.` },
+      { table: { head: ['C_çık', 'BC = 00', '01', '11', '10'], rows: FA_KMAP } },
+      { formula: 'Yarım toplayıcı:   S = A ⊕ B        C = A·B\nTam toplayıcı:     S = A ⊕ B ⊕ C_gir     C_çık = A·B + C_gir·(A ⊕ B)', where: 'S, 1’lerin sayısı **tek** ise 1’dir (eşlik); elde, en az iki giriş 1 ise 1’dir (çoğunluk fonksiyonu, 19.1). A ⊕ B ara sinyali (P, “yay”) iki yerde kullanılır: tam toplayıcı = iki yarım toplayıcı + bir VEYA. AB + AC + BC biçimi yerine bunun seçilmesinin nedeni de budur: XOR zaten S için yapılmıştır, tekrar kullanılır.' },
       { fig: adderFig, caption: 'İki bitlik **elde zincirli (ripple-carry)** toplayıcı: en düşük bitte elde girişi olmadığından yarım toplayıcı yeter; C₀ bir üst bitin elde girişidir.' },
-      { box: 'tip', text: 'Gerçek kapılarda elde zincir boyunca **dalga gibi** ilerler: n bitlik toplayıcının en kötü gecikmesi ≈ n·t_elde’dir (74HC’de kapı başına ~10 ns). 32–64 bitlik işlemcilerde bu yüzden **elde öngörülü (carry-lookahead)** yapı kullanılır. Bu simülatörde kapı gecikmesi modellenmez; çıkışlar aynı adımda yerleşir.' },
+      { p: 'Uygulamadaki devre tam bu yapıdadır: 74HC86’nın bir XOR’u S₀’ı, 74HC08’in bir VE’si C₀’ı üretir; ikinci bit için XOR → XOR zinciri S₁’i, iki VE ve bir VEYA (74HC32) C’yi verir. Üç entegrenin kapılarının yarısından azı kullanılır; kalan girişler boşta kalmasın diye GND’ye bağlanmıştır.' },
+      { h: 'Çözümlü örnekler' },
+      {
+        example: {
+          title: 'Örnek 1: Toplayıcıyla çıkarma',
+          q: '4 bitlik ikiye tümleyen toplayıcı–çıkarıcıda 5 − 7 işlemini bit bit yap. Sonuç hangi desendir, onluk değeri nedir, taşma var mı?',
+          given: [`A = ${E1A} = ${toBin(E1A, 4)}`, `B = ${E1B} = ${toBin(E1B, 4)}`, 'M = 1 (çıkarma)'],
+          steps: [`B, XOR kapılarından M = 1 ile geçer: B̅ = ${toBin(~E1B, 4)}. İlk elde girişi C₀ = M = 1.`, rippleSteps(E1A, ~E1B & 15, 4, E1R), `Desen ${toBin(E1R.sum, 4)}: işaret biti ${E1R.s[3]}, değer −8·${E1R.s[3]} + ${E1R.sum & 7} = ${sn(sval(E1R.sum, 4))}.`, `V = C₄ ⊕ C₃ = ${E1R.cout} ⊕ ${E1R.c[3]} = ${E1R.v}.`],
+          result: `5 − 7 = ${sn(sval(E1R.sum, 4))} (${toBin(E1R.sum, 4)}); V = ${E1R.v}, sonuç geçerli. Elde çıkışının ${E1R.cout} olması çıkarmada “ödünç alındı” anlamına gelir, hata değildir.`,
+          verify: [sval(E1R.sum, 4), E1A - E1B, 0],
+        },
+      },
+      {
+        example: {
+          title: 'Örnek 2: Elde var ama taşma yok',
+          q: `4 bitlik toplayıcıya A = ${toBin(E2A, 4)}, B = ${toBin(E2B, 4)} uygulanıyor. Sonuç desenini, C₄ ve V bayraklarını bul; sonucu hem işaretsiz hem işaretli yorumla.`,
+          steps: [rippleSteps(E2A, E2B, 4, E2R), `Desen ${toBin(E2R.sum, 4)}, C₄ = ${E2R.cout}, V = C₄ ⊕ C₃ = ${E2R.cout} ⊕ ${E2R.c[3]} = ${E2R.v}.`, `İşaretsiz: ${E2A} + ${E2B} = ${E2A + E2B} > 15, bu yüzden C₄ = 1 ve 4 bitte ${E2R.sum} kalır.`, `İşaretli: ${sn(sval(E2A, 4))} + ${E2B} = ${sn(sval(E2R.sum, 4))}; aralığın içinde, V = 0.`],
+          result: `Aynı desen işaretsiz okunursa yanlış (taşmış), işaretli okunursa doğrudur (${sn(sval(E2R.sum, 4))}). Hangi bayrağa bakılacağını yazılım, sayıları nasıl yorumladığına göre seçer.`,
+          verify: [sval(E2R.sum, 4), sval(E2A, 4) + E2B, 0],
+        },
+      },
+      {
+        example: {
+          title: 'Örnek 3: Elde zincirinin hızı',
+          q: `${E3N} bitlik elde zincirli toplayıcıda her bitin elde yolu bir VE ve bir VEYA kapısından geçer; son bitte S için bir XOR daha vardır. Kapı başına ${TG} ns alırsan en kötü gecikme ve bu toplayıcıyla saniyede yapılabilecek en çok toplama sayısı nedir?`,
+          given: [`n = ${E3N}`, `t_kapı = ${TG} ns`],
+          steps: ['En kötü durum: en alt bitte üretilen elde bütün zinciri dolaşır (ör. 0111…1 + 0000…1).', `Elde gecikmesi n · 2 · t_kapı = ${E3N} · 2 · ${TG} = ${E3N * 2 * TG} ns; son XOR ile ${E3T} ns.`, `f = 1 / ${E3T} ns ≈ ${fmt(E3F, 2)} MHz.`],
+          result: `Yaklaşık ${E3T} ns, yani saniyede en çok ≈ ${fmt(E3F, 1)} milyon toplama. Gecikme n ile doğrusal büyür; 64 bitte dört katına çıkar.`,
+          verify: [E3T, 297, 0],
+        },
+      },
+      { h: 'Sık yapılan hatalar ve gerçek dünya' },
       { box: 'mistake', text: 'Elde çıkışını bir üst bite taşımayı unutmak. O zaman her bit kendi başına “modulo 2” toplar: 01 + 01 = 00 çıkar. Bu derste başlangıç devresinde tam olarak bu hata var.' },
+      { box: 'mistake', text: 'C_n’i (elde çıkışı) işaretli taşma sanmak. İşaretli sayılarda geçerlilik V = C_n ⊕ C_(n−1) ile denetlenir; Örnek 2’de C₄ = 1 olduğu hâlde sonuç doğrudur. Bir başka sık hata: −x’i yalnız bitleri tersleyerek bulmak; +1 unutulursa bire tümleyen elde edilir ve sonuç bir eksik çıkar.' },
+      { box: 'tip', text: 'Gerçek kapılarda elde zincir boyunca **dalga gibi** ilerler: n bitlik toplayıcının en kötü gecikmesi ≈ n·t_elde’dir (74HC’de kapı başına ~10 ns). 32–64 bitlik işlemcilerde bu yüzden **elde öngörülü (carry-lookahead)** yapı kullanılır: her bit için G = A·B (üret) ve P = A ⊕ B (yay) hesaplanır, C₂ = G₁ + P₁G₀ + P₁P₀C₀ gibi ifadeler bütün eldeleri iki-üç kapı düzeyinde paralel verir.' },
+      { box: 'note', title: 'Simülatör neyi modeller?', text: 'Kapı gecikmesi **modellenmez**: simülatör, bir girişi değiştirdiğinde bütün kapı çıkışlarını aynı zaman adımında yeniden hesaplar ve sonuç yerleşene kadar yineler; elde dalgası ve ara hatalı toplamlar ekranda görünmez. Modellenenler: 74HC girişleri gerilim eşikleriyle okunur (0,7·VCC üstü 1, 0,3·VCC altı 0, arada önceki değer korunur), çıkış yaklaşık 40 Ω iç dirençle VCC’ye ya da GND’ye bağlanır. Boşta bırakılan bir kapı girişi 0 sayılır ve uyarı verilir; gerçek CMOS girişinde boşta giriş belirsizdir, salınabilir ve akım çeker.' },
+      { recap: ['N = Σ dᵢ·rⁱ; n bit işaretsiz 0…2ⁿ − 1, ikiye tümleyen −2ⁿ⁻¹…2ⁿ⁻¹ − 1.', '−x = x̅ + 1, çünkü x + x̅ = 2ⁿ − 1; çıkarma A + B̅ + 1 ile aynı toplayıcıda yapılır.', 'Tam toplayıcı: S = A ⊕ B ⊕ C_gir (eşlik), C_çık = AB + C_gir(A ⊕ B) (çoğunluk).', 'C_n işaretsiz taşmayı, V = C_n ⊕ C_(n−1) işaretli taşmayı gösterir.', 'Elde zincirinde gecikme bit sayısıyla doğrusal artar; simülatörde bu gecikme yoktur.'] },
+      {
+        check: [
+          { q: '4 bitte −6 hangi desenle gösterilir?', a: `+6 = 0110 → tersi 1001 → +1 → ${toBin(-6, 4)}. Denetim: −8 + 2 = −6.` },
+          { q: 'Tam toplayıcının C_çık ifadesi neden AB + AC + BC yerine AB + C(A ⊕ B) biçiminde kurulur?', a: 'A ⊕ B zaten toplam için üretilir; onu ikinci kez kullanmak kapı sayısını azaltır (iki yarım toplayıcı + bir VEYA). İki ifade aynı fonksiyondur.' },
+          { q: '8 bitte 100 + 50 toplanıyor. İşaretli yorumda V kaç olur?', a: `150, +127 sınırını aşar; iki pozitifin toplamı negatif desen (${toBin(150, 8)} = ${sn(sval(150, 8))}) verir, V = 1.` },
+          { q: 'Simülatörde iki bitlik toplayıcının girişini değiştirince LED’lerde bir an yanlış bir sonuç görür müsün?', a: 'Hayır. Kapı gecikmesi modellenmediği için çıkışlar aynı adımda son değerine yerleşir; gerçek devrede nanosaniyelik ara durumlar olur ama gözle de görülmez.' },
+        ],
+      },
     ],
     setup() {
       const B = bench();
