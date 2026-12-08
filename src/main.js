@@ -2003,6 +2003,18 @@ function rotateSelected() {
   const c = circuit.getComponent(s.id);
   if (!c || c.type === 'junction') return;
   record();
+  // breadboard / delikli kart: üstüne takılı parçalar da kartın merkezi etrafında onunla döner
+  const riders = getPart(c.type).breadboard ? view._withRiders([c.id]).filter((id) => id !== c.id).map((id) => circuit.getComponent(id)) : [];
+  if (riders.length) {
+    const { x: cx, z: cz } = c.pos;
+    const rot = (p) => ({ x: cx + (p.z - cz), z: cz - (p.x - cx) });
+    const set = new Set([c.id, ...riders.map((r) => r.id)]);
+    for (const r of riders) {
+      Object.assign(r.pos, rot(r.pos));
+      if (r.type !== 'junction') r.rot = (r.rot + 1) % 4;
+    }
+    for (const w of circuit.wires) if (w.via && set.has(w.a.id) && set.has(w.b.id)) w.via = w.via.map(rot);
+  }
   c.rot = (c.rot + 1) % 4;
   sim.changed();
   sim.ensureNet();

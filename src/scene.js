@@ -1720,8 +1720,11 @@ export class CircuitView {
     const gp = this._groundPoint();
     if (gp) {
       this.drag = { id: c.id, offX: c.pos.x - gp.x, offZ: c.pos.z - gp.z, moved: false };
-      const ids = this.selectedIds();
-      if (ids.length > 1 && ids.includes(c.id) && !e.shiftKey) {
+      const sel = this.selectedIds();
+      const base = sel.length > 1 && sel.includes(c.id) && !e.shiftKey ? sel : [c.id];
+      // breadboard / delikli kart taşınırken üstüne takılı parçalar da onunla gelir
+      const ids = this._withRiders(base);
+      if (ids.length > 1) {
         const set = new Set(ids);
         this.drag.group = ids.map((id) => {
           const k = this.circuit.getComponent(id);
@@ -2292,6 +2295,30 @@ export class CircuitView {
     inst.count = idx;
     inst.instanceMatrix.needsUpdate = true;
   }
+  /** Kimliklere, içlerindeki breadboard/delikli kartlara takılı parçaları ekler (kart üstünde kart da olabilir). */
+  _withRiders(ids) {
+    const out = new Set(ids);
+    const ins = this.circuit.inserted;
+    if (!ins?.size) return [...out];
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const k of this.circuit.components) {
+        if (out.has(k.id)) continue;
+        const n = this.circuit.terminalsOf(k).length;
+        for (let t = 0; t < n; t++) {
+          const host = ins.get(termKey(k.id, t));
+          if (host && out.has(host)) {
+            out.add(k.id);
+            grew = true;
+            break;
+          }
+        }
+      }
+    }
+    return [...out];
+  }
+
   /**
    * Parça bir breadboard / pertinaks / PCB üzerine bırakılıyorsa bacaklarını deliklere oturt:
    * ilk bacağa en yakın deliğe (≤ 0,3) göre küçük bir kaydırma yapar (ızgaraya oturmayan modüller için).
