@@ -26,6 +26,7 @@ import { L24 } from './l24.js';
 import { L25 } from './l25.js';
 import { L26 } from './l26.js';
 import { L27 } from './l27.js';
+import { L28 } from './l28.js';
 
 export const LEVELS = [
   { n: 1, title: 'Elektriğin temelleri', desc: 'Akım, gerilim, direnç; açık/kapalı/kısa devre; multimetre ve piller. **Hiç bilgin yoksa buradan başla.**' },
@@ -56,6 +57,7 @@ export const LEVELS = [
   { n: 25, track: 'uni', title: 'Elektrik Makineleri', desc: 'Transformatör, DC makinenin eşdeğer devresi ve zıt EMK, hız–moment karakteristiği, PWM ve H-köprü ile sürme, fırçasız ve adım motorları.' },
   { n: 26, track: 'uni', title: 'Güç Elektroniği', desc: 'Kontrolsüz ve kondansatör filtreli doğrultucular, tristörle faz kontrolü, regülatör verimi ve ısıl tasarım, evirici temeli. Dalga biçimleri osiloskopla ölçülür.' },
   { n: 27, track: 'uni', title: 'Kontrol Sistemleri', desc: 'Blok diyagram ve geri besleme, birinci derece sistem tanılama, kalıcı durum hatası ve sistem tipi, ikinci derece kapalı çevrim ve aşım, Routh–Hurwitz kararlılığı ve kazanç payı.' },
+  { n: 28, track: 'uni', title: 'Sayısal Elektronik', desc: 'Sayı sistemleri ve toplayıcı devreler, çoklayıcı ve kod çözücü, NAND’in evrenselliği, mandallar ve flip-flop’lar, kaydırmalı yazmaç ve Johnson sayıcı, senkron ardışıl devre tasarımı.' },
 ];
 
 /** Seviye listesinin bölümleri: temel kurs ve üniversite dersleri */
@@ -65,4 +67,4 @@ export const TRACKS = [
 ];
 export const trackOf = (lv) => lv.track || 'basic';
 
-export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17, ...L18, ...L19, ...L20, ...L21, ...L22, ...L23, ...L24, ...L25, ...L26, ...L27];
+export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17, ...L18, ...L19, ...L20, ...L21, ...L22, ...L23, ...L24, ...L25, ...L26, ...L27, ...L28];

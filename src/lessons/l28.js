@@ -1,0 +1,490 @@
+// Seviye 28 — Sayısal Elektronik (üniversite)
+// Toplayıcılar ve ikiye tümleyen, çoklayıcı / kod çözücü ve NAND evrenselliği, mandal ve flip-flop,
+// kaydırmalı yazmaç ve Johnson sayıcı, senkron ardışıl devre tasarımı (mod-3 sayıcı).
+import { lab, first, lit, sameNet, byLabel, plot, sketch, sym, ARROW_DEF } from './kit.js';
+import { scopeFreq } from './l18.js';
+
+// ------------------------------------------------------------------ yardımcılar
+/** DIP anahtarın dört kolu (1…4) — açık mı? */
+const dipBits = (x) => {
+  const d = first(x, 'dipswitch');
+  return [1, 2, 3, 4].map((k) => !!d?.props[`s${k}`]);
+};
+const on = (x, label) => lit(x, byLabel(x, label));
+const bit = (x, label) => (on(x, label) ? 1 : 0);
+const gnd = (x) => first(x, 'ground');
+/** DIP anahtarın k. kolunun (0…3) sinyal tarafındaki bacağı */
+const dipOut = (k) => 7 - k;
+/** Osiloskop CH2 frekansı */
+const f2 = (x) => scopeFreq(x, first(x, 'scope'), 2);
+
+// 28.1 — toplayıcının LED'lerinden okunan sonuç (onluk)
+const sumOf = (x) => 4 * bit(x, 'C') + 2 * bit(x, 'S₁') + bit(x, 'S₀');
+// 28.2 — kod çözücünün etkin çıkışının numarası (tek çıkış yanıyorsa), yoksa −1
+const decOf = (x) => {
+  const l = ['Y₀', 'Y₁', 'Y₂', 'Y₃'].map((n) => on(x, n));
+  return l.filter(Boolean).length === 1 ? l.indexOf(true) : -1;
+};
+
+/** 5 V’luk sayısal tezgâh: kaynak, toprak ve sık kullanılan bağlantı kısayolları */
+function bench() {
+  const L = lab();
+  const ps = L.add('dcsupply', { voltage: 5 }, -19, 0, 1);
+  const g = L.add('ground', {}, -19, 7);
+  L.wire(L.T(ps, '−'), L.T(g, 0), 'black');
+  const VCC = L.T(ps, '+');
+  const GND = L.T(g, 0);
+  const pin = (u, t) => ({ id: u.id, t });
+  /** Entegreyi yerleştir, beslemesini bağla (VCC = 14. bacak, GND = 7. bacak) */
+  const chip = (type, label, x, z) => {
+    const u = L.add(type, {}, x, z);
+    u.label = label;
+    L.wire(pin(u, 13), VCC, 'red');
+    L.wire(pin(u, 6), GND, 'black');
+    return u;
+  };
+  /** DIP anahtarın k. kolu (0…3): bir ucu +5 V, diğer ucu 10 kΩ ile GND’ye çekili giriş sinyali */
+  const input = (dip, k) => {
+    const color = ['yellow', 'green', 'blue', 'purple'][k];
+    L.wire(L.T(dip, k), VCC, 'red');
+    const pd = L.add('resistor', { resistance: 10000 }, -15 + 3 * k, 7, 1);
+    L.wire(L.T(dip, dipOut(k)), L.T(pd, 0), color);
+    L.wire(L.T(pd, 1), GND, 'black');
+    return L.T(dip, dipOut(k));
+  };
+  /** Çıkış göstergesi: 330 Ω + LED → GND */
+  const led = (from, label, x, z, color = 'green') => {
+    const r = L.add('resistor', { resistance: 330 }, x, z);
+    const d = L.add('led', { color }, x + 4, z + 2, 1);
+    d.label = label;
+    L.wire(from, L.T(r, 0), 'orange');
+    L.wire(L.T(r, 1), L.T(d, 'Anot'), 'orange');
+    L.wire(L.T(d, 'Katot'), GND, 'black');
+    return d;
+  };
+  const tie = (u, pins, to) => pins.forEach((t) => L.wire(pin(u, t), to, to === VCC ? 'red' : 'black'));
+  return { ...L, ps, g, VCC, GND, pin, chip, input, led, tie };
+}
+
+// 74HC00/08/32/86 bacak indeksleri (dörtlü 2 girişli kapı)
+const Q = { A1: 0, B1: 1, Y1: 2, A2: 3, B2: 4, Y2: 5, Y3: 7, A3: 8, B3: 9, Y4: 10, A4: 11, B4: 12 };
+// 74HC02 (NOR): çıkışlar girişlerden önce
+const N = { Y1: 0, A1: 1, B1: 2, Y2: 3, A2: 4, B2: 5, A3: 7, B3: 8, Y3: 9, A4: 10, B4: 11, Y4: 12 };
+// 74HC74 (çift D flip-flop)
+const F = { CLR1: 0, D1: 1, CLK1: 2, PRE1: 3, Q1: 4, NQ1: 5, NQ2: 7, Q2: 8, PRE2: 9, CLK2: 10, D2: 11, CLR2: 12 };
+
+// ------------------------------------------------------------------ şekiller
+/** Zamanlama diyagramı: rows = [{ label, bits }], her bit bir dilim sürer (üstten alta sıralanır) */
+function timing(rows, xlabel, w = 380, h = 190) {
+  const n = rows[0].bits.length;
+  const top = rows.length * 1.6;
+  const series = rows.map((r, k) => {
+    const base = top - 1.6 * (k + 1) + 0.3;
+    const pts = [];
+    r.bits.forEach((b, i) => pts.push([i, base + b], [i + 1, base + b]));
+    return { pts, color: r.color };
+  });
+  const hlines = rows.map((r, k) => ({ y: top - 1.6 * (k + 1) + 0.3, label: r.label }));
+  return plot({ series, x0: 0, x1: n, y0: 0, y1: top, xlabel, ylabel: '', hlines, ticksY: [], ticksX: Array.from({ length: n + 1 }, (_, i) => i).filter((i) => i % 2 === 0), w, h });
+}
+
+const adderFig = sketch(
+  `${ARROW_DEF}${sym.box(285, 85, 104, 60, 'Yarım toplayıcı')}${sym.box(110, 85, 104, 60, 'Tam toplayıcı')}${sym.arrow(270, 20, 270, 54, 'A₀')}${sym.arrow(305, 20, 305, 54, 'B₀')}${sym.arrow(95, 20, 95, 54, 'A₁')}${sym.arrow(130, 20, 130, 54, 'B₁')}${sym.arrow(232, 85, 163, 85, 'C₀ (elde)')}${sym.arrow(285, 116, 285, 150)}${sym.text(285, 164, 'S₀')}${sym.arrow(110, 116, 110, 150)}${sym.text(110, 164, 'S₁')}${sym.arrow(57, 85, 22, 85)}${sym.text(8, 74, 'C', 'sk-t', 'start')}`,
+  360,
+  172,
+);
+
+const muxFig = sketch(
+  `${ARROW_DEF}${sym.box(70, 120, 56, 30, 'NAND')}${sym.box(180, 40, 56, 30, 'NAND')}${sym.box(180, 120, 56, 30, 'NAND')}${sym.box(290, 80, 56, 30, 'NAND')}${sym.text(8, 30, 'D₀', 'sk-t', 'start')}${sym.arrow(26, 32, 152, 32)}${sym.text(8, 144, 'S', 'sk-t', 'start')}${sym.wire([[20, 140], [30, 140]])}${sym.dot(30, 140)}${sym.wire([[30, 112], [30, 128]])}${sym.arrow(30, 112, 42, 112)}${sym.arrow(30, 128, 42, 128)}${sym.wire([[30, 128], [30, 140]])}${sym.wire([[98, 120], [120, 120], [120, 48]])}${sym.arrow(120, 48, 152, 48, 'S̅')}${sym.wire([[30, 140], [30, 158], [140, 158], [140, 128]])}${sym.arrow(140, 128, 152, 128)}${sym.text(126, 104, 'D₁', 'sk-t', 'start')}${sym.arrow(128, 112, 152, 112)}${sym.wire([[208, 40], [240, 40], [240, 72]])}${sym.arrow(240, 72, 262, 72)}${sym.wire([[208, 120], [240, 120], [240, 88]])}${sym.arrow(240, 88, 262, 88)}${sym.arrow(318, 80, 356, 80)}${sym.text(362, 84, 'Y', 'sk-t', 'start')}`,
+  385,
+  172,
+);
+
+const dffBits = (() => {
+  const clk = Array.from({ length: 16 }, (_, i) => i % 2);
+  const d = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1];
+  const q = [];
+  let s = 0;
+  for (let i = 0; i < 16; i++) {
+    if (clk[i] && !(clk[i - 1] ?? 0)) s = d[i - 1] ?? 0; // yükselen kenarda, kenardan hemen önceki D
+    q.push(s);
+  }
+  return [
+    { label: 'CLK', bits: clk, color: '#94a3b8' },
+    { label: 'D', bits: d, color: '#f59e0b' },
+    { label: 'Q', bits: q, color: '#38bdf8' },
+  ];
+})();
+const dffFig = timing(dffBits, 'Zaman (yarım saat periyodu)');
+
+const johnsonBits = (() => {
+  const st = [0, 0, 0, 0];
+  const rows = [[], [], [], []];
+  for (let k = 0; k < 12; k++) {
+    st.forEach((b, i) => rows[i].push(b));
+    st.unshift(st.pop() ? 0 : 1);
+  }
+  return rows.map((bits, i) => ({ label: `Q${'₀₁₂₃'[i]}`, bits, color: ['#38bdf8', '#22c55e', '#f59e0b', '#f472b6'][i] }));
+})();
+const johnsonFig = timing(johnsonBits, 'Saat kenarı sayısı', 380, 210);
+
+const stateC = (x, y, s) => `<circle class="sk-s" cx="${x}" cy="${y}" r="20"/>${sym.text(x, y + 4, s)}`;
+const mod3Fig = sketch(
+  `${ARROW_DEF}${stateC(60, 50, '00')}${stateC(200, 50, '01')}${stateC(200, 140, '10')}${stateC(330, 140, '11')}${sym.arrow(82, 50, 178, 50)}${sym.arrow(200, 72, 200, 118)}${sym.arrow(181, 132, 75, 64)}${sym.arrow(308, 140, 222, 140)}${sym.text(60, 20, 'Z = 1', 'sk-al')}${sym.text(330, 108, 'kullanılmayan', 'sk-al')}${sym.text(266, 168, 'kendiliğinden döner', 'sk-al')}`,
+  380,
+  172,
+);
+
+export const L28 = [
+  // ------------------------------------------------------------------ 28.1
+  {
+    id: 'l28-toplayici',
+    level: 28,
+    title: '28.1 Sayı sistemleri ve toplayıcı devreler',
+    tagline: 'XOR toplar, VE eldeyi üretir',
+    duration: '35 dk',
+    parts: ['74HC86 (XOR)', '74HC08 (VE)', '74HC32 (VEYA)', 'DIP anahtar', '10 kΩ çekme dirençleri', 'LED × 3'],
+    goals: ['İkilik, onaltılık ve ikiye tümleyen gösterimler arasında dönüşüm yapmak', 'Yarım ve tam toplayıcının Boole ifadelerini doğruluk tablosundan türetmek', 'Elde zinciriyle çok bitli (ripple-carry) toplayıcı kurmak ve sonucu doğrulamak', 'Çıkarmanın ikiye tümleyenle toplamaya indirgendiğini açıklamak'],
+    theory: [
+      { h: 'Konumsal sayı sistemleri' },
+      { p: 'r tabanında bir sayının değeri basamakların ağırlıklı toplamıdır: **N = Σ dᵢ·rⁱ**. İkilikte (r = 2) ağırlıklar 1, 2, 4, 8…; 1011₂ = 8 + 2 + 1 = 11. Onaltılık (r = 16) dört biti tek basamakta toplar: 1011 0110₂ = B6₁₆ = 182. n bit ile işaretsiz olarak 0 … 2ⁿ − 1 arası gösterilir.' },
+      { formula: 'İkiye tümleyen:   −x  ≡  x̅ + 1   (mod 2ⁿ)\nAralık:   −2ⁿ⁻¹ … +2ⁿ⁻¹ − 1', where: 'x̅: bütün bitlerin tersi (bire tümleyen). 4 bitte +3 = 0011 → tersi 1100 → +1 → **1101 = −3**. En soldaki bit işareti taşır ve ağırlığı −2ⁿ⁻¹’dir: 1101 = −8 + 4 + 1 = −3.' },
+      { p: '**Çıkarma = toplama:** A − B = A + B̅ + 1. Aynı toplayıcı donanımı, B’yi XOR kapılarıyla (B ⊕ M) koşullu tersleyip ilk elde girişine M = 1 vererek çıkarıcıya dönüşür. **Taşma (overflow)** yalnız aynı işaretli iki sayı toplanıp sonuç ters işaretli çıkınca olur: V = C_n ⊕ C_(n−1).' },
+      { h: 'Yarım ve tam toplayıcı' },
+      { table: { head: ['A', 'B', 'C_gir', 'Toplam S', 'Elde C_çık'], rows: [['0', '0', '0', '0', '0'], ['0', '1', '0', '1', '0'], ['1', '1', '0', '0', '1'], ['0', '1', '1', '0', '1'], ['1', '1', '1', '1', '1']] } },
+      { formula: 'Yarım toplayıcı:   S = A ⊕ B        C = A·B\nTam toplayıcı:     S = A ⊕ B ⊕ C_gir     C_çık = A·B + C_gir·(A ⊕ B)', where: 'S, 1’lerin sayısı **tek** ise 1’dir (eşlik); elde, en az iki giriş 1 ise 1’dir (çoğunluk fonksiyonu, 19.1). A ⊕ B ara sinyali (P, “yay”) iki yerde kullanılır: tam toplayıcı = iki yarım toplayıcı + bir VEYA.' },
+      { fig: adderFig, caption: 'İki bitlik **elde zincirli (ripple-carry)** toplayıcı: en düşük bitte elde girişi olmadığından yarım toplayıcı yeter; C₀ bir üst bitin elde girişidir.' },
+      { box: 'tip', text: 'Gerçek kapılarda elde zincir boyunca **dalga gibi** ilerler: n bitlik toplayıcının en kötü gecikmesi ≈ n·t_elde’dir (74HC’de kapı başına ~10 ns). 32–64 bitlik işlemcilerde bu yüzden **elde öngörülü (carry-lookahead)** yapı kullanılır. Bu simülatörde kapı gecikmesi modellenmez; çıkışlar aynı adımda yerleşir.' },
+      { box: 'mistake', text: 'Elde çıkışını bir üst bite taşımayı unutmak. O zaman her bit kendi başına “modulo 2” toplar: 01 + 01 = 00 çıkar. Bu derste başlangıç devresinde tam olarak bu hata var.' },
+    ],
+    setup() {
+      const B = bench();
+      const dip = B.add('dipswitch', { s2: true, s3: true }, -11, 0);
+      const [A1, A0, B1, B0] = [0, 1, 2, 3].map((k) => B.input(dip, k));
+      const xr = B.chip('hc86', 'U1 (XOR)', 0, -7);
+      const an = B.chip('hc08', 'U2 (VE)', 0, 0);
+      const orr = B.chip('hc32', 'U3 (VEYA)', 0, 7);
+      // bit 0: yarım toplayıcı
+      B.wire(A0, B.pin(xr, Q.A1), 'green');
+      B.wire(B0, B.pin(xr, Q.B1), 'purple');
+      B.wire(A0, B.pin(an, Q.A1), 'green');
+      B.wire(B0, B.pin(an, Q.B1), 'purple');
+      // bit 1: tam toplayıcı (P = A1 ⊕ B1)
+      B.wire(A1, B.pin(xr, Q.A2), 'yellow');
+      B.wire(B1, B.pin(xr, Q.B2), 'blue');
+      B.wire(B.pin(xr, Q.Y2), B.pin(xr, Q.A3), 'white');
+      B.wire(A1, B.pin(an, Q.A2), 'yellow');
+      B.wire(B1, B.pin(an, Q.B2), 'blue');
+      B.wire(B.pin(xr, Q.Y2), B.pin(an, Q.A3), 'white');
+      // elde girişi düğümü: U1 3B ↔ U2 3B; başlangıçta C₀ yerine GND’ye bağlı (hata)
+      B.wire(B.pin(xr, Q.B3), B.pin(an, Q.B3), 'blue');
+      B.wire(B.pin(an, Q.B3), B.GND, 'black');
+      B.wire(B.pin(an, Q.Y2), B.pin(orr, Q.A1), 'orange');
+      B.wire(B.pin(an, Q.Y3), B.pin(orr, Q.B1), 'orange');
+      B.tie(xr, [Q.A4, Q.B4], B.GND);
+      B.tie(an, [Q.A4, Q.B4], B.GND);
+      B.tie(orr, [Q.A2, Q.B2, Q.A3, Q.B3, Q.A4, Q.B4], B.GND);
+      B.led(B.pin(orr, Q.Y1), 'C', 8, -6, 'red');
+      B.led(B.pin(xr, Q.Y3), 'S₁', 8, 0, 'yellow');
+      B.led(B.pin(xr, Q.Y1), 'S₀', 8, 6, 'green');
+      B.note('Anahtar 1 = A₁, 2 = A₀, 3 = B₁, 4 = B₀ · Sonuç = C S₁ S₀ (4-2-1)', 0, -13);
+      B.note('Elde girişi (U1 3B / U2 3B) → GND ?', -6, 12, 'red');
+      return B.c;
+    },
+    setupText: '**İki bitlik toplayıcı**: A = A₁A₀ ve B = B₁B₀ DIP anahtardan (10 kΩ pull-down), sonuç üç LED’de: kırmızı **C** (4), sarı **S₁** (2), yeşil **S₀** (1). Bit 0 yarım, bit 1 tam toplayıcı. Başlangıçta A = 01, B = 10. Dikkat: ikinci bitin **elde girişi** C₀’a değil GND’ye bağlanmış.',
+    steps: [
+      { kind: 'calc', text: '1011₂ sayısının onluk karşılığı kaçtır?', unit: '', answer: 11, tol: 0, abs: 0.01, why: '8 + 0 + 2 + 1 = 11 (onaltılık B).' },
+      { kind: 'calc', text: 'Anahtarlarda A = 01₂ ve B = 10₂ var. A + B toplamı onluk olarak kaçtır?', unit: '', answer: 3, tol: 0, abs: 0.01, why: '1 + 2 = 3 = 011₂: hiçbir bitte iki 1 üst üste gelmediğinden elde oluşmaz.' },
+      { kind: 'measure', text: 'LED’lerden sonucu oku (C = 4, S₁ = 2, S₀ = 1; yananların ağırlıklarını topla).', unit: '', answer: (x) => sumOf(x), tol: 0, abs: 0.01, why: 'S₁ ve S₀ yanıyor: 011₂ = 3. Elde gerekmediği için devredeki hata henüz görünmüyor.' },
+      { text: 'Şimdi **A = 01, B = 01** yap (yalnız 2. ve 4. kollar açık). Beklenen 1 + 1 = 2; LED’ler ne gösteriyor?', hint: 'DIP anahtarı seç: 3. kolu kapat, 4. kolu aç.', check: (x) => { const [a1, a0, b1, b0] = dipBits(x); return !a1 && a0 && !b1 && b0; }, why: 'Bit 0’da 1 + 1 = 10₂: S₀ = 0, C₀ = 1. Elde üst bite ulaşmıyorsa sonuç 00 görünür.' },
+      { kind: 'predict', text: 'Sonuç neden 2 değil de 0 çıktı?', options: ['XOR kapısı arızalı', 'C₀ eldesi ikinci bitin elde girişine bağlı değil', 'LED dirençleri büyük', 'İkilikte 1 + 1 = 0’dır'], answer: 1, why: 'S₁ = A₁ ⊕ B₁ ⊕ C_gir; C_gir GND’ye bağlı olduğundan C₀ = 1 bilgisi kayboluyor.' },
+      { text: 'Hatayı onar: elde girişini GND’ye bağlayan siyah kabloyu sil, **U2’nin 1Y çıkışını (C₀)** elde girişine (U2 3B / U1 3B) bağla. Sonuç 2 olmalı.', hint: 'U2 (74HC08) 3. bacak = 1Y, 10. bacak = 3B. GND kablosu kalırsa C₀ çıkışı kısa devre olur.', check: (x) => { const an = byLabel(x, 'U2 (VE)'); return !!an && sameNet(x, an, Q.Y1, an, Q.B3) && !sameNet(x, an, Q.B3, gnd(x), 0) && sumOf(x) === 2; }, why: 'Elde zinciri tamamlandı: S₁ = 0 ⊕ 0 ⊕ 1 = 1 → 010₂ = 2.' },
+      { text: 'En büyük toplamı dene: **A = 11, B = 11** (dört kol da açık). Üç LED’den 6 okunmalı.', check: (x) => dipBits(x).every(Boolean) && sumOf(x) === 6, why: '3 + 3 = 6 = 110₂. Bit 1’de 1 + 1 + 1 = 11₂: hem S₁ hem C 1. İki bitlik toplam en çok 6 olduğundan üç çıkış biti yeter.' },
+    ],
+    quiz: [
+      { q: '8 bitlik ikiye tümleyende 1111 1010₂ hangi sayıdır?', options: ['250', '−6', '−5', '−122'], answer: 1, explain: 'Tersi 0000 0101, +1 → 0000 0110 = 6 → sayı −6. (İşaretsiz okunursa 250.)' },
+      { q: 'Tam toplayıcının elde çıkışı hangi fonksiyondur?', options: ['Üç girişin XOR’u', 'Üç girişin çoğunluğu', 'Üç girişin VE’si', 'Üç girişin VEYA’sı'], answer: 1, explain: 'C_çık = AB + C_gir(A ⊕ B) = AB + BC + AC: en az iki giriş 1.' },
+      { q: '4 bitlik ikiye tümleyende 0110 + 0101 işleminin sonucu?', options: ['11, sorun yok', '1011 = −5: taşma oldu', '0001', 'Elde 1, sonuç 0'], answer: 1, explain: '6 + 5 = 11 aralığın (−8…+7) dışında; iki pozitifin toplamı negatif göründü → V = 1.' },
+      { q: 'Toplayıcıyı çıkarıcıya çevirmek için ne yapılır?', options: ['A terslenir', 'B terslenir ve ilk elde girişi 1 yapılır', 'Elde zinciri kesilir', 'Çıkışlar terslenir'], answer: 1, explain: 'A − B = A + B̅ + 1.' },
+    ],
+    summary: ['N = Σ dᵢ·rⁱ; n bit işaretsiz 0…2ⁿ − 1, ikiye tümleyen −2ⁿ⁻¹…2ⁿ⁻¹ − 1.', '−x = x̅ + 1; çıkarma A + B̅ + 1 ile yapılır.', 'Yarım toplayıcı: S = A ⊕ B, C = AB. Tam toplayıcı: S = A ⊕ B ⊕ C_gir, C_çık = AB + C_gir(A ⊕ B).', 'Çok bitli toplamada her bitin eldesi bir üst bitin girişidir (ripple-carry); gecikme bit sayısıyla artar.'],
+  },
+
+  // ------------------------------------------------------------------ 28.2
+  {
+    id: 'l28-mux',
+    level: 28,
+    title: '28.2 Çoklayıcı, kod çözücü ve NAND’in evrenselliği',
+    tagline: 'Seç, çöz, tek kapıyla kur',
+    duration: '35 dk',
+    parts: ['74HC00 (NAND)', '74HC04 (DEĞİL)', '74HC08 (VE)', 'DIP anahtar', '10 kΩ çekme dirençleri', 'LED × 5'],
+    goals: ['2→1 çoklayıcının ifadesini yazıp De Morgan ile NAND–NAND biçimine çevirmek', '2→4 kod çözücünün her çıkışının bir minterm olduğunu göstermek', 'Yalnız NAND kullanarak DEĞİL, VE, VEYA elde etmek', 'Çoklayıcıyı genel amaçlı fonksiyon üreteci olarak kullanmak'],
+    theory: [
+      { h: 'Çoklayıcı (MUX): veri seçici' },
+      { p: '2ⁿ veri girişinden birini n bitlik **seçme** girişine göre çıkışa aktarır. En küçüğü 2→1: S = 0 iken Y = D₀, S = 1 iken Y = D₁. Veri yolu paylaşımı, seri–paralel dönüşüm ve FPGA’lerin “arama tablosu” (LUT) hep çoklayıcıdır.' },
+      { formula: 'Y = S̅·D₀ + S·D₁\n  = ( (D₀·S̅)̅ · (D₁·S)̅ )̅        (De Morgan)', where: 'İkinci satır yalnız NAND içerir: iki NAND çarpımları üretir, üçüncüsü bunları “VEYA”lar, dördüncüsü (girişleri birleştirilmiş) S̅’yi verir. Toplam **4 NAND = tek 74HC00**.' },
+      { fig: muxFig, caption: 'NAND–NAND çoklayıcı. Çarpımların toplamı (SOP) biçimindeki her ifade, VE ve VEYA kapılarının tümü NAND ile değiştirilerek kurulabilir.' },
+      { h: 'NAND evrenseldir' },
+      { table: { head: ['İstenen', 'NAND ile', 'Kapı sayısı'], rows: [['DEĞİL A', '(A·A)̅', '1'], ['A·B', '((A·B)̅)̅ — NAND + DEĞİL', '2'], ['A + B', '(A̅·B̅)̅ — girişler terslenmiş NAND', '3'], ['A ⊕ B', 'ortak (A·B)̅ terimiyle', '4']] } },
+      { p: '{DEĞİL, VE, VEYA} kümesi her Boole fonksiyonunu kurabildiğine ve üçü de NAND’den türetilebildiğine göre NAND **işlevsel olarak tamdır** (NOR da öyle). CMOS’ta NAND, VE’den daha az transistörle (4’e karşı 6) ve tek kademede yapılır; bu yüzden standart hücre kitaplıklarının temel taşıdır.' },
+      { h: 'Kod çözücü (decoder)' },
+      { formula: 'Y₀ = A̅₁·A̅₀    Y₁ = A̅₁·A₀    Y₂ = A₁·A̅₀    Y₃ = A₁·A₀', where: 'n giriş → 2ⁿ çıkış; her an **yalnız biri** etkindir ve çıkış numarası girişteki ikilik sayıya eşittir. Her çıkış bir **minterm**dir: kod çözücü + VEYA kapısı ile her fonksiyon kurulur. Bellek adres çözme ve 7 parçalı gösterge sürme tipik uygulamalardır.' },
+      { box: 'tip', text: '**Shannon açılımı:** F(S, x…) = S̅·F(0, x…) + S·F(1, x…). 2→1 çoklayıcının veri girişlerine sabit ya da değişken vererek her iki değişkenli fonksiyon elde edilir: D₀ = 1, D₁ = 0 → Y = S̅ (evirici); D₀ = 0, D₁ = B → Y = S·B (VE); D₀ = B, D₁ = 1 → Y = S + B (VEYA).' },
+      { box: 'mistake', text: 'Çoklayıcıda **statik tehlike (hazard)**: D₀ = D₁ = 1 iken S değişince, S̅ yolu bir kapı gecikmesi geç kaldığından çıkışta nanosaniyelik bir 0 darbesi oluşabilir. Çaresi fazlalık terim (D₀·D₁) eklemek ya da çıkışı saatle örneklemektir. Bu simülatör kapı gecikmesini modellemediği için darbe ekranda görülmez.' },
+    ],
+    setup() {
+      const B = bench();
+      const dip = B.add('dipswitch', { s1: true }, -11, 0);
+      const [D0, D1, S, A1] = [0, 1, 2, 3].map((k) => B.input(dip, k));
+      const nd = B.chip('hc00', 'U1 (NAND)', 0, -8);
+      const inv = B.chip('hc04', 'U2 (DEĞİL)', 0, 1);
+      const an = B.chip('hc08', 'U3 (VE)', 0, 9);
+      // çoklayıcı: N1 = S̅, N2 = (D0·S̅)̅, N3 = (D1·S)̅, N4 = Y
+      B.wire(S, B.pin(nd, Q.A1), 'blue');
+      B.wire(S, B.pin(nd, Q.B1), 'blue');
+      B.wire(D0, B.pin(nd, Q.A2), 'yellow');
+      B.wire(B.pin(nd, Q.Y1), B.pin(nd, Q.B2), 'white');
+      B.wire(D1, B.pin(nd, Q.A3), 'green');
+      B.wire(S, B.pin(nd, Q.B3), 'blue');
+      B.wire(B.pin(nd, Q.Y2), B.pin(nd, Q.A4), 'orange');
+      B.wire(B.pin(nd, Q.Y3), B.pin(nd, Q.B4), 'orange');
+      B.led(B.pin(nd, Q.Y4), 'Y', 8, -9, 'blue');
+      // kod çözücü: A0 = S, A1 = 4. kol; U2: 1Y = A̅0, 2Y = A̅1
+      const nA0 = B.pin(inv, 1);
+      const nA1 = B.pin(inv, 3);
+      B.wire(S, B.pin(inv, 0), 'blue');
+      B.wire(A1, B.pin(inv, 2), 'purple');
+      B.tie(inv, [4, 8, 10, 12], B.GND);
+      const dec = [
+        [nA1, nA0, Q.A1, Q.B1, Q.Y1],
+        [nA1, S, Q.A2, Q.B2, Q.Y2],
+        [A1, nA0, Q.A3, Q.B3, Q.Y3],
+        [A1, S, Q.A4, Q.B4, Q.Y4],
+      ];
+      dec.forEach(([hi, lo, a, b, y], i) => {
+        B.wire(hi, B.pin(an, a), hi === A1 ? 'purple' : 'white');
+        B.wire(lo, B.pin(an, b), lo === S ? 'blue' : 'white');
+        B.led(B.pin(an, y), `Y${'₀₁₂₃'[i]}`, 8 + (i % 2) * 8, -2 + 5 * Math.floor(i / 2), ['green', 'yellow', 'red', 'white'][i]);
+      });
+      B.note('Anahtar 1 = D₀, 2 = D₁, 3 = S (= A₀), 4 = A₁', 0, -14);
+      B.note('Üst: NAND çoklayıcı → Y · Alt: 2→4 kod çözücü → Y₀…Y₃', 4, 14, 'blue');
+      return B.c;
+    },
+    setupText: 'Üstte **yalnız NAND** ile kurulmuş 2→1 çoklayıcı (tek 74HC00): veri girişleri D₀, D₁ (1. ve 2. kollar), seçme S (3. kol), çıkış mavi LED **Y**. Altta 74HC04 + 74HC08 ile **2→4 kod çözücü**: A₁A₀ = (4. kol, 3. kol), çıkışlar Y₀…Y₃. Başlangıçta D₀ = 1, diğerleri 0.',
+    steps: [
+      { kind: 'predict', text: 'Şu anda D₀ = 1, D₁ = 0, S = 0 ve Y yanıyor. S = 1 yapılırsa ne olur?', options: ['Y yanmaya devam eder', 'Y söner: çıkış artık D₁’i izler', 'İki giriş toplanır', 'Çıkış belirsiz olur'], answer: 1, why: 'Y = S̅·D₀ + S·D₁ → S = 1 iken Y = D₁ = 0.' },
+      { text: 'Dene: **S = 1** yap (3. kol), D₀ = 1 ve D₁ = 0 kalsın. Y sönmeli.', check: (x) => { const [d0, d1, s] = dipBits(x); return d0 && !d1 && s && !on(x, 'Y'); }, why: 'D₀ = 1, D₁ = 0 bağlantısıyla çoklayıcı bir **evirici** gibi davranır: Y = S̅ (Shannon açılımı).' },
+      { text: 'Veri girişlerini değiş tokuş et: **D₀ = 0, D₁ = 1** (S = 1 kalsın). Y yeniden yanmalı.', check: (x) => { const [d0, d1, s] = dipBits(x); return !d0 && d1 && s && on(x, 'Y'); }, why: 'Şimdi Y = S: aynı donanım, veri girişlerine göre başka bir fonksiyon — arama tablosu (LUT) fikri.' },
+      { kind: 'calc', text: 'Kod çözücüde A₁A₀ = 10₂ uygulanırsa kaç numaralı çıkış etkin olur?', unit: '', answer: 2, tol: 0, abs: 0.01, why: 'Çıkış numarası = girişteki ikilik sayı: Y₂ = A₁·A̅₀.' },
+      { text: 'Uygula: **A₁ = 1 (4. kol açık), A₀ = S = 0 (3. kol kapalı)**. Yalnız bir kod çözücü LED’i yanmalı.', check: (x) => { const b = dipBits(x); return b[3] && !b[2] && decOf(x) >= 0; }, why: 'Dört mintermden yalnız biri 1 olabilir; diğer üç VE kapısının en az bir girişi 0’dır.' },
+      { kind: 'measure', text: 'Yanan kod çözücü çıkışının numarasını oku (Y₀ → 0 … Y₃ → 3).', unit: '', answer: (x) => decOf(x), tol: 0, abs: 0.01, why: 'A₁A₀ = 10₂ = 2 → kırmızı Y₂ yanar: hesapla aynı.' },
+      { kind: 'calc', text: 'Üstteki çoklayıcı Y = S̅·D₀ + S·D₁ ifadesini yalnız 2 girişli NAND ile kuruyor. Toplam kaç NAND kapısı kullanıldı?', unit: '', answer: 4, tol: 0, abs: 0.01, why: 'S̅ için 1, iki çarpım için 2, birleştirme için 1: tam bir 74HC00. VE–VEYA–DEĞİL ile aynı devre üç ayrı entegre isterdi.' },
+    ],
+    quiz: [
+      { q: '8→1 çoklayıcının kaç seçme girişi vardır?', options: ['2', '3', '4', '8'], answer: 1, explain: '2ⁿ = 8 → n = 3.' },
+      { q: 'Girişleri birbirine bağlanmış 2 girişli NAND hangi kapıdır?', options: ['VE', 'VEYA', 'DEĞİL', 'Tampon'], answer: 2, explain: '(A·A)̅ = A̅.' },
+      { q: '3→8 kod çözücünün Y₅ çıkışı hangi mintermdir?', options: ['A₂·A̅₁·A₀', 'A̅₂·A₁·A̅₀', 'A₂·A₁·A̅₀', 'A₂·A₁·A₀'], answer: 0, explain: '5 = 101₂ → A₂ = 1, A₁ = 0, A₀ = 1.' },
+      { q: '2→1 çoklayıcıda D₀ = 0, D₁ = B bağlanırsa Y hangi fonksiyondur?', options: ['S + B', 'S·B', 'S ⊕ B', 'S̅·B'], answer: 1, explain: 'Y = S̅·0 + S·B = S·B.' },
+    ],
+    summary: ['2→1 MUX: Y = S̅·D₀ + S·D₁; 2ⁿ→1 için n seçme hattı.', 'SOP ifadesi De Morgan ile NAND–NAND biçimine çevrilir; NAND (ve NOR) işlevsel olarak tamdır.', 'n→2ⁿ kod çözücünün her çıkışı bir mintermdir; aynı anda yalnız biri etkindir.', 'Çoklayıcı, veri girişlerine verilenlere göre her fonksiyonu üretir (Shannon açılımı, LUT).'],
+  },
+
+  // ------------------------------------------------------------------ 28.3
+  {
+    id: 'l28-mandal',
+    level: 28,
+    title: '28.3 Mandallar ve flip-flop’lar',
+    tagline: 'Geri besleme belleği doğurur',
+    duration: '35 dk',
+    parts: ['74HC02 (NOR)', '74HC74 (D flip-flop)', 'DIP anahtar', '10 kΩ çekme dirençleri', 'LED × 3'],
+    goals: ['Çapraz bağlı iki NOR kapısının neden iki kararlı durumu olduğunu açıklamak', 'SR mandalın karakteristik denklemini yazmak ve yasak girişi tanımak', 'Seviye duyarlı mandal ile kenar tetiklemeli flip-flop’u ayırt etmek', 'Kurulma/tutma sürelerini ve yarı kararlılığı (metastability) açıklamak'],
+    theory: [
+      { h: 'SR mandal: iki kapı, bir bit' },
+      { p: 'Bir kapının çıkışı diğerinin girişine **çapraz** bağlanırsa devre artık yalnız girişlerine değil **geçmişine** de bağlıdır. İki NOR ile: Q = (R + Q̅)̅, Q̅ = (S + Q)̅. S = R = 0 iken iki ayrı çözüm kendini destekler (Q = 1, Q̅ = 0 ya da tersi): devre **iki kararlıdır** (bistable).' },
+      { table: { head: ['S', 'R', 'Q⁺', 'Açıklama'], rows: [['0', '0', 'Q', 'Tut (bellek)'], ['1', '0', '1', 'Kur (set)'], ['0', '1', '0', 'Sil (reset)'], ['1', '1', 'Q = Q̅ = 0', '**Yasak** — tümleyenlik bozulur']] } },
+      { formula: 'Q⁺ = S + R̅·Q        (S·R = 0 koşuluyla)', where: 'Karakteristik denklem: sonraki durumu şimdiki durum ve girişler cinsinden verir. NAND ile kurulan mandalda girişler **aktif düşüktür** (S̅, R̅); yasak giriş 00’dır ve o durumda iki çıkış da 1 olur.' },
+      { box: 'mistake', text: 'S = R = 1’den **aynı anda** 00’a dönmek. İki kapı da çıkışını 1 yapmak ister, sonra ikisi de 0…; gerçek devrede hangi kapı biraz hızlıysa o kazanır ve sonuç öngörülemez. Bu yüzden SR mandal tek başına nadiren kullanılır; D girişi S = D, R = D̅ yaparak yasak durumu yapısal olarak engeller.' },
+      { h: 'Seviyeden kenara: D flip-flop' },
+      { p: '**Kapılı D mandal** saat 1 iken **saydamdır** (Q, D’yi izler), 0 iken tutar. Saydamlık geri beslemeli devrelerde yarışa yol açar. **Kenar tetiklemeli D flip-flop** ters fazda çalışan iki mandaldan oluşur (ana–uydu): ana mandal saat 0 iken D’yi izler, yükselen kenarda kilitlenir ve uydu o değeri Q’ya aktarır. Sonuç: Q yalnız **yükselen kenar anındaki** D’yi alır.' },
+      { fig: dffFig, caption: 'Kenar tetiklemeli D flip-flop: D saat periyodu içinde değişse de Q yalnız her yükselen kenarda güncellenir (Q⁺ = D).' },
+      { formula: 't_kur (setup):  D kenardan ÖNCE en az bu kadar sabit kalmalı\nt_tut (hold):   D kenardan SONRA en az bu kadar sabit kalmalı\nf_max = 1 / (t_cq + t_mantık + t_kur)', where: '74HC74 (5 V): t_kur ≈ 15–20 ns, t_tut ≈ 0–3 ns, saat→Q gecikmesi t_cq ≈ 15–20 ns. İki flip-flop arasındaki kombinasyonel mantık ne kadar uzunsa saat o kadar yavaş olmak zorundadır.' },
+      { box: 'tip', text: '**Yarı kararlılık (metastability):** D, kurulma–tutma penceresinde değişirse ana mandal iki kararlı nokta arasındaki dengesiz noktaya düşebilir; çıkış bir süre geçersiz seviyede kalır ve üstel olarak (τ ≈ yüzlerce ps) birine çözülür. Saatle ilişkisiz (asenkron) girişler bu yüzden art arda **iki flip-flop’tan** (eşzamanlayıcı) geçirilir: MTBF ∝ e^(t_bekleme/τ). Simülatördeki 74HC74 idealdir: kurulma/tutma ihlali ve yarı kararlılık modellenmez.' },
+    ],
+    setup() {
+      const B = bench();
+      const dip = B.add('dipswitch', { s2: true }, -11, 0);
+      const [S, R, D, CLK] = [0, 1, 2, 3].map((k) => B.input(dip, k));
+      const nr = B.chip('hc02', 'U1 (NOR)', 0, -6);
+      const ff = B.chip('hc74', 'U2 (D-FF)', 0, 5);
+      // Q = NOR(R, Q̅), Q̅ = NOR(S, Q)
+      B.wire(R, B.pin(nr, N.A1), 'green');
+      B.wire(B.pin(nr, N.Y2), B.pin(nr, N.B1), 'white');
+      B.wire(S, B.pin(nr, N.A2), 'yellow');
+      B.wire(B.pin(nr, N.Y1), B.pin(nr, N.B2), 'orange');
+      B.tie(nr, [N.A3, N.B3, N.A4, N.B4], B.GND);
+      B.led(B.pin(nr, N.Y1), 'Q', 8, -9, 'green');
+      B.led(B.pin(nr, N.Y2), 'Q̅', 8, -4, 'red');
+      B.wire(D, B.pin(ff, F.D1), 'blue');
+      B.wire(CLK, B.pin(ff, F.CLK1), 'purple');
+      B.tie(ff, [F.CLR1, F.PRE1, F.CLR2, F.PRE2], B.VCC);
+      B.tie(ff, [F.D2, F.CLK2], B.GND);
+      B.led(B.pin(ff, F.Q1), 'Q_D', 8, 4, 'blue');
+      B.note('Anahtar 1 = S, 2 = R (NOR mandal) · 3 = D, 4 = CLK (74HC74)', 0, -12);
+      return B.c;
+    },
+    setupText: 'Üstte 74HC02’nin iki NOR kapısından **SR mandal**: S = 1. kol, R = 2. kol; yeşil LED Q, kırmızı LED Q̅. Altta bir **74HC74 D flip-flop**: D = 3. kol, saat = 4. kol (elle), mavi LED Q_D. Başlangıçta R = 1 (mandal silinmiş: Q = 0, Q̅ = 1).',
+    steps: [
+      { text: 'Önce **R = 0** yap (mandal 0’ı tutar, LED’ler değişmez), sonra **S = 1** yap: Q yanmalı, Q̅ sönmeli.', hint: '2. kolu kapat, 1. kolu aç.', check: (x) => { const [s, r] = dipBits(x); return s && !r && on(x, 'Q') && !on(x, 'Q̅'); }, why: 'S = 1 alttaki NOR’u 0’a zorlar (Q̅ = 0); üstteki NOR’un iki girişi de 0 olur → Q = 1.' },
+      { kind: 'calc', text: 'Karakteristik denklem Q⁺ = S + R̅·Q. Şimdi S’yi 0 yaparsan (S = 0, R = 0, Q = 1) Q⁺ kaç olur?', unit: '', answer: 1, tol: 0, abs: 0.01, why: 'Q⁺ = 0 + 1·1 = 1: girişler pasifken mandal durumunu korur.' },
+      { text: 'Doğrula: **S = 0** yap. S ve R ikisi de 0 iken Q yanık kalmalı.', check: (x) => { const [s, r] = dipBits(x); return !s && !r && on(x, 'Q') && !on(x, 'Q̅'); }, why: 'Aynı giriş (00) az önce Q = 0 verirken şimdi Q = 1 veriyor: çıkış geçmişe bağlı → 1 bitlik bellek.' },
+      { kind: 'predict', text: 'NOR mandalda S = R = 1 yapılırsa LED’ler ne gösterir?', options: ['İkisi de yanar', 'İkisi de söner (Q = Q̅ = 0)', 'Q yanar, Q̅ söner', 'Hızla yanıp sönerler'], answer: 1, why: 'Girişi 1 olan NOR’un çıkışı kesinlikle 0’dır; iki çıkış birbirinin tümleyeni olmaktan çıkar. İstersen dene — sonra S ve R’yi **tek tek** bırak.' },
+      { text: 'Flip-flop’a geç: saat 0 iken **D = 1** yap (3. kol). Q_D hâlâ sönük olmalı.', check: (x) => { const b = dipBits(x); return b[2] && !b[3] && !on(x, 'Q_D'); }, why: 'Kenar gelmeden veri içeri alınmaz: flip-flop saydam değildir.' },
+      { text: 'Şimdi **CLK’yi 0 → 1** yap (4. kol): yükselen kenarda Q_D yanmalı.', check: (x) => { const b = dipBits(x); return b[2] && b[3] && on(x, 'Q_D'); }, why: 'Q⁺ = D: yükselen kenar anındaki D = 1 Q’ya kopyalandı.' },
+      { kind: 'measure', text: 'CLK = 1 dururken **D’yi yeniden 0** yap ve Q_D’yi oku (yanık = 1, sönük = 0).', unit: '', answer: (x) => bit(x, 'Q_D'), tol: 0, abs: 0.01, why: 'Q_D = 1 kalır: saat seviyesi 1 olsa da flip-flop D’yi izlemez; yeni değer ancak bir sonraki yükselen kenarda alınır. Kapılı mandal olsaydı Q hemen 0’a düşerdi.' },
+    ],
+    quiz: [
+      { q: 'NAND kapılarıyla kurulan SR mandalda yasak giriş hangisidir?', options: ['S̅ = R̅ = 1', 'S̅ = R̅ = 0', 'S̅ = 0, R̅ = 1', 'Yasak giriş yoktur'], answer: 1, explain: 'NAND mandal aktif düşüktür; 00’da iki çıkış da 1 olur. 11 “tut” durumudur.' },
+      { q: 't_cq = 20 ns, t_mantık = 25 ns, t_kur = 5 ns ise en yüksek saat frekansı?', options: ['50 MHz', '40 MHz', '20 MHz', '22 MHz'], answer: 2, explain: 'T_min = 20 + 25 + 5 = 50 ns → 20 MHz.' },
+      { q: 'Kapılı D mandal ile D flip-flop’un farkı?', options: ['Mandal saat seviyesi boyunca saydam, flip-flop yalnız kenarda örnekler', 'Mandal daha çok bit saklar', 'Flip-flop saatsiz çalışır', 'Fark yoktur'], answer: 0, explain: 'Flip-flop = ters fazlı iki mandal (ana–uydu).' },
+      { q: 'Asenkron bir buton sinyali senkron sisteme nasıl alınmalı?', options: ['Doğrudan mantığa', 'Art arda iki flip-flop’tan (eşzamanlayıcı) geçirilerek', 'Bir VE kapısından', 'Saat hattına bağlanarak'], answer: 1, explain: 'İlk flip-flop yarı kararlı kalsa bile bir saat periyodu içinde çözülür; MTBF üstel artar.' },
+    ],
+    summary: ['Çapraz bağlı iki NOR/NAND iki kararlıdır: 1 bit saklar.', 'SR mandal: Q⁺ = S + R̅·Q; NOR’da 11, NAND’de 00 yasaktır.', 'D flip-flop yalnız saat kenarındaki D’yi alır: Q⁺ = D.', 'Kurulma/tutma penceresi çiğnenirse yarı kararlılık; asenkron girişler çift flip-flop’la eşzamanlanır.'],
+  },
+
+  // ------------------------------------------------------------------ 28.4
+  {
+    id: 'l28-kaydirma',
+    level: 28,
+    title: '28.4 Kaydırmalı yazmaçlar ve Johnson sayıcı',
+    tagline: 'Her kenarda bir adım sağa',
+    duration: '35 dk',
+    parts: ['74HC74 × 2 (dört D flip-flop)', 'Sinyal jeneratörü (4 Hz saat)', 'DIP anahtar (seri giriş)', 'LED × 4', 'Osiloskop'],
+    goals: ['Ortak saatli D flip-flop zincirinin veriyi her kenarda bir kat kaydırdığını göstermek', 'Seri–paralel (SIPO) dönüşümde gereken saat sayısını hesaplamak', 'Halka ve Johnson sayıcının durum sayılarını ve çıkış frekansını türetmek', 'Kullanılmayan durumları ve kendiliğinden başlama sorununu açıklamak'],
+    theory: [
+      { h: 'Kaydırmalı yazmaç' },
+      { p: 'n flip-flop **aynı saate** bağlanır ve her birinin Q çıkışı bir sonrakinin D girişine verilir: Dᵢ = Qᵢ₋₁. Her yükselen kenarda bütün bitler aynı anda bir kat ilerler; seri girişteki bit Q₀’a girer, Qₙ₋₁’deki bit dışarı düşer. Bütün katlar kenardan **önceki** değerleri örneklediği için veri tek kenarda yalnız bir kat ilerler.' },
+      { table: { head: ['Tür', 'Giriş → çıkış', 'Kullanım'], rows: [['SISO', 'seri → seri', 'Gecikme hattı (n saat)'], ['SIPO', 'seri → paralel', 'Çıkış çoğaltma: 74HC595, UART alıcı'], ['PISO', 'paralel → seri', 'Giriş çoğaltma: 74HC165, UART verici'], ['PIPO', 'paralel → paralel', 'Yazmaç (register)']] } },
+      { p: '**74HC595** 8 bitlik SIPO yazmaç + 8 bitlik **çıkış mandalıdır**: SRCLK her kenarda kaydırır, RCLK kenarı kaydırılan baytı çıkışlara aktarır; böylece kaydırma sürerken çıkışlar titremez. n bitin yüklenmesi n saat kenarı sürer. İkilik sayıda sola kaydırma ×2, sağa kaydırma ÷2 demektir.' },
+      { h: 'Geri beslemeli yazmaç: halka ve Johnson sayıcı' },
+      { formula: 'Halka sayıcı:    D₀ = Qₙ₋₁     →  n durum (tek 1 dolaşır)\nJohnson sayıcı:  D₀ = Q̅ₙ₋₁    →  2n durum,   f_Q = f_saat / (2n)', where: 'Johnson (bükülü halka) sayıcıda önce 1’ler sonra 0’lar dolar: 0000 → 1000 → 1100 → 1110 → 1111 → 0111 → 0011 → 0001 → 0000. Her çıkış %50 görev oranlı kare dalgadır ve komşu çıkışlar bir saat periyodu (360°/2n) kaymıştır.' },
+      { fig: johnsonFig, caption: '4 bitlik Johnson sayıcı: 8 saat kenarında bir tur. Ardışık durumlar yalnız **bir bitte** farklıdır; her durum iki girişli tek bir VE kapısıyla hatasız çözülür.' },
+      { box: 'tip', text: 'n flip-flop ile ikilik sayıcı 2ⁿ, Johnson 2n, halka n durum sayar. Johnson ve halka sayıcılar durum başına daha çok flip-flop harcar ama çözme mantığı çok basittir ve çıkışlarında kısa hatalı darbe (glitch) olmaz. CD4017, çözücüsü içinde 5 katlı bir Johnson sayıcıdır.' },
+      { box: 'mistake', text: 'Kullanılmayan durumları unutmak. 4 bitlik Johnson sayıcının 16 durumundan 8’i döngü dışındadır (ör. 0101); gürültüyle oraya düşen sayıcı **ikinci bir 8’li döngüde** kalır. Gerçek tasarımda sıfırlama girişi ya da kendini düzelten geri besleme eklenir. Ayrıca gerçek zincirde t_cq > t_tut olmalıdır; saat katlara farklı zamanda ulaşırsa (saat kayması) veri bir kenarda iki kat atlayabilir — simülatörde saat ideal olduğundan bu görülmez.' },
+    ],
+    setup() {
+      const B = bench();
+      const dip = B.add('dipswitch', {}, -11, 0);
+      const SER = B.input(dip, 0);
+      const u1 = B.chip('hc74', 'U1 (Q₀, Q₁)', -2, 0);
+      const u2 = B.chip('hc74', 'U2 (Q₂, Q₃)', 6, 0);
+      const fg = B.add('funcgen', { waveform: 'square', freq: 4, amplitude: 2.5, offset: 2.5 }, -6, -9);
+      fg.label = 'Saat';
+      B.wire(B.T(fg, 'GND'), B.GND, 'black');
+      for (const u of [u1, u2]) {
+        B.tie(u, [F.CLR1, F.PRE1, F.CLR2, F.PRE2], B.VCC);
+        B.wire(B.T(fg, 'Çıkış'), B.pin(u, F.CLK1), 'yellow');
+        B.wire(B.T(fg, 'Çıkış'), B.pin(u, F.CLK2), 'yellow');
+      }
+      B.wire(SER, B.pin(u1, F.D1), 'blue'); // seri giriş → D₀
+      B.wire(B.pin(u1, F.Q1), B.pin(u1, F.D2), 'green'); // Q₀ → D₁
+      B.wire(B.pin(u1, F.Q2), B.pin(u2, F.D1), 'green'); // Q₁ → D₂
+      B.wire(B.pin(u2, F.Q1), B.pin(u2, F.D2), 'green'); // Q₂ → D₃
+      const outs = [B.pin(u1, F.Q1), B.pin(u1, F.Q2), B.pin(u2, F.Q1), B.pin(u2, F.Q2)];
+      outs.forEach((o, i) => B.led(o, `Q${'₀₁₂₃'[i]}`, -6 + 7 * i, 7, ['green', 'yellow', 'red', 'blue'][i]));
+      const sc = B.add('scope', { timeDiv: 0.5, vDiv1: 5, vDiv2: 5 }, 8, -10);
+      B.wire(B.T(sc, 'CH1'), B.T(fg, 'Çıkış'), 'yellow');
+      B.wire(B.T(sc, 'CH2'), B.pin(u2, F.Q2), 'blue');
+      B.wire(B.T(sc, 'GND'), B.GND, 'black');
+      B.note('4 bit kaydırmalı yazmaç: SER (anahtar 1) → Q₀ → Q₁ → Q₂ → Q₃', 0, -14);
+      return B.c;
+    },
+    setupText: 'İki 74HC74’ün dört D flip-flop’u **ortak 4 Hz saatle** zincirlenmiş: seri giriş (DIP 1. kol, pull-down) → Q₀ → Q₁ → Q₂ → Q₃. Her çıkışta bir LED var; osiloskop CH1 saat, CH2 Q₃. Başlangıçta seri giriş 0, yazmaç boş.',
+    steps: [
+      { kind: 'calc', text: 'Seri girişi 1 yaptıktan sonra bu 1’in Q₃’e ulaşması için kaç yükselen saat kenarı gerekir?', unit: '', answer: 4, tol: 0, abs: 0.01, why: 'Her kenar bir kat: Q₀, Q₁, Q₂, Q₃ → 4 kenar (4 Hz’de 1 s). n bitlik seri–paralel dönüşüm n saat sürer.' },
+      { text: '**Seri girişi 1 yap** (1. kol) ve LED’lerin soldan sağa birer birer yanışını izle; dördü de yanana kadar bekle.', check: (x) => dipBits(x)[0] && ['Q₀', 'Q₁', 'Q₂', 'Q₃'].every((n) => on(x, n)), why: '1000 → 1100 → 1110 → 1111: veri saatle eşzamanlı ilerledi; dört bit artık paralel olarak okunabilir (SIPO).' },
+      { kind: 'predict', text: 'Seri giriş yerine D₀’a **Q̅₃** bağlanırsa (Johnson sayıcı) devre kaç farklı durumdan geçer?', options: ['4', '8', '15', '16'], answer: 1, why: '2n = 8: dört kenarda 1’ler dolar, dört kenarda boşalır.' },
+      { text: 'Johnson sayıcıya çevir: U1’in **1D** girişine (2. bacak) giden mavi kabloyu DIP anahtardan söküp **U2’nin 2Q̅** çıkışına (8. bacak) bağla.', hint: 'Kabloyu sil ve U2 8. bacak ↔ U1 2. bacak arasına yenisini çek. Seri giriş anahtarı artık devrede olmamalı.', check: (x) => { const u1 = byLabel(x, 'U1 (Q₀, Q₁)'); const u2 = byLabel(x, 'U2 (Q₂, Q₃)'); return !!u1 && !!u2 && sameNet(x, u1, F.D1, u2, F.NQ2) && !sameNet(x, u1, F.D1, first(x, 'dipswitch'), dipOut(0)); }, why: 'D₀ = Q̅₃: son kat 0 iken zincire 1, 1 iken 0 girer — bükülü halka.' },
+      { kind: 'calc', text: 'Saat 4 Hz. Johnson sayıcının Q₃ çıkışının frekansı kaç Hz olmalı?', unit: 'Hz', answer: 0.5, tol: 0.01, why: 'f = f_saat / (2n) = 4 / 8 = 0,5 Hz, görev oranı %50.' },
+      { kind: 'measure', text: 'Osiloskop CH2’den Q₃’ün frekansını ölç (5 s’lik pencerenin dolmasını bekle).', unit: 'Hz', answer: (x) => f2(x), tol: 0.06, abs: 0.03, why: '8 saat periyodunda bir tur: ölçüm 0,5 Hz ile hesabı doğrular.' },
+      { kind: 'calc', text: '4 flip-flop 16 durum kodlayabilir. Johnson sayıcı bunların kaçını **kullanmaz**?', unit: '', answer: 8, tol: 0, abs: 0.01, why: '16 − 2n = 8. Kullanılmayan durumlar kendi aralarında ikinci bir döngü kurar; gerçek tasarımda sıfırlama ya da kendini düzelten mantık gerekir.' },
+    ],
+    quiz: [
+      { q: '74HC595’te RCLK (mandal saati) ne işe yarar?', options: ['Veriyi kaydırır', 'Kaydırılan 8 biti çıkış bacaklarına aynı anda aktarır', 'Yazmacı sıfırlar', 'Çıkışları yüksek empedansa alır'], answer: 1, explain: 'Kaydırma sırasında çıkışlar eski değerinde kalır; RCLK kenarında hep birlikte güncellenir.' },
+      { q: '5 flip-flop’lu Johnson sayıcı 1 kHz saatle hangi frekansta çıkış verir?', options: ['200 Hz', '100 Hz', '31,25 Hz', '500 Hz'], answer: 1, explain: '1000 / (2·5) = 100 Hz.' },
+      { q: '0000 0110₂ sayısı bir bit sola kaydırılırsa?', options: ['3', '6', '12', '24'], answer: 2, explain: '0000 1100₂ = 12: sola kaydırma 2 ile çarpar.' },
+      { q: 'Halka sayıcının (D₀ = Qₙ₋₁) doğru çalışması için başlangıçta ne gerekir?', options: ['Tüm bitler 0', 'Tek bir bit 1 (ön yükleme)', 'Saat durdurulmalı', 'Hiçbir şey'], answer: 1, explain: '0000 durumunda dolaşacak 1 yoktur; halka sayıcı kendiliğinden başlamaz.' },
+    ],
+    summary: ['Kaydırmalı yazmaç: ortak saat, Dᵢ = Qᵢ₋₁; her kenarda bir kat.', 'SIPO/PISO seri ↔ paralel dönüşüm yapar; n bit n saat sürer (74HC595: SIPO + çıkış mandalı).', 'Halka sayıcı n, Johnson sayıcı 2n durum; f_Q = f_saat / (2n), %50 görev oranı.', 'Kullanılmayan durumlar için sıfırlama ya da kendini düzelten tasarım gerekir.'],
+  },
+
+  // ------------------------------------------------------------------ 28.5
+  {
+    id: 'l28-senkron',
+    level: 28,
+    title: '28.5 Senkron ardışıl devre tasarımı',
+    tagline: 'Durum diyagramından kapılara',
+    duration: '40 dk',
+    parts: ['74HC74 (çift D flip-flop)', '74HC86 (XOR)', '74HC02 (NOR)', 'Sinyal jeneratörü (3 Hz saat)', 'LED × 3', 'Osiloskop'],
+    goals: ['Durum diyagramı → durum tablosu → uyarma denklemleri tasarım akışını uygulamak', 'D flip-flop için uyarma denklemlerini Karnaugh haritasıyla (farketmez durumlarla) sadeleştirmek', 'Mod-4 senkron sayıcıyı mod-3 sayıcıya dönüştürüp frekansını ölçmek', 'Kullanılmayan durumun kendiliğinden döngüye döndüğünü denetlemek'],
+    theory: [
+      { h: 'Senkron tasarım akışı' },
+      { p: 'Senkron ardışıl devrede **bütün flip-flop’lar aynı saati** alır; durum yalnız saat kenarında değişir. Sonraki durumu, şimdiki durum ve girişlerden hesaplayan kombinasyonel mantık (**uyarma mantığı**) tasarlanır. Ripple sayıcıdaki (19.2) kat kat gecikme ve ara hatalı durumlar burada yoktur.' },
+      { table: { head: ['Adım', 'Yapılan iş'], rows: [['1', 'Sözlü tanımdan **durum diyagramı** (Moore: çıkış durumda; Mealy: çıkış geçişte)'], ['2', '**Durum tablosu**: her (durum, giriş) için sonraki durum ve çıkış'], ['3', 'Durum atama: m durum için en az ⌈log₂ m⌉ flip-flop'], ['4', 'Flip-flop türü seç; D için uyarma tablosu doğrudan **D = Q⁺**'], ['5', 'Her D girişi için Karnaugh haritası → **uyarma denklemleri**'], ['6', 'Kullanılmayan durumları denetle (kendiliğinden başlama), devreyi kur']] } },
+      { h: 'Başlangıç devresi: mod-4 ikilik sayıcı' },
+      { formula: 'D₀ = Q̅₀        D₁ = Q₁ ⊕ Q₀', where: 'Q₀ her kenarda döner; Q₁ yalnız Q₀ = 1 iken döner (ikilik artırmada elde). Durumlar 00 → 01 → 10 → 11 → 00 (Q₁Q₀); f_Q₁ = f_saat / 4.' },
+      { h: 'Örnek tasarım: mod-3 sayıcı (00 → 01 → 10 → 00)' },
+      { table: { head: ['Q₁ Q₀', 'Q₁⁺ Q₀⁺', 'D₁', 'D₀'], rows: [['0 0', '0 1', '0', '1'], ['0 1', '1 0', '1', '0'], ['1 0', '0 0', '0', '0'], ['1 1', 'x x', 'x', 'x']] } },
+      { formula: 'D₁ = Q₀            (x = 1 seçildi: Q̅₁·Q₀ + Q₁·Q₀)\nD₀ = Q̅₁·Q̅₀ = (Q₁ + Q₀)̅     (x = 0 seçildi: tek NOR kapısı)', where: '11 durumu hiç kullanılmadığından haritada **farketmez (x)** yazılır ve en büyük grubu verecek biçimde seçilir. Çıkış Z = Q̅₁·Q̅₀ (durum 00) Moore tipi çıkıştır: aynı NOR kapısı hem Z’yi hem D₀’ı üretir.' },
+      { fig: mod3Fig, caption: 'Mod-3 sayıcının durum diyagramı. Seçilen farketmezlerle 11 durumu D₁ = 1, D₀ = 0 verir → 10’a gider: sayıcı **kendiliğinden başlar** (kilitlenme yok).' },
+      { box: 'tip', text: 'Aynı akış **dizi algılayıcı** için de geçerlidir: “101” dizisini arayan makinede durumlar “hiçbir şey”, “1 geldi”, “10 geldi”dir; giriş X durum tablosuna ikinci bir sütun ekler ve D denklemleri Q’larla birlikte X’i de içerir. Mealy gerçeklemesi bir durum az kullanır ama çıkışı girişteki gürültüye açıktır.' },
+      { box: 'mistake', text: 'Farketmezleri seçtikten sonra kullanılmayan durumun nereye gittiğine bakmamak. Seçim 11 → 11 verseydi, açılışta ya da bir gürültü darbesinde 11’e düşen sayıcı sonsuza dek orada kalırdı. Ayrıca saat periyodu T ≥ t_cq + t_mantık + t_kur olmalıdır (28.3); simülatörde gecikmeler sıfır olduğundan bu sınır görülmez.' },
+    ],
+    setup() {
+      const B = bench();
+      const ff = B.chip('hc74', 'U1 (D-FF)', -4, 0);
+      const xr = B.chip('hc86', 'U2 (XOR)', 5, -6);
+      const nr = B.chip('hc02', 'U3 (NOR)', 5, 6);
+      const fg = B.add('funcgen', { waveform: 'square', freq: 3, amplitude: 2.5, offset: 2.5 }, -11, -8);
+      fg.label = 'Saat';
+      B.wire(B.T(fg, 'GND'), B.GND, 'black');
+      B.tie(ff, [F.CLR1, F.PRE1, F.CLR2, F.PRE2], B.VCC);
+      B.wire(B.T(fg, 'Çıkış'), B.pin(ff, F.CLK1), 'yellow');
+      B.wire(B.T(fg, 'Çıkış'), B.pin(ff, F.CLK2), 'yellow');
+      // FF1 = Q₀, FF2 = Q₁
+      B.wire(B.pin(ff, F.NQ1), B.pin(ff, F.D1), 'green'); // D₀ = Q̅₀
+      B.wire(B.pin(ff, F.Q2), B.pin(xr, Q.A1), 'purple');
+      B.wire(B.pin(ff, F.Q1), B.pin(xr, Q.B1), 'orange');
+      B.wire(B.pin(xr, Q.Y1), B.pin(ff, F.D2), 'blue'); // D₁ = Q₁ ⊕ Q₀
+      B.tie(xr, [Q.A2, Q.B2, Q.A3, Q.B3, Q.A4, Q.B4], B.GND);
+      B.wire(B.pin(ff, F.Q2), B.pin(nr, N.A1), 'purple');
+      B.wire(B.pin(ff, F.Q1), B.pin(nr, N.B1), 'orange');
+      B.tie(nr, [N.A2, N.B2, N.A3, N.B3, N.A4, N.B4], B.GND);
+      B.led(B.pin(ff, F.Q2), 'Q₁', 12, -8, 'red');
+      B.led(B.pin(ff, F.Q1), 'Q₀', 12, -3, 'yellow');
+      B.led(B.pin(nr, N.Y1), 'Z', 12, 5, 'green');
+      const sc = B.add('scope', { timeDiv: 0.5, vDiv1: 5, vDiv2: 5 }, -6, 11);
+      B.wire(B.T(sc, 'CH1'), B.T(fg, 'Çıkış'), 'yellow');
+      B.wire(B.T(sc, 'CH2'), B.pin(ff, F.Q2), 'red');
+      B.wire(B.T(sc, 'GND'), B.GND, 'black');
+      B.note('Senkron mod-4 sayıcı: D₀ = Q̅₀ (yeşil), D₁ = Q₁ ⊕ Q₀ (mavi) · Z = (Q₁ + Q₀)̅', 0, -13);
+      return B.c;
+    },
+    setupText: '**Senkron mod-4 sayıcı**: 74HC74’ün iki flip-flop’u aynı 3 Hz saati alıyor. Yeşil kablo D₀ = Q̅₀, mavi kablo D₁ = Q₁ ⊕ Q₀ (74HC86). 74HC02’nin bir NOR kapısı 00 durumunu çözüyor (yeşil LED **Z**). Kırmızı LED Q₁, sarı LED Q₀; osiloskop CH1 saat, CH2 Q₁.',
+    steps: [
+      { kind: 'calc', text: 'Mod-4 sayıcıda saat 3 Hz iken Q₁’in frekansı kaç Hz olmalı?', unit: 'Hz', answer: 0.75, tol: 0.01, why: 'Dört durumda bir tur: 3 / 4 = 0,75 Hz.' },
+      { kind: 'measure', text: 'Osiloskop CH2’den Q₁’in frekansını ölç (5 s’lik pencere dolsun).', unit: 'Hz', answer: (x) => f2(x), tol: 0.06, abs: 0.04, why: 'Q₁ iki saat 0, iki saat 1: periyot 4 saat = 1,33 s.' },
+      { kind: 'predict', text: 'Mod-3 sayıcı (00 → 01 → 10 → 00) için Karnaugh haritaları, 11 durumu farketmez alınarak hangi uyarma denklemlerini verir?', options: ['D₁ = Q₀,  D₀ = (Q₁ + Q₀)̅', 'D₁ = Q₁ ⊕ Q₀,  D₀ = Q̅₀', 'D₁ = Q̅₀,  D₀ = Q₁', 'D₁ = Q₁·Q₀,  D₀ = Q₁ + Q₀'], answer: 0, why: 'D₁ sütunu yalnız 01’de 1 (11 farketmez → Q₀); D₀ yalnız 00’da 1 → Q̅₁·Q̅₀.' },
+      { text: 'Önce D₁’i değiştir: U1’in **2D** girişine (12. bacak) gelen mavi kabloyu XOR çıkışından söküp **1Q**’ya (Q₀, 5. bacak) bağla.', hint: 'Mavi kabloyu sil; U1 5. bacak ↔ U1 12. bacak arasına yeni kablo çek.', check: (x) => { const ff = first(x, 'hc74'); const xr = first(x, 'hc86'); return !!ff && sameNet(x, ff, F.D2, ff, F.Q1) && !(xr && sameNet(x, ff, F.D2, xr, Q.Y1)); }, why: 'D₁ = Q₀: Q₁, bir önceki kenardaki Q₀’ı alır.' },
+      { text: 'Şimdi D₀: U1’in **1D** girişine (2. bacak) gelen yeşil kabloyu 1Q̅’dan söküp **NOR çıkışına** (U3 1Y, 1. bacak) bağla. LED’ler 00 → 01 → 10 → 00 saymalı.', hint: 'Yeşil kabloyu sil; U3 1. bacak ↔ U1 2. bacak arasına yeni kablo çek. Z LED’i zaten aynı çıkışa bağlı.', check: (x) => { const ff = first(x, 'hc74'); const nr = first(x, 'hc02'); return !!ff && !!nr && sameNet(x, ff, F.D1, nr, N.Y1) && !sameNet(x, ff, F.D1, ff, F.NQ1) && sameNet(x, ff, F.D2, ff, F.Q1); }, why: 'D₀ = (Q₁ + Q₀)̅: Q₀ yalnız 00 durumundan sonra 1 olur. Tasarım tamam — XOR kapısına artık gerek yok.' },
+      { kind: 'calc', text: 'Mod-3 sayıcıda (saat 3 Hz) Q₁’in frekansı kaç Hz olmalı?', unit: 'Hz', answer: 1, tol: 0.01, why: 'Üç durumda bir tur: 3 / 3 = 1 Hz. Q₁ yalnız 10 durumunda 1 → görev oranı 1/3.' },
+      { kind: 'measure', text: 'Osiloskop CH2’den Q₁’in yeni frekansını ölç (pencerenin yenilenmesi için 5–6 s bekle).', unit: 'Hz', answer: (x) => f2(x), tol: 0.06, abs: 0.05, why: 'Ölçüm 1 Hz: iki kablo değişikliğiyle sayıcının modu 4’ten 3’e indi — donanım aynı, uyarma denklemleri farklı.' },
+    ],
+    quiz: [
+      { q: '6 durumlu bir makine için en az kaç flip-flop gerekir?', options: ['2', '3', '4', '6'], answer: 1, explain: '⌈log₂ 6⌉ = 3 (8 durumdan 2’si kullanılmaz).' },
+      { q: 'D flip-flop’la tasarımda uyarma denklemi neye eşittir?', options: ['D = Q', 'D = Q⁺ (sonraki durum)', 'D = Q ⊕ Q⁺', 'D = Q̅'], answer: 1, explain: 'Q⁺ = D olduğundan sonraki durum tablosu doğrudan D haritasıdır. (T flip-flop’ta T = Q ⊕ Q⁺.)' },
+      { q: 'Bu dersteki mod-3 sayıcı açılışta 11 durumunda uyanırsa ne olur?', options: ['Orada kilitlenir', 'Bir kenar sonra 10’a geçer ve döngüye girer', '00 ↔ 11 arasında gider gelir', 'Flip-flop’lar zarar görür'], answer: 1, explain: 'D₁ = Q₀ = 1, D₀ = (1 + 1)̅ = 0 → 10; kendiliğinden başlar.' },
+      { q: 'Senkron sayıcının ripple sayıcıya üstünlüğü?', options: ['Daha az kapı kullanır', 'Bütün bitler aynı kenarda değişir; ara hatalı durum oluşmaz', 'Saat gerektirmez', 'Daha az güç harcar'], answer: 1, explain: 'Ripple’da her kat bir öncekini bekler; senkronda gecikme tek flip-flop + mantık kadardır.' },
+    ],
+    summary: ['Akış: durum diyagramı → durum tablosu → durum atama → uyarma denklemleri → devre.', 'D flip-flop’ta D = Q⁺; her D için bir Karnaugh haritası, kullanılmayan durumlar farketmez.', 'Mod-4: D₀ = Q̅₀, D₁ = Q₁ ⊕ Q₀. Mod-3: D₁ = Q₀, D₀ = (Q₁ + Q₀)̅.', 'Farketmez seçiminden sonra kullanılmayan durumların döngüye döndüğü mutlaka denetlenir.'],
+  },
+];

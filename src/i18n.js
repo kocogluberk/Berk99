@@ -489,6 +489,8 @@ const DICT = {
   'Elektronik II: op-amp devreleri ve osilatörler': 'Electronics II: op-amp circuits and oscillators',
   'Devre Teorisi ve Ölçme Laboratuvarı': 'Circuit Theory and Measurement Laboratory', 'Lineer Sistem Teorisi: sinyaller ve sistemler': 'Linear System Theory: signals and systems',
   'Elektromanyetik Alan ve Dalga Teorisi': 'Electromagnetic Field and Wave Theory', 'Elektrik Makineleri': 'Electrical Machines', 'Güç Elektroniği': 'Power Electronics', 'Kontrol Sistemleri': 'Control Systems',
+  'Sayısal Elektronik': 'Digital Electronics', 'Devre Teorisi 2: ileri konular': 'Circuit Theory 2: advanced topics', 'Nümerik Analiz ve Bilgisayar Programlama': 'Numerical Analysis and Computer Programming',
+  'Mikroişlemciler ve Gömülü Sistemler': 'Microprocessors and Embedded Systems', 'Haberleşme Teorisi': 'Communication Theory',
   'Sayısal sistemler, güç elektroniği ve kontrol': 'Digital systems, power electronics and control',
   'Robotik': 'Robotics', 'Drone': 'Drone',
   '20.1 Motor, tork ve robotun hızı': '20.1 Motor, torque and robot speed', '20.2 Enkoderle ölçülü sürüş': '20.2 Measured driving with encoders',

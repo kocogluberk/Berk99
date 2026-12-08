@@ -196,6 +196,13 @@ export const EXTRA = {
     { q: 'Kapalı çevrim kutupları s = −3 ± j4 rad/s. Sönüm oranı ve yaklaşık yüzde aşım?', options: ['ζ = 0,8; %1,5', 'ζ = 0,6; %9,5', 'ζ = 0,75; %2,8', 'ζ = 0,6; %25'], answer: 1, explain: 'ω_n = 5, ζ = 3/5 = 0,6 → M_p = exp(−π·0,6/0,8) ≈ %9,5.' },
     { q: 'Üç özdeş gecikmeli süreç 1/(τs + 1)³ oransal kontrolle hangi kazançta kararlılık sınırına gelir ve hangi açısal frekansta salınır?', options: ['K = 2; 1/τ', 'K = 8; √3/τ', 'K = 29; √6/τ', 'Hiçbir K’de kararsız olmaz'], answer: 1, explain: 'Routh: τ(8 − K)/3 = 0 → K = 8. Her kademe −60° → ωτ = √3; orada süreç kazancı 1/8.' },
   ],
+  28: [
+    { q: '8 bitlik ikiye tümleyen gösterimde −20 sayısı hangisidir?', options: ['1001 0100', '1110 1011', '1110 1100', '0001 0100'], answer: 2, explain: '+20 = 0001 0100 → tersi 1110 1011 → +1 → 1110 1100 (= 236 − 256 = −20).' },
+    { q: 'Bir tam toplayıcıda A = 1, B = 0, C_gir = 1 ise (S, C_çık) nedir?', options: ['(1, 0)', '(0, 1)', '(1, 1)', '(0, 0)'], answer: 1, explain: 'S = 1 ⊕ 0 ⊕ 1 = 0; C_çık = A·B + C_gir·(A ⊕ B) = 0 + 1·1 = 1 → 10₂ = 2.' },
+    { q: 'Y = A̅·B + A·C ifadesi yalnız 2 girişli NAND kapılarıyla (A̅ dahil) en az kaç kapıyla kurulur?', options: ['3', '4', '5', '6'], answer: 1, explain: 'Bu, seçme girişi A olan 2→1 çoklayıcıdır: A̅ için 1, iki çarpım için 2, birleştirme için 1 NAND → tek 74HC00.' },
+    { q: 'Bir flip-flop zincirinde t_cq = 12 ns, aradaki mantık 28 ns ve t_kur = 10 ns ise en yüksek güvenli saat frekansı?', options: ['83 MHz', '50 MHz', '25 MHz', '20 MHz'], answer: 3, explain: 'T_min = 12 + 28 + 10 = 50 ns → f_max = 20 MHz.' },
+    { q: '6 flip-flop’lu bir Johnson sayıcı 12 kHz saatle sürülüyor. Durum sayısı ve herhangi bir Q çıkışının frekansı?', options: ['6 durum, 2 kHz', '12 durum, 1 kHz', '64 durum, 187,5 Hz', '12 durum, 6 kHz'], answer: 1, explain: 'Johnson sayıcı 2n = 12 durum sayar; f_Q = f_saat / (2n) = 12 000 / 12 = 1 kHz, görev oranı %50.' },
+  ],
 };
 
 /** Seviyenin soru havuzu: derslerin sınav soruları + ek sorular */
