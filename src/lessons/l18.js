@@ -67,6 +67,183 @@ const invFig = sketch(
   175,
 );
 
+// ---------------------------------------------------------------- konu anlatımı yardımcıları
+// LM358 modeli (src/parts/ics.js): çıkış = alt + aralık·½·(1 + tanh(A_OL·(V+ − V−)/aralık)), R_çıkış = 20 Ω,
+// girişler akım çekmez, frekans/hız sınırı (GBW, slew) yok. Aşağıdaki sabitler o tanımla aynıdır.
+const A_OL = 2e4;
+const SPAN = VSAT_H - VSAT_L; // ±9 V'ta 16,48 V
+const A0 = A_OL / 2; // tanh'ın orta noktasındaki küçük sinyal kazancı (10⁴)
+const VMID = (VSAT_H + VSAT_L) / 2; // V+ = V− iken çıkış
+const modelOut = (vd) => VSAT_L + SPAN * 0.5 * (1 + Math.tanh((A_OL * vd) / SPAN));
+const vdFor = (vo) => (Math.atanh((2 * (vo - VSAT_L)) / SPAN - 1) * SPAN) / A_OL; // çıkışı vo yapan V+ − V−
+const aEff = (vo) => A0 * (1 - ((2 * (vo - VSAT_L)) / SPAN - 1) ** 2);
+const VD_APP = vdFor(-2.35); // uygulama devresinde V+ − V− (V)
+const clampV = (v) => Math.min(VSAT_H, Math.max(VSAT_L, v));
+const db = (g) => 20 * Math.log10(g);
+const mV = (v, d = 2) => fmt(v * 1000, d);
+
+/** Op-amp üçgeni: üst giriş (x, y − 20), alt giriş (x, y + 20), çıkış (x + 70, y) */
+const tri = (x, y, top = '−', bot = '+') =>
+  `<path class="sk-s" d="M${x} ${y - 35} V${y + 35} L${x + 70} ${y} Z"/>${sym.text(x + 8, y - 16, top, 'sk-p', 'start')}${sym.text(x + 8, y + 24, bot, 'sk-p', 'start')}`;
+
+// 18.1
+const E1_1 = 0.3 * (1 + 33 / 10);
+const VG_MAX = -VSAT_L / 4.7;
+const VG_MIN = -VSAT_H / 4.7;
+const ACL = A0 / (1 + A0 / 11);
+const nonInvFig = sketch(
+  `${sym.ground(40, 40)}${sym.wire([[40, 40], [55, 40]])}${sym.resistor(80, 40, 'R_g')}${sym.wire([[105, 40], [175, 40]])}${sym.dot(130, 40)}${sym.wire([[130, 40], [130, 80], [160, 80]])}${sym.resistor(200, 40, 'R_f')}${sym.wire([[225, 40], [290, 40], [290, 100]])}${tri(160, 100)}${sym.text(20, 124, 'v_g', 'sk-t', 'start')}${sym.wire([[38, 120], [160, 120]])}${sym.wire([[230, 100], [320, 100]])}${sym.dot(290, 100)}${sym.text(325, 104, 'v_ç', 'sk-t', 'start')}`,
+  360,
+  160,
+);
+const olFig = plot({
+  series: [{ fn: (x) => modelOut(x / 1000), label: 'model (±9 V)' }],
+  x0: -2,
+  x1: 2,
+  y0: -10,
+  y1: 10,
+  xlabel: 'V+ − V− (mV)',
+  ylabel: 'v_ç (V)',
+  hlines: [{ y: VSAT_H, label: `${fmt(VSAT_H, 1)} V` }, { y: VSAT_L, label: `${fmt(VSAT_L)} V` }],
+});
+const clFig = plot({
+  series: [{ fn: (x) => clampV(-4.7 * x), label: 'evirici, −4,7' }, { fn: (x) => clampV(5.7 * x), label: 'evirmeyen, 5,7', dash: true }],
+  x0: -3,
+  x1: 3,
+  y0: -10,
+  y1: 10,
+  xlabel: 'v_g (V)',
+  ylabel: 'v_ç (V)',
+  vlines: [{ x: VG_MAX, label: 'doyum' }],
+});
+
+// 18.2
+const E2_1 = -30 * (0.5 / 10 + -0.3 / 15 + 1 / 60);
+const E2_VP = 2.5 * 0.5;
+const E2_OUT = E2_VP + (E2_VP - 1);
+const EPS = 0.01;
+const KB = ((1 + EPS) / (2 + EPS)) * 2; // v_b katsayısı
+const ACM = KB - 1;
+const AD = (KB + 1) / 2;
+const CMRR = db(AD / ACM);
+const CMRR_WORST = db(2 / (4 * EPS));
+const sumFig = sketch(
+  `${sym.text(15, 34, 'v₁', 'sk-t', 'start')}${sym.wire([[30, 30], [55, 30]])}${sym.resistor(80, 30, 'R₁')}${sym.text(15, 84, 'v₂', 'sk-t', 'start')}${sym.wire([[30, 80], [55, 80]])}${sym.resistor(80, 80, 'R₂')}${sym.wire([[105, 30], [130, 30], [130, 100], [160, 100]])}${sym.wire([[105, 80], [130, 80]])}${sym.dot(130, 80)}${sym.dot(130, 100)}${sym.wire([[130, 100], [130, 150], [175, 150]])}${sym.resistor(200, 150, 'R_f')}${sym.wire([[225, 150], [290, 150], [290, 120]])}${tri(160, 120)}${sym.wire([[160, 140], [145, 140], [145, 175]])}${sym.ground(145, 175)}${sym.wire([[230, 120], [320, 120]])}${sym.dot(290, 120)}${sym.text(325, 124, 'v_ç', 'sk-t', 'start')}${sym.text(150, 62, 'sanal toprak', 'sk-t', 'start')}`,
+  360,
+  200,
+);
+const diffFig = sketch(
+  `${sym.text(15, 54, 'v_a', 'sk-t', 'start')}${sym.wire([[32, 50], [55, 50]])}${sym.resistor(80, 50, 'R₁')}${sym.wire([[105, 50], [160, 50]])}${sym.dot(135, 50)}${sym.wire([[135, 50], [135, 20], [175, 20]])}${sym.resistor(200, 20, 'R₂')}${sym.wire([[225, 20], [290, 20], [290, 70]])}${tri(160, 70)}${sym.text(15, 94, 'v_b', 'sk-t', 'start')}${sym.wire([[32, 90], [55, 90]])}${sym.resistor(80, 90, 'R₃')}${sym.wire([[105, 90], [160, 90]])}${sym.dot(135, 90)}${sym.resistor(135, 125, 'R₄', true)}${sym.wire([[135, 90], [135, 100]])}${sym.wire([[135, 150], [135, 160]])}${sym.ground(135, 160)}${sym.wire([[230, 70], [320, 70]])}${sym.dot(290, 70)}${sym.text(325, 74, 'v_ç', 'sk-t', 'start')}`,
+  360,
+  185,
+);
+
+// 18.3
+const E3_SLOPE = -0.5 / (100e3 * 1e-6);
+const E3_TSAT = -VSAT_L / -E3_SLOPE;
+const E3_PP = (1 * (1 / 250 / 2)) / 1e-3;
+const FU3 = 1 / (2 * Math.PI * 10e3 * 0.1e-6);
+const FP3 = 1 / (2 * Math.PI * 1e6 * 0.1e-6);
+const intFig = sketch(
+  `${sym.text(20, 104, 'v_g', 'sk-t', 'start')}${sym.wire([[38, 100], [55, 100]])}${sym.resistor(80, 100, 'R')}${sym.wire([[105, 100], [160, 100]])}${sym.dot(135, 100)}${sym.wire([[135, 100], [135, 30], [175, 30]])}${sym.dot(135, 65)}${sym.wire([[135, 65], [175, 65]])}${sym.cap(200, 65, 'C')}${sym.resistor(200, 30, 'R_p')}${sym.wire([[225, 30], [290, 30], [290, 120]])}${sym.wire([[225, 65], [290, 65]])}${sym.dot(290, 65)}${tri(160, 120)}${sym.wire([[160, 140], [145, 140], [145, 160]])}${sym.ground(145, 160)}${sym.wire([[230, 120], [320, 120]])}${sym.dot(290, 120)}${sym.text(325, 124, 'v_ç', 'sk-t', 'start')}`,
+  360,
+  185,
+);
+const bodeInt = plot({
+  series: [
+    { pts: Array.from({ length: 121 }, (_, i) => { const lf = -1 + i / 30; return [lf, db(FU3 / 10 ** lf)]; }), label: 'ideal −1/(sRC)' },
+    { pts: Array.from({ length: 121 }, (_, i) => { const lf = -1 + i / 30; const f = 10 ** lf; return [lf, db(100 / Math.sqrt(1 + (f / FP3) ** 2))]; }), label: 'R_p = 1 MΩ ile', dash: true },
+  ],
+  x0: -1,
+  x1: 3,
+  y0: -20,
+  y1: 70,
+  xlabel: 'log₁₀ (f / Hz)',
+  ylabel: '|H| (dB)',
+  vlines: [{ x: Math.log10(FP3), label: 'f_p' }, { x: Math.log10(FU3), label: 'f_u' }],
+  hlines: [{ y: 0 }],
+});
+
+// 18.4
+const magLP = (u, q) => 1 / Math.sqrt((1 - u * u) ** 2 + (u / q) ** 2);
+const E4_R = 1 / (2 * Math.PI * 1000 * Math.sqrt(20e-9 * 10e-9));
+const E4_G = 1 / Math.sqrt(1 + (2000 / FC4) ** 4);
+const E4_F0 = 1 / (2 * Math.PI * 10e3 * Math.sqrt(40e-9 * 10e-9));
+const E4_Q = Math.sqrt(40e-9 * 10e-9) / (10e-9 * 2);
+const E4_PEAK = E4_Q / Math.sqrt(1 - 1 / (4 * E4_Q * E4_Q));
+const E4_FPK = E4_F0 * Math.sqrt(1 - 1 / (2 * E4_Q * E4_Q));
+const Q_SWAP = Math.sqrt(10e-9 * 20e-9) / (20e-9 * 2);
+const skFig = sketch(
+  `${sym.text(10, 114, 'v_g', 'sk-t', 'start')}${sym.wire([[28, 110], [40, 110]])}${sym.resistor(65, 110, 'R₁')}${sym.wire([[90, 110], [110, 110]])}${sym.dot(110, 110)}${sym.resistor(135, 110, 'R₂')}${sym.wire([[160, 110], [200, 110]])}${sym.dot(175, 110)}${sym.cap(175, 145, 'C₂', true)}${sym.wire([[175, 110], [175, 120]])}${sym.wire([[175, 170], [175, 175]])}${sym.ground(175, 175)}${sym.wire([[110, 110], [110, 30], [125, 30]])}${sym.cap(150, 30, 'C₁')}${sym.wire([[175, 30], [300, 30], [300, 90]])}${tri(200, 90)}${sym.wire([[200, 70], [188, 70], [188, 52], [285, 52], [285, 90]])}${sym.wire([[270, 90], [335, 90]])}${sym.dot(285, 90)}${sym.dot(300, 90)}${sym.text(338, 94, 'v_ç', 'sk-t', 'start')}${sym.text(110, 128, 'A', 'sk-p')}${sym.text(175, 102, 'B', 'sk-p')}`,
+  375,
+  200,
+);
+const qFig = plot({
+  series: [0.5, Math.SQRT1_2, 1, 2].map((q) => ({ pts: Array.from({ length: 121 }, (_, i) => { const lu = -1 + i / 60; return [lu, db(magLP(10 ** lu, q))]; }), label: `Q = ${fmt(q, q === Math.SQRT1_2 ? 3 : 1)}` })),
+  x0: -1,
+  x1: 1,
+  y0: -40,
+  y1: 10,
+  xlabel: 'log₁₀ (f / f₀)',
+  ylabel: 'dB',
+  hlines: [{ y: -3, label: '−3 dB' }],
+});
+
+// 18.5
+const VTH = 0.5 * VSAT_H;
+const VTL = 0.5 * VSAT_L;
+const E5_TH = VSAT_H / 3;
+const E5_TL = VSAT_L / 3;
+const T_HIGH = 0.01 * Math.log((VSAT_H - VTL) / (VSAT_H - VTH));
+const T_LOW = T5 - T_HIGH;
+const E5_B = 1 / 31;
+const E5_DV = E5_B * SPAN;
+const hystFig = plot({
+  series: [
+    { pts: [[-8, VSAT_H], [VTH, VSAT_H], [VTH, VSAT_L], [8, VSAT_L]], label: 'v_g artarken' },
+    { pts: [[8, VSAT_L], [VTL, VSAT_L], [VTL, VSAT_H], [-8, VSAT_H]], label: 'v_g azalırken', dash: true },
+  ],
+  x0: -8,
+  x1: 8,
+  y0: -10,
+  y1: 10,
+  xlabel: 'v_g (− girişi, V)',
+  ylabel: 'v_ç (V)',
+  vlines: [{ x: VTL, label: 'V_TL' }, { x: VTH, label: 'V_TH' }],
+});
+const schFig = sketch(
+  `${sym.text(15, 74, 'v_g', 'sk-t', 'start')}${sym.wire([[35, 70], [160, 70]])}${tri(160, 90)}${sym.wire([[160, 110], [130, 110]])}${sym.dot(130, 110)}${sym.resistor(130, 140, 'R₂', true)}${sym.wire([[130, 110], [130, 115]])}${sym.wire([[130, 165], [130, 170]])}${sym.ground(130, 170)}${sym.wire([[230, 90], [320, 90]])}${sym.dot(290, 90)}${sym.wire([[290, 90], [290, 150], [255, 150]])}${sym.resistor(230, 150, 'R₁')}${sym.wire([[205, 150], [150, 150], [150, 110]])}${sym.dot(150, 110)}${sym.text(325, 94, 'v_ç', 'sk-t', 'start')}`,
+  360,
+  195,
+);
+function relaxWave() {
+  const out = [];
+  const cap = [];
+  let vc = VTL;
+  let hi = true;
+  const dt = 0.0001;
+  for (let t = 0; t <= 0.05 + 1e-9; t += dt) {
+    const vs = hi ? VSAT_H : VSAT_L;
+    out.push([t * 1000, vs]);
+    cap.push([t * 1000, vc]);
+    vc = vs + (vc - vs) * Math.exp(-dt / 0.01);
+    if (hi && vc >= VTH) hi = false;
+    else if (!hi && vc <= VTL) hi = true;
+  }
+  return [out, cap];
+}
+const [W_OUT, W_CAP] = relaxWave();
+const waveFig = plot({
+  series: [{ pts: W_OUT, label: 'v_ç (CH1)' }, { pts: W_CAP, label: 'v_C (CH2)' }],
+  x0: 0,
+  x1: 50,
+  y0: -10,
+  y1: 10,
+  xlabel: 't (ms)',
+  ylabel: 'V',
+  hlines: [{ y: VTH, label: 'V_TH' }, { y: VTL, label: 'V_TL' }],
+});
+
 export const L18 = [
   // ------------------------------------------------------------------ 18.1
   {
@@ -78,12 +255,44 @@ export const L18 = [
     parts: ['LM358', '±9 V çift besleme', 'DC giriş', 'Dirençler', 'Voltmetre'],
     goals: ['İdeal op-amp’in iki altın kuralını uygulamak', 'Evirici ve evirmeyen yükselteç kazancını türetmek', 'Doyma (rail) sınırını tanımak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Bir termokupl santigrat derece başına yaklaşık 40 µV, bir mikrofon birkaç mV üretir; Arduino’nun ADC’si ise volt mertebesinde gerilim bekler. Aradaki boşluğu kapatan parça neredeyse her zaman bir **işlemsel yükselteç** (op-amp) ile iki dirençtir. İşin güzel yanı şu: op-amp’in kendi kazancı sıcaklıkla, üretimle, beslemeyle oynar; ama doğru bağlanınca devrenin kazancı yalnızca iki direncin oranına bağlı kalır. Bu dersin konusu bu “hile”nin nedeni.' },
+      { h: 'Op-amp nedir, açık çevrimde ne yapar?' },
+      { p: 'Op-amp, iki girişi (+ evirmeyen, − evirici) ve bir çıkışı olan bir **fark yükseltecidir**: çıkış, girişlerin farkının A katıdır. A’ya **açık çevrim kazancı** denir (geri besleme yokken ölçülen kazanç). Çıkış besleme gerilimlerini aşamaz; bu sınırda kalmasına **doyum** denir.' },
+      { formula: 'v_ç = A · (V+ − V−)      (V_alt ≤ v_ç ≤ V_üst)', where: `Bu simülatörün LM358 modelinde çıkış, iki sınır arasında yumuşak bir tanh eğrisi çizer. Orta noktadaki eğim A ≈ ${fmt(A0, 0)} (10⁴); sınırlar ±9 V beslemede ${fmt(VSAT_L)} V ve +${fmt(VSAT_H, 1)} V.` },
+      { fig: olFig, caption: `Modelin açık çevrim transfer eğrisi: yalnızca ±1–2 mV’luk bir fark çıkışı bir uçtan öbür uca taşır. V+ = V− iken çıkış tam ortada, ${fmt(VMID, 2)} V’tadır.` },
+      { p: 'Bu eğri tek başına kullanışsızdır: 1 mV’luk bir kayma bile çıkışı doyurur. Çözüm **negatif geri beslemedir**: çıkışın bir kısmını − girişine geri vermek. Çıkış yükselirse V− de yükselir, fark küçülür, çıkış geri çekilir. Benzetme olarak termostatı düşün: oda soğudukça kombiyi açar, ısındıkça kapatır, sonunda sıcaklık ayar noktasına oturur. Benzetme şurada bozulur: termostat açık/kapalı çalışır ve sıcaklık ayar noktası çevresinde salınır; op-amp ise sürekli ayarlar ve salınmadan dengeye oturur (en azından bu idealleştirilmiş modelde).' },
       { h: 'İki altın kural (negatif geri beslemede)' },
-      { list: ['**Girişlere akım girmez** (giriş direnci ∞).', '**V+ = V−**: çıkış, iki girişin gerilimini eşitleyecek şekilde ayarlanır (sanal kısa devre). Açık çevrim kazancı A çok büyük olduğu için (bu modelde ~10⁴, gerçek LM358’de ~10⁵) çok küçük bir V+ − V− farkı yeterlidir.'] },
+      { list: ['**Girişlere akım girmez** (giriş direnci ∞).', `**V+ = V−**: çıkış, iki girişin gerilimini eşitleyecek şekilde ayarlanır (sanal kısa devre). Açık çevrim kazancı A çok büyük olduğu için (bu modelde orta noktada ~10⁴, gerçek LM358’de ~10⁵) çok küçük bir V+ − V− farkı yeterlidir.`] },
+      { p: `İkinci kural bir varsayım değil, birinci formülün sonucudur: V+ − V− = v_ç / A. Çıkış birkaç volt, A on binler mertebesindeyse fark mV’un altında kalır. Uygulama devresinde v_ç ≈ −2,35 V için modelin gerektirdiği fark yalnızca ${mV(Math.abs(VD_APP), 2)} mV’tur. Kural, çıkış doyunca bozulur: çıkış artık ayarlanamaz, fark büyüyebilir.` },
+      { h: 'Kazançların türetilmesi' },
       { fig: invFig, caption: 'Evirici yükselteç: + girişi toprakta → − girişi “sanal toprak”.' },
+      { steps: ['Evirici: + girişi toprakta, kural 2’den V− = 0 (sanal toprak: toprağa bağlı değildir ama 0 V’tadır).', 'R_g’deki akım: i = (v_g − 0) / R_g.', 'Kural 1: bu akım op-amp’e giremez, tamamı R_f’den geçer.', 'R_f’nin çıkış ucu: v_ç = 0 − i·R_f = −(R_f/R_g)·v_g.'] },
+      { fig: nonInvFig, caption: 'Evirmeyen yükselteç: giriş doğrudan + ucuna, R_f–R_g bölücüsü − ucuna.' },
+      { steps: ['Evirmeyen: v_g doğrudan + girişine gelir; kural 2’den V− = v_g.', 'R_f ile R_g bir bölücü oluşturur ve − girişi akım çekmez: V− = v_ç · R_g/(R_g + R_f).', 'İkisini eşitle: v_ç = v_g · (R_g + R_f)/R_g = (1 + R_f/R_g)·v_g.'] },
       { formula: 'Evirici:      v_ç = −(R_f / R_g) · v_g\nEvirmeyen:   v_ç = (1 + R_f / R_g) · v_g', where: 'Evirici: R_g’den gelen akım (v_g/R_g) girişe giremez, R_f’den akar. Evirmeyen: bölücü V− = v_ç·R_g/(R_g+R_f) = v_g.' },
+      { p: 'Giriş direnci de farklıdır. Evirici yükselteci kaynak, sanal toprağa bağlı R_g olarak görür (giriş direnci = R_g). Evirmeyen yükseltecin girişi doğrudan op-amp ucudur, giriş direnci pratikte sonsuzdur. R_f = 0 ve R_g = ∞ seçilirse kazanç 1 olur: **gerilim izleyici** (buffer).' },
+      { h: 'Sonlu kazancın etkisi' },
+      { steps: ['Evirmeyen yapıda geri besleme oranı β = R_g/(R_g + R_f): çıkışın − girişine dönen kesri.', 'v_ç = A·(v_g − β·v_ç).', 'v_ç·(1 + Aβ) = A·v_g, dolayısıyla A_cl = v_ç/v_g = A/(1 + Aβ).', 'Aβ ≫ 1 ise 1 yanında ihmal edilir: A_cl ≈ 1/β = 1 + R_f/R_g.'] },
       { formula: 'Gerçek kazanç:  A_cl = A / (1 + A·β)  ≈  1/β   (Aβ ≫ 1)', where: 'β = R_g/(R_g + R_f): geri besleme oranı. Döngü kazancı Aβ büyük oldukça kapalı çevrim kazancı yalnızca dirençlere bağlıdır.' },
+      { p: 'Göreli hata yaklaşık 1/(Aβ) kadardır. Kazanç büyüdükçe β küçülür, döngü kazancı azalır ve hata büyür: kazanç ile doğruluk arasında bir alışveriş vardır.' },
+      { fig: clFig, caption: `Kapalı çevrim transfer eğrileri (R_g = 10 kΩ, R_f = 47 kΩ). Doğrusal bölge eğimi kazançtır; dışında çıkış ${fmt(VSAT_L)} V ya da +${fmt(VSAT_H, 1)} V’ta düzleşir.` },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: evirmeyen yükselteç', q: 'Evirmeyen yükselteçte R_g = 10 kΩ, R_f = 33 kΩ, giriş 0,3 V. Çıkış kaç volt, devre doyar mı (±9 V besleme)?', given: ['R_g = 10 kΩ, R_f = 33 kΩ', 'v_g = 0,3 V'], steps: ['Kazanç: 1 + 33/10 = 4,3.', `v_ç = 4,3 × 0,3 = ${fmt(E1_1)} V.`, `Sınır +${fmt(VSAT_H, 1)} V’un çok altında: doyum yok.`], result: `v_ç = ${fmt(E1_1)} V, işaret girişle aynı.`, verify: [E1_1, 1.29, 0.001] } },
+      { example: { title: 'Örnek 2: uygulama devresinin doğrusal aralığı', q: 'Uygulamadaki evirici (R_g = 10 kΩ, R_f = 47 kΩ, ±9 V) hangi giriş aralığında doymadan çalışır?', steps: ['Kazanç −4,7: pozitif giriş negatif çıkış üretir.', `Negatif sınır ${fmt(VSAT_L)} V: v_g ≤ ${fmt(-VSAT_L)}/4,7 = ${fmt(VG_MAX, 3)} V.`, `Pozitif sınır +${fmt(VSAT_H, 1)} V: v_g ≥ −${fmt(VSAT_H, 1)}/4,7 = ${fmt(VG_MIN, 3)} V.`], result: `Doğrusal aralık yaklaşık ${fmt(VG_MIN)} V ile +${fmt(VG_MAX)} V arası; sınırlar simetrik değil çünkü modelin üst sınırı beslemeden 1,5 V, alt sınırı 0,02 V içeride.`, verify: [VG_MAX, 1.9106, 0.001] } },
+      { example: { title: 'Örnek 3: sonlu A ile kazanç hatası', q: 'İdeal kazancı 11 olan evirmeyen yükselteçte A = 10⁴ ise gerçek kazanç ve göreli hata nedir?', steps: ['β = 1/11.', `Aβ = 10⁴/11 ≈ ${fmt(A0 / 11, 0)}.`, `A_cl = 10⁴ / (1 + ${fmt(A0 / 11, 0)}) ≈ ${fmt(ACL, 3)}.`, `Hata: (11 − ${fmt(ACL, 3)})/11 ≈ %${fmt(((11 - ACL) / 11) * 100, 2)}, yani yaklaşık 1/(Aβ).`], result: `A_cl ≈ ${fmt(ACL, 3)}: hata binde bir mertebesinde.`, verify: [ACL, 10.988, 0.001] } },
       { box: 'mistake', text: 'Çıkışın besleme gerilimini aşabileceğini sanmak. LM358’in çıkışı bu modelde (V−)+0,02 V ile (V+)−1,5 V arasında kalır: ±9 V beslemede −8,98 … +7,5 V. Bu sınırı aşan kazanç × giriş, çıkışı **doyurur** ve sanal kısa devre kuralı geçerliliğini yitirir.' },
+      { box: 'mistake', text: 'Girişleri ters bağlamak: R_f’yi + girişine götürürsen geri besleme pozitif olur, çıkış bir sınıra yapışır ve iki kural da geçersizleşir. Sanal kısa devreyi yalnızca negatif geri beslemede kullan.' },
+      { h: 'İdeal, model ve gerçek LM358' },
+      { table: { head: ['Özellik', 'İdeal', 'Bu simülatör', 'Gerçek LM358 (yaklaşık)'], rows: [['Açık çevrim kazancı', '∞', `orta noktada ${fmt(A0, 0)}, uçlara doğru düşer`, '~10⁵ (100 dB)'], ['Giriş akımı', '0', '0', 'onlarca nA'], ['Çıkış salınımı (±9 V)', '±9 V', `${fmt(VSAT_L)} … +${fmt(VSAT_H, 1)} V`, 'benzer; yüke bağlı'], ['Kazanç-bant genişliği (GBW)', '∞', 'modellenmez (frekanstan bağımsız)', '~1 MHz'], ['Yükselme hızı (slew)', '∞', 'modellenmez', '~0,3 V/µs'], ['Çıkış direnci', '0', '20 Ω', 'düşük, akım sınırlı'], ['Giriş ortak mod aralığı', 'sınırsız', 'modellenmez', 'V+ − 1,5 V’a kadar']] } },
+      { box: 'note', text: `Modelde V+ = V− iken çıkış besleme aralığının ortasında (${fmt(VMID, 2)} V) durur; bu, girişe yansıyan ≈ ${mV(Math.abs(vdFor(0)), 3)} mV’luk bir ofset gibi davranır. Kablolar 1 mΩ’dur; 10 kΩ’luk dirençlerin yanında etkisi milyonda birin altındadır.` },
+      { recap: ['Op-amp bir fark yükseltecidir: v_ç = A·(V+ − V−), besleme sınırlarında doyar.', 'Negatif geri beslemede girişlere akım girmez ve V+ ≈ V− olur (sanal kısa devre).', 'Evirici −R_f/R_g (giriş direnci R_g), evirmeyen 1 + R_f/R_g (giriş direnci çok yüksek).', 'Sonlu A ile A_cl = A/(1 + Aβ); hata yaklaşık 1/(Aβ).', 'Doğrusal aralık = çıkış sınırları / kazanç; dışında kurallar geçersiz.'] },
+      { check: [
+        { q: 'Evirici yükseltecin − girişi neden “sanal” toprak, gerçek toprak değildir?', a: 'Gerilimi geri besleme sayesinde ≈ 0 V’tur ama toprağa iletken bir yol yoktur; çıkış doyarsa bu gerilim sıfırdan uzaklaşır.' },
+        { q: 'Kazancı 1 + R_f/R_g olan devrede R_f ve R_g’yi 10 kat büyütürsen kazanç değişir mi?', a: 'İdealde hayır, yalnız oran önemlidir. Gerçekte büyük dirençler giriş akımları ve gürültüyle daha çok hata üretir.' },
+        { q: 'Kazanç −100 olan evirici ±9 V beslemede 0,1 V girişle ne üretir?', a: `İdeal −10 V olurdu; bu imkânsız, çıkış ${fmt(VSAT_L)} V’ta doyar.` },
+        { q: 'Evirici ve evirmeyen yükselteçten hangisi yüksek iç dirençli bir sensör için daha uygundur?', a: 'Evirmeyen: girişi akım çekmez. Evirici, sensörü R_g ile yükler ve ölçülen gerilimi düşürür.' },
+      ] },
     ],
     setup() {
       const L = lab();
@@ -139,13 +348,38 @@ export const L18 = [
     parts: ['LM358 (iki yarısı)', '±9 V çift besleme', '3 DC giriş', 'Dirençler', 'Voltmetre'],
     goals: ['Evirici toplayıcının ağırlıklı toplamını yazmak', 'Fark yükseltecini türetmek ve ortak mod reddini açıklamak', 'Toplayıcıyı basit bir DAC olarak yorumlamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Bir ses mikserinde dört mikrofonun sesi, her biri kendi düğmesiyle ayarlanarak tek bir çıkışta toplanır. Bir yük hücresinde (tartı sensörü) ise asıl bilgi iki ucun gerilim **farkındadır**: her iki uç da yaklaşık 2,5 V’tayken aralarındaki fark yalnızca birkaç mV’tur. Birinci iş için **toplayıcı**, ikinci iş için **fark yükselteci** kullanılır. İkisi de önceki dersin iki kuralından birkaç satırda türetilir.' },
       { h: 'Evirici toplayıcı' },
+      { fig: sumFig, caption: 'Evirici toplayıcı: her giriş kendi direnciyle aynı sanal toprak düğümüne akım basar.' },
+      { steps: ['+ girişi toprakta olduğundan − girişi sanal topraktır: V− = 0.', 'Her girişin akımı yalnız kendi gerilimine ve direncine bağlıdır: iₖ = vₖ/Rₖ. Girişler birbirini etkilemez, çünkü ortak düğümün gerilimi sabit 0 V’tur.', 'Op-amp’e akım girmediği için akımların toplamı R_f’den geçer: i_f = Σ vₖ/Rₖ.', 'v_ç = 0 − i_f·R_f.'] },
       { formula: 'v_ç = −R_f · (v₁/R₁ + v₂/R₂ + …)', where: 'Sanal toprak sayesinde her giriş akımı bağımsızdır ve R_f’de toplanır. R₁ = R, R₂ = 2R, R₃ = 4R … seçilirse ikili ağırlıklı **DAC** (sayısal–analog çevirici) elde edilir.' },
+      { p: 'Her girişin **ağırlığı** R_f/Rₖ’dir. Sanal toprak burada bir “akım toplama noktası” gibi çalışır; bu yüzden düğüme ne kadar giriş eklenirse eklensin, ötekilerin ağırlığı bozulmaz. Pasif bir direnç ağıyla toplama yapsaydın her yeni giriş düğüm gerilimini değiştirir, tüm ağırlıkları kaydırırdı.' },
+      { table: { head: ['Kod (b₂b₁b₀)', 'v_ç (V)'], rows: Array.from({ length: 8 }, (_, n) => [n.toString(2).padStart(3, '0'), fmt(-((n >> 2) & 1) - ((n >> 1) & 1) / 2 - (n & 1) / 4)]) } },
+      { p: '3 bitlik ikili ağırlıklı DAC: her bit 0 V ya da 1 V; R₁ = 10 kΩ (b₂), R₂ = 20 kΩ (b₁), R₃ = 40 kΩ (b₀), R_f = 10 kΩ. Her kod bir öncekinden 0,25 V daha negatif çıkış verir. Bit sayısı arttıkça direnç oranları da büyür (8 bitte 128:1), uyum zorlaşır; pratik DAC’lar bu yüzden R–2R merdiveni kullanır.' },
       { h: 'Fark yükselteci' },
+      { fig: diffFig, caption: 'Fark yükselteci: v_a evirici yoldan, v_b R₃–R₄ bölücüsü üzerinden evirmeyen yoldan girer.' },
+      { steps: ['Süperpozisyon kullan (devre doğrusal, doyum yok).', 'Yalnız v_a varken (v_b = 0): + girişi R₃–R₄ üzerinden toprakta, devre evirici: −(R₂/R₁)·v_a.', 'Yalnız v_b varken (v_a = 0): V+ = v_b·R₄/(R₃ + R₄); devre bu gerilim için evirmeyen yükselteç: (1 + R₂/R₁)·V+.', 'R₁ = R₃ ve R₂ = R₄ ise ikinci terim (R₂/R₁)·v_b olur; toplam (R₂/R₁)·(v_b − v_a).'] },
       { formula: 'v_ç = (R₂/R₁) · (v_b − v_a)     (R₁ = R₃, R₂ = R₄ iken)', where: 'v_a evirici yoldan (R₁, R₂), v_b evirmeyen yoldan (R₃–R₄ bölücüsü).' },
-      { p: 'İki girişe ortak gelen gerilim (ortak mod, örneğin uzun kablolarda indüklenen 50 Hz gürültü) **reddedilir**, yalnızca fark yükseltilir. Ortak mod reddetme oranı CMRR dirençlerin eşleşmesine bağlıdır: %1 uyumsuzluk CMRR’yi ~40 dB ile sınırlar. Bu yüzden ölçüm için üç op-amp’lı **enstrümantasyon yükselteçleri** (INA128 gibi) kullanılır: kazanç tek dirençle ayarlanır, giriş dirençleri çok yüksektir.' },
+      { p: `İki girişe ortak gelen gerilim (ortak mod, örneğin uzun kablolarda indüklenen 50 Hz gürültü) **reddedilir**, yalnızca fark yükseltilir. Ortak mod reddetme oranı (CMRR), fark kazancının ortak mod kazancına oranıdır ve dirençlerin eşleşmesine bağlıdır: birim kazançta tek bir direnç %1 saparsa CMRR ≈ ${fmt(CMRR, 0)} dB, dört direnç de %1 toleranslıysa en kötü durumda ≈ ${fmt(CMRR_WORST, 0)} dB. Bu yüzden ölçüm için üç op-amp’lı **enstrümantasyon yükselteçleri** (INA128 gibi) kullanılır: kazanç tek dirençle ayarlanır, giriş dirençleri çok yüksektir.` },
+      { formula: 'CMRR = 20·log₁₀ (A_d / A_cm)', where: 'A_d: fark kazancı, A_cm: iki girişe aynı gerilim verildiğinde çıkış/giriş oranı.' },
+      { p: 'Fark yükseltecinin bir zayıflığı giriş direncidir. v_b kaynağı R₃ + R₄’ü görür; v_a kaynağı ise R₁’i, ama R₁’in öbür ucu sıfırda değil V− ≈ V+ gerilimindedir, dolayısıyla çektiği akım v_b’ye de bağlıdır. Kaynakların iç direnci varsa R₁ ve R₃’e eklenir ve eşleşmeyi bozar. Enstrümantasyon yükselteci önüne iki izleyici koyarak bu sorunu çözer.' },
       { formula: 'Enstrümantasyon yükselteci:  v_ç = (1 + 2R/R_G) · (v_b − v_a)', where: 'Köprü sensörleri (yük hücresi, gerinim ölçer), EKG.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: üç girişli ağırlıklı toplam', q: 'R_f = 30 kΩ olan evirici toplayıcıya v₁ = 0,5 V (R₁ = 10 kΩ), v₂ = −0,3 V (R₂ = 15 kΩ), v₃ = 1 V (R₃ = 60 kΩ) bağlı. Çıkış?', steps: ['Ağırlıklar: 30/10 = 3, 30/15 = 2, 30/60 = 0,5.', 'Ağırlıklı toplam: 3·0,5 + 2·(−0,3) + 0,5·1 = 1,5 − 0,6 + 0,5 = 1,4 V.', 'Evirme: v_ç = −1,4 V.'], result: `v_ç = ${fmt(E2_1)} V; negatif giriş toplamdan düşülür.`, verify: [E2_1, -1.4, 0.001] } },
+      { example: { title: 'Örnek 2: uygulama devresindeki fark yükselteci, adım adım', q: 'Uygulamadaki fark yükseltecinde (tüm dirençler 10 kΩ, v_a = 1 V) v_b’yi 2,5 V yaparsan V+, R₁ akımı ve çıkış ne olur?', steps: [`V+ = 2,5 · 10k/(10k + 10k) = ${fmt(E2_VP)} V; kural 2’den V− = ${fmt(E2_VP)} V.`, `R₁ akımı (v_a’dan V−’ye): (1 − ${fmt(E2_VP)})/10k = −25 µA, yani akım V−’den v_a’ya doğru akar.`, `Aynı akım R₂’den geçer: v_ç = V− + 25 µA·10 kΩ = ${fmt(E2_VP)} + 0,25 = ${fmt(E2_OUT)} V.`], result: `v_ç = ${fmt(E2_OUT)} V = v_b − v_a. Formül ile düğüm analizi aynı sonucu verir.`, verify: [E2_OUT, 1.5, 0.001] } },
+      { example: { title: 'Örnek 3: %1 uyumsuzluğun bedeli', q: 'Birim kazançlı fark yükseltecinde R₄ = 10,1 kΩ, öteki dirençler 10 kΩ. Ortak mod kazancı ve CMRR nedir? Girişlerde 3 V ortak mod varken çıkıştaki hata ne kadardır?', steps: [`v_b katsayısı: 2·R₄/(R₃ + R₄) = 2·10,1/20,1 ≈ ${fmt(KB, 4)}; v_a katsayısı −1.`, `A_cm = ${fmt(KB, 4)} − 1 ≈ ${fmt(ACM, 4)}; A_d = (${fmt(KB, 4)} + 1)/2 ≈ ${fmt(AD, 4)}.`, `CMRR = 20·log₁₀(${fmt(AD, 4)}/${fmt(ACM, 4)}) ≈ ${fmt(CMRR, 1)} dB.`, `3 V ortak modda hata: 3 × ${fmt(ACM, 4)} ≈ ${mV(3 * ACM, 1)} mV.`], result: `CMRR ≈ ${fmt(CMRR, 1)} dB; birkaç mV’luk bir sensör farkını ölçerken ${mV(3 * ACM, 0)} mV’luk hata kabul edilemez.`, verify: [CMRR, 46.09, 0.002] } },
       { box: 'tip', text: 'Toplayıcının çıkışı evrilmiş çıkar; gerekirse arkasına bir −1 kazançlı evirici eklenir. Ses mikserleri tam olarak böyle çalışır.' },
+      { box: 'mistake', text: 'Fark yükseltecinin girişlerine iç direnci yüksek bir kaynak (ör. 10 kΩ’luk bir bölücü) bağlamak. Kaynağın direnci R₁ ya da R₃’e eklenir, kazanç ve ortak mod reddi bozulur. Önce bir gerilim izleyiciyle tamponla.' },
+      { box: 'mistake', text: 'Toplayıcıda bir girişi “boşta” bırakmanın 0 V vermekle aynı olduğunu sanmak. Boştaki giriş akım basmaz, bu doğru; ama gerçek devrede uzun açık kablo gürültü toplar. Kullanılmayan girişi toprağa bağla.' },
+      { box: 'note', text: 'Simülatörde dirençler tam değerindedir ve op-amp modelinin çıkışı yalnız V+ − V− farkına bağlıdır, bu yüzden uygulamadaki fark yükselteci ortak modu kusursuza yakın reddeder. Gerçekte direnç toleransı, op-amp’in kendi CMRR’si (LM358 için tipik 70–85 dB) ve giriş ortak mod aralığı (V+ − 1,5 V’un üstü kullanılamaz) sınır koyar; son ikisi modellenmez. Kabloların 1 mΩ direnci 10 kΩ’luk kolların yanında ihmal edilebilir.' },
+      { recap: ['Toplayıcı: v_ç = −R_f Σ vₖ/Rₖ; sanal toprak girişleri birbirinden ayırır.', 'Ağırlık R_f/Rₖ’dir; ikili oranlar basit bir DAC verir.', 'Fark yükselteci süperpozisyonla türetilir: R₁ = R₃, R₂ = R₄ iken (R₂/R₁)(v_b − v_a).', 'CMRR direnç eşleşmesiyle sınırlıdır; %1 uyumsuzluk onlarca dB demektir.', 'Yüksek dirençli kaynaklar için enstrümantasyon yükselteci kullanılır.'] },
+      { check: [
+        { q: 'Toplayıcıda R₁’i yarıya indirirsen v₂’nin çıkışa etkisi değişir mi?', a: 'Hayır. Sanal toprak 0 V’ta sabit kaldığı için v₂’nin akımı yalnız v₂/R₂’dir; değişen yalnız v₁’in ağırlığıdır.' },
+        { q: 'Fark yükseltecinde R₂/R₁ = 10 ama R₄/R₃ = 1 seçilirse ne olur?', a: 'Oranlar eşit olmadığı için ortak mod çıkışa geçer; v_b’nin katsayısı (1 + 10)·0,5 = 5,5 olur, v_a’nınki −10: devre artık saf fark almaz.' },
+        { q: '4 bitlik ikili ağırlıklı DAC’ta en küçük ve en büyük direnç oranı kaçtır?', a: '1:8 (R, 2R, 4R, 8R). Oran bit sayısıyla 2^(n−1) olarak büyür.' },
+        { q: 'CMRR 60 dB olan bir yükselteçte 1 V ortak mod çıkışa ne kadar sızar (A_d = 1)?', a: '60 dB = 1000 kat: yaklaşık 1 mV.' },
+      ] },
     ],
     setup() {
       const L = lab();

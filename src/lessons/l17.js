@@ -111,9 +111,119 @@ export function bjtQ(beta, Is) {
   for (let i = 0; i < 60; i++) Ic = (beta * (vth - VT * Math.log(Ic / Is))) / (rth + (beta + 1) * 470);
   return { Ic, Ib: Ic / beta, Vb: vth - (Ic / beta) * rth, Ve: (Ic * (beta + 1) * 470) / beta, Vc: 12 - Ic * 2200, vth, rth };
 }
-const Q = bjtQ(250, 1e-14);
-const Q2 = bjtQ(150, 2e-14);
+const BC547 = BJT_MODELS.npn.BC547;
+const Q2N2222 = BJT_MODELS.npn['2N2222'];
+const Q = bjtQ(BC547.bf, BC547.Is);
+const Q2 = bjtQ(Q2N2222.bf, Q2N2222.Is);
 const GM = Q.Ic / VT;
+const Q_VBE = VT * Math.log(Q.Ic / BC547.Is);
+
+/** Genel gerilim bölücü + R_E kutuplaması (I_C = β·I_B, V_BE = V_T·ln(I_C/I_S)) */
+function bjtBias({ vcc = 12, r1 = 22e3, r2 = 4.7e3, rc = 2200, re = 470, beta = BC547.bf, Is = BC547.Is }) {
+  const vth = (vcc * r2) / (r1 + r2);
+  const rth = (r1 * r2) / (r1 + r2);
+  let Ic = 1e-3;
+  for (let i = 0; i < 80; i++) Ic = (beta * (vth - VT * Math.log(Ic / Is))) / (rth + (beta + 1) * re);
+  const Ib = Ic / beta;
+  const vbe = VT * Math.log(Ic / Is);
+  const Ve = (Ic + Ib) * re;
+  const Vc = vcc - Ic * rc;
+  return { Ic, Ib, vbe, Ve, Vc, Vce: Vc - Ve, vth, rth };
+}
+// Örnek 1: sabit baz akımı, 12 V, R_B = 1 MΩ, R_C = 2,2 kΩ, V_BE ≈ 0,68 V
+const BX1_IB = (12 - 0.68) / 1e6;
+const BX1_A = { ic: BC547.bf * BX1_IB, beta: BC547.bf };
+const BX1_B = { ic: Q2N2222.bf * BX1_IB, beta: Q2N2222.bf };
+// Örnek 2: 9 V, R1 = 33k, R2 = 10k, R_C = 1,8k, R_E = 680 Ω (BC547)
+const BX2 = bjtBias({ vcc: 9, r1: 33e3, r2: 10e3, rc: 1800, re: 680 });
+const BX2_APPROX = (BX2.vth - 0.7) / 680;
+// Örnek 3: uygulama devresi, R_E = 1 kΩ
+const BX3 = bjtBias({ re: 1000 });
+// Duyarlılık: β 250 → 150 iken I_C’nin bağıl değişimi, R_E = 470 Ω
+const SENS = 1 - bjtBias({ beta: 150 }).Ic / Q.Ic;
+
+/** BC547 çıkış eğrisi: verilen I_B ve V_CE için I_C (simülatördeki Ebers–Moll taşıma modeli) */
+function bjtIc(Ib, Vce, P = BC547) {
+  const ibOf = (vbe) => (P.Is / P.bf) * (Math.exp(vbe / VT) - 1) + (P.Is / P.br) * (Math.exp((vbe - Vce) / VT) - 1);
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 70; i++) {
+    const m = (lo + hi) / 2;
+    if (ibOf(m) > Ib) hi = m;
+    else lo = m;
+  }
+  const vbe = (lo + hi) / 2;
+  const vbc = vbe - Vce;
+  return P.Is * (Math.exp(vbe / VT) - Math.exp(vbc / VT)) - (P.Is / P.br) * (Math.exp(vbc / VT) - 1);
+}
+const IB_SET = [4e-6, 8e-6, 12e-6, 16e-6];
+const outPlot = plot({
+  series: [
+    ...IB_SET.map((ib) => ({ pts: Array.from({ length: 121 }, (_, i) => { const v = i / 10; return [v, bjtIc(ib, v) * 1000]; }), label: `I_B = ${fmt(ib * 1e6, 0)} µA` })),
+    { pts: [[0, (12 / 2670) * 1000], [12, 0]], label: 'DC yük doğrusu', color: '#a78bfa', dash: true },
+  ],
+  x0: 0,
+  x1: 12,
+  y0: 0,
+  y1: 5,
+  xlabel: 'V_CE (V)',
+  ylabel: 'I_C (mA)',
+  marks: [{ x: Q.Vc - Q.Ve, y: Q.Ic * 1000, label: 'Q' }],
+});
+
+/** NPN sembolü: B (x−20, y), C (x+16, y−30), E (x+16, y+30) */
+const npnSym = (x, y) =>
+  `<circle class="sk-s" cx="${x + 8}" cy="${y}" r="21"/><path class="sk-s" d="M${x - 20} ${y} H${x} M${x} ${y - 12} V${y + 12} M${x} ${y - 6} L${x + 16} ${y - 18} V${y - 30} M${x} ${y + 6} L${x + 16} ${y + 18} V${y + 30}"/><path class="sk-s" d="M${x + 16} ${y + 18} L${x + 7.2} ${y + 16.4} L${x + 12} ${y + 10} Z"/>`;
+const biasSketch = sketch(
+  `${sym.wire([[30, 20], [146, 20]])}${sym.text(30, 13, 'V_CC = 12 V', 'sk-t', 'start')}` +
+    `${sym.resistor(70, 45, 'R1', true)}${sym.wire([[70, 70], [70, 100], [110, 100]])}${sym.dot(70, 100)}${sym.resistor(70, 125, 'R2', true)}${sym.ground(70, 150)}` +
+    `${npnSym(130, 100)}${sym.resistor(146, 45, 'R_C', true)}${sym.resistor(146, 155, 'R_E', true)}${sym.ground(146, 180)}` +
+    `${ARROW_DEF}${sym.arrow(195, 100, 225, 100, '')}` +
+    `${sym.battery(250, 140, 'V_th')}${sym.wire([[250, 115], [250, 100], [262, 100]])}${sym.resistor(287, 100, 'R_th')}${sym.wire([[312, 100], [320, 100]])}${sym.ground(250, 165)}` +
+    `${npnSym(340, 100)}${sym.wire([[356, 70], [356, 50]])}${sym.text(356, 44, 'R_C → V_CC', 'sk-t')}${sym.resistor(356, 155, 'R_E', true)}${sym.ground(356, 180)}`,
+  400,
+  200,
+);
+
+// 17.4 küçük sinyal
+const CE_X = 0.004 / VT; // 4 mV tepe girişin v_be/V_T oranı
+const CE_UP = Math.exp(CE_X) - 1;
+const CE_DN = 1 - Math.exp(-CE_X);
+// Örnek 1: I_C = 2 mA, β = 200
+const EX1_GM = 0.002 / VT;
+const EX1_RPI = 200 / EX1_GM;
+// Örnek 2: uygulama devresi, R_E = 1 kΩ (17.3 Örnek 3)
+const EX2_GM = BX3.Ic / VT;
+const EX2_AV = EX2_GM * 2200;
+const EX2_AV_NB = 2200 / (1 / EX2_GM + 1000);
+// Örnek 3: kaynak ve yük dirençli, I_C = 2 mA, β = 200, R_th = 8 kΩ, R_C = 3,3 kΩ, R_L = 10 kΩ, R_s = 600 Ω
+const EX3_RIN = 1 / (1 / 8000 + 1 / EX1_RPI);
+const EX3_RCL = (3300 * 10000) / 13300;
+const EX3_DIV = EX3_RIN / (EX3_RIN + 600);
+const EX3_AV = EX1_GM * EX3_RCL;
+const EX3_TOT = EX3_DIV * EX3_AV;
+const tanPlot = plot({
+  series: [
+    { fn: (v) => BC547.Is * Math.exp(v / VT) * 1000, label: 'i_C = I_S·e^(v_BE/V_T)' },
+    { fn: (v) => (Q.Ic + GM * (v - Q_VBE)) * 1000, label: 'Teğet (eğim g_m)', dash: true },
+  ],
+  x0: 0.64,
+  x1: 0.71,
+  y0: 0,
+  y1: 8,
+  xlabel: 'v_BE (V)',
+  ylabel: 'i_C (mA)',
+  marks: [{ x: Q_VBE, y: Q.Ic * 1000, label: 'Q' }],
+  ticksX: [0.64, 0.66, 0.68, 0.7],
+});
+const hybridPi = sketch(
+  `${ARROW_DEF}${sym.text(20, 44, 'B', 'sk-t', 'start')}${sym.dot(30, 50)}${sym.wire([[30, 50], [100, 50], [100, 75]])}${sym.resistor(100, 100, 'r_π', true)}${sym.wire([[100, 125], [100, 150]])}${sym.text(78, 80, '+', 'sk-t')}${sym.text(78, 128, '−', 'sk-t')}${sym.text(70, 104, 'v_π', 'sk-t', 'end')}` +
+    `${sym.wire([[30, 150], [330, 150]])}${sym.dot(30, 150)}${sym.text(20, 165, 'E', 'sk-t', 'start')}` +
+    `${sym.wire([[210, 50], [210, 84]])}<circle class="sk-s" cx="210" cy="100" r="16"/><path class="sk-a" d="M210 90 L210 110" marker-end="url(#ar)"/>${sym.wire([[210, 116], [210, 150]])}${sym.text(232, 104, 'g_m·v_π', 'sk-t', 'start')}` +
+    `${sym.wire([[210, 50], [330, 50]])}${sym.dot(290, 50)}${sym.wire([[290, 50], [290, 75]])}${sym.resistor(290, 100, 'R_C', true)}${sym.wire([[290, 125], [290, 150]])}${sym.dot(330, 50)}${sym.text(340, 54, 'C (v_çıkış)', 'sk-t', 'start')}`,
+  420,
+  180,
+);
 
 // 17.5 MOSFET: 2N7000 (Vth = 2,1 V, k = 0,3 A/V²), VG = 12·680k/1,68M, RS = 470
 const VG5 = (12 * 680) / 1680;
@@ -131,6 +241,62 @@ let ID5 = 0;
 }
 const VOV5 = Math.sqrt(ID5 / 0.15);
 const GM5 = 0.3 * VOV5;
+
+const M2N7000 = NMOS_MODELS['2N7000'];
+const KM = M2N7000.k;
+const VTHM = M2N7000.vth;
+// λ simülatörde sabit; mosI’nin iki V_DS’teki oranından geri hesaplanır: I ∝ (1 + λV_DS)
+const LAMBDA = (() => {
+  const r = mosI(VTHM + 0.5, 11, 0, M2N7000).Id / mosI(VTHM + 0.5, 1, 0, M2N7000).Id;
+  return (r - 1) / (11 - r);
+})();
+/** Kaynak dirençli kutuplamanın kapalı çözümü (λ ihmal): V_ov = (−1 + √(1 + 2kR_S(V_G − V_th))) / (kR_S) */
+const vovSelf = (VG, RS, k = KM, vth = VTHM) => (-1 + Math.sqrt(1 + 2 * k * RS * (VG - vth))) / (k * RS);
+// Örnek 1: V_GS = 2,5 V
+const MX1_VOV = 2.5 - VTHM;
+const MX1_ID = (KM / 2) * MX1_VOV ** 2;
+const MX1_ID_L = MX1_ID * (1 + LAMBDA * 5);
+// Örnek 2: uygulama devresi, R_S = 1 kΩ
+const MX2_VOV = vovSelf(VG5, 1000);
+const MX2_ID = (KM / 2) * MX2_VOV ** 2;
+const MX2_GM = KM * MX2_VOV;
+const MX2_VDS = 12 - MX2_ID * (1000 + 1000);
+// Örnek 3: I_D = 2 mA hedefi, R_D = 2,2 kΩ
+const MX3_ID = 0.002;
+const MX3_VOV = Math.sqrt((2 * MX3_ID) / KM);
+const MX3_RS = (VG5 - VTHM - MX3_VOV) / MX3_ID;
+const MX3_GM = (2 * MX3_ID) / MX3_VOV;
+const MX3_VDS = 12 - MX3_ID * (2200 + MX3_RS);
+// BJT ile karşılaştırma: aynı akımda g_m oranı
+const GM_RATIO = ID5 / VT / GM5;
+const mosTransfer = plot({
+  series: [
+    { fn: (v) => (v > VTHM ? (KM / 2) * (v - VTHM) ** 2 * 1000 : 0), label: 'I_D = (k/2)(V_GS − V_th)²' },
+    { fn: (v) => ((VG5 - v) / 470) * 1000, label: 'R_S doğrusu (V_G − V_GS)/R_S', dash: true },
+  ],
+  x0: 1.8,
+  x1: 2.6,
+  y0: 0,
+  y1: 12,
+  xlabel: 'V_GS (V)',
+  ylabel: 'I_D (mA)',
+  marks: [{ x: VTHM + VOV5, y: ID5 * 1000, label: 'Q' }],
+  vlines: [{ x: VTHM, label: 'V_th' }],
+  ticksX: [1.8, 2, 2.2, 2.4, 2.6],
+});
+const VGS_SET = [2.2, 2.3, 2.4];
+const mosOut = plot({
+  series: [
+    ...VGS_SET.map((vg) => ({ fn: (v) => mosI(vg, v, 0, M2N7000).Id * 1000, label: `V_GS = ${fmt(vg, 1)} V` })),
+    { fn: (v) => (KM / 2) * v * v * 1000, label: 'Sınır: V_DS = V_ov', color: '#a78bfa', dash: true },
+  ],
+  x0: 0,
+  x1: 1,
+  y0: 0,
+  y1: 14,
+  xlabel: 'V_DS (V)',
+  ylabel: 'I_D (mA)',
+});
 
 const ioPlot = plot({
   series: [
@@ -157,14 +323,33 @@ export const L17 = [
     parts: ['DC kaynak', 'Direnç (1 kΩ)', 'Diyot (1N4148)', 'Voltmetre', 'Ampermetre'],
     goals: ['Shockley diyot denklemini ve parametrelerini (I_S, n, V_T) açıklamak', 'Çalışma noktasını yük doğrusu ve yinelemeyle bulmak', 'Üç modelin hatasını karşılaştırıp dinamik direnci hesaplamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Bir sensör girişini koruyan diyot, bir AM radyonun dedektörü ya da bir LED sürücüsü: hepsinde diyodun gerilimi ile akımı birlikte belirlenir. “Diyot 0,7 V düşürür” kuralı çoğu hesapta yeter; ama akım on kat değişince gerilimin neden yalnızca yüz milivolt kadar değiştiğini ya da küçük bir AC sinyalin diyodu neden birkaç ohmluk bir direnç gibi gördüğünü açıklamaz. Bu derste aynı diyodu dört modelle çözüp hangisinin ne zaman yeterli olduğunu göreceksin.' },
       { h: 'Shockley denklemi' },
       { formula: 'I_D = I_S · (e^(V_D / nV_T) − 1)      V_T = kT/q ≈ 25,85 mV (25 °C)', where: 'I_S: doyma akımı (fA–nA), n: idealite faktörü (1–2). Bu simülatördeki 1N4148: 10 mA’de 0,72 V, n = 1,9.' },
+      { p: 'Denklem pn ekleminin fiziğinden gelir. İleri gerilim, eklemdeki potansiyel engelini V_D kadar alçaltır; engeli aşabilecek enerjideki taşıyıcıların sayısı Boltzmann dağılımı gereği e^(V_D/V_T) oranında artar. **−1** terimi ters yönde her zaman akan küçük sızıntıdır, yani I_S. **n** ise eklemdeki yeniden birleşme gibi ikincil etkileri toplayan bir düzeltmedir: ideal eklemde 1, gerçek silisyum diyotlarda 1 ile 2 arası.' },
+      { p: `Simülatör I_S’yi doğrudan vermez, bilinen bir noktadan türetir. İletimde e^(V_D/nV_T) ≫ 1 olduğundan −1 atılır: I_F = I_S·e^(V_F/nV_T) ⇒ I_S = I_F·e^(−V_F/nV_T). V_F = 0,72 V, I_F = 10 mA, nV_T = ${fmt(NVT * 1000, 1)} mV koyunca I_S ≈ ${fmt(IS4148 * 1e9, 1)} nA çıkar. Denklemi gerilim için çözersen **V_D = nV_T·ln(I_D/I_S)** bulunur: gerilim, akımın logaritmasıyla büyür.` },
+      { table: { head: ['Parametre', 'Simülatör (1N4148)', 'Gerçek parça / ders kitabı'], rows: [['I_S', `≈ ${fmt(IS4148 * 1e9, 1)} nA (türetilmiş)`, 'Birkaç nA mertebesi; SPICE modelleri arasında değişir'], ['n', fmt(N4148, 1), 'Ders kitabı örneklerinde çoğu zaman 1 ya da 2 alınır'], ['V_F', '0,72 V @ 10 mA', 'Veri sayfasında üst sınır olarak verilir (≤ 1 V @ 10 mA)'], ['V_T', '25,85 mV, sabit', 'Sıcaklıkla değişir (kT/q)'], ['Ters kırılma, eklem kapasitesi', 'Modellenmez', 'Var: ters gerilim sınırı 100 V, birkaç pF eklem kapasitesi']] } },
+      { h: 'Çalışma noktası: yük doğrusu ve yineleme' },
+      { p: 'Devrede KGY yaz: V_s = I_D·R + V_D ⇒ **I_D = (V_s − V_D)/R**. Bu doğru diyottan bağımsızdır; devrenin geri kalanının izin verdiği (V_D, I_D) çiftlerini gösterir ve eksenleri (V_s, 0) ile (0, V_s/R) noktalarında keser. Diyot eğrisi ise diyodun izin verdiği çiftlerdir. İkisini birden sağlayan tek nokta çalışma noktasıdır: **Q**.' },
+      { fig: loopSketch([{ kind: 'resistor', label: 'R = 1 kΩ' }, { kind: 'diode', label: '1N4148' }], 'V_s = 5 V'), caption: 'Uygulama devresi: kaynak, seri direnç ve ileri yönde diyot. Ampermetre ile voltmetre şekilde gösterilmedi.' },
       { p: 'Denklem üstel olduğu için devreyle birlikte **doğrusal değildir**: kapalı biçimde çözülmez. İki yol vardır: grafikte **yük doğrusu** ile kesişimi bulmak ya da sayısal **yineleme** (Newton–Raphson). Devre simülatörleri ikincisini yapar.' },
       { fig: ioPlot, caption: 'Diyot eğrisi ile yük doğrusu I = (5 − V_D)/1 kΩ’nın kesişimi çalışma noktasıdır (Q).' },
-      { table: { head: ['Model', 'Varsayım', 'Bu devrede I_D'], rows: [['İdeal', 'İletimde 0 V', '5,00 mA'], ['Sabit düşüm', 'İletimde 0,7 V', '4,30 mA'], ['Üstel (Shockley)', 'Tam denklem', `${fmt(D1.Id * 1000)} mA (V_D ≈ ${fmt(D1.Vd, 3)} V)`]] } },
-      { h: 'Dinamik (küçük sinyal) direnç' },
-      { formula: 'r_d = dV_D / dI_D = n·V_T / I_D', where: `Çalışma noktasında eğrinin eğiminin tersi. Burada ≈ ${fmt((NVT / D1.Id), 1)} Ω. Akım iki katına çıkarsa r_d yarıya iner.` },
       { box: 'tip', text: 'Yineleme: I = (V_s − V_D)/R ile başla, V_D = V_F + nV_T·ln(I / I_F) ile gerilimi güncelle, tekrarla. 3–4 adımda mV hassasiyetine ulaşılır.' },
+      { p: 'Neden bu kadar hızlı yakınsar? Akımdaki bir hata, logaritma yüzünden gerilimde çok küçük bir hataya dönüşür: R = 1 kΩ’da 0,1 mA’lik hata, V_D’yi yalnızca nV_T·(0,1/4,3) ≈ 1 mV kaydırır. Ters sırayla (V_D’den üstel ile I hesaplayarak) yinelersen hata her adımda büyür ve çözüm ıraksar.' },
+      { h: 'Dört model ve dinamik direnç' },
+      { p: `**Parçalı doğrusal** model, diyodu bir eşik gerilimi V_γ ile seri bir r_D direnci olarak düşünür. Eğriden iki nokta seçilir: 1N4148 modelinde 1 mA ve 10 mA noktalarından geçen doğru r_D ≈ ${fmt(PWL_RD, 1)} Ω ve V_γ ≈ ${fmt(PWL_VG, 3)} V verir. Bu modelin yük doğrusuyla kesişimi doğrusal bir denklemdir: I_D = (V_s − V_γ)/(R + r_D).` },
+      { table: { head: ['Model', 'Varsayım', 'Bu devrede I_D'], rows: [['İdeal', 'İletimde 0 V', '5,00 mA'], ['Sabit düşüm', 'İletimde 0,7 V', '4,30 mA'], ['Parçalı doğrusal', `V_γ ≈ ${fmt(PWL_VG, 2)} V + r_D ≈ ${fmt(PWL_RD, 1)} Ω`, `${mA(PWL_I)} mA`], ['Üstel (Shockley)', 'Tam denklem', `${fmt(D1.Id * 1000)} mA (V_D ≈ ${fmt(D1.Vd, 3)} V)`]] } },
+      { formula: 'r_d = dV_D / dI_D = n·V_T / I_D', where: `Çalışma noktasında eğrinin eğiminin tersi. Burada ≈ ${fmt((NVT / D1.Id), 1)} Ω. Akım iki katına çıkarsa r_d yarıya iner.` },
+      { p: 'Türetme: iletimde I_D ≈ I_S·e^(V_D/nV_T) olduğundan dI_D/dV_D = I_S·e^(V_D/nV_T)/nV_T = I_D/nV_T. Tersi r_d’dir. Q noktasında eğriye çizilen teğet, küçük bir Δv için Δi ≈ Δv/r_d tahminini verir. Benzetme: dağ yolunda durduğun yerdeki eğim, birkaç adım için iyi bir tahmindir; uzun yürüyüşte yol kıvrılır. Yani büyük sinyalde r_d sabit kalmaz ve küçük sinyal modeli bozulur.' },
+      { example: { title: 'Örnek 1: yineleme ile çalışma noktası', q: '12 V kaynak, 2,2 kΩ seri direnç ve 1N4148 (bu simülatörün modeli). I_D ve V_D nedir? Sabit düşüm modeliyle karşılaştır.', given: ['V_s = 12 V, R = 2,2 kΩ', `nV_T = ${fmt(NVT * 1000, 1)} mV, I_S ≈ ${fmt(IS4148 * 1e9, 1)} nA`], steps: [`Sabit düşüm: I_D = (12 − 0,7)/2,2 kΩ = ${mA(DX1_IT[0].id, 3)} mA.`, `1. yineleme: V_D = nV_T·ln(I_D/I_S) = ${fmt(DX1_IT[0].vd, 4)} V.`, `2. yineleme: I_D = (12 − ${fmt(DX1_IT[0].vd, 4)})/2,2 kΩ = ${mA(DX1_IT[1].id, 3)} mA → V_D = ${fmt(DX1_IT[1].vd, 4)} V.`, `3. yineleme: I_D = ${mA(DX1_IT[2].id, 3)} mA; gerilimdeki değişim artık 0,1 mV’un altında.`], result: `I_D ≈ ${mA(DX1.Id, 2)} mA, V_D ≈ ${fmt(DX1.Vd, 3)} V. Kaynak geriliminin diyot gerilimine oranı büyük olduğu için sabit düşüm modelinin akım hatası binde birin altında.`, verify: [DX1.Id, 0.005142, 0.002] } },
+      { example: { title: 'Örnek 2: uygulama devresi, kaynak 3 V', q: 'Uygulama devresinde (1 kΩ, 1N4148) kaynağı 3 V yaparsan çalışma noktası ve dinamik direnç ne olur?', steps: ['Yük doğrusu: eksenleri (3 V, 0) ve (0, 3 mA) noktalarında keser.', `Başlangıç: I = (3 − 0,7)/1 kΩ = 2,3 mA. V_D = 0,72 + nV_T·ln(2,3/10) ≈ ${fmt(0.72 + NVT * Math.log(0.23), 3)} V.`, `Güncelle: I = (3 − ${fmt(0.72 + NVT * Math.log(0.23), 3)})/1 kΩ ≈ ${mA(DX2.Id)} mA; bir adım daha V_D’yi yalnızca ${fmt(Math.abs(DX2.Vd - (0.72 + NVT * Math.log(0.23))) * 1000, 1)} mV değiştirir.`, `r_d = nV_T/I_D = ${fmt(NVT * 1000, 1)} mV / ${mA(DX2.Id)} mA ≈ ${fmt(DX2_RD, 1)} Ω.`], result: `I_D ≈ ${mA(DX2.Id)} mA, V_D ≈ ${fmt(DX2.Vd, 3)} V, r_d ≈ ${fmt(DX2_RD, 1)} Ω. Kaynak düştükçe akım azalır, V_D birkaç on mV iner, r_d büyür.`, verify: [DX2.Vd, 0.6489, 0.002] } },
+      { example: { title: 'Örnek 3: dalgalanmanın diyoda düşen payı', q: 'Örnek 1’deki 12 V kaynağın üzerinde 100 mV tepe değerli bir dalgalanma (ripple) var. Diyodun uçlarında bu dalgalanmanın ne kadarı görünür?', steps: ['Süperpozisyon: DC kısım Q noktasını belirler (Örnek 1). Küçük AC kısım için diyot, Q’daki r_d direnciyle değiştirilir.', `r_d = ${fmt(NVT * 1000, 1)} mV / ${mA(DX1.Id)} mA ≈ ${fmt(DX3_RD, 2)} Ω.`, `AC eşdeğer bir gerilim bölücüdür: v_d = v_s · r_d/(R + r_d) = 100 mV · ${fmt(DX3_RD, 2)}/(2200 + ${fmt(DX3_RD, 2)}).`], result: `v_d ≈ ${fmt(DX3_VD * 1000, 2)} mV tepe: diyot, dalgalanmanın yalnızca yaklaşık %${fmt((DX3_VD / 0.1) * 100, 2)}’ini görür. Basit referans gerilim devrelerinin fikri budur.`, verify: [DX3_VD, 0.000432, 0.01] } },
+      { box: 'mistake', text: `r_d’yi DC direnç V_D/I_D ile karıştırmak. Örnek 1’de V_D/I_D ≈ ${fmt(DX1.Vd / DX1.Id, 0)} Ω, oysa r_d ≈ ${fmt(DX3_RD, 1)} Ω. Küçük sinyal hesabında her zaman eğim (türev) kullanılır.` },
+      { box: 'mistake', text: 'Yinelemeyi ters kurmak: V_D’yi tahmin edip akımı üstelden hesaplamak. Birkaç mV’luk hata akımı katlarca değiştirir ve döngü ıraksar. Akımı yük doğrusundan, gerilimi logaritmadan güncelle.' },
+      { box: 'note', title: 'Gerçek dünyayla fark', text: 'Simülatörde V_T 25 °C’ye sabitlenmiştir: sıcaklık **modellenmez**. Gerçek bir silisyum diyotta sabit akımda V_D yaklaşık −2 mV/°C değişir. Ters kırılma, eklem kapasitesi ve ters toparlanma süresi de bu diyot modelinde yoktur; yüksek frekansta ya da yüksek ters gerilimde gerçek parça farklı davranır.' },
+      { recap: ['Shockley: I_D = I_S(e^(V_D/nV_T) − 1); gerilim akımın logaritmasıyla büyür.', 'Çalışma noktası: yük doğrusu I_D = (V_s − V_D)/R ile diyot eğrisinin kesişimi.', 'Yinelemede akımı yük doğrusundan, gerilimi logaritmadan güncelle: birkaç adımda yakınsar.', 'İdeal, sabit düşüm, parçalı doğrusal ve üstel model: kaynak gerilimi V_D’den çok büyükse farkları küçüktür.', 'r_d = nV_T/I_D: Q noktasındaki eğimin tersi; küçük sinyal analizinin temeli.'] },
+      { check: [{ q: 'I_S neden bu kadar küçük olduğu hâlde diyot 10 mA iletebiliyor?', a: `Çünkü akım e^(V_D/nV_T) ile çarpılır. 0,72 V’ta bu çarpan yaklaşık ${fmt(0.01 / IS4148 / 1e6, 1)} milyondur; nA mertebesindeki I_S, mA mertebesine çıkar.` }, { q: 'Yük doğrusunun eğimini ne belirler ve R büyürse Q noktası nereye kayar?', a: 'Eğim −1/R’dir. R büyürse doğru yatıklaşır, kısa devre akımı V_s/R küçülür; Q daha düşük akıma ve biraz daha düşük V_D’ye kayar.' }, { q: 'n = 1 olan bir diyotta r_d, aynı akımda n = 1,9 olan diyota göre nasıl olur?', a: 'r_d = nV_T/I_D olduğundan n ile orantılıdır: yaklaşık 1,9 kat daha küçük olur.' }, { q: 'Parçalı doğrusal modelin r_D değeri neden Q noktasındaki r_d’ye eşit değildir?', a: 'r_D iki uzak noktadan (1 mA ve 10 mA) geçen kirişin eğimidir; r_d ise tek bir noktadaki teğetin eğimidir. Üstel eğride kiriş ve teğet eğimleri farklıdır.' }] },
     ],
     setup() {
       const L = lab();
@@ -209,14 +394,31 @@ export const L17 = [
     parts: ['Sinyal jeneratörü', 'Direnç', '2 diyot', 'Ayarlı DC kaynak', 'Osiloskop'],
     goals: ['Paralel diyot kırpıcının çıkışını çizmek', 'Kırpma seviyesini DC kaynakla ayarlamak', 'Kenetleyici ve gerilim katlayıcının çalışmasını açıklamak'],
     theory: [
+      { h: 'Neden önemli?' },
+      { p: 'Arduino’nun analog girişine yanlışlıkla 12 V gelirse ne olur? Mikrodenetleyicinin içindeki koruma diyotları akımı besleme hattına aktarır; dışarıda bir seri direnç yoksa bu diyotlar yanar. Aynı fikir gitar “distortion” pedallarında sinyali bilerek kırpmak, radyo alıcılarında anteni korumak, eski televizyonlarda görüntü sinyalinin siyah seviyesini sabitlemek ve mikrodalga fırının yüksek gerilimini üretmek için kullanılır. Hepsi diyodun tek bir özelliğine dayanır: belirli bir gerilimin altında açık devre, üstünde neredeyse sabit gerilimli bir kaynak gibi davranması.' },
       { h: 'Kırpıcı (sınırlayıcı)' },
       { p: 'Sinyal bir dirençten geçip çıkışa gelir; çıkış ile toprak arasına bağlı diyot, çıkış V_bias + V_D’yi aşmaya çalıştığında iletime geçer ve fazlalığı dirence “yıkar”. Ters yönlü ikinci diyot negatif tarafı −V_D’de keser. Ses devrelerinde aşırı sinyal koruması, ADC girişlerinin korunması ve “distortion” pedalları bu yapıyı kullanır.' },
+      { p: '**Aktarım karakteristiği** (çıkışın girişe göre grafiği) üç bölgeden oluşur. İki diyot da kesimdeyken akım yoktur, R’de gerilim düşmez: v_çıkış = v_giriş, eğim 1. D1 iletime geçince çıkış V_bias + V_D’ye bağlanır; bu noktadan sonra girişteki her fazla volt R’nin üzerine düşer. Eğim sıfır olmaz, r_d/(R + r_d) kadar kalır: üstel diyotta kırpılan uç biraz yuvarlaktır. D2 aynı işi negatif tarafta −V_D’de yapar.' },
+      { formula: 'v_çıkış ≈ v_giriş           (−V_D < v_giriş < V_bias + V_D)\nv_çıkış ≈ V_bias + V_D     (v_giriş üstteyse; D1 iletimde)\nv_çıkış ≈ −V_D             (v_giriş alttaysa; D2 iletimde)', where: 'V_D sabit değildir: iletimdeki diyodun akımına, yani (v_giriş − v_çıkış)/R’ye bağlıdır. Uygulamada jeneratörün 50 Ω iç direnci de R’ye eklenir: toplam 1050 Ω.' },
       { fig: sketch(`${sym.text(30, 70, 'v_giriş', 'sk-t', 'start')}${sym.wire([[30, 80], [55, 80]])}${sym.resistor(80, 80, 'R 1k')}${sym.wire([[105, 80], [200, 80]])}${sym.dot(160, 80)}${sym.diode(160, 120, 'D1', true)}${sym.wire([[160, 80], [160, 95]])}${sym.wire([[160, 145], [160, 150]])}${sym.battery(160, 165, '')}${sym.text(140, 170, 'V_bias', 'sk-t', 'end')}${sym.wire([[160, 80], [240, 80], [240, 95]])}<g transform="translate(240 120) rotate(-90)"><path class="sk-s" d="M-25 0 H-8 M8 0 H25 M-8 -9 V9 L8 0 Z M8 -9 V9"/></g>${sym.text(255, 124, 'D2', 'sk-t', 'start')}${sym.wire([[240, 145], [240, 190], [160, 190]])}${sym.ground(200, 190)}${sym.text(205, 70, 'v_çıkış', 'sk-t', 'start')}`, 300, 215), caption: 'D1 + V_bias pozitif tarafı (V_bias + 0,7 V), D2 negatif tarafı (−0,7 V) keser.' },
+      { fig: plot({ series: [{ fn: (v) => clipOut(v, 0), label: 'V_bias = 0 V' }, { fn: (v) => clipOut(v, 2), label: 'V_bias = 2 V' }, { fn: (v) => v, label: 'Kırpma yok (v_çıkış = v_giriş)', dash: true, color: '#94a3b8' }], x0: -6, x1: 6, y0: -3, y1: 5, xlabel: 'v_giriş: jeneratörün iç gerilimi (V)', ylabel: 'v_çıkış (V)' }), caption: 'Shockley modeliyle hesaplanan aktarım karakteristiği (R = 1050 Ω, iki 1N4148). Kırılma noktaları keskin değil; kırpılan bölgede eğim küçük ama sıfır değil.' },
+      { fig: plot({ series: [{ fn: (t) => 5 * Math.sin(2 * Math.PI * 50 * t / 1000), label: 'Giriş: 5 V tepe, 50 Hz' }, { fn: (t) => clipOut(5 * Math.sin(2 * Math.PI * 50 * t / 1000), 2), label: 'Çıkış (V_bias = 2 V)' }], x0: 0, x1: 20, y0: -6, y1: 6, xlabel: 't (ms)', ylabel: 'V' }), caption: 'Zaman ekseninde aynı devre: pozitif tepe yaklaşık V_bias + V_D’de, negatif tepe −V_D’de düzleşir.' },
       { h: 'Kenetleyici (DC seviye kaydırıcı)' },
-      { p: 'Seri kondansatör + paralel diyot: kondansatör ilk tepede V_p − V_D’ye dolar ve bir daha boşalamaz (RC ≫ T). Çıkış, girişin **tamamen bir tarafa kaydırılmış** hâlidir: tepe-tepe değer aynı, DC seviyesi değişir. Analog TV’lerde siyah seviyesini sabitlemek için kullanılırdı.' },
+      { p: 'Seri kondansatör + paralel diyot: kondansatör ilk tepede V_p − V_D’ye dolar ve yük direnci üzerinden ancak çok yavaş boşalabilir (R_L·C ≫ T). Çıkış, girişin **tamamen bir tarafa kaydırılmış** hâlidir: tepe-tepe değer aynı, DC seviyesi değişir. Analog TV’lerde siyah seviyesini sabitlemek için kullanılırdı.' },
+      { p: 'Neden böyle? Diyot, kondansatörü yalnızca bir yönde doldurabilir. Giriş negatif tepeye indiğinde diyot iletir ve C’yi V_p − V_D’ye doldurur. Giriş yükselirken diyot tıkalıdır; C’deki gerilim değişmeden kaldığı için çıkış, giriş ile C geriliminin toplamıdır: v_çıkış = v_giriş + (V_p − V_D). Benzetme: bir asansörün kabloyu yalnız yukarı çeken mandalı; ama gerçek C, R_L üzerinden yavaşça boşalır, mandal biraz kayar ve her periyotta diyot kısa bir akım darbesiyle kaybı yeniden doldurur.' },
       { h: 'Gerilim katlayıcı' },
       { formula: 'V_çıkış ≈ 2·V_p − 2·V_D', where: 'Kenetleyici + tepe dedektörü (yarım dalga Villard/Greinacher). Kademeler eklenerek ×3, ×4… elde edilir (Cockcroft–Walton): mikrodalga fırın, foto flaş, CRT yüksek gerilimi.' },
+      { p: 'Türetme: ilk kademe bir kenetleyicidir; çıkışı −V_D ile 2V_p − V_D arasında salınır. İkinci kademe bu salınımın tepesini bir diyot ve kondansatörle yakalar (tepe dedektörü) ve ikinci bir V_D kaybeder: 2V_p − V_D − V_D. Yük akımı çekildikçe çıkış düşer ve dalgalanır; formül yüksüz durumu verir.' },
+      { table: { head: ['Devre', 'Yapı', 'Çıkış', 'Tepe-tepe'], rows: [['Paralel kırpıcı', 'Seri R + paralel D (+ V_bias)', '−V_D … V_bias + V_D arasında', 'Küçülür'], ['Kenetleyici', 'Seri C + paralel D', 'Bir uç ≈ −V_D’ye oturur', 'Aynı kalır'], ['Yarım dalga katlayıcı', 'Kenetleyici + tepe dedektörü', 'DC ≈ 2V_p − 2V_D', 'DC (yüksüz)']] } },
+      { example: { title: 'Örnek 1: sabit düşüm modeliyle kırpma sınırları', q: '10 V tepe sinüs, R = 1 kΩ, V_bias = 4 V ve ters yönlü ikinci diyotlu kırpıcı. Çıkış hangi aralıkta kalır ve pozitif tepede D1’den kaç mA geçer? (V_D = 0,7 V, kaynak iç direnci yok)', steps: [`Üst sınır: V_bias + V_D = 4 + 0,7 = ${fmt(CX1_HI, 1)} V. Alt sınır: −V_D = −0,7 V.`, 'Pozitif tepede çıkış sınırda sabittir; fazlalık R’nin üzerindedir.', `I_D1 = (10 − ${fmt(CX1_HI, 1)}) / 1 kΩ = ${mA(CX1_I, 1)} mA.`, `R’nin tepe gücü: (${fmt(10 - CX1_HI, 1)} V)² / 1 kΩ ≈ ${fmt((10 - CX1_HI) ** 2, 1)} mW.`], result: `Çıkış −0,7 V ile ${fmt(CX1_HI, 1)} V arasında; D1 tepede ${mA(CX1_I, 1)} mA taşır. Bu, 1N4148’in 200 mA sınırının çok altındadır.`, verify: [CX1_I, 0.0053, 0.001] } },
+      { example: { title: 'Örnek 2: uygulama devresi, V_bias = 1,5 V', q: 'Uygulama devresinde (5 V tepe, 1 kΩ + 50 Ω iç direnç, 1N4148) V_bias’ı 1,5 V yaparsan çıkışın en büyük değeri ne olur? Shockley modeliyle yinele.', given: ['R_toplam = 1050 Ω', `nV_T = ${fmt(NVT * 1000, 1)} mV, I_S ≈ ${fmt(IS4148 * 1e9, 1)} nA`], steps: [`Başlangıç: V_D = 0,7 V ⇒ çıkış 2,2 V, I = (5 − 2,2)/1050 = ${mA(CX2_IT[0].id, 3)} mA.`, `V_D = nV_T·ln(I/I_S) ⇒ çıkış = 1,5 + V_D = ${fmt(CX2_IT[0].v, 4)} V.`, `Yeniden: I = (5 − ${fmt(CX2_IT[0].v, 4)})/1050 = ${mA(CX2_IT[1].id, 3)} mA ⇒ çıkış = ${fmt(CX2_IT[1].v, 4)} V.`, `Üçüncü adımda değişim 0,1 mV’un altında: çıkış ≈ ${fmt(CX2_IT[2].v, 3)} V.`], result: `En büyük çıkış ≈ ${fmt(CX2_HI, 2)} V. V_D burada yalnızca ≈ ${fmt(CX2_HI - 1.5, 2)} V: akım birkaç mA olduğu için 0,7 V’un altında kalır. Simülatör de bu modeli çözer.`, verify: [CX2_HI, 2.1558, 0.002] } },
+      { example: { title: 'Örnek 3: analog giriş koruması', q: 'Bir analog girişe 10 kΩ seri direnç konmuş; giriş pininden 5 V hattına ve GND’ye birer 1N4148 bağlı (pin → 5 V yönünde iletecek şekilde). Girişe yanlışlıkla 12 V gelirse koruma diyodundan geçen akım ve pindeki gerilim ne olur? 5 V hattı sabit kabul et.', steps: ['Üstteki diyot iletir; devre: 12 V → 10 kΩ → diyot → 5 V. Bu, 17.1’deki yük doğrusu probleminin aynısıdır; kaynak 12 − 5 = 7 V.', `Sabit düşüm başlangıcı: I = (7 − 0,7)/10 kΩ = 0,63 mA.`, `Shockley ile yineleme: V_D = nV_T·ln(I/I_S) ≈ ${fmt(vdOf(CX3_I), 3)} V ⇒ I ≈ ${mA(CX3_I, 3)} mA.`, `Pin gerilimi: 5 V + V_D ≈ ${fmt(CX3_VIN, 2)} V.`], result: `Diyottan ≈ ${mA(CX3_I, 2)} mA geçer, pin ≈ ${fmt(CX3_VIN, 2)} V’ta tutulur. Direnç olmasaydı 12 V kaynak diyodu doğrudan 5 V hattına bağlardı ve akımı yalnız kaynağın iç direnci sınırlardı.`, verify: [CX3_I, 0.000641, 0.005] } },
       { box: 'mistake', text: 'Kırpıcıda seri direnci unutmak: diyot iletime geçtiğinde kaynağı kısa devre eder ve diyot yanar. R, kırpılan fazlalık gerilimi üzerine alır.' },
+      { box: 'mistake', text: 'Osiloskopta CH1’in tam ±5 V olmasını beklemek. CH1 jeneratörün çıkış ucunu ölçer; diyot iletirken akım jeneratörün 50 Ω iç direncinden de geçer ve tepeler birkaç on mV aşağı çöker.' },
+      { box: 'mistake', text: 'Kenetleyicinin tepe-tepe değeri değiştirdiğini sanmak. Kenetleyici yalnızca DC seviyeyi kaydırır; tepe-tepe değeri değiştiren kırpıcıdır.' },
+      { box: 'note', title: 'Gerçek dünyayla fark', text: 'Simülatördeki diyot modelinde eklem kapasitesi ve ters toparlanma süresi **modellenmez**. 50 Hz’de bunun önemi yoktur; ancak yüksek frekanslı bir kırpıcıda gerçek diyot ters yöne geçerken kısa bir süre daha iletir ve kırpılan kenarlar bozulur. 5 V hattının, koruma diyodunun bastığı akımı emebileceği de varsayılır; gerçek devrede hafif yüklü bir regülatörün çıkışı bu akımla yükselebilir.' },
+      { recap: ['Paralel kırpıcı: çıkış −V_D ile V_bias + V_D arasında; fazlalık seri dirençte düşer.', 'Aktarım karakteristiği üç bölgeli; kırpılan bölgede eğim r_d/(R + r_d), sıfır değil.', 'V_D akıma bağlıdır: düşük akımda 0,7 V’un altında kalır. Kesin değer için Shockley ile yinele.', 'Kenetleyici DC seviyeyi kaydırır, tepe-tepe aynı kalır; katlayıcı yüksüzde ≈ 2V_p − 2V_D verir.', 'Jeneratörün 50 Ω iç direnci seri dirence eklenir.'] },
+      { check: [{ q: 'V_bias’ı negatif yaparsan (−1 V) pozitif kırpma seviyesi ne olur?', a: 'V_bias + V_D ≈ −1 + 0,7 = −0,3 V civarı. D1 sinyal −0,3 V’u geçer geçmez iletir; çıkış −0,7 ile yaklaşık −0,3 V arasında kalır.' }, { q: 'Kırpıcıda R’yi 100 Ω’a düşürürsen kırpma seviyesi nasıl değişir?', a: 'İletimdeki akım yaklaşık 10 kat artar; V_D logaritmik olarak, nV_T·ln 10 ≈ 0,11 V kadar yükselir. Ayrıca diyot ve R çok daha fazla güç harcar.' }, { q: 'Kenetleyicide R_L·C süresi periyottan küçük olursa ne görürsün?', a: 'Kondansatör her periyotta önemli ölçüde boşalır; çıkış artık düzgün kaydırılmış sinüs değil, bozuk ve DC seviyesi kayan bir dalga olur. Kenetleme için R_L·C ≫ T gerekir.' }, { q: 'İki kademeli Cockcroft–Walton (×4) yüksüzde yaklaşık ne verir? (V_p = 10 V, V_D = 0,7 V)', a: 'Her kademe ≈ 2V_p ekler, her diyot V_D kaybettirir: 4 × 10 − 4 × 0,7 = 37,2 V.' }] },
     ],
     setup() {
       const L = lab();
