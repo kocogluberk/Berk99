@@ -9,14 +9,16 @@ export function lampGrid(L, W, nx, ny) {
 }
 
 /**
- * Çalışma düzlemindeki aydınlık (lx) ızgarası. Her armatür Lambert dağılımlı tavan armatürü sayılır:
- * I0 = Φ/π (cd), E = I0·cos³θ / h² = I0·h / d³. Duvar yansımaları ve bakım faktörü, ortalama lümen yöntemi
- * sonucuna (Eact) eşitlenerek hesaba katılır; böylece desen doğrudan ışıktan, düzey lümen yönteminden gelir.
+ * Çalışma düzlemindeki aydınlık (lx) ızgarası. Her armatür aşağı bakan cos-üs dağılımlı kaynak sayılır:
+ * I(θ) = I0·cosᵐθ, I0 = Φ(m+1)/2π (m = 1 Lambert; dar ışınlı spotta m büyür), E = I(θ)·cosθ / d².
+ * Duvar yansımaları ve bakım faktörü, ortalama lümen yöntemi sonucuna (Eact) eşitlenerek hesaba katılır;
+ * böylece desen doğrudan ışıktan, düzey lümen yönteminden gelir.
+ *  drop: sarkıt armatürlerde tavandan sarkma (m)
  * @returns { nx, nz, vals: Float32Array (z satır, x sütun), min, max, avg, u0 }
  */
-export function luxGrid({ L, W, H, nx, ny, flux, work = 0.75, Eact }, res = 48) {
-  const h = Math.max(0.3, H - work);
-  const I0 = flux / Math.PI;
+export function luxGrid({ L, W, H, nx, ny, flux, work = 0.75, Eact, m = 1, drop = 0 }, res = 48) {
+  const h = Math.max(0.3, H - drop - work);
+  const I0 = (flux * (m + 1)) / (2 * Math.PI);
   const lamps = lampGrid(L, W, nx, ny);
   const gx = Math.max(8, Math.round(res * Math.min(1, L / Math.max(L, W))));
   const gz = Math.max(8, Math.round(res * Math.min(1, W / Math.max(L, W))));
@@ -29,7 +31,8 @@ export function luxGrid({ L, W, H, nx, ny, flux, work = 0.75, Eact }, res = 48) 
       let e = 0;
       for (const [lx, lz] of lamps) {
         const d = Math.hypot(x - lx, z - lz, h);
-        e += (I0 * h) / d ** 3;
+        const c = h / d;
+        e += (I0 * c ** (m + 1)) / (d * d);
       }
       vals[k * gx + i] = e;
       sum += e;
@@ -44,7 +47,7 @@ export function luxGrid({ L, W, H, nx, ny, flux, work = 0.75, Eact }, res = 48) 
     max = Math.max(max, vals[i]);
   }
   const avg = raw * k;
-  return { nx: gx, nz: gz, vals, min, max, avg, u0: avg > 0 ? min / avg : 0 };
+  return { nx: gx, nz: gz, vals, min, max, avg, u0: avg > 0 ? min / avg : 0, direct: raw };
 }
 
 /** Aydınlık renk ölçeği: 0 → koyu lacivert, 1 → sıcak beyaz */
@@ -103,58 +106,37 @@ export function pointAt(pts, s) {
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 /**
- * Linye planlayıcı sahnesi: oda ölçüsü hat uzunluğundan türetilir; pano sol duvarda.
- * Aydınlatmada lambalar tavanda oda ekseninde, prizde duvar diplerinde (0,3 m), özel hatta tek cihaz.
- * @returns { L, W, H, panel:[x,y,z], points:[{p:[x,y,z], kind}], path:[[x,y,z]...] }
+ * Linye planlayıcı sahnesi: oda ölçüsü hat uzunluğundan türetilir; pano sol duvarda, kablo tesisat bölgelerinden geçer.
+ * Aydınlatmada lambalar tavanda ızgara, prizde duvar boyunca, özel hatta tek cihaz.
+ * @returns { L, W, H, panel:[x,y,z], points:[{p:[x,y,z], kind, face}], path:[[x,y,z]...], inst }
  */
-export function lineLayout({ type = 'light', n = 1, len = 10 }) {
+export function lineLayout({ type = 'light', n = 1, len = 10, socketH = 0.4 }) {
   const L = clamp(len * 0.55, 3.5, 12);
   const W = clamp(L * 0.62, 3, 6);
   const H = 2.8;
-  const panel = [-L / 2 + 0.07, 1.6, -W / 2 + 0.6];
-  const points = [];
-  let path;
   const count = Math.max(1, Math.min(type === 'special' ? 1 : 24, Math.round(n)));
+  let inst;
+  const points = [];
   if (type === 'light') {
-    const y = H - 0.03;
-    for (let i = 0; i < count; i++) points.push({ p: [-L / 2 + ((i + 0.5) / count) * L, y, 0], kind: 'lamp' });
-    path = [panel, [panel[0], y - 0.02, panel[2]], [panel[0], y - 0.02, 0], ...points.map((q) => [q.p[0], y - 0.02, 0])];
+    const nx = Math.min(count, Math.max(1, Math.ceil(Math.sqrt((count * L) / W))));
+    const ny = Math.ceil(count / nx);
+    const lamps = [];
+    for (let k = 0; k < count; k++) {
+      const j = Math.floor(k / nx);
+      const inRow = j === ny - 1 ? count - nx * (ny - 1) : nx;
+      const i = k % nx;
+      lamps.push([-L / 2 + ((i + 0.5) / inRow) * L, -W / 2 + ((j + 0.5) / ny) * W]);
+    }
+    inst = roomInstall({ L, W, H, lamps, circuits: ['light'] });
+    for (const [x, z] of inst.lamps) points.push({ p: [x, H - 0.03, z], kind: 'lamp' });
   } else if (type === 'socket') {
-    const y = 0.3;
-    const per = [
-      [-L / 2 + 0.03, -W / 2 + 0.03],
-      [L / 2 - 0.03, -W / 2 + 0.03],
-      [L / 2 - 0.03, W / 2 - 0.03],
-      [-L / 2 + 0.03, W / 2 - 0.03],
-    ];
-    const ring = per.map(([x, z]) => [x, y, z]);
-    const total = pathLength(ring);
-    for (let i = 0; i < count; i++) {
-      const s = ((i + 0.5) / count) * total;
-      const p = pointAt(ring, s);
-      // 0: arka duvar (+z'ye bakar), 1: sağ duvar (−x), 2: ön duvar (−z)
-      const seg = s <= L - 0.06 ? 0 : s <= L - 0.06 + W - 0.06 ? 1 : 2;
-      points.push({ p, kind: 'socket', face: seg });
-    }
-    const last = ((count - 0.5) / count) * total;
-    path = [panel, [panel[0], y, panel[2]], [-L / 2 + 0.03, y, -W / 2 + 0.03]];
-    let acc = 0;
-    for (let i = 1; i < ring.length; i++) {
-      const d = pathLength([ring[i - 1], ring[i]]);
-      if (acc + d >= last) {
-        path.push(pointAt(ring, last));
-        break;
-      }
-      path.push(ring[i]);
-      acc += d;
-    }
+    inst = roomInstall({ L, W, H, lamps: [], sockets: count, socketH, circuits: ['socket'] });
+    for (const q of inst.sockets) points.push({ p: q.p, kind: 'socket', face: q.face });
   } else {
-    const y = 0.3;
-    const p = [L / 2 - 0.45, 0, -W / 2 + 0.45];
-    points.push({ p, kind: 'appliance' });
-    path = [panel, [panel[0], y, panel[2]], [panel[0], y, -W / 2 + 0.03], [p[0], y, -W / 2 + 0.03], [p[0], y, p[2] - 0.32]];
+    inst = roomInstall({ L, W, H, lamps: [], special: 'firin', circuits: ['special'] });
+    points.push({ p: [inst.special.p[0], 0, inst.special.p[2] + 0.32], kind: 'appliance', face: 'N' });
   }
-  return { L, W, H, panel, points, path };
+  return { L, W, H, panel: inst.panel.p, points, path: inst.circuits[0].main, inst };
 }
 
 /** Daire planı (m): oda dikdörtgenleri [x0, z0, x1, z1] */
@@ -264,4 +246,220 @@ export function onHoursUntil(t, hours) {
   const start = end - h;
   if (start >= 0) return Math.min(h, Math.max(0, Math.min(x, end) - start));
   return Math.min(x, end) + Math.max(0, x - (start + 24));
+}
+
+// ---------------------------------------------------------------- tesisat güzergâhları
+// Kablolar duvarda gelişigüzel değil, "tesisat bölgeleri"nden geçer (DIN 18015-3, yaygın uygulama):
+//  yatay üst bölge: tavandan 15–45 cm aşağı (burada 30 cm) · yatay alt bölge: döşemeden 15–45 cm yukarı
+//  dikey bölgeler: köşelerden, kapı ve pencere kenarlarından 10–30 cm
+// Böylece duvara çivi/matkap çakarken kablonun nerede olabileceği tahmin edilir.
+
+const ZONE_TOP = 0.3; // tavandan aşağı
+const SLACK = 0.3; // her kutuda bırakılan pay (m)
+export const CIRCUIT_COLORS = { light: '#f5b942', socket: '#4f8bff', special: '#ff5d73', weak: '#34d399' };
+
+/**
+ * Oda çevresi parametresi s (m): ön-sol köşeden başlar → sol duvar → arka duvar → sağ duvar → ön duvar.
+ * face: duvarın adı (W sol, N arka, E sağ, S ön). e > 0 odanın içine, e < 0 duvarın içine kaydırır.
+ */
+export function wallAt(L, W, s, e = 0) {
+  const P = 2 * (L + W);
+  let t = ((s % P) + P) % P;
+  const hx = L / 2 - e;
+  const hz = W / 2 - e;
+  if (t <= W) return { x: -hx, z: hz - (t / W) * 2 * hz, face: 'W' };
+  t -= W;
+  if (t <= L) return { x: -hx + (t / L) * 2 * hx, z: -hz, face: 'N' };
+  t -= L;
+  if (t <= W) return { x: hx, z: -hz + (t / W) * 2 * hz, face: 'E' };
+  t -= W;
+  return { x: hx - (t / L) * 2 * hx, z: hz, face: 'S' };
+}
+
+/** Çevre boyunca s0 → s1 yatay yol (köşeler dahil), y yüksekliğinde */
+export function wallRun(L, W, s0, s1, y, e = 0, shortest = true) {
+  const P = 2 * (L + W);
+  // en kısa yön (köşeyi dolanarak geri gitmek daha kısaysa öyle)
+  if (shortest && Math.abs(s1 - s0) > P / 2) s1 += s1 > s0 ? -P : P;
+  const corners = [-1, 0, 1, 2].flatMap((k) => [k * P, k * P + W, k * P + W + L, k * P + 2 * W + L]);
+  const pts = [];
+  const push = (s) => {
+    const q = wallAt(L, W, s, e);
+    pts.push([q.x, y, q.z]);
+  };
+  const dir = s1 >= s0 ? 1 : -1;
+  push(s0);
+  const inner = corners.filter((c) => (dir > 0 ? c > s0 && c < s1 : c < s0 && c > s1));
+  if (dir < 0) inner.reverse();
+  for (const c of inner) push(c);
+  push(s1);
+  return pts;
+}
+
+/** Duvardaki noktanın s parametresi (en yakın duvar) */
+function sOf(L, W, x, z) {
+  const d = [Math.abs(x + L / 2), Math.abs(z + W / 2), Math.abs(x - L / 2), Math.abs(z - W / 2)];
+  const i = d.indexOf(Math.min(...d));
+  if (i === 0) return W / 2 - z;
+  if (i === 1) return W + (x + L / 2);
+  if (i === 2) return W + L + (z + W / 2);
+  return 2 * W + L + (L / 2 - x);
+}
+
+const join = (...parts) => {
+  const out = [];
+  for (const p of parts)
+    for (const q of p) {
+      const l = out[out.length - 1];
+      if (!l || Math.hypot(l[0] - q[0], l[1] - q[1], l[2] - q[2]) > 1e-6) out.push(q);
+    }
+  return out;
+};
+
+/** Lambaları yılan sırasıyla dizer: ön sıradan (kapı/buat tarafı) başlar, her sırada yön değiştirir */
+export function serpentine(lamps) {
+  const rows = new Map();
+  for (const p of lamps) {
+    const k = p[1].toFixed(3);
+    if (!rows.has(k)) rows.set(k, []);
+    rows.get(k).push(p);
+  }
+  const keys = [...rows.keys()].sort((a, b) => Number(b) - Number(a));
+  const out = [];
+  keys.forEach((k, i) => {
+    const r = rows.get(k).sort((a, b) => a[0] - b[0]);
+    out.push(...(i % 2 ? r.reverse() : r));
+  });
+  return out;
+}
+
+/**
+ * Bir odanın elektrik tesisatı: pano, kapı yanında anahtar + tavan buatı, lambalar, prizler, özel hat, zayıf akım.
+ * @param o { L, W, H, lamps: [[x,z]], drop (sarkıt), sockets: adet, socketH, special: 'klima'|'firin'|null, weak: bool, circuits: ['light','socket',...] }
+ * @returns { door, window, panel, weakBox, switch, buat, lamps, sockets, special, weakOut, circuits: [{ id, name, cable, breaker, color, main, branches, len }] }
+ */
+export function roomInstall(o) {
+  const { L, W, H } = o;
+  const want = new Set(o.circuits || ['light', 'socket', 'special', 'weak']);
+  const yTop = H - ZONE_TOP;
+  const ein = -0.015; // kablo sıvanın 1,5 cm içinde
+  const door = { x0: -L / 2 + 0.2, x1: -L / 2 + 1.1, h: 2.05 };
+  const winW = Math.min(1.8, L * 0.4);
+  const window = { x0: -winW / 2, x1: winW / 2, y0: 0.9, y1: Math.min(2.2, H - 0.45) };
+  const panelZ = W / 2 - 0.5;
+  const panel = { p: [-L / 2, 1.7, panelZ], face: 'W', h: 0.5, w: 0.36 };
+  const sPanel = sOf(L, W, -L / 2, panelZ);
+  const swX = door.x1 + 0.18;
+  const sw = { p: [swX, 1.05, W / 2], face: 'S' };
+  const sSw = sOf(L, W, swX, W / 2);
+  const buat = [{ p: [swX, yTop, W / 2], face: 'S', kind: 'light' }];
+  const circuits = [];
+  const inset = (x, z, e = ein) => {
+    // duvar yüzeyindeki noktayı duvarın içine kaydır
+    const q = wallAt(L, W, sOf(L, W, x, z), e);
+    return [q.x, q.z];
+  };
+  const pIn = (p, e = ein) => {
+    const [x, z] = inset(p[0], p[2], e);
+    return [x, p[1], z];
+  };
+
+  // 1) aydınlatma: pano → üst bölge → kapı üstündeki buat → tavana çıkış → lambalar (yılan) ; buat → anahtar (dikey)
+  const lampsOut = serpentine(o.lamps || []);
+  if (want.has('light') && lampsOut.length) {
+    const up = [pIn([-L / 2, 1.95, panelZ]), pIn([-L / 2, yTop, panelZ])];
+    const run = wallRun(L, W, sPanel, sSw, yTop, ein);
+    const yC = H + 0.03; // döşeme (tavan betonu) içinde
+    const b0 = pIn(buat[0].p);
+    const first = lampsOut[0];
+    const ceil = [
+      [b0[0], yC, b0[2]],
+      [b0[0], yC, first[1]],
+      [first[0], yC, first[1]],
+    ];
+    for (let i = 1; i < lampsOut.length; i++) {
+      const [ax, az] = lampsOut[i - 1];
+      const [bx, bz] = lampsOut[i];
+      if (Math.abs(az - bz) > 1e-6 && Math.abs(ax - bx) > 1e-6) ceil.push([ax, yC, bz]);
+      ceil.push([bx, yC, bz]);
+    }
+    const main = join(up, run, ceil);
+    const branch = [pIn(buat[0].p), pIn([swX, 1.12, W / 2])];
+    circuits.push({ id: 'light', name: 'Aydınlatma linyesi', cable: 'NYM 3×1,5 mm²', breaker: 'B10', color: CIRCUIT_COLORS.light, main, branches: [branch] });
+  }
+
+  // 2) priz: duvar boyunca, kapı ve pano çevresi hariç eşit aralıklı
+  const sockets = [];
+  const n = Math.max(0, Math.round(o.sockets || 0));
+  const h = o.socketH ?? 0.4;
+  if (want.has('socket') && n > 0) {
+    const ivs = [
+      [sPanel + 0.45, W - 0.3],
+      [W + 0.3, W + L - 0.3],
+      [W + L + 0.3, 2 * W + L - 0.3],
+      [2 * W + L + 0.3, sOf(L, W, swX + 0.35, W / 2)],
+    ].filter(([a, b]) => b - a > 0.05);
+    const tot = ivs.reduce((t, [a, b]) => t + (b - a), 0);
+    for (let k = 0; k < n; k++) {
+      let left = ((k + 0.5) / n) * tot;
+      let s = ivs[ivs.length - 1][1];
+      for (const [a, b] of ivs) {
+        if (left <= b - a) {
+          s = a + left;
+          break;
+        }
+        left -= b - a;
+      }
+      const q = wallAt(L, W, s, 0);
+      sockets.push({ p: [q.x, h, q.z], face: q.face, s });
+    }
+    let main;
+    if (h <= 0.5) {
+      // alt bölgeden: pano altından inip priz yüksekliğinde duvar boyunca
+      main = join([pIn([-L / 2, 1.45, panelZ]), pIn([-L / 2, h, panelZ])], wallRun(L, W, sPanel, sockets[sockets.length - 1].s, h, ein, false));
+    } else {
+      // üst bölgeden: her prize dikey iniş ve geri dönüş (kutudan kutuya)
+      main = [pIn([-L / 2, 1.95, panelZ]), pIn([-L / 2, yTop - 0.06, panelZ])];
+      let s0 = sPanel;
+      for (const sk of sockets) {
+        main = join(main, wallRun(L, W, s0, sk.s, yTop - 0.06, ein, false));
+        const q = wallAt(L, W, sk.s, ein);
+        main = join(main, [[q.x, h + 0.06, q.z], [q.x, yTop - 0.06, q.z]]);
+        s0 = sk.s;
+      }
+    }
+    circuits.push({ id: 'socket', name: 'Priz linyesi', cable: 'NYM 3×2,5 mm²', breaker: 'B16 + 30 mA KAR', color: CIRCUIT_COLORS.socket, main, branches: [] });
+  }
+
+  // 3) özel hat: klima (sağ duvar üstü) ya da fırın/ocak (arka duvar sağı, tezgâh altı)
+  let special = null;
+  if (want.has('special') && o.special) {
+    const klima = o.special === 'klima';
+    const p = klima ? [L / 2, H - 0.5, 0] : [L / 2 - 0.6, 0.6, -W / 2];
+    special = { p, face: klima ? 'E' : 'N', kind: o.special, name: klima ? 'Klima iç ünitesi' : 'Ankastre fırın / ocak' };
+    const sEnd = sOf(L, W, p[0], p[2]);
+    const yR = yTop - 0.12;
+    const q = wallAt(L, W, sEnd, ein);
+    const main = join([pIn([-L / 2, 1.95, panelZ]), pIn([-L / 2, yR, panelZ])], wallRun(L, W, sPanel, sEnd, yR, ein), [[q.x, p[1] + (klima ? 0.15 : 0), q.z]]);
+    circuits.push({ id: 'special', name: klima ? 'Klima hattı' : 'Fırın / ocak hattı', cable: 'NYM 3×2,5 mm²', breaker: 'B20', color: CIRCUIT_COLORS.special, main, branches: [] });
+  }
+
+  // 4) zayıf akım (TV / data): ayrı kutu ve boru, güç kablolarından 10 cm uzakta
+  let weakBox = null;
+  let weakOut = null;
+  if (want.has('weak') && o.weak) {
+    const zb = panelZ - 0.55;
+    weakBox = { p: [-L / 2, 1.7, zb], face: 'W' };
+    const sB = sOf(L, W, -L / 2, zb);
+    const sEnd = W + L + W * 0.5 + 0.45;
+    const q = wallAt(L, W, sEnd, 0);
+    weakOut = { p: [q.x, 0.4, q.z], face: q.face };
+    const yW = H - 0.18;
+    const qi = wallAt(L, W, sEnd, ein);
+    const main = join([pIn([-L / 2, 1.9, zb]), pIn([-L / 2, yW, zb])], wallRun(L, W, sB, sEnd, yW, ein), [[qi.x, 0.46, qi.z]]);
+    circuits.push({ id: 'weak', name: 'TV / data (zayıf akım)', cable: 'Cat6 + RG6 koaksiyel', breaker: '—', color: CIRCUIT_COLORS.weak, main, branches: [] });
+  }
+
+  for (const c of circuits) c.len = pathLength(c.main) + c.branches.reduce((t, b) => t + pathLength(b), 0) + SLACK * (1 + (c.id === 'light' ? lampsOut.length + 1 : c.id === 'socket' ? sockets.length : 1));
+  return { L, W, H, door, window, panel, weakBox, switch: sw, buat, lamps: lampsOut, sockets, special, weakOut, circuits, zones: { top: yTop, bottom: 0.3 } };
 }

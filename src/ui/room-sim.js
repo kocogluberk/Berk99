@@ -1,18 +1,49 @@
-// Tesisat önizlemesi: Tesisat sekmesindeki hesaplayıcıya girilen değerlerle mekânı 3B canlandırır.
-//  lux    → oda, tavandaki armatür ızgarası, çalışma düzleminde aydınlık haritası (lx) + ölçek için masa ve insan
-//  line   → linye: pano, kablo güzergâhı (gerilim düşümüne göre renk, akan akım), lambalar / prizler / cihaz
-//  cable  → panodan yüke kablo: kesite göre kalınlık, damar renkleri, gerilim düşümü
-//  demand → daire planı: odalara dağılmış lambalar, prizler ve sabit cihazlar
-//  energy → gün döngüsü: lambalar akşam yanar, sayaç kWh ve fatura biriktirir
+// Tesisat önizlemesi: Tesisat sekmesindeki hesaplayıcıya girilen değerlerle mekânı gerçekçi 3B canlandırır.
+//  lux      → döşenmiş oda, seçilen armatür modelleri gerçek ışık ve gölgeyle; zeminde aydınlık haritası
+//  line     → linye: pano, tesisat bölgelerinden geçen kablo (gerilim düşümüne göre renk, akan akım), lambalar / prizler / cihaz
+//  cable    → panodan yüke kablo: kesite göre kalınlık, damar renkleri, gerilim düşümü
+//  demand   → daire planı: odalara dağılmış lambalar, prizler ve sabit cihazlar
+//  energy   → gün döngüsü: gün ışığı pencereden girer, lambalar akşam yanar, sayaç kWh ve fatura biriktirir
+//  fixture  → armatür kataloğu: seçilen model tavanda, ışın açısı konisiyle (oda içinden bakış)
+//  socket   → priz kataloğu: duvarda priz, yanında patlatılmış görünüm (kasa, mekanizma, kapak), montaj yüksekliği
+// "Tesisat" düğmesi duvarları saydamlaştırır: hangi kablonun nereden geçtiği, buatlar, kasalar ve tesisat bölgeleri görünür.
 // Masaüstünde sahne alanını, Android yatayda panelin sağını kaplar; telefonda hesaplayıcıların üstünde durur.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { luxGrid, lampGrid, heatRGB, dropColor, pathLength, pointAt, lineLayout, apartmentLayout, lampsOn, onHoursUntil, daylight, clockText } from './room-model.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { luxGrid, lampGrid, heatRGB, dropColor, pathLength, pointAt, lineLayout, apartmentLayout, lampsOn, onHoursUntil, daylight, clockText, roomInstall } from './room-model.js';
+import { fixtureById, beamM, FIXTURE_TYPES } from './fixtures.js';
+import { socketById } from './sockets.js';
+import {
+  cctColor,
+  mat,
+  wallMat,
+  wallTileMat,
+  wallSlab,
+  doorModel,
+  windowModel,
+  socketModel,
+  flushBox,
+  switchModel,
+  buatModel,
+  panelModel,
+  fixtureModel,
+  setFixture,
+  furnish,
+  roomFinish,
+  FLOORS,
+  FLOOR_SIZE,
+  scaleUV,
+  parquetTex,
+} from './room-props.js';
 
 const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const LAMP_COLOR = { incandescent: '#ffb35c', halogen: '#ffd08a', cfl: '#f3f1e4', led: '#fff4e2', other: '#fff4e2' };
+const LAMP_CCT = { incandescent: 2700, halogen: 3000, cfl: 4000, led: 3000, other: 3000 };
 const DAY_S = 16; // enerji görünümünde bir gün kaç saniyede geçer
+const WALL_T = 0.12;
+/** Göz uyumu: ortalama aydınlığa göre pozlama (parlak oda yine biraz daha parlak görünür) */
+const exposureFor = (E) => (1.5 * Math.PI) / (Math.max(15, E) ** 0.7 * 200 ** 0.3);
 
 /** Kenarlı yazı etiketi (her zaman önde) */
 function label(text, { h = 0.3, color = '#eef1ff', bg = 'rgba(16,19,44,0.82)', border = 'rgba(140,150,255,0.45)' } = {}) {
@@ -37,7 +68,7 @@ function label(text, { h = 0.3, color = '#eef1ff', bg = 'rgba(16,19,44,0.82)', b
   ctx.fillText(text, 18, cv.height / 2 + 2);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
   sp.scale.set((h * cv.width) / cv.height, h, 1);
   sp.renderOrder = 20;
   return sp;
@@ -56,36 +87,23 @@ function glowTexture() {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   glowTex = new THREE.CanvasTexture(cv);
+  glowTex.userData.keep = true;
   return glowTex;
 }
 
-function woodTexture() {
-  const cv = document.createElement('canvas');
-  cv.width = 256;
-  cv.height = 256;
-  const ctx = cv.getContext('2d');
-  for (let i = 0; i < 8; i++) {
-    const l = 62 + ((i * 37) % 9);
-    ctx.fillStyle = `hsl(32, 34%, ${l}%)`;
-    ctx.fillRect(0, i * 32, 256, 32);
-    ctx.fillStyle = 'rgba(80,50,20,0.18)';
-    ctx.fillRect(0, i * 32, 256, 1.5);
-    ctx.fillRect(((i * 97) % 200) + 20, i * 32, 1.5, 32);
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-/** Yolu izleyen boru; u koordinatı boyunca başlangıç → bitiş renk geçişi */
-function gradientTube(pts, radius, c0, c1) {
+/** Çoklu doğru parçasından eğri (TubeGeometry için) */
+function polyCurve(pts) {
   const path = new THREE.CurvePath();
   for (let i = 1; i < pts.length; i++) {
     const a = new THREE.Vector3(...pts[i - 1]);
     const b = new THREE.Vector3(...pts[i]);
     if (a.distanceTo(b) > 1e-4) path.add(new THREE.LineCurve3(a, b));
   }
+  return path;
+}
+
+/** Yolu izleyen boru; u koordinatı boyunca başlangıç → bitiş renk geçişi */
+function gradientTube(pts, radius, c0, c1) {
   const cv = document.createElement('canvas');
   cv.width = 256;
   cv.height = 4;
@@ -98,8 +116,15 @@ function gradientTube(pts, radius, c0, c1) {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   const segs = Math.max(24, Math.round(pathLength(pts) * 12));
-  const geo = new THREE.TubeGeometry(path, segs, radius, 8, false);
-  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, emissive: 0x111111, emissiveMap: tex, emissiveIntensity: 0.35 }));
+  const geo = new THREE.TubeGeometry(polyCurve(pts), segs, radius, 8, false);
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35 }));
+}
+
+/** Tek renkli kablo borusu */
+function cableTube(pts, radius, color, emissive = 0.35) {
+  const segs = Math.max(16, Math.round(pathLength(pts) * 10));
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.5, emissive: color, emissiveIntensity: emissive });
+  return new THREE.Mesh(new THREE.TubeGeometry(polyCurve(pts), segs, radius, 8, false), m);
 }
 
 export class RoomSim {
@@ -119,7 +144,8 @@ export class RoomSim {
         <b class="rs-title">🏠 ${esc(this.t('Mekân önizlemesi'))}</b>
         <span class="rs-sub"></span>
         <span class="rs-tools">
-          <button type="button" class="small ghost rs-heat" aria-pressed="true" title="${esc(this.t('Zeminde aydınlık haritasını göster / gizle'))}">🌡 ${esc(this.t('Isı haritası'))}</button>
+          <button type="button" class="small ghost rs-heat" aria-pressed="false" title="${esc(this.t('Zeminde aydınlık haritasını göster / gizle'))}">🌡 <span>${esc(this.t('Isı haritası'))}</span></button>
+          <button type="button" class="small ghost rs-wire" aria-pressed="false" title="${esc(this.t('Duvarları saydamlaştır: kablolar nereden geçiyor?'))}">🔌 <span>${esc(this.t('Tesisat'))}</span></button>
           <button type="button" class="small ghost rs-fit" title="${esc(this.t('Görünümü sığdır'))}">⤢</button>
           <button type="button" class="small ghost rs-close" title="${esc(this.t('Önizlemeyi kapat'))}">✕</button>
         </span>
@@ -134,12 +160,27 @@ export class RoomSim {
     this.legend = this.el.querySelector('.rs-legend');
     this.sub = this.el.querySelector('.rs-sub');
     this.emptyEl = this.el.querySelector('.rs-empty');
+    this.legend.dataset.more = this.t('ayrıntı için dokun');
+    this.legend.addEventListener('click', () => {
+      this.legend.classList.toggle('collapsed');
+    });
     this.heatBtn = this.el.querySelector('.rs-heat');
-    this.heat = true;
+    this.wireBtn = this.el.querySelector('.rs-wire');
+    this.heat = false;
+    this.xray = false;
     this.heatBtn.addEventListener('click', () => {
       this.heat = !this.heat;
-      this.heatBtn.setAttribute('aria-pressed', this.heat);
+      if (this.heat) this.xray = false;
       this.build();
+    });
+    this.wireBtn.addEventListener('click', () => {
+      this.xray = !this.xray;
+      if (this.xray && this.heat) {
+        this.heat = false;
+        return this.build();
+      }
+      this.applyXray();
+      this.legendFor?.();
     });
     this.el.querySelector('.rs-fit').addEventListener('click', () => this.fit());
     this.el.querySelector('.rs-close').addEventListener('click', () => {
@@ -168,6 +209,11 @@ export class RoomSim {
   update(calc, vals, res) {
     const sim = res?.sim || null;
     const same = this.data && sim && this.data.kind === sim.kind;
+    if (!same && sim) {
+      // görünüm değişince varsayılanlar: linyede kablolar açık, diğerlerinde kapalı
+      this.xray = sim.kind === 'line';
+      this.heat = false;
+    }
     this.data = sim;
     this.calcTitle = calc?.title || '';
     if (!this.renderer) return this.sync();
@@ -250,30 +296,33 @@ export class RoomSim {
 
   init() {
     try {
-      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
+      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'default' });
     } catch {
       this.renderer = null;
       this.emptyEl.hidden = false;
       this.emptyEl.textContent = this.t('Bu cihazda 3B önizleme açılamadı.');
       return;
     }
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.lowQ = !!this.o.isPhone?.() || /Android|iPhone|iPad/i.test(navigator.userAgent);
+    this.renderer.setPixelRatio(Math.min(this.lowQ ? 1.5 : 2, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    this.scene.environment = this.envTex;
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.02, 200);
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
-    this.controls.maxPolarAngle = Math.PI * 0.47;
     this.controls.addEventListener('change', () => (this.dirty = true));
     // kullanıcı kamerayı oynatmadıkça pencere boyutu değişince görünüm yeniden sığdırılır
     this.controls.addEventListener('start', () => (this.userMoved = true));
-    this.hemi = new THREE.HemisphereLight(0xdfe6ff, 0x3a2f28, 1.1);
-    this.sun = new THREE.DirectionalLight(0xffffff, 0.9);
-    this.sun.position.set(4, 9, 6);
-    this.scene.add(this.hemi, this.sun);
     this.root = new THREE.Group();
     this.scene.add(this.root);
-    this.wood = woodTexture();
     this.clock = 17;
     this.lastT = performance.now();
     this.build(true);
@@ -286,6 +335,13 @@ export class RoomSim {
     const h = Math.max(1, Math.round(r.height));
     if (this.size?.[0] === w && this.size?.[1] === h) return;
     this.size = [w, h];
+    // dar pencerede düğmeler yalnız simge, bilgi kutusu ilk açılışta özet (dokununca tamamı)
+    const narrow = w < 470 || h < 380;
+    this.el.classList.toggle('narrow', w < 470);
+    if (narrow !== this.narrow) {
+      this.narrow = narrow;
+      this.legend.classList.toggle('collapsed', narrow);
+    }
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -318,7 +374,8 @@ export class RoomSim {
     const c = this.camera.position;
     for (const w of this.walls) {
       const n = w.userData.out;
-      const show = (c.x - w.position.x) * n.x + (c.z - w.position.z) * n.z < 0;
+      const p = w.userData.center || w.position;
+      const show = (c.x - p.x) * n.x + (c.z - p.z) * n.z < 0;
       if (w.visible !== show) {
         w.visible = show;
         this.dirty = true;
@@ -328,32 +385,59 @@ export class RoomSim {
 
   clear() {
     this.root.traverse((m) => {
+      if (m.isLight && m.shadow?.map) m.shadow.map.dispose();
       m.geometry?.dispose();
       const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
       for (const mt of mats) {
-        if (mt.map && mt.map !== this.wood && mt.map !== glowTex) mt.map.dispose();
+        if (mt.userData?.keep) continue;
+        if (mt.map && !mt.map.userData?.keep && mt.map !== glowTex) mt.map.dispose();
         mt.dispose();
       }
     });
     this.root.clear();
     this.walls = [];
+    this.wallGroups = {};
+    this.xrayObjs = [];
+    this.xrayMats = [];
+    this.lights = [];
     this.animate = null;
+    this.legendFor = null;
+    this.inside = false;
   }
 
   fit() {
     const b = this.bounds || { L: 5, W: 4, H: 2.8 };
-    const span = Math.max(b.L, b.W, 3);
-    // odanın sınır küresi görüş açısına sığsın (dar / dikey pencerede yatay açı belirler)
-    const r = 0.5 * Math.hypot(b.L, b.W, b.H);
+    const fov = this.view?.fov || 45;
+    if (this.camera.fov !== fov) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
     const v = THREE.MathUtils.degToRad(this.camera.fov);
     const hfov = 2 * Math.atan(Math.tan(v / 2) * this.camera.aspect);
-    const dist = (r / Math.sin(Math.min(v, hfov) / 2)) * 1.02;
-    const dir = new THREE.Vector3(0.38, 0.78, 0.82).normalize();
-    // hedef biraz aşağıda: oda ekranın üst kısmına çıkar, alttaki bilgi kutusuyla çakışmaz
-    this.controls.target.set(0, -b.H * 0.3, b.W * 0.08);
-    this.camera.position.copy(this.controls.target).addScaledVector(dir, dist);
-    this.controls.minDistance = 1;
-    this.controls.maxDistance = span * 4;
+    if (this.view) {
+      // yakın / içeriden bakış: hedef nokta ve uzaklık görünüm tarafından verilir
+      const { target, dir, r, minPolar = 0, maxPolar = Math.PI * 0.95, maxDist } = this.view;
+      const dist = (r / Math.sin(Math.min(v, hfov) / 2)) * 1.02;
+      this.controls.target.set(...target);
+      this.camera.position.copy(this.controls.target).addScaledVector(new THREE.Vector3(...dir).normalize(), Math.min(dist, maxDist ?? Infinity));
+      this.controls.minPolarAngle = minPolar;
+      this.controls.maxPolarAngle = maxPolar;
+      this.controls.minDistance = 0.15;
+      this.controls.maxDistance = maxDist ?? dist * 3;
+    } else {
+      const span = Math.max(b.L, b.W, 3);
+      // odanın sınır küresi görüş açısına sığsın (dar / dikey pencerede yatay açı belirler)
+      const r = 0.5 * Math.hypot(b.L, b.W, b.H);
+      const dist = (r / Math.sin(Math.min(v, hfov) / 2)) * 1.06;
+      const dir = new THREE.Vector3(0.38, 0.78, 0.82).normalize();
+      // hedef biraz aşağıda: oda ekranın üst kısmına çıkar, alttaki bilgi kutusuyla çakışmaz
+      this.controls.target.set(0, b.H / 2 - 0.65 * r, b.W * 0.08);
+      this.camera.position.copy(this.controls.target).addScaledVector(dir, dist);
+      this.controls.minPolarAngle = 0;
+      this.controls.maxPolarAngle = Math.PI * 0.47;
+      this.controls.minDistance = 1;
+      this.controls.maxDistance = span * 4;
+    }
     this.controls.update();
     this.dirty = true;
   }
@@ -364,20 +448,27 @@ export class RoomSim {
     const d = this.data;
     this.emptyEl.hidden = !!d;
     this.heatBtn.hidden = d?.kind !== 'lux';
+    this.wireBtn.hidden = !(d?.kind === 'lux' || d?.kind === 'line' || d?.kind === 'socket');
+    this.heatBtn.setAttribute('aria-pressed', String(this.heat));
+    this.wireBtn.setAttribute('aria-pressed', String(this.xray));
     this.legend.hidden = !d;
+    this.view = null;
     if (!d) {
       this.emptyEl.textContent = this.t('Bir hesaplayıcı aç ve değerleri gir; mekân burada canlanır.');
       this.sub.textContent = '';
       this.bounds = { L: 5, W: 4, H: 2.8 };
+      this.scene.background = new THREE.Color(0x111428);
       this.dirty = true;
       return;
     }
     this.sub.textContent = this.calcTitle ? this.t(this.calcTitle) : '';
     this.scene.background = new THREE.Color(0x111428);
-    this.hemi.intensity = 1.1;
-    this.sun.intensity = 0.9;
-    ({ lux: this.buildLux, line: this.buildLine, cable: this.buildCable, demand: this.buildDemand, energy: this.buildEnergy })[d.kind]?.call(this, d);
-    if (refit || !this.fitted) {
+    this.scene.environmentIntensity = 0.3;
+    this.renderer.toneMappingExposure = 1;
+    ({ lux: this.buildLux, line: this.buildLine, cable: this.buildCable, demand: this.buildDemand, energy: this.buildEnergy, fixture: this.buildFixture, socket: this.buildSocket })[d.kind]?.call(this, d);
+    this.applyXray();
+    this.renderer.shadowMap.needsUpdate = true;
+    if (refit || !this.fitted || !this.userMoved) {
       this.userMoved = false;
       this.fit();
     }
@@ -385,78 +476,347 @@ export class RoomSim {
     this.dirty = true;
   }
 
-  // ------------------------------------------------------------ yapı taşları
+  // ------------------------------------------------------------ ışık
+
+  /** Basit stüdyo ışığı (şematik görünümler) */
+  basicLights() {
+    const hemi = new THREE.HemisphereLight(0xdfe6ff, 0x3a2f28, 1.2);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+    sun.position.set(4, 9, 6);
+    this.root.add(hemi, sun);
+    this.renderer.toneMappingExposure = 1;
+    this.scene.environmentIntensity = 0.35;
+  }
+
+  /**
+   * Gerçek ışık kaynağı (fiziksel birim: kandela). Dar ışınlı armatürde spot, geniş/dağınıkta noktasal.
+   * @returns THREE.Light
+   */
+  addLight(x, y, z, { I, color, beam = 120, shadow = false }) {
+    let L;
+    // gömme/sıva üstü armatür yalnız aşağı ışık verir: spot (en çok ~85°); her yöne veren (avize, küre) noktasal
+    if (beam <= 160) {
+      const ang = Math.min(1.48, THREE.MathUtils.degToRad(beam / 2) * 1.6);
+      L = new THREE.SpotLight(color, I, 0, ang, 0.65, 2);
+      L.target.position.set(x, 0, z);
+      this.root.add(L.target);
+    } else L = new THREE.PointLight(color, I, 0, 2);
+    L.position.set(x, y, z);
+    if (shadow) {
+      L.castShadow = true;
+      const s = this.lowQ ? 512 : 1024;
+      L.shadow.mapSize.set(s, s);
+      L.shadow.bias = -0.0006;
+      L.shadow.normalBias = 0.02;
+      L.shadow.camera.near = 0.05;
+      L.shadow.camera.far = 30;
+    }
+    this.root.add(L);
+    this.lights.push(L);
+    return L;
+  }
+
+  /**
+   * Armatür ızgarası için ışıklar: çok armatürde yakın olanlar tek kaynakta toplanır (gerçek zamanlı ışık bütçesi).
+   * pts: [[x, y, z]], perI: armatür başı kandela
+   */
+  lightGrid(pts, perI, color, beam, nShadow) {
+    const max = this.lowQ ? 8 : 16;
+    let groups = pts.map((p) => ({ p, n: 1 }));
+    if (pts.length > max) {
+      const k = Math.ceil(Math.sqrt(pts.length / max));
+      const cells = new Map();
+      const xs = [...new Set(pts.map((p) => p[0].toFixed(3)))].sort((a, b) => a - b);
+      const zs = [...new Set(pts.map((p) => p[2].toFixed(3)))].sort((a, b) => a - b);
+      for (const p of pts) {
+        const key = `${Math.floor(xs.indexOf(p[0].toFixed(3)) / k)},${Math.floor(zs.indexOf(p[2].toFixed(3)) / k)}`;
+        const c = cells.get(key) || { s: [0, 0, 0], n: 0 };
+        c.s = c.s.map((v, i) => v + p[i]);
+        c.n++;
+        cells.set(key, c);
+      }
+      groups = [...cells.values()].map((c) => ({ p: c.s.map((v) => v / c.n), n: c.n }));
+    }
+    const order = groups.map((g, i) => [Math.hypot(g.p[0], g.p[2]), i]).sort((a, b) => a[0] - b[0]);
+    const sh = new Set(order.slice(0, nShadow).map(([, i]) => i));
+    groups.forEach((g, i) => {
+      const L = this.addLight(g.p[0], g.p[1], g.p[2], { I: perI * g.n, color, beam, shadow: sh.has(i) });
+      L.userData.n = g.n;
+    });
+  }
+
+  /** Dolaylı (yansıyan) ışık: gökyüzü yarım küresi + ortam yansıması, lümen yöntemindeki yansıma payını tamamlar */
+  fill(E, { warm = 0xfff4e6, ground = 0xc9c1b4 } = {}) {
+    const hemi = new THREE.HemisphereLight(warm, ground, E);
+    this.root.add(hemi);
+    this.scene.environmentIntensity = Math.max(0.03, 0.004 * E);
+    return hemi;
+  }
+
+  /**
+   * Armatürü sahneye hazırla: gölge vermez (ışık kendi gövdesinin içinde), gövdesi hafif aydınlık görünür
+   * (yukarıdan "bebek evi" bakışında tavan gizli olduğundan gövdenin üstü görünür).
+   */
+  prepFixture(mdl, exp) {
+    const em = new Set(mdl.userData.emitters || []);
+    mdl.traverse((o) => {
+      o.castShadow = false;
+      if (!o.isMesh || em.has(o.material)) return;
+      const m = o.material.clone();
+      m.userData = {};
+      m.emissive = new THREE.Color(0xffffff);
+      m.emissiveIntensity = 0.32 / exp;
+      o.material = m;
+    });
+    return mdl;
+  }
+
+  // ------------------------------------------------------------ mimari yapı taşları
+
+  /**
+   * Gerçekçi oda: kalın duvarlar (kapı ve pencere boşluklu), süpürgelik, zemin kaplaması, tavan.
+   * Dönen nesne: { door, window, finish } ; duvar grupları this.wallGroups[N|S|W|E]
+   */
+  house({ L, W, H, room = 'living', floorMat = null, door = true, window: win = true, furniture = true, wallH = H }) {
+    const fin = roomFinish(room);
+    const g = new THREE.Group();
+    // kaplama dokusu gerçek ölçüde tekrar eder; ısı haritası ise zemine bir kez serilir
+    const fgeo = floorMat ? new THREE.PlaneGeometry(L, W) : scaleUV(new THREE.PlaneGeometry(L, W), L / FLOOR_SIZE[fin.floor], W / FLOOR_SIZE[fin.floor]);
+    const floor = new THREE.Mesh(fgeo, floorMat || FLOORS[fin.floor]());
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    g.add(floor);
+    // zeminin altı: kesit kalınlığı
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(L + 2 * WALL_T, 0.18, W + 2 * WALL_T), mat(0x9a9890, 0.9));
+    slab.position.y = -0.091;
+    g.add(slab);
+    // tavan: yalnız alttan görünür (yukarıdan bakınca kendiliğinden kaybolur)
+    this.ceilM = new THREE.MeshStandardMaterial({ color: 0xf6f6f3, roughness: 0.95 });
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, W), this.ceilM);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.y = wallH;
+    ceil.receiveShadow = true;
+    g.add(ceil);
+    this.xrayMats.push(this.ceilM);
+    const wm = (fin.wallTile ? wallTileMat() : wallMat(fin.wall)).clone();
+    wm.userData = {};
+    this.wallM = wm;
+    this.xrayMats.push(wm);
+    const skirt = room === 'bath' ? null : mat(0xf3f1ec, 0.45);
+    const doorSpec = door ? { x0: -L / 2 + 0.2, x1: -L / 2 + 1.1, h: 2.05 } : null;
+    const winW = Math.min(1.8, L * 0.4);
+    const winSpec = win ? { x0: -winW / 2, x1: winW / 2, y0: 0.9, y1: Math.min(2.2, wallH - 0.45) } : null;
+    const walls = [
+      ['N', L + 2 * WALL_T, [0, 0, -W / 2], 0, new THREE.Vector3(0, 0, -1), winSpec ? [{ a: winSpec.x0, b: winSpec.x1, y0: winSpec.y0, y1: winSpec.y1 }] : []],
+      ['S', L + 2 * WALL_T, [0, 0, W / 2], Math.PI, new THREE.Vector3(0, 0, 1), doorSpec ? [{ a: -doorSpec.x1, b: -doorSpec.x0, y0: 0, y1: doorSpec.h }] : []],
+      ['W', W, [-L / 2, 0, 0], Math.PI / 2, new THREE.Vector3(-1, 0, 0), []],
+      ['E', W, [L / 2, 0, 0], -Math.PI / 2, new THREE.Vector3(1, 0, 0), []],
+    ];
+    for (const [face, len, pos, ry, out, holes] of walls) {
+      const wg = new THREE.Group();
+      // köşeleri N/S duvarları kapatır; yan duvarlar iç boyda
+      const ns = face === 'N' || face === 'S';
+      const slabG = wallSlab(ns ? len - 2 * WALL_T : len, wallH, WALL_T, wm, holes, { skirting: skirt, ext: ns ? WALL_T : 0 });
+      slabG.traverse((o) => {
+        if (o.isMesh) {
+          o.receiveShadow = true;
+          o.castShadow = true;
+        }
+      });
+      wg.add(slabG);
+      wg.position.set(...pos);
+      wg.rotation.y = ry;
+      wg.userData.out = out;
+      wg.userData.center = new THREE.Vector3(...pos);
+      // tesisat bölgeleri (yalnız Tesisat görünümünde)
+      for (const [y0, y1] of [
+        [wallH - 0.45, wallH - 0.15],
+        [0.15, 0.45],
+      ]) {
+        const band = new THREE.Mesh(new THREE.PlaneGeometry(len - (face === 'N' || face === 'S' ? 2 * WALL_T : 0), y1 - y0), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.12, depthWrite: false, toneMapped: false }));
+        band.position.set(0, (y0 + y1) / 2, 0.003);
+        band.userData.xray = true;
+        wg.add(band);
+        this.xrayObjs.push(band);
+      }
+      g.add(wg);
+      this.walls.push(wg);
+      this.wallGroups[face] = wg;
+    }
+    if (doorSpec) this.mount(doorModel(doorSpec.x1 - doorSpec.x0, doorSpec.h, WALL_T), 'S', (doorSpec.x0 + doorSpec.x1) / 2, 0);
+    if (winSpec) this.mount(windowModel(winSpec.x1 - winSpec.x0, winSpec.y1 - winSpec.y0, WALL_T), 'N', 0, winSpec.y0);
+    this.root.add(g);
+    if (furniture) this.root.add(furnish(room, L, W));
+    this.bounds = { L, W, H: wallH };
+    this.labelScale = Math.min(2.4, Math.max(1, Math.max(L, W) / 5.5));
+    return { door: doorSpec, window: winSpec, finish: fin };
+  }
+
+  /** Duvara nesne tak: along = duvar boyunca dünya x (N/S) ya da z (W/E) koordinatı; out: duvardan dışarı (odaya) mesafe */
+  mount(obj, face, along, y, out = 0) {
+    const wg = this.wallGroups[face];
+    const lx = face === 'N' ? along : face === 'S' ? -along : face === 'W' ? -along : along;
+    obj.position.set(lx, y, out);
+    wg.add(obj);
+    return obj;
+  }
+
+  /** Tesisat çizimi: devre kabloları, buatlar, kasalar, pano, anahtar, prizler; dönen: devre listesi */
+  drawInstall(inst, { sockLook = 'schuko', withLabels = true, cableColors = null } = {}) {
+    const { L, W } = inst;
+    const panel = panelModel();
+    this.mount(panel, 'W', inst.panel.p[2], inst.panel.p[1]);
+    const swg = switchModel(1);
+    this.mount(swg, 'S', inst.switch.p[0], inst.switch.p[1]);
+    const fb = flushBox();
+    this.mount(fb, 'S', inst.switch.p[0], inst.switch.p[1]);
+    this.xrayObjs.push(fb);
+    for (const b of inst.buat) {
+      const m = buatModel();
+      this.mount(m, b.face, b.face === 'N' || b.face === 'S' ? b.p[0] : b.p[2], b.p[1]);
+      const box = flushBox([]);
+      this.mount(box, b.face, b.face === 'N' || b.face === 'S' ? b.p[0] : b.p[2], b.p[1]);
+      this.xrayObjs.push(box);
+    }
+    for (const s of inst.sockets) {
+      const along = s.face === 'N' || s.face === 'S' ? s.p[0] : s.p[2];
+      this.mount(socketModel(sockLook), s.face, along, s.p[1]);
+      if (!['surface', 'cee-blue', 'cee-red'].includes(sockLook)) {
+        const kb = flushBox();
+        this.mount(kb, s.face, along, s.p[1]);
+        this.xrayObjs.push(kb);
+      }
+    }
+    if (inst.weakBox) {
+      const wb = panelModel([['TV', '#34d399'], ['NET', '#34d399']]);
+      wb.scale.setScalar(0.62);
+      this.mount(wb, 'W', inst.weakBox.p[2], inst.weakBox.p[1]);
+    }
+    if (inst.weakOut) {
+      const along = inst.weakOut.face === 'N' || inst.weakOut.face === 'S' ? inst.weakOut.p[0] : inst.weakOut.p[2];
+      this.mount(socketModel('data'), inst.weakOut.face, along, inst.weakOut.p[1]);
+      this.mount(socketModel('tv'), inst.weakOut.face, along + 0.1 * (inst.weakOut.face === 'E' || inst.weakOut.face === 'N' ? 1 : -1), inst.weakOut.p[1]);
+    }
+    if (inst.special?.kind === 'klima') {
+      const ac = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.28, 0.2), mat(0xf7f7f5, 0.35));
+      body.position.set(0, 0, 0.1);
+      ac.add(body);
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.012, 0.05), mat(0xe0e0de, 0.4));
+      slat.position.set(0, -0.12, 0.2);
+      slat.rotation.x = 0.5;
+      ac.add(slat);
+      ac.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
+      this.mount(ac, 'E', inst.special.p[2], inst.special.p[1] + 0.25);
+    } else if (inst.special) {
+      const ov = new THREE.Group();
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.1, 0.58), mat(0xf2f0eb, 0.35));
+      col.position.set(0, 1.05, 0.29);
+      ov.add(col);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.5, 0.02), mat(0x0d0e10, 0.08, 0, { clearcoat: 1 }));
+      door.position.set(0, 1.1, 0.585);
+      ov.add(door);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.02, 0.03), mat(0xc9ccd2, 0.2, 1));
+      bar.position.set(0, 1.38, 0.61);
+      ov.add(bar);
+      ov.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
+      this.mount(ov, 'N', inst.special.p[0], 0);
+    }
+    // kablolar
+    const cg = new THREE.Group();
+    cg.userData.xray = true;
+    for (const c of inst.circuits) {
+      const col = cableColors?.[c.id] || c.color;
+      if (Array.isArray(col)) cg.add(gradientTube(c.main, 0.011, col[0], col[1]));
+      else cg.add(cableTube(c.main, 0.009, col));
+      for (const b of c.branches) cg.add(cableTube(b, 0.008, Array.isArray(col) ? col[0] : col));
+      if (withLabels) {
+        // en uzun yatay parçanın ortasına kısa etiket
+        let best = null;
+        for (let i = 1; i < c.main.length; i++) {
+          const a = c.main[i - 1];
+          const b = c.main[i];
+          const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+          if (Math.abs(a[1] - b[1]) < 1e-6 && (!best || len > best.len)) best = { len, p: [(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2] };
+        }
+        if (best) {
+          const s = label(`${this.t(c.name)} · ${c.cable.replace('NYM ', '')}`, { h: 0.2 * (this.labelScale || 1), border: c.color });
+          s.position.set(best.p[0], best.p[1] + 0.16, best.p[2]);
+          cg.add(s);
+        }
+      }
+    }
+    this.root.add(cg);
+    this.xrayObjs.push(cg);
+    return inst.circuits;
+  }
+
+  /** Tesisat görünümünü uygula: duvarlar saydam, kablolar ve kasalar görünür */
+  applyXray() {
+    this.wireBtn.setAttribute('aria-pressed', String(this.xray));
+    this.heatBtn.setAttribute('aria-pressed', String(this.heat));
+    for (const m of this.xrayMats || []) {
+      m.transparent = this.xray;
+      m.opacity = this.xray ? (m === this.ceilM ? 0.35 : 0.3) : 1;
+      m.depthWrite = !this.xray;
+      m.needsUpdate = true;
+    }
+    for (const o of this.xrayObjs || []) o.visible = this.xray;
+    this.dirty = true;
+  }
+
+  circuitLegend(circuits, note = true) {
+    return `<div class="rs-circ">${circuits
+      .map((c) => `<div class="rs-row"><span><i class="rs-sw" style="background:${c.color}"></i>${esc(this.t(c.name))}</span><b>${esc(c.cable.replace('NYM ', ''))} · ${esc(c.breaker)} · ${nf(c.len, 1)} m</b></div>`)
+      .join('')}</div>${note ? `<p class="rs-note">${esc(this.t('Kablolar duvarda tesisat bölgelerinden (sarı şeritler: tavandan ve yerden 15–45 cm) yatay, köşe ve kapı kenarlarından dikey gider. Duvara delik açarken bu bölgelerden kaçın. Uzunluklar kutu paylarıyla birlikte metrajdır.'))}</p>` : ''}`;
+  }
+
+  // ------------------------------------------------------------ eski şematik yapı taşları (kablo / daire)
 
   room(L, W, H, { floor = null, wallH = H, color = 0xd9dce6 } = {}) {
     const g = new THREE.Group();
-    const fm = floor || new THREE.MeshStandardMaterial({ map: this.wood, roughness: 0.8 });
-    if (!floor) this.wood.repeat.set(L / 2, W / 2);
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(L, W), fm);
+    const fm = floor || mat(0xffffff, 0.5, 0, { map: parquetTex('oak') });
+    const f = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(L, W), L / 2, W / 2), fm);
     f.rotation.x = -Math.PI / 2;
+    f.receiveShadow = true;
     g.add(f);
-    const wm = new THREE.MeshStandardMaterial({ color, roughness: 0.92, side: THREE.DoubleSide });
+    const wm = wallMat(color);
     const walls = [
-      [L, [0, wallH / 2, -W / 2], 0, new THREE.Vector3(0, 0, -1)],
-      [L, [0, wallH / 2, W / 2], Math.PI, new THREE.Vector3(0, 0, 1)],
-      [W, [-L / 2, wallH / 2, 0], Math.PI / 2, new THREE.Vector3(-1, 0, 0)],
-      [W, [L / 2, wallH / 2, 0], -Math.PI / 2, new THREE.Vector3(1, 0, 0)],
+      [L, [0, wallH / 2, -W / 2 - 0.05], 0, new THREE.Vector3(0, 0, -1)],
+      [L, [0, wallH / 2, W / 2 + 0.05], Math.PI, new THREE.Vector3(0, 0, 1)],
+      [W, [-L / 2 - 0.05, wallH / 2, 0], Math.PI / 2, new THREE.Vector3(-1, 0, 0)],
+      [W, [L / 2 + 0.05, wallH / 2, 0], -Math.PI / 2, new THREE.Vector3(1, 0, 0)],
     ];
     for (const [len, pos, ry, out] of walls) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, wallH), wm);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, wallH, 0.1), wm);
       m.position.set(...pos);
       m.rotation.y = ry;
       m.userData.out = out;
       g.add(m);
       this.walls.push(m);
     }
-    // taban çizgisi: duvar gizlense de odanın sınırı görünsün
-    const edge = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(L, 0.001, W)),
-      new THREE.LineBasicMaterial({ color: 0x8b93c9 }),
-    );
-    edge.position.y = 0.005;
-    g.add(edge);
     this.root.add(g);
     this.bounds = { L, W, H };
     this.labelScale = Math.min(2.4, Math.max(1, Math.max(L, W) / 5.5));
     return g;
   }
 
-  lamp(x, y, z, { color = '#fff4e2', on = true, cone = 0, r = 0.16 } = {}) {
+  lamp(x, y, z, { color = '#fff4e2', on = true, r = 0.16 } = {}) {
     const g = new THREE.Group();
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.035, 24), new THREE.MeshBasicMaterial({ color: on ? color : '#777b88' }));
     g.add(disc);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: on ? 0.9 : 0 }));
     glow.scale.set(r * 4.5, r * 4.5, 1);
     g.add(glow);
-    if (cone > 0) {
-      // zeminde yumuşak ışık havuzu (lambanın yüksekliği kadar yarıçap)
-      const pool = new THREE.Mesh(
-        new THREE.PlaneGeometry(cone * 2.2, cone * 2.2),
-        new THREE.MeshBasicMaterial({ map: glowTexture(), color, transparent: true, opacity: on ? 0.32 : 0, depthWrite: false, blending: THREE.AdditiveBlending }),
-      );
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.y = -cone + 0.012;
-      g.add(pool);
-      g.userData.cone = pool;
-    }
     g.position.set(x, y, z);
-    g.userData.disc = disc;
-    g.userData.glow = glow;
-    g.userData.color = color;
     this.root.add(g);
     return g;
-  }
-
-  setLamp(g, on) {
-    g.userData.disc.material.color.set(on ? g.userData.color : '#777b88');
-    g.userData.glow.material.opacity = on ? 0.9 : 0;
-    if (g.userData.cone) g.userData.cone.material.opacity = on ? 0.32 : 0;
   }
 
   box(w, h, d, color, x, y, z) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
     m.position.set(x, y + h / 2, z);
+    m.castShadow = m.receiveShadow = true;
     this.root.add(m);
     return m;
   }
@@ -468,32 +828,8 @@ export class RoomSim {
     return s;
   }
 
-  /** Ölçek için masa ve 1,75 m'lik insan silueti */
-  furniture(x, z, work = 0.75) {
-    this.box(1.2, 0.04, 0.7, 0x8a6a4a, x, work - 0.04, z);
-    for (const [dx, dz] of [
-      [-0.55, -0.3],
-      [0.55, -0.3],
-      [-0.55, 0.3],
-      [0.55, 0.3],
-    ])
-      this.box(0.04, work - 0.04, 0.04, 0x5b4430, x + dx, 0, z + dz);
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 1.15, 6, 12), new THREE.MeshStandardMaterial({ color: 0x6d7bd8, roughness: 0.7 }));
-    body.position.set(x + 1.0, 0.17 + 1.15 / 2, z + 0.1);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), new THREE.MeshStandardMaterial({ color: 0xe9c5a5, roughness: 0.7 }));
-    head.position.set(x + 1.0, 1.63, z + 0.1);
-    this.root.add(body, head);
-  }
-
   panel(x, y, z, ry = Math.PI / 2) {
-    const g = new THREE.Group();
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.12), new THREE.MeshStandardMaterial({ color: 0xe8e9ee, roughness: 0.5 }));
-    g.add(b);
-    for (let i = 0; i < 4; i++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.03), new THREE.MeshStandardMaterial({ color: i === 1 ? 0x4f6bff : 0x333844 }));
-      s.position.set(-0.13 + i * 0.087, 0.06, 0.07);
-      g.add(s);
-    }
+    const g = panelModel();
     g.position.set(x, y, z);
     g.rotation.y = ry;
     this.root.add(g);
@@ -504,20 +840,22 @@ export class RoomSim {
   flow(pts, count, speed, color = '#9ff2ff') {
     const total = pathLength(pts);
     const dots = [];
-    const mat = new THREE.MeshBasicMaterial({ color });
-    const geo = new THREE.SphereGeometry(0.035, 8, 6);
+    const mat0 = new THREE.MeshBasicMaterial({ color, toneMapped: false });
+    const geo = new THREE.SphereGeometry(0.022, 8, 6);
+    const grp = new THREE.Group();
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(geo, mat);
+      const m = new THREE.Mesh(geo, mat0);
       m.userData.s = (i / count) * total;
-      this.root.add(m);
+      grp.add(m);
       dots.push(m);
     }
-    return (dt) => {
+    this.root.add(grp);
+    return { group: grp, step: (dt) => {
       for (const m of dots) {
         m.userData.s = (m.userData.s + dt * speed) % total;
         m.position.set(...pointAt(pts, m.userData.s));
       }
-    };
+    } };
   }
 
   legendHTML(rows, extra = '') {
@@ -528,15 +866,18 @@ export class RoomSim {
 
   buildLux(d) {
     const { L, W, H, nx, ny, flux, work, Eact, E } = d;
-    const g = luxGrid({ L, W, H, nx, ny, flux, work, Eact });
-    let floor = null;
+    const fx = fixtureById(d.fixture);
+    const m = d.m || 1;
+    const drop = fx?.drop || 0;
+    const g = luxGrid({ L, W, H, nx, ny, flux, work, Eact, m, drop });
+    let floorMat = null;
+    const top = Math.max(g.max, E * 1.25);
     if (this.heat) {
       const cv = document.createElement('canvas');
       cv.width = g.nx;
       cv.height = g.nz;
       const ctx = cv.getContext('2d');
       const img = ctx.createImageData(g.nx, g.nz);
-      const top = Math.max(g.max, E * 1.25);
       for (let i = 0; i < g.vals.length; i++) {
         const [r, gg, b] = heatRGB(g.vals[i] / top);
         img.data.set([r, gg, b, 255], i * 4);
@@ -545,73 +886,184 @@ export class RoomSim {
       const tex = new THREE.CanvasTexture(cv);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.magFilter = THREE.LinearFilter;
-      floor = new THREE.MeshBasicMaterial({ map: tex });
+      floorMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
     }
-    this.room(L, W, H, { floor });
-    // armatür sayısı büyükse ışık konileri kalabalık yapmasın
-    const many = nx * ny > 16;
-    for (const [x, z] of lampGrid(L, W, nx, ny)) this.lamp(x, H - 0.02, z, { cone: many || this.heat ? 0 : H - 0.05, r: Math.min(0.2, Math.max(0.08, Math.min(L / nx, W / ny) * 0.16)) });
-    if (L >= 2.6 && W >= 2) this.furniture(-Math.min(0.6, L * 0.12), 0, work);
-    this.tag(`${nf(L, 2)} m`, 0, 0.05, W / 2 + 0.35, { h: 0.26 });
-    this.tag(`${nf(W, 2)} m`, L / 2 + 0.45, 0.05, 0, { h: 0.26 });
-    this.tag(`${nf(H, 2)} m`, -L / 2 - 0.1, H / 2, W / 2 + 0.1, { h: 0.24 });
-    this.tag(`${nx} × ${ny} = ${nx * ny} ${this.t('armatür')}`, 0, H + 0.35, 0, { h: 0.3 });
+    const room = d.room || 'living';
+    this.house({ L, W, H, room, floorMat, furniture: !this.heat });
+    const color = cctColor(fx?.cct || 4000);
+    const pts = lampGrid(L, W, nx, ny);
+    const exp = exposureFor(Eact);
+    this.renderer.toneMappingExposure = exp;
+    const glow = 3.2 / exp;
+    const lightPts = [];
+    if (fx?.type === 'strip') {
+      // gizli ışık: tavan çevresinde alçı kartonpiyer, ışık tavana vurur
+      const cove = mat(0xf6f6f3, 0.9);
+      const em = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: color, emissiveIntensity: glow });
+      for (const [w, x, z, ry] of [
+        [L, 0, -W / 2 + 0.15, 0],
+        [L, 0, W / 2 - 0.15, 0],
+        [W - 0.6, -L / 2 + 0.15, 0, Math.PI / 2],
+        [W - 0.6, L / 2 - 0.15, 0, Math.PI / 2],
+      ]) {
+        const c = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, 0.3), cove);
+        c.position.set(x, H - 0.07 - 0.12, z);
+        c.rotation.y = ry;
+        c.castShadow = c.receiveShadow = true;
+        this.root.add(c);
+        const s = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 0.01, 0.02), em);
+        s.position.set(x + (ry ? 0.1 * Math.sign(x) : 0), H - 0.12, z + (ry ? 0 : 0.1 * Math.sign(z)));
+        s.rotation.y = ry;
+        this.root.add(s);
+      }
+      const per = 2 * (L + W);
+      const n = Math.min(this.lowQ ? 8 : 12, Math.max(4, Math.round(per / 2)));
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n;
+        const p = pointAt([[-L / 2 + 0.3, 0, -W / 2 + 0.3], [L / 2 - 0.3, 0, -W / 2 + 0.3], [L / 2 - 0.3, 0, W / 2 - 0.3], [-L / 2 + 0.3, 0, W / 2 - 0.3], [-L / 2 + 0.3, 0, -W / 2 + 0.3]], t * (2 * (L + W) - 2.4));
+        lightPts.push([p[0], H - 0.3, p[2]]);
+      }
+      this.lightGrid(lightPts, (flux * nx * ny) / (Math.PI * lightPts.length) * 0.6, color, 160, this.lowQ ? 1 : 2);
+    } else {
+      const along = fx && (fx.type === 'batten' || fx.id === 'pn-30120' || fx.id === 'pd-linear' || fx.type === 'track') && L >= W;
+      for (const [x, z] of pts) {
+        const mdl = this.prepFixture(fixtureModel(fx || { type: 'downlight', id: 'dl-15' }, { color }), exp);
+        if (along) mdl.rotation.y = Math.PI / 2;
+        mdl.position.set(x, H, z);
+        setFixture(mdl, true, glow);
+        this.root.add(mdl);
+        lightPts.push([x, H + mdl.userData.lightY - 0.04, z]);
+      }
+      // aşağı yönlü tepe şiddeti (cd): I0 = Φ(m+1)/2π ; geniş armatürde noktasal kaynak Φ/π
+      const beam = fx?.beam ?? 120;
+      const I0 = beam <= 110 ? (flux * (m + 1)) / (2 * Math.PI) : flux / Math.PI;
+      this.lightGrid(lightPts, I0, color, beam, this.heat ? 0 : this.lowQ ? 1 : 4);
+    }
+    this.fill(Math.max(Eact * 0.12, (Eact - g.direct) * 0.6));
+    // pencere dışı akşam: aydınlatma yapay
+    this.scene.background = new THREE.Color(0x0e1224);
+    // tesisat
+    const special = { kitchen: 'firin', bath: null, corridor: null, workshop: null, store: null }[room];
+    const sockLook = room === 'bath' ? 'ip44' : room === 'child' || room === 'class' ? 'schuko-child' : room === 'study' ? 'usb' : room === 'workshop' || room === 'store' ? 'surface' : 'schuko';
+    const inst = roomInstall({
+      L,
+      W,
+      H,
+      lamps: pts,
+      sockets: Math.max(3, Math.min(10, Math.round((2 * (L + W)) / 3.2))),
+      socketH: socketById(sockLook).h,
+      special: special === undefined ? 'klima' : special,
+      weak: ['living', 'study', 'class', 'shop'].includes(room),
+    });
+    const circuits = this.drawInstall(inst, { sockLook });
+    // ölçüler
+    const dims = new THREE.Group();
+    const lab = (txt, x, y, z) => {
+      const s = label(txt, { h: 0.24 * this.labelScale });
+      s.position.set(x, y, z);
+      dims.add(s);
+    };
+    lab(`${nf(L, 2)} m`, 0, 0.05, W / 2 + 0.45);
+    lab(`${nf(W, 2)} m`, L / 2 + 0.55, 0.05, 0);
+    lab(`${nf(H, 2)} m`, -L / 2 - 0.15, H / 2, -W / 2 - 0.15);
+    this.root.add(dims);
+    this.tag(`${nx} × ${ny} = ${nx * ny} × ${fx ? this.t(fx.name) : this.t('armatür')}`, 0, H + 0.4, 0, { h: 0.26 });
     const bar = Array.from({ length: 6 }, (_, i) => `rgb(${heatRGB(i / 5).join(',')})`).join(',');
-    const top = Math.max(g.max, E * 1.25);
-    this.legendHTML(
-      [
-        ['Hedef', `${nf(E, 0)} lx`],
-        ['Ortalama', `${nf(g.avg, 0)} lx`, g.avg >= E * 0.95 ? 'rs-ok' : 'rs-warn'],
-        ['En düşük / en yüksek', `${nf(g.min, 0)} / ${nf(g.max, 0)} lx`],
-        ['Düzgünlük (Emin/Eort)', nf(g.u0, 2), g.u0 >= 0.6 ? 'rs-ok' : 'rs-warn'],
-        ['Toplam güç', `${nf(d.P, 0)} W`],
-      ],
-      this.heat
-        ? `<div class="rs-scale"><i style="background:linear-gradient(90deg,${bar})"></i><span>0</span><span>${nf(top / 2, 0)}</span><span>${nf(top, 0)} lx</span></div><p class="rs-note">${esc(this.t('Renkler 0,75 m çalışma düzlemindeki aydınlığı gösterir.'))}</p>`
-        : '',
-    );
+    this.legendFor = () => {
+      if (this.xray) {
+        this.legend.innerHTML = `<div class="rs-row"><span>${esc(this.t('Oda tesisatı'))}</span><b>${esc(this.t('örnek yerleşim'))}</b></div>${this.circuitLegend(circuits)}`;
+        return;
+      }
+      this.legendHTML(
+        [
+          ['Armatür', fx ? `${fx.name} · ${fx.cct} K` : `${nf(flux, 0)} lm`],
+          ['Hedef', `${nf(E, 0)} lx`],
+          ['Ortalama', `${nf(g.avg, 0)} lx`, g.avg >= E * 0.95 ? 'rs-ok' : 'rs-warn'],
+          ['En düşük / en yüksek', `${nf(g.min, 0)} / ${nf(g.max, 0)} lx`],
+          ['Düzgünlük (Emin/Eort)', nf(g.u0, 2), g.u0 >= 0.6 ? 'rs-ok' : 'rs-warn'],
+          ['Toplam güç', `${nf(d.P, 0)} W`],
+        ],
+        this.heat
+          ? `<div class="rs-scale"><i style="background:linear-gradient(90deg,${bar})"></i><span>0</span><span>${nf(top / 2, 0)}</span><span>${nf(top, 0)} lx</span></div><p class="rs-note">${esc(this.t('Renkler 0,75 m çalışma düzlemindeki aydınlığı gösterir.'))}</p>`
+          : `<p class="rs-note">${esc(this.t('Işık ve gölgeler armatürün ışık akısı ve ışın açısıyla hesaplanır; "Tesisat" kabloların duvarda nereden geçtiğini gösterir.'))}</p>`,
+      );
+    };
+    this.legendFor();
   }
 
   // ------------------------------------------------------------ 2) linye
 
   buildLine(d) {
-    const lay = lineLayout(d);
+    const sk = socketById(d.socket) || socketById('schuko');
+    const lay = lineLayout({ ...d, socketH: sk.h });
     const { L, W, H } = lay;
-    this.room(L, W, H);
-    this.panel(...lay.panel);
-    this.tag(`${this.t('Pano')} · B${d.In}`, lay.panel[0] + 0.2, lay.panel[1] + 0.55, lay.panel[2], { h: 0.26 });
+    const lf = fixtureById(d.lamp) || fixtureById('dl-9');
+    this.house({ L, W, H, room: d.type === 'special' ? 'kitchen' : 'living', furniture: d.type === 'light' });
     const endCol = dropColor(d.drop, d.limit);
-    const r = 0.018 + 0.006 * Math.sqrt(d.S);
-    this.root.add(gradientTube(lay.path, r, '#22c55e', endCol));
-    const lamps = [];
-    for (const q of lay.points) {
-      if (q.kind === 'lamp') lamps.push(this.lamp(q.p[0], q.p[1], q.p[2], { cone: lay.points.length <= 9 ? H - 0.05 : 0, r: 0.14 }));
-      else if (q.kind === 'socket') {
-        const s = this.box(0.09, 0.09, 0.025, 0xf4f4f6, q.p[0], q.p[1] - 0.045, q.p[2]);
-        s.rotation.y = q.face === 1 ? Math.PI / 2 : 0;
-      } else {
-        this.box(0.6, 0.85, 0.6, 0xc9ced8, q.p[0], 0, q.p[2]);
-        this.box(0.5, 0.35, 0.02, 0x20242c, q.p[0], 0.3, q.p[2] + 0.31);
+    const circuits = this.drawInstall(lay.inst, { sockLook: sk.look === 'popup' ? 'schuko' : sk.look, withLabels: false, cableColors: { [lay.inst.circuits[0].id]: ['#22c55e', endCol] } });
+    let totalLm = 0;
+    if (d.type === 'light') {
+      const color = cctColor(lf.cct);
+      const pts = [];
+      totalLm = lf.lm * lay.points.length;
+      const E = (totalLm * 0.5 * 0.8) / (L * W);
+      const exp = exposureFor(E);
+      this.renderer.toneMappingExposure = exp;
+      for (const q of lay.points) {
+        const mdl = this.prepFixture(fixtureModel(lf, { color }), exp);
+        mdl.position.set(q.p[0], H, q.p[2]);
+        setFixture(mdl, true, 3.2 / exp);
+        this.root.add(mdl);
+        pts.push([q.p[0], H + mdl.userData.lightY - 0.04, q.p[2]]);
       }
+      this.lightGrid(pts, lf.beam <= 95 ? (lf.lm * (beamM(lf.beam) + 1)) / (2 * Math.PI) : lf.lm / Math.PI, color, lf.beam, this.lowQ ? 1 : 3);
+      this.fill(E * 0.35);
+    } else {
+      // gün ışığı yerine sıcak bir genel ışık
+      const exp = exposureFor(220);
+      this.renderer.toneMappingExposure = exp;
+      this.addLight(0, H - 0.1, 0, { I: 600, color: cctColor(3500), beam: 120, shadow: !this.lowQ });
+      this.fill(120);
     }
+    this.scene.background = new THREE.Color(0x0e1224);
     const end = lay.path[lay.path.length - 1];
-    this.tag(`%${nf(d.drop, 2)}${d.drop > d.limit ? ' ⚠' : ''}`, end[0], end[1] + 0.35, end[2], { h: 0.28, border: endCol });
-    this.tag(`3 × ${nf(d.S, 1)} mm² · ${nf(d.len, 0)} m`, 0, H + 0.3, -W / 2, { h: 0.26 });
-    // akım hızı: akımla orantılı (görsel)
-    this.animate = this.flow(lay.path, Math.min(60, Math.round(pathLength(lay.path) * 4)), 0.4 + Math.min(3, d.I * 0.25));
+    const dropTag = label(`%${nf(d.drop, 2)}${d.drop > d.limit ? ' ⚠' : ''}`, { h: 0.28 * this.labelScale, border: endCol });
+    dropTag.position.set(end[0], end[1] + 0.35, end[2]);
+    this.root.add(dropTag);
+    this.tag(`${this.t('Pano')} · B${d.In}`, lay.panel[0] + 0.6, lay.panel[1] + 0.5, lay.panel[2], { h: 0.24 });
+    // prizler gerçek boyda küçük: numaralı işaret
+    lay.points.forEach((q, i) => {
+      if (q.kind !== 'socket') return;
+      const n = { W: [1, 0], E: [-1, 0], N: [0, 1], S: [0, -1] }[q.face];
+      this.tag(`P${i + 1}`, q.p[0] + n[0] * 0.25, q.p[1] + 0.25, q.p[2] + n[1] * 0.25, { h: 0.17 });
+    });
+    // akım hızı: akımla orantılı (görsel); noktalar yalnız Tesisat görünümünde
+    const fl = this.flow(lay.path, Math.min(60, Math.round(pathLength(lay.path) * 4)), 0.4 + Math.min(3, d.I * 0.25));
+    fl.group.userData.xray = true;
+    this.xrayObjs.push(fl.group);
+    this.animate = fl.step;
     const kind = { light: 'Aydınlatma linyesi', socket: 'Priz linyesi', special: 'Özel hat' }[d.type];
-    this.legendHTML([
-      ['Devre', this.t(kind)],
-      ['Toplam güç', `${nf(d.P, 0)} W`],
-      ['Akım', `${nf(d.I, 2)} A`],
-      ['Sigorta / kablo', `B${d.In} · 3×${nf(d.S, 1)} mm²`],
-      ['Gerilim düşümü', `%${nf(d.drop, 2)} / sınır %${nf(d.limit, 1)}`, d.drop <= d.limit ? 'rs-ok' : 'rs-warn'],
-    ], `<p class="rs-note">${esc(this.t('Kablo rengi panodan uca gerilim düşümünü, akan noktalar akımı gösterir. Oda ölçüsü hat uzunluğuna göre temsilîdir.'))}</p>`);
+    const c0 = circuits[0];
+    this.legendFor = () =>
+      this.legendHTML(
+        [
+          ['Devre', this.t(kind)],
+          [d.type === 'socket' ? 'Priz' : d.type === 'light' ? 'Armatür' : 'Cihaz', d.type === 'socket' ? `${d.n} × ${sk.name}` : d.type === 'light' ? `${d.n} × ${lf.name}` : this.t('Ankastre fırın / ocak')],
+          ['Toplam güç', `${nf(d.P, 0)} W`],
+          ['Akım', `${nf(d.I, 2)} A`],
+          ['Sigorta / kablo', `B${d.In} · 3×${nf(d.S, 1)} mm²`],
+          ['Kablo metrajı', `${nf(c0.len, 1)} m`],
+          ['Gerilim düşümü', `%${nf(d.drop, 2)} / sınır %${nf(d.limit, 1)}`, d.drop <= d.limit ? 'rs-ok' : 'rs-warn'],
+        ],
+        `<p class="rs-note">${esc(this.t(this.xray ? 'Kablo duvarın içinde tesisat bölgelerinden geçer; rengi panodan uca gerilim düşümünü, akan noktalar akımı gösterir. Oda ölçüsü hat uzunluğuna göre temsilîdir.' : '"Tesisat" düğmesiyle duvarları saydamlaştır: kablonun nereden geçtiğini gör.'))}</p>`,
+      );
+    this.legendFor();
   }
 
   // ------------------------------------------------------------ 3) kablo
 
   buildCable(d) {
+    this.basicLights();
     const vis = Math.min(14, Math.max(4, d.len * 0.5));
     const L = vis + 2;
     const W = 2.2;
@@ -646,7 +1098,7 @@ export class RoomSim {
     this.tag(`${nf(d.P / 1000, 2)} kW`, x1 + 0.45, 1.25, 0, { h: 0.28 });
     this.tag(`${nf(d.len, 1)} m${vis < d.len ? ` (${this.t('kısaltılmış')})` : ''}`, (x0 + x1) / 2, 0.35, W / 2 - 0.2, { h: 0.26 });
     this.tag(ok ? `${nf(S, 1)} mm² · %${nf(d.drop, 2)}` : this.t('Uygun kesit yok'), (x0 + x1) / 2, 0.75, 0, { h: 0.28, border: endCol });
-    this.animate = this.flow(pts, Math.round(pathLength(pts) * 5), 0.4 + Math.min(4, d.I * 0.08));
+    this.animate = this.flow(pts, Math.round(pathLength(pts) * 5), 0.4 + Math.min(4, d.I * 0.08)).step;
     this.legendHTML([
       ['Akım', `${nf(d.I, 2)} A`],
       ['Sigorta', d.In ? `${d.In} A` : '—'],
@@ -659,12 +1111,13 @@ export class RoomSim {
   // ------------------------------------------------------------ 4) daire
 
   buildDemand(d) {
+    this.basicLights();
     const rooms = apartmentLayout(d);
     const L = 10;
     const W = 8;
     const H = 2.7;
-    this.room(L, W, H, { wallH: 1.0, color: 0xc7cbd8 });
-    const wm = new THREE.MeshStandardMaterial({ color: 0xb9bfd0, roughness: 0.9 });
+    this.room(L, W, H, { wallH: 1.0, color: 0xd8d4cc });
+    const wm = wallMat(0xd2cec6);
     // iç bölmeler (alçak kesit)
     for (const [x0, z0, x1, z1] of [
       [1, -4, 1, 0.5],
@@ -673,12 +1126,18 @@ export class RoomSim {
       [2.5, 0.5, 2.5, 4],
     ]) {
       const len = Math.hypot(x1 - x0, z1 - z0);
-      const m = new THREE.Mesh(new THREE.BoxGeometry(x0 === x1 ? 0.08 : len, 1.0, x0 === x1 ? len : 0.08), wm);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(x0 === x1 ? 0.1 : len, 1.0, x0 === x1 ? len : 0.1), wm);
       m.position.set((x0 + x1) / 2, 0.5, (z0 + z1) / 2);
       this.root.add(m);
     }
     for (const room of rooms) {
       const [x0, z0, x1, z1] = room.r;
+      if (room.id === 'bath' || room.id === 'kitchen') {
+        const t = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(x1 - x0, z1 - z0), (x1 - x0) / 2.4, (z1 - z0) / 2.4), FLOORS.tile());
+        t.rotation.x = -Math.PI / 2;
+        t.position.set((x0 + x1) / 2, 0.004, (z0 + z1) / 2);
+        this.root.add(t);
+      }
       this.tag(this.t(room.name), (x0 + x1) / 2, 0.25, room.id === 'hall' ? (z0 + z1) / 2 - 0.6 : (z0 + z1) / 2, { h: 0.26, bg: 'rgba(16,19,44,0.6)' });
       for (const [x, z] of room.lampsAt) this.lamp(x, H - 0.3, z, { r: 0.13 });
       for (const p of room.socketsAt) this.box(0.1, 0.1, 0.1, 0xffffff, p[0], p[1] - 0.05, p[2]);
@@ -710,41 +1169,68 @@ export class RoomSim {
     const L = 4.5;
     const W = 3.6;
     const H = 2.7;
-    this.room(L, W, H);
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), new THREE.MeshBasicMaterial({ color: 0x87b8ff }));
-    win.position.set(0, 1.55, -W / 2 + 0.01);
-    this.root.add(win);
+    this.house({ L, W, H, room: 'living' });
     const isLamp = d.type !== 'other';
-    const n = Math.min(24, d.count);
+    const n = Math.min(24, Math.max(1, d.count));
     const nx = Math.max(1, Math.round(Math.sqrt((n * L) / W)));
     const ny = Math.max(1, Math.ceil(n / nx));
+    const color = cctColor(LAMP_CCT[d.type] || 3000);
+    const fx = { type: 'downlight', id: 'dl-9' };
     const lamps = [];
-    const color = LAMP_COLOR[d.type] || '#fff4e2';
+    const pts = [];
+    const exp = exposureFor(160);
+    this.renderer.toneMappingExposure = exp;
     for (let k = 0; k < n; k++) {
       const i = k % nx;
       const j = Math.floor(k / nx);
-      if (isLamp) lamps.push(this.lamp(-L / 2 + ((i + 0.5) / nx) * L, H - 0.02, -W / 2 + ((j + 0.5) / ny) * W, { color, r: 0.12 }));
-      else {
-        const b = this.box(0.4, 0.4, 0.4, 0xdde1ea, -L / 2 + ((i + 0.5) / nx) * L, 0, -W / 2 + ((j + 0.5) / ny) * W);
+      const x = -L / 2 + ((i + 0.5) / nx) * L;
+      const z = -W / 2 + ((j + 0.5) / ny) * W;
+      if (isLamp) {
+        const mdl = this.prepFixture(fixtureModel(fx, { color }), exp);
+        mdl.position.set(x, H, z);
+        this.root.add(mdl);
+        lamps.push(mdl);
+        pts.push([x, H - 0.06, z]);
+      } else {
+        const b = this.box(0.4, 0.4, 0.4, 0xdde1ea, x * 0.6, 0, z * 0.5 + 0.4);
         lamps.push(b);
       }
     }
+    const perI = isLamp ? (d.lm || 800) / Math.PI : 0;
+    if (isLamp) this.lightGrid(pts, 0, color, 120, this.lowQ ? 1 : 2);
+    const lampLights = [...this.lights];
+    // gün ışığı: pencereden güneş + gökyüzü
+    const sunL = new THREE.DirectionalLight(0xfff1dc, 0);
+    sunL.position.set(2.5, 6, -8);
+    sunL.castShadow = true;
+    sunL.shadow.mapSize.set(this.lowQ ? 512 : 1024, this.lowQ ? 512 : 1024);
+    Object.assign(sunL.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 20 });
+    sunL.shadow.bias = -0.0005;
+    this.root.add(sunL);
+    const hemi = this.fill(3);
     // sayaç
-    const meter = this.box(0.3, 0.42, 0.12, 0xf1f2f6, -L / 2 + 0.08, 1.3, W / 2 - 0.5);
-    meter.rotation.y = Math.PI / 2;
+    const meter = new THREE.Group();
+    meter.add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.1), mat(0xf1f2f6, 0.4)));
+    meter.children[0].position.z = 0.05;
+    const scr = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.004), new THREE.MeshStandardMaterial({ color: 0x0b1a10, emissive: 0x3cff7a, emissiveIntensity: 0.5 / exp }));
+    scr.position.set(0, 0.06, 0.102);
+    meter.add(scr);
+    this.mount(meter, 'W', W / 2 - 1.2, 1.5);
     const readout = label('0,00 kWh', { h: 0.2 });
-    this.labelScale = 1;
-    readout.position.set(-L / 2 + 0.3, 1.95, W / 2 - 0.5);
+    readout.position.set(-L / 2 + 0.3, 1.95, W / 2 - 1.2);
     this.root.add(readout);
     const clock = label('17:00', { h: 0.34 });
     clock.position.set(0, H + 0.4, 0);
     this.root.add(clock);
+    const skyMesh = [];
+    this.root.traverse((o) => o.userData.sky && skyMesh.push(o));
     const totalW = d.W * d.count;
     let kwh = 0;
     let yesterday = null;
     let lastOn = null;
     let lastText = '';
     let lastClock = '';
+    let lastShadow = -1;
     const sky = new THREE.Color();
     const night = new THREE.Color(0x0b1030);
     const day = new THREE.Color(0x8cc0ff);
@@ -758,17 +1244,26 @@ export class RoomSim {
       const sun = daylight(this.clock);
       if (sun < 0.35) sky.lerpColors(night, dusk, sun / 0.35);
       else sky.lerpColors(dusk, day, Math.min(1, (sun - 0.35) / 0.4));
-      win.material.color.copy(sky);
-      const lum = isLamp ? Math.min(1, (d.lm * d.count) / 9000) : 0.2;
-      this.hemi.intensity = 0.25 + sun * 0.95 + (on ? lum * 0.7 : 0);
-      this.sun.intensity = sun * 0.9;
+      for (const s of skyMesh) s.material.color.copy(sky).multiplyScalar(0.6 + sun * 1.4);
+      // güneş: sabah doğudan, akşam batıdan
+      const ang = ((this.clock - 6) / 14) * Math.PI;
+      sunL.position.set(-Math.cos(ang) * 6, 2 + Math.sin(Math.max(0, ang)) * 6, -8);
+      sunL.intensity = sun * 900;
+      hemi.intensity = 14 + sun * 90;
       this.scene.background.copy(sky).multiplyScalar(0.22);
+      const q = Math.round(sun * 20);
+      if (q !== lastShadow) {
+        lastShadow = q;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
       if (on !== lastOn) {
         lastOn = on;
+        for (const L0 of lampLights) L0.intensity = on ? perI * (L0.userData.n || 1) : 0;
         for (const g of lamps) {
-          if (isLamp) this.setLamp(g, on);
+          if (isLamp) setFixture(g, on, 3.2 / exp);
           else g.material.emissive = new THREE.Color(on ? 0x55ff99 : 0x000000).multiplyScalar(on ? 0.25 : 0);
         }
+        this.renderer.shadowMap.needsUpdate = true;
       }
       const ct = clockText(this.clock);
       if (ct.slice(0, 4) !== lastClock) {
@@ -800,5 +1295,191 @@ export class RoomSim {
       ],
       `<div class="rs-row"><span>${esc(this.t('Bugün (canlı)'))}</span><b data-today>0,00 kWh</b></div><div class="rs-row"><span>${esc(this.t('Dün'))}</span><b data-yday>—</b></div><p class="rs-note">${esc(this.t('Bir gün 16 saniyede geçer; lambalar akşam 23:30’da bitecek biçimde yanar.'))}</p>`,
     );
+  }
+
+  // ------------------------------------------------------------ 6) armatür kataloğu
+
+  buildFixture(d) {
+    const f = fixtureById(d.id);
+    if (!f) return;
+    const big = f.type === 'highbay';
+    const H = big ? 7 : f.id === 'pd-linear' ? 3 : 2.8;
+    const L = big ? 10 : f.id === 'pd-linear' || f.type === 'batten' ? 5 : 4.2;
+    const W = big ? 8 : 4;
+    const room = { panel: 'study', batten: 'workshop', highbay: 'store', downlight: 'living', spot: 'living', track: 'shop', pendant: 'kitchen', chandelier: 'living', surface: 'bed', strip: 'living', wall: 'corridor' }[f.type] || 'living';
+    this.house({ L, W, H, room, furniture: true });
+    const color = cctColor(f.cct);
+    const m = beamM(f.beam);
+    const work = 0.75;
+    let mp;
+    let lightP;
+    const mdl = fixtureModel(f, { color });
+    mdl.traverse((o) => (o.castShadow = false));
+    if (f.type === 'wall') {
+      this.mount(mdl, 'N', 0.9, 1.8, 0);
+      mp = [0.9, 1.8, -W / 2 + 0.1];
+      lightP = mp;
+    } else {
+      mdl.position.set(0, H, 0);
+      if (f.type === 'track' || f.type === 'batten' || f.id === 'pn-30120' || f.id === 'pd-linear') mdl.rotation.y = Math.PI / 2;
+      this.root.add(mdl);
+      mp = [0, H, 0];
+      lightP = [0, H + mdl.userData.lightY - 0.04, 0];
+    }
+    const hgt = Math.max(0.3, lightP[1] - work);
+    const I0 = (f.lm * (m + 1)) / (2 * Math.PI);
+    const Ebelow = I0 / (hgt * hgt);
+    const Efloor = I0 / (lightP[1] * lightP[1]);
+    const exp = exposureFor(Math.min(600, Math.max(60, Efloor * 0.7)));
+    this.renderer.toneMappingExposure = exp;
+    setFixture(mdl, true, 3.2 / exp);
+    if (f.type === 'wall') {
+      // aşağı-yukarı aplik: iki ayrı dar ışın
+      for (const dir of f.id === 'wl-updown' ? [1, -1] : [-1]) {
+        const L1 = new THREE.SpotLight(color, I0 * 0.5, 0, THREE.MathUtils.degToRad(f.id === 'wl-updown' ? 25 : 60), 0.7, 2);
+        L1.position.set(lightP[0], lightP[1] + dir * 0.09, lightP[2] + 0.06);
+        L1.target.position.set(lightP[0], dir > 0 ? H : 0, lightP[2] + 0.06);
+        L1.castShadow = dir < 0;
+        L1.shadow.mapSize.set(512, 512);
+        this.root.add(L1, L1.target);
+      }
+    } else if (f.type === 'strip') {
+      this.addLight(0, H - 0.3, 0, { I: f.lm / Math.PI, color, beam: 160, shadow: !this.lowQ });
+    } else this.addLight(lightP[0], lightP[1], lightP[2], { I: f.beam <= 95 ? I0 : f.lm / Math.PI, color, beam: f.beam, shadow: true });
+    this.fill(Math.max(15, ((f.lm * (f.ufMul || 1) * 0.5) / (L * W)) * 0.5));
+    this.scene.background = new THREE.Color(0x0e1224);
+    // ışın konisi (yarı şiddet açısı) — yalnız aşağı bakan armatürlerde
+    if (f.type !== 'wall' && f.beam <= 150) {
+      const half = THREE.MathUtils.degToRad(f.beam / 2);
+      const h = lightP[1] - 0.02;
+      const r = Math.tan(half) * h;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 48, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      cone.position.set(lightP[0], lightP[1] - h / 2, lightP[2]);
+      this.root.add(cone);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.01, r - 0.015), r, 64), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.7, toneMapped: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(lightP[0], 0.01, lightP[2]);
+      this.root.add(ring);
+      this.labelScale = big ? 2.2 : 0.55;
+      this.tag(`${f.beam}° · Ø${nf(2 * r, 1)} m`, lightP[0] - r * 0.6, 0.1, lightP[2] + r * 0.45, { h: 0.22, border: '#ffe08a' });
+    }
+    // içeriden bakış: göz hizasından, geniş açıyla armatür ve zemindeki ışık izi birlikte
+    const tY = f.type === 'wall' ? 1.5 : big ? 4.2 : f.mount === 'pendant' ? 1.5 : 1.75;
+    this.view = {
+      fov: 72,
+      target: [f.type === 'wall' ? 0.7 : 0, tY, f.type === 'wall' ? -W / 2 + 0.4 : 0],
+      dir: f.type === 'wall' ? [0.15, 0.05, 1] : big ? [0.5, -0.45, 1] : f.mount === 'pendant' ? [0.5, 0.12, 1] : [0.5, -0.12, 1],
+      r: 9,
+      maxDist: Math.min(L, W) / 2 - 0.25,
+      minPolar: Math.PI * 0.3,
+      maxPolar: Math.PI * 0.8,
+    };
+    const tp = FIXTURE_TYPES.find((t) => t.id === f.type);
+    this.legendHTML([
+      ['Model', `${f.name}`],
+      ['Tür', `${tp.icon} ${this.t(tp.name)}`],
+      ['Güç / akı', `${f.W} W · ${nf(f.lm, 0)} lm (${nf(f.lm / f.W, 0)} lm/W)`],
+      ['Işın açısı', f.beam > 180 ? this.t('her yöne') : `${f.beam}°`],
+      ['Renk / CRI', `${f.cct} K · Ra ${f.cri} · ${f.ip}`],
+      ['Ölçü', f.size],
+      [f.type === 'wall' ? 'Işık şiddeti (tepe)' : 'Tam altında, 0,75 m', f.type === 'wall' ? `${nf(I0, 0)} cd` : `${nf(Ebelow, 0)} lx`],
+    ], `<p class="rs-note">${esc(this.t('Görünüm göz hizasından; sürükleyerek etrafına bak. Sarı halka yarı şiddet açısının zemindeki izidir.'))}</p>`);
+  }
+
+  // ------------------------------------------------------------ 7) priz kataloğu
+
+  buildSocket(d) {
+    const sk = socketById(d.id);
+    if (!sk) return;
+    const L = 3;
+    const W = 2.4;
+    const H = 2.6;
+    const room = sk.circuit === '3p' || sk.look === 'surface' || sk.look.startsWith('cee') ? 'workshop' : sk.look === 'ip44' ? 'bath' : sk.look === 'popup' ? 'kitchen' : 'living';
+    this.house({ L, W, H, room, furniture: false, window: false });
+    const exp = exposureFor(250);
+    this.renderer.toneMappingExposure = exp;
+    this.addLight(0.2, H - 0.05, 0.2, { I: 700, color: cctColor(4000), beam: 120, shadow: true });
+    this.fill(110);
+    this.scene.background = new THREE.Color(0x0e1224);
+    this.labelScale = 0.32;
+    const x = -0.35;
+    let target;
+    const flush = !['surface', 'cee-blue', 'cee-red', 'popup'].includes(sk.look);
+    if (sk.look === 'popup') {
+      // tezgâh içi: tezgâh üstünde yukarı doğru
+      const counter = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.88, 0.62), mat(0xf2f0eb, 0.35));
+      body.position.y = 0.44;
+      counter.add(body);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.04, 0.64), mat(0x3a3b3f, 0.25, 0, { clearcoat: 0.6 }));
+      top.position.y = 0.9;
+      counter.add(top);
+      counter.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
+      counter.position.set(0, 0, -W / 2 + 0.31);
+      this.root.add(counter);
+      const s = socketModel('popup');
+      s.rotation.x = -Math.PI / 2;
+      s.position.set(x, 0.92, -W / 2 + 0.36);
+      this.root.add(s);
+      target = [x + 0.1, 0.98, -W / 2 + 0.36];
+    } else {
+      this.mount(socketModel(sk.look), 'N', x, sk.h);
+      if (flush) {
+        const fb = flushBox();
+        this.mount(fb, 'N', x, sk.h);
+        this.xrayObjs.push(fb);
+        // parçalar yan yana: sıva altı kasa → klemensli mekanizma → çerçeve / kapak
+        const kb = flushBox();
+        kb.userData.xray = false;
+        kb.position.z = 0.045;
+        this.mount(kb, 'N', x + 0.2, sk.h);
+        const mech = socketModel(sk.look);
+        mech.children.forEach((c, i) => i === 0 && (c.visible = false));
+        this.mount(mech, 'N', x + 0.33, sk.h, 0.01);
+        const frame = socketModel(sk.look);
+        frame.children.forEach((c, i) => (c.visible = i === 0));
+        this.mount(frame, 'N', x + 0.46, sk.h, 0.01);
+        const lbl = (t, dx, dy) => this.tag(t, x + dx, sk.h + dy, -W / 2 + 0.06, { h: 0.045 });
+        lbl(this.t('Kasa Ø68'), 0.2, -0.075);
+        lbl(this.t('Mekanizma'), 0.33, 0.075);
+        lbl(this.t('Çerçeve'), 0.46, -0.075);
+        // kablo: tesisat bölgesinden dikey iniş
+        const pts = [
+          [x, H - 0.3, -W / 2 - 0.015],
+          [x, sk.h + 0.04, -W / 2 - 0.015],
+        ];
+        const cg = new THREE.Group();
+        cg.userData.xray = true;
+        ['#7a4a26', '#2f6fdc', '#9bc53d'].forEach((c, i) => cg.add(cableTube(pts.map((p) => [p[0] + (i - 1) * 0.006, p[1], p[2]]), 0.0035, c, 0.15)));
+        this.root.add(cg);
+        this.xrayObjs.push(cg);
+      }
+      target = [x + (flush ? 0.2 : 0), sk.h, -W / 2 + 0.05];
+      // montaj yüksekliği ölçü çizgisi
+      const dim = new THREE.Mesh(new THREE.BoxGeometry(0.004, sk.h, 0.004), new THREE.MeshBasicMaterial({ color: 0xffe08a, toneMapped: false }));
+      dim.position.set(x - 0.12, sk.h / 2, -W / 2 + 0.02);
+      this.root.add(dim);
+      this.tag(`${nf(sk.h, 2)} m`, x - 0.12, Math.min(sk.h / 2, sk.h - 0.12), -W / 2 + 0.06, { h: 0.07, border: '#ffe08a' });
+    }
+    this.view = {
+      target,
+      dir: [0.3, 0.28, 1],
+      r: 0.3,
+      maxDist: 1.8,
+      minPolar: Math.PI * 0.15,
+      maxPolar: Math.PI * 0.85,
+    };
+    this.legendFor = () =>
+      this.legendHTML(
+        [
+          ['Priz', sk.name],
+          ['Standart', sk.std],
+          ['Koruma', sk.ip],
+          ['Montaj yüksekliği', `${nf(sk.h, 2)} m`],
+          ['Besleme', sk.circuit === 'weak' ? this.t('zayıf akım, ayrı boru') : sk.circuit === '3p' ? '5×2,5 mm² · C16' : '3×2,5 mm² · B16 + KAR'],
+        ],
+        flush ? `<p class="rs-note">${esc(this.t(this.xray ? 'Kablo üst tesisat bölgesinden prize dikey iner: kahverengi faz (L), mavi nötr (N), sarı-yeşil koruma (PE).' : 'Sağda prizin parçaları: duvardaki sıva altı kasa, klemensli mekanizma ve çerçeve. "Tesisat" ile kablonun inişini gör.'))}</p>` : '',
+      );
+    this.legendFor();
   }
 }

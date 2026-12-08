@@ -19,6 +19,9 @@ export function nf(x, d = 1) {
   return x.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: d });
 }
 
+import { FIXTURE_TYPES, fixtureById, fixtureOptions, fixtureWarnings, beamM } from './fixtures.js';
+import { SOCKET_MODELS, socketById, socketOptions } from './sockets.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 // ---------------------------------------------------------------- aydınlatma (lümen yöntemi)
@@ -239,8 +242,19 @@ export const INSTALL_CALCS = [
       { k: 'H', label: 'Tavan yüksekliği', def: '2,8', unit: 'm' },
       { k: 'room', label: 'Mekân', kind: 'select', options: LUX_PRESETS.map(([k, n, e]) => [k, `${n} — ${e} lx`]), def: 'living' },
       { k: 'E', label: 'ya da hedef aydınlık', def: '', unit: 'lx' },
-      { k: 'flux', label: 'Armatür ışık akısı', def: '1000', unit: 'lm' },
-      { k: 'watt', label: 'Armatür gücü', def: '10', unit: 'W' },
+      {
+        k: 'fixture',
+        label: 'Armatür türü ve modeli',
+        kind: 'select',
+        options: [['custom', 'Kendi değerlerim (aşağıdaki akı ve güç)'], ...fixtureOptions({ luxOnly: true })],
+        def: 'dl-15',
+        fills: (id) => {
+          const f = fixtureById(id);
+          return f ? { flux: String(f.lm), watt: String(f.W) } : null;
+        },
+      },
+      { k: 'flux', label: 'Armatür ışık akısı', def: '1400', unit: 'lm' },
+      { k: 'watt', label: 'Armatür gücü', def: '15', unit: 'W' },
       {
         k: 'refl',
         label: 'Duvar / tavan rengi',
@@ -275,7 +289,11 @@ export const INSTALL_CALCS = [
       if (!(L > 0 && W > 0)) return bad('Oda uzunluğu ve genişliğini metre olarak gir.');
       if (!(H > 1.5)) return bad('Tavan yüksekliği en az 1,5 m olmalı.');
       if (!(flux > 0)) return bad('Armatürün ışık akısını (lümen) gir; kutusunda “lm” olarak yazar.');
-      const r = lumenMethod({ L, W, H, E, flux, watt, refl: v.refl, mf: num(v.mf) || 0.8 });
+      const fx = fixtureById(v.fixture);
+      // dolaylı ışık veren armatürlerde (şerit, avize, opal küre) ışığın bir kısmı yüzeylerde kaybolur
+      const ufMul = fx?.ufMul || 1;
+      const r0 = lumenMethod({ L, W, H, E, flux: flux * ufMul, watt, refl: v.refl, mf: num(v.mf) || 0.8 });
+      const r = { ...r0, uf: r0.uf * ufMul, Nexact: r0.Nexact };
       const lpw = watt > 0 ? flux / watt : NaN;
       let html = `<div class="ohm-grid">
           <div><span>Armatür</span><b>${r.N} adet</b></div>
@@ -283,6 +301,7 @@ export const INSTALL_CALCS = [
           <div><span>Ortalama</span><b>${nf(r.Eact, 0)} lx</b></div>
           <div><span>Toplam güç</span><b>${nf(r.P, 0)} W</b></div>
         </div>
+        ${fx ? fixtureCard(fx) : ''}
         ${roomPlanSVG(L, W, r.nx, r.ny)}
         <div class="ex-f">A = ${nf(L, 2)} × ${nf(W, 2)} = ${nf(r.A, 2)} m²
 hm = ${nf(H, 2)} − 0,75 (çalışma düzlemi) = ${nf(r.hm, 2)} m
@@ -294,8 +313,13 @@ Güç yoğunluğu = ${nf(r.wpm2, 1)} W/m²${Number.isFinite(lpw) ? ` · armatür
       if (!r.spacingOk) html += `<p class="ex-t ex-warn">Armatür aralığı (${nf(Math.max(r.sx, r.sy), 2)} m) yüksekliğe göre geniş; arada karanlık bölgeler kalabilir. Daha düşük lümenli, daha çok armatür kullan.</p>`;
       if (Number.isFinite(lpw) && lpw < 50) html += `<p class="ex-t ex-note">Armatür verimi düşük (${nf(lpw, 0)} lm/W). LED armatürler genelde 90–130 lm/W verir.</p>`;
       if (r.Eact > E * 1.6) html += '<p class="ex-t ex-note">Aydınlık hedefin çok üstünde; daha düşük lümenli armatür seçebilirsin.</p>';
+      for (const w of fixtureWarnings(fx, { H, room: v.room })) html += `<p class="ex-t ex-warn">${esc(w)}</p>`;
+      if (fx && (Math.abs(fx.lm - flux) > 1 || Math.abs(fx.W - watt) > 0.01)) html += `<p class="ex-t ex-note">Akı/güç değerleri seçilen modelden (${nf(fx.lm, 0)} lm, ${nf(fx.W, 0)} W) farklı; hesapta senin girdiğin değerler kullanıldı.</p>`;
       html += '<p class="ex-t ex-note">Sonuç ortalama değerdir. Çalışma tezgâhı, ayna önü gibi yerlere ek lokal aydınlatma düşün.</p>';
-      return { html, sim: { kind: 'lux', L, W, H, nx: r.nx, ny: r.ny, flux, E, Eact: r.Eact, work: 0.75, P: r.P } };
+      return {
+        html,
+        sim: { kind: 'lux', L, W, H, nx: r.nx, ny: r.ny, flux: flux * ufMul, E, Eact: r.Eact, work: 0.75, P: r.P, room: v.room, fixture: fx?.id || null, m: beamM(fx?.beam ?? 120), refl: v.refl },
+      };
     },
   },
   {
@@ -316,8 +340,20 @@ Güç yoğunluğu = ${nf(r.wpm2, 1)} W/m²${Number.isFinite(lpw) ? ` · armatür
         def: 'light',
       },
       { k: 'n', label: 'Kullanım noktası (adet)', def: '6', unit: '' },
-      { k: 'w', label: 'Nokta başı güç', def: '60', unit: 'W' },
+      { k: 'w', label: 'Nokta başı güç', def: '15', unit: 'W' },
       { k: 'len', label: 'Sigortadan en uzak noktaya', def: '18', unit: 'm' },
+      {
+        k: 'lamp',
+        label: 'Armatür modeli (aydınlatma linyesi)',
+        kind: 'select',
+        options: fixtureOptions({ luxOnly: true }),
+        def: 'dl-15',
+        fills: (id, get) => {
+          const f = fixtureById(id);
+          return f && get('type') === 'light' ? { w: String(f.W) } : null;
+        },
+      },
+      { k: 'socket', label: 'Priz modeli (priz linyesi)', kind: 'select', options: socketOptions({ powerOnly: true }), def: 'schuko' },
       {
         k: 'cos',
         label: 'Güç katsayısı cosφ',
@@ -363,7 +399,11 @@ Sigorta: I ≤ In → B${In} A · kablo taşıma akımı ${nf(ampacity(S), 1)} A
       if (type === 'special' && n > 1) html += '<p class="ex-t ex-note">Fırın, klima, çamaşır makinesi gibi büyük cihazlara genelde ayrı (tek cihazlık) linye çekilir.</p>';
       if (type === 'socket' && w < 200) html += '<p class="ex-t ex-note">Priz hesaplarında nokta başı en az 200–300 W kabul edilir.</p>';
       html += '<p class="ex-t ex-note">3 damar: faz (kahverengi), nötr (mavi), koruma/toprak (yeşil-sarı). Priz ve banyo devreleri 30 mA kaçak akım rölesi (KAR) arkasında olmalı.</p>';
-      return { html, sim: { kind: 'line', type, n, w, len, P, I: c.I, In, S, drop: c.drop, limit } };
+      const sk = socketById(v.socket);
+      if (type === 'socket' && sk) html += `<p class="ex-t ex-note"><b>${esc(sk.name)}</b> (${esc(sk.std)}, ${esc(sk.ip)}): önerilen montaj yüksekliği ${nf(sk.h, 2)} m. ${esc(sk.tips[0])}</p>`;
+      const lf = fixtureById(v.lamp);
+      if (type === 'light' && lf && Math.abs(lf.W - w) > 0.01) html += `<p class="ex-t ex-note">Seçilen armatür ${nf(lf.W, 0)} W; hesapta nokta başı ${nf(w, 0)} W kullanıldı.</p>`;
+      return { html, sim: { kind: 'line', type, n, w, len, P, I: c.I, In, S, drop: c.drop, limit, lamp: lf?.id || null, socket: sk?.id || 'schuko' } };
     },
   },
   {
@@ -542,7 +582,64 @@ LED ile aylık ${nf(led.kWhMonth, 1)} kWh${price > 0 ? ` (${nf(led.costMonth, 0)
       return { html, sim: { kind: 'energy', type: v.type, W, count, hours, price: price > 0 ? price : 0, kWhDay: e.kWhDay, lm: v.type in LAMP_EFFICACY ? W * LAMP_EFFICACY[v.type] : 0 } };
     },
   },
+  {
+    id: 'fixtures',
+    title: 'Armatür çeşitleri ve modelleri',
+    icon: '🔦',
+    hint: 'Bir model seç: ne olduğu, nereye takıldığı, ışığı nasıl dağıttığı ve teknik değerleri. Yandaki önizlemede model gerçek ölçüsünde, tavanda yanar hâlde görünür.',
+    fields: [{ k: 'model', label: 'Model', kind: 'select', options: fixtureOptions(), def: 'pn-6060' }],
+    run: (v) => {
+      const f = fixtureById(v.model) || fixtureById('pn-6060');
+      const t = FIXTURE_TYPES.find((q) => q.id === f.type);
+      let html = fixtureCard(f, true);
+      html += `<p class="ex-t">${esc(t.desc)}</p>
+        <p class="ex-t"><b>Nerede:</b> ${esc(t.use)}</p>
+        <div class="fx-pc"><div><b>Artıları</b><ul>${t.pros.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div><div><b>Dikkat</b><ul>${t.cons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div>
+        <p class="ex-t"><b>Montaj:</b> ${esc(t.install)}</p>
+        <table class="fx-table"><thead><tr><th>Model</th><th>Güç</th><th>Akı</th><th>lm/W</th><th>Açı</th><th>IP</th></tr></thead><tbody>${t.models
+          .map((m) => `<tr${m.id === f.id ? ' class="on"' : ''}><td>${esc(m.name)}</td><td>${m.W} W</td><td>${nf(m.lm, 0)} lm</td><td>${nf(m.lm / m.W, 0)}</td><td>${m.beam > 180 ? 'her yöne' : `${m.beam}°`}</td><td>${esc(m.ip)}</td></tr>`)
+          .join('')}</tbody></table>
+        <p class="ex-t ex-note">Renk sıcaklığı: 2700–3000 K sıcak beyaz (yatak odası, salon), 4000 K nötr beyaz (mutfak, ofis, sınıf), 5000–6500 K soğuk beyaz (atölye, depo). CRI (renk sunumu) 80 genel kullanım, 90 ve üstü mağaza, mutfak, sanat işi için.</p>`;
+      return { html, sim: { kind: 'fixture', id: f.id } };
+    },
+  },
+  {
+    id: 'sockets',
+    title: 'Priz çeşitleri ve modelleri',
+    icon: '🔌',
+    hint: 'Priz türleri, nerede kullanıldıkları, montaj yükseklikleri ve koruma sınıfları. Yandaki önizlemede priz duvarda, arkasındaki sıva altı kutu ve kablo bağlantısıyla görünür.',
+    fields: [{ k: 'model', label: 'Model', kind: 'select', options: socketOptions(), def: 'schuko' }],
+    run: (v) => {
+      const sk = socketById(v.model) || socketById('schuko');
+      const kind = { power: '230 V priz linyesi (3×2,5 mm², B16, 30 mA KAR)', '3p': '400 V trifaze hat (5×2,5 mm², C16 3 kutuplu)', weak: 'Zayıf akım (ayrı boru, ayrı kutu)' }[sk.circuit];
+      let html = `<div class="ohm-grid">
+          <div><span>Standart</span><b>${esc(sk.std)}</b></div>
+          <div><span>Koruma</span><b>${esc(sk.ip)}</b></div>
+          <div><span>Montaj</span><b>${nf(sk.h, 2)} m</b></div>
+          <div><span>Hesap yükü</span><b>${sk.w ? `${nf(sk.w, 0)} W` : '—'}</b></div>
+        </div>
+        <p class="ex-t">${esc(sk.desc)}</p>
+        <p class="ex-t"><b>Nerede:</b> ${esc(sk.use)}</p>
+        <p class="ex-t"><b>Besleme:</b> ${esc(kind)}</p>
+        <ul class="ex-t">${sk.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+        <table class="fx-table"><thead><tr><th>Priz</th><th>IP</th><th>Yükseklik</th></tr></thead><tbody>${SOCKET_MODELS.map((m) => `<tr${m.id === sk.id ? ' class="on"' : ''}><td>${esc(m.name)}</td><td>${esc(m.ip)}</td><td>${nf(m.h, 2)} m</td></tr>`).join('')}</tbody></table>
+        <p class="ex-t ex-note">Yükseklikler bitmiş döşemeden priz merkezine yaygın uygulamadır: oda 0,3–0,4 m, tezgâh üstü 1,1 m, banyo lavabo yanı 1,1–1,2 m, anahtar 1,05–1,1 m.</p>`;
+      return { html, sim: { kind: 'socket', id: sk.id } };
+    },
+  },
 ];
+
+/** Armatür bilgi kartı (lümen yönteminde ve katalogda) */
+function fixtureCard(f, full = false) {
+  return `<div class="fx-card"><div class="fx-head"><b>${esc(f.typeName)}</b><span>${esc(f.name)}</span></div>
+    <div class="ohm-grid">
+      <div><span>Güç / akı</span><b>${f.W} W · ${nf(f.lm, 0)} lm</b></div>
+      <div><span>Verim</span><b>${nf(f.lm / f.W, 0)} lm/W</b></div>
+      <div><span>Işın açısı</span><b>${f.beam > 180 ? 'her yöne' : `${f.beam}°`}</b></div>
+      <div><span>Renk / CRI</span><b>${f.cct} K · Ra ${f.cri}</b></div>
+      ${full ? `<div><span>Koruma</span><b>${esc(f.ip)}</b></div><div><span>Ölçü</span><b>${esc(f.size)}</b></div>${f.ugr ? `<div><span>Kamaşma</span><b>UGR ${esc(f.ugr)}</b></div>` : ''}` : ''}
+    </div></div>`;
+}
 
 export const INSTALL_HINT =
   'Ev ve küçük işyeri iç tesisatı için ön hesaplar: oda aydınlatması, linye (devre) planı, kablo kesiti, sigorta ve fatura. Ondalık için virgül ya da nokta kullanabilirsin.';

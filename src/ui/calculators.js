@@ -424,6 +424,12 @@ export class ToolsPanel {
       d.querySelectorAll('[data-k]').forEach((inp) => {
         inp.addEventListener('input', () => {
           this.active = calc.id;
+          // seçim başka alanları doldurabilir (ör. armatür modeli → ışık akısı ve güç)
+          const fill = calc.fields.find((f) => f.k === inp.dataset.k)?.fills?.(inp.value, (k) => d.querySelector(`[data-k="${k}"]`)?.value);
+          if (fill) for (const [k, val] of Object.entries(fill)) {
+            const t = d.querySelector(`[data-k="${k}"]`);
+            if (t) t.value = val;
+          }
           this.update(calc, d);
         });
         inp.addEventListener('focus', () => {
@@ -439,7 +445,12 @@ export class ToolsPanel {
   fieldHTML(c, f) {
     const v = this.vals[c.id]?.[f.k] ?? f.def;
     if (f.kind === 'select')
-      return `<label class="pfield">${esc(f.label)}<select data-k="${f.k}">${f.options.map(([ov, on]) => `<option value="${ov}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(on)}</option>`).join('')}</select></label>`;
+    {
+      // seçenekler düz [değer, ad] ya da gruplu { group, options: [[değer, ad], …] } olabilir
+      const opt = ([ov, on]) => `<option value="${ov}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(on)}</option>`;
+      const body = f.options.map((o) => (Array.isArray(o) ? opt(o) : `<optgroup label="${esc(o.group)}">${o.options.map(opt).join('')}</optgroup>`)).join('');
+      return `<label class="pfield">${esc(f.label)}<select data-k="${f.k}">${body}</select></label>`;
+    }
     return `<label class="pfield">${esc(f.label)}<span class="r-num"><input type="text" data-k="${f.k}" value="${esc(v)}" spellcheck="false" autocomplete="off"/><span>${esc(f.unit || '')}</span></span></label>`;
   }
 
