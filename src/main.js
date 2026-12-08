@@ -34,6 +34,7 @@ import { openDatasheet } from './ui/datasheet.js';
 import { explainHTML } from './ui/explain.js';
 import { ToolsPanel } from './ui/calculators.js';
 import { INSTALL_CALCS, INSTALL_HINT, INSTALL_SAFETY } from './ui/install-calcs.js';
+import { RoomSim } from './ui/room-sim.js';
 import { Guide } from './ui/guide.js';
 // Seyrek açılan pencereler ilk kullanımda yüklenir (başlangıç hızlanır; mobilde bellek azalır)
 const lazy = (load) => {
@@ -332,6 +333,7 @@ function selectTab(id) {
     $(`#pane-${t}`).hidden = !on;
   }
   $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install' || id === 'devices');
+  $('#app').classList.toggle('install-open', id === 'install');
 }
 // masaüstü/tablet: panel çekmecesi (aynı sekmeye yeniden tıklayınca kapanır); telefonda alttan kayan sayfa (mobile-layout)
 const DRAWER_KEY = 'devre3b.drawer';
@@ -395,7 +397,17 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   },
 });
 // Tesisat: iç aydınlatma ve elektrik tesisatı hesapları (değerler hatırlanır)
-new ToolsPanel($('#pane-install'), { calcs: INSTALL_CALCS, title: t('İç aydınlatma ve tesisat'), hint: INSTALL_HINT, footer: INSTALL_SAFETY, storageKey: 'devre3b.install' });
+// girilen değerlerle mekân önizlemesi (masaüstünde sahne alanında, Android yatayda panelin yanında, telefonda panelin içinde)
+const roomSim = new RoomSim({ pane: $('#pane-install'), stage: $('#stage'), setup: $('#setup'), app: $('#app'), isPhone: () => mobileUI.isPhone(), t });
+new ToolsPanel($('#pane-install'), {
+  calcs: INSTALL_CALCS,
+  title: t('İç aydınlatma ve tesisat'),
+  hint: INSTALL_HINT,
+  footer: INSTALL_SAFETY,
+  storageKey: 'devre3b.install',
+  onUpdate: (calc, vals, res) => roomSim.update(calc, vals, res),
+});
+roomSim.sync();
 // Araçlar: hesaplayıcılar (seçili parçaya uygula)
 var tools = new ToolsPanel($('#pane-tools'), {
   openGlossary: () => openGlossary(),

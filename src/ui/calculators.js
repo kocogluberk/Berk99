@@ -372,6 +372,7 @@ export class ToolsPanel {
       }
     }
     this.open = new Set([opts.firstOpen || this.calcs[0].id]);
+    this.active = [...this.open][0];
     this.render();
   }
 
@@ -413,8 +414,24 @@ export class ToolsPanel {
       d.addEventListener('toggle', () => {
         if (d.open) this.open.add(calc.id);
         else this.open.delete(calc.id);
+        // açılan hesaplayıcı önizlemede gösterilir; kapanınca açık kalan son hesaplayıcıya dönülür
+        if (d.open) this.active = calc.id;
+        else if (this.active === calc.id) this.active = [...this.open].pop() || null;
+        const a = this.active && this.root.querySelector(`details.calc[data-id="${this.active}"]`);
+        if (a) this.update(this.calcs.find((c) => c.id === this.active), a);
+        else this.opts.onUpdate?.(null, null, null);
       });
-      d.querySelectorAll('[data-k]').forEach((inp) => inp.addEventListener('input', () => this.update(calc, d)));
+      d.querySelectorAll('[data-k]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          this.active = calc.id;
+          this.update(calc, d);
+        });
+        inp.addEventListener('focus', () => {
+          if (this.active === calc.id) return;
+          this.active = calc.id;
+          this.update(calc, d);
+        });
+      });
       this.update(calc, d);
     }
   }
@@ -451,6 +468,7 @@ export class ToolsPanel {
       btn = `<button type="button" class="small ${ok ? 'primary' : ''}" data-apply="1" ${ok ? '' : 'disabled'} title="${ok ? `${esc(sel.label)} parçasına uygula` : `Önce sahnede bir ${res.apply.type === 'resistor' ? 'direnç' : 'kondansatör'} seç`}">↳ ${esc(res.apply.label)}${ok ? ` → ${esc(sel.label)}` : ''}</button>`;
     }
     out.innerHTML = res.html + btn;
+    if (calc.id === this.active) this.opts.onUpdate?.(calc, vals, res);
     out.querySelector('[data-apply]')?.addEventListener('click', () => {
       const s = this.opts.selected?.();
       if (s && s.type === res.apply.type) this.opts.apply?.(s, res.apply.props);

@@ -568,3 +568,7 @@
 :root.md3 .ai-send { border-radius: 20px; }
 /* yatay Android: sekme çubuğu dar; asistan üst çubuktaki ✦ düğmesiyle açılır */
 :root.md3 #info-tabs [data-itab="ai"] { display: none; }
+
+/* Tesisat sekmesi açıkken panel daralır; sağda mekân önizlemesi görünür */
+:root.aland #app.drawer-open.wide-left.install-open #setup { width: min(430px, 47vw); }
+:root.aland .room-sim { border-radius: 16px; border: 0; }

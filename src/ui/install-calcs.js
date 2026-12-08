@@ -295,7 +295,7 @@ Güç yoğunluğu = ${nf(r.wpm2, 1)} W/m²${Number.isFinite(lpw) ? ` · armatür
       if (Number.isFinite(lpw) && lpw < 50) html += `<p class="ex-t ex-note">Armatür verimi düşük (${nf(lpw, 0)} lm/W). LED armatürler genelde 90–130 lm/W verir.</p>`;
       if (r.Eact > E * 1.6) html += '<p class="ex-t ex-note">Aydınlık hedefin çok üstünde; daha düşük lümenli armatür seçebilirsin.</p>';
       html += '<p class="ex-t ex-note">Sonuç ortalama değerdir. Çalışma tezgâhı, ayna önü gibi yerlere ek lokal aydınlatma düşün.</p>';
-      return { html };
+      return { html, sim: { kind: 'lux', L, W, H, nx: r.nx, ny: r.ny, flux, E, Eact: r.Eact, work: 0.75, P: r.P } };
     },
   },
   {
@@ -363,7 +363,7 @@ Sigorta: I ≤ In → B${In} A · kablo taşıma akımı ${nf(ampacity(S), 1)} A
       if (type === 'special' && n > 1) html += '<p class="ex-t ex-note">Fırın, klima, çamaşır makinesi gibi büyük cihazlara genelde ayrı (tek cihazlık) linye çekilir.</p>';
       if (type === 'socket' && w < 200) html += '<p class="ex-t ex-note">Priz hesaplarında nokta başı en az 200–300 W kabul edilir.</p>';
       html += '<p class="ex-t ex-note">3 damar: faz (kahverengi), nötr (mavi), koruma/toprak (yeşil-sarı). Priz ve banyo devreleri 30 mA kaçak akım rölesi (KAR) arkasında olmalı.</p>';
-      return { html };
+      return { html, sim: { kind: 'line', type, n, w, len, P, I: c.I, In, S, drop: c.drop, limit } };
     },
   },
   {
@@ -434,7 +434,7 @@ Sigorta: I ≤ In → B${In} A · kablo taşıma akımı ${nf(ampacity(S), 1)} A
         <table class="mini-table"><thead><tr><th>Kesit</th><th>Iz</th><th>%e</th><th>Durum</th></tr></thead><tbody>${rows}</tbody></table>
         <p class="ex-t ex-note">Taşıma akımları boru içinde PVC yalıtımlı iletken, 30 °C ortam içindir. Toplu döşemede ve sıcak ortamda azaltma katsayısı uygulanır.</p>`;
       if (v.mat === 'al' && c.S != null && c.S < 16) html += '<p class="ex-t ex-warn">Bina içinde 16 mm²’den küçük alüminyum iletken kullanılmaz; bakır seç.</p>';
-      return { html };
+      return { html, sim: { kind: 'cable', P, len, phase, I: c.I, In: c.In, S: c.S, drop: c.drop, limit: num(v.limit), mat: v.mat } };
     },
   },
   {
@@ -486,7 +486,10 @@ Talep = ilk 8 kW × 0,6${installed > 8 ? ' + kalan × 0,4' : ''} = ${nf(Math.min
 I = P / (${phase === 3 ? '√3·400' : '230'} × 0,95) = ${nf(I, 1)} A</div>`;
       if (phase === 1 && demand > 10) html += '<p class="ex-t ex-note">Talep 10 kW’ın üstünde: üç faz besleme düşün (akım fazlara bölünür, kablo incelir).</p>';
       html += '<p class="ex-t ex-note">Eşzamanlılık katsayıları konut iç tesisleri için yaygın kabuldür; abonelik gücü ve sayaç için dağıtım şirketinin koşullarına bak.</p>';
-      return { html };
+      return {
+        html,
+        sim: { kind: 'demand', lamps: Math.round(num(v.lamps) || 0), lampW: num(v.lampW) || 0, sockets: Math.round(num(v.sockets) || 0), socketW: num(v.socketW) || 0, fixed: num(v.fixed) || 0, installed, demand, I, In, phase },
+      };
     },
   },
   {
@@ -536,7 +539,7 @@ Aylık (30 gün) = ${nf(e.kWhMonth, 1)} kWh${price > 0 ? ` × ${nf(price, 2)} TL
         html += `<div class="ex-f">Bu lamba ≈ ${nf(lm, 0)} lm ışık verir. Aynı ışığı ≈ ${nf(ledW, 1)} W LED verir.
 LED ile aylık ${nf(led.kWhMonth, 1)} kWh${price > 0 ? ` (${nf(led.costMonth, 0)} TL)` : ''} → yılda ${nf(e.kWhYear - led.kWhYear, 0)} kWh${price > 0 ? `, ${nf(e.costYear - led.costYear, 0)} TL` : ''} tasarruf</div>`;
       } else if (v.type === 'led') html += `<p class="ex-t ex-note">Bu LED’ler ≈ ${nf(W * LAMP_EFFICACY.led, 0)} lm verir; aynı ışık için akkor ampul ≈ ${nf((W * LAMP_EFFICACY.led) / LAMP_EFFICACY.incandescent, 0)} W olurdu.</p>`;
-      return { html };
+      return { html, sim: { kind: 'energy', type: v.type, W, count, hours, price: price > 0 ? price : 0, kWhDay: e.kWhDay, lm: v.type in LAMP_EFFICACY ? W * LAMP_EFFICACY[v.type] : 0 } };
     },
   },
 ];

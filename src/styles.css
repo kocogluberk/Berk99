@@ -2132,3 +2132,38 @@ details.dw-api code { font-size: 11px; }
   .te-tools button span { font-size: 18px; }
   .te-side { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); max-height: 34vh; }
 }
+
+/* ---------------------------------------------------------------- Tesisat: mekân önizlemesi (room-sim.js) */
+.room-sim { position: fixed; z-index: 24; display: flex; flex-direction: column; background: #111428; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); }
+.room-sim[hidden], .rs-reopen[hidden] { display: none !important; }
+.room-sim.inline { position: relative; height: min(300px, 46vh); margin: 0 0 12px; z-index: auto; box-shadow: none; }
+.rs-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; background: rgba(255, 255, 255, 0.04); border-bottom: 1px solid rgba(255, 255, 255, 0.08); color: #e8ebff; min-height: 38px; }
+.rs-title { font-size: 13px; white-space: nowrap; }
+.rs-sub { flex: 1; min-width: 0; font-size: 12px; color: #a9b0d6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-tools { display: flex; gap: 4px; flex: none; }
+.rs-tools button[hidden] { display: none !important; }
+.rs-tools button { white-space: nowrap; min-height: 30px; padding: 4px 8px; }
+.rs-tools button { color: #dfe3ff; }
+.rs-tools .rs-heat[aria-pressed='false'] { opacity: 0.55; }
+.rs-view { position: relative; flex: 1; min-height: 0; }
+.rs-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.rs-legend { position: absolute; left: 10px; bottom: 10px; max-width: min(300px, calc(100% - 20px)); padding: 8px 10px; border-radius: 10px; background: rgba(12, 14, 34, 0.82); color: #e6e9ff; font-size: 11.5px; line-height: 1.35; pointer-events: none; backdrop-filter: blur(6px); }
+.rs-legend[hidden] { display: none; }
+.rs-row { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; }
+.rs-row span { color: #aeb5da; }
+.rs-row.rs-ok b { color: #4ade80; }
+.rs-row.rs-warn b { color: #fbbf24; }
+.rs-scale { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-top: 6px; font-size: 10.5px; color: #aeb5da; }
+.rs-scale i { grid-column: 1 / -1; height: 8px; border-radius: 4px; margin-bottom: 2px; }
+.rs-scale span:nth-of-type(2) { text-align: center; }
+.rs-scale span:nth-of-type(3) { text-align: right; }
+.rs-bars { display: grid; gap: 3px; margin-top: 6px; }
+.rs-bars div { display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 6px; }
+.rs-bars span { color: #aeb5da; font-size: 10.5px; }
+.rs-bars i { display: block; height: 7px; border-radius: 4px; background: linear-gradient(90deg, #6d7bff, #a78bfa); }
+.rs-note { margin: 5px 0 0; font-size: 10.5px; color: #aeb5da; }
+.rs-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: #aeb5da; font-size: 13px; }
+.rs-empty[hidden] { display: none; }
+.rs-reopen { position: fixed; z-index: 24; }
+.rs-reopen.inline { position: static; width: 100%; margin: 0 0 10px; }
+@media (max-width: 520px) { .rs-legend { font-size: 10.5px; padding: 6px 8px; } .rs-note { display: none; } }
