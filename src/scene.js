@@ -2227,7 +2227,81 @@ export class CircuitView {
     for (const r of this.selRings) r.material = this.selRing.material;
     this._renderFrame();
     this.labelRenderer.render(this.scene, this.camera);
+    this._declutterLabels();
     this.renderCount++;
+  }
+
+  /**
+   * Yakın parçaların etiketleri ekranda üst üste binmesin: öncelik sırasıyla (seçili, tehlikeli,
+   * kameraya yakın) yerleştirilir; çakışan etiket yukarı/aşağı/yana kaydırılır, yer kalmazsa gizlenir.
+   * Okunur ve ucuz kalsın diye ~8 Hz'de çalışır; kaydırma CSS `translate` ile yapılır
+   * (CSS2DRenderer'ın her karede yazdığı `transform`a dokunmaz).
+   */
+  _declutterLabels() {
+    const now = performance.now();
+    const wait = 120 - (now - (this._declutterT || 0));
+    if (wait > 0) {
+      // isteğe bağlı çizimde son kare kaçmasın: bekleyen bir geç çalıştırma kur
+      if (!this._declutterTimer) this._declutterTimer = setTimeout(() => {
+        this._declutterTimer = null;
+        this._declutterLabels();
+      }, wait + 5);
+      return;
+    }
+    this._declutterT = now;
+    const items = [];
+    const cam = this.camera.position;
+    const wp = new THREE.Vector3();
+    for (const [id, lbl] of this.labels) {
+      const el = lbl.element;
+      if (!lbl.visible || el.style.display === 'none' || !el.isConnected) {
+        el._off = null;
+        continue;
+      }
+      // kaydırmasız konum: CSS2DRenderer'ın yazdığı transform'daki ekran noktası (geçiş animasyonundan bağımsız)
+      const m = /translate\(([-\d.e]+)px,\s*([-\d.e]+)px\)\s*$/.exec(el.style.transform);
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      if (!m || !w) continue;
+      lbl.getWorldPosition(wp);
+      const pri = (el.classList.contains('selected') ? 0 : el.classList.contains('haz-danger') ? 1 : 2) * 1e6 + wp.distanceTo(cam);
+      items.push({ id, el, pri, x: +m[1] - w * lbl.center.x, y: +m[2] - h * lbl.center.y, w, h });
+    }
+    if (items.length < 2) {
+      for (const it of items) this._setLabelOff(it.el, 0, 0, true);
+      return;
+    }
+    items.sort((a, b) => a.pri - b.pri);
+    const placed = [];
+    const PAD = 2;
+    const hits = (x, y, w, h) => placed.some((p) => x < p.x + p.w + PAD && x + w + PAD > p.x && y < p.y + p.h + PAD && y + h + PAD > p.y);
+    for (const it of items) {
+      const dy = it.h + PAD;
+      const dx = it.w / 2 + PAD;
+      const tries = [[0, 0], [0, -dy], [0, dy], [dx, 0], [-dx, 0], [0, -2 * dy], [0, 2 * dy], [dx, -dy], [-dx, -dy], [dx, dy], [-dx, dy], [0, -3 * dy]];
+      let ok = null;
+      for (const [ox, oy] of tries) {
+        if (!hits(it.x + ox, it.y + oy, it.w, it.h)) {
+          ok = [ox, oy];
+          break;
+        }
+      }
+      if (ok || it.pri < 2e6) {
+        const [ox, oy] = ok || [0, 0];
+        placed.push({ x: it.x + ox, y: it.y + oy, w: it.w, h: it.h });
+        this._setLabelOff(it.el, ox, oy, true);
+      } else this._setLabelOff(it.el, 0, 0, false);
+    }
+  }
+
+  _setLabelOff(el, ox, oy, show) {
+    const o = el._off;
+    if (!o || o[0] !== ox || o[1] !== oy) {
+      el._off = [ox, oy];
+      el.style.translate = ox || oy ? `${Math.round(ox)}px ${Math.round(oy)}px` : '';
+    }
+    const v = show ? '' : 'hidden';
+    if (el.style.visibility !== v) el.style.visibility = v;
   }
 
   _assignLights(emitters) {

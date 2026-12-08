@@ -234,6 +234,7 @@ button.link:hover { background: none; text-decoration: underline; }
 #viewport canvas[data-mode='wire'], #viewport canvas[data-mode='probe'], #viewport canvas[data-mode='area'] { cursor: crosshair; }
 .label-layer { position: absolute; inset: 0; pointer-events: none; }
 .comp-label {
+  transition: translate 0.15s ease-out;
   background: rgba(14, 16, 20, 0.86);
   border: 1px solid #323843;
   color: #d6dae1;
