@@ -6,6 +6,9 @@ import { L32, scopeWin, risingEdges, bitAgreement } from '../src/lessons/l32.js'
 import { scopeFit } from '../src/lessons/l16.js';
 import { Simulation } from '../src/sim/simulation.js';
 import { getPart } from '../src/parts/index.js';
+import { loadAllTheory } from '../src/lessons/index.js';
+
+await loadAllTheory(); // konu anlatımı tembel yüklenir
 
 function open(id) {
   const l = L32.find((q) => q.id === id);

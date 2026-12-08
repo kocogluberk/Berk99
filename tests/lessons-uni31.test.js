@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import { L31, laPeriod, laBitTime, uartFrames } from '../src/lessons/l31.js';
 import { Simulation } from '../src/sim/simulation.js';
 import { getPart } from '../src/parts/index.js';
+import { loadAllTheory } from '../src/lessons/index.js';
+
+await loadAllTheory(); // konu anlatımı tembel yüklenir
 
 function open(id) {
   const l = L31.find((q) => q.id === id);

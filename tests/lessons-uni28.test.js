@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import { L28 } from '../src/lessons/l28.js';
 import { Simulation } from '../src/sim/simulation.js';
 import { getPart } from '../src/parts/index.js';
+import { loadAllTheory } from '../src/lessons/index.js';
+
+await loadAllTheory(); // konu anlatımı tembel yüklenir
 
 function open(id) {
   const l = L28.find((q) => q.id === id);

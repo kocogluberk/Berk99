@@ -7,6 +7,9 @@ import { L30, IS, NVT, newtonD, nodal, rk4V, adcOf, lsq } from '../src/lessons/l
 import { Simulation } from '../src/sim/simulation.js';
 import { getPart } from '../src/parts/index.js';
 import { DIODE_MODELS } from '../src/parts/semi.js';
+import { loadAllTheory } from '../src/lessons/index.js';
+
+await loadAllTheory(); // konu anlatımı tembel yüklenir
 
 function open(id) {
   const l = L30.find((q) => q.id === id);

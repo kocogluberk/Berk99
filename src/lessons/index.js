@@ -76,3 +76,59 @@ export const TRACKS = [
 export const trackOf = (lv) => lv.track || 'basic';
 
 export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17, ...L18, ...L19, ...L20, ...L21, ...L22, ...L23, ...L24, ...L25, ...L26, ...L27, ...L28, ...L29, ...L30, ...L31, ...L32];
+
+// ---- Konu anlatımı tembel yüklenir: her seviyenin anlatımı ayrı bir parçadadır (lN.theory.js) ve
+// ders ilk açıldığında alınır. Böylece uygulamanın açılışı 199 dersin anlatımını beklemez.
+const THEORY_LOADERS = {
+  1: () => import('./l1.theory.js'),
+  2: () => import('./l2.theory.js'),
+  3: () => import('./l3.theory.js'),
+  4: () => import('./l4.theory.js'),
+  5: () => import('./l5.theory.js'),
+  6: () => import('./l6.theory.js'),
+  7: () => import('./l7.theory.js'),
+  8: () => import('./l8.theory.js'),
+  9: () => import('./l9.theory.js'),
+  10: () => import('./l10.theory.js'),
+  11: () => import('./l11.theory.js'),
+  12: () => import('./l12.theory.js'),
+  13: () => import('./l13.theory.js'),
+  14: () => import('./l14.theory.js'),
+  15: () => import('./l15.theory.js'),
+  16: () => import('./l16.theory.js'),
+  17: () => import('./l17.theory.js'),
+  18: () => import('./l18.theory.js'),
+  19: () => import('./l19.theory.js'),
+  20: () => import('./l20.theory.js'),
+  21: () => import('./l21.theory.js'),
+  22: () => import('./l22.theory.js'),
+  23: () => import('./l23.theory.js'),
+  24: () => import('./l24.theory.js'),
+  25: () => import('./l25.theory.js'),
+  26: () => import('./l26.theory.js'),
+  27: () => import('./l27.theory.js'),
+  28: () => import('./l28.theory.js'),
+  29: () => import('./l29.theory.js'),
+  30: () => import('./l30.theory.js'),
+  31: () => import('./l31.theory.js'),
+  32: () => import('./l32.theory.js'),
+};
+const theoryJobs = new Map();
+
+/** Bir seviyenin konu anlatımını yükler ve o seviyedeki derslerin `theory` alanını doldurur. */
+export function loadTheory(level) {
+  if (!theoryJobs.has(level)) {
+    const job = (THEORY_LOADERS[level]?.() ?? Promise.resolve({ THEORY: {} })).then(({ THEORY }) => {
+      for (const l of LESSONS) if (l.level === level && THEORY[l.id]) l.theory = THEORY[l.id];
+    });
+    job.catch(() => theoryJobs.delete(level)); // başarısızsa sonra yeniden denenebilsin
+    theoryJobs.set(level, job);
+  }
+  return theoryJobs.get(level);
+}
+
+/** Dersin anlatımı yüklendi mi? */
+export const theoryReady = (lesson) => Array.isArray(lesson?.theory);
+
+/** Tüm anlatımları yükler (testler ve arama için). */
+export const loadAllTheory = () => Promise.all(LEVELS.map((lv) => loadTheory(lv.n)));

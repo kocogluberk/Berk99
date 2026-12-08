@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { LESSONS, LEVELS } from '../src/lessons/index.js';
 import { Simulation } from '../src/sim/simulation.js';
 import { TERMS, FORMULAS, findTerm, autoLink, searchTerms } from '../src/lessons/glossary.js';
+import { loadAllTheory } from '../src/lessons/index.js';
+
+await loadAllTheory(); // konu anlatımı tembel yüklenir
 
 function open(id) {
   const l = LESSONS.find((q) => q.id === id);

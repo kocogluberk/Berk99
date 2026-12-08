@@ -621,7 +621,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |
 | `src/solder/`, `src/parts/protoboard.js`, `src/models/protoboard.js`, `src/ui/solder-station.js` | Lehim simülatörü: eklem fiziği, kart yardımcıları, PCB kitleri, havya kipi, istasyon kartı, kart ve eklem modelleri |
-| `src/lessons/` | Ders içerikleri (seviye 1–32; 14–19 ve 22–32 üniversite bölümü), sınavlar, tasarım görevleri ve ders yazım araçları (devre kurucu, grafik/şekil çizici) |
+| `src/lessons/` | Ders içerikleri (seviye 1–32; 14–19 ve 22–32 üniversite bölümü), sınavlar, tasarım görevleri ve ders yazım araçları (devre kurucu, grafik/şekil çizici). `lN.js` dersin iskeletidir (adımlar, sınav, kurulum); `lN.theory.js` konu anlatımıdır ve ders ilk açıldığında ayrı bir parça olarak yüklenir (`loadTheory`), böylece açılış paketi küçük kalır |
 | `src/scene.js` | Sahne, kamera, akım animasyonu, fare etkileşimi |
 | `src/main.js` | Form, paneller, araç çubuğu, kaydet/aç |
 | `electron/main.cjs` | Masaüstü penceresi, Türkçe menü, dosya diyalogları |

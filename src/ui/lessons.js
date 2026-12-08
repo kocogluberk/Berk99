@@ -1,5 +1,5 @@
 // Ders paneli (öğretici simülasyon): seviyeler, konu anlatımı, uygulama adımları, ölçüm/hesap soruları, sınav ve özet.
-import { LEVELS, LESSONS, TRACKS, trackOf } from '../lessons/index.js';
+import { LEVELS, LESSONS, TRACKS, trackOf, loadTheory, theoryReady } from '../lessons/index.js';
 import { autoLink } from '../lessons/glossary.js';
 import { CHALLENGES, scoreChallenge } from '../lessons/challenges.js';
 import { drawExam, gradeExam, examPool, PASS } from '../lessons/exams.js';
@@ -162,6 +162,8 @@ export class LessonPanel {
 
   open(id, tab = 'theory') {
     this.lessonId = id;
+    const target = LESSONS.find((l) => l.id === id);
+    if (target) loadTheory(target.level).catch(() => {}); // anlatımı arka planda hazırla
     this.view = 'lesson';
     this.tab = tab;
     this.render();
@@ -533,6 +535,18 @@ export class LessonPanel {
   }
 
   theoryHTML(l) {
+    if (!theoryReady(l)) {
+      loadTheory(l.level).then(
+        () => {
+          if (this.view === 'lesson' && this.lesson === l && this.tab === 'theory') this.render();
+        },
+        () => {
+          const el = this.root.querySelector('.ls-theory-wait');
+          if (el) el.textContent = 'Konu anlatımı yüklenemedi. Sekmeyi yeniden açmayı dene.';
+        },
+      );
+      return `<div class="ls-theory"><p class="hint ls-theory-wait">Konu anlatımı yükleniyor…</p></div>`;
+    }
     // her terim bir derste yalnızca ilk geçtiği yerde sözlüğe bağlanır
     const seen = new Set();
     const blocks = (l.theory || [])
@@ -674,7 +688,8 @@ export class LessonPanel {
     r.querySelector('.ls-world')?.addEventListener('click', openWorld);
     r.querySelectorAll('.ls-toc button').forEach((b) => b.addEventListener('click', () => r.querySelector(`#${b.dataset.h}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
     r.querySelectorAll('.ls-calc').forEach((el) => {
-      const b = l.theory[Number(el.dataset.calc)].calc;
+      const b = l.theory?.[Number(el.dataset.calc)]?.calc;
+      if (!b) return;
       const upd = () => {
         const vals = {};
         el.querySelectorAll('input').forEach((inp) => (vals[inp.dataset.k] = parseFloat(inp.value)));
