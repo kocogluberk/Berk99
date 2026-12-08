@@ -59,6 +59,7 @@ import { initAndroidLayout } from './ui/android-layout.js';
 import { PhoneSensors, SENSOR_BINDINGS, SOURCE_INFO, sourceAvailable, formatSourceValue } from './ui/phone-sensors.js';
 import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } from './ui/glossary.js';
 import { tidyLayout } from './layout.js';
+import { pref, setPref, onPref, resetPrefs, PREF_DEFAULTS } from './prefs.js';
 import { WebPanel } from './ui/web-panel.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -137,7 +138,7 @@ const view = new CircuitView($('#viewport'), {
     // tek parça başka bir parçanın üstüne bırakıldıysa en yakın boş yere kaydır
     // (breadboard'a/karta takılan parçalar ve kartların kendisi yerinde kalır)
     const c = single && id != null ? circuit.getComponent(id) : null;
-    if (c && c.type !== 'junction' && c.type !== 'note' && !getPart(c.type).breadboard && !(circuit.elev.get(c.id) > 0)) {
+    if (c && pref('dropNudge') && c.type !== 'junction' && c.type !== 'note' && !getPart(c.type).breadboard && !(circuit.elev.get(c.id) > 0)) {
       const p0 = { ...c.pos };
       placeFree(c, { gap: 0.3, onlyIfOverlap: true });
       if (c.pos.x !== p0.x || c.pos.z !== p0.z) {
@@ -740,7 +741,7 @@ function addPart(type, pos, props = {}, rot = 0, { avoid = false } = {}) {
   const comp = circuit.addComponent(type, structuredClone(props), pos, rot);
   $('#empty').hidden = true;
   view.rebuild();
-  if (auto) placeFree(comp);
+  if (auto && pref('avoidOverlap')) placeFree(comp);
   changed();
   view.select({ kind: 'comp', id: comp.id });
   const hint = def.board
@@ -2004,7 +2005,7 @@ function rotateSelected() {
   if (!c || c.type === 'junction') return;
   record();
   // breadboard / delikli kart: üstüne takılı parçalar da kartın merkezi etrafında onunla döner
-  const riders = getPart(c.type).breadboard ? view._withRiders([c.id]).filter((id) => id !== c.id).map((id) => circuit.getComponent(id)) : [];
+  const riders = getPart(c.type).breadboard && pref('carryRiders') ? view._withRiders([c.id]).filter((id) => id !== c.id).map((id) => circuit.getComponent(id)) : [];
   if (riders.length) {
     const { x: cx, z: cz } = c.pos;
     const rot = (p) => ({ x: cx + (p.z - cz), z: cz - (p.x - cx) });
@@ -2328,7 +2329,70 @@ $('#btn-run').addEventListener('click', () => {
 });
 $('#sim-speed').addEventListener('change', (e) => {
   speed = parseFloat(e.target.value);
+  $('#p-speed').value = e.target.value;
 });
+
+// ------------------------------------------------------------------ ayarlar: açılır bölümler ve tercihler
+
+{
+  // simülasyon hızı: üst çubuktaki seçimin aynası (Android'de üst çubukta yer yok)
+  const sp = $('#p-speed');
+  sp.innerHTML = $('#sim-speed').innerHTML;
+  sp.value = $('#sim-speed').value;
+  sp.addEventListener('change', () => {
+    $('#sim-speed').value = sp.value;
+    $('#sim-speed').dispatchEvent(new Event('change'));
+  });
+  // bölümlerin açık/kapalı durumu hatırlanır
+  const SEC_KEY = 'devre3b.settingsOpen';
+  let open = null;
+  try {
+    open = JSON.parse(localStorage.getItem(SEC_KEY) || 'null');
+  } catch {
+    open = null;
+  }
+  const secs = [...document.querySelectorAll('#settings-pop .set-sec')];
+  if (open) for (const d of secs) d.open = open.includes(d.dataset.sec);
+  for (const d of secs)
+    d.addEventListener('toggle', () => {
+      try {
+        localStorage.setItem(SEC_KEY, JSON.stringify(secs.filter((x) => x.open).map((x) => x.dataset.sec)));
+      } catch {
+        /* yok */
+      }
+    });
+  // tercih kontrolleri: id="p-<anahtar>"
+  const sync = () => {
+    for (const k of Object.keys(PREF_DEFAULTS)) {
+      const el = document.getElementById(`p-${k}`);
+      if (!el) continue;
+      if (el.type === 'checkbox') el.checked = pref(k);
+      else el.value = pref(k);
+    }
+  };
+  for (const k of Object.keys(PREF_DEFAULTS)) {
+    const el = document.getElementById(`p-${k}`);
+    el?.addEventListener('change', () => setPref(k, el.type === 'checkbox' ? el.checked : el.value));
+  }
+  const apply = () => {
+    const root = document.documentElement;
+    root.dataset.labelSize = pref('labelSize');
+    root.classList.toggle('no-view-cube', !pref('viewCube'));
+    view.controls.enableDamping = pref('damping');
+    view.prefs = { declutter: pref('declutter'), carryRiders: pref('carryRiders'), haptics: pref('haptics') };
+    view.invalidate?.();
+  };
+  onPref(() => {
+    sync();
+    apply();
+  });
+  sync();
+  apply();
+  $('#p-reset').addEventListener('click', () => {
+    resetPrefs();
+    toast(t('Ayarlar varsayılana döndü.'));
+  });
+}
 $('#btn-reset').addEventListener('click', () => {
   sim.reset();
   lastSerialKey = '';

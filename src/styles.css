@@ -304,8 +304,8 @@ button.link:hover { background: none; text-decoration: underline; }
 .slider { width: 100%; }
 .actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .swatches { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
-.sw { width: 20px; height: 20px; border-radius: 2px; padding: 0; border: 1px solid rgba(0, 0, 0, 0.4); }
-.sw.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--accent); }
+button.sw { width: 20px; height: 20px; border-radius: 2px; padding: 0; border: 1px solid rgba(0, 0, 0, 0.4); }
+button.sw.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--accent); }
 .big-reading { font: 600 22px var(--mono); font-variant-numeric: tabular-nums; margin: 4px 0 10px; color: var(--text-strong); padding: 6px 10px; background: var(--input-bg); border: 1px solid var(--line); border-radius: var(--radius); }
 
 .warn { background: color-mix(in srgb, var(--warn) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-left: 3px solid var(--warn); color: var(--text); padding: 6px 9px; border-radius: var(--radius); margin-bottom: 6px; font-size: 12px; }
@@ -890,7 +890,7 @@ button.ghost { border-radius: 8px; }
 .tag { border-radius: 999px; padding: 1px 7px; text-transform: none; letter-spacing: 0; }
 kbd { border-radius: 4px; background: var(--panel-3); border-color: var(--line-2); padding: 1px 5px; font-size: 10.5px; color: var(--muted); box-shadow: 0 1px 0 var(--line-2); }
 .serial { border-radius: 8px; }
-.sw { border-radius: 5px; }
+button.sw { border-radius: 5px; }
 
 /* pencereler */
 .modal { background: rgba(4, 4, 6, 0.55); backdrop-filter: blur(4px); }
@@ -1142,6 +1142,23 @@ html, body { overscroll-behavior: none; }
 #btn-palette { min-width: 0 !important; width: 38px; padding: 0 !important; border: 0 !important; background: transparent !important; }
 .settings-wrap { position: relative; }
 .pop.settings { right: 0; width: 320px; padding: 12px 14px; }
+.pop.settings .set-sec { border-top: 1px solid var(--line); }
+.pop.settings .set-sec:first-child { border-top: 0; }
+.pop.settings .set-sec > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 10px 2px; user-select: none; }
+.pop.settings .set-sec > summary::-webkit-details-marker { display: none; }
+.pop.settings .set-sec > summary::after { content: ''; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform 0.15s; margin-right: 4px; }
+.pop.settings .set-sec[open] > summary::after { transform: rotate(-135deg); }
+.pop.settings .set-sec[open] > summary { color: var(--text-strong); }
+.pop.settings .set-sec > :not(summary) { margin-bottom: 8px; }
+.pop.settings .set-hint { white-space: normal; overflow-wrap: anywhere; max-width: 100%; font-size: 11.5px; color: var(--muted); margin: 2px 2px 8px; line-height: 1.4; }
+.pop.settings .set-reset { width: 100%; margin-top: 6px; }
+.pop.settings .only-aland { display: none; }
+:root.aland .pop.settings .only-aland { display: flex; }
+.sw span { flex: 1; min-width: 0; }
+:root.no-view-cube .view-cube { display: none !important; }
+/* sahne etiketlerinin boyutu (Ayarlar → Etiket boyutu) */
+:root[data-label-size='small'] .comp-label { font-size: 9px; padding: 0 4px; }
+:root[data-label-size='large'] .comp-label { font-size: 13px; padding: 2px 7px; }
 .pop.settings h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 6px 0 8px; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 13px; }
 .set-row select { width: auto; min-width: 140px; }

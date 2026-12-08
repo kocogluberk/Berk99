@@ -58,20 +58,50 @@
         <div class="settings-wrap">
           <button id="btn-settings" class="ib" data-icon="gear" title="Ayarlar" aria-haspopup="dialog"></button>
           <div id="settings-pop" class="pop settings" role="dialog" aria-label="Ayarlar" hidden>
-            <h3>Görünüm</h3>
-            <div class="set-row"><span>Tema</span><button id="btn-theme" class="small" data-icon="theme" data-text="Açık / koyu" title="Açık / koyu tema"></button></div>
-            <div class="set-row"><span>Dil</span><select id="lang" aria-label="Dil / Language" title="Dil / Language"><option value="tr">Türkçe</option><option value="en">English</option></select></div>
-            <div class="set-row"><span>Görüntü kalitesi</span><select id="quality" aria-label="Görüntü kalitesi" title="Görüntü kalitesi (Otomatik: kare hızı düşünce kendiliğinden düşer; elle seçersen sabit kalır)"><option value="auto">Otomatik</option><option value="high">Yüksek</option><option value="balanced">Dengeli</option><option value="low">Pil tasarrufu</option></select></div>
-            <div id="toggles" class="set-toggles">
-              <label class="sw"><input type="checkbox" id="t-flow" checked /><span>Akım animasyonu</span></label>
-              <label class="sw"><input type="checkbox" id="t-labels" checked /><span>Parça etiketleri</span></label>
-              <label class="sw"><input type="checkbox" id="t-volt" /><span>Kabloları gerilime göre renklendir</span></label>
-              <label class="sw"><input type="checkbox" id="t-sound" checked /><span>Ses</span></label>
-              <label class="sw"><input type="checkbox" id="t-safety" checked /><span>🛡 Güvenlik modu</span></label>
-            </div>
-            <div class="set-row"><span>Buzzer ses seviyesi</span><input type="range" id="vol" min="0" max="100" value="50" aria-label="Buzzer ses seviyesi" title="Buzzer ses seviyesi" /></div>
-            <h3>Dışa aktar</h3>
-            <div class="set-row"><select id="export-menu" aria-label="Dışa aktar" title="Dışa aktar"><option value="" data-i18n="export.title">Dışa aktar…</option><option value="svg" data-i18n="export.svg">Şema (SVG)</option><option value="pdf" data-i18n="export.pdf">Şema + malzeme listesi (PDF)</option><option value="spice" data-i18n="export.spice">SPICE netlist (.cir)</option><option value="pcb" data-i18n="export.pcb">PCB tasarla (Gerber)…</option></select><button id="btn-shot" class="small" data-icon="camera" data-text="Ekran görüntüsü" title="Ekran görüntüsü kaydet"></button></div>
+            <details class="set-sec" data-sec="view" open>
+              <summary>Görünüm</summary>
+              <div class="set-row"><span>Tema</span><button id="btn-theme" class="small" data-icon="theme" data-text="Açık / koyu" title="Açık / koyu tema"></button></div>
+              <div class="set-row"><span>Dil</span><select id="lang" aria-label="Dil / Language" title="Dil / Language"><option value="tr">Türkçe</option><option value="en">English</option></select></div>
+              <div class="set-row"><span>Görüntü kalitesi</span><select id="quality" aria-label="Görüntü kalitesi" title="Görüntü kalitesi (Otomatik: kare hızı düşünce kendiliğinden düşer; elle seçersen sabit kalır)"><option value="auto">Otomatik</option><option value="high">Yüksek</option><option value="balanced">Dengeli</option><option value="low">Pil tasarrufu</option></select></div>
+              <div class="set-row"><span>Etiket boyutu</span><select id="p-labelSize" aria-label="Etiket boyutu" title="Sahnedeki parça etiketlerinin yazı boyutu"><option value="small">Küçük</option><option value="normal">Normal</option><option value="large">Büyük</option></select></div>
+              <div id="toggles" class="set-toggles">
+                <label class="sw"><input type="checkbox" id="t-labels" checked /><span>Parça etiketleri</span></label>
+                <label class="sw"><input type="checkbox" id="p-declutter" checked /><span>Etiketler üst üste binmesin</span></label>
+                <label class="sw"><input type="checkbox" id="t-flow" checked /><span>Akım animasyonu</span></label>
+                <label class="sw"><input type="checkbox" id="t-volt" /><span>Kabloları gerilime göre renklendir</span></label>
+                <label class="sw only-aland"><input type="checkbox" id="p-viewCube" checked /><span>Görünüm küpü</span></label>
+              </div>
+            </details>
+            <details class="set-sec" data-sec="sim">
+              <summary>Simülasyon</summary>
+              <div class="set-row"><span>Simülasyon hızı</span><select id="p-speed" aria-label="Simülasyon hızı" title="Simülasyon hızı"></select></div>
+              <div class="set-toggles">
+                <label class="sw"><input type="checkbox" id="t-safety" checked /><span>🛡 Güvenlik modu</span></label>
+              </div>
+              <p class="set-hint">Güvenlik modu gerçekte tehlikeli olacak durumları (aşırı akım, ısınma, yüksek gerilim) uyarır.</p>
+            </details>
+            <details class="set-sec" data-sec="edit">
+              <summary>Düzenleme</summary>
+              <div class="set-toggles">
+                <label class="sw"><input type="checkbox" id="p-avoidOverlap" checked /><span>Yeni parçayı boş yere koy</span></label>
+                <label class="sw"><input type="checkbox" id="p-dropNudge" checked /><span>Üst üste bırakılan parçayı yana kaydır</span></label>
+                <label class="sw"><input type="checkbox" id="p-carryRiders" checked /><span>Breadboard’la takılı parçaları birlikte taşı</span></label>
+                <label class="sw"><input type="checkbox" id="p-damping" checked /><span>Kamera yumuşak dönsün</span></label>
+                <label class="sw"><input type="checkbox" id="p-haptics" checked /><span>Dokunuşta titreşim</span></label>
+              </div>
+            </details>
+            <details class="set-sec" data-sec="sound">
+              <summary>Ses</summary>
+              <div class="set-toggles">
+                <label class="sw"><input type="checkbox" id="t-sound" checked /><span>Ses</span></label>
+              </div>
+              <div class="set-row"><span>Buzzer ses seviyesi</span><input type="range" id="vol" min="0" max="100" value="50" aria-label="Buzzer ses seviyesi" title="Buzzer ses seviyesi" /></div>
+            </details>
+            <details class="set-sec" data-sec="export">
+              <summary>Dışa aktar</summary>
+              <div class="set-row"><select id="export-menu" aria-label="Dışa aktar" title="Dışa aktar"><option value="" data-i18n="export.title">Dışa aktar…</option><option value="svg" data-i18n="export.svg">Şema (SVG)</option><option value="pdf" data-i18n="export.pdf">Şema + malzeme listesi (PDF)</option><option value="spice" data-i18n="export.spice">SPICE netlist (.cir)</option><option value="pcb" data-i18n="export.pcb">PCB tasarla (Gerber)…</option></select><button id="btn-shot" class="small" data-icon="camera" data-text="Ekran görüntüsü" title="Ekran görüntüsü kaydet"></button></div>
+            </details>
+            <button type="button" id="p-reset" class="small ghost set-reset">Ayarları varsayılana döndür</button>
           </div>
         </div>
         <button id="btn-help" class="ib" data-icon="help" title="Nasıl kullanılır?"></button>

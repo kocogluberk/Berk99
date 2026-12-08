@@ -155,7 +155,7 @@ export class CircuitView {
     if (!c.enableDamping) return;
     c.enableDamping = false;
     c.update();
-    c.enableDamping = true;
+    c.enableDamping = this.prefs?.damping ?? true;
   }
 
   /** Kamera son çizimden beri gözle fark edilir biçimde hareket etti mi? (sönümleme kuyruğu ~sonsuza dek sürer) */
@@ -1534,7 +1534,7 @@ export class CircuitView {
           this.controls.enabled = true;
           // tuval dokunmayı yakalamış kalır: parmak kalkınca pointerup tuvale gelir (OrbitControls ve dokunma kaydı temizlenir)
           if (!el.hasPointerCapture?.(p.id)) this.touchIds?.delete(p.id);
-          navigator.vibrate?.(15);
+          if (this.prefs?.haptics !== false) navigator.vibrate?.(15);
           fire(p.x, p.y);
         }, 520);
       }
@@ -1723,7 +1723,7 @@ export class CircuitView {
       const sel = this.selectedIds();
       const base = sel.length > 1 && sel.includes(c.id) && !e.shiftKey ? sel : [c.id];
       // breadboard / delikli kart taşınırken üstüne takılı parçalar da onunla gelir
-      const ids = this._withRiders(base);
+      const ids = this.prefs?.carryRiders === false ? base : this._withRiders(base);
       if (ids.length > 1) {
         const set = new Set(ids);
         this.drag.group = ids.map((id) => {
@@ -2238,6 +2238,12 @@ export class CircuitView {
    * (CSS2DRenderer'ın her karede yazdığı `transform`a dokunmaz).
    */
   _declutterLabels() {
+    if (this.prefs?.declutter === false) {
+      if (this._declutterOn) for (const l of this.labels.values()) this._setLabelOff(l.element, 0, 0, true);
+      this._declutterOn = false;
+      return;
+    }
+    this._declutterOn = true;
     const now = performance.now();
     const wait = 120 - (now - (this._declutterT || 0));
     if (wait > 0) {

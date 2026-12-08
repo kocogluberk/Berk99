@@ -196,7 +196,7 @@
 :root.aland #appbar { grid-area: bar; margin: 0 !important; padding: 0 2px !important; height: 58px !important; min-height: 0 !important; background: transparent !important; border: 0 !important; gap: 10px; position: relative; z-index: 30; }
 :root.aland #fileops, :root.aland #simmode, :root.aland #sim-speed, :root.aland #btn-reset, :root.aland #btn-palette, :root.aland #btn-save2, :root.aland #btn-help { display: none !important; }
 :root.aland #btn-settings { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0; pointer-events: none; }
-:root.aland .pop.settings { position: fixed; top: calc(64px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); max-height: calc(100dvh - 90px); overflow-y: auto; }
+:root.aland .pop.settings { position: fixed; top: calc(64px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: min(380px, calc(100vw - 24px)); max-height: calc(100dvh - 76px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain; z-index: 60; }
 :root.aland .brand { gap: 10px; padding-right: 6px; }
 :root.aland .brand .logo { color: var(--md-primary); }
 :root.aland .brand b { display: inline !important; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
@@ -455,7 +455,8 @@
 :root.aland .modal-card button, :root.aland #side button, :root.aland #setup button { min-height: 40px; }
 :root.aland button.small { min-height: 40px; padding: 0 14px; font-size: 14px; }
 :root.aland .modal-card select, :root.aland #side select, :root.aland .modal-card input:not([type='checkbox']):not([type='radio']):not([type='range']), :root.aland #side input:not([type='checkbox']):not([type='radio']):not([type='range']) { min-height: 44px; font-size: 15px; }
-:root.aland input[type='checkbox'], :root.aland input[type='radio'] { width: 20px; height: 20px; }
+:root.aland input[type='checkbox']:not(.sw input), :root.aland input[type='radio'] { width: 20px; height: 20px; }
+:root.aland .sw input { width: 52px; height: 32px; box-sizing: border-box; }
 
 /* segment düğmeleri: MD3 segmented button (ortak) */
 :root.md3 .pcb-seg, :root.md3 .mini-tabs, :root.md3 .dl-seg { border: 1px solid var(--md-outline); border-radius: 20px; padding: 0; gap: 0; overflow: hidden; background: transparent; }
