@@ -2207,6 +2207,15 @@ details.dw-api code { font-size: 11px; }
 .rs-legend { position: absolute; left: 10px; bottom: 10px; max-width: min(300px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; padding: 8px 10px; border-radius: 10px; background: rgba(12, 14, 34, 0.82); color: #e6e9ff; font-size: 11.5px; line-height: 1.35; cursor: pointer; backdrop-filter: blur(6px); }
 .rs-legend.collapsed .rs-row:nth-child(n + 4), .rs-legend.collapsed .rs-note, .rs-legend.collapsed .rs-bars, .rs-legend.collapsed .rs-circ > :nth-child(n + 4), .rs-legend.collapsed .rs-sub2 { display: none; }
 .rs-legend.collapsed::after { content: '⋯ ' attr(data-more); display: block; color: #9aa3d6; font-size: 10px; margin-top: 2px; }
+.rs-movebar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 20px); padding: 6px 8px; border-radius: 12px; background: rgba(12, 14, 34, 0.88); color: #e6e9ff; font-size: 12px; backdrop-filter: blur(6px); z-index: 2; }
+.rs-movebar[hidden] { display: none; }
+.rs-movebar button { width: auto; flex: none; }
+.rs-mv-info { padding: 0 4px; max-width: 260px; }
+.rs-mv-info.bad { color: #ff9aa5; }
+.room-sim.moving .rs-legend { display: none; }
+.room-sim.narrow .rs-movebar button span { display: none; }
+.room-sim.narrow .rs-movebar { top: auto; bottom: 8px; flex-wrap: nowrap; padding: 4px 6px; }
+.room-sim.narrow .rs-mv-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-sim.narrow .rs-tools button > span { display: none; }
 .room-sim.narrow .rs-sub { display: none; }
 .rs-legend[hidden] { display: none; }

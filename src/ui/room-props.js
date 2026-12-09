@@ -3,6 +3,7 @@
 // Birimler metre. Duvara takılan parçalar +z yönüne bakar (duvar yüzeyi z = 0); tavana takılanlar −y yönüne.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { FACE_RY, footprint, kitchenRun, resolveLayout, windowFor } from './room-layout.js';
 
 // ---------------------------------------------------------------- yardımcılar
 
@@ -1130,263 +1131,318 @@ function deskSet(withMonitor = true) {
   return g;
 }
 
-function kitchen(len) {
+/**
+ * Mutfak tezgâhı (alt dolaplar, tezgâh, evye, ocak, üst dolaplar, davlumbaz). Yerel x: tezgâhın ortası 0.
+ * win: pencerenin tezgâha göre yerel aralığı [a, b] — üst dolap ve davlumbaz pencerenin önüne gelmez.
+ */
+function kitchen(len, win = null) {
   const g = new THREE.Group();
   const front = mat(0xf2f0eb, 0.35);
   const top = mat(0x3a3b3f, 0.25, 0, { clearcoat: 0.6 });
   const n = Math.max(2, Math.floor(len / 0.6));
   const w = n * 0.6;
+  const clear = (x0, x1) => !win || x1 <= win[0] + 0.01 || x0 >= win[1] - 0.01;
   g.add(at(box(w, 0.1, 0.56, mat(0x2a2b2e, 0.6)), 0, 0.05, 0));
+  const stoveX = w / 2 - 0.9;
   for (let i = 0; i < n; i++) {
-    g.add(at(rbox(0.596, 0.76, 0.56, 0.004, front), -w / 2 + 0.3 + i * 0.6, 0.48, 0));
-    g.add(at(box(0.2, 0.012, 0.02, mat(0x9ea3aa, 0.3, 0.9)), -w / 2 + 0.3 + i * 0.6, 0.8, 0.29));
-    if (i !== n - 2) g.add(at(rbox(0.596, 0.7, 0.34, 0.004, front), -w / 2 + 0.3 + i * 0.6, 1.85, -0.11));
+    const cx = -w / 2 + 0.3 + i * 0.6;
+    g.add(at(rbox(0.596, 0.76, 0.56, 0.004, front), cx, 0.48, 0));
+    g.add(at(box(0.2, 0.012, 0.02, mat(0x9ea3aa, 0.3, 0.9)), cx, 0.8, 0.29));
+    // ocak üstünde üst dolap yerine davlumbaz; pencere önünde üst dolap yok
+    if (Math.abs(cx - stoveX) > 0.31 && clear(cx - 0.3, cx + 0.3)) g.add(at(rbox(0.596, 0.7, 0.34, 0.004, front), cx, 1.85, -0.11));
   }
   g.add(at(rbox(w + 0.02, 0.04, 0.62, 0.004, top), 0, 0.88, 0.02));
-  // evye + ocak
+  // evye (pencerenin altında) + ocak
   g.add(at(box(0.5, 0.005, 0.4, mat(0xbfc3c8, 0.2, 1)), -w / 2 + 0.6, 0.902, 0));
   g.add(at(cyl(0.012, 0.012, 0.3, mat(0xbfc3c8, 0.2, 1), 10), -w / 2 + 0.6, 1.05, -0.2));
-  g.add(at(box(0.58, 0.006, 0.5, mat(0x0a0a0c, 0.05, 0, { clearcoat: 1 })), w / 2 - 0.9, 0.903, 0));
+  g.add(at(box(0.58, 0.006, 0.5, mat(0x0a0a0c, 0.05, 0, { clearcoat: 1 })), stoveX, 0.903, 0));
   for (const [x, z] of [[-0.14, -0.11], [0.14, -0.11], [-0.14, 0.11], [0.14, 0.11]]) {
     const c = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.075, 28), mat(0x55575c, 0.4));
     c.rotation.x = -Math.PI / 2;
-    g.add(at(c, w / 2 - 0.9 + x, 0.907, z));
+    g.add(at(c, stoveX + x, 0.907, z));
   }
-  // tezgâh arası seramik
-  g.add(at(box(w, 0.6, 0.01, mat(0xffffff, 0.15, 0, { map: tileTex('wall') })), 0, 1.2, -0.28));
+  // tezgâh arası seramik (pencerenin altında kesilir)
+  const tile = mat(0xffffff, 0.15, 0, { map: tileTex('wall') });
+  const segs = win ? [[-w / 2, Math.max(-w / 2, win[0])], [Math.min(w / 2, win[1]), w / 2]] : [[-w / 2, w / 2]];
+  for (const [x0, x1] of segs) if (x1 - x0 > 0.05) g.add(at(box(x1 - x0, win ? 0.0 + 0.6 : 0.6, 0.01, tile), (x0 + x1) / 2, 1.2, -0.28));
   // davlumbaz (ocak üstü)
-  g.add(at(hood(0.6), w / 2 - 0.9, 1.62, -0.03));
-  // tezgâh üstü: meyve kâsesi, kesme tahtası
+  if (clear(stoveX - 0.3, stoveX + 0.3)) g.add(at(hood(0.6), stoveX, 1.62, -0.03));
+  // tezgâh üstü: kesme tahtası, meyve kâsesi
   g.add(at(rbox(0.36, 0.02, 0.24, 0.006, woodM(0xc49a6c)), -w / 2 + 1.25, 0.91, -0.05));
+  const bx = Math.min(w / 2 - 0.3, -w / 2 + 1.75);
   const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat(0xf1ede4, 0.3, 0, { side: THREE.DoubleSide }));
-  g.add(at(bowl, 0.1 - (w > 2.4 ? 0.3 : 0), 1.0, 0.0));
-  for (const [x, z, c] of [[0.07, 0.02, 0xd94841], [0.13, -0.02, 0xf2c14e], [0.09, -0.04, 0x7bb04a]]) g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 10), mat(c, 0.4)), x - (w > 2.4 ? 0.3 : 0), 0.94, z));
+  g.add(at(bowl, bx, 1.0, 0.0));
+  for (const [x, z, c] of [[-0.03, 0.02, 0xd94841], [0.03, -0.02, 0xf2c14e], [-0.01, -0.04, 0x7bb04a]]) g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 10), mat(c, 0.4)), bx + x, 0.94, z));
   return g;
 }
 
-function bathroom(L, W) {
-  const g = new THREE.Group();
+function vanity() {
   const cer = mat(0xfbfbfa, 0.12, 0, { clearcoat: 0.8 });
-  // lavabo dolabı + ayna
   const v = new THREE.Group();
   v.add(at(rbox(0.8, 0.45, 0.46, 0.01, woodM(0x8a6a4c)), 0, 0.62, 0));
   v.add(at(rbox(0.82, 0.12, 0.48, 0.03, cer), 0, 0.9, 0.01));
   v.add(at(cyl(0.01, 0.01, 0.15, mat(0xd6d8dc, 0.15, 1), 10), 0, 1.02, -0.18));
   v.add(at(box(0.8, 0.7, 0.02, mat(0xffffff, 0.02, 1)), 0, 1.55, -0.22));
-  g.add(at(v, -L / 2 + 1.2, 0, -W / 2 + 0.24));
-  // klozet
+  return v;
+}
+
+function toilet() {
+  const cer = mat(0xfbfbfa, 0.12, 0, { clearcoat: 0.8 });
   const wc = new THREE.Group();
   wc.add(at(rbox(0.38, 0.4, 0.55, 0.12, cer), 0, 0.2, 0.05));
   wc.add(at(rbox(0.38, 0.05, 0.52, 0.03, cer), 0, 0.42, 0.06));
   wc.add(at(box(0.5, 0.12, 0.16, mat(0xffffff, 0.3)), 0, 1.1, -0.26));
-  wc.rotation.y = -Math.PI / 2;
-  g.add(at(wc, L / 2 - 0.3, 0, -0.2));
-  // duş teknesi + cam
+  return wc;
+}
+
+function shower() {
+  const cer = mat(0xfbfbfa, 0.12, 0, { clearcoat: 0.8 });
   const sh = new THREE.Group();
   sh.add(at(box(0.9, 0.05, 0.9, cer), 0, 0.025, 0));
   sh.add(at(box(0.9, 2.0, 0.008, new THREE.MeshPhysicalMaterial({ color: 0xdff0f2, roughness: 0.05, transparent: true, opacity: 0.25 })), 0, 1.05, 0.45));
+  sh.add(at(box(0.008, 2.0, 0.9, new THREE.MeshPhysicalMaterial({ color: 0xdff0f2, roughness: 0.05, transparent: true, opacity: 0.25 })), -0.45, 1.05, 0));
   sh.add(at(cyl(0.12, 0.12, 0.01, mat(0xd6d8dc, 0.15, 1), 24), 0, 2.05, -0.3));
-  g.add(at(sh, L / 2 - 0.5, 0, -W / 2 + 0.5));
-  const tw = towelSet();
-  g.add(at(tw, -L / 2 + 0.02, 0, 0.1).rotateY(Math.PI / 2));
-  const bm = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.012, 0.45), fabric(0x9cc2cf));
-  g.add(at(bm, L / 2 - 0.5, 0.006, -W / 2 + 1.25));
-  return g;
+  return sh;
 }
 
-function classroom(L, W) {
+function schoolDesk() {
   const g = new THREE.Group();
-  const cols = Math.max(1, Math.floor((L - 1.6) / 1.5));
-  const rows = Math.max(1, Math.floor((W - 2.2) / 1.2));
-  for (let i = 0; i < cols; i++)
-    for (let j = 0; j < rows; j++) {
-      const x = -((cols - 1) * 1.5) / 2 + i * 1.5;
-      const z = -W / 2 + 2.0 + j * 1.2;
-      g.add(at(tableModel(1.2, 0.5, 0.74, mat(0xd9c6a6, 0.5), mat(0x3a4a6b, 0.4, 0.5)), x, 0, z));
-      for (const sx of [-0.3, 0.3]) {
-        const c = chair(0x3a4a6b);
-        c.rotation.y = Math.PI;
-        g.add(at(c, x + sx, 0, z + 0.45));
-      }
-    }
-  return g;
-}
-
-function shopShelves(L, W) {
-  const g = new THREE.Group();
-  const r = rng(17);
-  const cols = [0xd94841, 0x3d7dd8, 0xf2c14e, 0x5fb36a, 0xeeeeee, 0x8a5cc7];
-  const n = Math.max(1, Math.floor((L - 1.5) / 2.2));
-  for (let k = 0; k < n; k++) {
-    const sg = new THREE.Group();
-    sg.add(at(box(1.8, 1.5, 0.05, mat(0xe7e7e5, 0.5)), 0, 0.75, 0));
-    for (let s = 0; s < 4; s++) {
-      const y = 0.15 + s * 0.4;
-      for (const side of [-1, 1]) {
-        sg.add(at(box(1.8, 0.02, 0.36, mat(0xf2f2f0, 0.4)), 0, y, side * 0.2));
-        for (let p = 0; p < 9; p++) sg.add(at(rbox(0.16, 0.18 + r() * 0.1, 0.25, 0.01, mat(cols[Math.floor(r() * cols.length)], 0.5)), -0.8 + p * 0.2, y + 0.12, side * 0.2));
-      }
-    }
-    sg.rotation.y = Math.PI / 2;
-    g.add(at(sg, -L / 2 + 1.4 + k * 2.2, 0, -0.2));
+  g.add(tableModel(1.2, 0.5, 0.74, mat(0xd9c6a6, 0.5), mat(0x3a4a6b, 0.4, 0.5)));
+  for (const sx of [-0.3, 0.3]) {
+    const c = chair(0x3a4a6b);
+    c.rotation.y = Math.PI;
+    g.add(at(c, sx, 0, 0.45));
   }
   return g;
 }
 
-function workshop(L, W) {
-  const g = new THREE.Group();
+function whiteboard(w) {
+  const b = new THREE.Group();
+  b.add(at(box(w, 1.2, 0.03, mat(0xf8f8f6, 0.12, 0, { clearcoat: 0.8 })), 0, 0.6, 0.015));
+  b.add(at(box(w + 0.06, 0.04, 0.08, mat(0x9ea3aa, 0.3, 0.9)), 0, -0.02, 0.04));
+  return b;
+}
+
+function shopShelf(seed) {
+  const r = rng(seed);
+  const cols = [0xd94841, 0x3d7dd8, 0xf2c14e, 0x5fb36a, 0xeeeeee, 0x8a5cc7];
+  const sg = new THREE.Group();
+  sg.add(at(box(1.8, 1.5, 0.05, mat(0xe7e7e5, 0.5)), 0, 0.75, 0));
+  for (let s = 0; s < 4; s++) {
+    const y = 0.15 + s * 0.4;
+    for (const side of [-1, 1]) {
+      sg.add(at(box(1.8, 0.02, 0.36, mat(0xf2f2f0, 0.4)), 0, y, side * 0.2));
+      for (let p = 0; p < 9; p++) sg.add(at(rbox(0.16, 0.18 + r() * 0.1, 0.25, 0.01, mat(cols[Math.floor(r() * cols.length)], 0.5)), -0.8 + p * 0.2, y + 0.12, side * 0.2));
+    }
+  }
+  return sg;
+}
+
+function counter() {
+  const c = new THREE.Group();
+  c.add(at(rbox(1.6, 1.0, 0.6, 0.02, mat(0x3a3d44, 0.4, 0.2)), 0, 0.5, 0));
+  c.add(at(rbox(1.66, 0.04, 0.66, 0.01, woodM(0xb79063)), 0, 1.02, 0));
+  // yazar kasa
+  c.add(at(rbox(0.32, 0.12, 0.3, 0.02, mat(0x2b2b2e, 0.4)), 0.45, 1.1, 0));
+  c.add(at(rbox(0.26, 0.17, 0.02, 0.01, mat(0x0b0e14, 0.2, 0, { emissive: 0x2a4f7a, emissiveIntensity: 0.4 })), 0.45, 1.25, -0.08));
+  return c;
+}
+
+function workbench() {
   const bench = new THREE.Group();
   bench.add(tableModel(2, 0.75, 0.9, woodM(0xb79063), mat(0x3b4f6e, 0.45, 0.6)));
-  bench.add(at(box(2, 0.9, 0.02, mat(0x9aa3ad, 0.6, 0.3)), 0, 1.45, -0.38));
+  // delikli takım panosu (tezgâhın arkasında, duvara dayalı)
+  bench.add(at(box(2, 0.9, 0.02, mat(0x9aa3ad, 0.6, 0.3)), 0, 1.45, -0.36));
   const r = rng(29);
-  for (let i = 0; i < 14; i++) bench.add(at(box(0.03 + r() * 0.05, 0.12 + r() * 0.2, 0.02, mat([0xd94841, 0x2b2b2e, 0xf2c14e][i % 3], 0.4, 0.4)), -0.9 + i * 0.13, 1.3 + r() * 0.3, -0.36));
-  g.add(at(bench, 0, 0, -W / 2 + 0.45));
+  for (let i = 0; i < 14; i++) bench.add(at(box(0.03 + r() * 0.05, 0.12 + r() * 0.2, 0.02, mat([0xd94841, 0x2b2b2e, 0xf2c14e][i % 3], 0.4, 0.4)), -0.9 + i * 0.13, 1.3 + r() * 0.3, -0.34));
+  return bench;
+}
+
+function machine() {
   const mach = new THREE.Group();
   mach.add(at(rbox(0.6, 1.2, 0.6, 0.03, mat(0x4f7a5a, 0.5, 0.3)), 0, 0.6, 0));
   mach.add(at(cyl(0.05, 0.05, 0.35, mat(0xbfc3c8, 0.25, 1), 16), 0, 1.4, 0.15));
-  g.add(at(mach, L / 2 - 0.6, 0, 0));
-  return g;
+  return mach;
 }
 
-function storeRacks(L, W) {
-  const g = new THREE.Group();
-  const r = rng(31);
-  const n = Math.max(1, Math.floor((W - 1.4) / 2.4));
-  for (let k = 0; k < n; k++) {
-    const rk = new THREE.Group();
-    const len = Math.max(2, L - 2.4);
-    const orange = mat(0xe8742a, 0.5, 0.4);
-    const blue = mat(0x2d4f8f, 0.5, 0.4);
-    for (let i = 0; i <= Math.round(len / 1.8); i++) rk.add(at(box(0.08, 2.4, 0.9, blue), -len / 2 + (i * len) / Math.round(len / 1.8), 1.2, 0));
-    for (const y of [0.1, 0.9, 1.7]) {
-      rk.add(at(box(len, 0.06, 0.9, orange), 0, y, 0));
-      for (let p = 0; p < len / 0.7; p++) rk.add(at(box(0.6, 0.5 + r() * 0.2, 0.7, mat([0xc9a26a, 0xb08a58, 0xd8c3a0][p % 3], 0.85)), -len / 2 + 0.4 + p * 0.7, y + 0.33, 0));
-    }
-    g.add(at(rk, 0.2, 0, -W / 2 + 1.0 + k * 2.4));
+function storeRack(len, seed) {
+  const r = rng(seed);
+  const rk = new THREE.Group();
+  const orange = mat(0xe8742a, 0.5, 0.4);
+  const blue = mat(0x2d4f8f, 0.5, 0.4);
+  const nUp = Math.max(1, Math.round(len / 1.8));
+  for (let i = 0; i <= nUp; i++) rk.add(at(box(0.08, 2.4, 0.9, blue), -len / 2 + (i * len) / nUp, 1.2, 0));
+  for (const y of [0.1, 0.9, 1.7]) {
+    rk.add(at(box(len, 0.06, 0.9, orange), 0, y, 0));
+    for (let p = 0; p < Math.floor((len - 0.1) / 0.7); p++) rk.add(at(box(0.6, 0.5 + r() * 0.2, 0.7, mat([0xc9a26a, 0xb08a58, 0xd8c3a0][p % 3], 0.85)), -len / 2 + 0.4 + p * 0.7, y + 0.33, 0));
   }
-  return g;
+  return rk;
 }
 
 function rug(w, d, tone) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), mat(0xffffff, 0.98, 0, { map: rugTex(tone) }));
   m.position.y = 0.006;
   m.receiveShadow = true;
-  return m;
+  const g = new THREE.Group();
+  g.add(m);
+  return g;
 }
 
 /**
- * Mekân türüne göre mobilya (LUX_PRESETS anahtarları). Kapı ön duvarın solunda, pencere arka duvarın ortasında,
- * pano sol duvarın ön ucundadır; mobilya bunları kapatmayacak biçimde yerleşir.
+ * Mekân türüne göre mobilya (LUX_PRESETS anahtarları). Her eşya ayrı ve taşınabilir bir parçadır:
+ * { id, label, type: 'floor' | 'rug' | 'wall', obj, x, z, ry | face, along, y, w, h, fixed? }.
+ * Zemin eşyalarının box'ı (dönüşsüz yerel ayak izi + yükseklik) burada ölçülür; yerleşim room-layout.js'te çözülür.
+ * Arkası −z yönündedir: duvara dayalı eşya o duvara FACE_RY dönüşüyle bakar.
  */
-export function furnish(room, L, W) {
-  const g = new THREE.Group();
+export function furnishItems(room, L, W, H = 2.8) {
+  const items = [];
   const fit = (w, d) => L >= w && W >= d;
-  const winW = Math.min(1.8, L * 0.4);
-  // duvara asılanlar duvar grubuna takılır (duvar gizlenince onlar da gizlenir): { face, along, y, obj }
-  const wallItems = [];
-  g.userData.wallItems = wallItems;
-  const onWall = (face, along, y, obj) => wallItems.push({ face, along, y, obj });
-  // pencere altına radyatör; sol duvara (pano ve zayıf akım kutusundan uzak) tablo
-  const rad = () => onWall('N', 0, 0, radiator(Math.max(0.6, Math.min(1.4, winW - 0.2)), 0.55));
-  const artW = (seed, y = 1.55, w = 0.55, h = 0.75) => {
-    if (W < 3) return;
-    onWall('W', -W / 2 + Math.max(0.9, (W - 2.2) / 2), y, wallArt(w, h, seed));
+  const win = windowFor(room, L, H);
+  const winC = (win.x0 + win.x1) / 2;
+  const winW = win.x1 - win.x0;
+  const measure = (obj) => {
+    const b = new THREE.Box3().setFromObject(obj);
+    return { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z, h: Math.max(0.01, b.max.y) };
   };
-  if (room === 'living' || room === 'corridor' || room === 'child') {
-    if (room === 'corridor') {
-      g.add(at(rug(Math.min(L - 0.8, 3), 0.8, 'red'), 0, 0, 0));
-      if (fit(2, 1.6)) g.add(at(plant(1.2), L / 2 - 0.35, 0, -W / 2 + 0.35));
-      const console_ = tableModel(1.1, 0.35, 0.8, woodM(0x8a6a4c));
-      g.add(at(console_, 0.3, 0, -W / 2 + 0.25));
-      onWall('N', 0.3, 1.45, wallArt(0.9, 0.6, 3));
-    } else if (room === 'child') {
-      if (fit(3, 3)) g.add(at(bed(0.9, 1.95), L / 2 - 0.55, 0, -W / 2 + 1.05));
-      if (fit(3, 2.5)) {
-        const d = deskSet(false);
-        d.rotation.y = 0;
-        g.add(at(d, -L / 2 + 1.2, 0, -W / 2 + 0.4));
-      }
-      g.add(at(rug(1.6, 1.2, 'blue'), 0, 0, 0.3));
-      if (fit(3.5, 3)) g.add(at(shelf(0.8, 1.6), -L / 2 + 0.17, 0, -0.2).rotateY(Math.PI / 2));
-      rad();
-      if (fit(3, 3)) onWall('E', -W / 2 + 1.05, 1.5, wallArt(0.5, 0.5, 2, 0xd9b48a));
-    } else {
-      const sw = Math.min(2.4, L - 1.6);
-      if (fit(3, 3)) {
-        g.add(at(rug(Math.min(3, L - 1.2), Math.min(2, W - 1.6), 'grey'), 0.2, 0, 0.1));
-        g.add(at(sofa(sw), 0.2, 0, -W / 2 + 0.75));
-        g.add(at(tableModel(1.1, 0.6, 0.4, woodM(0x7a5a3e)), 0.2, 0, 0.05));
-        const tv = tvUnit(Math.min(1.8, L - 2));
-        tv.rotation.y = Math.PI;
-        g.add(at(tv, 0.6, 0, W / 2 - 0.3));
-        g.add(at(tableDecor(), 0.2, 0.4, 0.05));
-        g.add(at(floorLamp(), 0.2 - sw / 2 - 0.3, 0, -W / 2 + 0.35));
-        if (fit(4, 3.4)) onWall('E', W / 2 - 0.55, 1.9, wallClock());
-      }
-      rad();
-      artW(1);
-      if (fit(3.5, 3)) g.add(at(plant(1.3), L / 2 - 0.35, 0, -W / 2 + 0.35));
-      if (fit(4, 3.4)) g.add(at(shelf(0.9, 2), L / 2 - 0.17, 0, -0.1).rotateY(-Math.PI / 2));
+  /** zemin eşyası; wall verilirse arkası o duvara yaslanır (along: duvar boyunca konum) */
+  const put = (id, label, obj, { x = 0, z = 0, ry = 0, wall = null, along = 0, off = 0, type = 'floor', fixed = false } = {}) => {
+    const box = measure(obj);
+    const it = { id, label, type, obj, box, x, z, ry, fixed };
+    if (wall) {
+      it.ry = FACE_RY[wall];
+      const fp = footprint(it, 0, 0, it.ry);
+      if (wall === 'N') Object.assign(it, { x: along, z: -W / 2 - fp.z0 + off });
+      if (wall === 'S') Object.assign(it, { x: along, z: W / 2 - fp.z1 - off });
+      if (wall === 'W') Object.assign(it, { x: -L / 2 - fp.x0 + off, z: along });
+      if (wall === 'E') Object.assign(it, { x: L / 2 - fp.x1 - off, z: along });
     }
+    items.push(it);
+    return it;
+  };
+  /** duvar eşyası: y/h duvardaki kapladığı yükseklik aralığı, my nesnenin takılma yüksekliği (orijini) */
+  const hang = (id, label, obj, face, along, y, w, h, my = y) => items.push({ id, label, type: 'wall', obj, face, along, y, w, h, my });
+  const rad = () => {
+    const w = Math.max(0.6, Math.min(1.4, winW - 0.2));
+    hang('radiator', 'Radyatör', radiator(w, 0.55), 'N', winC, 0, w + 0.12, 0.72, 0);
+    // radyatör pencerenin altında kalır; önüne denizlikten alçak eşya (kanepe, masa) gelebilir
+    Object.assign(items[items.length - 1], { blockH: 0.9, anchor: true });
+  };
+  const art = (seed, face, along, y = 1.55, w = 0.55, h = 0.75, frame) => hang(`art${seed}`, 'Tablo', wallArt(w, h, seed, frame), face, along, y - h / 2, w, h, y);
+  const clock = (face, along) => hang('clock', 'Duvar saati', wallClock(), face, along, 1.59, 0.34, 0.34, 1.75);
+
+  if (room === 'living') {
+    const sw = Math.min(2.4, L - 1.6);
+    if (fit(3, 3)) {
+      put('rug', 'Halı', rug(Math.min(3, L - 1.2), Math.min(2, W - 1.6), 'grey'), { x: 0.2, z: 0.1, type: 'rug' });
+      put('sofa', 'Kanepe', sofa(sw), { wall: 'N', along: 0.2, off: 0.05 });
+      const tbl = tableModel(1.1, 0.6, 0.4, woodM(0x7a5a3e));
+      tbl.add(at(tableDecor(), 0, 0.4, 0));
+      put('table', 'Sehpa', tbl, { x: 0.2, z: 0.05 });
+      put('tv', 'TV ünitesi', tvUnit(Math.min(1.8, L - 2)), { wall: 'S', along: 0.6 });
+      put('lamp', 'Lambader', floorLamp(), { x: 0.2 - sw / 2 - 0.35, z: -W / 2 + 0.35 });
+      if (fit(4, 3.4)) clock('E', W / 2 - 0.55);
+    }
+    rad();
+    if (W >= 3) art(1, 'W', -W / 2 + Math.max(0.9, (W - 2.2) / 2));
+    if (fit(3.5, 3)) put('plant', 'Saksı bitkisi', plant(1.3), { x: L / 2 - 0.35, z: -W / 2 + 0.35 });
+    if (fit(4, 3.4)) put('shelf', 'Kitaplık', shelf(0.9, 2), { wall: 'E', along: -0.1 });
+  } else if (room === 'child') {
+    if (fit(3, 3)) put('bed', 'Tek kişilik yatak', bed(0.9, 1.95), { wall: 'E', along: -W / 2 + 1.1 });
+    if (fit(3, 2.5)) put('desk', 'Çalışma masası', deskSet(false), { wall: 'N', along: -L / 2 + 1.2 });
+    put('rug', 'Halı', rug(1.6, 1.2, 'blue'), { x: 0, z: 0.3, type: 'rug' });
+    if (fit(3.5, 3)) put('shelf', 'Kitaplık', shelf(0.8, 1.6), { wall: 'W', along: -0.2 });
+    rad();
+    if (fit(3, 3)) art(2, 'E', W / 2 - 0.9, 1.5, 0.5, 0.5, 0xd9b48a);
+  } else if (room === 'corridor') {
+    put('rug', 'Yolluk', rug(Math.min(L - 0.8, 3), 0.8, 'red'), { x: 0, z: 0, type: 'rug' });
+    if (fit(2, 1.6)) put('plant', 'Saksı bitkisi', plant(1.2), { x: L / 2 - 0.35, z: -W / 2 + 0.35 });
+    put('console', 'Konsol', tableModel(1.1, 0.35, 0.8, woodM(0x8a6a4c)), { wall: 'N', along: 0.3 });
+    art(3, 'N', 0.3, 1.45, 0.9, 0.6);
   } else if (room === 'bed') {
+    // yatak başı sağ duvarda (pencerenin önünü kapatmaz), komodinler yatakla birlikte taşınır
     if (fit(2.6, 2.6)) {
-      const b = bed(Math.min(1.6, L - 1.4));
-      g.add(at(b, 0.3, 0, -W / 2 + 1.1));
-      for (const sx of [-1, 1]) g.add(at(nightstand(), 0.3 + sx * (Math.min(1.6, L - 1.4) / 2 + 0.3), 0, -W / 2 + 0.25));
-      g.add(at(rug(2.2, 1.4, 'grey'), 0.3, 0, -W / 2 + 1.6));
+      const bw = Math.min(1.6, Math.max(1.2, W - 1.6));
+      const bg = bed(bw);
+      // dar odada tek komodin (pencereden uzak yanda)
+      for (const sx of W >= 3.6 ? [-1, 1] : [1]) bg.add(at(nightstand(), sx * (bw / 2 + 0.3), 0, -0.82));
+      put('bed', W >= 3.6 ? 'Yatak ve komodinler' : 'Yatak ve komodin', bg, { wall: 'E', along: W >= 3.6 ? -0.05 : 0.05 });
+      put('rug', 'Halı', rug(1.4, 2.2, 'grey'), { x: L / 2 - 2.4, z: -0.05, type: 'rug' });
+      art(2, 'E', -0.05, 1.65, 0.9, 0.5);
     }
-    artW(2, 1.5, 0.5, 0.7);
-    if (fit(3.6, 3.4)) {
-      const wd = wardrobe(Math.min(1.8, W - 1.8));
-      wd.rotation.y = -Math.PI / 2;
-      g.add(at(wd, L / 2 - 0.31, 0, 0.3));
-    }
+    if (fit(3.6, 3.4)) put('wardrobe', 'Gardırop', wardrobe(Math.min(1.8, W - 2.2)), { wall: 'W', along: -W / 2 + Math.min(1.8, W - 2.2) / 2 + 0.1 });
   } else if (room === 'kitchen') {
-    // arka duvar: [buzdolabı] [tezgâh] [fırın kolonu (tesisattan, L/2 − 0,6)]
-    const hasF = L >= 3.6;
-    const x1 = L / 2 - 0.92;
-    const kl = Math.min(x1 - (-L / 2 + (hasF ? 0.7 : 0.1)), 4.2);
-    const kw = Math.max(2, Math.floor(kl / 0.6)) * 0.6;
-    g.add(at(kitchen(kl), x1 - kw / 2, 0, -W / 2 + 0.29));
-    if (hasF) g.add(at(fridge(), -L / 2 + 0.36, 0, -W / 2 + 0.33));
-    if (fit(3, 3)) onWall('W', W / 2 - 1.6, 1.95, wallClock());
+    const k = kitchenRun(L);
+    const cx = (k.x0 + k.x1) / 2;
+    put('kitchen', 'Mutfak tezgâhı', kitchen(k.len, [win.x0 - cx, win.x1 - cx]), { wall: 'N', along: cx, fixed: true });
+    if (k.hasFridge) put('fridge', 'Buzdolabı', fridge(), { wall: 'N', along: -L / 2 + 0.36 });
+    if (fit(3, 3)) clock('W', W / 2 - 1.6);
     if (fit(3, 3.2)) {
-      g.add(at(tableModel(1.2, 0.8, 0.75, woodM(0xb79063)), 0, 0, 0.5));
-      for (const [x, z, ry] of [[-0.35, -0.05, 0], [0.35, -0.05, 0], [-0.35, 1.05, Math.PI], [0.35, 1.05, Math.PI]]) {
+      const dn = tableModel(1.2, 0.8, 0.75, woodM(0xb79063));
+      for (const [x, z, ry] of [[-0.35, -0.55, 0], [0.35, -0.55, 0], [-0.35, 0.55, Math.PI], [0.35, 0.55, Math.PI]]) {
         const c = chair(0x6b5a48);
         c.rotation.y = ry;
-        g.add(at(c, x, 0, z));
+        dn.add(at(c, x, 0, z));
       }
+      put('dining', 'Yemek masası', dn, { x: 0, z: 0.55 });
     }
   } else if (room === 'bath') {
-    g.add(bathroom(L, W));
+    put('vanity', 'Lavabo ve ayna', vanity(), { wall: 'N', along: -L / 2 + 1.0 });
+    put('wc', 'Klozet', toilet(), { wall: 'E', along: 0.2 });
+    put('shower', 'Duş teknesi', shower(), { wall: 'N', along: L / 2 - 0.45 });
+    hang('towel', 'Havluluk', towelSet(), 'W', 0.1, 0.67, 0.6, 0.6, 0);
+    const bm = new THREE.Group();
+    bm.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.012, 0.45), fabric(0x9cc2cf)), 0, 0.006, 0));
+    put('mat', 'Paspas', bm, { x: L / 2 - 0.5, z: -W / 2 + 1.25, type: 'rug' });
   } else if (room === 'study') {
     const n = Math.max(1, Math.min(4, Math.floor((L - 1) / 1.6)));
-    for (let i = 0; i < n; i++) g.add(at(deskSet(true), -L / 2 + 1.3 + i * 1.6, 0, -W / 2 + 0.75));
-    if (fit(3.5, 3.4)) g.add(at(shelf(0.9, 2), L / 2 - 0.17, 0, 0.4).rotateY(-Math.PI / 2));
-    if (fit(3, 3)) g.add(at(plant(1.2), L / 2 - 0.35, 0, -W / 2 + 0.35));
+    for (let i = 0; i < n; i++) put(`desk${i + 1}`, 'Çalışma masası', deskSet(true), { wall: 'N', along: -L / 2 + 1.3 + i * 1.6 });
+    if (fit(3.5, 3.4)) put('shelf', 'Kitaplık', shelf(0.9, 2), { wall: 'E', along: 0.4 });
+    if (fit(3, 3)) put('plant', 'Saksı bitkisi', plant(1.2), { x: L / 2 - 0.35, z: W / 2 - 0.35 });
     rad();
-    artW(3);
+    if (W >= 3) art(3, 'W', -W / 2 + Math.max(0.9, (W - 2.2) / 2));
   } else if (room === 'class') {
-    g.add(classroom(L, W));
-    const board = new THREE.Group();
-    board.add(at(box(Math.min(3.6, L - 1.6), 1.2, 0.03, mat(0xf8f8f6, 0.12, 0, { clearcoat: 0.8 })), 0, 1.5, 0));
-    board.add(at(box(Math.min(3.6, L - 1.6) + 0.06, 0.04, 0.08, mat(0x9ea3aa, 0.3, 0.9)), 0, 0.88, 0.03));
-    g.add(at(board, L / 2 - 0.02, 0, 0).rotateY(-Math.PI / 2));
+    const cols = Math.max(1, Math.floor((L - 1.6) / 1.5));
+    const rows = Math.max(1, Math.floor((W - 1.6) / 1.35));
+    for (let i = 0; i < cols; i++)
+      for (let j = 0; j < rows; j++) put(`desk${i + 1}-${j + 1}`, 'Sıra', schoolDesk(), { x: -((cols - 1) * 1.5) / 2 + i * 1.5 - 0.3, z: -((rows - 1) * 1.35) / 2 + j * 1.35 - 0.2, ry: -Math.PI / 2 });
+    const bw = Math.min(3.6, W - 1.2);
+    hang('board', 'Yazı tahtası', whiteboard(bw), 'E', 0, 0.8, bw + 0.06, 1.22, 0.82);
     rad();
-    onWall('W', -W / 2 + 1.2, 2.2, wallClock());
+    clock('W', -W / 2 + 1.2);
   } else if (room === 'shop') {
-    g.add(shopShelves(L, W));
-    const counter = new THREE.Group();
-    counter.add(at(rbox(1.6, 1.0, 0.6, 0.02, mat(0x2d2f34, 0.4, 0.2)), 0, 0.5, 0));
-    counter.add(at(rbox(1.66, 0.04, 0.66, 0.01, woodM(0xb79063)), 0, 1.02, 0));
-    g.add(at(counter, L / 2 - 1.2, 0, W / 2 - 1.0));
+    const n = Math.max(1, Math.floor((L - 1.5) / 2.2));
+    for (let k = 0; k < n; k++) put(`shelf${k + 1}`, 'Reyon', shopShelf(17 + k), { x: -L / 2 + 1.4 + k * 2.2, z: -0.2, ry: Math.PI / 2 });
+    put('counter', 'Kasa bankosu', counter(), { x: L / 2 - 1.2, z: W / 2 - 1.0 });
   } else if (room === 'workshop') {
-    g.add(workshop(L, W));
+    put('bench', 'Çalışma tezgâhı', workbench(), { wall: 'N', along: 0 });
+    put('machine', 'Sütunlu matkap', machine(), { wall: 'E', along: 0 });
   } else if (room === 'store') {
-    g.add(storeRacks(L, W));
+    const n = Math.max(1, Math.floor((W - 1.4) / 2.4));
+    const len = Math.max(2, Math.min(L - 2.4, 6));
+    for (let k = 0; k < n; k++) put(`rack${k + 1}`, 'Depo rafı', storeRack(len, 31 + k), { x: 0.2, z: -W / 2 + 1.0 + k * 2.4 });
   }
-  return shadowy(g);
+  for (const it of items) shadowy(it.obj);
+  return items;
+}
+
+/** Eski arabirim: hepsi varsayılan yerinde tek grup (önizleme dışı kullanım ve testler için) */
+export function furnish(room, L, W, H = 2.8) {
+  const g = new THREE.Group();
+  const wallItems = [];
+  g.userData.wallItems = wallItems;
+  const items = furnishItems(room, L, W, H);
+  const pos = resolveLayout(items, { L, W, H, room });
+  for (const it of items) {
+    const p = pos[it.id];
+    if (!p) continue;
+    if (it.type === 'wall') wallItems.push({ face: p.face, along: p.along, y: it.my, obj: it.obj });
+    else {
+      it.obj.position.set(p.x, 0, p.z);
+      it.obj.rotation.y = p.ry;
+      g.add(it.obj);
+    }
+  }
+  return g;
 }
 
 /** Geometrinin UV'lerini gerçek ölçüye göre ölçekler (paylaşılan dokular tekrar ayarı yerine) */

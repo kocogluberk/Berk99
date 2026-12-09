@@ -14,6 +14,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { luxGrid, lampGrid, heatRGB, dropColor, pathLength, pointAt, lineLayout, apartmentLayout, lampsOn, onHoursUntil, daylight, clockText, roomInstall, CIRCUIT_COLORS } from './room-model.js';
 import { fixtureById, beamM, FIXTURE_TYPES } from './fixtures.js';
 import { socketById } from './sockets.js';
+import { check, clearances, findSpot, footprint, loadSaved, resolveLayout, snapFloor, storeSaved, windowFor } from './room-layout.js';
 import {
   cctColor,
   mat,
@@ -29,7 +30,7 @@ import {
   panelModel,
   fixtureModel,
   setFixture,
-  furnish,
+  furnishItems,
   roomFinish,
   FLOORS,
   FLOOR_SIZE,
@@ -176,11 +177,18 @@ export class RoomSim {
         <span class="rs-tools">
           <button type="button" class="small ghost rs-heat" aria-pressed="false" title="${esc(this.t('Zeminde aydınlık haritasını göster / gizle'))}">🌡 <span>${esc(this.t('Isı haritası'))}</span></button>
           <button type="button" class="small ghost rs-wire" aria-pressed="false" title="${esc(this.t('Duvarları saydamlaştır: kablolar nereden geçiyor?'))}">🔌 <span>${esc(this.t('Tesisat'))}</span></button>
+          <button type="button" class="small ghost rs-move" aria-pressed="false" hidden title="${esc(this.t('Eşyaları sürükleyerek taşı ve döndür'))}">✋ <span>${esc(this.t('Eşyaları taşı'))}</span></button>
           <button type="button" class="small ghost rs-fit" title="${esc(this.t('Görünümü sığdır'))}">⤢</button>
           <button type="button" class="small ghost rs-close" title="${esc(this.t('Önizlemeyi kapat'))}">✕</button>
         </span>
       </header>
-      <div class="rs-view"><canvas></canvas><div class="rs-legend"></div><p class="rs-empty" hidden></p></div>`;
+      <div class="rs-view"><canvas></canvas><div class="rs-legend"></div><p class="rs-empty" hidden></p>
+        <div class="rs-movebar" hidden>
+          <span class="rs-mv-info">${esc(this.t('Bir eşyayı sürükle'))}</span>
+          <button type="button" class="small rs-rot" disabled title="${esc(this.t('Seçili eşyayı 90° döndür (R)'))}">⟳ <span>${esc(this.t('Döndür'))}</span></button>
+          <button type="button" class="small rs-reset" title="${esc(this.t('Bu oda türünde eşyaları ilk yerlerine döndür'))}">↺ <span>${esc(this.t('Sıfırla'))}</span></button>
+          <button type="button" class="small primary rs-done">${esc(this.t('Bitti'))}</button>
+        </div></div>`;
     this.reopen = document.createElement('button');
     this.reopen.type = 'button';
     this.reopen.className = 'small rs-reopen';
@@ -213,6 +221,22 @@ export class RoomSim {
       this.legendFor?.();
     });
     this.el.querySelector('.rs-fit').addEventListener('click', () => this.fit());
+    this.moveBtn = this.el.querySelector('.rs-move');
+    this.moveBar = this.el.querySelector('.rs-movebar');
+    this.moveBtn.addEventListener('click', () => this.setMoving(!this.moving));
+    this.el.querySelector('.rs-done').addEventListener('click', () => this.setMoving(false));
+    this.el.querySelector('.rs-rot').addEventListener('click', () => this.rotateSel());
+    this.el.querySelector('.rs-reset').addEventListener('click', () => {
+      if (!this.furn) return;
+      storeSaved(this.furn.room, {});
+      this.sel = null;
+      this.build();
+    });
+    this.el.addEventListener('keydown', (e) => {
+      if (this.moving && (e.key === 'r' || e.key === 'R') && !e.target.closest('input,select,textarea')) this.rotateSel();
+      if (this.moving && e.key === 'Escape') this.setMoving(false);
+    });
+    this.canvas.tabIndex = 0;
     this.el.querySelector('.rs-close').addEventListener('click', () => {
       this.hidden = true;
       this.sync();
@@ -376,6 +400,7 @@ export class RoomSim {
     this.controls.addEventListener('start', () => (this.userMoved = true));
     this.root = new THREE.Group();
     this.scene.add(this.root);
+    this.initMove();
     this.clock = 17;
     this.lastT = performance.now();
     this.build(true);
@@ -450,6 +475,7 @@ export class RoomSim {
     this.root.clear();
     this.walls = [];
     this.wallGroups = {};
+    this.selMark = null;
     this.xrayObjs = [];
     this.xrayMats = [];
     this.lights = [];
@@ -657,8 +683,7 @@ export class RoomSim {
     this.xrayMats.push(wm);
     const skirt = room === 'bath' ? null : mat(0xf3f1ec, 0.45);
     const doorSpec = door ? { x0: -L / 2 + 0.2, x1: -L / 2 + 1.1, h: 2.05 } : null;
-    const winW = Math.min(1.8, L * 0.4);
-    const winSpec = win ? { x0: -winW / 2, x1: winW / 2, y0: 0.9, y1: Math.min(2.2, wallH - 0.45) } : null;
+    const winSpec = win ? windowFor(room, L, wallH) : null;
     const walls = [
       ['N', L + 2 * WALL_T, [0, 0, -W / 2], 0, new THREE.Vector3(0, 0, -1), winSpec ? [{ a: winSpec.x0, b: winSpec.x1, y0: winSpec.y0, y1: winSpec.y1 }] : []],
       ['S', L + 2 * WALL_T, [0, 0, W / 2], Math.PI, new THREE.Vector3(0, 0, 1), doorSpec ? [{ a: -doorSpec.x1, b: -doorSpec.x0, y0: 0, y1: doorSpec.h }] : []],
@@ -697,19 +722,232 @@ export class RoomSim {
       this.wallGroups[face] = wg;
     }
     if (doorSpec) this.mount(doorModel(doorSpec.x1 - doorSpec.x0, doorSpec.h, WALL_T), 'S', (doorSpec.x0 + doorSpec.x1) / 2, 0);
-    if (winSpec) this.mount(windowModel(winSpec.x1 - winSpec.x0, winSpec.y1 - winSpec.y0, WALL_T), 'N', 0, winSpec.y0);
+    if (winSpec) this.mount(windowModel(winSpec.x1 - winSpec.x0, winSpec.y1 - winSpec.y0, WALL_T), 'N', (winSpec.x0 + winSpec.x1) / 2, winSpec.y0);
     this.root.add(g);
-    if (furniture) {
-      const fg = furnish(room, L, W);
-      for (const w of fg.userData.wallItems || []) {
-        w.obj.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
-        this.mount(w.obj, w.face, w.along, w.y);
-      }
-      this.root.add(fg);
-    }
+    this.furn = null;
+    if (furniture) this.placeFurniture(room, L, W, wallH, { door, window: win });
+    this.moveBtn.hidden = !this.furn;
+    if (!this.furn && this.moving) this.setMoving(false);
     this.bounds = { L, W, H: wallH };
     this.labelScale = Math.min(2.4, Math.max(1, Math.max(L, W) / 5.5));
     return { door: doorSpec, window: winSpec, finish: fin };
+  }
+
+  // ------------------------------------------------------------ mobilya: yerleşim ve taşıma
+
+  /** Eşyaları kurallara göre (kapı, pencere, pano önü boş; çakışma yok) ve kullanıcının taşıdığı yerlere koy */
+  placeFurniture(room, L, W, H, opts) {
+    const items = furnishItems(room, L, W, H);
+    const zones = clearances(room, L, W, H, opts);
+    const saved = loadSaved(room);
+    const pos = resolveLayout(items, { L, W, H, room, saved, zones });
+    const fg = new THREE.Group();
+    this.root.add(fg);
+    const byId = new Map();
+    for (const it of items) {
+      it.pos = pos[it.id];
+      it.obj.userData.furnId = it.id;
+      byId.set(it.id, it);
+      if (!it.pos) continue;
+      if (it.type === 'wall') this.mount(it.obj, it.pos.face, it.pos.along, it.my);
+      else fg.add(it.obj);
+      this.applyPos(it);
+    }
+    this.furn = { room, L, W, H, items, zones, byId, group: fg, saved };
+    if (this.sel && !byId.get(this.sel)?.pos) this.sel = null;
+    this.showSel();
+  }
+
+  applyPos(it) {
+    const p = it.pos;
+    if (it.type === 'wall') {
+      const wg = this.wallGroups[p.face];
+      if (it.obj.parent !== wg) wg.add(it.obj);
+      it.obj.position.set(p.face === 'N' || p.face === 'E' ? p.along : -p.along, it.my, 0);
+    } else {
+      it.obj.position.set(p.x, 0, p.z);
+      it.obj.rotation.y = p.ry;
+    }
+    if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
+    this.dirty = true;
+  }
+
+  others(it) {
+    return this.furn.items.filter((o) => o !== it && o.pos);
+  }
+
+  initMove() {
+    this.ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const floorP = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const hitFloor = (e) => {
+      const r = this.canvas.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      this.ray.setFromCamera(ndc, this.camera);
+      return this.ray.ray.intersectPlane(floorP, new THREE.Vector3());
+    };
+    const pick = (e) => {
+      if (!this.furn) return null;
+      const r = this.canvas.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      this.ray.setFromCamera(ndc, this.camera);
+      const objs = this.furn.items.filter((i) => i.pos && i.obj.parent?.visible !== false).map((i) => i.obj);
+      for (const h of this.ray.intersectObjects(objs, true)) {
+        let o = h.object;
+        while (o && !o.userData.furnId) o = o.parent;
+        if (o) return this.furn.byId.get(o.userData.furnId);
+      }
+      return null;
+    };
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!this.moving || e.button > 0) return;
+      const it = pick(e);
+      if (!it) {
+        this.sel = null;
+        this.showSel();
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.controls.enabled = false;
+      this.canvas.setPointerCapture(e.pointerId);
+      const p = hitFloor(e);
+      this.sel = it.id;
+      this.drag = { it, start: { ...it.pos }, last: { ...it.pos }, off: p ? (it.type === 'wall' ? 0 : [it.pos.x - p.x, it.pos.z - p.z]) : [0, 0], id: e.pointerId };
+      this.showSel();
+    }, true);
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (!this.moving) return;
+      if (!this.drag) {
+        this.canvas.style.cursor = pick(e) ? 'grab' : '';
+        return;
+      }
+      const { it } = this.drag;
+      const p = hitFloor(e);
+      if (!p) return;
+      const { L, W } = this.furn;
+      let cand;
+      if (it.type === 'wall') {
+        const f = it.pos.face;
+        const len = f === 'N' || f === 'S' ? L : W;
+        const a = f === 'N' || f === 'S' ? p.x : p.z;
+        cand = { face: f, along: Math.max(-len / 2 + it.w / 2, Math.min(len / 2 - it.w / 2, Math.round(a / 0.05) * 0.05)) };
+      } else {
+        cand = snapFloor(it, p.x + this.drag.off[0], p.z + this.drag.off[1], it.pos.ry, L, W);
+        // odanın dışına taşma
+        const r = footprint(it, cand.x, cand.z, cand.ry);
+        if (r.x0 < -L / 2) cand.x += -L / 2 - r.x0;
+        if (r.x1 > L / 2) cand.x -= r.x1 - L / 2;
+        if (r.z0 < -W / 2) cand.z += -W / 2 - r.z0;
+        if (r.z1 > W / 2) cand.z -= r.z1 - W / 2;
+      }
+      it.pos = cand;
+      const why = check(it, cand, this.others(it), { L, W, zones: this.furn.zones });
+      if (!why) this.drag.last = { ...cand };
+      this.drag.bad = why;
+      this.applyPos(it);
+      this.showSel(why);
+      this.canvas.style.cursor = 'grabbing';
+    });
+    const end = () => {
+      if (!this.drag) return;
+      const { it } = this.drag;
+      // geçersiz yere bırakılırsa son geçerli konuma döner
+      if (this.drag.bad) it.pos = this.drag.last;
+      this.applyPos(it);
+      this.saveItem(it);
+      this.drag = null;
+      this.controls.enabled = true;
+      this.canvas.style.cursor = '';
+      this.showSel();
+    };
+    this.canvas.addEventListener('pointerup', end);
+    this.canvas.addEventListener('pointercancel', end);
+  }
+
+  saveItem(it) {
+    const f = this.furn;
+    f.saved = { ...loadSaved(f.room), [it.id]: it.type === 'wall' ? { face: it.pos.face, along: +it.pos.along.toFixed(3) } : { x: +it.pos.x.toFixed(3), z: +it.pos.z.toFixed(3), ry: it.pos.ry } };
+    storeSaved(f.room, f.saved);
+  }
+
+  rotateSel() {
+    const it = this.sel && this.furn?.byId.get(this.sel);
+    if (!it?.pos || it.type === 'wall') return;
+    const { L, W, zones } = this.furn;
+    const r0 = footprint(it, it.pos.x, it.pos.z, it.pos.ry);
+    const ry = it.pos.ry - Math.PI / 2;
+    // ayak izinin ortası yerinde kalsın
+    const r1 = footprint(it, it.pos.x, it.pos.z, ry);
+    const want = { x: it.pos.x + (r0.x0 + r0.x1 - r1.x0 - r1.x1) / 2, z: it.pos.z + (r0.z0 + r0.z1 - r1.z0 - r1.z1) / 2, ry };
+    const r = footprint(it, want.x, want.z, ry);
+    if (r.x0 < -L / 2) want.x += -L / 2 - r.x0;
+    if (r.x1 > L / 2) want.x -= r.x1 - L / 2;
+    if (r.z0 < -W / 2) want.z += -W / 2 - r.z0;
+    if (r.z1 > W / 2) want.z -= r.z1 - W / 2;
+    const p = findSpot(it, want, this.others(it).map((o) => ({ ...o })), { L, W, zones });
+    if (!p) return this.showSel('rotate');
+    it.pos = p;
+    this.applyPos(it);
+    this.saveItem(it);
+    this.showSel();
+  }
+
+  setMoving(on) {
+    this.moving = !!on && !!this.furn;
+    this.moveBtn.setAttribute('aria-pressed', String(this.moving));
+    this.moveBar.hidden = !this.moving;
+    this.el.classList.toggle('moving', this.moving);
+    if (!this.moving) {
+      this.sel = null;
+      this.drag = null;
+      if (this.controls) this.controls.enabled = true;
+    } else this.canvas.focus({ preventScroll: true });
+    this.showSel();
+  }
+
+  /** Seçili eşyanın zemindeki izi (yeşil: uygun, kırmızı: çakışıyor) ve bilgi satırı */
+  showSel(why = null) {
+    if (this.selMark) {
+      this.selMark.parent?.remove(this.selMark);
+      this.selMark.geometry.dispose();
+      this.selMark.material.dispose();
+      this.selMark = null;
+    }
+    const info = this.el.querySelector('.rs-mv-info');
+    const rot = this.el.querySelector('.rs-rot');
+    const it = this.moving && this.sel && this.furn?.byId.get(this.sel);
+    rot.disabled = !it || it.type === 'wall';
+    if (!it?.pos) {
+      info.textContent = this.t('Bir eşyayı sürükle');
+      this.dirty = true;
+      return;
+    }
+    const REASON = { door: 'kapının önü', window: 'pencerenin önü', panel: 'sigorta kutusunun önü', weak: 'zayıf akım kutusunun önü', switch: 'anahtarın önü', oven: 'fırın kolonu', ac: 'klima', bounds: 'oda dışı', rotate: 'döndürmeye yer yok' };
+    const other = why && this.furn.byId.get(why);
+    const reason = why ? (REASON[why] ? this.t(REASON[why]) : other ? this.t(other.label) : why) : '';
+    info.textContent = `${this.t(it.label)}${why ? ` — ${this.t('olmaz')}: ${reason}` : it.type === 'wall' ? ` · ${this.t('duvar boyunca kaydır')}` : ''}`;
+    info.classList.toggle('bad', !!why);
+    let geo;
+    let y = 0.02;
+    if (it.type === 'wall') {
+      geo = new THREE.PlaneGeometry(it.w, it.h);
+      y = 0;
+    } else {
+      const r = footprint(it, it.pos.x, it.pos.z, it.pos.ry);
+      geo = new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0);
+      geo.rotateX(-Math.PI / 2);
+      geo.translate((r.x0 + r.x1) / 2, y, (r.z0 + r.z1) / 2);
+    }
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: why ? 0xff4d5e : 0x4ade80, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }));
+    m.renderOrder = 5;
+    if (it.type === 'wall') {
+      const p = it.pos;
+      m.position.set(p.face === 'N' || p.face === 'E' ? p.along : -p.along, it.y + it.h / 2, 0.04);
+      this.wallGroups[p.face].add(m);
+    } else this.root.add(m);
+    this.selMark = m;
+    this.dirty = true;
   }
 
   /** Duvara nesne tak: along = duvar boyunca dünya x (N/S) ya da z (W/E) koordinatı; out: duvardan dışarı (odaya) mesafe */
@@ -1050,7 +1288,7 @@ export class RoomSim {
       H,
       lamps: pts,
       sockets: Math.max(3, Math.min(10, Math.round((2 * (L + W)) / 3.2))),
-      socketH: socketById(sockLook).h,
+      socketH: (socketById(sockLook) || socketById(sockLook === 'surface' ? 'surface-ip54' : 'schuko'))?.h ?? 0.4,
       special: special === undefined ? 'klima' : special,
       weak: ['living', 'study', 'class', 'shop'].includes(room),
     });
