@@ -646,6 +646,8 @@ details.calc { border: 1px solid var(--line); border-radius: 6px; margin: 6px 0;
 details.calc > summary { cursor: pointer; padding: 8px 10px; font-weight: 600; font-size: 12.5px; list-style: none; display: flex; align-items: center; gap: 8px; }
 details.calc > summary::-webkit-details-marker { display: none; }
 details.calc[open] > summary { border-bottom: 1px solid var(--line); }
+details.calc.shown { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); box-shadow: inset 3px 0 0 var(--accent); }
+details.calc.shown > summary::after { content: "👁"; margin-left: auto; font-size: 12px; opacity: .75; }
 .calc-ico { width: 20px; text-align: center; }
 .calc-body { padding: 8px 10px 10px; }
 .calc-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-bottom: 8px; }

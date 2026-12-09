@@ -411,6 +411,13 @@ export class ToolsPanel {
     this.root.querySelector('[data-ph]')?.addEventListener('click', () => this.opts.openPhoto());
     for (const d of this.root.querySelectorAll('details.calc')) {
       const calc = this.calcs.find((c) => c.id === d.dataset.id);
+      // açık ama önizlemede gösterilmeyen bir kısmın başlığına tıklamak onu kapatmaz, öne alır
+      d.querySelector('summary').addEventListener('click', (e) => {
+        if (!d.open || this.active === calc.id || !this.opts.onUpdate) return;
+        e.preventDefault();
+        this.active = calc.id;
+        this.update(calc, d);
+      });
       d.addEventListener('toggle', () => {
         if (d.open) this.open.add(calc.id);
         else this.open.delete(calc.id);
@@ -479,6 +486,7 @@ export class ToolsPanel {
       btn = `<button type="button" class="small ${ok ? 'primary' : ''}" data-apply="1" ${ok ? '' : 'disabled'} title="${ok ? `${esc(sel.label)} parçasına uygula` : `Önce sahnede bir ${res.apply.type === 'resistor' ? 'direnç' : 'kondansatör'} seç`}">↳ ${esc(res.apply.label)}${ok ? ` → ${esc(sel.label)}` : ''}</button>`;
     }
     out.innerHTML = res.html + btn;
+    if (this.opts.onUpdate) for (const x of this.root.querySelectorAll('details.calc')) x.classList.toggle('shown', x.dataset.id === this.active);
     if (calc.id === this.active) this.opts.onUpdate?.(calc, vals, res);
     out.querySelector('[data-apply]')?.addEventListener('click', () => {
       const s = this.opts.selected?.();

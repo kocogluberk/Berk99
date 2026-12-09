@@ -239,15 +239,38 @@ export class RoomSim {
   update(calc, vals, res) {
     const sim = res?.sim || null;
     const same = this.data && sim && this.data.kind === sim.kind;
+    // her görünümün düğmeleri (Tesisat, ısı haritası) ve kamera açısı ayrı hatırlanır:
+    // başka bir kısma geçip dönünce önizleme bırakıldığı gibi açılır
+    this.viewMem ||= {};
+    if (!same && this.data) this.viewMem[this.data.kind] = this.viewState();
+    let mem = null;
     if (!same && sim) {
-      // görünüm değişince varsayılanlar: linyede kablolar açık, diğerlerinde kapalı
-      this.xray = sim.kind === 'line';
-      this.heat = false;
+      mem = this.viewMem[sim.kind] || null;
+      // ilk açılışta varsayılanlar: linyede kablolar açık, diğerlerinde kapalı
+      this.xray = mem ? mem.xray : sim.kind === 'line';
+      this.heat = mem ? mem.heat : false;
     }
     this.data = sim;
     this.calcTitle = calc?.title || '';
     if (!this.renderer) return this.sync();
-    this.build(!same);
+    this.build(!same && !mem?.cam);
+    if (mem?.cam) this.restoreCam(mem.cam);
+  }
+
+  viewState() {
+    const cam = this.renderer && this.userMoved
+      ? { pos: this.camera.position.toArray(), target: this.controls.target.toArray() }
+      : null;
+    return { xray: this.xray, heat: this.heat, cam };
+  }
+
+  restoreCam(cam) {
+    this.camera.position.fromArray(cam.pos);
+    this.controls.target.fromArray(cam.target);
+    this.controls.update();
+    this.userMoved = true;
+    this.fitted = true;
+    this.dirty = true;
   }
 
   // ------------------------------------------------------------ yerleşim
