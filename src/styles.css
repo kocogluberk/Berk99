@@ -2373,3 +2373,41 @@ details.dw-api code { font-size: 11px; }
 .rp-try { display: flex; gap: 10px; align-items: center; margin: 0 0 10px; flex-wrap: wrap; }
 .rp-try button { width: auto; flex: none; }
 .rp-try .hint { margin: 0; flex: 1; min-width: 180px; }
+
+/* Oda planı çizim penceresi */
+.calc-sel-act { display: flex; gap: 6px; align-items: center; }
+.calc-sel-act select { flex: 1; min-width: 0; }
+.calc-sel-act .calc-act { flex: none; white-space: nowrap; }
+.pe-modal { position: fixed; inset: 0; z-index: 9000; background: rgba(6, 8, 20, 0.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.pe-dlg { width: min(820px, 100%); height: min(640px, 100%); display: flex; flex-direction: column; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45); overflow: hidden; }
+.pe-head { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px 6px; }
+.pe-head b { font-size: 15px; }
+.pe-sub { color: var(--muted); font-size: 12px; flex: 1; min-width: 0; }
+.pe-x { margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; padding: 2px 6px; }
+.pe-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 14px 8px; border-bottom: 1px solid var(--line); }
+.pe-group { display: inline-flex; gap: 4px; }
+.pe-pre { min-width: 34px; font-weight: 600; }
+.pe-len { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-left: auto; }
+.pe-len input { width: 70px; }
+.pe-svg { flex: 1; min-height: 0; width: 100%; background: var(--bg); touch-action: none; outline: none; user-select: none; }
+.pe-g { stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; opacity: 0.55; }
+.pe-g1 { stroke: var(--line); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.pe-room { fill: rgba(91, 92, 240, 0.14); stroke: none; }
+.pe-edge { stroke: var(--text); stroke-width: 4px; vector-effect: non-scaling-stroke; stroke-linecap: square; pointer-events: none; }
+.pe-edge.sel { stroke: #f5b942; stroke-width: 6px; }
+.pe-hit { stroke: transparent; stroke-width: 22px; vector-effect: non-scaling-stroke; cursor: grab; }
+.pe-v { fill: var(--panel); stroke: var(--text); stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.pe-dim { fill: var(--muted); font-weight: 600; pointer-events: none; }
+.pe-dim.sel { fill: #f5b942; }
+.pe-mark { fill: var(--accent); font-weight: 600; pointer-events: none; opacity: 0.9; }
+.pe-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 14px 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.pe-info { color: var(--muted); }
+.pe-err { color: #ff6b7d; flex: 1; min-width: 0; }
+.pe-act { display: inline-flex; gap: 6px; margin-left: auto; }
+@media (max-width: 600px) {
+  .pe-modal { padding: 0; }
+  .pe-dlg { width: 100%; height: 100%; border-radius: 0; border: 0; }
+  .pe-sub { display: none; }
+  .pe-len { margin-left: 0; }
+}
+.pe-len[hidden] { display: none; }

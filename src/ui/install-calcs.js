@@ -21,6 +21,7 @@ export function nf(x, d = 1) {
 
 import { FIXTURE_TYPES, fixtureById, fixtureOptions, fixtureWarnings, beamM } from './fixtures.js';
 import { SOCKET_MODELS, socketById, socketOptions } from './sockets.js';
+import { SHAPE_PRESETS, lampLayout, makeShape, parsePlan, presetPoints, validate } from './room-shape.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
@@ -84,13 +85,25 @@ export function gridFor(N, L, W) {
  * Lümen (verim) yöntemi: N = E·A / (Φ·UF·MF)
  * @returns {{A, hm, k, uf, Nexact, N, nx, ny, Eact, P, wpm2, sx, sy, spacingOk}}
  */
-export function lumenMethod({ L, W, H, work = 0.75, E, flux, watt = 0, refl = 'medium', mf = 0.8 }) {
-  const A = L * W;
+export function lumenMethod({ L, W, H, work = 0.75, E, flux, watt = 0, refl = 'medium', mf = 0.8, shape = null }) {
+  // dikdörtgen olmayan planda alan ve çevre çokgenden: k = 2·A / (hm·P) (dikdörtgende L·W / (hm·(L+W)))
+  const poly = shape && !shape.rect ? shape : null;
+  const A = poly ? poly.A : L * W;
   const hm = Math.max(0.3, H - work);
-  const k = roomIndex(L, W, hm);
+  const k = poly ? (2 * A) / (hm * poly.P) : roomIndex(L, W, hm);
   const uf = utilization(k, refl);
   const Nexact = (E * A) / (flux * uf * mf);
   const N0 = Math.max(1, Math.ceil(Nexact - 1e-9));
+  if (poly) {
+    // armatürler plan parçalarına alanla orantılı dağıtılır, her parçada düzgün ızgara
+    const lay = lampLayout(poly, N0);
+    const N = lay.pts.length;
+    let sx = 0;
+    for (const q of lay.parts) sx = Math.max(sx, (q.r.x1 - q.r.x0) / q.nx, (q.r.z1 - q.r.z0) / q.ny);
+    const Eact = (N * flux * uf * mf) / A;
+    const P = N * watt;
+    return { A, hm, k, uf, Nexact, N, nx: N, ny: 1, Eact, P, wpm2: P / A, sx, sy: sx, spacingOk: sx <= 1.5 * hm + 1e-9, lamps: lay.pts, parts: lay.parts };
+  }
   const g = gridFor(N0, Math.max(L, W), Math.min(L, W));
   const N = g.total;
   const Eact = (N * flux * uf * mf) / A;
@@ -221,6 +234,74 @@ function roomPlanSVG(L, W, nx, ny) {
   </svg>`;
 }
 
+/** Çokgen oda planı: duvarlar, duvar boyları ve armatürler */
+function polyPlanSVG(sh, lamps) {
+  const maxW = 300;
+  const sc = Math.min(maxW / sh.L, 190 / sh.W);
+  const pad = 26;
+  const X = (x) => pad + (x + sh.L / 2) * sc;
+  const Y = (z) => pad + (z + sh.W / 2) * sc;
+  const d = sh.pts.map(([x, z], i) => `${i ? 'L' : 'M'}${X(x).toFixed(1)} ${Y(z).toFixed(1)}`).join(' ') + 'Z';
+  const r = Math.max(7, Math.min(22, Math.sqrt(sh.A / Math.max(1, lamps.length)) * sc * 0.36));
+  const dots = lamps.map(([x, z]) => `<circle cx="${X(x).toFixed(1)}" cy="${Y(z).toFixed(1)}" r="${r.toFixed(1)}" fill="url(#rpg)"/><circle cx="${X(x).toFixed(1)}" cy="${Y(z).toFixed(1)}" r="4" class="rp-lamp"/>`).join('');
+  const dims = sh.edges
+    .filter((e) => e.len * sc > 26)
+    .map((e) => {
+      const ns = e.face === 'N' || e.face === 'S';
+      const mid = (e.a0 + e.a1) / 2;
+      const o = 9 * (e.face === 'N' || e.face === 'W' ? -1 : 1);
+      const x = ns ? X(mid) : X(e.c) + o;
+      const y = ns ? Y(e.c) + o + 3 : Y(mid);
+      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" class="rp-dim" text-anchor="middle"${ns ? '' : ` transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"`}>${nf(e.len, 2)}</text>`;
+    })
+    .join('');
+  return `<svg class="room-plan" viewBox="0 0 ${(sh.L * sc + pad * 2).toFixed(0)} ${(sh.W * sc + pad * 2 + 14).toFixed(0)}" role="img" aria-label="Oda planı: ${lamps.length} armatür">
+    <defs><radialGradient id="rpg"><stop offset="0" stop-color="#ffd27a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient></defs>
+    <path d="${d}" class="rp-room"/>
+    ${dots}${dims}
+    <text x="${(pad + (sh.L * sc) / 2).toFixed(1)}" y="${(pad + sh.W * sc + 22).toFixed(1)}" class="rp-dim" text-anchor="middle">A = ${nf(sh.A, 2)} m² · çevre ${nf(sh.P, 2)} m · ölçüler m</text>
+  </svg>`;
+}
+
+/**
+ * Hesaplayıcı değerlerinden oda planı: dikdörtgende null; hazır planlar (L, T, U) L × W kutusuna,
+ * çizilmiş plan ölçeklenerek L × W kutusuna oturur. Geçersizse { err }.
+ */
+export function roomShapeFrom(v, L, W) {
+  const kind = v.shape || 'rect';
+  if (kind === 'rect') return { sh: null };
+  let pts;
+  if (kind === 'custom') {
+    const pl = parsePlan(v.plan);
+    if (!pl) return { sh: null };
+    const xs = pl.pts.map((q) => q[0]);
+    const zs = pl.pts.map((q) => q[1]);
+    const bl = Math.max(...xs) - Math.min(...xs);
+    const bw = Math.max(...zs) - Math.min(...zs);
+    pts = pl.pts.map(([x, z]) => [(x * L) / bl, (z * W) / bw]);
+  } else pts = presetPoints(kind, L, W);
+  const sh = makeShape(pts);
+  const err = validate(sh.pts);
+  return err ? { sh: null, err } : { sh };
+}
+
+/** Plan çizim penceresini aç (tembel yüklenir); kaydedince şekil, plan ve dış ölçüler alanlara yazılır */
+function openPlanFor(v, set) {
+  const L = num(v.L) > 0 ? num(v.L) : 5;
+  const W = num(v.W) > 0 ? num(v.W) : 4;
+  const cur = roomShapeFrom(v, L, W).sh;
+  return import('./plan-editor.js').then((m) =>
+    m.openPlanEditor({
+      pts: cur ? cur.pts : presetPoints('rect', L, W),
+      onSave: (pts) => {
+        const sh = makeShape(pts);
+        const fmt = (x) => String(+x.toFixed(2)).replace('.', ',');
+        set({ shape: sh.rect ? 'rect' : 'custom', plan: sh.rect ? '' : JSON.stringify({ kind: 'custom', pts: sh.pts }), L: fmt(sh.L), W: fmt(sh.W) });
+      },
+    }),
+  );
+}
+
 // ---------------------------------------------------------------- hesaplayıcılar (ToolsPanel biçimi)
 
 const bad = (msg) => ({ html: `<p class="ex-t ex-warn">${esc(msg)}</p>` });
@@ -239,6 +320,19 @@ export const INSTALL_CALCS = [
     fields: [
       { k: 'L', label: 'Oda uzunluğu', def: '5', unit: 'm' },
       { k: 'W', label: 'Oda genişliği', def: '4', unit: 'm' },
+      {
+        k: 'shape',
+        label: 'Oda şekli',
+        kind: 'select',
+        options: SHAPE_PRESETS,
+        def: 'rect',
+        // plan çizim penceresi (duvarları sürükle, girinti ekle); kaydedince uzunluk ve genişlik planın dış ölçüsü olur
+        action: {
+          label: '✏️ Planı çiz',
+          run: (v, set) => openPlanFor(v, set),
+        },
+      },
+      { k: 'plan', kind: 'hidden', def: '' },
       { k: 'H', label: 'Tavan yüksekliği', def: '2,8', unit: 'm' },
       { k: 'room', label: 'Mekân', kind: 'select', options: LUX_PRESETS.map(([k, n, e]) => [k, `${n} — ${e} lx`]), def: 'living' },
       { k: 'E', label: 'ya da hedef aydınlık', def: '', unit: 'lx' },
@@ -289,26 +383,29 @@ export const INSTALL_CALCS = [
       if (!(L > 0 && W > 0)) return bad('Oda uzunluğu ve genişliğini metre olarak gir.');
       if (!(H > 1.5)) return bad('Tavan yüksekliği en az 1,5 m olmalı.');
       if (!(flux > 0)) return bad('Armatürün ışık akısını (lümen) gir; kutusunda “lm” olarak yazar.');
+      const { sh, err } = roomShapeFrom(v, L, W);
+      if (err) return bad(`Oda planı bu ölçülere sığmıyor: ${err} Uzunluğu / genişliği büyüt ya da planı yeniden çiz.`);
       const fx = fixtureById(v.fixture);
       // dolaylı ışık veren armatürlerde (şerit, avize, opal küre) ışığın bir kısmı yüzeylerde kaybolur
       const ufMul = fx?.ufMul || 1;
-      const r0 = lumenMethod({ L, W, H, E, flux: flux * ufMul, watt, refl: v.refl, mf: num(v.mf) || 0.8 });
+      const r0 = lumenMethod({ L, W, H, E, flux: flux * ufMul, watt, refl: v.refl, mf: num(v.mf) || 0.8, shape: sh });
       const r = { ...r0, uf: r0.uf * ufMul, Nexact: r0.Nexact };
       const lpw = watt > 0 ? flux / watt : NaN;
       let html = `<div class="ohm-grid">
           <div><span>Armatür</span><b>${r.N} adet</b></div>
-          <div><span>Yerleşim</span><b>${r.nx} × ${r.ny}</b></div>
+          <div><span>${sh ? 'Alan' : 'Yerleşim'}</span><b>${sh ? `${nf(r.A, 1)} m²` : `${r.nx} × ${r.ny}`}</b></div>
           <div><span>Ortalama</span><b>${nf(r.Eact, 0)} lx</b></div>
           <div><span>Toplam güç</span><b>${nf(r.P, 0)} W</b></div>
         </div>
         ${fx ? fixtureCard(fx) : ''}
-        ${roomPlanSVG(L, W, r.nx, r.ny)}
-        <div class="ex-f">A = ${nf(L, 2)} × ${nf(W, 2)} = ${nf(r.A, 2)} m²
+        ${sh ? polyPlanSVG(sh, r.lamps) : roomPlanSVG(L, W, r.nx, r.ny)}
+        <div class="ex-f">${sh ? `A = ${nf(r.A, 2)} m² (plan alanı) · çevre P = ${nf(sh.P, 2)} m` : `A = ${nf(L, 2)} × ${nf(W, 2)} = ${nf(r.A, 2)} m²`}
 hm = ${nf(H, 2)} − 0,75 (çalışma düzlemi) = ${nf(r.hm, 2)} m
-Oda indeksi k = L·W / (hm·(L+W)) = ${nf(r.k, 2)} → kullanım faktörü UF ≈ ${nf(r.uf, 2)}
+${sh ? `Oda indeksi k = 2·A / (hm·P) = ${nf(r.k, 2)}` : `Oda indeksi k = L·W / (hm·(L+W)) = ${nf(r.k, 2)}`} → kullanım faktörü UF ≈ ${nf(r.uf, 2)}
 N = E·A / (Φ·UF·MF) = ${nf(E, 0)} × ${nf(r.A, 2)} / (${nf(flux, 0)} × ${nf(r.uf, 2)} × ${nf(num(v.mf) || 0.8, 2)}) = ${nf(r.Nexact, 2)} → ${r.N} armatür
 Gerçek ortalama = ${nf(r.Eact, 0)} lx (hedef ${nf(E, 0)} lx)
 Güç yoğunluğu = ${nf(r.wpm2, 1)} W/m²${Number.isFinite(lpw) ? ` · armatür verimi ${nf(lpw, 0)} lm/W` : ''}</div>`;
+      if (sh) html += `<p class="ex-t ex-note">Plan dikdörtgen değil: armatürler planın ${r.parts.length} dikdörtgen bölümüne alanlarıyla orantılı dağıtıldı. Girintili köşelerde ışık duvara daha çok çarpar; kenar bölgeler için lümen yöntemi ortalamayı biraz iyimser verir.</p>`;
       if (r.N > Math.ceil(r.Nexact - 1e-9)) html += `<p class="ex-t ex-note">Düzgün bir ızgara için ${Math.ceil(r.Nexact - 1e-9)} yerine ${r.N} armatür önerildi.</p>`;
       if (!r.spacingOk) html += `<p class="ex-t ex-warn">Armatür aralığı (${nf(Math.max(r.sx, r.sy), 2)} m) yüksekliğe göre geniş; arada karanlık bölgeler kalabilir. Daha düşük lümenli, daha çok armatür kullan.</p>`;
       if (Number.isFinite(lpw) && lpw < 50) html += `<p class="ex-t ex-note">Armatür verimi düşük (${nf(lpw, 0)} lm/W). LED armatürler genelde 90–130 lm/W verir.</p>`;
@@ -318,7 +415,7 @@ Güç yoğunluğu = ${nf(r.wpm2, 1)} W/m²${Number.isFinite(lpw) ? ` · armatür
       html += '<p class="ex-t ex-note">Sonuç ortalama değerdir. Çalışma tezgâhı, ayna önü gibi yerlere ek lokal aydınlatma düşün.</p>';
       return {
         html,
-        sim: { kind: 'lux', L, W, H, nx: r.nx, ny: r.ny, flux: flux * ufMul, E, Eact: r.Eact, work: 0.75, P: r.P, room: v.room, fixture: fx?.id || null, m: beamM(fx?.beam ?? 120), refl: v.refl },
+        sim: { kind: 'lux', L, W, H, nx: r.nx, ny: r.ny, flux: flux * ufMul, E, Eact: r.Eact, work: 0.75, P: r.P, room: v.room, fixture: fx?.id || null, m: beamM(fx?.beam ?? 120), refl: v.refl, shape: sh ? sh.pts : null, lamps: sh ? r.lamps : null },
       };
     },
   },

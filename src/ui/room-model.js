@@ -1,6 +1,9 @@
 // Tesisat önizlemesinin (room-sim.js) çizimden bağımsız hesapları: çalışma düzlemindeki aydınlık dağılımı,
 // linye güzergâhı, daire planı, lamba çalışma takvimi. Node testlerinde de çalışır (Three.js gerektirmez).
 
+import { roomGeo } from './room-layout.js';
+import { contains, perimAt, perimOf, perimRun } from './room-shape.js';
+
 /** Armatür ızgarası konumları (oda merkezi orijinde, x boyu L, z boyu W) */
 export function lampGrid(L, W, nx, ny) {
   const out = [];
@@ -16,10 +19,13 @@ export function lampGrid(L, W, nx, ny) {
  *  drop: sarkıt armatürlerde tavandan sarkma (m)
  * @returns { nx, nz, vals: Float32Array (z satır, x sütun), min, max, avg, u0 }
  */
-export function luxGrid({ L, W, H, nx, ny, flux, work = 0.75, Eact, m = 1, drop = 0 }, res = 48) {
+export function luxGrid({ L, W, H, nx, ny, flux, work = 0.75, Eact, m = 1, drop = 0, lamps: lp = null, shape = null }, res = 48) {
   const h = Math.max(0.3, H - drop - work);
   const I0 = (flux * (m + 1)) / (2 * Math.PI);
-  const lamps = lampGrid(L, W, nx, ny);
+  const lamps = lp || lampGrid(L, W, nx, ny);
+  // dikdörtgen olmayan planda plan dışındaki hücreler hesaba girmez (NaN: çizimde boş)
+  const poly = shape && !shape.rect;
+  let cells = 0;
   const gx = Math.max(8, Math.round(res * Math.min(1, L / Math.max(L, W))));
   const gz = Math.max(8, Math.round(res * Math.min(1, W / Math.max(L, W))));
   const vals = new Float32Array(gx * gz);
@@ -28,6 +34,11 @@ export function luxGrid({ L, W, H, nx, ny, flux, work = 0.75, Eact, m = 1, drop 
     for (let i = 0; i < gx; i++) {
       const x = -L / 2 + ((i + 0.5) / gx) * L;
       const z = -W / 2 + ((k + 0.5) / gz) * W;
+      if (poly && !contains(shape, x, z)) {
+        vals[k * gx + i] = NaN;
+        continue;
+      }
+      cells++;
       let e = 0;
       for (const [lx, lz] of lamps) {
         const d = Math.hypot(x - lx, z - lz, h);
@@ -37,11 +48,12 @@ export function luxGrid({ L, W, H, nx, ny, flux, work = 0.75, Eact, m = 1, drop 
       vals[k * gx + i] = e;
       sum += e;
     }
-  const raw = sum / vals.length;
+  const raw = sum / Math.max(1, cells);
   const k = Eact > 0 && raw > 0 ? Eact / raw : 1;
   let min = Infinity;
   let max = 0;
   for (let i = 0; i < vals.length; i++) {
+    if (Number.isNaN(vals[i])) continue;
     vals[i] *= k;
     min = Math.min(min, vals[i]);
     max = Math.max(max, vals[i]);
@@ -343,75 +355,102 @@ export function roomInstall(o) {
   const want = new Set(o.circuits || ['light', 'socket', 'special', 'weak']);
   const yTop = H - ZONE_TOP;
   const ein = -0.015; // kablo sıvanın 1,5 cm içinde
-  const door = { x0: -L / 2 + 0.2, x1: -L / 2 + 1.1, h: 2.05 };
-  const winW = Math.min(1.8, L * 0.4);
-  const window = { x0: -winW / 2, x1: winW / 2, y0: 0.9, y1: Math.min(2.2, H - 0.45) };
+  // kapı, pencere, tablo ve klima yerleri (dikdörtgen olmayan planda çokgenin duvarlarına göre)
+  const g = roomGeo(o.room || 'living', L, W, H, o.shape);
+  const sh = g.sh;
+  const poly = !sh.rect;
+  // çevre parametresi: dikdörtgende eski (ölçekli) yol, çokgende kenar kenar
+  const at = (s, e = 0) => (poly ? perimAt(sh, s, e) : wallAt(L, W, s, e));
+  const run = (s0, s1, y, e = 0, shortest = true) => (poly ? perimRun(sh, s0, s1, y, e, shortest) : wallRun(L, W, s0, s1, y, e, shortest));
+  const sAt = (x, z) => (poly ? perimOf(sh, x, z) : sOf(L, W, x, z));
+  const P = poly ? sh.P : 2 * (L + W);
+  const xz = (s, e = 0) => {
+    const q = at(s, e);
+    return [q.x, q.z];
+  };
+  const door = { x0: g.door.x0, x1: g.door.x1, h: g.door.h, c: g.door.c };
+  const window = { x0: g.win.x0, x1: g.win.x1, y0: g.win.y0, y1: g.win.y1, c: g.win.c };
   // Daire tablosu (sigorta kutusu) her odada olmaz: ETİY md. 51 gereği bağımsız bölümün içinde, girişte
   // (antre) durur. Tablosuz odalarda hatlar antredeki tablodan duvar içinden üst tesisat bölgesine,
   // köşe yanındaki geçiş buatına gelir.
   const hasPanel = o.panel !== false;
-  const panelZ = W / 2 - (hasPanel ? 0.5 : 0.3);
-  const panel = hasPanel ? { p: [-L / 2, 1.7, panelZ], face: 'W', h: 0.5, w: 0.36 } : null;
-  const feed = hasPanel ? null : { p: [-L / 2, yTop, panelZ], face: 'W' };
-  const sPanel = sOf(L, W, -L / 2, panelZ);
-  const swX = door.x1 + 0.18;
-  const sw = { p: [swX, 1.05, W / 2], face: 'S' };
-  const sSw = sOf(L, W, swX, W / 2);
-  const buat = [{ p: [swX, yTop, W / 2], face: 'S', kind: 'light' }];
+  const pE = sh.edges[g.panel.edge];
+  const sPanel = pE.s0 + Math.min(hasPanel ? 0.5 : 0.3, pE.len / 2);
+  const [px, pz] = xz(sPanel);
+  const panel = hasPanel ? { p: [px, 1.7, pz], face: pE.face, h: 0.5, w: 0.36 } : null;
+  const feed = hasPanel ? null : { p: [px, yTop, pz], face: pE.face };
+  const swX = g.sw.along;
+  const sw = { p: [swX, 1.05, g.sw.c], face: 'S' };
+  const sSw = sAt(swX, g.sw.c);
+  const buat = [{ p: [swX, yTop, g.sw.c], face: 'S', kind: 'light' }];
   const circuits = [];
-  const inset = (x, z, e = ein) => {
-    // duvar yüzeyindeki noktayı duvarın içine kaydır
-    const q = wallAt(L, W, sOf(L, W, x, z), e);
-    return [q.x, q.z];
-  };
   const pIn = (p, e = ein) => {
-    const [x, z] = inset(p[0], p[2], e);
+    // duvar yüzeyindeki noktayı duvarın içine kaydır
+    const [x, z] = xz(sAt(p[0], p[2]), e);
     return [x, p[1], z];
   };
   // hat başı: tablodan (üstten 1,95 m / alttan 1,45 m) ya da antreden gelen geçişten y yüksekliğine
-  const src = (y, z = panelZ) => {
-    if (hasPanel) return [pIn([-L / 2, y < 1.7 ? 1.45 : 1.95, z]), pIn([-L / 2, y, z])];
+  const src = (y, s = sPanel) => {
+    const [x, z] = xz(s);
+    if (hasPanel) return [pIn([x, y < 1.7 ? 1.45 : 1.95, z]), pIn([x, y, z])];
     const y0 = Math.max(y, yTop);
-    return [[-L / 2 - 0.14, y0, z], pIn([-L / 2, y0, z]), pIn([-L / 2, y, z])];
+    const [ox, oz] = xz(s, -0.14);
+    return [[ox, y0, oz], pIn([x, y0, z]), pIn([x, y, z])];
+  };
+  // tavanda iki nokta arası: önce bir eksen sonra diğeri; çokgende plan dışına çıkmayan dönüş seçilir
+  const yC = H + 0.03; // döşeme (tavan betonu) içinde
+  const inPlan = (a, b) => {
+    for (let k = 1; k < 8; k++) {
+      const t = k / 8;
+      if (!contains(sh, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) return false;
+    }
+    return true;
+  };
+  const ceilLeg = (a, b) => {
+    if (Math.abs(a[1] - b[1]) < 1e-6 || Math.abs(a[0] - b[0]) < 1e-6) return [[b[0], yC, b[1]]];
+    const c1 = [a[0], b[1]];
+    const c2 = [b[0], a[1]];
+    const ok1 = !poly || (inPlan(a, c1) && inPlan(c1, b));
+    const ok2 = poly && inPlan(a, c2) && inPlan(c2, b);
+    const c = ok1 || !ok2 ? c1 : c2;
+    return [[c[0], yC, c[1]], [b[0], yC, b[1]]];
   };
 
   // 1) aydınlatma: pano → üst bölge → kapı üstündeki buat → tavana çıkış → lambalar (yılan) ; buat → anahtar (dikey)
   const lampsOut = serpentine(o.lamps || []);
   if (want.has('light') && lampsOut.length) {
     const up = src(yTop);
-    const run = wallRun(L, W, sPanel, sSw, yTop, ein);
-    const yC = H + 0.03; // döşeme (tavan betonu) içinde
+    const wr = run(sPanel, sSw, yTop, ein);
     const b0 = pIn(buat[0].p);
     const first = lampsOut[0];
-    const ceil = [
-      [b0[0], yC, b0[2]],
-      [b0[0], yC, first[1]],
-      [first[0], yC, first[1]],
-    ];
-    for (let i = 1; i < lampsOut.length; i++) {
-      const [ax, az] = lampsOut[i - 1];
-      const [bx, bz] = lampsOut[i];
-      if (Math.abs(az - bz) > 1e-6 && Math.abs(ax - bx) > 1e-6) ceil.push([ax, yC, bz]);
-      ceil.push([bx, yC, bz]);
-    }
-    const main = join(up, run, ceil);
-    const branch = [pIn(buat[0].p), pIn([swX, 1.12, W / 2])];
+    const ceil = [[b0[0], yC, b0[2]], ...ceilLeg([b0[0], b0[2]], first)];
+    for (let i = 1; i < lampsOut.length; i++) ceil.push(...ceilLeg(lampsOut[i - 1], lampsOut[i]));
+    const main = join(up, wr, ceil);
+    const branch = [pIn(buat[0].p), pIn([swX, 1.12, g.sw.c])];
     circuits.push({ id: 'light', name: 'Aydınlatma linyesi', cable: 'NYM 3×1,5 mm²', breaker: 'B10', color: CIRCUIT_COLORS.light, main, branches: [branch] });
   }
 
-  // 2) priz: duvar boyunca, kapı ve pano çevresi hariç eşit aralıklı
+  // 2) priz: tablodan başlayıp çevre boyunca, köşelerden, kapı ve tablo çevresinden uzak, eşit aralıklı
   const sockets = [];
   const n = Math.max(0, Math.round(o.sockets || 0));
   const h = o.socketH ?? 0.4;
   if (want.has('socket') && n > 0) {
-    const ivs = [
-      [sPanel + 0.45, W - 0.3],
-      [W + 0.3, W + L - 0.3],
-      [W + L + 0.3, 2 * W + L - 0.3],
-      [2 * W + L + 0.3, sOf(L, W, swX + 0.35, W / 2)],
-    ].filter(([a, b]) => b - a > 0.05);
+    const ivs = [];
+    const m = sh.edges.length;
+    // dikdörtgende çevre 0'dan (tablo duvarı) başlar; çokgende tablo duvarından başlatılır
+    const order = poly ? Array.from({ length: m }, (_, k) => (g.panel.edge + k) % m) : [0, 1, 2, 3];
+    let wrap = 0;
+    order.forEach((i, k) => {
+      if (k && i === 0) wrap = P;
+      const e = sh.edges[i];
+      let a = e.s0 + wrap + 0.3;
+      let b = e.s1 + wrap - 0.3;
+      if (i === g.panel.edge) a = Math.max(a, sPanel + 0.45);
+      if (i === g.door.edge) b = Math.min(b, sAt(swX + 0.35, g.sw.c) + wrap);
+      if (b - a > 0.05) ivs.push([a, b]);
+    });
     const tot = ivs.reduce((t, [a, b]) => t + (b - a), 0);
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < n && tot > 0; k++) {
       let left = ((k + 0.5) / n) * tot;
       let s = ivs[ivs.length - 1][1];
       for (const [a, b] of ivs) {
@@ -421,37 +460,39 @@ export function roomInstall(o) {
         }
         left -= b - a;
       }
-      const q = wallAt(L, W, s, 0);
+      const q = at(s, 0);
       sockets.push({ p: [q.x, h, q.z], face: q.face, s });
     }
-    let main;
-    if (h <= 0.5) {
-      // alt bölgeden: pano altından inip priz yüksekliğinde duvar boyunca
-      main = join(src(h), wallRun(L, W, sPanel, sockets[sockets.length - 1].s, h, ein, false));
-    } else {
-      // üst bölgeden: her prize dikey iniş ve geri dönüş (kutudan kutuya)
-      main = src(yTop - 0.06);
-      let s0 = sPanel;
-      for (const sk of sockets) {
-        main = join(main, wallRun(L, W, s0, sk.s, yTop - 0.06, ein, false));
-        const q = wallAt(L, W, sk.s, ein);
-        main = join(main, [[q.x, h + 0.06, q.z], [q.x, yTop - 0.06, q.z]]);
-        s0 = sk.s;
+    if (sockets.length) {
+      let main;
+      if (h <= 0.5) {
+        // alt bölgeden: pano altından inip priz yüksekliğinde duvar boyunca
+        main = join(src(h), run(sPanel, sockets[sockets.length - 1].s, h, ein, false));
+      } else {
+        // üst bölgeden: her prize dikey iniş ve geri dönüş (kutudan kutuya)
+        main = src(yTop - 0.06);
+        let s0 = sPanel;
+        for (const sk of sockets) {
+          main = join(main, run(s0, sk.s, yTop - 0.06, ein, false));
+          const q = at(sk.s, ein);
+          main = join(main, [[q.x, h + 0.06, q.z], [q.x, yTop - 0.06, q.z]]);
+          s0 = sk.s;
+        }
       }
+      circuits.push({ id: 'socket', name: 'Priz linyesi', cable: 'NYM 3×2,5 mm²', breaker: 'B16 + 30 mA KAR', color: CIRCUIT_COLORS.socket, main, branches: [] });
     }
-    circuits.push({ id: 'socket', name: 'Priz linyesi', cable: 'NYM 3×2,5 mm²', breaker: 'B16 + 30 mA KAR', color: CIRCUIT_COLORS.socket, main, branches: [] });
   }
 
   // 3) özel hat: klima (sağ duvar üstü) ya da fırın/ocak (arka duvar sağı, tezgâh altı)
   let special = null;
   if (want.has('special') && o.special) {
     const klima = o.special === 'klima';
-    const p = klima ? [L / 2, H - 0.5, 0] : [L / 2 - 0.6, 0.6, -W / 2];
+    const p = klima ? [g.ac.c, H - 0.5, g.ac.along] : [g.oven.a1 - 0.32, 0.6, g.oven.c];
     special = { p, face: klima ? 'E' : 'N', kind: o.special, name: klima ? 'Klima iç ünitesi' : 'Ankastre fırın / ocak' };
-    const sEnd = sOf(L, W, p[0], p[2]);
+    const sEnd = sAt(p[0], p[2]);
     const yR = yTop - 0.12;
-    const q = wallAt(L, W, sEnd, ein);
-    const main = join(src(yR), wallRun(L, W, sPanel, sEnd, yR, ein), [[q.x, p[1] + (klima ? 0.15 : 0), q.z]]);
+    const q = at(sEnd, ein);
+    const main = join(src(yR), run(sPanel, sEnd, yR, ein), [[q.x, p[1] + (klima ? 0.15 : 0), q.z]]);
     circuits.push({ id: 'special', name: klima ? 'Klima hattı' : 'Fırın / ocak hattı', cable: 'NYM 3×2,5 mm²', breaker: 'B20', color: CIRCUIT_COLORS.special, main, branches: [] });
   }
 
@@ -459,15 +500,16 @@ export function roomInstall(o) {
   let weakBox = null;
   let weakOut = null;
   if (want.has('weak') && o.weak) {
-    const zb = panelZ - (hasPanel ? 0.55 : 0.2); // güç hatlarından ayrı geçiş
-    if (hasPanel) weakBox = { p: [-L / 2, 1.7, zb], face: 'W' };
-    const sB = sOf(L, W, -L / 2, zb);
-    const sEnd = W + L + W * 0.5 + 0.45;
-    const q = wallAt(L, W, sEnd, 0);
+    const sB = sPanel + (hasPanel ? 0.55 : 0.2); // güç hatlarından ayrı geçiş
+    const [bx, bz] = xz(sB);
+    if (hasPanel) weakBox = { p: [bx, 1.7, bz], face: at(sB).face };
+    const sEnd = sAt(g.ac.c, g.ac.along) + 0.45;
+    const q = at(sEnd, 0);
     weakOut = { p: [q.x, 0.4, q.z], face: q.face };
     const yW = H - 0.18;
-    const qi = wallAt(L, W, sEnd, ein);
-    const main = join(hasPanel ? [pIn([-L / 2, 1.9, zb]), pIn([-L / 2, yW, zb])] : [[-L / 2 - 0.14, yW, zb], pIn([-L / 2, yW, zb])], wallRun(L, W, sB, sEnd, yW, ein), [[qi.x, 0.46, qi.z]]);
+    const qi = at(sEnd, ein);
+    const [ox, oz] = xz(sB, -0.14);
+    const main = join(hasPanel ? [pIn([bx, 1.9, bz]), pIn([bx, yW, bz])] : [[ox, yW, oz], pIn([bx, yW, bz])], run(sB, sEnd, yW, ein), [[qi.x, 0.46, qi.z]]);
     circuits.push({ id: 'weak', name: 'TV / data (zayıf akım)', cable: 'Cat6 + RG6 koaksiyel', breaker: '—', color: CIRCUIT_COLORS.weak, main, branches: [] });
   }
 

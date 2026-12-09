@@ -14,7 +14,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { luxGrid, lampGrid, heatRGB, dropColor, pathLength, pointAt, lineLayout, apartmentLayout, lampsOn, onHoursUntil, daylight, clockText, roomInstall, CIRCUIT_COLORS } from './room-model.js';
 import { fixtureById, beamM, FIXTURE_TYPES } from './fixtures.js';
 import { socketById } from './sockets.js';
-import { check, clearances, findSpot, footprint, hasPanel, loadSaved, resolveLayout, snapFloor, storeSaved, windowFor } from './room-layout.js';
+import { check, clampIn, clearances, findSpot, footprint, hasPanel, loadSaved, resolveLayout, roomGeo, snapFloor, storeSaved, windowFor } from './room-layout.js';
+import { edgeFor, edgeNear, mainEdge, makeShape, offsetPts } from './room-shape.js';
 import {
   cctColor,
   mat,
@@ -504,6 +505,8 @@ export class RoomSim {
     this.root.clear();
     this.walls = [];
     this.wallGroups = {};
+    this.shape = null;
+    this.edgeGroups = null;
     this.selMark = null;
     this.xrayObjs = [];
     this.xrayMats = [];
@@ -685,7 +688,10 @@ export class RoomSim {
    * Gerçekçi oda: kalın duvarlar (kapı ve pencere boşluklu), süpürgelik, zemin kaplaması, tavan.
    * Dönen nesne: { door, window, finish } ; duvar grupları this.wallGroups[N|S|W|E]
    */
-  house({ L, W, H, room = 'living', floorMat = null, door = true, window: win = true, furniture = true, wallH = H }) {
+  house({ L, W, H, room = 'living', floorMat = null, door = true, window: win = true, furniture = true, wallH = H, shape = null }) {
+    if (shape && !shape.rect) return this.housePoly({ L, W, H, room, floorMat, door, window: win, furniture, wallH, shape });
+    this.shape = null;
+    this.edgeGroups = null;
     const fin = roomFinish(room);
     const g = new THREE.Group();
     // kaplama dokusu gerçek ölçüde tekrar eder; ısı haritası ise zemine bir kez serilir
@@ -762,11 +768,143 @@ export class RoomSim {
     return { door: doorSpec, window: winSpec, finish: fin };
   }
 
+  /** Dikdörtgen olmayan (L, T, U, serbest) plan: kenar başına duvar, çokgen zemin ve tavan */
+  housePoly({ L, W, H, room, floorMat, door, window: win, furniture, wallH, shape: sh }) {
+    const fin = roomFinish(room);
+    const g = new THREE.Group();
+    this.shape = sh;
+    this.edgeGroups = [];
+    const geo = roomGeo(room, L, W, wallH, sh);
+    const fs = FLOOR_SIZE[fin.floor];
+    // zemin: çokgen; doku gerçek ölçüde, ısı haritası sınır kutusuna bir kez
+    const flat = (pts, up) => {
+      const shp = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, up ? -z : z)));
+      const gg = new THREE.ShapeGeometry(shp);
+      const pos = gg.attributes.position;
+      const uv = gg.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = up ? pos.getY(i) : -pos.getY(i);
+        if (floorMat) uv.setXY(i, (x + L / 2) / L, (y + W / 2) / W);
+        else uv.setXY(i, (x + L / 2) / fs, (y + W / 2) / fs);
+      }
+      uv.needsUpdate = true;
+      return gg;
+    };
+    const floor = new THREE.Mesh(flat(sh.pts, true), floorMat || FLOORS[fin.floor]());
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    g.add(floor);
+    const so = offsetPts(sh, WALL_T);
+    const slabG = new THREE.ExtrudeGeometry(new THREE.Shape(so.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: 0.18, bevelEnabled: false });
+    const slab = new THREE.Mesh(slabG, mat(0x9a9890, 0.9));
+    slab.rotation.x = -Math.PI / 2;
+    slab.position.y = -0.181;
+    g.add(slab);
+    this.ceilM = new THREE.MeshStandardMaterial({ color: 0xf6f6f3, roughness: 0.95 });
+    const ceil = new THREE.Mesh(flat(sh.pts, false), this.ceilM);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.y = wallH;
+    ceil.receiveShadow = true;
+    g.add(ceil);
+    this.xrayMats.push(this.ceilM);
+    const wm = (fin.wallTile ? wallTileMat() : wallMat(fin.wall)).clone();
+    wm.userData = {};
+    this.wallM = wm;
+    this.xrayMats.push(wm);
+    const skirt = room === 'bath' ? null : mat(0xf3f1ec, 0.45);
+    const doorSpec = door ? { x0: geo.door.x0, x1: geo.door.x1, h: geo.door.h, edge: geo.door.edge } : null;
+    const winSpec = win ? { ...geo.win } : null;
+    const RY = { N: 0, S: Math.PI, W: Math.PI / 2, E: -Math.PI / 2 };
+    const OUT = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
+    const n = sh.edges.length;
+    for (const e of sh.edges) {
+      const ns = e.face === 'N' || e.face === 'S';
+      const mid = (e.a0 + e.a1) / 2;
+      const sgn = e.face === 'N' || e.face === 'E' ? 1 : -1;
+      // duvar boyunca dünya koordinatı → duvarın yerel x'i
+      const lx = (a) => sgn * (a - mid);
+      const holes = [];
+      if (doorSpec && e.i === doorSpec.edge) holes.push({ a: Math.min(lx(doorSpec.x0), lx(doorSpec.x1)), b: Math.max(lx(doorSpec.x0), lx(doorSpec.x1)), y0: 0, y1: doorSpec.h });
+      if (winSpec && e.i === winSpec.edge) holes.push({ a: Math.min(lx(winSpec.x0), lx(winSpec.x1)), b: Math.max(lx(winSpec.x0), lx(winSpec.x1)), y0: winSpec.y0, y1: winSpec.y1 });
+      const wg = new THREE.Group();
+      const slabW = wallSlab(e.len, wallH, WALL_T, wm, holes, { skirting: skirt, ext: 0 });
+      // dış köşe dolgusu (köşeyi ön/arka duvarlar kapatır)
+      if (ns)
+        for (const vi of [e.i, (e.i + 1) % n]) {
+          if (!sh.convex[vi]) continue;
+          const post = new THREE.Mesh(new THREE.BoxGeometry(WALL_T, wallH, WALL_T), wm);
+          const vx = lx(sh.pts[vi][0]);
+          post.position.set(vx + (vx > 0 ? WALL_T / 2 : -WALL_T / 2), wallH / 2, -WALL_T / 2);
+          slabW.add(post);
+        }
+      slabW.traverse((o) => {
+        if (o.isMesh) {
+          o.receiveShadow = true;
+          o.castShadow = true;
+        }
+      });
+      wg.add(slabW);
+      const cx = ns ? mid : e.c;
+      const cz = ns ? e.c : mid;
+      wg.position.set(cx, 0, cz);
+      wg.rotation.y = RY[e.face];
+      wg.userData.out = new THREE.Vector3(OUT[e.face][0], 0, OUT[e.face][1]);
+      wg.userData.center = new THREE.Vector3(cx, 0, cz);
+      wg.userData.edge = e.i;
+      for (const [y0, y1] of [
+        [wallH - 0.45, wallH - 0.15],
+        [0.15, 0.45],
+      ]) {
+        const band = new THREE.Mesh(new THREE.PlaneGeometry(e.len, y1 - y0), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.12, depthWrite: false, toneMapped: false }));
+        band.position.set(0, (y0 + y1) / 2, 0.003);
+        band.userData.xray = true;
+        wg.add(band);
+        this.xrayObjs.push(band);
+      }
+      g.add(wg);
+      this.walls.push(wg);
+      this.edgeGroups[e.i] = wg;
+      if (!this.wallGroups[e.face] || (e.i === mainEdge(sh, e.face).i)) this.wallGroups[e.face] = wg;
+    }
+    if (doorSpec) this.mount(doorModel(doorSpec.x1 - doorSpec.x0, doorSpec.h, WALL_T), 'S', (doorSpec.x0 + doorSpec.x1) / 2, 0, 0, geo.door.c);
+    if (winSpec) this.mount(windowModel(winSpec.x1 - winSpec.x0, winSpec.y1 - winSpec.y0, WALL_T), 'N', (winSpec.x0 + winSpec.x1) / 2, winSpec.y0, 0, geo.win.c);
+    this.root.add(g);
+    this.furn = null;
+    if (furniture) this.placeFurniture(room, L, W, wallH, { door, window: win, shape: sh });
+    this.moveBtn.hidden = !this.furn;
+    if (!this.furn && this.moving) this.setMoving(false);
+    this.bounds = { L, W, H: wallH };
+    this.labelScale = Math.min(2.4, Math.max(1, Math.max(L, W) / 5.5));
+    return { door: doorSpec, window: winSpec, finish: fin };
+  }
+
   // ------------------------------------------------------------ mobilya: yerleşim ve taşıma
 
   /** Eşyaları kurallara göre (kapı, pencere, pano önü boş; çakışma yok) ve kullanıcının taşıdığı yerlere koy */
   placeFurniture(room, L, W, H, opts) {
-    const items = furnishItems(room, L, W, H);
+    const shape = opts.shape && !opts.shape.rect ? opts.shape : null;
+    let items;
+    if (shape) {
+      // dikdörtgen olmayan planda oda sınır kutusuna göre döşenir; planın dışına düşen ya da kurallara
+      // uymayan eşyalara yerleştirici en yakın uygun yeri arar. Mutfak tezgâhı pencereli arka duvar boyunca.
+      const geo = roomGeo(room, L, W, H, shape);
+      if (room === 'kitchen') {
+        const w = geo.win;
+        const fw = w.len;
+        const fd = W / 2 - w.c;
+        items = furnishItems(room, fw, fd, H);
+        for (const it of items) {
+          if (it.type === 'wall') it.along += it.face === 'N' || it.face === 'S' ? w.mid : w.c + fd / 2;
+          else {
+            it.x += w.mid;
+            it.z += w.c + fd / 2;
+          }
+        }
+      } else items = furnishItems(room, L, W, H);
+      // radyatör pencerenin altında
+      for (const it of items) if (it.id === 'radiator') Object.assign(it, { face: 'N', along: geo.win.mid });
+    } else items = furnishItems(room, L, W, H);
     const zones = clearances(room, L, W, H, opts);
     const saved = loadSaved(room);
     // kullanıcının katalogdan eklediği eşyalar
@@ -775,7 +913,7 @@ export class RoomSim {
       const it = catalogItem(v.kind, id, L, W);
       if (it) items.push(it);
     }
-    const pos = resolveLayout(items, { L, W, H, room, saved, zones });
+    const pos = resolveLayout(items, { L, W, H, room, saved, zones, shape });
     const fg = new THREE.Group();
     this.root.add(fg);
     const byId = new Map();
@@ -788,7 +926,7 @@ export class RoomSim {
       else fg.add(it.obj);
       this.applyPos(it);
     }
-    this.furn = { room, L, W, H, items, zones, byId, group: fg, saved };
+    this.furn = { room, L, W, H, items, zones, byId, group: fg, saved, shape };
     if (this.sel && !byId.get(this.sel)?.pos) this.sel = null;
     this.showSel();
   }
@@ -796,9 +934,9 @@ export class RoomSim {
   applyPos(it) {
     const p = it.pos;
     if (it.type === 'wall') {
-      const wg = this.wallGroups[p.face];
+      const { wg, lx } = this.wallRef(p.face, p.along);
       if (it.obj.parent !== wg) wg.add(it.obj);
-      it.obj.position.set(p.face === 'N' || p.face === 'E' ? p.along : -p.along, it.my, 0);
+      it.obj.position.set(lx, it.my, 0);
     } else {
       it.obj.position.set(p.x, 0, p.z);
       it.obj.rotation.y = p.ry;
@@ -860,24 +998,20 @@ export class RoomSim {
       const { it } = this.drag;
       const p = hitFloor(e);
       if (!p) return;
-      const { L, W } = this.furn;
+      const { L, W, shape } = this.furn;
       let cand;
       if (it.type === 'wall') {
         const f = it.pos.face;
-        const len = f === 'N' || f === 'S' ? L : W;
-        const a = f === 'N' || f === 'S' ? p.x : p.z;
-        cand = { face: f, along: Math.max(-len / 2 + it.w / 2, Math.min(len / 2 - it.w / 2, Math.round(a / 0.05) * 0.05)) };
+        const ns = f === 'N' || f === 'S';
+        const a = ns ? p.x : p.z;
+        // çokgen planda aynı yöndeki duvarlardan imlece en yakın olanında kayar
+        const e = shape ? edgeNear(shape, f, p.x, p.z) : { a0: ns ? -L / 2 : -W / 2, a1: ns ? L / 2 : W / 2 };
+        cand = { face: f, along: Math.max(e.a0 + it.w / 2, Math.min(e.a1 - it.w / 2, Math.round(a / 0.05) * 0.05)) };
       } else {
-        cand = snapFloor(it, p.x + this.drag.off[0], p.z + this.drag.off[1], it.pos.ry, L, W);
-        // odanın dışına taşma
-        const r = footprint(it, cand.x, cand.z, cand.ry);
-        if (r.x0 < -L / 2) cand.x += -L / 2 - r.x0;
-        if (r.x1 > L / 2) cand.x -= r.x1 - L / 2;
-        if (r.z0 < -W / 2) cand.z += -W / 2 - r.z0;
-        if (r.z1 > W / 2) cand.z -= r.z1 - W / 2;
+        cand = clampIn(it, snapFloor(it, p.x + this.drag.off[0], p.z + this.drag.off[1], it.pos.ry, L, W, 0.15, shape), L, W);
       }
       it.pos = cand;
-      const why = check(it, cand, this.others(it), { L, W, zones: this.furn.zones });
+      const why = check(it, cand, this.others(it), { L, W, zones: this.furn.zones, shape });
       if (!why) this.drag.last = { ...cand };
       this.drag.bad = why;
       this.applyPos(it);
@@ -920,7 +1054,7 @@ export class RoomSim {
     const id = `add-${kind}-${Date.now().toString(36)}${Math.floor(Math.random() * 36).toString(36)}`;
     const it = catalogItem(kind, id, f.L, f.W);
     if (!it) return;
-    const ctx = { L: f.L, W: f.W, zones: f.zones };
+    const ctx = { L: f.L, W: f.W, zones: f.zones, shape: f.shape };
     const want = it.type === 'wall' ? { face: it.face, along: it.along } : { x: it.x, z: it.z, ry: 0 };
     const placed = this.others(it).map((o) => ({ ...o }));
     const pos = findSpot(it, want, placed, ctx) || findSpot(it, want, placed, { ...ctx, soft: true });
@@ -966,18 +1100,13 @@ export class RoomSim {
   rotateSel() {
     const it = this.sel && this.furn?.byId.get(this.sel);
     if (!it?.pos || it.type === 'wall') return;
-    const { L, W, zones } = this.furn;
+    const { L, W, zones, shape } = this.furn;
     const r0 = footprint(it, it.pos.x, it.pos.z, it.pos.ry);
     const ry = it.pos.ry - Math.PI / 2;
     // ayak izinin ortası yerinde kalsın
     const r1 = footprint(it, it.pos.x, it.pos.z, ry);
-    const want = { x: it.pos.x + (r0.x0 + r0.x1 - r1.x0 - r1.x1) / 2, z: it.pos.z + (r0.z0 + r0.z1 - r1.z0 - r1.z1) / 2, ry };
-    const r = footprint(it, want.x, want.z, ry);
-    if (r.x0 < -L / 2) want.x += -L / 2 - r.x0;
-    if (r.x1 > L / 2) want.x -= r.x1 - L / 2;
-    if (r.z0 < -W / 2) want.z += -W / 2 - r.z0;
-    if (r.z1 > W / 2) want.z -= r.z1 - W / 2;
-    const p = findSpot(it, want, this.others(it).map((o) => ({ ...o })), { L, W, zones });
+    const want = clampIn(it, { x: it.pos.x + (r0.x0 + r0.x1 - r1.x0 - r1.x1) / 2, z: it.pos.z + (r0.z0 + r0.z1 - r1.z0 - r1.z1) / 2, ry }, L, W);
+    const p = findSpot(it, want, this.others(it).map((o) => ({ ...o })), { L, W, zones, shape });
     if (!p) return this.showSel('rotate');
     it.pos = p;
     this.applyPos(it);
@@ -1037,41 +1166,59 @@ export class RoomSim {
     m.renderOrder = 5;
     if (it.type === 'wall') {
       const p = it.pos;
-      m.position.set(p.face === 'N' || p.face === 'E' ? p.along : -p.along, it.y + it.h / 2, 0.04);
-      this.wallGroups[p.face].add(m);
+      const { wg, lx } = this.wallRef(p.face, p.along);
+      m.position.set(lx, it.y + it.h / 2, 0.04);
+      wg.add(m);
     } else this.root.add(m);
     this.selMark = m;
     this.dirty = true;
   }
 
   /** Duvara nesne tak: along = duvar boyunca dünya x (N/S) ya da z (W/E) koordinatı; out: duvardan dışarı (odaya) mesafe */
-  mount(obj, face, along, y, out = 0) {
-    const wg = this.wallGroups[face];
-    const lx = face === 'N' ? along : face === 'S' ? -along : face === 'W' ? -along : along;
+  mount(obj, face, along, y, out = 0, cross = null) {
+    const { wg, lx } = this.wallRef(face, along, cross);
     obj.position.set(lx, y, out);
     wg.add(obj);
     return obj;
   }
 
+  /**
+   * Duvar grubu ve yerel x: dikdörtgende yüz adıyla; çokgen planda aynı yöndeki duvarlardan
+   * cross (duvara dik koordinat) verilmişse en yakını, verilmemişse along'u kapsayan en dıştaki.
+   */
+  wallRef(face, along, cross = null) {
+    const sgn = face === 'N' || face === 'E' ? 1 : -1;
+    if (!this.shape) return { wg: this.wallGroups[face], lx: sgn * along };
+    const ns = face === 'N' || face === 'S';
+    const e = cross != null ? edgeNear(this.shape, face, ns ? along : cross, ns ? cross : along) : edgeFor(this.shape, face, along) || edgeNear(this.shape, face, ns ? along : 0, ns ? 0 : along);
+    return { wg: this.edgeGroups[e.i], lx: sgn * (along - (e.a0 + e.a1) / 2) };
+  }
+
+  /** Dünya noktasındaki (p = [x, y, z]) duvara tak */
+  mountP(obj, face, p, y = p[1], dAlong = 0) {
+    const ns = face === 'N' || face === 'S';
+    return this.mount(obj, face, (ns ? p[0] : p[2]) + dAlong, y, 0, ns ? p[2] : p[0]);
+  }
+
   /** Tesisat çizimi: devre kabloları, buatlar, kasalar, pano, anahtar, prizler; dönen: devre listesi */
   drawInstall(inst, { sockLook = 'schuko', withLabels = true, cableColors = null } = {}) {
     const { L, W } = inst;
-    if (inst.panel) this.mount(panelModel(), 'W', inst.panel.p[2], inst.panel.p[1]);
+    if (inst.panel) this.mountP(panelModel(), inst.panel.face, inst.panel.p);
     if (inst.feed) {
       // antredeki daire tablosundan gelen hatların geçiş buatı (üst tesisat bölgesi)
-      this.mount(buatModel(), 'W', inst.feed.p[2], inst.feed.p[1]);
+      this.mountP(buatModel(), inst.feed.face, inst.feed.p);
       const fbx = flushBox([]);
-      this.mount(fbx, 'W', inst.feed.p[2], inst.feed.p[1]);
+      this.mountP(fbx, inst.feed.face, inst.feed.p);
       this.xrayObjs.push(fbx);
     }
     const swg = switchModel(1);
-    this.mount(swg, 'S', inst.switch.p[0], inst.switch.p[1]);
+    this.mountP(swg, 'S', inst.switch.p);
     const fb = flushBox();
-    this.mount(fb, 'S', inst.switch.p[0], inst.switch.p[1]);
+    this.mountP(fb, 'S', inst.switch.p);
     this.xrayObjs.push(fb);
     for (const b of inst.buat) {
       const m = buatModel();
-      this.mount(m, b.face, b.face === 'N' || b.face === 'S' ? b.p[0] : b.p[2], b.p[1]);
+      this.mountP(m, b.face, b.p);
       const box = flushBox([]);
       // içinde üç klemens (L, N, PE)
       ['#7a4a26', '#2f6fdc', '#9bc53d'].forEach((c, i) => {
@@ -1083,27 +1230,25 @@ export class RoomSim {
         core.position.set((i - 1) * 0.016, -0.022, -0.02);
         box.add(w, lev, core);
       });
-      this.mount(box, b.face, b.face === 'N' || b.face === 'S' ? b.p[0] : b.p[2], b.p[1]);
+      this.mountP(box, b.face, b.p);
       this.xrayObjs.push(box);
     }
     for (const s of inst.sockets) {
-      const along = s.face === 'N' || s.face === 'S' ? s.p[0] : s.p[2];
-      this.mount(socketModel(sockLook), s.face, along, s.p[1]);
+      this.mountP(socketModel(sockLook), s.face, s.p);
       if (!['surface', 'cee-blue', 'cee-red'].includes(sockLook)) {
         const kb = flushBox();
-        this.mount(kb, s.face, along, s.p[1]);
+        this.mountP(kb, s.face, s.p);
         this.xrayObjs.push(kb);
       }
     }
     if (inst.weakBox) {
       const wb = panelModel([['TV', '#34d399'], ['NET', '#34d399']]);
       wb.scale.setScalar(0.62);
-      this.mount(wb, 'W', inst.weakBox.p[2], inst.weakBox.p[1]);
+      this.mountP(wb, inst.weakBox.face, inst.weakBox.p);
     }
     if (inst.weakOut) {
-      const along = inst.weakOut.face === 'N' || inst.weakOut.face === 'S' ? inst.weakOut.p[0] : inst.weakOut.p[2];
-      this.mount(socketModel('data'), inst.weakOut.face, along, inst.weakOut.p[1]);
-      this.mount(socketModel('tv'), inst.weakOut.face, along + 0.1 * (inst.weakOut.face === 'E' || inst.weakOut.face === 'N' ? 1 : -1), inst.weakOut.p[1]);
+      this.mountP(socketModel('data'), inst.weakOut.face, inst.weakOut.p);
+      this.mountP(socketModel('tv'), inst.weakOut.face, inst.weakOut.p, inst.weakOut.p[1], 0.1 * (inst.weakOut.face === 'E' || inst.weakOut.face === 'N' ? 1 : -1));
     }
     if (inst.special?.kind === 'klima') {
       const ac = new THREE.Group();
@@ -1115,7 +1260,7 @@ export class RoomSim {
       slat.rotation.x = 0.5;
       ac.add(slat);
       ac.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
-      this.mount(ac, 'E', inst.special.p[2], inst.special.p[1] + 0.25);
+      this.mountP(ac, 'E', inst.special.p, inst.special.p[1] + 0.25);
     } else if (inst.special) {
       const ov = new THREE.Group();
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.1, 0.58), mat(0xf2f0eb, 0.35));
@@ -1128,7 +1273,7 @@ export class RoomSim {
       bar.position.set(0, 1.38, 0.61);
       ov.add(bar);
       ov.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
-      this.mount(ov, 'N', inst.special.p[0], 0);
+      this.mountP(ov, 'N', inst.special.p, 0);
     }
     // kablolar
     const cg = new THREE.Group();
@@ -1164,20 +1309,19 @@ export class RoomSim {
       const ls = 0.13 * (this.labelScale || 1);
       const tagAt = (text, face, p, dy, border) => {
         const tg = label(text, { h: ls, border });
-        const q = this.wallGroups[face];
-        const along = face === 'N' || face === 'S' ? p[0] : p[2];
-        const lx = face === 'N' ? along : face === 'S' ? -along : face === 'W' ? -along : along;
+        const ns = face === 'N' || face === 'S';
+        const { wg: q, lx } = this.wallRef(face, ns ? p[0] : p[2], ns ? p[2] : p[0]);
         tg.position.set(lx, p[1] + dy, 0.12);
         q.add(tg);
         tg.userData.xray = true;
         this.xrayObjs.push(tg);
       };
-      if (inst.panel) tagAt(this.t('Sigorta kutusu'), 'W', inst.panel.p, 0.4, '#9aa3b2');
-      if (inst.feed) tagAt(this.t('Antredeki tablodan'), 'W', inst.feed.p, -0.16, '#9aa3b2');
+      if (inst.panel) tagAt(this.t('Sigorta kutusu'), inst.panel.face, inst.panel.p, 0.4, '#9aa3b2');
+      if (inst.feed) tagAt(this.t('Antredeki tablodan'), inst.feed.face, inst.feed.p, -0.16, '#9aa3b2');
       tagAt(this.t('Anahtar') + ' · 1,05 m', 'S', inst.switch.p, -0.17, CIRCUIT_COLORS.light);
       for (const b of inst.buat) tagAt(this.t('Buat'), b.face, b.p, -0.14, CIRCUIT_COLORS.light);
       inst.sockets.forEach((sk, i) => tagAt(`P${i + 1}`, sk.face, sk.p, 0.15, CIRCUIT_COLORS.socket));
-      if (inst.weakBox) tagAt(this.t('Zayıf akım kutusu'), 'W', inst.weakBox.p, -0.27, CIRCUIT_COLORS.weak);
+      if (inst.weakBox) tagAt(this.t('Zayıf akım kutusu'), inst.weakBox.face, inst.weakBox.p, -0.27, CIRCUIT_COLORS.weak);
     }
     this.root.add(cg);
     this.xrayObjs.push(cg);
@@ -1307,7 +1451,11 @@ export class RoomSim {
     const fx = fixtureById(d.fixture);
     const m = d.m || 1;
     const drop = fx?.drop || 0;
-    const g = luxGrid({ L, W, H, nx, ny, flux, work, Eact, m, drop });
+    // oda planı: dikdörtgen değilse çokgen (armatürler plan parçalarına dağıtılmış olarak gelir)
+    const sh = d.shape ? makeShape(d.shape) : null;
+    const poly = sh && !sh.rect ? sh : null;
+    const pts = poly && d.lamps?.length ? d.lamps : lampGrid(L, W, nx, ny);
+    const g = luxGrid({ L, W, H, nx, ny, flux, work, Eact, m, drop, lamps: pts, shape: poly });
     let floorMat = null;
     const top = Math.max(g.max, E * 1.25);
     if (this.heat) {
@@ -1317,7 +1465,8 @@ export class RoomSim {
       const ctx = cv.getContext('2d');
       const img = ctx.createImageData(g.nx, g.nz);
       for (let i = 0; i < g.vals.length; i++) {
-        const [r, gg, b] = heatRGB(g.vals[i] / top);
+        // plan dışı hücre: kenarda renk karışmasın diye ortalama
+        const [r, gg, b] = heatRGB((Number.isNaN(g.vals[i]) ? g.avg : g.vals[i]) / top);
         img.data.set([r, gg, b, 255], i * 4);
       }
       ctx.putImageData(img, 0, 0);
@@ -1327,9 +1476,9 @@ export class RoomSim {
       floorMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
     }
     const room = d.room || 'living';
-    this.house({ L, W, H, room, floorMat, furniture: !this.heat });
+    this.house({ L, W, H, room, floorMat, furniture: !this.heat, shape: poly });
     const color = cctColor(fx?.cct || 4000);
-    const pts = lampGrid(L, W, nx, ny);
+    const nLamps = pts.length;
     const exp = exposureFor(Eact);
     this.renderer.toneMappingExposure = exp;
     const glow = 3.2 / exp;
@@ -1338,30 +1487,40 @@ export class RoomSim {
       // gizli ışık: tavan çevresinde alçı kartonpiyer, ışık tavana vurur
       const cove = mat(0xf6f6f3, 0.9);
       const em = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: color, emissiveIntensity: glow });
-      for (const [w, x, z, ry] of [
-        [L, 0, -W / 2 + 0.15, 0],
-        [L, 0, W / 2 - 0.15, 0],
-        [W - 0.6, -L / 2 + 0.15, 0, Math.PI / 2],
-        [W - 0.6, L / 2 - 0.15, 0, Math.PI / 2],
-      ]) {
+      // kartonpiyer duvarlar boyunca: çokgen planda her duvarın önünde (köşelerde üst üste biner)
+      const runs = poly
+        ? poly.edges.map((e) => {
+            const ns = e.face === 'N' || e.face === 'S';
+            const c = e.c - (e.face === 'N' || e.face === 'W' ? -0.15 : 0.15);
+            const mid = (e.a0 + e.a1) / 2;
+            return ns ? [e.len, mid, c, 0, 0, e.n[1]] : [e.len, c, mid, Math.PI / 2, e.n[0], 0];
+          })
+        : [
+            [L, 0, -W / 2 + 0.15, 0, 0, -1],
+            [L, 0, W / 2 - 0.15, 0, 0, 1],
+            [W - 0.6, -L / 2 + 0.15, 0, Math.PI / 2, -1, 0],
+            [W - 0.6, L / 2 - 0.15, 0, Math.PI / 2, 1, 0],
+          ];
+      for (const [w, x, z, ry, ox, oz] of runs) {
         const c = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, 0.3), cove);
         c.position.set(x, H - 0.07 - 0.12, z);
         c.rotation.y = ry;
         c.castShadow = c.receiveShadow = true;
         this.root.add(c);
         const s = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 0.01, 0.02), em);
-        s.position.set(x + (ry ? 0.1 * Math.sign(x) : 0), H - 0.12, z + (ry ? 0 : 0.1 * Math.sign(z)));
+        s.position.set(x + 0.1 * ox, H - 0.12, z + 0.1 * oz);
         s.rotation.y = ry;
         this.root.add(s);
       }
-      const per = 2 * (L + W);
+      const ring = (poly ? offsetPts(poly, -0.3) : [[-L / 2 + 0.3, W / 2 - 0.3], [-L / 2 + 0.3, -W / 2 + 0.3], [L / 2 - 0.3, -W / 2 + 0.3], [L / 2 - 0.3, W / 2 - 0.3]]).map(([x, z]) => [x, 0, z]);
+      ring.push(ring[0]);
+      const per = pathLength(ring);
       const n = Math.min(this.lowQ ? 8 : 12, Math.max(4, Math.round(per / 2)));
       for (let i = 0; i < n; i++) {
-        const t = (i + 0.5) / n;
-        const p = pointAt([[-L / 2 + 0.3, 0, -W / 2 + 0.3], [L / 2 - 0.3, 0, -W / 2 + 0.3], [L / 2 - 0.3, 0, W / 2 - 0.3], [-L / 2 + 0.3, 0, W / 2 - 0.3], [-L / 2 + 0.3, 0, -W / 2 + 0.3]], t * (2 * (L + W) - 2.4));
+        const p = pointAt(ring, ((i + 0.5) / n) * per);
         lightPts.push([p[0], H - 0.3, p[2]]);
       }
-      this.lightGrid(lightPts, (flux * nx * ny) / (Math.PI * lightPts.length) * 0.6, color, 160, this.lowQ ? 1 : 2);
+      this.lightGrid(lightPts, (flux * nLamps) / (Math.PI * lightPts.length) * 0.6, color, 160, this.lowQ ? 1 : 2);
     } else {
       const along = fx && (fx.type === 'batten' || fx.id === 'pn-30120' || fx.id === 'pd-linear' || fx.type === 'track') && L >= W;
       for (const [x, z] of pts) {
@@ -1387,8 +1546,10 @@ export class RoomSim {
       L,
       W,
       H,
+      room,
+      shape: poly,
       lamps: pts,
-      sockets: Math.max(3, Math.min(10, Math.round((2 * (L + W)) / 3.2))),
+      sockets: Math.max(3, Math.min(10, Math.round((poly ? poly.P : 2 * (L + W)) / 3.2))),
       socketH: (socketById(sockLook) || socketById(sockLook === 'surface' ? 'surface-ip54' : 'schuko'))?.h ?? 0.4,
       special: special === undefined ? 'klima' : special,
       weak: ['living', 'study', 'class', 'shop'].includes(room),
@@ -1402,11 +1563,24 @@ export class RoomSim {
       s.position.set(x, y, z);
       dims.add(s);
     };
-    lab(`${nf(L, 2)} m`, 0, 0.05, W / 2 + 0.45);
-    lab(`${nf(W, 2)} m`, L / 2 + 0.55, 0.05, 0);
-    lab(`${nf(H, 2)} m`, -L / 2 - 0.15, H / 2, -W / 2 - 0.15);
+    if (poly) {
+      // her duvarın boyu, duvarın dışında
+      for (const e of poly.edges) {
+        if (e.len < 0.6) continue;
+        const ns = e.face === 'N' || e.face === 'S';
+        const mid = (e.a0 + e.a1) / 2;
+        const o = e.c + (e.face === 'N' || e.face === 'W' ? -0.45 : 0.45);
+        lab(`${nf(e.len, 2)} m`, ns ? mid : o, 0.05, ns ? o : mid);
+      }
+      const v = poly.pts.find((q, i) => poly.convex[i]) || poly.pts[0];
+      lab(`${nf(H, 2)} m`, v[0] - 0.15, H / 2, v[1] - 0.15);
+    } else {
+      lab(`${nf(L, 2)} m`, 0, 0.05, W / 2 + 0.45);
+      lab(`${nf(W, 2)} m`, L / 2 + 0.55, 0.05, 0);
+      lab(`${nf(H, 2)} m`, -L / 2 - 0.15, H / 2, -W / 2 - 0.15);
+    }
     this.root.add(dims);
-    this.tag(`${nx} × ${ny} = ${nx * ny} × ${fx ? this.t(fx.name) : this.t('armatür')}`, 0, H + 0.4, 0, { h: 0.26 });
+    this.tag(poly ? `${nLamps} × ${fx ? this.t(fx.name) : this.t('armatür')} · ${nf(poly.A, 1)} m²` : `${nx} × ${ny} = ${nx * ny} × ${fx ? this.t(fx.name) : this.t('armatür')}`, 0, H + 0.4, 0, { h: 0.26 });
     const bar = Array.from({ length: 6 }, (_, i) => `rgb(${heatRGB(i / 5).join(',')})`).join(',');
     this.legendFor = () => {
       if (this.xray) {

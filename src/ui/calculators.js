@@ -445,18 +445,37 @@ export class ToolsPanel {
           this.update(calc, d);
         });
       });
+      // alan düğmesi (ör. oda planını çiz): değerleri okur, dönüşte alanları doldurup yeniden hesaplar
+      d.querySelectorAll('[data-act]').forEach((b) =>
+        b.addEventListener('click', (e) => {
+          e.preventDefault();
+          const f = calc.fields.find((x) => x.k === b.dataset.act);
+          const vals = {};
+          d.querySelectorAll('[data-k]').forEach((inp) => (vals[inp.dataset.k] = inp.value));
+          f?.action?.run(vals, (patch) => {
+            for (const [k, val] of Object.entries(patch)) {
+              const t = d.querySelector(`[data-k="${k}"]`);
+              if (t) t.value = val;
+            }
+            this.active = calc.id;
+            this.update(calc, d);
+          });
+        }),
+      );
       this.update(calc, d);
     }
   }
 
   fieldHTML(c, f) {
     const v = this.vals[c.id]?.[f.k] ?? f.def;
+    if (f.kind === 'hidden') return `<input type="hidden" data-k="${f.k}" value="${esc(v)}"/>`;
     if (f.kind === 'select')
     {
       // seçenekler düz [değer, ad] ya da gruplu { group, options: [[değer, ad], …] } olabilir
       const opt = ([ov, on]) => `<option value="${ov}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(on)}</option>`;
       const body = f.options.map((o) => (Array.isArray(o) ? opt(o) : `<optgroup label="${esc(o.group)}">${o.options.map(opt).join('')}</optgroup>`)).join('');
-      return `<label class="pfield">${esc(f.label)}<select data-k="${f.k}">${body}</select></label>`;
+      const act = f.action ? `<button type="button" class="small calc-act" data-act="${f.k}">${esc(f.action.label)}</button>` : '';
+      return `<label class="pfield">${esc(f.label)}${act ? `<span class="calc-sel-act"><select data-k="${f.k}">${body}</select>${act}</span>` : `<select data-k="${f.k}">${body}</select>`}</label>`;
     }
     return `<label class="pfield">${esc(f.label)}<span class="r-num"><input type="text" data-k="${f.k}" value="${esc(v)}" spellcheck="false" autocomplete="off"/><span>${esc(f.unit || '')}</span></span></label>`;
   }
