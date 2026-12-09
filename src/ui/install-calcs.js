@@ -19,6 +19,7 @@ export function nf(x, d = 1) {
   return x.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: d });
 }
 
+import { t as tr } from '../i18n.js';
 import { FIXTURE_TYPES, fixtureById, fixtureOptions, fixtureWarnings, beamM } from './fixtures.js';
 import { SOCKET_MODELS, socketById, socketOptions } from './sockets.js';
 import { SHAPE_PRESETS, lampLayout, makeShape, parsePlan, presetPoints, validate } from './room-shape.js';
@@ -230,7 +231,7 @@ function roomPlanSVG(L, W, nx, ny) {
     ${dots}
     <text x="${(pad + w / 2).toFixed(1)}" y="${pad - 7}" class="rp-dim" text-anchor="middle">${nf(long, 2)} m</text>
     <text x="${pad - 7}" y="${(pad + h / 2).toFixed(1)}" class="rp-dim" text-anchor="middle" transform="rotate(-90 ${pad - 7} ${(pad + h / 2).toFixed(1)})">${nf(short, 2)} m</text>
-    <text x="${(pad + w / 2).toFixed(1)}" y="${(pad + h + 15).toFixed(1)}" class="rp-dim" text-anchor="middle">aralık ${nf(sx, 2)} × ${nf(sy, 2)} m · kenara ${nf(sx / 2, 2)} / ${nf(sy / 2, 2)} m</text>
+    <text x="${(pad + w / 2).toFixed(1)}" y="${(pad + h + 15).toFixed(1)}" class="rp-dim" text-anchor="middle">${tr(`aralık ${nf(sx, 2)} × ${nf(sy, 2)} m · kenara ${nf(sx / 2, 2)} / ${nf(sy / 2, 2)} m`)}</text>
   </svg>`;
 }
 
@@ -259,7 +260,7 @@ function polyPlanSVG(sh, lamps) {
     <defs><radialGradient id="rpg"><stop offset="0" stop-color="#ffd27a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient></defs>
     <path d="${d}" class="rp-room"/>
     ${dots}${dims}
-    <text x="${(pad + (sh.L * sc) / 2).toFixed(1)}" y="${(pad + sh.W * sc + 22).toFixed(1)}" class="rp-dim" text-anchor="middle">A = ${nf(sh.A, 2)} m² · çevre ${nf(sh.P, 2)} m · ölçüler m</text>
+    <text x="${(pad + (sh.L * sc) / 2).toFixed(1)}" y="${(pad + sh.W * sc + 22).toFixed(1)}" class="rp-dim" text-anchor="middle">${tr(`A = ${nf(sh.A, 2)} m² · çevre ${nf(sh.P, 2)} m · ölçüler m`)}</text>
   </svg>`;
 }
 

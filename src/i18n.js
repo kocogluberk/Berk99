@@ -934,6 +934,8 @@ function en(s) {
   const str = String(s);
   const d = dict();
   if (d.has(str)) return d.get(str);
+  const ws = str.match(/^(\s*)(.*?)(\s*)$/s);
+  if (ws[2] !== str && d.has(ws[2])) return ws[1] + d.get(ws[2]) + ws[3];
   // baştaki simge/emoji ile sondaki boşlukları ayırıp çekirdeği çevir
   const m = str.match(/^([^A-Za-zÇĞİÖŞÜçğıöşü0-9+’:.]*)(.*?)(\s*)$/s);
   if (m && m[2] && d.has(m[2])) return m[1] + d.get(m[2]) + m[3];
@@ -951,13 +953,18 @@ function en(s) {
     return str;
   }
   // sayılı kalıp: sayılar # ile değiştirilip kalıp sözlüğünde aranır, sonra yerine konur
-  if (m && m[2] && tplMap.size) {
-    const nums = [];
-    const key = m[2].replace(NUM_RE, (x) => (nums.push(x), '#'));
-    const tpl = nums.length && tplMap.get(key);
-    if (tpl) {
-      let i = 0;
-      return m[1] + tpl.replace(/#/g, () => nums[i++] ?? '#') + m[3];
+  if (tplMap.size) {
+    // önce boşluklar dışında tüm metin, sonra baştaki simgeler ayrılmış çekirdek denenir
+    const w = str.match(/^(\s*)(.*?)(\s*)$/s);
+    for (const [pre, core, post] of [[w[1], w[2], w[3]], m ? [m[1], m[2], m[3]] : null]) {
+      if (!core) continue;
+      const nums = [];
+      const key = core.replace(NUM_RE, (x) => (nums.push(x), '#'));
+      const tpl = nums.length && tplMap.get(key);
+      if (tpl) {
+        let i = 0;
+        return pre + tpl.replace(/#/g, () => nums[i++] ?? '#') + post;
+      }
     }
   }
   return str;
@@ -1011,7 +1018,7 @@ function translateNode(node) {
   if (node.nodeType !== 1) return;
   const tag = node.tagName;
   if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'CODE' || tag === 'PRE') return;
-  if (node.closest?.('.editor, .code, #serial-out, .no-i18n, svg')) return;
+  if (node.closest?.('.editor, .code, #serial-out, .no-i18n, svg:not(.room-plan)')) return;
   for (const a of ATTRS) {
     if (!node.hasAttribute?.(a)) continue;
     const key = `data-tr-${a}`;
