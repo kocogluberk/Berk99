@@ -196,6 +196,7 @@ export class PcbEditor {
   }
 
   setTool(tool) {
+    if (tool === 'track' && this.tool !== 'track') this.o.toast(this.t('Yol çiz: bir pede dokun ve aynı ağdaki pede sürükle ya da dokun. Aradaki boşluğa dokunarak köşe ekleyebilirsin.'));
     this.tool = tool;
     this.draft = null;
     this.m.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
@@ -213,7 +214,7 @@ export class PcbEditor {
     const t = this.t;
     this.$('.pcb-hint').textContent =
       this.tool === 'track'
-        ? t('Yol çiz: bir pedden başla, tıklayarak köşe ekle; aynı ağın pedine tıklayınca biter. V: katman değiştir (via), Esc: bitir.')
+        ? t('Yol çiz: bir pedden başla, aynı ağın pedine sürükle ya da tıkla; boşluğa tıklayarak köşe ekle. V: katman değiştir (via), Esc: bitir.')
         : t('Parçayı sürükle, R ile döndür. Yolu seçip Delete ile sil. Tekerlek: yakınlaştır, boş alanı sürükle: kaydır.');
   }
 
@@ -510,8 +511,21 @@ export class PcbEditor {
     return { x: p.x, y: p.y };
   }
 
+  /** Noktaya en yakın ped; parmakla da tutturulabilsin diye ekranda en az ~16 px'lik yakalama yarıçapı */
   padAt(x, y) {
-    return padsOf(this.design).find((p) => Math.hypot(p.x - x, p.y - y) <= p.size / 2 + 0.15);
+    const r = this.svg?.getBoundingClientRect?.();
+    const mmPerPx = r?.width ? this.view.w / r.width : 0;
+    let best = null;
+    let bd = Infinity;
+    for (const p of padsOf(this.design)) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      const tol = Math.max(p.size / 2 + 0.15, 16 * mmPerPx);
+      if (d <= tol && d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
   }
 
   bindCanvas() {
@@ -519,6 +533,7 @@ export class PcbEditor {
     const pointers = new Map();
     let drag = null;
     let pinch = null;
+    let trackDown = null;
     svg.addEventListener(
       'wheel',
       (e) => {
@@ -543,7 +558,10 @@ export class PcbEditor {
         return;
       }
       const p = this.toMm(e);
-      if (this.tool === 'track') return this.trackClick(p, e);
+      if (this.tool === 'track') {
+        trackDown = { x: e.clientX, y: e.clientY };
+        return this.trackClick(p, e);
+      }
       const partEl = e.target.closest?.('[data-part]');
       const trackEl = e.target.closest?.('[data-track]');
       if (partEl) {
@@ -597,6 +615,11 @@ export class PcbEditor {
       }
     });
     const up = (e) => {
+      // yol çizerken pedden sürükleyip bırakmak da çizer: bırakılan nokta tıklama sayılır
+      if (this.tool === 'track' && trackDown && this.draft && e.type === 'pointerup' && Math.hypot(e.clientX - trackDown.x, e.clientY - trackDown.y) > 8) {
+        this.trackClick(this.toMm(e), e);
+      }
+      trackDown = null;
       pointers.delete(e.pointerId);
       if (pointers.size < 2) pinch = null;
       if (drag?.kind === 'part' && drag.moved) {
