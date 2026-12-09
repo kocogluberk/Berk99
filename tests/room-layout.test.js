@@ -129,3 +129,40 @@ test('eşya kataloğu: her model kurulur, odaya yerleşir; kaldırılan eşya gi
   assert.equal(pos.sofa, null);
   assert.ok(pos.tv);
 });
+
+test('eşya düzenleme: renk eşyaya özel, boyut ayak izini ölçekler; kaydedilen renk/boyut yerleşimi bozmaz', async () => {
+  const { FURNITURE_CATALOG, catalogItem, applyItemEdit, itemColor, catalogKindOf, roomFinish, FLOORS, FLOOR_SIZE, FLOOR_OPTIONS } = await import('../src/ui/room-props.js');
+  assert.ok(FURNITURE_CATALOG.length >= 70);
+  assert.equal(new Set(FURNITURE_CATALOG.map((c) => c.kind)).size, FURNITURE_CATALOG.length, 'tür adları tekil');
+  const a = catalogItem('sofa', 'a', 6, 5);
+  const b = catalogItem(a.kind, 'b', 6, 5);
+  const w0 = a.box.x1 - a.box.x0;
+  const c0 = itemColor(b);
+  applyItemEdit(a, { color: '#ff0000', scale: 1.3 });
+  assert.equal(itemColor(a), '#ff0000');
+  assert.equal(itemColor(b), c0, 'diğer eşyanın rengi değişmez');
+  assert.ok(Math.abs(a.box.x1 - a.box.x0 - w0 * 1.3) < 1e-6);
+  applyItemEdit(a, { scale: 5 });
+  assert.equal(a.scale, 1.6, 'boyut sınırlı');
+  applyItemEdit(a, { color: null, scale: 1 });
+  assert.equal(a.color, undefined);
+  assert.equal(a.scale, undefined);
+  assert.ok(Math.abs(a.box.x1 - a.box.x0 - w0) < 1e-6);
+  const art = catalogItem(FURNITURE_CATALOG.find((c) => c.type === 'wall').kind, 'w', 6, 5);
+  const h0 = art.h;
+  applyItemEdit(art, { scale: 1.5 });
+  assert.ok(Math.abs(art.h - h0 * 1.5) < 1e-6);
+  assert.equal(catalogKindOf({ label: 'Kanepe' }) !== undefined, true);
+  // odanın kendi eşyası da kaydedilmiş renk/boyutla yerleşir
+  const items = furnishItems('living', 5, 4, H);
+  const pos = resolveLayout(items, { L: 5, W: 4, H, room: 'living', saved: { sofa: { color: '#336699', scale: 0.8 } } });
+  assert.ok(pos.sofa && Number.isFinite(pos.sofa.x));
+  // zemin ve duvar seçimi
+  for (const [k] of FLOOR_OPTIONS) assert.ok(FLOORS[k] && FLOOR_SIZE[k], k);
+  const f = roomFinish('bath', { floor: 'marble', wall: '#334455' });
+  assert.equal(f.floor, 'marble');
+  assert.equal(f.wall, 0x334455);
+  assert.equal(f.wallTile, false);
+  assert.equal(roomFinish('living', { wall: 'tile' }).wallTile, true);
+  assert.equal(roomFinish('living', { floor: 'yok', wall: 'kırmızı' }).floor, roomFinish('living').floor, 'geçersiz seçim yok sayılır');
+});

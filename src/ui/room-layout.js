@@ -344,7 +344,7 @@ export function resolveLayout(items, { L, W, H, room, saved = {}, shape = null, 
       continue;
     }
     const base = it.type === 'wall' ? { face: it.face, along: it.along } : { x: it.x, z: it.z, ry: it.ry || 0 };
-    const { kind: _k, ...sv } = saved[it.id] || {};
+    const { kind: _k, color: _c, scale: _s, ...sv } = saved[it.id] || {};
     const want = { ...base, ...sv };
     if (it.type !== 'wall') {
       // oda küçülmüşse içeri al
@@ -417,6 +417,29 @@ export function storeSaved(room, map) {
     if (map && Object.keys(map).length) all[room] = map;
     else delete all[room];
     localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    /* depolama yok */
+  }
+}
+
+// ---------------------------------------------------------------- zemin / duvar seçimi (oda türüne göre)
+
+const FKEY = 'devre3b.roomFinish';
+
+export function loadFinish(room) {
+  try {
+    return JSON.parse(localStorage.getItem(FKEY) || '{}')?.[room] || null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeFinish(room, v) {
+  try {
+    const all = JSON.parse(localStorage.getItem(FKEY) || '{}') || {};
+    if (v && (v.floor || v.wall)) all[room] = v;
+    else delete all[room];
+    localStorage.setItem(FKEY, JSON.stringify(all));
   } catch {
     /* depolama yok */
   }

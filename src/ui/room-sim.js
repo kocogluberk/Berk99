@@ -14,7 +14,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { luxGrid, lampGrid, heatRGB, dropColor, pathLength, pointAt, lineLayout, apartmentLayout, lampsOn, onHoursUntil, daylight, clockText, roomInstall, CIRCUIT_COLORS } from './room-model.js';
 import { fixtureById, beamM, FIXTURE_TYPES } from './fixtures.js';
 import { socketById } from './sockets.js';
-import { check, clampIn, clearances, findSpot, footprint, hasPanel, loadSaved, resolveLayout, roomGeo, snapFloor, storeSaved, windowFor } from './room-layout.js';
+import { check, clampIn, clearances, findSpot, footprint, hasPanel, loadFinish, loadSaved, resolveLayout, roomGeo, snapFloor, storeFinish, storeSaved, windowFor } from './room-layout.js';
 import { edgeFor, edgeNear, mainEdge, makeShape, offsetPts } from './room-shape.js';
 import { EYE, RUN_SPEED, WALK_SPEED, freeAt, moveVector, startSpot, startYaw, stepWalk, walkBlockers } from './room-walk.js';
 import {
@@ -35,6 +35,12 @@ import {
   furnishItems,
   catalogItem,
   FURNITURE_CATALOG,
+  FLOOR_OPTIONS,
+  WALL_COLORS,
+  applyItemEdit,
+  itemColor,
+  catalogKindOf,
+  ITEM_SCALE,
   roomFinish,
   FLOORS,
   FLOOR_SIZE,
@@ -165,7 +171,9 @@ function conduitTube(pts, radius) {
 /** Eşya kataloğu açılır paneli: kategorilere göre düğmeler */
 function catalogHTML(t) {
   const e = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  const cats = [...new Set(FURNITURE_CATALOG.map((c) => c.cat))];
+  const ORDER = ['Oturma', 'Masa ve sandalye', 'Yatak odası', 'Çocuk', 'Depolama', 'Mutfak', 'Beyaz eşya', 'Elektrikli cihazlar', 'Hobi ve dekor', 'Duvar'];
+  const rank = (c) => (ORDER.includes(c) ? ORDER.indexOf(c) : c === 'Duvar' ? 99 : 50);
+  const cats = [...new Set(FURNITURE_CATALOG.map((c) => c.cat))].sort((a, b) => rank(a) - rank(b));
   return `<div class="rs-cat-head"><b>${e(t('Eşya ekle'))}</b><button type="button" class="small ghost rs-cat-x" title="${e(t('Kapat'))}">✕</button></div>${cats
     .map((cat) => `<div class="rs-cat-group"><span>${e(t(cat))}</span><div>${FURNITURE_CATALOG.filter((c) => c.cat === cat)
       .map((c) => `<button type="button" class="rs-cat-item" data-kind="${c.kind}"><i>${c.icon}</i>${e(t(c.label))}</button>`)
@@ -192,6 +200,7 @@ export class RoomSim {
         <span class="rs-tools">
           <button type="button" class="small ghost rs-heat" aria-pressed="false" title="${esc(this.t('Zeminde aydınlık haritasını göster / gizle'))}">🌡 <span>${esc(this.t('Isı haritası'))}</span></button>
           <button type="button" class="small ghost rs-wire" aria-pressed="false" title="${esc(this.t('Duvarları saydamlaştır: kablolar nereden geçiyor?'))}">🔌 <span>${esc(this.t('Tesisat'))}</span></button>
+          <button type="button" class="small ghost rs-paint" aria-expanded="false" title="${esc(this.t('Zemin ve duvar rengi'))}">🎨 <span>${esc(this.t('Renkler'))}</span></button>
           <button type="button" class="small ghost rs-move" aria-pressed="false" hidden title="${esc(this.t('Eşya ekle, taşı, döndür, kaldır'))}">🛋 <span>${esc(this.t('Eşyalar'))}</span></button>
           <button type="button" class="small ghost rs-walk" aria-pressed="false" hidden title="${esc(this.t('Odanın içinde bir insan gibi yürü'))}">🚶 <span>${esc(this.t('Yürü'))}</span></button>
           <button type="button" class="small ghost rs-fit" title="${esc(this.t('Görünümü sığdır'))}">⤢</button>
@@ -204,6 +213,12 @@ export class RoomSim {
           <button type="button" class="small rs-add" aria-expanded="false" title="${esc(this.t('Katalogdan odaya eşya ekle'))}">＋ <span>${esc(this.t('Eşya ekle'))}</span></button>
           <button type="button" class="small rs-del" disabled title="${esc(this.t('Seçili eşyayı odadan kaldır (Del)'))}">🗑 <span>${esc(this.t('Kaldır'))}</span></button>
           <button type="button" class="small rs-rot" disabled title="${esc(this.t('Seçili eşyayı 90° döndür (R)'))}">⟳ <span>${esc(this.t('Döndür'))}</span></button>
+          <span class="rs-edit" hidden>
+            <label class="rs-ed-color" title="${esc(this.t('Seçili eşyanın rengi'))}">🎨<input type="color" class="rs-color" value="#888888" aria-label="${esc(this.t('Eşya rengi'))}"></label>
+            <button type="button" class="small rs-sz" data-d="-1" title="${esc(this.t('Küçült'))}">−</button><b class="rs-szv">100%</b><button type="button" class="small rs-sz" data-d="1" title="${esc(this.t('Büyüt'))}">＋</button>
+            <button type="button" class="small rs-dup" title="${esc(this.t('Seçili eşyanın bir kopyasını ekle'))}">⧉ <span>${esc(this.t('Çoğalt'))}</span></button>
+            <button type="button" class="small ghost rs-ed-reset" title="${esc(this.t('Rengi ve boyutu ilk haline döndür'))}">↺</button>
+          </span>
           <button type="button" class="small rs-reset" title="${esc(this.t('Bu oda türünde eşyaları ilk yerlerine döndür'))}">↺ <span>${esc(this.t('Sıfırla'))}</span></button>
           <button type="button" class="small primary rs-done">${esc(this.t('Bitti'))}</button>
         </div>
@@ -214,7 +229,8 @@ export class RoomSim {
           <button type="button" class="small primary rs-wk-done">${esc(this.t('Çık'))}</button>
         </div>
         <div class="rs-stick" hidden aria-hidden="true"><i></i></div>
-        <div class="rs-catalog" hidden>${catalogHTML(this.t)}</div></div>`;
+        <div class="rs-catalog" hidden>${catalogHTML(this.t)}</div>
+        <div class="rs-finish" hidden></div></div>`;
     this.reopen = document.createElement('button');
     this.reopen.type = 'button';
     this.reopen.className = 'small rs-reopen';
@@ -268,6 +284,19 @@ export class RoomSim {
       else if (e.target.closest('.rs-cat-x')) this.showCatalog(false);
     });
     this.el.querySelector('.rs-del').addEventListener('click', () => this.removeSel());
+    this.colorIn = this.el.querySelector('.rs-color');
+    this.colorIn.addEventListener('input', () => this.editSel({ color: this.colorIn.value }, false));
+    this.colorIn.addEventListener('change', () => this.editSel({ color: this.colorIn.value }));
+    for (const b of this.el.querySelectorAll('.rs-sz')) b.addEventListener('click', () => this.resizeSel(+b.dataset.d));
+    this.el.querySelector('.rs-dup').addEventListener('click', () => this.duplicateSel());
+    this.el.querySelector('.rs-ed-reset').addEventListener('click', () => this.editSel({ color: null, scale: 1 }));
+    this.paintBtn = this.el.querySelector('.rs-paint');
+    this.finEl = this.el.querySelector('.rs-finish');
+    this.paintBtn.addEventListener('click', () => this.showFinish(this.finEl.hidden));
+    this.finEl.addEventListener('click', (e) => this.finishClick(e));
+    this.finEl.addEventListener('input', (e) => {
+      if (e.target.matches('.rs-fin-wallc')) this.setFinish({ wall: e.target.value });
+    });
     this.el.querySelector('.rs-reset').addEventListener('click', () => {
       if (!this.furn) return;
       storeSaved(this.furn.room, {});
@@ -277,6 +306,7 @@ export class RoomSim {
     this.el.addEventListener('keydown', (e) => {
       if (this.moving && (e.key === 'r' || e.key === 'R') && !e.target.closest('input,select,textarea')) this.rotateSel();
       if (this.moving && (e.key === 'Delete' || e.key === 'Backspace') && !e.target.closest('input,select,textarea')) this.removeSel();
+      if (e.key === 'Escape' && !this.finEl.hidden) return this.showFinish(false);
       if (this.moving && e.key === 'Escape') {
         if (!this.catEl.hidden) this.showCatalog(false);
         else this.setMoving(false);
@@ -688,6 +718,8 @@ export class RoomSim {
     this.wireBtn.setAttribute('aria-pressed', String(this.xray));
     this.legend.hidden = !d;
     this.view = null;
+    this.curRoom = null;
+    this.paintBtn.hidden = true;
     if (!d) {
       this.emptyEl.textContent = this.t('Bir hesaplayıcı aç ve değerleri gir; mekân burada canlanır.');
       this.sub.textContent = '';
@@ -702,6 +734,7 @@ export class RoomSim {
     this.renderer.toneMappingExposure = 1;
     ({ lux: this.buildLux, line: this.buildLine, cable: this.buildCable, demand: this.buildDemand, energy: this.buildEnergy, fixture: this.buildFixture, socket: this.buildSocket })[d.kind]?.call(this, d);
     this.applyXray();
+    if (this.paintBtn.hidden && !this.finEl.hidden) this.showFinish(false);
     this.renderer.shadowMap.needsUpdate = true;
     this.precompile();
     this.walkBtn.hidden = !this.furn;
@@ -816,10 +849,12 @@ export class RoomSim {
    * Dönen nesne: { door, window, finish } ; duvar grupları this.wallGroups[N|S|W|E]
    */
   house({ L, W, H, room = 'living', floorMat = null, door = true, window: win = true, furniture = true, wallH = H, shape = null }) {
+    this.curRoom = room;
+    this.paintBtn.hidden = false;
     if (shape && !shape.rect) return this.housePoly({ L, W, H, room, floorMat, door, window: win, furniture, wallH, shape });
     this.shape = null;
     this.edgeGroups = null;
-    const fin = roomFinish(room);
+    const fin = roomFinish(room, loadFinish(room));
     const g = new THREE.Group();
     // kaplama dokusu gerçek ölçüde tekrar eder; ısı haritası ise zemine bir kez serilir
     const fgeo = floorMat ? new THREE.PlaneGeometry(L, W) : scaleUV(new THREE.PlaneGeometry(L, W), L / FLOOR_SIZE[fin.floor], W / FLOOR_SIZE[fin.floor]);
@@ -898,7 +933,7 @@ export class RoomSim {
 
   /** Dikdörtgen olmayan (L, T, U, serbest) plan: kenar başına duvar, çokgen zemin ve tavan */
   housePoly({ L, W, H, room, floorMat, door, window: win, furniture, wallH, shape: sh }) {
-    const fin = roomFinish(room);
+    const fin = roomFinish(room, loadFinish(room));
     const g = new THREE.Group();
     this.shape = sh;
     this.edgeGroups = [];
@@ -1042,6 +1077,11 @@ export class RoomSim {
       const it = catalogItem(v.kind, id, L, W);
       if (it) items.push(it);
     }
+    // kullanıcının değiştirdiği renk ve boyut (yerleşimden önce: boyut ayak izini değiştirir)
+    for (const it of items) {
+      const v = saved[it.id];
+      if (v && (v.color || v.scale) && !it.fixed) applyItemEdit(it, { color: v.color, scale: v.scale });
+    }
     const pos = resolveLayout(items, { L, W, H, room, saved, zones, shape });
     const fg = new THREE.Group();
     this.root.add(fg);
@@ -1167,6 +1207,8 @@ export class RoomSim {
     const f = this.furn;
     const v = it.type === 'wall' ? { face: it.pos.face, along: +it.pos.along.toFixed(3) } : { x: +it.pos.x.toFixed(3), z: +it.pos.z.toFixed(3), ry: it.pos.ry };
     if (it.added) v.kind = it.kind;
+    if (it.color) v.color = it.color;
+    if (it.scale) v.scale = it.scale;
     f.saved = { ...loadSaved(f.room), [it.id]: v };
     storeSaved(f.room, f.saved);
   }
@@ -1177,18 +1219,22 @@ export class RoomSim {
   }
 
   /** Katalogdan eşya ekle: kurallara uyan ilk boş yere konur, seçilir ve kaydedilir */
-  addItem(kind) {
+  addItem(kind, from = null) {
     const f = this.furn;
     if (!f) return;
     const id = `add-${kind}-${Date.now().toString(36)}${Math.floor(Math.random() * 36).toString(36)}`;
     const it = catalogItem(kind, id, f.L, f.W);
     if (!it) return;
+    if (from && (from.color || from.scale)) applyItemEdit(it, { color: from.color, scale: from.scale });
     const ctx = { L: f.L, W: f.W, zones: f.zones, shape: f.shape };
-    const want = it.type === 'wall' ? { face: it.face, along: it.along } : { x: it.x, z: it.z, ry: 0 };
+    let want = it.type === 'wall' ? { face: it.face, along: it.along } : { x: it.x, z: it.z, ry: 0 };
+    // kopya: aslının yanından aramaya başla
+    if (from?.pos) want = it.type === 'wall' ? { face: from.pos.face, along: from.pos.along + from.w } : { x: from.pos.x + 0.3, z: from.pos.z + 0.3, ry: from.pos.ry };
     const placed = this.others(it).map((o) => ({ ...o }));
     const pos = findSpot(it, want, placed, ctx) || findSpot(it, want, placed, { ...ctx, soft: true });
     this.showCatalog(false);
     if (!pos) {
+      it.obj.traverse((o) => o.isMesh && o.geometry?.dispose());
       const info = this.el.querySelector('.rs-mv-info');
       info.textContent = `${this.t(it.label)} — ${this.t('odada uygun boş yer yok')}`;
       info.classList.add('bad');
@@ -1224,6 +1270,89 @@ export class RoomSim {
     this.sel = null;
     if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
     this.showSel();
+  }
+
+  /** Seçili eşyanın rengi / boyutu; store=false iken yalnız görünür (renk seçici sürüklenirken) */
+  editSel(edit, store = true) {
+    const f = this.furn;
+    const it = this.sel && f?.byId.get(this.sel);
+    if (!it?.pos || it.fixed) return;
+    applyItemEdit(it, edit);
+    if (edit.scale !== undefined) {
+      // büyüyünce çakışırsa en yakın uygun yere kayar; hiç yer yoksa eski boyutuna döner
+      const placed = this.others(it).map((o) => ({ ...o }));
+      const ctx = { L: f.L, W: f.W, zones: f.zones, shape: f.shape };
+      const p = findSpot(it, { ...it.pos }, placed, ctx);
+      if (!p) {
+        applyItemEdit(it, { scale: edit.prev ?? 1 });
+        this.applyPos(it);
+        return this.showSel('size');
+      }
+      it.pos = p;
+      if (it.type === 'wall') this.mount(it.obj, p.face, p.along, it.my);
+      this.applyPos(it);
+    }
+    if (store) this.saveItem(it);
+    if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
+    this.showSel();
+  }
+
+  resizeSel(d) {
+    const it = this.sel && this.furn?.byId.get(this.sel);
+    if (!it) return;
+    const s0 = it.scale || 1;
+    this.editSel({ scale: s0 + d * ITEM_SCALE.step, prev: s0 });
+  }
+
+  duplicateSel() {
+    const it = this.sel && this.furn?.byId.get(this.sel);
+    const kind = it && catalogKindOf(it);
+    if (kind) this.addItem(kind, it);
+  }
+
+  // ------------------------------------------------------------ zemin ve duvar rengi
+
+  showFinish(on) {
+    this.finEl.hidden = !on;
+    this.paintBtn.setAttribute('aria-expanded', String(!!on));
+    if (!on) return;
+    const room = this.curRoom;
+    const cur = roomFinish(room, loadFinish(room));
+    const custom = loadFinish(room) || {};
+    const e = esc;
+    const wallHex = `#${(cur.wall ?? 0xe8e1d6).toString(16).padStart(6, '0')}`;
+    this.finEl.innerHTML = `<div class="rs-cat-head"><b>${e(this.t('Zemin ve duvar'))}</b><button type="button" class="small ghost rs-fin-x" title="${e(this.t('Kapat'))}">✕</button></div>
+      <div class="rs-cat-group"><span>${e(this.t('Zemin'))}</span><div class="rs-fsw">${FLOOR_OPTIONS.map(
+        ([k, lbl, c]) => `<button type="button" class="rs-swatch${cur.floor === k ? ' on' : ''}" data-floor="${k}" title="${e(this.t(lbl))}" aria-label="${e(this.t(lbl))}" style="--c:${c}"><i></i><span>${e(this.t(lbl))}</span></button>`,
+      ).join('')}</div></div>
+      <div class="rs-cat-group"><span>${e(this.t('Duvar'))}</span><div class="rs-fsw rs-fsw-wall">${WALL_COLORS.map(
+        (c) => `<button type="button" class="rs-dot${!cur.wallTile && wallHex === c ? ' on' : ''}" data-wall="${c}" title="${c}" aria-label="${c}" style="--c:${c}"></button>`,
+      ).join('')}<label class="rs-dot rs-dot-pick" title="${e(this.t('Başka renk seç'))}">＋<input type="color" class="rs-fin-wallc" value="${wallHex}" aria-label="${e(this.t('Duvar rengi'))}"></label>
+        <button type="button" class="small rs-fin-tile${cur.wallTile ? ' on' : ''}" data-wall="tile">▦ ${e(this.t('Fayans'))}</button></div></div>
+      <div class="rs-fin-foot"><button type="button" class="small ghost rs-fin-def"${custom.floor || custom.wall ? '' : ' disabled'}>↺ ${e(this.t('Varsayılan'))}</button></div>`;
+  }
+
+  finishClick(e) {
+    if (e.target.closest('.rs-fin-x')) return this.showFinish(false);
+    if (e.target.closest('.rs-fin-def')) return this.setFinish(null);
+    const fb = e.target.closest('[data-floor]');
+    if (fb) return this.setFinish({ floor: fb.dataset.floor });
+    const wb = e.target.closest('[data-wall]');
+    if (wb) this.setFinish({ wall: wb.dataset.wall });
+  }
+
+  /** Oda türüne göre zemin / duvar seçimini kaydet ve sahneyi yeniden kur (kamera yerinde kalır) */
+  setFinish(v) {
+    const room = this.curRoom;
+    if (!room) return;
+    const next = v ? { ...(loadFinish(room) || {}), ...v } : null;
+    storeFinish(room, next);
+    clearTimeout(this.finT);
+    // renk seçici sürüklenirken sahneyi her adımda kurmamak için kısa gecikme
+    this.finT = setTimeout(() => {
+      this.build();
+      if (!this.finEl.hidden) this.showFinish(true);
+    }, v?.wall?.startsWith?.('#') && !WALL_COLORS.includes(v.wall) ? 120 : 0);
   }
 
   rotateSel() {
@@ -1497,12 +1626,24 @@ export class RoomSim {
     const it = this.moving && this.sel && this.furn?.byId.get(this.sel);
     rot.disabled = !it || it.type === 'wall';
     this.el.querySelector('.rs-del').disabled = !it?.pos || !!it.fixed;
+    const ed = this.el.querySelector('.rs-edit');
+    ed.hidden = !it?.pos || !!it.fixed;
+    if (!ed.hidden) {
+      if (document.activeElement !== this.colorIn) this.colorIn.value = itemColor(it);
+      const s = it.scale || 1;
+      this.el.querySelector('.rs-szv').textContent = `${Math.round(s * 100)}%`;
+      const [dn, up] = this.el.querySelectorAll('.rs-sz');
+      dn.disabled = s <= ITEM_SCALE.min + 1e-6;
+      up.disabled = s >= ITEM_SCALE.max - 1e-6;
+      this.el.querySelector('.rs-dup').disabled = !catalogKindOf(it);
+      this.el.querySelector('.rs-ed-reset').disabled = !it.color && !it.scale;
+    }
     if (!it?.pos) {
       info.textContent = this.t('Bir eşyayı sürükle');
       this.dirty = true;
       return;
     }
-    const REASON = { door: 'kapının önü', window: 'pencerenin önü', panel: 'sigorta kutusunun önü', weak: 'zayıf akım kutusunun önü', switch: 'anahtarın önü', oven: 'fırın kolonu', ac: 'klima', bounds: 'oda dışı', rotate: 'döndürmeye yer yok' };
+    const REASON = { door: 'kapının önü', window: 'pencerenin önü', panel: 'sigorta kutusunun önü', weak: 'zayıf akım kutusunun önü', switch: 'anahtarın önü', oven: 'fırın kolonu', ac: 'klima', bounds: 'oda dışı', rotate: 'döndürmeye yer yok', size: 'büyütmeye yer yok' };
     const other = why && this.furn.byId.get(why);
     const reason = why ? (REASON[why] ? this.t(REASON[why]) : other ? this.t(other.label) : why) : '';
     info.textContent = `${this.t(it.label)}${why ? ` — ${this.t('olmaz')}: ${reason}` : it.type === 'wall' ? ` · ${this.t('duvar boyunca kaydır')}` : ''}`;

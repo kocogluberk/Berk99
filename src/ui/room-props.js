@@ -93,7 +93,7 @@ function canvasTex(key, w, h, draw, { repeat = true, srgb = true } = {}) {
 
 /** Meşe parke: 2 m × 2 m'lik karo, 8 sıra tahta, damar ve derz */
 export function parquetTex(tone = 'oak') {
-  const base = { oak: [33, 38, 52], walnut: [24, 34, 33], light: [36, 30, 66] }[tone] || [33, 38, 52];
+  const base = { oak: [33, 38, 52], walnut: [24, 34, 33], light: [36, 30, 66], grey: [30, 6, 58], ebony: [20, 22, 20], white: [38, 18, 84] }[tone] || [33, 38, 52];
   return canvasTex(`parquet-${tone}`, 1024, 1024, (ctx, w, h) => {
     const r = rng(7);
     const rows = 8;
@@ -133,7 +133,7 @@ export function parquetTex(tone = 'oak') {
 
 /** Seramik / porselen karo (size: tek karo kenarı, karo dokusu 4×4 karo) */
 export function tileTex(tone = 'light') {
-  const c = { light: [210, 208, 202], dark: [96, 98, 104], white: [236, 236, 234], wall: [226, 231, 233] }[tone] || [210, 208, 202];
+  const c = { light: [210, 208, 202], dark: [96, 98, 104], white: [236, 236, 234], wall: [226, 231, 233], marble: [240, 238, 234], terracotta: [176, 98, 66], blue: [120, 160, 190] }[tone] || [210, 208, 202];
   return canvasTex(`tile-${tone}`, 1024, 1024, (ctx, w, h) => {
     const r = rng(11);
     const n = 4;
@@ -290,9 +290,52 @@ export const FLOORS = {
   tile: () => mat(0xffffff, 0.22, 0, { map: tileTex('light') }),
   tiledark: () => mat(0xffffff, 0.25, 0, { map: tileTex('dark') }),
   concrete: () => mat(0xffffff, 0.55, 0, { map: concreteTex(), clearcoat: 0.25 }),
+  greywood: () => mat(0xffffff, 0.5, 0, { map: parquetTex('grey') }),
+  ebony: () => mat(0xffffff, 0.4, 0, { map: parquetTex('ebony'), clearcoat: 0.35, clearcoatRoughness: 0.35 }),
+  whitewood: () => mat(0xffffff, 0.5, 0, { map: parquetTex('white') }),
+  marble: () => mat(0xffffff, 0.12, 0, { map: tileTex('marble'), clearcoat: 0.7, clearcoatRoughness: 0.15 }),
+  terracotta: () => mat(0xffffff, 0.7, 0, { map: tileTex('terracotta') }),
+  tileblue: () => mat(0xffffff, 0.25, 0, { map: tileTex('blue') }),
+  carpet: () => mat(0xffffff, 1, 0, { map: carpetTex('beige') }),
+  carpetgrey: () => mat(0xffffff, 1, 0, { map: carpetTex('grey') }),
 };
 /** zemin dokusunun gerçek boyu (m): parke 2 m, karo 4 × 0,6 m */
-export const FLOOR_SIZE = { oak: 2, walnut: 2, lightwood: 2, tile: 2.4, tiledark: 2.4, concrete: 3 };
+export const FLOOR_SIZE = { oak: 2, walnut: 2, lightwood: 2, tile: 2.4, tiledark: 2.4, concrete: 3, greywood: 2, ebony: 2, whitewood: 2, marble: 3.2, terracotta: 1.6, tileblue: 2.4, carpet: 1.5, carpetgrey: 1.5 };
+
+/** Zemin seçenekleri (Renkler panelinde sırayla) */
+export const FLOOR_OPTIONS = [
+  ['oak', 'Meşe parke', '#b98a5c'],
+  ['walnut', 'Ceviz parke', '#7a5238'],
+  ['lightwood', 'Açık ahşap', '#d9bf95'],
+  ['whitewood', 'Beyaz ahşap', '#e6ddd0'],
+  ['greywood', 'Gri laminat', '#9c9890'],
+  ['ebony', 'Koyu ahşap', '#3e3530'],
+  ['tile', 'Açık seramik', '#d2d0ca'],
+  ['tiledark', 'Koyu seramik', '#606268'],
+  ['tileblue', 'Mavi seramik', '#78a0be'],
+  ['marble', 'Mermer', '#f0eeea'],
+  ['terracotta', 'Terrakota', '#b06242'],
+  ['concrete', 'Beton', '#8d9096'],
+  ['carpet', 'Halıfleks (bej)', '#cbb89a'],
+  ['carpetgrey', 'Halıfleks (gri)', '#7c7f86'],
+];
+/** Duvar boya renkleri */
+export const WALL_COLORS = ['#e8e1d6', '#f4f1ea', '#ffffff', '#dfe3e7', '#e4eadf', '#f1e3cf', '#e9d6d0', '#d7e4ee', '#c9d6c1', '#cfc6e0', '#f2d7a6', '#b8c4cc', '#8fa39a', '#5d6b7a', '#3d4148', '#c97b63'];
+
+/** Halıfleks: ince ilmekli düz zemin */
+export function carpetTex(tone = 'beige') {
+  const c = { beige: [203, 184, 154], grey: [124, 127, 134] }[tone] || [203, 184, 154];
+  return canvasTex(`carpet-${tone}`, 512, 512, (ctx, w, h) => {
+    const r = rng(13);
+    ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26000; i++) {
+      const v = (r() - 0.5) * 36;
+      ctx.fillStyle = `rgba(${c[0] + v},${c[1] + v},${c[2] + v},0.5)`;
+      ctx.fillRect(r() * w, r() * h, 1 + r() * 1.5, 1 + r() * 1.5);
+    }
+  });
+}
 
 export function wallMat(color) {
   return mat(color, 0.92, 0, { bumpMap: plasterBump(), bumpScale: 0.6 });
@@ -1541,6 +1584,458 @@ function wallTv() {
   return g;
 }
 
+// ---------------------------------------------------------------- ek eşyalar (katalog genişletmesi)
+
+const glassM = () => mat(0xcfe3ea, 0.05, 0, { transparent: true, opacity: 0.28, depthWrite: false });
+const legs4 = (g, w, d, h, m, inset = 0.05, r = 0.018) => {
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(at(cyl(r, r * 0.8, h, m, 10), sx * (w / 2 - inset), h / 2, sz * (d / 2 - inset)));
+};
+
+/** L köşe koltuk (sağ kol uzun) */
+function cornerSofa(color = 0x6e7b88) {
+  const g = new THREE.Group();
+  const f = fabric(color);
+  const w = 2.6;
+  const d2 = 1.7;
+  g.add(at(rbox(w, 0.22, 0.9, 0.05, f), 0, 0.27, 0));
+  g.add(at(rbox(0.9, 0.22, d2 - 0.9, 0.05, f), w / 2 - 0.45, 0.27, 0.45 + (d2 - 0.9) / 2));
+  g.add(at(rbox(w, 0.5, 0.2, 0.06, f), 0, 0.55, -0.35));
+  g.add(at(rbox(0.18, 0.38, 0.9, 0.06, f), -w / 2 + 0.09, 0.38, 0));
+  for (let i = 0; i < 3; i++) g.add(at(rbox(0.68, 0.13, 0.62, 0.05, f), -w / 2 + 0.55 + i * 0.7, 0.44, 0.08));
+  g.add(at(rbox(0.82, 0.13, d2 - 0.25, 0.05, f), w / 2 - 0.45, 0.44, 0.45 + (d2 - 0.9) / 2 - 0.05));
+  const pm = mat(0x2b2b2e, 0.4, 0.6);
+  for (const [x, z] of [[-w / 2 + 0.1, -0.36], [w / 2 - 0.1, -0.36], [-w / 2 + 0.1, 0.36], [w / 2 - 0.1, d2 - 0.1], [w / 2 - 0.8, d2 - 0.1]]) g.add(at(cyl(0.02, 0.015, 0.16, pm, 10), x, 0.08, z));
+  return g;
+}
+
+/** Ahşap bank (sırtsız) */
+function bench(w = 1.2) {
+  const g = new THREE.Group();
+  const m = woodM(0x8a6a4a);
+  g.add(at(rbox(w, 0.05, 0.36, 0.01, m), 0, 0.43, 0));
+  for (const sx of [-1, 1]) g.add(at(box(0.05, 0.4, 0.32, m), sx * (w / 2 - 0.08), 0.2, 0));
+  g.add(at(box(w - 0.2, 0.04, 0.04, m), 0, 0.12, 0));
+  return g;
+}
+
+/** Sallanan sandalye */
+function rockingChair(color = 0x8a5a3a) {
+  const g = new THREE.Group();
+  const m = woodM(color);
+  for (const sx of [-1, 1]) {
+    // kavisli kızak: üç eğik parça
+    g.add(at(box(0.03, 0.03, 0.5, m), sx * 0.24, 0.03, 0));
+    for (const sz of [-1, 1]) {
+      const e = box(0.03, 0.03, 0.22, m);
+      e.rotation.x = sz * 0.35;
+      g.add(at(e, sx * 0.24, 0.065, sz * 0.35));
+    }
+    g.add(at(box(0.03, 0.42, 0.03, m), sx * 0.24, 0.24, 0.2));
+    g.add(at(box(0.03, 1.0, 0.03, m), sx * 0.24, 0.5, -0.22));
+    g.add(at(box(0.04, 0.03, 0.5, m), sx * 0.26, 0.66, 0));
+  }
+  g.add(at(rbox(0.5, 0.05, 0.48, 0.02, m), 0, 0.44, 0));
+  g.add(at(rbox(0.5, 0.06, 0.46, 0.03, fabric(0xc9b38e)), 0, 0.49, 0.01));
+  for (let i = 0; i < 5; i++) g.add(at(box(0.04, 0.5, 0.02, m), -0.18 + i * 0.09, 0.78, -0.22));
+  g.add(at(box(0.5, 0.05, 0.03, m), 0, 1.02, -0.22));
+  return g;
+}
+
+/** Oyun koltuğu */
+function gamingChair(color = 0xc8323a) {
+  const g = officeChair();
+  const f = fabric(color);
+  g.add(at(rbox(0.52, 0.85, 0.1, 0.04, f), 0, 1.02, -0.25));
+  g.add(at(rbox(0.3, 0.14, 0.1, 0.04, fabric(0x1f2024)), 0, 1.33, -0.19));
+  for (const sx of [-1, 1]) g.add(at(rbox(0.07, 0.6, 0.11, 0.03, fabric(0x1f2024)), sx * 0.26, 0.98, -0.24));
+  return g;
+}
+
+/** Bar taburesi */
+function barStool() {
+  const g = new THREE.Group();
+  g.add(at(cyl(0.19, 0.19, 0.05, fabric(0x3b3f46), 24), 0, 0.76, 0));
+  g.add(at(cyl(0.025, 0.025, 0.7, steelM(), 12), 0, 0.4, 0));
+  g.add(at(cyl(0.2, 0.22, 0.03, steelM(), 24), 0, 0.015, 0));
+  g.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.01, 8, 24).rotateX(Math.PI / 2), steelM()), 0, 0.3, 0));
+  return g;
+}
+
+/** Mutfak adası (tezgâh + 2 tabure) */
+function kitchenIsland() {
+  const g = new THREE.Group();
+  g.add(at(rbox(1.6, 0.86, 0.75, 0.01, whiteM()), 0, 0.43, -0.12));
+  g.add(at(rbox(1.7, 0.04, 0.95, 0.008, mat(0x2c2d31, 0.25, 0, { clearcoat: 0.6 })), 0, 0.88, -0.02));
+  for (let i = 0; i < 3; i++) g.add(at(box(0.02, 0.02, 0.2, steelM()), -0.5 + i * 0.5, 0.7, 0.25));
+  for (const sx of [-1, 1]) {
+    const s = barStool();
+    s.scale.setScalar(0.88);
+    g.add(at(s, sx * 0.45, 0, 0.62));
+  }
+  return g;
+}
+
+/** 6 kişilik yemek takımı */
+function dining6() {
+  const g = new THREE.Group();
+  g.add(tableModel(1.8, 0.9, 0.75, woodM(0x7d5c40)));
+  for (const sx of [-1, 0, 1])
+    for (const sz of [-1, 1]) {
+      const c = chair(0x5a4a3c);
+      c.rotation.y = sz > 0 ? Math.PI : 0;
+      g.add(at(c, sx * 0.6, 0, sz * 0.66));
+    }
+  return g;
+}
+
+/** Yuvarlak yemek masası + 3 sandalye */
+function roundDining() {
+  const g = new THREE.Group();
+  const top = woodM(0xa0805e);
+  g.add(at(cyl(0.55, 0.55, 0.035, top, 40), 0, 0.74, 0));
+  g.add(at(cyl(0.05, 0.05, 0.7, top, 16), 0, 0.37, 0));
+  g.add(at(cyl(0.28, 0.3, 0.03, top, 32), 0, 0.015, 0));
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+    const c = chair(0xe8e2d6);
+    c.rotation.y = -a - Math.PI / 2;
+    g.add(at(c, Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72));
+  }
+  return g;
+}
+
+/** Konsol (dar duvar masası) */
+function consoleTable() {
+  const g = new THREE.Group();
+  const m = woodM(0x5b4636);
+  g.add(at(rbox(1.1, 0.04, 0.32, 0.008, m), 0, 0.8, 0));
+  g.add(at(box(1.0, 0.03, 0.28, m), 0, 0.25, 0));
+  legs4(g, 1.1, 0.32, 0.79, blackM(), 0.04, 0.014);
+  g.add(at(cyl(0.07, 0.05, 0.25, mat(0x3f6f8a, 0.2, 0, { clearcoat: 1 }), 20), 0.35, 0.945, 0));
+  return g;
+}
+
+/** Ranza */
+function bunkBed() {
+  const g = new THREE.Group();
+  const m = woodM(0xc8a77e);
+  const w = 1.0;
+  const l = 2.0;
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(at(box(0.06, 1.65, 0.06, m), sx * (w / 2 - 0.03), 0.825, sz * (l / 2 - 0.03)));
+  for (const y of [0.3, 1.2]) {
+    g.add(at(box(w, 0.06, l, m), 0, y, 0));
+    g.add(at(rbox(w - 0.1, 0.16, l - 0.1, 0.05, fabric(0xf2efe8)), 0, y + 0.11, 0));
+    g.add(at(rbox(w - 0.14, 0.05, l * 0.62, 0.03, fabric(y > 1 ? 0x4f7aa8 : 0xd36b54)), 0, y + 0.21, l * 0.17));
+    g.add(at(rbox(0.5, 0.1, 0.32, 0.05, fabric(0xffffff)), 0, y + 0.24, -l / 2 + 0.25));
+  }
+  for (const sx of [-1, 1]) g.add(at(box(0.04, 0.2, l - 0.1, m), sx * (w / 2 - 0.03), 1.5, 0));
+  for (let i = 0; i < 4; i++) g.add(at(box(0.04, 0.03, 0.3, m), w / 2 + 0.02, 0.45 + i * 0.3, l / 2 - 0.25));
+  return g;
+}
+
+/** Makyaj masası (aynalı) */
+function vanityTable() {
+  const g = new THREE.Group();
+  const m = whiteM();
+  g.add(tableModel(1.0, 0.45, 0.76, m, m));
+  g.add(at(box(0.4, 0.14, 0.42, m), 0.28, 0.66, 0));
+  const mir = rbox(0.6, 0.8, 0.03, 0.02, mat(0xdfe8ec, 0.02, 1));
+  g.add(at(mir, 0, 1.18, -0.2));
+  g.add(at(pouf(0xe9c6c6), 0, 0, 0.45));
+  return g;
+}
+
+/** Oyuncak sandığı */
+function toyBox() {
+  const g = new THREE.Group();
+  g.add(at(rbox(0.8, 0.45, 0.45, 0.03, mat(0x7fb2d9, 0.6)), 0, 0.225, 0));
+  g.add(at(rbox(0.82, 0.05, 0.47, 0.02, mat(0xf2c14e, 0.6)), 0, 0.47, 0));
+  g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), mat(0xe24c4b, 0.4)), 0.25, 0.58, 0.05));
+  g.add(at(rbox(0.12, 0.12, 0.12, 0.02, mat(0x5fbf6a, 0.5)), -0.2, 0.555, 0));
+  return g;
+}
+
+/** Bebek mama sandalyesi */
+function highChair() {
+  const g = new THREE.Group();
+  const m = whiteM();
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const leg = box(0.035, 0.95, 0.035, m);
+    leg.rotation.z = sx * 0.08;
+    leg.rotation.x = -sz * 0.08;
+    g.add(at(leg, sx * 0.22, 0.47, sz * 0.24));
+  }
+  g.add(at(rbox(0.4, 0.05, 0.38, 0.02, m), 0, 0.92, 0));
+  g.add(at(rbox(0.4, 0.4, 0.04, 0.02, m), 0, 1.13, -0.18));
+  g.add(at(rbox(0.46, 0.03, 0.22, 0.02, mat(0x9fd3c7, 0.5)), 0, 1.08, 0.24));
+  return g;
+}
+
+/** Küp raf (3×3 bölmeli) */
+function cubeShelf() {
+  const g = new THREE.Group();
+  const m = whiteM();
+  const s = 0.36;
+  for (let i = 0; i <= 3; i++) {
+    g.add(at(box(3 * s + 0.02, 0.02, 0.38, m), 0, i * s + 0.01, 0));
+    g.add(at(box(0.02, 3 * s, 0.38, m), -1.5 * s + i * s, 1.5 * s + 0.01, 0));
+  }
+  g.add(at(box(3 * s, 3 * s, 0.01, m), 0, 1.5 * s, -0.185));
+  const cols = [0x6b8fb3, 0xc58b52, 0x8aa36b, 0xb35a5a];
+  for (const [i, j, c] of [[0, 0, 0], [2, 1, 1], [1, 2, 2], [0, 2, 3]]) g.add(at(rbox(0.3, 0.3, 0.3, 0.02, fabric(cols[c])), -s + i * s, j * s + 0.17, 0.02));
+  return g;
+}
+
+/** Camlı vitrin */
+function displayCabinet() {
+  const g = new THREE.Group();
+  const m = woodM(0x4b3a2c);
+  g.add(at(box(0.9, 1.9, 0.4, m), 0, 0.95, -0.02).translateZ(-0.0));
+  const inner = box(0.82, 1.5, 0.02, mat(0xf3efe6, 0.6));
+  g.add(at(inner, 0, 1.15, 0.0));
+  for (const y of [0.7, 1.1, 1.5]) g.add(at(box(0.8, 0.015, 0.34, glassM()), 0, y, 0.02));
+  for (const y of [0.85, 1.25, 1.62]) for (const x of [-0.25, 0, 0.25]) g.add(at(cyl(0.04, 0.035, 0.12 + (x + 0.3) * 0.1, mat(0xe9e9f0, 0.1, 0, { clearcoat: 1 }), 16), x, y - 0.14 + 0.06, 0.03));
+  g.add(at(box(0.84, 1.5, 0.01, glassM()), 0, 1.15, 0.185));
+  g.add(at(box(0.84, 0.4, 0.02, m), 0, 0.2, 0.19));
+  return g;
+}
+
+/** Büfe / konsol dolap */
+function sideboard(w = 1.6) {
+  const g = new THREE.Group();
+  const m = woodM(0x6a4e38);
+  g.add(at(rbox(w, 0.72, 0.45, 0.01, m), 0, 0.46, 0));
+  for (let i = 0; i < 4; i++) g.add(at(box(w / 4 - 0.02, 0.62, 0.01, woodM(0x7a5c44)), -w / 2 + w / 8 + (i * w) / 4, 0.46, 0.226));
+  for (let i = 0; i < 4; i++) g.add(at(box(0.012, 0.1, 0.02, steelM()), -w / 2 + w / 8 + (i * w) / 4 + (i % 2 ? -0.15 : 0.15), 0.5, 0.24));
+  legs4(g, w, 0.45, 0.1, blackM(), 0.06, 0.015);
+  g.add(at(tableDecor(), 0, 0.82, 0));
+  return g;
+}
+
+/** Çamaşır sepeti */
+function laundryBasket() {
+  const g = new THREE.Group();
+  g.add(at(cyl(0.2, 0.17, 0.55, mat(0xcdb68e, 0.9), 24), 0, 0.275, 0));
+  g.add(at(cyl(0.21, 0.21, 0.04, mat(0xb39a72, 0.9), 24), 0, 0.57, 0));
+  return g;
+}
+
+/** Çöp kovası (pedallı) */
+function trashBin() {
+  const g = new THREE.Group();
+  g.add(at(cyl(0.15, 0.14, 0.42, steelM(), 24), 0, 0.21, 0));
+  g.add(at(cyl(0.155, 0.155, 0.04, steelM(), 24), 0, 0.44, 0));
+  g.add(at(box(0.1, 0.02, 0.06, blackM()), 0, 0.02, 0.16));
+  return g;
+}
+
+/** Ankastre olmayan set üstü ocaklı fırın */
+function range() {
+  const g = new THREE.Group();
+  g.add(at(rbox(0.6, 0.85, 0.6, 0.01, whiteM()), 0, 0.425, 0));
+  g.add(at(box(0.6, 0.02, 0.6, blackM()), 0, 0.86, 0));
+  for (const [x, z] of [[-0.14, -0.14], [0.14, -0.14], [-0.14, 0.14], [0.14, 0.14]]) g.add(at(cyl(0.08, 0.08, 0.02, mat(0x2a2b2e, 0.5, 0.4), 20), x, 0.875, z));
+  g.add(at(box(0.5, 0.36, 0.01, mat(0x1b1c1f, 0.1, 0, { clearcoat: 1 })), 0, 0.42, 0.301));
+  g.add(at(box(0.44, 0.02, 0.03, steelM()), 0, 0.66, 0.32));
+  for (let i = 0; i < 4; i++) g.add(at(cyl(0.02, 0.02, 0.03, blackM(), 12).rotateX(Math.PI / 2), -0.2 + i * 0.13, 0.78, 0.31));
+  return g;
+}
+
+/** Çamaşır kurutma makinesi */
+function dryer() {
+  const g = washer();
+  g.traverse((o) => {
+    if (o.isMesh && o.geometry?.type === 'TorusGeometry') o.material = mat(0x9aa3ab, 0.3, 0.7);
+  });
+  g.add(at(box(0.18, 0.05, 0.01, mat(0x2f6fdc, 0.4, 0, { emissive: 0x2f6fdc, emissiveIntensity: 0.6 })), 0.15, 0.78, 0.301));
+  return g;
+}
+
+/** Derin dondurucu (sandık tipi) */
+function chestFreezer() {
+  const g = new THREE.Group();
+  g.add(at(rbox(1.0, 0.85, 0.62, 0.02, whiteM()), 0, 0.425, 0));
+  g.add(at(box(0.98, 0.02, 0.6, mat(0xe6e6e2, 0.4)), 0, 0.86, 0));
+  g.add(at(box(0.3, 0.03, 0.03, mat(0x9ea3aa, 0.3, 0.8)), 0, 0.82, 0.32));
+  return g;
+}
+
+/** Salon tipi klima */
+function floorAC() {
+  const g = new THREE.Group();
+  g.add(at(rbox(0.5, 1.75, 0.3, 0.06, whiteM()), 0, 0.875, 0));
+  for (let i = 0; i < 6; i++) g.add(at(box(0.4, 0.012, 0.02, mat(0xb9bdc2, 0.5)), 0, 1.35 + i * 0.05, 0.155));
+  g.add(at(box(0.12, 0.05, 0.01, mat(0x5bd1ff, 0.3, 0, { emissive: 0x5bd1ff, emissiveIntensity: 0.8 })), 0, 1.15, 0.152));
+  return g;
+}
+
+/** Ayaklı vantilatör */
+function standFan() {
+  const g = new THREE.Group();
+  g.add(at(cyl(0.18, 0.2, 0.04, blackM(), 24), 0, 0.02, 0));
+  g.add(at(cyl(0.015, 0.015, 1.05, steelM(), 10), 0, 0.55, 0));
+  g.add(at(box(0.1, 0.12, 0.14, whiteM()), 0, 1.1, -0.04));
+  const cage = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.008, 6, 32), steelM());
+  g.add(at(cage, 0, 1.2, 0.06));
+  for (let i = 0; i < 3; i++) {
+    const b = box(0.08, 0.18, 0.005, mat(0xdfe6ea, 0.3, 0, { transparent: true, opacity: 0.7 }));
+    b.rotation.z = (i / 3) * Math.PI * 2;
+    b.position.set(Math.sin((i / 3) * Math.PI * 2) * -0.1, 1.2 + Math.cos((i / 3) * Math.PI * 2) * 0.1, 0.06);
+    g.add(b);
+  }
+  g.add(at(cyl(0.03, 0.03, 0.04, whiteM(), 12).rotateX(Math.PI / 2), 0, 1.2, 0.07));
+  return g;
+}
+
+/** Hava temizleyici */
+function airPurifier() {
+  const g = new THREE.Group();
+  g.add(at(cyl(0.14, 0.14, 0.6, whiteM(), 32), 0, 0.3, 0));
+  g.add(at(cyl(0.142, 0.142, 0.35, mat(0xb8bcc2, 0.8), 32, true), 0, 0.22, 0));
+  g.add(at(cyl(0.1, 0.1, 0.01, mat(0x6fe0a0, 0.3, 0, { emissive: 0x6fe0a0, emissiveIntensity: 0.5 }), 24), 0, 0.605, 0));
+  return g;
+}
+
+/** Elektrikli şömine (duvara dayalı) */
+function fireplace() {
+  const g = new THREE.Group();
+  const m = mat(0xece7df, 0.8);
+  g.add(at(rbox(1.3, 1.05, 0.32, 0.01, m), 0, 0.525, 0));
+  g.add(at(box(1.45, 0.06, 0.38, woodM(0x5b4636)), 0, 1.08, 0.02));
+  g.add(at(box(0.8, 0.45, 0.02, mat(0x101012, 0.2)), 0, 0.42, 0.155));
+  const fl = box(0.7, 0.2, 0.01, mat(0xff8a3c, 0.5, 0, { emissive: 0xff7a2a, emissiveIntensity: 1.6 }));
+  fl.userData.noShadow = true;
+  g.add(at(fl, 0, 0.3, 0.165));
+  return g;
+}
+
+/** Robot süpürge (yerde, istasyonuyla) */
+function robotVacuum() {
+  const g = new THREE.Group();
+  g.add(at(cyl(0.17, 0.17, 0.09, mat(0x2a2c31, 0.35, 0.2), 32), 0, 0.045, 0.15));
+  g.add(at(cyl(0.04, 0.04, 0.02, mat(0x5bd1ff, 0.3, 0, { emissive: 0x5bd1ff, emissiveIntensity: 0.7 }), 16), 0, 0.1, 0.15));
+  g.add(at(rbox(0.3, 0.12, 0.12, 0.02, mat(0xf0f0ee, 0.5)), 0, 0.06, -0.08));
+  return g;
+}
+
+/** Gitar ve ayağı */
+function guitar() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), woodM(0xb06a2c));
+  body.scale.set(1, 1.25, 0.25);
+  g.add(at(body, 0, 0.36, 0));
+  const up = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), woodM(0xb06a2c));
+  up.scale.set(1, 1.1, 0.25);
+  g.add(at(up, 0, 0.62, 0));
+  g.add(at(cyl(0.05, 0.05, 0.02, blackM(), 20).rotateX(Math.PI / 2), 0, 0.5, 0.05));
+  g.add(at(box(0.05, 0.55, 0.03, woodM(0x3b2a1e)), 0, 1.0, 0));
+  g.add(at(box(0.08, 0.16, 0.03, woodM(0x3b2a1e)), 0, 1.33, 0));
+  for (const sx of [-1, 1]) {
+    const l = cyl(0.008, 0.008, 0.6, blackM(), 8);
+    l.rotation.z = sx * 0.3;
+    g.add(at(l, sx * 0.1, 0.28, -0.08));
+  }
+  g.rotation.x = -0.12;
+  const w = new THREE.Group();
+  w.add(g);
+  return w;
+}
+
+/** Kondisyon bisikleti */
+function exerciseBike() {
+  const g = new THREE.Group();
+  const m = blackM();
+  g.add(at(box(0.5, 0.04, 0.08, m), 0, 0.02, -0.45));
+  g.add(at(box(0.5, 0.04, 0.08, m), 0, 0.02, 0.4));
+  g.add(at(box(0.08, 0.06, 0.9, m), 0, 0.06, 0));
+  g.add(at(cyl(0.22, 0.22, 0.05, mat(0x9ea3aa, 0.3, 0.8), 32).rotateZ(Math.PI / 2), 0, 0.34, 0.3));
+  const post = box(0.06, 0.7, 0.06, m);
+  post.rotation.x = -0.35;
+  g.add(at(post, 0, 0.42, -0.12));
+  g.add(at(rbox(0.22, 0.06, 0.3, 0.03, fabric(0x1f2024)), 0, 0.82, -0.22));
+  const bar = box(0.05, 0.75, 0.05, m);
+  bar.rotation.x = 0.3;
+  g.add(at(bar, 0, 0.55, 0.4));
+  g.add(at(box(0.5, 0.04, 0.04, m), 0, 0.92, 0.5));
+  g.add(at(box(0.2, 0.12, 0.03, mat(0x111214, 0.2, 0, { emissive: 0x3fbf7f, emissiveIntensity: 0.25 })), 0, 0.98, 0.48));
+  return g;
+}
+
+/** Hoparlör kolonu */
+function speakerTower() {
+  const g = new THREE.Group();
+  g.add(at(rbox(0.22, 1.0, 0.3, 0.02, woodM(0x2a2320)), 0, 0.52, 0));
+  for (const [y, r] of [[0.85, 0.035], [0.65, 0.08], [0.4, 0.08]]) g.add(at(cyl(r, r, 0.02, blackM(), 24).rotateX(Math.PI / 2), 0, y, 0.15));
+  legs4(g, 0.22, 0.3, 0.03, steelM(), 0.03, 0.012);
+  return g;
+}
+
+/** Yazıcı ve küçük dolap */
+function printerCabinet() {
+  const g = new THREE.Group();
+  g.add(at(rbox(0.5, 0.6, 0.45, 0.01, whiteM()), 0, 0.3, 0));
+  g.add(at(rbox(0.44, 0.22, 0.36, 0.02, mat(0x2b2d33, 0.5)), 0, 0.71, 0));
+  g.add(at(box(0.3, 0.01, 0.12, whiteM()), 0, 0.83, 0.12));
+  g.add(at(box(0.05, 0.03, 0.01, mat(0x4fe08a, 0.3, 0, { emissive: 0x4fe08a, emissiveIntensity: 0.7 })), 0.15, 0.78, 0.181));
+  return g;
+}
+
+/** Yoga / spor matı (halı gibi yerde) */
+function yogaMat() {
+  const g = new THREE.Group();
+  const m = rbox(0.62, 0.008, 1.8, 0.004, mat(0x5b8fb8, 0.85));
+  m.receiveShadow = true;
+  g.add(at(m, 0, 0.004, 0));
+  return g;
+}
+
+/** Duvar dolabı (asma) */
+function wallCabinet() {
+  const g = new THREE.Group();
+  g.add(at(rbox(0.8, 0.6, 0.32, 0.01, whiteM()), 0, 0, 0.16));
+  g.add(at(box(0.004, 0.56, 0.01, mat(0xd8d8d4, 0.6)), 0, 0, 0.325));
+  for (const sx of [-1, 1]) g.add(at(box(0.012, 0.12, 0.02, steelM()), sx * 0.05, -0.18, 0.335));
+  return g;
+}
+
+/** Duvar askılığı (kancalı) */
+function wallHooks() {
+  const g = new THREE.Group();
+  g.add(at(rbox(0.7, 0.1, 0.025, 0.01, woodM(0x8a6a4a)), 0, 0, 0.0125));
+  for (let i = 0; i < 4; i++) {
+    const h = cyl(0.012, 0.012, 0.08, steelM(), 8);
+    h.rotation.x = Math.PI / 2 - 0.4;
+    g.add(at(h, -0.24 + i * 0.16, 0.0, 0.06));
+  }
+  g.add(at(rbox(0.32, 0.5, 0.1, 0.05, fabric(0x5a6b7d)), -0.08, -0.25, 0.09));
+  return g;
+}
+
+/** Duvar apliği (yanan) */
+function sconce() {
+  const g = new THREE.Group();
+  g.add(at(cyl(0.05, 0.05, 0.02, steelM(), 16).rotateX(Math.PI / 2), 0, 0, 0.01));
+  g.add(at(cyl(0.012, 0.012, 0.1, steelM(), 8).rotateX(Math.PI / 2), 0, 0, 0.06));
+  const sh = cyl(0.08, 0.06, 0.14, mat(0xfff3dc, 0.6, 0, { emissive: 0xffd9a0, emissiveIntensity: 0.9, side: THREE.DoubleSide }), 20, true);
+  sh.userData.noShadow = true;
+  g.add(at(sh, 0, 0.03, 0.12));
+  return g;
+}
+
+/** Mantar pano */
+function corkBoard() {
+  const g = new THREE.Group();
+  g.add(at(box(0.9, 0.6, 0.02, woodM(0x6b4e36)), 0, 0, 0.01));
+  g.add(at(box(0.84, 0.54, 0.01, mat(0xc59a62, 0.95)), 0, 0, 0.022));
+  const cols = [0xfff27a, 0x8fd3ff, 0xffa3c4, 0xb6f29a];
+  for (let i = 0; i < 5; i++) {
+    const n = box(0.12, 0.12, 0.002, mat(cols[i % 4], 0.8));
+    n.rotation.z = (i - 2) * 0.08;
+    g.add(at(n, -0.3 + i * 0.15, (i % 2 ? 0.1 : -0.08), 0.029));
+  }
+  return g;
+}
+
 /**
  * Eşya kataloğu: Mekân önizlemesinde "Eşya ekle" ile odaya konabilen modeller.
  * type: 'floor' (zemin), 'rug' (halı), 'wall' (duvar: y/h duvarda kapladığı aralık, my takılma yüksekliği, w genişlik).
@@ -1583,6 +2078,44 @@ export const FURNITURE_CATALOG = [
   { cat: 'Duvar', kind: 'wshelf', label: 'Duvar rafı', icon: '📏', type: 'wall', w: 0.9, h: 0.3, y: 1.4, my: 1.4, make: () => wallShelf() },
   { cat: 'Duvar', kind: 'wmirror', label: 'Ayna', icon: '🪞', type: 'wall', w: 0.72, h: 0.72, y: 1.19, my: 1.55, make: () => wallMirror() },
   { cat: 'Duvar', kind: 'wtv', label: 'Duvara monte TV', icon: '📺', type: 'wall', w: 1.23, h: 0.71, y: 0.945, my: 1.3, make: () => wallTv() },
+  { cat: 'Oturma', kind: 'corner', label: 'Köşe koltuk', icon: '🛋️', type: 'floor', back: true, make: () => cornerSofa() },
+  { cat: 'Oturma', kind: 'bench', label: 'Bank', icon: '🪵', type: 'floor', make: () => bench() },
+  { cat: 'Oturma', kind: 'rocking', label: 'Sallanan sandalye', icon: '🪑', type: 'floor', make: () => rockingChair() },
+  { cat: 'Masa ve sandalye', kind: 'dining6', label: 'Yemek takımı (6 kişilik)', icon: '🍽️', type: 'floor', make: () => dining6() },
+  { cat: 'Masa ve sandalye', kind: 'round', label: 'Yuvarlak yemek masası', icon: '⭕', type: 'floor', make: () => roundDining() },
+  { cat: 'Masa ve sandalye', kind: 'island', label: 'Mutfak adası', icon: '🏝️', type: 'floor', make: () => kitchenIsland() },
+  { cat: 'Masa ve sandalye', kind: 'stool', label: 'Bar taburesi', icon: '🪑', type: 'floor', make: () => barStool() },
+  { cat: 'Masa ve sandalye', kind: 'console', label: 'Konsol', icon: '🟫', type: 'floor', back: true, make: () => consoleTable() },
+  { cat: 'Yatak odası', kind: 'bunk', label: 'Ranza', icon: '🛏️', type: 'floor', back: true, make: () => bunkBed() },
+  { cat: 'Yatak odası', kind: 'vanityt', label: 'Makyaj masası', icon: '💄', type: 'floor', back: true, make: () => vanityTable() },
+  { cat: 'Çocuk', kind: 'toybox', label: 'Oyuncak sandığı', icon: '🧸', type: 'floor', back: true, make: () => toyBox() },
+  { cat: 'Çocuk', kind: 'highchair', label: 'Mama sandalyesi', icon: '👶', type: 'floor', make: () => highChair() },
+  { cat: 'Depolama', kind: 'cube', label: 'Küp raf', icon: '🔲', type: 'floor', back: true, make: () => cubeShelf() },
+  { cat: 'Depolama', kind: 'vitrine', label: 'Camlı vitrin', icon: '🗄️', type: 'floor', back: true, make: () => displayCabinet() },
+  { cat: 'Depolama', kind: 'sideboard', label: 'Büfe', icon: '🗄️', type: 'floor', back: true, make: () => sideboard() },
+  { cat: 'Depolama', kind: 'basket', label: 'Çamaşır sepeti', icon: '🧺', type: 'floor', make: () => laundryBasket() },
+  { cat: 'Depolama', kind: 'bin', label: 'Çöp kovası', icon: '🗑️', type: 'floor', make: () => trashBin() },
+  { cat: 'Beyaz eşya', kind: 'range', label: 'Ocaklı fırın', icon: '🔥', type: 'floor', back: true, make: () => range() },
+  { cat: 'Beyaz eşya', kind: 'dryer', label: 'Kurutma makinesi', icon: '🌀', type: 'floor', back: true, make: () => dryer() },
+  { cat: 'Beyaz eşya', kind: 'freezer', label: 'Derin dondurucu', icon: '❄️', type: 'floor', back: true, make: () => chestFreezer() },
+  { cat: 'Elektrikli cihazlar', kind: 'floorac', label: 'Salon tipi klima', icon: '🌬️', type: 'floor', back: true, make: () => floorAC() },
+  { cat: 'Elektrikli cihazlar', kind: 'fan', label: 'Ayaklı vantilatör', icon: '🌀', type: 'floor', make: () => standFan() },
+  { cat: 'Elektrikli cihazlar', kind: 'purifier', label: 'Hava temizleyici', icon: '💨', type: 'floor', make: () => airPurifier() },
+  { cat: 'Elektrikli cihazlar', kind: 'fireplace', label: 'Elektrikli şömine', icon: '🔥', type: 'floor', back: true, make: () => fireplace() },
+  { cat: 'Elektrikli cihazlar', kind: 'robovac', label: 'Robot süpürge', icon: '🤖', type: 'floor', back: true, make: () => robotVacuum() },
+  { cat: 'Elektrikli cihazlar', kind: 'speaker', label: 'Hoparlör kolonu', icon: '🔊', type: 'floor', make: () => speakerTower() },
+  { cat: 'Elektrikli cihazlar', kind: 'printer', label: 'Yazıcı dolabı', icon: '🖨️', type: 'floor', back: true, make: () => printerCabinet() },
+  { cat: 'Hobi ve dekor', kind: 'guitar', label: 'Gitar', icon: '🎸', type: 'floor', make: () => guitar() },
+  { cat: 'Hobi ve dekor', kind: 'bike', label: 'Kondisyon bisikleti', icon: '🚴', type: 'floor', make: () => exerciseBike() },
+  { cat: 'Hobi ve dekor', kind: 'gaming', label: 'Oyun koltuğu', icon: '🎮', type: 'floor', make: () => gamingChair() },
+  { cat: 'Hobi ve dekor', kind: 'yoga', label: 'Spor matı', icon: '🧘', type: 'rug', make: () => yogaMat() },
+  { cat: 'Hobi ve dekor', kind: 'rugblue', label: 'Mavi halı', icon: '🟦', type: 'rug', make: () => rug(2.4, 1.7, 'blue') },
+  { cat: 'Hobi ve dekor', kind: 'ruggrey', label: 'Gri halı', icon: '⬜', type: 'rug', make: () => rug(1.6, 1.1, 'grey') },
+  { cat: 'Duvar', kind: 'wcab', label: 'Duvar dolabı', icon: '🗄️', type: 'wall', w: 0.8, h: 0.6, y: 1.5, my: 1.8, make: () => wallCabinet() },
+  { cat: 'Duvar', kind: 'hooks', label: 'Duvar askılığı', icon: '🧥', type: 'wall', w: 0.7, h: 0.55, y: 1.25, my: 1.75, make: () => wallHooks() },
+  { cat: 'Duvar', kind: 'sconce', label: 'Duvar apliği', icon: '💡', type: 'wall', w: 0.18, h: 0.2, y: 1.6, my: 1.7, make: () => sconce() },
+  { cat: 'Duvar', kind: 'cork', label: 'Mantar pano', icon: '📌', type: 'wall', w: 0.9, h: 0.6, y: 1.2, my: 1.5, make: () => corkBoard() },
+  { cat: 'Duvar', kind: 'art2', label: 'Tablo (büyük)', icon: '🖼️', type: 'wall', w: 1.0, h: 0.7, y: 1.2, my: 1.55, make: () => wallArt(1.0, 0.7, 7) },
 ];
 
 /** Katalogdan bir eşya oluştur (yerleşim resolveLayout / findSpot ile yapılır) */
@@ -1767,8 +2300,8 @@ export function scaleUV(geo, su, sv) {
 }
 
 /** Mekân türüne göre zemin ve duvar */
-export function roomFinish(room) {
-  return (
+export function roomFinish(room, custom = null) {
+  const base =
     {
       living: { floor: 'oak', wall: 0xe8e1d6 },
       bed: { floor: 'walnut', wall: 0xdfe3e7 },
@@ -1781,10 +2314,92 @@ export function roomFinish(room) {
       shop: { floor: 'tile', wall: 0xf3f3f1 },
       workshop: { floor: 'concrete', wall: 0xdedfdc },
       store: { floor: 'concrete', wall: 0xd9dad7 },
-    }[room] || { floor: 'oak', wall: 0xe8e1d6 }
-  );
+    }[room] || { floor: 'oak', wall: 0xe8e1d6 };
+  // kullanıcının seçtiği zemin / duvar rengi (wall: '#rrggbb' ya da 'tile')
+  const out = { ...base };
+  if (custom?.floor && FLOORS[custom.floor]) out.floor = custom.floor;
+  if (custom?.wall === 'tile') out.wallTile = true;
+  else if (typeof custom?.wall === 'string' && /^#[0-9a-f]{6}$/i.test(custom.wall)) {
+    out.wall = parseInt(custom.wall.slice(1), 16);
+    out.wallTile = false;
+  }
+  return out;
 }
 
 export function wallTileMat() {
   return mat(0xffffff, 0.15, 0, { map: tileTex('wall'), clearcoat: 0.5 });
+}
+
+// ---------------------------------------------------------------- eşya düzenleme: renk ve boyut
+
+/** Eşyanın ana malzemesi: en büyük hacmi kaplayan parçaların malzemesi */
+function mainMaterial(obj) {
+  const vol = new Map();
+  const b = new THREE.Box3();
+  const v = new THREE.Vector3();
+  obj.updateMatrixWorld(true);
+  obj.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material) || o.material.transparent || !o.material.color || (o.material.emissive?.getHex() && o.material.emissiveIntensity > 0.5)) return;
+    b.setFromObject(o).getSize(v);
+    const s = Math.max(v.x, 0.005) * Math.max(v.y, 0.005) * Math.max(v.z, 0.005);
+    vol.set(o.material, (vol.get(o.material) || 0) + s);
+  });
+  let best = null;
+  let bv = -1;
+  for (const [m, s] of vol) if (s > bv) [best, bv] = [m, s];
+  return best;
+}
+
+/** Ana rengi (hex) — renk seçicinin başlangıç değeri */
+export function itemColor(it) {
+  const m = it.mainMat || mainMaterial(it.obj);
+  return m?.color ? `#${m.color.getHexString()}` : '#888888';
+}
+
+export const ITEM_SCALE = { min: 0.6, max: 1.6, step: 0.1 };
+
+/**
+ * Eşyaya kullanıcı düzenlemesini uygula: { color: '#rrggbb', scale: 0.6–1.6 }.
+ * Ana malzeme eşyaya özel kopyalanır (paylaşılan malzeme diğer eşyaları değiştirmesin);
+ * boyut tüm eksenlerde ölçeklenir, ayak izi (box) ya da duvar aralığı (w, h, y) yeniden hesaplanır.
+ */
+export function applyItemEdit(it, { color, scale } = {}) {
+  if (!it.base) it.base = { box: it.box && { ...it.box }, w: it.w, h: it.h, y: it.y };
+  if (color !== undefined) {
+    if (!it.mainMat) {
+      const m0 = mainMaterial(it.obj);
+      if (m0) {
+        const m1 = m0.clone();
+        it.obj.traverse((o) => {
+          if (o.isMesh && o.material === m0) o.material = m1;
+        });
+        it.mainMat = m1;
+        it.color0 = `#${m0.color.getHexString()}`;
+      }
+    }
+    if (it.mainMat) {
+      const c = /^#[0-9a-f]{6}$/i.test(color || '') ? color : it.color0;
+      it.mainMat.color.set(c);
+      // dokulu malzemede doku rengi çarpılır: renk seçilince doku hafifçe silinmesin diye olduğu gibi bırakılır
+      it.color = c === it.color0 ? undefined : c;
+    }
+  }
+  if (scale !== undefined) {
+    const s = Math.min(ITEM_SCALE.max, Math.max(ITEM_SCALE.min, Math.round((+scale || 1) * 10) / 10));
+    it.obj.scale.setScalar(s);
+    it.scale = s === 1 ? undefined : s;
+    const b = it.base;
+    if (it.type === 'wall') {
+      it.w = b.w * s;
+      it.h = b.h * s;
+      it.y = it.my - (it.my - b.y) * s;
+    } else if (b.box) it.box = { x0: b.box.x0 * s, x1: b.box.x1 * s, z0: b.box.z0 * s, z1: b.box.z1 * s, h: b.box.h * s };
+  }
+  return it;
+}
+
+/** Odadaki bir eşyanın katalogdaki karşılığı (çoğaltmak için) */
+export function catalogKindOf(it) {
+  if (it.kind && FURNITURE_CATALOG.some((c) => c.kind === it.kind)) return it.kind;
+  return FURNITURE_CATALOG.find((c) => c.label === it.label)?.kind || null;
 }
