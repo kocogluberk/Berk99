@@ -346,8 +346,13 @@ export function roomInstall(o) {
   const door = { x0: -L / 2 + 0.2, x1: -L / 2 + 1.1, h: 2.05 };
   const winW = Math.min(1.8, L * 0.4);
   const window = { x0: -winW / 2, x1: winW / 2, y0: 0.9, y1: Math.min(2.2, H - 0.45) };
-  const panelZ = W / 2 - 0.5;
-  const panel = { p: [-L / 2, 1.7, panelZ], face: 'W', h: 0.5, w: 0.36 };
+  // Daire tablosu (sigorta kutusu) her odada olmaz: ETİY md. 51 gereği bağımsız bölümün içinde, girişte
+  // (antre) durur. Tablosuz odalarda hatlar antredeki tablodan duvar içinden üst tesisat bölgesine,
+  // köşe yanındaki geçiş buatına gelir.
+  const hasPanel = o.panel !== false;
+  const panelZ = W / 2 - (hasPanel ? 0.5 : 0.3);
+  const panel = hasPanel ? { p: [-L / 2, 1.7, panelZ], face: 'W', h: 0.5, w: 0.36 } : null;
+  const feed = hasPanel ? null : { p: [-L / 2, yTop, panelZ], face: 'W' };
   const sPanel = sOf(L, W, -L / 2, panelZ);
   const swX = door.x1 + 0.18;
   const sw = { p: [swX, 1.05, W / 2], face: 'S' };
@@ -363,11 +368,17 @@ export function roomInstall(o) {
     const [x, z] = inset(p[0], p[2], e);
     return [x, p[1], z];
   };
+  // hat başı: tablodan (üstten 1,95 m / alttan 1,45 m) ya da antreden gelen geçişten y yüksekliğine
+  const src = (y, z = panelZ) => {
+    if (hasPanel) return [pIn([-L / 2, y < 1.7 ? 1.45 : 1.95, z]), pIn([-L / 2, y, z])];
+    const y0 = Math.max(y, yTop);
+    return [[-L / 2 - 0.14, y0, z], pIn([-L / 2, y0, z]), pIn([-L / 2, y, z])];
+  };
 
   // 1) aydınlatma: pano → üst bölge → kapı üstündeki buat → tavana çıkış → lambalar (yılan) ; buat → anahtar (dikey)
   const lampsOut = serpentine(o.lamps || []);
   if (want.has('light') && lampsOut.length) {
-    const up = [pIn([-L / 2, 1.95, panelZ]), pIn([-L / 2, yTop, panelZ])];
+    const up = src(yTop);
     const run = wallRun(L, W, sPanel, sSw, yTop, ein);
     const yC = H + 0.03; // döşeme (tavan betonu) içinde
     const b0 = pIn(buat[0].p);
@@ -416,10 +427,10 @@ export function roomInstall(o) {
     let main;
     if (h <= 0.5) {
       // alt bölgeden: pano altından inip priz yüksekliğinde duvar boyunca
-      main = join([pIn([-L / 2, 1.45, panelZ]), pIn([-L / 2, h, panelZ])], wallRun(L, W, sPanel, sockets[sockets.length - 1].s, h, ein, false));
+      main = join(src(h), wallRun(L, W, sPanel, sockets[sockets.length - 1].s, h, ein, false));
     } else {
       // üst bölgeden: her prize dikey iniş ve geri dönüş (kutudan kutuya)
-      main = [pIn([-L / 2, 1.95, panelZ]), pIn([-L / 2, yTop - 0.06, panelZ])];
+      main = src(yTop - 0.06);
       let s0 = sPanel;
       for (const sk of sockets) {
         main = join(main, wallRun(L, W, s0, sk.s, yTop - 0.06, ein, false));
@@ -440,7 +451,7 @@ export function roomInstall(o) {
     const sEnd = sOf(L, W, p[0], p[2]);
     const yR = yTop - 0.12;
     const q = wallAt(L, W, sEnd, ein);
-    const main = join([pIn([-L / 2, 1.95, panelZ]), pIn([-L / 2, yR, panelZ])], wallRun(L, W, sPanel, sEnd, yR, ein), [[q.x, p[1] + (klima ? 0.15 : 0), q.z]]);
+    const main = join(src(yR), wallRun(L, W, sPanel, sEnd, yR, ein), [[q.x, p[1] + (klima ? 0.15 : 0), q.z]]);
     circuits.push({ id: 'special', name: klima ? 'Klima hattı' : 'Fırın / ocak hattı', cable: 'NYM 3×2,5 mm²', breaker: 'B20', color: CIRCUIT_COLORS.special, main, branches: [] });
   }
 
@@ -448,15 +459,15 @@ export function roomInstall(o) {
   let weakBox = null;
   let weakOut = null;
   if (want.has('weak') && o.weak) {
-    const zb = panelZ - 0.55;
-    weakBox = { p: [-L / 2, 1.7, zb], face: 'W' };
+    const zb = panelZ - (hasPanel ? 0.55 : 0.2); // güç hatlarından ayrı geçiş
+    if (hasPanel) weakBox = { p: [-L / 2, 1.7, zb], face: 'W' };
     const sB = sOf(L, W, -L / 2, zb);
     const sEnd = W + L + W * 0.5 + 0.45;
     const q = wallAt(L, W, sEnd, 0);
     weakOut = { p: [q.x, 0.4, q.z], face: q.face };
     const yW = H - 0.18;
     const qi = wallAt(L, W, sEnd, ein);
-    const main = join([pIn([-L / 2, 1.9, zb]), pIn([-L / 2, yW, zb])], wallRun(L, W, sB, sEnd, yW, ein), [[qi.x, 0.46, qi.z]]);
+    const main = join(hasPanel ? [pIn([-L / 2, 1.9, zb]), pIn([-L / 2, yW, zb])] : [[-L / 2 - 0.14, yW, zb], pIn([-L / 2, yW, zb])], wallRun(L, W, sB, sEnd, yW, ein), [[qi.x, 0.46, qi.z]]);
     circuits.push({ id: 'weak', name: 'TV / data (zayıf akım)', cable: 'Cat6 + RG6 koaksiyel', breaker: '—', color: CIRCUIT_COLORS.weak, main, branches: [] });
   }
 
@@ -470,5 +481,5 @@ export function roomInstall(o) {
   };
   for (const c of circuits) Object.assign(c, meta[c.id]);
   for (const c of circuits) c.len = pathLength(c.main) + c.branches.reduce((t, b) => t + pathLength(b), 0) + SLACK * (1 + (c.id === 'light' ? lampsOut.length + 1 : c.id === 'socket' ? sockets.length : 1));
-  return { L, W, H, door, window, panel, weakBox, switch: sw, buat, lamps: lampsOut, sockets, special, weakOut, circuits, zones: { top: yTop, bottom: 0.3 } };
+  return { L, W, H, door, window, panel, feed, weakBox, switch: sw, buat, lamps: lampsOut, sockets, special, weakOut, circuits, zones: { top: yTop, bottom: 0.3 } };
 }

@@ -35,7 +35,7 @@ export const LUX_PRESETS = [
   ['child', 'Çocuk odası (ders)', 300],
   ['study', 'Çalışma odası / ofis', 500],
   ['class', 'Sınıf', 300],
-  ['corridor', 'Koridor / merdiven', 100],
+  ['corridor', 'Antre / koridor (sigorta kutusu burada)', 100],
   ['shop', 'Mağaza satış alanı', 500],
   ['workshop', 'Atölye (ince iş)', 750],
   ['store', 'Depo / otopark', 75],

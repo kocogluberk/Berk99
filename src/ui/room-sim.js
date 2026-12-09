@@ -14,7 +14,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { luxGrid, lampGrid, heatRGB, dropColor, pathLength, pointAt, lineLayout, apartmentLayout, lampsOn, onHoursUntil, daylight, clockText, roomInstall, CIRCUIT_COLORS } from './room-model.js';
 import { fixtureById, beamM, FIXTURE_TYPES } from './fixtures.js';
 import { socketById } from './sockets.js';
-import { check, clearances, findSpot, footprint, loadSaved, resolveLayout, snapFloor, storeSaved, windowFor } from './room-layout.js';
+import { check, clearances, findSpot, footprint, hasPanel, loadSaved, resolveLayout, snapFloor, storeSaved, windowFor } from './room-layout.js';
 import {
   cctColor,
   mat,
@@ -962,8 +962,14 @@ export class RoomSim {
   /** Tesisat çizimi: devre kabloları, buatlar, kasalar, pano, anahtar, prizler; dönen: devre listesi */
   drawInstall(inst, { sockLook = 'schuko', withLabels = true, cableColors = null } = {}) {
     const { L, W } = inst;
-    const panel = panelModel();
-    this.mount(panel, 'W', inst.panel.p[2], inst.panel.p[1]);
+    if (inst.panel) this.mount(panelModel(), 'W', inst.panel.p[2], inst.panel.p[1]);
+    if (inst.feed) {
+      // antredeki daire tablosundan gelen hatların geçiş buatı (üst tesisat bölgesi)
+      this.mount(buatModel(), 'W', inst.feed.p[2], inst.feed.p[1]);
+      const fbx = flushBox([]);
+      this.mount(fbx, 'W', inst.feed.p[2], inst.feed.p[1]);
+      this.xrayObjs.push(fbx);
+    }
     const swg = switchModel(1);
     this.mount(swg, 'S', inst.switch.p[0], inst.switch.p[1]);
     const fb = flushBox();
@@ -1072,7 +1078,8 @@ export class RoomSim {
         tg.userData.xray = true;
         this.xrayObjs.push(tg);
       };
-      tagAt(this.t('Sigorta kutusu'), 'W', inst.panel.p, 0.4, '#9aa3b2');
+      if (inst.panel) tagAt(this.t('Sigorta kutusu'), 'W', inst.panel.p, 0.4, '#9aa3b2');
+      if (inst.feed) tagAt(this.t('Antredeki tablodan'), 'W', inst.feed.p, -0.16, '#9aa3b2');
       tagAt(this.t('Anahtar') + ' · 1,05 m', 'S', inst.switch.p, -0.17, CIRCUIT_COLORS.light);
       for (const b of inst.buat) tagAt(this.t('Buat'), b.face, b.p, -0.14, CIRCUIT_COLORS.light);
       inst.sockets.forEach((sk, i) => tagAt(`P${i + 1}`, sk.face, sk.p, 0.15, CIRCUIT_COLORS.socket));
@@ -1291,6 +1298,7 @@ export class RoomSim {
       socketH: (socketById(sockLook) || socketById(sockLook === 'surface' ? 'surface-ip54' : 'schuko'))?.h ?? 0.4,
       special: special === undefined ? 'klima' : special,
       weak: ['living', 'study', 'class', 'shop'].includes(room),
+      panel: hasPanel(room),
     });
     const circuits = this.drawInstall(inst, { sockLook });
     // ölçüler
@@ -1308,7 +1316,12 @@ export class RoomSim {
     const bar = Array.from({ length: 6 }, (_, i) => `rgb(${heatRGB(i / 5).join(',')})`).join(',');
     this.legendFor = () => {
       if (this.xray) {
-        this.legend.innerHTML = `<div class="rs-row"><span>${esc(this.t('Oda tesisatı'))}</span><b>${esc(this.t('örnek yerleşim'))}</b></div>${this.circuitLegend(circuits)}`;
+        const pn = inst.panel
+          ? this.t('Sigorta kutusu (daire tablosu) burada: girişin yanında, kolay erişilen kuru yerde (ETİY md. 51).')
+          : room === 'class'
+            ? this.t('Sigorta kutusu sınıfta değil, koridordaki kat tablosunda; hatlar oradan duvar içinden gelir.')
+            : this.t('Sigorta kutusu bu odada değil, antredeki daire tablosunda (ETİY md. 51); hatlar oradan duvar içinden gelir.');
+        this.legend.innerHTML = `<div class="rs-row"><span>${esc(this.t('Oda tesisatı'))}</span><b>${esc(this.t('örnek yerleşim'))}</b></div><div class="rs-note">${esc(pn)}</div>${this.circuitLegend(circuits)}`;
         return;
       }
       this.legendHTML(

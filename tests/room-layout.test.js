@@ -88,3 +88,21 @@ test('sürükleme: duvara yakın eşya duvara yaslanır, 5 cm ızgara', () => {
   assert.ok(Math.abs(p.x - 0.05) < 1e-9);
   assert.ok(GAP > 0);
 });
+
+test('sigorta kutusu yalnız antrede ve tek mekânlı işyerinde (ETİY md. 51); diğer odalara hat antreden gelir', async () => {
+  const { roomInstall } = await import('../src/ui/room-model.js');
+  const { hasPanel, clearances: cl } = await import('../src/ui/room-layout.js');
+  for (const r of ['living', 'bed', 'child', 'study', 'kitchen', 'bath', 'class']) {
+    assert.equal(hasPanel(r), false, r);
+    assert.ok(!cl(r, 5, 4, 2.8).floor.some((z) => z.id === 'panel' || z.id === 'weak'), r);
+  }
+  for (const r of ['corridor', 'shop', 'workshop', 'store']) assert.ok(hasPanel(r), r);
+  const lamps = [[0, 0]];
+  const a = roomInstall({ L: 5, W: 4, H: 2.8, lamps, sockets: 4, special: 'klima', weak: true, panel: false });
+  assert.equal(a.panel, null);
+  assert.equal(a.weakBox, null);
+  assert.ok(a.feed && a.feed.p[1] > 2.3, 'geçiş buatı üst tesisat bölgesinde');
+  for (const c of a.circuits) assert.ok(c.main[0][0] < -2.5, `${c.id} duvarın dışından (antreden) gelir`);
+  const b = roomInstall({ L: 5, W: 4, H: 2.8, lamps, sockets: 4, weak: true });
+  assert.ok(b.panel && !b.feed && b.weakBox);
+});

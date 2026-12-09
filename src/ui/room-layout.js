@@ -6,6 +6,16 @@
 export const GAP = 0.02; // eşyalar arası en az boşluk
 const STEP = 0.05;
 
+/**
+ * Daire tablosunun (sigorta kutusu) bulunduğu mekânlar. Elektrik İç Tesisleri Yönetmeliği md. 51:
+ * dağıtım tabloları merdiven başı gibi umuma açık yerlere değil, ait olduğu bağımsız bölümün içine konur;
+ * uygulamada girişte (antre/hol), kolay erişilen kuru bir yere. Oda, banyo ve mutfakta tablo yoktur;
+ * hatlar antredeki tablodan gelir. Tek mekânlı işyerinde (mağaza, atölye, depo) tablo girişin yanındadır.
+ * Okulda tablo sınıfta değil, koridorda / elektrik odasındadır.
+ */
+export const PANEL_ROOMS = ['corridor', 'shop', 'workshop', 'store'];
+export const hasPanel = (room) => PANEL_ROOMS.includes(room);
+
 /** Kapı (ön duvar solu) — roomInstall ile aynı ölçüler */
 export function doorFor(L) {
   return { x0: -L / 2 + 0.2, x1: -L / 2 + 1.1, h: 2.05 };
@@ -66,14 +76,16 @@ export function clearances(room, L, W, H, { window: win = true, door = true } = 
     floor.push({ id: 'window', x0: w.x0 - 0.05, x1: w.x1 + 0.05, z0: -W / 2 - 1, z1: -W / 2 + 0.6, maxH: w.y0 - 0.02, soft: true });
     wall.push({ id: 'window', face: 'N', a0: w.x0 - 0.12, a1: w.x1 + 0.12, y0: w.y0 - 0.05, y1: w.y1 + 0.15 });
   }
-  // sigorta kutusu ve zayıf akım kutusu (sol duvar, 1,7 m): önü erişilebilir kalır
-  const pz = W / 2 - 0.5;
-  floor.push({ id: 'panel', x0: -L / 2 - 1, x1: -L / 2 + 0.7, z0: pz - 0.3, z1: pz + 0.3, maxH: 0 });
-  wall.push({ id: 'panel', face: 'W', a0: pz - 0.3, a1: pz + 0.3, y0: 1.35, y1: 2.05 });
-  if (['living', 'study', 'class', 'shop'].includes(room)) {
-    const zb = pz - 0.55;
-    floor.push({ id: 'weak', x0: -L / 2 - 1, x1: -L / 2 + 0.5, z0: zb - 0.22, z1: zb + 0.22, maxH: 1.2 });
-    wall.push({ id: 'weak', face: 'W', a0: zb - 0.22, a1: zb + 0.22, y0: 1.45, y1: 1.95 });
+  // sigorta kutusu (daire tablosu) yalnız antrede ve tek mekânlı işyerinde; önü erişilebilir kalır
+  if (hasPanel(room)) {
+    const pz = W / 2 - 0.5;
+    floor.push({ id: 'panel', x0: -L / 2 - 1, x1: -L / 2 + 0.7, z0: pz - 0.3, z1: pz + 0.3, maxH: 0 });
+    wall.push({ id: 'panel', face: 'W', a0: pz - 0.3, a1: pz + 0.3, y0: 1.35, y1: 2.05 });
+    if (room === 'shop') {
+      const zb = pz - 0.55;
+      floor.push({ id: 'weak', x0: -L / 2 - 1, x1: -L / 2 + 0.5, z0: zb - 0.22, z1: zb + 0.22, maxH: 1.2 });
+      wall.push({ id: 'weak', face: 'W', a0: zb - 0.22, a1: zb + 0.22, y0: 1.45, y1: 1.95 });
+    }
   }
   if (room === 'kitchen') {
     // fırın kolonu (tesisat çiziminde)
