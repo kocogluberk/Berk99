@@ -36,6 +36,10 @@ jobs:
           key: devre3b-android-debug-keystore-v1
       - run: npm ci
       - name: Web uygulamasını derle ve Android projesine aktar
+        env:
+          # Google hesabı / Drive (README → "Google hesabı ve Drive"); tanımlı değilse özellik kapalı kalır
+          VITE_GOOGLE_TV_CLIENT_ID: ${{ vars.GOOGLE_TV_CLIENT_ID }}
+          VITE_GOOGLE_TV_CLIENT_SECRET: ${{ secrets.GOOGLE_TV_CLIENT_SECRET }}
         run: npx vite build && npx cap sync android
       - name: APK derle
         env:

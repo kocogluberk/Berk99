@@ -35,6 +35,15 @@ contextBridge.exposeInMainWorld('devre', {
     },
     cancel: () => (chatId ? ipcRenderer.invoke('assistant:cancel', chatId) : Promise.resolve(false)),
   },
+  // Google hesabı ve Drive (yetki anahtarı ana süreçte kalır)
+  google: {
+    configure: (cfg) => ipcRenderer.invoke('google:configure', cfg),
+    status: () => ipcRenderer.invoke('google:status'),
+    signIn: () => ipcRenderer.invoke('google:signIn'),
+    cancel: () => ipcRenderer.invoke('google:cancel'),
+    signOut: () => ipcRenderer.invoke('google:signOut'),
+    request: (req) => ipcRenderer.invoke('google:request', req),
+  },
   // otomatik güncelleme
   update: {
     status: () => ipcRenderer.invoke('update:status'),

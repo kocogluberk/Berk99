@@ -6,6 +6,37 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Google hesabı ve Drive eşitleme
+
+Proje menüsündeki **Google Drive…** ile Google hesabı bağlanır; devreler Drive'daki **Arcyra** klasörüne `.devre` dosyası olarak kaydedilir ve aynı hesapla giriş yapılan başka bir cihazda (Windows, Android, tarayıcı) açılabilir.
+
+- **İzin:** yalnız `drive.file`, yani Arcyra'nın kendi oluşturduğu dosyalar görülür; Drive'daki diğer dosyalara erişilmez.
+- **Otomatik eşitleme:** Drive'dan açılan ya da Drive'a kaydedilen devre, değiştikçe 20 saniyede bir güncellenir (paneldeki anahtarla kapatılabilir). Proje düğmesindeki küçük bulut rozeti durumu gösterir.
+- **Çakışma:** dosya başka bir cihazda değiştiyse üzerine yazılmaz; *Drive'daki sürümü aç*, *benimkini yaz* ya da *ayrı kopya kaydet* seçilir.
+- **Giriş yöntemi:** Windows'ta sistem tarayıcısı açılır (PKCE, yerel dönüş adresi); oturum anahtarı Windows'un şifreli deposunda (`safeStorage`) tutulur. Android'de ekranda bir **cihaz kodu** gösterilir, kod `google.com/device` adresine girilir (uygulama imzası hazır olunca yerel Google girişine geçilebilir). Tarayıcı sürümünde Google'ın açılır penceresi kullanılır, anahtar yalnız bellekte tutulur.
+
+### Kurulum (geliştirici, bir kez)
+
+1. [Google Cloud Console](https://console.cloud.google.com/)'da bir proje oluştur, **Google Drive API**'yi etkinleştir.
+2. **OAuth izin ekranı:** *External*. Kapsam olarak `drive.file`, `openid`, `email`, `profile` ekle. *Testing* durumunda yalnız eklenen test kullanıcıları girebilir ve oturumlar 7 günde düşer; herkese açmak için uygulamayı yayınla (`drive.file` hassas olmayan kapsam olduğundan ek inceleme gerekmez).
+3. **Aynı projede** OAuth istemcileri oluştur:
+   - *Desktop app* → Windows sürümü
+   - *TVs and Limited Input devices* → Android sürümü
+   - *Web application* (isteğe bağlı) → tarayıcı sürümü; *Authorized JavaScript origins* alanına sitenin adresini ekle
+4. GitHub deposunda **Settings → Secrets and variables → Actions**:
+   - *Variables:* `GOOGLE_DESKTOP_CLIENT_ID`, `GOOGLE_TV_CLIENT_ID`
+   - *Secrets:* `GOOGLE_DESKTOP_CLIENT_SECRET`, `GOOGLE_TV_CLIENT_SECRET`
+5. Yerel derleme için proje kökünde `.env.local` (depoya girmez):
+   ```
+   VITE_GOOGLE_WEB_CLIENT_ID=...
+   VITE_GOOGLE_DESKTOP_CLIENT_ID=...
+   VITE_GOOGLE_DESKTOP_CLIENT_SECRET=...
+   VITE_GOOGLE_TV_CLIENT_ID=...
+   VITE_GOOGLE_TV_CLIENT_SECRET=...
+   ```
+
+Kurulu uygulamalara gömülen istemci "secret"ı Google'ın belgelerine göre gizli sayılmaz; asıl koruma PKCE ve kullanıcının onayıdır. Kimlikler tanımlı değilse panel "henüz yapılandırılmadı" der, uygulamanın geri kalanı etkilenmez.
+
 ## Robot dünyası 2.0 ve Drone atölyesi (v1.20.0)
 
 ### 🎨 Gerçekçi malzemeler (robot ve drone pencereleri)

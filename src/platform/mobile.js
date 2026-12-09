@@ -4,7 +4,7 @@
 //  - aç → sistemin dosya seçicisi
 //  - fotoğraftan tanıma → kullanıcının kendi Anthropic anahtarıyla doğrudan API'ye istek
 //  - Android geri tuşu → açık pencereyi / paneli kapatır
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { App } from '@capacitor/app';
@@ -276,6 +276,82 @@ export function installMobilePlatform() {
     }
     App.minimizeApp();
   });
+}
+
+/**
+ * Google hesabı için platform uyarlayıcıları (src/cloud/account.js).
+ * Android'de OAuth uçlarına yerel HTTP ile gidilir (WebView'in CORS kısıtına takılmaz);
+ * dış adresler sistem tarayıcısında açılır.
+ */
+export function cloudAdapters() {
+  const platform = window.devre?.google ? 'electron' : isNative ? mobilePlatform : 'web';
+  const form = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null)).toString();
+  const prefs = isNative
+    ? {
+        get: async (k) => (await Preferences.get({ key: k })).value,
+        set: (k, v) => Preferences.set({ key: k, value: v }),
+        remove: (k) => Preferences.remove({ key: k }),
+      }
+    : {
+        get: async (k) => {
+          try {
+            return localStorage.getItem(k);
+          } catch {
+            return null;
+          }
+        },
+        set: async (k, v) => {
+          try {
+            localStorage.setItem(k, v);
+          } catch {
+            /* depolama kapalı */
+          }
+        },
+        remove: async (k) => {
+          try {
+            localStorage.removeItem(k);
+          } catch {
+            /* depolama kapalı */
+          }
+        },
+      };
+  const post = isNative
+    ? async (url, o) => {
+        try {
+          const r = await CapacitorHttp.request({ url, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: form(o), responseType: 'json' });
+          const json = typeof r.data === 'string' ? JSON.parse(r.data || 'null') : r.data;
+          return { status: r.status, json };
+        } catch {
+          return { status: 0, json: null };
+        }
+      }
+    : async (url, o) => {
+        try {
+          const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(o) });
+          let json = null;
+          try {
+            json = await r.json();
+          } catch {
+            /* boş */
+          }
+          return { status: r.status, json };
+        } catch {
+          return { status: 0, json: null };
+        }
+      };
+  const openUrl = (url) => {
+    if (!/^https:\/\//.test(url)) return;
+    if (isNative) {
+      // Capacitor uygulama dışı adrese gidişi yakalayıp sistem tarayıcısında açar
+      const a = document.createElement('a');
+      a.href = url;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } else window.open(url, '_blank', 'noopener');
+  };
+  return { platform, prefs, post, openUrl, fetch: (...a) => fetch(...a), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
 }
 
 installMobilePlatform();

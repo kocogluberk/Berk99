@@ -1,4 +1,4 @@
-import './platform/mobile.js';
+import { cloudAdapters } from './platform/mobile.js';
 import './ui/webgl-check.js';
 import { buildCircuit, Circuit, termKey } from './circuit.js';
 import { getPart, hasPart, localTerminals, allParts } from './parts/index.js';
@@ -62,6 +62,8 @@ import { openGlossary, openFormulas, installTermPopovers, setGlossaryHooks } fro
 import { tidyLayout } from './layout.js';
 import { pref, setPref, onPref, resetPrefs, PREF_DEFAULTS } from './prefs.js';
 import { WebPanel } from './ui/web-panel.js';
+import { createAccount } from './cloud/account.js';
+import { CloudPanel } from './ui/cloud-panel.js';
 
 const $ = (sel) => document.querySelector(sel);
 // Arayüz ikonları (data-icon / data-text)
@@ -83,6 +85,7 @@ let serialTab = 'text';
 let clipboard = null;
 const hist = new History();
 const AUTOSAVE_KEY = 'devre3b.autosave';
+let cloud = null; // Google Drive penceresi (aşağıda kurulur)
 
 /** Değişiklikten önce geri alma noktası kaydeder. */
 function record() {
@@ -310,6 +313,8 @@ function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
   // başka bir devre yüklendi: açık rehberli kurulumu kapat
   if (guideRef?.active && !guideRef.loading) guideRef.stop();
   sensors?.stopAll();
+  // başka bir devre: Drive bağlantısı kopar (yeni devre eski dosyanın üzerine yazılmasın)
+  cloud?.unlink();
   circuit = c;
   sim = c.sim;
   // kare başına simülasyon süresi: masaüstünde 14 ms, dokunmatikte 8 ms (çizime ve pile pay kalsın)
@@ -975,6 +980,36 @@ const strip = initPartsStrip($('#strip'), {
   thumb: partThumb,
 });
 
+// ------------------------------------------------------------------ Google hesabı ve Drive
+
+const cloudIo = cloudAdapters();
+const account = createAccount(cloudIo);
+const cloudFileText = () => JSON.stringify({ app: 'devre-3b', version: 2, circuit: circuit.toJSON() }, null, 2);
+cloud = new CloudPanel({
+  account,
+  t,
+  toast: (m, k) => toast(m, k),
+  openUrl: cloudIo.openUrl,
+  getText: cloudFileText,
+  getName: () => circuit.name || '',
+  isEmpty: () => !circuit.components.length,
+  load: (text, name) => {
+    const loaded = parseCircuitFile(text);
+    if (name) loaded.name = name;
+    record();
+    loadCircuit(loaded);
+  },
+  onState: (b) => {
+    const el = $('#cloud-badge');
+    el.hidden = !b;
+    if (b) {
+      el.className = `cloud-badge ${b.kind}`;
+      el.title = b.text;
+    }
+  },
+});
+account.init().catch(() => {});
+
 // ------------------------------------------------------------------ stüdyo arayüzü: proje menüsü, kip, araçlar, görünüm, ayarlar
 
 /** Açılır pencereler: dışarı tıklayınca / Esc ile kapanır */
@@ -1003,6 +1038,7 @@ $('#proj-menu').addEventListener('click', (e) => {
   if (e.target.closest('button')) closeProj();
 });
 $('#btn-open').addEventListener('click', openCircuit);
+$('#btn-cloud').addEventListener('click', () => cloud.open());
 $('#btn-save').addEventListener('click', saveCircuit);
 $('#btn-save2').addEventListener('click', saveCircuit);
 $('#btn-rename').addEventListener('click', () => {
@@ -3036,7 +3072,7 @@ function setSerialTab(t) {
 function autosave() {
   try {
     if (!circuit.components.length) return;
-    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ app: 'devre-3b', version: 2, circuit: circuit.toJSON(), at: Date.now() }));
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ app: 'devre-3b', version: 2, circuit: circuit.toJSON(), at: Date.now(), cloud: cloud?.link || null }));
   } catch {
     /* depolama kapalı olabilir */
   }
@@ -3080,6 +3116,11 @@ function offerRestore() {
     banner.hidden = true;
     record();
     loadCircuit(loaded);
+    try {
+      cloud?.setLink(JSON.parse(saved).cloud);
+    } catch {
+      /* bağlantı yok */
+    }
     setStatus('Son çalışman geri yüklendi.');
   };
   $('#restore-no').onclick = () => {

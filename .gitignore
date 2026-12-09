@@ -56,3 +56,7 @@ node_modules/
 dist/
 release/
 devre3b-onizleme.html
+
+# yerel ortam değişkenleri (Google istemci kimlikleri vb.)
+.env.local
+.env.*.local
