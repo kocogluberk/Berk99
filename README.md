@@ -6,6 +6,18 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Elektrikçinin El Kitabı (📘 El Kitabı)
+
+Sol menüdeki **El Kitabı** sekmesi, sahada elektrik işlerini anlatan bir başvuru kitabıdır: uygulamada ne yapılır, nasıl yapılır, nelere dikkat edilir.
+
+- **17 bölüm, 153 kısım, yaklaşık 93 bin kelime:** iş güvenliği ve ilk yardım; el aletleri ve ölçü aletleri; sahada temel elektrik; kablolar ve kesit seçimi; sigortalar, kaçak akım ve aşırı gerilim koruması; topraklama ve eşpotansiyel; konut iç tesisatı (projeden teslime); anahtar, priz ve aydınlatma bağlantıları; dağıtım panosu; üç faz, motorlar ve kumanda; aydınlatma; ölçüm, test ve devreye alma; arıza bulma; özel yerler (banyo, dış mekân, güneş enerjisi, elektrikli araç şarjı, jeneratör/UPS); zayıf akım; mevzuat ve iş yönetimi; hızlı başvuru tabloları.
+- **94 şekil:** renkli iletkenli bağlantı şemaları (faz kahverengi, nötr mavi, toprak yeşil-sarı), kumanda devreleri, akış şemaları ve grafikler.
+- **149 tablo, 86 çözümlü örnek, 19 canlı hesap aracı:** kesit, gerilim düşümü, güç-akım, motor akımı, kompanzasyon, topraklama direnci, lümen yöntemi, nötr kopması.
+- Her bölümün sonunda özet ve cevaplı "kendini sına" soruları var.
+- Tüm kitapta arama yapılabilir (Türkçe karakterlerle ya da onlarsız). Bölümler açılınca yüklenir; açılış süresini etkilemez.
+
+Kitap bilgi ve eğitim içindir. Yasal ayrıntılarda madde numarası verilmez; uygulamada yürürlükteki yönetmelik ve standartlar esas alınır, şebekeye bağlı işleri yetkili kişiler yapar.
+
 ## Mühendislik şeması (📐 Şema)
 
 2B şema görünümü baştan yazıldı. Artık parçaların 3B'deki yerinin izdüşümü değil, ağ listesinden otomatik çizilen, el çizimi gibi okunan bir devre şeması:
@@ -670,6 +682,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/safety.js` | Güvenlik modu: tehlike analizi |
 | `src/sensors/map.js`, `src/ui/phone-sensors.js` | Telefon sensörü dönüşümleri (eğim, dB, lüks, NMEA) ve sensör yöneticisi |
 | `src/render-quality.js` | Görüntü kalitesi seviyeleri |
+| `src/handbook/` | Elektrikçinin El Kitabı: bölüm listesi, bölüm içerikleri (`ch-*.js`), tesisat şeması çizim yardımcıları |
 | `src/schematic/` | Mühendislik şeması: semboller (IEC/ANSI), yerleşim ve yönlendirme, SVG çizimi, çerçeve ve antet |
 | `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, komut paleti, ses, 2B şema, osiloskop/seri çizici, dersler, geri al, Bode, arıza oyunu |
 | `src/styles.css`, `src/styles-md3.css`, `src/fonts.css` | Stüdyo tasarım tokenları (açık/koyu, mor), masaüstü/tablet/telefon düzenleri, Android Material 3; gömülü Inter, Roboto Flex ve JetBrains Mono |
