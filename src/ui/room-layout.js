@@ -269,8 +269,14 @@ export function resolveLayout(items, { L, W, H, room, saved = {}, zones = cleara
   const rank = (it) => (it.fixed ? -1 : it.anchor ? -0.5 : saved[it.id] ? 0 : it.type === 'floor' ? 1 : it.type === 'rug' ? 2 : 3);
   const order = [...items].sort((a, b) => rank(a) - rank(b) || area(b) - area(a));
   for (const it of order) {
+    // kullanıcının kaldırdığı eşya
+    if (saved[it.id]?.hidden) {
+      out[it.id] = null;
+      continue;
+    }
     const base = it.type === 'wall' ? { face: it.face, along: it.along } : { x: it.x, z: it.z, ry: it.ry || 0 };
-    const want = { ...base, ...(saved[it.id] || {}) };
+    const { kind: _k, ...sv } = saved[it.id] || {};
+    const want = { ...base, ...sv };
     if (it.type !== 'wall') {
       // oda küçülmüşse içeri al
       const r = footprint(it, want.x, want.z, want.ry);

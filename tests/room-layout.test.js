@@ -106,3 +106,26 @@ test('sigorta kutusu yalnız antrede ve tek mekânlı işyerinde (ETİY md. 51);
   const b = roomInstall({ L: 5, W: 4, H: 2.8, lamps, sockets: 4, weak: true });
   assert.ok(b.panel && !b.feed && b.weakBox);
 });
+
+test('eşya kataloğu: her model kurulur, odaya yerleşir; kaldırılan eşya gizli kalır', async () => {
+  const { FURNITURE_CATALOG, catalogItem } = await import('../src/ui/room-props.js');
+  const { findSpot } = await import('../src/ui/room-layout.js');
+  assert.ok(FURNITURE_CATALOG.length >= 30);
+  const L = 6;
+  const W = 5;
+  const zones = clearances('living', L, W, H);
+  for (const c of FURNITURE_CATALOG) {
+    const it = catalogItem(c.kind, `add-${c.kind}`, L, W);
+    assert.ok(it && it.obj, c.kind);
+    if (it.type !== 'wall') {
+      const b = it.box;
+      assert.ok(b.x1 - b.x0 > 0.1 && b.x1 - b.x0 < 2.6 && b.z1 - b.z0 > 0.1 && b.z1 - b.z0 < 2.6 && b.h > 0.005 && b.h < 2.4, `${c.kind} ölçü`);
+    }
+    const want = it.type === 'wall' ? { face: it.face, along: it.along } : { x: it.x, z: it.z, ry: 0 };
+    assert.ok(findSpot(it, want, [], { L, W, zones }), `${c.kind} boş odaya sığar`);
+  }
+  const items = furnishItems('living', 5, 4, H);
+  const pos = resolveLayout(items, { L: 5, W: 4, H, room: 'living', saved: { sofa: { hidden: 1 } } });
+  assert.equal(pos.sofa, null);
+  assert.ok(pos.tv);
+});

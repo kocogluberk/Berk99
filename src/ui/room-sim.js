@@ -31,6 +31,8 @@ import {
   fixtureModel,
   setFixture,
   furnishItems,
+  catalogItem,
+  FURNITURE_CATALOG,
   roomFinish,
   FLOORS,
   FLOOR_SIZE,
@@ -158,6 +160,17 @@ function conduitTube(pts, radius) {
   return mesh;
 }
 
+/** Eşya kataloğu açılır paneli: kategorilere göre düğmeler */
+function catalogHTML(t) {
+  const e = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const cats = [...new Set(FURNITURE_CATALOG.map((c) => c.cat))];
+  return `<div class="rs-cat-head"><b>${e(t('Eşya ekle'))}</b><button type="button" class="small ghost rs-cat-x" title="${e(t('Kapat'))}">✕</button></div>${cats
+    .map((cat) => `<div class="rs-cat-group"><span>${e(t(cat))}</span><div>${FURNITURE_CATALOG.filter((c) => c.cat === cat)
+      .map((c) => `<button type="button" class="rs-cat-item" data-kind="${c.kind}"><i>${c.icon}</i>${e(t(c.label))}</button>`)
+      .join('')}</div></div>`)
+    .join('')}`;
+}
+
 export class RoomSim {
   /**
    * @param o { pane: #pane-install, stage: #stage, setup: #setup, app: #app, isPhone(): bool, t(s) }
@@ -177,7 +190,7 @@ export class RoomSim {
         <span class="rs-tools">
           <button type="button" class="small ghost rs-heat" aria-pressed="false" title="${esc(this.t('Zeminde aydınlık haritasını göster / gizle'))}">🌡 <span>${esc(this.t('Isı haritası'))}</span></button>
           <button type="button" class="small ghost rs-wire" aria-pressed="false" title="${esc(this.t('Duvarları saydamlaştır: kablolar nereden geçiyor?'))}">🔌 <span>${esc(this.t('Tesisat'))}</span></button>
-          <button type="button" class="small ghost rs-move" aria-pressed="false" hidden title="${esc(this.t('Eşyaları sürükleyerek taşı ve döndür'))}">✋ <span>${esc(this.t('Eşyaları taşı'))}</span></button>
+          <button type="button" class="small ghost rs-move" aria-pressed="false" hidden title="${esc(this.t('Eşya ekle, taşı, döndür, kaldır'))}">🛋 <span>${esc(this.t('Eşyalar'))}</span></button>
           <button type="button" class="small ghost rs-fit" title="${esc(this.t('Görünümü sığdır'))}">⤢</button>
           <button type="button" class="small ghost rs-close" title="${esc(this.t('Önizlemeyi kapat'))}">✕</button>
         </span>
@@ -185,10 +198,13 @@ export class RoomSim {
       <div class="rs-view"><canvas></canvas><div class="rs-legend"></div><p class="rs-empty" hidden></p>
         <div class="rs-movebar" hidden>
           <span class="rs-mv-info">${esc(this.t('Bir eşyayı sürükle'))}</span>
+          <button type="button" class="small rs-add" aria-expanded="false" title="${esc(this.t('Katalogdan odaya eşya ekle'))}">＋ <span>${esc(this.t('Eşya ekle'))}</span></button>
+          <button type="button" class="small rs-del" disabled title="${esc(this.t('Seçili eşyayı odadan kaldır (Del)'))}">🗑 <span>${esc(this.t('Kaldır'))}</span></button>
           <button type="button" class="small rs-rot" disabled title="${esc(this.t('Seçili eşyayı 90° döndür (R)'))}">⟳ <span>${esc(this.t('Döndür'))}</span></button>
           <button type="button" class="small rs-reset" title="${esc(this.t('Bu oda türünde eşyaları ilk yerlerine döndür'))}">↺ <span>${esc(this.t('Sıfırla'))}</span></button>
           <button type="button" class="small primary rs-done">${esc(this.t('Bitti'))}</button>
-        </div></div>`;
+        </div>
+        <div class="rs-catalog" hidden>${catalogHTML(this.t)}</div></div>`;
     this.reopen = document.createElement('button');
     this.reopen.type = 'button';
     this.reopen.className = 'small rs-reopen';
@@ -226,6 +242,15 @@ export class RoomSim {
     this.moveBtn.addEventListener('click', () => this.setMoving(!this.moving));
     this.el.querySelector('.rs-done').addEventListener('click', () => this.setMoving(false));
     this.el.querySelector('.rs-rot').addEventListener('click', () => this.rotateSel());
+    this.catEl = this.el.querySelector('.rs-catalog');
+    this.addBtn = this.el.querySelector('.rs-add');
+    this.addBtn.addEventListener('click', () => this.showCatalog(this.catEl.hidden));
+    this.catEl.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-kind]');
+      if (b) this.addItem(b.dataset.kind);
+      else if (e.target.closest('.rs-cat-x')) this.showCatalog(false);
+    });
+    this.el.querySelector('.rs-del').addEventListener('click', () => this.removeSel());
     this.el.querySelector('.rs-reset').addEventListener('click', () => {
       if (!this.furn) return;
       storeSaved(this.furn.room, {});
@@ -234,7 +259,11 @@ export class RoomSim {
     });
     this.el.addEventListener('keydown', (e) => {
       if (this.moving && (e.key === 'r' || e.key === 'R') && !e.target.closest('input,select,textarea')) this.rotateSel();
-      if (this.moving && e.key === 'Escape') this.setMoving(false);
+      if (this.moving && (e.key === 'Delete' || e.key === 'Backspace') && !e.target.closest('input,select,textarea')) this.removeSel();
+      if (this.moving && e.key === 'Escape') {
+        if (!this.catEl.hidden) this.showCatalog(false);
+        else this.setMoving(false);
+      }
     });
     this.canvas.tabIndex = 0;
     this.el.querySelector('.rs-close').addEventListener('click', () => {
@@ -740,6 +769,12 @@ export class RoomSim {
     const items = furnishItems(room, L, W, H);
     const zones = clearances(room, L, W, H, opts);
     const saved = loadSaved(room);
+    // kullanıcının katalogdan eklediği eşyalar
+    for (const [id, v] of Object.entries(saved)) {
+      if (!v?.kind) continue;
+      const it = catalogItem(v.kind, id, L, W);
+      if (it) items.push(it);
+    }
     const pos = resolveLayout(items, { L, W, H, room, saved, zones });
     const fg = new THREE.Group();
     this.root.add(fg);
@@ -867,8 +902,65 @@ export class RoomSim {
 
   saveItem(it) {
     const f = this.furn;
-    f.saved = { ...loadSaved(f.room), [it.id]: it.type === 'wall' ? { face: it.pos.face, along: +it.pos.along.toFixed(3) } : { x: +it.pos.x.toFixed(3), z: +it.pos.z.toFixed(3), ry: it.pos.ry } };
+    const v = it.type === 'wall' ? { face: it.pos.face, along: +it.pos.along.toFixed(3) } : { x: +it.pos.x.toFixed(3), z: +it.pos.z.toFixed(3), ry: it.pos.ry };
+    if (it.added) v.kind = it.kind;
+    f.saved = { ...loadSaved(f.room), [it.id]: v };
     storeSaved(f.room, f.saved);
+  }
+
+  showCatalog(on) {
+    this.catEl.hidden = !on;
+    this.addBtn.setAttribute('aria-expanded', String(!!on));
+  }
+
+  /** Katalogdan eşya ekle: kurallara uyan ilk boş yere konur, seçilir ve kaydedilir */
+  addItem(kind) {
+    const f = this.furn;
+    if (!f) return;
+    const id = `add-${kind}-${Date.now().toString(36)}${Math.floor(Math.random() * 36).toString(36)}`;
+    const it = catalogItem(kind, id, f.L, f.W);
+    if (!it) return;
+    const ctx = { L: f.L, W: f.W, zones: f.zones };
+    const want = it.type === 'wall' ? { face: it.face, along: it.along } : { x: it.x, z: it.z, ry: 0 };
+    const placed = this.others(it).map((o) => ({ ...o }));
+    const pos = findSpot(it, want, placed, ctx) || findSpot(it, want, placed, { ...ctx, soft: true });
+    this.showCatalog(false);
+    if (!pos) {
+      const info = this.el.querySelector('.rs-mv-info');
+      info.textContent = `${this.t(it.label)} — ${this.t('odada uygun boş yer yok')}`;
+      info.classList.add('bad');
+      return;
+    }
+    it.pos = pos;
+    it.obj.userData.furnId = id;
+    f.items.push(it);
+    f.byId.set(id, it);
+    if (it.type === 'wall') this.mount(it.obj, pos.face, pos.along, it.my);
+    else f.group.add(it.obj);
+    this.applyPos(it);
+    this.saveItem(it);
+    this.sel = id;
+    this.showSel();
+  }
+
+  /** Seçili eşyayı kaldır: eklenmişse silinir, odanın kendi eşyasıysa gizlenir (Sıfırla geri getirir) */
+  removeSel() {
+    const f = this.furn;
+    const it = this.sel && f?.byId.get(this.sel);
+    if (!it?.pos || it.fixed) return;
+    it.obj.parent?.remove(it.obj);
+    it.pos = null;
+    const saved = { ...loadSaved(f.room) };
+    if (it.added) {
+      delete saved[it.id];
+      f.items = f.items.filter((o) => o !== it);
+      f.byId.delete(it.id);
+    } else saved[it.id] = { hidden: 1 };
+    f.saved = saved;
+    storeSaved(f.room, saved);
+    this.sel = null;
+    if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
+    this.showSel();
   }
 
   rotateSel() {
@@ -899,6 +991,7 @@ export class RoomSim {
     this.moveBar.hidden = !this.moving;
     this.el.classList.toggle('moving', this.moving);
     if (!this.moving) {
+      this.showCatalog(false);
       this.sel = null;
       this.drag = null;
       if (this.controls) this.controls.enabled = true;
@@ -918,6 +1011,7 @@ export class RoomSim {
     const rot = this.el.querySelector('.rs-rot');
     const it = this.moving && this.sel && this.furn?.byId.get(this.sel);
     rot.disabled = !it || it.type === 'wall';
+    this.el.querySelector('.rs-del').disabled = !it?.pos || !!it.fixed;
     if (!it?.pos) {
       info.textContent = this.t('Bir eşyayı sürükle');
       this.dirty = true;

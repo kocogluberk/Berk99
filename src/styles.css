@@ -2209,6 +2209,17 @@ details.dw-api code { font-size: 11px; }
 .rs-legend.collapsed::after { content: '⋯ ' attr(data-more); display: block; color: #9aa3d6; font-size: 10px; margin-top: 2px; }
 .rs-movebar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 20px); padding: 6px 8px; border-radius: 12px; background: rgba(12, 14, 34, 0.88); color: #e6e9ff; font-size: 12px; backdrop-filter: blur(6px); z-index: 2; }
 .rs-movebar[hidden] { display: none; }
+.rs-catalog { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 20px)); max-height: calc(100% - 106px); overflow: auto; padding: 8px 10px 10px; border-radius: 12px; background: rgba(12, 14, 34, 0.94); color: #e6e9ff; z-index: 3; backdrop-filter: blur(6px); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
+.rs-catalog[hidden] { display: none; }
+.rs-cat-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.rs-cat-head button { width: auto; flex: none; }
+.rs-cat-group > span { display: block; margin: 8px 0 4px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: #9aa3d8; }
+.rs-cat-group > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 6px; }
+.rs-cat-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.05); color: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.rs-cat-item:hover, .rs-cat-item:focus-visible { background: rgba(124, 108, 255, 0.25); border-color: rgba(124, 108, 255, 0.6); }
+.rs-cat-item i { font-style: normal; font-size: 16px; }
+.room-sim.narrow .rs-catalog { top: 8px; max-height: calc(100% - 64px); }
+.room-sim.narrow .rs-cat-group > div { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
 .rs-movebar button { width: auto; flex: none; }
 .rs-mv-info { padding: 0 4px; max-width: 260px; }
 .rs-mv-info.bad { color: #ff9aa5; }
