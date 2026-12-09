@@ -1758,6 +1758,46 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
 .dv-meta { grid-area: meta; font: 600 11px var(--mono); color: var(--muted); }
 .dv-meta b { color: var(--accent); font-weight: 600; }
 .dv-empty { text-align: center; padding: 20px 0; }
+/* Elektrikçinin El Kitabı */
+#pane-handbook .hb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.hb-card .hb-n { font: 600 11px var(--mono); color: var(--accent); }
+.hb-legal { margin: 0 0 10px; }
+.hb-results { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.hb-hit { display: flex; flex-direction: column; gap: 3px; height: auto; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
+.hb-hit:hover, .hb-hit:focus-visible { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.hb-hit-t { font-size: 12px; color: var(--muted); }
+.hb-hit-t b { color: var(--text-strong); font-weight: 600; }
+.hb-hit-s { font-size: 12px; line-height: 1.45; color: var(--text); }
+.hb-hit mark { background: color-mix(in srgb, var(--warn) 35%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+.hb-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.hb-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
+.hb-head .ls-title { margin: 2px 0 4px; }
+.hb-head .hint { margin: 0; }
+.hb-toc { position: sticky; top: -12px; z-index: 2; background: var(--panel); padding: 6px 0; margin-bottom: 4px; }
+.hb-sec { scroll-margin-top: 64px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); margin-bottom: 8px; }
+.hb-sec:last-child { border-bottom: 0; }
+.hb-h { font-size: 15px; font-weight: 650; color: var(--text-strong); margin: 14px 0 6px; display: flex; gap: 8px; align-items: baseline; }
+.hb-h span { font: 600 12px var(--mono); color: var(--accent); }
+.hb-body .ls-fig .fig { width: 100%; height: auto; max-height: 420px; }
+.hb-nav { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 14px 0 4px; }
+.hb-nav button { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbf .w-L1, .hbf .w-L2, .hbf .w-L3, .hbf .w-N, .hbf .w-PE, .hbf .w-PEy, .hbf .w-ctl, .hbf .w-any, .hbf .w-dcp, .hbf .w-dcm { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.hbf .w-L1 { stroke: #a0623a; }
+.hbf .w-L2 { stroke: var(--text-strong); }
+.hbf .w-L3 { stroke: #9aa3ae; }
+.hbf .w-N { stroke: #3b82f6; }
+.hbf .w-PEy { stroke: #eab308; }
+.hbf .w-PE { stroke: #16a34a; stroke-dasharray: 6 5; }
+.hbf .w-ctl { stroke: #f59e0b; }
+.hbf .w-any { stroke: var(--live); }
+.hbf .w-dcp { stroke: #ef4444; }
+.hbf .w-dcm { stroke: var(--text); stroke-dasharray: 2 3; }
+.hbf .hb-dash { stroke-dasharray: 4 3; }
+.hbf .hb-term { fill: var(--panel-2); stroke: var(--muted); stroke-width: 1.2; }
+.hbf .hb-sm { fill: var(--muted); font: 500 9px var(--mono); }
+.hbf .hb-fill { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: none; }
+.hbf .hb-zone { fill: color-mix(in srgb, var(--warn) 16%, transparent); stroke: none; }
+.hbf .hb-danger { fill: color-mix(in srgb, var(--bad) 16%, transparent); stroke: none; }
 .dv-detail { display: flex; flex-direction: column; gap: 12px; }
 .dv-back { align-self: flex-start; height: 30px; font-size: 12px; }
 .dv-head { display: flex; gap: 12px; align-items: center; }

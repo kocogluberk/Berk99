@@ -10,6 +10,7 @@ import { LiveMeter } from './ui/live-meter.js';
 import { initPartsStrip, pushRecent } from './ui/parts-strip.js';
 import { partThumb } from './ui/part-thumbs.js';
 import { initDevicesPanel } from './ui/devices-panel.js';
+import { initHandbookPanel } from './ui/handbook-panel.js';
 import { updateBuzzers, setMuted, setVolume, installUnlock, suspendAudio, click as clickSound } from './ui/audio.js';
 installUnlock();
 import { PRESETS } from './presets.js';
@@ -357,7 +358,7 @@ function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
 
 // ------------------------------------------------------------------ sol panel: sekmeler
 
-const TABS = ['lib', 'form', 'presets', 'lessons', 'tools', 'install', 'devices'];
+const TABS = ['lib', 'form', 'presets', 'lessons', 'tools', 'install', 'devices', 'handbook'];
 function selectTab(id) {
   for (const t of TABS) {
     const on = t === id;
@@ -365,7 +366,7 @@ function selectTab(id) {
     $(`#tab-${t}`).setAttribute('aria-selected', on);
     $(`#pane-${t}`).hidden = !on;
   }
-  $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install' || id === 'devices');
+  $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install' || id === 'devices' || id === 'handbook');
   $('#app').classList.toggle('install-open', id === 'install');
 }
 // masaüstü/tablet: panel çekmecesi (aynı sekmeye yeniden tıklayınca kapanır); telefonda alttan kayan sayfa (mobile-layout)
@@ -713,6 +714,9 @@ const projectsPanel = initProjectsPanel($('#preset-list'), {
   toast: (m, k) => toast(m, k),
 });
 void projectsPanel;
+
+// Elektrikçinin El Kitabı: sahada elektrik işleri (bölümler açılınca yüklenir)
+initHandbookPanel($('#pane-handbook'), { t, toast: (m, k) => toast(m, k) });
 
 // Cihazlar nasıl çalışır?: günlük cihazların içindeki parçalar ve sadeleştirilmiş devreleri
 initDevicesPanel($('#pane-devices'), {

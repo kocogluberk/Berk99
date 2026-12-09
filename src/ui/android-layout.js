@@ -194,6 +194,7 @@ export function initAndroidLayout(o) {
     ['tools', 'tools', 'Araçlar'],
     ['install', 'house', 'Tesisat'],
     ['devices', 'device', 'Cihazlar'],
+    ['handbook', 'book', 'El Kitabı'],
     ['form', 'build', 'Oluştur'],
   ];
   const nav = el('nav', { class: 'sb-tabs', role: 'tablist', 'aria-label': t('Sekmeler') });
