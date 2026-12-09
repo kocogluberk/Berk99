@@ -32,7 +32,7 @@ const fmtV = (v) => {
 /**
  * @returns {{ parts: {id, ref, type, comp, pins: {t, name, net}[]}[], nets: {name, pins: {ref, t}[]}[], sig: string }}
  */
-export function pcbNetlist(circuit) {
+export function pcbNetlist(circuit, { include = onPcb } = {}) {
   const net = compile(circuit);
   const ids = new Map(); // çözücü ağı → yerel numara
   const named = new Map(); // yerel numara → ad
@@ -47,7 +47,7 @@ export function pcbNetlist(circuit) {
 
   const parts = [];
   for (const c of circuit.components) {
-    if (!onPcb(c)) continue;
+    if (!include(c)) continue;
     const e = net.compNodes.get(c.id);
     if (!e) continue;
     const terms = circuit.terminalsOf(c);

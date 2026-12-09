@@ -2782,13 +2782,14 @@ async function exportAs(kind) {
       body { font: 12px system-ui, sans-serif; color: #0f172a; margin: 0; }
       h1 { font-size: 18px; margin: 0 0 8px; }
       .sheet { page-break-after: always; }
-      .sheet svg { width: 100%; height: 165mm; border: 1px solid #cbd5e1; }
+      @page { size: A4 landscape; margin: 8mm; }
+      .sheet svg { width: 100%; height: auto; max-height: 190mm; display: block; }
       table { border-collapse: collapse; width: 100%; }
       th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: left; }
       th { background: #f1f5f9; }
       .foot { color: #64748b; margin-top: 6px; }
     </style></head><body>
-    <div class="sheet"><h1>${esc(t('Devre şeması'))}</h1>${svg}<div class="foot">Arcyra · ${new Date().toLocaleDateString(lang() === 'en' ? 'en-GB' : 'tr-TR')}</div></div>
+    <div class="sheet">${svg}</div>
     <h1>${esc(t('Malzeme listesi'))}</h1>
     <table><thead><tr><th>${t('Adet')}</th><th>${t('Parça')}</th><th>${t('Değer')}</th><th>${t('Etiketler')}</th><th>${t('Birim fiyat (TL)')}</th><th>${t('Tutar (TL)')}</th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td>${r.labels.length}</td><td>${esc(r.name)}</td><td>${esc(r.value)}</td><td>${esc(r.labels.join(', '))}</td><td>${priceOf(r).toFixed(2)}</td><td>${(priceOf(r) * r.labels.length).toFixed(2)}</td></tr>`).join('')}

@@ -6,6 +6,20 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Mühendislik şeması (📐 Şema)
+
+2B şema görünümü baştan yazıldı. Artık parçaların 3B'deki yerinin izdüşümü değil, ağ listesinden otomatik çizilen, el çizimi gibi okunan bir devre şeması:
+
+- **Standart semboller:** IEC 60617 (varsayılan) ya da ANSI/IEEE 315; şema çubuğundaki **IEC | ANSI** ile değişir. Direnç, kondansatör, bobin, diyot/LED/zener, transistör (NPN/PNP, Darlington, MOSFET, JFET, fototransistör), tristör/triyak, röle, trafo, köprü, optokuplör, anahtarlar, ölçü aletleri ve kaynaklar.
+- **Çok birimli entegreler:** LM358/TL074 gibi op-amplar birim birim (U1A, U1B) ve ayrı besleme birimiyle (U1C); 74HC kapıları IEC (&, ≥1, =1, 1) ya da ANSI biçimleriyle çizilir. Uç numaraları gerçek kılıf numarasıdır (74HC595: 14 SER, 11 SRCLK…).
+- **Otomatik yerleşim ve yönlendirme:** parçalar bağlantılarına göre gruplanır; kablolar yalnız yatay/dikey çizilir, iki ağ yalnız dik açıyla kesişir, üç ve daha çok kolun birleştiği yere bağlantı noktası konur. Bağlanmayan entegre uçları × ile işaretlenir.
+- **Güç sembolleri ve ağ etiketleri:** GND ve besleme hatları (+5V, +9V…) toprak/besleme sembolüyle gösterilir. Mikrodenetleyici kartının uzak bağlantıları, dolambaçlı kablo yerine iki uçta aynı adlı ağ etiketiyle (D2, A0, SDA…) gösterilir. Kart uçları karşıdaki parçanın sırasına göre dizilir, böylece kablolar birbirini kesmez.
+- **Yazılar çakışmaz:** referans (R1, U2) ve değer (220 Ω, 74HC595) her parça için boş bir yere konur; hiçbir yazı sembolün, kablonun ya da başka bir yazının üstüne binmez.
+- **Çizim çerçevesi ve antet:** A4–A1 sayfa boyu içeriğe göre seçilir. Çerçevede bölge işaretleri (1, 2… / A, B…) ve sağ altta antet vardır: başlık, çizim no, tarih, revizyon, sayfa, çizen, sembol standardı, parça/ağ sayısı. Devredeki notlar *NOTLAR* bölümüne yazılır.
+- **Canlı gerilimler:** **⚡ Gerilimler** açıkken her düğümün gerilimi şemada yazar ve simülasyonla güncellenir.
+- **Gezinme:** fare tekerleği ya da iki parmakla yakınlaştır, sürükleyerek kaydır, çift tıkla ya da **⤢ Sığdır**. Bir kabloya tıklayınca o ağın tamamı vurgulanır; üstüne gelince ağın adı, gerilimi ve bağlı uçları görünür. Parçaya tıklamak onu seçer.
+- **Dışa aktarma:** SVG ve PDF, gerçek ölçekte (1 ızgara = 2,54 mm) çerçeveli ve antetli sayfa olarak kaydedilir.
+
 ## 36 yeni parça ve ayrıntılı teknik bilgi kartları
 
 - **Pasif ve ayrık:** trimpot, PTC sıcaklık sensörü (KTY81-110), film kondansatör, akım şöntü, JFET (2N5457), DIAC, çift renkli LED, yanıp sönen LED, katı hâl rölesi (SSR), mekanik klavye anahtarı, döner anahtar, yarıklı optik sensör.
@@ -656,6 +670,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/safety.js` | Güvenlik modu: tehlike analizi |
 | `src/sensors/map.js`, `src/ui/phone-sensors.js` | Telefon sensörü dönüşümleri (eğim, dB, lüks, NMEA) ve sensör yöneticisi |
 | `src/render-quality.js` | Görüntü kalitesi seviyeleri |
+| `src/schematic/` | Mühendislik şeması: semboller (IEC/ANSI), yerleşim ve yönlendirme, SVG çizimi, çerçeve ve antet |
 | `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, komut paleti, ses, 2B şema, osiloskop/seri çizici, dersler, geri al, Bode, arıza oyunu |
 | `src/styles.css`, `src/styles-md3.css`, `src/fonts.css` | Stüdyo tasarım tokenları (açık/koyu, mor), masaüstü/tablet/telefon düzenleri, Android Material 3; gömülü Inter, Roboto Flex ve JetBrains Mono |
 | `src/ui/live-meter.js`, `src/ui/meter-math.js` | Canlı Ölçümler kartı (kanal, grafik, frekans) |

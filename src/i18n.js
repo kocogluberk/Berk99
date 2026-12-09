@@ -430,6 +430,7 @@ const DICT = {
   'Program çalışıyor': 'Program running', 'Program hatası': 'Program error', Adet: 'Qty', Parça: 'Part', Değer: 'Value', Etiketler: 'Labels',
   'Birim fiyat (TL)': 'Unit price (TL)', 'Tutar (TL)': 'Amount (TL)', 'Toplam (tahmini)': 'Total (estimated)',
   'fiyatlar tahminidir, değişebilir.': 'prices are estimates and may vary.', 'Arcyra şema': 'Arcyra schematic', 'Devre şeması': 'Circuit schematic',
+  'Şemayı ekrana sığdır (çift tıklama)': 'Fit the schematic to the screen (double-click)', 'Sığdır': 'Fit', 'Sembol standardı': 'Symbol standard', 'Düğüm gerilimlerini şemada göster': 'Show node voltages on the schematic', 'Gerilimler': 'Voltages', 'Çizim çerçevesi ve antet': 'Drawing frame and title block', 'Antet': 'Title block', 'Şema boş — parça ekle.': 'Schematic is empty — add parts.', 'ağ etiketi': 'net labels', 'Bağlı uçlar': 'Connected pins', 'Başlık': 'Title', 'Çizim no': 'Drawing no.', 'Tarih': 'Date', 'Rev.': 'Rev.', 'Sayfa': 'Sheet', 'Çizen': 'Drawn by', 'Parça / ağ': 'Parts / nets', 'NOTLAR': 'NOTES',
   'Devre boş.': 'The circuit is empty.', 'Açılır pencere engellendi.': 'Pop-up was blocked.', 'Şema boş': 'Schematic empty',
   'Arıza bul': 'Find the fault', 'Arıza bulma oyunu': 'Fault-finding game', 'Bu bozuk!': 'This one is faulty!', 'İpucu': 'Hint', 'Yeni tur': 'New round',
   'Kodu düzenle (Ctrl+Enter ile kaydet)': 'Edit code (Ctrl+Enter to save)', Kapat: 'Close', 'Kaydet ve çalıştır': 'Save and run', Örnekler: 'Examples',

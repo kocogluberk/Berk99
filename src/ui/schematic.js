@@ -1,15 +1,42 @@
-// 2B şema görünümü: devreyi standart sembollerle SVG olarak çizer (yukarıdan, parça konumlarına göre).
-import { wrapText, paperColor, inkColor } from '../parts/note-style.js';
-import { getPart } from '../parts/index.js';
+// 2B şema görünümü: devre, ağ listesinden otomatik yerleştirilip IEC 60617 (ya da ANSI) sembolleriyle,
+// dik kablolar, bağlantı noktaları, güç sembolleri ve ağ etiketleriyle çizilir (src/schematic/*).
+// Ekranda yakınlaştır/kaydır, ağ vurgusu ve canlı gerilim etiketleri; dışa aktarmada çerçeve + antetli sayfa.
 import { componentValueText } from '../format.js';
-import { wirePath2D } from '../circuit.js';
+import { layoutSchematic } from '../schematic/layout.js';
+import { renderSchematic, sheetFor, SCH_STYLE, G } from '../schematic/render.js';
+import { termKey } from '../sim/solver.js';
+import { t, lang } from '../i18n.js';
 
-const S = 26; // piksel / birim
 const NS = 'http://www.w3.org/2000/svg';
-
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+const store = {
+  get(k, d) {
+    try {
+      const v = localStorage.getItem(k);
+      return v == null ? d : JSON.parse(v);
+    } catch {
+      return d;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch {
+      /* depolama yok */
+    }
+  },
+};
 
-/** Yerel [-1,1] x ekseninde tanımlı iki uçlu sembol yolları (y yukarı). */
+/** Gerilim yazısı: 4,98 V / 12 mV */
+function fmtV(v) {
+  if (v == null || !Number.isFinite(v)) return '';
+  const a = Math.abs(v);
+  const s = a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : a >= 0.001 ? `${(v * 1000).toFixed(0)} m` : '0,00 ';
+  const txt = a >= 0.001 && a < 1 ? `${s}V` : `${s} V`;
+  return lang() === 'en' ? txt.replace(',', '.') : txt.replace('.', ',');
+}
+
+/** Kütüphane küçük resimleri için eski tek çizgi semboller (library.js) */
 export const SYMBOLS = {
   resistor: 'M-1 0 H-0.55 L-0.45 -0.22 L-0.3 0.22 L-0.15 -0.22 L0 0.22 L0.15 -0.22 L0.3 0.22 L0.45 -0.22 L0.55 0 H1',
   lamp: 'M-1 0 H-0.4 M0.4 0 H1 M-0.28 -0.28 L0.28 0.28 M-0.28 0.28 L0.28 -0.28',
@@ -46,198 +73,332 @@ export const SYMBOLS = {
   logicprobeCircle: [0, 0, 0.4, 'L'],
 };
 
-const SVG_STYLE = `
-.sch-bg { fill: #ffffff; stroke: none; }
-path, circle, rect { fill: none; stroke: #0f172a; stroke-width: 2; }
-.sch-wire { stroke: #2563eb; stroke-width: 2.2; }
-.sch-net { stroke: #16a34a; stroke-dasharray: 5 4; stroke-width: 1.8; }
-.sch-bb { stroke: #cbd5e1; stroke-dasharray: 3 3; fill: #f1f5f9; }
-.sch-dot, .sch-pin { fill: #0f172a; stroke: none; }
-text { fill: #0f172a; font: 11px system-ui, sans-serif; stroke: none; }
-.sch-lbl { font-weight: 700; }
-.sch-val { fill: #475569; }
-.sch-sym { font-weight: 700; font-size: 11px; fill: #334155; }
-.sch-pinname { font-size: 8px; fill: #64748b; }
-.sch-note rect { fill: #fef3c7; stroke: #d97706; }
-.sch-note text { fill: #1f2937; }
-.sch-bg { fill: #ffffff; stroke: none; }`;
-
 export class SchematicView {
   constructor(container, { onSelect }) {
-    this.container = container;
     this.onSelect = onSelect;
-    this.svg = document.createElementNS(NS, 'svg');
-    this.svg.classList.add('schematic');
-    container.appendChild(this.svg);
     this.visible = false;
-    this.svg.addEventListener('click', (e) => {
-      const el = e.target.closest('[data-id]');
-      if (!el) return this.onSelect(null);
-      this.onSelect(el.dataset.kind === 'wire' ? { kind: 'wire', id: el.dataset.id } : { kind: 'comp', id: el.dataset.id });
+    this.std = store.get('devre3b.schStd', 'iec');
+    this.showV = store.get('devre3b.schVolt', true);
+    this.showSheet = store.get('devre3b.schSheet', true);
+    this.model = null;
+    this.modelKey = '';
+    this.vb = null; // [x, y, w, h] (px)
+    this.hiNet = null;
+    this.root = document.createElement('div');
+    this.root.className = 'schematic';
+    this.root.innerHTML = `
+      <div class="sch-bar" role="toolbar">
+        <button type="button" class="small sch-fit" title="${t('Şemayı ekrana sığdır (çift tıklama)')}">⤢ ${t('Sığdır')}</button>
+        <div class="sch-seg" role="group" aria-label="${t('Sembol standardı')}">
+          <button type="button" class="small" data-std="iec" title="IEC 60617">IEC</button>
+          <button type="button" class="small" data-std="ansi" title="ANSI/IEEE 315">ANSI</button>
+        </div>
+        <button type="button" class="small sch-volt" title="${t('Düğüm gerilimlerini şemada göster')}">⚡ ${t('Gerilimler')}</button>
+        <button type="button" class="small sch-sheet" title="${t('Çizim çerçevesi ve antet')}">▭ ${t('Antet')}</button>
+        <span class="sch-info muted"></span>
+      </div>
+      <svg class="sch-svg" xmlns="${NS}"><style>${SCH_STYLE}</style><g class="sch-root"></g></svg>
+      <div class="sch-tip" hidden></div>`;
+    container.appendChild(this.root);
+    this.svg = this.root.querySelector('svg');
+    this.g = this.root.querySelector('.sch-root');
+    this.info = this.root.querySelector('.sch-info');
+    this.tip = this.root.querySelector('.sch-tip');
+    this.syncBar();
+    this.root.querySelector('.sch-fit').addEventListener('click', () => this.fit());
+    this.root.querySelectorAll('[data-std]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.std = b.dataset.std;
+        store.set('devre3b.schStd', this.std);
+        this.modelKey = '';
+        this.syncBar();
+        this.redraw(true);
+      }),
+    );
+    this.root.querySelector('.sch-volt').addEventListener('click', () => {
+      this.showV = !this.showV;
+      store.set('devre3b.schVolt', this.showV);
+      this.syncBar();
+      this.redraw(false);
     });
+    this.root.querySelector('.sch-sheet').addEventListener('click', () => {
+      this.showSheet = !this.showSheet;
+      store.set('devre3b.schSheet', this.showSheet);
+      this.syncBar();
+      this.redraw(true);
+    });
+    this.bindPointer();
+  }
+
+  syncBar() {
+    this.root.querySelectorAll('[data-std]').forEach((b) => b.classList.toggle('on', b.dataset.std === this.std));
+    this.root.querySelector('.sch-volt').classList.toggle('on', this.showV);
+    this.root.querySelector('.sch-sheet').classList.toggle('on', this.showSheet);
   }
 
   setVisible(v) {
     this.visible = v;
-    this.svg.style.display = v ? 'block' : 'none';
+    this.root.style.display = v ? 'block' : 'none';
+    if (!v) this.tip.hidden = true;
+  }
+
+  /** Yerleşim yalnız devrenin bağlantıları, etiketleri ya da değerleri değişince yeniden hesaplanır. */
+  layout(circuit) {
+    const key = `${this.std}#${circuit.components.map((c) => `${c.id}:${c.type}:${c.label || ''}:${componentValueText(c)}:${Math.round((c.pos?.x || 0) * 50)},${Math.round((c.pos?.z || 0) * 50)},${c.rot || 0}`).join('|')}#${circuit.wires.map((w) => `${w.a?.id}.${w.a?.t}-${w.b?.id}.${w.b?.t}`).join('|')}`;
+    if (key !== this.modelKey || !this.model) {
+      this.model = layoutSchematic(circuit, { std: this.std });
+      this.modelKey = key;
+      return true;
+    }
+    return false;
   }
 
   render(circuit, sim, selected) {
     if (!this.visible) return;
-    const m = this.markup(circuit, sim, selected);
-    if (!m) {
-      this.svg.removeAttribute('viewBox');
-      this.svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="#6b7280">Şema boş</text>';
+    this.circuit = circuit;
+    this.sim = sim;
+    this.selected = selected?.kind === 'comp' ? selected.id : null;
+    const changed = this.layout(circuit);
+    this.redraw(changed);
+  }
+
+  redraw(refit) {
+    const m = this.model;
+    if (!m) return;
+    if (!m.items.length) {
+      this.g.innerHTML = `<text x="0" y="0" text-anchor="middle" class="s-val" font-size="12">${esc(t('Şema boş — parça ekle.'))}</text>`;
+      this.vb = [-150, -60, 300, 120];
+      this.applyVB();
+      this.info.textContent = '';
       return;
     }
-    this.svg.setAttribute('viewBox', m.viewBox);
-    this.svg.innerHTML = m.out;
+    const sheet = this.showSheet ? this.sheet() : null;
+    const html = renderSchematic(m, { selected: this.selected, sheet, voltages: this.showV, hiNet: this.hiNet });
+    if (html !== this.lastHtml) {
+      this.g.innerHTML = html;
+      this.lastHtml = html;
+    }
+    this.updateTags();
+    const nP = new Set(m.items.map((i) => i.id)).size;
+    const nN = m.nets.filter((x) => x.pins.length > 1).length;
+    this.info.textContent = `${nP} ${t('parça')} · ${nN} ${t('ağ')}${m.labels.length ? ` · ${m.labels.length} ${t('ağ etiketi')}` : ''}`;
+    if (refit || !this.vb) this.fit();
   }
 
-  /** Bağımsız SVG dosyası metni (stiller gömülü). */
-  toSVGString(circuit, sim, title = 'Arcyra şema') {
-    const m = this.markup(circuit, sim, null);
-    if (!m) return null;
+  sheet() {
+    const name = this.circuit?.name || this.circuit?.title || '';
+    const d = new Date();
+    return sheetFor(this.model, {
+      title: name || t('Adsız devre'),
+      date: d.toLocaleDateString(lang() === 'en' ? 'en-GB' : 'tr-TR'),
+      docNo: 'ARC-001',
+      rev: 'A',
+      author: 'Arcyra',
+      t,
+    });
+  }
+
+  updateTags() {
+    const res = this.sim?.result;
+    for (const el of this.g.querySelectorAll('[data-tag]')) {
+      const tag = this.model.tags.find((x) => x.net === el.dataset.tag);
+      let v = null;
+      if (res?.nodeV && tag) {
+        try {
+          v = res.nodeV.get(termKey(tag.id, tag.t));
+        } catch {
+          v = null;
+        }
+      }
+      const s = fmtV(v);
+      if (el.textContent !== s) el.textContent = s;
+    }
+  }
+
+  // ---------------------------------------------------------------- görünüm (yakınlaştır / kaydır)
+  contentBox(whole = false) {
+    const m = this.model;
+    if (this.showSheet && whole) {
+      const s = this.sheet();
+      return [s.x0 * G, s.y0 * G, s.w * G, s.h * G];
+    }
+    // çizim alanı (+ alttaki araç çubuğu için pay)
+    const b = m.bbox;
+    return [(b[0] - 4) * G, (b[1] - 4) * G, (b[2] - b[0] + 8) * G, (b[3] - b[1] + 11) * G];
+  }
+
+  fit() {
+    if (!this.model?.items.length) return;
+    const [x, y, w, h] = this.contentBox();
+    const r = this.svg.getBoundingClientRect();
+    const ar = r.width > 0 && r.height > 0 ? r.width / r.height : w / h;
+    let W = w;
+    let H = h;
+    if (W / H < ar) W = H * ar;
+    else H = W / ar;
+    this.vb = [x - (W - w) / 2, y - (H - h) / 2, W, H];
+    this.applyVB();
+  }
+
+  applyVB() {
+    const [x, y, w, h] = this.vb;
+    this.svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
+  }
+
+  zoomAt(cx, cy, k) {
+    const r = this.svg.getBoundingClientRect();
+    if (!this.vb || !r.width) return;
+    const [x, y, w, h] = this.vb;
+    const px = x + ((cx - r.left) / r.width) * w;
+    const py = y + ((cy - r.top) / r.height) * h;
+    const full = this.contentBox(true);
+    const nw = Math.min(Math.max(w * k, 160), Math.max(full[2], full[3]) * 4);
+    const s = nw / w;
+    this.vb = [px - (px - x) * s, py - (py - y) * s, w * s, h * s];
+    this.applyVB();
+  }
+
+  bindPointer() {
+    const svg = this.svg;
+    const pts = new Map();
+    let drag = null;
+    let moved = false;
+    svg.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        this.zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+      },
+      { passive: false },
+    );
+    svg.addEventListener('pointerdown', (e) => {
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      moved = false;
+      if (pts.size === 1) drag = { x: e.clientX, y: e.clientY, vb: this.vb?.slice() };
+      else drag = null;
+    });
+    svg.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId)) return this.hover(e);
+      const prev = pts.get(e.pointerId);
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      const r = svg.getBoundingClientRect();
+      if (pts.size === 2) {
+        // iki parmakla yakınlaştır
+        const [a, b] = [...pts.values()];
+        const other = [...pts.entries()].find(([id]) => id !== e.pointerId)[1];
+        const d0 = Math.hypot(prev[0] - other[0], prev[1] - other[1]);
+        const d1 = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (d0 > 0 && d1 > 0) this.zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d0 / d1);
+        moved = true;
+        return;
+      }
+      if (!drag || !drag.vb) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      if (!moved) svg.setPointerCapture?.(e.pointerId);
+      moved = true;
+      const k = drag.vb[2] / r.width;
+      this.vb = [drag.vb[0] - dx * k, drag.vb[1] - dy * k, drag.vb[2], drag.vb[3]];
+      this.applyVB();
+    });
+    const up = (e) => {
+      const had = pts.delete(e.pointerId);
+      if (!had) return;
+      if (pts.size === 0) {
+        if (!moved && e.type === 'pointerup') this.click(e);
+        drag = null;
+      }
+    };
+    svg.addEventListener('pointerup', up);
+    svg.addEventListener('pointercancel', up);
+    svg.addEventListener('pointerleave', () => {
+      if (!pts.size) this.tip.hidden = true;
+    });
+    svg.addEventListener('dblclick', () => this.fit());
+  }
+
+  click(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const part = el?.closest?.('.s-part, [data-id]');
+    const net = el?.closest?.('[data-net]');
+    if (net && !part) {
+      this.hiNet = this.hiNet === net.dataset.net ? null : net.dataset.net;
+      this.redraw(false);
+      return;
+    }
+    this.hiNet = null;
+    if (part?.dataset.id) this.onSelect({ kind: 'comp', id: part.dataset.id });
+    else this.onSelect(null);
+  }
+
+  hover(e) {
+    const el = e.target;
+    const net = el?.closest?.('[data-net]');
+    const part = el?.closest?.('.s-part');
+    let html = '';
+    if (net) {
+      const name = net.dataset.net;
+      const info = this.model.nets.find((x) => x.name === name);
+      const tag = this.model.tags.find((x) => x.net === name);
+      let v = '';
+      if (tag && this.sim?.result?.nodeV) {
+        try {
+          v = fmtV(this.sim.result.nodeV.get(termKey(tag.id, tag.t)));
+        } catch {
+          v = '';
+        }
+      }
+      html = `<b>${esc(name)}</b>${v ? ` · ${esc(v)}` : ''}<br><span>${esc(t('Bağlı uçlar'))}: ${esc((info?.pins || []).map((p) => `${p.ref || p.id}.${p.t + 1}`).slice(0, 8).join(', '))}${(info?.pins.length || 0) > 8 ? '…' : ''}</span>`;
+    } else if (part) {
+      const it = this.model.items.find((i) => i.id === part.dataset.id);
+      if (it) html = `<b>${esc(it.ref)}</b>${it.val ? ` · ${esc(it.val)}` : ''}`;
+    }
+    if (!html) {
+      this.tip.hidden = true;
+      return;
+    }
+    const r = this.root.getBoundingClientRect();
+    this.tip.innerHTML = html;
+    this.tip.hidden = false;
+    this.tip.style.left = `${Math.min(e.clientX - r.left + 14, r.width - 240)}px`;
+    this.tip.style.top = `${e.clientY - r.top + 14}px`;
+  }
+
+  /** Bağımsız SVG dosyası metni: çerçeve ve antetli sayfa (stiller gömülü). */
+  toSVGString(circuit, sim, title = t('Arcyra şema')) {
+    const m = layoutSchematic(circuit, { std: this.std });
+    if (!m.items.length) return null;
+    this.sim = sim;
+    const s = sheetFor(m, {
+      title: circuit.name || title,
+      date: new Date().toLocaleDateString(lang() === 'en' ? 'en-GB' : 'tr-TR'),
+      docNo: 'ARC-001',
+      rev: 'A',
+      author: 'Arcyra',
+      t,
+    });
+    let body = renderSchematic(m, { sheet: s, voltages: false });
+    // dosyada gerilimler: simülasyon sonucu varsa sabit yazı olarak eklenir
+    if (sim?.result?.nodeV && this.showV) {
+      for (const tag of m.tags) {
+        let v = null;
+        try {
+          v = sim.result.nodeV.get(termKey(tag.id, tag.t));
+        } catch {
+          v = null;
+        }
+        const str = fmtV(v);
+        if (str) body += `<text class="s-tag" x="${tag.box[0] * G}" y="${(tag.box[3] - 0.15) * G}" font-size="7">${esc(str)}</text>`;
+      }
+    }
+    // 1 ızgara (100 mil = 2,54 mm) = 10 px → milimetre ölçekli dosya
+    const mm = (v) => Math.round(v * 2.54 * 100) / 100;
     return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" class="schematic" viewBox="${m.viewBox}" width="${Math.round(m.W)}" height="${Math.round(m.H)}">
-<title>${esc(title)}</title>
-<style>${SVG_STYLE}</style>
-<rect class="sch-bg" x="${m.viewBox.split(' ')[0]}" y="${m.viewBox.split(' ')[1]}" width="${m.W}" height="${m.H}"/>
-${m.out}
+<svg xmlns="${NS}" viewBox="${s.x0 * G} ${s.y0 * G} ${s.w * G} ${s.h * G}" width="${mm(s.w)}mm" height="${mm(s.h)}mm">
+<title>${esc(circuit.name || title)}</title>
+<style>${SCH_STYLE}</style>
+${body}
 </svg>`;
-  }
-
-  markup(circuit, sim, selected) {
-    const comps = circuit.components.filter((c) => !getPart(c.type).breadboard);
-    const bbs = circuit.components.filter((c) => getPart(c.type).breadboard);
-    const pts = [];
-    for (const c of circuit.components) {
-      for (const p of circuit.terminalsOf(c)) pts.push(p);
-      if (c.type === 'note') pts.push(c.pos);
-    }
-    for (const w of circuit.wires) for (const p of w.via || []) pts.push(p);
-    if (!pts.length) return null;
-    const minX = Math.min(...pts.map((p) => p.x)) - 3;
-    const maxX = Math.max(...pts.map((p) => p.x)) + 3;
-    const minZ = Math.min(...pts.map((p) => p.z)) - 3;
-    const maxZ = Math.max(...pts.map((p) => p.z)) + 3;
-    const W = (maxX - minX) * S;
-    const H = (maxZ - minZ) * S;
-    const viewBox = `${minX * S} ${minZ * S} ${W} ${H}`;
-    const sel = selected?.kind === 'comp' ? selected.id : null;
-    const selW = selected?.kind === 'wire' ? selected.id : null;
-    let out = '';
-    // breadboard: soluk çerçeve
-    for (const b of bbs) {
-      const t = circuit.terminalsOf(b);
-      const xs = t.map((p) => p.x);
-      const zs = t.map((p) => p.z);
-      out += `<rect class="sch-bb" x="${(Math.min(...xs) - 0.4) * S}" y="${(Math.min(...zs) - 0.4) * S}" width="${(Math.max(...xs) - Math.min(...xs) + 0.8) * S}" height="${(Math.max(...zs) - Math.min(...zs) + 0.8) * S}" rx="6"/>`;
-    }
-    // breadboard üzerinden bağlantılar: aynı ağdaki takılı uçlar arasında kesikli çizgi
-    if (bbs.length && sim?.net) {
-      const groups = new Map();
-      for (const c of comps) {
-        circuit.terminalsOf(c).forEach((p, t) => {
-          if (!circuit.inserted?.has(`${c.id}:${t}`)) return;
-          const n = sim.netOfTerm(c, t);
-          if (n == null || n === -2) return;
-          if (!groups.has(n)) groups.set(n, []);
-          groups.get(n).push(p);
-        });
-      }
-      for (const g of groups.values()) {
-        if (g.length < 2) continue;
-        g.sort((a, b) => a.x - b.x || a.z - b.z);
-        for (let i = 1; i < g.length; i++) out += `<path class="sch-net" d="M${g[i - 1].x * S} ${g[i - 1].z * S} L${g[i].x * S} ${g[i].z * S}"/>`;
-      }
-    }
-    // kablolar
-    for (const w of circuit.wires) {
-      const d = wirePath2D(circuit, w)
-        .map((p, i) => `${i ? 'L' : 'M'}${p.x * S} ${p.z * S}`)
-        .join(' ');
-      out += `<path class="sch-wire${w.id === selW ? ' sel' : ''}" data-id="${w.id}" data-kind="wire" d="${d}"/>`;
-    }
-    // parçalar
-    for (const c of comps) out += this.part(c, circuit, c.id === sel);
-    // bağlantı noktaları
-    const count = new Map();
-    for (const w of circuit.wires) for (const e of [w.a, w.b]) count.set(`${e.id}:${e.t}`, (count.get(`${e.id}:${e.t}`) || 0) + 1);
-    for (const [k, n] of count) {
-      const [id, t] = k.split(':');
-      const c = circuit.getComponent(id);
-      if (!c) continue;
-      if (n < 2 && c.type !== 'junction') continue;
-      const p = circuit.terminalPos(c, Number(t));
-      out += `<circle class="sch-dot" cx="${p.x * S}" cy="${p.z * S}" r="3.5"/>`;
-    }
-    return { viewBox, W, H, out };
-  }
-
-  part(c, circuit, selected) {
-    const def = getPart(c.type);
-    const terms = circuit.terminalsOf(c);
-    const cls = `sch-part${selected ? ' sel' : ''}`;
-    const label = `<tspan class="sch-lbl">${esc(c.label)}</tspan> <tspan class="sch-val">${esc(componentValueText(c))}</tspan>`;
-    if (c.type === 'junction') return '';
-    if (c.type === 'note') {
-      const x = c.pos.x * S;
-      const y = c.pos.z * S;
-      let lines = wrapText((t) => t.length, c.props.text || '', 28);
-      if (lines.length > 10) lines = [...lines.slice(0, 9), lines[9] + '…'];
-      const w = Math.max(60, Math.max(...lines.map((l) => l.length)) * 6.2 + 16);
-      const h = lines.length * 14 + 12;
-      const fill = paperColor(c.props.color);
-      const ink = inkColor(c.props.ink, c.props.color);
-      return `<g class="${cls} sch-note" data-id="${c.id}"><rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="3" style="fill:${fill}"/>${lines.map((l, i) => `<text x="${x - w / 2 + 8}" y="${y - h / 2 + 18 + i * 14}" style="fill:${ink}${c.props.bold === false ? '' : ';font-weight:600'}">${esc(l)}</text>`).join('')}</g>`;
-    }
-    if (c.type === 'ground') {
-      const p = terms[0];
-      return `<g class="${cls}" data-id="${c.id}"><path d="M${p.x * S} ${p.z * S} v10 M${p.x * S - 10} ${p.z * S + 10} h20 M${p.x * S - 6} ${p.z * S + 15} h12 M${p.x * S - 2} ${p.z * S + 20} h4"/></g>`;
-    }
-    if (terms.length === 2 && SYMBOLS[c.type]) {
-      const [a, b] = terms;
-      const mx = ((a.x + b.x) / 2) * S;
-      const mz = ((a.z + b.z) / 2) * S;
-      const len = (Math.hypot(b.x - a.x, b.z - a.z) * S) / 2;
-      const ang = (Math.atan2(b.z - a.z, b.x - a.x) * 180) / Math.PI;
-      const circ = SYMBOLS[`${c.type}Circle`];
-      const k = Math.max(len, 18);
-      let inner = `<path d="${SYMBOLS[c.type]}" transform="scale(${k} ${Math.min(k, 26)})" vector-effect="non-scaling-stroke"/>`;
-      if (circ) inner += `<circle cx="0" cy="0" r="${circ[2] * Math.min(k, 26)}"/>${circ[3] ? `<text class="sch-sym" x="0" y="5" text-anchor="middle" transform="rotate(${-ang})">${circ[3]}</text>` : ''}`;
-      const ty = Math.abs(ang) > 45 && Math.abs(ang) < 135 ? 0 : -16;
-      const tx = ty === 0 ? 16 : 0;
-      // alet ve kaynak uçlarının kutbu / adı (+, −, L, N, ÇIKIŞ, GND): simgenin altında/yanında, uçların hemen içinde
-      const tags = [a, b]
-        .map((p, i) => {
-          if (!p.tag) return '';
-          const s = i ? -1 : 1;
-          const ux = (b.x - a.x) / (Math.hypot(b.x - a.x, b.z - a.z) || 1);
-          const uz = (b.z - a.z) / (Math.hypot(b.x - a.x, b.z - a.z) || 1);
-          return `<text class="sch-pinname" x="${p.x * S + s * ux * 9 - uz * (ty ? -12 : 12)}" y="${p.z * S + s * uz * 9 + (ty ? 13 : 4)}" text-anchor="middle">${esc(p.tag)}</text>`;
-        })
-        .join('');
-      return `<g class="${cls}" data-id="${c.id}"><g transform="translate(${mx} ${mz}) rotate(${ang})">${inner}</g>${tags}<text x="${mx + tx}" y="${mz + ty}" text-anchor="${tx ? 'start' : 'middle'}">${label}</text></g>`;
-    }
-    if (c.type === 'npn' || c.type === 'pnp' || c.type === 'nmos') {
-      const cx = (terms.reduce((s, p) => s + p.x, 0) / terms.length) * S;
-      const cz = (terms.reduce((s, p) => s + p.z, 0) / terms.length) * S - 22;
-      const legs = terms.map((p) => `M${p.x * S} ${p.z * S} L${cx + (p.x * S - cx) * 0.35} ${cz + 8}`).join(' ');
-      return `<g class="${cls}" data-id="${c.id}"><circle cx="${cx}" cy="${cz}" r="16"/><path d="${legs}"/><text x="${cx}" y="${cz - 22}" text-anchor="middle">${label}</text><text class="sch-sym" x="${cx}" y="${cz + 4}" text-anchor="middle">${c.type === 'nmos' ? 'FET' : c.type.toUpperCase()}</text></g>`;
-    }
-    // genel kutu: entegreler, modüller, kartlar
-    const xs = terms.map((p) => p.x);
-    const zs = terms.map((p) => p.z);
-    const x0 = Math.min(...xs) * S - 10;
-    const x1 = Math.max(...xs) * S + 10;
-    const z0 = Math.min(...zs) * S - 10;
-    const z1 = Math.max(...zs) * S + 10;
-    const h = Math.max(z1 - z0, 28);
-    const showPins = terms.length <= 20;
-    const pins = showPins
-      ? terms.map((p) => `<circle class="sch-pin" cx="${p.x * S}" cy="${p.z * S}" r="2.2"/><text class="sch-pinname" x="${p.x * S}" y="${p.z * S + (p.z * S - (z0 + z1) / 2 > 0 ? -5 : 11)}" text-anchor="middle">${esc(p.tag ?? p.name)}</text>`).join('')
-      : '';
-    return `<g class="${cls}" data-id="${c.id}"><rect x="${x0}" y="${(z0 + z1) / 2 - h / 2}" width="${x1 - x0}" height="${h}" rx="4"/>${pins}<text x="${(x0 + x1) / 2}" y="${z0 - 6}" text-anchor="middle">${label}</text><text class="sch-sym" x="${(x0 + x1) / 2}" y="${(z0 + z1) / 2 + 4}" text-anchor="middle">${esc(def.name.replace(/\s*\(.*\)/, ''))}</text></g>`;
   }
 }
