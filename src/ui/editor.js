@@ -11,7 +11,7 @@ const PY_KEYWORDS = new Set('if elif else for while in def return import from as
 
 const C_WORDS = [
   'pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogWrite', 'delay', 'delayMicroseconds', 'millis', 'micros', 'tone', 'noTone', 'map',
-  'constrain', 'random', 'randomSeed', 'pulseIn', 'shiftOut', 'attachInterrupt', 'detachInterrupt', 'digitalPinToInterrupt', 'Serial', 'Serial.begin',
+  'constrain', 'random', 'randomSeed', 'pulseIn', 'shiftOut', 'shiftIn', 'attachInterrupt', 'detachInterrupt', 'digitalPinToInterrupt', 'Serial', 'Serial.begin',
   'Serial.print', 'Serial.println', 'Serial.available', 'Serial.read', 'Serial.readStringUntil', 'Serial.parseInt', 'Serial.printf', 'INPUT_PULLUP',
   'LED_BUILTIN', 'HIGH', 'LOW', 'OUTPUT', 'INPUT', 'RISING', 'FALLING', 'CHANGE', 'setup', 'loop', 'Servo', 'attach', 'write', 'LiquidCrystal_I2C',
   'setCursor', 'backlight', 'clear', 'print', 'println', 'DHT', 'readTemperature', 'readHumidity', 'Adafruit_NeoPixel', 'setPixelColor', 'show',

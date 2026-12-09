@@ -182,3 +182,31 @@ void loop() { delay(100); }`;
   const bits = loads.map((r) => (sim.result.comp.get(r.id).V > 2.5 ? 1 : 0)).reverse().join('');
   assert.equal(bits, '10100101');
 });
+
+test('74HC14 Schmitt histerezisi: tek kapılı RC osilatör ≈ 1/(2·RC·ln(7/3)) frekansında salınır', () => {
+  const { c, P, G } = supply(5);
+  const u = c.addComponent('hc14', {}, { x: 0, z: 0 });
+  const T = (n) => ({ id: u.id, t: pin(c, u, n) });
+  const r = c.addComponent('resistor', { resistance: 10000 }, { x: 5, z: 0 });
+  const cap = c.addComponent('electrolytic', { capacitance: 10 }, { x: 10, z: 0 });
+  c.addWire(P, T('VCC'));
+  c.addWire(G, T('GND'));
+  for (const n of ['2A', '3A', '4A', '5A', '6A']) c.addWire(G, T(n));
+  c.addWire(T('1Y'), { id: r.id, t: 0 });
+  c.addWire({ id: r.id, t: 1 }, T('1A'));
+  c.addWire(T('1A'), { id: cap.id, t: 0 });
+  c.addWire({ id: cap.id, t: 1 }, G);
+  const sim = new Simulation(c);
+  const edges = [];
+  let prev = 0;
+  for (let k = 0; k < 3000; k++) {
+    sim.advance(1e-3);
+    const q = sim.states.get(u.id).out[0];
+    if (q && !prev) edges.push(sim.time);
+    prev = q;
+  }
+  assert.ok(edges.length >= 6, `salınım yok (${edges.length} kenar)`);
+  const periods = edges.slice(2).map((t, i) => t - edges[i + 1]);
+  const f = 1 / (periods.reduce((a, b) => a + b, 0) / periods.length);
+  near(f, 1 / (2 * 10000 * 10e-6 * Math.log(7 / 3)), 0.8);
+});

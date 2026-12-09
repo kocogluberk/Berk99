@@ -33,6 +33,19 @@ export function moduleHelpers(rt) {
       if (!sim) return true;
       return sim.circuit.components.some((c) => c.type === 'lcd' && c.props.addr === addr && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 3));
     },
+    /** Kart pini g ile aynı ağda, t numaralı terminali olan bütün beslenen modüller (1-Wire hattı gibi) */
+    findAll(type, t, g, minV = 3) {
+      if (!sim) return [];
+      const n = netOfGpio(g);
+      if (n == null || n < -1) return [];
+      return sim.circuit.components.filter((c) => c.type === type && sim.netOfTerm(c, t) === n && powered(c, minV));
+    },
+    /** Modülün terminali, kart pini g ile aynı ağda mı? */
+    sameNet(c, t, g) {
+      if (!sim) return false;
+      const n = netOfGpio(g);
+      return n != null && n >= -1 && sim.netOfTerm(c, t) === n;
+    },
     /** Modülün i2c hattı bu karta bağlı mı? */
     i2cFind(type, sdaT, sclT, pred = () => true) {
       if (!sim) return null;
@@ -55,6 +68,11 @@ export function moduleHelpers(rt) {
         if (c.type === 'bmp280' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 1.7)) out.push(c.props.addr);
         if (c.type === 'bh1750' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.4)) out.push(0x23);
         if (c.type === 'tcs34725' && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 2.7)) out.push(0x29);
+        if (c.type === 'ina219' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 3)) out.push(c.props.addr);
+        if (c.type === 'ads1115' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2)) out.push(adsAddr(sim, c));
+        if (c.type === 'mcp4725' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.7)) out.push(mcpAddr(sim, c));
+        if (c.type === 'vl53l0x' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.6) && sim.result?.comp.get(c.id)?.on) out.push(vlAddr(sim, c));
+        if (c.type === 'mlx90614' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.6)) out.push(0x5a);
       }
       return out;
     },
@@ -563,6 +581,8 @@ export function cLibraries(rt, fmtPrint) {
     decodedIRData: decoded,
   };
   Object.assign(classes, iotClasses(rt, M, L));
+  Object.assign(classes, r4cClasses(rt, M, L));
+  Object.assign(consts, R4C_CONSTS);
   Object.assign(consts, IOT_CONSTS);
   const wifi = wifiLibs(rt, L);
   Object.assign(classes, wifi.classes);
@@ -581,6 +601,8 @@ export function cLibraries(rt, fmtPrint) {
   };
   if (rt.spec.family === 'arduino' || rt.spec.family === 'esp32') rt.onSerialOut = (t) => uartWrite(rt, M, 1, t);
   const builtins = {
+    isnan: ([v]) => (Number.isNaN(Number(v)) ? 1 : 0),
+    isinf: ([v]) => (Math.abs(Number(v)) === Infinity ? 1 : 0),
     makeKeymap: ([k]) => k,
     F: ([s]) => s,
     DateTime: (args) => makeDateTime(args),
@@ -1693,4 +1715,332 @@ function wifiLibs(rt, L) {
     },
   };
   return { WiFi: isEsp ? WiFi : null, classes, consts: WIFI_CONSTS };
+}
+
+// ---------------------------------------------------------------- r4c: sensör / ölçüm modülleri
+
+const R4C_CONSTS = {
+  DEVICE_DISCONNECTED_C: -127,
+  DEVICE_DISCONNECTED_F: -196.6,
+  DEVICE_DISCONNECTED_RAW: -7040,
+  NAN: NaN,
+  INFINITY: Infinity,
+  // Adafruit_ADS1X15: PGA kazancı (config yazmacındaki değerler) ve örnekleme hızları
+  GAIN_TWOTHIRDS: 0x0000,
+  GAIN_ONE: 0x0200,
+  GAIN_TWO: 0x0400,
+  GAIN_FOUR: 0x0600,
+  GAIN_EIGHT: 0x0800,
+  GAIN_SIXTEEN: 0x0a00,
+  RATE_ADS1115_8SPS: 0x0000,
+  RATE_ADS1115_16SPS: 0x0020,
+  RATE_ADS1115_32SPS: 0x0040,
+  RATE_ADS1115_64SPS: 0x0060,
+  RATE_ADS1115_128SPS: 0x0080,
+  RATE_ADS1115_250SPS: 0x00a0,
+  RATE_ADS1115_475SPS: 0x00c0,
+  RATE_ADS1115_860SPS: 0x00e0,
+  ADS1X15_ADDRESS: 0x48,
+  MCP4725_I2CADDR_DEFAULT: 0x62,
+  INA219_ADDRESS: 0x40,
+  MLX90614_I2CADDR: 0x5a,
+};
+const ADS_FS = { 0x0000: 6.144, 0x0200: 4.096, 0x0400: 2.048, 0x0600: 1.024, 0x0800: 0.512, 0x0a00: 0.256 };
+const ADS_SPS = { 0x0000: 8, 0x0020: 16, 0x0040: 32, 0x0060: 64, 0x0080: 128, 0x00a0: 250, 0x00c0: 475, 0x00e0: 860 };
+const DS_CONV = { 9: 0.09375, 10: 0.1875, 11: 0.375, 12: 0.75 };
+
+/** ADS1115 adresi: ADDR ucu hangi hatta bağlı (GND/boşta 0x48, VDD 0x49, SDA 0x4A, SCL 0x4B) */
+function adsAddr(sim, c) {
+  const a = sim.netOfTerm(c, 4);
+  if (a == null || a < -1) return 0x48;
+  if (a === sim.netOfTerm(c, 0)) return 0x49;
+  if (a === sim.netOfTerm(c, 3)) return 0x4a;
+  if (a === sim.netOfTerm(c, 2)) return 0x4b;
+  return 0x48;
+}
+/** MCP4725 adresi: seçilen taban adres, A0 VDD'ye bağlıysa +1 */
+function mcpAddr(sim, c) {
+  const a = sim.netOfTerm(c, 4);
+  const hi = a != null && a >= -1 && a === sim.netOfTerm(c, 0);
+  return (Number(c.props.addr) || 0x62) + (hi ? 1 : 0);
+}
+/** VL53L0X'in (setAddress ile değişebilen) adresi */
+function vlAddr(sim, c) {
+  return sim.states.get(c.id)?.addr ?? 0x29;
+}
+
+function r4cClasses(rt, M, L) {
+  const sim = () => rt.sim;
+  const rep = (m) => sim()?.result?.comp.get(m.id) || {};
+  const settle = () => {
+    // yazılan değer devreye yansısın: bu zaman dilimini bitir, devre yeniden çözülsün
+    rt.limit = Math.min(rt.limit ?? Infinity, rt.time);
+    if (rt.sim) rt.sim.needSolve = true;
+  };
+  return {
+    // ---- OneWire + DallasTemperature (DS18B20)
+    OneWire: ([pin], n) => {
+      rt.checkPin(pin, L(n));
+      const ow = {
+        __pin: pin,
+        /** OneWire hattı boşta açık-drenajdır: pini girişe alır (iç pull-up kapalı, PORT LOW) */
+        release: (line) => {
+          if (rt.pin(pin).mode !== 'in') rt.setMode(pin, 'in', line);
+        },
+        /** Hat dış pull-up ile HIGH'da mı? (yoksa sensör hiç cevap veremez) */
+        busHigh: () => {
+          if (!rt.sim) return true;
+          const v = rt.read(pin);
+          return v != null && v > 0.6 * rt.spec.vcc;
+        },
+        devices: () => (ow.busHigh() ? M.findAll('ds18b20', 1, pin, 3) : []),
+      };
+      return {
+        __ow: ow,
+        reset: () => (ow.devices().length ? 1 : 0),
+        reset_search: () => undefined,
+        search: () => 0,
+        select: () => undefined,
+        skip: () => undefined,
+        write: () => undefined,
+        write_bytes: () => undefined,
+        read: () => (ow.busHigh() ? 0xff : 0),
+        depower: () => undefined,
+      };
+    },
+    DallasTemperature: ([wire]) => {
+      const ow = wire?.__ow;
+      let res = 12;
+      let wait = true;
+      let count = 0;
+      let latched = null; // requestTemperatures anındaki ölçümler; null → dönüşüm hiç istenmedi (85 °C)
+      let reqT = -1;
+      const q = (t) => {
+        const step = 0.0625 * 2 ** (12 - res);
+        return Math.round(clamp(Number(t), -55, 125) / step) * step;
+      };
+      const devs = () => (ow ? ow.devices() : []);
+      const request = (n, only) => {
+        if (!ow) return 0;
+        ow.release(L(n));
+        const list = devs();
+        latched = latched && only != null ? latched.slice() : [];
+        list.forEach((m, i) => {
+          if (only == null || i === only) latched[i] = q(m.props.temp);
+        });
+        reqT = rt.time;
+        if (wait && list.length) rt.sleep(DS_CONV[res]);
+        return list.length ? 1 : 0;
+      };
+      const tempC = (i) => {
+        const list = devs();
+        if (!(i >= 0 && i < list.length)) return -127;
+        if (!latched) return 85; // açılış (power-on reset) değeri
+        return latched[i] ?? 85;
+      };
+      return {
+        begin: (args, n) => {
+          if (ow) ow.release(L(n));
+          count = devs().length;
+        },
+        getDeviceCount: () => count,
+        getDS18Count: () => count,
+        isParasitePowerMode: () => 0,
+        setResolution: (args) => {
+          const bits = Number(args.length > 1 ? args[1] : args[0]);
+          res = clamp(Math.round(bits) || 12, 9, 12);
+          return 1;
+        },
+        getResolution: () => res,
+        setWaitForConversion: ([v]) => {
+          wait = !!v;
+        },
+        getWaitForConversion: () => (wait ? 1 : 0),
+        millisToWaitForConversion: ([bits] = []) => Math.round(DS_CONV[clamp(Number(bits) || res, 9, 12)] * 1000),
+        isConversionComplete: () => (reqT < 0 || rt.time - reqT >= DS_CONV[res] - 1e-9 ? 1 : 0),
+        requestTemperatures: (args, n) => request(n, null),
+        requestTemperaturesByIndex: ([i], n) => request(n, Number(i)),
+        getTempCByIndex: ([i]) => tempC(Number(i)),
+        getTempFByIndex: ([i]) => {
+          const c = tempC(Number(i));
+          return c === -127 ? -196.6 : c * 1.8 + 32;
+        },
+      };
+    },
+    // ---- MAX6675 (Adafruit "MAX6675 library": MAX6675 tc(SCK, CS, SO))
+    MAX6675: ([sck, cs, so], n) => {
+      for (const g of [sck, cs, so]) rt.checkPin(g, L(n));
+      const celsius = () => {
+        const m = M.find('max6675', 3, cs, 3);
+        if (!m || !M.sameNet(m, 4, so) || !M.sameNet(m, 2, sck)) return NaN; // SO boşta → 0xFFFF, D2 = 1
+        if (m.props.open) return NaN; // termokupl açık: D2 biti
+        rt.time += 0.0001;
+        return Math.floor(clamp(Number(m.props.temp), 0, 1023.75) * 4) / 4;
+      };
+      return {
+        readCelsius: celsius,
+        readFahrenheit: () => celsius() * 1.8 + 32,
+        readFarenheit: () => celsius() * 1.8 + 32,
+      };
+    },
+    // ---- Adafruit_INA219
+    Adafruit_INA219: ([addr = 0x40] = []) => {
+      let mod = null;
+      const cal = { shunt: 0.32, bus: 32, iLsb: 0.1, pLsb: 2 }; // setCalibration_32V_2A (varsayılan)
+      const get = () => (mod = M.i2cFind('ina219', 3, 2, (c) => Number(c.props.addr) === addr) || null);
+      const shuntV = () => clamp(rep(mod).shunt ?? 0, -cal.shunt, cal.shunt);
+      const bus = () => clamp(rep(mod).bus ?? 0, 0, cal.bus);
+      const mA = () => Math.round(((shuntV() / 0.1) * 1000) / cal.iLsb) * cal.iLsb;
+      return {
+        begin: () => (get() ? 1 : 0),
+        success: () => (mod ? 1 : 0),
+        setCalibration_32V_2A: () => Object.assign(cal, { shunt: 0.32, bus: 32, iLsb: 0.1, pLsb: 2 }) && undefined,
+        setCalibration_32V_1A: () => Object.assign(cal, { shunt: 0.32, bus: 32, iLsb: 0.04, pLsb: 0.8 }) && undefined,
+        setCalibration_16V_400mA: () => Object.assign(cal, { shunt: 0.04, bus: 16, iLsb: 0.05, pLsb: 1 }) && undefined,
+        powerSave: () => undefined,
+        getShuntVoltage_mV: () => (get() ? Math.round(shuntV() * 1e5) / 100 : 0),
+        getBusVoltage_V: () => (get() ? Math.round(bus() / 0.004) * 0.004 : 0),
+        getCurrent_mA: () => (get() ? mA() : 0),
+        getPower_mW: () => (get() ? Math.round((Math.abs(mA()) * bus()) / cal.pLsb) * cal.pLsb : 0),
+      };
+    },
+    // ---- Adafruit_ADS1115 (Adafruit_ADS1X15 kütüphanesi)
+    Adafruit_ADS1115: () => {
+      let mod = null;
+      let addr = 0x48;
+      let gain = 0x0000; // Adafruit varsayılanı: GAIN_TWOTHIRDS (±6,144 V)
+      let rate = 0x0080; // 128 SPS
+      const get = () => (mod = rt.sim ? M.i2cFind('ads1115', 3, 2, (c) => adsAddr(rt.sim, c) === addr) || null : null);
+      const fs = () => ADS_FS[gain] ?? 6.144;
+      const code = (v) => clamp(Math.round((v / fs()) * 32768), -32768, 32767);
+      const convert = (fn) => {
+        if (!get()) return 0;
+        rt.sleep(1 / (ADS_SPS[rate] ?? 128) + 0.0001);
+        const a = rep(mod).ain || [0, 0, 0, 0];
+        return code(fn(a));
+      };
+      return {
+        begin: ([a = 0x48] = []) => {
+          addr = Number(a);
+          return get() ? 1 : 0;
+        },
+        setGain: ([g]) => {
+          if (ADS_FS[g] != null) gain = g;
+        },
+        getGain: () => gain,
+        setDataRate: ([r]) => {
+          if (ADS_SPS[r] != null) rate = r;
+        },
+        getDataRate: () => rate,
+        readADC_SingleEnded: ([ch]) => convert((a) => a[clamp(Number(ch) | 0, 0, 3)]),
+        readADC_Differential_0_1: () => convert((a) => a[0] - a[1]),
+        readADC_Differential_0_3: () => convert((a) => a[0] - a[3]),
+        readADC_Differential_1_3: () => convert((a) => a[1] - a[3]),
+        readADC_Differential_2_3: () => convert((a) => a[2] - a[3]),
+        computeVolts: ([counts]) => (Number(counts) * fs()) / 32768,
+      };
+    },
+    // ---- Adafruit_MCP4725
+    Adafruit_MCP4725: () => {
+      let mod = null;
+      let addr = 0x62;
+      const get = () => (mod = rt.sim ? M.i2cFind('mcp4725', 3, 2, (c) => mcpAddr(rt.sim, c) === addr) || null : null);
+      return {
+        begin: ([a = 0x62] = []) => {
+          addr = Number(a);
+          return get() ? 1 : 0;
+        },
+        setVoltage: ([value, eeprom = 0]) => {
+          if (!get()) return 0;
+          const code = clamp(Math.trunc(Number(value)) || 0, 0, 4095);
+          M.stateOf(mod).code = code;
+          rt.time += 0.0001; // 400 kHz'de 3 bayt
+          if (eeprom) {
+            mod.props.eeprom = code;
+            rt.sleep(0.025); // EEPROM yazma süresi (≤50 ms)
+          }
+          settle();
+          return 1;
+        },
+      };
+    },
+    // ---- Pololu VL53L0X
+    VL53L0X: () => {
+      let mod = null;
+      let addr = 0x29;
+      let timeout = 0;
+      let timedOut = false;
+      let longRange = false;
+      let budget = 33000; // µs
+      const get = () => (mod = M.i2cFind('vl53l0x', 3, 2, (c) => vlAddr(rt.sim, c) === addr && !!rep(c).on) || null);
+      const measure = () => {
+        if (!get()) {
+          timedOut = true;
+          return 65535;
+        }
+        const d = Number(mod.props.distance);
+        if (!mod.props.target || d > (longRange ? 2000 : 1200)) return 8190; // hedef yok / menzil dışı
+        return Math.max(0, Math.round(d));
+      };
+      return {
+        init: () => (get() ? 1 : 0),
+        setTimeout: ([ms]) => {
+          timeout = Number(ms) || 0;
+        },
+        getTimeout: () => timeout,
+        setAddress: ([a]) => {
+          if (get()) M.stateOf(mod).addr = Number(a) & 0x7f;
+          addr = Number(a) & 0x7f;
+        },
+        getAddress: () => addr,
+        setSignalRateLimit: ([x]) => {
+          longRange = Number(x) <= 0.1 + 1e-9;
+          return 1;
+        },
+        getSignalRateLimit: () => (longRange ? 0.1 : 0.25),
+        setVcselPulsePeriod: () => 1,
+        setMeasurementTimingBudget: ([us]) => {
+          budget = clamp(Number(us) || 33000, 20000, 1e6);
+          return 1;
+        },
+        getMeasurementTimingBudget: () => budget,
+        startContinuous: () => undefined,
+        stopContinuous: () => undefined,
+        readRangeContinuousMillimeters: () => {
+          rt.sleep(budget / 1e6);
+          return measure();
+        },
+        readRangeSingleMillimeters: () => {
+          rt.sleep(budget / 1e6);
+          return measure();
+        },
+        timeoutOccurred: () => {
+          const t = timedOut;
+          timedOut = false;
+          return t ? 1 : 0;
+        },
+      };
+    },
+    // ---- Adafruit_MLX90614
+    Adafruit_MLX90614: () => {
+      let mod = null;
+      let addr = 0x5a;
+      const get = () => (mod = M.i2cFind('mlx90614', 3, 2, () => addr === 0x5a) || null);
+      const q = (t) => Math.round(t / 0.02) * 0.02;
+      const obj = () => (get() ? q(clamp(Number(mod.props.object), -70, 380)) : NaN);
+      const amb = () => (get() ? q(clamp(Number(mod.props.ambient), -40, 125)) : NaN);
+      return {
+        begin: ([a = 0x5a] = []) => {
+          addr = Number(a);
+          return get() ? 1 : 0;
+        },
+        readObjectTempC: obj,
+        readAmbientTempC: amb,
+        readObjectTempF: () => obj() * 1.8 + 32,
+        readAmbientTempF: () => amb() * 1.8 + 32,
+        readEmissivity: () => 1,
+        writeEmissivity: () => undefined,
+      };
+    },
+  };
 }

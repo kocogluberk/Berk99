@@ -369,7 +369,7 @@ const SENSORS = [
 
 // ---------------------------------------------------------------- motor ve güç
 
-const L298_R = 1.6; // Ω — çıkış transistörleri (Darlington) ~2 V düşüm @1 A
+const L298_R = 1.6; // Ω — anahtar başına; akım iki anahtardan geçer: 1 A'de ≈ 3,2 V düşüm (datasheet en kötü durum)
 
 const MOTOR_POWER = [
   {
@@ -457,7 +457,14 @@ const MOTOR_POWER = [
       if (c.props.trigger === 'low') ctx.g(inN, vcc, 1 / 1000);
       else ctx.g(inN, gnd, 1 / 1000);
       if (st.on) ctx.g(vcc, gnd, 0.07 / 5); // bobin ~70 mA
-      ctx.g(com, st.on ? no : nc, 1 / 0.05);
+      // bobin beslenmiyorsa (VCC < 3,5 V) kontak çekmez
+      ctx.g(com, st.on && st.pw ? no : nc, 1 / 0.05);
+    },
+    check(c, st, r, S) {
+      const pw = power(S, 1, 2) > 3.5;
+      if (pw === !!st.pw) return false;
+      st.pw = pw;
+      return true;
     },
     report(c, st, S) {
       const pw = power(S, 1, 2);
@@ -559,7 +566,7 @@ const MOTOR_POWER = [
         done: vin >= 4.4 && i <= 0.02,
       };
     },
-    warn: (c, st, r) => (r.P > 1.5 ? `${c.label}: çip ${r.P.toFixed(1)} W ısı üretiyor; şarj akımı otomatik düşer (sıcak yüzey).` : null),
+    warn: (c, st, r) => (r.P > 1.5 ? `${c.label}: çip ${r.P.toFixed(1)} W ısı üretiyor; gerçek modülde ısıl sınır şarj akımını düşürür (simülatörde akım sabit kalır), yüzey çok ısınır.` : null),
   },
   {
     type: 'vibmotor',

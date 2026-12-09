@@ -35,6 +35,13 @@ export const LIBS = [
   { use: /\bWiFi\s*\.|\bWiFiClient\b/, headers: ['WiFi.h'], libs: [] },
   { use: /\bWebServer\b/, headers: ['WiFi.h', 'WebServer.h'], libs: [] },
   { use: /\bPubSubClient\b/, headers: ['WiFi.h', 'PubSubClient.h'], libs: ['PubSubClient'] },
+  { use: /\bDallasTemperature\b|\bOneWire\b/, headers: ['OneWire.h', 'DallasTemperature.h'], libs: ['OneWire', 'DallasTemperature'] },
+  { use: /\bMAX6675\b/, headers: ['max6675.h'], libs: ['MAX6675 library'] },
+  { use: /\bAdafruit_INA219\b/, headers: ['Wire.h', 'Adafruit_INA219.h'], libs: ['Adafruit INA219'] },
+  { use: /\bAdafruit_ADS1115\b/, headers: ['Adafruit_ADS1X15.h'], libs: ['Adafruit ADS1X15'] },
+  { use: /\bAdafruit_MCP4725\b/, headers: ['Adafruit_MCP4725.h'], libs: ['Adafruit MCP4725'] },
+  { use: /\bVL53L0X\b/, headers: ['Wire.h', 'VL53L0X.h'], libs: ['VL53L0X'] },
+  { use: /\bAdafruit_MLX90614\b/, headers: ['Adafruit_MLX90614.h'], libs: ['Adafruit MLX90614 Library'] },
   { use: /\bWire\s*\./, headers: ['Wire.h'], libs: [] },
 ];
 

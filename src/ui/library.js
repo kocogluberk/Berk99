@@ -1,9 +1,12 @@
 // Malzeme kütüphanesi: kategorili, aranabilir parça listesi (tıkla veya sahneye sürükle).
 import { allParts, CATEGORIES } from '../parts/index.js';
+import { GLYPHS as R4A_GLYPHS } from '../parts/r4a.js';
+import { GLYPHS as R4B_GLYPHS } from '../parts/r4b.js';
+import { GLYPHS as R4C_GLYPHS } from '../parts/r4c.js';
 import { SYMBOLS } from './schematic.js';
 import { openDatasheet } from './datasheet.js';
 
-const SYM_ALIAS = { irled: 'led', reed: 'switch', tilt: 'switch', spdt: 'switch', supercap: 'electrolytic', phototr: 'ldr', speaker: 'buzzer', dcsupply: 'battery', solar: 'battery', toggle: 'switch', rocker: 'switch', microswitch: 'switch', bigbutton: 'button', tantalum: 'electrolytic', crystal: 'capacitor', ferrite: 'inductor', polyfuse: 'fuse', photodiode: 'diode', tvs: 'zener', piezo: 'buzzer', pump: 'motor', ttmotor: 'motor', barreljack: 'battery', usbc: 'battery', lipo: 'battery', flex: 'resistor', fsr: 'resistor' };
+const SYM_ALIAS = { irled: 'led', reed: 'switch', tilt: 'switch', spdt: 'switch', supercap: 'electrolytic', phototr: 'ldr', speaker: 'buzzer', dcsupply: 'battery', solar: 'battery', toggle: 'switch', rocker: 'switch', microswitch: 'switch', bigbutton: 'button', tantalum: 'electrolytic', crystal: 'capacitor', ferrite: 'inductor', polyfuse: 'fuse', photodiode: 'diode', tvs: 'zener', piezo: 'buzzer', pump: 'motor', ttmotor: 'motor', barreljack: 'battery', usbc: 'battery', lipo: 'battery', flex: 'resistor', fsr: 'resistor', trimpot: 'resistor', ptc: 'ntc', filmcap: 'capacitor', shunt: 'resistor', diac: 'diode', bicolorled: 'led', flashled: 'led', keyswitch: 'button', rotswitch: 'switch', slotopto: 'ldr' };
 
 /** Kütüphane satırı için tek renkli şema sembolü (yoksa önek rozeti). */
 export function partGlyph(p) {
@@ -18,6 +21,9 @@ export function partGlyph(p) {
 }
 
 export const ICONS = {
+  ...R4A_GLYPHS,
+  ...R4B_GLYPHS,
+  ...R4C_GLYPHS,
   note: '📝', spdt: '🔀', dipswitch: '🎚️', reed: '🧲', tilt: '📐', speaker: '🔈', bargraph: '📶', irled: '🟣', phototr: '👁️', lm35: '🌡', pmos: '🔻', tip120: '💪', lm317: '🔧', supercap: '🔋', cd4017: '🔟', hc74: '💾', l293d: '⚙️', battery: '🔋', dcsupply: '🔌', ground: '⏚', resistor: '▭', potentiometer: '🎛️', ldr: '☀️', ntc: '🌡️', capacitor: '🟡', electrolytic: '🥫',
   inductor: '🌀', fuse: '🧯', switch: '🔀', button: '🔘', relay: '🧲', lamp: '💡', motor: '⚙️', buzzer: '🔔', ammeter: 'Ⓐ', voltmeter: 'Ⓥ',
   diode: '▶|', schottky: '▶|', zener: '▶⌐', led: '🔴', rgbled: '🌈', sevenseg: '8️⃣', npn: '⊲', pnp: '⊳', nmos: '⧩', breadboard: '▦',

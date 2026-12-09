@@ -4,10 +4,16 @@
 // düğümler MutationObserver ile otomatik çevrilir. Sözlükte bulunmayan (ör. içinde
 // sayı geçen) dinamik iletiler Türkçe kalır.
 import { allParts, CATEGORIES } from './parts/index.js';
+import { EN as R4A_EN } from './parts/r4a.js';
+import { EN as R4B_EN } from './parts/r4b.js';
+import { EN as R4C_EN } from './parts/r4c.js';
 
 const KEY = 'devre3b.lang';
 
 const PART_EN = {
+  ...R4A_EN,
+  ...R4B_EN,
+  ...R4C_EN,
   hc02: 'NOR gate (74HC02)', hc14: 'Schmitt-trigger inverter (74HC14)', hc10: '3-input NAND (74HC10)', hc11: '3-input AND (74HC11)', hc27: '3-input NOR (74HC27)',
   cd4001: 'NOR gate (CD4001)', cd4011: 'NAND gate (CD4011)', cd4069: 'NOT gate (CD4069)', cd4070: 'XOR gate (CD4070)', cd4071: 'OR gate (CD4071)', cd4081: 'AND gate (CD4081)', cd4093: 'Schmitt NAND (CD4093)',
   lm741: 'Op-amp (µA741)', tl072: 'JFET op-amp (TL072, dual)', lm324: 'Op-amp (LM324, quad)', lm393: 'Comparator (LM393, dual)', lm339: 'Comparator (LM339, quad)', mcp6002: 'Rail-to-rail op-amp (MCP6002)', lm386: 'Audio amplifier (LM386)',
@@ -434,6 +440,11 @@ const DICT = {
   'Dışa aktar…': 'Export…', 'Tema': 'Theme', 'Dil': 'Language', 'Buzzer ses seviyesi': 'Buzzer volume', 'Görünüm': 'Appearance', 'Simülasyon': 'Simulation', 'Düzenleme': 'Editing', 'Ses': 'Sound', 'Etiket boyutu': 'Label size', 'Küçük': 'Small', 'Normal': 'Normal', 'Büyük': 'Large', 'Etiketler üst üste binmesin': 'Keep labels from overlapping', 'Görünüm küpü': 'View cube', 'Güvenlik modu gerçekte tehlikeli olacak durumları (aşırı akım, ısınma, yüksek gerilim) uyarır.': 'Safety mode warns about situations that would be dangerous in reality (overcurrent, overheating, high voltage).', 'Yeni parçayı boş yere koy': 'Place new parts in free space', 'Üst üste bırakılan parçayı yana kaydır': 'Nudge parts dropped onto others', 'Breadboard’la takılı parçaları birlikte taşı': 'Move plugged parts with the breadboard', 'Kamera yumuşak dönsün': 'Smooth camera', 'Dokunuşta titreşim': 'Vibrate on touch', 'Ayarları varsayılana döndür': 'Reset settings to defaults', 'Ayarlar varsayılana döndü.': 'Settings reset to defaults.', 'Akım animasyonu': 'Current animation', 'Parça etiketleri': 'Part labels', 'Kabloları gerilime göre renklendir': 'Color wires by voltage',
    'Simülasyon zamanı': 'Simulation time', 'Çözücü durumu': 'Solver status',
   'Teknik bilgi kartı': 'Datasheet', 'Teknik değerler': 'Specifications', 'Nasıl çalışır?': 'How it works', 'Tipik kullanım': 'Typical use',
+  'Genel': 'Overview', 'Teknik': 'Technical', 'Uygulama': 'Application', 'Test ve sorunlar': 'Testing & issues', 'Dikkat': 'Caution',
+  'Mutlak en yüksek değerler': 'Absolute maximum ratings', 'Bu değerler kısa süre için bile aşılmamalıdır; aşılırsa parça kalıcı hasar görebilir.': 'Do not exceed these values even briefly; the part may be permanently damaged.',
+  'Elektriksel karakteristikler': 'Electrical characteristics', 'Parametre': 'Parameter', 'Koşul': 'Condition', 'Birim': 'Unit', 'Kılıf ve ölçüler': 'Package and dimensions', 'Formüller': 'Formulas',
+  'Çözümlü örnek': 'Worked example', 'Verilenler': 'Given', 'Çözüm': 'Solution', 'Kod örneği': 'Code example', 'Sağlamlık testi': 'Bench test', 'Sorun giderme': 'Troubleshooting',
+  'Belirti': 'Symptom', 'Olası neden ve çözüm': 'Likely cause and fix', 'Eşdeğerler ve alternatifler': 'Equivalents and alternatives', 'Parça': 'Part', 'Fark': 'Difference', 'Simülatörde': 'In the simulator',
    '📷 Kendi devreni fotoğraftan kur': '📷 Build your circuit from a photo', '📷 Fotoğraftan devre kur': '📷 Build circuit from photo',
   '🖼 Fotoğraf seç': '🖼 Choose photo', '📐 Köşeleri işaretle': '📐 Mark corners', '⚡ Devreyi kur': '⚡ Build circuit', '+ Parça': '+ Part', '+ Kablo': '+ Wire',
   '🤖 Claude ile tanı': '🤖 Recognize with Claude', '🔌 Gerçek karta yükle': '🔌 Upload to real board', '⬆ Derle ve yükle': '⬆ Compile and upload',

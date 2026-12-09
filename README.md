@@ -6,6 +6,14 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## 36 yeni parça ve ayrıntılı teknik bilgi kartları
+
+- **Pasif ve ayrık:** trimpot, PTC sıcaklık sensörü (KTY81-110), film kondansatör, akım şöntü, JFET (2N5457), DIAC, çift renkli LED, yanıp sönen LED, katı hâl rölesi (SSR), mekanik klavye anahtarı, döner anahtar, yarıklı optik sensör.
+- **Entegreler:** 74HC138, 74HC165, 74HC4051, CD4066, CD4511, CD4040, ULN2003, NE556, LM7905, ICL7660, MOC3021, TL074.
+- **Modüller:** DS18B20, MAX6675, INA219, ADS1115, MCP4725, VL53L0X, MT3608, TB6612FNG, RCWL-0516, YF-S201, nabız sensörü, MLX90614. Arduino kütüphaneleri (OneWire/DallasTemperature, Adafruit_INA219, Adafruit_ADS1X15 vb.) simülatörde çalışır; `shiftIn()` eklendi.
+- **Teknik bilgi kartı** artık dört sekmeli: *Genel* (tanıtım, pin şeması), *Teknik* (mutlak en yüksek değerler, elektriksel karakteristik tablosu, kılıf ölçüleri), *Uygulama* (formüller, çözümlü örnek, Arduino/MicroPython kod örneği) ve *Test ve sorunlar* (multimetreyle sağlamlık testi, sorun giderme, eşdeğer parçalar, simülatörün neyi modellediği). 224 parçanın tamamında var; kart içeriği ayrı bir dosyada tutulur ve kart ilk açıldığında yüklenir.
+- **Düzeltmeler:** ayrı GND sembolleri artık aynı düğüm; 74HC14 ve CD4093 girişlerinde Schmitt histerezisi; L293D 3,3 V mantığı tanıyor; röle modülü besleme yokken kontak kapatmıyor; trafo pin açıklamaları ve birçok kart metni düzeltildi.
+
 ## Google hesabı ve Drive eşitleme
 
 Proje menüsündeki **Google Drive…** ile Google hesabı bağlanır; devreler Drive'daki **Arcyra** klasörüne `.devre` dosyası olarak kaydedilir ve aynı hesapla giriş yapılan başka bir cihazda (Windows, Android, tarayıcı) açılabilir.
@@ -348,7 +356,7 @@ Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri
 
 ## Özellikler
 
-### Malzeme kütüphanesi (188 parça)
+### Malzeme kütüphanesi (224 parça)
 
 | Kategori | Parçalar |
 | --- | --- |

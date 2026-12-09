@@ -551,6 +551,18 @@ export class Runtime {
           }
           rt.time += 8 * 3 * STMT_COST;
         },
+        // Arduino çekirdeğiyle aynı sıra: saat HIGH → veri oku → saat LOW (74HC165 gibi kaydırmalı girişler)
+        shiftIn: ([dataPin, clockPin, order], n) => {
+          let v = 0;
+          for (let i = 0; i < 8; i++) {
+            rt.write(clockPin, 1, L(n));
+            const bit = rt.digital(dataPin, L(n)) ? 1 : 0;
+            v |= order === 0 ? bit << i : bit << (7 - i);
+            rt.write(clockPin, 0, L(n));
+          }
+          rt.time += 8 * 3 * STMT_COST;
+          return v;
+        },
         yield: () => undefined,
       }),
     );

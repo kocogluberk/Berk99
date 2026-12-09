@@ -2233,3 +2233,33 @@ details.dw-api code { font-size: 11px; }
 .cl-conflict { margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: rgba(248, 113, 113, 0.1); border: 1px solid rgba(248, 113, 113, 0.45); }
 .cl-err { color: #fca5a5; font-size: 12px; }
 .cl-empty p { line-height: 1.5; }
+
+/* Teknik bilgi kartı: sekmeler ve ayrıntılı bölümler */
+.ds-card { display: flex; flex-direction: column; max-height: min(88vh, 900px); }
+.ds-content { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.ds-tabs { display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; flex: none; }
+.ds-tabs button { border: 0; background: transparent; padding: 9px 12px; font: 500 12.5px var(--ui); color: var(--muted); border-bottom: 2px solid transparent; border-radius: 0; white-space: nowrap; }
+.ds-tabs button[aria-selected='true'] { color: var(--text-strong); border-bottom-color: var(--accent); }
+.ds-col > div > p { font-size: 12.5px; line-height: 1.6; }
+.ds-note { font-size: 11.5px !important; margin: 0 0 4px; }
+.ds-scroll { overflow-x: auto; }
+.ds-elec th, .ds-elec td { font-size: 11.5px; padding: 4px 6px; white-space: nowrap; }
+.ds-elec tbody th { white-space: normal; min-width: 120px; }
+.ds-elec td:nth-child(2) { white-space: normal; font-family: var(--ui); color: var(--muted); min-width: 90px; }
+.ds-trouble th { width: auto !important; }
+.ds-trouble td { font-family: var(--ui) !important; font-size: 12px; vertical-align: top; }
+.ds-trouble td:first-child { width: 36%; color: var(--text-strong); }
+.ds-formulas { display: grid; gap: 8px; }
+.ds-f { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--input-bg); }
+.ds-f-name { font: 600 11px var(--ui); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.ds-f-expr { font: 600 14px var(--mono); color: var(--text-strong); margin: 4px 0 2px; overflow-x: auto; }
+.ds-f-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.ds-ex { border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; }
+.ds-ex-title { font-weight: 600; font-size: 13px; color: var(--text-strong); }
+.ds-ex-h { font: 600 11px var(--ui); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 8px; }
+.ds-ex ol, .ds-col ol { padding-left: 20px; margin: 4px 0; }
+.ds-ex li, .ds-col ol li { font-size: 12.5px; line-height: 1.55; }
+.ds-ex-res { margin-top: 8px; padding: 6px 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 12%, transparent); font: 600 12.5px var(--mono); color: var(--text-strong); }
+.ds-code { margin: 4px 0; padding: 10px 12px; background: var(--input-bg); border: 1px solid var(--line); border-radius: var(--radius); font: 12px/1.5 var(--mono); overflow-x: auto; white-space: pre; max-height: 360px; }
+@media (max-width: 860px) { .ds-body-wrap.ds-main { grid-template-columns: 1fr; } .ds-tabs { padding: 0 8px; } }
+@media (max-width: 860px) { .ds-main:not([data-tab='gen']) > .ds-col:last-child { display: none; } }

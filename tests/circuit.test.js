@@ -96,3 +96,16 @@ test('JSON ile kaydet / aç aynı sonucu verir', () => {
   const added = c2.addComponent('resistor');
   assert.ok(!c.components.some((x) => x.id === added.id));
 });
+
+test('ayrı toprak sembolleri aynı düğümdür (aralarında kablo gerekmez)', () => {
+  const c = new Circuit();
+  const b = c.addComponent('battery', { voltage: 9, internalR: 0.01 }, { x: 0, z: 0 });
+  const r = c.addComponent('resistor', { resistance: 1000 }, { x: 10, z: 0 });
+  const g1 = c.addComponent('ground', {}, { x: 0, z: 10 });
+  const g2 = c.addComponent('ground', {}, { x: 10, z: 10 });
+  c.addWire({ id: b.id, t: 0 }, { id: r.id, t: 0 });
+  c.addWire({ id: r.id, t: 1 }, { id: g2.id, t: 0 });
+  c.addWire({ id: b.id, t: 1 }, { id: g1.id, t: 0 });
+  const I = Math.abs(c.solve().comp.get(r.id).I);
+  assert.ok(Math.abs(I - 0.009) < 1e-4, String(I));
+});

@@ -1,3 +1,7 @@
+import { PRICES as R4A } from './parts/r4a.js';
+import { PRICES as R4B } from './parts/r4b.js';
+import { PRICES as R4C } from './parts/r4c.js';
+
 // Tahmini birim fiyatlar (TL). Piyasaya göre değişir; kullanıcı tabloda düzenleyebilir.
 export const PRICES = {
   battery: 40, dcsupply: 0, ground: 0, note: 0, resistor: 1, potentiometer: 15, ldr: 5, ntc: 8, capacitor: 2, electrolytic: 4,
@@ -17,4 +21,7 @@ export const PRICES = {
   tcrt5000: 20, waterlevel: 15, mq135: 60, mq7: 60, ldrmod: 15, max4466: 70, uvsensor: 120, adxl335: 150, flex: 450, fsr: 280,
   wheelenc: 35, linearray5: 110, sharpir: 260, tcs34725: 180,
   lipo4s: 1150, esc: 450, bldc: 760, hx711: 220,
+  ...R4A,
+  ...R4B,
+  ...R4C,
 };

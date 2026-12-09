@@ -69,6 +69,68 @@ export function pinDiagram(def, comp) {
 }
 
 let modal = null;
+let moreMod = null;
+let tab = 'gen';
+const loadMore = () => (moreMod ??= import('../parts/sheets/index.js').catch(() => null));
+
+const kv = (rows) => `<table class="tbl ds-tbl"><tbody>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`;
+const list = (arr, cls = '') => `<ul${cls ? ` class="${cls}"` : ''}>${arr.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>`;
+const sec = (title, html) => (html ? `<h3>${esc(title)}</h3>${html}` : '');
+
+/** Sekme içerikleri: temel kart (ds) + ayrıntılı kart (more). */
+export function sheetSections(ds, more, specs) {
+  const m = more || {};
+  const allSpecs = [...specs, ...(m.specsMore || [])];
+  const usage = [...(ds.usage || []), ...(m.usageMore || [])];
+  const cautions = [...(ds.cautions || []), ...(m.cautionsMore || [])];
+  const elec = m.elec?.length
+    ? `<div class="ds-scroll"><table class="tbl ds-tbl ds-elec"><thead><tr><th>Parametre</th><th>Koşul</th><th>min</th><th>tip</th><th>maks</th><th>Birim</th></tr></thead><tbody>${m.elec
+        .map((r) => `<tr>${r.map((v, i) => (i === 0 ? `<th>${esc(v)}</th>` : `<td>${esc(v)}</td>`)).join('')}</tr>`)
+        .join('')}</tbody></table></div>`
+    : '';
+  const formulas = m.formulas?.length
+    ? `<div class="ds-formulas">${m.formulas.map((f) => `<div class="ds-f"><div class="ds-f-name">${esc(f.name)}</div><div class="ds-f-expr">${esc(f.expr)}</div>${f.note ? `<div class="ds-f-note">${esc(f.note)}</div>` : ''}</div>`).join('')}</div>`
+    : '';
+  const ex = m.example;
+  const example = ex
+    ? `<div class="ds-ex"><div class="ds-ex-title">${esc(ex.title)}</div>${ex.given?.length ? `<div class="ds-ex-h">Verilenler</div>${list(ex.given)}` : ''}${ex.steps?.length ? `<div class="ds-ex-h">Çözüm</div><ol>${ex.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}${ex.result ? `<div class="ds-ex-res">${esc(ex.result)}</div>` : ''}</div>`
+    : '';
+  const code = m.code ? `${m.code.title ? `<p class="muted">${esc(m.code.title)}</p>` : ''}<pre class="ds-code"><code>${esc(m.code.src)}</code></pre>` : '';
+  const trouble = m.trouble?.length
+    ? `<table class="tbl ds-tbl ds-trouble"><thead><tr><th>Belirti</th><th>Olası neden ve çözüm</th></tr></thead><tbody>${m.trouble.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table>`
+    : '';
+  const equiv = m.equiv?.length
+    ? `<table class="tbl ds-tbl ds-trouble"><thead><tr><th>Parça</th><th>Fark</th></tr></thead><tbody>${m.equiv.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table>`
+    : '';
+  return {
+    gen: [
+      (m.overview || []).map((p) => `<p>${esc(p)}</p>`).join(''),
+      sec('Nasıl çalışır?', ds.principle ? `<p>${esc(ds.principle)}</p>` : ''),
+      sec('Tipik kullanım', usage.length ? list(usage) : ''),
+    ].join(''),
+    tech: [
+      sec('Teknik değerler', allSpecs.length ? kv(allSpecs) : ''),
+      sec('Mutlak en yüksek değerler', m.absmax?.length ? `<p class="muted ds-note">Bu değerler kısa süre için bile aşılmamalıdır; aşılırsa parça kalıcı hasar görebilir.</p>${kv(m.absmax)}` : ''),
+      sec('Elektriksel karakteristikler', elec),
+      sec('Kılıf ve ölçüler', m.package?.length ? kv(m.package) : ''),
+      sec('Formüller', formulas),
+    ].join(''),
+    app: [sec('Çözümlü örnek', example), sec('Kod örneği', code), sec('Dikkat', cautions.length ? list(cautions, 'ds-warn') : '')].join(''),
+    test: [
+      sec('Sağlamlık testi', m.test?.length ? `<ol>${m.test.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''),
+      sec('Sorun giderme', trouble),
+      sec('Eşdeğerler ve alternatifler', equiv),
+      sec('Simülatörde', m.sim ? `<p>${esc(m.sim)}</p>` : ''),
+    ].join(''),
+  };
+}
+
+const TABS = [
+  ['gen', 'Genel'],
+  ['tech', 'Teknik'],
+  ['app', 'Uygulama'],
+  ['test', 'Test ve sorunlar'],
+];
 
 export function openDatasheet(type, comp) {
   const def = getPart(type);
@@ -83,6 +145,15 @@ export function openDatasheet(type, comp) {
     document.body.appendChild(modal);
     modal.addEventListener('click', (e) => {
       if (e.target === modal || e.target.closest('.ds-close')) modal.hidden = true;
+      const tb = e.target.closest('[data-dstab]');
+      if (tb) {
+        tab = tb.dataset.dstab;
+        modal.querySelectorAll('[data-dstab]').forEach((b) => b.setAttribute('aria-selected', String(b === tb)));
+        modal.querySelectorAll('[data-dspane]').forEach((p) => (p.hidden = p.dataset.dspane !== tab));
+        const main = modal.querySelector('.ds-main');
+        if (main) main.dataset.tab = tab;
+        modal.querySelector('.ds-main')?.scrollTo?.(0, 0);
+      }
     });
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !modal.hidden) modal.hidden = true;
@@ -91,26 +162,34 @@ export function openDatasheet(type, comp) {
   const pinRows = terms
     .map((t, i) => `<tr><td class="mono">${t.pin ?? i + 1}</td><td><b>${esc(t.name)}</b></td><td>${esc(pinDesc(ds.pins, t.name))}</td></tr>`)
     .join('');
+  const pinCol = terms.length ? `<h3>Pin şeması</h3>${pinDiagram(def, c)}<table class="tbl ds-tbl ds-pins"><thead><tr><th>#</th><th>Pin</th><th>Görev</th></tr></thead><tbody>${pinRows}</tbody></table>` : '';
+  const render = (more) => {
+    const S = sheetSections(ds, more, specs);
+    const tabs = TABS.filter(([k]) => S[k]);
+    if (!tabs.some(([k]) => k === tab)) tab = 'gen';
+    return `<div class="ds-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-dstab="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>
+      <div class="ds-body-wrap ds-main" data-tab="${tab}">
+        <div class="ds-col">
+          ${tabs.map(([k]) => `<div data-dspane="${k}"${k === tab ? '' : ' hidden'}>${k === 'gen' && def.desc ? `<p class="ds-desc">${esc(def.desc)}</p>` : ''}${S[k]}</div>`).join('')}
+        </div>
+        <div class="ds-col">${pinCol}</div>
+      </div>`;
+  };
   modal.innerHTML = `
     <div class="modal-card ds-card" role="dialog" aria-modal="true" aria-label="Teknik bilgi">
       <div class="modal-head">
         <div class="ds-title"><span class="lib-ico">${partGlyph(def)}</span><div><h2>${esc(def.name)}</h2><p class="muted">${esc(def.category)} · teknik bilgi kartı${comp ? ` · ${esc(comp.label)}` : ''}</p></div></div>
         <button class="ds-close" title="Kapat (Esc)">✕</button>
       </div>
-      <div class="ds-body-wrap">
-        <div class="ds-col">
-          ${def.desc ? `<p class="ds-desc">${esc(def.desc)}</p>` : ''}
-          ${specs.length ? `<h3>Teknik değerler</h3><table class="tbl ds-tbl"><tbody>${specs.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>` : ''}
-          ${ds.principle ? `<h3>Nasıl çalışır?</h3><p>${esc(ds.principle)}</p>` : ''}
-          ${ds.usage?.length ? `<h3>Tipik kullanım</h3><ul>${ds.usage.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}
-          ${ds.cautions?.length ? `<h3>Dikkat</h3><ul class="ds-warn">${ds.cautions.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}
-        </div>
-        <div class="ds-col">
-          ${terms.length ? `<h3>Pin şeması</h3>${pinDiagram(def, c)}` : ''}
-          ${terms.length ? `<table class="tbl ds-tbl ds-pins"><thead><tr><th>#</th><th>Pin</th><th>Görev</th></tr></thead><tbody>${pinRows}</tbody></table>` : ''}
-        </div>
-      </div>
+      <div class="ds-content">${render(null)}</div>
     </div>`;
   modal.hidden = false;
   modal.querySelector('.ds-close').focus();
+  const token = {};
+  modal._token = token;
+  loadMore().then((mod) => {
+    const more = mod?.moreOf(type);
+    if (!more || modal._token !== token || modal.hidden) return;
+    modal.querySelector('.ds-content').innerHTML = render(more);
+  });
 }

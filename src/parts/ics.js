@@ -182,7 +182,12 @@ function gateChip(type, chip, name, fn, symbol) {
       st.out = out;
       return true;
     },
-    warn: (c, st) => (st.vcc >= 2 && st.floatIn ? `${c.label}: bağlı olmayan (boşta) giriş var — CMOS girişleri boşta bırakılmamalı.` : null),
+    warn: (c, st) =>
+      st.vcc > 6.3
+        ? `${c.label}: besleme ${st.vcc.toFixed(1)} V — 74HC serisi en fazla 6 V ister.`
+        : st.vcc >= 2 && st.floatIn
+          ? `${c.label}: bağlı olmayan (boşta) giriş var — CMOS girişleri boşta bırakılmamalı.`
+          : null,
   };
 }
 

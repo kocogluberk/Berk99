@@ -15,12 +15,13 @@ export const C_CLASSES = [
   'Servo', 'LiquidCrystal_I2C', 'DHT', 'Adafruit_NeoPixel', 'Stepper', 'TwoWire', 'SoftwareSerial', 'Adafruit_SSD1306', 'Keypad', 'TM1637Display', 'LedControl', 'MPU6050', 'IRrecv',
   'MFRC522', 'RF24', 'RTC_DS3231', 'RTC_DS1307', 'Adafruit_BMP280', 'BH1750', 'QMC5883LCompass', 'TinyGPSPlus', 'Adafruit_TCS34725', 'HX711',
   'WebServer', 'WiFiClient', 'PubSubClient', // ESP32 Wi-Fi
+  'OneWire', 'DallasTemperature', 'MAX6675', 'Adafruit_INA219', 'Adafruit_ADS1115', 'Adafruit_MCP4725', 'VL53L0X', 'Adafruit_MLX90614', // r4c modülleri
 ];
 const CLASS_SET = new Set(C_CLASSES);
 
 export const FLOAT_FUNCS = new Set(['sqrt', 'pow', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'log', 'log10', 'fabs', 'floor', 'ceil', 'round', 'fmod', 'radians', 'degrees', 'float']);
 // float döndüren kütüphane metotları (Serial.print 2 basamakla yazar, tamsayı bölmesi yapılmaz)
-const FLOAT_METHODS = new Set(['toFloat', 'parseFloat', 'readTemperature', 'readHumidity', 'computeHeatIndex', 'readPressure', 'readAltitude', 'seaLevelForAltitude', 'readLightLevel', 'getTemperature', 'getAngleX', 'getAngleY', 'getAngleZ', 'getAccX', 'getAccY', 'getAccZ', 'getGyroX', 'getGyroY', 'getGyroZ', 'getTemp', 'get_units', 'get_value', 'get_scale', 'lat', 'lng', 'kmph', 'mps', 'knots', 'meters', 'hdop']);
+const FLOAT_METHODS = new Set(['toFloat', 'parseFloat', 'readTemperature', 'readHumidity', 'computeHeatIndex', 'readPressure', 'readAltitude', 'seaLevelForAltitude', 'readLightLevel', 'getTemperature', 'getAngleX', 'getAngleY', 'getAngleZ', 'getAccX', 'getAccY', 'getAccZ', 'getGyroX', 'getGyroY', 'getGyroZ', 'getTemp', 'get_units', 'get_value', 'get_scale', 'lat', 'lng', 'kmph', 'mps', 'knots', 'meters', 'hdop', 'getTempCByIndex', 'getTempFByIndex', 'getTempC', 'getTempF', 'readCelsius', 'readFahrenheit', 'getBusVoltage_V', 'getShuntVoltage_mV', 'getCurrent_mA', 'getPower_mW', 'computeVolts', 'readObjectTempC', 'readAmbientTempC', 'readObjectTempF', 'readAmbientTempF']);
 const STRING_FUNCS = new Set(['String']);
 // metin döndüren metotlar (+ birleştirme ve Serial.print doğru çalışsın)
 const STRING_METHODS = new Set(['readString', 'readStringUntil', 'substring', 'toUpperCase', 'toLowerCase', 'toString', 'localIP', 'softAPIP', 'gatewayIP', 'subnetMask', 'macAddress', 'SSID', 'getHostname', 'arg', 'argName', 'uri', 'scanSSID']);

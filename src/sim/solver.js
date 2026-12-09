@@ -75,6 +75,16 @@ export function compile(circuit) {
     }
   }
 
+  // 2b) Bütün toprak sembolleri aynı düğümdür (şemadaki gibi; aralarında kablo gerekmez)
+  let gnd0 = null;
+  for (const c of comps) {
+    if (!getPart(c.type).isGround) continue;
+    const i = keyIdx.get(termKey(c.id, 0));
+    if (i === undefined) continue;
+    if (gnd0 == null) gnd0 = i;
+    else union(gnd0, i);
+  }
+
   // 3) Breadboard'a takılı bacaklar
   const elev = new Map();
   const inserted = new Map(); // termKey -> delik anahtarı

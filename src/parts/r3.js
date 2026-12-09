@@ -56,7 +56,7 @@ const XOR = (a, b) => a !== b;
 const NOT = (a) => !a;
 
 /** Kapı entegresi: pins (isimler), gates [[giriş…, çıkış]], besleme indeksleri. */
-function gateIC({ type, name, desc, pins, gates, fn, vcc = 13, gnd = 6, vmin = 2, vmax = 6, outR = 40, cmos4000 = false }) {
+function gateIC({ type, name, desc, pins, gates, fn, vcc = 13, gnd = 6, vmin = 2, vmax = 6, outR = 40, cmos4000 = false, schmitt = false }) {
   return {
     type,
     name,
@@ -83,7 +83,9 @@ function gateIC({ type, name, desc, pins, gates, fn, vcc = 13, gnd = 6, vmin = 2
       st.floatIn = false;
       const out = gates.map((g) => {
         const ins = g.slice(0, -1).map((t) => {
-          const l = inLevel(S, t, gnd, v, 0);
+          // Schmitt girişi: eşikler arasında önceki seviyeyi korur (histerezis)
+          const l = inLevel(S, t, gnd, v, schmitt ? (st.inl?.[t] ?? 0) : 0);
+          if (schmitt && l != null) (st.inl ??= {})[t] = l;
           if (l == null) st.floatIn = true;
           return l ?? 0;
         });
@@ -107,7 +109,7 @@ const CD = (o) => gateIC({ vmin: 3, vmax: 18, outR: 400, cmos4000: true, ...o })
 
 const LOGIC = [
   HC({ type: 'hc02', name: 'NOR kapısı (74HC02)', desc: 'Dört adet 2 girişli NOR kapısı. Dikkat: pin sırası 74HC00’dan farklıdır — çıkışlar (1Y, 2Y) girişlerden önce gelir. Pin 14 VCC, pin 7 GND.', pins: QUAD74_02, gates: G_02, fn: NOR }),
-  HC({ type: 'hc14', name: 'Schmitt tetikli DEĞİL (74HC14)', desc: 'Altı adet histerezisli evirici. Yavaş değişen ya da gürültülü sinyalleri temiz kare dalgaya çevirir; RC ile osilatör kurulur. Pin 14 VCC, pin 7 GND.', pins: HEX, gates: G_HEX, fn: NOT }),
+  HC({ type: 'hc14', name: 'Schmitt tetikli DEĞİL (74HC14)', desc: 'Altı adet histerezisli evirici. Yavaş değişen ya da gürültülü sinyalleri temiz kare dalgaya çevirir; RC ile osilatör kurulur. Pin 14 VCC, pin 7 GND.', pins: HEX, gates: G_HEX, fn: NOT, schmitt: true }),
   HC({ type: 'hc10', name: '3 girişli NAND (74HC10)', desc: 'Üç adet 3 girişli NAND kapısı. Üç koşul birden sağlanınca çıkış LOW olur. Pin 14 VCC, pin 7 GND.', pins: TRIPLE3, gates: G_TRI3, fn: NAND }),
   HC({ type: 'hc11', name: '3 girişli AND (74HC11)', desc: 'Üç adet 3 girişli AND kapısı. Pin 14 VCC, pin 7 GND.', pins: TRIPLE3, gates: G_TRI3, fn: AND }),
   HC({ type: 'hc27', name: '3 girişli NOR (74HC27)', desc: 'Üç adet 3 girişli NOR kapısı. Pin 14 VCC, pin 7 GND.', pins: TRIPLE3, gates: G_TRI3, fn: NOR }),
@@ -117,7 +119,7 @@ const LOGIC = [
   CD({ type: 'cd4070', name: 'XOR kapısı (CD4070)', desc: 'CMOS dört adet 2 girişli özel VEYA. 3–18 V. Pin 14 VDD, pin 7 VSS.', pins: CD_QUAD, gates: G_CD, fn: XOR }),
   CD({ type: 'cd4071', name: 'OR kapısı (CD4071)', desc: 'CMOS dört adet 2 girişli VEYA. 3–18 V. Pin 14 VDD, pin 7 VSS.', pins: CD_QUAD, gates: G_CD, fn: OR }),
   CD({ type: 'cd4081', name: 'AND kapısı (CD4081)', desc: 'CMOS dört adet 2 girişli VE. 3–18 V. Pin 14 VDD, pin 7 VSS.', pins: CD_QUAD, gates: G_CD, fn: AND }),
-  CD({ type: 'cd4093', name: 'Schmitt NAND (CD4093)', desc: 'CMOS dört adet Schmitt tetikli NAND. Tek kapı + RC ile osilatör, gürültülü buton girişlerini temizleme. Pin 14 VDD, pin 7 VSS.', pins: CD_QUAD, gates: G_CD, fn: NAND }),
+  CD({ type: 'cd4093', name: 'Schmitt NAND (CD4093)', desc: 'CMOS dört adet Schmitt tetikli NAND. Tek kapı + RC ile osilatör, gürültülü buton girişlerini temizleme. Pin 14 VDD, pin 7 VSS.', pins: CD_QUAD, gates: G_CD, fn: NAND, schmitt: true }),
 ];
 
 // ---------------------------------------------------------------- op-amp / karşılaştırıcı (genel)

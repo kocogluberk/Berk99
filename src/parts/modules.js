@@ -293,7 +293,7 @@ export const PARTS = [
     name: 'Toprak nem sensörü',
     prefix: 'SM',
     category: 'Modüller',
-    desc: 'Analog çıkışlı nem sensörü: toprak ıslandıkça AO gerilimi artar (0–VCC). Bir analog girişe (A0) bağla.',
+    desc: 'Analog çıkışlı nem sensörü: toprak kuruyken AO ≈ VCC, ıslandıkça gerilim azalır. Bir analog girişe (A0) bağla.',
     terminals: row(['VCC', 'GND', 'AO']),
     defaults: () => ({ moisture: 30 }),
     schema: [{ key: 'moisture', label: 'Nem', kind: 'range', unit: '%', min: 0, max: 100, step: 1 }],

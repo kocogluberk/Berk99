@@ -17,12 +17,15 @@ import { MODELS as REAL_MOD_B } from './real/modulesB.js';
 import { MODELS as REAL_NEW } from './real/newparts.js';
 import { MODELS as REAL_ROBOT } from './real/robotparts.js';
 import { MODELS as REAL_DRONE } from './real/droneparts.js';
+import { MODELS as REAL_R4A } from './real/r4a.js';
+import { MODELS as REAL_R4B } from './real/r4b.js';
+import { MODELS as REAL_R4C } from './real/r4c.js';
 import { getPart, localTerminals } from '../parts/index.js';
 import { WIRE_Y, mergeStatic } from './common.js';
 import { surfStd } from './real/surface.js';
 import { addStations } from './real/stations.js';
 
-const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE, ...REAL_POWER, ...REAL_OUTPUT, ...REAL_MOD_A, ...REAL_MOD_B, ...REAL_NEW, ...REAL_ROBOT, ...REAL_DRONE };
+const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE, ...REAL_POWER, ...REAL_OUTPUT, ...REAL_MOD_A, ...REAL_MOD_B, ...REAL_NEW, ...REAL_ROBOT, ...REAL_DRONE, ...REAL_R4A, ...REAL_R4B, ...REAL_R4C };
 
 // paylaşılan geometriler: sahne yeniden kurulurken dispose edilip GPU'ya yeniden yüklenmesinler
 const markerGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.06, 18);

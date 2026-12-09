@@ -417,7 +417,7 @@ const CD4017 = {
   name: 'Onluk sayıcı (CD4017)',
   prefix: 'U',
   category: 'Entegre',
-  desc: 'Her saat (CLK) yükselen kenarında sıradaki çıkışı HIGH yapar: Q0 → Q1 → … → Q9 → Q0. RST HIGH olunca Q0’a döner, INH HIGH iken sayma durur. 555 ile birlikte yürüyen ışık yapılır. VDD 3–15 V.',
+  desc: 'Her saat (CLK) yükselen kenarında sıradaki çıkışı HIGH yapar: Q0 → Q1 → … → Q9 → Q0. RST HIGH olunca Q0’a döner, INH HIGH iken sayma durur. 555 ile birlikte yürüyen ışık yapılır. VDD 3–18 V.',
   terminals: P4017,
   defaults: () => ({}),
   initState: () => ({ n: 0, clk: 0, vcc: 0 }),
@@ -562,9 +562,10 @@ const L293D = {
     st.vcc = vcc;
     if (vcc < 4) return was;
     const out = CH293.map((ch) => {
-      const en = S.floating(ch.en) ? 1 : inLevel(S, ch.en, 3, 5, 0) ?? 0;
+      // TTL uyumlu girişler: VIH ≈ 2,3 V, VIL ≈ 1,5 V (3,3 V mantıkla sürülebilir)
+      const en = S.floating(ch.en) ? 1 : inLevel(S, ch.en, 3, 3.3, 0) ?? 0;
       if (!en) return null;
-      return inLevel(S, ch.a, 3, 5, 0) ?? 0;
+      return inLevel(S, ch.a, 3, 3.3, 0) ?? 0;
     });
     if (was && out.every((v, i) => v === st.out[i])) return false;
     st.out = out;

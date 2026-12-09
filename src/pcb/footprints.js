@@ -9,7 +9,7 @@ export const PITCH = 2.54;
 /** Kartın üzerine konmayıp kabloyla bağlanan parçalar → konnektör */
 const OFF_BOARD = new Set([
   'battery', 'dcsupply', 'solar', 'lipo', 'acsource', 'motor', 'lamp', 'fan', 'pump', 'solenoid', 'peltier',
-  'electromagnet', 'ttmotor', 'speaker', 'rgbstrip', 'vibmotor', 'laser', 'servo', 'stepper', 'transformer',
+  'electromagnet', 'ttmotor', 'speaker', 'rgbstrip', 'vibmotor', 'laser', 'servo', 'stepper', 'transformer', 'ssr',
 ]);
 
 /** Ayak izinin türü: 'tht' (parça doğrudan karta), 'header' (modül/kart başlıkla takılır), 'conn' (kart dışı, kabloyla) */
@@ -41,7 +41,7 @@ export function footprintOf(comp) {
   const many = pts.length >= 6 || kind !== 'tht';
   let size = many ? 1.6 : 1.8;
   let drill = many ? 0.8 : 0.9;
-  if (['relay', 'lm7805', 'lm7809', 'lm7812', 'lm317', 'tip120', 'bridge', 'fuse', 'term2', 'term3', 'barreljack', 'transformer', 'triac', 'scr'].includes(comp.type)) {
+  if (['relay', 'lm7805', 'lm7809', 'lm7812', 'lm7905', 'lm317', 'shunt', 'tip120', 'bridge', 'fuse', 'term2', 'term3', 'barreljack', 'transformer', 'triac', 'scr'].includes(comp.type)) {
     size = 2;
     drill = 1;
   }
