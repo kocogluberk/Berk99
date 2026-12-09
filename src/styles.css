@@ -2449,3 +2449,8 @@ details.dw-api code { font-size: 11px; }
   .pe-len { margin-left: 0; }
 }
 .pe-len[hidden] { display: none; }
+/* Mekân tasarımı: alt başlık ve açılır bilgi */
+.calc-out .calc-sub { margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
+.calc-more { margin: 8px 0; border: 1px solid var(--border, rgba(127, 127, 160, 0.25)); border-radius: 10px; padding: 6px 10px; background: var(--surface-2, rgba(127, 127, 160, 0.06)); }
+.calc-more > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; padding: 2px 0; }
+.calc-more[open] > summary { margin-bottom: 6px; }

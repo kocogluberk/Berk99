@@ -14,6 +14,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { luxGrid, lampGrid, heatRGB, dropColor, pathLength, pointAt, lineLayout, apartmentLayout, lampsOn, onHoursUntil, daylight, clockText, roomInstall, CIRCUIT_COLORS } from './room-model.js';
 import { fixtureById, beamM, FIXTURE_TYPES } from './fixtures.js';
 import { socketById } from './sockets.js';
+import { socketCount, socketFor } from './install-calcs.js';
 import { check, clampIn, clearances, findSpot, footprint, hasPanel, loadFinish, loadSaved, resolveLayout, roomGeo, snapFloor, storeFinish, storeSaved, windowFor } from './room-layout.js';
 import { edgeFor, edgeNear, mainEdge, makeShape, offsetPts } from './room-shape.js';
 import { EYE, RUN_SPEED, WALK_SPEED, freeAt, moveVector, startSpot, startYaw, stepWalk, walkBlockers } from './room-walk.js';
@@ -200,6 +201,8 @@ export class RoomSim {
         <span class="rs-tools">
           <button type="button" class="small ghost rs-heat" aria-pressed="false" title="${esc(this.t('Zeminde aydınlık haritasını göster / gizle'))}">🌡 <span>${esc(this.t('Isı haritası'))}</span></button>
           <button type="button" class="small ghost rs-wire" aria-pressed="false" title="${esc(this.t('Duvarları saydamlaştır: kablolar nereden geçiyor?'))}">🔌 <span>${esc(this.t('Tesisat'))}</span></button>
+          <button type="button" class="small ghost rs-insp" data-insp="fixture" aria-pressed="false" hidden title="${esc(this.t('Seçili armatürü yakından incele; tekrar basınca odaya döner'))}">🔍💡 <span>${esc(this.t('Armatür'))}</span></button>
+          <button type="button" class="small ghost rs-insp" data-insp="socket" aria-pressed="false" hidden title="${esc(this.t('Seçili prizi yakından incele; tekrar basınca odaya döner'))}">🔍🔌 <span>${esc(this.t('Priz'))}</span></button>
           <button type="button" class="small ghost rs-paint" aria-expanded="false" title="${esc(this.t('Zemin ve duvar rengi'))}">🎨 <span>${esc(this.t('Renkler'))}</span></button>
           <button type="button" class="small ghost rs-move" aria-pressed="false" hidden title="${esc(this.t('Eşya ekle, taşı, döndür, kaldır'))}">🛋 <span>${esc(this.t('Eşyalar'))}</span></button>
           <button type="button" class="small ghost rs-walk" aria-pressed="false" hidden title="${esc(this.t('Odanın içinde bir insan gibi yürü'))}">🚶 <span>${esc(this.t('Yürü'))}</span></button>
@@ -290,6 +293,8 @@ export class RoomSim {
     for (const b of this.el.querySelectorAll('.rs-sz')) b.addEventListener('click', () => this.resizeSel(+b.dataset.d));
     this.el.querySelector('.rs-dup').addEventListener('click', () => this.duplicateSel());
     this.el.querySelector('.rs-ed-reset').addEventListener('click', () => this.editSel({ color: null, scale: 1 }));
+    this.inspBtns = [...this.el.querySelectorAll('.rs-insp')];
+    for (const b of this.inspBtns) b.addEventListener('click', () => this.setInspect(this.inspect === b.dataset.insp ? null : b.dataset.insp));
     this.paintBtn = this.el.querySelector('.rs-paint');
     this.finEl = this.el.querySelector('.rs-finish');
     this.paintBtn.addEventListener('click', () => this.showFinish(this.finEl.hidden));
@@ -343,7 +348,12 @@ export class RoomSim {
     // başka bir kısma geçip dönünce önizleme bırakıldığı gibi açılır
     this.viewMem ||= {};
     if (!same && this.walking) this.setWalking(false);
-    if (!same && this.data) this.viewMem[this.data.kind] = this.viewState();
+    if (!same && this.data) this.viewMem[this.data.kind] = this.inspect ? { xray: this.roomXray ?? false, heat: this.heat, cam: this.roomCam } : this.viewState();
+    if (!same && this.inspect) {
+      this.inspect = null;
+      this.roomCam = null;
+      this.roomXray = undefined;
+    }
     let mem = null;
     if (!same && sim) {
       mem = this.viewMem[sim.kind] || null;
@@ -362,6 +372,25 @@ export class RoomSim {
     }
     this.build(!same && !mem?.cam);
     if (mem?.cam) this.restoreCam(mem.cam);
+  }
+
+  /** Seçili armatürü / prizi yakından göster (null: odaya dön); oda kamerası korunur */
+  setInspect(what) {
+    if (!this.data || this.data.kind !== 'lux') return;
+    if (this.walking) this.setWalking(false);
+    if (this.moving) this.setMoving(false);
+    if (!this.inspect) this.roomCam = this.viewState().cam;
+    this.inspect = what;
+    const xr = this.xray;
+    if (what) this.xray = what === 'socket';
+    else this.xray = this.roomXray ?? false;
+    if (what && this.roomXray === undefined) this.roomXray = xr;
+    this.build(true);
+    if (!what) {
+      this.roomXray = undefined;
+      if (this.roomCam) this.restoreCam(this.roomCam);
+      this.roomCam = null;
+    }
   }
 
   viewState() {
@@ -732,7 +761,21 @@ export class RoomSim {
     this.scene.background = new THREE.Color(0x111428);
     this.scene.environmentIntensity = 0.3;
     this.renderer.toneMappingExposure = 1;
-    ({ lux: this.buildLux, line: this.buildLine, cable: this.buildCable, demand: this.buildDemand, energy: this.buildEnergy, fixture: this.buildFixture, socket: this.buildSocket })[d.kind]?.call(this, d);
+    // mekân tasarımında seçili armatür ya da priz odadan çıkmadan yakından incelenebilir
+    const insp = d.kind === 'lux' && this.inspect ? (this.inspect === 'fixture' ? (d.fixture ? { kind: 'fixture', id: d.fixture } : null) : { kind: 'socket', id: d.socket || 'schuko' }) : null;
+    if (d.kind === 'lux' && this.inspect && !insp) this.inspect = null;
+    for (const b of this.inspBtns) {
+      b.hidden = d.kind !== 'lux' || (b.dataset.insp === 'fixture' && !d.fixture);
+      const on = this.inspect === b.dataset.insp;
+      b.setAttribute('aria-pressed', String(on));
+      b.querySelector('span').textContent = on ? this.t('Odaya dön') : this.t(b.dataset.insp === 'fixture' ? 'Armatür' : 'Priz');
+    }
+    if (insp) {
+      this.heatBtn.hidden = true;
+      this.wireBtn.hidden = false;
+    }
+    const v = insp || d;
+    ({ lux: this.buildLux, line: this.buildLine, cable: this.buildCable, demand: this.buildDemand, energy: this.buildEnergy, fixture: this.buildFixture, socket: this.buildSocket })[v.kind]?.call(this, v);
     this.applyXray();
     if (this.paintBtn.hidden && !this.finEl.hidden) this.showFinish(false);
     this.renderer.shadowMap.needsUpdate = true;
@@ -1951,7 +1994,7 @@ export class RoomSim {
     // oda planı: dikdörtgen değilse çokgen (armatürler plan parçalarına dağıtılmış olarak gelir)
     const sh = d.shape ? makeShape(d.shape) : null;
     const poly = sh && !sh.rect ? sh : null;
-    const pts = poly && d.lamps?.length ? d.lamps : lampGrid(L, W, nx, ny);
+    const pts = d.lamps?.length ? d.lamps : lampGrid(L, W, nx, ny);
     const g = luxGrid({ L, W, H, nx, ny, flux, work, Eact, m, drop, lamps: pts, shape: poly });
     let floorMat = null;
     const top = Math.max(g.max, E * 1.25);
@@ -2038,7 +2081,8 @@ export class RoomSim {
     this.scene.background = new THREE.Color(0x0e1224);
     // tesisat
     const special = { kitchen: 'firin', bath: null, corridor: null, workshop: null, store: null }[room];
-    const sockLook = room === 'bath' ? 'ip44' : room === 'child' || room === 'class' ? 'schuko-child' : room === 'study' ? 'usb' : room === 'workshop' || room === 'store' ? 'surface' : 'schuko';
+    const sk = socketFor(d.socket, room);
+    const sockLook = sk.look === 'popup' ? 'schuko' : sk.look;
     const inst = roomInstall({
       L,
       W,
@@ -2046,8 +2090,8 @@ export class RoomSim {
       room,
       shape: poly,
       lamps: pts,
-      sockets: Math.max(3, Math.min(10, Math.round((poly ? poly.P : 2 * (L + W)) / 3.2))),
-      socketH: (socketById(sockLook) || socketById(sockLook === 'surface' ? 'surface-ip54' : 'schuko'))?.h ?? 0.4,
+      sockets: d.sockets ?? socketCount(room, poly ? poly.A : L * W),
+      socketH: sk.h ?? 0.4,
       special: special === undefined ? 'klima' : special,
       weak: ['living', 'study', 'class', 'shop'].includes(room),
       panel: hasPanel(room),

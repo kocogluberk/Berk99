@@ -147,15 +147,53 @@ test('lümen hesaplayıcısı model seçince akı/güç alanlarını doldurur; d
   // dolaylı şerit: aynı hedef için daha çok armatür
   const strip = lux.run({ ...base, fixture: 'st-96', flux: '5000', watt: '48' }).sim;
   const plain = lux.run({ ...base, fixture: 'custom', flux: '5000', watt: '48' }).sim;
-  assert.ok(strip.nx * strip.ny >= plain.nx * plain.ny);
-  for (const id of ['fixtures', 'sockets']) {
-    const c = INSTALL_CALCS.find((q) => q.id === id);
-    for (const [v] of c.fields[0].options.flatMap((o) => (Array.isArray(o) ? [o] : o.options))) {
-      const r = c.run({ model: v });
-      assert.ok(r.html.length > 300 && !r.html.includes('undefined') && !r.html.includes('NaN'), `${id}:${v}`);
-      assert.equal(r.sim.id, v);
-    }
+  assert.ok(strip.lamps.length >= plain.lamps.length);
+  // mekân tasarımı tek kısım: her armatür ve her priz modeli bilgisiyle birlikte çıkar
+  assert.ok(!INSTALL_CALCS.some((q) => q.id === 'fixtures' || q.id === 'sockets'));
+  const opts = (k) => lux.fields.find((q) => q.k === k).options.flatMap((o) => (Array.isArray(o) ? [o] : o.options));
+  for (const [v] of opts('fixture')) {
+    if (v === 'custom') continue;
+    const r = lux.run({ ...base, fixture: v, ...f.fills(v) });
+    assert.ok(r.html.length > 300 && !r.html.includes('undefined') && !r.html.includes('NaN') && r.html.includes('calc-more'), `armatür ${v}`);
+    assert.equal(r.sim.fixture, v);
+    assert.equal(r.sim.lamps.length, r.sim.lamps.length | 0);
   }
+  for (const [v] of opts('socket')) {
+    const r = lux.run({ ...base, fixture: 'dl-15', flux: '1400', watt: '15', socket: v });
+    assert.ok(r.sim.socket && r.sim.sockets >= 1 && !r.html.includes('NaN'), `priz ${v}`);
+    if (v !== 'auto-room') assert.equal(r.sim.socket, v);
+  }
+  // elle girilen sayılar önerilenin önüne geçer
+  const man = lux.run({ ...base, fixture: 'dl-15', flux: '1400', watt: '15', count: '3', sockets: '2' }).sim;
+  assert.equal(man.lamps.length, 3);
+  assert.equal(man.sockets, 2);
+  assert.match(lux.run({ ...base, fixture: 'dl-15', flux: '1400', watt: '15', count: '0' }).html, /ex-warn/);
+});
+
+test('armatür ve priz sayısı gerçekçi: hedefin %90\'ı kabul, avize odaya bir tane, priz oda türüne göre', async () => {
+  const { lumenMethod, lampRows, socketCount } = await import('../src/ui/install-calcs.js');
+  // 5×4 salon, 150 lx, 1400 lm downlight: N = 4,4 → 4 (ortalama ≥ %90)
+  const r = lumenMethod({ L: 5, W: 4, H: 2.8, E: 150, flux: 1400, watt: 15, refl: 'light', mf: 0.8 });
+  assert.equal(r.N, 4);
+  assert.ok(r.Eact >= 0.9 * 150);
+  // tam ızgara için fazladan armatür eklenmez: 5 → 3 + 2
+  const g = lampRows(5, 6, 4);
+  assert.equal(g.lamps.length, 5);
+  assert.deepEqual([...g.rows].sort(), [2, 3]);
+  for (const [x, z] of g.lamps) assert.ok(Math.abs(x) < 3 && Math.abs(z) < 2);
+  // avize: 20 m² salonda tek
+  const lux = INSTALL_CALCS.find((c) => c.id === 'lux');
+  const ch = lux.run({ L: '5', W: '4', H: '2,8', room: 'living', E: '', refl: 'light', mf: '0.8', fixture: 'ch-5', flux: '2350', watt: '25' });
+  assert.equal(ch.sim.lamps.length, 1);
+  assert.match(ch.html, /tamamla/);
+  // priz: oda türü ve alana göre
+  assert.equal(socketCount('living', 20), 4);
+  assert.equal(socketCount('living', 35), 6);
+  assert.equal(socketCount('bed', 11), 3);
+  assert.equal(socketCount('bath', 6), 1);
+  assert.equal(socketCount('corridor', 5), 1);
+  assert.equal(socketCount('kitchen', 12), 4);
+  for (const room of ['living', 'bed', 'child', 'study', 'kitchen', 'bath', 'corridor', 'class', 'shop', 'workshop', 'store']) for (const A of [4, 12, 20, 40, 120]) assert.ok(socketCount(room, A) >= 1 && socketCount(room, A) <= 10, room);
 });
 
 test('tesisat: her devrede boru, damar renkleri ve nokta sayısı var', () => {

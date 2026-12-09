@@ -2014,5 +2014,15 @@ export const TPL_EN = {
 "↳ R# = # MΩ uygula": "↳ Apply R# = # MΩ",
 "↳ R# = # kΩ uygula": "↳ Apply R# = # kΩ",
 "↳ R# = # mΩ uygula": "↳ Apply R# = # mΩ",
-"↳ R# = # Ω uygula": "↳ Apply R# = # Ω"
+"↳ R# = # Ω uygula": "↳ Apply R# = # Ω",
+"# armatür #'e yuvarlandı: ortalama hedefin %#'i. Lümen yöntemi ±%# kesinliktedir; bir armatür daha eklemek gerekmez.": "# luminaires rounded to #: the average is #% of the target. The lumen method is accurate to ±#%; no extra luminaire is needed.",
+"Avize dekoratif ana armatürdür; odaya # adet konur.": "A chandelier is the decorative main luminaire; # is placed in the room.",
+"Ortalama # lx hedefin altında: kalan ışığı gizli LED şerit, spot ya da lambaderle tamamla.": "The average of # lx is below the target: make up the rest with a hidden LED strip, spots or a floor lamp.",
+"Önerilen sayı oda türüne ve alana (# m²) göre konutta yaygın asgari donanımdır; çift priz tek nokta sayılır.": "The suggested number is the common minimum for homes by room type and area (# m²); a double socket counts as one point.",
+"N = E·A / (Φ·UF·MF) = # × # / (# × # × #) = # → önerilen #, seçilen #": "N = E·A / (Φ·UF·MF) = # × # / (# × # × #) = # → suggested #, chosen #",
+"# priz tek linyeye fazla; prizleri iki linyeye böl.": "# sockets are too many for one circuit; split them into two circuits.",
+"# armatürle ortalama # lx olur; hedef # lx için önerilen #.": "With # luminaires the average is # lx; # are suggested for the # lx target.",
+"# armatür hedefin çok üstünde ışık verir (# lx); önerilen #.": "# luminaires give far more light than the target (# lx); # are suggested.",
+"Armatür sayısını # ile # arasında gir ya da önerilen sayı için boş bırak.": "Enter a luminaire count between # and #, or leave it empty for the suggested number.",
+"Priz sayısını # ile # arasında gir ya da önerilen sayı için boş bırak.": "Enter a socket count between # and #, or leave it empty for the suggested number.",
 };

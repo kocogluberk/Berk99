@@ -31,9 +31,10 @@ test('lümen yöntemi: 5×4 salon, 150 lx, 1000 lm', () => {
   near(r.hm, 2.05, 1e-9);
   // N = 150·20 / (1000·UF·0,8)
   near(r.Nexact, 3000 / (800 * r.uf), 1e-9);
-  assert.ok(r.N >= Math.ceil(r.Nexact));
-  assert.equal(r.N, r.nx * r.ny);
-  assert.ok(r.Eact >= 150);
+  // hedefin %90'ı kabul edilir; armatürler sıralar hâlinde
+  assert.ok(r.N >= Math.ceil(r.Nexact * 0.9 - 1e-9) && r.N <= Math.ceil(r.Nexact));
+  assert.equal(r.N, r.lamps.length);
+  assert.ok(r.Eact >= 0.9 * 150);
   assert.equal(r.P, r.N * 10);
 });
 
