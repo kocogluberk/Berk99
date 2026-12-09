@@ -6,6 +6,23 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Tamir Atölyesi (🔧 Tamir)
+
+Sol menüdeki **Tamir** sekmesi, elektronik cihazların bozulma türlerine göre arızanın nasıl bulunup nasıl tamir edileceğini anlatır. 21 arıza türü dört grupta toplanır:
+
+- **Temel yöntem:** sistematik arıza bulma, tamirde güvenlik, tamir aletleri ve ölçüm teknikleri
+- **Güç kartı:** atmış sigorta, şişmiş/kurumuş kondansatör, kısa devre MOSFET ve köprü diyot, yanmış direnç, trafo ve bobin sargısı, regülatör
+- **Kontrol kartı:** soğuk/çatlak lehim, kopmuş yol ve kalkmış ped, sıvı teması ve korozyon, şarj soketi, röle, buton, entegre (IC) ve ESD
+- **Kablo, batarya, motor ve aydınlatma:** aşırı ısınma, kopuk güç kablosu, batarya (ölü hücre, şişme, BMS), motor ve fan, LED aydınlatma
+
+Her arızanın başında bir **3B tamir tezgâhı** vardır. Adım adım (ya da "Oynat" ile kendiliğinden) şunlar canlandırılır: belirti, gözle inceleme, multimetre uçlarının nereye değdiği ve ekranda ne okunduğu, havya, pompa, fitil, sıcak hava, cımbız gibi aletler, bozuk parçanın sökülüp yenisinin takılması, cihazın yeniden çalışması ve gerektiğinde termal kamera görünümü. Kamera her adımda ilgili parçaya yaklaşır; sahne fareyle ya da dokunarak döndürülebilir.
+
+Tezgâhın altında ayrıntılı anlatım vardır: belirtiler, nedenler, hazırlık ve güvenlik, teşhis, tamir, test, önleme ve özet. Anlatımda şemalar, tablolar, çözümlü örnekler, hesap araçları ve cevaplı "kendini sına" soruları bulunur.
+
+Devrede karşılığı olan 14 arızada **🔬 Simülatörde dene** düğmesi, ilgili hazır projeyi arızayı gizleyerek açar; arızayı multimetreyle ölçerek bulmaya çalışırsın.
+
+> Bu bölüm bilgi ve eğitim içindir. Şebekeye bağlı cihazlarda ve lityum bataryalarda çalışmak tehlikelidir; emin olmadığın işi yapma.
+
 ## Elektrikçinin El Kitabı (📘 El Kitabı)
 
 Sol menüdeki **El Kitabı** sekmesi, sahada elektrik işlerini anlatan bir başvuru kitabıdır: uygulamada ne yapılır, nasıl yapılır, nelere dikkat edilir.
@@ -683,6 +700,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/sensors/map.js`, `src/ui/phone-sensors.js` | Telefon sensörü dönüşümleri (eğim, dB, lüks, NMEA) ve sensör yöneticisi |
 | `src/render-quality.js` | Görüntü kalitesi seviyeleri |
 | `src/handbook/` | Elektrikçinin El Kitabı: bölüm listesi, bölüm içerikleri (`ch-*.js`), tesisat şeması çizim yardımcıları |
+| `src/repair/` | Tamir Atölyesi: arıza listesi, anlatımlar (`f-*.js`), 3B tezgâh kartları (`boards.js`) ve adım senaryoları (`scenes.js`); tezgâh `src/ui/repair-sim.js`, panel `src/ui/repair-panel.js` |
 | `src/schematic/` | Mühendislik şeması: semboller (IEC/ANSI), yerleşim ve yönlendirme, SVG çizimi, çerçeve ve antet |
 | `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, komut paleti, ses, 2B şema, osiloskop/seri çizici, dersler, geri al, Bode, arıza oyunu |
 | `src/styles.css`, `src/styles-md3.css`, `src/fonts.css` | Stüdyo tasarım tokenları (açık/koyu, mor), masaüstü/tablet/telefon düzenleri, Android Material 3; gömülü Inter, Roboto Flex ve JetBrains Mono |

@@ -64,6 +64,32 @@ export function injectFault(circuit, rnd = Math.random) {
   return null;
 }
 
+/**
+ * Belirli bir arızayı uygular (Tamir Atölyesi → "Simülatörde dene"). spec: { type, kind }.
+ * type 'wire': devrenin davranışını gerçekten değiştiren bir kabloyu kopuk yapar. Uygulanan arızayı döndürür (yoksa null).
+ */
+export function applyFault(circuit, spec) {
+  if (spec.type === 'wire') {
+    const pressAll = (sim) => {
+      for (const comp of sim.circuit.components) if (comp.type === 'button') comp.props.pressed = true;
+      sim.changed();
+    };
+    const base = signature(circuit, pressAll);
+    for (const w of circuit.wires) {
+      w.broken = true;
+      const sig = signature(circuit, pressAll);
+      for (const comp of circuit.components) if (comp.type === 'button') comp.props.pressed = false;
+      if (sig !== base) return { kind: 'broken', id: w.id, target: 'wire' };
+      w.broken = false;
+    }
+    return null;
+  }
+  const comp = circuit.components.find((c) => c.type === spec.type);
+  if (!comp) return null;
+  comp.props.fault = spec.kind;
+  return { kind: spec.kind, id: comp.id, target: 'comp' };
+}
+
 export function describeFault(circuit, f) {
   if (!f) return '';
   if (f.target === 'wire') return 'kopuk bir kablo';

@@ -11,6 +11,7 @@ import { initPartsStrip, pushRecent } from './ui/parts-strip.js';
 import { partThumb } from './ui/part-thumbs.js';
 import { initDevicesPanel } from './ui/devices-panel.js';
 import { initHandbookPanel } from './ui/handbook-panel.js';
+import { initRepairPanel } from './ui/repair-panel.js';
 import { updateBuzzers, setMuted, setVolume, installUnlock, suspendAudio, click as clickSound } from './ui/audio.js';
 installUnlock();
 import { PRESETS } from './presets.js';
@@ -25,7 +26,7 @@ import { LessonPanel } from './ui/lessons.js';
 import { drawPlot } from './ui/plotter.js';
 import { drawScopeCanvas } from './models/extra.js';
 import { KEYPAD_KEYS, NEC_KEYS } from './parts/modules2.js';
-import { FaultGame } from './ui/faults.js';
+import { FaultGame, applyFault } from './ui/faults.js';
 import { runBode, cutoff, drawBode } from './ui/bode.js';
 import { toSpice } from './export/spice.js';
 import { t, setLang, savedLang, lang, partName } from './i18n.js';
@@ -358,7 +359,7 @@ function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
 
 // ------------------------------------------------------------------ sol panel: sekmeler
 
-const TABS = ['lib', 'form', 'presets', 'lessons', 'tools', 'install', 'devices', 'handbook'];
+const TABS = ['lib', 'form', 'presets', 'lessons', 'tools', 'install', 'devices', 'handbook', 'repair'];
 function selectTab(id) {
   for (const t of TABS) {
     const on = t === id;
@@ -366,7 +367,7 @@ function selectTab(id) {
     $(`#tab-${t}`).setAttribute('aria-selected', on);
     $(`#pane-${t}`).hidden = !on;
   }
-  $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install' || id === 'devices' || id === 'handbook');
+  $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install' || id === 'devices' || id === 'handbook' || id === 'repair');
   $('#app').classList.toggle('install-open', id === 'install');
 }
 // masaüstü/tablet: panel çekmecesi (aynı sekmeye yeniden tıklayınca kapanır); telefonda alttan kayan sayfa (mobile-layout)
@@ -717,6 +718,24 @@ void projectsPanel;
 
 // Elektrikçinin El Kitabı: sahada elektrik işleri (bölümler açılınca yüklenir)
 initHandbookPanel($('#pane-handbook'), { t, toast: (m, k) => toast(m, k) });
+
+// Tamir Atölyesi: arıza türleri, 3B tezgâhta tamir canlandırması; "Simülatörde dene" arızayı devrede gizler
+initRepairPanel($('#pane-repair'), {
+  t,
+  toast: (m, k) => toast(m, k),
+  trySim: (spec, f) => {
+    const p = PROJECTS.find((q) => q.name === spec.preset);
+    if (!p) return toast(t('Bu arızanın devresi bulunamadı.'), 'bad');
+    record();
+    const c = p.build();
+    c.name = `${p.name} — ${t('arızalı')}`;
+    if (!applyFault(c, spec)) return toast(t('Arıza oluşturulamadı.'), 'bad');
+    loadCircuit(c, { tidy: true });
+    setStatus(`🔬 ${t(f.title)}: “${p.name}” ${t('devresinde gizli bir arıza var. Multimetreyle ölçerek bul.')}`);
+    toast(`🔬 ${t('Devrede gizli bir arıza var: ölçerek bul. İpucu:')} ${t(f.title)}`);
+    mobileUI?.revealStage?.();
+  },
+});
 
 // Cihazlar nasıl çalışır?: günlük cihazların içindeki parçalar ve sadeleştirilmiş devreleri
 initDevicesPanel($('#pane-devices'), {

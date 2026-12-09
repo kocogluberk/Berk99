@@ -1354,6 +1354,11 @@ html, body { overscroll-behavior: none; }
   #rail { border-radius: 0; border: 0; border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
   #rail .rail-group.tabs { flex-direction: row; flex: 1; gap: 2px; }
   #rail .rail-group.tabs button { flex: 1; min-height: 52px; min-width: 0; }
+  /* 10 sekme dar telefonda da sığsın; sığmazsa yana kaysın */
+  #rail .rail-group.tabs { overflow-x: auto; scrollbar-width: none; }
+  #rail .rail-group.tabs::-webkit-scrollbar { display: none; }
+  #rail .rail-group.tabs button { flex: 1 0 36px; padding-left: 0 !important; padding-right: 0 !important; }
+  #rail .rail-group.tabs button .btxt { font-size: 10px; letter-spacing: -0.01em; }
   #tab-form { display: none !important; }
   .rail-sep { display: none; }
   /* araç çipleri */
@@ -2313,3 +2318,36 @@ details.dw-api code { font-size: 11px; }
 .ds-code { margin: 4px 0; padding: 10px 12px; background: var(--input-bg); border: 1px solid var(--line); border-radius: var(--radius); font: 12px/1.5 var(--mono); overflow-x: auto; white-space: pre; max-height: 360px; }
 @media (max-width: 860px) { .ds-body-wrap.ds-main { grid-template-columns: 1fr; } .ds-tabs { padding: 0 8px; } }
 @media (max-width: 860px) { .ds-main:not([data-tab='gen']) > .ds-col:last-child { display: none; } }
+
+/* ---------------------------------------------------------------- Tamir Atölyesi */
+.rp-gh { font-size: 13px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 6px; }
+.rp-tags { display: flex; gap: 6px; margin-top: 4px; }
+.rp-tags span { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+.rp-simhost { margin: 4px 0 10px; }
+.rp-sim { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel-2); }
+.rp-view { position: relative; height: clamp(260px, 46vh, 460px); background: #1a1d24; }
+.rp-view canvas { display: block; width: 100%; height: 100%; touch-action: none; transition: filter .3s; }
+.rp-view canvas.thermal { filter: grayscale(1) brightness(.55) contrast(1.1); }
+.rp-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.rp-lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; padding: 2px 7px; border-radius: 6px; background: rgba(20, 16, 40, .82); color: #f5f3ff; border: 1px solid #a78bfa; }
+.rp-lbl.warn { border-color: #ef4444; background: rgba(60, 10, 10, .85); }
+.rp-hud { position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; pointer-events: none; }
+.rp-hud span { font: 600 12px var(--mono); padding: 3px 8px; border-radius: 6px; background: rgba(10, 12, 18, .8); color: #fde68a; border: 1px solid rgba(253, 230, 138, .35); }
+.rp-hud .rp-therm { color: #fdba74; border-color: rgba(253, 186, 116, .45); }
+.rp-fit { position: absolute; right: 8px; top: 8px; left: auto; width: 32px !important; height: 32px; min-height: 0; padding: 0; flex: none; background: rgba(10, 12, 18, .55); color: #e2e8f0; border: 1px solid rgba(255, 255, 255, .18); }
+.rp-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: #cbd5e1; }
+.rp-step { padding: 10px 12px 12px; border-top: 1px solid var(--line); border-left: 3px solid var(--accent); }
+.rp-step.warn { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 7%, transparent); }
+.rp-step-top { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.rp-no { font: 600 11px var(--mono); color: var(--accent); white-space: nowrap; }
+.rp-dots { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.rp-dots button { width: 10px; height: 10px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: transparent; }
+.rp-dots button.done { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.rp-dots button.on { background: var(--accent); border-color: var(--accent); }
+.rp-st { margin: 6px 0 4px; font-size: 15px; color: var(--text-strong); }
+.rp-sd { margin: 0 0 10px; font-size: 13px; line-height: 1.55; color: var(--text); min-height: 4.6em; }
+.rp-ctl { display: flex; gap: 6px; }
+.rp-ctl button { flex: 1; width: auto; }
+.rp-try { display: flex; gap: 10px; align-items: center; margin: 0 0 10px; flex-wrap: wrap; }
+.rp-try button { width: auto; flex: none; }
+.rp-try .hint { margin: 0; flex: 1; min-width: 180px; }
