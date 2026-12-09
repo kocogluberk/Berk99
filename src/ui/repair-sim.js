@@ -1287,8 +1287,8 @@ export class RepairSim {
       </div>
       <div class="rp-step" aria-live="polite">
         <div class="rp-step-top"><span class="rp-no"></span><div class="rp-dots" role="tablist"></div></div>
-        <h4 class="rp-st"></h4>
-        <p class="rp-sd"></p>
+        <h4 class="rp-st" lang="tr"></h4>
+        <p class="rp-sd" lang="tr"></p>
         <div class="rp-ctl">
           <button type="button" class="small ghost rp-prev">◀ ${esc(t('Geri'))}</button>
           <button type="button" class="small rp-play">▶ ${esc(t('Oynat'))}</button>

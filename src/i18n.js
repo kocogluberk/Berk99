@@ -3,6 +3,7 @@
 // title/aria-label/placeholder öznitelikleri sözlükten çevrilir. Yeni eklenen
 // düğümler MutationObserver ile otomatik çevrilir. Sözlükte bulunmayan (ör. içinde
 // sayı geçen) dinamik iletiler Türkçe kalır.
+import { CONTENT_EN } from './i18n-content.js';
 import { allParts, CATEGORIES } from './parts/index.js';
 import { EN as R4A_EN } from './parts/r4a.js';
 import { EN as R4B_EN } from './parts/r4b.js';
@@ -915,6 +916,7 @@ let observer = null;
 function dict() {
   if (full) return full;
   full = new Map(Object.entries(DICT));
+  for (const [k, v] of Object.entries(CONTENT_EN)) if (!full.has(k)) full.set(k, v);
   for (const p of allParts()) if (PART_EN[p.type]) full.set(p.name, PART_EN[p.type]);
   for (const c of CATEGORIES) if (CAT_EN[c]) full.set(c, CAT_EN[c]);
   full.set('Diğer', 'Other');
@@ -935,12 +937,51 @@ function en(s) {
   // baştaki simge/emoji ile sondaki boşlukları ayırıp çekirdeği çevir
   const m = str.match(/^([^A-Za-zÇĞİÖŞÜçğıöşü0-9+’:.]*)(.*?)(\s*)$/s);
   if (m && m[2] && d.has(m[2])) return m[1] + d.get(m[2]) + m[3];
+  // "17 bölüm", "3 parça ·" gibi sayı + sözlükteki kelime
+  const n = m?.[2]?.match(/^(\d+(?:[.,]\d+)?) (.+?)( ·)?$/);
+  if (n && d.has(n[2])) return m[1] + n[1] + ' ' + d.get(n[2]) + (n[3] || '') + m[3];
   for (const [re, f] of PATTERNS) {
     const r = m?.[2]?.match(re);
     if (r) return m[1] + f(r) + m[3];
   }
+  // çok satırlı metin (hesap sonuçları): satır satır çevir
+  if (str.includes('\n')) {
+    const out = str.split('\n').map((l) => en(l));
+    if (out.some((l, i) => l !== str.split('\n')[i])) return out.join('\n');
+    return str;
+  }
+  // sayılı kalıp: sayılar # ile değiştirilip kalıp sözlüğünde aranır, sonra yerine konur
+  if (m && m[2] && tplMap.size) {
+    const nums = [];
+    const key = m[2].replace(NUM_RE, (x) => (nums.push(x), '#'));
+    const tpl = nums.length && tplMap.get(key);
+    if (tpl) {
+      let i = 0;
+      return m[1] + tpl.replace(/#/g, () => nums[i++] ?? '#') + m[3];
+    }
+  }
   return str;
 }
+
+const NUM_RE = /\d+(?:[.,]\d+)*/g;
+const tplMap = new Map();
+let extraLoading = null;
+/** Büyük içerik çevirilerini (projeler, ders listesi, hesaplayıcılar) yalnız İngilizce seçilince yükler. */
+function loadExtra() {
+  if (extraLoading) return extraLoading;
+  extraLoading = import('./i18n-extra.js')
+    .then(({ EXTRA_EN, TPL_EN }) => {
+      const d = dict();
+      for (const [k, v] of Object.entries(EXTRA_EN)) if (!d.has(k)) d.set(k, v);
+      for (const [k, v] of Object.entries(TPL_EN)) tplMap.set(k, v);
+      if (current === 'en' && typeof document !== 'undefined' && document.body) translateNode(document.body);
+    })
+    .catch(() => {
+      extraLoading = null;
+    });
+  return extraLoading;
+}
+export const ready = () => (current === 'en' ? loadExtra() : Promise.resolve());
 
 export function lang() {
   return current;
@@ -996,6 +1037,7 @@ export function setLang(l) {
   }
   document.documentElement.lang = current;
   translateNode(document.body);
+  if (current === 'en') loadExtra();
   if (!observer) {
     observer = new MutationObserver((muts) => {
       if (current === 'tr') return;

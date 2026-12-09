@@ -156,7 +156,7 @@ export function initRepairPanel(root, o = {}) {
     const seen = new Set();
     const words = d.sections.reduce((a, s) => a + theoryWords(s.blocks), 0);
     box.innerHTML = `
-      <nav class="ls-toc hb-toc"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} ${esc(t('dk okuma'))}</span>${d.sections
+      <nav class="ls-toc hb-toc" lang="tr"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} ${esc(t('dk okuma'))}</span>${d.sections
         .map((s) => `<button type="button" data-s="${s.id}">${esc(s.title)}</button>`)
         .join('')}</nav>
       <div class="ls-theory hb-body">${d.sections

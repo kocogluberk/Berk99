@@ -226,7 +226,7 @@ export const PARTS = [
       },
       { kind: 'action', label: 'Sigortayı değiştir', action: 'repair', when: (c) => c.props.blown },
     ],
-    initState: () => ({ sq: [], rms: 0 }),
+    initState: () => ({ sq: [], rms: 0, sum: 0, T: 0, h: 0 }),
     stamp(ctx, c, st, e) {
       const [p, n, hi] = e.nodes;
       const m = c.props.mode;
@@ -241,12 +241,29 @@ export const PARTS = [
       if (hi !== undefined && !blown.includes('10A')) ctx.g(hi, n, 1 / MM_SHUNT_10A);
     },
     commit(c, st, S, dt) {
+      // son 0,1 s'nin RMS'i: kayan pencere toplamı (her adımda tüm geçmişi toplamak adım sayısıyla karesel yavaşlıyordu)
       const v = S.v(0) - S.v(1);
       st.sq.push([v * v, dt]);
-      let T = 0;
-      for (const [, d] of st.sq) T += d;
-      while (T > 0.1 && st.sq.length > 1) T -= st.sq.shift()[1];
-      st.rms = Math.sqrt(st.sq.reduce((s, [q, d]) => s + q * d, 0) / Math.max(T, 1e-12));
+      st.h ??= 0;
+      st.sum = (st.sum ?? 0) + v * v * dt;
+      st.T = (st.T ?? 0) + dt;
+      while (st.T > 0.1 && st.sq.length - st.h > 1) {
+        const [q, d] = st.sq[st.h++];
+        st.sum -= q * d;
+        st.T -= d;
+      }
+      if (st.h > 1024 && st.h * 2 > st.sq.length) {
+        // atılanları toplu sil ve toplamı baştan hesapla (kayan noktalı birikmeyi sıfırlar)
+        st.sq.splice(0, st.h);
+        st.h = 0;
+        st.sum = 0;
+        st.T = 0;
+        for (const [q, d] of st.sq) {
+          st.sum += q * d;
+          st.T += d;
+        }
+      }
+      st.rms = Math.sqrt(Math.max(0, st.sum) / Math.max(st.T, 1e-12));
     },
     report(c, st, S) {
       const V = S.v(0) - S.v(1);
@@ -328,8 +345,14 @@ export const PARTS = [
       const v2 = S.floating(1) ? null : S.v(1) - S.v(2);
       st.buf.push([t, v1, v2]);
       // 10 bölmelik pencerenin 3 katını tut
+      // eskiler toplu atılır: her adımda shift() tüm diziyi kaydırıyordu (uzun kayıtta adım başına O(n))
       const keep = c.props.timeDiv * 30;
-      while (st.buf.length > 2 && (t - st.buf[0][0] > keep || st.buf.length > 30000)) st.buf.shift();
+      const buf = st.buf;
+      if (buf.length > 2 && (t - buf[0][0] > keep * 1.25 || buf.length > 36000 || (buf.length < 256 && t - buf[0][0] > keep))) {
+        let k = 0;
+        while (k < buf.length - 2 && (t - buf[k][0] > keep || buf.length - k > 30000)) k++;
+        if (k) buf.splice(0, k);
+      }
     },
     report(c, st, S) {
       return { V: S.v(0) - S.v(2), I: 0, P: 0, V2: S.v(1) - S.v(2) };

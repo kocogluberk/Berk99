@@ -225,3 +225,31 @@ test('uç sırası sabit: osiloskop, mantık analizörü ve mantık probu (kayı
   assert.deepEqual(names('logicprobe'), ['Uç', 'GND']);
   assert.deepEqual(names('funcgen'), ['Çıkış', 'GND']);
 });
+
+test('uzun kayıtta multimetre RMS doğru kalır, örnek dizisi sınırlı büyür', () => {
+  const c = new Circuit();
+  const ac = c.addComponent('acsource', { vrms: 12 }, { x: 0, z: 0 });
+  const mm = c.addComponent('multimeter', { mode: 'vac' }, { x: 5, z: 0 });
+  c.addWire({ id: ac.id, t: 0 }, { id: mm.id, t: 0 });
+  c.addWire({ id: ac.id, t: 1 }, { id: mm.id, t: 1 });
+  const sim = new Simulation(c);
+  for (let k = 0; k < 600; k++) sim.advance(1 / 60); // 10 s
+  near(sim.result.comp.get(mm.id).reading.value, 12, 0.3);
+  const st = sim.states.get(mm.id);
+  assert.ok(st.sq.length - (st.h || 0) < 20000, `RMS penceresi şişti: ${st.sq.length}`);
+});
+
+test('uzun kayıtta osiloskop tamponu sınırlı kalır ve görünen pencereyi kapsar', () => {
+  const c = new Circuit();
+  const fg = c.addComponent('funcgen', { freq: 1000, amplitude: 1, waveform: 'sine' }, { x: 0, z: 0 });
+  const sc = c.addComponent('scope', {}, { x: 5, z: 0 });
+  c.addWire({ id: fg.id, t: 0 }, { id: sc.id, t: 0 });
+  c.addWire({ id: fg.id, t: 1 }, { id: sc.id, t: 2 });
+  const sim = new Simulation(c);
+  for (let k = 0; k < 240; k++) sim.advance(1 / 60); // 4 s
+  const buf = sim.states.get(sc.id).buf;
+  const win = sc.props.timeDiv * 10;
+  assert.ok(buf.length <= 36000, `tampon şişti: ${buf.length}`);
+  const span = buf[buf.length - 1][0] - buf[0][0];
+  assert.ok(span >= Math.min(win, 3.9) * 0.99, `pencere eksik: ${span} < ${win}`);
+});

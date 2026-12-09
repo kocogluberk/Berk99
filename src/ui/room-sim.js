@@ -435,12 +435,23 @@ export class RoomSim {
   }
 
   setActive(on) {
-    if (on && !this.renderer) this.init();
     this.active = on;
-    if (on) {
-      this.resize();
-      if (!this.raf) this.loop();
+    if (!on) return;
+    if (!this.renderer) {
+      // 3B kurulum (WebGL, ortam ışığı, sahne) sekmeye tıklamayı bekletmesin: panel önce çizilir, kurulum bir kare sonra
+      if (!this.initRaf && !this.initFailed)
+        this.initRaf = requestAnimationFrame(() => {
+          this.initRaf = 0;
+          if (!this.active || this.renderer) return;
+          this.init();
+          if (!this.renderer) return (this.initFailed = true);
+          this.resize();
+          if (!this.raf) this.loop();
+        });
+      return;
     }
+    this.resize();
+    if (!this.raf) this.loop();
   }
 
   // ------------------------------------------------------------ Three.js
@@ -519,7 +530,7 @@ export class RoomSim {
       else this.controls.update();
       if (this.animate) this.animate(dt);
       this.cutaway();
-      if (this.dirty || this.animate) {
+      if ((this.dirty || this.animate) && !this.compiling) {
         this.adapt(now);
         this.renderer.render(this.scene, this.camera);
         this.dirty = false;
@@ -544,6 +555,31 @@ export class RoomSim {
     if (this.frameMs > 22 && s > 0.55) s = Math.max(0.55, s * 0.88);
     else if (this.frameMs < 17.5 && s < 1) s = Math.min(1, s * 1.06);
     if (Math.abs(s - this.scale) > 0.01) this.setScale(s);
+  }
+
+  /**
+   * Gölgelendiricileri arka planda derle (KHR_parallel_shader_compile): ilk çizim, derleme bitene kadar
+   * ana iş parçacığını saniyelerce kilitlemesin. Derleme sürerken önceki kare ekranda kalır.
+   */
+  precompile() {
+    const R = this.renderer;
+    if (!R.compileAsync) return;
+    const id = (this.compileId = (this.compileId || 0) + 1);
+    this.compiling = true;
+    R.compileAsync(this.scene, this.camera)
+      .catch(() => {})
+      .then(() => {
+        if (id !== this.compileId) return;
+        this.compiling = false;
+        this.dirty = true;
+      });
+    // güvenlik: derleme bildirimi gelmezse en geç 4 sn sonra çiz
+    setTimeout(() => {
+      if (id === this.compileId && this.compiling) {
+        this.compiling = false;
+        this.dirty = true;
+      }
+    }, 4000);
   }
 
   setScale(s) {
@@ -667,6 +703,7 @@ export class RoomSim {
     ({ lux: this.buildLux, line: this.buildLine, cable: this.buildCable, demand: this.buildDemand, energy: this.buildEnergy, fixture: this.buildFixture, socket: this.buildSocket })[d.kind]?.call(this, d);
     this.applyXray();
     this.renderer.shadowMap.needsUpdate = true;
+    this.precompile();
     this.walkBtn.hidden = !this.furn;
     if (this.walking && !this.furn) this.setWalking(false);
     if (refit || !this.fitted || !this.userMoved) {

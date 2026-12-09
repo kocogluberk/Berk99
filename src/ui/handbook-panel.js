@@ -149,7 +149,7 @@ export function initHandbookPanel(root, o = {}) {
     host.innerHTML = `
       <div class="hb-top"><button type="button" class="small ghost hb-back">← ${esc(t('Tüm bölümler'))}</button><span class="hint">${idx + 1} / ${CHAPTERS.length}</span></div>
       <div class="hb-head"><span class="dv-icon big">${c.icon}</span><div><h2 class="ls-title">${esc(t(c.title))}</h2><p class="hint">${esc(t(c.summary))}</p></div></div>
-      <nav class="ls-toc hb-toc"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} ${esc(t('dk okuma'))}</span>${d.sections
+      <nav class="ls-toc hb-toc" lang="tr"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} ${esc(t('dk okuma'))}</span>${d.sections
         .map((s) => `<button type="button" data-s="${s.id}">${esc(s.title)}</button>`)
         .join('')}</nav>
       <div class="ls-theory hb-body">${d.sections
