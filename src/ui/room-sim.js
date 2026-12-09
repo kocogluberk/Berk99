@@ -16,6 +16,7 @@ import { fixtureById, beamM, FIXTURE_TYPES } from './fixtures.js';
 import { socketById } from './sockets.js';
 import { check, clampIn, clearances, findSpot, footprint, hasPanel, loadSaved, resolveLayout, roomGeo, snapFloor, storeSaved, windowFor } from './room-layout.js';
 import { edgeFor, edgeNear, mainEdge, makeShape, offsetPts } from './room-shape.js';
+import { EYE, RUN_SPEED, WALK_SPEED, freeAt, moveVector, startSpot, startYaw, stepWalk, walkBlockers } from './room-walk.js';
 import {
   cctColor,
   mat,
@@ -192,6 +193,7 @@ export class RoomSim {
           <button type="button" class="small ghost rs-heat" aria-pressed="false" title="${esc(this.t('Zeminde aydınlık haritasını göster / gizle'))}">🌡 <span>${esc(this.t('Isı haritası'))}</span></button>
           <button type="button" class="small ghost rs-wire" aria-pressed="false" title="${esc(this.t('Duvarları saydamlaştır: kablolar nereden geçiyor?'))}">🔌 <span>${esc(this.t('Tesisat'))}</span></button>
           <button type="button" class="small ghost rs-move" aria-pressed="false" hidden title="${esc(this.t('Eşya ekle, taşı, döndür, kaldır'))}">🛋 <span>${esc(this.t('Eşyalar'))}</span></button>
+          <button type="button" class="small ghost rs-walk" aria-pressed="false" hidden title="${esc(this.t('Odanın içinde bir insan gibi yürü'))}">🚶 <span>${esc(this.t('Yürü'))}</span></button>
           <button type="button" class="small ghost rs-fit" title="${esc(this.t('Görünümü sığdır'))}">⤢</button>
           <button type="button" class="small ghost rs-close" title="${esc(this.t('Önizlemeyi kapat'))}">✕</button>
         </span>
@@ -205,6 +207,13 @@ export class RoomSim {
           <button type="button" class="small rs-reset" title="${esc(this.t('Bu oda türünde eşyaları ilk yerlerine döndür'))}">↺ <span>${esc(this.t('Sıfırla'))}</span></button>
           <button type="button" class="small primary rs-done">${esc(this.t('Bitti'))}</button>
         </div>
+        <div class="rs-walkbar" hidden>
+          <span class="rs-wk-info"></span>
+          <button type="button" class="small rs-eye" title="${esc(this.t('Göz yüksekliği: yetişkin / çocuk'))}">🧍 <span>1,62 m</span></button>
+          <button type="button" class="small rs-full" aria-pressed="false" title="${esc(this.t('Tam ekran'))}">⛶</button>
+          <button type="button" class="small primary rs-wk-done">${esc(this.t('Çık'))}</button>
+        </div>
+        <div class="rs-stick" hidden aria-hidden="true"><i></i></div>
         <div class="rs-catalog" hidden>${catalogHTML(this.t)}</div></div>`;
     this.reopen = document.createElement('button');
     this.reopen.type = 'button';
@@ -243,6 +252,13 @@ export class RoomSim {
     this.moveBtn.addEventListener('click', () => this.setMoving(!this.moving));
     this.el.querySelector('.rs-done').addEventListener('click', () => this.setMoving(false));
     this.el.querySelector('.rs-rot').addEventListener('click', () => this.rotateSel());
+    this.walkBtn = this.el.querySelector('.rs-walk');
+    this.walkBar = this.el.querySelector('.rs-walkbar');
+    this.stickEl = this.el.querySelector('.rs-stick');
+    this.walkBtn.addEventListener('click', () => this.setWalking(!this.walking));
+    this.el.querySelector('.rs-wk-done').addEventListener('click', () => this.setWalking(false));
+    this.el.querySelector('.rs-eye').addEventListener('click', () => this.toggleEye());
+    this.el.querySelector('.rs-full').addEventListener('click', () => this.setFull(!this.el.classList.contains('full')));
     this.catEl = this.el.querySelector('.rs-catalog');
     this.addBtn = this.el.querySelector('.rs-add');
     this.addBtn.addEventListener('click', () => this.showCatalog(this.catEl.hidden));
@@ -296,6 +312,7 @@ export class RoomSim {
     // her görünümün düğmeleri (Tesisat, ısı haritası) ve kamera açısı ayrı hatırlanır:
     // başka bir kısma geçip dönünce önizleme bırakıldığı gibi açılır
     this.viewMem ||= {};
+    if (!same && this.walking) this.setWalking(false);
     if (!same && this.data) this.viewMem[this.data.kind] = this.viewState();
     let mem = null;
     if (!same && sim) {
@@ -307,6 +324,12 @@ export class RoomSim {
     this.data = sim;
     this.calcTitle = calc?.title || '';
     if (!this.renderer) return this.sync();
+    clearTimeout(this.buildTimer);
+    // aynı görünümde değer yazılırken her tuşta sahneyi baştan kurma: yazma durunca bir kez kur
+    if (same) {
+      this.buildTimer = setTimeout(() => this.build(false), 160);
+      return;
+    }
     this.build(!same && !mem?.cam);
     if (mem?.cam) this.restoreCam(mem.cam);
   }
@@ -332,6 +355,15 @@ export class RoomSim {
   sync() {
     const o = this.o;
     const paneOn = !o.pane.hidden;
+    if (this.el.classList.contains('full')) {
+      // tam ekran yürüme: panel kapanınca çık, yoksa yerleşime dokunma
+      if (paneOn && !document.hidden && !this.hidden) {
+        this.setCover(true);
+        return this.setActive(true);
+      }
+      this.setWalking(false);
+      this.setFull(false);
+    }
     const phone = o.isPhone?.();
     const drawer = o.app.classList.contains('drawer-open');
     let mode = 'off';
@@ -352,12 +384,14 @@ export class RoomSim {
     }
     if (mode !== 'off' && this.hidden) {
       this.el.hidden = true;
+      this.setCover(false);
       this.placeReopen(mode, rect);
       return this.setActive(false);
     }
     this.reopen.hidden = true;
     if (mode === 'off') {
       this.el.hidden = true;
+      this.setCover(false);
       return this.setActive(false);
     }
     this.el.hidden = false;
@@ -372,7 +406,17 @@ export class RoomSim {
       this.el.classList.remove('inline');
       Object.assign(this.el.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
     }
+    // önizleme devre sahnesinin tamamını örtüyorsa arkadaki 3B devre çizilmez (çift çizim kasmaya yol açar)
+    const st = o.stage.getBoundingClientRect();
+    this.setCover(mode === 'side' && rect && rect.left <= st.left + 2 && rect.width >= st.width - 4);
     this.setActive(true);
+  }
+
+  setCover(on) {
+    on = !!on;
+    if (on === !!this.covering) return;
+    this.covering = on;
+    this.o.occlude?.(on);
   }
 
   placeReopen(mode, rect) {
@@ -411,11 +455,13 @@ export class RoomSim {
       return;
     }
     this.lowQ = !!this.o.isPhone?.() || /Android|iPhone|iPad/i.test(navigator.userAgent);
-    this.renderer.setPixelRatio(Math.min(this.lowQ ? 1.5 : 2, window.devicePixelRatio || 1));
+    this.basePR = Math.min(this.lowQ ? 1.5 : 2, window.devicePixelRatio || 1);
+    this.scale = 1; // hareket sırasında uyarlanan çözünürlük çarpanı
+    this.renderer.setPixelRatio(this.basePR);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -431,6 +477,8 @@ export class RoomSim {
     this.root = new THREE.Group();
     this.scene.add(this.root);
     this.initMove();
+    this.initWalk();
+    if (import.meta.env?.DEV) window.__roomSim = this; // ölçüm betikleri için (yalnız geliştirme)
     this.clock = 17;
     this.lastT = performance.now();
     this.build(true);
@@ -446,6 +494,8 @@ export class RoomSim {
     // dar pencerede düğmeler yalnız simge, bilgi kutusu ilk açılışta özet (dokununca tamamı)
     const narrow = w < 470 || h < 380;
     this.el.classList.toggle('narrow', w < 470);
+    // başlıktaki düğmeler sığmıyorsa yalnız simge
+    this.el.classList.toggle('icons', w < 640);
     if (narrow !== this.narrow) {
       this.narrow = narrow;
       this.legend.classList.toggle('collapsed', narrow);
@@ -465,15 +515,51 @@ export class RoomSim {
       const now = performance.now();
       const dt = Math.min(0.1, (now - this.lastT) / 1000);
       this.lastT = now;
-      this.controls.update();
+      if (this.walking) this.walkStep(dt);
+      else this.controls.update();
       if (this.animate) this.animate(dt);
       this.cutaway();
       if (this.dirty || this.animate) {
+        this.adapt(now);
         this.renderer.render(this.scene, this.camera);
         this.dirty = false;
+        this.idleTimer && clearTimeout(this.idleTimer);
+        // hareket bitince tam çözünürlükte bir kare daha
+        this.idleTimer = this.scale < 1 ? setTimeout(() => this.sharpen(), 220) : 0;
       }
       this.loop();
     });
+  }
+
+  /**
+   * Uyarlanır çözünürlük: art arda çizilen karelerin süresi ~22 ms'yi (45 fps) aşarsa piksel oranı
+   * kademeli düşer (en az %55), hızlı kalırsa geri yükselir. Durunca sharpen() tam çözünürlüğe döner.
+   */
+  adapt(now) {
+    const gap = this.lastDraw ? now - this.lastDraw : 0;
+    this.lastDraw = now;
+    if (!gap || gap > 120) return; // tek tük çizim: ölçü değil
+    this.frameMs = this.frameMs ? this.frameMs * 0.8 + gap * 0.2 : gap;
+    let s = this.scale;
+    if (this.frameMs > 22 && s > 0.55) s = Math.max(0.55, s * 0.88);
+    else if (this.frameMs < 17.5 && s < 1) s = Math.min(1, s * 1.06);
+    if (Math.abs(s - this.scale) > 0.01) this.setScale(s);
+  }
+
+  setScale(s) {
+    this.scale = s;
+    this.renderer.setPixelRatio(this.basePR * s);
+    const [w, h] = this.size || [1, 1];
+    this.renderer.setSize(w, h, false);
+  }
+
+  sharpen() {
+    this.idleTimer = 0;
+    if (!this.renderer || this.scale >= 1) return;
+    this.frameMs = 0;
+    this.lastDraw = 0;
+    this.setScale(1);
+    this.dirty = true;
   }
 
   /** Kameraya bakan duvarları gizle (kesit / "bebek evi" görünümü) */
@@ -483,7 +569,8 @@ export class RoomSim {
     for (const w of this.walls) {
       const n = w.userData.out;
       const p = w.userData.center || w.position;
-      const show = (c.x - p.x) * n.x + (c.z - p.z) * n.z < 0;
+      // içeride yürürken bütün duvarlar görünür
+      const show = this.walking || (c.x - p.x) * n.x + (c.z - p.z) * n.z < 0;
       if (w.visible !== show) {
         w.visible = show;
         this.dirty = true;
@@ -517,6 +604,7 @@ export class RoomSim {
   }
 
   fit() {
+    if (this.walking) return;
     const b = this.bounds || { L: 5, W: 4, H: 2.8 };
     const fov = this.view?.fov || 45;
     if (this.camera.fov !== fov) {
@@ -579,6 +667,8 @@ export class RoomSim {
     ({ lux: this.buildLux, line: this.buildLine, cable: this.buildCable, demand: this.buildDemand, energy: this.buildEnergy, fixture: this.buildFixture, socket: this.buildSocket })[d.kind]?.call(this, d);
     this.applyXray();
     this.renderer.shadowMap.needsUpdate = true;
+    this.walkBtn.hidden = !this.furn;
+    if (this.walking && !this.furn) this.setWalking(false);
     if (refit || !this.fitted || !this.userMoved) {
       this.userMoved = false;
       this.fit();
@@ -632,7 +722,7 @@ export class RoomSim {
    * pts: [[x, y, z]], perI: armatür başı kandela
    */
   lightGrid(pts, perI, color, beam, nShadow) {
-    const max = this.lowQ ? 8 : 16;
+    const max = this.lowQ ? 6 : 10;
     let groups = pts.map((p) => ({ p, n: 1 }));
     if (pts.length > max) {
       const k = Math.ceil(Math.sqrt(pts.length / max));
@@ -757,6 +847,7 @@ export class RoomSim {
       this.wallGroups[face] = wg;
     }
     if (doorSpec) this.mount(doorModel(doorSpec.x1 - doorSpec.x0, doorSpec.h, WALL_T), 'S', (doorSpec.x0 + doorSpec.x1) / 2, 0);
+    this.entry = doorSpec ? { x: (doorSpec.x0 + doorSpec.x1) / 2, z: W / 2 } : null;
     if (winSpec) this.mount(windowModel(winSpec.x1 - winSpec.x0, winSpec.y1 - winSpec.y0, WALL_T), 'N', (winSpec.x0 + winSpec.x1) / 2, winSpec.y0);
     this.root.add(g);
     this.furn = null;
@@ -868,6 +959,7 @@ export class RoomSim {
       if (!this.wallGroups[e.face] || (e.i === mainEdge(sh, e.face).i)) this.wallGroups[e.face] = wg;
     }
     if (doorSpec) this.mount(doorModel(doorSpec.x1 - doorSpec.x0, doorSpec.h, WALL_T), 'S', (doorSpec.x0 + doorSpec.x1) / 2, 0, 0, geo.door.c);
+    this.entry = doorSpec ? { x: (doorSpec.x0 + doorSpec.x1) / 2, z: geo.door.c } : null;
     if (winSpec) this.mount(windowModel(winSpec.x1 - winSpec.x0, winSpec.y1 - winSpec.y0, WALL_T), 'N', (winSpec.x0 + winSpec.x1) / 2, winSpec.y0, 0, geo.win.c);
     this.root.add(g);
     this.furn = null;
@@ -1114,7 +1206,234 @@ export class RoomSim {
     this.showSel();
   }
 
+  // ------------------------------------------------------------ yürüme (birinci şahıs)
+
+  walkCtx() {
+    const f = this.furn;
+    return { L: f.L, W: f.W, shape: f.shape, blocks: walkBlockers(f.items) };
+  }
+
+  setWalking(on) {
+    on = !!on && !!this.furn && !!this.renderer;
+    if (on === !!this.walking) return;
+    const cam = this.camera;
+    if (on) {
+      if (this.moving) this.setMoving(false);
+      this.preWalk = { pos: cam.position.clone(), target: this.controls.target.clone(), fov: cam.fov, userMoved: this.userMoved };
+      const ctx = this.walkCtx();
+      const p = startSpot(this.entry, ctx);
+      this.walk = { ...p, yaw: startYaw(p), pitch: -0.08, keys: new Set(), stick: [0, 0], bob: 0, goal: null, furn: this.furn, ctx, eye: this.walk?.eye ?? EYE };
+      this.controls.enabled = false;
+      cam.fov = 72;
+      cam.updateProjectionMatrix();
+    } else {
+      const w = this.preWalk;
+      cam.fov = w?.fov ?? 45;
+      cam.updateProjectionMatrix();
+      if (w) {
+        cam.position.copy(w.pos);
+        this.controls.target.copy(w.target);
+        this.userMoved = w.userMoved;
+      }
+      this.controls.enabled = true;
+      this.walk.keys.clear();
+      this.walk.stick = [0, 0];
+    }
+    this.walking = on;
+    this.walkBtn.setAttribute('aria-pressed', String(on));
+    this.walkBar.hidden = !on;
+    this.stickEl.hidden = !on;
+    this.el.classList.toggle('walking', on);
+    // telefonda (önizleme küçük) yürürken tam ekran
+    this.setFull(on && (this.el.classList.contains('inline') || this.narrow));
+    if (on) {
+      const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+      this.el.querySelector('.rs-wk-info').textContent = this.t(
+        coarse ? 'Joystick: yürü · sürükle: etrafa bak · dokun: oraya yürü' : 'W A S D / oklar: yürü · Shift: koş · sürükle: etrafa bak · tıkla: oraya yürü',
+      );
+      this.eyeLabel();
+      this.canvas.focus({ preventScroll: true });
+    } else this.controls.update();
+    this.cutaway();
+    this.dirty = true;
+  }
+
+  setFull(on) {
+    on = !!on;
+    const was = this.el.classList.contains('full');
+    // tam ekranda öğe gövdeye taşınır (panelin kaydırma/dönüşüm katmanının ve alt menünün üstünde kalsın)
+    if (on && !was) {
+      this.fullHome = { parent: this.el.parentElement, next: this.el.nextSibling, css: this.el.style.cssText };
+      document.body.appendChild(this.el);
+    }
+    if (!on && was && this.fullHome) {
+      const h = this.fullHome;
+      this.fullHome = null;
+      if (h.parent && h.parent !== document.body) h.parent.insertBefore(this.el, h.next && h.next.parentElement === h.parent ? h.next : null);
+      this.el.style.cssText = h.css;
+    }
+    this.el.classList.toggle('full', on);
+    this.el.querySelector('.rs-full')?.setAttribute('aria-pressed', String(!!on));
+    this.size = null;
+    this.dirty = true;
+  }
+
+  toggleEye() {
+    if (!this.walk) return;
+    this.walk.eye = this.walk.eye > 1.3 ? 1.1 : EYE;
+    this.eyeLabel();
+    this.dirty = true;
+  }
+
+  eyeLabel() {
+    const b = this.el.querySelector('.rs-eye');
+    const e = this.walk?.eye ?? EYE;
+    b.innerHTML = `${e > 1.3 ? '🧍' : '🧒'} <span>${String(e.toFixed(2)).replace('.', ',')} m</span>`;
+  }
+
+  initWalk() {
+    // bakış: sürükle; kısa tık/dokunuş: zemindeki o noktaya yürü
+    const ndc = new THREE.Vector2();
+    const floorP = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    let look = null;
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!this.walking || e.button > 0) return;
+      look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, touch: e.pointerType !== 'mouse' };
+      this.canvas.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (!this.walking || !look || look.id !== e.pointerId) return;
+      const k = look.touch ? 0.006 : 0.0042;
+      const w = this.walk;
+      w.yaw -= (e.clientX - look.x) * k;
+      w.pitch = Math.max(-1.35, Math.min(1.35, w.pitch - (e.clientY - look.y) * k));
+      look.x = e.clientX;
+      look.y = e.clientY;
+      if (Math.hypot(e.clientX - look.x0, e.clientY - look.y0) > 6) w.goal = null;
+      this.dirty = true;
+    });
+    const up = (e) => {
+      if (!look || look.id !== e.pointerId) return;
+      const tap = Math.hypot(e.clientX - look.x0, e.clientY - look.y0) <= 6;
+      look = null;
+      if (!this.walking || !tap || e.type === 'pointercancel') return;
+      const r = this.canvas.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      this.ray.setFromCamera(ndc, this.camera);
+      const p = this.ray.ray.intersectPlane(floorP, new THREE.Vector3());
+      if (p && this.ray.ray.direction.y < -0.02) this.walk.goal = { x: p.x, z: p.z };
+    };
+    this.canvas.addEventListener('pointerup', up);
+    this.canvas.addEventListener('pointercancel', up);
+    this.canvas.addEventListener('wheel', (e) => {
+      if (this.walking) e.preventDefault();
+    }, { passive: false });
+    // klavye: odak yazı alanında değilken
+    const CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE']);
+    window.addEventListener('keydown', (e) => {
+      if (!this.walking || e.target.closest?.('input,select,textarea,[contenteditable]')) return;
+      if (e.key === 'Escape') return this.setWalking(false);
+      if (!CODES.has(e.code)) return;
+      e.preventDefault();
+      this.walk.keys.add(e.code);
+      if (!e.code.startsWith('Shift')) this.walk.goal = null;
+    });
+    window.addEventListener('keyup', (e) => this.walk?.keys.delete(e.code));
+    window.addEventListener('blur', () => this.walk?.keys.clear());
+    // ekran joystick'i
+    const knob = this.stickEl.querySelector('i');
+    let sid = null;
+    const setStick = (e) => {
+      const r = this.stickEl.getBoundingClientRect();
+      const R = r.width / 2;
+      let dx = (e.clientX - r.left - R) / R;
+      let dy = (e.clientY - r.top - R) / R;
+      const m = Math.hypot(dx, dy);
+      if (m > 1) {
+        dx /= m;
+        dy /= m;
+      }
+      this.walk.stick = [dx, dy];
+      this.walk.goal = null;
+      knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`;
+    };
+    this.stickEl.addEventListener('pointerdown', (e) => {
+      if (!this.walking) return;
+      sid = e.pointerId;
+      this.stickEl.setPointerCapture(e.pointerId);
+      setStick(e);
+      e.preventDefault();
+    });
+    this.stickEl.addEventListener('pointermove', (e) => e.pointerId === sid && setStick(e));
+    const release = (e) => {
+      if (e.pointerId !== sid) return;
+      sid = null;
+      if (this.walk) this.walk.stick = [0, 0];
+      knob.style.transform = '';
+    };
+    this.stickEl.addEventListener('pointerup', release);
+    this.stickEl.addEventListener('pointercancel', release);
+  }
+
+  /** Her karede: girdiden hareket, çarpışma, adım sallanması ve kamera */
+  walkStep(dt) {
+    const w = this.walk;
+    if (w.furn !== this.furn) {
+      // değerler değişti, oda yeniden kuruldu: engelleri yenile, duvarın/eşyanın içinde kalındıysa kapıya dön
+      w.furn = this.furn;
+      w.ctx = this.walkCtx();
+      if (!freeAt(w.x, w.z, w.ctx)) Object.assign(w, startSpot(this.entry, w.ctx));
+      w.goal = null;
+    }
+    const k = (c) => (w.keys.has(c) ? 1 : 0);
+    let fwd = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown') - w.stick[1];
+    let side = k('KeyD') - k('KeyA') + k('KeyE') - k('KeyQ') + w.stick[0];
+    const turn = k('ArrowLeft') - k('ArrowRight');
+    if (turn) {
+      w.yaw += turn * 1.9 * dt;
+      w.goal = null;
+    }
+    const run = k('ShiftLeft') || k('ShiftRight') || Math.hypot(...w.stick) > 0.95;
+    let speed = run ? RUN_SPEED : WALK_SPEED;
+    if (w.goal && !fwd && !side) {
+      const dx = w.goal.x - w.x;
+      const dz = w.goal.z - w.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.08) w.goal = null;
+      else {
+        // hedefe dönerek yürü
+        const want = Math.atan2(-dx, -dz);
+        let da = want - w.yaw;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        w.yaw += Math.sign(da) * Math.min(Math.abs(da), 3.2 * dt);
+        fwd = Math.abs(da) < 1.2 ? 1 : 0;
+        speed = Math.min(WALK_SPEED, d / Math.max(dt, 1e-3));
+      }
+    }
+    const [mx, mz] = moveVector(fwd, side, w.yaw, speed, dt);
+    let moved = 0;
+    if (mx || mz) {
+      const r = stepWalk(w, mx, mz, w.ctx);
+      moved = Math.hypot(r.x - w.x, r.z - w.z);
+      w.x = r.x;
+      w.z = r.z;
+      if (w.goal && moved < 1e-4) w.goal = null; // önü kapalı
+    }
+    // yürürken hafif baş sallanması
+    if (moved > 0) w.bob += moved * 5.2;
+    else w.bob += (Math.round(w.bob / Math.PI) * Math.PI - w.bob) * Math.min(1, dt * 8);
+    const cam = this.camera;
+    const y = w.eye + Math.abs(Math.sin(w.bob)) * 0.022;
+    if (cam.position.x !== w.x || cam.position.z !== w.z || cam.position.y !== y || cam.rotation.x !== w.pitch || cam.rotation.y !== w.yaw) {
+      cam.position.set(w.x, y, w.z);
+      cam.rotation.set(w.pitch, w.yaw, 0, 'YXZ');
+      this.dirty = true;
+    }
+  }
+
   setMoving(on) {
+    if (on && this.walking) this.setWalking(false);
     this.moving = !!on && !!this.furn;
     this.moveBtn.setAttribute('aria-pressed', String(this.moving));
     this.moveBar.hidden = !this.moving;
@@ -1534,7 +1853,7 @@ export class RoomSim {
       // aşağı yönlü tepe şiddeti (cd): I0 = Φ(m+1)/2π ; geniş armatürde noktasal kaynak Φ/π
       const beam = fx?.beam ?? 120;
       const I0 = beam <= 110 ? (flux * (m + 1)) / (2 * Math.PI) : flux / Math.PI;
-      this.lightGrid(lightPts, I0, color, beam, this.heat ? 0 : this.lowQ ? 1 : 4);
+      this.lightGrid(lightPts, I0, color, beam, this.heat ? 0 : this.lowQ ? 1 : 2);
     }
     this.fill(Math.max(Eact * 0.12, (Eact - g.direct) * 0.6));
     // pencere dışı akşam: aydınlatma yapay
@@ -1634,7 +1953,7 @@ export class RoomSim {
         this.root.add(mdl);
         pts.push([q.p[0], H + mdl.userData.lightY - 0.04, q.p[2]]);
       }
-      this.lightGrid(pts, lf.beam <= 95 ? (lf.lm * (beamM(lf.beam) + 1)) / (2 * Math.PI) : lf.lm / Math.PI, color, lf.beam, this.lowQ ? 1 : 3);
+      this.lightGrid(pts, lf.beam <= 95 ? (lf.lm * (beamM(lf.beam) + 1)) / (2 * Math.PI) : lf.lm / Math.PI, color, lf.beam, this.lowQ ? 1 : 2);
       this.fill(E * 0.35);
     } else {
       // gün ışığı yerine sıcak bir genel ışık

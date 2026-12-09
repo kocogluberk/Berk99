@@ -433,7 +433,13 @@ const lessons = new LessonPanel($('#pane-lessons'), {
 });
 // Tesisat: iç aydınlatma ve elektrik tesisatı hesapları (değerler hatırlanır)
 // girilen değerlerle mekân önizlemesi (masaüstünde sahne alanında, Android yatayda panelin yanında, telefonda panelin içinde)
-const roomSim = new RoomSim({ pane: $('#pane-install'), stage: $('#stage'), setup: $('#setup'), app: $('#app'), isPhone: () => mobileUI.isPhone(), t });
+const roomSim = new RoomSim({ pane: $('#pane-install'), stage: $('#stage'), setup: $('#setup'), app: $('#app'), isPhone: () => mobileUI.isPhone(), occlude: (on) => {
+    let s2d = false;
+    try {
+      s2d = schematic.visible; // şema henüz kurulmamış olabilir (açılışta)
+    } catch {}
+    view.setOccluded(on || s2d);
+  }, t });
 new ToolsPanel($('#pane-install'), {
   calcs: INSTALL_CALCS,
   title: t('İç aydınlatma ve tesisat'),
