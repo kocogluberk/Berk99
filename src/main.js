@@ -125,6 +125,14 @@ const view = new CircuitView($('#viewport'), {
   onPress: (id, down) => {
     const c = circuit.getComponent(id);
     if (!c) return;
+    if (down) {
+      pressAt.set(id, sim.time);
+      pendingRelease.delete(id);
+    } else {
+      // Kısa bir tık ya da dokunuş da kodun loop() içinde görebileceği kadar basılı kalsın
+      const at = (pressAt.get(id) ?? -Infinity) + MIN_PRESS;
+      if (sim.time < at && at - sim.time <= MIN_PRESS) return void pendingRelease.set(id, at);
+    }
     c.props.pressed = down;
     changed();
   },
@@ -188,6 +196,23 @@ var solder = new SolderTool({ view, getCircuit: () => circuit, record: () => rec
 let lastUIResult = null;
 let panelClock = 0;
 let panelKey = '';
+// Butonlar: basış en az MIN_PRESS simülasyon saniyesi sürer (hızlı tıklamalar kaçmasın)
+const MIN_PRESS = 0.12;
+const pressAt = new Map();
+const pendingRelease = new Map();
+function releaseDuePresses() {
+  if (!pendingRelease.size) return;
+  for (const [id, at] of pendingRelease) {
+    if (sim.time < at && at - sim.time <= MIN_PRESS) continue;
+    pendingRelease.delete(id);
+    const c = circuit.getComponent(id);
+    if (c) {
+      c.props.pressed = false;
+      changed();
+    }
+  }
+}
+
 let panelForce = true;
 function frame(dt) {
   if (!circuit) return;
@@ -207,6 +232,7 @@ function frame(dt) {
   if (running) {
     if (robotWin?.active) robotWin.advance(sim, dt * speed);
     else sim.advance(dt * speed);
+    releaseDuePresses();
   }
   else if (sim.needSolve || !sim.result) sim.refresh();
   const res = sim.result;
@@ -310,6 +336,8 @@ function simBudget() {
 function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
   // hazır devrelerde gerçek ölçülü iri modellerin üst üste binmesini önle
   if (tidy) tidyLayout(c);
+  pressAt.clear();
+  pendingRelease.clear();
   // başka bir devre yüklendi: açık rehberli kurulumu kapat
   if (guideRef?.active && !guideRef.loading) guideRef.stop();
   sensors?.stopAll();
