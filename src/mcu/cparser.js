@@ -1,3 +1,9 @@
+import * as N_R5A from './r5a-names.js';
+import * as N_R5B from './r5b-names.js';
+import * as N_R5C from './r5c-names.js';
+import * as N_R5D from './r5d-names.js';
+import * as N_R5E from './r5e-names.js';
+import * as N_R5F from './r5f-names.js';
 // Arduino C/C++ alt kümesi için ayrıştırıcı (parser). Tür bilgisi taşıyan AST üretir.
 import { lexC, CodeError } from './lexer.js';
 
@@ -16,15 +22,16 @@ export const C_CLASSES = [
   'MFRC522', 'RF24', 'RTC_DS3231', 'RTC_DS1307', 'Adafruit_BMP280', 'BH1750', 'QMC5883LCompass', 'TinyGPSPlus', 'Adafruit_TCS34725', 'HX711',
   'WebServer', 'WiFiClient', 'PubSubClient', // ESP32 Wi-Fi
   'OneWire', 'DallasTemperature', 'MAX6675', 'Adafruit_INA219', 'Adafruit_ADS1115', 'Adafruit_MCP4725', 'VL53L0X', 'Adafruit_MLX90614', // r4c modülleri
+  ...[N_R5A, N_R5B, N_R5C, N_R5D, N_R5E, N_R5F].flatMap((n) => n.CLASSES), // r5 parçaları
 ];
 const CLASS_SET = new Set(C_CLASSES);
 
 export const FLOAT_FUNCS = new Set(['sqrt', 'pow', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'log', 'log10', 'fabs', 'floor', 'ceil', 'round', 'fmod', 'radians', 'degrees', 'float']);
 // float döndüren kütüphane metotları (Serial.print 2 basamakla yazar, tamsayı bölmesi yapılmaz)
-const FLOAT_METHODS = new Set(['toFloat', 'parseFloat', 'readTemperature', 'readHumidity', 'computeHeatIndex', 'readPressure', 'readAltitude', 'seaLevelForAltitude', 'readLightLevel', 'getTemperature', 'getAngleX', 'getAngleY', 'getAngleZ', 'getAccX', 'getAccY', 'getAccZ', 'getGyroX', 'getGyroY', 'getGyroZ', 'getTemp', 'get_units', 'get_value', 'get_scale', 'lat', 'lng', 'kmph', 'mps', 'knots', 'meters', 'hdop', 'getTempCByIndex', 'getTempFByIndex', 'getTempC', 'getTempF', 'readCelsius', 'readFahrenheit', 'getBusVoltage_V', 'getShuntVoltage_mV', 'getCurrent_mA', 'getPower_mW', 'computeVolts', 'readObjectTempC', 'readAmbientTempC', 'readObjectTempF', 'readAmbientTempF']);
+const FLOAT_METHODS = new Set(['toFloat', 'parseFloat', 'readTemperature', 'readHumidity', 'computeHeatIndex', 'readPressure', 'readAltitude', 'seaLevelForAltitude', 'readLightLevel', 'getTemperature', 'getAngleX', 'getAngleY', 'getAngleZ', 'getAccX', 'getAccY', 'getAccZ', 'getGyroX', 'getGyroY', 'getGyroZ', 'getTemp', 'get_units', 'get_value', 'get_scale', 'lat', 'lng', 'kmph', 'mps', 'knots', 'meters', 'hdop', 'getTempCByIndex', 'getTempFByIndex', 'getTempC', 'getTempF', 'readCelsius', 'readFahrenheit', 'getBusVoltage_V', 'getShuntVoltage_mV', 'getCurrent_mA', 'getPower_mW', 'computeVolts', 'readObjectTempC', 'readAmbientTempC', 'readObjectTempF', 'readAmbientTempF', ...[N_R5A, N_R5B, N_R5C, N_R5D, N_R5E, N_R5F].flatMap((n) => n.FLOAT_METHODS)]);
 const STRING_FUNCS = new Set(['String']);
 // metin döndüren metotlar (+ birleştirme ve Serial.print doğru çalışsın)
-const STRING_METHODS = new Set(['readString', 'readStringUntil', 'substring', 'toUpperCase', 'toLowerCase', 'toString', 'localIP', 'softAPIP', 'gatewayIP', 'subnetMask', 'macAddress', 'SSID', 'getHostname', 'arg', 'argName', 'uri', 'scanSSID']);
+const STRING_METHODS = new Set(['readString', 'readStringUntil', 'substring', 'toUpperCase', 'toLowerCase', 'toString', 'localIP', 'softAPIP', 'gatewayIP', 'subnetMask', 'macAddress', 'SSID', 'getHostname', 'arg', 'argName', 'uri', 'scanSSID', ...[N_R5A, N_R5B, N_R5C, N_R5D, N_R5E, N_R5F].flatMap((n) => n.STRING_METHODS)]);
 
 export function parseC(src, opts = {}) {
   const intBits = opts.intBits || 16;

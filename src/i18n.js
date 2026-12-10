@@ -8,6 +8,12 @@ import { allParts, CATEGORIES } from './parts/index.js';
 import { EN as R4A_EN } from './parts/r4a.js';
 import { EN as R4B_EN } from './parts/r4b.js';
 import { EN as R4C_EN } from './parts/r4c.js';
+import { EN as R5A_EN } from './parts/r5a.js';
+import { EN as R5B_EN } from './parts/r5b.js';
+import { EN as R5C_EN } from './parts/r5c.js';
+import { EN as R5D_EN } from './parts/r5d.js';
+import { EN as R5E_EN } from './parts/r5e.js';
+import { EN as R5F_EN } from './parts/r5f.js';
 
 const KEY = 'devre3b.lang';
 
@@ -15,6 +21,12 @@ const PART_EN = {
   ...R4A_EN,
   ...R4B_EN,
   ...R4C_EN,
+  ...R5A_EN,
+  ...R5B_EN,
+  ...R5C_EN,
+  ...R5D_EN,
+  ...R5E_EN,
+  ...R5F_EN,
   hc02: 'NOR gate (74HC02)', hc14: 'Schmitt-trigger inverter (74HC14)', hc10: '3-input NAND (74HC10)', hc11: '3-input AND (74HC11)', hc27: '3-input NOR (74HC27)',
   cd4001: 'NOR gate (CD4001)', cd4011: 'NAND gate (CD4011)', cd4069: 'NOT gate (CD4069)', cd4070: 'XOR gate (CD4070)', cd4071: 'OR gate (CD4071)', cd4081: 'AND gate (CD4081)', cd4093: 'Schmitt NAND (CD4093)',
   lm741: 'Op-amp (µA741)', tl072: 'JFET op-amp (TL072, dual)', lm324: 'Op-amp (LM324, quad)', lm393: 'Comparator (LM393, dual)', lm339: 'Comparator (LM339, quad)', mcp6002: 'Rail-to-rail op-amp (MCP6002)', lm386: 'Audio amplifier (LM386)',

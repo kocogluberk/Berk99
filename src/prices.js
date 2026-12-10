@@ -1,6 +1,12 @@
 import { PRICES as R4A } from './parts/r4a.js';
 import { PRICES as R4B } from './parts/r4b.js';
 import { PRICES as R4C } from './parts/r4c.js';
+import { PRICES as R5A } from './parts/r5a.js';
+import { PRICES as R5B } from './parts/r5b.js';
+import { PRICES as R5C } from './parts/r5c.js';
+import { PRICES as R5D } from './parts/r5d.js';
+import { PRICES as R5E } from './parts/r5e.js';
+import { PRICES as R5F } from './parts/r5f.js';
 
 // Tahmini birim fiyatlar (TL). Piyasaya göre değişir; kullanıcı tabloda düzenleyebilir.
 export const PRICES = {
@@ -24,4 +30,10 @@ export const PRICES = {
   ...R4A,
   ...R4B,
   ...R4C,
+  ...R5A,
+  ...R5B,
+  ...R5C,
+  ...R5D,
+  ...R5E,
+  ...R5F,
 };

@@ -2,6 +2,12 @@
 // ve Python (gpiozero, MicroPython dht/neopixel/machine.I2C/i2c_lcd, RPLCD, adafruit_dht).
 // Modüller protokol taklidiyle değil, ağ bağlantısıyla bulunur: kartın pini hangi modülün pinine bağlıysa o modül.
 import { CodeError } from './lexer.js';
+import * as L_R5A from './r5a-libs.js';
+import * as L_R5B from './r5b-libs.js';
+import * as L_R5C from './r5c-libs.js';
+import * as L_R5D from './r5d-libs.js';
+import * as L_R5E from './r5e-libs.js';
+import * as L_R5F from './r5f-libs.js';
 import { gpioTerminals } from './boards.js';
 import { i2cBoard } from '../parts/modules.js';
 import { colorOf } from '../parts/robot.js';
@@ -582,6 +588,10 @@ export function cLibraries(rt, fmtPrint) {
   };
   Object.assign(classes, iotClasses(rt, M, L));
   Object.assign(classes, r4cClasses(rt, M, L));
+  for (const lib of [L_R5A, L_R5B, L_R5C, L_R5D, L_R5E, L_R5F]) {
+    Object.assign(classes, lib.classes(rt, M, L));
+    Object.assign(consts, lib.CONSTS);
+  }
   Object.assign(consts, R4C_CONSTS);
   Object.assign(consts, IOT_CONSTS);
   const wifi = wifiLibs(rt, L);

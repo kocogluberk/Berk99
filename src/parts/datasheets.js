@@ -7,6 +7,12 @@ import { ROBOT_SHEETS } from './datasheets-robot.js';
 import { SHEETS as R4A_SHEETS } from './r4a.js';
 import { SHEETS as R4B_SHEETS } from './r4b.js';
 import { SHEETS as R4C_SHEETS } from './r4c.js';
+import { SHEETS as R5A_SHEETS } from './r5a.js';
+import { SHEETS as R5B_SHEETS } from './r5b.js';
+import { SHEETS as R5C_SHEETS } from './r5c.js';
+import { SHEETS as R5D_SHEETS } from './r5d.js';
+import { SHEETS as R5E_SHEETS } from './r5e.js';
+import { SHEETS as R5F_SHEETS } from './r5f.js';
 
 const W = (v) => `${String(v).replace('.', ',')}`;
 
@@ -26,6 +32,12 @@ export const DATASHEETS = {
   ...R4A_SHEETS,
   ...R4B_SHEETS,
   ...R4C_SHEETS,
+  ...R5A_SHEETS,
+  ...R5B_SHEETS,
+  ...R5C_SHEETS,
+  ...R5D_SHEETS,
+  ...R5E_SHEETS,
+  ...R5F_SHEETS,
   // ---------------------------------------------------------------- kaynaklar
   battery: {
     specs: (c) => [
