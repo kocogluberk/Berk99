@@ -60,6 +60,7 @@ export function blocksHTML(blocks, seen = new Set(), idp = 'ls-h') {
       if (b.code) return `<pre class="ls-code">${esc(b.code)}</pre>`;
       if (b.formula) return `<div class="ls-formula"><div class="f">${b.formula}</div>${b.where ? `<div class="w">${md(b.where)}</div>` : ''}</div>`;
       if (b.fig) return `<figure class="ls-fig">${b.fig}${b.caption ? `<figcaption>${md(b.caption)}</figcaption>` : ''}</figure>`;
+      if (b.caption) return `<p class="ls-cap">${md(b.caption)}</p>`; // tablo/kod altı açıklama (tek başına)
       if (b.box) {
         const [ico, ttl] = BOX[b.box] || BOX.note;
         return `<div class="ls-box ${b.box}"><b>${ico} ${esc(b.title || ttl)}</b><div>${md(b.text)}</div></div>`;

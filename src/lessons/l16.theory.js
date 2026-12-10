@@ -190,6 +190,325 @@ const FIG52_3F = (() => {
   );
 })();
 
+// ---------------------------------------------------------------- derinleşme (üniversite düzeyi)
+const cinv = (z) => cdiv(cx(1), z);
+
+const cneg = (z) => cx(-z.re, -z.im);
+
+// 16.1 derinleşme: AC düğüm analizi
+const FX = { V: 10, w: 1000, R1: 10, C: 100e-6, L: 20e-3, R2: 20 };
+
+const FX_ZC = ZCw(FX.w, FX.C);
+
+const FX_ZL = ZLw(FX.w, FX.L);
+
+const FX_ZB = cadd(cx(FX.R2), FX_ZL);
+
+const FX_ZP = cpar(FX_ZC, FX_ZB);
+
+const FX_VA = cdiv(cmul(cx(FX.V), FX_ZP), cadd(cx(FX.R1), FX_ZP));
+
+const FX_VB = cdiv(cmul(FX_VA, cx(FX.R2)), FX_ZB); // gerilim bölücüyle
+
+const FX_Y11 = cadd(cx(1 / FX.R1), cinv(FX_ZC), cinv(FX_ZL));
+
+const FX_Y12 = cneg(cinv(FX_ZL));
+
+const FX_Y22 = cadd(cinv(FX_ZL), cx(1 / FX.R2));
+
+const FX_B1 = cx(FX.V / FX.R1);
+
+const FX_DET = csub(cmul(FX_Y11, FX_Y22), cmul(FX_Y12, FX_Y12));
+
+const FX_VAn = cdiv(cmul(FX_Y22, FX_B1), FX_DET);
+
+const FX_VBn = cdiv(cmul(cneg(FX_Y12), FX_B1), FX_DET); // düğüm denklemleriyle (bağımsız yol)
+
+const FX_I1 = cdiv(csub(cx(FX.V), FX_VA), cx(FX.R1));
+
+const FX_IC = cdiv(FX_VA, FX_ZC);
+
+const FX_IL = cdiv(csub(FX_VA, FX_VB), FX_ZL);
+
+const FX_PS = FX.V * FX_I1.re;
+
+const FX_PR = cabs(FX_I1) ** 2 * FX.R1 + cabs(FX_IL) ** 2 * FX.R2;
+
+const FX_ROWS = [
+  ['R1 = 10 Ω', cfmt(cx(FX.R1), 0), pfmt(FX_I1, 3), pfmt(cmul(FX_I1, cx(FX.R1)), 2)],
+  ['C = 100 µF', cfmt(FX_ZC, 0), pfmt(FX_IC, 3), pfmt(FX_VA, 2)],
+  ['L = 20 mH', cfmt(FX_ZL, 0), pfmt(FX_IL, 3), pfmt(csub(FX_VA, FX_VB), 2)],
+  ['R2 = 20 Ω', cfmt(cx(FX.R2), 0), pfmt(FX_IL, 3), pfmt(FX_VB, 2)],
+];
+
+// 16.2 derinleşme: gerçek tank devresi
+const TK = { L: 1e-3, C: 10e-9, r: 10, Rs: 20000 };
+
+const TK_W0 = 1 / Math.sqrt(TK.L * TK.C);
+
+const TK_F0 = TK_W0 / (2 * Math.PI);
+
+const TK_Q = (TK_W0 * TK.L) / TK.r;
+
+const TK_W = Math.sqrt(1 / (TK.L * TK.C) - (TK.r / TK.L) ** 2);
+
+const TK_RD = TK.L / (TK.r * TK.C);
+
+const TK_Z = cpar(cx(TK.r, TK_W * TK.L), ZCw(TK_W, TK.C)); // birim pf frekansında doğrudan hesap
+
+const TK_RT = (TK_RD * TK.Rs) / (TK_RD + TK.Rs);
+
+const TK_QL = TK_RT / (TK_W0 * TK.L);
+
+const TK_BW = TK_F0 / TK_QL;
+
+const tankPlot = plot({
+  series: [10, 30].map((r) => ({ fn: (f) => cabs(cpar(cx(r, 2 * Math.PI * f * 1e3 * TK.L), ZCw(2 * Math.PI * f * 1e3, TK.C))) / 1000, label: `r = ${r} Ω`, n: 400 })),
+  x0: 40,
+  x1: 60,
+  y0: 0,
+  y1: 11,
+  xlabel: 'f (kHz)',
+  ylabel: '|Z| (kΩ)',
+  vlines: [{ x: TK_F0 / 1000, label: 'f₀' }],
+});
+
+// 16.3 derinleşme: harmonikli akımda güç
+const HX = { V: 230, I1: 5, ph1: 20, I3: 3, I5: 1.5 };
+
+const HX_P = HX.V * HX.I1 * Math.cos((HX.ph1 * Math.PI) / 180);
+
+const HX_Q1 = HX.V * HX.I1 * Math.sin((HX.ph1 * Math.PI) / 180);
+
+const HX_IR = Math.hypot(HX.I1, HX.I3, HX.I5);
+
+const HX_S = HX.V * HX_IR;
+
+const HX_PF = HX_P / HX_S;
+
+const HX_DISP = Math.cos((HX.ph1 * Math.PI) / 180);
+
+const HX_DF = HX.I1 / HX_IR;
+
+const HX_THD = Math.hypot(HX.I3, HX.I5) / HX.I1;
+
+const HX_D = Math.sqrt(HX_S ** 2 - HX_P ** 2 - HX_Q1 ** 2);
+
+const hxV = (t) => Math.SQRT2 * HX.V * Math.sin(W * t);
+
+const hxI = (t) => Math.SQRT2 * (HX.I1 * Math.sin(W * t - (HX.ph1 * Math.PI) / 180) + HX.I3 * Math.sin(3 * W * t) + HX.I5 * Math.sin(5 * W * t));
+
+const HX_NUM = (() => {
+  const n = 4000;
+  const T = 0.02;
+  let p = 0;
+  let i2 = 0;
+  for (let k = 0; k < n; k++) {
+    const t = ((k + 0.5) * T) / n;
+    p += hxV(t) * hxI(t);
+    i2 += hxI(t) ** 2;
+  }
+  return { P: p / n, I: Math.sqrt(i2 / n) };
+})();
+
+const HX_PFnum = HX_NUM.P / (HX.V * HX_NUM.I);
+
+const HX_I1C = HX.I1 * HX_DISP;
+
+const HX_IR2 = Math.hypot(HX_I1C, HX.I3, HX.I5);
+
+const HX_PF2 = HX_I1C / HX_IR2;
+
+const harmPlot = plot({
+  series: [
+    { fn: (t) => hxV(t * 1e-3) / 40, label: 'v / 40 (V)', color: '#38bdf8' },
+    { fn: (t) => hxI(t * 1e-3), label: 'i (A)', color: '#f59e0b' },
+    { fn: (t) => Math.SQRT2 * HX.I1 * Math.sin(W * t * 1e-3 - (HX.ph1 * Math.PI) / 180), label: 'i₁ (temel)', color: '#22c55e', dash: true },
+  ],
+  x0: 0,
+  x1: 20,
+  y0: -14,
+  y1: 14,
+  xlabel: 't (ms)',
+  ylabel: 'A  (v ölçekli)',
+  hlines: [{ y: 0 }],
+});
+
+// 16.4 derinleşme: harmonik rezonans
+const PFX = { P: 400e3, pf1: 0.75, pf2: 0.95, V: 400, Ssc: 6e6, step: 25e3 };
+
+const PFX_T1 = Math.tan(Math.acos(PFX.pf1));
+
+const PFX_T2 = Math.tan(Math.acos(PFX.pf2));
+
+const PFX_QN = PFX.P * (PFX_T1 - PFX_T2);
+
+const PFX_QC = Math.ceil(PFX_QN / PFX.step) * PFX.step;
+
+const PFX_PF = PFX.P / Math.hypot(PFX.P, PFX.P * PFX_T1 - PFX_QC);
+
+const PFX_HR = Math.sqrt(PFX.Ssc / PFX_QC);
+
+const PFX_FR = 50 * PFX_HR;
+
+const PFX_LS = PFX.V ** 2 / PFX.Ssc / W;
+
+const PFX_CC = PFX_QC / (PFX.V ** 2 * W);
+
+const PFX_FR2 = 1 / (2 * Math.PI * Math.sqrt(PFX_LS * PFX_CC)); // L_s ve C’den bağımsız hesap
+
+const PFX_DV = PFX_QC / PFX.Ssc;
+
+const HARM = [5, 7, 11, 13];
+
+const HR_ROWS = [50, 100, 150, 225, 300, 400].map((q) => {
+  const h = Math.sqrt(PFX.Ssc / (q * 1e3));
+  const near = HARM.reduce((b, k) => (Math.abs(k - h) < Math.abs(b - h) ? k : b));
+  return [`${q}`, fmt(h, 2), `${fmt(50 * h, 0)} Hz`, `%${fmt((100 * q * 1e3) / PFX.Ssc, 2)}`, Math.abs(near - h) < 0.5 ? `tehlikeli: ${near}. harmoniğe yakın` : 'karakteristik harmoniklerden uzak'];
+});
+
+// 16.5 derinleşme: gerçek trafo
+const TRX = { S: 2300, V1: 230, V2: 115, Voc: 115, Ioc: 0.6, Poc: 30, Vsc: 12, Isc: 10, Psc: 70, pf: 0.8 };
+
+const TRX_REQ = TRX.Psc / TRX.Isc ** 2;
+
+const TRX_ZEQ = TRX.Vsc / TRX.Isc;
+
+const TRX_XEQ = Math.sqrt(TRX_ZEQ ** 2 - TRX_REQ ** 2);
+
+const TRX_RC = TRX.Voc ** 2 / TRX.Poc;
+
+const TRX_QOC = Math.sqrt((TRX.Voc * TRX.Ioc) ** 2 - TRX.Poc ** 2);
+
+const TRX_XM = TRX.Voc ** 2 / TRX_QOC;
+
+const TRX_I = TRX.S / TRX.V1;
+
+const TRX_SIN = Math.sqrt(1 - TRX.pf ** 2);
+
+const TRX_DVA = TRX_I * (TRX_REQ * TRX.pf + TRX_XEQ * TRX_SIN);
+
+const TRX_VS = cadd(cx(TRX.V1), cmul(cpol(TRX_I, -deg(Math.acos(TRX.pf))), cx(TRX_REQ, TRX_XEQ)));
+
+const TRX_DVE = cabs(TRX_VS) - TRX.V1;
+
+const trxEta = (x, pf) => (x * TRX.S * pf) / (x * TRX.S * pf + TRX.Poc + x * x * TRX.Psc);
+
+const TRX_XMAX = Math.sqrt(TRX.Poc / TRX.Psc);
+
+const effPlot = plot({
+  series: [1, 0.8].map((pf) => ({ pts: Array.from({ length: 116 }, (_, k) => { const x = 0.05 + k * 0.01; return [x, 100 * trxEta(x, pf)]; }), label: `pf = ${fmt(pf, 1)}` })),
+  x0: 0,
+  x1: 1.2,
+  y0: 75,
+  y1: 100,
+  xlabel: 'yük oranı x = I / I_anma',
+  ylabel: 'verim (%)',
+  vlines: [{ x: TRX_XMAX, label: 'P_bakır = P_demir' }],
+  marks: [{ x: TRX_XMAX, y: 100 * trxEta(TRX_XMAX, 1), label: `%${fmt(100 * trxEta(TRX_XMAX, 1), 1)}` }],
+});
+
+const DEEP16 = {
+  fazor: {
+    body: [
+      { h: 'Derinleşme: fazör hangi çözümü verir?' },
+      { p: 'Fazör yöntemi aslında diferansiyel denklemin **özel çözümünü** bulma yöntemidir. Seri RL’de L·di/dt + R·i = V_m·cos ωt denkleminde i = Re{I·e^(jωt)} denenirse türev jω ile çarpmaya dönüşür ve (R + jωL)·I = V cebirsel denklemi çıkar. Tam çözüm ise özel çözüm ile homojen çözümün toplamıdır: i(t) = Re{I·e^(jωt)} + A·e^(−t/τ). Fazör yalnız ilk terimi verir; ikinci terim (geçici hal) birkaç τ içinde söner. Bu yüzden fazör sonucu yalnız **kararlı halde** ve yalnız **doğrusal** devrede geçerlidir; anahtarlama anını 15. seviyedeki yöntemler açıklar.' },
+      { p: 'Fazörler doğrusal olduğu için 14. seviyedeki bütün yöntemler aynen kullanılır: KAY ve KGY fazörlerle yazılır, direncin yerine Z, iletkenliğin yerine **admitans** Y = 1/Z = G + jB gelir (G: kondüktans, B: süseptans; birimleri S). Düğüm denklemleri Y·V = I biçiminde karmaşık katsayılı bir doğrusal sistemdir; Cramer, Gauss eliminasyonu, süperpozisyon ve Thevenin–Norton eşdeğerleri karmaşık sayılarla aynen çalışır. Bağımlı kaynak yoksa Y matrisi yine simetriktir.' },
+      { formula: 'Y · V = I        Y_kk = Σ (k düğümüne bağlı admitanslar)        Y_kl = −(k–l arası admitans)' },
+      { p: '**Farklı frekanslar.** Devrede farklı frekanslı kaynaklar varsa her frekans için ayrı bir fazör devresi çözülür (empedanslar frekansa bağlıdır) ve sonuçlar **zamanda** toplanır. Farklı frekanslı fazörler doğrudan toplanamaz, çünkü aynı e^(jωt) çarpanını paylaşmazlar. Bu, 14.3’teki süperpozisyonun frekans uzayındaki hâlidir; Fourier serisiyle her periyodik sinyale genişler.' },
+      { formula: 'V_rms = √[(1/T)·∫v² dt]      sinüs: V_rms = V_m/√2\nFarklı frekanslı bileşenler: V_rms = √(V₀² + V₁,rms² + V₂,rms² + …)', where: 'Son eşitlik, farklı frekanslı terimlerin çarpımlarının ortalamasının sıfır olmasından (ortogonallik) gelir. V_m/√2 yalnız saf sinüs için doğrudur: kare dalgada V_rms = V_m, üçgen dalgada V_m/√3.' },
+      { example: { title: 'Örnek 4: AC düğüm analizi', q: `ω = ${FX.w} rad/s’de ${FX.V}∠0° V (RMS) kaynak, R1 = ${FX.R1} Ω üzerinden A düğümüne bağlı. A’dan toprağa C = 100 µF; A’dan B’ye L = 20 mH; B’den toprağa R2 = ${FX.R2} Ω. (a) Empedansları yaz. (b) Düğüm (admitans) denklemleriyle V_A ve V_B’yi bul. (c) KAY’ı ve güç dengesini sağla; v_B(t)’yi yaz.`, steps: [`Empedanslar: Z_C = 1/(jωC) = ${cfmt(FX_ZC, 0)} Ω, Z_L = jωL = ${cfmt(FX_ZL, 0)} Ω. Admitanslar: 1/R1 = ${fmt(1 / FX.R1, 2)} S, 1/Z_C = j${fmt(cinv(FX_ZC).im, 2)} S, 1/Z_L = −j${fmt(-cinv(FX_ZL).im, 2)} S, 1/R2 = ${fmt(1 / FX.R2, 2)} S.`, `Y matrisi (S): Y_AA = ${cfmt(FX_Y11, 2)}, Y_AB = Y_BA = ${cfmt(FX_Y12, 2)}, Y_BB = ${cfmt(FX_Y22, 2)}; sağ taraf [V/R1; 0] = [${fmt(FX.V / FX.R1, 1)}; 0] A.`, `det Y = Y_AA·Y_BB − Y_AB² = ${cfmt(FX_DET, 4)} S². Cramer: V_A = Y_BB·${fmt(FX.V / FX.R1, 1)}/det ≈ ${cfmt(FX_VAn, 3)} = ${pfmt(FX_VAn, 3)} V; V_B = −Y_BA·${fmt(FX.V / FX.R1, 1)}/det ≈ ${cfmt(FX_VBn, 3)} = ${pfmt(FX_VBn, 3)} V.`, `Bağımsız sağlama (empedans indirgeme): Z_C ‖ (R2 + Z_L) = ${cfmt(FX_ZP, 2)} Ω; V_A = V·Z_p/(R1 + Z_p) = ${pfmt(FX_VA, 3)} V; V_B = V_A·R2/(R2 + Z_L) = ${pfmt(FX_VB, 3)} V.`, `KAY (A): I_R1 = ${cfmt(FX_I1, 3)} A, I_C + I_L = ${cfmt(cadd(FX_IC, FX_IL), 3)} A: eşit. Güç: kaynak Re{V·I_R1*} = ${fmt(FX_PS, 3)} W; dirençler |I_R1|²·R1 + |I_L|²·R2 = ${fmt(FX_PR, 3)} W (C ve L ortalama güç almaz).`, `Zaman domeni: v_B(t) = √2·${fmt(cabs(FX_VB), 2)}·cos(${FX.w}t ${carg(FX_VB) < 0 ? '−' : '+'} ${fmt(Math.abs(carg(FX_VB)), 1)}°) = ${fmt(Math.SQRT2 * cabs(FX_VB), 2)}·cos(${FX.w}t ${carg(FX_VB) < 0 ? '−' : '+'} ${fmt(Math.abs(carg(FX_VB)), 1)}°) V.`], result: `V_A ≈ ${pfmt(FX_VA, 2)} V, V_B ≈ ${pfmt(FX_VB, 2)} V; kaynak ${fmt(FX_PS, 2)} W verir. Düğüm yöntemi karmaşık sayılarla DC’deki gibi çalışır.`, verify: [cabs(FX_VBn), cabs(FX_VB), 1e-9] } },
+      { table: { head: ['Eleman', 'Z (Ω)', 'Akım (A, RMS)', 'Gerilim (V, RMS)'], rows: FX_ROWS } },
+      { p: 'Örnek 4’ün bütün kol fazörleri (genlik∠faz). R2 ve L seri olduğu için aynı akımı taşır; C ve R2–L kolu aynı V_A gerilimini görür.' },
+      { box: 'design', title: 'RC faz kaydırmalı osilatörün geri besleme ağı', text: 'Üç özdeş RC katından (seri C, toprağa R) oluşan bir ağ 1 kHz’de toplam 180° faz kaydırmalı. **İsterler:** f = 1 kHz ± %2; ağı süren yükseltecin çıkış direnci ihmal edilebilir; son katın yükü ≥ 100 kΩ. **Kısıtlar:** C E6 serisinden (ör. 10 nF), R E24 serisinden. **İpucu:** katlar birbirini yüklediği için her katı ayrı ayrı 60° yapmak yanlış sonuç verir. Fazörlerle merdivenin transfer fonksiyonunu düğüm denklemlerinden yaz ve sanal kısmı sıfırlayan frekansı bul; sonucu bu ağ için bilinen f = 1/(2π·√6·RC) ve 1/29 zayıflatma ile karşılaştır, yükselteç kazancını buna göre seç.' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: sinüzoidal kararlı hal analizi ve fazörler. Alexander–Sadiku, *Fundamentals of Electric Circuits*: sinüzoidler, fazörler ve sinüzoidal kararlı hal analizi. Nilsson–Riedel, *Electric Circuits*: sinüzoidal kararlı hal analizi.' },
+    ],
+    recap: 'Fazör, diferansiyel denklemin kararlı hal (özel) çözümüdür; düğüm ve göz yöntemleri admitans ve empedansla aynen çalışır; farklı frekanslar ayrı çözülüp zamanda toplanır.',
+    check: [
+      { q: '3 V DC ile 4 V RMS’lik bir sinüsün toplamının RMS değeri nedir?', a: '√(3² + 4²) = 5 V. Farklı frekanslı (DC ve AC) bileşenlerin kareleri toplanır; 7 V değildir.' },
+      { q: 'Seri RL’ye sinüs uygulandığı an akım neden hemen fazör çözümündeki gibi olmaz?', a: 'Tam çözüm, özel (fazör) çözüm ile homojen çözümün toplamıdır: i(t) = Re{I·e^(jωt)} + A·e^(−t/τ). Bobin akımı t = 0’da sıfır olduğu için A genellikle sıfır değildir; geçici terim birkaç τ = L/R içinde söner.' },
+    ],
+  },
+  rezonans: {
+    body: [
+      { h: 'Derinleşme: gerçek tank devresi' },
+      { p: 'Paralel rezonansta (tank devresi) L ve C aynı iki düğüm arasındadır. İdeal tankta Y = jωC + 1/(jωL) ve ω₀ = 1/√(LC)’de admitans sıfır, empedans sonsuzdur. Gerçek bobinin sargı direnci r bu tabloyu değiştirir: tank, r + jωL kolu ile C’nin paralelidir.' },
+      { steps: ['Admitans: Y = jωC + 1/(r + jωL) = jωC + (r − jωL)/(r² + ω²L²).', 'Birim güç faktörü (Y gerçel) için sanal kısım sıfır olmalı: ωC = ωL/(r² + ω²L²) ⇒ r² + ω²L² = L/C ⇒ ω = √(1/(LC) − r²/L²).', 'Bu frekansta Y = r/(r² + ω²L²) = r·C/L; empedans tamamen gerçeldir ve **dinamik direnç** R_D = L/(r·C) olur.', 'Q = ω₀L/r ≫ 1 iken düzeltme küçüktür: ω ≈ ω₀·√(1 − 1/Q²) ve R_D = Q²·r = Q·ω₀L.'] },
+      { p: 'Son bağıntı genel bir dönüşümün özel hâlidir: Q’su yüksek bir seri r–X kolu, aynı frekansta **paralel** bir R_p–X_p koluna eşdeğerdir. Q = X/r için R_p = r·(1 + Q²) ≈ Q²·r ve X_p = X·(1 + 1/Q²) ≈ X. RF devrelerinde kayıplar hangi modele uygunsa ona çevrilir ve paralel dirençler birleştirilir.' },
+      { p: '**Yüklü Q.** Tank tek başına çalışmaz: onu süren kaynağın iç direnci R_s ve beslediği yük R_L de tanka paralel bağlanır. Toplam paralel direnç R_T = R_D ‖ R_s ‖ R_L, **yüklü Q** ise Q_L = R_T/(ω₀L) olur (paralel devrede Q = R/X); bant genişliği BW = f₀/Q_L. Kaynak ve yük Q’yu her zaman düşürür. Yükü R_D’ye eşit seçersen (güç uydurma) Q yarıya iner: seçicilik ile güç aktarımı arasındaki temel değiş tokuş budur.' },
+      { fig: tankPlot, caption: `L = 1 mH, C = 10 nF tank devresinin empedans büyüklüğü. r = 10 Ω’da R_D = ${fmt(TK_RD / 1000, 1)} kΩ; r = 30 Ω’da tepe ${fmt(TK.L / (30 * TK.C) / 1000, 2)} kΩ’a iner ve eğri genişler. Tepe, seri RLC’nin aksine **en büyük** empedanstır.` },
+      { p: '**Kesin bant kenarları.** Seri RLC’de yarım güç frekansları tam olarak ω₁,₂ = ∓R/(2L) + √((R/2L)² + ω₀²)’dir; ω₀ = √(ω₁·ω₂), yani aritmetik değil **geometrik** ortalamadır. Q yüksekse fark ihmal edilir; Q ≈ 1–2 gibi düşük değerlerde tepe doğrusal frekans ekseninde belirgin biçimde asimetrik görünür.' },
+      { example: { title: 'Örnek 4: kayıplı bobinli tank ve yüklü Q', q: `Bir tank devresi: L = 1 mH (sargı direnci r = ${TK.r} Ω), C = 10 nF. Tank, iç direnci R_s = ${TK.Rs / 1000} kΩ olan bir akım kaynağıyla (transistör çıkışı gibi) sürülüyor. (a) İdeal f₀ ve bobinin Q’su? (b) Birim güç faktörü frekansı ve dinamik direnç R_D? (c) Yüklü Q ve bant genişliği?`, steps: [`(a) ω₀ = 1/√(LC) = ${fmt(TK_W0, 0)} rad/s, f₀ ≈ ${fmt(TK_F0 / 1000, 2)} kHz. Q = ω₀L/r = ${fmt(TK_W0 * TK.L, 1)}/${TK.r} ≈ ${fmt(TK_Q, 1)}.`, `(b) ω = √(1/(LC) − r²/L²) = √(10¹¹ − 10⁸) ≈ ${fmt(TK_W, 0)} rad/s ⇒ f ≈ ${fmt(TK_W / (2 * Math.PI) / 1000, 2)} kHz (ideal f₀’dan yalnız %${fmt((1 - TK_W / TK_W0) * 100, 2)} aşağıda).`, `R_D = L/(r·C) = 10⁻³/(${TK.r} · 10⁻⁸) = ${fmt(TK_RD / 1000, 1)} kΩ. Sağlama: bu frekansta Z = (r + jωL) ‖ 1/(jωC) doğrudan hesaplanınca ${cfmt(TK_Z, 1)} Ω çıkar: sanal kısım sıfır, gerçel kısım R_D.`, `(c) R_T = R_D ‖ R_s = ${fmt(TK_RD / 1000, 0)}k ‖ ${fmt(TK.Rs / 1000, 0)}k ≈ ${fmt(TK_RT / 1000, 2)} kΩ. Q_L = R_T/(ω₀L) ≈ ${fmt(TK_RT, 0)}/${fmt(TK_W0 * TK.L, 1)} ≈ ${fmt(TK_QL, 1)}.`, `BW = f₀/Q_L ≈ ${fmt(TK_F0 / 1000, 2)} kHz / ${fmt(TK_QL, 1)} ≈ ${fmt(TK_BW / 1000, 2)} kHz. Yüksüz tankta BW = f₀/Q ≈ ${fmt(TK_F0 / TK_Q / 1000, 2)} kHz olurdu.`], result: `f ≈ ${fmt(TK_W / (2 * Math.PI) / 1000, 2)} kHz, R_D = ${fmt(TK_RD / 1000, 1)} kΩ, Q = ${fmt(TK_Q, 1)} → Q_L ≈ ${fmt(TK_QL, 1)}, BW ≈ ${fmt(TK_BW / 1000, 2)} kHz. Kaynak direnci bant genişliğini yaklaşık %${fmt((TK_BW / (TK_F0 / TK_Q) - 1) * 100, 0)} artırdı.`, verify: [TK_Z.re, TK_RD, 1e-6] } },
+      { box: 'design', title: 'RFID okuyucu anteni', text: '13,56 MHz’de çalışan bir RFID okuyucunun anteni seri rezonansla sürülecek: anten bobini L = 1,5 µH, seri kaybı 0,8 Ω; okuyucunun çıkış katı düşük empedanslıdır (≈ 1 Ω). **İsterler:** 13,56 MHz’de tam rezonans; okuyucunun veri yan bantları (±424 kHz) en çok 3 dB zayıflamalı. **İpucu:** önce C’yi bul; sonra toplam seri dirençle Q’yu ve BW = f₀/Q’yu hesapla. Q fazla yüksekse seri bir sönüm direnci ekle ve bunun anten akımını (dolayısıyla manyetik alanı) ne kadar azalttığını hesapla. Gerçekte kondansatör toleransı ve antene yakın metal L’yi kaydırır; bir ayar kondansatörü (trimer) gerekip gerekmediğini değerlendir.' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: frekans cevabı, seri ve paralel rezonans. Alexander–Sadiku, *Fundamentals of Electric Circuits*: frekans cevabı, kalite faktörü ve bant genişliği. Horowitz–Hill, *The Art of Electronics*: LC rezonans devreleri ve ayarlı devreler.' },
+    ],
+    recap: 'Kayıplı tankta birim pf frekansı ω₀·√(1 − 1/Q²), dinamik direnç R_D = L/(rC) = Q²r; kaynak ve yük Q’yu düşürür: Q_L = R_T/(ω₀L).',
+    check: [
+      { q: 'Q = 50 olan bir bobinin seri kayıp direnci r = 2 Ω. Rezonansta eşdeğer paralel direnci yaklaşık nedir?', a: `R_p = r·(1 + Q²) = 2 · 2501 ≈ ${fmt((2 * 2501) / 1000, 1)} kΩ.` },
+      { q: 'Dinamik direnci 10 kΩ olan bir tanka 10 kΩ’luk bir yük bağlarsan Q ve bant genişliği nasıl değişir?', a: 'Toplam paralel direnç yarıya (5 kΩ) iner; Q_L = R_T/(ω₀L) de yarıya iner, bant genişliği iki katına çıkar.' },
+    ],
+  },
+  guc: {
+    body: [
+      { h: 'Derinleşme: sinüs olmayan akımda güç' },
+      { p: 'Doğrultuculu adaptörler, LED sürücüleri ve frekans çeviriciler şebekeden sinüs olmayan, darbeli bir akım çeker. Gerilim sinüs kalsa bile akım, temel bileşen (50 Hz) ile harmoniklerin (150, 250 Hz …) toplamıdır. Gücü 14.3’teki ortogonallik belirler: ortalama güç yalnız **aynı frekanslı** gerilim ve akım bileşenlerinden doğar.' },
+      { formula: 'P = Σₖ V_k·I_k·cos φ_k        V saf sinüsse:  P = V₁·I₁·cos φ₁\nI_rms = √(I₁² + I₃² + I₅² + …)        THD_I = √(I₃² + I₅² + …) / I₁', where: 'V_k, I_k: k. harmoniğin RMS değerleri, φ_k: aralarındaki faz. Harmonik akımlar (gerilim sinüsse) güç taşımaz ama I_rms’yi, yani kablo ısınmasını ve S’yi büyütür.' },
+      { formula: 'pf = P / (V_rms·I_rms) = (I₁/I_rms)·cos φ₁ = [1/√(1 + THD_I²)]·cos φ₁', where: 'İlk çarpan **bozulma faktörü**, ikincisi **kayma (displacement) faktörü**. Saf sinüste ilk çarpan 1’dir ve pf = cos φ olur.' },
+      { fig: harmPlot, caption: `Örnek 4’teki akım: temel bileşen ${HX.I1} A (gerilimden ${HX.ph1}° geride) + ${HX.I3} A 3. harmonik + ${fmt(HX.I5, 1)} A 5. harmonik (RMS). Gerilim 40’a bölünerek aynı eksene çizildi. Kesikli çizgi yalnız temel bileşendir; güç yalnız ondan gelir.` },
+      { p: 'Ayrım uygulamada önemlidir: kondansatör yalnız kayma faktörünü (cos φ₁) düzeltir. Harmonik kaynaklı düşük pf’yi kondansatörle düzeltemezsin; aktif güç faktörü düzeltme (PFC) devresi ya da harmonik süzgeci gerekir. Belirli güçteki cihazların harmonik akımları IEC 61000-3-2 gibi standartlarla sınırlandırılmıştır. S² = P² + Q₁² + D² biçiminde yazıldığında, harmoniklerden gelen ve ne aktif ne de temel reaktif güç olan kısma **bozulma gücü** D (VA) denir.' },
+      { p: '**Karmaşık gücün korunumu.** Bir devredeki bütün elemanların karmaşık güçlerinin toplamı sıfırdır: Σ S_k = 0 (kaynaklarınki verilen güç olarak eksi işaretle). Bu, yalnız KAY ve KGY’ye dayanan **Tellegen teoreminin** bir sonucudur. Aktif ve reaktif güç ayrı ayrı korunur: kaynağın verdiği Q, bobinlerin çektiği Q_L ile kondansatörlerin verdiği Q_C’nin farkına eşittir. Güç üçgenleri bu yüzden vektör gibi toplanabilir; S’nin büyüklükleri (VA) ise genel olarak toplanmaz.' },
+      { example: { title: 'Örnek 4: harmonikli yükte gerçek güç faktörü', q: `${HX.V} V’luk saf sinüs şebekeden beslenen bir yük, temel bileşeni ${HX.I1} A (RMS, gerilimden ${HX.ph1}° geride), 3. harmoniği ${HX.I3} A ve 5. harmoniği ${HX.I5} A olan bir akım çekiyor. (a) P, I_rms ve S’yi bul. (b) Gerçek güç faktörünü, kayma ve bozulma faktörlerini ve THD’yi hesapla. (c) Temel bileşenin faz kaymasını tümüyle gideren ideal bir kondansatör pf’yi kaça çıkarır?`, steps: [`(a) Gerilim yalnız 50 Hz içerdiğinden P = V·I₁·cos φ₁ = ${HX.V} · ${HX.I1} · cos ${HX.ph1}° ≈ ${fmt(HX_P, 1)} W. I_rms = √(${HX.I1}² + ${HX.I3}² + ${fmt(HX.I5, 1)}²) ≈ ${fmt(HX_IR, 3)} A; S = V·I_rms ≈ ${fmt(HX_S, 1)} VA.`, `(b) pf = P/S ≈ ${fmt(HX_PF, 4)}. Kayma faktörü cos ${HX.ph1}° ≈ ${fmt(HX_DISP, 4)}; bozulma faktörü I₁/I_rms ≈ ${fmt(HX_DF, 4)}; çarpımları ${fmt(HX_DISP * HX_DF, 4)} = pf. THD_I = √(${HX.I3}² + ${fmt(HX.I5, 1)}²)/${HX.I1} ≈ %${fmt(HX_THD * 100, 1)}.`, `Güç bileşenleri: Q₁ = V·I₁·sin φ₁ ≈ ${fmt(HX_Q1, 1)} VAr, bozulma gücü D = √(S² − P² − Q₁²) ≈ ${fmt(HX_D, 1)} VA.`, `Sağlama: v(t)·i(t) bir periyotta 4000 noktayla ortalanınca P ≈ ${fmt(HX_NUM.P, 1)} W ve I_rms ≈ ${fmt(HX_NUM.I, 3)} A çıkar ⇒ pf ≈ ${fmt(HX_PFnum, 4)}.`, `(c) Kondansatör yalnız temel akımın reaktif bileşenini götürür: I₁ → I₁·cos φ₁ ≈ ${fmt(HX_I1C, 3)} A. Harmonikler değişmez (şebeke gerilimi saf sinüs kabul edildi). Yeni I_rms ≈ ${fmt(HX_IR2, 3)} A ⇒ pf ≈ ${fmt(HX_I1C, 3)}/${fmt(HX_IR2, 3)} ≈ ${fmt(HX_PF2, 3)}.`], result: `pf ≈ ${fmt(HX_PF, 3)} (kayma ${fmt(HX_DISP, 3)} × bozulma ${fmt(HX_DF, 3)}); kondansatörle ancak ${fmt(HX_PF2, 3)}’e çıkar. Harmoniklerin bıraktığı açığı yalnız PFC ya da süzgeç kapatır.`, verify: [HX_PF, HX_PFnum, 1e-4] } },
+      { box: 'design', title: 'Atölye hattının yük dengesi', text: 'Bir atölye hattı 230 V, 16 A sigortalı. Bağlanacak yükler: 2 kW rezistanslı ısıtıcı, pf = 0,8 (endüktif) 1,5 kW’lık bir motor ve toplam 600 W’lık bilgisayar ve LED sürücüleri (kayma faktörü ≈ 1, THD_I ≈ %100). **İsterler:** sigorta atmasın (I_rms ≤ 16 A, tercihen %20 payla ≤ 13 A); kablo ısınmasını değerlendir. **İpucu:** her yükün P, Q ve harmonik akımını ayrı yaz; temel bileşenleri fazör olarak, harmonikleri RMS olarak topla. Farklı cihazların harmonik akımları kısmen birbirini götürebilir; en kötü durum için doğrudan topla. Gerekirse yükleri iki hatta bölmeyi ya da motora kondansatör eklemeyi karşılaştır.' },
+      { box: 'read', text: 'Alexander–Sadiku, *Fundamentals of Electric Circuits*: AC güç analizi, karmaşık güç ve korunumu. Nilsson–Riedel, *Electric Circuits*: sinüzoidal kararlı halde güç hesapları. Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: şebeke frekanslı doğrultucuların akım harmonikleri ve güç faktörü.' },
+    ],
+    recap: 'Sinüs olmayan akımda pf = (I₁/I_rms)·cos φ₁ (bozulma × kayma faktörü); harmonikler güç taşımaz ama I_rms’yi büyütür. Karmaşık güç korunur: Σ S = 0.',
+    check: [
+      { q: 'Bir anahtarlamalı adaptörün akımı gerilimle aynı fazda (cos φ₁ = 1) ama THD_I = %80. Güç faktörü nedir; kondansatör eklemek düzeltir mi?', a: `pf = 1/√(1 + 0,8²) ≈ ${fmt(1 / Math.sqrt(1.64), 3)}. Hayır: kondansatör yalnız temel bileşenin faz kaymasını düzeltir; burada kayma zaten yok. Harmonikler için aktif PFC ya da süzgeç gerekir.` },
+      { q: 'Bir devrede kaynak 500 VAr veriyor, bobinler toplam 800 VAr çekiyor. Kondansatörlerin toplam reaktif gücü nedir?', a: 'Karmaşık güç korunur: Q_kaynak = Q_L − Q_C ⇒ Q_C = 800 − 500 = 300 VAr (kondansatörler 300 VAr “üretir”).' },
+    ],
+  },
+  pf: {
+    body: [
+      { h: 'Derinleşme: harmonik rezonans ve gerilim yükselmesi' },
+      { p: 'Kompanzasyon kondansatörü şebekeye bağlandığında yalnız değildir: şebekenin (besleyen trafo ve hattın) endüktansı L_s ile birlikte bir **paralel rezonans devresi** oluşturur. Harmonik akım üreten yükler (sürücüler, doğrultucular) bu devreye harmonik frekansta bir akım kaynağı gibi akım basar. Rezonans frekansı bir harmoniğin yakınındaysa o harmoniğin gerilimi kat kat büyür; kondansatörler aşırı ısınır, sigortaları atar ve diğer cihazlar bozuk gerilimden etkilenir.' },
+      { steps: ['Baradan görülen kısa devre gücü S_sc ise şebekenin 50 Hz’deki reaktansı X_s = V²/S_sc’dir.', 'Kondansatör bataryasının 50 Hz’deki reaktansı X_C = V²/Q_C’dir.', 'h. harmonikte bu reaktanslar h·X_s ve X_C/h olur; rezonans koşulu h_r·X_s = X_C/h_r’dir.', 'Çözüm: h_r = √(X_C/X_s) = √(S_sc/Q_C) ve f_r = h_r · 50 Hz.'] },
+      { formula: 'h_r = √(S_sc / Q_C)        ΔV/V ≈ Q_C / S_sc', where: 'S_sc: baradaki kısa devre gücü (VA), Q_C: bağlı kondansatör gücü (VAr). İkinci bağıntı, kondansatör bağlanınca bara geriliminin ne kadar yükseldiğinin yaklaşığıdır (ΔV ≈ Q·X_s/V).' },
+      { table: { head: ['Q_C (kVAr)', 'h_r', 'f_r', 'ΔV/V', 'Değerlendirme'], rows: HR_ROWS } },
+      { p: `S_sc = ${fmt(PFX.Ssc / 1e6, 0)} MVA’lık 400 V bara. 6 darbeli sürücülerin karakteristik harmonikleri 5, 7, 11, 13’tür; h_r bunlardan birine ±0,5 yakınsa batarya ayarsız bağlanmamalıdır. Bataryanın kademeleri devreye girip çıktıkça h_r de değişir.` },
+      { p: 'Endüstride buna karşı **ayarlı (detuned) kompanzasyon** kullanılır: her kondansatör kademesine seri bir reaktör bağlanır ve seri LC kolu 5. harmoniğin altında bir frekansa ayarlanır (ör. X_L/X_C = %7 için f = 50/√0,07 ≈ 189 Hz). Kol bu frekansın üstündeki bütün harmoniklerde endüktif davranır; böylece şebeke endüktansıyla paralel rezonans kurulamaz. Reaktör kondansatörün 50 Hz’deki gerilimini yaklaşık 1/(1 − 0,07) ≈ 1,075 kat yükseltir; kondansatörün anma gerilimi buna göre seçilir.' },
+      { p: '**Kademeli kompanzasyon.** Yük gün içinde değişir; sabit bir kondansatör hafif yükte aşırı kompanzasyona (kapasitif pf, gerilim yükselmesi) yol açar. Reaktif güç rölesi ölçtüğü cos φ’ye göre kademeleri (ör. 1:2:4 oranlı) kontaktörlerle devreye alır. Kondansatör, boşaltma direnciyle boşalmadan yeniden bağlanırsa ani akım çok büyür; bu yüzden kademeler arasında bekleme süresi bırakılır. Bu dersteki simülasyonda kaynak saf sinüstür ve harmonik üreten yük yoktur; harmonik rezonans burada gözlenmez.' },
+      { example: { title: 'Örnek 4: kompanzasyon bataryası ve rezonans kontrolü', q: `${PFX.V} V’luk bir fabrika barasında yük P = ${fmt(PFX.P / 1000, 0)} kW, pf = ${fmt(PFX.pf1, 2)} (endüktif). Baranın kısa devre gücü S_sc = ${fmt(PFX.Ssc / 1e6, 0)} MVA. (a) pf’yi ${fmt(PFX.pf2, 2)}’e çıkarmak için gereken Q_C’yi bul ve ${fmt(PFX.step / 1000, 0)} kVAr’lık kademelerle bataryayı seç. (b) Ulaşılan pf nedir? (c) Şebeke ile batarya hangi harmonikte rezonansa girer, bara gerilimi ne kadar yükselir? (d) Sonuç kabul edilebilir mi?`, steps: [`(a) tan φ₁ = tan(arccos ${fmt(PFX.pf1, 2)}) ≈ ${fmt(PFX_T1, 4)}, tan φ₂ ≈ ${fmt(PFX_T2, 4)}. Q_C = P·(tan φ₁ − tan φ₂) ≈ ${fmt(PFX_QN / 1000, 1)} kVAr ⇒ ${fmt(PFX_QC / PFX.step, 0)} × ${fmt(PFX.step / 1000, 0)} = ${fmt(PFX_QC / 1000, 0)} kVAr seçilir.`, `(b) Kalan reaktif güç P·tan φ₁ − Q_C ≈ ${fmt((PFX.P * PFX_T1 - PFX_QC) / 1000, 1)} kVAr ⇒ pf = P/√(P² + Q²) ≈ ${fmt(PFX_PF, 4)}.`, `(c) h_r = √(S_sc/Q_C) = √(${fmt(PFX.Ssc / 1000, 0)}/${fmt(PFX_QC / 1000, 0)}) ≈ ${fmt(PFX_HR, 3)} ⇒ f_r ≈ ${fmt(PFX_FR, 1)} Hz. Gerilim yükselmesi ΔV/V ≈ ${fmt(PFX_QC / 1000, 0)}/${fmt(PFX.Ssc / 1000, 0)} ≈ %${fmt(PFX_DV * 100, 2)}.`, `Bağımsız sağlama: X_s = V²/S_sc ≈ ${fmt((PFX.V ** 2 / PFX.Ssc) * 1000, 2)} mΩ ⇒ L_s ≈ ${fmt(PFX_LS * 1e6, 1)} µH; Y eşdeğeri faz başına C = Q_C/(ω·V²) ≈ ${fmt(PFX_CC * 1e6, 0)} µF ⇒ f_r = 1/(2π√(L_s·C)) ≈ ${fmt(PFX_FR2, 1)} Hz.`, `(d) Rezonans 5. harmoniğin (250 Hz) çok yakınında: sürücülerin 5. harmonik akımı büyütülür. Batarya %7’lik ayarlı reaktörle kurulmalı ya da kademe birleşimleri h_r’yi 5 ve 7’den uzak tutacak şekilde planlanmalıdır.`], result: `Q_C = ${fmt(PFX_QC / 1000, 0)} kVAr, pf ≈ ${fmt(PFX_PF, 3)}; h_r ≈ ${fmt(PFX_HR, 2)} (≈ ${fmt(PFX_FR, 0)} Hz), ΔV ≈ %${fmt(PFX_DV * 100, 1)}. Ayarsız batarya bu barada tehlikelidir.`, verify: [PFX_FR, PFX_FR2, 1e-9] } },
+      { box: 'design', title: 'Otomatik kompanzasyon panosu', text: 'Gün içinde 80–400 kW arasında değişen, pf’si 0,72–0,80 olan bir tesis için otomatik kompanzasyon panosu tasarla (400 V, S_sc = 8 MVA, tesiste 6 darbeli sürücüler var). **İsterler:** her yük düzeyinde pf 0,95–1 arasında kalsın, kapasitif tarafa geçmesin; 5. ve 7. harmonikte rezonans olmasın. **İpucu:** en büyük ve en küçük yük için gereken Q_C’yi bul; kademe oranlarını (ör. 1:2:4) en küçük adım en küçük yükün ihtiyacından küçük kalacak şekilde seç. Her kademe birleşimi için h_r’yi hesapla ve neden ayarlı (%7) reaktör kullanman gerektiğini göster; reaktörün kondansatör gerilimini artırdığını da hesaba kat.' },
+      { box: 'read', text: 'Alexander–Sadiku, *Fundamentals of Electric Circuits*: güç faktörü düzeltme. Glover–Sarma–Overbye, *Power System Analysis and Design*: reaktif güç, kompanzasyon ve gerilim kontrolü. Arrillaga–Watson, *Power System Harmonics*: harmonik kaynakları, rezonans ve süzgeçler.' },
+    ],
+    recap: 'Kondansatör ile şebeke endüktansı h_r = √(S_sc/Q_C) harmoniğinde rezonansa girer; bara gerilimi ≈ Q_C/S_sc oranında yükselir. Çözüm: ayarlı reaktör ve kademeli batarya.',
+    check: [
+      { q: 'S_sc = 10 MVA olan bir baraya 400 kVAr kondansatör bağlanıyor. Rezonans hangi harmonikte?', a: `h_r = √(10 000/400) = ${fmt(Math.sqrt(10000 / 400), 0)}: tam 5. harmonikte (250 Hz). Bu batarya ayarlı reaktörsüz bağlanmamalıdır.` },
+      { q: 'Ayarlı (detuned) reaktör rezonansı nasıl önler?', a: 'Kondansatöre seri bağlanan reaktör kolu 5. harmoniğin altındaki bir frekansa (≈ 189 Hz) ayarlar; bu frekansın üstünde kol endüktif olur ve şebeke endüktansıyla paralel rezonans kuracak kapasitif davranış ortadan kalkar.' },
+    ],
+  },
+  trafo: {
+    body: [
+      { h: 'Derinleşme: gerçek trafonun eşdeğer devresi' },
+      { p: 'İdeal trafonun dört varsayımı vardır: sargılar dirençsizdir, bütün akı iki sargıyı da sarar (kaçak yok), çekirdeğin geçirgenliği sonsuzdur (mıknatıslanma akımı sıfır) ve çekirdekte kayıp yoktur. Her varsayım eşdeğer devrede bir elemana dönüşür:' },
+      { list: ['**R₁, R₂:** sargı (bakır) dirençleri; kayıp I²R, yükle karesel artar.', '**X_l1, X_l2:** kaçak reaktanslar; yalnız bir sargıyı saran akıdan gelir ve yük altında gerilim düşümüne yol açar.', '**X_m:** mıknatıslanma reaktansı; yüksüz çalışmada bile çekilen, gerilimden 90° geride mıknatıslanma akımını temsil eder.', '**R_c:** çekirdek (demir) kaybı: histerezis ve girdap akımları. Gerilime ve frekansa bağlıdır, yüke neredeyse bağlı değildir.'] },
+      { p: 'Sekonder elemanları primere 1/n² ile yansıtılır (n = N₂/N₁: R₂′ = R₂/n², X_l2′ = X_l2/n²). X_m ve R_c seri elemanlardan çok büyük olduğundan girişe taşınabilir; buna **yaklaşık eşdeğer devre** denir ve seri kollar R_eq = R₁ + R₂′, X_eq = X_l1 + X_l2′ olarak birleşir.' },
+      { p: '**Deneylerle parametreler.** *Açık devre deneyi:* bir sargı (genellikle AG) anma geriliminde, diğeri boş. Akım küçüktür, seri elemanlardaki kayıp ihmal edilir; ölçülen güç çekirdek kaybıdır ve R_c, X_m buradan bulunur. *Kısa devre deneyi:* bir sargı kısa devre edilir, diğerine anma akımını geçirecek kadar düşük bir gerilim (anmanın birkaç yüzdesi) uygulanır. Akı küçük olduğundan demir kaybı ihmal edilir; ölçülen güç bakır kaybıdır.' },
+      { formula: 'Kısa devre:  R_eq = P_sc/I_sc²,   Z_eq = V_sc/I_sc,   X_eq = √(Z_eq² − R_eq²)\nRegülasyon:  ΔV ≈ I·(R_eq·cos φ + X_eq·sin φ)   (endüktif yük)\nVerim:  η = x·S·pf / (x·S·pf + P_demir + x²·P_bakır,anma)', where: 'x: yük oranı I/I_anma. η’nın en büyük olduğu yük x = √(P_demir/P_bakır,anma), yani bakır kaybının demir kaybına eşit olduğu noktadır.' },
+      { fig: effPlot, caption: `Örnek 4’teki trafonun verimi (P_demir = ${TRX.Poc} W, P_bakır,anma = ${TRX.Psc} W). Tepe x ≈ ${fmt(TRX_XMAX, 2)}’de; pf düşünce aynı akımda çıkış gücü azalır, kayıplar değişmez, verim düşer.` },
+      { p: 'Mıknatıslanma endüktansı aslında doğrusal değildir: çekirdek anma geriliminin biraz üstünde doymaya başlar ve mıknatıslanma akımı tepeli, harmonikli bir biçim alır. Trafo, gerilimin sıfırdan geçtiği anda enerjilenirse akı anma tepesinin iki katına (kalıcı akıyla daha da fazlasına) çıkmaya çalışır; çekirdek derin doyuma girer ve anma akımının birkaç katı **ani mıknatıslanma akımı** (inrush) çekilir. Simülatördeki trafoda kaçak endüktans, çekirdek kaybı ve doyma modellenmez (2 H doğrusal mıknatıslanma endüktansı ve sargı dirençleri vardır).' },
+      { example: { title: 'Örnek 4: deneylerden eşdeğer devre, regülasyon ve verim', q: `${fmt(TRX.S / 1000, 1)} kVA, ${TRX.V1}/${TRX.V2} V bir trafoda iki deney yapılıyor. Açık devre (AG tarafı): ${TRX.Voc} V, ${fmt(TRX.Ioc, 1)} A, ${TRX.Poc} W. Kısa devre (YG tarafı, AG kısa): ${TRX.Vsc} V, ${TRX.Isc} A, ${TRX.Psc} W. (a) Yaklaşık eşdeğer devrenin parametrelerini bul (R_eq, X_eq YG tarafına; R_c, X_m AG tarafına göre). (b) Tam yükte, pf = ${fmt(TRX.pf, 1)} endüktif yükte gerilim regülasyonunu yaklaşık formülle ve fazörlerle hesapla. (c) Tam yük verimini ve verimin en yüksek olduğu yük oranını bul.`, steps: [`Anma akımı (YG): I = S/V₁ = ${TRX.S}/${TRX.V1} = ${fmt(TRX_I, 0)} A: kısa devre deneyi tam anma akımında yapılmış.`, `(a) Kısa devre: R_eq = ${TRX.Psc}/${TRX.Isc}² = ${fmt(TRX_REQ, 2)} Ω, Z_eq = ${TRX.Vsc}/${TRX.Isc} = ${fmt(TRX_ZEQ, 2)} Ω, X_eq = √(${fmt(TRX_ZEQ, 2)}² − ${fmt(TRX_REQ, 2)}²) ≈ ${fmt(TRX_XEQ, 3)} Ω.`, `Açık devre: R_c = V²/P = ${TRX.Voc}²/${TRX.Poc} ≈ ${fmt(TRX_RC, 1)} Ω. Görünür güç ${fmt(TRX.Voc * TRX.Ioc, 1)} VA ⇒ Q = √(${fmt(TRX.Voc * TRX.Ioc, 1)}² − ${TRX.Poc}²) ≈ ${fmt(TRX_QOC, 1)} VAr ⇒ X_m = V²/Q ≈ ${fmt(TRX_XM, 1)} Ω (YG tarafına taşımak için (230/115)² = 4 ile çarpılır).`, `(b) Yaklaşık: ΔV ≈ ${fmt(TRX_I, 0)}·(${fmt(TRX_REQ, 2)}·${fmt(TRX.pf, 1)} + ${fmt(TRX_XEQ, 3)}·${fmt(TRX_SIN, 1)}) ≈ ${fmt(TRX_DVA, 2)} V ⇒ regülasyon ≈ %${fmt((100 * TRX_DVA) / TRX.V1, 2)}.`, `Fazörlerle: V₂′ = ${TRX.V1}∠0° alınır, I = ${fmt(TRX_I, 0)}∠${sf(-deg(Math.acos(TRX.pf)), 2)}° A. V₁ = V₂′ + I·(R_eq + jX_eq) ≈ ${cfmt(TRX_VS, 2)} V, |V₁| ≈ ${fmt(cabs(TRX_VS), 2)} V ⇒ ΔV ≈ ${fmt(TRX_DVE, 2)} V. Yaklaşık formülün hatası %${fmt((100 * Math.abs(TRX_DVE - TRX_DVA)) / TRX_DVE, 2)}.`, `(c) Tam yük: P_çıkış = ${TRX.S}·${fmt(TRX.pf, 1)} = ${fmt(TRX.S * TRX.pf, 0)} W, kayıplar ${TRX.Poc} + ${TRX.Psc} = ${TRX.Poc + TRX.Psc} W ⇒ η ≈ %${fmt(100 * trxEta(1, TRX.pf), 2)}. En yüksek verim x = √(${TRX.Poc}/${TRX.Psc}) ≈ ${fmt(TRX_XMAX, 3)} yükte: η_max ≈ %${fmt(100 * trxEta(TRX_XMAX, TRX.pf), 2)} (pf = ${fmt(TRX.pf, 1)}).`], result: `R_eq = ${fmt(TRX_REQ, 2)} Ω, X_eq ≈ ${fmt(TRX_XEQ, 2)} Ω, R_c ≈ ${fmt(TRX_RC, 0)} Ω, X_m ≈ ${fmt(TRX_XM, 0)} Ω; regülasyon ≈ %${fmt((100 * TRX_DVE) / TRX.V1, 1)}; η_tam ≈ %${fmt(100 * trxEta(1, TRX.pf), 1)}, en yüksek verim ≈ %${fmt(TRX_XMAX * 100, 0)} yükte.`, verify: [TRX_DVA, TRX_DVE, 0.01] } },
+      { box: 'design', title: 'Dağıtım trafosu seçimi', text: 'Bir site için 250 kVA’lık dağıtım trafosu seçiyorsun; ortalama pf 0,9. Yük günün 6 saati %90, 10 saati %40, 8 saati %10. Üreticinin iki seçeneği var: A) P_demir = 0,40 kW, P_bakır,anma = 3,2 kW; B) amorf çekirdekli, P_demir = 0,15 kW, P_bakır,anma = 3,6 kW, %20 daha pahalı. **İsterler:** yıllık kayıp enerjisini (kWh) ve maliyetini karşılaştır; fiyat farkının kaç yılda geri döndüğünü bul. **İpucu:** demir kaybı 24 saat sürer, bakır kaybı x² ile ölçeklenir. “Tüm gün verimi” = günlük çıkış enerjisi / (çıkış + kayıp enerjisi). Elektrik ve trafo fiyatlarını kendin varsay ve varsayımlarını açıkça yaz.' },
+      { box: 'read', text: 'Chapman, *Electric Machinery Fundamentals*: transformatörler, eşdeğer devre, açık ve kısa devre deneyleri, regülasyon ve verim. Fitzgerald–Kingsley–Umans, *Electric Machinery*: manyetik devreler ve transformatörler. Alexander–Sadiku, *Fundamentals of Electric Circuits*: manyetik kuplajlı devreler ve ideal trafo.' },
+    ],
+    recap: 'Gerçek trafo: seri R_eq + jX_eq, paralel R_c ‖ X_m; açık devre deneyi demir, kısa devre deneyi bakır kaybını verir. ΔV ≈ I(R cos φ + X sin φ); verim, bakır kaybı demir kaybına eşitken en yüksektir.',
+    check: [
+      { q: 'Açık devre deneyi neden demir kaybını, kısa devre deneyi neden bakır kaybını verir?', a: 'Açık devrede akım çok küçüktür (yalnız mıknatıslanma akımı), I²R ihmal edilir; çekirdek anma akısında çalıştığı için ölçülen güç demir kaybıdır. Kısa devrede anma akımı akar ama uygulanan gerilim anmanın birkaç yüzdesidir; akı ve ona bağlı demir kaybı ihmal edilir, ölçülen güç bakır kaybıdır.' },
+      { q: 'P_demir = 50 W, P_bakır,anma = 200 W olan bir trafonun verimi hangi yük oranında en yüksektir?', a: `x = √(50/200) = ${fmt(Math.sqrt(50 / 200), 1)}: yarım yükte; bu noktada bakır kaybı da 50 W’tır.` },
+    ],
+  },
+};
+
 export const THEORY = {
   'l16-fazor': [
       { h: 'Neden önemli?' },
@@ -250,13 +569,15 @@ export const THEORY = {
       { box: 'mistake', title: 'Tepe ile RMS’yi karıştırmak', text: 'Jeneratörde ayarladığın genlik tepe değerdir, multimetre ise RMS gösterir. Bir hesapta ikisini karıştırırsan sonuç √2 kat şaşar. Bir de hesap makinesinin derece/radyan kipini kontrol et.' },
       { box: 'mistake', title: 'İç direnci unutmak', text: 'Jeneratörün 50 Ω çıkış direnci seri R’ye eklenir. 1 kΩ’un yanında küçüktür ama açıda yaklaşık bir derecelik fark yaratır.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Jeneratör ideal bir sinüs kaynağı ve ona seri 50 Ω olarak modellenir. Kondansatör ideal: kaçak akımı ve seri kayıp direnci (ESR) modellenmez. Multimetrenin AC kademesi son yaklaşık 100 ms’lik pencerede gerçek RMS hesaplar; ucuz gerçek multimetrelerin çoğu yalnız sinüste doğru okur ve frekans aralığı sınırlıdır. Her kablo 1 mΩ’dur, burada ihmal edilebilir.' },
-      { recap: ['Tek frekanslı kararlı halde sinüs, karmaşık bir fazörle (genlik ve açı) temsil edilir.', 'Zamanda türev, fazörde jω ile çarpmadır; Z_L = jωL, Z_C = 1/(jωC) buradan gelir.', 'Empedanslar seri toplanır, admitanslar paralel toplanır; Ohm yasası karmaşık sayılarla aynen geçerlidir.', 'Seri RC’de akım öndedir; açı θ = arctan(X_C/R) ile bulunur, frekans arttıkça küçülür.', 'Fazör gerilimler vektör gibi toplanır; ölçü aletleri RMS gösterir.'] },
+      ...DEEP16.fazor.body,
+      { recap: ['Tek frekanslı kararlı halde sinüs, karmaşık bir fazörle (genlik ve açı) temsil edilir.', 'Zamanda türev, fazörde jω ile çarpmadır; Z_L = jωL, Z_C = 1/(jωC) buradan gelir.', 'Empedanslar seri toplanır, admitanslar paralel toplanır; Ohm yasası karmaşık sayılarla aynen geçerlidir.', 'Seri RC’de akım öndedir; açı θ = arctan(X_C/R) ile bulunur, frekans arttıkça küçülür.', 'Fazör gerilimler vektör gibi toplanır; ölçü aletleri RMS gösterir.', DEEP16.fazor.recap] },
       {
         check: [
           { q: 'Frekansı iki katına çıkarırsan X_C ve X_L nasıl değişir?', a: 'X_C = 1/(ωC) yarıya iner, X_L = ωL iki katına çıkar. İkisi frekansa ters yönde bağlıdır.' },
           { q: 'DC’de (f = 0) kondansatör ve bobin nasıl davranır?', a: 'X_C → ∞, kondansatör açık devredir; X_L = 0, bobin (sargı direnci dışında) kısa devredir.' },
           { q: `Osiloskopta f = 100 Hz için iki sinüs arasında Δt = 1 ms ölçtün. Faz farkı kaç derece?`, a: `φ = 360° · Δt / T = 360° · 0,001 · 100 = ${fmt(360 * 0.001 * 100, 0)}°.` },
           { q: 'Fazör yöntemi anahtar kapandıktan sonraki ilk milisaniyeleri açıklar mı?', a: 'Hayır. Fazör yalnız kararlı halde geçerlidir; geçici olay için diferansiyel denklem ya da zaman alanı simülasyonu gerekir.' },
+        ...DEEP16.fazor.check,
         ],
       },
     ],
@@ -323,7 +644,8 @@ export const THEORY = {
       { box: 'mistake', title: 'Yalnız görünen direnci almak', text: 'Q ve bant genişliğinde devredeki **bütün** seri dirençler sayılır: jeneratörün çıkış direnci ve bobinin sargı direnci dahil. Bu yüzden gerçek Q, hesapta yalnız R’yi kullandığından küçüktür.' },
       { box: 'warn', text: 'Rezonanstaki gerilim büyümesi kaynak gerilimini Q kat aşabilir. Kondansatörün dayanma gerilimini kaynağa göre değil, Q·V tepe değerine göre seç. Şebekeye bağlı bir LC devresinde bu yüzlerce volt demektir; bu tür deneyleri yalnız simülatörde ya da düşük gerilimli jeneratörle yap.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Bobin ideal endüktans ile seri sargı direnci olarak modellenir; çekirdek kaybı, doyma ve sargılar arası kapasite modellenmez. Gerçek bir bobinin bu kapasite yüzünden kendi rezonansı vardır ve bundan yüksek frekansta bobin gibi davranmaz. Kondansatör de idealdir. Bu yüzden simülatördeki Q, aynı değerli gerçek parçalarla kuracağın devreden biraz yüksek çıkabilir.' },
-      { recap: ['Seri RLC’de X_L = X_C olduğunda ω₀ = 1/√(LC); empedans R’ye iner, akım en büyük olur.', 'f₀ altında devre kapasitif, üstünde endüktiftir.', 'Q = ω₀L/R = (1/R)√(L/C); BW = f₀/Q seri RLC için tamdır, f₀ ise f₁ ile f₂’nin geometrik ortasıdır.', 'Rezonansta V_L = V_C = Q·V: kaynak geriliminden çok büyük olabilir.', 'Paralel rezonansta empedans en büyük, kaynak akımı en küçüktür.'] },
+      ...DEEP16.rezonans.body,
+      { recap: ['Seri RLC’de X_L = X_C olduğunda ω₀ = 1/√(LC); empedans R’ye iner, akım en büyük olur.', 'f₀ altında devre kapasitif, üstünde endüktiftir.', 'Q = ω₀L/R = (1/R)√(L/C); BW = f₀/Q seri RLC için tamdır, f₀ ise f₁ ile f₂’nin geometrik ortasıdır.', 'Rezonansta V_L = V_C = Q·V: kaynak geriliminden çok büyük olabilir.', 'Paralel rezonansta empedans en büyük, kaynak akımı en küçüktür.', DEEP16.rezonans.recap] },
       {
         check: [
           { q: 'L’yi 4 katına çıkarırsan f₀ ne olur?', a: 'f₀ ∝ 1/√L olduğu için yarıya iner.' },
@@ -331,6 +653,7 @@ export const THEORY = {
           { q: 'Bir seri rezonans devresinde f₁ = 400 Hz, f₂ = 900 Hz ölçüldü. f₀ kaç Hz?', a: `Geometrik orta: √(400 · 900) = ${fmt(Math.sqrt(400 * 900), 0)} Hz. Aritmetik ortalama (650 Hz) yanlış olur.` },
           { q: 'Kaynak 10 V RMS, Q = 30. Kondansatör 250 V dayanımlı olabilir mi?', a: `Hayır. V_C ≈ 30 · 10 = 300 V RMS, tepe değeri ≈ ${fmt(300 * Math.SQRT2, 0)} V; dayanma geriliminin çok üstünde.` },
           { q: 'Rezonans frekansının altında seri RLC’de akım gerilime göre önde mi geride mi?', a: 'Önde: X_C > X_L olduğu için devre kapasitif davranır.' },
+        ...DEEP16.rezonans.check,
         ],
       },
     ],
@@ -392,13 +715,15 @@ export const THEORY = {
       { box: 'mistake', title: 'Tepe değerle yazmak', text: 'Tepe değerlerle P = ½·V_m·I_m·cos φ’dir. RMS kullanınca ½ kaybolur. Formülde hangi değeri kullandığını karıştırma.' },
       { box: 'warn', text: 'Simülatördeki AC kaynağın 230 V seçeneği gerçekte öldürücüdür. Şebeke gücünü sıradan bir osiloskopla ölçmeye kalkma: osiloskobun GND ucu priz toprağına bağlıdır, onu L’ye bağlamak doğrudan kısa devredir; N bile her zaman toprak potansiyelinde değildir. Gerçek ölçümde yalıtımlı diferansiyel prob ya da güç analizörü kullanılır. Bu dersteki 12 V, güvenli bir trafo çıkışını temsil eder.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'AC kaynak ideal sinüs ve seri 0,2 Ω iç dirençtir; gerçek şebekede harmonikler ve gerilim dalgalanması olur. Bobin ideal endüktans ile seri sargı direncidir: demir kaybı modellenmez, ısınan yalnız sargı direncidir. Adaptör ya da LED sürücü gibi doğrusal olmayan yükler sinüs olmayan akım çeker; o zaman pf = P/S yine geçerlidir ama cos φ’ye eşit olmaz.' },
-      { recap: ['Anlık güç p = v·i, 2ω frekansında salınır; ortalaması aktif güç P = VI cos φ’dir.', 'Reaktif güç Q = VI sin φ, kaynakla yük arasında gidip gelen enerjinin genliğidir.', 'Karmaşık güç S = V·I* = P + jQ = I²Z; |S| = VI görünür güçtür.', 'pf = P/S; endüktif yükte Q > 0 ve akım geride, kapasitif yükte Q < 0.', 'Hat ve trafo, aktif değil görünür akımı taşır.'] },
+      ...DEEP16.guc.body,
+      { recap: ['Anlık güç p = v·i, 2ω frekansında salınır; ortalaması aktif güç P = VI cos φ’dir.', 'Reaktif güç Q = VI sin φ, kaynakla yük arasında gidip gelen enerjinin genliğidir.', 'Karmaşık güç S = V·I* = P + jQ = I²Z; |S| = VI görünür güçtür.', 'pf = P/S; endüktif yükte Q > 0 ve akım geride, kapasitif yükte Q < 0.', 'Hat ve trafo, aktif değil görünür akımı taşır.', DEEP16.guc.recap] },
       {
         check: [
           { q: 'Bir yükün P = 600 W, Q = 800 VAr. S ve güç faktörü?', a: 'S = √(600² + 800²) = 1000 VA; pf = 600/1000 = 0,6 (Q > 0 olduğu için endüktif).' },
           { q: 'Anlık güç neden şebeke frekansının iki katında salınır?', a: 'İki sinüsün çarpımı, cos a·cos b özdeşliğiyle sabit bir terim ile 2ω frekanslı bir terime ayrılır.' },
           { q: 'Aynı P’yi pf = 0,5 ile çeken yük, pf = 1 olana göre hattan kaç kat akım çeker? Hat kaybı?', a: 'I = P/(V·pf) olduğu için 2 kat akım; kayıp I²R ile 4 kat.' },
           { q: 'Saf dirençte p(t) hiç negatif olur mu?', a: 'Hayır. φ = 0 iken p = VI(1 + cos 2ωt) ≥ 0: enerji hep kaynaktan dirence akar.' },
+        ...DEEP16.guc.check,
         ],
       },
     ],
@@ -461,13 +786,15 @@ export const THEORY = {
       { box: 'mistake', title: 'Tepe gerilimle hesaplamak', text: 'C = Q_C/(ωV²) formülünde V, RMS değerdir. Tepe değeri koyarsan kondansatörü yarı değerde seçersin.' },
       { box: 'warn', text: 'Gerçek kompanzasyon kondansatörleri 230/400 V’a bağlıdır ve anahtar açıldıktan sonra da yüklü kalabilir; bu yüzden üzerlerinde deşarj dirençleri bulunur ve dokunmadan önce beklenir. Kompanzasyon panosuna yalnız yetkili elektrikçi müdahale eder. AC için üretilmiş, kutupsuz ve AC gerilim değeri yazılı kondansatör kullanılır; elektrolitik kondansatör AC’de ısınır ve patlayabilir.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Kondansatör idealdir: kayıp, ısınma ve yaşlanma modellenmez. Anahtar ideal bir dirençtir; gerçek kompanzasyonda kondansatör devreye girerken oluşan ani akım kontakları aşındırır, bu yüzden özel kontaktörler kullanılır. Simülatörde kontak aşınması ya da ark yoktur.' },
-      { recap: ['Endüktif yükün reaktif gücü, paralel kondansatörle yerinde karşılanır.', 'Kaynak akımı V·√(G² + (ωC − B)²); en küçük değer ωC = B iken V·G’dir.', 'C = P(tan φ₁ − tan φ₂)/(ωV²), V RMS alınır.', 'Yükün P’si ve kendi akımı değişmez; hat akımı ve I²R kaybı azalır.', 'Aşırı kompanzasyon pf’yi kapasitif yapar ve akımı yeniden artırır; pratikte 0,95 civarı hedeflenir.'] },
+      ...DEEP16.pf.body,
+      { recap: ['Endüktif yükün reaktif gücü, paralel kondansatörle yerinde karşılanır.', 'Kaynak akımı V·√(G² + (ωC − B)²); en küçük değer ωC = B iken V·G’dir.', 'C = P(tan φ₁ − tan φ₂)/(ωV²), V RMS alınır.', 'Yükün P’si ve kendi akımı değişmez; hat akımı ve I²R kaybı azalır.', 'Aşırı kompanzasyon pf’yi kapasitif yapar ve akımı yeniden artırır; pratikte 0,95 civarı hedeflenir.', DEEP16.pf.recap] },
       {
         check: [
           { q: 'Şebeke gerilimi iki katına çıkarsa aynı Q_C için gereken C nasıl değişir?', a: 'C = Q_C/(ωV²) olduğu için dörtte birine iner.' },
           { q: 'Düzeltmeden sonra yükün üzerindeki akım değişir mi?', a: 'Hayır. Yük aynı gerilimi görür, aynı akımı çeker. Değişen kaynak ve hat akımıdır.' },
           { q: 'Yük tamamen kapalıyken kompanzasyon kondansatörü bağlı kalırsa kaynak ne çeker?', a: 'Yalnız kondansatörün reaktif akımı ωCV: pf ≈ 0 (kapasitif). Otomatik panolar bu yüzden yük azaldıkça kademeleri devreden çıkarır.' },
           { q: 'pf = 1 noktasında kaynak akımı neden tamamen sıfır olmaz?', a: 'Kondansatör yalnız reaktif kısmı (B) dengeler; yükün aktif akımı V·G kaynaktan gelmek zorundadır.' },
+        ...DEEP16.pf.check,
         ],
       },
     ],
@@ -531,13 +858,15 @@ export const THEORY = {
       { box: 'mistake', title: 'Trafonun DC’yi de dönüştürdüğünü sanmak', text: 'Faraday yasası akının **değişimine** bağlıdır; sabit akımda dΦ/dt = 0, sekonderde gerilim oluşmaz. Primer DC’de yalnız sargı direnci gibi davranır ve aşırı akım çeker.' },
       { box: 'warn', text: 'Gerçek bir şebeke trafosunun primeri 230 V’tur; sekonder 12 V olsa bile primer bağlantıları ve klemensleri açıkta bırakılmaz, sigortasız kullanılmaz. Üç fazlı tesiste iki faz arasında 400 V vardır ve yalnız yetkili kişiler çalışır. Düşürücü trafoyu ters bağlamak (düşük gerilim sargısını şebekeye) sargıyı yakar ve öteki tarafta tehlikeli gerilim oluşturabilir.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Trafo; ideal 1:n trafo, 0,5 Ω primer ve 0,2 Ω sekonder sargı direnci, primerde 2 H doğrusal mıknatıslanma endüktansı ve sargılar arasında çok yüksek bir yalıtım direnci olarak modellenir. Çekirdek kaybı, doyma ve kaçak endüktans modellenmez. Bu derste üç fazlı bir kaynak kurulmuyor: üç faz hesapları, gerçek mühendislikte olduğu gibi faz başına tek fazlı eşdeğerle yapılır.' },
-      { recap: ['İdeal trafo: V₂/V₁ = n, I₂/I₁ = 1/n, güç korunur; bunlar Faraday yasası ve mmk dengesinden gelir.', 'Sekonderdeki empedans primerden Z_yük/n² görünür.', 'Maksimum güç R_yük = R_kaynak iken aktarılır, verim o zaman %50’dir; n = √(R_yük/R_kaynak).', 'Üç faz: 120° aralıklı üç fazör; toplamları sıfır, V_hat = √3·V_faz.', 'P_3φ = √3·V_L·I_L·cos φ; aynı empedans üçgende yıldıza göre 3 kat güç çeker.'] },
+      ...DEEP16.trafo.body,
+      { recap: ['İdeal trafo: V₂/V₁ = n, I₂/I₁ = 1/n, güç korunur; bunlar Faraday yasası ve mmk dengesinden gelir.', 'Sekonderdeki empedans primerden Z_yük/n² görünür.', 'Maksimum güç R_yük = R_kaynak iken aktarılır, verim o zaman %50’dir; n = √(R_yük/R_kaynak).', 'Üç faz: 120° aralıklı üç fazör; toplamları sıfır, V_hat = √3·V_faz.', 'P_3φ = √3·V_L·I_L·cos φ; aynı empedans üçgende yıldıza göre 3 kat güç çeker.', DEEP16.trafo.recap] },
       {
         check: [
           { q: 'n = 0,1 olan trafonun sekonder akımı 2 A. Primer akımı kaç?', a: 'I₁ = n·I₂ = 0,1 · 2 = 0,2 A.' },
           { q: 'Uzun iletim hatları neden 154 kV ya da 380 kV gibi yüksek gerilimle çalışır?', a: 'Aynı güç için akım gerilimle ters orantılıdır; hat kaybı I²R olduğundan gerilimi 10 kat artırmak kaybı 100 kat azaltır.' },
           { q: 'Dengeli yıldız yükte nötr iletkeni kopsa ne olur? Dengesizse?', a: 'Dengeli yükte nötr akımı zaten sıfırdır, değişen bir şey olmaz. Dengesiz yükte yıldız noktası kayar, bazı fazlar 230 V’tan fazlasını görür ve cihazlar zarar görebilir.' },
           { q: 'Maksimum güç aktarımı koşulunda verim kaçtır? Şebekede neden istenmez?', a: '%50: gücün yarısı kaynağın iç direncinde ısıya döner. Şebekede amaç gücü en az kayıpla iletmektir.' },
+        ...DEEP16.trafo.check,
         ],
       },
     ],
