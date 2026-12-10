@@ -351,6 +351,469 @@ const adcFig = sketch(
   135,
 );
 
+// ------------------------------------------------------------------ derinleşme bölümleri (lisans düzeyi): sayılar koddan üretilir
+
+// 23.1 derinleşme: kararlılık, özfonksiyon, konvolüsyon cebiri
+const fact = (n) => (n <= 1 ? 1 : n * fact(n - 1));
+
+const erlangFig = plot({
+  series: [1, 2, 3, 4].map((n) => ({ pts: range(200, (v) => { const u = v * 10; return [u, (u ** (n - 1) * Math.exp(-u)) / fact(n - 1)]; }), label: `n = ${n} kat` })),
+  x0: 0,
+  x1: 10,
+  y0: 0,
+  y1: 1.05,
+  xlabel: 't / τ',
+  ylabel: 'τ · hₙ(t)',
+});
+
+const FIR_CODE = `// N katsayılı FIR süzgeç: y[n] = Σ h[k]·x[n − k]  (ayrık konvolüsyon)
+float fir(float xn) {
+  static float x[N];          // son N giriş (dairesel tampon)
+  static int i = 0;
+  x[i] = xn;                  // en yeni örnek
+  float y = 0;
+  for (int k = 0; k < N; k++)
+    y += h[k] * x[(i - k + N) % N];   // h[k] · x[n − k]
+  i = (i + 1) % N;
+  return y;
+}`;
+
+const CC = { tau: 0.005, A: 2 };
+
+const CC_HPK = 1 / (Math.E * CC.tau); // iki katlı dürtü cevabının tepesi (1/s)
+
+const CC_Y2 = CC.A * (1 - 3 * Math.exp(-2)); // t = 2τ’da iki katın adım cevabı
+
+const CC_Y1 = CC.A * (1 - Math.exp(-2)); // tek kat
+
+const CC_NUM = (() => {
+  // y(2τ) = ∫ A·h₂(t − λ) dλ: orta nokta toplamı, h₂(t) = (t/τ²)e^(−t/τ)
+  const n = 20000;
+  const t = 2 * CC.tau;
+  const d = t / n;
+  let s = 0;
+  for (let k = 0; k < n; k++) {
+    const u = t - (k + 0.5) * d;
+    s += CC.A * (u / CC.tau ** 2) * Math.exp(-u / CC.tau) * d;
+  }
+  return s;
+})();
+
+const DEEP_LTI = [
+  { h: 'Derinleşme: nedensellik, kararlılık ve özfonksiyonlar' },
+  { p: 'DZD sistemin iki temel özelliği doğrudan dürtü cevabından okunur. Bu, h(t)’nin sistemi tümüyle belirlemesinin somut bir sonucudur.' },
+  {
+    steps: [
+      '**Nedensellik:** çıkış gelecekteki girişe bağlı olmamalı. Konvolüsyonda λ > t için h(t − λ) sıfır olmalıdır, yani h(t) = 0 (t < 0).',
+      '**BIBO kararlılığı** (sınırlı giriş → sınırlı çıkış): her an |x| ≤ M ise |y(t)| ≤ ∫|h(λ)|·|x(t − λ)| dλ ≤ M·∫|h(λ)| dλ. Yeter ve gerek koşul ∫|h(t)| dt < ∞’dur.',
+      'RC için ∫(1/τ)e^(−t/τ) dt = 1: kararlı. h(t) = e^(+at) (a > 0) ise integral ıraksar: kutbu sağ yarı düzlemde olan sistem kararsızdır.',
+      'Laplace karşılığı: rasyonel H(s)’nin bütün kutuplarının gerçek kısmı negatifse sistem kararlıdır. Sanal eksen üzerindeki kutup (ideal integratör 1/s, kayıpsız LC) sınırdadır: sınırlı bir giriş (kendi rezonans frekansındaki sinüs ya da sabit) bile çıkışı sınırsız büyütür.',
+    ],
+  },
+  { formula: 'Kararlılık:  ∫ |h(t)| dt &lt; ∞        Özfonksiyon:  x = e^(st)  →  y = H(s)·e^(st),    H(s) = ∫ h(λ)·e^(−sλ) dλ', where: 'e^(st) bir DZD sistemden biçimi bozulmadan geçer; yalnız karmaşık bir sayıyla, H(s) ile çarpılır. s = jω konunca bu, sinüs kararlı hal cevabının (Bode, 23.3) temelidir.' },
+  { p: 'Kanıt bir satırdır: y(t) = ∫h(λ)·e^(s(t − λ)) dλ = e^(st)·∫h(λ)·e^(−sλ) dλ. Sağdaki integral t’ye bağlı değildir; adı H(s)’dir. Sinüs, e^(jωt) ile e^(−jωt)’nin toplamı olduğundan DZD sistemin sinüse cevabı aynı frekansta bir sinüstür: genlik |H(jω)| ile çarpılır, faz ∠H(jω) kadar kayar. Doğrusal olmayan sistem ise yeni frekanslar (harmonikler) üretir; harmonik bozulma ölçümü bu yüzden doğrusallığın pratik sınamasıdır.' },
+  { h: 'Derinleşme: konvolüsyonun cebiri ve ayrık zaman' },
+  {
+    list: [
+      '**Değişme:** x ∗ h = h ∗ x. Giriş ile sistemin rolleri yer değiştirebilir.',
+      '**Birleşme:** (x ∗ h₁) ∗ h₂ = x ∗ (h₁ ∗ h₂). Art arda bağlı ve birbirini yüklemeyen iki sistem, dürtü cevabı h₁ ∗ h₂ (s bölgesinde H₁·H₂) olan tek bir sisteme eşdeğerdir. Pasif devreler birbirini yüklediğinde bu geçersizdir (22.5).',
+      '**Dağılma:** x ∗ (h₁ + h₂) = x ∗ h₁ + x ∗ h₂: paralel sistemlerin cevapları toplanır.',
+      '**Kayma ve türev:** x(t − t₀) ∗ h = y(t − t₀); bir konvolüsyonun türevi, çarpanlardan birinin türeviyle konvolüsyonudur. Adım ve dürtü cevabı arasındaki h = ds/dt bağıntısı buradan gelir.',
+    ],
+  },
+  { p: 'n tane özdeş, birbirinden tamponla ayrılmış RC katının dürtü cevabı, h’nin kendisiyle n − 1 kez konvolüsyonudur: hₙ(t) = tⁿ⁻¹·e^(−t/τ) / ((n − 1)!·τⁿ). Her yeni kat cevabı geciktirir ve yayar: tepe (n − 1)·τ’da, ağırlık merkezi n·τ’dadır. “Çok katlı süzgeç keskin kenarı yuvarlar” sezgisinin kesin biçimi budur; kat sayısı arttıkça eğri bir Gauss çanına benzer (merkezi limit teoremi).' },
+  { fig: erlangFig, caption: 'Tamponlu n özdeş RC katının dürtü cevabı. Her konvolüsyon cevabı sağa kaydırır ve genişletir; eğrilerin altındaki alan hep 1’dir (DC kazancı 1).' },
+  { p: 'Sayısal sistemde integralin yerini toplam alır: y[n] = Σₖ x[k]·h[n − k]. Mikrodenetleyicideki FIR (sonlu dürtü cevaplı) süzgeç tam olarak budur: h[k] katsayıları süzgecin dürtü cevabıdır. Örnek 1’deki sayısal denetim de integrali böyle bir toplamla yaklaştırmıştı.' },
+  { code: FIR_CODE },
+  {
+    example: {
+      title: 'Örnek 4: İki katlı sistemin dürtü ve adım cevabı',
+      q: 'Zaman sabiti τ = 5 ms olan iki özdeş RC alçak geçiren kat, araya konan bir gerilim izleyiciyle (birbirini yüklemeden) art arda bağlanıyor. (a) Toplam dürtü cevabını konvolüsyonla bul. (b) Dürtü cevabının tepe anı ve değeri nedir? (c) 2 V’luk adım girişinde t = 10 ms’deki çıkış kaçtır? Tek kat olsaydı ne olurdu?',
+      given: ['τ = 5 ms (her kat)', 'h₁(t) = (1/τ)e^(−t/τ)', 'adım: 2 V'],
+      steps: [
+        'h₂(t) = (h₁ ∗ h₁)(t) = ∫₀ᵗ (1/τ)e^(−λ/τ) · (1/τ)e^(−(t − λ)/τ) dλ = (1/τ²)·e^(−t/τ)·∫₀ᵗ dλ = (t/τ²)·e^(−t/τ).',
+        `Tepe: dh₂/dt = (1/τ²)·e^(−t/τ)·(1 − t/τ) = 0 → t = τ = 5 ms; h₂(τ) = 1/(e·τ) ≈ ${fmt(CC_HPK, 1)} s⁻¹.`,
+        'Adım cevabı: s₂(t) = ∫₀ᵗ h₂ dλ = 1 − e^(−t/τ)·(1 + t/τ) (kısmi integrasyon).',
+        `t = 10 ms = 2τ: y = 2·(1 − 3e^(−2)) ≈ ${fmt(CC_Y2, 3)} V. Tek kat: 2·(1 − e^(−2)) ≈ ${fmt(CC_Y1, 3)} V.`,
+        `Denetim: konvolüsyon integralini 20 000 şeritle sayısal toplayınca ${fmt(CC_NUM, 3)} V.`,
+      ],
+      result: `y(10 ms) ≈ ${fmt(CC_Y2, 2)} V (tek katta ≈ ${fmt(CC_Y1, 2)} V). İkinci kat cevabı geciktirir: s₂(0) = 0 olduğu gibi başlangıç eğimi de sıfırdır, çıkış “S” biçiminde yükselir.`,
+      verify: [CC_NUM, CC_Y2, 0.001],
+    },
+  },
+  { box: 'design', title: 'Hareketli ortalama ile şebeke paraziti bastırma', text: 'Bir sıcaklık algılayıcısının çıkışı 1 kHz’de örnekleniyor ve sinyale 50 Hz şebeke paraziti biniyor. İsterler: 50 Hz ve harmonikleri en az 40 dB bastırılsın; 0–2 Hz’lik gerçek sıcaklık değişimleri en çok %1 zayıflasın; toplam gecikme ≤ 50 ms. Kısıt: mikrodenetleyicide yalnız toplama ve kaydırma ucuz, çarpma pahalı. N örneklik hareketli ortalamayı (h[n] = 1/N, n = 0…N − 1) incele: frekans cevabının sıfırları nerededir, N = 20 neden özel bir seçimdir, gecikmesi kaç ms’dir? Şebeke frekansı %1 kayarsa bastırma ne olur? İpucu: hareketli ortalama, sürekli zamandaki dikdörtgen h(t)’nin ayrık karşılığıdır ve sıfırları f = k·f_s/N’dedir. İki hareketli ortalamayı art arda bağlamanın (h ∗ h, üçgen pencere) etkisini de tartış.' },
+  { box: 'read', text: 'Oppenheim–Willsky, *Signals and Systems*: DZD sistemler, konvolüsyon toplamı ve integrali, nedensellik ve kararlılık. Lathi, *Linear Systems and Signals*: sürekli ve ayrık zamanlı sistemlerin zaman bölgesi analizi. Haykin–Van Veen, *Signals and Systems*: konvolüsyon ve DZD sistemlerin özellikleri.' },
+];
+
+// 23.2 derinleşme: karmaşık biçim, Gibbs, darbe dizisi
+const GIBBS = (() => {
+  let m = 0;
+  for (let i = 1; i <= 4000; i++) m = Math.max(m, sq((i / 4000) * 0.01, 401));
+  return m;
+})();
+
+const PW = { A: 5, D: 0.25, f0: 1000, fc: 50 };
+
+const pwC = (n, D = PW.D, A = PW.A) => ((2 * A) / (n * Math.PI)) * Math.abs(Math.sin(n * Math.PI * D));
+
+const PW_DC = PW.A * PW.D;
+
+const PW_RMS = PW.A * Math.sqrt(PW.D);
+
+const PW_AC2 = PW.A ** 2 * PW.D * (1 - PW.D);
+
+const PW_THD = Math.sqrt(PW_AC2 - pwC(1) ** 2 / 2) / (pwC(1) / Math.SQRT2);
+
+const PW_SUM = (() => {
+  let s = 0;
+  for (let n = 1; n <= 100000; n++) s += pwC(n) ** 2 / 2;
+  return s;
+})();
+
+const PW_OUT1 = pwC(1) / Math.hypot(1, PW.f0 / PW.fc);
+
+const PW_OUT2 = pwC(2) / Math.hypot(1, (2 * PW.f0) / PW.fc);
+
+const pulseSpec = plot({
+  series: [
+    { pts: Array.from({ length: 16 }, (_, k) => k + 1).flatMap((n) => [[n, 0], [n, pwC(n, 0.25, 1)], [n, 0]]), label: 'cₙ / A,  D = 0,25' },
+    { pts: range(300, (v) => { const x = 0.05 + v * 16; return [x, ((2 / (x * Math.PI)) * Math.abs(Math.sin(x * Math.PI * 0.25)))]; }), label: 'zarf (2/nπ)|sin(nπD)|', dash: true },
+  ],
+  x0: 0,
+  x1: 16.5,
+  y0: 0,
+  y1: 0.5,
+  xlabel: 'harmonik numarası n',
+  ylabel: 'cₙ / A',
+  ticksX: [1, 4, 8, 12, 16],
+});
+
+const DEEP_FOURIER = [
+  { h: 'Derinleşme: karmaşık üstel biçim ve serinin özellikleri' },
+  { p: 'Euler bağıntısıyla cos ve sin, e^(±jnω₀t) cinsinden yazılınca seri daha derli toplu bir biçim alır. Bu biçim hem Fourier dönüşümüne hem de DZD sistemlere doğrudan bağlanır: e^(jnω₀t) özfonksiyon olduğundan (23.1) süzgecin çıkışındaki katsayı yalnızca H(jnω₀)·Xₙ’dir.' },
+  { formula: 'x(t) = Σ_(n = −∞…∞) Xₙ · e^(jnω₀t)        Xₙ = (1/T) ∫_T x(t) · e^(−jnω₀t) dt\nXₙ = (aₙ − j·bₙ) / 2,    X₋ₙ = Xₙ*,    cₙ = 2·|Xₙ|  (n ≥ 1)', where: 'Gerçek bir sinyalde negatif frekanslı katsayılar pozitiflerin eşleniğidir; ikisi toplanınca gerçek bir sinüs çıkar. Parseval: P = Σ |Xₙ|² = X₀² + Σ_(n ≥ 1) cₙ²/2.' },
+  {
+    list: [
+      '**Zamanda kayma:** x(t − t₀) → Xₙ·e^(−jnω₀t₀). Genlik spektrumu değişmez, yalnız fazlar n ile orantılı döner.',
+      '**Türev:** dx/dt → jnω₀·Xₙ. Sinyalin k. türevinde ilk kez bir sıçrama varsa katsayılar 1/n^(k+1) gibi azalır: kare dalga (k = 0) 1/n, üçgen (k = 1) 1/n². Sinyal ne kadar düzgünse spektrumu o kadar dardır; EMU açısından yumuşak kenarlı sinyallerin tercih edilmesinin nedeni budur.',
+      '**Dirichlet koşulları:** bir periyotta mutlak integrallenebilen, sonlu sayıda süreksizliği ve uç değeri olan sinyalin serisi yakınsar; süreksizlik noktasında sıçramanın ortalamasına yakınsar.',
+      `**Gibbs olayı:** kısmi toplam, süreksizliğin yanında sıçramanın ≈ %9’u kadar taşar. Terim sayısı arttıkça taşma süreksizliğe doğru daralır ama **küçülmez**: ±A kare dalgada 401. harmoniğe kadar alınan toplamın tepesi ≈ ${fmt(GIBBS, 3)}·A’dır (sınır değer (2/π)·Si(π) ≈ 1,179·A). Ortalama karesel hata ise sıfıra gider.`,
+    ],
+  },
+  { h: 'Derinleşme: darbe dizisinin (PWM) spektrumu' },
+  {
+    steps: [
+      'Görev oranı D, 0 ile A arasında gidip gelen darbe dizisi: bir periyotta 0 ≤ t < D·T aralığında x = A, kalanında 0.',
+      'X₀ = A·D (ortalama). n ≥ 1 için Xₙ = (A/T)·∫₀^(DT) e^(−jnω₀t) dt = A·(1 − e^(−j2πnD)) / (j2πn).',
+      '|1 − e^(−jθ)| = 2·|sin(θ/2)| olduğundan |Xₙ| = A·|sin(nπD)|/(nπ) → tepe genlik cₙ = (2A/(nπ))·|sin(nπD)|.',
+      'n·D tam sayı olduğunda cₙ = 0: %25 görevde 4., 8., 12. harmonikler yoktur; %50’de bütün çift harmonikler. D küçüldükçe zarfın ilk sıfırı (n = 1/D) yukarı kayar: dar darbe geniş spektrum demektir (zaman–bant genişliği ikiliği).',
+    ],
+  },
+  { formula: 'cₙ = (2A / nπ) · |sin(nπD)|        V_rms² = A²·D        V_rms,AC² = A²·D·(1 − D)\nTHD = √( V_rms,AC² − c₁²/2 ) / ( c₁ / √2 )', where: 'THD (toplam harmonik bozulma): harmoniklerin RMS toplamının temel bileşenin RMS değerine oranı. Parseval sayesinde harmonikleri tek tek toplamadan hesaplanır.' },
+  { fig: pulseSpec, caption: '%25 görev oranlı darbe dizisinin çizgi spektrumu ve sinc biçimli zarfı. Zarfın sıfırları n = 4, 8, 12…’dedir; bu harmonikler spektrumda yoktur.' },
+  {
+    example: {
+      title: 'Örnek 4: PWM sinyalinin spektrumu, THD ve süzgeç çıkışı',
+      q: '0 ile 5 V arasında gidip gelen, 1 kHz’lik, %25 görev oranlı bir PWM sinyali, kesim frekansı 50 Hz olan birinci derece bir RC alçak geçirene giriyor. (a) DC bileşen ve ilk dört harmoniğin tepe genliği nedir? (b) Toplam RMS, AC RMS ve THD kaçtır? (c) Süzgeç çıkışında temel ve 2. harmoniğin tepe genliği kaç mV kalır?',
+      given: ['A = 5 V', 'D = 0,25', 'f₀ = 1 kHz', 'f_c = 50 Hz'],
+      steps: [
+        `DC: A·D = ${fmt(PW_DC, 2)} V.`,
+        `cₙ = (10/(nπ))·|sin(nπ/4)|: c₁ ≈ ${fmt(pwC(1), 3)} V, c₂ ≈ ${fmt(pwC(2), 3)} V, c₃ ≈ ${fmt(pwC(3), 3)} V, c₄ = 0 (n·D = 1 tam sayı).`,
+        `V_rms = 5·√0,25 = ${fmt(PW_RMS, 2)} V; V_rms,AC = 5·√(0,25·0,75) ≈ ${fmt(Math.sqrt(PW_AC2), 3)} V.`,
+        `THD = √(${fmt(PW_AC2, 4)} − ${fmt(pwC(1), 3)}²/2) / (${fmt(pwC(1), 3)}/√2) ≈ ${fmt(PW_THD, 3)} → %${fmt(100 * PW_THD, 0)}.`,
+        `Denetim: Σ cₙ²/2 (n ≤ 100 000) = ${fmt(PW_SUM, 4)} V², Parseval’den beklenen ${fmt(PW_AC2, 4)} V².`,
+        `Süzgeç: |H(1 kHz)| = 1/√(1 + 20²) → temel ≈ ${fmt(PW_OUT1 * 1000, 0)} mV; |H(2 kHz)| = 1/√(1 + 40²) → 2. harmonik ≈ ${fmt(PW_OUT2 * 1000, 1)} mV.`,
+      ],
+      result: `DC ${fmt(PW_DC, 2)} V, THD ≈ %${fmt(100 * PW_THD, 0)}. RC çıkışında 1,25 V DC’nin üstünde ≈ ${fmt(PW_OUT1 * 1000, 0)} mV tepe genlikli 1 kHz dalgalanma kalır; yüksek harmonikler hem daha küçük başlar hem daha çok zayıflar.`,
+      verify: [PW_SUM, PW_AC2, 1e-4],
+    },
+  },
+  { box: 'design', title: 'PWM’den DC kontrol gerilimi', text: 'Arduino’nun 490 Hz’lik PWM çıkışından (0–5 V, görev %0–100) bir RC süzgeçle DC kontrol gerilimi üretilecek. İsterler: her görev oranında çıkıştaki dalgalanma ≤ 10 mV tepeden tepeye; görev oranı değiştirilince çıkış 50 ms içinde son değerinin %2’sine otursun. Önce en kötü görev oranını bul: temel harmoniğin genliği (2A/π)·|sin(πD)| nerede en büyüktür? Tek kutuplu RC iki isteri aynı anda sağlayabilir mi? Sağlayamıyorsa ikinci derece süzgeci (iki RC katı ya da LC) ve PWM frekansını yükseltmeyi karşılaştır. İpucu: 50 ms’de %2’ye oturmak τ ≤ 50 ms/ln 50 ≈ 12,8 ms ister; bu τ ile 490 Hz’de ne kadar zayıflatma elde edildiğini hesapla.' },
+  { box: 'read', text: 'Oppenheim–Willsky, *Signals and Systems*: periyodik sinyallerin Fourier serisi gösterimi, özellikleri ve DZD sistemlerin Fourier serisi girişine cevabı. Lathi, *Linear Systems and Signals*: Fourier serisi, Parseval ve Gibbs olayı. Mohan–Undeland–Robbins, *Power Electronics*: PWM dalga biçimlerinin harmonik analizi.' },
+];
+
+// 23.3 derinleşme: genel Bode kuralları, kararlılık payları
+const LG = { K: 500, w: [10, 1000, 10000] };
+
+const lgMag = (w, K = LG.K) => K / LG.w.reduce((p, wi) => p * Math.hypot(1, w / wi), 1);
+
+const lgPh = (w) => -LG.w.reduce((p, wi) => p + Math.atan(w / wi), 0) * DEG;
+
+/** log ölçekte ikiye bölme: f(w) işaret değiştirene dek */
+const bisectLog = (f, lo, hi) => {
+  for (let k = 0; k < 80; k++) {
+    const m = Math.sqrt(lo * hi);
+    if (f(m) > 0) lo = m;
+    else hi = m;
+  }
+  return Math.sqrt(lo * hi);
+};
+
+const LG_WCA = Math.sqrt(LG.K * LG.w[0] * LG.w[1]);
+
+const LG_WC = bisectLog((w) => lgMag(w) - 1, 10, 1e5);
+
+const LG_PHC = lgPh(LG_WC);
+
+const LG_PM = 180 + LG_PHC;
+
+const LG_W180 = bisectLog((w) => lgPh(w) + 180, 10, 1e6);
+
+const LG_M180 = lgMag(LG_W180);
+
+const LG_GM = -dB(LG_M180);
+
+const LG_WC2 = bisectLog((w) => lgMag(w, 100) - 1, 10, 1e5);
+
+const LG_PM2 = 180 + lgPh(LG_WC2);
+
+const LG_PMC = (() => {
+  // aynı faz payı, karmaşık çarpımla: L(jω) = K / Π(1 + jω/ωᵢ)
+  let re = LG.K;
+  let im = 0;
+  for (const wi of LG.w) {
+    const a = 1;
+    const b = LG_WC / wi;
+    const d = a * a + b * b;
+    [re, im] = [(re * a + im * b) / d, (im * a - re * b) / d];
+  }
+  return 180 + Math.atan2(im, re) * DEG;
+})();
+
+const loopFig = plot({
+  series: [
+    { pts: range(200, (v) => { const lw = v * 5; return [lw, dB(lgMag(10 ** lw))]; }), label: '|L(jω)| (dB)' },
+    { pts: range(200, (v) => { const lw = v * 5; return [lw, (lgPh(10 ** lw) + 180) / 3]; }), label: '(∠L + 180°) / 3', dash: true },
+  ],
+  x0: 0,
+  x1: 5,
+  y0: -60,
+  y1: 60,
+  xlabel: 'log₁₀ ω (rad/s)',
+  ylabel: 'dB  |  derece/3',
+  hlines: [{ y: 0, label: '0 dB  |  −180°' }],
+  vlines: [{ x: Math.log10(LG_WC), label: 'ω_c' }, { x: Math.log10(LG_W180), label: 'ω₁₈₀' }],
+  ticksY: [-60, -40, -20, 0, 20, 40, 60],
+});
+
+const DEEP_BODE = [
+  { h: 'Derinleşme: genel Bode kuralları' },
+  { p: 'Her rasyonel H(s), bir sabitin, orijindeki kutup ve sıfırların, gerçek kutup ve sıfırların ve karmaşık eşlenik çiftlerin çarpımı olarak yazılabilir. Logaritmik eksende çarpım toplamaya döndüğünden toplam Bode eğrisi aşağıdaki katkıların toplamıdır:' },
+  { table: { head: ['Terim', 'Genlik', 'Faz', 'Not'], rows: [['K (sabit)', '20·log₁₀|K| dB, düz', '0° (K < 0 ise ±180°)', 'Eğriyi yukarı ya da aşağı kaydırır'], ['sⁿ (orijinde n sıfır)', '+20n dB/dekad; ω = 1’de 0 dB', '+90n°', 'Türev alıcı'], ['1/sⁿ (orijinde n kutup)', '−20n dB/dekad', '−90n°', 'İntegratör; DC kazancı sonsuz'], ['1/(1 + s/ω_p)ⁿ', 'köşeden sonra −20n dB/dekad', '0° → −90n°', 'Köşede −3n dB'], ['ω₀² / (s² + 2ζω₀s + ω₀²)', 'ω₀’dan sonra −40 dB/dekad', '0° → −180°', 'ζ küçükse köşede tepe (23.4)'], ['1 − s/ω_z (sağ yarı düzlem sıfırı)', '+20 dB/dekad, sol yarı düzlemdekiyle aynı', '0° → −90°', 'Minimum fazlı değildir: faz geriletir'], ['e^(−sT) (saf gecikme)', '0 dB, her frekansta', '−ω·T radyan, sınırsız', 'Örnekleme, iletim gecikmesi']] } },
+  { p: 'Bütün kutup ve sıfırları sol yarı düzlemde olan sistemlere **minimum fazlı** denir. Aynı genlik eğrisini veren sistemler arasında en az faz gecikmesi onlardadır ve Bode’un kazanç–faz bağıntısı gereği fazları genlik eğiminden kestirilebilir: geniş bir aralıkta −20n dB/dekad eğim yaklaşık −90n° faz demektir. Sağ yarı düzlem sıfırı ya da saf gecikme genliği değiştirmeden fazı geriletir; bu sistemlerde genlik eğrisine bakıp fazı tahmin etmek yanıltır.' },
+  {
+    list: [
+      'Tek kutupta asimptotun en büyük hatası köşededir: 3,01 dB. Bir oktav uzakta (2ω_p ya da ω_p/2) hata ≈ 0,97 dB, bir dekad uzakta ≈ 0,04 dB’dir.',
+      'Faz asimptotu (köşenin bir dekad altında 0°, bir dekad üstünde −90°, arada dekad başına −45°’lik doğru) en çok ≈ 5,7° şaşar.',
+      '**Grup gecikmesi** τ_g = −dφ/dω. Tek kutupta τ_g = (1/ω_p)/(1 + (ω/ω_p)²): geçirme bandında sabit 1/ω_p’dir; bu banttaki sinyaller biçimleri bozulmadan bu kadar gecikir.',
+    ],
+  },
+  { h: 'Derinleşme: geri besleme döngüsünde kararlılık payları' },
+  { p: 'Bode çiziminin asıl kullanım yeri geri beslemeli sistemlerdir. Döngü kazancı L(s) olan negatif geri beslemeli bir sistemin kapalı döngü transfer fonksiyonu T = L/(1 + L)’dir. 1 + L(jω) = 0, yani |L| = 1 ve ∠L = −180° aynı frekansta sağlanırsa sistem salınım sınırındadır. Bu sınıra uzaklık iki payla ölçülür:' },
+  { formula: 'Kesim frekansı ω_c:   |L(jω_c)| = 1    →    PM = 180° + ∠L(jω_c)\nFaz kesim frekansı ω₁₈₀:   ∠L(jω₁₈₀) = −180°    →    GM = −20·log₁₀ |L(jω₁₈₀)|  dB', where: 'Faz payı (PM) ve kazanç payı (GM). Açık döngüsü kararlı, minimum fazlı bir sistemde ikisi de pozitifse kapalı döngü kararlıdır. Tasarım hedefi çoğunlukla PM ≈ 45–60°, GM ≥ 6–10 dB’dir. PM küçüldükçe kapalı döngünün adım cevabı daha çok aşar; ikinci derece yaklaşımında PM ≈ 100·ζ derecedir (ζ ≲ 0,6 için).' },
+  { fig: loopFig, caption: 'Örnek 4’teki döngü kazancı: genlik (dB) ve 3’e bölünmüş faz (∠L + 180°). Kesikli eğrinin ω_c’deki değeri × 3 faz payını, ω₁₈₀’de sıfırdan geçişi faz kesimini verir.' },
+  {
+    example: {
+      title: 'Örnek 4: Döngü kazancından faz ve kazanç payı',
+      q: 'Bir sıcaklık denetim döngüsünün açık döngü kazancı L(s) = 500 / [(1 + s/10)(1 + s/1000)(1 + s/10 000)] (ω rad/s). (a) Asimptotlarla kesim frekansını kestir. (b) Kesim frekansını tam olarak bul ve faz payını hesapla. (c) Faz kesim frekansını ve kazanç payını bul. (d) Kazanç 100’e düşürülürse kesim frekansı ve faz payı ne olur?',
+      given: ['K = 500', 'kutuplar: 10, 1000, 10 000 rad/s'],
+      steps: [
+        `Asimptot: 10–1000 rad/s arası −20, 1000–10 000 arası −40 dB/dekad. İkinci aralıkta |L| ≈ 500·10·1000/ω² = 1 → ω_c ≈ √(5·10⁶) ≈ ${fmt(LG_WCA, 0)} rad/s.`,
+        `Tam: |L(jω)| = 1 sayısal olarak (ikiye bölmeyle) çözülünce ω_c ≈ ${fmt(LG_WC, 0)} rad/s. ∠L = −[arctan(ω_c/10) + arctan(ω_c/1000) + arctan(ω_c/10⁴)] ≈ ${sf(LG_PHC, 1)}° → PM ≈ ${fmt(LG_PM, 1)}°.`,
+        `∠L = −180°: ω₁₈₀ ≈ ${fmt(LG_W180, 0)} rad/s; |L(jω₁₈₀)| ≈ ${fmt(LG_M180, 3)} → GM ≈ ${fmt(LG_GM, 1)} dB.`,
+        `K = 100: asimptotla ω_c birinci aralığa iner (100·10/ω = 1 → ≈ 1000 rad/s); tam çözüm ω_c ≈ ${fmt(LG_WC2, 0)} rad/s, PM ≈ ${fmt(LG_PM2, 1)}°.`,
+      ],
+      result: `PM ≈ ${fmt(LG_PM, 0)}°, GM ≈ ${fmt(LG_GM, 1)} dB: döngü kararlı ama çok az sönümlü; adım cevabı büyük aşım ve uzun çınlama gösterir. K’yı 5 kat azaltmak PM’yi ≈ ${fmt(LG_PM2, 0)}°’ye çıkarır, ama düşük frekans kazancı ve dolayısıyla kalıcı hal doğruluğu düşer; ikisini birlikte istemek bir kompanzatör (bu dersteki gecikme ağı gibi) gerektirir.`,
+      verify: [LG_PMC, LG_PM, 1e-6],
+    },
+  },
+  { box: 'design', title: 'Gecikme ağıyla motor hız döngüsü', text: 'Bir motor hız döngüsünde tesis G(s) = 1/[(1 + s/2)(1 + s/50)] (ω rad/s), denetleyici şimdilik saf bir kazanç K. İsterler: birim basamak referansta kalıcı hal hatası 1/(1 + K) ≤ %2; faz payı ≥ 45°. Önce yalnız K ile iki isterin birlikte sağlanıp sağlanmadığını Bode üzerinde sına. Sağlanmıyorsa bu dersteki gecikme (lag) ağını ekle: düşük frekansta kazancı yüksek tutup kesim frekansı çevresinde kazancı α = R2/(R1 + R2) kadar düşüren ağın köşelerini (ω_p, ω_z) nereye koyarsın? İpucu: sıfırı yeni kesim frekansının yaklaşık bir dekad altına koy ki ağın faz gecikmesi ω_c’de birkaç dereceyi geçmesin; ağın getirdiği yavaş kutbun adım cevabında uzun bir “kuyruk” bıraktığını da not et.' },
+  { box: 'read', text: 'Nise, *Control Systems Engineering*: frekans cevabı teknikleri, asimptotik Bode çizimi, kazanç ve faz payı, gecikme kompanzasyonu. Ogata, *Modern Control Engineering*: frekans cevabı analizi ve minimum fazlı sistemler. Alexander–Sadiku, *Fundamentals of Electric Circuits*: frekans cevabı ve Bode çizimleri.' },
+];
+
+// 23.4 derinleşme: adım cevabının türetilmesi, logaritmik azalma, bant genişliği
+const bw2 = (z) => Math.sqrt(1 - 2 * z * z + Math.sqrt(4 * z ** 4 - 4 * z * z + 2));
+
+const riseTime = (z) => {
+  // %10–90 yükselme süresi (ω₀·t cinsinden), adım cevabını tarayarak
+  let t10 = null;
+  for (let u = 0; u < 40; u += 0.0005) {
+    const y = step2(u, z);
+    if (t10 === null && y >= 0.1) t10 = u;
+    if (y >= 0.9) return u - t10;
+  }
+  return NaN;
+};
+
+/** Birim geri beslemeli L = ω₀²/[s(s + 2ζω₀)] döngüsünün faz payı (kapalı döngüsü standart ikinci derece) */
+const pm2 = (z) => Math.atan((2 * z) / Math.sqrt(Math.sqrt(1 + 4 * z ** 4) - 2 * z * z)) * DEG;
+
+/** %2 oturma süresi (ω₀·t), adım cevabını sondan tarayarak */
+const settle = (z) => {
+  for (let u = 60; u > 0; u -= 0.001) if (Math.abs(step2(u, z) - 1) > 0.02) return u;
+  return 0;
+};
+
+const Z2ROWS = [0.2, 0.3, 0.4, 0.5, 0.6, 0.707, 0.8, 1].map((z) => [fmt(z, z === 0.707 ? 3 : 1), `%${fmt(z < 1 ? 100 * mpOf(z) : 0, 1)}`, fmt(bw2(z), 2), fmt(riseTime(z), 2), `${fmt(settle(z), 1)} (4/ζ = ${fmt(4 / z, 1)})`, `${fmt(pm2(z), 1)}°`]);
+
+const mpPlot = plot({
+  series: [
+    { pts: range(200, (v) => { const z = 0.02 + v * 0.97; return [z, 100 * mpOf(z)]; }), label: 'aşım M_p (%)' },
+    { pts: range(200, (v) => { const z = 0.02 + v * 0.97; return [z, 50 * bw2(z)]; }), label: '50 · ω_BW / ω₀', dash: true },
+  ],
+  x0: 0,
+  x1: 1,
+  y0: 0,
+  y1: 100,
+  xlabel: 'sönüm oranı ζ',
+  ylabel: '%',
+  marks: [{ x: 0.5, y: 100 * mpOf(0.5), label: '%16' }, { x: 0.707, y: 100 * mpOf(0.707), label: '%4' }],
+});
+
+const LD = { z: 0.15, fin: 2, Td: 2e-3, L: 10e-3 };
+
+const LD_MP = mpOf(LD.z);
+
+const LD_P1 = Number((LD.fin * (1 + LD_MP)).toFixed(3)); // ölçülen (3 haneye yuvarlanmış) ilk tepe
+
+const LD_P2 = Number((LD.fin * (1 + LD_MP ** 3)).toFixed(3)); // aynı yöndeki ikinci tepe
+
+const LD_X1 = LD_P1 - LD.fin;
+
+const LD_X2 = LD_P2 - LD.fin;
+
+const LD_DEL = Math.log(LD_X1 / LD_X2);
+
+const LD_ZE = LD_DEL / Math.sqrt(4 * Math.PI ** 2 + LD_DEL ** 2);
+
+const LD_WD = (2 * Math.PI) / LD.Td;
+
+const LD_W0 = LD_WD / Math.sqrt(1 - LD_ZE ** 2);
+
+const LD_C = 1 / (LD_W0 ** 2 * LD.L);
+
+const LD_R = 2 * LD_ZE * Math.sqrt(LD.L / LD_C);
+
+const LD_MPE = mpOf(LD_ZE);
+
+const DEEP_IKINCI = [
+  { h: 'Derinleşme: adım cevabının türetilmesi' },
+  {
+    steps: [
+      'Birim adım için Y(s) = ω₀² / [s·(s² + 2ζω₀s + ω₀²)]. Kısmi kesirler: Y(s) = 1/s − (s + 2ζω₀) / [(s + ζω₀)² + ω_d²], ω_d = ω₀·√(1 − ζ²).',
+      'Payı (s + ζω₀) + ζω₀ diye ayır; dönüşüm tablosundan e^(−ζω₀t)·cos ω_d t ve e^(−ζω₀t)·sin ω_d t terimleri gelir: y(t) = 1 − e^(−ζω₀t)·[cos ω_d t + (ζ/√(1 − ζ²))·sin ω_d t].',
+      'Tepe anları: dy/dt (yani dürtü cevabı) = (ω₀/√(1 − ζ²))·e^(−ζω₀t)·sin ω_d t = 0 → ω_d·t = kπ. İlk tepe t_p = π/ω_d.',
+      't_p yerine konunca cos π = −1, sin π = 0: y(t_p) = 1 + e^(−ζω₀π/ω_d) = 1 + e^(−πζ/√(1 − ζ²)). Aşım formülü buradan gelir.',
+    ],
+  },
+  { p: 'Aynı yöndeki ardışık iki tepe arasında T_d = 2π/ω_d geçer ve zarf bu sürede e^(−ζω₀T_d) kadar küçülür. Bu oranın doğal logaritmasına **logaritmik azalma** (logarithmic decrement) δ denir. Osiloskopta görülen bir çınlamadan ζ’yı ölçmenin güvenilir yoludur: yalnızca tepelerin son değere göre yüksekliklerinin **oranı** gerekir, dikey ölçeğin kalibrasyonu sadeleşir. Birkaç periyot arayla ölçülürse (δ = (1/m)·ln(xₖ/xₖ₊ₘ)) okuma hatası da küçülür.' },
+  { formula: 'δ = ln( xₖ / xₖ₊₁ ) = 2πζ / √(1 − ζ²)    →    ζ = δ / √(4π² + δ²)\nω_BW = ω₀ · √( 1 − 2ζ² + √(4ζ⁴ − 4ζ² + 2) )        Q = 2π · (depolanan enerji) / (bir periyotta harcanan enerji)', where: 'xₖ: k. tepenin son değere göre aşımı. ω_BW: kazancın DC değerinin −3 dB altına indiği frekans. Q’nun enerji tanımı az sönümde 1/(2ζ)’ya eşittir ve devre olmayan sistemlere (mekanik rezonatör, kuvars kristal) de uygulanır.' },
+  { table: { head: ['ζ', 'Aşım M_p', 'ω_BW / ω₀', 'ω₀·t_r (%10–90)', 'ω₀·t_s (%2)', 'Faz payı (birim geri besleme)'], rows: Z2ROWS } },
+  { p: 'Tablodaki yükselme ve oturma süreleri adım cevabı sayısal taranarak bulundu. 4/(ζω₀) kestirimi yalnızca üstel zarfı izler: aşımın %2 sınırına yakın olduğu ζ ≈ 0,7–0,8 bölgesinde sıçramalı biçimde şaşar ve ζ ≥ 1’de geçersizdir. Son sütun, kapalı döngüsü bu standart biçimde olan birim geri beslemeli döngünün (L = ω₀²/[s(s + 2ζω₀)]) tam faz payıdır; ζ ≲ 0,6’da “PM ≈ 100·ζ” kuralına uyar.' },
+  { fig: mpPlot, caption: 'Aşım ve bant genişliğinin ζ’ya bağlılığı. ζ arttıkça aşım hızla düşer ama bant genişliği de daralır: hızlı ve az aşımlı cevap arasında bir uzlaşma vardır; çoğu tasarım ζ ≈ 0,5–0,7 seçer.' },
+  { h: 'Derinleşme: modelin sınırları' },
+  {
+    list: [
+      '**Baskın kutuplar:** gerçek sistemlerin çoğu ikiden fazla kutup taşır. Öteki kutuplar baskın çiftten 5–10 kat daha soldaysa (daha hızlı sönüyorsa) cevap yaklaşık ikinci derecedir; değilse aşım ve oturma süresi formüllerden sapar.',
+      '**Ek sıfır:** paya bir (1 + s/ω_z) çarpanı eklenirse adım cevabına kendi türevi de katılır: y = y₂ + (1/ω_z)·dy₂/dt. ω_z baskın kutuplara yakınsa aşım formülün verdiğinden belirgin biçimde büyür.',
+      '**Bobin kayıpları:** sargı direnci seri dirence eklenir; yüksek frekansta deri etkisi ve çekirdek kayıpları bu direnci frekansla artırır, Q’yu düşürür. Simülatörde yalnızca sabit sargı direnci **modellenir**.',
+    ],
+  },
+  {
+    example: {
+      title: 'Örnek 4: Çınlamadan ζ, ω₀ ve devre değerleri',
+      q: `Çıkışı kondansatörden alınan seri bir RLC devresinin (L = 10 mH) adım cevabı osiloskopta izleniyor. Son değer 2,000 V; ilk tepe ${fmt(LD_P1, 3)} V, aynı yöndeki ikinci tepe ${fmt(LD_P2, 3)} V; iki tepe arası 2,00 ms. (a) Logaritmik azalmadan ζ’yı bul. (b) ω₀’ı, C’yi ve devredeki toplam seri direnci hesapla. (c) Bulduğun ζ ile ilk tepeyi formülden yeniden hesaplayarak ölçümü denetle.`,
+      given: ['L = 10 mH', 'son değer 2,000 V', `tepeler ${fmt(LD_P1, 3)} V ve ${fmt(LD_P2, 3)} V`, 'T_d = 2,00 ms'],
+      steps: [
+        `Aşımlar: x₁ = ${fmt(LD_X1, 3)} V, x₂ = ${fmt(LD_X2, 3)} V → δ = ln(x₁/x₂) = ln ${fmt(LD_X1 / LD_X2, 3)} ≈ ${fmt(LD_DEL, 4)}.`,
+        `ζ = δ/√(4π² + δ²) ≈ ${fmt(LD_DEL, 4)}/${fmt(Math.sqrt(4 * Math.PI ** 2 + LD_DEL ** 2), 3)} ≈ ${fmt(LD_ZE, 4)}.`,
+        `ω_d = 2π/T_d ≈ ${fmt(LD_WD, 0)} rad/s; ω₀ = ω_d/√(1 − ζ²) ≈ ${fmt(LD_W0, 0)} rad/s (f₀ ≈ ${fmt(LD_W0 / (2 * Math.PI), 0)} Hz).`,
+        `C = 1/(ω₀²·L) ≈ ${fmt(LD_C * 1e6, 2)} µF; R_top = 2ζ·√(L/C) ≈ ${fmt(LD_R, 2)} Ω.`,
+        `Denetim: M_p = e^(−πζ/√(1 − ζ²)) ≈ ${fmt(LD_MPE, 4)} → ilk tepe 2·(1 + M_p) ≈ ${fmt(2 * (1 + LD_MPE), 3)} V; ölçülenle uyumlu.`,
+      ],
+      result: `ζ ≈ ${fmt(LD_ZE, 3)} (Q ≈ ${fmt(1 / (2 * LD_ZE), 1)}), f₀ ≈ ${fmt(LD_W0 / (2 * Math.PI), 0)} Hz, C ≈ ${fmt(LD_C * 1e6, 1)} µF, R_top ≈ ${fmt(LD_R, 1)} Ω. R_top, kaynak direnci ve bobinin sargı direnci dahil toplam seri dirençtir; parçalarına ayırmak için ek ölçüm gerekir.`,
+      verify: [LD_ZE, LD.z, 0.01],
+    },
+  },
+  { box: 'design', title: 'Düşürücü dönüştürücünün çıkış süzgeci', text: 'Bir düşürücü (buck) dönüştürücünün çıkış süzgeci L = 22 µH ve C = 100 µF’tan oluşuyor; yük direnci R, kondansatöre paralel ve 1 Ω ile 10 Ω arasında değişiyor. İster: girişteki ani bir değişime çıkışın adım cevabında aşım her yükte ≤ %20. Önce süzgecin transfer fonksiyonunu kur ve ζ’nın yüke bağlılığını göster (ipucu: H = 1/(LCs² + (L/R)s + 1) → ζ = (1/2R)·√(L/C); yük hafifledikçe ζ küçülür). İsteri sağlamak için C’ye paralel, seri R_d–C_d’den oluşan bir sönüm kolu tasarla: R_d’yi √(L/C) civarında, C_d’yi C’nin birkaç katı seçmenin gerekçesini tartış ve kayıp güç ile boyut açısından bedelini yaz. (Gerçek dönüştürücüde denetim döngüsü de bu cevabı değiştirir; burada açık döngülü süzgeci düşün.)' },
+  { box: 'read', text: 'Nise, *Control Systems Engineering*: ikinci derece sistemlerin zaman cevabı, aşım ve oturma süresi, baskın kutup yaklaşımı, ek kutup ve sıfırların etkisi. Ogata, *Modern Control Engineering*: geçici rejim cevabı ve ikinci derece sistemlerin frekans cevabı. Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: RLC devrelerinin doğal ve adım cevabı, Q ve bant genişliği.' },
+];
+
+// 23.5 derinleşme: örneklenmiş spektrum, ZOH, kuantalama, örtüşme önleyici süzgeç derecesi
+const triX = (f) => Math.max(0, 1 - Math.abs(f));
+
+const sampled = (f, fs) => { let s = 0; for (let k = -4; k <= 4; k++) s += triX(f - k * fs); return s; };
+
+const replicaFig = plot({
+  series: [
+    { pts: range(500, (v) => [v * 5, sampled(v * 5, 2.5)]), label: 'f_s = 2,5·B (kopyalar ayrık)' },
+    { pts: range(500, (v) => [v * 5, sampled(v * 5, 1.6)]), label: 'f_s = 1,6·B (örtüşme)', dash: true },
+  ],
+  x0: 0,
+  x1: 5,
+  y0: 0,
+  y1: 1.6,
+  xlabel: 'f / B',
+  ylabel: 'T_s · |X_s(f)|',
+  vlines: [{ x: 1.25, label: 'f_s/2' }, { x: 0.8, label: '' }],
+});
+
+const QROWS = [8, 10, 12, 16, 24].map((n) => [`${n}`, `${2 ** n}`, n >= 16 ? `${fmt((5 / 2 ** n) * 1e6, 2)} µV` : `${fmt((5 / 2 ** n) * 1e3, 2)} mV`, `${fmt(6.02 * n + 1.76, 1)} dB`]);
+
+const AAF = { fmax: 1000, fs: 10000, fc: 2000, bits: 10, fs2: 50000 };
+
+const AAF_A = 20 * Math.log10(2 ** (AAF.bits + 1));
+
+const aafN = (fs) => Math.log10(10 ** (AAF_A / 10) - 1) / (2 * Math.log10((fs - AAF.fmax) / AAF.fc));
+
+const AAF_NR = aafN(AAF.fs);
+
+const AAF_N = Math.ceil(AAF_NR);
+
+const AAF_NR2 = aafN(AAF.fs2);
+
+const AAF_N2 = Math.ceil(AAF_NR2);
+
+const AAF_PB = 10 * Math.log10(1 + (AAF.fmax / AAF.fc) ** (2 * AAF_N));
+
+const DEEP_ORNEKLEME = [
+  { h: 'Derinleşme: örneklenmiş sinyalin spektrumu' },
+  {
+    steps: [
+      'İdeal örnekleme, x(t)’yi T_s aralıklı bir dürtü dizisiyle çarpmaktır: x_s(t) = x(t)·Σₙ δ(t − nT_s).',
+      'Dürtü dizisi periyodiktir ve Fourier serisinin bütün katsayıları eşittir: Σₙ δ(t − nT_s) = (1/T_s)·Σₖ e^(jk·2πf_s·t).',
+      'e^(jk2πf_s t) ile çarpmak spektrumu k·f_s kadar kaydırır (frekansta kayma özelliği). Sonuç: X_s(f) = (1/T_s)·Σₖ X(f − k·f_s).',
+      'Spektrum f_s aralıklarla kopyalanır. Kopyalar üst üste binmiyorsa (f_s > 2B) ideal bir alçak geçiren temel kopyayı ayırıp sinyali eksiksiz geri kurar; biniyorsa binen kısımlar artık ayrılamaz. Örtüşmenin frekans bölgesindeki resmi budur.',
+    ],
+  },
+  { formula: 'X_s(f) = (1/T_s) · Σ_(k = −∞…∞) X(f − k·f_s)        x(t) = Σₙ x[n] · sinc( (t − nT_s) / T_s )', where: 'İkinci ifade ideal geri kurmadır (Whittaker–Shannon interpolasyonu): her örneğin yerine bir sinc darbesi konup toplanır. sinc(u) = sin(πu)/(πu), kesimi f_s/2 olan ideal alçak geçirenin dürtü cevabıdır.' },
+  { fig: replicaFig, caption: 'Bant genişliği B olan bir spektrumun örneklendikten sonraki kopyaları. f_s = 2,5·B’de kopyalar arasında boşluk kalır; f_s = 1,6·B’de kopyalar 0,6·B ile B arasında üst üste biner ve toplamları ayrılamaz.' },
+  { h: 'Derinleşme: gerçek DAC ve ADC’nin sınırları' },
+  { p: 'Gerçek DAC sinc darbeleri üretemez; her örneği bir sonrakine kadar tutar (**sıfırıncı derece tutucu**, ZOH). ZOH’un dürtü cevabı T_s genişlikli bir dikdörtgendir; frekans cevabı |H(f)| = |sin(πf/f_s)/(πf/f_s)| olur ve T_s/2 kadar gecikme ekler. Bant kenarında (f_s/2) zayıflatma 2/π, yani ≈ −3,92 dB’dir. Yüksek kaliteli ses DAC’larında bu “sinc düşüşü” sayısal bir ön düzeltme süzgeciyle telafi edilir; k·f_s ± f’deki görüntüleri bastırmak için de DAC’tan sonra bir **yeniden kurma süzgeci** konur.' },
+  { p: 'ADC ise genliği de ayrıklaştırır. N bitlik, V_FS aralıklı bir ADC’nin adımı Δ = V_FS/2ᴺ’dir. Sinyal birçok adımı tarıyorsa kuantalama hatası −Δ/2…+Δ/2 arasında düzgün dağılmış kabul edilir ve RMS değeri Δ/√12 olur. Tam ölçekli sinüsün RMS’i V_FS/(2√2) olduğundan:' },
+  { formula: 'SNR_q = 20·log₁₀[ (V_FS / 2√2) / (Δ / √12) ] = 20·log₁₀( 2ᴺ · √1,5 ) ≈ 6,02·N + 1,76 dB', where: 'İdeal N bitlik ADC’nin tam ölçekli sinüs için sinyal/kuantalama gürültüsü oranı. Gerçek ADC’de ısıl gürültü ve doğrusalsızlık eklenir; ölçülen SNR’den geri hesaplanan bit sayısına ENOB (etkin bit sayısı) denir.' },
+  { table: { head: ['Bit sayısı N', 'Seviye sayısı', 'Δ (V_FS = 5 V)', 'İdeal SNR_q'], rows: QROWS } },
+  { p: 'Kuantalama gürültüsü 0…f_s/2 bandına düzgün yayılır. f_s ilgilenilen bandın çok üstüne çıkarılıp (aşırı örnekleme) bandın dışı sayısal bir süzgeçle atılırsa bant içindeki gürültü gücü azalır: f_s’in her dört katına çıkışı ≈ 6 dB, yani yaklaşık bir bit kazandırır. Aşırı örneklemenin ikinci faydası örtüşme önleyici analog süzgecin işini kolaylaştırmasıdır (Örnek 4). Bu dersin uygulaması yalnız örnekleme zamanlamasını inceler; ADC’nin kuantalama gürültüsü ve analog süzgeç bu deneyin konusu değildir.' },
+  {
+    example: {
+      title: 'Örnek 4: Örtüşme önleyici süzgecin derecesi',
+      q: 'Bir algılayıcı sinyali 0–1 kHz bandında; 10 bitlik bir ADC ile f_s = 10 kHz’de örneklenecek. Bant içine katlanan her bileşenin tam ölçeğin ½ LSB’sinin altında kalması isteniyor. Örtüşme önleyici süzgeç, kesim frekansı 2 kHz olan bir Butterworth alçak geçiren: |H|² = 1/(1 + (f/f_c)²ⁿ). (a) Gereken zayıflatma ve en düşük derece n nedir? (b) Bu süzgeç 1 kHz’deki sinyali ne kadar zayıflatır? (c) f_s = 50 kHz’e çıkarılırsa (aşırı örnekleme) derece kaça iner?',
+      given: ['bant 0–1 kHz', 'N = 10 bit', 'f_s = 10 kHz', 'Butterworth, f_c = 2 kHz'],
+      steps: [
+        'Bant içine katlanabilen en düşük frekans f_s − f_max = 9 kHz’dir (|9 − 10| = 1 kHz). Bunun üstündeki her bileşen de en az bu kadar zayıflatılmalıdır.',
+        `½ LSB, tam ölçeğin 1/2¹¹’idir → gereken zayıflatma A = 20·log₁₀(2048) ≈ ${fmt(AAF_A, 1)} dB.`,
+        `10·log₁₀(1 + (9/2)²ⁿ) ≥ ${fmt(AAF_A, 1)} → n ≥ log₁₀(10^(A/10) − 1)/(2·log₁₀ 4,5) ≈ ${fmt(AAF_NR, 2)} → n = ${AAF_N}.`,
+        `n = ${AAF_N} iken 1 kHz’de: 10·log₁₀(1 + 0,5^${2 * AAF_N}) ≈ ${fmt(AAF_PB, 4)} dB; bant içi kayıp ihmal edilir.`,
+        `f_s = 50 kHz: katlanma sınırı 49 kHz, oran 49/2 = 24,5 → n ≥ ${fmt(AAF_NR2, 2)} → n = ${AAF_N2}.`,
+      ],
+      result: `Doğrudan örneklemede ${AAF_N}. derece bir süzgeç (örneğin üç ikinci derece Sallen–Key katı) gerekir; 5 kat aşırı örneklemeyle ${AAF_N2}. derece yeter, kalan işi sayısal süzgeç ve seyreltme (decimation) yapar. Bedeli daha hızlı bir ADC ve daha çok işlemdir.`,
+      verify: [AAF_N, 6, 0],
+    },
+  },
+  { box: 'design', title: 'Konuşma kayıt zinciri', text: 'Bir el telsizi için konuşma kayıt zinciri tasarla: ses bandı 300 Hz–3,4 kHz; 12 bitlik ADC; işlemci en çok 64 kS/s örnekleyebiliyor; kayıt 8 kS/s’de saklanacak. İsterler: bant içi dalgalanma ≤ 0,5 dB; bant içine katlanan her bileşen ≥ 70 dB bastırılmış. İki mimariyi karşılaştır: (1) doğrudan 8 kS/s örnekleme ve yüksek dereceli analog süzgeç; (2) 64 kS/s aşırı örnekleme, düşük dereceli analog süzgeç, ardından sayısal süzgeç ve 8’e seyreltme. Her birinde analog süzgecin derecesini kestir; seyreltmeden önce sayısal süzgecin neden şart olduğunu açıkla. İpucu: seyreltme de bir örneklemedir; 4 kHz’in üstündeki sayısal bileşenler 8 kS/s’de yeniden katlanır.' },
+  { box: 'read', text: 'Oppenheim–Schafer, *Discrete-Time Signal Processing*: sürekli zamanlı sinyallerin örneklenmesi, geri kurma, aşırı örnekleme ve kuantalama gürültüsü. Oppenheim–Willsky, *Signals and Systems*: dürtü dizisiyle örnekleme ve örnekleme teoremi. Proakis–Manolakis, *Digital Signal Processing*: analog–sayısal ve sayısal–analog dönüşüm, örnekleme oranı dönüşümü.' },
+];
+
 export const THEORY = {
   'l23-lti': [
       { h: 'Neden önemli?' },
@@ -425,13 +888,14 @@ export const THEORY = {
       { box: 'mistake', title: 'Darbenin yüksekliğine bakmak', text: 'Dar darbede cevabı yükseklik değil **alan** belirler. Ama bu yalnız Δ ≪ τ iken doğrudur: Δ, τ ile karşılaştırılabilir hale gelince cevap artık h(t) biçiminde değildir.' },
       { box: 'mistake', title: 'İç direnci unutmak', text: 'Jeneratörün 50 Ω çıkış direnci R ile seridir: τ = 1050 Ω × C. Atlarsan τ’yu ≈ %5 küçük bulursun.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Jeneratör, ideal bir gerilim kaynağı ve ona seri 50 Ω olarak modellenir; kare dalganın kenarı bir zaman adımında anında değişir. Gerçek jeneratörün sonlu yükselme süresi 10 ms’lik darbenin yanında önemsizdir. Bu devrede simülatörün zaman adımı 0,5 ms’dir, yani 10 ms’lik darbe 20 adımla çözülür. Kondansatör idealdir: kaçak akımı ve seri kayıp direnci modellenmez. Her kablo 1 mΩ’dur, ihmal edilir.' },
-      { recap: ['DZD sistem: ölçekleme + toplamsallık + zamanla değişmezlik; sabit R, L, C devreleri bu sınıftadır.', 'Konvolüsyon, girişi dar darbelere bölüp her birinin kaydırılmış h cevabını toplamaktan doğar: y = x ∗ h.', 'Zamanda konvolüsyon, s bölgesinde çarpımdır: Y(s) = H(s)·X(s).', 'RC için h(t) = (1/τ)e^(−t/τ), s(t) = 1 − e^(−t/τ); h = ds/dt.', 'Δ ≪ τ olan darbenin cevabı ≈ alan × h(t); yaklaşımın hatası kabaca Δ/(2τ).'] },
+      ...DEEP_LTI,
+      { recap: ['DZD sistem: ölçekleme + toplamsallık + zamanla değişmezlik; sabit R, L, C devreleri bu sınıftadır.', 'Konvolüsyon, girişi dar darbelere bölüp her birinin kaydırılmış h cevabını toplamaktan doğar: y = x ∗ h.', 'Zamanda konvolüsyon, s bölgesinde çarpımdır: Y(s) = H(s)·X(s).', 'RC için h(t) = (1/τ)e^(−t/τ), s(t) = 1 − e^(−t/τ); h = ds/dt.', 'Δ ≪ τ olan darbenin cevabı ≈ alan × h(t); yaklaşımın hatası kabaca Δ/(2τ).', 'Nedensel sistemde h(t < 0) = 0, BIBO kararlı sistemde ∫|h| sonludur; e^(st) özfonksiyondur ve birbirini yüklemeyen art arda sistemlerin dürtü cevapları konvolüsyonla birleşir.'] },
       {
         check: [
           { q: 'Bir sistemin girişini 3 µs geciktirdiğinde çıkışın biçimi de değişiyor. Sistem hangi özelliği sağlamıyor?', a: 'Zamanla değişmezliği. DZD sistemde gecikmiş giriş yalnız aynı miktarda gecikmiş çıkış verir; biçim değişmez.' },
           { q: 'τ = 1 ms olan RC devresine 1 µs’lik darbe mi, 1 ms’lik darbe mi dürtü sayılır?', a: '1 µs’lik darbe. Δ/τ = 0,001 olduğundan cevap neredeyse tam alan × h(t) olur; 1 ms’lik darbede Δ = τ ve yaklaşım belirgin biçimde bozulur.' },
           { q: 'Adım cevabı s(t) = 2·(1 − e^(−t/0,5)) olan sistemin dürtü cevabı nedir?', a: 'h(t) = ds/dt = 2 · (1/0,5)·e^(−t/0,5) = 4·e^(−2t) (t ≥ 0).' },
-          { q: 'Bir yükselteç küçük girişlerde ölçekleme sınamasını geçiyor, büyük girişlerde geçemiyor. Neden?', a: 'Büyük girişte çıkış besleme gerilimine dayanır (doyum). Sistem yalnız belli bir çalışma aralığında doğrusaldır.' },
+          { q: 'Bir yükselteç küçük girişlerde ölçekleme sınamasını geçiyor, büyük girişlerde geçemiyor. Neden?', a: 'Büyük girişte çıkış besleme gerilimine dayanır (doyum). Sistem yalnız belli bir çalışma aralığında doğrusaldır.' }, { q: 'h(t) = e^(2t)·u(t) olan bir sistem BIBO kararlı mıdır?', a: 'Hayır: ∫₀^∞ e^(2t) dt ıraksar. H(s) = 1/(s − 2) kutbunu s = +2’de, sağ yarı düzlemde taşır.' }, { q: 'Bir sisteme 1 kHz’lik saf sinüs uyguladın; çıkışta 3 kHz bileşeni de var. Ne sonuç çıkarırsın?', a: 'Sistem DZD değildir (büyük olasılıkla doğrusal değil, örneğin kırpıyor). DZD sistemde e^(jωt) özfonksiyondur; çıkışta yalnız girişte bulunan frekanslar görülebilir.' }
         ],
       },
     ],
@@ -499,14 +963,15 @@ export const THEORY = {
       { box: 'mistake', title: 'Harmonik numarasını karıştırmak', text: 'Jeneratör f₀/2’deyken süzgeç jeneratörün **2.** harmoniğini görür. Harmonik numarası her zaman jeneratörün frekansına göre sayılır, süzgecinkine göre değil.' },
       { box: 'warn', text: `Simülatör, jeneratör periyodu başına yaklaşık 40 zaman adımı atar (adım 1/(40·f), en çok 0,5 ms, en az 10 µs). Kondansatör ve bobin bu ayrık adımlarla çözülür; periyot başına adım azaldıkça salınımlar yapay olarak sönümlenir. Bu yüzden 3. ve daha yüksek harmonikler simülasyonda gerçektekinden küçük çıkar. Örneğin jeneratör f₀/3’te kare dalga verirken hesap ≈ ${fmt(SQ3_TH, 2)} V verir, simülatör ise ≈ 0,18 V okur. Bu derste yalnızca doğru ölçülebilen **temel bileşen** ölçülüyor; yüksek harmonikler teoride.` },
       { box: 'note', title: 'Gerçek dünyayla fark', text: 'Simülatörde jeneratör ideal dalga üretir ve bobinin yalnız sargı direnci (1 Ω) modellenir. Gerçek bir 100 mH bobinin çekirdek kayıpları ve sargılar arası kapasitesi vardır; Q biraz düşer ve süzgeç yüksek frekansta beklenenden fazla sızdırabilir. Her kablo 1 mΩ’dur, 61 Ω’un yanında ihmal edilir.' },
-      { recap: ['Periyodik sinyal = DC + f₀’ın tam katlarındaki sinüsler; katsayılar diklik sayesinde tek tek bulunur.', 'Kare: 4A/(nπ), yalnız tek n. Üçgen: 8A/(n²π²). Temel bileşenler 1,27A ve 0,81A.', 'Simetri harmonikleri yok eder; sinyal ne kadar yumuşaksa spektrumu o kadar hızlı söner.', 'DZD sistem her harmoniği H(jnω₀) ile ayrı çarpar; yüksek Q’lu bant geçiren tek harmoniği seçer.', 'Parseval: güç, harmonik güçlerinin toplamıdır; kare dalgada %81 temel bileşende.'] },
+      ...DEEP_FOURIER,
+      { recap: ['Periyodik sinyal = DC + f₀’ın tam katlarındaki sinüsler; katsayılar diklik sayesinde tek tek bulunur.', 'Kare: 4A/(nπ), yalnız tek n. Üçgen: 8A/(n²π²). Temel bileşenler 1,27A ve 0,81A.', 'Simetri harmonikleri yok eder; sinyal ne kadar yumuşaksa spektrumu o kadar hızlı söner.', 'DZD sistem her harmoniği H(jnω₀) ile ayrı çarpar; yüksek Q’lu bant geçiren tek harmoniği seçer.', 'Parseval: güç, harmonik güçlerinin toplamıdır; kare dalgada %81 temel bileşende.', 'Karmaşık biçimde Xₙ = (1/T)∫x·e^(−jnω₀t)dt; darbe dizisinde cₙ = (2A/nπ)·|sin(nπD)|, n·D tam sayıysa harmonik yoktur; THD, Parseval ile V_rms,AC ve temel bileşenden bulunur.'] },
       {
         check: [
           { q: 'Ortalaması 2 V olan bir kare dalganın a₀ katsayısı nedir?', a: 'a₀ = 2 V. a₀ sinyalin bir periyottaki ortalamasıdır (DC bileşen).' },
           { q: '1 kHz testere dişi dalganın 2 kHz’de bileşeni var mı?', a: 'Evet. Testerede yarım dalga simetrisi yoktur, tüm harmonikler bulunur: c₂ = 2A/(2π) = A/π.' },
           { q: 'Kare dalgayı daha çok terimle toplarsan kenardaki taşma kaybolur mu?', a: 'Hayır. Gibbs taşması sıçramanın ≈ %9’unda kalır; yalnız süreksizliğe doğru daralır.' },
           { q: 'Q değeri 5’ten 50’ye çıkarılırsa 3. harmonik bastırması nasıl değişir?', a: 'Bastırma ≈ Q·(3 − 1/3) olduğundan yaklaşık 10 kat artar (≈ 14 kattan ≈ 133 kata).' },
-          { q: 'Bir sinyalin harmonikleri 1/n² ile azalıyor. Sinyalde sıçrama var mı?', a: 'Büyük olasılıkla yok: sıçrama 1/n’lik azalma üretir. 1/n² sürekli ama köşeli bir sinyale (üçgen gibi) işaret eder.' },
+          { q: 'Bir sinyalin harmonikleri 1/n² ile azalıyor. Sinyalde sıçrama var mı?', a: 'Büyük olasılıkla yok: sıçrama 1/n’lik azalma üretir. 1/n² sürekli ama köşeli bir sinyale (üçgen gibi) işaret eder.' }, { q: '%20 görev oranlı bir darbe dizisinde hangi harmonikler sıfırdır?', a: 'n·D tam sayı olanlar: n = 5, 10, 15, … Çünkü cₙ ∝ |sin(nπD)| ve sin(kπ) = 0.' }, { q: 'Kare dalganın Fourier serisinden 1000 terim alırsan süreksizlikteki taşma kaybolur mu?', a: 'Hayır. Gibbs taşması sıçramanın ≈ %9’u kadar kalır; terim sayısı arttıkça yalnızca süreksizliğe doğru daralır. Ortalama karesel hata ise sıfıra gider.' }
         ],
       },
     ],
@@ -591,13 +1056,14 @@ export const THEORY = {
       { box: 'mistake', title: 'Kazancı jeneratör ayarına göre hesaplamak', text: 'Jeneratörün 50 Ω iç direnci yüzünden uçtaki gerilim ayarlanan genlikten biraz düşüktür. Kazanç her zaman CH2/CH1 (çıkış/gerçek giriş) olarak ölçülür; bu devrede CH1 jeneratör ucunda olduğundan 50 Ω hesabı bozmaz.' },
       { box: 'note', title: 'Bode aracı', text: `Osiloskop seçiliyken panelde **Frekans taraması (Bode)** düğmesi var: jeneratörü 10 Hz ile 5 kHz arasında 24 logaritmik noktada sinüse ayarlar, CH2/CH1 kazancını ve faz farkını ölçer. İşaretlediği “−3 dB” noktası **ilk noktaya (10 Hz) göre** aranır. Bu devrede kutup 10 Hz’e çok yakın olduğundan kazanç 10 Hz’de zaten ${sf(dB(lagH(10)), 1)} dB’dir; araç bu yüzden −3 dB’yi f_p’de değil, hesapla ≈ ${fmt(BODE_FC, 0)} Hz civarında gösterir. Köşeyi hesabınla karşılaştırırken bunu hesaba kat.` },
       { box: 'note', title: 'Gerçek dünyayla fark', text: 'Simülasyonda dirençler ve kondansatör idealdir; toleranslar devre ayarlarından açılmadıkça değerler tam değerdir. Gerçekte %5’lik bir kondansatör iki köşeyi birlikte %5 kaydırır ama oranlarını (α) değiştirmez. Her kablo 1 mΩ’dur ve osiloskop ucu 1 MΩ ile yükler; kΩ’luk dirençlerin yanında ikisi de ihmal edilir.' },
-      { recap: ['H(s) = Y(s)/X(s): empedanslarla gerilim bölücü kurulur; payın kökleri sıfır, paydanın kökleri kutup.', 'Sinüs kararlı hal: s = jω; genlik |H(jω)|, faz ∠H(jω).', 'Kutup: köşede −3 dB ve −45°, sonra −20 dB/dekad. Sıfır tam tersini yapar.', 'Bode eğrisi, logaritmik eksende kutup ve sıfır katkılarının toplamıdır; asimptotlar köşeden bir dekad uzakta çok iyi tutar.', 'Lag ağı: f_p = 1/2π(R1+R2)C, f_z = 1/2πR2C; en büyük gecikme √(f_p·f_z)’de, sin φ_max = (1 − α)/(1 + α).'] },
+      ...DEEP_BODE,
+      { recap: ['H(s) = Y(s)/X(s): empedanslarla gerilim bölücü kurulur; payın kökleri sıfır, paydanın kökleri kutup.', 'Sinüs kararlı hal: s = jω; genlik |H(jω)|, faz ∠H(jω).', 'Kutup: köşede −3 dB ve −45°, sonra −20 dB/dekad. Sıfır tam tersini yapar.', 'Bode eğrisi, logaritmik eksende kutup ve sıfır katkılarının toplamıdır; asimptotlar köşeden bir dekad uzakta çok iyi tutar.', 'Lag ağı: f_p = 1/2π(R1+R2)C, f_z = 1/2πR2C; en büyük gecikme √(f_p·f_z)’de, sin φ_max = (1 − α)/(1 + α).', 'Geri beslemede kararlılık Bode’dan okunur: |L| = 1’de PM = 180° + ∠L, ∠L = −180°’de GM = −20·log|L|; hedef çoğunlukla PM ≈ 45–60°, GM ≥ 6–10 dB.'] },
       {
         check: [
           { q: 'Bir sistemin kazancı 1 kHz’de −6 dB, 10 kHz’de −26 dB. Bu aralıkta kaç kutup etkin?', a: 'Bir dekadda 20 dB düşüş: tek kutup (−20 dB/dekad).' },
           { q: 'Lag ağında C’yi iki katına çıkarırsan f_p, f_z ve φ_max nasıl değişir?', a: 'f_p ve f_z ikisi de yarıya iner; oranları α değişmediği için φ_max aynı kalır, yalnız daha düşük frekansa kayar.' },
           { q: 'H(s) = (1 + s/1000)/(1 + s/100) için DC ve çok yüksek frekans kazancı kaç dB?', a: 'DC’de H = 1 → 0 dB. s → ∞’da H → 100/1000 = 0,1 → −20 dB.' },
-          { q: 'Kutup köşesinde asimptot 0 dB derken gerçek kazanç kaç dB?', a: '≈ −3 dB, çünkü |1/(1 + j)| = 1/√2. Asimptotik çizimin en büyük hatası köşededir.' },
+          { q: 'Kutup köşesinde asimptot 0 dB derken gerçek kazanç kaç dB?', a: '≈ −3 dB, çünkü |1/(1 + j)| = 1/√2. Asimptotik çizimin en büyük hatası köşededir.' }, { q: '1 − s/ω_z (sağ yarı düzlem sıfırı) ile 1 + s/ω_z’nin Bode eğrilerini karşılaştır.', a: 'Genlikler aynıdır (köşeden sonra +20 dB/dekad, köşede +3 dB). Faz ise 1 + s/ω_z’de 0 → +90°, 1 − s/ω_z’de 0 → −90° gider: sağ yarı düzlem sıfırı fazı geriletir, sistem minimum fazlı değildir.' }, { q: 'Minimum fazlı bir döngü kazancının genliği kesim frekansı çevresinde geniş bir aralıkta −40 dB/dekad eğimle iniyor. Faz payı için ne beklersin?', a: 'Faz −180°’ye yakın olur, PM ≈ 0: döngü salınım sınırındadır. İyi sönümlü bir döngüde genlik, kesim frekansını yaklaşık −20 dB/dekad eğimle geçmelidir.' }
         ],
       },
     ],
@@ -673,13 +1139,14 @@ export const THEORY = {
       { box: 'mistake', title: 'Q ile M_r’yi eşit saymak', text: 'Q = 1/(2ζ), kazancın tam ω₀’daki değeridir. En büyük kazanç M_r ise biraz aşağıdaki ω_r’dedir ve Q’dan biraz büyüktür. ζ küçükken fark önemsizdir, ζ = 0,5’te Q = 1 iken M_r ≈ 1,15’tir.' },
       { box: 'mistake', title: 'Tepe ve aşım koşullarını karıştırmak', text: 'Adım cevabında aşım ζ < 1 için vardır; frekans cevabında tepe ancak ζ < 0,707 için görülür. 0,707 < ζ < 1 aralığında sistem az da olsa aşar ama frekans eğrisinde tepe yoktur.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Bobin ideal bir endüktans ve ona seri sargı direnci (burada 10 Ω) olarak modellenir; çekirdek doyması, çekirdek kayıpları ve sargılar arası kapasite modellenmez. Gerçek 1 H’lik bir demir çekirdekli bobinde bu kayıplar ζ’yı yükseltir ve aşım hesaptan küçük çıkar. Kondansatör idealdir. Kare dalganın kenarı bir zaman adımında anında değişir. Her kablo 1 mΩ’dur, 160 Ω’un yanında ihmal edilir.' },
-      { recap: ['Seri RLC (çıkış C): H(s) = 1/(LCs² + RCs + 1); ω₀ = 1/√(LC), ζ = (R/2)√(C/L), R tüm seri dirençlerin toplamı.', 'Kutuplar −ζω₀ ± jω_d; ζ’ya göre az, kritik, aşırı sönümlü davranış.', 'Frekans: |H(jω₀)| = Q = 1/(2ζ); tepe yalnız ζ < 0,707 için.', 'Zaman: M_p = e^(−πζ/√(1−ζ²)), t_p = π/ω_d, t_s ≈ 4/(ζω₀).', 'Tepe ve aşım aynı kutuplardan gelir; ζ ≈ 0,5–0,7 hızlı ve az aşımlı ayardır.'] },
+      ...DEEP_IKINCI,
+      { recap: ['Seri RLC (çıkış C): H(s) = 1/(LCs² + RCs + 1); ω₀ = 1/√(LC), ζ = (R/2)√(C/L), R tüm seri dirençlerin toplamı.', 'Kutuplar −ζω₀ ± jω_d; ζ’ya göre az, kritik, aşırı sönümlü davranış.', 'Frekans: |H(jω₀)| = Q = 1/(2ζ); tepe yalnız ζ < 0,707 için.', 'Zaman: M_p = e^(−πζ/√(1−ζ²)), t_p = π/ω_d, t_s ≈ 4/(ζω₀).', 'Tepe ve aşım aynı kutuplardan gelir; ζ ≈ 0,5–0,7 hızlı ve az aşımlı ayardır.', 'Ardışık tepelerin logaritmik azalması δ = 2πζ/√(1 − ζ²) ölçümden ζ’yı verir; ω_BW, t_r ve t_s ζ ve ω₀ ile belirlenir, ek kutup ve sıfırlar bu formülleri bozar.'] },
       {
         check: [
           { q: 'L’yi 4 katına çıkarırsan (C ve R aynı) ω₀ ve ζ nasıl değişir?', a: 'ω₀ = 1/√(LC) yarıya iner; ζ = (R/2)√(C/L) de yarıya iner. Sistem hem yavaşlar hem daha çok aşar.' },
           { q: 'Kritik sönüm için R_toplam neye eşit olmalı?', a: 'ζ = 1 → R_toplam = 2·√(L/C).' },
           { q: 'Aşımı %20 ölçülen bir sistemin ζ’sı yaklaşık kaç?', a: 'ζ = −ln 0,2/√(π² + ln² 0,2) ≈ 0,46.' },
-          { q: 'Kutuplar s = −50 ± j400 rad/s. Oturma süresi yaklaşık ne kadar?', a: 't_s ≈ 4/(ζω₀) = 4/50 = 80 ms; ζω₀ kutbun gerçek kısmının büyüklüğüdür.' },
+          { q: 'Kutuplar s = −50 ± j400 rad/s. Oturma süresi yaklaşık ne kadar?', a: 't_s ≈ 4/(ζω₀) = 4/50 = 80 ms; ζω₀ kutbun gerçek kısmının büyüklüğüdür.' }, { q: 'Osiloskopta ardışık iki tepenin son değere göre aşımlarının oranı 1,65 ölçülüyor. ζ yaklaşık kaçtır?', a: 'δ = ln 1,65 ≈ 0,50 → ζ = δ/√(4π² + δ²) ≈ 0,080. Çok az sönümlü bir sistem; Q ≈ 6,3.' }, { q: 'ζ = 0,5 ve ω₀ = 1000 rad/s olan bir sistemin −3 dB bant genişliği nedir?', a: 'ω_BW = ω₀·√(1 − 0,5 + √(0,25 − 1 + 2)) = ω₀·√(0,5 + √1,25) ≈ 1,27·ω₀ ≈ 1270 rad/s (≈ 202 Hz).' }
         ],
       },
     ],
@@ -747,13 +1214,14 @@ export const THEORY = {
       { box: 'mistake', title: 'Sinyali ADC aralığının dışına taşırmak', text: 'Uno’nun ADC’si 0–5 V ölçer. Ortası 0 V olan bir sinüsün eksi yarısı 0 okunur ve dalga kırpılır; kırpılmış dalga yeni harmonikler üretir. Bu yüzden jeneratöre 2,5 V DC kayma verildi.' },
       { box: 'warn', text: 'Gerçek Arduino Uno’da tek analogRead ≈ 0,1 ms sürer (en çok ≈ 9 kHz örnekleme) ve Serial.print çağrıları da zaman alır. Bu programda zamanlama millis() ile yapıldığından T_s tam sayı milisaniyedir; jeneratör 0,5–4,5 V arasında salındığı için ADC aralığının (0–5 V) içinde kalır.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Jeneratör gürültüsüz, ideal bir sinüs üretir; gerçek bir ölçümde gürültü ve şebeke paraziti de örtüşerek düşük frekansa katlanır. Bu derste yalnız programın kendi zamanlamasına (millis) dayanılır; analogRead’in süresi ve ADC’nin örnekle-tut devresinin ayrıntıları için simülatöre güvenme, gerçek kartın veri sayfasına bak.' },
-      { recap: ['Örnekleme: x[n] = x(nT_s), f_s = 1/T_s; Nyquist frekansı f_s/2.', 'Teorem: f_s > 2·f_max ise sinyal örneklerinden eksiksiz geri kurulur.', 'f, f + k·f_s ve k·f_s − f aynı örnek dizisini verir; görünen frekans |f − k·f_s|, 0…f_s/2 aralığına katlanır.', 'Program sinyali değil örnek dizisini ölçer; örtüşme varsa yanlış ama tutarlı sonuç yazar.', 'Çare: f_s’yi artır ya da ADC’den önce analog alçak geçiren süzgeç kullan; sonradan düzeltilemez.'] },
+      ...DEEP_ORNEKLEME,
+      { recap: ['Örnekleme: x[n] = x(nT_s), f_s = 1/T_s; Nyquist frekansı f_s/2.', 'Teorem: f_s > 2·f_max ise sinyal örneklerinden eksiksiz geri kurulur.', 'f, f + k·f_s ve k·f_s − f aynı örnek dizisini verir; görünen frekans |f − k·f_s|, 0…f_s/2 aralığına katlanır.', 'Program sinyali değil örnek dizisini ölçer; örtüşme varsa yanlış ama tutarlı sonuç yazar.', 'Çare: f_s’yi artır ya da ADC’den önce analog alçak geçiren süzgeç kullan; sonradan düzeltilemez.', 'Örnekleme spektrumu f_s aralıklarla kopyalar; ideal geri kurma sinc interpolasyonudur, gerçek DAC (ZOH) sinc düşüşü yapar; N bitlik ADC’de SNR ≈ 6,02N + 1,76 dB ve aşırı örnekleme hem gürültüyü hem süzgeç derecesini düşürür.'] },
       {
         check: [
           { q: 'f_s = 8 kHz olan bir telefon hattında 5 kHz’lik ton hangi frekansta duyulur?', a: '|5 − 8| = 3 kHz. 5 kHz, Nyquist frekansının (4 kHz) 1 kHz üstünde; 1 kHz altına katlanır.' },
           { q: 'Bir ivmeölçer 1 kHz’de örnekleniyor ve motor titreşimi 1,02 kHz. Veride ne görürsün?', a: '|1020 − 1000| = 20 Hz’lik yavaş bir salınım. Gerçekte olmayan bu yavaş hareket denetleyiciyi yanıltabilir.' },
           { q: 'Uygulama programında Ts = 5 yazarsan 90 Hz doğru ölçülür mü? Pay yeterli mi?', a: 'f_s = 200 Hz, Nyquist 100 Hz > 90 Hz: teorem sağlanır, ama periyot başına yalnız ≈ 2,2 örnek düşer. Pay çok dar; daha küçük Ts daha güvenlidir.' },
-          { q: 'Ses CD’si neden 40 kHz değil 44,1 kHz kullanır?', a: '20 kHz ile 22,05 kHz arasındaki boşluk, analog örtüşme önleyici süzgecin geçiş bandından durdurma bandına inebilmesi için pay bırakır.' },
+          { q: 'Ses CD’si neden 40 kHz değil 44,1 kHz kullanır?', a: '20 kHz ile 22,05 kHz arasındaki boşluk, analog örtüşme önleyici süzgecin geçiş bandından durdurma bandına inebilmesi için pay bırakır.' }, { q: '12 bitlik ideal bir ADC’nin tam ölçekli sinüs için kuantalama SNR’si yaklaşık kaçtır?', a: '6,02 · 12 + 1,76 ≈ 74 dB.' }, { q: 'Sıfırıncı derece tutuculu bir DAC, f_s/2’deki bir sinüsü ne kadar zayıflatır?', a: '|sin(π/2)/(π/2)| = 2/π ≈ 0,637 → ≈ −3,9 dB. Bu sinc düşüşü sayısal ön düzeltmeyle ya da daha yüksek f_s ile küçültülür.' }
         ],
       },
     ],

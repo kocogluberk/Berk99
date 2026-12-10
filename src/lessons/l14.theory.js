@@ -159,6 +159,265 @@ const nodeFig = sketch(
   175,
 );
 
+// ---------------------------------------------------------------- derinleşme (üniversite düzeyi)
+const mS = (g, d = 2) => fmt(g * 1000, d);
+
+// 14.1 derinleşme: bağımlı kaynak (VCCS) ve MNA
+const DX = { Vs: 5, R1: 1000, R2: 10000, R3: 2000, R4: 4000, g: 0.2e-3 };
+
+const DX_G = [
+  [1 / DX.R1 + 1 / DX.R2 + 1 / DX.R3, -1 / DX.R3],
+  [-1 / DX.R3 + DX.g, 1 / DX.R3 + 1 / DX.R4],
+];
+
+const [DX_VA, DX_VB] = solveN(DX_G, [DX.Vs / DX.R1, 0]);
+
+const DX_DET = DX_G[0][0] * DX_G[1][1] - DX_G[0][1] * DX_G[1][0];
+
+const DX_VBc = (DX_G[0][0] * 0 - DX_G[1][0] * (DX.Vs / DX.R1)) / DX_DET; // Cramer ile bağımsız sağlama
+
+const DX_RTH = solveN(DX_G, [0, 1])[1]; // B’ye 1 A test akımı: V_B = R_th
+
+const DX_RTH0 = par(DX.R4, DX.R3 + par(DX.R1, DX.R2));
+
+// MNA: bilinmeyenler [V_S, V_A, V_B, j]; iletkenlikler mS, akım mA
+const DX_G1 = 1000 / DX.R1;
+
+const DX_MNA = [
+  [DX_G1, -DX_G1, 0, 1],
+  [-DX_G1, DX_G[0][0] * 1000, DX_G[0][1] * 1000, 0],
+  [0, DX_G[1][0] * 1000, DX_G[1][1] * 1000, 0],
+  [1, 0, 0, 0],
+];
+
+const DX_MNA_X = solveN(DX_MNA, [0, 0, 0, DX.Vs]);
+
+const mnaCell = (v) => (v === 0 ? '0' : fmt(v, 2));
+
+const DX_MNA_ROWS = DX_MNA.map((r, i) => [['S (kaynak +)', 'A', 'B', 'kaynak'][i], ...r.map(mnaCell), [0, 0, 0, DX.Vs].map((v) => mnaCell(v))[i]]);
+
+// 14.2 derinleşme: akım kontrollü gerilim kaynağı (CCVS)
+const CX = { Vs: 10, R1: 1000, R2: 3000, R3: 2000, r: 1000 };
+
+const cxSolve = (r) => solveN([[CX.R1 + CX.R3, -CX.R3], [r - CX.R3, CX.R2 + CX.R3]], [CX.Vs, 0]);
+
+const [CX_I1, CX_I2] = cxSolve(CX.r);
+
+const cxRin = (r) => CX.R1 + CX.R3 - (CX.R3 * (CX.R3 - r)) / (CX.R2 + CX.R3); // kapalı biçim
+
+const CX_RIN = CX.Vs / CX_I1;
+
+const CX_P = {
+  src: CX.Vs * CX_I1,
+  R1: CX_I1 ** 2 * CX.R1,
+  R3: (CX_I1 - CX_I2) ** 2 * CX.R3,
+  R2: CX_I2 ** 2 * CX.R2,
+  dep: CX.r * CX_I1 * CX_I2,
+};
+
+const CX_ROWS = [-8000, -5500, -2000, 0, 1000, 4000].map((r) => {
+  const rin = cxRin(r);
+  const sing = Math.abs(rin) < 1e-6;
+  const note = sing ? 'det = 0: çözüm yok (tekil)' : rin < 0 ? 'negatif direnç: devre kaynağa güç verir' : r === 0 ? 'bağımlı kaynak yok' : 'pasif gibi davranır';
+  return [fmt(r / 1000, 1), sing ? '0' : fmt(rin / 1000, 2), sing ? '∞' : fmt((CX.Vs / rin) * 1000, 2), note];
+});
+
+// 14.3 derinleşme: gücün süperpozisyonu ve bağımlı kaynaklı süperpozisyon
+const SPW = { R: 1000, Ia: 3e-3, Ib: 2e-3, T: 0.02, n: 4000 };
+
+const pavg = (fn) => (Array.from({ length: SPW.n }, (_, k) => fn(((k + 0.5) * SPW.T) / SPW.n) ** 2).reduce((a, b) => a + b, 0) / SPW.n) * SPW.R;
+
+const W50 = 2 * Math.PI * 50;
+
+const SPW_CASES = [
+  ['DC + DC', (t) => SPW.Ia + SPW.Ib],
+  ['DC + AC (50 Hz)', (t) => SPW.Ia + SPW.Ib * Math.SQRT2 * Math.sin(W50 * t)],
+  ['AC 50 Hz + AC 150 Hz', (t) => SPW.Ia * Math.SQRT2 * Math.sin(W50 * t) + SPW.Ib * Math.SQRT2 * Math.sin(3 * W50 * t)],
+  ['AC + AC, aynı frekans, Δφ = 60°', (t) => SPW.Ia * Math.SQRT2 * Math.sin(W50 * t) + SPW.Ib * Math.SQRT2 * Math.sin(W50 * t + Math.PI / 3)],
+  ['AC + AC, aynı frekans, Δφ = 90°', (t) => SPW.Ia * Math.SQRT2 * Math.sin(W50 * t) + SPW.Ib * Math.SQRT2 * Math.sin(W50 * t + Math.PI / 2)],
+];
+
+const SPW_SUM = (SPW.Ia ** 2 + SPW.Ib ** 2) * SPW.R;
+
+const SPW_ROWS = SPW_CASES.map(([name, fn]) => {
+  const p = pavg(fn);
+  const x = Math.abs(p - SPW_SUM) < 5e-8 ? 0 : p - SPW_SUM;
+  return [name, fmt(SPW_SUM * 1000, 1), fmt(p * 1000, 1), fmt(x * 1000, 1)];
+});
+
+const SX = { V1: 10, Is: 3e-3, R1: 2000, R2: 4000, R3: 1000, R4: 2000, g: 0.25e-3 };
+
+const sxG = (g) => [
+  [1 / SX.R1 + 1 / SX.R2 + 1 / SX.R3, -1 / SX.R3],
+  [-1 / SX.R3 - g, 1 / SX.R3 + 1 / SX.R4],
+];
+
+const SX_VB1 = solveN(sxG(SX.g), [SX.V1 / SX.R1, 0])[1];
+
+const SX_VA1 = solveN(sxG(SX.g), [SX.V1 / SX.R1, 0])[0];
+
+const SX_VB2 = solveN(sxG(SX.g), [SX.Is, 0])[1];
+
+const SX_VA2 = solveN(sxG(SX.g), [SX.Is, 0])[0];
+
+const SX_VB = solveN(sxG(SX.g), [SX.V1 / SX.R1 + SX.Is, 0])[1];
+
+const SX_VBwrong = solveN(sxG(0), [SX.V1 / SX.R1 + SX.Is, 0])[1];
+
+const SX_DET = sxG(SX.g)[0][0] * sxG(SX.g)[1][1] - sxG(SX.g)[0][1] * sxG(SX.g)[1][0];
+
+// 14.4 derinleşme: akım kontrollü akım kaynağı (CCCS), ölçüm yüklemesi, iki yük yöntemi
+const TX = { Vs: 12, R1: 4000, R2: 6000, beta: 2, RL: 2000 };
+
+const TX_VOC = ((1 + TX.beta) * TX.R2 * TX.Vs) / (TX.R1 + (1 + TX.beta) * TX.R2);
+
+const TX_IX = TX.Vs / TX.R1;
+
+const TX_ISC = (1 + TX.beta) * TX_IX;
+
+const TX_RTH = TX_VOC / TX_ISC;
+
+const TX_RTHc = par(TX.R2, TX.R1 / (1 + TX.beta)); // test kaynağıyla bulunan bağımsız sonuç
+
+const TX_VL = (TX_VOC * TX.RL) / (TX_RTH + TX.RL);
+
+const TX_VLfull = ((1 + TX.beta) * TX.Vs) / TX.R1 / ((1 + TX.beta) / TX.R1 + 1 / TX.R2 + 1 / TX.RL);
+
+const LOAD_ROWS = [1e3, 1e4, 1e5, 1e6].map((r) => [r >= 1e6 ? `${r / 1e6} MΩ` : `${r / 1e3} kΩ`, `%${fmt((100 * r) / (r + 1e6), r >= 1e5 ? 1 : 2)}`, `%${fmt((100 * r) / (r + 1e7), r >= 1e5 ? 1 : 3)}`, `%${fmt((100 * r) / (r + 1e9), 4)}`]);
+
+const TL = { Ra: 1000, Va: 8, Rb: 3000, Vb: 9 };
+
+const TL_RTH = (TL.Vb - TL.Va) / (TL.Va / TL.Ra - TL.Vb / TL.Rb);
+
+const TL_VTH = TL.Va * (1 + TL_RTH / TL.Ra);
+
+// 14.5 derinleşme: AC eşlenik uydurma, yansıma katsayısı
+const GX = { V: 10, R: 30, X: 40 };
+
+const GX_PMAX = GX.V ** 2 / (4 * GX.R);
+
+const GX_RL = Math.hypot(GX.R, GX.X);
+
+const gxP = (RL) => (GX.V ** 2 * RL) / ((GX.R + RL) ** 2 + GX.X ** 2);
+
+const GX_P = gxP(GX_RL);
+
+const GX_P30 = gxP(GX.R);
+
+const GX_Pc = GX.V ** 2 / (2 * (GX.R + GX_RL)); // R_L = |Z_th| için kapalı biçim
+
+const GAM_ROWS = [1, 1.5, 2, 3, 5, 10].map((k) => {
+  const g = (k - 1) / (k + 1);
+  return [fmt(k, 1), fmt(g, 3), fmt((1 + g) / (1 - g), 2), `%${fmt((400 * k) / (1 + k) ** 2, 1)}`, fmt(-10 * Math.log10(1 - g * g), 2)];
+});
+
+const DEEP14 = {
+  dugum: {
+    body: [
+      { h: 'Derinleşme: bağımlı kaynaklar ve değiştirilmiş düğüm analizi (MNA)' },
+      { p: 'Şimdiye kadarki devrelerde G matrisi **simetrik** (G_ij = G_ji) ve **köşegen baskın**dı: her satırda köşegen, köşegen dışı terimlerin mutlak değerleri toplamından küçük değildi. Yalnız dirençlerden oluşan bağlı bir ağda, en az bir düğüm referansa bir dirençle bağlıysa, bu iki özellik G’nin **pozitif tanımlı** olduğunu, yani sistemin her zaman tek bir çözümü bulunduğunu garanti eder. Fiziksel karşılığı açıktır: dirençlerde harcanan güç vᵀ·G·v her sıfırdan farklı gerilim dağılımı için pozitiftir; pasif ağ enerji üretemez.' },
+      { p: 'Transistör ve op-amp gibi aktif elemanlar, devre modelinde **bağımlı kaynak** olarak görünür. Gerilim kontrollü akım kaynağı (VCCS, i = g·v_x) düğüm denklemine bir terim ekler; bu terim denetleyen gerilimin **sütununa** yazılır ve karşı satırda eşi yoktur. Matris simetrisini kaybeder; simetri, ağın **karşılıklılık** (reciprocity) özelliğinin ifadesidir ve aktif ağlarda geçerli değildir. Bağımlı kaynak enerji verebildiği için G artık pozitif tanımlı olmayabilir: giriş direnci negatif çıkabilir, det G = 0 olup çözüm hiç bulunmayabilir.' },
+      { formula: 'VCCS: k → l düğümleri arasında i = g·(V_p − V_q)\nG_kp += g    G_kq −= g    G_lp −= g    G_lq += g', where: 'Akım k düğümünden çıkıp l düğümüne giriyor; denetleyen gerilim p–q arasında. Direnç damgasının (G_ii, G_jj artı; G_ij, G_ji eksi) simetrik olmayan genellemesidir.' },
+      { p: 'Bağımsız gerilim kaynağı ise düğüm yönteminin zayıf noktasıdır: içinden geçen akım, uçlarındaki gerilimden hesaplanamaz. Süper düğüm elle çözümde işe yarar ama bilgisayar için kural dışı bir durumdur. **Değiştirilmiş düğüm analizi** (Modified Nodal Analysis, MNA) her gerilim kaynağının akımını ayrı bir bilinmeyen yapar ve kaynağın kendi denklemini (V_p − V_q = E) sisteme ek satır olarak koyar.' },
+      { formula: '[ G  B ] [ v ]   [ i ]\n[ C  D ] [ j ] = [ e ]', where: 'v: n − 1 düğüm gerilimi; j: m gerilim kaynağının akımı; B ve C yalnız 0, +1, −1 içerir (bağımsız kaynaklarda C = Bᵀ, D = 0). Sistemin boyutu (n − 1 + m).' },
+      { p: 'SPICE ailesindeki simülatörler bu yapıyı kullanır: her eleman kendi damgasını matrise basar; gerilim kaynakları ve bobinler (DC’de 0 V’luk kaynak gibi davranırlar) ek satır açar. Gerçek devrelerde matris çok **seyrek**tir: binlerce düğümlü bir devrede bile her satırda yalnız birkaç sıfır olmayan eleman bulunur ve seyrek LU ayrıştırması çözümü yoğun matrise göre kat kat hızlandırır. Aşağıdaki tablo Örnek 4’teki devrenin MNA sistemidir: bilinmeyenler V_S (kaynağın + ucu), V_A, V_B ve kaynak akımı j.' },
+      { table: { head: ['Satır', 'V_S', 'V_A', 'V_B', 'j', '= sağ taraf'], rows: DX_MNA_ROWS } },
+      { caption: `İletkenlikler mS, j mA, sağ taraf mA (son satırda V). Çözüm: V_S = ${fmt(DX_MNA_X[0])} V, V_A ≈ ${fmt(DX_MNA_X[1])} V, V_B ≈ ${fmt(DX_MNA_X[2])} V, j ≈ ${fmt(DX_MNA_X[3])} mA (eksi işaret: akım kaynağın + ucundan dışarı çıkıyor, kaynak güç veriyor). V_A–V_B bloğu simetrik değil: VCCS’nin izi.` },
+      { list: ['**Koşul sayısı:** 1 mΩ’luk kablo ile 10 MΩ’luk voltmetre aynı matristeyse iletkenlikler 10¹⁰ kat farklıdır. Pivot seçmeyen Gauss eliminasyonu bu durumda büyük yuvarlama hatası biriktirebilir; kısmi pivotlama (satır değiştirme) bunu büyük ölçüde giderir.', '**Yüzen düğüm:** referansa hiçbir iletken yolla bağlı olmayan bir düğüm (DC’de yalnız kondansatörlerle bağlı bir ara nokta gibi) G’yi tekil yapar. SPICE böyle bir devrede tekil matris hatası verir; pratik çözüm düğümü çok büyük bir dirençle (ör. 1 GΩ) toprağa bağlamaktır.', '**Gerilim kaynağı döngüsü:** yalnız ideal gerilim kaynaklarından oluşan bir döngü (ya da farklı değerli iki paralel ideal kaynak) MNA’yı tekil yapar; fiziksel olarak da çelişkilidir.'] },
+      { example: { title: 'Örnek 4: bağımlı kaynaklı düğüm analizi ve test kaynağıyla R_th', q: `${DX.Vs} V kaynak R1 = 1 kΩ ile A düğümüne bağlı; A’dan toprağa R2 = 10 kΩ, A–B arasında R3 = 2 kΩ, B’den toprağa R4 = 4 kΩ var. Ayrıca B’den toprağa, değeri g·V_A olan bir VCCS akım çekiyor (g = ${mS(DX.g, 1)} mS; küçük sinyal transistör modelindeki g_m·v_be terimi gibi). (a) V_A ve V_B’yi bul. (b) B’den bakınca görülen Thevenin direncini bul ve bağımlı kaynak olmasaydı bulunacak değerle karşılaştır.`, steps: [`İletkenlikler (mS): G1 = ${mS(1 / DX.R1, 1)}, G2 = ${mS(1 / DX.R2, 1)}, G3 = ${mS(1 / DX.R3, 1)}, G4 = ${mS(1 / DX.R4, 2)}. A satırı: (G1 + G2 + G3)·V_A − G3·V_B = G1·V_s → ${mS(DX_G[0][0], 1)}·V_A − ${mS(-DX_G[0][1], 1)}·V_B = ${fmt(DX.Vs / DX.R1 * 1000, 0)} (mA).`, `B satırı: (V_B − V_A)·G3 + V_B·G4 + g·V_A = 0 → (−${mS(1 / DX.R3, 1)} + ${mS(DX.g, 1)})·V_A + ${mS(DX_G[1][1], 2)}·V_B = 0. VCCS terimi V_A sütununa yazıldı; matris artık simetrik değil (G_AB = −${mS(-DX_G[0][1], 1)}, G_BA = −${mS(-DX_G[1][0], 1)}).`, `Determinant (mS²): ${mS(DX_G[0][0], 1)} · ${mS(DX_G[1][1], 2)} − (−${mS(-DX_G[0][1], 1)})·(−${mS(-DX_G[1][0], 1)}) = ${fmt(DX_DET * 1e6, 2)}. Cramer: V_A = ${fmt(DX.Vs / DX.R1 * 1000, 0)} · ${mS(DX_G[1][1], 2)} / ${fmt(DX_DET * 1e6, 2)} ≈ ${fmt(DX_VA)} V, V_B = ${mS(-DX_G[1][0], 1)} · ${fmt(DX.Vs / DX.R1 * 1000, 0)} / ${fmt(DX_DET * 1e6, 2)} ≈ ${fmt(DX_VB)} V.`, `(b) Bağımsız kaynağı sıfırla (V_s → kısa devre) ama VCCS’yi **yerinde bırak**. B’ye 1 mA test akımı bas: sağ taraf [0; 1 mA]. V_B = ${mS(DX_G[0][0], 1)} · 1 / ${fmt(DX_DET * 1e6, 2)} ≈ ${fmt(DX_RTH / 1000)} V → R_th = V_B / I_test ≈ ${fmt(DX_RTH / 1000)} kΩ.`, `Bağımlı kaynak olmasaydı: R_th = R4 ‖ (R3 + R1‖R2) = 4k ‖ ${fmt((DX.R3 + par(DX.R1, DX.R2)) / 1000)}k ≈ ${fmt(DX_RTH0 / 1000)} kΩ. VCCS, V_A ile orantılı ek akım çektiği için B düğümünü “sertleştirir” ve R_th küçülür.`], result: `V_A ≈ ${fmt(DX_VA)} V, V_B ≈ ${fmt(DX_VB)} V; R_th(B) ≈ ${fmt(DX_RTH / 1000)} kΩ (bağımlı kaynaksız ${fmt(DX_RTH0 / 1000)} kΩ). Test kaynağı yöntemi, bağımlı kaynaklı ağlarda R_th bulmanın güvenli yoludur.`, verify: [DX_VB, DX_VBc, 1e-6] } },
+      { box: 'design', title: 'R-2R merdiven DAC', text: '4 bitlik bir R-2R merdiven DAC tasarla: referans 5,00 V, çıkış 0–4,6875 V (LSB = 312,5 mV), çıkışa 100 kΩ giriş dirençli bir ADC bağlanacak. **İsterler:** her kodda çıkış hatası ±½ LSB’den küçük; referanstan çekilen akım 1 mA’yı geçmesin. **Kısıtlar:** dirençler %1 toleranslı, değerler E96 serisinden. **İpucu:** düğüm denklemlerini bir kez sembolik kur ve merdivenin her düğümünden sağa bakan direncin 2R‖2R = R olduğunu göster. Sonra iki hatayı ayrı ayrı hesapla: çıkışın Thevenin direnci (R) ile 100 kΩ yükün oluşturduğu kazanç hatası ve en kötü durum tolerans hatası (en anlamlı bitin dirençleri en etkilidir).' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: düğüm ve göz analizi, bağımlı kaynaklar. Alexander–Sadiku, *Fundamentals of Electric Circuits*: analiz yöntemleri ve bilgisayarla devre çözümü. Vlach–Singhal, *Computer Methods for Circuit Analysis and Design*: değiştirilmiş düğüm analizi (MNA), eleman damgaları ve seyrek matris yöntemleri.' },
+    ],
+    recap: 'Bağımlı kaynak G’nin simetrisini bozar; MNA gerilim kaynaklarının akımını da bilinmeyen yapar: (n − 1 + m) boyutlu sistem.',
+    check: [
+      { q: 'Devrede bir VCCS varsa düğüm iletkenlik matrisi neden simetrik olmaktan çıkar?', a: 'VCCS’nin akımı bir düğümün satırına yazılırken denetleyen gerilimin sütununa girer; karşı düğümün satırında buna karşılık gelen terim yoktur. Simetri karşılıklılık (reciprocity) özelliğinin ifadesidir ve yalnız pasif dirençlerden oluşan ağlarda geçerlidir.' },
+      { q: 'Referans dahil 6 düğümlü ve 2 bağımsız gerilim kaynaklı bir devrede MNA sisteminin boyutu nedir?', a: '(n − 1) + m = 5 + 2 = 7 bilinmeyen: 5 düğüm gerilimi ve 2 kaynak akımı.' },
+    ],
+  },
+  cevre: {
+    body: [
+      { h: 'Derinleşme: graf kuramı, dualite ve bağımlı kaynaklar' },
+      { p: 'Göz yönteminin genel biçimi graf kuramından gelir. Devreyi düğümler ve dallardan oluşan bir **graf** olarak düşün ve bir **ağaç** seç. Ağaçta olmayan her dal (**bağ**, link) ağaçla birlikte tek bir **temel döngü** kurar; b − n + 1 bağ olduğundan b − n + 1 bağımsız döngü vardır. Bu tanım düzlemsellik gerektirmez: göz yöntemi düzlemsel devrelere özgüdür ama **döngü analizi** (loop analysis) her devrede çalışır.' },
+      { formula: 'Düğüm:  G = A · G_d · Aᵀ        Döngü:  R = B · R_d · Bᵀ', where: 'A: indirgenmiş düğüm–dal geliş matrisi ((n − 1) × b); B: temel döngü matrisi ((b − n + 1) × b); G_d ve R_d: dal iletkenliklerinin ve dirençlerinin köşegen matrisleri. Bu çarpım biçimi, bağımlı kaynak yokken G ve R’nin neden simetrik olduğunu doğrudan gösterir.' },
+      { p: '**Dualite.** Düzlemsel bir devrenin göz denklemleri, başka bir devrenin düğüm denklemleriyle harfi harfine aynı olabilir; bu ikinci devreye **dual** denir. Karşılıklar: seri ↔ paralel, R ↔ G, L ↔ C, gerilim kaynağı ↔ akım kaynağı, göz akımı ↔ düğüm gerilimi, KGY ↔ KAY, kısa devre ↔ açık devre. Seri RLC’nin göz denklemi L·di/dt + R·i + (1/C)∫i dt = v(t), paralel GCL’nin düğüm denklemi C·dv/dt + G·v + (1/L)∫v dt = i(t) ile aynı biçimdedir. Bir devreyi çözdüysen dualini de çözmüş olursun.' },
+      { p: '**Bağımlı kaynak.** Akım kontrollü gerilim kaynağı (CCVS, v = r·i_x) göz denklemine bir terim ekler. i_x göz akımları cinsinden yazılınca terim i_x’in bağlı olduğu sütuna düşer ve R matrisi simetrisini kaybeder. Aktif elemanın enerji verebilmesi şaşırtıcı sonuçlar doğurur: kaynaktan görülen direnç sıfır ya da negatif olabilir. Negatif direnç, osilatörlerin (tünel diyot, çapraz bağlı LC osilatör) temel fikridir.' },
+      { steps: ['Bağımlı kaynağı önce bağımsız bir kaynak gibi denkleme yaz (ör. dolaşırken + ucundan girildiyse +r·i_x düşüm).', 'Denetleyen değişkeni göz akımları cinsinden ifade et (ör. i_x = I₁ ya da I₁ − I₂).', 'Terimi sol tarafa taşı ve katsayıları topla; matrisin artık simetrik olmadığını gör.', 'Çözümden sonra güç dengesini (Σ p = 0) kontrol et; bağımlı kaynağın gücü pozitif (alan) ya da negatif (veren) çıkabilir.'] },
+      { table: { head: ['r (kΩ)', 'R_giriş (kΩ)', 'I₁ (mA)', 'Yorum'], rows: CX_ROWS } },
+      { caption: `Örnek 4’teki devrede CCVS’nin r katsayısı değişirken kaynaktan görülen direnç: R_giriş = R1 + R3 − R3·(R3 − r)/(R2 + R3) = ${fmt(cxRin(0) / 1000, 1)} kΩ + ${fmt(CX.R3 / (CX.R2 + CX.R3), 1)}·r. r < −${fmt(cxRin(0) / (CX.R3 / (CX.R2 + CX.R3)) / 1000, 1)} kΩ için direnç negatiftir.` },
+      { example: { title: 'Örnek 4: CCVS’li iki gözlü devre ve güç dengesi', q: `${CX.Vs} V kaynak, R1 = 1 kΩ ve ortak kolda R3 = 2 kΩ sol gözü oluşturuyor. Sağ gözün dış kolunda R2 = 3 kΩ ve bir CCVS var: değeri v = r·i_x (r = 1 kΩ, i_x = R1’in akımı = I₁); sağ göz saat yönünde dolaşılırken CCVS’ye + ucundan girilir. (a) Göz akımlarını bul. (b) Kaynağın gördüğü giriş direncini bul. (c) Güç dengesini kontrol et.`, steps: [`Göz 1: (R1 + R3)·I₁ − R3·I₂ = ${CX.Vs} → ${fmt((CX.R1 + CX.R3) / 1000, 0)}k·I₁ − ${fmt(CX.R3 / 1000, 0)}k·I₂ = ${CX.Vs}.`, `Göz 2: R3·(I₂ − I₁) + R2·I₂ + r·I₁ = 0 → (r − R3)·I₁ + (R2 + R3)·I₂ = 0 → −${fmt((CX.R3 - CX.r) / 1000, 0)}k·I₁ + ${fmt((CX.R2 + CX.R3) / 1000, 0)}k·I₂ = 0. R matrisinin köşegen dışı terimleri −2k ve −1k: simetri bozuldu.`, `İkinci denklemden I₂ = I₁·(R3 − r)/(R2 + R3) = I₁/${fmt((CX.R2 + CX.R3) / (CX.R3 - CX.r), 0)}. Birinciye koy: I₁ ≈ ${mA(CX_I1)} mA, I₂ ≈ ${mA(CX_I2)} mA.`, `Giriş direnci: R_giriş = V/I₁ ≈ ${fmt(CX_RIN / 1000)} kΩ. CCVS olmasaydı R1 + R3‖R2 = ${fmt((CX.R1 + par(CX.R2, CX.R3)) / 1000)} kΩ olurdu.`, `Güç dengesi (mW): kaynak verir ${fmt(CX_P.src * 1000)}; R1 ${fmt(CX_P.R1 * 1000)}, R3 ${fmt(CX_P.R3 * 1000)}, R2 ${fmt(CX_P.R2 * 1000)}, CCVS (akım + uçtan giriyor, alır) r·I₁·I₂ ≈ ${fmt(CX_P.dep * 1000)}. Toplam alınan ${fmt((CX_P.R1 + CX_P.R3 + CX_P.R2 + CX_P.dep) * 1000)} mW = verilen.`], result: `I₁ ≈ ${mA(CX_I1)} mA, I₂ ≈ ${mA(CX_I2)} mA, R_giriş ≈ ${fmt(CX_RIN / 1000)} kΩ; bu yönde bağlı CCVS güç alır ve girişi daha dirençli gösterir.`, verify: [CX_RIN, cxRin(CX.r), 1e-6] } },
+      { box: 'design', title: 'Araç kablo demeti', text: 'Bir araçta akü (12,6 V, iç direnç 20 mΩ) ve alternatör (14,2 V, iç direnç 50 mΩ) ortak bir baraya bağlı; baradan farlara (2 × 55 W), fan motoruna (≈ 15 A) ve radyoya (≈ 2 A) ayrı kablolar gidiyor. **İsterler:** farların uçlarında gerilim düşümü 0,3 V’u geçmesin; alternatör dururken de çalışsın. **Kısıtlar:** bakır kablo, ρ ≈ 0,0175 Ω·mm²/m; kablo uzunlukları 1,5–4 m. **İpucu:** yükleri sabit direnç olarak modelle, iki kaynaklı devreyi göz denklemleriyle kur ve kesitleri (0,75, 1,5, 2,5, 4 mm²) deneyerek düşümü hesapla. Ortak dönüş yolunun (şasi) direncini neden ihmal edemeyeceğini tartış.' },
+      { box: 'read', text: 'Nilsson–Riedel, *Electric Circuits*: göz akımları yöntemi ve süper göz. Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: göz ve döngü analizi, bağımlı kaynaklar. Chua–Desoer–Kuh, *Linear and Nonlinear Circuits*: devre grafları, ağaç ve temel döngüler, dualite.' },
+    ],
+    recap: 'Ağaç–bağ ayrımı her devrede b − n + 1 bağımsız döngü verir (R = B·R_d·Bᵀ); CCVS R’nin simetrisini bozar ve negatif giriş direnci üretebilir.',
+    check: [
+      { q: 'Seri bağlı bir gerilim kaynağı, R ve L’den oluşan devrenin duali nedir?', a: 'Paralel bağlı bir akım kaynağı, G (iletkenlik değeri R’nin sayısal değerine eşit) ve C (sayısal değeri L’ninkine eşit). Göz denklemi L·di/dt + R·i = v, dualin düğüm denklemi C·dv/dt + G·v = i ile aynı biçimdedir.' },
+      { q: 'Bir CCVS’li devrede kaynaktan görülen direnç negatif çıktı. Bu ne demektir?', a: 'Kaynağın + ucundan giren akım ters yönde akar: bağımlı kaynak (aktif eleman) devreye net güç verir ve bağımsız kaynak bu gücü alır. Pasif bir ağda bu imkânsızdır; negatif direnç ancak enerji verebilen bağımlı kaynaklarla ortaya çıkar.' },
+    ],
+  },
+  superpozisyon: {
+    body: [
+      { h: 'Derinleşme: bağımlı kaynaklar ve gücün süperpozisyonu' },
+      { p: 'Süperpozisyonun matematiksel dayanağı G·v = i sisteminin doğrusallığıdır. Bağımlı kaynaklar G’nin içine yazıldığı için (14.1 Derinleşme) sistem yine doğrusaldır; ama bağımlı kaynak bir **uyarı değil, devrenin parçasıdır**. Kural: yalnız **bağımsız** kaynaklar tek tek sıfırlanır; bağımlı kaynaklar her alt devrede yerinde kalır. Bağımlı kaynağı da sıfırlarsan G’yi değiştirmiş, yani başka bir devreyi çözmüş olursun.' },
+      { p: 'Genel olarak herhangi bir tepki y, N bağımsız kaynağın doğrusal birleşimidir. Katsayılar k_i (boyutları V/V, V/A, A/V …) **transfer katsayıları**dır ve kaynak değerlerinden bağımsızdır. Bu biçim tasarımda çok kullanışlıdır: bir sensör köprüsünün çıkışının besleme gerilimine duyarlılığı, bir ofset kaynağının çıkışa katkısı ya da her kaynağın toleransının çıkışa etkisi doğrudan k_i’lerden okunur.' },
+      { formula: 'y = Σ k_i · x_i        k_i = (x_i = 1, diğer bütün bağımsız kaynaklar 0 iken y)' },
+      { p: '**Güç ne zaman toplanır?** 14.3’te güçlerin toplanmadığını gördük: (I′ + I″)²R = I′²R + I″²R + 2I′I″R. Karışık terim 2I′I″R kaynakların etkileşimidir. Ortalama güçte bu terim bazı durumlarda sıfır olur. i′ ve i″ **farklı frekanslı** sinüsler ise (ya da biri DC, diğeri sinüs) çarpımlarının ortalaması sıfırdır: sin ω₁t · sin ω₂t, (ω₁ − ω₂) ve (ω₁ + ω₂) frekanslı iki kosinüsün farkına açılır ve ikisinin de ortalaması sıfırdır. Bu, sinüslerin **ortogonalliği**dir.' },
+      { formula: 'P_ort = (1/T)∫(i′ + i″)²·R dt = P′ + P″ + (2R/T)∫ i′·i″ dt\nω₁ ≠ ω₂  ⇒  son terim = 0        ω₁ = ω₂  ⇒  son terim = 2R·I′·I″·cos Δφ', where: 'I′, I″: RMS değerler; T: ortak periyot (ya da uzun bir ortalama süresi). Aynı frekansta karışık terim yalnız Δφ = 90°’de sıfırdır.' },
+      { table: { head: ['Akımlar (3 mA ve 2 mA, RMS)', 'P′ + P″ (mW)', 'Gerçek P_ort (mW)', 'Karışık terim (mW)'], rows: SPW_ROWS } },
+      { caption: '1 kΩ’luk dirençte iki akım bileşeni. “Gerçek P_ort” sütunu, i(t)²·R’nin bir periyot boyunca sayısal ortalamasıdır (4000 nokta). Farklı frekanslarda güçler toplanır; aynı frekansta toplanmaz.' },
+      { p: 'Bu yüzden bir yükselteçteki DC kutuplama gücü ile sinyal gücü, ya da bir kablodaki şebeke akımının harmonik güçleri ayrı ayrı hesaplanıp toplanabilir. Fourier serisinde aynı fikir **Parseval bağıntısı** adını alır: periyodik bir sinyalin ortalama gücü, harmoniklerinin güçlerinin toplamıdır. 16. seviyede güç faktörü ve harmonikler bu bağıntıya dayanır.' },
+      { example: { title: 'Örnek 4: bağımlı kaynaklı devrede süperpozisyon', q: `${SX.V1} V kaynak R1 = 2 kΩ üzerinden A düğümüne bağlı; A’ya ayrıca ${fmt(SX.Is * 1000, 0)} mA’lik bir akım kaynağı akım basıyor. A’dan toprağa R2 = 4 kΩ, A–B arasında R3 = 1 kΩ, B’den toprağa R4 = 2 kΩ. B düğümüne, değeri g·V_A olan bir VCCS akım basıyor (g = ${mS(SX.g, 2)} mS). V_B’yi süperpozisyonla bul ve doğrudan çözümle karşılaştır.`, steps: [`Matris (mS): A satırı [${mS(sxG(SX.g)[0][0])}, −${mS(-sxG(SX.g)[0][1], 0)}], B satırı [−${mS(-sxG(SX.g)[1][0])}, ${mS(sxG(SX.g)[1][1], 1)}]. B satırındaki −(G3 + g) terimi VCCS’den gelir ve **her alt devrede aynı kalır**. det = ${fmt(SX_DET * 1e6, 3)} mS².`, `Yalnız V1 (akım kaynağı açık devre): sağ taraf [V1/R1; 0] = [${fmt((SX.V1 / SX.R1) * 1000, 0)} mA; 0] → V_A′ ≈ ${fmt(SX_VA1)} V, V_B′ ≈ ${fmt(SX_VB1)} V.`, `Yalnız I_s (V1 kısa devre): sağ taraf [${fmt(SX.Is * 1000, 0)} mA; 0] → V_A″ ≈ ${fmt(SX_VA2)} V, V_B″ ≈ ${fmt(SX_VB2)} V.`, `Toplam: V_B = V_B′ + V_B″ ≈ ${fmt(SX_VB1 + SX_VB2)} V. Doğrudan çözüm (sağ taraf [${fmt((SX.V1 / SX.R1 + SX.Is) * 1000, 0)} mA; 0]) aynı sonucu verir: ${fmt(SX_VB)} V.`, `Yanlış yol: VCCS’yi de “kaynak” sayıp sıfırlasaydın (g = 0) V_B ≈ ${fmt(SX_VBwrong)} V bulurdun. Bağımlı kaynağın katkısı ayrı hesaplanamaz, çünkü değeri V_A’ya, yani diğer kaynaklara bağlıdır.`], result: `V_B ≈ ${fmt(SX_VB)} V (V_B′ ≈ ${fmt(SX_VB1)} V + V_B″ ≈ ${fmt(SX_VB2)} V). Bağımlı kaynak bütün alt devrelerde yerinde kalır.`, verify: [SX_VB1 + SX_VB2, SX_VB, 1e-9] } },
+      { box: 'design', title: 'ADC için pasif toplayıcı', text: 'Bir sensör 0–5 V çıkış veriyor; 3,3 V’luk ADC’nin girişini 0,3–3,0 V aralığına oturtmak istiyorsun (uçlarda doyma payı). Elinde 3,3 V’luk bir referans var. **İsterler:** V_çıkış = a·V_sensör + b·V_ref; ADC girişinin kaynak direnci ≤ 10 kΩ; sensör en fazla 100 µA yüklensin. **Kısıtlar:** yalnız dirençler (E24). **İpucu:** sensör → R1, referans → R2, toprak → R3, ortak düğüm çıkış olsun. Süperpozisyonla a = G1/(G1 + G2 + G3), b = G2/(G1 + G2 + G3) yaz; iki uç noktadan (0 V → 0,3 V, 5 V → 3,0 V) iki denklem kur. Çıkış direnci R1‖R2‖R3’tür. Referansın ±%1 hatasının ve dirençlerin %1 toleransının çıkışta kaç mV hata yaptığını transfer katsayılarından hesapla.' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: doğrusallık ve süperpozisyon, bağımlı kaynaklar. Nilsson–Riedel, *Electric Circuits*: süperpozisyon ilkesi. Oppenheim–Willsky, *Signals and Systems*: Fourier serisi ve Parseval bağıntısı (gücün frekans bileşenlerine ayrılması).' },
+    ],
+    recap: 'Yalnız bağımsız kaynaklar sıfırlanır, bağımlı kaynaklar yerinde kalır; farklı frekanslı katkıların ortalama güçleri toplanır (ortogonallik).',
+    check: [
+      { q: 'Süperpozisyonda bağımlı bir kaynağı neden sıfırlayamazsın?', a: `Bağımlı kaynak bir uyarı değil, devrenin bir elemanıdır; değeri devredeki başka bir büyüklüğe bağlıdır ve G matrisinin içinde yer alır. Sıfırlamak başka bir devreyi çözmek demektir: Örnek 4’te ${fmt(SX_VB)} V yerine ${fmt(SX_VBwrong)} V bulunur.` },
+      { q: '100 Ω’luk bir dirençten 4 mA DC ile 3 mA RMS’lik 1 kHz sinüs birlikte geçiyor. Ortalama güç ve akımın RMS değeri nedir?', a: `P = (4² + 3²)·10⁻⁶ · 100 = ${fmt((16 + 9) * 1e-6 * 100 * 1000, 1)} mW. Frekanslar farklı olduğu için güçler toplanır; I_rms = √(4² + 3²) = 5 mA (7 mA değil).` },
+    ],
+  },
+  thevenin: {
+    body: [
+      { h: 'Derinleşme: bağımlı kaynaklı ağlar ve ölçüm yüklemesi' },
+      { p: 'Ağda bağımlı kaynak varsa “kaynakları sıfırla, dirençleri seri–paralel indir” yolu çalışmaz: bağımlı kaynak sıfırlanamaz ve dirençlerle seri–paralel bir yapı oluşturmaz. İki güvenilir yol kalır. (1) **V_oc ve I_sc** ayrı ayrı bulunur, R_th = V_oc / I_sc. (2) Bağımsız kaynaklar sıfırlanır, uçlara bir **test kaynağı** (1 A ya da 1 V) bağlanır ve R_th = V_test / I_test hesaplanır. Ağda hiç bağımsız kaynak yoksa V_oc = I_sc = 0’dır ve yalnız ikinci yol işe yarar.' },
+      { p: 'Bağımlı kaynaklı bir ağın R_th’si **negatif** çıkabilir; ağ, uçlarına bağlanan dirence güç verebilir demektir. R_th + R_L = 0 olursa doğrusal modelin çözümü yoktur; negatif toplam dirençte ise devredeki küçük parazitik L ve C’ler hesaba katıldığında çalışma noktası kararsız çıkar ve gerçek devre salınır ya da doyar. Negatif dirençli osilatör tasarımı bu fikre dayanır.' },
+      { p: 'Teorem **AC kararlı halde** de aynen geçerlidir: fazörlerle V_th ve Z_th = R_th + jX_th yazılır (16. seviye). Doğrusal olmayan bir yük (diyot, LED) bağlandığında da ağ eşdeğeriyle değiştirilebilir; çalışma noktası, yük doğrusu V = V_th − R_th·I ile elemanın I–V eğrisinin kesişimidir. Teorem yalnız **ağın** doğrusal olmasını ister, yükün değil.' },
+      { h: 'Derinleşme: ölçü aletinin yüklemesi ve iki yük yöntemi' },
+      { p: 'Voltmetre de bir yüktür. İç direnci R_m olan bir aletle V_oc ölçülürse gösterilen değer V_th·R_m/(R_th + R_m) olur; bağıl hata ε = R_th/(R_th + R_m) ≈ R_th/R_m. Osiloskobun 1 MΩ girişi bu açıdan el multimetresinin 10 MΩ’undan on kat kötüdür; yüksek dirençli noktalarda 10× prob (≈ 10 MΩ) bu yüzden kullanılır.' },
+      { table: { head: ['Kaynak R_th', 'Hata: 1 MΩ (osiloskop 1×)', 'Hata: 10 MΩ (multimetre)', 'Hata: 1 GΩ (elektrometre)'], rows: LOAD_ROWS } },
+      { p: 'Kısa devre akımı ölçülemiyorsa (kaynak zarar görür ya da akım sınırlaması devreye girer) **iki yük yöntemi** kullanılır: bilinen iki yük R_a ve R_b ile gerilimler V_a ve V_b ölçülür. Yük akımları I = V/R’dir ve V = V_th − R_th·I doğrusu iki kez yazılır:' },
+      { formula: 'R_th = (V_b − V_a) / (V_a/R_a − V_b/R_b)        V_th = V_a·(1 + R_th/R_a)', where: 'İki ölçüm noktası birbirine yakınsa payda küçülür ve ölçüm hatası büyür; yükleri olabildiğince farklı seç.' },
+      { example: { title: 'Örnek 4: akım kontrollü akım kaynağı içeren ağın eşdeğeri', q: `${TX.Vs} V kaynak R1 = 4 kΩ üzerinden A düğümüne bağlı; i_x, R1’den A’ya akan akım. A düğümüne ayrıca β·i_x değerinde bir akım kontrollü akım kaynağı (CCCS, β = ${TX.beta}) akım basıyor; bu, transistörün akım kazancının basit bir modelidir. A’dan toprağa R2 = 6 kΩ; çıkış uçları A ile toprak. Thevenin eşdeğerini bul ve ${fmt(TX.RL / 1000, 0)} kΩ yükte V_L’yi hesapla.`, steps: [`Açık devre: A’da KAY: i_x + β·i_x = V_A/R2, i_x = (V_s − V_A)/R1 ⇒ (1 + β)·(V_s − V_A)/R1 = V_A/R2. Çözüm: V_oc = (1 + β)·R2·V_s / [R1 + (1 + β)·R2] = 3 · 6 · 12 / (4 + 18) ≈ ${fmt(TX_VOC)} V.`, `Kısa devre: V_A = 0 ⇒ i_x = V_s/R1 = ${mA(TX_IX, 0)} mA; R2 kısa devre edildiği için akımın tamamı uçlardan geçer: I_sc = (1 + β)·i_x = ${mA(TX_ISC, 0)} mA.`, `R_th = V_oc / I_sc ≈ ${fmt(TX_VOC)} / ${mA(TX_ISC, 0)} mA ≈ ${fmt(TX_RTH / 1000, 3)} kΩ.`, `Sağlama (test kaynağı): V_s = 0 yap, CCCS’yi bırak, A’ya I_t bas. i_x = −V_A/R1 ⇒ I_t = V_A·[1/R2 + (1 + β)/R1] ⇒ R_th = R2 ‖ [R1/(1 + β)] = 6k ‖ ${fmt(TX.R1 / (1 + TX.beta) / 1000)}k ≈ ${fmt(TX_RTHc / 1000, 3)} kΩ. CCCS, R1’i (1 + β) kat küçük gösterir: emetör izleyicinin çıkış direncinde baz tarafındaki direncin (β + 1)’e bölünmesiyle aynı olay.`, `Yük: V_L = V_th·R_L/(R_th + R_L) ≈ ${fmt(TX_VOC)} · 2 / ${fmt((TX_RTH + TX.RL) / 1000)} ≈ ${fmt(TX_VL)} V. Tüm devreyi R_L takılıyken doğrudan çözmek de ${fmt(TX_VLfull)} V verir.`], result: `V_th ≈ ${fmt(TX_VOC)} V, R_th ≈ ${fmt(TX_RTH / 1000, 3)} kΩ, V_L ≈ ${fmt(TX_VL)} V. Bağımlı kaynaklı ağda R_th için V_oc/I_sc ya da test kaynağı kullanılır.`, verify: [TX_RTH, TX_RTHc, 1e-6] } },
+      { box: 'design', title: 'NTC’li sıcaklık ölçer', text: '25 °C’de 10 kΩ, B = 3950 K olan bir NTC termistör, 3,3 V besleme ve 12 bitlik bir ADC ile 0–50 °C ölçecek. **İsterler:** bütün aralıkta çözünürlük 0,1 °C’den iyi; ADC’nin örnekleme kondansatörü için kaynak (Thevenin) direnci ≤ 10 kΩ; termistörün öz ısınması ≤ 0,1 °C (yayılım sabiti ≈ 1,5 mW/°C). **İpucu:** bölücünün çıkışını Thevenin eşdeğerine çevir: R_th = R_seri ‖ R_NTC sıcaklıkla değişir. Öz ısınma koşulunun bölücüdeki en büyük termistör gücünü (R_NTC = R_seri’de V²/4R) sınırladığını, bunun da R_seri’yi büyütmeye ittiğini gör; R_th sınırıyla çelişirse ADC girişine bir kondansatör ya da op-amp tampon eklemeyi değerlendir.' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: Thévenin ve Norton eşdeğerleri, bağımlı kaynaklı ağlar. Nilsson–Riedel, *Electric Circuits*: kaynak dönüşümleri ve Thévenin eşdeğeri. Horowitz–Hill, *The Art of Electronics*: Thévenin eşdeğeri, kaynak ve yük empedansı, ölçü aletinin devreyi yüklemesi.' },
+    ],
+    recap: 'Bağımlı kaynak varsa R_th, V_oc/I_sc ya da test kaynağıyla bulunur ve negatif olabilir; ölçü aletinin bağıl yükleme hatası ≈ R_th/R_m.',
+    check: [
+      { q: `Bir kaynağa ${TL.Ra / 1000} kΩ yük bağlanınca ${TL.Va} V, ${TL.Rb / 1000} kΩ bağlanınca ${TL.Vb} V ölçülüyor. V_th ve R_th nedir?`, a: `I_a = ${fmt((TL.Va / TL.Ra) * 1000, 0)} mA, I_b = ${fmt((TL.Vb / TL.Rb) * 1000, 0)} mA. R_th = (${TL.Vb} − ${TL.Va}) / (${fmt((TL.Va / TL.Ra) * 1000, 0)} − ${fmt((TL.Vb / TL.Rb) * 1000, 0)}) mA = ${fmt(TL_RTH, 0)} Ω; V_th = ${TL.Va}·(1 + ${fmt(TL_RTH, 0)}/1000) = ${fmt(TL_VTH, 1)} V. Sağlama: ${fmt(TL_VTH, 1)}·3000/${fmt(TL_RTH + 3000, 0)} = ${fmt((TL_VTH * 3000) / (TL_RTH + 3000), 1)} V.` },
+      { q: 'Hiç bağımsız kaynağı olmayan, yalnız dirençler ve bağımlı kaynaklardan oluşan bir ağın Thevenin eşdeğeri nedir?', a: 'V_th = 0: ağ, uçlarından bakıldığında tek bir R_th’dir (pozitif, negatif ya da sıfır olabilir). V_oc ve I_sc ikisi de sıfır olduğundan R_th yalnız test kaynağıyla bulunur.' },
+    ],
+  },
+  maxguc: {
+    body: [
+      { h: 'Derinleşme: AC’de eşlenik uydurma ve yansıma katsayısı' },
+      { p: 'Kaynak AC ise Thevenin eşdeğeri bir empedanstır: Z_th = R_th + jX_th. Yük Z_L = R_L + jX_L’nin aldığı ortalama güç, RMS fazörlerle:' },
+      { formula: 'P_L = |V_th|² · R_L / [(R_th + R_L)² + (X_th + X_L)²]', where: '|V_th|: RMS değer. Tepe değerli fazör kullanılırsa sonuç ½ ile çarpılır.' },
+      { steps: ['X_L yalnız paydada görünür; paydayı en küçük yapan değer X_L = −X_th’dir: yükün reaktansı kaynağınkini iptal etmelidir (rezonans).', 'Bu durumda ifade DC biçimine döner: P_L = |V_th|²·R_L/(R_th + R_L)²; en büyüğü R_L = R_th’dedir.', 'Sonuç: **Z_L = Z_th*** (karmaşık eşlenik) ve P_max = |V_th|²/(4R_th). Verim yine %50’dir.'] },
+      { p: 'Yük yalnız bir direnç olabiliyorsa (X_L = 0 zorunlu) türev başka bir sonuç verir. dP/dR_L = 0 ⇒ (R_th + R_L)² + X_th² − 2R_L(R_th + R_L) = 0 ⇒ R_L² = R_th² + X_th², yani **R_L = |Z_th|**. Yükü değil kaynağı seçebiliyorsan (R_th ayarlı) teorem hiç uygulanmaz: R_th = 0 en çok gücü verir. Bu üç durum sınavlarda sık karıştırılır.' },
+      { p: '**Yansıma katsayısı.** Saf dirençli durumda uyumsuzluğu tek sayıyla anlatmanın yolu Γ = (R_L − R_th)/(R_L + R_th)’dir. Biraz cebirle 4k/(1 + k)² = 1 − Γ² çıkar (k = R_L/R_th): yüke ulaşamayan güç oranı tam olarak Γ²’dir. RF mühendisliğinde Γ, iletim hattında yükten geri yansıyan dalganın genlik oranıdır; **duran dalga oranı** VSWR = (1 + |Γ|)/(1 − |Γ|) ve **uyumsuzluk kaybı** −10·log₁₀(1 − |Γ|²) dB olarak verilir. Hattın olmadığı toplu devrede yansıyan bir dalga yoktur; Γ orada yalnız bu güç oranını anlatan kullanışlı bir sayıdır.' },
+      { table: { head: ['k = R_L/R_th', '|Γ|', 'VSWR', 'P_L/P_max', 'Uyumsuzluk kaybı (dB)'], rows: GAM_ROWS } },
+      { caption: 'k ve 1/k aynı |Γ|’yı verir. VSWR = 1,5’te bile kayıp yalnız %4 (0,18 dB): eğrinin tepedeki düzlüğünün başka bir ifadesi.' },
+      { example: { title: 'Örnek 4: AC kaynakta üç farklı yük', q: `Bir kaynağın belli bir frekanstaki Thevenin eşdeğeri V_th = ${GX.V} V (RMS), Z_th = ${GX.R} + j${GX.X} Ω. (a) Yük serbestçe seçilebiliyorsa gereken Z_L ve en büyük güç nedir? (b) Yük saf direnç olmak zorundaysa en iyi R_L ve güç? (c) Saf dirençli yükte yanlışlıkla R_L = R_th = ${GX.R} Ω seçilirse güç ne olur?`, steps: [`(a) Eşlenik uydurma: Z_L = ${GX.R} − j${GX.X} Ω (yükte ${GX.X} Ω’luk kapasitif reaktans). P_max = |V_th|²/(4R_th) = ${GX.V ** 2}/${4 * GX.R} ≈ ${fmt(GX_PMAX, 3)} W.`, `(b) Saf direnç: R_L = |Z_th| = √(${GX.R}² + ${GX.X}²) = ${fmt(GX_RL, 0)} Ω. P = ${GX.V ** 2}·${fmt(GX_RL, 0)} / [(${GX.R} + ${fmt(GX_RL, 0)})² + ${GX.X}²] = ${GX.V ** 2 * GX_RL} / ${fmt((GX.R + GX_RL) ** 2 + GX.X ** 2, 0)} ≈ ${fmt(GX_P, 3)} W.`, `Kapalı biçim sağlaması: R_L = |Z| iken payda 2|Z|·(|Z| + R_th) olur, P = |V|²/[2(R_th + |Z_th|)] = ${GX.V ** 2}/${2 * (GX.R + GX_RL)} = ${fmt(GX_Pc, 3)} W.`, `(c) R_L = ${GX.R} Ω: P = ${GX.V ** 2}·${GX.R} / [(${2 * GX.R})² + ${GX.X}²] = ${GX.V ** 2 * GX.R}/${(2 * GX.R) ** 2 + GX.X ** 2} ≈ ${fmt(GX_P30, 3)} W.`, `Oranlar: (b) P_max’ın %${fmt((100 * GX_P) / GX_PMAX, 1)}’i, (c) %${fmt((100 * GX_P30) / GX_PMAX, 1)}’i. Reaktans iptal edilemiyorsa R_L = R_th doğru seçim değildir.`], result: `(a) ${fmt(GX_PMAX, 3)} W, (b) ${fmt(GX_P, 3)} W (R_L = ${fmt(GX_RL, 0)} Ω), (c) ${fmt(GX_P30, 3)} W. Reaktansı iptal edecek eleman eklemek (eşlenik uydurma) en büyük kazancı verir.`, verify: [GX_P, GX_Pc, 1e-9] } },
+      { box: 'design', title: 'L tipi uydurma ağı', text: '50 Ω çıkışlı bir vericiyi 10 MHz’de 200 Ω’luk (saf dirençli kabul et) bir antene bağlayacaksın. **İsterler:** 10 MHz’de tam uydurma (Γ = 0); 9–11 MHz bandında VSWR ≤ 1,5. **Kısıtlar:** yalnız kayıpsız L ve C; en fazla iki eleman. **İpucu:** büyük direncin yanına paralel, küçük direncin yanına seri eleman koy. Q = √(R_büyük/R_küçük − 1) = √3, X_seri = Q·R_küçük, X_paralel = R_büyük/Q bağıntılarıyla başla; sonra bant kenarlarında giriş empedansını fazörlerle hesaplayıp VSWR’yi kontrol et. Alçak geçiren (seri L, paralel C) ve yüksek geçiren iki çözümden hangisinin vericinin harmoniklerini bastırdığını tartış.' },
+      { box: 'read', text: 'Alexander–Sadiku, *Fundamentals of Electric Circuits*: AC güç analizi ve en büyük ortalama güç aktarımı. Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: AC devrelerde güç. Pozar, *Microwave Engineering*: yansıma katsayısı, VSWR ve empedans uydurma (L ağları).' },
+    ],
+    recap: 'AC’de Z_L = Z_th* en büyük gücü verir; yük saf dirençse R_L = |Z_th|. Dirençli uyumsuzlukta P_L/P_max = 1 − Γ².',
+    check: [
+      { q: 'Z_th = 20 + j15 Ω olan bir kaynağa hangi yük en çok gücü verir? Yük saf direnç olmak zorundaysa?', a: 'Z_L = 20 − j15 Ω (eşlenik). Saf dirençse R_L = |Z_th| = √(20² + 15²) = 25 Ω.' },
+      { q: 'R_L/R_th = 1,5 ise yansıma katsayısı ve yüke ulaşamayan güç oranı nedir?', a: `Γ = 0,5/2,5 = 0,2; Γ² = 0,04: en büyük gücün %4’ü yüke ulaşmaz. Sağlama: 4·1,5/2,5² = ${fmt((4 * 1.5) / 2.5 ** 2, 2)}.` },
+    ],
+  },
+};
+
 export const THEORY = {
   'l14-dugum': [
       { h: 'Neden önemli?' },
@@ -189,8 +448,9 @@ export const THEORY = {
       { box: 'mistake', text: 'Bir terimde (V_A − V_B), diğerinde (V_B − V_A) yazmak normaldir; hata, aynı denklem içinde akım yönünü karıştırmaktır. Kural: “bu düğümün gerilimi eksi komşunun gerilimi”.' },
       { box: 'mistake', text: 'Köşegene direnç toplamı (R1 + R2 + R3) yazmak. Paralel yollar iletkenlikle toplanır; köşegen G1 + G2 + G3’tür. Birim kontrolü yap: matrisin her elemanı siemens, sağ taraf amper olmalı.' },
       { box: 'warn', title: 'Simülatör ile kâğıt', text: 'Simülatörde her kablo 1 mΩ, ayarlı güç kaynağının iç direnci 0,01 Ω, voltmetrenin iç direnci 10 MΩ’dur. Bunlar kΩ’luk dirençlerin yanında binde birin çok altında fark yaratır. Dirençlerin ±%5 toleransı yalnız devre ayarlarında tolerans açıkken uygulanır; kapalıyken her direnç tam yazılan değerdedir. Gerçek bir masada ise %5’lik dirençlerle V_A birkaç yüz mV kayabilir.' },
-      { recap: ['Referans düğüm seç; kalan n − 1 düğüm gerilimi bilinmeyendir (bir KAY denklemi her zaman fazlalıktır).', 'Her dal akımını “bu düğüm eksi komşu, bölü R” diye yaz, çıkanları topla, sıfıra eşitle.', 'Sonuç G·v = i: köşegen düğüme dokunan iletkenliklerin toplamı, köşegen dışı aradaki iletkenliğin eksisi.', 'Akım kaynakları doğrudan sağ tarafa girer; iki düğüm arasındaki gerilim kaynağı süper düğüm ve kısıt denklemi ister.', 'Simülatörler (MNA) matrisi damgalama ile kurar; gerilim kaynakları için ek akım bilinmeyeni ekler.'] },
-      { check: [{ q: 'Düğüm matrisinde bir satırın elemanları toplamı neden çoğu zaman pozitiftir?', a: 'Köşegen, düğüme dokunan tüm iletkenliklerin toplamıdır; köşegen dışı yalnız komşu düğümlere giden iletkenliklerin eksisidir. Aradaki fark düğümün toprağa (ya da kaynağa) olan iletkenliğidir; düğüm hiçbir şekilde referansa bağlı değilse satır toplamı sıfır olur ve matris tekilleşir.' }, { q: 'Bir düğüme yalnızca ideal bir akım kaynağı ve bir kondansatör bağlıysa DC çözüm neden başarısız olur?', a: 'DC’de kondansatör açık devredir; düğümün toprağa iletkenliği sıfır olur, G matrisinin o satırı sıfırlanır ve sistem tekil kalır. Akım kaynağının akımının gidecek yolu yoktur.' }, { q: 'Örnek 2’de V_A neden V_B’nin altına düştü?', a: 'R2 2,2 kΩ’dan 1 kΩ’a inince A’nın toprağa iletkenliği iki katından fazla arttı ve A geriliminin “çekildiği” yer toprak oldu. B tarafı 9 V’a 1 kΩ ile bağlı kaldığı için A’nın üstünde kaldı.' }, { q: 'Bir gerilim kaynağının bir ucu toprağa bağlıysa süper düğüme gerek var mı?', a: 'Hayır. Öbür ucun gerilimi doğrudan bilinir (kaynak değeri); o düğüm bilinmeyen olmaktan çıkar, denklem sayısı bir azalır.' }] },
+      ...DEEP14.dugum.body,
+      { recap: ['Referans düğüm seç; kalan n − 1 düğüm gerilimi bilinmeyendir (bir KAY denklemi her zaman fazlalıktır).', 'Her dal akımını “bu düğüm eksi komşu, bölü R” diye yaz, çıkanları topla, sıfıra eşitle.', 'Sonuç G·v = i: köşegen düğüme dokunan iletkenliklerin toplamı, köşegen dışı aradaki iletkenliğin eksisi.', 'Akım kaynakları doğrudan sağ tarafa girer; iki düğüm arasındaki gerilim kaynağı süper düğüm ve kısıt denklemi ister.', 'Simülatörler (MNA) matrisi damgalama ile kurar; gerilim kaynakları için ek akım bilinmeyeni ekler.', DEEP14.dugum.recap] },
+      { check: [{ q: 'Düğüm matrisinde bir satırın elemanları toplamı neden çoğu zaman pozitiftir?', a: 'Köşegen, düğüme dokunan tüm iletkenliklerin toplamıdır; köşegen dışı yalnız komşu düğümlere giden iletkenliklerin eksisidir. Aradaki fark düğümün toprağa (ya da kaynağa) olan iletkenliğidir; düğüm hiçbir şekilde referansa bağlı değilse satır toplamı sıfır olur ve matris tekilleşir.' }, { q: 'Bir düğüme yalnızca ideal bir akım kaynağı ve bir kondansatör bağlıysa DC çözüm neden başarısız olur?', a: 'DC’de kondansatör açık devredir; düğümün toprağa iletkenliği sıfır olur, G matrisinin o satırı sıfırlanır ve sistem tekil kalır. Akım kaynağının akımının gidecek yolu yoktur.' }, { q: 'Örnek 2’de V_A neden V_B’nin altına düştü?', a: 'R2 2,2 kΩ’dan 1 kΩ’a inince A’nın toprağa iletkenliği iki katından fazla arttı ve A geriliminin “çekildiği” yer toprak oldu. B tarafı 9 V’a 1 kΩ ile bağlı kaldığı için A’nın üstünde kaldı.' }, { q: 'Bir gerilim kaynağının bir ucu toprağa bağlıysa süper düğüme gerek var mı?', a: 'Hayır. Öbür ucun gerilimi doğrudan bilinir (kaynak değeri); o düğüm bilinmeyen olmaktan çıkar, denklem sayısı bir azalır.' }, ...DEEP14.dugum.check] },
     ],
   'l14-cevre': [
       { h: 'Neden önemli?' },
@@ -217,8 +477,9 @@ export const THEORY = {
       { box: 'mistake', text: 'Ortak dirençte yalnız kendi göz akımını kullanmak: (R1 + R3)·I₁ yazıp −R3·I₂ terimini unutmak. Ortak koldaki düşüm her zaman R3·(I₁ − I₂)’dir.' },
       { box: 'mistake', text: 'Kaynak işaretini dolaşma yönüne değil kaynağın çizim yerine göre koymak. Kural tek: dolaşırken + uca önce varıyorsan o kaynak bir düşümdür (sağ tarafa −V).' },
       { box: 'warn', title: 'Simülatör ile kâğıt', text: 'Uygulamadaki ampermetrelerin iç direnci 0,01 Ω’dur; seri bağlandıkları gözün direncine eklenir ama yüzlerce ohmun yanında ihmal edilebilir. Ampermetrede akım kırmızı (+) uçtan girip siyah uçtan çıkarsa okuma pozitiftir; göz akımının işaretini ölçümle karşılaştırırken aletin hangi yönde bağlandığına bak. Dirençlerin toleransı yalnız devre ayarlarında tolerans açıkken devreye girer.' },
-      { recap: ['Her göze saat yönünde bir göz akımı ata; göz akımları KAY’ı kendiliğinden sağlar, yalnız KGY yazılır.', 'Ortak koldaki gerçek akım göz akımlarının farkıdır.', 'Direnç matrisi: köşegen gözün toplam direnci, köşegen dışı ortak direncin eksisi; sağ taraf gözdeki kaynakların cebirsel toplamı.', 'Bağımsız denklem sayısı b − n + 1; düzlemsel devrede göz sayısına eşittir.', 'Negatif göz akımı hata değil, gerçek yönün ters olduğunu gösterir. Ortak koldaki akım kaynağı süper göz ister.'] },
-      { check: [{ q: 'Aynı devreyi düğüm ve göz yöntemiyle çözerken hangisini seçersin: 4 düğüm, 7 dal?', a: 'Düğüm: n − 1 = 3 denklem; göz: b − n + 1 = 4 denklem. Daha az bilinmeyenli olan düğüm yöntemi daha kısadır.' }, { q: 'Örnek 3’te R5’i 0 Ω yaparsan matrisin hangi elemanı değişir ve I₃ ne olur?', a: 'Yalnız R_33 = R4 + R5 değişir (4 kΩ → 2 kΩ). Üçüncü göz daha az dirençli olur, R4’ü kısa devre eden yol açılır; I₃ büyür, I₂ − I₃ (R4 akımı) sıfıra iner.' }, { q: 'Bir gözü saat yönünde, komşusunu saat yönünün tersine tanımlarsan ne değişir?', a: 'Ortak kolda iki akım aynı yönde geçer; ortak direncin köşegen dışı terimi + işaretli olur ve ortak kol akımı I₁ + I₂ yazılır. Fiziksel sonuçlar aynıdır; matris yine simetriktir ama “köşegen dışı hep eksi” kuralı bozulur ve işaret hatası yapmak kolaylaşır.' }, { q: 'Göz yöntemiyle iki gözlü bir devrede hiç kaynak yoksa göz akımları ne olur?', a: 'Sağ taraf sıfırdır; direnç matrisi tekil olmadığı sürece tek çözüm I₁ = I₂ = 0’dır. Pasif direnç ağı kendi kendine akım üretmez.' }] },
+      ...DEEP14.cevre.body,
+      { recap: ['Her göze saat yönünde bir göz akımı ata; göz akımları KAY’ı kendiliğinden sağlar, yalnız KGY yazılır.', 'Ortak koldaki gerçek akım göz akımlarının farkıdır.', 'Direnç matrisi: köşegen gözün toplam direnci, köşegen dışı ortak direncin eksisi; sağ taraf gözdeki kaynakların cebirsel toplamı.', 'Bağımsız denklem sayısı b − n + 1; düzlemsel devrede göz sayısına eşittir.', 'Negatif göz akımı hata değil, gerçek yönün ters olduğunu gösterir. Ortak koldaki akım kaynağı süper göz ister.', DEEP14.cevre.recap] },
+      { check: [{ q: 'Aynı devreyi düğüm ve göz yöntemiyle çözerken hangisini seçersin: 4 düğüm, 7 dal?', a: 'Düğüm: n − 1 = 3 denklem; göz: b − n + 1 = 4 denklem. Daha az bilinmeyenli olan düğüm yöntemi daha kısadır.' }, { q: 'Örnek 3’te R5’i 0 Ω yaparsan matrisin hangi elemanı değişir ve I₃ ne olur?', a: 'Yalnız R_33 = R4 + R5 değişir (4 kΩ → 2 kΩ). Üçüncü göz daha az dirençli olur, R4’ü kısa devre eden yol açılır; I₃ büyür, I₂ − I₃ (R4 akımı) sıfıra iner.' }, { q: 'Bir gözü saat yönünde, komşusunu saat yönünün tersine tanımlarsan ne değişir?', a: 'Ortak kolda iki akım aynı yönde geçer; ortak direncin köşegen dışı terimi + işaretli olur ve ortak kol akımı I₁ + I₂ yazılır. Fiziksel sonuçlar aynıdır; matris yine simetriktir ama “köşegen dışı hep eksi” kuralı bozulur ve işaret hatası yapmak kolaylaşır.' }, { q: 'Göz yöntemiyle iki gözlü bir devrede hiç kaynak yoksa göz akımları ne olur?', a: 'Sağ taraf sıfırdır; direnç matrisi tekil olmadığı sürece tek çözüm I₁ = I₂ = 0’dır. Pasif direnç ağı kendi kendine akım üretmez.' }, ...DEEP14.cevre.check] },
     ],
   'l14-superpozisyon': [
       { h: 'Neden önemli?' },
@@ -245,8 +506,9 @@ export const THEORY = {
       { box: 'mistake', text: 'Sıfırlanan gerilim kaynağını devreden çıkarıp yerini **boş** bırakmak. Gerilim kaynağının yerine tel gelir; boş bırakılan, akım kaynağının yeridir.' },
       { box: 'mistake', text: 'Katkıların yönünü karıştırmak. Her alt devrede akımın yönünü aynı referans oka göre işaretle; ters yöndeki katkı eksi işaretle toplanır. Bu devrede iki kaynak da R3’e aynı yönde akım ittiği için katkılar toplanıyor.' },
       { box: 'warn', title: 'Simülatör ile kâğıt', text: 'Uygulamada kaynağı “kapatmak” için gerilimini 0 V yapıyorsun. Ayarlı güç kaynağı simülatörde 0,01 Ω iç dirençli bir gerilim kaynağıdır; 0 V’ta bu, neredeyse ideal bir kısa devre demektir ve sonuç kâğıttakinden ölçülemeyecek kadar az sapar. Diyot ve transistör gibi doğrusal olmayan parçalar simülatörde Newton–Raphson ile yinelemeli çözülür; böyle bir devrede kaynakları tek tek açıp toplamak, ikisi birlikte açıkken ölçtüğünü vermez.' },
-      { recap: ['Doğrusal devrede her tepki, bağımsız kaynakların tek tek katkılarının toplamıdır.', 'Nedeni G·v = i sisteminde kaynakların yalnız sağ tarafta, toplam olarak görünmesidir.', 'Sıfırlama: gerilim kaynağı → kısa devre, akım kaynağı → açık devre; bağımlı kaynaklar devrede kalır.', 'Güç ve doğrusal olmayan elemanlar süperpoze edilmez; önce akım/gerilim toplanır, güç sonra hesaplanır.', 'En büyük kullanım: DC kutuplama ile AC sinyali ayrı ayrı çözmek.'] },
-      { check: [{ q: 'Uygulama devresinde V1’i 24 V yaparsan (V2 = 6 V) I₃ kaç mA olur? Yeniden çözmeden bul.', a: `Homojenlik: V1’in katkısı iki katına çıkar, ${mA(2 * i3a)} mA olur; V2’ninki değişmez (${mA(i3b)} mA). Toplam ${mA(2 * i3a + i3b)} mA.` }, { q: 'V2’nin + ucunu ters çevirirsen I₃ ne olur?', a: `V2’nin katkısı işaret değiştirir: I₃ = ${mA(i3a)} − ${mA(i3b)} = ${mA(i3a - i3b)} mA.` }, { q: 'Üç kaynaklı bir devrede süperpozisyonla kaç alt devre çözersin?', a: 'Üç: her birinde yalnız bir bağımsız kaynak açık. İstersen kaynakları gruplayarak da açabilirsin (ikisi birlikte + biri tek); ilke yine geçerlidir.' }, { q: 'Bir LED’li devrede iki kaynağın etkileri neden toplanmaz?', a: 'LED’in akımı gerilimiyle üstel ilişkilidir; devre doğrusal değildir. Bir kaynak tek başına LED’i iletime sokamayabilir, ikisi birlikte sokabilir; toplam katkıların toplamından çok farklı çıkar.' }] },
+      ...DEEP14.superpozisyon.body,
+      { recap: ['Doğrusal devrede her tepki, bağımsız kaynakların tek tek katkılarının toplamıdır.', 'Nedeni G·v = i sisteminde kaynakların yalnız sağ tarafta, toplam olarak görünmesidir.', 'Sıfırlama: gerilim kaynağı → kısa devre, akım kaynağı → açık devre; bağımlı kaynaklar devrede kalır.', 'Güç ve doğrusal olmayan elemanlar süperpoze edilmez; önce akım/gerilim toplanır, güç sonra hesaplanır.', 'En büyük kullanım: DC kutuplama ile AC sinyali ayrı ayrı çözmek.', DEEP14.superpozisyon.recap] },
+      { check: [{ q: 'Uygulama devresinde V1’i 24 V yaparsan (V2 = 6 V) I₃ kaç mA olur? Yeniden çözmeden bul.', a: `Homojenlik: V1’in katkısı iki katına çıkar, ${mA(2 * i3a)} mA olur; V2’ninki değişmez (${mA(i3b)} mA). Toplam ${mA(2 * i3a + i3b)} mA.` }, { q: 'V2’nin + ucunu ters çevirirsen I₃ ne olur?', a: `V2’nin katkısı işaret değiştirir: I₃ = ${mA(i3a)} − ${mA(i3b)} = ${mA(i3a - i3b)} mA.` }, { q: 'Üç kaynaklı bir devrede süperpozisyonla kaç alt devre çözersin?', a: 'Üç: her birinde yalnız bir bağımsız kaynak açık. İstersen kaynakları gruplayarak da açabilirsin (ikisi birlikte + biri tek); ilke yine geçerlidir.' }, { q: 'Bir LED’li devrede iki kaynağın etkileri neden toplanmaz?', a: 'LED’in akımı gerilimiyle üstel ilişkilidir; devre doğrusal değildir. Bir kaynak tek başına LED’i iletime sokamayabilir, ikisi birlikte sokabilir; toplam katkıların toplamından çok farklı çıkar.' }, ...DEEP14.superpozisyon.check] },
     ],
   'l14-thevenin': [
       { h: 'Neden önemli?' },
@@ -274,8 +536,9 @@ export const THEORY = {
       { box: 'mistake', text: 'Gerçek bir güç kaynağının ya da pilin uçlarını kısa devre etmek tehlikelidir. Laboratuvarda I_sc yerine bilinen bir yük direnciyle ölçüm yapılır: R_th = R_L · (V_oc / V_L − 1).' },
       { box: 'mistake', text: 'R_th hesaplarken yükü (ya da ölçü aletini) devrede bırakmak. R_th, a–b’den **içeri** bakınca görülen dirençtir; yük dışarıda kalır. Bir başka sık hata, uçlara seri dirençleri (bu devrede R3) unutmaktır.' },
       { box: 'warn', title: 'Simülatör ile kâğıt', text: `Uygulamadaki kısa devre yolu kapalı anahtar (1 mΩ), ampermetre (0,01 Ω) ve kablolardan (her biri 1 mΩ) oluşur; kΩ’luk R_th’nin yanında I_sc’yi milyonda birkaç oranında düşürür. V_oc’yi ölçen voltmetre 10 MΩ’dur: R_th’nin yaklaşık ${fmt(1e7 / RTH, 0)} katı, yani okumayı yaklaşık %${fmt((100 * RTH) / (RTH + 1e7), 3)} düşürür. Gerçek dijital multimetreler çoğu zaman 10 MΩ’dur, analog aletlerin iç direnci ise çok daha düşük olabilir ve yüksek R_th’li devrede belirgin hata verir.` },
-      { recap: ['Her doğrusal iki uçlu ağın uçlarındaki V–I ilişkisi bir doğrudur: V = V_th − R_th·I.', 'V_th = V_oc, I_N = I_sc, R_th = V_oc / I_sc = kaynaklar sıfırken a–b’den görülen direnç.', 'Teoremin kanıtı süperpozisyondur: iç kaynakların katkısı + test akımının katkısı.', 'Norton: I_N paralel R_N = R_th; Thevenin ile kaynak dönüşümüyle birbirine çevrilir.', 'Yük değiştiğinde yalnız eşdeğer devreyi çöz; bağımlı kaynak varsa R_th test kaynağıyla bulunur.'] },
-      { check: [{ q: 'Bir pilin açık devre gerilimi 9,0 V, 100 Ω yük bağlanınca 8,1 V. İç direnci?', a: `Yük yöntemi: R_th = 100 · (9,0/8,1 − 1) ≈ ${fmt(100 * (9 / 8.1 - 1), 1)} Ω.` }, { q: 'Örnek 3’te köprüyü dengelemek (V_th = 0) için sağ kolun alt direnci kaç olmalı?', a: 'V_b = V_a = 8 V olmalı: alt direnç üsttekinin iki katı, yani 4 kΩ. Dengede galvanometre direncinden bağımsız olarak akım sıfırdır.' }, { q: 'Thevenin eşdeğerindeki R_th’de harcanan güç, gerçek ağın içinde harcanan güce eşit midir?', a: 'Hayır. Eşdeğer yalnız uçlardaki davranışı korur. Örneğin yüksüz Thevenin devresinde hiç güç harcanmaz, ama gerçek bölücüden sürekli akım geçer ve güç harcanır.' }, { q: 'Bir ağın V–I doğrusu yatay (eğim sıfır) çıksaydı ne anlardın?', a: 'R_th = 0: ağ ideal bir gerilim kaynağı gibi davranıyor, yük ne olursa olsun uç gerilimi değişmiyor. Bu durumda Norton eşdeğeri tanımsızdır (I_N sonsuz).' }] },
+      ...DEEP14.thevenin.body,
+      { recap: ['Her doğrusal iki uçlu ağın uçlarındaki V–I ilişkisi bir doğrudur: V = V_th − R_th·I.', 'V_th = V_oc, I_N = I_sc, R_th = V_oc / I_sc = kaynaklar sıfırken a–b’den görülen direnç.', 'Teoremin kanıtı süperpozisyondur: iç kaynakların katkısı + test akımının katkısı.', 'Norton: I_N paralel R_N = R_th; Thevenin ile kaynak dönüşümüyle birbirine çevrilir.', 'Yük değiştiğinde yalnız eşdeğer devreyi çöz; bağımlı kaynak varsa R_th test kaynağıyla bulunur.', DEEP14.thevenin.recap] },
+      { check: [{ q: 'Bir pilin açık devre gerilimi 9,0 V, 100 Ω yük bağlanınca 8,1 V. İç direnci?', a: `Yük yöntemi: R_th = 100 · (9,0/8,1 − 1) ≈ ${fmt(100 * (9 / 8.1 - 1), 1)} Ω.` }, { q: 'Örnek 3’te köprüyü dengelemek (V_th = 0) için sağ kolun alt direnci kaç olmalı?', a: 'V_b = V_a = 8 V olmalı: alt direnç üsttekinin iki katı, yani 4 kΩ. Dengede galvanometre direncinden bağımsız olarak akım sıfırdır.' }, { q: 'Thevenin eşdeğerindeki R_th’de harcanan güç, gerçek ağın içinde harcanan güce eşit midir?', a: 'Hayır. Eşdeğer yalnız uçlardaki davranışı korur. Örneğin yüksüz Thevenin devresinde hiç güç harcanmaz, ama gerçek bölücüden sürekli akım geçer ve güç harcanır.' }, { q: 'Bir ağın V–I doğrusu yatay (eğim sıfır) çıksaydı ne anlardın?', a: 'R_th = 0: ağ ideal bir gerilim kaynağı gibi davranıyor, yük ne olursa olsun uç gerilimi değişmiyor. Bu durumda Norton eşdeğeri tanımsızdır (I_N sonsuz).' }, ...DEEP14.thevenin.check] },
     ],
   'l14-maxguc': [
       { h: 'Neden önemli?' },
@@ -301,7 +564,8 @@ export const THEORY = {
       { box: 'mistake', text: '“Maksimum güç aktarımı = en verimli çalışma” sanmak. Elektrik şebekesi R_L = R_th’de çalışsaydı santralin ürettiği enerjinin yarısı hatlarda ısınırdı.' },
       { box: 'mistake', text: 'Teoremi ters kullanmak: R_th’yi seçebiliyorsan R_th = R_L yapmak değil, R_th’yi olabildiğince küçültmek yükün gücünü artırır. Teorem, kaynak **sabitken** yükün seçimi içindir.' },
       { box: 'warn', title: 'Simülatör ile kâğıt', text: 'Uygulamada R_th’yi 1 kΩ’luk bir direnç temsil ediyor; ayarlı kaynağın kendi 0,01 Ω iç direnci ve ampermetrenin 0,01 Ω’u buna eklenir, sonuç binde birin çok altında etkilenir. Dirençler 1 W anma güçlüdür; simülatör anma gücü aşılınca uyarı verir, bu devrede hiçbir dirençte 0,1 W’a ulaşılmadığı için uyarı çıkmaz. Gerçek bir masada %5 toleranslı iki direnç ile tepe biraz kayar; ama eğri düz olduğu için güç neredeyse değişmez. Tolerans simülatörde yalnız devre ayarlarında açıkken uygulanır.' },
-      { recap: ['Yük gücü P_L = V_th²·R_L/(R_th + R_L)²; iki uçta (R_L = 0 ve ∞) sıfırdır.', 'Türev V_th²(R_th − R_L)/(R_th + R_L)³: tek maksimum R_L = R_th, P_max = V_th²/(4R_th).', 'Bu noktada verim %50; verim η = R_L/(R_th + R_L) R_L büyüdükçe artar.', 'Eğri tepede düzdür: R_L’nin %25 sapması gücü %1–2 düşürür.', 'Teorem sabit kaynak için yük seçimidir; güç sistemleri verim için R_L ≫ R_th, RF ve ses empedans uydurur.'] },
-      { check: [{ q: 'V_th = 5 V, R_th = 8 Ω olan bir yükseltece 4 Ω ve 16 Ω hoparlör bağlarsan hangisi daha çok güç alır?', a: `İkisinde de k = 0,5 ya da 2: P/P_max = 4k/(1 + k)² ikisinde de %${fmt((400 * 0.5) / 1.5 ** 2, 1)}. Güçler eşittir (≈ ${fmt(((25 * 4) / 144) * 1000, 0)} mW); 16 Ω’da verim daha yüksektir.` }, { q: 'Kaynak gücünün %90’ını yüke aktarmak istersen R_L / R_th ne olmalı ve yük gücü P_max’ın yüzde kaçı olur?', a: `η = k/(1 + k) = 0,9 ⇒ k = 9. P/P_max = 36/100 = %36.` }, { q: 'Bir güneş paneli denetleyicisi (MPPT) neden yükü sürekli değiştirir?', a: 'Panelin eşdeğer iç direnci ışığa ve sıcaklığa göre değişir; ayrıca panel doğrusal değildir. Denetleyici, gücü ölçüp yükü ayarlayarak çalışma noktasını o anki tepeye taşır.' }, { q: `Örnek 3’te neden %50 yerine yaklaşık %${fmt(G3_ETA * 100, 0)} çıktı?`, a: 'Thevenin eşdeğerinin R_th’si gerçek ağdaki kayıpları temsil etmez. Gerçek ağda R2 yüke paralel sürekli akım çeker ve R1 bu akımı da taşır; bu kayıplar eşdeğerde görünmez.' }] },
+      ...DEEP14.maxguc.body,
+      { recap: ['Yük gücü P_L = V_th²·R_L/(R_th + R_L)²; iki uçta (R_L = 0 ve ∞) sıfırdır.', 'Türev V_th²(R_th − R_L)/(R_th + R_L)³: tek maksimum R_L = R_th, P_max = V_th²/(4R_th).', 'Bu noktada verim %50; verim η = R_L/(R_th + R_L) R_L büyüdükçe artar.', 'Eğri tepede düzdür: R_L’nin %25 sapması gücü %1–2 düşürür.', 'Teorem sabit kaynak için yük seçimidir; güç sistemleri verim için R_L ≫ R_th, RF ve ses empedans uydurur.', DEEP14.maxguc.recap] },
+      { check: [{ q: 'V_th = 5 V, R_th = 8 Ω olan bir yükseltece 4 Ω ve 16 Ω hoparlör bağlarsan hangisi daha çok güç alır?', a: `İkisinde de k = 0,5 ya da 2: P/P_max = 4k/(1 + k)² ikisinde de %${fmt((400 * 0.5) / 1.5 ** 2, 1)}. Güçler eşittir (≈ ${fmt(((25 * 4) / 144) * 1000, 0)} mW); 16 Ω’da verim daha yüksektir.` }, { q: 'Kaynak gücünün %90’ını yüke aktarmak istersen R_L / R_th ne olmalı ve yük gücü P_max’ın yüzde kaçı olur?', a: `η = k/(1 + k) = 0,9 ⇒ k = 9. P/P_max = 36/100 = %36.` }, { q: 'Bir güneş paneli denetleyicisi (MPPT) neden yükü sürekli değiştirir?', a: 'Panelin eşdeğer iç direnci ışığa ve sıcaklığa göre değişir; ayrıca panel doğrusal değildir. Denetleyici, gücü ölçüp yükü ayarlayarak çalışma noktasını o anki tepeye taşır.' }, { q: `Örnek 3’te neden %50 yerine yaklaşık %${fmt(G3_ETA * 100, 0)} çıktı?`, a: 'Thevenin eşdeğerinin R_th’si gerçek ağdaki kayıpları temsil etmez. Gerçek ağda R2 yüke paralel sürekli akım çeker ve R1 bu akımı da taşır; bu kayıplar eşdeğerde görünmez.' }, ...DEEP14.maxguc.check] },
     ],
 };

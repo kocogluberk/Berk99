@@ -312,6 +312,324 @@ const LP3_DI = LP3.V / LP3.L;
 
 const LP_FAST = 1 / (rlc(3301, 1, 10e-6).alpha + Math.sqrt(rlc(3301, 1, 10e-6).alpha ** 2 - 1e5));
 
+// ---------------------------------------------------------------- derinleşme (üniversite düzeyi)
+const sg = (v, d = 2) => fmt(v, d).replace('-', '−');
+
+/** Durum uzayında RK4 (x: dizi, f: (x) => türev dizisi) */
+const rk4 = (f, x0, dt, n) => {
+  let x = [...x0];
+  for (let k = 0; k < n; k++) {
+    const k1 = f(x);
+    const k2 = f(x.map((v, i) => v + (dt / 2) * k1[i]));
+    const k3 = f(x.map((v, i) => v + (dt / 2) * k2[i]));
+    const k4 = f(x.map((v, i) => v + dt * k3[i]));
+    x = x.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+  }
+  return x;
+};
+
+// 15.1 derinleşme: şarj enerjisi, sızıntılı kondansatör
+const EN = { V: 10, C: 100e-6 };
+
+const EN_ROWS = [100, 1000, 10000].map((R) => {
+  const tau = R * EN.C;
+  const n = 20000;
+  const dt = (10 * tau) / n;
+  const W = Array.from({ length: n }, (_, k) => (EN.V / R) ** 2 * Math.exp((-2 * (k + 0.5) * dt) / tau) * R * dt).reduce((a, b) => a + b, 0);
+  return [R >= 1000 ? `${R / 1000} kΩ` : `${R} Ω`, `${ms(tau, 0)} ms`, `${fmt((EN.V / R) * 1000, 1)} mA`, fmt(W * 1000, 3)];
+});
+
+const RX = { V: 10, R: 100e3, C: 10e-6, Rp: 1e6, t: 1 };
+
+const RX_VINF = (RX.V * RX.Rp) / (RX.R + RX.Rp);
+
+const RX_TAU = (RX.C * RX.R * RX.Rp) / (RX.R + RX.Rp);
+
+const RX_V = RX_VINF * (1 - Math.exp(-RX.t / RX_TAU));
+
+const RX_NUM = rk4(([v]) => [((RX.V - v) / RX.R - v / RX.Rp) / RX.C], [0], 1e-3, Math.round(RX.t / 1e-3))[0];
+
+const RX_T9 = RX_TAU * Math.log(RX_VINF / (RX_VINF - 9));
+
+const RX_T9i = RX.R * RX.C * Math.log(RX.V / (RX.V - 9));
+
+// 15.2 derinleşme: kenetleme ve söndürme süresi
+const RLX = { V: 24, L: 0.05, R: 24, Vz: 33, Vd: 0.7 };
+
+const RLX_I0 = RLX.V / RLX.R;
+
+const RLX_TAU = RLX.L / RLX.R;
+
+const rlxT0 = (Vk) => RLX_TAU * Math.log(1 + (RLX.R * RLX_I0) / Vk);
+
+const rlxI = (Vk, t) => Math.max(0, (RLX_I0 + Vk / RLX.R) * Math.exp(-t / RLX_TAU) - Vk / RLX.R);
+
+const CLAMPS = [
+  { Vk: RLX.Vd, label: 'yalnız diyot (0,7 V)' },
+  { Vk: 12 + RLX.Vd, label: 'diyot + 12 V Zener' },
+  { Vk: RLX.Vz + RLX.Vd, label: 'diyot + 33 V Zener' },
+];
+
+const RLX_K = RLX.Vz + RLX.Vd;
+
+const RLX_T0 = rlxT0(RLX_K);
+
+const RLX_Q = RLX_TAU * RLX_I0 - (RLX_K / RLX.R) * RLX_T0; // ∫ i dt (A·s)
+
+const RLX_EZ = RLX.Vz * RLX_Q;
+
+const RLX_ED = RLX.Vd * RLX_Q;
+
+const RLX_E = 0.5 * RLX.L * RLX_I0 ** 2;
+
+const RLX_NUM = (() => {
+  let i = RLX_I0;
+  let t = 0;
+  const dt = 1e-7;
+  while (i > 0) {
+    i -= (dt * (RLX.R * i + RLX_K)) / RLX.L;
+    t += dt;
+  }
+  return t;
+})();
+
+const clampPlot = plot({
+  series: CLAMPS.map((c) => ({ pts: Array.from({ length: 161 }, (_, k) => [k * 0.05, rlxI(c.Vk, k * 0.05e-3)]), label: c.label })),
+  x0: 0,
+  x1: 8,
+  y0: 0,
+  y1: 1.05,
+  xlabel: 'kesimden sonra t (ms)',
+  ylabel: 'i / I₀',
+  vlines: [{ x: RLX_TAU * 1000, label: 'τ' }],
+});
+
+const CLAMP_ROWS = CLAMPS.map((c) => [c.label, `${fmt(rlxT0(c.Vk) * 1000, 2)} ms`, `${fmt(RLX.V + c.Vk, 1)} V`]);
+
+// 15.3 derinleşme: faz düzlemi ve paralel RLC doğal cevabı
+const dStepN = (z, t) => (Math.abs(z - 1) < 1e-9 ? t * Math.exp(-t) : (Math.exp(-z * t) * Math.sin(Math.sqrt(1 - z * z) * t)) / Math.sqrt(1 - z * z));
+
+const phasePlot = plot({
+  series: [0.2, 1].map((z) => ({ pts: Array.from({ length: 301 }, (_, k) => { const t = k * 0.1; return [stepN(z, t) - 1, dStepN(z, t)]; }), label: `ζ = ${fmt(z, 1)}` })),
+  x0: -1.1,
+  x1: 0.7,
+  y0: -0.7,
+  y1: 1,
+  xlabel: 'v_C / V − 1',
+  ylabel: 'i / (ω₀·C·V)',
+  hlines: [{ y: 0 }],
+  vlines: [{ x: 0 }],
+  marks: [{ x: -1, y: 0, label: 't = 0' }],
+});
+
+const PX = { R: 200, L: 10e-3, C: 1e-6, v0: 10, i0: 0, t: 0.2e-3 };
+
+const PX_A = 1 / (2 * PX.R * PX.C);
+
+const PX_W0 = 1 / Math.sqrt(PX.L * PX.C);
+
+const PX_Z = PX_A / PX_W0;
+
+const PX_WD = PX_W0 * Math.sqrt(1 - PX_Z ** 2);
+
+const PX_DV0 = -(PX.v0 / PX.R + PX.i0) / PX.C;
+
+const PX_B2 = (PX_DV0 + PX_A * PX.v0) / PX_WD;
+
+const PX_V = Math.exp(-PX_A * PX.t) * (PX.v0 * Math.cos(PX_WD * PX.t) + PX_B2 * Math.sin(PX_WD * PX.t));
+
+const PX_RK = rk4(([v, iL]) => [-(v / PX.R + iL) / PX.C, v / PX.L], [PX.v0, PX.i0], 1e-7, 2000)[0];
+
+const PX_Q = PX.R * Math.sqrt(PX.C / PX.L);
+
+const LD_Z = Math.log(2) / Math.sqrt(4 * Math.PI ** 2 + Math.log(2) ** 2);
+
+// 15.4 derinleşme: zaman domeni ölçütleri tablosu ve tolerans
+const riseN = (z) => {
+  let t10 = null;
+  for (let t = 0; t < 40; t += 0.001) {
+    const y = stepN(z, t);
+    if (t10 == null && y >= 0.1) t10 = t;
+    if (y >= 0.9) return t - t10;
+  }
+  return NaN;
+};
+
+const SPEC = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((z) => {
+  const p = rlc(2 * z, 1, 1); // ω₀ = 1
+  return { z, mp: p.Mp, tp: z < 1 ? Math.PI / p.wd : null, tr: riseN(z), ts: settle(z) };
+});
+
+const SPEC_ROWS = SPEC.map((s) => [fmt(s.z, 1), `%${fmt(s.mp * 100, 1)}`, s.tp ? fmt(s.tp, 2) : '—', fmt(s.tr, 2), fmt(s.ts, 2)]);
+
+const SPEC_OF = (z) => SPEC.find((s) => Math.abs(s.z - z) < 1e-9);
+
+const TX5 = { L: 47e-3, C: 1e-6, z: 0.7, tL: 0.1, tC: 0.1, tR: 0.01 };
+
+const TX5_RC = 2 * TX5.z * Math.sqrt(TX5.L / TX5.C);
+
+const TX5_R = 300; // E24
+
+const zOf = (R, L, C) => (R / 2) * Math.sqrt(C / L);
+
+const TX5_Z = zOf(TX5_R, TX5.L, TX5.C);
+
+const TX5_ZLO = zOf(TX5_R * (1 - TX5.tR), TX5.L * (1 + TX5.tL), TX5.C * (1 - TX5.tC));
+
+const TX5_ZHI = zOf(TX5_R * (1 + TX5.tR), TX5.L * (1 - TX5.tL), TX5.C * (1 + TX5.tC));
+
+const mpOf = (z) => Math.exp((-Math.PI * z) / Math.sqrt(1 - z * z));
+
+const TX5_LIN = TX5.tR + 0.5 * TX5.tC + 0.5 * TX5.tL;
+
+// 15.5 derinleşme: karmaşık kutuplu kısmi kesirler
+const cm = (a, b) => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re });
+
+const cdv = (a, b) => {
+  const d = b.re ** 2 + b.im ** 2;
+  return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d };
+};
+
+const LX = { V: 10, v0: 2, R: 12, L: 10e-3, C: 100e-6, t: 1e-3 };
+
+const LX_A = LX.R / (2 * LX.L);
+
+const LX_W0 = 1 / Math.sqrt(LX.L * LX.C);
+
+const LX_WD = Math.sqrt(LX_W0 ** 2 - LX_A ** 2);
+
+const LX_S1 = { re: -LX_A, im: LX_WD };
+
+// K = (V − v₀)·ω₀² / [s₁·(s₁ − s₂)],  s₁ − s₂ = 2jω_d
+const LX_K = cdv({ re: (LX.V - LX.v0) * LX_W0 ** 2, im: 0 }, cm(LX_S1, { re: 0, im: 2 * LX_WD }));
+
+const LX_KM = Math.hypot(LX_K.re, LX_K.im);
+
+const LX_KA = Math.atan2(LX_K.im, LX_K.re);
+
+const LX_VT = LX.V + 2 * LX_KM * Math.exp(-LX_A * LX.t) * Math.cos(LX_WD * LX.t + LX_KA);
+
+const LX_RK = rk4(([v, i]) => [i / LX.C, (LX.V - LX.R * i - v) / LX.L], [LX.v0, 0], 1e-7, Math.round(LX.t / 1e-7))[0];
+
+const LX_IAMP = (LX.V - LX.v0) / (LX.L * LX_WD);
+
+const LX_TM = Math.atan2(LX_WD, LX_A) / LX_WD;
+
+const LX_IMAX = LX_IAMP * Math.exp(-LX_A * LX_TM) * Math.sin(LX_WD * LX_TM);
+
+const LX_ROWS = [
+  ['s = 0', fmt(LX.V, 2), '—', `${fmt(LX.V, 0)} V (son değer)`],
+  [`s₁ = −${fmt(LX_A, 0)} + j${fmt(LX_WD, 0)}`, `${sg(LX_K.re)} ${LX_K.im < 0 ? '−' : '+'} j${fmt(Math.abs(LX_K.im))}`, `${fmt(LX_KM)}∠${sg((LX_KA * 180) / Math.PI, 1)}°`, `2|K|·e^(−${fmt(LX_A, 0)}t)·cos(${fmt(LX_WD, 0)}t + ∠K)`],
+  [`s₂ = −${fmt(LX_A, 0)} − j${fmt(LX_WD, 0)}`, `${sg(LX_K.re)} ${LX_K.im < 0 ? '+' : '−'} j${fmt(Math.abs(LX_K.im))}`, `${fmt(LX_KM)}∠${sg((-LX_KA * 180) / Math.PI, 1)}°`, 's₁ teriminin eşleniği'],
+];
+
+const DEEP15 = {
+  rc: {
+    body: [
+      { h: 'Derinleşme: şarjın enerji bedeli, bant genişliği ve gerçek kondansatör' },
+      { p: '**Şarjın enerji bedeli.** V kaynağı boş C’yi R üzerinden doldururken kaynağın verdiği enerji W_k = ∫V·i dt = V·Q = C·V²’dir. Kondansatörde depolanan ise ½·C·V²’dir. Geri kalan ½·C·V² dirençte ısıya döner ve bu, şaşırtıcı biçimde **R’den bağımsızdır**: R küçülünce akım büyür ama süre kısalır; ∫i²R dt değişmez. Adım kaynakla doldurmanın verimi her zaman %50’dir.' },
+      { formula: 'W_R = ∫₀^∞ i²·R dt = ∫₀^∞ (V/R)²·e^(−2t/τ)·R dt = (V²/R)·(τ/2) = ½·C·V²' },
+      { table: { head: ['R', 'τ', 'i(0⁺)', 'W_R (mJ), sayısal integral'], rows: EN_ROWS } },
+      { caption: `${EN.V} V, ${fmt(EN.C * 1e6, 0)} µF; integral 0–10τ aralığında 20 000 adımla alındı. ½·C·V² = ${fmt(0.5 * EN.C * EN.V ** 2 * 1000, 3)} mJ: direnç 100 kat değişse de kayıp aynı.` },
+      { p: 'Bu sonuç CMOS sayısal devrelerin güç tüketimini açıklar: her çıkış geçişinde yük kapasitesi doldurulur ya da boşaltılır ve geçiş başına ½·C·V² ısıya döner; dinamik güç P ≈ α·C·V²·f’dir (α: geçiş etkinliği). Tasarruf R’yi değiştirerek değil, V’yi ya da f’yi düşürerek yapılır. Kaybı azaltmanın tek yolu kondansatörü adım yerine yavaş yükselen bir kaynakla doldurmaktır (adyabatik şarj): rampanın süresi τ’dan çok uzunsa dirençteki kayıp küçülür.' },
+      { p: '**Zamanda ve frekansta aynı devre.** RC alçak geçiren süzgecin −3 dB frekansı f_c = 1/(2πτ)’dur. Adım cevabının %10’dan %90’a yükselme süresi t_r = τ·ln 9 ≈ 2,2·τ’dur. İkisi çarpılırsa t_r·f_c = ln 9/(2π) ≈ 0,35 çıkar. Bu bağıntı ölçü aleti seçiminde kullanılır: 100 MHz bant genişlikli bir osiloskop yaklaşık 3,5 ns’lik bir yükselme süresine sahiptir ve daha hızlı kenarları olduğundan yavaş gösterir.' },
+      { p: '**Keyfî giriş: konvolüsyon.** Adım cevabını bilmek her girişin cevabını bilmektir. RC’nin dürtü cevabı h(t) = (1/τ)·e^(−t/τ)’dur ve herhangi bir giriş için v_C(t) = ∫₀^t h(t − λ)·v(λ) dλ. Rampa girişte (v = k·t) bu integral v_C = k·[t − τ·(1 − e^(−t/τ))] verir: geçici hal sönünce çıkış girişi tam τ kadar **gecikmeyle** izler. 15.5’teki Laplace dönüşümü bu integrali çarpmaya çevirir.' },
+      { p: '**Gerçek kondansatör.** Elektrolitik kondansatörün paralel bir sızıntı direnci R_p (MΩ mertebesi, sıcaklıkla düşer) ve seri bir ESR’si vardır. R_p kondansatöre paralel bir yük gibidir: son değer V·R_p/(R + R_p)’ye iner ve τ = C·(R‖R_p) olur. ESR ise anahtar kapandığı an i(0⁺)·ESR kadar bir **basamak** üretir; anahtarlamalı güç kaynaklarında çıkış dalgalanmasının büyük kısmı bu basamaktır. Simülatörde ESR ve sızıntı modellenmez.' },
+      { example: { title: 'Örnek 4: sızıntılı kondansatör', q: `${RX.V} V kaynak R = 100 kΩ üzerinden C = 10 µF’lık bir elektrolitik kondansatörü dolduruyor. Kondansatörün sızıntısı paralel R_p = 1 MΩ ile modelleniyor. (a) Son değer ve τ nedir? (b) t = ${RX.t} s’de v_C kaçtır? (c) v_C kaç saniyede 9 V’a ulaşır; ideal kondansatörle karşılaştır.`, steps: [`Kondansatörün uçlarından Thevenin eşdeğeri: V_th = ${RX.V}·R_p/(R + R_p) = ${RX.V}·1/1,1 ≈ ${fmt(RX_VINF, 3)} V; R_th = R‖R_p ≈ ${fmt((RX.R * RX.Rp) / (RX.R + RX.Rp) / 1000, 2)} kΩ.`, `τ = R_th·C ≈ ${fmt((RX.R * RX.Rp) / (RX.R + RX.Rp) / 1000, 2)} kΩ · 10 µF ≈ ${fmt(RX_TAU, 3)} s (ideal kondansatörde ${fmt(RX.R * RX.C, 1)} s).`, `(b) v_C(${RX.t} s) = ${fmt(RX_VINF, 3)}·(1 − e^(−${RX.t}/${fmt(RX_TAU, 3)})) = ${fmt(RX_VINF, 3)}·(1 − ${fmt(Math.exp(-RX.t / RX_TAU), 4)}) ≈ ${fmt(RX_V, 3)} V.`, `(c) ${fmt(RX_VINF, 3)}·(1 − e^(−t/τ)) = 9 ⇒ t = τ·ln[${fmt(RX_VINF, 3)}/(${fmt(RX_VINF, 3)} − 9)] ≈ ${fmt(RX_T9, 2)} s.`, `İdeal kondansatörle: t = RC·ln(10/1) ≈ ${fmt(RX_T9i, 2)} s. Sızıntı, son değeri 9 V’a çok yaklaştırdığı için 9 V’a varış yaklaşık ${fmt(RX_T9 / RX_T9i, 1)} kat uzar.`, `Sağlama: durum denklemi C·dv/dt = (V − v)/R − v/R_p sayısal (RK4, 1 ms adım) çözülünce t = ${RX.t} s’de ${fmt(RX_NUM, 3)} V bulunur.`], result: `v_C(∞) ≈ ${fmt(RX_VINF, 2)} V, τ ≈ ${fmt(RX_TAU, 3)} s, v_C(${RX.t} s) ≈ ${fmt(RX_V, 2)} V; 9 V’a varış ≈ ${fmt(RX_T9, 1)} s (ideal ${fmt(RX_T9i, 1)} s). Son değere yakın eşiklerde sızıntı zamanlamayı büyük ölçüde bozar.`, verify: [RX_V, RX_NUM, 1e-4] } },
+      { box: 'design', title: 'Güç açılışı reset devresi', text: 'Bir mikrodenetleyicinin besleme gerilimi 0’dan 3,3 V’a yaklaşık 1 ms’de yükseliyor. RESET pini 0,7·V_DD’nin altındayken düşük kabul ediliyor ve besleme oturduktan sonra en az 20 ms düşük kalmalı. Pinin içinde değeri 30–60 kΩ arasında değişebilen bir pull-up direnci var. **İsterler:** en kötü durumda reset süresi ≥ 20 ms, en iyi durumda ≤ 200 ms. **Kısıtlar:** kondansatör %20 toleranslı seramik. **İpucu:** dış R ile iç pull-up paralel çalışır; τ’yu Thevenin direnciyle hesapla ve eşiğe varış için t = τ·ln[1/(1 − 0,7)] ≈ 1,2·τ bağıntısını kullan. Kısa bir besleme kesintisinden sonra kondansatörün hızla boşalması için R’ye ters paralel bir diyot ekle ve bu olmadan ne olacağını açıkla.' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: temel RL ve RC devreleri. Nilsson–Riedel, *Electric Circuits*: birinci derece RL ve RC devrelerinin cevabı. Horowitz–Hill, *The Art of Electronics*: kondansatörler ve RC devreleri, yükselme süresi ile bant genişliği ilişkisi.' },
+    ],
+    recap: 'Adım kaynakla şarjda dirençte harcanan enerji R’den bağımsız olarak ½CV²’dir; t_r ≈ 2,2τ ve t_r·f_c ≈ 0,35. Sızıntı (R_p) son değeri ve τ’yu küçültür.',
+    check: [
+      { q: '100 µF’lık boş kondansatör 12 V’a 10 Ω üzerinden dolduruluyor. Dirençte ne kadar enerji harcanır? Direnç 1 kΩ olsaydı?', a: `½·C·V² = ½ · 100·10⁻⁶ · 144 = ${fmt(0.5 * 100e-6 * 144 * 1000, 1)} mJ. Sonuç R’den bağımsızdır: 1 kΩ’da da ${fmt(0.5 * 100e-6 * 144 * 1000, 1)} mJ, yalnız şarj 100 kat uzun sürer.` },
+      { q: 'τ = 1 µs olan bir RC süzgecin yükselme süresi ve −3 dB frekansı nedir?', a: `t_r = τ·ln 9 ≈ ${fmt(Math.log(9), 2)} µs; f_c = 1/(2πτ) ≈ ${fmt(1 / (2 * Math.PI * 1e-6) / 1000, 0)} kHz. Çarpımları ≈ 0,35.` },
+    ],
+  },
+  rl: {
+    body: [
+      { h: 'Derinleşme: kenetleme gerilimi ve söndürme süresi' },
+      { p: '15.2’de serbest geçiş diyotunun bobin gerilimini güvenli tuttuğunu ama rölenin bırakmasını geciktirdiğini gördük. Nedenini sayıyla görelim. Anahtar açıldıktan sonra akım bobin–diyot–(varsa) kenetleme elemanı halkasında döner. Halkadaki toplam karşı gerilim V_k (diyot düşümü artı varsa Zener gerilimi), sargı direnci R ise:' },
+      { formula: 'L·di/dt = −(R·i + V_k)   →   i(t) = (I₀ + V_k/R)·e^(−t/τ) − V_k/R\nAkımın sıfıra indiği an:   t₀ = τ · ln(1 + R·I₀ / V_k),   τ = L/R', where: 'Diyot akım sıfıra inince kesime girer; akım bundan sonra sıfır kalır. V_k → 0 için t₀ → ∞: diyot düşümü olmasaydı akım yalnız üstel olarak sönerdi.' },
+      { p: 'V_k küçükse (yalnız diyot, ≈ 0,7 V) logaritmanın içi büyür ve söndürme birkaç τ sürer. Diyota seri bir Zener eklenirse V_k büyür ve akım neredeyse doğrusal olarak, di/dt ≈ −V_k/L hızıyla söner: V_k ≫ R·I₀ iken t₀ ≈ L·I₀/V_k. Bedeli anahtarın gördüğü gerilimdir: kesim anında anahtar V + V_k’ye dayanmalıdır. Hızlı bırakma ile anahtar gerilimi arasında doğrudan bir değiş tokuş vardır. Hangi seçenek olursa olsun bobinin enerjisi ½·L·I₀² halkada (sargı direnci, diyot ve Zener) harcanır.' },
+      { fig: clampPlot, caption: `24 V’luk solenoid: L = 50 mH, R = 24 Ω, I₀ = 1 A, τ ≈ ${fmt(RLX_TAU * 1000, 2)} ms. Kenetleme gerilimi büyüdükçe akım daha dik ve doğrusala yakın söner.` },
+      { table: { head: ['Kenetleme', 't₀ (akım sıfır)', 'Anahtarın gördüğü tepe gerilim'], rows: CLAMP_ROWS } },
+      { h: 'Derinleşme: gerçek bobin' },
+      { list: ['**Doygunluk:** demir ya da ferrit çekirdekte akım belli bir değeri geçince çekirdek doyar, L hızla düşer ve di/dt = V/L sıçrar. Anahtarlamalı güç kaynaklarında bu, akımın kontrolsüz yükselmesi ve anahtarın hasarı demektir; bobin seçilirken doyma akımı tepe akımın üstünde olmalıdır.', '**Sargılar arası kapasite:** bobin kendi kapasitesiyle bir **öz rezonans frekansı** (SRF) oluşturur; bu frekansın üstünde kondansatör gibi davranır. Kenetlemesiz kesimde gözlenen yüksek frekanslı sönümlü çınlama bu kapasiteden gelir; tepe gerilimi de L·di/dt formülünün öngördüğü sonsuz değer yerine enerji dengesiyle sınırlanır: ½·L·I₀² ≈ ½·C_p·V².', '**Çekirdek kaybı:** histerezis ve girdap akımları, frekansla artan bir paralel direnç gibi davranır ve Q’yu düşürür.', 'Simülatörde bu üç etki de modellenmez: bobin ideal L ile seri sargı direncidir.'] },
+      { example: { title: 'Örnek 4: solenoid valfte diyot ve Zener kenetleme', q: `${RLX.V} V’luk bir solenoid valf: L = 50 mH, sargı direnci 24 Ω, MOSFET ile sürülüyor. Kesimde akım (a) yalnız bir serbest geçiş diyotu (0,7 V) ile, (b) diyota seri ${RLX.Vz} V’luk bir Zener ile kenetleniyor. Her durumda akımın sıfıra inme süresini ve MOSFET’in gördüğü tepe gerilimi bul; (b)’de bobin enerjisinin nereye gittiğini hesapla.`, steps: [`I₀ = ${RLX.V}/${RLX.R} = ${fmt(RLX_I0, 0)} A, τ = L/R = ${fmt(RLX_TAU * 1000, 3)} ms, bobin enerjisi ½·L·I₀² = ${fmt(RLX_E * 1000, 0)} mJ.`, `(a) V_k = 0,7 V: t₀ = τ·ln(1 + 24·1/0,7) = ${fmt(RLX_TAU * 1000, 3)} · ${fmt(Math.log(1 + (RLX.R * RLX_I0) / RLX.Vd), 3)} ≈ ${fmt(rlxT0(RLX.Vd) * 1000, 2)} ms. MOSFET ≈ ${fmt(RLX.V + RLX.Vd, 1)} V görür.`, `(b) V_k = ${fmt(RLX_K, 1)} V: t₀ = τ·ln(1 + 24/${fmt(RLX_K, 1)}) = ${fmt(RLX_TAU * 1000, 3)} · ${fmt(Math.log(1 + (RLX.R * RLX_I0) / RLX_K), 4)} ≈ ${fmt(RLX_T0 * 1000, 2)} ms: ${fmt(rlxT0(RLX.Vd) / RLX_T0, 1)} kat hızlı. MOSFET ≈ ${fmt(RLX.V + RLX_K, 1)} V görür; 60 V’luk bir parça sınırda kalır, 75–100 V’luk seçilir.`, `Söndürme süresince geçen yük: ∫i dt = τ·I₀ − (V_k/R)·t₀ = ${fmt(RLX_TAU * 1000, 3)} − ${fmt(RLX_K / RLX.R, 3)} · ${fmt(RLX_T0 * 1000, 3)} ≈ ${fmt(RLX_Q * 1000, 3)} mC.`, `Enerji dağılımı: Zener ${RLX.Vz}·${fmt(RLX_Q * 1000, 3)} ≈ ${fmt(RLX_EZ * 1000, 1)} mJ, diyot ≈ ${fmt(RLX_ED * 1000, 2)} mJ, sargı direnci kalan ≈ ${fmt((RLX_E - RLX_EZ - RLX_ED) * 1000, 1)} mJ. Yalnız diyotta ise enerjinin çoğu sargı direncinde harcanır.`, `Sağlama: L·di/dt = −(R·i + V_k) denklemi 0,1 µs adımla sayısal integre edilince akım ${fmt(RLX_NUM * 1000, 3)} ms’de sıfıra iner.`], result: `(a) t₀ ≈ ${fmt(rlxT0(RLX.Vd) * 1000, 1)} ms, ${fmt(RLX.V + RLX.Vd, 1)} V; (b) t₀ ≈ ${fmt(RLX_T0 * 1000, 2)} ms, ${fmt(RLX.V + RLX_K, 1)} V. Zener hızlı bırakma sağlar, karşılığında anahtar ve Zener daha çok zorlanır.`, verify: [RLX_T0, RLX_NUM, 1e-3] } },
+      { box: 'design', title: 'Solenoid kilit sürücüsü', text: '12 V, 0,5 A’lik bir solenoid kilit (L ≈ 80 mH, sargı direnci 24 Ω) lojik seviyeli bir MOSFET’le (V_DS,max = 30 V) sürülecek. **İsterler:** kilit, sinyal kesildikten sonra en geç 3 ms içinde bırakmalı (akım tutma akımının, ör. 0,1 A’in altına inmeli); MOSFET’in gördüğü gerilim %20 payla sınırın altında kalmalı. **İpucu:** t₀ formülünü sıfır yerine 0,1 A’e inme süresi için yeniden türet. Yalnız diyot, diyot + Zener ve RC söndürücü (snubber) seçeneklerini V + V_k ≤ 24 V sınırıyla karşılaştır. Seçtiğin Zener’in darbe enerjisini ve kilit saniyede bir çalışırsa ortalama gücünü hesapla.' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: RL devreleri ve doğal cevap. Horowitz–Hill, *The Art of Electronics*: endüktif yüklerin anahtarlanması ve endüktif tepme (inductive kick). Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: söndürücü (snubber) devreleri.' },
+    ],
+    recap: 'Kenetleme gerilimi V_k büyüdükçe bobin akımı hızlı söner: t₀ = τ·ln(1 + R·I₀/V_k). Bedeli, anahtarın V + V_k’ye dayanmasıdır; ½LI₀² her durumda halkada harcanır.',
+    check: [
+      { q: 'Serbest geçiş diyotuna seri bir Zener eklemek rölenin bırakmasını neden hızlandırır?', a: 'Halkadaki karşı gerilim V_k büyür; akım di/dt ≈ −V_k/L hızıyla, neredeyse doğrusal söner. t₀ = τ·ln(1 + R·I₀/V_k) V_k büyüdükçe küçülür.' },
+      { q: 'Zener kenetlemeli bir devrede anahtar hangi gerilime dayanmalıdır?', a: `Besleme artı kenetleme gerilimi: V + V_Z + V_D. Örnek 4’te ${fmt(RLX.V + RLX_K, 1)} V; anma gerilimi bunun belirgin biçimde üstünde bir MOSFET seçilir.` },
+    ],
+  },
+  rlc: {
+    body: [
+      { h: 'Derinleşme: durum uzayı ve faz düzlemi' },
+      { p: 'İkinci derece denklemi iki birinci derece denkleme bölmek genel bir yöntemdir. Enerji depolarının değişkenleri (kondansatör gerilimi, bobin akımı) **durum değişkenleri**dir: t anındaki değerleri, girişle birlikte, devrenin geleceğini tümüyle belirler. Seri RLC için x = [v_C, i]ᵀ alınırsa:' },
+      { formula: 'd/dt [v_C ; i] = [ 0 , 1/C ; −1/L , −R/L ] · [v_C ; i] + [ 0 ; 1/L ] · V\niz(A) = −R/L = −2α        det(A) = 1/(LC) = ω₀²', where: 'A matrisinin özdeğerleri det(sI − A) = s² + 2α·s + ω₀² = 0’ın kökleridir: karakteristik denklemle aynı.' },
+      { p: 'Bu biçimin üç yararı var. (1) n enerji depolu her devre n boyutlu bir ẋ = A·x + B·u sistemine dönüşür; sayısal integrasyon yöntemleri (Euler, trapez, Runge–Kutta) doğrudan uygulanır. (2) Özdeğerler kutuplardır; iz ve determinant α ile ω₀’ı hemen verir. (3) **Faz düzlemi** çizilebilir: v_C’ye karşı i. Az sönümlü cevap son değere doğru içe kıvrılan bir spiraldir; her tur bir salınım periyodudur.' },
+      { fig: phasePlot, caption: 'Faz düzlemi (ω₀ = 1’e normalize): yatay eksen son değerden sapma, dikey eksen akım. ζ = 0,2 cevabı başlangıç noktasından (−1, 0) son değere (0, 0) spiral çizerek gelir; her yatay eksen kesişimi akımın sıfır olduğu bir tepe ya da çukurdur. ζ = 1 eğrisi tek bir yay çizer ve ekseni geçmez.' },
+      { h: 'Derinleşme: paralel RLC ve logaritmik azalma' },
+      { p: '**Paralel RLC.** R, L ve C aynı iki düğüm arasındaysa KAY yazılır: C·dv/dt + v/R + i_L = I. Bu, seri RLC’nin **dualidir** (14.2): karakteristik denklem yine s² + 2αs + ω₀² = 0 ve ω₀ = 1/√(LC) aynıdır; ama α = 1/(2RC) olur. Fark önemli bir yerdedir: paralel devrede R **büyüdükçe** sönüm azalır (R → ∞: kayıpsız LC tankı), seri devrede R küçüldükçe azalır.' },
+      { formula: 'Seri:     α = R/(2L),   ζ = (R/2)·√(C/L),   Q = 1/(2ζ) = (1/R)·√(L/C)\nParalel:  α = 1/(2RC),  ζ = (1/(2R))·√(L/C),  Q = R·√(C/L)' },
+      { p: '**Logaritmik azalma.** Osiloskopta bir periyot arayla iki tepenin oranı x₁/x₂ = e^(α·T_d)’dir. Doğal logaritması δ = ln(x₁/x₂) = 2πζ/√(1 − ζ²) **logaritmik azalma**dır ve ζ’yı ölçmenin en sağlam yoludur: tek bir aşmayı değil birçok tepeyi kullanır, son değerin bilinmesini gerektirmez. n periyot arayla ölçülen tepeler için δ = (1/n)·ln(x₀/x_n); ters çevirince ζ = δ/√(4π² + δ²) ≈ δ/(2π).' },
+      { example: { title: 'Örnek 4: paralel RLC’nin doğal cevabı', q: `Paralel RLC: R = ${PX.R} Ω, L = 10 mH, C = 1 µF. Kondansatör başlangıçta ${PX.v0} V’a dolu, bobin akımı sıfır; kaynak yok. α, ω₀, ζ ve ω_d’yi bul; v(t)’yi yaz ve t = 0,2 ms’deki gerilimi hesapla. Başlangıç türevini durum değişkenlerinden nasıl bulduğunu göster.`, steps: [`α = 1/(2RC) = ${fmt(PX_A, 0)} s⁻¹, ω₀ = 1/√(LC) = ${fmt(PX_W0, 0)} rad/s, ζ = α/ω₀ = ${fmt(PX_Z, 2)} (az sönümlü), ω_d = ω₀·√(1 − ζ²) ≈ ${fmt(PX_WD, 0)} rad/s. Q = R·√(C/L) = ${fmt(PX_Q, 1)}.`, `v(t) = e^(−αt)·(B₁·cos ω_d t + B₂·sin ω_d t); v(0) = ${PX.v0} V ⇒ B₁ = ${PX.v0}.`, `Başlangıç türevi KAY’dan: C·dv/dt(0⁺) = −v(0)/R − i_L(0) = −${fmt((PX.v0 / PX.R) * 1000, 0)} mA ⇒ dv/dt(0⁺) = ${sg(PX_DV0, 0)} V/s. Türev yalnız durum değişkenlerinin (v_C(0), i_L(0)) başlangıç değerlerinden bulunur.`, `dv/dt(0) = −α·B₁ + ω_d·B₂ ⇒ B₂ = (${sg(PX_DV0, 0)} + ${fmt(PX_A * PX.v0, 0)}) / ${fmt(PX_WD, 0)} ≈ ${sg(PX_B2, 3)}.`, `t = 0,2 ms: e^(−αt) = e^(−${fmt(PX_A * PX.t, 1)}) ≈ ${fmt(Math.exp(-PX_A * PX.t), 4)}, ω_d·t ≈ ${fmt(PX_WD * PX.t, 4)} rad ⇒ v ≈ ${fmt(Math.exp(-PX_A * PX.t), 4)}·(${PX.v0}·(${sg(Math.cos(PX_WD * PX.t), 4)}) ${PX_B2 < 0 ? '−' : '+'} ${fmt(Math.abs(PX_B2), 3)}·${fmt(Math.sin(PX_WD * PX.t), 4)}) ≈ ${sg(PX_V, 3)} V.`, `Sağlama: durum denklemleri dv/dt = −(v/R + i_L)/C, di_L/dt = v/L RK4 ile (0,1 µs adım) çözülünce ${sg(PX_RK, 3)} V çıkar.`], result: `v(t) = e^(−${fmt(PX_A, 0)}t)·[${PX.v0}·cos(${fmt(PX_WD, 0)}t) ${PX_B2 < 0 ? '−' : '+'} ${fmt(Math.abs(PX_B2), 2)}·sin(${fmt(PX_WD, 0)}t)] V; v(0,2 ms) ≈ ${sg(PX_V, 2)} V. Gerilim yarım periyottan kısa sürede işaret değiştirdi: enerji bobine geçti.`, verify: [PX_V, PX_RK, 1e-4] } },
+      { box: 'design', title: 'Kablodaki çınlamayı bastırmak', text: 'Bir saat sinyali 20 cm’lik bir kabloyla taşınıyor; kablonun ve konnektörün toplam endüktansı ≈ 200 nH, alıcı girişinin kapasitesi ≈ 50 pF, sürücünün çıkış direnci 10 Ω. **İsterler:** alıcıdaki aşma ≤ %5; %10–90 yükselme süresi ≤ 15 ns. **Kısıtlar:** yalnız sürücü çıkışına seri bir direnç ekleyebilirsin. **İpucu:** sistemi seri RLC olarak modelle; ζ’yı aşma isteğinden bul, toplam R’yi 2ζ·√(L/C)’den hesapla ve yükselme süresini 15.4’teki tabloyla kontrol et. İki istek çelişirse hangisinden ödün verirsin? Kablo uzadıkça bu toplu model neden geçerliliğini yitirir (iletim hattı)?' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin, *Engineering Circuit Analysis*: RLC devresi, kaynaksız ve adım cevapları. Nilsson–Riedel, *Electric Circuits*: RLC devrelerinin doğal ve adım cevabı. Ogata, *Modern Control Engineering*: durum uzayı gösterimi, özdeğerler ve faz düzlemi.' },
+    ],
+    recap: 'Durum değişkenleri (v_C, i_L) ile ẋ = A·x + B·u: iz(A) = −2α, det(A) = ω₀². Paralel RLC’de α = 1/(2RC); logaritmik azalma δ = 2πζ/√(1 − ζ²).',
+    check: [
+      { q: 'Paralel RLC’de R’yi artırmak sönümü nasıl değiştirir?', a: 'Azaltır: α = 1/(2RC). R → ∞’da kayıpsız bir LC tankı kalır. Seri devrede ise tersine R küçüldükçe sönüm azalır (dualite).' },
+      { q: 'Bir periyot arayla ölçülen iki tepenin oranı 2. ζ yaklaşık kaçtır?', a: `δ = ln 2 ≈ 0,693; ζ = δ/√(4π² + δ²) ≈ ${fmt(LD_Z, 3)} (küçük ζ yaklaşığı δ/2π ≈ ${fmt(Math.log(2) / (2 * Math.PI), 3)}).` },
+    ],
+  },
+  sonum: {
+    body: [
+      { h: 'Derinleşme: zaman domeni ölçütleri' },
+      { p: 'Kontrol ve devre tasarımında ikinci derece cevap dört sayıyla tanımlanır: **yükselme süresi** t_r (%10’dan %90’a), **tepe zamanı** t_p = π/ω_d, **aşma** M_p ve **oturma süresi** t_s (%2 bandı). Hepsi yalnız ζ’ya bağlıdır ve 1/ω₀ ile ölçeklenir: ω₀ iki katına çıkarsa bütün süreler yarıya iner, aşma değişmez. Bu yüzden tablolar ω₀·t cinsinden verilir.' },
+      { table: { head: ['ζ', 'M_p', 'ω₀·t_p', 'ω₀·t_r (%10–90)', 'ω₀·t_s (%2)'], rows: SPEC_ROWS } },
+      { caption: 'Normalize adım cevabından sayısal olarak hesaplandı (t_r ve t_s 0,001 ve 0,01 adımlı tarama). t_s sütunundaki düzensizlik, salınım tepelerinin bandın içine girip çıkmasından gelir (yukarıdaki testere dişli grafik).' },
+      { p: `Tablo temel değiş tokuşu gösteriyor: ζ küçüldükçe yükselme hızlanır ama aşma ve oturma kötüleşir. ζ = 0,5’te ω₀·t_r ≈ ${fmt(SPEC_OF(0.5).tr, 2)}, ζ = 1’de ${fmt(SPEC_OF(1).tr, 2)}: kritik sönüm, aşmayı sıfırlamanın bedelini yaklaşık ${fmt(SPEC_OF(1).tr / SPEC_OF(0.5).tr, 1)} kat yavaş yükselmeyle öder. Ölçülen aşmadan ζ’ya geçiş ζ = −ln M_p / √(π² + ln² M_p) ile yapılır.` },
+      { h: 'Derinleşme: tolerans duyarlılığı ve paralel sönüm' },
+      { p: 'Seri RLC’de ζ = (R/2)·√(C/L). Logaritmik türev alınırsa bağıl değişimler toplanır. **Bağıl duyarlılık** S = (∂ζ/ζ)/(∂x/x), her parametrenin yüzde hatasının ζ’ya yüzde kaç yansıdığını söyler:' },
+      { formula: 'Δζ/ζ ≈ ΔR/R + ½·ΔC/C − ½·ΔL/L        Δω₀/ω₀ ≈ −½·(ΔL/L + ΔC/C)', where: 'Duyarlılıklar: S_R = 1, S_C = ½, S_L = −½. Birinci dereceden (doğrusal) yaklaşımdır; büyük toleranslarda tam formülle kontrol edilir.' },
+      { p: '**En kötü durum analizi** her toleransı ζ’yı aynı yöne iten uca koyar; **istatistiksel (RSS) analiz** ise bağımsız hataların kareleri toplamının karekökünü alır ve daha gerçekçi ama daha iyimser bir aralık verir. %10’luk L ve C ile %1’lik R, en kötü durumda ζ’yı yaklaşık ±%11 oynatır; M_p ζ’ya üstel bağlı olduğundan aşma bu aralıkta kat kat değişebilir.' },
+      { p: 'Sönüm yalnız seri dirençle eklenmez. Kondansatöre paralel bir R_p, karakteristik denkleme α katkısı olarak 1/(2R_p·C) ekler; bu, L/(R_p·C) değerinde bir seri dirence eşdeğerdir. Güç elektroniğinde giriş süzgeçleri, DC’de kayıp oluşturmasın diye R_p’ye seri büyük bir kondansatörle (R–C sönüm kolu) bu yolla sönümlendirilir.' },
+      { example: { title: 'Örnek 4: toleranslarla ζ ve aşma aralığı', q: `L = ${fmt(TX5.L * 1000, 0)} mH (±%10) ve C = 1 µF (±%10) ile seri RLC’de ζ = ${fmt(TX5.z, 1)} hedefleniyor. (a) Gereken toplam R’yi bul ve E24 serisinden seç. (b) R %1 toleranslıysa en kötü durumda ζ ve aşma hangi aralıkta değişir? (c) Doğrusal duyarlılık formülünün tahminiyle karşılaştır.`, steps: [`(a) R = 2ζ·√(L/C) = 1,4·√(${fmt(TX5.L * 1000, 0)}·10⁻³/10⁻⁶) = 1,4 · ${fmt(Math.sqrt(TX5.L / TX5.C), 1)} ≈ ${fmt(TX5_RC, 1)} Ω. E24’te en yakın değer ${TX5_R} Ω; ζ_nom = (${TX5_R}/2)·√(C/L) ≈ ${fmt(TX5_Z, 3)}, M_p ≈ %${fmt(mpOf(TX5_Z) * 100, 1)}.`, `(b) ζ’yı en çok düşüren uç: R −%1, C −%10, L +%10 ⇒ ζ_min = ${fmt(TX5_Z, 3)} · 0,99 · √(0,9/1,1) ≈ ${fmt(TX5_ZLO, 3)}, M_p ≈ %${fmt(mpOf(TX5_ZLO) * 100, 1)}.`, `ζ’yı en çok artıran uç: R +%1, C +%10, L −%10 ⇒ ζ_max = ${fmt(TX5_Z, 3)} · 1,01 · √(1,1/0,9) ≈ ${fmt(TX5_ZHI, 3)}, M_p ≈ %${fmt(mpOf(TX5_ZHI) * 100, 1)}.`, `(c) Doğrusal tahmin: |Δζ/ζ| ≈ 1·%1 + ½·%10 + ½·%10 = %${fmt(TX5_LIN * 100, 0)} ⇒ ζ ≈ ${fmt(TX5_Z * (1 - TX5_LIN), 3)} … ${fmt(TX5_Z * (1 + TX5_LIN), 3)}. Tam değerlerle (${fmt(TX5_ZLO, 3)} … ${fmt(TX5_ZHI, 3)}) karşılaştırınca %10’luk toleranslarda yaklaşımın yeterli olduğu görülür.`, `Sonuç: aşma %${fmt(mpOf(TX5_ZHI) * 100, 1)} ile %${fmt(mpOf(TX5_ZLO) * 100, 1)} arasında, yani yaklaşık ${fmt(mpOf(TX5_ZLO) / mpOf(TX5_ZHI), 1)} kat değişebilir.`], result: `R = ${TX5_R} Ω; ζ ≈ ${fmt(TX5_ZLO, 2)} … ${fmt(TX5_ZHI, 2)}, M_p ≈ %${fmt(mpOf(TX5_ZHI) * 100, 1)} … %${fmt(mpOf(TX5_ZLO) * 100, 1)}. Aşma sınırı sıkıysa L ve C toleransı (her biri ½ ağırlıklı) R’den önce iyileştirilmelidir.`, verify: [TX5_ZLO, rlc(TX5_R * (1 - TX5.tR), TX5.L * (1 + TX5.tL), TX5.C * (1 - TX5.tC)).zeta, 1e-9] } },
+      { box: 'design', title: 'Giriş süzgecinin sönümlendirilmesi', text: 'Bir anahtarlamalı güç kaynağının girişindeki LC süzgeç (L = 22 µH, C = 100 µF seramik, ESR ≈ 2 mΩ) güç açılışında kondansatör gerilimini neredeyse iki katına çıkarıyor. **İsterler:** açılışta aşma ≤ %20; süzgecin anahtarlama frekansındaki (100 kHz) zayıflatması belirgin biçimde azalmasın; DC’de ek kayıp olmasın. **İpucu:** C’ye paralel, seri bağlı bir R_d–C_d kolu ekle; C_d ≫ C seçerek R_d’nin yalnız rezonans çevresinde etkili olmasını sağla. R_d’yi √(L/C) mertebesinden başlat, ζ’yı simülasyonla ayarla ve C_d’nin boyut ve maliyetini değerlendir.' },
+      { box: 'read', text: 'Nise, *Control Systems Engineering*: ikinci derece sistemlerin zaman cevabı ölçütleri (t_r, t_p, M_p, t_s). Ogata, *Modern Control Engineering*: geçici cevap analizi. Erickson–Maksimović, *Fundamentals of Power Electronics*: giriş süzgeci tasarımı ve sönümlendirme.' },
+    ],
+    recap: 'Ölçütler (t_r, t_p, M_p, t_s) yalnız ζ’ya bağlıdır ve 1/ω₀ ile ölçeklenir; seri RLC’de Δζ/ζ ≈ ΔR/R + ½ΔC/C − ½ΔL/L.',
+    check: [
+      { q: 'Seri RLC’de L %10 artar, C %10 azalırsa ζ yaklaşık yüzde kaç değişir?', a: `Doğrusal yaklaşım: ½·(−%10) − ½·(+%10) = −%10. Tam hesap: √(0,9/1,1) ≈ ${fmt(Math.sqrt(0.9 / 1.1), 3)}, yani −%${fmt((1 - Math.sqrt(0.9 / 1.1)) * 100, 1)}.` },
+      { q: 'ζ’yı 0,7’den 0,4’e düşürürsen yükselme süresi, aşma ve oturma süresi nasıl değişir?', a: `Tablodan: ω₀·t_r ${fmt(SPEC_OF(0.7).tr, 2)} → ${fmt(SPEC_OF(0.4).tr, 2)} (hızlanır), M_p %${fmt(SPEC_OF(0.7).mp * 100, 1)} → %${fmt(SPEC_OF(0.4).mp * 100, 1)} (artar), ω₀·t_s ${fmt(SPEC_OF(0.7).ts, 2)} → ${fmt(SPEC_OF(0.4).ts, 2)} (uzar).` },
+    ],
+  },
+  laplace: {
+    body: [
+      { h: 'Derinleşme: karmaşık kutuplu kısmi kesirler' },
+      { p: 'Az sönümlü devrede kutuplar karmaşık eşleniktir: s₁,₂ = −α ± jω_d. Kısmi kesir açılımı yine geçerlidir; yalnız katsayılar da karmaşık eşlenik çıkar: F(s) = K/(s − s₁) + K*/(s − s₁*) + …. İki terimin ters dönüşümü toplanınca sanal kısımlar birbirini götürür:' },
+      { formula: 'K·e^(s₁t) + K*·e^(s₁* t) = 2|K|·e^(−αt)·cos(ω_d·t + ∠K)', where: 'K = (s − s₁)·F(s) |_(s = s₁) (rezidü). Tek bir karmaşık sayı hem genliği hem fazı verir; eşlenik kutbun rezidüsünü ayrıca hesaplamaya gerek yoktur.' },
+      { p: '**Katlı kutup.** Kritik sönümde olduğu gibi aynı kutup iki kez geçiyorsa açılım K₁/(s + α) + K₂/(s + α)² biçimindedir; ikinci terim t·e^(−αt) verir. Genel kural: m katlı bir kutup, t^(m−1)·e^(pt)’ye kadar terimler üretir. K₂ = [(s + α)²·F(s)]_(s = −α), K₁ ise aynı ifadenin s’ye göre türevinin s = −α’daki değeridir.' },
+      { p: '**Dürtü cevabı ve konvolüsyon.** H(s)’nin ters dönüşümü h(t), devrenin birim dürtüye δ(t) cevabıdır. Konvolüsyon teoremi L{h * x} = H(s)·X(s), zamandaki y(t) = ∫₀^t h(t − λ)·x(λ) dλ integralini s-domeninde çarpmaya çevirir. Adım cevabı, dürtü cevabının integralidir: Y(s) = H(s)/s. Bir doğrusal devreyi tümüyle tanımlamak için tek bir fonksiyon yeter: h(t) ya da H(s).' },
+      { p: '**Kararlılık.** Sınırlı her girişe sınırlı çıkış veren (BIBO kararlı) bir sistemin bütün kutupları sol yarı düzlemdedir. Sanal eksende tek katlı kutup (kayıpsız LC) sınırda kararlıdır: sönmeyen salınım üretir ve aynı frekanslı bir girişle sürülürse cevap t·sin ω₀t gibi sınırsız büyür. Kayıplı pasif RLC devreleri her zaman kararlıdır; sağ yarı düzlem kutbu ancak enerji verebilen bağımlı kaynaklar (yükselteçler, geri besleme) içeren devrelerde ortaya çıkar.' },
+      { table: { head: ['Kutup', 'Rezidü K', '|K|∠K', 'Zaman terimi'], rows: LX_ROWS } },
+      { caption: `Örnek 4’teki V_C(s)’nin kısmi kesir açılımı (R = 12 Ω, L = 10 mH, C = 100 µF, v_C(0) = 2 V, 10 V adım). Sağlama: t = 0’da 10 + 2|K|·cos ∠K = 10 ${LX_KA > Math.PI / 2 || LX_KA < -Math.PI / 2 ? '−' : '+'} ${fmt(Math.abs(2 * LX_KM * Math.cos(LX_KA)), 2)} = ${fmt(LX.V + 2 * LX_KM * Math.cos(LX_KA), 2)} V = v_C(0).` },
+      { example: { title: 'Örnek 4: başlangıç koşullu az sönümlü devre', q: `Seri RLC: R = ${LX.R} Ω, L = 10 mH, C = 100 µF. Kondansatör başlangıçta ${LX.v0} V’a dolu, akım sıfır; t = 0’da ${LX.V} V’luk adım uygulanıyor. (a) V_C(s)’yi başlangıç koşuluyla yaz. (b) Karmaşık kutuplu kısmi kesirlerle v_C(t)’yi bul. (c) t = 1 ms’deki v_C’yi ve akımın en büyük değerini hesapla.`, steps: [`s-domeni: kondansatör 1/(sC) ile seri ${LX.v0}/s kaynağıdır. KGY: ${LX.V}/s − ${LX.v0}/s = I(s)·(R + sL + 1/(sC)) ⇒ I(s) = [(V − v₀)/L] / (s² + 2αs + ω₀²); V_C(s) = I(s)/(sC) + v₀/s.`, `α = R/(2L) = ${fmt(LX_A, 0)} s⁻¹, ω₀ = 1/√(LC) = ${fmt(LX_W0, 0)} rad/s, ω_d = √(ω₀² − α²) = ${fmt(LX_WD, 0)} rad/s. Kutuplar 0 ve −${fmt(LX_A, 0)} ± j${fmt(LX_WD, 0)}.`, `Rezidüler: s = 0’da (V − v₀) + v₀ = ${LX.V} (son değer). s₁’de K = (V − v₀)·ω₀² / [s₁·(s₁ − s₂)] = ${fmt((LX.V - LX.v0) * LX_W0 ** 2 / 1e6, 0)}·10⁶ / [(−${fmt(LX_A, 0)} + j${fmt(LX_WD, 0)})·(j${fmt(2 * LX_WD, 0)})] ≈ ${fmt(LX_KM, 2)}∠${sg((LX_KA * 180) / Math.PI, 2)}°.`, `v_C(t) = ${LX.V} + ${fmt(2 * LX_KM, 2)}·e^(−${fmt(LX_A, 0)}t)·cos(${fmt(LX_WD, 0)}t + ${sg((LX_KA * 180) / Math.PI, 2)}°) V.`, `t = 1 ms: e^(−${fmt(LX_A * LX.t, 1)}) ≈ ${fmt(Math.exp(-LX_A * LX.t), 4)}; ${fmt(LX_WD, 0)}·0,001 rad = ${fmt((LX_WD * LX.t * 180) / Math.PI, 2)}° ⇒ cos(${fmt(((LX_WD * LX.t + LX_KA) * 180) / Math.PI, 2)}°) ≈ ${sg(Math.cos(LX_WD * LX.t + LX_KA), 4)} ⇒ v_C ≈ ${fmt(LX_VT, 3)} V.`, `Akım: i(t) = [(V − v₀)/(L·ω_d)]·e^(−αt)·sin ω_d t = ${fmt(LX_IAMP, 2)}·e^(−${fmt(LX_A, 0)}t)·sin(${fmt(LX_WD, 0)}t) A. di/dt = 0 ⇒ tan(ω_d·t) = ω_d/α ⇒ t ≈ ${fmt(LX_TM * 1000, 3)} ms, i_max ≈ ${fmt(LX_IMAX, 3)} A.`, `Sağlama: durum denklemleri RK4 ile (0,1 µs adım) çözülünce v_C(1 ms) = ${fmt(LX_RK, 3)} V.`], result: `v_C(t) = ${LX.V} + ${fmt(2 * LX_KM, 1)}·e^(−${fmt(LX_A, 0)}t)·cos(${fmt(LX_WD, 0)}t + ${sg((LX_KA * 180) / Math.PI, 1)}°) V; v_C(1 ms) ≈ ${fmt(LX_VT, 2)} V, i_max ≈ ${fmt(LX_IMAX, 2)} A (t ≈ ${fmt(LX_TM * 1000, 2)} ms).`, verify: [LX_VT, LX_RK, 1e-4] } },
+      { box: 'design', title: 'Pasif ikinci derece alçak geçiren süzgeç', text: 'Bir sensör sinyali için kesim frekansı 1 kHz olan, Butterworth (ζ ≈ 0,707) cevaplı pasif bir RLC alçak geçiren süzgeç tasarla. Kaynak direnci 600 Ω, yük ≥ 100 kΩ (ihmal edilebilir). **İsterler:** 1 kHz’de −3 dB ± 0,5 dB; 10 kHz’de en az 35 dB zayıflatma; adım cevabında aşma ≈ %4. **Kısıtlar:** L ≤ 100 mH; bu boyuttaki bir bobinin sargı direnci yaklaşık 50 Ω. **İpucu:** H(s) = ω₀²/(s² + 2ζω₀s + ω₀²)’de ω₀ = 2π·1 kHz ve 2ζω₀ = R_top/L yaz; kaynak direncini ve sargı direncini R_top’a kat. Kutupları s-düzleminde işaretle ve 10 kHz’deki zayıflatmayı |H(jω)|’dan hesapla.' },
+      { box: 'read', text: 'Oppenheim–Willsky, *Signals and Systems*: Laplace dönüşümü, yakınsama bölgesi, konvolüsyon ve kararlılık. Nise, *Control Systems Engineering*: transfer fonksiyonu, kutuplar ve kararlılık. Alexander–Sadiku, *Fundamentals of Electric Circuits*: Laplace dönüşümünün devre analizine uygulanması.' },
+    ],
+    recap: 'Karmaşık kutup çifti 2|K|·e^(−αt)·cos(ω_d t + ∠K) terimi verir; y = h * x ⇔ Y = H·X; BIBO kararlılık için bütün kutuplar sol yarı düzlemde olmalıdır.',
+    check: [
+      { q: 'F(s)’nin s₁ = −3 + j4 kutbundaki rezidüsü K = 2∠−30° ise bu kutup çiftinin zaman fonksiyonu nedir?', a: '2|K|·e^(−3t)·cos(4t + ∠K) = 4·e^(−3t)·cos(4t − 30°).' },
+      { q: 'H(s) = 1/(s + a) olan bir sistemin dürtü ve adım cevapları nedir?', a: 'h(t) = e^(−at). Adım: H(s)/s = (1/a)·[1/s − 1/(s + a)] ⇒ (1/a)·(1 − e^(−at)). Adım cevabı dürtü cevabının integralidir.' },
+    ],
+  },
+};
+
 export const THEORY = {
   'l15-rc': [
       { h: 'Neden önemli?' },
@@ -340,12 +658,14 @@ export const THEORY = {
       { box: 'mistake', text: 'Jeneratörün 50 Ω çıkış direncini unutmak. τ = (R + R_çıkış)·C; R küçükse fark büyür.' },
       { box: 'mistake', text: 'τ’yu yalnızca seri dirençle hesaplamak. Kondansatöre paralel bir direnç varsa (Örnek 3) τ = R_th·C’dir ve son değer de bölücü oranında düşer.' },
       { box: 'note', title: 'Simülatörde ve gerçekte', text: 'Simülatördeki kondansatör idealdir: seri iç direnç (ESR), sızıntı akımı ve dielektrik soğurma modellenmez. Jeneratörün 50 Ω’u ve osiloskobun 1 MΩ giriş direnci ise devrededir; bu yüzden CH1 kenardan sonra 5 V’un biraz altında görünür ve CH2’nin son değeri de 5 V’a tam ulaşmaz. Her kablo 1 mΩ’dur; burada etkisi yok sayılabilir. Çözücü zamanı 0,5 ms’lik adımlarla ilerletir (2. derece Gear yöntemi); τ onlarca milisaniye olduğundan her τ’ya onlarca adım düşer ve eğri teoriyle %1’in altında farkla örtüşür.' },
-      { recap: ['KGY ve i = C·dv/dt → RC·dv_C/dt + v_C = V: birinci derece doğrusal denklem, çözümü üsteldir.', 'Her birinci derece devre: x(t) = x(∞) + [x(0⁺) − x(∞)]·e^(−t/τ), τ = R_th·C.', 'v_C süreklidir (sıçraması sonsuz akım ister); akım ise anahtarlama anında sıçrayabilir.', 'Her τ’da kalan fark %36,8’ine iner: τ’da %63,2, 5τ’da %99,3 tamamlanır.', 'Kaynakların iç direnci (jeneratörde 50 Ω) R_th’ye eklenir.'] },
+      ...DEEP15.rc.body,
+      { recap: ['KGY ve i = C·dv/dt → RC·dv_C/dt + v_C = V: birinci derece doğrusal denklem, çözümü üsteldir.', 'Her birinci derece devre: x(t) = x(∞) + [x(0⁺) − x(∞)]·e^(−t/τ), τ = R_th·C.', 'v_C süreklidir (sıçraması sonsuz akım ister); akım ise anahtarlama anında sıçrayabilir.', 'Her τ’da kalan fark %36,8’ine iner: τ’da %63,2, 5τ’da %99,3 tamamlanır.', 'Kaynakların iç direnci (jeneratörde 50 Ω) R_th’ye eklenir.', DEEP15.rc.recap] },
       { check: [
         { q: 'Boşalan bir kondansatörün gerilimi 3τ sonra başlangıç değerinin yüzde kaçıdır?', a: `e^(−3) ≈ %${pc(Math.exp(-3))}. Kalan değer her τ’da 0,368 ile çarpılır.` },
         { q: 'Aynı RC’de R’yi iki katına çıkarırsan i(0⁺) ve τ nasıl değişir?', a: 'i(0⁺) = V/R yarıya iner, τ = RC iki katına çıkar. Kondansatör aynı yükü daha küçük akımla, daha uzun sürede toplar.' },
         { q: 'Uygulamada kare dalgayı 4 Hz’den 40 Hz’e çıkarırsan CH2 neye benzer?', a: 'Yarım periyot 12,5 ms olur, τ’dan kısadır: kondansatör dolup boşalmaya vakit bulamaz. CH2 ortalama değer (≈ 2,5 V) etrafında küçük genlikli bir üçgene benzer.' },
         { q: 'Teğet yöntemiyle τ ölçerken neden t = 0’daki teğeti kullanırız?', a: 'Eğim yalnız başlangıçta (V − v_C(0))/τ kadar basittir; bu teğet son değer çizgisini tam τ’da keser. Başka bir noktadaki teğet farklı bir süre verir.' },
+        ...DEEP15.rc.check,
       ] },
     ],
   'l15-rl': [
@@ -374,13 +694,15 @@ export const THEORY = {
       { box: 'mistake', text: 'RC alışkanlığıyla τ = R·L yazmak. Birim kontrolü yanlışı hemen gösterir: H/Ω = (V·s/A)/(V/A) = s; Ω·H ise süre değildir.' },
       { box: 'mistake', text: 'Serbest geçiş diyotunu ters takmak. Katot kaynağın + ucuna bakmalıdır; ters takılırsa anahtar kapanınca kaynağı diyot üzerinden kısa devre eder.' },
       { box: 'note', title: 'Simülatörde ve gerçekte', text: 'Simülatördeki bobin, ideal bir L ile seri sargı direncinden oluşur (bu derste 1 Ω). Çekirdek doygunluğu, histerezis ve sargılar arası kapasite modellenmez. Gerçek 10 H’lik bir bobin demir çekirdekli, ağır bir parçadır ve sargı direnci genellikle 1 Ω’dan çok büyüktür. Simülatörde açık anahtar tamamen açık devredir; kontakta oluşan ark modellenmez. Jeneratörün 50 Ω’u ve her kablonun 1 mΩ’u devrededir.' },
-      { recap: ['L·di/dt + R·i = V → i(t) = (V/R)·(1 − e^(−t/τ)), τ = L/R (R: döngüdeki toplam direnç).', 'Bobin akımı süreklidir; t = 0⁺’da boş bobin açık devre, DC son durumda kısa devre gibidir.', 'R büyüdükçe τ küçülür: hedef akım küçülür, başlangıç eğimi V/L ise değişmez.', 'Enerji ½·L·i²; akımı aniden kesmek v = L·di/dt ile çok yüksek gerilim üretir.', 'Serbest geçiş diyotu bobin akımına yol açar ve anahtar gerilimini kaynak + 0,7 V ile sınırlar.'] },
+      ...DEEP15.rl.body,
+      { recap: ['L·di/dt + R·i = V → i(t) = (V/R)·(1 − e^(−t/τ)), τ = L/R (R: döngüdeki toplam direnç).', 'Bobin akımı süreklidir; t = 0⁺’da boş bobin açık devre, DC son durumda kısa devre gibidir.', 'R büyüdükçe τ küçülür: hedef akım küçülür, başlangıç eğimi V/L ise değişmez.', 'Enerji ½·L·i²; akımı aniden kesmek v = L·di/dt ile çok yüksek gerilim üretir.', 'Serbest geçiş diyotu bobin akımına yol açar ve anahtar gerilimini kaynak + 0,7 V ile sınırlar.', DEEP15.rl.recap] },
       { check: [
         { q: 'Akım taşıyan bir bobinde anahtar açıldığı an akım ve gerilim ne yapar?', a: 'Akım aynı değerle devam etmek ister; bunu sağlamak için bobin gerilimi işaret değiştirip büyür. Yol yoksa bu gerilim ark ya da delinmeyle boşalır.' },
         { q: 'RL’de τ’yu iki katına çıkarmanın iki yolu nedir, farkları ne?', a: 'L’yi iki katına çıkarmak ya da toplam R’yi yarıya indirmek. İkincisi son akımı da iki katına çıkarır; birincisi son akımı değiştirmez.' },
         { q: '100 mH’lik bobinde 0,2 A akarken ne kadar enerji depolanır?', a: `½ · 0,1 · 0,2² = ${fmt(0.5 * 0.1 * 0.04 * 1000, 0)} mJ.` },
         { q: 'Kare dalgada bobin gerilimi v_L kenarlarda neye benzer?', a: 'Her kenarda sıçrar (yükselen kenarda +V’a, düşende −V’a yakın) ve τ ile sıfıra söner. Akımın türevi olduğu için sivri darbeler görürsün.' },
         { q: 'Serbest geçiş diyotu rölenin bırakmasını neden geciktirir?', a: 'Akım diyot halkasında yalnız sargı direnci ve küçük diyot düşümüyle söner (τ ≈ L/R); manyetik alan hemen kaybolmaz. Daha hızlı bırakma için diyota seri bir zener eklenir; bedeli anahtarın daha yüksek gerilim görmesidir.' },
+        ...DEEP15.rl.check,
       ] },
     ],
   'l15-rlc': [
@@ -411,13 +733,15 @@ export const THEORY = {
       { box: 'mistake', text: 'ω ile f’yi karıştırmak. ω₀ = 1/√(LC) rad/s cinsindendir; osiloskopta ölçeceğin periyot 2π/ω_d’dir, 1/ω_d değil.' },
       { box: 'mistake', text: `Gözlenen salınım frekansını ω₀ sanmak. Gözlenen ω_d = ω₀·√(1 − ζ²)’dir; ζ küçükse fark küçüktür ama ζ = 0,6’da %${pc(1 - Math.sqrt(1 - 0.36), 0)}’ye çıkar.` },
       { box: 'note', title: 'Simülatörde ve gerçekte', text: 'Simülatörde R_toplam, direnç parçası + jeneratörün 50 Ω’u + bobinin 1 Ω sargı direnci + kablolardır (her kablo 1 mΩ). Kondansatör idealdir (ESR yok); bobin ideal L ile seri dirençtir, çekirdek kaybı ve doygunluk yoktur. Osiloskobun 1 MΩ girişi kondansatöre paralel durur ama bu devrede sönüme katkısı ihmal edilebilir. Gerçek 10 H’lik demir çekirdekli bir bobinin sargı direnci genellikle yüzlerce ohm’dur ve çekirdek kayıpları eklenir; gerçekte ölçeceğin ζ simülasyondakinden belirgin biçimde büyük olur.' },
-      { recap: ['KGY ve i = C·v_C′ → LC·v_C″ + RC·v_C′ + v_C = V; e^(st) denemesi karakteristik denklemi verir.', 'α = R/2L (sönüm katsayısı), ω₀ = 1/√LC (doğal frekans), ζ = α/ω₀ = (R/2)·√(C/L).', 'ζ < 1: kökler −α ± jω_d, cevap sönen salınımdır; ω_d = ω₀·√(1 − ζ²).', 'İlk tepe t_p = π/ω_d’de, aşma M_p = e^(−πζ/√(1−ζ²)); zarf e^(−αt) ile küçülür.', 'Enerji L ile C arasında gidip gelir, R her turda bir kısmını ısıya çevirir.'] },
+      ...DEEP15.rlc.body,
+      { recap: ['KGY ve i = C·v_C′ → LC·v_C″ + RC·v_C′ + v_C = V; e^(st) denemesi karakteristik denklemi verir.', 'α = R/2L (sönüm katsayısı), ω₀ = 1/√LC (doğal frekans), ζ = α/ω₀ = (R/2)·√(C/L).', 'ζ < 1: kökler −α ± jω_d, cevap sönen salınımdır; ω_d = ω₀·√(1 − ζ²).', 'İlk tepe t_p = π/ω_d’de, aşma M_p = e^(−πζ/√(1−ζ²)); zarf e^(−αt) ile küçülür.', 'Enerji L ile C arasında gidip gelir, R her turda bir kısmını ısıya çevirir.', DEEP15.rlc.recap] },
       { check: [
         { q: 'L’yi 4 katına çıkarırsan ω₀ ve ζ nasıl değişir?', a: 'ω₀ = 1/√(LC) yarıya iner; ζ = (R/2)·√(C/L) de yarıya iner. Cevap hem yavaşlar hem daha salınımlı olur.' },
         { q: 'İlk tepe anında devre akımı nedir?', a: 'Sıfır. i = C·v_C′ ve v_C′, ω_d·t = π’de sıfırdır. Akım o anda yön değiştirir.' },
         { q: 'R = 0 olsaydı (ideal LC) adım cevabı nasıl olurdu?', a: 'α = 0, ζ = 0: v_C = V·(1 − cos ω₀t). 0 ile 2V arasında sonsuza kadar salınır; enerji kaybı yoktur.' },
         { q: 'Ardışık iki tepenin oranı ölçülürse ne bulunur?', a: 'Bir periyot arayla tepeler e^(−α·T_d) oranında küçülür (T_d = 2π/ω_d). Oranın logaritması α’yı, dolayısıyla ζ’yı verir.' },
         { q: 'İkinci derece devre neden aşabilir de RC aşamaz?', a: 'v_C son değere ulaştığında bobinde hâlâ akım ve enerji vardır; akım anında duramadığı için C’yi doldurmaya devam eder. RC’de böyle ikinci bir depo yoktur.' },
+        ...DEEP15.rlc.check,
       ] },
     ],
   'l15-sonum': [
@@ -448,13 +772,15 @@ export const THEORY = {
       { box: 'mistake', text: 'R artınca cevabın hep yavaşladığını sanmak. Az sönüm bölgesinde R artınca salınım daha çabuk söner ve oturma kısalır; ζ = 1’i geçtikten sonra ise cevap yavaşlar.' },
       { box: 'mistake', text: 'Aşırı sönümde t_s ≈ 4/α kullanmak. O formül salınım zarfına dayanır ve yalnız ζ < 1 için geçerlidir; ζ > 1’de baskın kökün zaman sabitini (1/|s₁|) kullan.' },
       { box: 'note', title: 'Simülatörde ve gerçekte', text: 'Simülatörde direnç ve kondansatör değerleri, tolerans ayarı açılmadıkça tam değerindedir. Gerçekte direncin %1–5, kondansatörün %5–20 toleransı ve sıcaklık kayması ζ’yı birkaç yüzde oynatır; kritik sönüm pratikte "ζ ≈ 1 civarı" demektir. Kritiğin biraz altındaki bir devrenin %1’in altındaki aşmasını osiloskop ekranında görmek de zordur.' },
-      { recap: ['Kritik sönüm: α = ω₀ ⇔ R_toplam = 2·√(L/C).', 'ζ = 1: v_C = V·[1 − (1 + αt)·e^(−αt)], aşmasız en hızlı cevap.', 'ζ ≫ 1: baskın kök s₁ ≈ −1/(RC); R büyüdükçe cevap yavaşlar.', 'ζ < 1: t_s ≈ 4/α = 4/(ζω₀) (zarf tahmini); R artınca salınım daha çabuk söner.', `%2 ölçütüyle en kısa oturma ζ ≈ ${fmt(TS_BEST[0])} civarındadır; ζ ≈ 0,7 aşma ile hız arasında bir uzlaşmadır.`] },
+      ...DEEP15.sonum.body,
+      { recap: ['Kritik sönüm: α = ω₀ ⇔ R_toplam = 2·√(L/C).', 'ζ = 1: v_C = V·[1 − (1 + αt)·e^(−αt)], aşmasız en hızlı cevap.', 'ζ ≫ 1: baskın kök s₁ ≈ −1/(RC); R büyüdükçe cevap yavaşlar.', 'ζ < 1: t_s ≈ 4/α = 4/(ζω₀) (zarf tahmini); R artınca salınım daha çabuk söner.', `%2 ölçütüyle en kısa oturma ζ ≈ ${fmt(TS_BEST[0])} civarındadır; ζ ≈ 0,7 aşma ile hız arasında bir uzlaşmadır.`, DEEP15.sonum.recap] },
       { check: [
         { q: 'ζ = 0,5 olan bir seri RLC’yi kritik sönüme getirmek için toplam R’yi kaç katına çıkarmalısın?', a: 'ζ, R ile doğru orantılıdır (ζ = (R/2)·√(C/L)): 2 katına.' },
         { q: 'ζ = 10 olan RLC’nin yavaş zaman sabiti yaklaşık nedir?', a: 'τ ≈ RC, çünkü s₁ ≈ −1/(RC). Bobin pratikte etkisizdir; devre basit bir RC gibi dolar.' },
         { q: 'Kritik sönümde t = 1/α anında son değerin yüzde kaçına ulaşılır?', a: `1 − 2·e^(−1) ≈ %${pc(CRIT_26, 0)}. RC’deki %63’ten azdır, çünkü bobin akımı sıfırdan başladığı için v_C′(0) = 0’dır.` },
         { q: 'Osiloskopta kritik sönümü aşırı sönümden nasıl ayırt edersin?', a: 'İkisi de aşmasızdır; kritikte son değere varış en kısadır. R’yi biraz azaltınca küçük bir aşma beliriyorsa kritiğe yakınsın.' },
         { q: 'Kapı kapatıcılar neden ζ ≥ 1’e, ölçü aletleri ≈ 0,7’ye ayarlanır?', a: 'Kapının hedefi aşması, yani çarpması kabul edilemez. İbrede küçük bir aşma sorun değildir; hızlı okumak daha önemlidir.' },
+        ...DEEP15.sonum.check,
       ] },
     ],
   'l15-laplace': [
@@ -485,12 +811,14 @@ export const THEORY = {
       { box: 'mistake', text: 'Son değer teoremini her yerde kullanmak. Sağ yarı düzlemde ya da sanal eksende kutup varsa (sinüs girişi, sönümsüz LC) f(∞) yoktur ama formül yine bir sayı üretir. Önce kutuplara bak.' },
       { box: 'mistake', text: 'Başlangıç koşulunu unutmak. Dolu bir kondansatörü boşmuş gibi çözersen sonuç yanlış olur: 1/(sC) ile seri v(0⁻)/s kaynağını eklemelisin.' },
       { box: 'note', title: 'Simülatörde ve gerçekte', text: `Simülatör Laplace kullanmaz: devre denklemlerini zamanda adım adım sayısal olarak entegre eder (0,5 ms’lik temel adım, 2. derece Gear yöntemi). Bu devrede hızlı kutbun zaman sabiti ${ms(LP_FAST, 2)} ms, yani adımdan kısa olduğundan anahtar kapandıktan sonraki ilk milisaniyenin ayrıntısı doğru çözülmez. Yöntem kararlı olduğundan bu terim yine söner; baskın kutup ve son değer doğru çıkar. Voltmetrenin iç direnci 10 MΩ’dur; son durumda küçük bir akım bu yüzden akar. Elektrolitik kondansatör ters bağlanırsa ya da anma geriliminin 1,2 katını aşarsa patlar; ESR ve sızıntı akımı modellenmez.` },
-      { recap: ['L{f′} = s·F(s) − f(0⁻): türev s ile çarpmaya dönüşür, başlangıç koşulu ek terim olur.', 'Empedanslar R, sL, 1/(sC); başlangıç koşulları seri kaynaklar (L·i(0), v(0)/s) olarak eklenir.', 'H(s)’nin payda kökleri kutuplardır; her kutup bir e^(s·t) terimi doğurur, sol yarı düzlem sönen terim demektir.', 'Kısmi kesirler ve dönüşüm tablosuyla zaman fonksiyonuna dönülür.', 'Başlangıç değeri lim(s→∞) s·F(s); son değer lim(s→0) s·F(s), yalnız kararlı sistemde.'] },
+      ...DEEP15.laplace.body,
+      { recap: ['L{f′} = s·F(s) − f(0⁻): türev s ile çarpmaya dönüşür, başlangıç koşulu ek terim olur.', 'Empedanslar R, sL, 1/(sC); başlangıç koşulları seri kaynaklar (L·i(0), v(0)/s) olarak eklenir.', 'H(s)’nin payda kökleri kutuplardır; her kutup bir e^(s·t) terimi doğurur, sol yarı düzlem sönen terim demektir.', 'Kısmi kesirler ve dönüşüm tablosuyla zaman fonksiyonuna dönülür.', 'Başlangıç değeri lim(s→∞) s·F(s); son değer lim(s→0) s·F(s), yalnız kararlı sistemde.', DEEP15.laplace.recap] },
       { check: [
         { q: 'f(t) = 2 − 2·e^(−4t) ise F(s) nedir? Son değer teoremiyle kontrol et.', a: 'F(s) = 2/s − 2/(s + 4) = 8 / [s·(s + 4)]. lim(s→0) s·F(s) = 8/4 = 2 = f(∞).' },
         { q: 'Başlangıçta 3 V’a dolu bir kondansatörün s-domeni modeli nedir?', a: '1/(sC) empedansına seri 3/s gerilim kaynağı (ya da eşdeğeri olarak paralel bir akım kaynağı).' },
         { q: 'Kutupları s = −2 ± j10 olan bir sistemin adım cevabı nasıldır?', a: `e^(−2t) zarfıyla sönen, ω = 10 rad/s’lik (≈ ${fmt(10 / (2 * Math.PI))} Hz) bir salınım. Zarfın zaman sabiti 0,5 s’dir.` },
         { q: 'F(s) = 1/[s·(s − 2)] için son değer teoremi −1/2 verir. Doğru mu?', a: 'Hayır. s = 2 kutbu sağ yarı düzlemdedir; f(t) = (e^(2t) − 1)/2 sınırsız büyür. Teorem burada geçersizdir.' },
+        ...DEEP15.laplace.check,
       ] },
     ],
 };
