@@ -49,6 +49,10 @@ Kitap bilgi ve eğitim içindir. Yasal ayrıntılarda madde numarası verilmez; 
 - **Gezinme:** fare tekerleği ya da iki parmakla yakınlaştır, sürükleyerek kaydır, çift tıkla ya da **⤢ Sığdır**. Bir kabloya tıklayınca o ağın tamamı vurgulanır; üstüne gelince ağın adı, gerilimi ve bağlı uçları görünür. Parçaya tıklamak onu seçer.
 - **Dışa aktarma:** SVG ve PDF, gerçek ölçekte (1 ızgara = 2,54 mm) çerçeveli ve antetli sayfa olarak kaydedilir.
 
+## 110 yeni proje (her proje grubuna 5)
+
+Proje sayısı 152'den 262'ye çıktı. 22 grubun her birine 5 proje eklendi: başlangıç devreleri (gerilim bölücü, merdiven otomatiği, sigorta ve kısa devre), ölçüm deneyleri (pilin iç direnci, RMS, yarım dalga), Arduino / Raspberry Pi / ESP32 / Pico uygulamaları, entegre ve analog devreler, güç dönüştürücüler, lehim kartları (arızalı 555 kartı dahil), yeni modüllerle projeler (BME280, MAX30102, A4988 + NEMA17, DFPlayer, LoRa, RS-485, MQTT), pano devreleri (kontaktörle yol verme, kaçak akım rölesi testi), robot dünyasındaki boş pistler için robotlar (sekiz, kesikli çizgi, rampa, renkli işaretler) ve föylü 15 üniversite projesi. Her proje için ayrı bir davranış testi vardır.
+
 ## 95 yeni parça: sensörler, ekranlar, motor sürücüler, haberleşme ve pano (r5)
 
 Parça kütüphanesi 225 türden 320 türe çıktı. Her yeni parçada elektriksel model, gerçek kılıf ölçülerinde 3B model, dört sekmeli teknik bilgi kartı, fiyat ve İngilizce ad var.
