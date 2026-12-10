@@ -1,2 +1,1041 @@
 // Ayrıntılı teknik bilgi kartı içerikleri (r5b). Biçim: ./index.js başındaki açıklama.
-export const MORE = {};
+export const MORE = {
+  hc161: {
+    overview: [
+      '74HC161, dört D flip-flop ve toplama mantığından oluşan senkron 4 bitlik ikili sayıcıdır. Bütün flip-floplar aynı CLK kenarıyla tetiklendiği için QA…QD çıkışları aynı anda değişir; CD4040 gibi dalgalı sayıcılarda görülen kısa ara değerler oluşmaz. Bu yüzden çıkışları doğrudan kod çözücüye (74HC138, 74HC85) ya da bir durum makinesine bağlamak güvenlidir.',
+      'İki ayrı sayma izni vardır: ENP yalnız saymayı, ENT hem saymayı hem RCO (taşma) çıkışını geçitler. RCO, sayı 15 iken ve ENT HIGH iken HIGH olur; bir sonraki sayıcının ENT’sine bağlanınca hızlı, senkron 8, 12, 16 bitlik sayıcılar kurulur. LOAD̅ senkron yüklemedir (bir sonraki yükselen kenarda A…D yazılır), CLR̅ ise asenkrondur (74HC163’te CLR̅ de senkrondur).',
+      'En yaygın kullanım programlanabilir bölücüdür: RCO bir evirici üzerinden LOAD̅’a verilirse sayıcı 15’e ulaştığında ön ayar değeri N’yi yükler ve 16 − N saat periyodunda bir döngü tamamlar. Böylece DIP anahtarla seçilebilen ÷2 … ÷16 bölücü, adres sayıcı ya da basit sıralayıcı tek entegreyle yapılır.',
+    ],
+    absmax: [
+      ['Besleme VCC', '−0,5 … +7 V'],
+      ['Giriş gerilimi', '−0,5 … VCC + 0,5 V'],
+      ['Çıkış akımı (bacak başına)', '±25 mA'],
+      ['VCC ya da GND akımı', '±50 mA'],
+      ['Güç kaybı (DIP)', '750 mW'],
+    ],
+    elec: [
+      ['Besleme gerilimi', 'önerilen', '2', '5', '6', 'V'],
+      ['En yüksek saat frekansı', 'VCC = 4,5 V', '≈ 25', '≈ 50', '—', 'MHz'],
+      ['Yükseltme gecikmesi CLK → Q', 'VCC = 4,5 V', '—', '≈ 17', '≈ 36', 'ns'],
+      ['HIGH giriş eşiği VIH', 'VCC = 4,5 V', '3,15', '—', '—', 'V'],
+      ['LOW giriş eşiği VIL', 'VCC = 4,5 V', '—', '—', '1,35', 'V'],
+      ['Çıkış HIGH VOH', 'VCC = 4,5 V, −4 mA', '3,98', '4,3', '—', 'V'],
+      ['Sükunet akımı ICC', 'VCC = 6 V, 25 °C', '—', '—', '8', 'µA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-16, 0,3" satır aralığı'],
+      ['Gövde', '≈ 19,3 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-16, TSSOP-16'],
+    ],
+    formulas: [
+      { name: 'Sayı', expr: 'N = 8·QD + 4·QC + 2·QB + QA', note: 'QA en düşük anlamlı bittir.' },
+      { name: 'Ön ayarlı bölme oranı', expr: 'k = 16 − Nyük', note: 'RCO → evirici → LOAD̅ bağlantısında.' },
+      { name: 'Çıkış frekansı', expr: 'fQA = fCLK / 2, fQD = fCLK / 16', note: 'Serbest sayarken; RCO de fCLK/16 hızında bir periyotluk darbe verir.' },
+      { name: 'Zincir uzunluğu', expr: 'bit = 4 · entegre sayısı', note: 'RCO → sonraki ENT, CLK ortak.' },
+    ],
+    example: {
+      title: '10 kHz’ten 1 kHz elde eden ön ayarlı bölücü',
+      given: ['Saat 10 kHz', 'İstenen bölme oranı 10', 'RCO bir 74HC04 ile LOAD̅’a bağlı'],
+      steps: [
+        'k = 16 − N ⇒ N = 16 − 10 = 6; A…D = 0110 (B ve C HIGH, A ve D LOW).',
+        'Sayıcı 6, 7 … 15 değerlerinden geçer: 10 saat periyodu. 15’te RCO HIGH, LOAD̅ LOW olur ve sonraki kenarda 6 yüklenir.',
+        'RCO darbesi bir saat periyodu sürer: 1 / 10 kHz = 100 µs; çıkış periyodu 10 × 100 µs = 1 ms.',
+      ],
+      result: 'RCO’da 1 kHz, %10 doluluklu darbe; kare dalga için arkasına bir CD4013 ile ÷2 eklenir',
+    },
+    test: [
+      'VCC 5 V, CLR̅, LOAD̅, ENP, ENT → VCC; A…D → GND. QA…QD’ye 1 kΩ + LED bağla.',
+      'CLK’ye yavaş darbeler ver (555 ya da Arduino): LED’ler 0000 → 1111 ikili saymalı, 15’ten sonra RCO kısa süre yanmalı.',
+      'CLR̅’yi GND’ye değdir: tüm çıkışlar hemen sönmeli. LOAD̅ LOW iken bir saat kenarı A…D desenini yüklemeli.',
+    ],
+    trouble: [
+      ['Sayı rastgele atlıyor', 'Mekanik buton saat olarak kullanılmış (sıçrama). RC + 74HC14 ile temizle; uzun saat kablosuna 100 Ω seri direnç koy.'],
+      ['Hiç saymıyor', 'ENP ya da ENT LOW/boşta, LOAD̅ LOW kalmış. İzin uçlarını VCC’ye bağla.'],
+      ['Zincirde üst basamak yanlış anda artıyor', 'RCO’yu sonraki CLK’ye bağlamışsın: senkron zincirde RCO sonraki ENT’ye, CLK’ler ortak olmalı.'],
+      ['Sıfırlama kenar beklemeden oluyor', '74HC161’de CLR̅ asenkrondur; kenarla eşzamanlı sıfırlama gerekiyorsa 74HC163 kullan.'],
+    ],
+    equiv: [
+      ['74HC163', 'Aynı bacaklar; CLR̅ senkron (saat kenarında sıfırlar).'],
+      ['74HC191 / 74HC193', 'Yukarı/aşağı sayan 4 bit sayıcılar.'],
+      ['CD4029', 'CMOS 4000 serisi yukarı/aşağı ikili/onluk sayıcı, 3 – 18 V.'],
+    ],
+    sim: 'Simülatör 4 bitlik sayıcıyı davranışsal çözer: CLK yükselen kenarında (Arduino pin yazdığında anında da) LOAD̅ LOW ise A…D yüklenir, değilse ENP ve ENT HIGH iken sayı bir artar; CLR̅ LOW sayıyı hemen sıfırlar. RCO = (sayı 15) · ENT. Girişler %30 / %70 VCC eşikleriyle okunur, çıkışlar 50 Ω’luk iç dirençle VCC/GND’ye sürülür. Yayılma gecikmeleri, en yüksek saat frekansı ve kurulma/tutma süreleri modellenmez; boşta giriş ve 6 V üstü besleme uyarı verir.',
+  },
+
+  hc164: {
+    overview: [
+      '74HC164, sekiz D flip-floptan oluşan seri giriş paralel çıkış kaydırma yazmacıdır. Her CLK yükselen kenarında A ve B veri girişlerinin VE’si QA’ya girer ve eski içerik QH yönüne bir basamak kayar. Böylece mikrodenetleyicinin yalnız iki pini (veri ve saat) ile sekiz çıkış sürülür; QH bir sonraki 74HC164’ün A girişine bağlanarak 16, 24 … çıkışa genişletilir.',
+      '74HC595’ten temel farkı mandal (latch) ve çıkış etkinleştirme (OE̅) olmamasıdır: çıkışlar doğrudan flip-flop çıkışlarıdır ve kaydırma sırasında bitler göz önünde kayar. Hızlı yazımda (mikrosaniyeler) bu LED’lerde fark edilmez, ama röle, motor ya da çoğullanmış gösterge gibi yerlerde istenmeyen kısa darbeler oluşturur. CLR̅ girişi aktif düşük ve asenkrondur.',
+      'İki veri girişi kapı işlevi görür: biri veri, diğeri “izin” olarak kullanılabilir; tek hatla kullanılırken diğer giriş VCC’ye bağlanır. Basit yapısı ve ucuzluğu yüzünden 7 segment gösterge kartlarında, LED çubuklarında ve QH’nin geri beslendiği kayan ışık / Johnson sayıcı devrelerinde sık görülür.',
+    ],
+    absmax: [
+      ['Besleme VCC', '−0,5 … +7 V'],
+      ['Giriş gerilimi', '−0,5 … VCC + 0,5 V'],
+      ['Çıkış akımı (bacak başına)', '±25 mA'],
+      ['VCC ya da GND akımı', '±50 mA'],
+    ],
+    elec: [
+      ['Besleme gerilimi', 'önerilen', '2', '5', '6', 'V'],
+      ['En yüksek saat frekansı', 'VCC = 4,5 V', '≈ 25', '≈ 60', '—', 'MHz'],
+      ['Gecikme CLK → Q', 'VCC = 4,5 V', '—', '≈ 14', '≈ 30', 'ns'],
+      ['Kurulma süresi A/B → CLK', 'VCC = 4,5 V', '≈ 15', '—', '—', 'ns'],
+      ['Çıkış HIGH VOH', 'VCC = 4,5 V, −4 mA', '3,98', '4,3', '—', 'V'],
+      ['Çıkış LOW VOL', 'VCC = 4,5 V, 4 mA', '—', '0,15', '0,26', 'V'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-14, 0,3" satır aralığı'],
+      ['Gövde', '≈ 19,3 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-14, TSSOP-14'],
+    ],
+    formulas: [
+      { name: 'Veri girişi', expr: 'QA(n+1) = A · B', note: 'Her yükselen saat kenarında.' },
+      { name: 'Kaydırma', expr: 'Qk(n+1) = Qk−1(n)', note: 'QB ← QA … QH ← QG.' },
+      { name: 'LED direnci', expr: 'R = (VOH − Vf) / I', note: 'VOH ≈ VCC − 0,2 V (4 mA’de).' },
+    ],
+    example: {
+      title: 'Arduino ile 8 LED (2 pin)',
+      given: ['VCC = 5 V', 'Kırmızı LED Vf ≈ 2 V, akım 5 mA', 'shiftOut(DATA, CLK, MSBFIRST, desen)'],
+      steps: [
+        'VOH ≈ 4,8 V ⇒ R = (4,8 − 2) / 0,005 = 560 Ω.',
+        'Sekiz LED birden yanınca toplam 8 × 5 = 40 mA: VCC bacağının 50 mA sınırının altında.',
+        'MSBFIRST ile ilk gönderilen bit (bit 7) sekiz kaymadan sonra QH’de, son gönderilen (bit 0) QA’da durur.',
+      ],
+      result: 'Her LED’e 560 Ω; desen 0xB2 → QH…QA = 1011 0010',
+    },
+    test: [
+      'VCC 5 V, CLR̅ ve B → VCC. QA…QH’ye 1 kΩ + LED bağla.',
+      'A’yı VCC’ye bağlayıp CLK’ye darbeler ver: LED’ler QA’dan başlayarak birer birer yanmalı; A GND iken sönmeye başlamalı.',
+      'CLR̅’yi kısa süre GND’ye değdir: tüm LED’ler sönmeli.',
+    ],
+    trouble: [
+      ['Röle yazma sırasında tıkırdıyor', 'Mandal yok: kaydırma sırasında ara bitler çıkışta görünür. 74HC595 kullan.'],
+      ['Desen bir bit kaymış', 'Saat başlangıçta HIGH kalmış ya da B boşta. CLK’yi LOW’dan başlat, B’yi VCC’ye bağla.'],
+      ['Hiçbir çıkış yanmıyor', 'CLR̅ boşta ya da LOW. VCC’ye bağla.'],
+      ['Tüm LED’ler birlikte yanınca sönükleşiyor', 'Toplam akım 50 mA’i aşıyor; LED akımını düşür ya da ULN2803 ile sür.'],
+    ],
+    equiv: [
+      ['74HC595', 'Mandallı, OE̅’li 8 bit kaydırma yazmacı; çıkışlar yazma bitince birden değişir.'],
+      ['CD4015', 'CMOS çift 4 bit seri giriş paralel çıkış yazmacı, 3 – 18 V.'],
+      ['TPIC6B595', 'Güç çıkışlı (açık savaklı, 150 mA) kaydırma yazmacı.'],
+    ],
+    sim: 'Simülatör 8 bitlik yazmacı davranışsal çözer: CLK yükselen kenarında (shiftOut ile anında da) A·B değeri QA’ya girer ve içerik QH yönüne kayar; CLR̅ LOW içeriği sıfırlar. Girişler %30 / %70 VCC eşiklerinde okunur, çıkışlar 50 Ω iç dirençle sürülür. Gecikme, kurulma/tutma süreleri ve kaydırma sırasındaki hızlı ara durumlar (saat hızında) ayrıca gösterilmez; boşta giriş ve 6 V üstü besleme uyarı verir.',
+  },
+
+  hc245: {
+    overview: [
+      '74HC245, sekiz kanallı çift yönlü yol alıcı-vericisidir (bus transceiver). Her kanalda zıt yönlü iki üç durumlu tampon bulunur: DIR girişi hangi tamponun çalışacağını, OE̅ ise iki tarafın da yoldan ayrılıp ayrılmayacağını belirler. OE̅ HIGH iken A ve B uçlarının ikisi de yüksek empedanstır; aynı veri yoluna bağlı başka cihazlar rahatça sürebilir.',
+      'Girişler bir sırada (A1…A8), çıkışlar karşı sırada (B1…B8) dizildiği için kart çizimi düzdür; 8 bitlik mikroişlemci sistemlerinde bellek ve çevre birimlerini ana yoldan ayırmak için klasikleşmiştir. Çıkış katı standart 74HC kapılarından güçlüdür (±6 mA’de garanti seviyeler, bacak başına ±35 mA mutlak sınır): uzun kabloları, LED dizilerini ya da birden çok girişi sürer.',
+      'Hobi devrelerinde zayıf ya da korunmaya ihtiyaç duyan mikrodenetleyici pinlerini tamponlamak, 8 bitlik paralel LCD/gösterge yolunu çift yönlü kullanmak ve yön kontrollü sinyal anahtarlama için kullanılır. Seviye çevirme için 74HCT245 (TTL eşikli giriş) ya da iki beslemeli 74LVC8T245 daha uygundur.',
+    ],
+    absmax: [
+      ['Besleme VCC', '−0,5 … +7 V'],
+      ['Giriş/çıkış gerilimi', '−0,5 … VCC + 0,5 V'],
+      ['Çıkış akımı (bacak başına)', '±35 mA'],
+      ['VCC ya da GND akımı', '±70 mA'],
+    ],
+    elec: [
+      ['Besleme gerilimi', 'önerilen', '2', '5', '6', 'V'],
+      ['Gecikme A → B', 'VCC = 4,5 V, 50 pF', '—', '≈ 9', '≈ 22', 'ns'],
+      ['Etkinleştirme süresi OE̅ → çıkış', 'VCC = 4,5 V', '—', '≈ 15', '≈ 30', 'ns'],
+      ['Çıkış HIGH VOH', 'VCC = 4,5 V, −6 mA', '3,98', '4,3', '—', 'V'],
+      ['Çıkış LOW VOL', 'VCC = 4,5 V, 6 mA', '—', '0,15', '0,26', 'V'],
+      ['Yüksek empedans kaçağı', 'VCC = 6 V', '—', '—', '±5', 'µA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-20, 0,3" satır aralığı'],
+      ['Gövde', '≈ 25,4 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-20 (geniş), TSSOP-20'],
+    ],
+    formulas: [
+      { name: 'Yön', expr: 'DIR = 1: B = A · DIR = 0: A = B', note: 'Yalnız OE̅ = 0 iken.' },
+      { name: 'LED direnci', expr: 'R = (VOH − Vf) / I', note: 'VOH ≈ VCC − 0,2 V (6 mA’de).' },
+      { name: 'Toplam akım sınırı', expr: 'Σ Ik ≤ 70 mA', note: 'VCC ya da GND bacağından.' },
+    ],
+    example: {
+      title: '8 LED’i 74HC245 tamponuyla sürmek',
+      given: ['VCC = 5 V', 'LED Vf ≈ 2 V, kanal başına 6 mA', 'DIR = HIGH, OE̅ = GND'],
+      steps: [
+        'VOH ≈ 4,8 V ⇒ R = (4,8 − 2) / 0,006 ≈ 467 Ω → 470 Ω.',
+        'Hepsi yanınca 8 × 6 = 48 mA: VCC bacağının 70 mA sınırının altında.',
+        'Mikrodenetleyici pinleri yalnız CMOS girişlerini sürdüğü için neredeyse akım vermez.',
+      ],
+      result: '470 Ω dirençlerle 8 × 6 mA; MCU pinleri yüksüz kalır',
+    },
+    test: [
+      'VCC 5 V, OE̅ → GND, DIR → VCC. A girişlerine anahtar + 10 kΩ pull-down, B çıkışlarına LED bağla.',
+      'Anahtarlar LED’leri bire bir sürmeli. DIR’i GND’ye alınca A tarafı çıkış olur: LED’leri A’ya taşıyıp B’den sür.',
+      'OE̅’yi VCC’ye çek: B uçları boşa düşmeli (multimetre gerilim görmemeli, pull-down ile 0 V).',
+    ],
+    trouble: [
+      ['Entegre ısınıyor', 'İki taraf aynı anda sürülüyor (DIR yanlış) ya da çıkış kısa devre. Önce OE̅ HIGH, sonra DIR değiştir.'],
+      ['3,3 V MCU’dan 5 V tarafı güvenilmez', '74HC eşiği 0,7·VCC = 3,5 V: 74HCT245 kullan.'],
+      ['Çıkışlar sürülmüyor', 'OE̅ boşta/HIGH. GND’ye bağla.'],
+      ['Yolda çakışma darbeleri', 'Birden çok sürücü aynı anda etkin. Seçim sinyallerini ölü zamanla değiştir.'],
+    ],
+    equiv: [
+      ['74HCT245', 'Aynı bacaklar; TTL eşikli giriş (3,3 V → 5 V seviye çevirme).'],
+      ['74HC541', 'Tek yönlü 8 kanallı tampon, iki OE̅ girişi.'],
+      ['74LVC8T245', 'İki ayrı beslemeli 8 bit seviye çevirici (1,65 – 5,5 V).'],
+    ],
+    sim: 'Simülatör 74HC245’i davranışsal çözer: OE̅ LOW iken DIR’e göre giriş tarafındaki seviyeler (%30 / %70 VCC eşikleri) karşı tarafa 25 Ω çıkış direnciyle kopyalanır; OE̅ HIGH iken iki taraf da hiçbir şey sürmez. Gerçek entegrede olduğu gibi iki yönün aynı anda sürülmesi (çakışma) ayrıca algılanmaz, gecikmeler ve geçiş süreleri modellenmez; boşta giriş ve 6 V üstü besleme uyarı verir.',
+  },
+
+  hc125: {
+    overview: [
+      '74HC125, birbirinden bağımsız dört üç durumlu tampon içerir. Her tamponun kendi OE̅ girişi vardır: OE̅ LOW iken Y çıkışı A girişini izler, HIGH iken çıkış katındaki iki transistör de kapanır ve Y ucu hattan tamamen ayrılır (yüksek empedans). Böylece birden çok kaynak tek bir ortak hatta sırayla bağlanabilir.',
+      'Üçüncü durum, mikrodenetleyici sistemlerinde paylaşılan hat sorunlarını çözer: SPI veri yolunda MISO’yu yalnız ilgili cihaz seçiliyken sürmek, tek kablolu yarı çift yönlü UART kurmak, bir sinyali yazılımla “kablodan ayırmak” ya da test sırasında bir çıkışı devreden çekmek gibi. 74HC126 aynı işi aktif yüksek OE ile yapar.',
+      'Tampon olarak kullanıldığında zayıf ya da uzak bir sinyalin kenarlarını keskinleştirir ve standart kapılardan güçlü çıkış verir. 74HCT125 TTL eşikli girişiyle 3,3 V → 5 V seviye çevirmede, 74LVC125 ise 5 V toleranslı girişiyle 5 V → 3,3 V çevirmede sık kullanılır (ör. WS2812 LED veri hattı).',
+    ],
+    absmax: [
+      ['Besleme VCC', '−0,5 … +7 V'],
+      ['Giriş/çıkış gerilimi', '−0,5 … VCC + 0,5 V'],
+      ['Çıkış akımı (bacak başına)', '±35 mA'],
+      ['VCC ya da GND akımı', '±70 mA'],
+    ],
+    elec: [
+      ['Besleme gerilimi', 'önerilen', '2', '5', '6', 'V'],
+      ['Gecikme A → Y', 'VCC = 4,5 V', '—', '≈ 9', '≈ 22', 'ns'],
+      ['Etkinleştirme/kapatma süresi', 'VCC = 4,5 V', '—', '≈ 12', '≈ 28', 'ns'],
+      ['Çıkış HIGH VOH', 'VCC = 4,5 V, −6 mA', '3,98', '4,3', '—', 'V'],
+      ['Çıkış LOW VOL', 'VCC = 4,5 V, 6 mA', '—', '0,15', '0,26', 'V'],
+      ['Yüksek empedans kaçağı', 'VCC = 6 V', '—', '—', '±5', 'µA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-14, 0,3" satır aralığı'],
+      ['Gövde', '≈ 19,3 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-14, TSSOP-14; tek kanal: 74LVC1G125 (SOT-23-5)'],
+    ],
+    formulas: [
+      { name: 'Çıkış', expr: 'Y = A (OE̅ = 0) · Y = Z (OE̅ = 1)', note: 'Z: yüksek empedans.' },
+      { name: 'Çakışma akımı', expr: 'I ≈ VCC / (Rç1 + Rç2)', note: 'İki çıkış zıt seviyede aynı hatta; Rç ≈ 25 Ω.' },
+      { name: 'Boşta hat', expr: 'Vhat = pull-up/pull-down ile belirlenir', note: 'Hiçbir tampon etkin değilken.' },
+    ],
+    example: {
+      title: 'İki tamponun aynı hatta çakışması',
+      given: ['VCC = 5 V', 'Tampon 1 HIGH, tampon 2 LOW sürüyor', 'İkisinin OE̅’si yanlışlıkla LOW'],
+      steps: [
+        'Her çıkış ≈ 25 Ω direnç gibi davranır: zincir 50 Ω.',
+        'I ≈ 5 V / 50 Ω = 0,1 A = 100 mA.',
+        'Bu, bacak başına ±35 mA mutlak sınırın yaklaşık üç katıdır: çıkış katları ısınır ve bozulabilir.',
+      ],
+      result: 'Aynı hatta aynı anda yalnız bir OE̅ LOW olmalı; boşta durum için hatta 10 kΩ pull-up/down konur',
+    },
+    test: [
+      'VCC 5 V. 1A’ya anahtar, 1Y’ye 1 kΩ + LED bağla; 1OE̅’yi GND’ye bağla: LED anahtarı izlemeli.',
+      '1OE̅’yi VCC’ye al: LED sönmeli. 1Y’ye 10 kΩ ile VCC verirsen LED ters yönde bağlıysa durumu pull-up belirlemeli.',
+      'Kullanılmayan tamponların OE̅’sini VCC’ye, A’sını GND’ye bağladıktan sonra besleme akımının µA düzeyinde olduğunu ölç.',
+    ],
+    trouble: [
+      ['Ortak hat ara seviyede (2 – 3 V)', 'İki tampon aynı anda etkin ve zıt sürüyor. Seçim mantığını düzelt.'],
+      ['OE̅ HIGH iken hat rastgele', 'Hiçbir şey sürmüyor: hatta pull-up ya da pull-down direnci koy.'],
+      ['3,3 V sinyal 5 V tamponda okunmuyor', '74HC VIH = 3,5 V: 74HCT125 kullan.'],
+      ['Tampon sürekli etkin', 'OE̅ aktif düşüktür; 74HC126 ile karıştırılmış olabilir.'],
+    ],
+    equiv: [
+      ['74HC126', 'Aynı bacaklar; OE aktif yüksek.'],
+      ['74HCT125', 'TTL eşikli giriş, 3,3 V mantıktan 5 V sürer.'],
+      ['74LVC125A', '1,65 – 3,6 V, 5 V toleranslı giriş; 5 V → 3,3 V çevirme.'],
+    ],
+    sim: 'Simülatör her tamponu davranışsal çözer: OE̅ LOW iken Y, A’nın mantık seviyesini (%30 / %70 VCC eşikleri) 25 Ω iç dirençle VCC ya da GND’ye sürer; OE̅ HIGH ya da boşta iken Y hiçbir şey sürmez ve hat diğer kaynaklara kalır. Çakışmada iki çıkış dirençleri üzerinden gerçek akımı paylaşır, ama ısı/bozulma ve gecikmeler modellenmez; boşta giriş ve 6 V üstü besleme uyarı verir.',
+  },
+
+  hc574: {
+    overview: [
+      '74HC574, ortak saatli sekiz D flip-flop ve üç durumlu çıkış katından oluşan 8 bitlik yazmaçtır. CLK’nin LOW → HIGH geçişi anında 1D…8D girişleri örneklenir ve bir sonraki yükselen kenara kadar 1Q…8Q’da tutulur; saat kenarları arasında D girişlerinin değişmesi çıkışı etkilemez. OE̅ HIGH iken çıkışlar yüksek empedansa geçer, ama yazmaç içeriği korunur.',
+      'Bacak diziliminde girişler bir yanda, çıkışlar tam karşısındadır (akış düzeni); bu yüzden veri yolunu düz izlerle geçirmek kolaydır. Bir mikrodenetleyicinin 8 bitlik portu ve birkaç seçim pini ile birden çok 74HC574’e sırayla yazılarak çıkış sayısı katlanır: aynı veri yolu tüm yazmaçlara gider, hangisinin CLK’si darbelenirse o güncellenir.',
+      'Kardeşi 74HC573 aynı bacaklara sahip saydam mandaldır: LE HIGH iken Q girişi izler, LOW olunca son değeri tutar. Kenar tetiklemeli 574, kayan veri yolundan kesin bir anda örnek almak gerektiğinde (ADC çıkışını yakalamak, durum makinesi) tercih edilir; eski 74HC374 aynı işlevi farklı (karışık) bacak dizilimiyle yapar.',
+    ],
+    absmax: [
+      ['Besleme VCC', '−0,5 … +7 V'],
+      ['Giriş/çıkış gerilimi', '−0,5 … VCC + 0,5 V'],
+      ['Çıkış akımı (bacak başına)', '±35 mA'],
+      ['VCC ya da GND akımı', '±70 mA'],
+    ],
+    elec: [
+      ['Besleme gerilimi', 'önerilen', '2', '5', '6', 'V'],
+      ['En yüksek saat frekansı', 'VCC = 4,5 V', '≈ 30', '≈ 60', '—', 'MHz'],
+      ['Gecikme CLK → Q', 'VCC = 4,5 V, 50 pF', '—', '≈ 15', '≈ 33', 'ns'],
+      ['Kurulma süresi D → CLK', 'VCC = 4,5 V', '≈ 12', '—', '—', 'ns'],
+      ['Tutma süresi', 'VCC = 4,5 V', '≈ 5', '—', '—', 'ns'],
+      ['Çıkış HIGH VOH', 'VCC = 4,5 V, −6 mA', '3,98', '4,3', '—', 'V'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-20, 0,3" satır aralığı'],
+      ['Gövde', '≈ 25,4 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-20 (geniş), TSSOP-20'],
+    ],
+    formulas: [
+      { name: 'Yakalama', expr: 'Q(n+1) = D (CLK ↑ anında)', note: 'Kenarlar arasında Q sabit.' },
+      { name: 'Zamanlama koşulu', expr: 'tveri ≥ tsu + th', note: 'D, kenardan tsu önce ve th sonra kararlı olmalı.' },
+      { name: 'Çoğullama yenileme', expr: 'thane = 1 / (fyenileme · N)', note: 'N hane, her biri kendi yazmacıyla.' },
+    ],
+    example: {
+      title: 'Ortak 8 bit yolla dört yazmaca yazma',
+      given: ['Dört 74HC574 aynı D yoluna bağlı', 'Her biri ayrı CLK pini', 'Her yazmaç 100 kez/s güncellenmeli'],
+      steps: [
+        'Bir tur dört yazma: 4 × 100 = 400 yazma/s ⇒ yazmalar arası 2,5 ms.',
+        'Her yazmada: D yoluna veri koy, o yazmacın CLK’sini LOW → HIGH → LOW darbele (kenar anında D kararlı olmalı).',
+        'Toplam 8 veri + 4 saat = 12 pinle 32 kalıcı çıkış elde edilir; yazmalar arasında çıkışlar değişmez.',
+      ],
+      result: '12 MCU pini → 32 çıkış, her biri 2,5 ms’de bir sırayla güncellenir',
+    },
+    test: [
+      'VCC 5 V, OE̅ → GND. 1D…8D’ye anahtarlar, 1Q…8Q’ya LED bağla; CLK’yi 10 kΩ ile GND’ye çek.',
+      'Anahtarları değiştir: LED’ler değişmemeli. CLK’ye bir kez VCC değdir: LED’ler anahtar desenini almalı.',
+      'OE̅’yi VCC’ye al: LED’ler sönmeli; tekrar GND’ye alınca aynı desen geri gelmeli (içerik korunur).',
+    ],
+    trouble: [
+      ['Yanlış değer yakalanıyor', 'D verisi kenarla aynı anda değişiyor. Önce veriyi koy, sonra CLK’yi darbele.'],
+      ['Çıkışlar hep sönük', 'OE̅ boşta/HIGH. GND’ye bağla.'],
+      ['Tek darbede iki kez yakalıyor', 'Uzun CLK kablosunda çınlama. 33 – 100 Ω seri direnç, saat için ayrı toprak dönüşü.'],
+      ['74HC573 yerine takılmış', 'Saydam mandalda LE HIGH iken çıkış girişi izler; kenar davranışı farklıdır.'],
+    ],
+    equiv: [
+      ['74HC573', 'Aynı bacaklar; saydam D mandal (LE seviye kontrollü).'],
+      ['74HC374', 'Aynı işlev, eski karışık bacak dizilimi.'],
+      ['74HC595', 'Seri girişli mandallı yazmaç: 3 pinle 8 çıkış.'],
+    ],
+    sim: 'Simülatör 74HC574’ü davranışsal çözer: CLK yükselen kenarında (Arduino pin yazdığında anında da) 1D…8D seviyeleri yakalanır ve 1Q…8Q’da 25 Ω iç dirençle sürülür; OE̅ HIGH iken çıkışlar bırakılır, içerik korunur. Girişler %30 / %70 VCC eşikleriyle okunur. Kurulma/tutma ihlalleri, gecikme ve en yüksek saat frekansı modellenmez; boşta giriş ve 6 V üstü besleme uyarı verir.',
+  },
+
+  cd4060: {
+    overview: [
+      'CD4060, on dört T flip-floptan oluşan dalgalı (asenkron) ikili sayıcı ile onu süren iki evirici katlı osilatörü tek kılıfta birleştirir. RS, RTC ve CTC uçlarına bir direnç ve bir kondansatör (RC) ya da bir kristal ve iki küçük kondansatör bağlanınca entegre kendi saatini üretir; dışarıdan saat kaynağına gerek kalmaz. Sayı, RS’deki (φI) her düşen kenarda bir artar.',
+      'Dışarı çıkan çıkışlar Q4–Q10 ve Q12–Q14’tür (Q1–Q3 ve Q11 içeride kalır): Q4 osilatör frekansının 16’da birini, Q14 ise 16 384’te birini verir. Bu geniş bölme aralığı sayesinde birkaç yüz hertzlik bir RC osilatörden dakikalar hatta saatler süren gecikmeler elde edilir; 32 768 Hz saat kristaliyle Q14’te tam 2 Hz alınır.',
+      'MR (sıfırlama) HIGH iken sayıcı sıfırda tutulur ve osilatör durur; LOW’a çekilince zamanlama sıfırdan başlar. Tipik kullanım: buton ile başlatılan uzun süreli zamanlayıcı (Q14’ün yükselmesi röleyi sürer ve bir diyotla RS’yi kilitleyerek sayımı durdurur), LED flaşör, ses frekansı bölücü ve basit saat devreleri.',
+    ],
+    absmax: [
+      ['Besleme VDD − VSS', '−0,5 … +20 V'],
+      ['Giriş gerilimi', 'VSS − 0,5 … VDD + 0,5 V'],
+      ['Giriş akımı', '±10 mA'],
+      ['Güç kaybı (DIP)', '500 mW'],
+    ],
+    elec: [
+      ['Besleme gerilimi', 'önerilen', '3', '—', '18', 'V'],
+      ['En yüksek giriş frekansı (RS)', 'VDD = 5 V', '—', '≈ 8', '—', 'MHz'],
+      ['En yüksek giriş frekansı (RS)', 'VDD = 10 V', '—', '≈ 20', '—', 'MHz'],
+      ['Çıkış kaynak akımı', 'VDD = 5 V, VOH = 4,6 V', '≈ 0,5', '≈ 1', '—', 'mA'],
+      ['Çıkış yutma akımı', 'VDD = 5 V, VOL = 0,4 V', '≈ 0,5', '≈ 1', '—', 'mA'],
+      ['Sükunet akımı', 'VDD = 5 V, 25 °C', '—', '0,04', '5', 'µA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-16, 0,3" satır aralığı'],
+      ['Gövde', '≈ 19,3 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-16, TSSOP-16; 74HC4060 aynı bacaklar'],
+    ],
+    formulas: [
+      { name: 'RC osilatör frekansı', expr: 'f ≈ 1 / (2,2 · Rt · Ct)', note: 'Rs ≈ 2 … 10 × Rt; Rt ≥ 1 kΩ, Ct ≥ 100 pF.' },
+      { name: 'Çıkış frekansı', expr: 'fQn = f / 2ⁿ', note: 'Q4 = f/16 … Q14 = f/16384.' },
+      { name: 'İlk yükselme süresi', expr: 'tQn = 2ⁿ⁻¹ / f', note: 'MR LOW’a çekildikten sonra Qn’nin ilk HIGH olduğu an.' },
+    ],
+    example: {
+      title: 'Yaklaşık 3 dakikalık zamanlayıcı',
+      given: ['Rt = 100 kΩ, Ct = 100 nF, Rs = 1 MΩ', 'Çıkış Q14', 'VDD = 9 V'],
+      steps: [
+        'f ≈ 1 / (2,2 × 100 kΩ × 100 nF) ≈ 45,5 Hz.',
+        'Q14 ilk kez 2¹³ = 8192 periyot sonra yükselir: 8192 / 45,5 Hz ≈ 180,2 s ≈ 3,0 dakika.',
+        'Q14 periyodu 16 384 / 45,5 Hz ≈ 360 s; çıkış ≈ 3 dakika LOW, ≈ 3 dakika HIGH kalır.',
+      ],
+      result: 'MR bırakıldıktan ≈ 3 dakika sonra Q14 HIGH olur',
+    },
+    test: [
+      'VDD 9 V, MR → VSS; RTC’ye 100 kΩ, CTC’ye 100 nF, RS’ye 1 MΩ bağla ve üçünün diğer uçlarını birleştir.',
+      'Q4’e 10 kΩ + LED bağla: LED ≈ 45,5 / 16 ≈ 2,8 Hz’de yanıp sönmeli.',
+      'MR’yi VDD’ye değdir: LED sönmeli ve bırakınca sayım baştan başlamalı.',
+    ],
+    trouble: [
+      ['Osilatör çalışmıyor', 'Ct elektrolitik/kutuplu ya da Rs takılmamış. Polyester/seramik Ct kullan, üç elemanın ortak düğümünü kontrol et.'],
+      ['Süre hesaptan çok farklı', 'Ct toleransı (%10 – 20) ve CMOS eşiği besleme ile değişir. Hassas süre için kristal ya da ayar potu kullan.'],
+      ['Hiç saymıyor', 'MR boşta ya da HIGH. VSS’ye bağla.'],
+      ['Çıkış LED’i sönük', 'CMOS çıkışlar ≈ 1 mA verir; transistör ya da ULN2003 ile sür.'],
+    ],
+    equiv: [
+      ['74HC4060', 'Aynı bacaklar, 2 – 6 V, daha hızlı; çıkışlar ±4 mA.'],
+      ['CD4040', '12 kademe, Q1–Q12 hepsi dışarıda; osilatör yok.'],
+      ['CD4020', '14 kademe, osilatörsüz (Q2, Q3 dışarıda değil).'],
+    ],
+    sim: 'Simülatör CD4060’ı davranışsal çözer: RS girişi VDD/2 eşiğiyle (±%1 histerezis) okunur, RTC = RS’nin tersi, CTC = RS ile aynı fazda ≈ 4000 / VDD Ω iç dirençle sürülür; dışarıdaki Rt, Ct ile gerçek RC osilasyonu zaman adımlarıyla oluşur (f ≈ 1/(2,2·Rt·Ct)). RS’nin her düşen kenarında 14 bitlik sayı artar, MR HIGH sıfırlar; Arduino RS’ye darbe yazarsa her kenar sayılır. Giriş koruma diyotları, kristal osilatör, kademe gecikmeleri ve ara değerler modellenmez.',
+  },
+
+  cd4026: {
+    overview: [
+      'CD4026, beş kademeli Johnson tipi onluk sayıcı ile 7 segment kod çözücüyü tek entegrede birleştirir. Her CLK yükselen kenarında sayı 0’dan 9’a bir artar ve a…g çıkışları ortak katotlu bir göstergeyi doğrudan sürer; ayrı bir BCD kod çözücüye (CD4511) gerek kalmaz. Bu yüzden buton, sensör ya da 555 darbelerini sayan basit sayaçların klasik entegresidir.',
+      'CLK INH HIGH iken saat dikkate alınmaz, RESET HIGH sayıyı sıfırlar. DEI (gösterge etkin) LOW olunca segment çıkışları söner ama sayma sürer; bu, birden çok haneyi çoğullamak ya da gösterge akımından tasarruf etmek için kullanılır. UCS ucu c segmentinin DEI’den bağımsız (geçitsiz) kopyasıdır ve 2 ile 12 sayısını ayırt etmek için (c segmenti yalnız 2’de söner) “÷12 sayaç” gibi devrelerde işe yarar.',
+      'CO (taşma) çıkışı 0–4 arası HIGH, 5–9 arası LOW olan onda bir frekanslı kare dalgadır; 9 → 0 geçişinde yükselir ve sonraki CD4026’nın CLK’sini sürer. Böylece iki, üç ya da dört entegreyle 99, 999, 9999’a kadar sayaçlar kurulur. Segment çıkışları zayıftır (5 V’ta ≈ 1 mA): parlak gösterge için 9 – 12 V besleme, düşük akımlı (yüksek verimli) LED gösterge ya da transistörlü sürücü kullanılır.',
+    ],
+    absmax: [
+      ['Besleme VDD − VSS', '−0,5 … +20 V'],
+      ['Giriş gerilimi', 'VSS − 0,5 … VDD + 0,5 V'],
+      ['Giriş akımı', '±10 mA'],
+      ['Güç kaybı (DIP)', '500 mW'],
+    ],
+    elec: [
+      ['Besleme gerilimi', 'önerilen', '3', '—', '18', 'V'],
+      ['En yüksek saat frekansı', 'VDD = 5 V', '≈ 1', '≈ 2,5', '—', 'MHz'],
+      ['En yüksek saat frekansı', 'VDD = 10 V', '≈ 2,5', '≈ 6', '—', 'MHz'],
+      ['Segment kaynak akımı', 'VDD = 5 V, VOH = 2,5 V', '≈ 0,5', '≈ 1', '—', 'mA'],
+      ['Segment kaynak akımı', 'VDD = 10 V, VOH = 9,5 V', '≈ 0,4', '≈ 0,9', '—', 'mA'],
+      ['Sükunet akımı', 'VDD = 5 V, 25 °C', '—', '0,02', '5', 'µA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-16, 0,3" satır aralığı'],
+      ['Gövde', '≈ 19,3 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Gösterge', 'Ortak katot 7 segment (segmentler aktif yüksek)'],
+    ],
+    formulas: [
+      { name: 'Taşma frekansı', expr: 'fCO = fCLK / 10', note: 'CO, 9 → 0 geçişinde yükselir.' },
+      { name: 'Çok haneli kapasite', expr: 'Nmax = 10ᵏ − 1', note: 'k zincirlenmiş CD4026.' },
+      { name: 'Segment akımı (yaklaşık)', expr: 'Iseg ≈ (VDD − Vf) / (Rçıkış + R)', note: 'Rçıkış 5 V’ta ≈ 1 – 2 kΩ, VDD arttıkça düşer.' },
+    ],
+    example: {
+      title: '1 Hz saatle iki haneli saniye sayacı',
+      given: ['555 astable 1 Hz', 'İki CD4026, CO1 → CLK2', 'VDD = 9 V'],
+      steps: [
+        'Birinci hane her saniye bir artar; CO1 frekansı 1 Hz / 10 = 0,1 Hz.',
+        'İkinci hane her 10 saniyede bir artar (CO1 yükselen kenarı 9 → 0 anında).',
+        'Sayaç 99’dan sonra 00’a döner: döngü 10² = 100 s.',
+      ],
+      result: '00 – 99 s sayan sayaç; 100 s’de bir başa döner',
+    },
+    test: [
+      'VDD 9 V, CLK INH ve RESET → VSS, DEI → VDD. a…g’yi ortak katotlu göstergeye bağla (katot VSS’ye).',
+      'CLK’ye temiz darbeler ver: gösterge 0 → 9 saymalı, 9’dan sonra 0’a dönerken CO yükselmeli.',
+      'DEI’yi VSS’ye çek: gösterge sönmeli; birkaç darbe verip DEI’yi geri al — sayma sürmüş olmalı.',
+    ],
+    trouble: [
+      ['Bir basışta birkaç sayıyor', 'Buton sıçraması. 10 kΩ + 1 µF RC ve CD4093 Schmitt kapısı ekle.'],
+      ['Gösterge çok sönük', '5 V’ta segment akımı ≈ 1 mA. Beslemeyi 9 – 12 V yap ya da her segmente transistör koy.'],
+      ['Garip semboller', 'Ortak anotlu gösterge takılmış; CD4026 ortak katot ister.'],
+      ['İkinci hane yanlış artıyor', 'CO yerine DEO bağlanmış ya da CLK INH boşta. CO → sonraki CLK, CLK INH → VSS.'],
+    ],
+    equiv: [
+      ['CD4033', 'Aynı sayıcı; DEI/DEO yerine soldaki sıfırları söndürme (RBI/RBO) uçları.'],
+      ['CD4017 + kod çözücü', 'Onluk sayıcı ama 7 segment çıkışı yok.'],
+      ['CD4511 + CD4510/4518', 'BCD sayıcı + ayrı mandallı kod çözücü; segment başına 25 mA verir.'],
+    ],
+    sim: 'Simülatör CD4026’yı davranışsal çözer: CLK yükselen kenarında (Arduino darbesiyle anında da) CLK INH LOW ise sayı 0–9 arasında bir artar, RESET HIGH sıfırlar. Segmentler (6 ve 9 kuyruklu yazı tipiyle) DEI HIGH iken ≈ 4000 / VDD Ω iç dirençle VDD’ye sürülür; UCS her zaman c segmentini, CO 0–4’te HIGH, DEO ise DEI’yi verir. Johnson sayıcının iç durumları, en yüksek saat frekansı ve gerçek segment akım eğrisi modellenmez; boşta giriş uyarı verir.',
+  },
+
+  cd4013: {
+    overview: [
+      'CD4013, iki bağımsız D tipi flip-flop içeren CMOS entegredir. Her flip-flopun veri (D), saat (CLK), kurma (SET), sıfırlama (RESET) girişleri ile Q ve Q̅ çıkışları vardır. Saatin yükselen kenarında D girişindeki seviye Q’ya aktarılır ve bir sonraki kenara kadar tutulur; bu, bir bitlik bellek demektir.',
+      'SET ve RESET aktif yüksek ve asenkrondur: saatten bağımsız olarak hemen Q’yu 1 ya da 0 yapar. Kullanılmadıklarında mutlaka VSS’ye bağlanmalıdır. İkisi birlikte HIGH olursa Q ve Q̅ ikisi de HIGH olur (geçersiz durum). 74HC74 ile aynı işi görür ama SET/RESET kutbu (74HC74’te aktif düşük), bacak dizilimi ve besleme aralığı (3 – 18 V) farklıdır.',
+      'En bilinen uygulaması Q̅ çıkışını D girişine bağlayarak elde edilen T (toggle) flip-floptur: her saat kenarında çıkış tersine döner, yani giriş frekansı ikiye bölünür. Bir butonla birlikte “bas-aç, bas-kapa” anahtarı, iki flip-flopla ÷4 bölücü ya da senkronlayıcı kurulur; zayıf CMOS çıkışları LED’i doğrudan değil, transistör üzerinden sürmelidir.',
+    ],
+    absmax: [
+      ['Besleme VDD − VSS', '−0,5 … +20 V'],
+      ['Giriş gerilimi', 'VSS − 0,5 … VDD + 0,5 V'],
+      ['Giriş akımı', '±10 mA'],
+      ['Güç kaybı (DIP)', '500 mW'],
+    ],
+    elec: [
+      ['Besleme gerilimi', 'önerilen', '3', '—', '18', 'V'],
+      ['En yüksek saat frekansı', 'VDD = 5 V', '≈ 3,5', '≈ 7', '—', 'MHz'],
+      ['En yüksek saat frekansı', 'VDD = 10 V', '≈ 8', '≈ 16', '—', 'MHz'],
+      ['Gecikme CLK → Q', 'VDD = 5 V, 50 pF', '—', '≈ 150', '≈ 300', 'ns'],
+      ['Çıkış kaynak akımı', 'VDD = 5 V, VOH = 4,6 V', '≈ 0,5', '≈ 1', '—', 'mA'],
+      ['Sükunet akımı', 'VDD = 5 V, 25 °C', '—', '0,02', '1', 'µA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-14, 0,3" satır aralığı'],
+      ['Gövde', '≈ 19,3 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-14, TSSOP-14'],
+    ],
+    formulas: [
+      { name: 'D flip-flop', expr: 'Q(n+1) = D (CLK ↑)', note: 'SET = RESET = 0 iken.' },
+      { name: 'T flip-flop (Q̅ → D)', expr: 'fQ = fCLK / 2', note: 'k kademe zincirde fCLK / 2ᵏ.' },
+      { name: 'Buton RC sıçrama süzgeci', expr: 'τ = R · C', note: '10 kΩ × 1 µF = 10 ms (sıçrama ≈ 1 – 5 ms).' },
+    ],
+    example: {
+      title: '1 kHz’ten 250 Hz elde etmek',
+      given: ['Giriş saati 1 kHz kare dalga', 'İki flip-flop da T bağlı (Q̅ → D)', 'Q1 → CLK2'],
+      steps: [
+        'Birinci flip-flop her yükselen kenarda döner: fQ1 = 1 kHz / 2 = 500 Hz.',
+        'Q1 ikinci flip-flopun saatidir: fQ2 = 500 Hz / 2 = 250 Hz.',
+        'Çıkışlar tam %50 dolulukludur (her yarım periyot bir giriş periyodudur).',
+      ],
+      result: 'Q2’de 250 Hz, %50 doluluk',
+    },
+    test: [
+      'VDD 9 V; SET1, RESET1 → VSS; Q̅1 → D1; Q1’e transistör + LED bağla.',
+      'CLK1’e her basışta bir darbe veren (sıçraması süzülmüş) buton bağla: LED her basışta durum değiştirmeli.',
+      'SET1’i VDD’ye değdir: LED yanmalı; RESET1’i değdir: sönmeli — saatten bağımsız.',
+    ],
+    trouble: [
+      ['Butonla rastgele davranıyor', 'Sıçrama birden çok kenar üretiyor. RC + Schmitt (CD4093) kullan.'],
+      ['Çıkış hiç değişmiyor', 'SET ya da RESET boşta/HIGH. VSS’ye bağla.'],
+      ['Q ve Q̅ aynı anda HIGH', 'SET ve RESET birlikte HIGH (geçersiz durum).'],
+      ['74HC74 yerine takıldı, çalışmıyor', 'Bacak dizilimi ve SET/RESET kutbu farklı; devreyi uyarlamak gerekir.'],
+    ],
+    equiv: [
+      ['74HC74', 'Çift D flip-flop, 2 – 6 V; SET̅/RESET̅ aktif düşük, farklı bacaklar.'],
+      ['CD4027', 'Çift JK flip-flop (aktif yüksek SET/RESET), 16 bacak.'],
+      ['HEF4013B', 'NXP eşdeğeri, aynı bacaklar.'],
+    ],
+    sim: 'Simülatör iki flip-flopu davranışsal çözer: CLK yükselen kenarında (Arduino darbesiyle anında da) SET ve RESET LOW ise D seviyesi Q’ya geçer; SET/RESET asenkron uygulanır, ikisi birden HIGH iken Q ve Q̅ ikisi de HIGH sürülür. Hızlı darbe dizilerinde Q̅ → D geri beslemesi her kenarda güncellenir. Çıkışlar ≈ 4000 / VDD Ω iç dirençle sürülür; girişler %30 / %70 VDD eşiklerinde okunur. Gecikme, kurulma/tutma süresi ve metastabilite modellenmez; boşta giriş uyarı verir.',
+  },
+
+  lm311: {
+    overview: [
+      'LM311, tek kanallı hızlı gerilim karşılaştırıcıdır. İki girişi arasındaki farkı yüksek kazançla (≈ 200 V/mV) büyütür ve bir NPN çıkış transistörünü sürer: IN+ girişi IN−’nin altına düşünce transistör iletir ve OUT ucunu GND (emetör) ucuna çeker; IN+ büyükken transistör kapalıdır ve çıkış pull-up direnciyle HIGH olur. Tepki süresi ≈ 200 ns’dir; LM393 gibi genel amaçlı karşılaştırıcılardan belirgin biçimde hızlıdır.',
+      'LM311’in özelliği çıkış transistörünün hem kollektörünün (pin 7) hem emetörünün (pin 1) dışarı verilmesidir. Emetör V−’ye değil GND’ye bağlanırsa ±15 V ile beslenen bir analog devre doğrudan 0 / 5 V mantık sinyali üretir; emetör izleyici bağlantısıyla çıkış yukarı da sürülebilir. Çıkış 50 mA’e kadar akım yutar ve 40 V’a kadar gerilime dayanır: küçük röle ya da LED doğrudan sürülür.',
+      'BAL ve BAL/STB uçları giriş kayma gerilimini bir potla sıfırlamaya yarar; pin 6 GND’ye çekilirse çıkış kapanır (strobe). Hızlı karşılaştırıcılar yavaş değişen ya da gürültülü sinyallerde eşik civarında salınır: çıkıştan IN+’ya yüksek değerli bir direnç ile histerezis eklemek, girişlere 100 nF dekuplaj ve kısa topraklama uygulamada neredeyse zorunludur.',
+    ],
+    absmax: [
+      ['Toplam besleme V+ − V−', '36 V'],
+      ['Çıkış − V− gerilimi', '40 V'],
+      ['Diferansiyel giriş', '±30 V'],
+      ['Çıkış kısa devre süresi', '10 s'],
+      ['Güç kaybı (DIP)', '≈ 500 mW'],
+    ],
+    elec: [
+      ['Giriş kayma gerilimi', '25 °C', '—', '2', '7,5', 'mV'],
+      ['Giriş kutuplama akımı', '25 °C', '—', '100', '250', 'nA'],
+      ['Gerilim kazancı', '±15 V', '40', '200', '—', 'V/mV'],
+      ['Tepki süresi', '100 mV adım, 5 mV aşırı sürme', '—', '200', '—', 'ns'],
+      ['Doyum gerilimi', 'ISINK = 50 mA', '—', '0,75', '1,5', 'V'],
+      ['Besleme akımı', '±15 V', '—', '5,1', '7,5', 'mA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-8, 0,3" satır aralığı'],
+      ['Gövde', '≈ 9,8 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-8 (LM311D)'],
+    ],
+    formulas: [
+      { name: 'Karar', expr: 'IN+ > IN− ⇒ OUT kapalı (HIGH) · IN+ < IN− ⇒ OUT = GND', note: 'Açık kollektör: HIGH’ı pull-up belirler.' },
+      { name: 'Histerezis (evirmeyen)', expr: 'ΔV ≈ VOH · R1 / R2', note: 'R1 girişten IN+’ya, R2 OUT’tan IN+’ya.' },
+      { name: 'Üst eşik', expr: 'VH = Vref · (R1 + R2) / R2 − VOL · R1 / R2', note: 'VOL ≈ 0 V.' },
+      { name: 'Pull-up direnci', expr: 'Rpu ≥ VPU / Isink', note: 'Isink ≤ 50 mA; tipik 1 – 4,7 kΩ.' },
+    ],
+    example: {
+      title: '2,5 V eşikli, histerezisli seviye dedektörü',
+      given: ['Tek 5 V besleme, emetör GND’de, pull-up 1 kΩ', 'IN− = 2,5 V referans', 'R1 = 10 kΩ (sinyal → IN+), R2 = 1 MΩ (OUT → IN+)'],
+      steps: [
+        'Çıkış LOW iken (VOL ≈ 0) yükselen eşik: VH = 2,5 × (1 + 10 k / 1 M) = 2,5 × 1,01 = 2,525 V.',
+        'Çıkış HIGH iken (VOH ≈ 5 V) düşen eşik: VL = 2,525 − 5 × 10 k / 1 M = 2,525 − 0,05 = 2,475 V.',
+        'Histerezis ΔV = 50 mV: 50 mV’tan küçük gürültü çıkışı titretmez.',
+      ],
+      result: 'Yükselirken 2,525 V’ta HIGH, düşerken 2,475 V’ta LOW',
+    },
+    test: [
+      'V+ 5 V, V− ve GND (pin 1) → toprak. OUT’a 1 kΩ pull-up ve LED bağla.',
+      'IN−’yi iki 10 kΩ ile 2,5 V’a kur; IN+’ya pot bağla. Potu çevirince LED 2,5 V civarında keskin biçimde durum değiştirmeli.',
+      'Çıkış LOW iken OUT ile GND arasını ölç: 10 mA’de ≈ 0,2 – 0,4 V olmalı.',
+    ],
+    trouble: [
+      ['Çıkış eşik civarında titriyor/salınıyor', 'Histerezis yok, dekuplaj eksik. OUT → IN+ arasına 1 MΩ, beslemeye 100 nF koy.'],
+      ['Çıkış hiç HIGH olmuyor', 'Pull-up direnci yok ya da emetör (pin 1) boşta.'],
+      ['Mantık seviyesi negatif çıkıyor', 'Emetör V−’ye bağlı; mantık için pin 1’i GND’ye bağla.'],
+      ['Entegre ısınıyor', 'Çıkış 50 mA’den fazla yutuyor; pull-up direncini büyüt.'],
+    ],
+    equiv: [
+      ['LM393', 'Çift, yavaş (≈ 1,3 µs), az akım çeker; emetör dışarıda değil.'],
+      ['LM306 / LM319', 'Daha hızlı karşılaştırıcılar (≈ 40 – 80 ns).'],
+      ['TLV3501', 'Raydan raya, 4,5 ns itme-çekme çıkışlı modern karşılaştırıcı.'],
+    ],
+    sim: 'Simülatör LM311’i yüksek kazançlı (≈ 10⁵) yumuşak geçişli bir karşılaştırıcı olarak çözer: IN+ < IN− iken OUT ile GND (pin 1, emetör) arası ≈ 15 Ω doyum direnci gibi iletir, yutma akımı ≈ 60 mA’de sınırlanır; aksi halde çıkış açıktır. Besleme akımı ≈ 5 mA V+’dan V−’ye akar. BAL/STROBE uçları, giriş kayma gerilimi ve kutuplama akımı, tepki süresi ve salınım modellenmez; 36 V üstü besleme ve 50 mA üstü çıkış akımı uyarı verir.',
+  },
+
+  ne5532: {
+    overview: [
+      'NE5532, ses uygulamaları için tasarlanmış iki kanallı, düşük gürültülü bipolar op-amptır. Giriş gerilim gürültüsü 1 kHz’te ≈ 5 nV/√Hz’dir; bu, düşük empedanslı kaynaklarla (dinamik mikrofon, manyetik kafa, hat çıkışı) çalışırken TL072 gibi JFET op-amplardan belirgin biçimde daha sessiz olduğu anlamına gelir. 10 MHz kazanç-bant genişliği ve 9 V/µs eğim hızı ses bandında rahat bir pay bırakır.',
+      'Çıkış katı güçlüdür: ±15 V beslemede 600 Ω yükü ≈ ±12 – 13 V sürer, bu yüzden profesyonel ses ekipmanlarında hat sürücüsü ve kulaklık ön katı olarak yıllardır kullanılır. Bacak dizilimi LM358, TL072 ve NE5534 çiftleriyle aynıdır; kartta doğrudan değiştirilebilir. Bunun bedeli yüksek besleme akımı (iki kanal için ≈ 8 mA) ve bipolar girişin ≈ 200 nA kutuplama akımıdır.',
+      'İç kompanzasyonludur ama birim kazançta (gerilim izleyici) ve kapasitif yük altında salınmaya eğilimlidir; kazancı 3’ün üzerinde tutmak ya da çıkışa 47 – 100 Ω seri direnç koymak iyi uygulamadır. Simetrik ±5 – ±18 V beslemeyle çalışır; tek beslemede girişlerin VS/2 civarına kutuplanması gerekir. Mikser, RIAA ön yükselteci, aktif ton kontrolü ve filtreler tipik uygulamalarıdır.',
+    ],
+    absmax: [
+      ['Besleme', '±22 V'],
+      ['Diferansiyel giriş', '±0,5 V (iç koruma diyotları)'],
+      ['Giriş gerilimi', 'besleme rayları'],
+      ['Çıkış kısa devre', 'sürekli (sınırlı akım)'],
+    ],
+    elec: [
+      ['Giriş gürültü yoğunluğu', 'f = 1 kHz', '—', '5', '—', 'nV/√Hz'],
+      ['Kazanç-bant genişliği', '—', '—', '10', '—', 'MHz'],
+      ['Eğim hızı', '—', '—', '9', '—', 'V/µs'],
+      ['Giriş kayma gerilimi', '25 °C', '—', '0,5', '4', 'mV'],
+      ['Giriş kutuplama akımı', '25 °C', '—', '200', '800', 'nA'],
+      ['Çıkış salınımı', '±15 V, RL ≥ 600 Ω', '±12', '±13', '—', 'V'],
+      ['Besleme akımı (iki kanal)', '±15 V', '—', '8', '16', 'mA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-8, 0,3" satır aralığı'],
+      ['Gövde', '≈ 9,8 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-8 (NE5532D)'],
+    ],
+    formulas: [
+      { name: 'Eviren kazanç', expr: 'G = −Rf / Rin', note: 'Giriş direnci = Rin.' },
+      { name: 'Evirmeyen kazanç', expr: 'G = 1 + Rf / Rg', note: 'Birim kazançta salınım riski.' },
+      { name: 'Giriş gürültüsü (rms)', expr: 'vn = en · √B', note: 'en = 5 nV/√Hz, B = 20 kHz ⇒ ≈ 0,71 µV.' },
+      { name: 'Güç bant genişliği', expr: 'fp = SR / (2π · Vp)', note: '9 V/µs, 10 V tepe ⇒ ≈ 143 kHz.' },
+    ],
+    example: {
+      title: 'Dinamik mikrofon için eviren ön yükselteç',
+      given: ['±15 V besleme', 'Rin = 2,2 kΩ, Rf = 100 kΩ', 'Giriş tepe değeri 50 mV'],
+      steps: [
+        'G = −100 k / 2,2 k ≈ −45,5 (≈ 33,2 dB).',
+        'Çıkış tepe değeri 0,05 × 45,5 ≈ 2,27 V: ±13 V salınımın çok altında, bol pay var.',
+        '20 kHz bantta girişe indirgenmiş gürültü ≈ 5 nV/√Hz × √20 000 ≈ 0,71 µV rms (direnç gürültüsü hariç).',
+      ],
+      result: 'Kazanç ≈ 45,5; 50 mV giriş → ≈ 2,27 V tepe çıkış',
+    },
+    test: [
+      '±15 V besle; birinci kanalı ×−10 eviren yükselteç kur (1 kΩ / 10 kΩ), IN1+ → GND.',
+      'Girişe 0,5 V DC ver: çıkış ≈ −5,0 V olmalı; 600 Ω yük bağlayınca neredeyse değişmemeli.',
+      'Girişi kısa devre et: çıkış birkaç mV’ta kalmalı. Osiloskopta salınım görülürse çıkışa 100 Ω seri direnç ekle.',
+    ],
+    trouble: [
+      ['Çıkışta yüksek frekanslı salınım', 'Birim kazanç, uzun kablo/kapasitif yük. Kazancı artır, çıkışa 47 – 100 Ω seri direnç, beslemeye 100 nF.'],
+      ['Çıkışta DC kayma', 'Kutuplama akımı (≈ 200 nA) yüksek dirençlerde gerilim düşürür. IN+’ya da aynı eşdeğer direnci koy ya da girişte kuplaj kondansatörü kullan.'],
+      ['Tek beslemede ses kırpılıyor', 'Girişler VS/2’ye kutuplanmamış; bölücü + kuplaj kondansatörü ekle.'],
+      ['Besleme akımı beklenenden yüksek', 'NE5532 iki kanalda ≈ 8 mA çeker; pille uzun çalışacak devre için TL072 ya da OPA1678 seç.'],
+    ],
+    equiv: [
+      ['NE5534', 'Tek kanallı, dış kompanzasyonlu, biraz daha az gürültülü.'],
+      ['TL072', 'Aynı bacaklar, JFET giriş: yüksek empedanslı kaynaklara uygun, daha gürültülü.'],
+      ['OPA2134 / OPA1612', 'Daha düşük bozulmalı modern ses op-ampları (FET / bipolar).'],
+    ],
+    sim: 'Simülatör her kanalı yumuşak doyumlu bir op-amp olarak çözer: açık çevrim kazancı ≈ 10⁴, çıkış direnci 0,3 Ω, çıkış raylara ≈ 1,8 V yaklaşır; besleme akımı ≈ 8 mA. Girişler ideal (akım çekmez); gürültü, kayma gerilimi, kutuplama akımı, frekans tepkisi, eğim hızı, kısa devre akım sınırlaması ve birim kazanç salınımı modellenmez. Kullanılmayan kanal (uçları boşta) hesaba girmez; 44 V üstü besleme uyarı verir.',
+  },
+
+  ca3140: {
+    overview: [
+      'CA3140, giriş katında PMOS (MOSFET) transistörler kullanan tek kanallı bir op-amptır. MOSFET kapısından akım akmadığı için giriş kutuplama akımı ≈ 10 pA, giriş direnci ≈ 1,5 TΩ düzeyindedir. Bu, megaohm’luk kaynakları (pH elektrodu, iyon seçici elektrot, fotodiyot, piezo) ya da çok yüksek değerli zamanlama dirençlerini yüklemeden ölçebilmek demektir; µA741’de aynı devre onlarca milivolt hata üretir.',
+      'Giriş ortak mod aralığı negatif besleme rayının 0,5 V altına kadar iner ve çıkış katı da negatif raya çok yaklaşır; bu yüzden tek beslemeli (ör. 5 – 12 V) devrelerde 0 V’a yakın sinyalleri doğru işler. Pozitif yönde ise çıkış V+’ya ≈ 2 – 3 V’tan fazla yaklaşamaz. 4,5 MHz kazanç-bant genişliği ve 9 V/µs eğim hızıyla 741’den çok daha hızlıdır.',
+      'Bacak dizilimi endüstri standardı tek op-amp dizilimidir (pin 2 IN−, 3 IN+, 4 V−, 6 OUT, 7 V+); pin 1 ve 5 kayma ayarı, pin 8 strobe içindir. Tipik uygulamalar: tepe dedektörü ve örnekle-tut (kondansatör uzun süre boşalmaz), saniyelerden dakikalara uzanan RC zamanlayıcılar, yüksek empedanslı tamponlar ve tek beslemeli aktif filtreler. MOSFET girişi statik elektriğe çok duyarlıdır.',
+    ],
+    absmax: [
+      ['Toplam besleme', '36 V (±18 V)'],
+      ['Diferansiyel giriş', '±8 V'],
+      ['Giriş gerilimi', 'V− − 0,5 … V+ + 8 V'],
+      ['Giriş akımı (koruma)', '1 mA'],
+      ['Çıkış kısa devre', 'sürekli (V+ ≤ 15 V iken)'],
+    ],
+    elec: [
+      ['Giriş kutuplama akımı', '±15 V, 25 °C', '—', '10', '50', 'pA'],
+      ['Giriş kayma gerilimi', '25 °C', '—', '5', '15', 'mV'],
+      ['Açık çevrim kazancı', 'RL ≥ 2 kΩ', '86', '100', '—', 'dB'],
+      ['Kazanç-bant genişliği', '—', '—', '4,5', '—', 'MHz'],
+      ['Eğim hızı', '—', '—', '9', '—', 'V/µs'],
+      ['Çıkış salınımı (tek 5 V)', 'RL = 2 kΩ', '—', '0,13 … 3', '—', 'V'],
+      ['Besleme akımı', '±15 V', '—', '4', '6', 'mA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-8, 0,3" satır aralığı (CA3140EZ)'],
+      ['Gövde', '≈ 9,8 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-8 (CA3140M)'],
+    ],
+    formulas: [
+      { name: 'Kaynak direncinde hata', expr: 'Verr = IB · Rs', note: '10 pA × 10 MΩ = 0,1 mV.' },
+      { name: 'RC zaman sabiti', expr: 'τ = R · C', note: '10 MΩ × 10 µF = 100 s.' },
+      { name: 'Evirmeyen kazanç', expr: 'G = 1 + Rf / Rg', note: 'Tek beslemede çıkış aralığı ≈ 0,1 V … V+ − 2,5 V.' },
+    ],
+    example: {
+      title: '10 MΩ kaynakla tampon: CA3140 ve µA741 karşılaştırması',
+      given: ['Kaynak direnci Rs = 10 MΩ', 'CA3140: IB ≈ 10 pA', 'µA741: IB ≈ 80 nA'],
+      steps: [
+        'CA3140 hatası: 10 pA × 10 MΩ = 0,1 mV.',
+        'µA741 hatası: 80 nA × 10 MΩ = 0,8 V — ölçümü tamamen bozar.',
+        'Aynı 10 MΩ ile 10 µF RC zamanlayıcıda τ = 100 s; giriş akımı kondansatöre göre ihmal edilebilir kaldıkça süre hesaba uyar.',
+      ],
+      result: 'CA3140 ile hata 0,1 mV; 741 ile 0,8 V — 8000 kat fark',
+    },
+    test: [
+      'Tek 9 V besle; gerilim izleyici kur (OUT → IN−). IN+’ya 10 MΩ seri dirençle 1 V uygula.',
+      'Çıkış 1 V ± birkaç mV olmalı (10 MΩ’da gerilim düşümü görülmez).',
+      'Girişi GND’ye al: çıkış 0,1 V’un altına inmeli; girişi 9 V’a al: çıkış ≈ 6,5 V’ta doymalı.',
+    ],
+    trouble: [
+      ['Entegre takar takmaz bozuldu', 'Statik boşalma MOSFET girişi deldi. Topraklı bileklik, iletken köpük kullan.'],
+      ['Çıkış 0 V civarında kayık', 'Kayma gerilimi ≈ 5 mV. Pin 1–5 arasına 10 kΩ pot, orta ucu V−’ye.'],
+      ['Çıkış yukarıda erken doyuyor', 'CA3140 V+’ya ≈ 2 – 3 V yaklaşabilir; raydan raya gerekiyorsa CA3130 ya da MCP6001 seç.'],
+      ['Yüksek empedanslı girişte gürültü/kayma', 'Kart kaçakları (nem, akı artığı) pA düzeyini aşar; kartı temizle, koruma halkası (guard) kullan.'],
+    ],
+    equiv: [
+      ['CA3130', 'CMOS çıkış (raydan raya), dış kompanzasyon; 16 V’a kadar.'],
+      ['TL071', 'JFET giriş (≈ 30 pA), daha az gürültü; girişler negatif raya inemez.'],
+      ['LMC6001 / MCP6041', 'fA düzeyi giriş akımlı modern CMOS op-amplar.'],
+    ],
+    sim: 'Simülatör CA3140’ı ideal girişli (akım çekmeyen) yumuşak doyumlu bir op-amp olarak çözer: açık çevrim kazancı ≈ 10⁴, çıkış direnci 60 Ω, çıkış negatif raya ≈ 0,1 V, pozitif raya ≈ 2,5 V yaklaşır; besleme akımı ≈ 4 mA. Kayma gerilimi, kayma ayarı ve strobe uçları, giriş ortak mod sınırları, frekans tepkisi ve statik hasar modellenmez; 36 V üstü besleme uyarı verir.',
+  },
+
+  ina128: {
+    overview: [
+      'INA128, üç op-amplı klasik enstrümantasyon yükseltecinin tek kılıfta, lazerle ayarlanmış dirençlerle üretilmiş halidir. İki giriş tamponu, aralarına bağlanan tek bir RG direnci üzerinden kazanç sağlar; üçüncü op-amp (fark yükselteci) bu farkı tek uçlu çıkışa çevirir ve REF ucundaki gerilime ekler. Kazanç G = 1 + 50 kΩ / RG formülüyle tek dirençle 1’den 10 000’e kadar ayarlanır.',
+      'Asıl gücü ortak mod bastırmadır: iki girişte ortak olan gerilim (köprünün yarı besleme gerilimi, şebeke vızıltısı, toprak farkı) kazanç almaz ve fark katında birbirini götürür; G ≥ 100’de CMRR ≥ 120 dB’dir. Giriş akımı ≈ 2 nA, kayma gerilimi on mikrovoltlar düzeyindedir. Bu sayede yük hücresi, gerinim ölçer, basınç sensörü köprüleri, termokupl ve biyopotansiyel (EKG) gibi milivoltluk fark sinyalleri doğrudan ölçülür.',
+      'Besleme ±2,25 – ±18 V’tur; tek beslemeyle kullanılırken girişlerin ve çıkışın raylardan ≈ 1 – 1,5 V içeride kalması gerekir, bu yüzden REF genellikle VS/2’ye (düşük empedanslı bir tamponla) bağlanır. RG için düşük sıcaklık katsayılı metal film direnç kullanılmalıdır; INA129 aynı entegrenin 49,4 kΩ’luk kazanç formülüyle (AD620 uyumlu) sürümüdür.',
+    ],
+    absmax: [
+      ['Besleme', '±18 V'],
+      ['Analog giriş gerilimi', '±40 V (iç koruma)'],
+      ['Çıkış kısa devre', 'sürekli (toprağa)'],
+      ['Çalışma sıcaklığı', '−40 … +85 °C'],
+    ],
+    elec: [
+      ['Kazanç denklemi hatası', 'G = 100', '—', '±0,05', '±0,5', '%'],
+      ['Ortak mod bastırma', 'G = 100', '120', '130', '—', 'dB'],
+      ['Giriş kayma gerilimi', 'G = 1000, 25 °C', '—', '±10 + 100/G', '±50 + 500/G', 'µV'],
+      ['Giriş kutuplama akımı', '25 °C', '—', '±2', '±5', 'nA'],
+      ['Bant genişliği', 'G = 100', '—', '200', '—', 'kHz'],
+      ['Çıkış salınımı', 'RL = 10 kΩ', '(V−) + 1,4', '—', '(V+) − 1,4', 'V'],
+      ['Sükunet akımı', '±15 V', '—', '±700', '±750', 'µA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-8, 0,3" satır aralığı (INA128PA)'],
+      ['Gövde', '≈ 9,8 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-8 (INA128UA)'],
+    ],
+    formulas: [
+      { name: 'Kazanç', expr: 'G = 1 + 50 kΩ / RG', note: 'RG yoksa G = 1.' },
+      { name: 'Gerekli RG', expr: 'RG = 50 kΩ / (G − 1)', note: 'En yakın %1 değere yuvarla.' },
+      { name: 'Çıkış', expr: 'VO = G · (V+IN − V−IN) + VREF', note: 'Raylara ≈ 1,2 – 1,4 V’tan fazla yaklaşamaz.' },
+      { name: 'Köprü çıkışı', expr: 'Vfark = S · Vuyarma', note: 'S: yük hücresi duyarlılığı (mV/V).' },
+    ],
+    example: {
+      title: 'Yük hücresi (2 mV/V) için kazanç seçimi',
+      given: ['Uyarma 5 V, duyarlılık 2 mV/V ⇒ tam ölçek 10 mV', 'İstenen çıkış ≈ 4 V (ADC 0 – 5 V)', '±12 V besleme, REF = GND'],
+      steps: [
+        'G = 4 V / 10 mV = 400 ⇒ RG = 50 kΩ / 399 ≈ 125,3 Ω.',
+        'En yakın %1 değer 124 Ω ⇒ G = 1 + 50 000 / 124 ≈ 404,2.',
+        'Tam ölçekte VO = 404,2 × 10 mV ≈ 4,04 V; ortak mod 2,5 V çıkışa geçmez.',
+      ],
+      result: 'RG = 124 Ω, tam yükte ≈ 4,04 V çıkış',
+    },
+    test: [
+      '±12 V besle, REF → GND, RG’ye 500 Ω bağla (G = 101).',
+      'İki girişi birleştirip 2,5 V ver: çıkış ≈ 0 V (ortak mod bastırılır).',
+      'V+IN’i 10 mV daha yükseğe al (bölücü ile): çıkış ≈ 1,01 V olmalı. RG’yi sökünce ≈ 10 mV’a inmeli (G = 1).',
+    ],
+    trouble: [
+      ['Çıkış bir raya dayanıyor', 'Girişlerin DC dönüş yolu yok (yüzen kaynak). Her girişten GND’ye 1 MΩ – 10 MΩ ekle.'],
+      ['Ortak mod bastırma kötü', 'REF ucu bölücüyle sürülüyor; REF’e düşük empedanslı (op-amp tamponlu) gerilim ver.'],
+      ['Kazanç hesaptan farklı', 'RG ile seri kablo/kontak direnci (G = 1000’de RG ≈ 50 Ω) etkili; RG’yi doğrudan pin 1–8’e lehimle.'],
+      ['Tek beslemede çıkış 0 V civarında kırpılıyor', 'Çıkış V−’ye 1,2 V’tan yaklaşamaz; REF’i VS/2’ye taşı.'],
+    ],
+    equiv: [
+      ['INA129', 'Aynı kılıf; G = 1 + 49,4 kΩ / RG (AD620 uyumlu).'],
+      ['AD620', 'Analog Devices eşdeğeri, G = 1 + 49,4 kΩ / RG.'],
+      ['INA333 / AD8237', 'Düşük gerilimli (1,8 – 5,5 V) raydan raya modern enstrümantasyon yükselteçleri.'],
+    ],
+    sim: 'Simülatör üç op-amplı yapıyı davranışsal çözer: RG ve RG′ uçları girişlerin gerilimine eşitlenir, RG’den akan akım 2 × 25 kΩ iç dirençlerde kazanca çevrilir; çıkış VREF + (V+IN − V−IN)·G, raylara 1,2 V yaklaşacak biçimde yumuşak doyar (Rçıkış ≈ 10 Ω, ±25 mA sınırı). Girişler ve REF ideal (akım çekmez); ortak mod bastırma sonsuz kabul edilir. Kayma gerilimi, gürültü, bant genişliği ve giriş ortak mod sınırları modellenmez; 36 V üstü besleme ve çıkış doyumu uyarı verir.',
+  },
+
+  tda2030: {
+    overview: [
+      'TDA2030A, ST’nin Pentawatt (beş bacaklı TO-220) kılıflı monolitik ses güç yükseltecidir. İçeride fark girişli bir yükselteç ve AB sınıfı tamamlayıcı güç çıkış katı vardır; dışarıdan bakıldığında çok büyük çıkış akımı verebilen bir op-amp gibi davranır. Kazanç, OUT’tan IN−’ye giden geri besleme direnci ile IN−’den toprağa giden direnç belirler (datasheet uygulaması 22 kΩ / 680 Ω ≈ 30 dB).',
+      'Simetrik ±6 – ±22 V ya da tek 12 – 44 V beslemeyle çalışır; ±14 V ve 4 Ω’da ≈ 14 W (%0,5 THD) verir. Çıkış akımı 3,5 A’de dahili olarak sınırlanır, kılıf aşırı ısındığında termal koruma yükselteci kapatır; bu korumalar onu hobi amplifikatörlerinin, aktif hoparlörlerin ve subwoofer katlarının vazgeçilmezi yapmıştır. Köprü (BTL) bağlantıyla iki entegreden ≈ 30 W alınır.',
+      'Metal sekme −VS’ye (pin 3) bağlıdır: simetrik beslemede soğutucu yalıtkan pul ve burç olmadan takılırsa soğutucu negatif beslemede olur ve kasaya değdiğinde kısa devre oluşur. Kararlılık için çıkışa 1 Ω + 220 nF (Zobel), beslemelere bacaklara yakın 100 nF + 100 µF ve endüktif hoparlör yükü için çıkıştan beslemelere iki koruma diyotu (1N4001) önerilir.',
+    ],
+    absmax: [
+      ['Besleme', '±22 V (44 V)'],
+      ['Giriş gerilimi', 'VS'],
+      ['Diferansiyel giriş', '±15 V'],
+      ['Çıkış tepe akımı', '3,5 A (dahili sınırlı)'],
+      ['Güç kaybı', '20 W (TC = 90 °C)'],
+    ],
+    elec: [
+      ['Çıkış gücü', '±14 V, 4 Ω, %0,5 THD', '12', '14', '—', 'W'],
+      ['Çıkış gücü', '±14 V, 8 Ω, %0,5 THD', '8', '9', '—', 'W'],
+      ['Açık çevrim kazancı', '—', '—', '80', '—', 'dB'],
+      ['Giriş direnci', 'pin 1', '0,5', '5', '—', 'MΩ'],
+      ['Sükunet akımı', '±14 V', '—', '50', '80', 'mA'],
+      ['Bant genişliği (−3 dB)', 'G = 30 dB, 4 Ω', '—', '10 Hz – 140 kHz', '—', '—'],
+    ],
+    package: [
+      ['Kılıf', 'Pentawatt-5, dik montaj (V)'],
+      ['Gövde', '≈ 10,4 × 9 × 4,6 mm, sekme 1,3 mm, toplam yükseklik ≈ 15,6 mm'],
+      ['Bacak aralığı', '1,7 mm; iki sıra bükülü (1-3-5 / 2-4)'],
+      ['Sekme', '−VS’ye bağlı, Ø 3,75 mm vida deliği'],
+    ],
+    formulas: [
+      { name: 'Kapalı çevrim kazancı', expr: 'G = 1 + Rf / Rg', note: '22 kΩ / 680 Ω ⇒ ≈ 33,4 (30,5 dB).' },
+      { name: 'Sinüs çıkış gücü', expr: 'P = Vp² / (2 · RL)', note: 'Vp: kırpılmadan önceki tepe gerilimi.' },
+      { name: 'Tam güç için giriş', expr: 'Vgiriş,rms = Vp / (G · √2)', note: 'Ses kaynağının seviyesiyle karşılaştır.' },
+      { name: 'Alt kesim (tek besleme)', expr: 'fc = 1 / (2π · RL · Cçıkış)', note: '4 Ω, 2200 µF ⇒ ≈ 18 Hz.' },
+    ],
+    example: {
+      title: '±14 V, 4 Ω için kazanç ve giriş seviyesi',
+      given: ['Hedef 14 W, 4 Ω', 'Rf = 22 kΩ, Rg = 680 Ω', 'Ses kaynağı hat seviyesi (≈ 0,3 V rms)'],
+      steps: [
+        '14 W için Vp = √(2 × 14 × 4) ≈ 10,58 V.',
+        'G = 1 + 22 k / 680 ≈ 33,35 (≈ 30,5 dB).',
+        'Gereken giriş tepe değeri 10,58 / 33,35 ≈ 0,317 V ⇒ ≈ 0,224 V rms; hat seviyesi yeterli.',
+      ],
+      result: '≈ 0,22 V rms giriş tam gücü verir; daha güçlü kaynakta girişe ses potu konur',
+    },
+    test: [
+      '±12 V besle, 22 kΩ / 680 Ω geri besleme kur, IN−’nin topraklı direncine seri 22 µF koy (DC kazanç 1 olsun).',
+      'Giriş GND’de iken çıkış 0 V ± birkaç on mV olmalı; sükunet akımı ≈ 40 – 60 mA.',
+      'Girişe 100 mV DC (ya da 1 kHz sinüs) ver: çıkış ≈ 33 kat büyümeli; 8 Ω yükte kırpılma ≈ ±10 V civarında başlamalı.',
+    ],
+    trouble: [
+      ['Hoparlörden vızıltı/salınım', 'Zobel ağı ve dekuplaj eksik ya da toprak döngüsü. 1 Ω + 220 nF, yıldız topraklama.'],
+      ['Entegre kısa sürede kapanıyor', 'Termal koruma: soğutucu küçük ya da yük empedansı çok düşük (< 4 Ω).'],
+      ['Soğutucuya dokununca kıvılcım/sigorta', 'Sekme −VS’de; yalıtkan pul ve burç kullan.'],
+      ['Çıkışta DC kayma', 'IN− topraklı direncine seri kondansatör yok; DC kazanç 33 kat kaymayı büyütür.'],
+    ],
+    equiv: [
+      ['LM1875', 'Benzer TO-220-5 kılıf ve bacaklar, ≈ 20 W, daha düşük bozulma.'],
+      ['TDA2050', 'Aynı bacaklar, ≈ 32 W (±22 V, 4 Ω).'],
+      ['TDA2003 / TDA2040', 'Daha düşük gerilimli (2003, tek besleme) ya da daha güçlü (2040) Pentawatt kardeşler.'],
+    ],
+    sim: 'Simülatör TDA2030A’yı yüksek akımlı bir op-amp olarak çözer: küçük sinyal açık çevrim kazancı ≈ 5·10³, çıkış direnci 0,05 Ω, çıkış raylara ≈ 1,6 V yaklaşır; sükunet akımı 50 mA. Çıkış transistörlerinin ısısı (V+ − VO)·I olarak hesaplanır ve 2 W üstünde soğutucu uyarısı verilir; 3,4 A üstü akımda akım sınırı uyarısı çıkar ama akım fiilen kırpılmaz. Termal kapanma, frekans tepkisi, bozulma ve sekmenin −VS’ye bağlı olması elektriksel olarak modellenmez.',
+  },
+
+  lm334: {
+    overview: [
+      'LM334, üç uçlu ayarlı akım kaynağıdır: R ucu ile V− arasına bağlanan tek bir direnç (RSET), V+’dan girip V−’den çıkan toplam akımı belirler. Akım 1 µA ile 10 mA arasında ayarlanabilir ve uçlar arasındaki gerilim 1 V ile 40 V arasında değişse de neredeyse sabit kalır (≈ %0,02/V). Böylece bir seri direncin yapamayacağı şekilde, besleme gerilimi oynasa bile yük akımını sabit tutar.',
+      'İç devre R ile V− arasındaki gerilimi mutlak sıcaklıkla orantılı tutar: 25 °C’de ≈ 64 mV (227 µV/K × 298 K’nin bir kısmı) ve toplam akım ISET ≈ 67,7 mV / RSET olur. Bu sıcaklık bağımlılığı (+%0,336/°C) çoğu uygulamada dikkat edilmesi gereken bir hata kaynağıdır; ama aynı özellik sayesinde LM334, akımı 10 kΩ üzerinden okunarak ≈ 10 mV/K çıkışlı basit bir sıcaklık algılayıcıya dönüşür. Sıcaklıktan bağımsız akım için datasheet’teki diyot ve ikinci dirençle dengeleme devresi kullanılır.',
+      'Tipik kullanım alanları: LED’leri besleme geriliminden bağımsız parlaklıkta sürmek (pil boşalırken parlaklık sabit kalır), köprü sensörlerini, termistörleri ve RTD’leri sabit akımla uyarmak, zener diyot ve referanslara sabit kutuplama akımı vermek, şarj için damla akım kaynağı. Ters bağlanmaya 20 V’a kadar dayanır.',
+    ],
+    absmax: [
+      ['V+ − V− ileri gerilim', '40 V'],
+      ['V+ − V− ters gerilim', '20 V'],
+      ['R ucu gerilimi', '5 V'],
+      ['Ayar akımı', '10 mA'],
+      ['Güç kaybı', '400 mW'],
+    ],
+    elec: [
+      ['Akım ayar aralığı', '—', '0,001', '—', '10', 'mA'],
+      ['Ayar hatası', 'ISET = 1 mA, 25 °C', '—', '±3', '±6', '%'],
+      ['Gerilim düzenlemesi', '1,5 – 5 V, ISET ≤ 1 mA', '—', '0,02', '0,05', '%/V'],
+      ['Gerilim düzenlemesi', '5 – 40 V, ISET ≤ 1 mA', '—', '0,01', '0,03', '%/V'],
+      ['Uyum gerilimi (en az)', 'ISET ≤ 1 mA', '—', '0,8', '1', 'V'],
+      ['Sıcaklık katsayısı', '—', '—', '+0,336', '—', '%/°C'],
+    ],
+    package: [
+      ['Kılıf', 'TO-92 (LM334Z)'],
+      ['Gövde', 'Ø ≈ 4,8 mm, yükseklik ≈ 4,8 mm'],
+      ['Bacak aralığı', '1,27 mm (2,54 mm’ye açılmış)'],
+      ['Diğer kılıflar', 'SOIC-8 (LM334M), TO-46 metal (LM134H)'],
+    ],
+    formulas: [
+      { name: 'Ayar akımı', expr: 'ISET ≈ 67,7 mV / RSET', note: '25 °C; sıcaklıkla orantılı.' },
+      { name: 'Sıcaklık bağımlılığı', expr: 'ISET(T) = ISET(25 °C) · T / 298 K', note: 'T kelvin cinsinden.' },
+      { name: 'Gerekli direnç', expr: 'RSET = 67,7 mV / I', note: '1 mA ⇒ 67,7 Ω (68 Ω).' },
+      { name: 'Güç kaybı', expr: 'P = (VS − Vyük) · ISET', note: '400 mW sınırını aşma.' },
+    ],
+    example: {
+      title: '12 V ile LED’i ≈ 5 mA sabit akımla sürmek',
+      given: ['Besleme 12 V (10 – 14 V arası oynuyor)', 'LED Vf ≈ 2 V', 'Hedef ≈ 5 mA'],
+      steps: [
+        'RSET = 67,7 mV / 5 mA ≈ 13,5 Ω ⇒ E24 değeri 13 Ω: ISET = 67,7 mV / 13 Ω ≈ 5,21 mA.',
+        'LM334 üzerindeki gerilim 12 − 2 = 10 V; P = 10 V × 5,21 mA ≈ 52 mW (sınırın çok altında).',
+        'Besleme 10 – 14 V arasında oynasa da akım %0,1’den az değişir; seri dirençli çözümde ±%20 değişirdi.',
+      ],
+      result: '13 Ω ile ≈ 5,2 mA, beslemeden bağımsız sabit LED parlaklığı',
+    },
+    test: [
+      'V+’yı 5 V’a, R ile V− arasına 68 Ω, V−’den GND’ye 1 kΩ yük bağla.',
+      '1 kΩ üzerindeki gerilim ≈ 1,0 V olmalı (≈ 1 mA).',
+      'Beslemeyi 12 V’a çıkar: yük gerilimi neredeyse değişmemeli; LM334’ü parmakla ısıtınca akım hafifçe artmalı.',
+    ],
+    trouble: [
+      ['Akım ayarlanandan düşük', 'Uçlar arası 1 V’un altında (uyum gerilimi). Beslemeyi artır ya da yük direncini küçült.'],
+      ['Akım ısındıkça artıyor', 'Doğal +%0,336/°C katsayısı. Datasheet’teki diyotlu dengeleme devresini kullan.'],
+      ['Akım çok yüksek, entegre ısınıyor', 'RSET çok küçük (< 6,8 Ω ⇒ > 10 mA) ya da R ucu doğrudan V−’ye kısa.'],
+      ['Akım hiç akmıyor', 'Ters bağlantı (V+ / V− karışık) ya da R ucu boşta.'],
+    ],
+    equiv: [
+      ['LM134 / LM234', 'Aynı entegre, daha geniş sıcaklık aralığı ve sıkı tolerans.'],
+      ['JFET + direnç (J201)', 'İki uçlu basit akım kaynağı; değer JFET’e göre dağınık.'],
+      ['LM317 + direnç', '1,25 V / R ile 10 mA – 1,5 A akım kaynağı; ≈ 3 V uyum gerilimi.'],
+    ],
+    sim: 'Simülatör LM334’ü yüksek kazançlı bir akım düzenleyici olarak çözer: R ile V− arasındaki gerilimi ≈ 64 mV’ta tutacak akımı V+’dan çeker; toplam akım 67,7 mV / RSET olur ve bunun 1/18’i V− ucundan çıkar. Uçlar arası ≈ 0,8 – 1 V altında akım yumuşakça çöker (uyum gerilimi). Sıcaklık bağımlılığı (25 °C sabit) ve ters gerilim davranışı modellenmez; 10 mA, 40 V ve düşük uyum gerilimi uyarı verir.',
+  },
+
+  lm385: {
+    overview: [
+      'LM385-1.2, iki uçlu mikroakım bant aralığı (band-gap) gerilim referansıdır. Bir zener diyot gibi seri dirençle beslenir ve uçlarında 1,235 V’u ±%1 (ya da ±%2) doğrulukla tutar. Zener diyotlardan farkı çok küçük akımlarda da çalışmasıdır: 15 µA ile 20 mA arasındaki her akımda gerilim yalnız birkaç milivolt değişir, sıcaklık katsayısı ≈ 20 ppm/°C’dir.',
+      'Bant aralığı çekirdeği, iki transistörün baz-emetör gerilimleri arasındaki sıcaklıkla artan farkı (PTAT), sıcaklıkla azalan bir VBE’ye ekleyerek silisyumun bant aralığına yakın, sıcaklığa duyarsız bir gerilim üretir. Fazla akım entegre üzerinden toprağa akıtılır (şönt regülatör): bu yüzden çıkış yük akımı, besleme direncinden gelen akımdan küçük kalmalıdır.',
+      'Mikroamper düzeyindeki çalışma akımı onu pille çalışan ölçü aletlerinin, ADC ve karşılaştırıcı referanslarının, pil düşük uyarı devrelerinin doğal seçeneği yapar: 9 V pilden 75 kΩ ile ≈ 100 µA çeken bir referans, pil boşalıp 7 V’a indiğinde bile çalışmayı sürdürür. LM385-2.5 aynı ailenin 2,5 V’luk, LM385-ADJ ise ayarlı üyesidir.',
+    ],
+    absmax: [
+      ['Ters (çalışma) akımı', '30 mA'],
+      ['İleri akım', '10 mA'],
+      ['Çalışma sıcaklığı', '0 … +70 °C (LM385)'],
+      ['Güç kaybı (TO-92)', '≈ 500 mW'],
+    ],
+    elec: [
+      ['Referans gerilimi', 'IR = 100 µA, 25 °C', '1,223', '1,235', '1,247', 'V'],
+      ['En küçük çalışma akımı', '25 °C', '—', '8', '15', 'µA'],
+      ['Gerilim değişimi', '15 µA ≤ IR ≤ 1 mA', '—', '—', '1', 'mV'],
+      ['Gerilim değişimi', '1 mA ≤ IR ≤ 20 mA', '—', '—', '20', 'mV'],
+      ['Dinamik direnç', 'IR = 100 µA', '—', '0,6', '—', 'Ω'],
+      ['Sıcaklık katsayısı', 'IR = 100 µA', '—', '20', '—', 'ppm/°C'],
+    ],
+    package: [
+      ['Kılıf', 'TO-92 (LM385Z-1.2)'],
+      ['Gövde', 'Ø ≈ 4,8 mm, yükseklik ≈ 4,8 mm'],
+      ['Bacak aralığı', '1,27 mm (2,54 mm’ye açılmış)'],
+      ['Diğer kılıflar', 'SOIC-8, SOT-23'],
+    ],
+    formulas: [
+      { name: 'Seri direnç', expr: 'R = (VS − 1,235 V) / (IR + Iyük)', note: 'IR ≥ 15 µA kalmalı.' },
+      { name: 'En düşük besleme', expr: 'VS,min = 1,235 V + R · (15 µA + Iyük)', note: 'Pil boşalırken denetle.' },
+      { name: 'Güç kaybı', expr: 'P = 1,235 V · IR', note: '20 mA’de ≈ 25 mW.' },
+    ],
+    example: {
+      title: '9 V pil ile 100 µA referans',
+      given: ['VS = 9 V (taze pil)', 'Hedef IR ≈ 100 µA, yük akımı ≈ 0 (ADC girişi)', 'Pil 7 V’a kadar boşalabilir'],
+      steps: [
+        'R = (9 − 1,235) / 100 µA = 77,65 kΩ ⇒ en yakın standart 75 kΩ: IR = 7,765 V / 75 kΩ ≈ 103,5 µA.',
+        'Pil 7 V’a düşünce IR = (7 − 1,235) / 75 kΩ ≈ 76,9 µA: hâlâ 15 µA’in çok üstünde.',
+        'Akım 103 µA’den 77 µA’e inerken referans gerilimi 1 mV’tan az değişir.',
+      ],
+      result: '75 kΩ seri dirençle 1,235 V; pil 7 V’a inse de referans korunur',
+    },
+    test: [
+      '9 V ile 47 kΩ seri direnç üzerinden KATOT’u besle, ANOT’u GND’ye bağla.',
+      'Uçlarda 1,223 – 1,247 V ölçülmeli (≈ 165 µA).',
+      'Seri direnci 1 kΩ’a düşür (≈ 7,8 mA): gerilim birkaç mV’tan fazla değişmemeli.',
+    ],
+    trouble: [
+      ['Gerilim 1,235 V’tan düşük', 'Akım 15 µA’in altında ya da yük fazla akım çekiyor. Seri direnci küçült.'],
+      ['Gerilim ≈ 0,6 V', 'Ters bağlı: diyot gibi iletiyor. KATOT (+) pozitif tarafa.'],
+      ['Çıkışta salınım', 'Uçlara büyük kondansatör bağlanmış; 1 µF’ın altında tut ya da hiç koyma.'],
+      ['Değer zamanla kayıyor', 'Termal gerilme ve lehim ısısı. Bacakları kısa kesme, ısınmadan uzak yerleştir.'],
+    ],
+    equiv: [
+      ['LM4040-1.2 / LM4041', 'Daha hassas (±%0,1) şönt referanslar, SOT-23 / TO-92.'],
+      ['LM385-2.5', 'Aynı aile, 2,5 V; 20 µA’den itibaren çalışır.'],
+      ['TL431', 'Ayarlı 2,495 – 36 V şönt referans; ≈ 1 mA en düşük akım.'],
+    ],
+    sim: 'Simülatör LM385-1.2’yi keskin dizlemeli bir ters kırılma diyodu gibi çözer: 1,235 V’ta 100 µA, akım her ≈ 0,5 mV’ta e kat artar (15 µA’de ≈ 1,234 V, 10 mA’de ≈ 1,237 V); ters bağlanınca bir silisyum diyot gibi ≈ 0,65 V’ta iletir. Sıcaklık katsayısı, uzun süreli kayma, gürültü ve büyük kondansatörle salınım modellenmez; 20 mA üstü, 15 µA altı akım ve ters bağlantı uyarı verir.',
+  },
+
+  uln2803: {
+    overview: [
+      'ULN2803A, sekiz NPN Darlington transistör çiftinden oluşan açık kollektörlü bir güç anahtarı dizisidir. Her kanalın tabanında 2,7 kΩ seri direnç bulunur; bu yüzden 5 V ya da 3,3 V mantık çıkışları (Arduino, 74HC595) doğrudan bağlanır. Giriş HIGH olunca o kanalın çıkışı yükü GND’ye çeker ve 500 mA’e kadar akım yutar; çıkışlar 50 V’a kadar gerilime dayanır.',
+      'ULN2003A’nın (7 kanal, 16 bacak) 8 kanallı kardeşidir: girişler 1–8. bacaklarda bir sırada, çıkışlar 11–18. bacaklarda tam karşıda dizilir, GND pin 9, COM pin 10’dur. Bu düzen 74HC595’in 8 çıkışıyla birebir eşleşir; 3 pinle 8 röle, solenoid, yüksek akımlı LED dizisi ya da iki adet tek kutuplu step motor sürmek klasik bir uygulamadır.',
+      'Her çıkıştan COM ucuna bir söndürme diyotu vardır. COM yük beslemesine bağlanırsa röle ve motor bobinleri kapanırken oluşan ters gerilim besleme + ≈ 1 V’ta sınırlanır; dış diyota gerek kalmaz. Darlington yapının bedeli ≈ 0,9 – 1,3 V doyum gerilimidir (MOSFET dizilerinden fazla); toplam ısı DIP-18’de ≈ 1 W’ı geçmemelidir.',
+    ],
+    absmax: [
+      ['Çıkış gerilimi VCE', '50 V'],
+      ['Giriş gerilimi', '30 V'],
+      ['Kanal akımı (tepe)', '500 mA'],
+      ['GND toplam akımı', '2,5 A'],
+      ['Güç kaybı (DIP-18, 25 °C)', '≈ 1 W'],
+    ],
+    elec: [
+      ['VCE(sat)', 'IC = 100 mA', '—', '0,9', '1,1', 'V'],
+      ['VCE(sat)', 'IC = 350 mA', '—', '1,3', '1,6', 'V'],
+      ['Giriş akımı', 'VI = 3,85 V', '—', '0,93', '1,35', 'mA'],
+      ['Açma için giriş gerilimi', 'IC = 300 mA', '—', '—', '2,7', 'V'],
+      ['Çıkış kaçağı', 'VCE = 50 V', '—', '—', '50', 'µA'],
+      ['Diyot ileri gerilimi', 'IF = 350 mA', '—', '1,7', '2', 'V'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-18, 0,3" satır aralığı'],
+      ['Gövde', '≈ 22,9 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm'],
+      ['Diğer kılıflar', 'SOIC-18 geniş (ULN2803ADW)'],
+    ],
+    formulas: [
+      { name: 'Giriş akımı', expr: 'IB ≈ (VIN − 1,35 V) / 2,7 kΩ', note: '5 V’ta ≈ 1,35 mA.' },
+      { name: 'Kanal ısısı', expr: 'P = VCE(sat) · IC', note: '100 mA’de ≈ 0,09 W.' },
+      { name: 'Toplam ısı', expr: 'Ptop = Σ VCE(sat),k · IC,k ≤ 1 W', note: 'Aynı anda açık kanallar.' },
+      { name: 'Bobin akımı', expr: 'I = Vbesleme / Rbobin', note: '12 V, 400 Ω ⇒ 30 mA.' },
+    ],
+    example: {
+      title: '74HC595 + ULN2803A ile 8 adet 12 V röle',
+      given: ['Röle bobini 12 V, 400 Ω', '74HC595 çıkışları 5 V', 'COM → 12 V'],
+      steps: [
+        'Bobin akımı 12 / 400 = 30 mA; giriş akımı (5 − 1,35) / 2,7 kΩ ≈ 1,35 mA (74HC595 için rahat).',
+        'Sekizi birden açıkken GND akımı 8 × 30 = 240 mA; ısı ≈ 8 × 30 mA × 0,9 V ≈ 0,22 W.',
+        'COM 12 V’a bağlı olduğundan bobin kapanırken ters gerilim ≈ 13 V’ta kırpılır; dış diyot gerekmez.',
+      ],
+      result: '8 röle ≈ 0,22 W ısıyla, ek diyotsuz sürülür',
+    },
+    test: [
+      'Pin 9 GND, pin 10 yük beslemesi (12 V). 1C’ye 12 V → 120 Ω yük bağla.',
+      '1B’ye 5 V verince 1C ile GND arası ≈ 0,9 – 1,1 V olmalı (≈ 90 mA); giriş GND iken ≈ 12 V.',
+      'Diyot testi: multimetre diyot kademesinde 1C (+) → COM (−) ≈ 0,6 – 0,7 V okunmalı, ters yönde açık.',
+    ],
+    trouble: [
+      ['Yük hiç çalışmıyor', 'Yük GND’ye bağlanmış: ULN açık kollektördür, yük + besleme ile çıkış arasına bağlanır.'],
+      ['Röle bırakırken mikrodenetleyici resetleniyor', 'COM bağlı değil: ters gerilim söndürülmüyor. COM’u yük beslemesine bağla.'],
+      ['Entegre çok ısınıyor', 'Toplam akım × VCE(sat) 1 W’ı aşıyor; kanalları paralelle ya da MOSFET dizisi (TPL7407L) kullan.'],
+      ['LED dizisi sönük', 'Darlington ≈ 1 V düşürür; LED direncini buna göre küçült.'],
+    ],
+    equiv: [
+      ['ULN2003A', '7 kanal, DIP-16; aynı iç yapı.'],
+      ['ULN2804A', 'Girişte 10,5 kΩ: 6 – 15 V CMOS/PMOS çıkışları için.'],
+      ['TPL7407L / TBD62083A', 'MOSFET çıkışlı modern eşdeğerler; doyum gerilimi çok daha düşük.'],
+    ],
+    sim: 'Simülatör her kanalı bir Darlington olarak çözer: giriş 2,7 kΩ + iki VBE (≈ 1,35 V) ile akım çeker, kollektör akımı ≈ 1000 × IB ile sınırlıdır, doyumda VCE ≈ 0,75 V + 1,15 Ω·I olur; her çıkıştan COM’a bir söndürme diyodu vardır. Kullanılmayan (çıkışı boşta) kanallar hesaba girmez. Anahtarlama süreleri ve sıcaklık etkisi modellenmez; kanal başına 500 mA ve toplam 1 W ısı uyarı verir.',
+  },
+
+  ir2110: {
+    overview: [
+      'IR2110, yarım köprü ya da bağımsız yüksek/alçak taraf N kanallı MOSFET ve IGBT kapı sürücüsüdür. Mantık seviyesindeki HIN ve LIN girişlerini 2 A tepe akımlı iki çıkışa aktarır: LO çıkışı COM’a göre VCC’ye (10 – 20 V) kadar sürer, HO çıkışı ise köprü orta noktası VS’ye göre yüzen VB beslemesine kadar sürer. VS ucu 500 V’a kadar çıkabilir; bu sayede tek entegreyle yüksek gerilimli köprünün üst MOSFET’i de sürülür.',
+      'Üst taraf beslemesi genellikle bootstrap ile kurulur: VCC’den hızlı bir diyot VB’ye, VB ile VS arasına 0,1 – 1 µF bir kondansatör bağlanır. Alt MOSFET iletirken VS toprağa iner ve kondansatör VCC’ye şarj olur; üst MOSFET açılırken bu yük kapıyı doldurur. Bu yüzden üst tarafın sürekli (%100) açık kalması bootstrap ile mümkün değildir, kondansatör zamanla boşalır.',
+      'Girişler Schmitt tetiklidir ve ayrı VDD/VSS mantık beslemesine göredir; 3,3 V ve 5 V mikrodenetleyicilerle uyumludur. SD (kapatma) HIGH iki çıkışı da hemen kapatır (aşırı akım koruması için). VCC ya da VB–VS ≈ 8,6 V’un altına düşerse düşük gerilim kilidi (UVLO) çıkışları kapalı tutar: yetersiz kapı gerilimiyle MOSFET’in yarı iletimde ısınmasını önler. Kendi ölü zaman üretimi yoktur; HIN ve LIN örtüşmemelidir.',
+    ],
+    absmax: [
+      ['Yüksek taraf yüzen gerilim VB', '−0,3 … 525 V'],
+      ['VB − VS', '25 V'],
+      ['Alçak taraf besleme VCC', '−0,3 … 25 V'],
+      ['Mantık girişleri', 'VSS − 0,3 … VDD + 0,3 V'],
+      ['VS geçiş hızı dVS/dt', '50 V/ns'],
+    ],
+    elec: [
+      ['VCC çalışma aralığı', '—', '10', '15', '20', 'V'],
+      ['VCC UVLO açılma / kapanma', '—', '7,4 / 7,0', '8,6 / 8,2', '9,6 / 9,4', 'V'],
+      ['Çıkış tepe akımı', 'VO = 0 V / 15 V', '2', '2,5', '—', 'A'],
+      ['Açılma gecikmesi', 'VS = 0 V', '—', '120', '150', 'ns'],
+      ['Kapanma gecikmesi', 'VS = 500 V', '—', '94', '125', 'ns'],
+      ['VBS sükunet akımı', 'VIN = 0 V veya VDD', '—', '125', '230', 'µA'],
+    ],
+    package: [
+      ['Kılıf', 'DIP-14, 0,3" satır aralığı (IR2110PBF)'],
+      ['Gövde', '≈ 19,3 × 6,35 × 3,3 mm'],
+      ['Bacak aralığı', '2,54 mm (pin 4, 8, 14 bağlantısız)'],
+      ['Diğer kılıflar', 'SOIC-16 geniş (IR2110S)'],
+    ],
+    formulas: [
+      { name: 'Bootstrap yükü', expr: 'Q = Qg + IQBS · ton,max', note: 'Qg: MOSFET toplam kapı yükü.' },
+      { name: 'Bootstrap kondansatörü', expr: 'Cboot ≥ Q / ΔVBS', note: 'ΔVBS: izin verilen düşüm (≈ 1 V); pratikte 5 – 10 kat büyük seç.' },
+      { name: 'Kapı şarj süresi', expr: 't ≈ Qg / Itepe', note: '70 nC, 2 A ⇒ ≈ 35 ns (seri dirençle uzar).' },
+      { name: 'Sürücü gücü', expr: 'P ≈ 2 · Qg · VCC · f', note: 'İki MOSFET için kaba tahmin.' },
+    ],
+    example: {
+      title: '20 kHz yarım köprü için bootstrap kondansatörü',
+      given: ['MOSFET kapı yükü Qg ≈ 70 nC', 'f = 20 kHz, en büyük doluluk %90 ⇒ ton ≈ 45 µs', 'IQBS ≈ 230 µA (en kötü), izin verilen düşüm 1 V'],
+      steps: [
+        'Sükunet yükü: 230 µA × 45 µs ≈ 10,4 nC; toplam Q ≈ 70 + 10,4 = 80,4 nC.',
+        'Cboot ≥ 80,4 nC / 1 V ≈ 80 nF.',
+        'Pay bırakarak 0,47 µF seramik seçilir: düşüm 80,4 nC / 0,47 µF ≈ 0,17 V.',
+      ],
+      result: 'Cboot = 0,47 µF (X7R), bootstrap diyotu UF4007 ya da benzeri hızlı diyot',
+    },
+    test: [
+      'VCC 12 V, COM ve VSS → GND, VDD 5 V. VS’yi GND’ye, VB’yi bir diyotla 12 V’a bağla ve VB–VS’ye 1 µF koy.',
+      'HO ve LO’ya 1 kΩ yük takıp HIN/LIN’i sırayla 5 V’a al: ilgili çıkış ≈ 12 V olmalı.',
+      'SD’yi 5 V’a çek: iki çıkış da 0 V’a düşmeli. VCC’yi 7 V’a indir: LO kapalı kalmalı (UVLO).',
+    ],
+    trouble: [
+      ['Üst MOSFET hiç açılmıyor', 'VB–VS beslemesi yok: bootstrap diyotu ters ya da alt MOSFET hiç iletmiyor (kondansatör şarj olmuyor).'],
+      ['Köprü ısınıyor, akım çekiyor', 'HIN ve LIN örtüşüyor (ölü zaman yok) ya da kapı direnci çok büyük. Yazılımda ölü zaman ekle.'],
+      ['Çıkışlar arada kesiliyor', 'VCC ya da VB–VS UVLO eşiğine yakın (≈ 8,6 V). 12 – 15 V kullan, bootstrap kondansatörünü büyüt.'],
+      ['Entegre bozuldu', 'VS negatif sıçrama (endüktif yük). VS’yi kısa yolla bağla, kapı direnci ve VS–COM arası Schottky ekle.'],
+    ],
+    equiv: [
+      ['IR2113', 'Aynı bacaklar, 600 V yüzen taraf.'],
+      ['IR2104 / IR2184', 'Tek PWM girişli yarım köprü sürücü, dahili ölü zaman (DIP-8).'],
+      ['IRS2110 / UCC27714', 'Yeni nesil eşdeğerler; daha yüksek dV/dt dayanımı.'],
+    ],
+    sim: 'Simülatör IR2110’u davranışsal çözer: HIN, LIN ve SD girişleri VDD/VSS’ye göre %30 / %70 eşikleriyle okunur; LO, COM’a göre VCC’ye, HO, VS’ye göre VB’ye ≈ 7,5 Ω iç dirençle sürülür. VCC (8,6 / 8,2 V) ve VB–VS (8,5 / 7,9 V) düşük gerilim kilitleri ile SD çıkışları kapatır. Bootstrap kondansatörü devredeki gerçek kondansatör olarak şarj/deşarj olur; yayılma gecikmeleri, dV/dt bağışıklığı, ölü zaman denetimi ve 500 V yalıtım sınırı modellenmez.',
+  },
+};
