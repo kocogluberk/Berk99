@@ -357,3 +357,310 @@ export const THEORY = {
       { check: [{ q: 'Tesisin kazancı K yarıya inse, yalnız P’de ve PI’da kalıcı hata ne olur?', a: `P’de e_ss = r/(1 + Kp·K) büyür (Kp = 2, K = 1 için ${fmt(PL.r / 3, 0)}). PI’da kalıcı hata yine sıfırdır; integral daha büyük bir u’ya kadar birikir. Kapalı çevrimin asıl kazancı budur: parça değerlerine duyarsızlık.` }, { q: 'Kd terimi tamsayı ADC ölçümüyle neden sorun çıkarır?', a: 'y bir birim zıpladığında de/dt = 1/0,02 = 50 birim/s olur; Kd bu sıçramayı u’ya büyük bir darbe olarak yansıtır. Türev genellikle filtrelenir ya da hata yerine ölçüme (y) uygulanır.' }, { q: 'Örnekleme süresini 20 ms’den 5 ms’ye indirirsen Kp sınırı nasıl değişir?', a: `a = e^(−0,005/τ) bire yaklaşır, b küçülür: Kp_max = (1 + a)/b ≈ ${fmt(KP_MAX5, 0)}. Hızlı örnekleme sınırı yaklaşık dört kat yükseltir.` }, { q: 'Hedef 600 ADC olsaydı PI hatayı sıfırlayabilir miydi?', a: `Hayır. u = 255’te bile kondansatör en fazla 2,5 V’a (ADC ≈ ${fmt(255 * PL.K, 0)}) çıkar, çünkü bölücü ½’dir. Hedefe ulaşılamaz; integral sınırsız büyür (windup).` }] },
     ],
 };
+
+// ================================================================== Derinleşme (üniversite düzeyi ek bölümler)
+// Her dersin özetinden (recap) önce eklenir; özet ve kendini sına listeleri genişletilir.
+
+/** Ek blokları dersin özetinden önce yerleştirir, özet ve kendini sına maddelerini ekler. */
+function deepen(theory, extra) {
+  for (const [id, d] of Object.entries(extra)) {
+    const t = theory[id];
+    t.splice(t.findIndex((b) => b.recap), 0, ...d.blocks);
+    t.find((b) => b.recap).recap.push(...d.recap);
+    t.find((b) => b.check).check.push(...d.check);
+  }
+}
+
+// ---- 19.1 Quine–McCluskey: F(A,B,C,D) = Σm(0,1,2,5,8,9,10)
+const QM_MS = [0, 1, 2, 5, 8, 9, 10];
+/** Basit Quine–McCluskey: asal implikantlar { v (değer), d (farketmez bitleri), ms (kapsadığı mintermler) } */
+function qmPrimes(ms) {
+  let cur = ms.map((m) => ({ v: m, d: 0, ms: [m] }));
+  const primes = [];
+  while (cur.length) {
+    const next = [];
+    const used = new Set();
+    for (let i = 0; i < cur.length; i++)
+      for (let j = i + 1; j < cur.length; j++) {
+        const a = cur[i];
+        const b = cur[j];
+        const x = a.v ^ b.v;
+        if (a.d !== b.d || !x || x & (x - 1)) continue; // aynı farketmez deseni, tek bit fark
+        used.add(i).add(j);
+        const v = a.v & ~x;
+        const d = a.d | x;
+        if (!next.some((t) => t.v === v && t.d === d)) next.push({ v, d, ms: [...a.ms, ...b.ms].sort((p, q) => p - q) });
+      }
+    cur.forEach((t, i) => !used.has(i) && primes.push(t));
+    cur = next;
+  }
+  return primes;
+}
+const QM_P = qmPrimes(QM_MS);
+const pat = (t) => [8, 4, 2, 1].map((b) => (t.d & b ? '−' : t.v & b ? '1' : '0')).join('');
+const lit = (t) => ['A', 'B', 'C', 'D'].map((n, i) => { const b = 8 >> i; return t.d & b ? '' : t.v & b ? n : `${n}̅`; }).join('');
+const essential = (t) => t.ms.some((m) => QM_P.filter((p) => p.ms.includes(m)).length === 1);
+const qmTable = {
+  head: ['Asal implikant', 'Desen (ABCD)', 'Kapsadığı mintermler', 'Esas mı?'],
+  rows: QM_P.map((t) => [lit(t), pat(t), t.ms.map((m) => `m${m}`).join(', '), essential(t) ? '**evet**' : 'hayır']),
+};
+const fQM = (a, b, c, d) => QM_MS.includes(8 * a + 4 * b + 2 * c + d);
+const sopQM = (a, b, c, d) => (!b && !c) || (!b && !d) || (!a && !c && d);
+const posQM = (a, b, c, d) => (!a || !b) && (!c || !d) && (!b || d);
+const QM_ERR = diffRows(fQM, sopQM, allRows(4)) + diffRows(fQM, posQM, allRows(4));
+const HZ_ERR = diffRows((a, b, c) => (a && !b) || (b && c), (a, b, c) => (a && !b) || (b && c) || (a && c), allRows(3));
+
+// ---- 19.2 zamanlama ve metastabilite
+const TM = { tpcq: 15, tccq: 5, tsu: 5, th: 3, tAnd: 8, tXor: 10, fc: 20e6, fd: 1e6, tau: 2e-9, T0: 1e-10 };
+TM.Tmin = TM.tpcq + TM.tAnd + TM.tXor + TM.tsu;
+TM.fmax = 1e3 / TM.Tmin; // MHz
+TM.ripple = 3 * TM.tpcq;
+TM.tr = 1 / TM.fc - TM.tsu * 1e-9;
+TM.mtbf = Math.exp(TM.tr / TM.tau) / (TM.T0 * TM.fc * TM.fd);
+TM.gain2 = Math.exp(1 / TM.fc / TM.tau);
+const excTable = {
+  head: ['Q → Q⁺', 'D', 'T', 'J K'],
+  rows: [[0, 0], [0, 1], [1, 0], [1, 1]].map(([q, qp]) => [`${q} → ${qp}`, String(qp), String(q ^ qp), q ? `x ${1 - qp}` : `${qp} x`]),
+};
+
+// ---- 19.3 buck: DCM ve tasarım örneği
+const mBuck = (D, K) => (K < 1 - D ? 2 / (1 + Math.sqrt(1 + (4 * K) / (D * D))) : D);
+const dcmFig = plot({
+  series: [
+    { fn: (d) => d, label: 'CCM: M = D', color: '#94a3b8', dash: true },
+    ...[0.4, 0.1, 0.02].map((K) => ({ fn: (d) => mBuck(Math.max(d, 1e-3), K), label: `K = 2L/(RT) = ${fmt(K, 2)}` })),
+  ],
+  x0: 0,
+  x1: 1,
+  y0: 0,
+  y1: 1,
+  xlabel: 'Görev oranı D',
+  ylabel: 'M = V_ç / V_g',
+});
+const BKK = (2 * BK.L * BK.f) / BK.R;
+const Z4 = { Vg: 12, Vo: 3.3, Io: 2, f: 200e3, r: 0.3, dvC: 0.01, dvE: 0.01, tsw: 20e-9 };
+Z4.D = Z4.Vo / Z4.Vg;
+Z4.dI = Z4.r * Z4.Io;
+Z4.L = ((Z4.Vg - Z4.Vo) * Z4.D) / (Z4.dI * Z4.f);
+Z4.dIoff = (Z4.Vo * (1 - Z4.D)) / (Z4.L * Z4.f);
+Z4.C = Z4.dI / (8 * Z4.f * Z4.dvC);
+Z4.esr = Z4.dvE / Z4.dI;
+Z4.icrms = Z4.dI / Math.sqrt(12);
+Z4.iqrms = Z4.Io * Math.sqrt(Z4.D);
+Z4.idav = Z4.Io * (1 - Z4.D);
+Z4.psw = 0.5 * Z4.Vg * Z4.Io * Z4.tsw * Z4.f;
+Z4.icrit = Z4.dI / 2;
+
+// ---- 19.4 boost: verim, DCM, RHP sıfırı
+const etaB = (D, a) => 1 / (1 + a / (1 - D) ** 2);
+const etaFig = plot({
+  series: [0.001, BS.rL / BS.R, 0.01].map((a) => ({ fn: (d) => 100 * etaB(d, a), label: `r_L/R = ${fmt(a, 4)}` })),
+  x0: 0,
+  x1: 0.99,
+  y0: 0,
+  y1: 100,
+  xlabel: 'Görev oranı D',
+  ylabel: 'η (%)',
+  marks: [{ x: DPEAK, y: 50, label: 'M tepe (tezgâh)' }],
+  hlines: [{ y: 50 }],
+});
+const KBS = (2 * BS.L * BS.f) / BS.R;
+const KBS680 = (2 * BS.L * BS.f) / DCM680.R;
+const KCRIT = (D) => D * (1 - D) ** 2;
+const W5 = { Vg: 5, Vo: 24, Io: 0.2, rL: 0.1, L: 22e-6, f: 500e3 };
+W5.M = W5.Vo / W5.Vg;
+W5.R = W5.Vo / W5.Io;
+W5.Did = 1 - 1 / W5.M;
+W5.x = (1 + Math.sqrt(1 - (4 * W5.M ** 2 * W5.rL) / W5.R)) / (2 * W5.M); // 1 − D
+W5.D = 1 - W5.x;
+W5.eta = W5.M * W5.x;
+W5.IL = W5.Io / W5.x;
+W5.dI = (W5.Vg * W5.D) / (W5.L * W5.f);
+W5.pk = W5.IL + W5.dI / 2;
+W5.fz = (W5.x ** 2 * W5.R) / (2 * Math.PI * W5.L);
+
+// ---- 19.5 PI kutup yerleştirme
+const zetaOf = (Kp, Ki) => (1 + Kp * PL.K) / (2 * Math.sqrt(Ki * PL.K * PL.tau));
+const wnOf = (Ki) => Math.sqrt((Ki * PL.K) / PL.tau);
+const PP = { zeta: 0.7, wn: 10, ramp: 100 };
+PP.Kp = (2 * PP.zeta * PP.wn * PL.tau - 1) / PL.K;
+PP.Ki = (PP.wn ** 2 * PL.tau) / PL.K;
+PP.zback = zetaOf(PP.Kp, PP.Ki);
+PP.u0 = PP.Kp * PL.r;
+PP.ts = 4 / (PP.zeta * PP.wn);
+PP.os = 100 * Math.exp((-Math.PI * PP.zeta) / Math.sqrt(1 - PP.zeta ** 2));
+PP.eramp = PP.ramp / (PP.Ki * PL.K);
+PP.z = PP.Ki / PP.Kp;
+const APP = { z: zetaOf(2, 5), wn: wnOf(5) };
+/** Doğrusal sürekli model (doyumsuz) için birim basamak cevabı, Euler ile */
+const stepPI = (Kp, Ki, T = 1.2, dt = 0.001) => {
+  let y = 0;
+  let integ = 0;
+  const out = [];
+  for (let k = 0; k * dt <= T + 1e-9; k++) {
+    if (k % 10 === 0) out.push([k * dt, y]);
+    const e = 1 - y;
+    integ += e * dt;
+    const u = Kp * e + Ki * integ;
+    y += (dt * (PL.K * u - y)) / PL.tau;
+  }
+  return out;
+};
+const ppFig = plot({
+  series: [0.5, 0.7, 1].map((z) => {
+    const Kp = (2 * z * PP.wn * PL.tau - 1) / PL.K;
+    const Ki = (PP.wn ** 2 * PL.tau) / PL.K;
+    return { pts: stepPI(Kp, Ki), label: `ζ = ${fmt(z, 1)} (Kp = ${fmt(Kp, 2)})` };
+  }),
+  x0: 0,
+  x1: 1.2,
+  y0: 0,
+  y1: 1.4,
+  xlabel: 't (s)',
+  ylabel: 'y / r',
+  hlines: [{ y: 1 }],
+});
+
+deepen(THEORY, {
+  'l19-karnaugh': {
+    blocks: [
+      { h: 'Derinleşme: asal implikantlar ve Quine–McCluskey' },
+      { p: 'Haritadaki her dikdörtgen grup bir **implikant**tır: 1 olduğu her girişte fonksiyon da 1’dir. Daha büyük bir gruba genişletilemeyen implikanta **asal implikant**, bir mintermi kapsayan tek asal implikanta da **esas asal implikant** denir. En sade iki seviyeli SOP her zaman asal implikantlardan kurulur: önce tüm esas olanlar alınır, kalan mintermler en az sayıda (ya da en ucuz) ek asal implikantla örtülür. Bu son adım bir küme örtme problemidir ve genel durumda zordur (Petrick yöntemi tam çözüm verir).' },
+      { p: 'Karnaugh haritası 4–5 değişkene kadar gözle iş görür; daha fazlası için aynı fikri tablo üzerinde uygulayan **Quine–McCluskey** yöntemi kullanılır. Yöntem, birleştirme kuralını (A·X + A̅·X = X) sistematik olarak uygular ve bilgisayara uygundur; sentez araçlarının kullandığı sezgisel algoritmaların (ör. Espresso) temeli budur.' },
+      { steps: ['Mintermleri ikilik yazıp içerdikleri 1 sayısına göre grupla.', 'Komşu gruplardaki her çifti karşılaştır: yalnız bir bitte farklıysa birleştir, o biti “−” yap; birleşen terimleri işaretle.', 'Aynı işlemi “−” konumları aynı olan terimlerle tekrarla (4’lü, 8’li gruplar).', 'Hiçbir adımda birleşmeyen terimler asal implikantlardır.', 'Asal implikant çizelgesinde yalnız tek bir asal implikantın kapsadığı mintermleri bul: o implikantlar esastır. Kalanları en az maliyetle örtecek seçimi yap.'] },
+      { table: qmTable },
+      { caption: 'F(A,B,C,D) = Σm(0, 1, 2, 5, 8, 9, 10) için Quine–McCluskey’in bulduğu asal implikantlar (koddan hesaplandı). “−” birleştirilerek yok edilen değişkendir.' },
+      { p: '**Çarpımların toplamı yerine toplamların çarpımı (POS):** haritada 0’ları gruplarsan F̅ için en sade SOP’u bulursun; De Morgan ile çevirince F için POS elde edilir. Hangi biçimin daha ucuz olduğu fonksiyona bağlıdır; ikisini de çıkarıp karşılaştırmak iyi bir alışkanlıktır. İki seviyeli SOP yalnız NAND kapılarıyla da kurulur: VE–VEYA yapısındaki her kapı NAND ile değiştirilir (De Morgan: (X̅·Y̅)̅ = X + Y), ara terslemeler birbirini götürür.' },
+      { h: 'Derinleşme: statik hazard ve uzlaşma terimi' },
+      { p: 'F = A·B + A̅·C’yi düşün, B = C = 1 iken A 1’den 0’a insin. Mantıksal olarak F hep 1’dir. Ama A̅, bir DEĞİL kapısının gecikmesi kadar geç yükselir: A·B terimi düştüğü anda A̅·C henüz yükselmemiştir ve çıkışta kısa bir 0 darbesi (**statik-1 hazard**) oluşur. Haritada bunun işareti şudur: komşu iki 1 hücresi farklı gruplarla örtülmüş ve ikisini birlikte örten bir grup yok. Çare, iki grubu birleştiren **uzlaşma (consensus)** terimini eklemektir; mantıksal olarak gereksiz, zamanlama açısından gereklidir.' },
+      { formula: 'Uzlaşma teoremi:  X·Y + X̅·Z = X·Y + X̅·Z + Y·Z', where: 'Y·Z terimi, X değişirken çıkışı 1’de tutar. Bu derste simülatör kapı gecikmelerini modellemediği için hazard görülmez; gerçek yongada ise birkaç ns’lik darbeler bir flip-flop’un saatine ya da asenkron girişine giderse ciddi hata yaratır.' },
+      { example: { title: 'Örnek 4: Quine–McCluskey, SOP ve POS karşılaştırması', q: 'F(A,B,C,D) = Σm(0, 1, 2, 5, 8, 9, 10). Asal ve esas asal implikantları bul, en sade SOP ve POS ifadelerini çıkar, kapı girişi sayısıyla karşılaştır (tümleyenlerin hazır olduğunu varsay).', steps: [
+        'Gruplar (1 sayısına göre): {0000}, {0001, 0010, 1000}, {0101, 1001, 1010}.',
+        `Birleştirme sonucunda asal implikantlar: ${QM_P.map((t) => `${lit(t)} (${pat(t)})`).join(', ')}.`,
+        `Esaslık: m9 yalnız B̅C̅’de, m10 yalnız B̅D̅’de, m5 yalnız A̅C̅D’de. ${QM_P.filter(essential).length} asal implikantın hepsi esastır ve birlikte tüm mintermleri örter: **F = B̅C̅ + B̅D̅ + A̅C̅D**.`,
+        'POS için 0’ları grupla (m3, 4, 6, 7, 11–15): F̅ = AB + CD + BD̅. De Morgan: **F = (A̅ + B̅)(C̅ + D̅)(B̅ + D)**.',
+        'Maliyet: SOP’ta VE girişleri 2 + 2 + 3 = 7, VEYA 3 giriş: toplam 10. POS’ta VEYA girişleri 2 + 2 + 2 = 6, VE 3 giriş: toplam 9. Burada POS bir giriş daha ucuz.',
+        `Sağlama: iki ifade 16 satırlık doğruluk tablosunda F ile karşılaştırıldı; farklı satır sayısı ${QM_ERR}.`,
+      ], result: 'F = B̅C̅ + B̅D̅ + A̅C̅D = (A̅ + B̅)(C̅ + D̅)(B̅ + D)', verify: [QM_ERR, 0, 0] } },
+      { box: 'design', title: 'Yedi parçalı gösterge kod çözücüsü', text: 'BCD girişli (ABCD, 0–9) bir yedi parçalı göstergenin **a** ve **e** parçalarını süren devreyi tasarla. 1010–1111 kodları gelmez (farketmez). **İsterler:** yalnız 74HC00 (dörtlü 2 girişli NAND) kullan ve yonga sayısını en aza indir; çıkışlar giriş değişirken statik-1 hazard üretmesin. **İpucu:** her parça için SOP ve POS’u ayrı ayrı çıkar, farketmez hücreleri grupları büyütmek için kullan; ortak terimleri iki çıkış arasında paylaştır. Hazard için haritada komşu 1’lerin ortak bir grupla örtülüp örtülmediğini kontrol et.' },
+      { box: 'read', text: 'Mano–Ciletti, *Digital Design*: kapı seviyesinde sadeleştirme, harita yöntemi, farketmez koşulları ve NAND/NOR gerçeklemesi. Wakerly, *Digital Design: Principles and Practices*: kombinasyonel devre sadeleştirme, Quine–McCluskey ve zamanlama hazard’ları.' },
+    ],
+    recap: ['En sade SOP esas asal implikantlar + en ucuz örtüden oluşur; Quine–McCluskey bunu tablo üzerinde yapar. Komşu 1’ler ortak grupla örtülmezse statik-1 hazard oluşur; uzlaşma terimi giderir.'],
+    check: [
+      { q: 'Asal implikant ile esas asal implikant arasındaki fark nedir?', a: 'Asal implikant daha büyük bir gruba genişletilemeyen implikanttır. Esas asal implikant, en az bir mintermi kapsayan tek asal implikanttır; bu yüzden her en sade çözümde bulunmak zorundadır.' },
+      { q: 'F = A·B̅ + B·C’de hangi giriş değişiminde statik-1 hazard oluşabilir, nasıl giderilir?', a: `A = C = 1 iken B değişirken: bir terim düşerken öteki kapı gecikmesi kadar geç yükselir. Uzlaşma terimi A·C eklenir: F = AB̅ + BC + AC (doğruluk tablosu değişmez; kontrol edilen farklı satır: ${HZ_ERR}).` },
+    ],
+  },
+  'l19-sayici': {
+    blocks: [
+      { h: 'Derinleşme: senkron devrenin zamanlama kısıtları' },
+      { p: 'Senkron devrede bir flip-flop’un çıkışı kombinasyonel mantıktan geçip bir sonraki flip-flop’un D girişine ulaşır. Saat kenarından sonra Q en geç t_pcq’da (saat→Q yayılma), en erken t_ccq’da (saat→Q kirlenme) değişir; mantığın en uzun gecikmesi t_pd, en kısası t_cd’dir. Alıcı flip-flop, D’nin kenardan t_setup önce oturmuş ve kenardan t_hold sonrasına kadar değişmemiş olmasını ister. İki koşul çıkar:' },
+      { formula: 'Kurulma (setup):  T_saat ≥ t_pcq + t_pd + t_setup (+ t_kayma)\nTutma (hold):     t_ccq + t_cd ≥ t_hold (+ t_kayma)', where: 'Kurulma koşulu en yüksek saat frekansını belirler; frekansı düşürerek düzeltilebilir. Tutma koşulu frekanstan bağımsızdır: ihlal edilirse devre hiçbir frekansta çalışmaz, yola gecikme eklemek gerekir. Saat kayması (skew) iki koşulu da zorlaştırır.' },
+      { p: 'Ripple sayıcıda saat yalnız ilk kata gelir; n. kat, önceki n − 1 katın gecikmeleri birikince döner. Sayıcı n·t_pcq sonra oturur; bu süre içinde çıkışlar ara durumlardan geçer (ör. 011 → 100 geçişinde 010, 000 görülebilir). Çıkışları kod çözen bir devre bu ara durumlarda yanlış darbeler (glitch) üretir. Senkron sayıcıda tüm çıkışlar aynı kenardan bir t_pcq sonra değişir.' },
+      { table: excTable },
+      { caption: 'Uyarım (excitation) tablosu: istenen Q → Q⁺ geçişi için her flip-flop tipinin girişi (x: farketmez). Senkron tasarımda durum tablosundan bu tabloyla giriş denklemlerine geçilir; JK’daki farketmez değerler genellikle daha sade mantık verir.' },
+      { h: 'Derinleşme: metastabilite ve senkronlama' },
+      { p: 'Asenkron bir giriş (düğme, başka saat bölgesinden gelen sinyal) kurulma/tutma penceresinde değişirse flip-flop **metastabil** duruma düşebilir: çıkış 0 ile 1 arasında bir gerilimde bir süre kalır. Çözülme üstel bir süreçtir: t süre sonra hâlâ çözülmemiş olma olasılığı e^(−t/τ) ile azalır (τ, flip-flop’un içindeki geri beslemeli çiftin zaman sabitidir). Başarısızlıklar arası ortalama süre:' },
+      { formula: 'MTBF = e^(t_r/τ) / (T₀ · f_saat · f_veri)', where: 't_r: çözülmeye ayrılan süre (yaklaşık T_saat − t_setup), T₀ ve τ: flip-flop’a özgü sabitler, f_veri: asenkron girişin değişim sıklığı. Art arda iki flip-flop’lu **senkronlayıcı**, t_r’ye kabaca bir saat periyodu daha ekler ve MTBF’yi e^(T_saat/τ) kat büyütür. Metastabilite yok edilemez, yalnız olasılığı yeterince küçültülür.' },
+      { p: 'Durum makinesi tasarımında iki seçim daha vardır. **Moore** makinesinde çıkış yalnız duruma, **Mealy** makinesinde durum ve girişe bağlıdır; Mealy daha az durumla aynı işi yapar ama çıkışı girişle birlikte değişir. **Durum kodlaması:** ikilik kodlama ⌈log₂N⌉ flip-flop kullanır; tek-sıcak (one-hot) kodlama N flip-flop kullanır ama sonraki durum mantığı çok sadedir (FPGA’larda yaygındır); Gray kodlamada ardışık durumlar tek bitte farklıdır, bu da kod çözücü glitch’lerini azaltır.' },
+      { example: { title: 'Örnek 4: en yüksek saat frekansı ve senkronlayıcı', q: `3 bitlik senkron yukarı sayıcıda D₀ = Q̅₀, D₁ = Q₁ ⊕ Q₀, D₂ = Q₂ ⊕ (Q₁·Q₀). Flip-flop: t_pcq = ${TM.tpcq} ns, t_ccq = ${TM.tccq} ns, t_setup = ${TM.tsu} ns, t_hold = ${TM.th} ns. VE kapısı t_pd = ${TM.tAnd} ns, XOR t_pd = ${TM.tXor} ns. (a) En yüksek saat frekansı? (b) Tutma koşulu sağlanıyor mu? (c) Aynı flip-flop’lardan ripple sayıcı yapılsaydı oturma süresi? (d) Bu flip-flop ${TM.fc / 1e6} MHz saatle, ${TM.fd / 1e6} MHz’te değişen asenkron bir girişi tek katla örneklerse MTBF nedir (τ = ${TM.tau * 1e9} ns, T₀ = ${fmt(TM.T0 * 1e9, 1)} ns)?`, steps: [
+        `(a) En uzun yol Q₀ → VE → XOR → D₂: T_min = ${TM.tpcq} + ${TM.tAnd} + ${TM.tXor} + ${TM.tsu} = ${TM.Tmin} ns ⇒ f_maks ≈ ${fmt(TM.fmax, 1)} MHz.`,
+        `(b) En kısa yol D₀ = Q̅₀ (kapısız, t_cd = 0): t_ccq = ${TM.tccq} ns ≥ t_hold = ${TM.th} ns, sağlanıyor (kayma yoksa).`,
+        `(c) Ripple: üçüncü kat ≈ 3·t_pcq = ${TM.ripple} ns sonra oturur; bu sürede çıkışlar ara değerlerden geçer.`,
+        `(d) t_r ≈ T_saat − t_setup = ${fmt(TM.tr * 1e9, 0)} ns; e^(t_r/τ) = e^${fmt(TM.tr / TM.tau, 1)} ≈ ${Math.exp(TM.tr / TM.tau).toExponential(2).replace('.', ',').replace('e+', '·10^')}; payda T₀·f_saat·f_veri = ${fmt(TM.T0 * TM.fc * TM.fd, 0)} s⁻¹ ⇒ MTBF ≈ ${TM.mtbf.toExponential(2).replace('.', ',').replace('e+', '·10^')} s ≈ ${fmt(TM.mtbf / 86400, 0)} gün. Bir ürün için kabul edilemez kadar kısa.`,
+        `İkinci bir flip-flop eklemek MTBF’yi yaklaşık e^(T/τ) = e^${fmt(1 / TM.fc / TM.tau, 0)} ≈ ${TM.gain2.toExponential(1).replace('.', ',').replace('e+', '·10^')} kat büyütür: pratikte sonsuz.`,
+      ], result: `f_maks ≈ ${fmt(TM.fmax, 1)} MHz; tek katlı senkronlayıcıda MTBF ≈ ${fmt(TM.mtbf / 86400, 0)} gün`, verify: [TM.fmax, 26.3, 0.01] } },
+      { box: 'design', title: 'Yaya butonlu trafik ışığı denetleyicisi', text: '32 768 Hz’lik bir kristalden çalışan, iki yönlü bir kavşağı yöneten trafik ışığı denetleyicisi tasarla: yeşil 25 s, sarı 5 s, kırmızı–kırmızı 2 s. Yaya butonuna basılınca sıradaki kırmızı evrede yaya ışığı 10 s yansın. **İsterler:** Moore makinesi; buton asenkron olduğu için senkronlanmalı ve sıçraması (bounce) giderilmeli. **İpucu:** önce 1 Hz saat için bölücüyü, sonra durum diyagramını ve süre sayacını çiz; ikilik ve tek-sıcak kodlamayı flip-flop ve kapı sayısıyla karşılaştır. Kullanılmayan durumların hepsinin güvenli bir duruma (tüm kırmızı) gittiğinden emin ol.' },
+      { box: 'read', text: 'Mano–Ciletti, *Digital Design*: senkron ardışık mantık, yazmaçlar ve sayıcılar, durum makinesi tasarımı. Wakerly, *Digital Design: Principles and Practices*: ardışık devre tasarımı, zamanlama ve metastabilite. Harris–Harris, *Digital Design and Computer Architecture*: ardışık mantığın zamanlaması, saat kayması ve senkronlayıcılar.' },
+    ],
+    recap: ['Senkron devre: T ≥ t_pcq + t_pd + t_setup ve t_ccq + t_cd ≥ t_hold; asenkron girişler iki flip-flop’lu senkronlayıcıdan geçirilir (MTBF ∝ e^(t_r/τ)).'],
+    check: [
+      { q: 't_pcq = 15 ns, mantık t_pd = 20 ns, t_setup = 5 ns olan bir devrenin en yüksek saat frekansı nedir?', a: 'T_min = 15 + 20 + 5 = 40 ns ⇒ f_maks = 25 MHz.' },
+      { q: 'Tutma (hold) ihlali olan bir devreyi saat frekansını düşürerek düzeltebilir misin?', a: 'Hayır. Tutma koşulu t_ccq + t_cd ≥ t_hold saat periyodunu içermez; frekanstan bağımsızdır. Kısa yola gecikme (tampon) eklemek gerekir.' },
+    ],
+  },
+  'l19-buck': {
+    blocks: [
+      { h: 'Derinleşme: kesintili iletim (DCM) analizi' },
+      { p: 'Hafif yükte bobin akımı periyodun bir kısmında sıfırda bekler. Periyot üç aralığa bölünür: anahtar iletimde (D₁T), diyot iletimde (D₂T), ikisi de kesimde ve i_L = 0. Sürekli iletimdeki iki denge hâlâ geçerlidir ama D₂ artık 1 − D değildir; bu ek bilinmeyen için akım tepe değeri kullanılır.' },
+      { steps: ['Volt-saniye: (V_g − V_ç)·D₁ = V_ç·D₂.', 'Tepe akım: i_tepe = (V_g − V_ç)·D₁T/L.', 'Amper-saniye: üçgen akımın ortalaması yük akımıdır: i_tepe·(D₁ + D₂)/2 = V_ç/R.', 'İlk denklemden D₂ = D₁(V_g − V_ç)/V_ç; ikincisini ve bunu üçüncüye koy, M = V_ç/V_g için ikinci derece denklem çıkar: M² + (K/D²)·M − K/D² = 0.', 'Pozitif kök aşağıdaki ifadeyi verir. K = 1 − D’de M = D olur: iki rejim sınırda birleşir.'] },
+      { formula: 'M = 2 / (1 + √(1 + 4K/D²))      K = 2L/(R·T)\nDCM koşulu: K < K_kr = 1 − D', where: 'K, bobinin yük direncine göre “büyüklüğünü” ölçen boyutsuz sayıdır. DCM’de M yüke bağlıdır: yük hafifledikçe (R büyüdükçe K küçülür) çıkış yükselir; bu yüzden geri besleme gerekir.' },
+      { fig: dcmFig, caption: 'Buck dönüşüm oranı: K küçüldükçe (hafif yük ya da küçük L) eğri CCM doğrusundan ayrılıp yukarı kalkar. Kesik çizgi ideal CCM, M = D.' },
+      { p: `Uygulama tezgâhında K = 2·47 mH·500 Hz/10 Ω ≈ ${fmt(BKK, 1)} > 1 olduğu için hangi D seçilirse seçilsin sürekli iletimdedir. Yük direnci R > 2Lf/(1 − D) olunca DCM başlar: D = 0,75’te ≈ ${fmt(B75.Rkr, 0)} Ω.` },
+      { h: 'Derinleşme: bileşen gerilmeleri ve kayıplar' },
+      { p: 'Kondansatör, bobin akımının yalnız AC kısmını taşır: üçgen dalganın RMS değeri ΔI_L/√12’dir ve kondansatörün dalgalanma akımı sınıfı buna göre seçilir. Kondansatörün eşdeğer seri direnci (ESR) üçgen akımı doğrudan gerilime çevirir: ΔV_ESR = ΔI_L·ESR. Yüksek frekanslı dönüştürücülerde kapasitif terim ΔI/(8fC) küçüldüğü için dalgalanmaya çoğu zaman ESR hâkimdir. Anahtar akımı darbelidir (RMS ≈ I_ç·√D), diyot ortalama I_ç·(1 − D) taşır.' },
+      { formula: 'I_C,rms = ΔI_L/√12      ΔV_ESR = ΔI_L·ESR      I_Q,rms ≈ I_ç·√D\nP_anahtarlama ≈ ½·V_g·I_ç·(t_r + t_f)·f', where: 'Anahtarlama kaybı her geçişte gerilim ile akımın kısa süre birlikte var olmasından doğar ve frekansla doğrusal artar: frekansı yükseltmek L ve C’yi küçültür ama verimi düşürür. Düşük çıkış geriliminde diyot yerine ikinci bir MOSFET (senkron doğrultma) kullanılır. **Simülatörde ESR ve anahtarlama kayıpları modellenmez.**' },
+      { example: { title: 'Örnek 4: 12 V → 3,3 V, 2 A buck tasarımı', q: `${Z4.Vg} V’tan ${fmt(Z4.Vo, 1)} V, ${Z4.Io} A veren bir buck ${Z4.f / 1000} kHz’te çalışacak. Akım dalgalanması yük akımının %${Z4.r * 100}’u, çıkış dalgalanması 20 mV olsun (yarısı kapasitif, yarısı ESR payı). L, C, en büyük ESR, kondansatörün RMS akımı, MOSFET’in RMS akımı, diyot ortalama akımı, t_r + t_f = ${Z4.tsw * 1e9} ns için anahtarlama kaybı ve DCM sınırındaki yük akımı nedir?`, steps: [
+        `D = V_ç/V_g = ${fmt(Z4.D, 3)}; ΔI_L = ${fmt(Z4.r, 1)}·${Z4.Io} A = ${fmt(Z4.dI, 1)} A.`,
+        `L = (V_g − V_ç)·D/(ΔI_L·f) = ${fmt(Z4.Vg - Z4.Vo, 1)}·${fmt(Z4.D, 3)}/(${fmt(Z4.dI, 1)}·${Z4.f / 1000}k) ≈ ${fmt(Z4.L * 1e6, 1)} µH.`,
+        `Kapasitif pay 10 mV: C ≥ ΔI_L/(8f·ΔV) ≈ ${fmt(Z4.C * 1e6, 1)} µF. ESR payı 10 mV: ESR ≤ 10 mV/${fmt(Z4.dI, 1)} A ≈ ${fmt(Z4.esr * 1000, 1)} mΩ.`,
+        `I_C,rms = ΔI_L/√12 ≈ ${fmt(Z4.icrms * 1000, 0)} mA; I_Q,rms ≈ ${Z4.Io}·√${fmt(Z4.D, 3)} ≈ ${fmt(Z4.iqrms, 2)} A; diyot ortalaması ≈ ${fmt(Z4.idav, 2)} A.`,
+        `P_anahtarlama ≈ ½·${Z4.Vg}·${Z4.Io}·${Z4.tsw * 1e9} ns·${Z4.f / 1000} kHz ≈ ${fmt(Z4.psw * 1000, 0)} mW.`,
+        `DCM sınırı: I_ç = ΔI_L/2 = ${fmt(Z4.icrit, 2)} A’in altında akım her periyotta sıfıra iner.`,
+        `Sağlama: kesim aralığında V_ç·(1 − D)/(L·f) ≈ ${fmt(Z4.dIoff, 3)} A; iletim aralığındaki ΔI_L ile aynı (volt-saniye dengesi).`,
+      ], result: `L ≈ ${fmt(Z4.L * 1e6, 0)} µH, C ≥ ${fmt(Z4.C * 1e6, 1)} µF, ESR ≤ ${fmt(Z4.esr * 1000, 0)} mΩ; DCM sınırı ${fmt(Z4.icrit, 1)} A`, verify: [Z4.dIoff, Z4.dI, 1e-6] } },
+      { box: 'design', title: 'FPGA çekirdek beslemesi', text: '5 V’tan 1,0 V, 10 A veren bir buck tasarla. **İsterler:** çıkış dalgalanması ≤ 10 mV, yük 1 A’den 10 A’e adım atınca çıkış en fazla 30 mV düşsün, verim ≥ %85. **Kısıtlar:** D = 0,2 olduğundan 1 MHz’te iletim süresi yalnız 200 ns’dir; diyot düşümü 1 V çıkışa göre çok büyüktür. **İpucu:** senkron doğrultmayı ve çok fazlı (multiphase) yapıyı düşün; frekans seçimini anahtarlama kaybı ½·V_g·I·(t_r + t_f)·f ile L’nin büyüklüğü arasındaki dengeyle yap. Yük adımındaki düşüşü L’nin akımı ne kadar hızlı değiştirebildiğine (di/dt = (V_g − V_ç)/L) bağla.' },
+      { box: 'read', text: 'Erickson–Maksimović, *Fundamentals of Power Electronics*: kararlı durum analizi (volt-saniye ve amper-saniye dengesi), kesintili iletim kipi, kayıplar. Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: anahtarlamalı DC–DC dönüştürücüler.' },
+    ],
+    recap: ['DCM’de M = 2/(1 + √(1 + 4K/D²)), K = 2L/(RT) < 1 − D iken; dalgalanmaya ESR katkısı ΔI_L·ESR, kondansatör RMS akımı ΔI_L/√12, anahtarlama kaybı frekansla artar.'],
+    check: [
+      { q: 'Uygulama tezgâhı (L = 47 mH, f = 500 Hz) R = 10 Ω ile neden hiç DCM’ye girmez? D = 0,75’te hangi yükte girer?', a: `K = 2Lf/R ≈ ${fmt(BKK, 1)}; her D için K_kr = 1 − D ≤ 1’den büyük. DCM için R > 2Lf/(1 − D) ≈ ${fmt(B75.Rkr, 0)} Ω gerekir.` },
+      { q: 'Frekansı 10 kat artırınca kapasitif dalgalanma ve ESR dalgalanması nasıl değişir (L sabit)?', a: 'ΔI_L = (V_g − V_ç)D/(Lf) 10 kat küçülür. ESR payı ΔI_L·ESR 10 kat, kapasitif pay ΔI_L/(8fC) ise 100 kat küçülür. Bu yüzden yüksek frekansta ESR baskın hâle gelir.' },
+    ],
+  },
+  'l19-boost': {
+    blocks: [
+      { h: 'Derinleşme: verim ve oranın tepe noktası' },
+      { p: 'Bobin direncini içeren modelde verim enerji dengesinden doğrudan çıkar. Giriş akımı bobin akımıdır: P_g = V_g·I_L. Çıkış akımı diyottan yalnızca (1 − D) süresince geçen bobin akımıdır: I_ç = (1 − D)·I_L, P_ç = V_ç·(1 − D)·I_L. Oran η = M·(1 − D) olur; M’nin kayıplı ifadesini (bölümün başındaki formül) koyunca:' },
+      { formula: 'η = 1 / (1 + r_L / ((1 − D)²·R))', where: 'D büyüdükçe (1 − D)² küçülür ve r_L’nin etkisi kat kat büyür. M’nin en büyük olduğu D_tepe = 1 − √(r_L/R) noktasında (1 − D)²·R = r_L olur ve **verim tam %50’dir**: tepeye yakın çalışmak hem kazancı hem verimi kaybettirir.' },
+      { fig: etaFig, caption: `Kayıplı boost’ta verimin görev oranıyla değişimi (yalnız bobin direnci). Ortadaki eğri uygulama tezgâhıdır (r_L/R = 0,2/68): M’nin tepe yaptığı D ≈ ${fmt(DPEAK, 3)}’te verim %50’ye iner.` },
+      { h: 'Derinleşme: kesintili iletim ve sağ yarı düzlem sıfırı' },
+      { p: `Buck’taki yolla (üç aralık, volt-saniye ve diyot akımının ortalaması = yük akımı) boost için DCM oranı bulunur. Boost’ta K_kr = D(1 − D)²’dir; bunun en büyük değeri D = 1/3’te 4/27 ≈ 0,148’dir. Tezgâhta R = ${BS.R} Ω ile K ≈ ${fmt(KBS, 2)} > 0,148: her D’de sürekli iletim. R = ${DCM680.R} Ω yapılınca K ≈ ${fmt(KBS680, 3)}; D = 0,5’te K_kr = ${fmt(KCRIT(0.5), 3)} olduğundan devre DCM’ye girer ve çıkış ideal formülün üstüne çıkar.` },
+      { formula: 'DCM:  M = [1 + √(1 + 4D²/K)] / 2      K = 2L/(R·T) < K_kr = D(1 − D)²\nRHP sıfırı:  f_z = (1 − D)²·R / (2π·L)', where: 'Sağ yarı düzlem (RHP) sıfırı sürekli iletimdeki ortalama küçük sinyal modelinden çıkar.' },
+      { p: 'RHP sıfırının fiziksel anlamı şudur: D’yi aniden artırırsan anahtar daha uzun iletir, diyotun iletim süresi (1 − D)T kısalır ve çıkışa giden ortalama akım **önce azalır**; bobin akımı ancak birkaç periyotta yükselip bunu telafi eder. Çıkış önce ters yöne gider (minimum fazlı olmayan sistem). Bu gecikme kapalı çevrim bant genişliğini f_z’nin küçük bir kesrinde tutmaya zorlar; boost denetimi buck’tan bu yüzden zordur ve pratikte akım modlu denetim kullanılır.' },
+      { example: { title: 'Örnek 4: LED arka ışığı için boost', q: `${W5.Vg} V’tan ${W5.Vo} V, ${W5.Io * 1000} mA veren bir boost: L = ${W5.L * 1e6} µH (r_L = ${fmt(W5.rL, 1)} Ω), f = ${W5.f / 1000} kHz. İdeal ve bobin dirençli görev oranı, verim, ortalama ve tepe bobin akımı, RHP sıfırının frekansı nedir?`, steps: [
+        `M = ${W5.Vo}/${W5.Vg} = ${fmt(W5.M, 1)}, R = ${W5.Vo}/${fmt(W5.Io, 1)} = ${fmt(W5.R, 0)} Ω. İdeal: D = 1 − 1/M ≈ ${fmt(W5.Did, 4)}.`,
+        `Kayıplı: M = 1/[(1 − D)(1 + r_L/((1 − D)²R))]. x = 1 − D ile M·x² − x + M·r_L/R = 0; büyük (verimli) kök x = [1 + √(1 − 4M²r_L/R)]/(2M) ≈ ${fmt(W5.x, 5)} ⇒ D ≈ ${fmt(W5.D, 4)}.`,
+        `Verim η = M·(1 − D) ≈ %${fmt(W5.eta * 100, 1)} (yalnız bobin direnci; diyot ve anahtar kayıpları ayrıca eklenir).`,
+        `Ortalama bobin akımı I_L = I_ç/(1 − D) ≈ ${fmt(W5.IL, 3)} A; ΔI_L = V_g·D/(L·f) ≈ ${fmt(W5.dI, 3)} A; tepe ≈ ${fmt(W5.pk, 2)} A (bobin doyma akımı bunun üstünde olmalı).`,
+        `RHP sıfırı: f_z = (1 − D)²·R/(2πL) ≈ ${fmt(W5.fz / 1000, 1)} kHz; döngü bant genişliği bunun birkaç kat altında seçilmeli.`,
+        `Sağlama (volt-saniye, kayıplı): V_g − I_L·r_L = ${fmt(W5.Vg - W5.IL * W5.rL, 4)} V ve (1 − D)·V_ç = ${fmt(W5.x * W5.Vo, 4)} V eşit.`,
+      ], result: `D ≈ ${fmt(W5.D, 3)} (ideal ${fmt(W5.Did, 3)}), η ≈ %${fmt(W5.eta * 100, 1)}, I_L,tepe ≈ ${fmt(W5.pk, 2)} A, f_z ≈ ${fmt(W5.fz / 1000, 0)} kHz`, verify: [W5.Vg - W5.IL * W5.rL, W5.x * W5.Vo, 1e-6] } },
+      { box: 'design', title: 'Tek hücreden 12 V LED şerit', text: 'Tek hücreli bir lityum pilden (3,0–4,2 V) 12 V, 0,5 A çeken bir LED şeridi besleyen boost tasarla. **İsterler:** pilin tüm aralığında verim ≥ %85; bobin hiçbir durumda doymasın; yüksüz kalırsa çıkış 16 V’u aşmasın. **İpucu:** en kötü durum 3,0 V’tur (en büyük D ve I_L). η formülüyle bobin direnci için bir üst sınır çıkar, diyot ve anahtar kayıplarına pay bırak. Tepe akımı I_L + ΔI_L/2’den bobin doyma akımını seç. RHP sıfırını en kötü durumda hesapla ve denetim döngüsünün bant genişliğini ona göre sınırla. Yüksüz koruma için aşırı gerilim karşılaştırıcısı düşün.' },
+      { box: 'read', text: 'Erickson–Maksimović, *Fundamentals of Power Electronics*: ideal olmayan dönüştürücüler ve verim, kesintili iletim, dönüştürücü dinamiği ve sağ yarı düzlem sıfırı. Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: yükseltici (boost) dönüştürücü.' },
+    ],
+    recap: ['Boost verimi η = 1/(1 + r_L/((1 − D)²R)); M’nin tepe yaptığı D’de verim %50. DCM sınırı K_kr = D(1 − D)², RHP sıfırı f_z = (1 − D)²R/(2πL) döngü bant genişliğini sınırlar.'],
+    check: [
+      { q: 'Bobin dirençli boost’ta M’nin en büyük olduğu görev oranında verimin tam %50 olduğunu göster.', a: 'M’nin tepesi (1 − D)²·R = r_L koşulunda oluşur. η = 1/(1 + r_L/((1 − D)²R)) ifadesinde payda 1 + 1 = 2 olur: η = %50.' },
+      { q: 'Boost denetiminde döngü bant genişliği neden RHP sıfırının oldukça altında tutulur?', a: 'D artırılınca çıkış önce düşer, sonra yükselir. Hızlı bir denetleyici bu ilk ters tepkiyi görüp D’yi daha da artırır ve döngü kararsızlaşır. Ancak f_z’nin çok altındaki frekanslarda bu ters tepki ihmal edilebilir.' },
+    ],
+  },
+  'l19-pid': {
+    blocks: [
+      { h: 'Derinleşme: kapalı çevrimin kutupları ve kutup yerleştirme' },
+      { p: 'Tesis G(s) = K/(τs + 1), denetleyici C(s) = Kp + Ki/s ise kapalı çevrim T(s) = CG/(1 + CG). Payda ve paydayı s(τs + 1) ile çarpınca:' },
+      { formula: 'T(s) = (Kp·K·s + Ki·K) / (τs² + (1 + Kp·K)s + Ki·K)\nω_n = √(Ki·K/τ)      ζ = (1 + Kp·K) / (2√(Ki·K·τ))', where: 'Karakteristik polinom ikinci derecedir: PI, birinci derece tesisin iki kutbunu da istenen yere koymaya yeter. Tersten: Kp = (2ζω_nτ − 1)/K, Ki = ω_n²τ/K. T(s)’nin −Ki/Kp’de bir sıfırı vardır; bu sıfır aşmayı ikinci derece prototipin e^(−πζ/√(1−ζ²)) değerinin üstüne çıkarabilir.' },
+      { p: `Uygulamadaki ayarla (Kp = 2, Ki = 5, K ≈ ${fmt(PL.K, 2)}, τ ≈ ${fmt(PL.tau, 3)} s) ζ ≈ ${fmt(APP.z, 2)}, ω_n ≈ ${fmt(APP.wn, 2)} rad/s: kutuplar gerçel ve aşırı sönümlüdür; sıfır (−2,5) yavaş kutbu neredeyse götürür. Doğrusal model aşma öngörmez. Simülatörde görülen aşmanın asıl nedeni u’nun 0–255’te doyması ve bu sırada integralin birikmesidir (windup); anti-windup kodu tepeyi bu yüzden düşürüyordu.` },
+      { fig: ppFig, caption: 'Kutup yerleştirme: ω_n = 10 rad/s sabit, üç farklı ζ için doğrusal (doyumsuz) sürekli modelin basamak cevabı. Sıfır yüzünden ζ = 1’de bile küçük bir aşma vardır.' },
+      { h: 'Derinleşme: hata tipleri, türev filtresi ve ayar kuralları' },
+      { p: 'Döngüdeki integratör sayısına sistemin **tipi** denir. Tip 0 (yalnız P) basamak girişte sonlu hata bırakır; PI ile tip 1 olur: basamakta hata sıfır, rampada sabit hata e_ss = (rampa eğimi)/K_v, K_v = lim s·C(s)G(s) = Ki·K. Parabolik bir hedef için iki integratör gerekir.' },
+      { p: 'Türev terimi ölçüm gürültüsünü frekansla büyütür; pratikte birinci derece bir süzgeçle sınırlanır: Kd·s yerine Kd·s/(1 + s·T_d/N), N ≈ 5–20. Hedef ani değiştiğinde türevin dev bir darbe üretmemesi (derivative kick) için türev hata yerine yalnızca ölçümden (−dy/dt) alınır. Ayrık gerçeklemede integral dikdörtgen (Euler) ya da yamuk (Tustin) kuralıyla toplanır.' },
+      { formula: 'u = Kp·[e + (1/T_i)·∫e dt + T_d·de/dt]      Ki = Kp/T_i,  Kd = Kp·T_d\nZiegler–Nichols (salınım yöntemi):  Kp = 0,6·K_u,  T_i = T_u/2,  T_d = T_u/8', where: 'K_u: yalnız P ile döngünün sürekli salındığı kazanç, T_u: o salınımın periyodu. Kural gecikmeli tesisler için deneysel olarak türetilmiştir, çeyrek genlik sönümünü hedefler ve genellikle belirgin aşmalı, agresif bir başlangıç ayarı verir. Gecikmesiz birinci derece tesiste sürekli zamanda K_u sonsuzdur; bu derste sınırı yalnızca örnekleme gecikmesi koyar.' },
+      { example: { title: 'Örnek 4: kutup yerleştirmeyle PI tasarımı', q: `Uygulamadaki RC tesisi (K ≈ ${fmt(PL.K, 3)} ADC/PWM, τ ≈ ${fmt(PL.tau, 3)} s) için kapalı çevrim kutuplarını ζ = ${fmt(PP.zeta, 1)}, ω_n = ${PP.wn} rad/s’ye yerleştiren Kp ve Ki’yi bul. %2 oturma süresi ve prototip aşma ne olur? r = ${PL.r} basamağında başlangıçta u doyar mı? Hedef ${PP.ramp} ADC/s’lik rampa olursa kalıcı hata nedir? 20 ms örnekleme bu tasarıma uygun mu?`, steps: [
+        `Kp = (2ζω_nτ − 1)/K = (2·${fmt(PP.zeta, 1)}·${PP.wn}·${fmt(PL.tau, 3)} − 1)/${fmt(PL.K, 3)} ≈ ${fmt(PP.Kp, 3)}.`,
+        `Ki = ω_n²τ/K = ${PP.wn ** 2}·${fmt(PL.tau, 3)}/${fmt(PL.K, 3)} ≈ ${fmt(PP.Ki, 2)} s⁻¹.`,
+        `Oturma süresi ≈ 4/(ζω_n) ≈ ${fmt(PP.ts, 2)} s; prototip aşma e^(−πζ/√(1−ζ²)) ≈ %${fmt(PP.os, 1)}. Sıfır −Ki/Kp ≈ −${fmt(PP.z, 1)} s⁻¹ kutuplara (−ζω_n = −7) yakın olduğundan gerçek aşma bunun belirgin üstünde çıkar (şekildeki ζ = 0,7 eğrisi).`,
+        `Başlangıçta e = ${PL.r}: u = Kp·e ≈ ${fmt(PP.u0, 0)} > 255. Denetleyici doyar; doğrusal tasarım ancak doyum bitince geçerlidir, anti-windup gerekir.`,
+        `Rampa hatası: K_v = Ki·K ≈ ${fmt(PP.Ki * PL.K, 1)} s⁻¹ ⇒ e_ss = ${PP.ramp}/K_v ≈ ${fmt(PP.eramp, 1)} ADC birimi.`,
+        `Örnekleme: ω_n·dt = ${PP.wn}·0,02 = ${fmt(PP.wn * PL.dt, 1)} rad, yani kapalı çevrim salınım periyodu başına ≈ ${fmt((2 * Math.PI) / (PP.wn * PL.dt), 0)} örnek; sürekli zaman tasarımı yaklaşık olarak geçerlidir.`,
+      ], result: `Kp ≈ ${fmt(PP.Kp, 2)}, Ki ≈ ${fmt(PP.Ki, 1)} s⁻¹; t_s ≈ ${fmt(PP.ts, 2)} s, rampa hatası ≈ ${fmt(PP.eramp, 1)}`, verify: [PP.zback, PP.zeta, 1e-9] } },
+      { box: 'design', title: 'Gecikmeli bir fırının sıcaklık denetimi', text: 'Küçük bir laboratuvar fırınını 50–200 °C arasında ±1 °C ile tutan bir denetleyici tasarla. Isıtıcı 500 W’lık bir katı hal rölesiyle 2 s periyotlu PWM ile sürülüyor; adım deneyinde fırın yaklaşık 20 s ölü zamandan sonra τ ≈ 300 s’lik birinci derece bir eğri çiziyor. **İsterler:** basamakta aşma ≤ 2 °C; kapı açılıp kapanınca 3 dakikada toparlansın. **İpucu:** ölü zaman, gecikmesiz tesisteki kadar büyük kazanca izin vermez; Ziegler–Nichols ya da bir ölü zaman modeli (Cohen–Coon, IMC) ile başlangıç ayarını bul, sonra simülasyonla incelt. Anti-windup ve türev süzgeci şart; örnekleme süresini τ ve ölü zamana göre seç.' },
+      { box: 'read', text: 'Nise, *Control Systems Engineering*: kalıcı durum hataları ve sistem tipi, kök yeri ile PID tasarımı. Ogata, *Modern Control Engineering*: PID denetleyiciler ve Ziegler–Nichols ayar kuralları. Åström–Murray, *Feedback Systems*: PID denetimi, integral sarması ve türev süzgeci.' },
+    ],
+    recap: ['PI + birinci derece tesis: ω_n = √(KiK/τ), ζ = (1 + KpK)/(2√(KiKτ)); kutup yerleştirme Kp ve Ki’yi verir. PI tip 1’dir: rampa hatası r′/(Ki·K). Türev süzgeçle ve ölçümden alınır.'],
+    check: [
+      { q: 'Uygulamadaki Kp = 2, Ki = 5 ayarında kutuplar aşırı sönümlü (ζ > 1) olduğu hâlde simülatörde neden aşma görülüyor?', a: `ζ ≈ ${fmt(APP.z, 2)}; doğrusal model aşma öngörmez (sıfır yavaş kutbu neredeyse götürür). Aşmanın nedeni başlangıçta u’nun 255’te doyması ve bu sırada integralin birikmesidir (windup); doyum bitince biriken integral çıkışı hedefin üstüne iter.` },
+      { q: 'PI denetimli bu tesiste hedef sabit hızla artarsa (rampa) hata sıfıra gider mi?', a: 'Hayır. Döngüde tek integratör vardır (tip 1); rampa hatası sabit kalır: e_ss = eğim/(Ki·K). Sıfırlamak için ikinci bir integratör (ya da hedefin türevini besleyen ileri besleme) gerekir.' },
+    ],
+  },
+});

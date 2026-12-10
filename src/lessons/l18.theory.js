@@ -1,7 +1,10 @@
 // Seviye 18 konu anlatımı: ders açılınca yüklenir (başlangıç paketini küçük tutar).
 // Ders iskeleti (adımlar, sınav, kurulum) l18.js içindedir.
 import { plot, sketch, sym } from './kit.js';
-import { fmt, VSAT_H, VSAT_L, T5, FC4, A_OL, SPAN, A0 } from './l18.js';
+import { fmt as fmtRaw, VSAT_H, VSAT_L, T5, FC4, A_OL, SPAN, A0 } from './l18.js';
+
+/** Ondalık virgül ve tipografik eksi işareti (−) */
+const fmt = (v, d = 2) => fmtRaw(v, d).replace('-', '−');
 
 const invFig = sketch(
   `${sym.text(20, 74, 'v_g', 'sk-t', 'start')}${sym.wire([[30, 80], [55, 80]])}${sym.resistor(80, 80, 'R_g')}${sym.wire([[105, 80], [160, 80]])}${sym.dot(140, 80)}${sym.wire([[140, 80], [140, 30], [175, 30]])}${sym.resistor(200, 30, 'R_f')}${sym.wire([[225, 30], [290, 30], [290, 100]])}<path class="sk-s" d="M160 65 V135 L230 100 Z"/>${sym.text(168, 84, '−', 'sk-p', 'start')}${sym.text(168, 124, '+', 'sk-p', 'start')}${sym.wire([[160, 120], [130, 120], [130, 150]])}${sym.ground(130, 150)}${sym.wire([[230, 100], [320, 100]])}${sym.dot(290, 100)}${sym.text(325, 104, 'v_ç', 'sk-t', 'start')}`,
@@ -411,3 +414,285 @@ export const THEORY = {
       ] },
     ],
 };
+
+// ================================================================== Derinleşme (üniversite düzeyi ek bölümler)
+// Her dersin özetinden (recap) önce eklenir; özet ve kendini sına listeleri genişletilir.
+const sf = fmt;
+
+/** Ek blokları dersin özetinden önce yerleştirir, özet ve kendini sına maddelerini ekler. */
+function deepen(theory, extra) {
+  for (const [id, d] of Object.entries(extra)) {
+    const t = theory[id];
+    t.splice(t.findIndex((b) => b.recap), 0, ...d.blocks);
+    t.find((b) => b.recap).recap.push(...d.recap);
+    t.find((b) => b.check).check.push(...d.check);
+  }
+}
+
+/** Karmaşık sayı yardımcıları: [re, im] */
+const cdiv = ([a, b], [c, d]) => { const m = c * c + d * d; return [(a * c + b * d) / m, (b * c - a * d) / m]; };
+const cabs = ([a, b]) => Math.hypot(a, b);
+
+// ---- 18.1 gerçek op-amp: tek kutuplu model (LM358 sınıfı: A₀ = 10⁵, GBW = 1 MHz, SR = 0,3 V/µs)
+const OP = { A0: 1e5, GBW: 1e6, SR: 0.3e6 };
+OP.fa = OP.GBW / OP.A0;
+const bodeOp = plot({
+  series: [
+    { pts: Array.from({ length: 141 }, (_, i) => { const lf = i / 20; return [lf, db(OP.A0 / Math.hypot(1, 10 ** lf / OP.fa))]; }), label: 'açık çevrim |A|' },
+    ...[1, 10, 100].map((g) => ({ pts: Array.from({ length: 141 }, (_, i) => { const lf = i / 20; return [lf, db(g / Math.hypot(1, (10 ** lf * g) / OP.GBW))]; }), label: `1/β = ${g}`, dash: true })),
+  ],
+  x0: 0,
+  x1: 7,
+  y0: -10,
+  y1: 105,
+  xlabel: 'log₁₀ (f / Hz)',
+  ylabel: 'dB',
+  ticksX: [0, 1, 2, 3, 4, 5, 6, 7],
+});
+const E4 = { G: 11, Vin: 0.4, Vos: 2e-3, f: 5000 };
+E4.fcl = OP.GBW / E4.G;
+E4.Vp = E4.G * E4.Vin;
+E4.fFP = OP.SR / (2 * Math.PI * E4.Vp);
+E4.mag = E4.G / Math.hypot(1, E4.f / E4.fcl);
+E4.ph = (Math.atan(E4.f / E4.fcl) * 180) / Math.PI;
+E4.exact = (() => { const A = cdiv([OP.A0, 0], [1, E4.f / OP.fa]); return cabs(cdiv(A, [1 + A[0] / E4.G, A[1] / E4.G])); })();
+E4.out = E4.Vos * E4.G;
+E4.vmax = OP.SR / (2 * Math.PI * 20e3);
+
+// ---- 18.2 enstrümantasyon yükselteci ve direnç toleransı
+const cmrrW = (g, eps) => db((1 + g) / (4 * eps));
+const cmrrTable = {
+  head: ['Direnç toleransı ε', 'G = 1', 'G = 10', 'G = 100'],
+  rows: [0.01, 0.001, 0.0001].map((e) => [`%${fmt(e * 100, 2)}`, ...[1, 10, 100].map((g) => `${fmt(cmrrW(g, e), 0)} dB`)]),
+};
+const IA = { R: 25e3, G1: 100, Rg: 499, R1: 10e3, R2: 40e3, eps: 0.001, vcm: 2.5, exc: 5, sens: 2e-3 };
+IA.RgIdeal = (2 * IA.R) / (IA.G1 - 1);
+IA.g1 = 1 + (2 * IA.R) / IA.Rg;
+IA.g2 = IA.R2 / IA.R1;
+IA.G = IA.g1 * IA.g2;
+IA.vfs = IA.exc * IA.sens;
+IA.vout = IA.G * IA.vfs;
+IA.acmExact = (() => {
+  const e = IA.eps;
+  const [r1, r2, r3, r4] = [IA.R1 * (1 + e), IA.R2 * (1 - e), IA.R1 * (1 - e), IA.R2 * (1 + e)];
+  return (r4 * r1 - r2 * r3) / (r1 * (r3 + r4));
+})();
+IA.acmApprox = (IA.g2 * 4 * IA.eps) / (1 + IA.g2);
+IA.cmrr2 = db(IA.g2 / IA.acmExact);
+IA.cmrr = db(IA.G / IA.acmExact);
+IA.err = IA.vcm * IA.acmExact;
+
+// ---- 18.3 integratörün DC hataları, türev alıcının kararlılığı
+const I4 = { R: 20e3, C: 47e-9, Rp: 470e3, Vos: 3e-3, Ib: 50e-9, f: 100 };
+I4.fu = 1 / (2 * Math.PI * I4.R * I4.C);
+I4.fp = 1 / (2 * Math.PI * I4.Rp * I4.C);
+I4.e1 = I4.Vos * (1 + I4.Rp / I4.R);
+I4.e2 = I4.Ib * I4.Rp;
+I4.r1 = I4.Vos / (I4.R * I4.C);
+I4.r2 = I4.Ib / I4.C;
+I4.tsat = VSAT_H / (I4.r1 + I4.r2);
+I4.phErr = (Math.atan(I4.fp / I4.f) * 180) / Math.PI;
+I4.phApprox = ((I4.fp / I4.f) * 180) / Math.PI;
+const DIF = { R: 10e3, C: 0.1e-6 };
+DIF.fz = 1 / (2 * Math.PI * DIF.R * DIF.C);
+DIF.fr = Math.sqrt(OP.GBW * DIF.fz);
+const difFig = plot({
+  series: [
+    { pts: Array.from({ length: 141 }, (_, i) => { const lf = i / 20; return [lf, db(OP.A0 / Math.hypot(1, 10 ** lf / OP.fa))]; }), label: 'açık çevrim |A|' },
+    { pts: Array.from({ length: 141 }, (_, i) => { const lf = i / 20; return [lf, db(Math.hypot(1, 10 ** lf / DIF.fz))]; }), label: 'gürültü kazancı |1/β| = |1 + sRC|', dash: true },
+  ],
+  x0: 0,
+  x1: 7,
+  y0: -10,
+  y1: 105,
+  xlabel: 'log₁₀ (f / Hz)',
+  ylabel: 'dB',
+  ticksX: [0, 1, 2, 3, 4, 5, 6, 7],
+  vlines: [{ x: Math.log10(DIF.fr), label: 'kesişim' }],
+});
+
+// ---- 18.4 yüksek dereceli Butterworth, Sallen–Key duyarlılığı
+const bwQ = (n) => Array.from({ length: Math.floor(n / 2) }, (_, k) => 1 / (2 * Math.sin(((2 * k + 1) * Math.PI) / (2 * n))));
+const bwTable = {
+  head: ['Derece n', '2. derece katların Q değerleri', 'Ek 1. derece kat'],
+  rows: [2, 3, 4, 5, 6, 8].map((n) => [String(n), bwQ(n).map((q) => fmt(q, 3)).reverse().join(' · '), n % 2 ? 'var' : 'yok']),
+};
+const F4 = { f0: 2000, R: 10e3, ftest: 10e3 };
+F4.s = 1 / (2 * Math.PI * F4.f0 * F4.R); // √(C₁C₂)
+F4.st = bwQ(4).map((q) => ({ q, c1: 2 * q * F4.s, c2: F4.s / (2 * q) }));
+F4.u = F4.ftest / F4.f0;
+F4.cascade = F4.st.reduce((p, s) => p * magLP(F4.u, s.q), 1);
+F4.bw = 1 / Math.sqrt(1 + F4.u ** 8);
+F4.st2 = magLP(F4.u, F4.st[0].q);
+const bw4Fig = plot({
+  series: [
+    ...F4.st.map((s, k) => ({ pts: Array.from({ length: 121 }, (_, i) => { const lu = -1 + i / 60; return [lu, db(magLP(10 ** lu, s.q))]; }), label: `kat ${k + 1}: Q = ${fmt(s.q, 3)}`, dash: true })),
+    { pts: Array.from({ length: 121 }, (_, i) => { const lu = -1 + i / 60; return [lu, db(F4.st.reduce((p, s) => p * magLP(10 ** lu, s.q), 1))]; }), label: 'toplam (4. derece)' },
+  ],
+  x0: -1,
+  x1: 1,
+  y0: -80,
+  y1: 10,
+  xlabel: 'log₁₀ (f / f₀)',
+  ylabel: 'dB',
+  hlines: [{ y: -3, label: '−3 dB' }],
+});
+const KBW = 3 - Math.SQRT2;
+
+// ---- 18.5 Wien köprüsü
+const W4 = { R: 10e3, C: 10e-9, Rg: 10e3, Rf: 22e3, v0: 0.01, v1: 5 };
+W4.A = 1 + W4.Rf / W4.Rg;
+W4.f0 = 1 / (2 * Math.PI * W4.R * W4.C);
+W4.sigma = (W4.A - 3) / (2 * W4.R * W4.C);
+W4.tg = Math.log(W4.v1 / W4.v0) / W4.sigma;
+W4.fd = W4.f0 * Math.sqrt(1 - ((3 - W4.A) / 2) ** 2);
+const PS = { R: 10e3, C: 10e-9 };
+PS.f = 1 / (2 * Math.PI * Math.sqrt(6) * PS.R * PS.C);
+const wienBeta = (u) => 1 / Math.sqrt(9 + (u - 1 / u) ** 2);
+const wienFig = plot({
+  series: [{ fn: (lu) => wienBeta(10 ** lu), label: '|β(jω)| Wien ağı' }],
+  x0: -1,
+  x1: 1,
+  y0: 0,
+  y1: 0.4,
+  xlabel: 'log₁₀ (f / f₀)',
+  ylabel: '|β|',
+  marks: [{ x: 0, y: 1 / 3, label: '1/3, faz 0°' }],
+  hlines: [{ y: 1 / 3 }],
+});
+
+deepen(THEORY, {
+  'l18-opamp': {
+    blocks: [
+      { h: 'Derinleşme: kazanç–bant genişliği çarpımı' },
+      { p: 'Gerçek bir op-amp’in açık çevrim kazancı frekansla düşer. Kararlılık için içeriden bilerek tek bir baskın kutup yerleştirilir (frekans dengeleme): A(s) = A₀/(1 + s/ω_a). ω_a çok düşüktür (LM358 sınıfında A₀ ≈ 10⁵ ile birkaç Hz); bunun üstünde |A| ≈ ω_t/ω olur, ω_t = A₀·ω_a. **f_t = A₀·f_a** büyüklüğüne birim kazanç frekansı ya da **kazanç–bant genişliği çarpımı (GBW)** denir.' },
+      { steps: ['Evirmeyen yapıda A_cl = A/(1 + Aβ). A(s) = A₀/(1 + s/ω_a) koy.', 'Pay ve paydayı (1 + s/ω_a) ile çarp: A_cl = A₀ / (1 + s/ω_a + A₀β).', '(1 + A₀β)’yı dışarı al: A_cl = [A₀/(1 + A₀β)] / [1 + s/(ω_a(1 + A₀β))].', 'A₀β ≫ 1 iken A₀/(1 + A₀β) ≈ 1/β ve ω_a(1 + A₀β) ≈ β·ω_t.'] },
+      { formula: 'A_cl(s) ≈ (1/β) / (1 + s/(β·ω_t))      f_−3dB = β · GBW', where: 'β = R_g/(R_g + R_f). 1/β’ya **gürültü kazancı** denir; evirmeyende kazancın kendisi, evirici yapıda ise |kazanç| + 1’dir. Kazanç × bant genişliği sabittir: kazancı 10 kat artırırsan bant 10 kat daralır.' },
+      { fig: bodeOp, caption: 'Tek kutuplu op-amp modeli (A₀ = 10⁵, GBW = 1 MHz). Kapalı çevrim eğrisi, gürültü kazancı doğrusunun açık çevrim eğrisini kestiği yerde kırılır: orada döngü kazancı Aβ = 1’dir.' },
+      { p: '**Yükselme hızı (slew rate, SR)** büyük sinyal sınırıdır: çıkış SR’den hızlı değişemez. Genliği V̂ olan sinüsün en büyük eğimi 2πf·V̂’dır; SR’yi aşarsa sinüs üçgene benzer bir dalgaya bozulur. Bozulmasız tam çıkış verilebilen en yüksek frekansa **tam güç bant genişliği** denir: **f_FP = SR/(2π·V̂)**. Küçük sinyal bant genişliği (β·GBW) ile karıştırılmamalıdır; hangisi küçükse o sınırlar.' },
+      { p: '**DC hatalar:** giriş ofset gerilimi V_os, + girişine seri bir kaynak gibi davranır ve gürültü kazancıyla çıkışa taşınır. Giriş kutuplama akımı I_B, R_f üzerinden bir gerilim düşürür. En kötü durumda ikisi toplanır. + girişine R_g ‖ R_f değerinde bir direnç koymak iki girişin kutuplama akımı etkilerini eşitler; geriye yalnızca ofset akımı (I_os = |I_B+ − I_B−|) kalır.' },
+      { formula: 'v_ç,DC hata ≈ V_os·(1 + R_f/R_g) + I_B·R_f      R_ç,kapalı = r_o / (1 + Aβ)', where: 'Negatif geri besleme çıkış direncini de döngü kazancı kadar küçültür. **Simülatördeki op-amp modelinde bant genişliği, yükselme hızı ve kutuplama akımı modellenmez**; ofset yalnızca modelin orta nokta kaymasından gelir.' },
+      { example: { title: 'Örnek 4: bant, yükselme hızı ve ofset birlikte', q: `GBW = 1 MHz, SR = 0,3 V/µs, V_os = 2 mV olan bir op-amp ile kazancı ${E4.G} olan evirmeyen yükselteç kuruluyor. Giriş ${fmt(E4.Vin, 1)} V tepe sinüs. (a) Küçük sinyal −3 dB bandı, (b) çıkışın bozulmadan verilebildiği en yüksek frekans, (c) ${E4.f / 1000} kHz’de kazancın büyüklüğü ve faz kayması, (d) çıkıştaki DC ofset nedir?`, steps: [
+        `(a) β = 1/${E4.G}; f_−3dB = β·GBW ≈ ${fmt(E4.fcl / 1000, 1)} kHz.`,
+        `(b) Çıkış tepe değeri V̂ = ${E4.G}·${fmt(E4.Vin, 1)} = ${fmt(E4.Vp, 1)} V. f_FP = SR/(2πV̂) = 0,3·10⁶/(2π·${fmt(E4.Vp, 1)}) ≈ ${fmt(E4.fFP / 1000, 2)} kHz. Bu, küçük sinyal bandından çok düşüktür: bu genlikte sınırı yükselme hızı koyar.`,
+        `(c) Tek kutuplu modelle |A_cl| = ${E4.G}/√(1 + (f/f_−3dB)²) ≈ ${fmt(E4.mag, 3)}, faz ≈ −${fmt(E4.ph, 2)}°. A(s)’in tam ifadesiyle A/(1 + Aβ) hesaplanınca ${fmt(E4.exact, 3)} bulunur.`,
+        `(d) Ofset gürültü kazancıyla çarpılır: ${E4.Vos * 1000} mV · ${E4.G} = ${fmt(E4.out * 1000, 0)} mV.`,
+      ], result: `f_−3dB ≈ ${fmt(E4.fcl / 1000, 1)} kHz, f_FP ≈ ${fmt(E4.fFP / 1000, 1)} kHz, |A_cl(${E4.f / 1000} kHz)| ≈ ${fmt(E4.mag, 2)}, DC ofset ≈ ${fmt(E4.out * 1000, 0)} mV`, verify: [E4.mag, E4.exact, 0.002] } },
+      { box: 'design', title: 'Mikrofon ön yükselteci, 40 dB', text: 'Bir dinamik mikrofonun (≈ 5 mV tepe) sinyalini 20 Hz–20 kHz bandında 40 dB yükselten bir ön yükselteç tasarla; GBW = 1 MHz, SR = 0,3 V/µs olan bir op-amp kullanacaksın. **İsterler:** 20 kHz’de kazanç düşüşü 1 dB’den az; çıkış 0,5 V tepeye kadar bozulmasız. **İpucu:** tek katta 1/β = 100 ile bant 10 kHz’de kalır. İki kat (her biri ×10) kullanırsan her katın bandı ≈ 100 kHz olur; iki eş kutbun birleşik −3 dB frekansı f·√(√2 − 1) ≈ 0,64·f’dir. 20 kHz’deki düşüşü ve f_FP’yi kontrol et.' },
+      { box: 'read', text: 'Franco, *Design with Operational Amplifiers and Analog Integrated Circuits*: op-amp’in statik sınırlamaları (ofset, kutuplama akımı) ve dinamik sınırlamaları (GBW, yükselme hızı). Sedra–Smith, *Microelectronic Circuits*: ideal olmayan op-amp ve frekans cevabı. Horowitz–Hill, *The Art of Electronics*: op-amp seçimi ve pratik sınırlar.' },
+    ],
+    recap: ['Tek kutuplu op-amp: f_−3dB = β·GBW (gürültü kazancıyla bölünür); büyük sinyalde f_FP = SR/(2πV̂); DC hata ≈ V_os(1 + R_f/R_g) + I_B·R_f.'],
+    check: [
+      { q: 'GBW = 1 MHz olan op-amp ile kazancı −10 olan evirici yükselteç kuruluyor. −3 dB bandı kaç kHz?', a: 'Evirici yapıda gürültü kazancı 1 + R_f/R_g = 11’dir; bant ≈ 1 MHz/11 ≈ 91 kHz (100 kHz değil).' },
+      { q: 'SR = 0,3 V/µs olan op-amp 20 kHz’de en fazla kaç volt tepe sinüs verebilir?', a: `V̂ = SR/(2πf) = 0,3·10⁶/(2π·20 000) ≈ ${fmt(E4.vmax, 1)} V. Daha büyük genlikte çıkış üçgenimsi biçimde bozulur.` },
+    ],
+  },
+  'l18-toplayici': {
+    blocks: [
+      { h: 'Derinleşme: gürültü kazancı ve direnç toleransı' },
+      { p: 'Toplayıcıda her girişin sinyal kazancı R_f/Rₖ’dir; ama op-amp’in gördüğü geri besleme oranı tüm giriş dirençlerinin paralelinden belirlenir: β = (R₁ ‖ R₂ ‖ …)/[(R₁ ‖ R₂ ‖ …) + R_f]. Giriş sayısı arttıkça gürültü kazancı 1/β = 1 + R_f/(R₁ ‖ R₂ ‖ …) büyür; bant genişliği (β·GBW) daralır, ofset ve op-amp gürültüsü daha çok yükseltilir. Dört eşit girişli birim ağırlıklı bir mikserde her girişin kazancı 1 olduğu hâlde gürültü kazancı 5’tir.' },
+      { p: 'Fark yükseltecinin ortak mod reddi tamamen direnç oranlarının eşleşmesine bağlıdır. Ortak mod kazancının genel ifadesi A_cm = (R₄R₁ − R₂R₃)/[R₁(R₃ + R₄)]’dır; oranlar tam eşitse pay sıfırdır. Her direnç ±ε toleranslıysa en kötü durumda oranlar 4ε kadar ayrışır ve:' },
+      { formula: 'A_cm ≈ G·δ / (1 + G)      CMRR_en kötü ≈ (1 + G) / (4ε)', where: 'G = R₂/R₁ fark kazancı, δ ≈ 4ε oranların göreli uyumsuzluğu. Kazanç yükseldikçe CMRR de iyileşir. Bu yüzden hassas fark yükselteçleri lazerle ayarlanmış tümleşik direnç ağlarıyla yapılır.' },
+      { table: cmrrTable },
+      { caption: 'Tek op-amp’lı fark yükseltecinin en kötü durum CMRR’si, direnç toleransına ve fark kazancına göre (op-amp’in kendi CMRR’si sonsuz varsayıldı).' },
+      { h: 'Derinleşme: üç op-amp’lı enstrümantasyon yükselteci' },
+      { steps: ['Giriş katı: iki evirmeyen tampon; çıkışları R–R_G–R zinciriyle birbirine bağlı.', 'Sanal kısa devre her tamponun − girişini kendi girişine eşitler: R_G’nin uçlarında v_a ve v_b vardır, R_G’den i = (v_b − v_a)/R_G akar.', 'Girişlere akım girmediğinden aynı akım iki R’den de geçer: tampon çıkışlarının farkı i·(2R + R_G) = (v_b − v_a)(1 + 2R/R_G).', 'Ortak mod sinyalde (v_a = v_b) R_G’den akım geçmez: iki çıkış da girişi 1 kazançla izler. Ortak mod kazancı 1, fark kazancı (1 + 2R/R_G).', 'Çıkış katı bir fark yükselteci (kazanç G₂): ortak modu kendi CMRR’siyle bastırır. Toplam CMRR ≈ G₁ · CMRR₂.'] },
+      { formula: 'v_ç = (1 + 2R/R_G) · (R₂/R₁) · (v_b − v_a)      CMRR_toplam ≈ G₁ · CMRR₂', where: 'Kazanç tek bir direnç (R_G) ile ayarlanır ve iki giriş de yüksek empedanslıdır; köprü sensörlerinin standart arayüzü budur.' },
+      { p: 'İkili ağırlıklı DAC’ın pratik zaafı direnç aralığıdır: n bitte en büyük direnç en küçüğün 2ⁿ⁻¹ katıdır ve hepsinin aynı göreli doğrulukta olması gerekir. **R–2R merdiveni** yalnızca iki değer kullanır: her düğümden sağa bakıldığında 2R ‖ 2R = R görülür, bu yüzden akım her düğümde ikiye bölünür. Tümleşik DAC’lar bu yapıyı tercih eder. Simülatörde dirençler tam değerlidir; tolerans **modellenmez**.' },
+      { example: { title: 'Örnek 4: yük hücresi için enstrümantasyon yükselteci', q: `Bir yük hücresi köprüsü ${IA.exc} V ile besleniyor, duyarlılığı ${IA.sens * 1000} mV/V; köprü çıkışlarının ortak modu ${fmt(IA.vcm, 1)} V. Üç op-amp’lı enstrümantasyon yükseltecinde R = ${IA.R / 1000} kΩ, çıkış katı R₂/R₁ = ${IA.R2 / 1000}k/${IA.R1 / 1000}k. Giriş katı kazancı ${IA.G1} olacak biçimde R_G’yi bul ve %1’lik standart değere yuvarla. Tam ölçek çıkışı nedir? Çıkış katının dirençleri %${fmt(IA.eps * 100, 1)} toleranslıysa en kötü CMRR ve ortak modun yarattığı çıkış hatası ne olur?`, steps: [
+        `R_G = 2R/(G₁ − 1) = 50 kΩ/${IA.G1 - 1} ≈ ${fmt(IA.RgIdeal, 0)} Ω → E96’dan ${IA.Rg} Ω; G₁ = 1 + 2R/R_G ≈ ${fmt(IA.g1, 1)}.`,
+        `Toplam kazanç G = G₁·G₂ ≈ ${fmt(IA.g1, 1)}·${fmt(IA.g2, 0)} ≈ ${fmt(IA.G, 0)}. Tam ölçek fark ${IA.exc}·${IA.sens * 1000} mV = ${fmt(IA.vfs * 1000, 0)} mV → çıkış ≈ ${fmt(IA.vout, 2)} V.`,
+        `En kötü dirençler: R₁ ve R₄ +%${fmt(IA.eps * 100, 1)}, R₂ ve R₃ −%${fmt(IA.eps * 100, 1)}. A_cm = (R₄R₁ − R₂R₃)/[R₁(R₃ + R₄)] ≈ ${fmt(IA.acmExact * 1000, 3)}·10⁻³ (yaklaşık formül G₂·4ε/(1 + G₂) = ${fmt(IA.acmApprox * 1000, 2)}·10⁻³).`,
+        `Çıkış katının CMRR’si ≈ 20·log(G₂/A_cm) ≈ ${fmt(IA.cmrr2, 1)} dB. Giriş katı ortak modu 1 ile, farkı G₁ ile geçirdiği için toplam CMRR ≈ ${fmt(IA.cmrr, 1)} dB.`,
+        `Ortak modun çıkışa sızan kısmı: ${fmt(IA.vcm, 1)} V · A_cm ≈ ${fmt(IA.err * 1000, 1)} mV, yani tam ölçeğin ≈ %${fmt((100 * IA.err) / IA.vout, 2)}’si. Bu sabit bir ofset gibidir ve darasıyla (sıfırlama) giderilebilir; ortak mod değişirse (ör. besleme dalgalanması) hata da değişir.`,
+      ], result: `R_G = ${IA.Rg} Ω, çıkış ≈ ${fmt(IA.vout, 2)} V; CMRR ≈ ${fmt(IA.cmrr, 0)} dB, ortak mod hatası ≈ ${fmt(IA.err * 1000, 0)} mV`, verify: [IA.acmExact, IA.acmApprox, 0.01] } },
+      { box: 'design', title: 'EKG ön ucu', text: 'Elektrotlardan gelen ≈ 1 mV’luk kalp sinyalini 1000 kat yükselten bir ön uç tasarla. Vücut 50 Hz şebekeden 1 V’a varan ortak mod gerilimi topluyor. **İsterler:** çıkışta 50 Hz bileşeni sinyalin %1’inden küçük olsun (yani CMRR ≥ 100 dB); giriş empedansı ≥ 10 MΩ; tek 5 V besleme. **İpucu:** kazancın büyük kısmını giriş katına ver (CMRR ≈ G₁·CMRR₂); elektrotlardaki DC kutuplanma gerilimi (yüz mV mertebesinde olabilir) giriş katını doyurmasın diye kazancı iki aşamaya böl ve araya bir yüksek geçiren koy. Ortak mod gerilimini ölçüp tersini vücuda geri veren “sağ bacak sürücüsü”nü araştır.' },
+      { box: 'read', text: 'Franco, *Design with Operational Amplifiers and Analog Integrated Circuits*: fark ve enstrümantasyon yükselteçleri, direnç uyumsuzluğunun etkisi. Sedra–Smith, *Microelectronic Circuits*: fark yükselteci ve enstrümantasyon yükselteci. Horowitz–Hill, *The Art of Electronics*: hassas ölçüm devreleri ve DAC yapıları.' },
+    ],
+    recap: ['Gürültü kazancı 1 + R_f/(R₁‖R₂‖…) girişler arttıkça büyür; fark yükseltecinde CMRR_en kötü ≈ (1 + G)/(4ε); üç op-amp’lı yapıda CMRR ≈ G₁·CMRR₂.'],
+    check: [
+      { q: 'R_f = 10 kΩ ve dört adet 10 kΩ girişli toplayıcının gürültü kazancı kaçtır? GBW = 1 MHz ise bant ne olur?', a: 'R₁‖…‖R₄ = 2,5 kΩ; gürültü kazancı 1 + 10/2,5 = 5; bant ≈ 1 MHz/5 = 200 kHz (her girişin kazancı 1 olduğu hâlde).' },
+      { q: 'Enstrümantasyon yükseltecinde ortak mod sinyal giriş katından neden 1 kazançla geçer?', a: 'v_a = v_b iken sanal kısa devre R_G’nin iki ucunu aynı gerilime getirir; R_G’den akım geçmez, dolayısıyla R’lerde de gerilim düşmez ve iki tampon çıkışı girişi aynen izler.' },
+    ],
+  },
+  'l18-integrator': {
+    blocks: [
+      { h: 'Derinleşme: integratörün DC hataları' },
+      { p: 'İdeal integratörün DC kazancı sonsuzdur; bu yüzden op-amp’in giriş hataları da integre edilir. V_os, + girişine seri bir kaynak gibi düşünülür: sanal kısa devre − girişini V_os’ta tutar, R’den V_os/R akımı geçer ve C’yi sürekli doldurur. Kutuplama akımı I_B ise doğrudan C’den çekilir. Çıkış bu yüzden sabit bir eğimle kayar ve sonunda doyar:' },
+      { formula: 'İdeal (R_p yok):     dv_ç/dt ≈ V_os/(R·C) + I_B/C\nKayıplı (R_p ile):   v_ç,DC ≈ V_os·(1 + R_p/R) + I_B·R_p', where: 'İşaretler hatanın yönüne bağlıdır; en kötü durumda iki terim toplanır. R_p, DC gürültü kazancını sonsuzdan 1 + R_p/R’ye indirir. Simülatörde kutuplama akımı modellenmez; ofset modelin orta nokta kaymasından gelir.' },
+      { p: 'Bedeli: R_p integratörü f_p = 1/(2πR_pC) altında bir evirici yükseltece çevirir. f ≫ f_p’de faz −90°’ye (evirme dışında) yaklaşır; faz hatası atan(f_p/f) ≈ f_p/f radyandır. Sonlu A₀ da benzer biçimde davranır: R_p olmasa bile DC kazanç A₀ ile sınırlıdır ve integratörün kutbu yaklaşık 1/(2π·A₀·RC)’ye kayar. Yüksek frekans tarafında ise op-amp’in GBW’si devreye girer ve ideal −20 dB/dekad eğrisinden ayrılma f_t çevresinde başlar.' },
+      { h: 'Derinleşme: türev alıcı neden çınlar?' },
+      { p: 'Türev alıcıda geri besleme ağı R ile girişteki C’den oluşur; op-amp’in gördüğü gürültü kazancı 1/β = 1 + sRC’dir: f_z = 1/(2πRC) üstünde +20 dB/dekad yükselir. Açık çevrim kazancı ise −20 dB/dekad iner. Kararlılığı belirleyen, iki eğrinin kesiştiği yerdeki **yaklaşma hızı**dır: burada 40 dB/dekad. Döngü kazancının fazı −180°’ye yaklaşır, faz payı neredeyse sıfırdır. Sonuç: kesişim frekansında sönümü çok az bir rezonans, yani adım girişinde uzun süren çınlama.' },
+      { formula: 'f_kesişim ≈ √(GBW · f_z) = √(GBW / (2πRC))', where: 'Çare, girişteki C’ye seri R_s (gürültü kazancını yüksek frekansta 1 + R/R_s’de durdurur) ve/veya R’ye paralel küçük bir C_f’dir: ikisi de kesişimde yaklaşma hızını 20 dB/dekada indirir.' },
+      { fig: difFig, caption: `R = 10 kΩ, C = 0,1 µF’lık türev alıcı, GBW = 1 MHz’lik op-amp ile: gürültü kazancı f_z ≈ ${fmt(DIF.fz, 0)} Hz’ten sonra yükselir ve açık çevrim eğrisini ≈ ${fmt(DIF.fr / 1000, 1)} kHz’te keser. Simülatörde op-amp bant genişliği modellenmediği için bu çınlama görülmez.` },
+      { example: { title: 'Örnek 4: kayıplı integratörün hata bütçesi', q: `Bir integratörde R = ${I4.R / 1000} kΩ, C = ${I4.C * 1e9} nF, R_p = ${I4.Rp / 1000} kΩ. Op-amp’in V_os = ${I4.Vos * 1000} mV, I_B = ${I4.Ib * 1e9} nA. (a) f_u ve f_p, (b) çıkıştaki en kötü DC hata, (c) R_p sökülürse çıkışın +${fmt(VSAT_H, 1)} V’a doyması için geçen süre, (d) ${I4.f} Hz’te faz hatası nedir?`, steps: [
+        `(a) f_u = 1/(2πRC) ≈ ${fmt(I4.fu, 1)} Hz, f_p = 1/(2πR_pC) ≈ ${fmt(I4.fp, 2)} Hz; DC kazanç R_p/R = ${fmt(I4.Rp / I4.R, 1)}.`,
+        `(b) Ofset terimi: ${I4.Vos * 1000} mV·(1 + ${fmt(I4.Rp / I4.R, 1)}) ≈ ${fmt(I4.e1 * 1000, 1)} mV; kutuplama terimi: ${I4.Ib * 1e9} nA·${I4.Rp / 1000} kΩ ≈ ${fmt(I4.e2 * 1000, 1)} mV. En kötü durumda toplam ≈ ${fmt((I4.e1 + I4.e2) * 1000, 0)} mV.`,
+        `(c) Eğim: V_os/(RC) ≈ ${fmt(I4.r1, 2)} V/s ve I_B/C ≈ ${fmt(I4.r2, 2)} V/s; toplam ≈ ${fmt(I4.r1 + I4.r2, 2)} V/s. ${fmt(VSAT_H, 1)} V’a ≈ ${fmt(I4.tsat, 2)} s’de ulaşır.`,
+        `(d) Faz hatası = atan(f_p/f) = atan(${fmt(I4.fp / I4.f, 4)}) ≈ ${fmt(I4.phErr, 2)}°; küçük açı yaklaşımı f_p/f radyan ≈ ${fmt(I4.phApprox, 2)}°.`,
+      ], result: `DC hata ≈ ${fmt((I4.e1 + I4.e2) * 1000, 0)} mV (R_p ile); R_p’siz ≈ ${fmt(I4.tsat, 1)} s’de doyum; faz hatası ≈ ${fmt(I4.phErr, 1)}°`, verify: [I4.phErr, I4.phApprox, 0.01] } },
+      { box: 'design', title: 'Kare–üçgen fonksiyon üreteci', text: 'Bir integratör ile evirmeyen bir Schmitt tetikleyiciyi halka hâline getirip 1 kHz’te ±5 V üçgen ve kare dalga üreten bir devre tasarla (±9 V besleme). **İsterler:** frekans tek bir potansiyometreyle 100 Hz–1 kHz arasında ayarlanabilsin, üçgenin genliği frekansla değişmesin. **İpucu:** üçgenin tepe değeri Schmitt eşiklerine eşittir; integratörün eğimi kare dalga genliği/(RC)’dir. Frekansı R, C ve Schmitt direnç oranı cinsinden türet. Op-amp’in yükselme hızı kare dalganın kenarlarını ve üçgenin tepelerini nasıl etkiler?' },
+      { box: 'read', text: 'Franco, *Design with Operational Amplifiers and Analog Integrated Circuits*: integratörler, türev alıcılar ve kararlılık (gürültü kazancı, yaklaşma hızı). Sedra–Smith, *Microelectronic Circuits*: op-amp integratörü ve türev alıcı, DC hataların etkisi. Horowitz–Hill, *The Art of Electronics*: integratörlerin pratik sorunları.' },
+    ],
+    recap: ['İdeal integratör V_os ve I_B’yi de integre eder (eğim V_os/RC + I_B/C); R_p ile DC hata V_os(1 + R_p/R) + I_B·R_p. Türev alıcı √(GBW·f_z) çevresinde 40 dB/dekad yaklaşma yüzünden çınlar.'],
+    check: [
+      { q: 'İdeal integratörde girişi topraklasan bile çıkış neden zamanla doyar?', a: 'Op-amp’in ofset gerilimi R üzerinden V_os/R akımı, kutuplama akımı da I_B akımı çeker; bu akımlar C’yi sürekli doldurur. DC kazanç sonsuz olduğundan çıkış rampa çizerek bir sınıra gider. R_p bu kazancı sınırlar.' },
+      { q: 'R = 10 kΩ, C = 0,1 µF’lık türev alıcı GBW = 1 MHz’lik op-amp ile kurulursa çınlama yaklaşık hangi frekansta görülür?', a: `f_z = 1/(2πRC) ≈ ${fmt(DIF.fz, 0)} Hz; kesişim √(GBW·f_z) ≈ ${fmt(DIF.fr / 1000, 1)} kHz civarında.` },
+    ],
+  },
+  'l18-sallenkey': {
+    blocks: [
+      { h: 'Derinleşme: kutuplar, duyarlılık ve eşit elemanlı tasarım' },
+      { p: 'İkinci derece paydanın kökleri s = −ω₀/(2Q) ± jω₀·√(1 − 1/(4Q²))’dir. Q > 0,5 iken kutuplar karmaşık eşleniktir; s-düzleminde orijinden ω₀ uzaklıkta, sanal eksenle açısı Q ile belirlenir: Q büyüdükçe kutuplar sanal eksene yaklaşır, tepecik ve adım cevabında aşma büyür. Q → ∞ kutupları eksene oturtur: osilatör.' },
+      { p: '**Duyarlılık**, bir elemandaki göreli değişimin bir büyüklükte yarattığı göreli değişimdir: S_x^Q = (x/Q)·∂Q/∂x. Birim kazançlı Sallen–Key’de ω₀’ın her elemana duyarlılığı −1/2’dir; Q’nun C₁ ve C₂’ye duyarlılığı ±1/2, R₁ = R₂ iken dirençlere duyarlılığı sıfırdır. Bu küçük değerler birim kazançlı yapıyı toleranslara karşı dayanıklı kılar.' },
+      { p: 'Pratikte sık kullanılan öteki seçenek **eşit elemanlı** yapıdır: R₁ = R₂ = R, C₁ = C₂ = C ve op-amp K = 1 + R_b/R_a kazançlı evirmeyen yükselteç. Düğüm denklemleri aynı yolla çözülünce ω₀ = 1/(RC) ve Q = 1/(3 − K) çıkar. Q yalnızca kazançla ayarlanır, ama duyarlılık K → 3’te patlar:' },
+      { formula: 'Q = 1/(3 − K)      S_K^Q = K/(3 − K)      Butterworth: K = 3 − √2 ≈ 1,586', where: `Butterworth için S_K^Q ≈ ${fmt(KBW / (3 - KBW), 2)}: K’daki %1 hata Q’da ≈ %${fmt(KBW / (3 - KBW), 1)} hata yapar. Q = 10 için K = 2,9 ve S ≈ 29: %1’lik direnç hatası Q’yu ≈ %29 değiştirir, K ≥ 3 ise devre salınır.` },
+      { h: 'Derinleşme: yüksek dereceli filtreler' },
+      { p: 'n. derece bir filtre, ikinci derece katların (n tekse bir de birinci derece katın) art arda bağlanmasıyla yapılır. Butterworth kutupları birim çember üzerinde eşit aralıklı dizilir; her kutup çiftinin Q’su Q_k = 1/(2·sin((2k − 1)π/(2n))) olur. Toplam cevap katların çarpımıdır; tek tek katlar Butterworth değildir, yalnızca çarpımları maksimum düzdür. Pratik kural: tepecikli (yüksek Q) kat sinyal yolunun sonuna konur ki önceki katlarda doymaya yol açmasın.' },
+      { table: bwTable },
+      { caption: 'Butterworth katlarının Q değerleri (koddan hesaplandı). Diğer tipler (Bessel, Chebyshev) için hem Q hem de her katın f₀’ı tablolardan alınır; Butterworth’te tüm katlar aynı f₀’dadır.' },
+      { fig: bw4Fig, caption: 'Dördüncü derece Butterworth: Q ≈ 0,541 ve Q ≈ 1,307 katlarının ayrı ayrı ve birlikte cevabı. Toplam eğri köşeye kadar düz, sonra −80 dB/dekad iner.' },
+      { p: 'Gerçek op-amp’le iki ikincil etki vardır. Birincisi GBW: op-amp kazancı f₀ çevresinde hâlâ büyük olmalıdır, yoksa Q ve f₀ kayar (yüksek Q’lu katlar daha hassastır). İkincisi, birim kazançlı Sallen–Key alçak geçirende çok yüksek frekansta sinyal C₁ üzerinden doğrudan çıkışa sızar ve op-amp’in çıkış direnci ile döngü kazancı bunu bastıramaz: durdurma bandındaki zayıflama bir noktadan sonra yeniden azalır. **Simülatörde op-amp ideal olduğundan bu etkiler görülmez.**' },
+      { example: { title: 'Örnek 4: dördüncü derece Butterworth kademesi', q: `f₀ = ${F4.f0 / 1000} kHz’lik dördüncü derece Butterworth alçak geçiren filtreyi iki birim kazançlı Sallen–Key katıyla kur; her katta R₁ = R₂ = ${F4.R / 1000} kΩ. Kondansatör değerlerini bul. ${F4.ftest / 1000} kHz’te toplam zayıflama kaç dB olur ve bu değer tek bir ikinci derece Butterworth ile nasıl karşılaştırılır?`, steps: [
+        `R₁ = R₂ = R iken Q = ½·√(C₁/C₂) ve ω₀ = 1/(R·√(C₁C₂)). Buradan √(C₁C₂) = 1/(2πf₀R) ≈ ${fmt(F4.s * 1e9, 3)} nF, C₁ = 2Q·√(C₁C₂), C₂ = √(C₁C₂)/(2Q).`,
+        `Tablodan n = 4 için Q = ${fmt(F4.st[0].q, 3)} ve ${fmt(F4.st[1].q, 3)}.`,
+        `Kat 1 (Q = ${fmt(F4.st[0].q, 3)}): C₁ ≈ ${fmt(F4.st[0].c1 * 1e9, 2)} nF, C₂ ≈ ${fmt(F4.st[0].c2 * 1e9, 2)} nF.`,
+        `Kat 2 (Q = ${fmt(F4.st[1].q, 3)}): C₁ ≈ ${fmt(F4.st[1].c1 * 1e9, 2)} nF, C₂ ≈ ${fmt(F4.st[1].c2 * 1e9, 2)} nF.`,
+        `u = f/f₀ = ${fmt(F4.u, 0)}: katların çarpımı |H₁|·|H₂| ≈ ${F4.cascade.toExponential(3).replace('.', ',')} → ${sf(db(F4.cascade), 1)} dB. Butterworth formülü 1/√(1 + u⁸) ile aynı.`,
+        `Tek ikinci derece Butterworth aynı frekansta ${sf(db(1 / Math.sqrt(1 + F4.u ** 4)), 1)} dB verirdi: iki kat, yaklaşık ${fmt(db(1 / Math.sqrt(1 + F4.u ** 4)) - db(F4.cascade), 0)} dB daha fazla bastırır.`,
+      ], result: `Kat 1: ${fmt(F4.st[0].c1 * 1e9, 2)} nF / ${fmt(F4.st[0].c2 * 1e9, 2)} nF, kat 2: ${fmt(F4.st[1].c1 * 1e9, 2)} nF / ${fmt(F4.st[1].c2 * 1e9, 2)} nF; ${F4.ftest / 1000} kHz’te ${sf(db(F4.cascade), 1)} dB`, verify: [F4.cascade, F4.bw, 0.001] } },
+      { box: 'design', title: 'ADC öncesi örtüşme önleyici filtre', text: 'Saniyede 10 000 örnek alan 10 bitlik bir ADC’nin önüne Butterworth alçak geçiren bir filtre tasarla. **İsterler:** 0–1 kHz geçiş bandında düşüş 0,5 dB’den az; f_s/2 = 5 kHz ve üstünde zayıflama en az 60 dB (≈ 10 bitin 1 LSB’si). **İpucu:** Butterworth zayıflaması 10·log₁₀(1 + (f/f_c)^(2n))’dir; iki koşul f_c ve n için iki eşitsizlik verir, en küçük n’yi bul. Çıkan derece pratik değilse örnekleme frekansını artırmayı (aşırı örnekleme) ya da Chebyshev gibi daha dik bir tipi düşün. Katları birim kazançlı Sallen–Key ile kur ve yüksek Q’lu katı sona koy.' },
+      { box: 'read', text: 'Franco, *Design with Operational Amplifiers and Analog Integrated Circuits*: aktif filtreler, Sallen–Key ve çok katlı tasarım. Van Valkenburg, *Analog Filter Design*: yaklaşım fonksiyonları (Butterworth, Chebyshev, Bessel) ve duyarlılık. Sedra–Smith, *Microelectronic Circuits*: filtre transfer fonksiyonları ve ikinci derece katlar.' },
+    ],
+    recap: ['Kutuplar −ω₀/(2Q) ± jω₀√(1 − 1/4Q²); eşit elemanlı Sallen–Key’de Q = 1/(3 − K) ve S_K^Q = K/(3 − K). n. derece Butterworth: Q_k = 1/(2 sin((2k − 1)π/2n)) olan katların çarpımı.'],
+    check: [
+      { q: 'Eşit elemanlı Sallen–Key ile Q = 10 elde etmek istersen K kaç olmalı ve neden riskli?', a: 'Q = 1/(3 − K) ⇒ K = 2,9. Duyarlılık S_K^Q = K/(3 − K) = 29: kazançtaki %1 hata Q’yu ≈ %29 değiştirir; K 3’ü aşarsa kutuplar sağ yarı düzleme geçer ve devre salınır.' },
+      { q: 'Altıncı derece Butterworth filtre için katların Q değerleri nedir?', a: `Q_k = 1/(2 sin((2k − 1)π/12)): ${bwQ(6).map((q) => fmt(q, 3)).join(', ')}. Üç adet ikinci derece kat gerekir.` },
+    ],
+  },
+  'l18-osilator': {
+    blocks: [
+      { h: 'Derinleşme: Wien köprüsü osilatörünün analizi' },
+      { p: 'Wien osilatöründe evirmeyen bir yükselteç (kazanç A = 1 + R_f/R_g) çıkışını bir RC ağı üzerinden kendi + girişine verir: seri kol Z_s = R + 1/(sC), paralel kol Z_p = R/(1 + sRC). Geri besleme oranı β(s) = Z_p/(Z_s + Z_p) sadeleştirilince:' },
+      { formula: 'β(s) = sRC / (s²R²C² + 3sRC + 1)      β(jω₀) = 1/3,  ω₀ = 1/(RC)', where: 'u = f/f₀ ile |β| = 1/√(9 + (u − 1/u)²). f₀’da faz kayması sıfırdır, büyüklük en büyük değeri 1/3’e ulaşır: Barkhausen koşulu A = 3 ister.' },
+      { fig: wienFig, caption: 'Wien ağının geri besleme oranı: f₀’da 1/3’lük tepe ve 0° faz. Faz, f < f₀’da pozitif (öne), f > f₀’da negatif (geri) olduğundan döngü yalnızca f₀ çevresinde kendini güçlendirir.' },
+      { p: 'Kapalı döngünün karakteristik denklemi 1 − A·β(s) = 0’dır: **s²R²C² + (3 − A)·sRC + 1 = 0**. Kökler s = ω₀·[(A − 3)/2 ± j√(1 − ((3 − A)/2)²)]. A < 3 iken kutuplar sol yarı düzlemdedir, salınım söner; A = 3 iken tam sanal eksende, genlik belirsizdir; A > 3 iken sağ yarı düzlemdedir ve genlik e^(σt) ile büyür, σ = (A − 3)/(2RC). Barkhausen ölçütü bu yüzden **gerekli ama yeterli değildir**: gerçek bir osilatörde A başlangıçta 3’ün biraz üstünde seçilir, genlik büyüdükçe doğrusal olmayan bir eleman (ters paralel diyotlar, akkor lamba, JFET ile otomatik kazanç denetimi) etkin kazancı tam 3’e indirir. Kazancın ne kadar yumuşak sınırlandığı, sinüsün bozulmasını (THD) belirler.' },
+      { p: '**RC faz kaydırmalı osilatör:** eşit üç CR yüksek geçiren hücre (birbirini yükleyerek) 180°’lik faz kaymasını f = 1/(2π√6·RC) frekansında sağlar ve bu frekansta ağın zayıflaması 1/29’dur; evirici yükseltecin kazancı en az 29 olmalıdır. Üç hücre gerekir, çünkü tek bir RC hücresi en fazla 90°’ye yaklaşır ve iki hücre 180°’ye ancak f → 0 sınırında (sonsuz zayıflamayla) yaklaşır.' },
+      { p: 'Relaksasyon osilatörünün ideal olmayan yanı da benzer bir sınır taşır: op-amp çıkışı yükselme hızıyla (SR) döner. Geçiş sırasında kondansatör hâlâ eski yöne dolduğu için her yarı periyot yaklaşık ΔV_ç/SR kadar uzar; yüksek frekanslarda bu hata büyür ve karşılaştırıcı yongaları (yükselme hızı yerine yayılma gecikmesi tanımlı) tercih edilir. **Simülatörde yükselme hızı modellenmez.**' },
+      { example: { title: 'Örnek 4: Wien osilatörünün başlaması', q: `Wien köprüsünde R = ${W4.R / 1000} kΩ, C = ${W4.C * 1e9} nF; yükseltecin R_g = ${W4.Rg / 1000} kΩ, R_f = ${W4.Rf / 1000} kΩ. f₀, döngünün kutupları ve salınım frekansı nedir? Gürültüden gelen ${W4.v0 * 1000} mV’luk bir başlangıç genliği kaç ms’de ${W4.v1} V tepeye ulaşır? Neden ayrıca bir genlik sınırlayıcı gerekir?`, steps: [
+        `f₀ = 1/(2πRC) ≈ ${fmt(W4.f0, 1)} Hz. Yükseltecin kazancı A = 1 + ${W4.Rf / 1000}/${W4.Rg / 1000} = ${fmt(W4.A, 1)} > 3.`,
+        `Karakteristik denklem s²R²C² + (3 − A)sRC + 1 = 0 ⇒ σ = (A − 3)/(2RC) = ${fmt(W4.A - 3, 1)}/(2·${fmt(W4.R * W4.C * 1e6, 0)} µs) = ${fmt(W4.sigma, 0)} s⁻¹ (sağ yarı düzlem: genlik büyür).`,
+        `Sanal kısım ω₀·√(1 − ((3 − A)/2)²) ⇒ f ≈ ${fmt(W4.fd, 1)} Hz; f₀’dan yalnızca %${fmt(100 * (1 - W4.fd / W4.f0), 2)} düşük.`,
+        `Genlik e^(σt) ile büyür: t = ln(${W4.v1}/${fmt(W4.v0, 2)})/σ ≈ ${fmt(W4.tg * 1000, 1)} ms (yaklaşık ${fmt(W4.tg * W4.fd, 0)} periyot).`,
+        'Sınırlayıcı olmazsa genlik op-amp doyana dek büyür ve dalga tepelerden kırpılır; kırpma etkin kazancı 3’e indirir ama büyük harmonik bozulma pahasına. Diyotlu ya da otomatik kazanç denetimli bir sınırlayıcı kazancı daha yumuşak düşürür.',
+      ], result: `f ≈ ${fmt(W4.fd, 0)} Hz, σ = ${fmt(W4.sigma, 0)} s⁻¹; ${W4.v1} V’a ≈ ${fmt(W4.tg * 1000, 1)} ms’de ulaşır`, verify: [W4.fd, W4.f0, 0.01] } },
+      { box: 'design', title: 'Düşük bozulmalı 1 kHz sinüs kaynağı', text: '±9 V beslemeyle 1 kHz, 2 V tepe ve toplam harmonik bozulması %1’in altında bir sinüs üreten Wien osilatörü tasarla. **İsterler:** frekans hatası ≤ %2 (%1’lik R ve %5’lik C ile), her açılışta güvenle başlasın. **İpucu:** R_f’yi ikiye böl ve bir parçasına ters paralel iki diyot bağla; küçük genlikte kazanç 3’ün biraz üstünde, diyotlar iletince 3’ün biraz altında kalsın. Diyot iletim eşiği ile çıkış genliği arasındaki bağıntıyı türet. Daha düşük bozulma için JFET’li otomatik kazanç denetimini incele.' },
+      { box: 'read', text: 'Sedra–Smith, *Microelectronic Circuits*: sinüs osilatörleri, genlik denetimi ve dalga biçimi üreteçleri. Franco, *Design with Operational Amplifiers and Analog Integrated Circuits*: osilatörler ve doğrusal olmayan devreler. Horowitz–Hill, *The Art of Electronics*: osilatörler ve karşılaştırıcılar.' },
+    ],
+    recap: ['Wien: β(jω₀) = 1/3, karakteristik denklem s²R²C² + (3 − A)sRC + 1 = 0; genlik e^((A − 3)t/2RC) ile büyür, kararlı genlik için doğrusal olmayan kazanç denetimi gerekir.'],
+    check: [
+      { q: 'Wien osilatöründe kazancı tam 3’e ayarlamak neden pratik bir çözüm değildir?', a: 'Kutuplar tam sanal eksende olur; en küçük tolerans ya da sıcaklık kayması onları sola (salınım söner) ya da sağa (genlik doyuma kadar büyür) iter ve genlik tanımsızdır. Kazanç 3’ün biraz üstünde başlatılır, genlik doğrusal olmayan bir elemanla sabitlenir.' },
+      { q: 'R = 10 kΩ, C = 10 nF’lık üç hücreli RC faz kaydırmalı osilatörün frekansı ve gereken kazanç nedir?', a: `f = 1/(2π√6·RC) ≈ ${fmt(PS.f, 0)} Hz; ağ bu frekansta 1/29 zayıflattığından evirici yükseltecin kazancı en az 29 olmalıdır.` },
+    ],
+  },
+});
