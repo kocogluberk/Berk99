@@ -49,6 +49,18 @@ Kitap bilgi ve eğitim içindir. Yasal ayrıntılarda madde numarası verilmez; 
 - **Gezinme:** fare tekerleği ya da iki parmakla yakınlaştır, sürükleyerek kaydır, çift tıkla ya da **⤢ Sığdır**. Bir kabloya tıklayınca o ağın tamamı vurgulanır; üstüne gelince ağın adı, gerilimi ve bağlı uçları görünür. Parçaya tıklamak onu seçer.
 - **Dışa aktarma:** SVG ve PDF, gerçek ölçekte (1 ızgara = 2,54 mm) çerçeveli ve antetli sayfa olarak kaydedilir.
 
+## 95 yeni parça: sensörler, ekranlar, motor sürücüler, haberleşme ve pano (r5)
+
+Parça kütüphanesi 225 türden 320 türe çıktı. Her yeni parçada elektriksel model, gerçek kılıf ölçülerinde 3B model, dört sekmeli teknik bilgi kartı, fiyat ve İngilizce ad var.
+
+- **Pasif ve ayrık (15):** varikap, seramik rezonatör, toroid bobin, trimer kondansatör, X2 kondansatör, kalkış akımı NTC'si, termal sigorta, ortak mod bobini, gaz deşarj tüpü, IGBT, 2N3055 (TO-3), TIP125, 4N35 optokuplör, UJT, PUT.
+- **Entegreler (17):** 74HC161, 74HC164, 74HC245, 74HC125, 74HC574, CD4060, CD4026, CD4013, LM311, NE5532, CA3140, INA128, TDA2030, LM334, LM385, ULN2803, IR2110.
+- **Sensör modülleri (16):** BME280, SHT31, AHT20, BMP180, MAX30102, MPU9250, AS5600, APDS9960, GP2Y1010 toz, MQ-3 alkol, JSN-SR04T su geçirmez ultrasonik, SEN0189 bulanıklık, PH-4502C pH, ZMPT101B AC gerilim, SCT-013 akım kıskacı, CCS811.
+- **Ekran, motor ve ses (14):** ST7735 ve ILI9341 TFT, Nokia 5110, SH1106 OLED, 8×8 matris, FS90R sürekli servo, enkoderli N20 motor, NEMA17, A4988, DRV8825, BTS7960, DRV8833, L9110S, DFPlayer Mini.
+- **Güç ve haberleşme (17):** XL6009, XL4015, MP1584, BMS, MB102 breadboard güç modülü, CN3791 güneş şarjı, panel voltmetre, USB-TTL, MAX485, HC-12, SX1278 LoRa, ESP-01, SIM800L, seviye dönüştürücü, TCA9548A, PCF8574, MCP2515 CAN.
+- **Elektromekanik ve pano (16):** otomatik sigorta (B/C eğrisi), kaçak akım rölesi, kontaktör, termik röle, zaman rölesi, KSD301 termostat, dimmer, E27 ampul, neon lamba, reed röle, mandallı röle, 4'lü röle kartı, acil stop, şamandıra anahtarı, XT60 ve JST-XH konnektörler.
+- **Arduino kütüphaneleri:** Adafruit BME280/SHT31/AHTX0/BMP085/APDS9960/CCS811, MAX30105, MPU9250, AS5600, NewPing, Adafruit GFX ekranları (ST7735, ILI9341, PCD8544, SH1106), AccelStepper, DFRobotDFPlayerMini, PCF8574, LoRa, MCP_CAN, TCA9548A simülatörde çalışır; I2C tarayıcısı yeni modülleri görür.
+
 ## 36 yeni parça ve ayrıntılı teknik bilgi kartları
 
 - **Pasif ve ayrık:** trimpot, PTC sıcaklık sensörü (KTY81-110), film kondansatör, akım şöntü, JFET (2N5457), DIAC, çift renkli LED, yanıp sönen LED, katı hâl rölesi (SSR), mekanik klavye anahtarı, döner anahtar, yarıklı optik sensör.
