@@ -274,7 +274,7 @@ function gdt(c) {
     g.add(at(cylX(R, mm(0.8), M.tin(), 32), s * (L / 2 - mm(0.4)), y, 0));
     g.add(at(cylX(R * 0.55, mm(0.3), M.tin(), 20), s * (L / 2 + mm(0.15)), y, 0));
   }
-  g.add(at(printText(['B 90', '2027'], L * 0.62, R * 1.2, { color: '#2b2d31', weight: 700, opacity: 0.85 }), 0, y + R * 0.97 + mm(0.01), 0));
+  g.add(at(printText(['B90'], L * 0.5, R * 0.55, { color: '#2b2d31', weight: 700, opacity: 0.85 }), 0, y + R * 0.97 + mm(0.02), 0));
   axialLeads(g, half, L / 2 + mm(0.3), y, mm(0.4));
   return g;
 }
