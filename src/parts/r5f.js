@@ -575,6 +575,7 @@ export const NEON_VM = 60; // V — sürdürme
 const NEON_RD = 2000; // Ω — dinamik direnç
 const NEON = {
   type: 'neon',
+  dynamic: true,
   handlesBurn: true,
   name: 'Neon gösterge lambası (NE-2)',
   prefix: 'NE',
@@ -891,7 +892,7 @@ function matedPair({ type, name, desc, R, rating, sparkA, terminals, prefix = 'J
       return { V: S.v(0) - S.v(2), I: snapI(I), P: c.props.mated ? 2 * I * I * R : 0, mated: !!c.props.mated };
     },
     check(c, st, r, S, env) {
-      if (!env.commit) return false;
+      // statik ağlarda commit adımı yok; kontrol her çözümde güvenle tekrarlanabilir
       if (c.props.mated) {
         st.lastI = Math.abs(r.I);
         st.spark = false;
