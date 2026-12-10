@@ -9,6 +9,8 @@ import { R3_PROJECTS, R3_META } from './presets-r3.js';
 import { IC_PROJECTS, IC_META } from './presets-ic.js';
 import { ROBOT_PROJECTS } from './presets-robot.js';
 import { DRONE_PROJECTS, DRONE_META } from './presets-drone.js';
+import { UNI_A_PROJECTS, UNI_A_META } from './presets-uni-a.js';
+import { UNI_B_PROJECTS, UNI_B_META } from './presets-uni-b.js';
 
 /** Bir dersin başlangıç devresi; kodlu adımın çözümüyle (varsa) */
 function fromLesson(id, solvedStep) {
@@ -40,14 +42,18 @@ export const EXTRA_PROJECTS = [
   { group: 'Lehim atölyesi', name: 'Arızalı kart: tamir et', build: () => brokenBoard().c },
 ];
 
-export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_PROJECTS, ...IC_PROJECTS, ...ROBOT_PROJECTS, ...DRONE_PROJECTS];
+export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_PROJECTS, ...IC_PROJECTS, ...ROBOT_PROJECTS, ...DRONE_PROJECTS, ...UNI_A_PROJECTS, ...UNI_B_PROJECTS];
 
 // zorluk: 1 kolay, 2 orta, 3 ileri · desc: kısa açıklama · lesson: ilgili ders
 const M = (lvl, desc, lesson) => ({ lvl, desc, lesson });
+/** Üniversite projeleri ayrı zorluk düzeyinde (4) listelenir */
+const uni = (meta) => Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, { ...v, lvl: 4 }]));
 export const META = {
   ...R3_META,
   ...IC_META,
   ...DRONE_META,
+  ...uni(UNI_A_META),
+  ...uni(UNI_B_META),
   'Çizgi izleyen robot': M(2, 'İki TCRT5000 sensörüyle siyah bandı izleyen robot araba. Robot dünyasında oval pistte tur atar.', 'l12-robot'),
   'Engelden kaçan robot': M(2, 'HC-SR04 önündeki engeli ölçer; yaklaşınca geri çekilip döner. Robot dünyasındaki engel parkurunda dene.', 'l12-robot'),
   'Labirent çözen robot': M(3, 'Ön ve sağ ultrason sensörüyle sağ duvarı takip ederek (sağ el kuralı) labirentten çıkar.', 'l12-robot'),
@@ -173,7 +179,7 @@ export const META = {
   'Pico step motor': M(2, 'MicroPython ile yarım adım dizisini bobinlere gönder, step motoru ileri-geri döndür.', 'l8-servo'),
 };
 
-export const LEVEL_NAMES = ['', 'Kolay', 'Orta', 'İleri'];
+export const LEVEL_NAMES = ['', 'Kolay', 'Orta', 'İleri', 'Üniversite'];
 const BOARD_NAME = { uno: 'Arduino', nano: 'Arduino', esp32: 'ESP32', rpi4: 'Raspberry Pi', pico: 'Pico' };
 const HIDE = new Set(['breadboard', 'perfboard', 'stripboard', 'pcbkit', 'junction', 'note', 'ground']);
 

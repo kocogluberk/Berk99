@@ -79,7 +79,7 @@ export function initProjectsPanel(root, o) {
       <div class="pj-title"><h2>📁 Projeler</h2><span class="pj-count"></span></div>
       <label class="pj-search"><span aria-hidden="true">⌕</span><input type="search" id="pj-q" placeholder="Proje ara… (ör. servo, sensör, motor)" autocomplete="off" /></label>
       <div class="pj-filters">
-        <div class="pj-seg" role="group" aria-label="Zorluk">${[0, 1, 2, 3].map((l) => `<button type="button" data-lvl="${l}" class="${l === 0 ? 'on' : ''}">${l ? LEVEL_NAMES[l] : 'Tümü'}</button>`).join('')}</div>
+        <div class="pj-seg" role="group" aria-label="Zorluk">${[0, 1, 2, 3, 4].map((l) => `<button type="button" data-lvl="${l}" class="${l === 0 ? 'on' : ''}">${l ? LEVEL_NAMES[l] : 'Tümü'}</button>`).join('')}</div>
         <select id="pj-board" aria-label="Kart"><option value="all">Tüm kartlar</option><option value="none">Kartsız</option><option value="Arduino">Arduino</option><option value="Raspberry Pi">Raspberry Pi</option><option value="Pico">Pico</option></select>
         <button type="button" id="pj-fav" class="pj-favbtn" aria-pressed="false" title="Yalnızca favoriler">☆ Favoriler</button>
       </div>

@@ -14,7 +14,8 @@ test('her projenin açıklaması, zorluğu ve geçerli ilgili dersi var', () => 
     names.add(p.name);
     const m = META[p.name];
     assert.ok(m, `ayrıntı yok: ${p.name}`);
-    assert.ok([1, 2, 3].includes(m.lvl), `zorluk ${p.name}`);
+    assert.ok([1, 2, 3, 4].includes(m.lvl), `zorluk ${p.name}`);
+    if (m.lvl === 4) assert.ok(p.group.startsWith("Üniversite") && m.report?.procedure?.length >= 5, `föy ${p.name}`);
     assert.ok(m.desc.length > 15, `açıklama ${p.name}`);
     if (m.lesson) assert.ok(LESSONS.some((l) => l.id === m.lesson), `ders ${m.lesson}`);
     const info = projectInfo(p);
