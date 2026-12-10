@@ -596,7 +596,7 @@ function zmpt101b(c) {
   g.add(at(rbox(mm(9.5), mm(10), mm(4.8), pbr(0x1f5fbf, { rough: 0.5 }), mm(0.4)), tx, top + mm(5), tz));
   g.add(at(cylY(mm(1.1), mm(1.1), mm(0.8), M.brass(), 14), tx - mm(3.2), top + mm(10.4), tz));
   g.add(smd('soic', ...P(10.5, 4.2), top, { w: 4.9, d: 3.9, h: 1.5, n: 8, marking: ['LM358'] }));
-  for (const [x2, z2] of [[16, -5], [16, -2.6], [16, 3], [16, 5.4]]) g.add(r0603(...P(x2, z2), top));
+  for (const [x2, z2] of [[14.6, -6.6], [16.6, -6.6], [14.6, 7], [16.6, 7]]) g.add(r0603(...P(x2, z2), top));
   for (const [x2, z2] of [[-14.6, 4.6], [-14.6, -4.6]]) g.add(at(rbox(mm(6.4), mm(2.3), mm(3.2), pbr(0x1b4fa3, { rough: 0.45 }), mm(0.6)), ...[P(x2, z2)[0], top + mm(1.15), P(x2, z2)[1]]));
   const led = ledChip(...P(19, -7), top, 0xff2a2a);
   g.add(led);

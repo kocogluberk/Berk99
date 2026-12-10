@@ -586,3 +586,25 @@ void loop() {
   b.run(62);
   assert.equal(b.lines().at(-1), '1200 300');
 });
+
+// ---------------------------------------------------------------- paylaşılan kancalar
+
+test('I2C taraması r5c modüllerini görür; JSN-SR04T pulseIn ile ölçülür', () => {
+  const scan = `#include <Wire.h>
+void setup(){ Serial.begin(9600); Wire.begin();
+  for (byte a = 1; a < 127; a++) { Wire.beginTransmission(a); if (Wire.endTransmission() == 0) Serial.println(a, HEX); }
+  Serial.println("SON"); }
+void loop(){}`;
+  const b = rig('bme280', [['5V', 'VCC'], ...I2C], scan);
+  b.run(0.3);
+  assert.ok(b.lines().includes('76'), 'BME280 0x76 taramada: ' + b.lines().join(','));
+  const a = rig('as5600', [['5V', 'VCC'], ['GND', 'GND'], ['A4', 'SDA'], ['A5', 'SCL']], scan);
+  a.run(0.3);
+  assert.ok(a.lines().includes('36'), 'AS5600 0x36 taramada: ' + a.lines().join(','));
+  const code = `void setup(){ Serial.begin(9600); pinMode(9, OUTPUT); pinMode(10, INPUT); }
+void loop(){ digitalWrite(9, HIGH); delayMicroseconds(10); digitalWrite(9, LOW);
+  Serial.println(pulseIn(10, HIGH) / 58); delay(60); }`;
+  const j = rig('jsnsr04t', [['5V', '5V'], ['GND', 'GND'], ['9', 'TRIG'], ['10', 'ECHO']], code, { distance: 200 });
+  j.run(0.4);
+  assert.equal(j.lines().at(-1), '200');
+});

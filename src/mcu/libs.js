@@ -79,6 +79,13 @@ export function moduleHelpers(rt) {
         if (c.type === 'mcp4725' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.7)) out.push(mcpAddr(sim, c));
         if (c.type === 'vl53l0x' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.6) && sim.result?.comp.get(c.id)?.on) out.push(vlAddr(sim, c));
         if (c.type === 'mlx90614' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.6)) out.push(0x5a);
+        for (const lib of [L_R5A, L_R5B, L_R5C, L_R5D, L_R5E, L_R5F]) {
+          for (const d of lib.I2C_DEVICES || []) {
+            if (c.type !== d.type || i2cBoard(sim, c, d.sda, d.scl)?.board.id !== rt.comp.id || !powered(c, d.minV ?? 3)) continue;
+            const a = d.addr(c, sim.result?.comp.get(c.id) || {}, sim);
+            if (a != null) out.push(...[].concat(a));
+          }
+        }
       }
       return out;
     },
@@ -174,13 +181,16 @@ function readDht(rt, M, g, what, line) {
 }
 
 function echoDuration(rt, M, g) {
-  const m = M.find('hcsr04', 2, g, 4);
+  const hc = M.find('hcsr04', 2, g, 4);
+  const js = hc ? null : M.find('jsnsr04t', 2, g, 3); // JSN-SR04T: su geçirmez, 25–450 cm
+  const m = hc || js;
   if (!m) return 0;
   const sim = rt.sim;
   // TRIG bir kart pinine bağlı mı?
   const trigOk = sim.boardPinsOnNet(sim.netOfTerm(m, 1)).length > 0;
-  if (!trigOk || m.props.distance > 400) return 0;
-  return Math.round(m.props.distance * 58.2);
+  const d = m.props.distance;
+  if (!trigOk || d > (js ? 450 : 400) || (js && d < 25)) return 0;
+  return Math.round(d * 58.2);
 }
 
 // ---------------------------------------------------------------- Arduino C sınıfları

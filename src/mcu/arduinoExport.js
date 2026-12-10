@@ -42,6 +42,17 @@ export const LIBS = [
   { use: /\bAdafruit_MCP4725\b/, headers: ['Adafruit_MCP4725.h'], libs: ['Adafruit MCP4725'] },
   { use: /\bVL53L0X\b/, headers: ['Wire.h', 'VL53L0X.h'], libs: ['VL53L0X'] },
   { use: /\bAdafruit_MLX90614\b/, headers: ['Adafruit_MLX90614.h'], libs: ['Adafruit MLX90614 Library'] },
+  { use: /\bAdafruit_BME280\b/, headers: ['Adafruit_BME280.h'], libs: ['Adafruit BME280 Library'] },
+  { use: /\bAdafruit_SHT31\b/, headers: ['Adafruit_SHT31.h'], libs: ['Adafruit SHT31 Library'] },
+  { use: /\bAdafruit_AHTX0\b/, headers: ['Adafruit_AHTX0.h'], libs: ['Adafruit AHTX0'] },
+  { use: /\bAHT20\b/, headers: ['SparkFun_Qwiic_Humidity_AHT20.h'], libs: ['SparkFun Qwiic Humidity AHT20'] },
+  { use: /\bAdafruit_BMP085\b/, headers: ['Adafruit_BMP085.h'], libs: ['Adafruit BMP085 Library'] },
+  { use: /\bMAX30105\b/, headers: ['MAX30105.h'], libs: ['SparkFun MAX3010x Pulse and Proximity Sensor Library'] },
+  { use: /\bMPU9250\b/, headers: ['MPU9250.h'], libs: ['MPU9250'] },
+  { use: /\bAS5600\b/, headers: ['AS5600.h'], libs: ['AS5600'] },
+  { use: /\bAdafruit_APDS9960\b/, headers: ['Adafruit_APDS9960.h'], libs: ['Adafruit APDS9960 Library'] },
+  { use: /\bAdafruit_CCS811\b/, headers: ['Adafruit_CCS811.h'], libs: ['Adafruit CCS811 Library'] },
+  { use: /\bNewPing\b/, headers: ['NewPing.h'], libs: ['NewPing'] },
   { use: /\bWire\s*\./, headers: ['Wire.h'], libs: [] },
 ];
 

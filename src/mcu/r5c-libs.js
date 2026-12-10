@@ -559,3 +559,16 @@ export const CONSTS = {
   US_ROUNDTRIP_IN: 146,
   MAX_SENSOR_DISTANCE: 500,
 };
+
+/** I2C taramasında görünen r5c modülleri: { type, sda, scl, minV, addr(c, rapor, sim) } */
+export const I2C_DEVICES = [
+  { type: 'bme280', sda: 3, scl: 2, minV: 1.7, addr: (c, r) => (r.i2c === false ? null : (r.addr ?? 0x76)) },
+  { type: 'sht31', sda: 3, scl: 2, minV: 2.4, addr: (c, r) => r.addr ?? 0x44 },
+  { type: 'aht20', sda: 3, scl: 2, minV: 2.2, addr: () => 0x38 },
+  { type: 'bmp180', sda: 3, scl: 2, minV: 1.8, addr: () => 0x77 },
+  { type: 'max30102', sda: 2, scl: 1, minV: 1.8, addr: () => 0x57 },
+  { type: 'mpu9250', sda: 3, scl: 2, minV: 2.4, addr: (c, r) => r.addr ?? 0x68 },
+  { type: 'as5600', sda: 5, scl: 4, minV: 3, addr: () => 0x36 },
+  { type: 'apds9960', sda: 3, scl: 4, minV: 2.4, addr: () => 0x39 },
+  { type: 'ccs811', sda: 3, scl: 2, minV: 1.8, addr: (c, r) => (r.wakLow ? (r.addr ?? 0x5a) : null) },
+];
