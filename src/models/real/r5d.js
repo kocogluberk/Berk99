@@ -3,13 +3,12 @@
 // DRV8833 ve L9110S sürücü kartları, DFPlayer Mini. Ölçüler üretici çizimlerinden ve yaygın klon kartlardan (mm);
 // terminal konumları parça tanımlarından (localTerminals) okunur, pinler / bacaklar terminalde y = 0'da biter.
 import * as THREE from 'three';
-import { mm, M, pbr, at, rbox, cylY, cylX, lathe, latheX, wirePath, extrudeXZ, roundRectPts, pcb, silkText, silkRect, silkPad, trace, headerDown, smd, screwTerminal, printText, decal, canvasTex } from './kit.js';
+import { mm, M, pbr, at, rbox, cylY, cylX, lathe, wirePath, extrudeXZ, roundRectPts, pcb, silkText, silkRect, silkPad, trace, headerDown, smd, screwTerminal, decal } from './kit.js';
 import { moduleBoard, ledChip, setLed, r0603, c0603, ptext } from './newparts.js';
 import { screen } from '../common.js';
 import { surfStd } from './surface.js';
 import { localTerminals } from '../../parts/index.js';
 import { MODELS as MODA } from './modulesA.js';
-import { MATRIX1088 } from '../../parts/r5d.js';
 
 const T = (c) => localTerminals(c).map((p) => [p.x, p.z]);
 const PI = Math.PI;
@@ -247,7 +246,7 @@ function ili9341(c) {
     edge: 1.6,
     holes: [[-19, -30.5, 1.5], [19, -30.5, 1.5], [-19, 30.5, 1.5], [19, 30.5, 1.5]],
     draw: (ctx, S) => {
-      silkText(ctx, S, '2.2inch SPI Module ILI9341 SKU:MSP2202', 0, L(27), 1.2);
+      silkText(ctx, S, '2.2inch SPI Module ILI9341 SKU:MSP2202', 0, L(28.4), 0.9);
       silkText(ctx, S, 'J1', L(15.5), L(30), 1);
     },
   });
@@ -259,7 +258,6 @@ function ili9341(c) {
   const fpc = pbr(0xc87c24, { rough: 0.35 });
   s.add(at(rbox(mm(20), mm(0.12), mm(3), fpc, 0), cx, top + mm(0.2), gz - mm(29.2)));
   g.add(smd('sot23', ...P(-12, 28.4), top, { w: 2.9, d: 1.6, h: 1.1, marking: ['J3Y'] }));
-  g.add(smd('sot23', ...P(12, 25.6), top, { w: 6.5, d: 3.5, h: 1.6, marking: ['AMS1117', '3.3'] }));
   for (const lx of [-6, -3.8, 3.6]) g.add(r0603(...P(lx, 28.4), top, 0));
   // J1 lehim köprüsü (3,3 V'ta kısa devre)
   g.add(at(rbox(mm(2.4), mm(0.1), mm(1.2), M.solder(), mm(0.1)), ...pAt(P(15.5, 31.4), top + mm(0.05))));
@@ -528,10 +526,9 @@ function nema17(c) {
   const capB = extrudeXZ(sq(A, ch), mm(9), cap);
   capB.position.set(x0, lift, bz);
   s.add(capB);
-  const st = extrudeXZ(sq(A - mm(0.4), ch + mm(0.3)), mm(22), lam);
+  const st = extrudeXZ(sq(A - mm(0.6), ch + mm(0.2)), mm(22), lam);
   st.position.set(x0, lift + mm(9), bz);
   s.add(st);
-  for (let i = 1; i < 11; i++) s.add(at(rbox(A - mm(0.3), mm(0.12), A - mm(0.3), pbr(0x7d8187, { metal: 1, rough: 0.5 }), 0), x0, lift + mm(9 + i * 2), bz));
   const capT = extrudeXZ(sq(A, ch), mm(9), cap);
   capT.position.set(x0, lift + mm(31), bz);
   s.add(capT);
@@ -645,35 +642,34 @@ function trimSmd(x, z, y) {
 
 function a4988(c) {
   const { g, top, P } = dualRow(c, {
-    w: 15.2,
-    d: 20.3,
+    w: 20.3,
+    d: 15.2,
     color: 'green',
     draw: (ctx, S) => {
-      silkText(ctx, S, 'A4988', 0, -L(2.4), 0.9);
-      trace(ctx, S, [[-L(3), L(2.5)], [L(3), L(2.5)]], 0.25);
+      silkText(ctx, S, 'A4988', L(-6.4), -L(3.9), 0.75);
+      trace(ctx, S, [[-L(3), L(3.2)], [L(2.6), L(3.2)]], 0.25);
     },
   });
   // A4988 QFN-28 (5 × 5 mm), ortada
-  g.add(smd('qfn', ...P(0, 0.6), top, { w: 5, d: 5, h: 0.9, n: 28, marking: ['A4988', 'SETT'] }));
-  // akım algılama dirençleri R100 (1206) ve trimpot (kartın STEP/DIR tarafında)
-  for (const lx of [-4.8, 4.8]) {
-    g.add(smd('chip', ...P(lx, 0.6), top, { w: 3.2, d: 1.6, h: 0.55, color: 0x141414 }));
-    g.add(at(ptext(['R100'], mm(2.2), mm(1.2), { color: '#e6e6e6' }), ...pAt(P(lx, 0.6), top + mm(0.56))));
+  g.add(smd('qfn', ...P(-0.6, 0), top, { w: 5, d: 5, h: 0.9, n: 28, marking: ['A4988', 'SETT'] }));
+  // akım algılama dirençleri R100 (1206) çipin iki yanında, trimpot kartın ucunda
+  for (const lz of [-3.6, 3.6]) {
+    g.add(smd('chip', ...P(4.4, lz), top, { w: 3.2, d: 1.6, h: 0.55, color: 0x141414 }));
+    g.add(at(ptext(['R100'], mm(2.2), mm(1.2), { color: '#e6e6e6' }), ...pAt(P(4.4, lz), top + mm(0.56))));
   }
-  g.add(trimSmd(...P(4.4, -4.6), top));
-  for (const lx of [-4.6, -2.4]) g.add(c0603(...P(lx, -4.6), top, PI / 2));
-  g.add(r0603(...P(-0.2, -4.6), top, PI / 2));
+  g.add(trimSmd(...P(7.6, 0), top));
+  for (const lz of [-2.2, 2.2]) g.add(c0603(...P(-5.6, lz), top, PI / 2));
+  g.add(r0603(...P(-7.8, 0), top, PI / 2));
   return g;
 }
 
 function drv8825(c) {
   const { g, top, P } = dualRow(c, {
-    w: 15.2,
-    d: 20.3,
+    w: 20.3,
+    d: 15.2,
     color: 'purple',
     draw: (ctx, S) => {
-      silkText(ctx, S, 'DRV8825', 0, L(3.4), 0.8);
-      silkText(ctx, S, 'pololu.com', 0, L(4.6), 0.55);
+      silkText(ctx, S, 'DRV8825', L(6.4), L(-3.9), 0.75);
     },
   });
   // DRV8825 HTSSOP-28 (9,7 × 4,4 mm) üstünde küçük alüminyum soğutucu
@@ -684,11 +680,9 @@ function drv8825(c) {
   g.add(at(rbox(mm(9), mm(1.2), mm(9), hs, mm(0.2)), hx, hy + mm(0.6), hz));
   for (let i = 0; i < 5; i++) g.add(at(rbox(mm(0.9), mm(4), mm(9), hs, mm(0.1)), hx - mm(3.6) + i * mm(1.8), hy + mm(3.2), hz));
   // trimpot STEP/DIR'in karşı tarafında (A4988'den farklı) ve R100'ler
-  g.add(trimSmd(...P(-4.4, 4.6), top));
-  for (const lx of [3.4, 5.6]) {
-    g.add(smd('chip', ...P(lx, 4.4), top, { w: 2, d: 1.25, h: 0.5, color: 0x141414, rot: PI / 2 }));
-  }
-  g.add(c0603(...P(-1.4, 4.6), top, PI / 2));
+  g.add(trimSmd(...P(-7.4, 0), top));
+  for (const lz of [-2.2, 2.2]) g.add(smd('chip', ...P(6.8, lz), top, { w: 2, d: 1.25, h: 0.5, color: 0x141414 }));
+  g.add(c0603(...P(8.6, 0), top, PI / 2));
   return g;
 }
 
@@ -724,7 +718,7 @@ function bts7960(c) {
   s.add(headerDown(head, BY));
   const top = BY + mm(1.6);
   // vidalı klemens (4 kutup, 5,08 mm) ve kart altından terminale inen lehim pinleri
-  s.add(screwTerminal(4, scr[0][0], zS - mm(0.4), top, { color: 0x1f6fd1, dir: -1 }));
+  s.add(screwTerminal(4, scr[0][0], zS - mm(0.4), top, { color: 0x1f6fd1, dir: 1 }));
   s.add(headerDown(scr, BY, { housing: false, gold: false, above: mm(1) }));
   // 74HC244 tampon (SOIC-20), LED, dirençler (başlık tarafında)
   g.add(smd('soic', cx + mm(6), zH - mm(7), top, { w: 12.8, d: 7.5, h: 2.3, n: 20, marking: ['74HC244D'] }));
@@ -795,8 +789,8 @@ function l9110s(c) {
   s.add(board);
   s.add(headerDown(head, BY));
   const top = BY + mm(1.6);
-  s.add(screwTerminal(2, scr[0][0], zS - mm(0.6), top, { dir: -1 }));
-  s.add(screwTerminal(2, scr[2][0], zS - mm(0.6), top, { dir: -1 }));
+  s.add(screwTerminal(2, scr[0][0], zS - mm(0.6), top, { dir: 1 }));
+  s.add(screwTerminal(2, scr[2][0], zS - mm(0.6), top, { dir: 1 }));
   s.add(headerDown(scr, BY, { housing: false, gold: false, above: mm(1) }));
   g.add(s);
   // iki L9110S (SOP-8), LED, 100 µF ve 100 nF
@@ -823,16 +817,15 @@ function dfplayer(c) {
     },
   });
   // microSD yuvası (push-push, paslanmaz kapak): 14,5 × 15,2 × 1,9 mm
-  const sx = P(0, -0.8);
+  const sx = P(0, 0);
   const steel = M.steel();
   g.add(at(rbox(mm(14.5), mm(1.8), mm(14.2), steel, mm(0.15)), sx[0], top + mm(0.95), sx[1]));
   for (let i = 0; i < 4; i++) g.add(at(rbox(mm(12.6), mm(0.08), mm(0.6), pbr(0x9aa0a8, { metal: 1, rough: 0.5 }), 0), sx[0], top + mm(1.88), sx[1] - mm(4.5) + i * mm(3)));
   g.add(at(ptext(['micro SD'], mm(8), mm(1.6), { color: '#3a3d42' }), sx[0], top + mm(1.9), sx[1] + mm(4.2)));
-  // takılı kart (siyah, 11 × 15 mm, kenarı yuvadan çıkıntılı)
-  g.add(at(rbox(mm(11), mm(0.8), mm(2.8), pbr(0x1a1b1f, { rough: 0.5 }), mm(0.2)), sx[0], top + mm(0.9), sx[1] - mm(8.2)));
-  // 8002 yükselteç (SOP-8) ve kapasitörler
-  g.add(smd('soic', ...P(-3.2, 7.4), top, { w: 4.9, d: 3.9, h: 1.5, n: 8, marking: ['8002A'], rot: PI / 2 }));
-  for (const lx of [2.2, 4.4]) g.add(c0603(...P(lx, 7.4), top, PI / 2));
+  // takılı kart (siyah, 11 mm geniş): kartın −x kenarından taşar
+  g.add(at(rbox(mm(3), mm(0.8), mm(11), pbr(0x1a1b1f, { rough: 0.5 }), mm(0.2)), sx[0] - mm(8.4), top + mm(0.9), sx[1]));
+  // kart ucunda iki 0603 kondansatör (YX5200 kod çözücü ve 8002 yükselteç kartın alt yüzündedir)
+  for (const lz of [-2, 2]) g.add(c0603(...P(9, lz), top, PI / 2));
   return g;
 }
 
@@ -882,8 +875,3 @@ export const MODELS = {
   },
   dfplayer: { build: dfplayer },
 };
-void canvasTex;
-void printText;
-void cylY;
-void latheX;
-void silkRect;

@@ -402,10 +402,10 @@ const CN3791_PART = {
   category: CAT,
   desc: 'Güneş panelinden tek hücre Li-ion / LiPo şarj eder (4,2 V). Düşürücü (buck) yapıda: sabit akım (2 A) → 4,2 V sabit gerilim; akım %16’ya inince şarj biter (yeşil DONE). MPPT: panel gerilimini sürüme göre ayarlı noktada (6 / 9 / 12 / 18 V) tutar, güneş zayıfsa şarj akımını kısarak panelin çökmesini önler. Pil 2,8 V altındaysa ön şarj (%17,5).',
   terminals: [
-    { x: -2.5, z: -1, name: 'PV+' },
-    { x: -2.5, z: 1, name: 'PV−' },
-    { x: 2.5, z: -1, name: 'BAT+' },
-    { x: 2.5, z: 1, name: 'BAT−' },
+    { x: -2.5, z: -0.5, name: 'PV+' },
+    { x: -2.5, z: 0.5, name: 'PV−' },
+    { x: 2.5, z: -0.5, name: 'BAT+' },
+    { x: 2.5, z: 0.5, name: 'BAT−' },
   ],
   nonlinear: true,
   defaults: () => ({ vmppt: 9, icc: 2 }),
@@ -944,13 +944,14 @@ function espHttp(sim, c, st, data, now) {
   const link = st.link;
   request(sim, { ip: link.ip, port: link.port, method: m[1], path, query, body: rest.join('\n\n') }).then((res) => {
     if (st.link !== link) return;
+    const t0 = Math.max(sim.time, st.sendOkAt || 0); // SEND OK'tan sonra gelsin
     if (res.code) {
       const body = String(res.body ?? '');
       const http = `HTTP/1.1 ${res.code} ${res.code === 200 ? 'OK' : 'ERR'}\r\nContent-Type: ${res.type || 'text/html'}\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`;
-      later(st, sim.time + 0.01, `\r\n+IPD,${http.length}:${http}`);
+      later(st, t0 + 0.01, `\r\n+IPD,${http.length}:${http}`);
     }
     st.link = null;
-    later(st, sim.time + 0.02, 'CLOSED\r\n');
+    later(st, t0 + 0.04, 'CLOSED\r\n');
   });
   void now;
 }
@@ -1076,6 +1077,7 @@ const ESP01 = uartPart({
         if (--st.dataLeft === 0) {
           const n = st.data.length;
           espReply(st, now, `\r\nRecv ${n} bytes\r\n\r\nSEND OK\r\n`, 0.05);
+          st.sendOkAt = now + 0.05;
           espHttp(sim, c, st, st.data, now);
         }
         continue;
@@ -1246,7 +1248,7 @@ const SIM800 = uartPart({
           later(st, now + 2.5, `\r\n+CMGS: ${st.sent.length}\r\n\r\nOK\r\n`);
         } else if (ch === '\x1b') {
           st.smsMode = false;
-        } else st.smsBuf += ch;
+        } else if (!(ch === '\n' && st.smsBuf === '')) st.smsBuf += ch; // komut satırının \n'i metne girmesin
         continue;
       }
       st.buf += ch;
