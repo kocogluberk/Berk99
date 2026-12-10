@@ -443,3 +443,328 @@ export const THEORY = {
       { check: [{ q: 'I_D’yi dört katına çıkarırsan MOSFET’in g_m’si kaç katına çıkar? BJT’ninki?', a: 'MOSFET: g_m = √(2kI_D) olduğundan 2 katına. BJT: g_m = I_C/V_T olduğundan 4 katına.' }, { q: 'Uygulama devresinde R1’i büyütürsen (R2 sabit) I_D ve kazanç nasıl değişir?', a: 'V_G düşer, V_ov ve I_D küçülür; g_m = √(2kI_D) azalır, kazanç düşer. V_G, V_th’nin altına inerse transistör kesime gider.' }, { q: 'λ = 0 olsaydı doymada akaç küçük sinyal modelinde nasıl görünürdü?', a: 'İdeal bir akım kaynağı gibi: r_o = 1/(λI_D) sonsuz olur, kazanç yalnızca R_D ile belirlenir. λ > 0 iken r_o, R_D’ye paralel girer ve kazancı biraz düşürür.' }, { q: 'Kapı akımı sıfırsa bölücü dirençlerini neden megaohm mertebesinde seçmek mantıklı?', a: 'Bölücü kapıyı yüklemediği için V_G yalnızca oranla belirlenir; büyük dirençler kaynaktan az akım çeker ve AC’de girişe paralel gelen R1 ‖ R2 büyük kalır, sinyal kaynağı yüklenmez.' }] },
     ],
 };
+
+// ================================================================== Derinleşme (üniversite düzeyi ek bölümler)
+const sf = (v, d = 2) => fmt(v, d).replace('-', '−');
+const smA = (a, d = 2) => sf(a * 1000, d);
+// Her dersin özetinden (recap) önce eklenir; özet ve kendini sına listeleri genişletilir.
+
+/** Ek blokları dersin özetinden önce yerleştirir, özet ve kendini sına maddelerini ekler. */
+function deepen(theory, extra) {
+  for (const [id, d] of Object.entries(extra)) {
+    const t = theory[id];
+    t.splice(t.findIndex((b) => b.recap), 0, ...d.blocks);
+    t.find((b) => b.recap).recap.push(...d.recap);
+    t.find((b) => b.check).check.push(...d.check);
+  }
+}
+
+const par = (...rs) => 1 / rs.reduce((s, r) => s + 1 / r, 0);
+
+// ---- 17.1 Newton–Raphson ve eşdeğer model: V_s = 1,5 V, R = 100 Ω, V₀ = 0,70 V
+const NR = { Vs: 1.5, R: 100, V0: 0.7 };
+const idOf = (v) => IS4148 * (Math.exp(v / NVT) - 1);
+const NR_STEPS = (() => {
+  const out = [];
+  let v = NR.V0;
+  for (let k = 0; k < 5; k++) {
+    const id = idOf(v);
+    const g = (IS4148 * Math.exp(v / NVT)) / NVT;
+    const ieq = id - g * v;
+    out.push({ v, id, ir: (NR.Vs - v) / NR.R, g, ieq });
+    v = (NR.Vs / NR.R - ieq) / (1 / NR.R + g); // KAY: (V_s − v)/R = g·v + I_eq
+  }
+  return out;
+})();
+const NR_REF = diodeOp(NR.Vs, NR.R);
+const NR_RD = NVT / NR_REF.Id;
+/** Lambert W (ana dal), Newton yinelemesiyle */
+const lambertW = (z) => {
+  let w = Math.log(z) - Math.log(Math.log(z));
+  for (let i = 0; i < 60; i++) {
+    const e = Math.exp(w);
+    w -= (w * e - z) / (e * (w + 1));
+  }
+  return w;
+};
+const LW_I = (NVT / NR.R) * lambertW(((IS4148 * NR.R) / NVT) * Math.exp((NR.Vs + IS4148 * NR.R) / NVT)) - IS4148;
+const TC_VD = (0.65 - 1.21 - 3 * VT) / 298.15; // n = 1, V_g0 ≈ 1,21 V, T = 298 K
+
+const nrTable = {
+  head: ['k', 'V_k (V)', 'Diyot denklemi I_D(V_k) (mA)', 'Direnç akımı (V_s − V_k)/R (mA)', 'Fark (mA)'],
+  rows: NR_STEPS.map((s, k) => [String(k), sf(s.v, 5), smA(s.id, 4), smA(s.ir, 4), smA(Math.abs(s.ir - s.id), 4)]),
+};
+
+// ---- 17.2 kenetleyicide sarkma, Cockcroft–Walton
+const CL = { Vp: 5, VD: 0.7, T: 1, tau: 3 }; // süreler ms
+const clampFig = plot({
+  series: [
+    { pts: Array.from({ length: 601 }, (_, i) => { const t = i / 200; return [t, t % CL.T < CL.T / 2 ? CL.Vp : -CL.Vp]; }), label: 'v_giriş (±5 V kare)', color: '#94a3b8', dash: true },
+    { pts: Array.from({ length: 601 }, (_, i) => { const t = i / 200; const ph = t % CL.T; return [t, ph < CL.T / 2 ? (2 * CL.Vp - CL.VD) * Math.exp(-ph / CL.tau) : -CL.VD]; }), label: 'v_çıkış (R_L·C = 3T)' },
+  ],
+  x0: 0,
+  x1: 3,
+  y0: -6,
+  y1: 10,
+  xlabel: 't (ms), T = 1 ms',
+  ylabel: 'V',
+  hlines: [{ y: 2 * CL.Vp - CL.VD, label: '2V_p − V_D' }],
+});
+const K4 = { Vp: 8, f: 500, C: 2.2e-6, RL: 47e3, VD: 0.7 };
+K4.tau = K4.RL * K4.C;
+K4.th = 1 / (2 * K4.f);
+K4.V0 = 2 * K4.Vp - K4.VD;
+K4.Vend = K4.V0 * Math.exp(-K4.th / K4.tau);
+K4.droop = K4.V0 - K4.Vend;
+K4.lin = (K4.V0 * K4.th) / K4.tau;
+K4.Cmin = K4.th / (K4.RL * -Math.log(0.99));
+const CW = { I: 1e-3, f: 50, C: 100e-6, Vp: 10, VD: 0.7 };
+CW.u = CW.I / (CW.f * CW.C);
+const cwTable = {
+  head: ['Kat sayısı n', 'Yüksüz çıkış 2n(V_p − V_D) (V)', 'Yük altında düşüm ΔV (V)', 'Yüklü çıkış (V)', 'Dalgalanma δV (V)'],
+  rows: [1, 2, 3, 4, 5].map((n) => {
+    const v0 = 2 * n * (CW.Vp - CW.VD);
+    const dv = CW.u * ((2 * n ** 3) / 3 + n ** 2 / 2 - n / 6);
+    return [String(n), sf(v0, 1), sf(dv, 2), sf(v0 - dv, 1), sf((CW.u * n * (n + 1)) / 2, 2)];
+  }),
+};
+
+// ---- 17.3 kararlılık katsayıları (uygulama devresi, R_E = 470 Ω)
+const B0 = BC547.bf;
+const SV = -B0 / (Q.rth + (B0 + 1) * 470);
+const SB = (Q.rth + 470) / (Q.rth + (B0 + 1) * 470);
+const SI = ((B0 + 1) * (1 + Q.rth / 470)) / (1 + B0 + Q.rth / 470);
+const DIC_T = SV * -0.1; // 50 K ısınma, −2 mV/K
+const betaTable = {
+  head: ['β', 'Bölücü + R_E: I_C (mA)', 'V_CE (V)', 'Sabit I_B (β = 250’de aynı Q): I_C (mA)', 'Sabit I_B: V_CE (V)'],
+  rows: [100, 150, 250, 400, 600].map((b) => {
+    const q = bjtBias({ beta: b });
+    const icf = (b * Q.Ic) / B0;
+    const vf = 12 - icf * 2670;
+    return [String(b), smA(q.Ic, 3), sf(q.Vce, 2), smA(icf, 2), vf > 0.2 ? sf(vf, 2) : 'doyum (≈ 0,2)'];
+  }),
+};
+const D4 = { vcc: 15, ic: 2e-3, ve: 1.5, vce: 7.5, bmin: 100 };
+D4.re = D4.ve / D4.ic;
+D4.rc = (D4.vcc - D4.vce - D4.ve) / D4.ic;
+D4.vbe = VT * Math.log(D4.ic / BC547.Is);
+D4.vb = D4.ve + D4.vbe;
+D4.idiv = (10 * D4.ic) / D4.bmin;
+D4.r2 = D4.vb / D4.idiv;
+D4.r1 = (D4.vcc - D4.vb) / (D4.idiv + D4.ic / D4.bmin);
+D4.r1x = (D4.r1 * 11e3) / D4.r2;
+const d4 = (beta, r1 = 62e3) => bjtBias({ vcc: 15, r1, r2: 11e3, rc: 3000, re: 750, beta });
+const D4_100 = d4(100);
+const D4_250 = d4(250);
+const D4_400 = d4(400);
+const D4_56 = d4(250, 56e3);
+
+// ---- 17.4 Early etkisi, alt frekans, harmonik bozulma
+const C4 = { VA: 80, Ic: 1.5e-3, beta: 150, RC: 4700, RL: 10e3, Rs: 1000, Rth: 15e3, RE: 1200, CE: 47e-6 };
+C4.gm = C4.Ic / VT;
+C4.re = 1 / C4.gm;
+C4.rpi = C4.beta / C4.gm;
+C4.ro = C4.VA / C4.Ic;
+C4.Rout = par(C4.RC, C4.ro, C4.RL);
+C4.Av = -C4.gm * C4.Rout;
+C4.AvNoRo = -C4.gm * par(C4.RC, C4.RL);
+C4.Rin = par(C4.Rth, C4.rpi);
+C4.div = C4.Rin / (C4.Rin + C4.Rs);
+C4.tot = C4.div * C4.Av;
+C4.alt = (-C4.beta * C4.Rout * C4.div) / C4.rpi; // β·i_b biçimiyle bağımsız yol
+C4.rseen = par(C4.RE, C4.re + par(C4.Rs, C4.Rth) / (C4.beta + 1));
+C4.fL = 1 / (2 * Math.PI * C4.CE * C4.rseen);
+/** e^(x·cos θ) açılımının n. harmonik katsayısı (sayısal Fourier) */
+const harm = (x, n) => {
+  const N = 720;
+  let s = 0;
+  for (let i = 0; i < N; i++) {
+    const t = (2 * Math.PI * i) / N;
+    s += Math.exp(x * Math.cos(t)) * Math.cos(n * t);
+  }
+  return (2 * s) / N;
+};
+const hd2 = (x) => harm(x, 2) / harm(x, 1);
+const HD2_4 = hd2(0.004 / VT);
+const hdFig = plot({
+  series: [
+    { fn: (v) => 100 * hd2(v / 1000 / VT), label: 'Tam üstel (sayısal Fourier)' },
+    { fn: (v) => (100 * (v / 1000 / VT)) / 4, label: 'Yaklaşım x/4', dash: true },
+  ],
+  x0: 0.5,
+  x1: 20,
+  y0: 0,
+  y1: 20,
+  xlabel: 'v̂_be (mV, tepe)',
+  ylabel: 'HD2 (%)',
+  marks: [{ x: 4, y: 100 * HD2_4, label: '4 mV' }],
+});
+
+// ---- 17.5 g_m/I_D, r_o, dejenere ortak kaynak
+const M4 = { Id: 3e-3, RD: 1500, RL: 4700, RS: 100 };
+M4.vov = Math.sqrt((2 * M4.Id) / KM);
+M4.gm = (2 * M4.Id) / M4.vov;
+M4.ro = 1 / (LAMBDA * M4.Id);
+M4.Rd = par(M4.RD, M4.RL);
+M4.exact = (M4.gm * M4.ro * M4.Rd) / (M4.Rd + M4.ro + M4.RS + M4.gm * M4.ro * M4.RS);
+M4.simple = (M4.gm * M4.Rd) / (1 + M4.gm * M4.RS);
+M4.noDeg = M4.gm * par(M4.Rd, M4.ro);
+const INTR5 = 2 / (LAMBDA * VOV5);
+const gmTable = {
+  head: ['I_D (mA)', 'V_ov (V)', 'g_m (mS)', 'g_m/I_D (V⁻¹)', 'r_o = 1/(λI_D) (kΩ)', 'g_m·r_o', 'BJT g_m (mS)'],
+  rows: [0.5e-3, 1e-3, 2e-3, 5e-3, 10e-3].map((id) => {
+    const vov = Math.sqrt((2 * id) / KM);
+    const gm = (2 * id) / vov;
+    const ro = 1 / (LAMBDA * id);
+    return [sf(id * 1000, 1), sf(vov, 3), sf(gm * 1000, 1), sf(gm / id, 1), sf(ro / 1000, 1), sf(gm * ro, 0), sf((id / VT) * 1000, 1)];
+  }),
+};
+
+deepen(THEORY, {
+  'l17-diyot': {
+    blocks: [
+      { h: 'Derinleşme: Newton–Raphson ve eşdeğer (companion) model' },
+      { p: 'Diyotlu devrenin çalışma noktası tek bir doğrusal olmayan denklemin köküdür. Diyot düğümüne KAY yazıp her şeyi bir tarafa topla: **f(V) = (V_s − V)/R − I_S·(e^(V/nV_T) − 1) = 0**. Newton–Raphson yöntemi f’yi bulunduğun noktada teğetiyle değiştirir ve teğetin sıfırını bir sonraki tahmin yapar. Kökün yakınında her adımda hatanın **karesi** alınır (karesel yakınsama): doğru basamak sayısı her adımda kabaca ikiye katlanır.' },
+      { formula: 'V_(k+1) = V_k − f(V_k) / f′(V_k)\nf′(V) = −1/R − I_S·e^(V/nV_T) / nV_T', where: 'f′’nin ikinci terimi diyodun o noktadaki iletkenliğidir: g_k = I_S·e^(V_k/nV_T)/nV_T ≈ I_D/nV_T = 1/r_d.' },
+      { p: 'Aynı adımın devre yorumu daha öğreticidir. Diyot akımını V_k çevresinde birinci dereceden aç: i ≈ I_k + g_k·(v − V_k) = g_k·v + I_eq, burada **I_eq = I_k − g_k·V_k**. Yani diyot, o adım için bir **g_k iletkenliği ile paralel bir I_eq akım kaynağına** dönüşür; devre artık doğrusaldır ve düğüm analiziyle (MNA) çözülür. Bulunan gerilim yeni V_k olur, eşdeğer yeniden kurulur. SPICE ve bu simülatör tam olarak bunu yapar; ayrıca üstel terim bir adımda taşmasın diye yeni gerilimi SPICE’taki **pnjlim** kuralıyla sınırlar ve her eklemin yanına 10⁻¹² S’lik küçük bir GMIN iletkenliği koyar.' },
+      { p: `Bölümün başındaki basit yineleme (akımı yük doğrusundan, gerilimi logaritmadan güncellemek) ise bir **sabit nokta** yinelemesidir. I_(k+1) = (V_s − V_D(I_k))/R’nin türevi −(nV_T/I)/R = −r_d/R olduğundan hata her adımda yaklaşık **r_d/R** ile çarpılır: doğrusal yakınsama. R ≫ r_d olan tipik devrelerde bu oran çok küçüktür ve yöntem hızlıdır (aşağıdaki örnekte r_d/R ≈ ${sf(NR_RD / NR.R, 3)}); ama R küçülüp r_d’ye yaklaşırsa yakınsama yavaşlar.` },
+      { table: nrTable },
+      { caption: `Örnek 4’teki devrede (V_s = ${sf(NR.Vs, 1)} V, R = ${NR.R} Ω) Newton adımları. Çalışma noktasında diyot denkleminden ve dirençten hesaplanan akımlar eşitlenir; fark her adımda kabaca karesi alınarak küçülür.` },
+      { h: 'Derinleşme: kapalı çözüm, sıcaklık ve seri direnç' },
+      { p: 'Seri R’li diyot devresinin aslında kapalı bir çözümü vardır. V_s = I·R + nV_T·ln(I/I_S + 1) denkleminde x = I + I_S ve u = x·R/nV_T değişkenlerini koyunca u·e^u = sabit biçimine gelinir; bu denklemin çözümü **Lambert W** fonksiyonudur (W(z)·e^(W(z)) = z).' },
+      { formula: 'I_D = (nV_T / R) · W( (I_S·R / nV_T) · e^((V_s + I_S·R) / nV_T) ) − I_S', where: `Örnek 4’ün değerleriyle W formülü I_D ≈ ${smA(LW_I, 3)} mA verir; Newton sonucuyla aynıdır. W’nin kendisi de sayısal olarak (yine Newton ile) hesaplandığından bu çözüm pratikte yinelemeden kurtarmaz, ama analitik incelemelerde işe yarar.` },
+      { p: 'Sıcaklık etkisi I_S’den gelir. n = 1 için yarı iletken fiziği I_S ∝ T³·e^(−V_g0/V_T) verir (V_g0 ≈ 1,21 V, silisyumun 0 K’e uzatılmış bant aralığı gerilimi). V_D = V_T·ln(I/I_S) ifadesinin sabit akımda T’ye göre türevi alınınca aşağıdaki bağıntı çıkar. Silisyumda bu yaklaşık −2 mV/K demektir; diyot ve BJT’lerin termometre olarak kullanılmasının, bant aralığı referanslarının ve paralel diyotlarda akım kapma (current hogging) sorununun kaynağı budur. **Simülatörde sıcaklık modellenmez.**' },
+      { formula: 'dV_D/dT |_(I sabit) ≈ (V_D − V_g0 − 3V_T) / T', where: `V_D = 0,65 V, T = 298 K → ≈ ${sf(TC_VD * 1000, 1)} mV/K.` },
+      { p: 'Son olarak gerçek diyotta yarı iletken gövdenin ve kontakların **seri direnci R_s** vardır: V_D = nV_T·ln(I/I_S) + I·R_s. Yarı logaritmik (log I – V) grafikte düşük akımlarda eğri düz bir doğrudur ve eğiminden n bulunur; yüksek akımda doğrudan sapma R_s’yi verir. Parametre çıkarımının ders kitabı yöntemi budur. Bu simülatörün diyot modelinde R_s yoktur; bu yüzden çok yüksek akımlarda bile eğri logaritmik kalır.' },
+      { example: { title: 'Örnek 4: iki Newton adımı ve eşdeğer devre', q: `1N4148 (bu simülatörün modeli, nV_T = ${sf(NVT * 1000, 2)} mV, I_S ≈ ${sf(IS4148 * 1e9, 2)} nA) ${sf(NR.Vs, 1)} V kaynağa ${NR.R} Ω ile bağlı. V₀ = ${sf(NR.V0, 2)} V tahmininden başlayarak iki Newton adımı at; her adımda diyodun eşdeğer iletkenliğini ve akım kaynağını yaz. Sonucu yakınsamış çözümle karşılaştır.`, steps: [
+        `Adım 0: I₀ = I_S·(e^(V₀/nV_T) − 1) ≈ ${smA(NR_STEPS[0].id, 3)} mA, g₀ = I₀/nV_T ≈ ${sf(NR_STEPS[0].g * 1000, 1)} mS, I_eq = I₀ − g₀·V₀ ≈ ${smA(NR_STEPS[0].ieq, 1)} mA (eksi işaretli).`,
+        `Doğrusal devreyi çöz: (V_s − V)/R = g₀·V + I_eq ⇒ V₁ = (V_s/R − I_eq)/(1/R + g₀) ≈ ${sf(NR_STEPS[1].v, 4)} V.`,
+        `Adım 1: I₁ ≈ ${smA(NR_STEPS[1].id, 3)} mA, g₁ ≈ ${sf(NR_STEPS[1].g * 1000, 1)} mS, I_eq ≈ ${smA(NR_STEPS[1].ieq, 1)} mA ⇒ V₂ ≈ ${sf(NR_STEPS[2].v, 5)} V.`,
+        `Yakınsamış çözüm: V_D ≈ ${sf(NR_REF.Vd, 5)} V, I_D ≈ ${smA(NR_REF.Id, 3)} mA. İki adımda fark mV’un çok altına inmiştir.`,
+        `Sağlama: r_d = nV_T/I_D ≈ ${sf(NR_RD, 2)} Ω. Sabit nokta yinelemesi hatayı adım başına r_d/R ≈ ${sf(NR_RD / NR.R, 3)} ile çarpardı; o da burada hızlıdır.`,
+      ], result: `V_D ≈ ${sf(NR_STEPS[2].v, 4)} V, I_D ≈ ${smA((NR.Vs - NR_STEPS[2].v) / NR.R, 2)} mA (iki adım)`, verify: [NR_STEPS[2].v, NR_REF.Vd, 0.001] } },
+      { box: 'design', title: 'Diyot termometre', text: '1N4148 ile 0–100 °C aralığını ölçen ve Arduino’nun 10 bitlik ADC’siyle (5 V referans) en az 0,5 °C çözünürlük veren bir devre tasarla. **İsterler:** diyot sabit bir akımla (100 µA–1 mA arası) sürülsün; kendi kendini ısıtma ihmal edilebilir olsun; her parça iki noktada kalibre edilebilsin. **Kısıt:** tek 5 V besleme. **İpucu:** −2 mV/K × 100 K ≈ 200 mV’luk bir aralık var; ADC’nin bir adımı 5 V/1024 ≈ 4,9 mV olduğundan doğrudan okuma ancak ≈ 2,4 °C çözünürlük verir. Aralığı 0–5 V’a yayan ofsetli bir fark yükselteci (yaklaşık ×20) gerekir. Akımı sabit tutmak neden önemli? (İpucu: V_D akımın logaritmasıyla değişir.)' },
+      { box: 'read', text: 'Sedra–Smith, *Microelectronic Circuits*: diyot modelleri, küçük sinyal modeli ve sıcaklık etkisi. Razavi, *Fundamentals of Microelectronics*: pn eklemi ve diyot modelleri. Chapra–Canale, *Numerical Methods for Engineers*: Newton–Raphson ve yakınsama hızı. Vladimirescu, *The SPICE Book*: doğrusal olmayan elemanların devre simülatöründe modellenmesi.' },
+    ],
+    recap: ['Newton–Raphson diyodu her adımda g_k ‖ I_eq eşdeğeriyle doğrusallaştırır ve karesel yakınsar; sabit nokta yinelemesinde hata adım başına ≈ r_d/R ile çarpılır. Sabit akımda V_D ≈ −2 mV/K değişir (simülatörde modellenmez).'],
+    check: [
+      { q: 'Sabit nokta yinelemesi (akım yük doğrusundan, gerilim logaritmadan) hangi durumda yavaşlar?', a: 'Hata her adımda yaklaşık r_d/R ile çarpılır. R, diyodun dinamik direncine yaklaştıkça (çok küçük seri dirençte, yüksek akımda) bu oran 1’e yaklaşır ve yakınsama yavaşlar. Newton–Raphson’da ise kök yakınında hata her adımda karesi alınarak küçülür.' },
+      { q: 'Sabit 1 mA ile sürülen bir silisyum diyot 25 °C’den 75 °C’ye ısınırsa V_D yaklaşık ne kadar değişir?', a: 'Yaklaşık −2 mV/K × 50 K ≈ −0,1 V: gerilim düşer. Bu simülatörde sıcaklık modellenmediği için bu etki görülmez.' },
+    ],
+  },
+  'l17-kirpici': {
+    blocks: [
+      { h: 'Derinleşme: kenetleyicide sarkma (tilt)' },
+      { p: 'Kenetleyici, kondansatörün iki tepe arasında hiç boşalmadığı varsayımıyla anlatıldı. Gerçekte yük direnci R_L kondansatörü sürekli boşaltır. Kare dalga girişte (±V_p) kararlı durumu inceleyelim: negatif yarıda diyot iletir ve çıkışı −V_D’ye kenetler; kondansatör V_C = V_p − V_D’ye dolar. Pozitif yarıda diyot tıkalıdır ve çıkış v_ç = V_p + V_C = 2V_p − V_D değerinden başlar. Giriş sabit olduğundan kondansatör yalnızca R_L üzerinden boşalır ve çıkış R_L·C zaman sabitiyle üstel olarak düşer:' },
+      { formula: 'v_ç(t) = (2V_p − V_D) · e^(−t / R_L·C)        (pozitif yarı, 0 ≤ t ≤ T/2)\nΔV = (2V_p − V_D)·(1 − e^(−T/2R_LC))  ≈  (2V_p − V_D) · (T/2) / (R_L·C)', where: 'Yaklaşım T ≪ R_L·C iken geçerlidir (e^(−x) ≈ 1 − x). Bağıl sarkma ≈ T/(2R_L·C): R_L·C = 10T seçmek yaklaşık %5 sarkma verir.' },
+      { fig: clampFig, caption: 'Kararlı durumda kenetleyici çıkışı, sarkmayı görünür kılmak için kasıtlı olarak küçük bir R_L·C = 3T ile. Her negatif yarıda diyot kondansatörü yeniden doldurur ve çıkış −V_D’ye oturur (doldurma anlık varsayıldı).' },
+      { p: 'Negatif yarıda diyot yalnızca kaybedilen yükü (C·ΔV) geri koyar; bu yüzden diyot akımı kısa ve sivri darbelerden oluşur. Aynı mantık, tepe dedektörü ile katlayıcının yük altındaki davranışını da belirler: kondansatör tepeden tepeye I_yük/f kadar yük kaybeder.' },
+      { h: 'Derinleşme: yük altında gerilim çoğaltıcı' },
+      { p: 'n katlı (her kat iki diyot ve iki kondansatör) Cockcroft–Walton çoğaltıcı yüksüzken 2n·V_p üretir (diyot düşümleriyle 2n·(V_p − V_D)). Yük akımı I çekildiğinde her kondansatör her periyotta I/f mertebesinde yük kaybeder; bu kayıplar zincir boyunca birikir. Eşit kondansatörlü (C) zincir için standart sonuç:' },
+      { formula: 'ΔV = (I / fC) · (2n³/3 + n²/2 − n/6)        δV = (I / fC) · n(n + 1)/2', where: 'ΔV: ortalama çıkıştaki düşüm, δV: tepe-tepe dalgalanma, f: giriş frekansı. n = 1 (yarım dalga katlayıcı) için ikisi de I/(fC) olur.' },
+      { table: cwTable },
+      { caption: `V_p = ${CW.Vp} V, V_D = ${sf(CW.VD, 1)} V, I = ${CW.I * 1000} mA, f = ${CW.f} Hz, C = ${CW.C * 1e6} µF (I/fC = ${sf(CW.u, 2)} V). Yüksüz çıkış n ile doğrusal artar, düşüm ise n³ ile: kat eklemenin getirisi hızla azalır.` },
+      { p: 'Bu yüzden yüksek gerilim kaynaklarında frekans yükseltilir (onlarca kHz) ve kat sayısı sınırlı tutulur. İkinci bir gerçek dünya etkisi koruma diyotlarında görülür: girişteki hata akımı 5 V hattına aktarılır. 5 V regülatörü akım **yutamaz**; hattaki yük, enjekte edilen akımdan azsa hat gerilimi yükselir (supply pumping). Simülatördeki ideal gerilim kaynakları akım yutabildiği için bu etki **modellenmez**.' },
+      { example: { title: 'Örnek 4: kenetleyicinin sarkması ve en küçük kondansatör', q: `±${K4.Vp} V, ${K4.f} Hz kare dalga bir kenetleyiciye uygulanıyor: C = ${sf(K4.C * 1e6, 1)} µF, R_L = ${K4.RL / 1000} kΩ, V_D = ${sf(K4.VD, 1)} V. Kararlı durumda pozitif yarının başındaki ve sonundaki çıkış, sarkma ve doğrusal yaklaşımın hatası nedir? Sarkmayı %1’in altında tutmak için en küçük C ne olmalı?`, steps: [
+        `Zaman sabiti: τ = R_L·C = ${K4.RL / 1000} kΩ · ${sf(K4.C * 1e6, 1)} µF = ${sf(K4.tau * 1000, 1)} ms. Yarım periyot T/2 = ${sf(K4.th * 1000, 1)} ms ≪ τ.`,
+        `Pozitif yarının başı: 2V_p − V_D = ${sf(K4.V0, 1)} V.`,
+        `Sonu: ${sf(K4.V0, 1)}·e^(−${sf(K4.th * 1000, 1)}/${sf(K4.tau * 1000, 1)}) ≈ ${sf(K4.Vend, 3)} V; sarkma ΔV ≈ ${sf(K4.droop * 1000, 0)} mV (%${sf((100 * K4.droop) / K4.V0, 2)}).`,
+        `Doğrusal yaklaşım: ΔV ≈ ${sf(K4.V0, 1)}·(T/2)/τ ≈ ${sf(K4.lin * 1000, 0)} mV; tam sonuçtan farkı yaklaşık %${sf(100 * (K4.lin / K4.droop - 1), 1)}.`,
+        `%1 sınırı: 1 − e^(−(T/2)/(R_L·C)) ≤ 0,01 ⇒ C ≥ (T/2)/(R_L·(−ln 0,99)) ≈ ${sf(K4.Cmin * 1e6, 2)} µF. Seçilen ${sf(K4.C * 1e6, 1)} µF sınırı az farkla sağlar.`,
+      ], result: `ΔV ≈ ${sf(K4.droop * 1000, 0)} mV; C_min ≈ ${sf(K4.Cmin * 1e6, 2)} µF`, verify: [K4.lin, K4.droop, 0.01] } },
+      { box: 'design', title: 'Dayanıklı analog giriş katı', text: 'Bir 0–5 V sensör sinyalini mikrodenetleyicinin ADC’sine taşıyan ve girişe yanlışlıkla ±24 V gelse bile hasar görmeyen bir giriş katı tasarla. **İsterler:** normal aralıkta sinyali %0,1’den fazla bozmasın; hata durumunda besleme hattını pompalamasın. **Kısıtlar:** koruma diyotlarının sızıntısı ve ADC’nin örnekleme kapasitesi, seri dirençle birlikte bir RC oluşturur. **İpucu:** seri R’yi en kötü hata akımını (≈ (24 − 5,3)/R) sınırlayacak ama ADC’nin örnekleme süresinde kondansatörü doldurmaya engel olmayacak biçimde seç; diyotları besleme hattı yerine bir Zener/TVS’ye kenetlemeyi düşün.' },
+      { box: 'read', text: 'Sedra–Smith, *Microelectronic Circuits*: diyot uygulamaları (sınırlayıcı, kenetleyici, tepe dedektörü, katlayıcı). Boylestad–Nashelsky, *Electronic Devices and Circuit Theory*: kırpıcılar, kenetleyiciler ve gerilim çoğaltıcılar. Horowitz–Hill, *The Art of Electronics*: diyot devreleri ve giriş koruması.' },
+    ],
+    recap: ['Kenetleyicide sarkma ≈ (2V_p − V_D)·(T/2)/(R_L·C); n katlı Cockcroft–Walton’da yük altındaki düşüm n³ ile büyür.'],
+    check: [
+      { q: 'R_L·C = 10T olan bir kenetleyicide kare dalganın düz kısmı yaklaşık yüzde kaç sarkar?', a: 'Bağıl sarkma ≈ (T/2)/(R_L·C) = 1/20, yani yaklaşık %5.' },
+      { q: 'Cockcroft–Walton çoğaltıcıya kat eklemek neden bir noktadan sonra yüklü çıkışı artırmaz?', a: 'Yüksüz çıkış n ile doğrusal artar (2n·V_p), ama yük altındaki düşüm yaklaşık (I/fC)·2n³/3 ile büyür. Bir kat sayısından sonra eklenen kat, kazandırdığından fazla düşüm getirir; çözüm frekansı ya da C’yi büyütmektir.' },
+    ],
+  },
+  'l17-bjt-kutup': {
+    blocks: [
+      { h: 'Derinleşme: kararlılık katsayıları' },
+      { p: 'Kutuplamanın kalitesini sayıyla ifade etmek için I_C’yi değişen parametrelerin fonksiyonu olarak yazıp tam diferansiyelini alırız: **ΔI_C ≈ S_β·Δβ + S_V·ΔV_BE + S_I·ΔI_CBO**. Her katsayı, bir parametredeki küçük değişimin akıma ne kadar yansıdığını söyler. Gerilim bölücü + R_E devresinde I_C = β(V_th − V_BE)/(R_th + (β+1)R_E) ifadesinin türevleri:' },
+      { formula: 'S_V = ∂I_C/∂V_BE = −β / (R_th + (β+1)·R_E)\n(β/I_C)·∂I_C/∂β = (R_th + R_E) / (R_th + (β+1)·R_E)\nS_I = ∂I_C/∂I_CBO = (β+1)(1 + R_th/R_E) / (1 + β + R_th/R_E)', where: 'İkinci satır normalize duyarlılıktır: β’daki %1’lik değişimin I_C’de yüzde kaç değişim yarattığı. S_I, ters sızıntı akımı I_CBO içindir.' },
+      { p: `Türetme (β için): pay ve paydayı β’ya göre türevle, pay A = V_th − V_BE sabit: ∂I_C/∂β = A·(R_th + R_E)/D², D = R_th + (β+1)R_E. β/I_C ile çarpınca D’lerden biri sadeleşir. Uygulama devresinde (R_th ≈ ${sf(Q.rth / 1000, 2)} kΩ, R_E = 470 Ω, β = 250): normalize S_β ≈ ${sf(SB, 4)}, yani β’daki %10’luk değişim I_C’yi yalnızca ≈ %${sf(SB * 10, 2)} değiştirir. S_V ≈ ${sf(SV * 1000, 2)} mA/V ve S_I ≈ ${sf(SI, 1)}.` },
+      { p: `Sıcaklık bu katsayılar üzerinden etki eder. V_BE sabit akımda yaklaşık −2 mV/K değişir; 50 K’lik bir ısınma ΔV_BE ≈ −0,1 V demektir ve ΔI_C ≈ S_V·ΔV_BE ≈ +${smA(DIC_T, 3)} mA (%${sf((100 * DIC_T) / Q.Ic, 1)}) getirir. β da sıcaklıkla artar ve silisyumda I_CBO yaklaşık her 10 K’de iki katına çıkar; ama nA mertebesinde olduğu için küçük sinyal transistörlerinde genellikle ihmal edilir. **Simülatörde sıcaklık, I_CBO ve β dağılımı modellenmez.**` },
+      { table: betaTable },
+      { caption: 'Uygulama devresinin (12 V, 22k/4,7k, R_C = 2,2 kΩ, R_E = 470 Ω) β’ya duyarlılığı, simülatördeki Ebers–Moll denklemleriyle hesaplandı. Sağdaki sütunlar, β = 250’de aynı I_C’yi veren tek R_B’li (sabit baz akımlı, R_E’siz, R_C = 2,67 kΩ) bir devredir: β iki katına çıkınca akım da iki katına çıkar ve transistör doyuma girer.' },
+      { h: 'Derinleşme: Early etkisi ve ısıl kaçak' },
+      { p: 'Gerçek BJT’de kollektör–baz geriliminin artması baz bölgesini daraltır ve I_C’yi V_CE ile hafifçe artırır (**Early etkisi**): I_C = I_S·e^(V_BE/V_T)·(1 + V_CE/V_A). V_A Early gerilimidir (küçük sinyal transistörlerinde onlarca–yüzlerce volt). Çıkış eğrileri yatay değil eğimlidir ve hepsinin uzantısı V_CE = −V_A noktasında kesişir. Kutuplamada bu, I_C’yi V_CE/V_A oranında (örneğin 6 V/100 V = %6) artıran ikinci dereceden bir etkidir; asıl önemi küçük sinyalde, çıkış direnci r_o = V_A/I_C olarak ortaya çıkar (17.4). Simülatörün BJT modelinde Early etkisi **yoktur**.' },
+      { p: 'Isıl kaçak (thermal runaway): transistörün harcadığı güç P = V_CE·I_C eklemi ısıtır, ısınma aynı V_BE’de daha çok akım demektir, daha çok akım daha çok ısı… Döngünün kırılıp kırılmayacağı R_E’ye ve Q noktasına bağlıdır. R_tot = R_C + R_E ile P_C = I_C·V_CC − I_C²·R_tot olduğundan:' },
+      { formula: 'dP_C / dI_C = V_CC − 2·I_C·R_tot = 2·V_CE − V_CC', where: 'V_CE < V_CC/2 ise türev negatiftir: akım artınca transistörün gücü azalır, ısıl geri besleme kendini söndürür. V_CE > V_CC/2 olan katlarda (ör. küçük R_C’li güç katları) R_E ve soğutucu şarttır.' },
+      { example: { title: 'Örnek 4: β = 100–400 için kutuplama tasarımı', q: `V_CC = ${D4.vcc} V, BC547 modeli (I_S = 10⁻¹⁴ A). Hedef: I_C = 2 mA, V_E = ${sf(D4.ve, 1)} V, V_CE = ${sf(D4.vce, 1)} V. β üretimde 100–400 arasında dağılıyor. Bölücü akımını en kötü baz akımının 10 katı al, dirençleri E24 serisinden seç ve β = 100, 250, 400 için gerçek I_C’yi hesapla.`, steps: [
+        `R_E = V_E/I_C ≈ ${sf(D4.re, 0)} Ω (E24’te var). R_C = (V_CC − V_CE − V_E)/I_C = ${sf(D4.rc / 1000, 1)} kΩ.`,
+        `V_BE = V_T·ln(I_C/I_S) = 25,85 mV · ln(2·10¹¹) ≈ ${sf(D4.vbe, 3)} V ⇒ V_B ≈ ${sf(D4.vb, 3)} V.`,
+        `En kötü baz akımı β = 100’de 20 µA; bölücü akımı 200 µA ⇒ R2 = V_B/200 µA ≈ ${sf(D4.r2 / 1000, 2)} kΩ → **11 kΩ**. R1 baz akımını da taşır: R1 ≈ (${D4.vcc} − ${sf(D4.vb, 2)})/220 µA ≈ ${sf(D4.r1 / 1000, 1)} kΩ; R2’yi 11 kΩ’a yuvarladığımız için oranı korumak ≈ ${sf(D4.r1x / 1000, 1)} kΩ ister.`,
+        `E24 adayları 56 kΩ ve 62 kΩ: 56 kΩ ile β = 250’de I_C ≈ ${smA(D4_56.Ic, 2)} mA (hedefin %${sf(100 * (D4_56.Ic / 0.002 - 1), 0)} üstü); **62 kΩ** ile ≈ ${smA(D4_250.Ic, 3)} mA.`,
+        `Tam çözüm (V_BE akımla güncellenerek): β = 100 → I_C ≈ ${smA(D4_100.Ic, 3)} mA, V_CE ≈ ${sf(D4_100.Vce, 2)} V; β = 400 → I_C ≈ ${smA(D4_400.Ic, 3)} mA, V_CE ≈ ${sf(D4_400.Vce, 2)} V.`,
+        `Dört katlık β aralığı I_C’de yalnızca %${sf(100 * (D4_400.Ic / D4_100.Ic - 1), 0)}’lik bir yayılma yaratıyor; transistör her durumda aktif bölgede.`,
+      ], result: `R_E = 750 Ω, R_C = 3 kΩ, R1 = 62 kΩ, R2 = 11 kΩ; I_C ≈ ${smA(D4_100.Ic, 2)}–${smA(D4_400.Ic, 2)} mA`, verify: [D4_250.Ic, 0.002, 0.03] } },
+      { box: 'design', title: 'Pille çalışan kararlı kutuplama', text: '9 V pille çalışan bir ön yükselteç katı için kutuplama tasarla. **İsterler:** −20 … +70 °C ve β = 100–400 aralığında I_C’nin değişimi ±%5’i aşmasın; pil 9 V’tan 7 V’a düşerken de transistör aktif bölgede kalsın. **Kısıt:** bölücü akımı 0,5 mA’i geçmesin. **İpucu:** üç kararlılık katsayısını birlikte değerlendir; V_E’yi büyütmek S_V’yi küçültür ama salınım payını azaltır. V_th besleme ile orantılı olduğundan, pilin düşmesine karşı baz referansını bir LED ya da Zener ile sabitlemeyi düşün.' },
+      { box: 'read', text: 'Sedra–Smith, *Microelectronic Circuits*: BJT’nin DC kutuplanması ve Early etkisi. Boylestad–Nashelsky, *Electronic Devices and Circuit Theory*: kutuplama kararlılığı ve kararlılık katsayıları. Horowitz–Hill, *The Art of Electronics*: transistör kutuplaması ve ısıl kaçak.' },
+    ],
+    recap: ['Kararlılık katsayıları: S_V = −β/(R_th + (β+1)R_E), normalize S_β = (R_th + R_E)/(R_th + (β+1)R_E); V_CE < V_CC/2 olan katta ısıl geri besleme kendini söndürür.'],
+    check: [
+      { q: 'R_E’yi iki katına çıkarırsan S_V yaklaşık nasıl değişir? Bedeli nedir?', a: 'Paydada (β+1)·R_E baskın olduğundan S_V yaklaşık yarıya iner: I_C, V_BE’nin sıcaklıkla kaymasına yarı yarıya daha az duyarlı olur. Bedeli: V_E büyür, aynı V_CC’de V_CE ve çıkış salınım payı azalır (ya da aynı akım için bölücü yeniden hesaplanmalı).' },
+      { q: 'Bir katta V_CE = 0,3·V_CC. Isıl kaçak açısından bu iyi mi kötü mü?', a: 'İyi. dP_C/dI_C = 2V_CE − V_CC = −0,4·V_CC < 0: akım artarsa transistörün harcadığı güç azalır, ısınma kendiliğinden sınırlanır.' },
+    ],
+  },
+  'l17-ce': {
+    blocks: [
+      { h: 'Derinleşme: Early etkisi ve içsel kazanç' },
+      { p: 'Hibrit-π modeline kollektör ile emetör arasına bir **r_o = V_A/I_C** direnci eklenir (Early etkisi, 17.3). Bu direnç, bağımlı akım kaynağının paralelindedir ve AC’de R_C ile yüke paralel gelir. Transistörün ulaşabileceği en büyük gerilim kazancına **içsel kazanç** denir: R_C → ∞ iken |A_v| = g_m·r_o = (I_C/V_T)·(V_A/I_C) = V_A/V_T. Akım sadeleşir: V_A = 100 V ile her akımda ≈ 3870 (≈ 72 dB). Yüksek kazançlı tümleşik yükselteçlerde R_C yerine aktif yük (akım aynası) kullanılmasının nedeni budur.' },
+      { formula: 'r_o = V_A / I_C      g_m·r_o = V_A / V_T\nA_v = −g_m · (R_C ‖ r_o ‖ R_L)', where: 'V_A: Early gerilimi. Bu simülatörün BJT modelinde Early etkisi yoktur (r_o = ∞), bu yüzden simülatörde kazanç g_m·R_C formülüne tam uyar.' },
+      { p: 'Alt kesim frekansı: kuplaj kondansatörleri ve emetör baypas kondansatörü her biri bir yüksek geçiren köşe oluşturur. Genellikle baskın olan C_E’dir, çünkü emetörden bakılan direnç çok küçüktür: emetör, bazdaki direnci (β+1)’e bölünmüş görür ve buna r_e eklenir. Kısa devre zaman sabitleri yöntemiyle:' },
+      { formula: 'f_L,E ≈ 1 / (2π·C_E·R_E,gör)      R_E,gör = R_E ‖ [ r_e + (R_s ‖ R_th)/(β+1) ]', where: 'R_E,gör onlarca ohm mertebesindedir; bu yüzden C_E yüzlerce µF’a çıkabilir. Yüksek frekans tarafında ise Miller etkisi (C_µ’nün (1 + g_m·R_C′) kat büyümesi) kazancı düşürür; eklem kapasiteleri simülatörde modellenmez.' },
+      { h: 'Derinleşme: harmonik bozulma' },
+      { p: 'Girişe v_be = V̂·cos θ uygulanırsa i_C = I_C·e^(x·cos θ), x = V̂/V_T. Üsteli ikinci dereceye kadar aç ve cos²θ = (1 + cos 2θ)/2 kullan: i_C ≈ I_C·[1 + x·cos θ + x²/4 + (x²/4)·cos 2θ]. Buradan iki sonuç çıkar: ortalama akım x²/4 oranında kayar ve ikinci harmoniğin temel bileşene oranı **HD2 ≈ x/4** olur. Tam sonuç, değiştirilmiş Bessel fonksiyonlarıyla I₂(x)/I₁(x)’tir; aşağıdaki şekil bunu sayısal Fourier ile hesaplar.' },
+      { formula: 'HD2 ≈ x/4 = V̂_be / (4·V_T)', where: `Uygulamadaki 4 mV tepe giriş için x ≈ ${sf(0.004 / VT, 3)}, HD2 ≈ %${sf(100 * HD2_4, 1)}. Emetör direnci baypassız bırakılırsa v_be = v_giriş/(1 + g_m·R_E) olur; aynı girişte HD2 de yaklaşık aynı oranda küçülür (negatif geri beslemenin doğrusallaştırıcı etkisi).` },
+      { fig: hdFig, caption: 'Baypaslı ortak emetör katında ikinci harmonik bozulma, v_be tepe genliğine göre. x/4 yaklaşımı birkaç mV’a kadar çok iyidir; büyük genliklerde tam değerin biraz üstünde kalır.' },
+      { example: { title: 'Örnek 4: Early etkisi, kaynak/yük ve alt kesim frekansı', q: `Baypaslı bir ortak emetör katında I_C = ${sf(C4.Ic * 1000, 1)} mA, β = ${C4.beta}, V_A = ${C4.VA} V; R_th = ${C4.Rth / 1000} kΩ, R_C = ${sf(C4.RC / 1000, 1)} kΩ, R_E = ${sf(C4.RE / 1000, 1)} kΩ (C_E = ${C4.CE * 1e6} µF ile tam baypaslı), kaynak iç direnci R_s = ${C4.Rs / 1000} kΩ, yük R_L = ${C4.RL / 1000} kΩ. Orta bant v_ç/v_s kazancını ve C_E’nin belirlediği alt kesim frekansını bul. r_o’yu ihmal etmek kazancı yüzde kaç şişirirdi?`, steps: [
+        `g_m = I_C/V_T ≈ ${sf(C4.gm * 1000, 1)} mS, r_e ≈ ${sf(C4.re, 1)} Ω, r_π = β/g_m ≈ ${sf(C4.rpi / 1000, 2)} kΩ, r_o = V_A/I_C ≈ ${sf(C4.ro / 1000, 1)} kΩ.`,
+        `Kollektördeki toplam direnç: R_C ‖ r_o ‖ R_L ≈ ${sf(C4.Rout / 1000, 3)} kΩ ⇒ A_v = −g_m·(…) ≈ ${sf(C4.Av, 1)}.`,
+        `Giriş direnci R_g = R_th ‖ r_π ≈ ${sf(C4.Rin / 1000, 2)} kΩ; kaynak bölücüsü R_g/(R_g + R_s) ≈ ${sf(C4.div, 3)}.`,
+        `Toplam: v_ç/v_s ≈ ${sf(C4.div, 3)} · (${sf(C4.Av, 1)}) ≈ ${sf(C4.tot, 1)}.`,
+        `r_o ihmal edilseydi A_v ≈ ${sf(C4.AvNoRo, 1)} olurdu: %${sf(100 * (C4.AvNoRo / C4.Av - 1), 1)} fazla.`,
+        `C_E’nin gördüğü direnç: (R_s ‖ R_th)/(β+1) ≈ ${sf(par(C4.Rs, C4.Rth) / (C4.beta + 1), 2)} Ω, r_e ile ≈ ${sf(C4.re + par(C4.Rs, C4.Rth) / (C4.beta + 1), 2)} Ω, R_E ile paralel ≈ ${sf(C4.rseen, 2)} Ω ⇒ f_L ≈ 1/(2π·${C4.CE * 1e6} µF·${sf(C4.rseen, 1)} Ω) ≈ ${sf(C4.fL, 0)} Hz.`,
+      ], result: `v_ç/v_s ≈ ${sf(C4.tot, 1)}; f_L ≈ ${sf(C4.fL, 0)} Hz`, verify: [C4.tot, C4.alt, 0.001] } },
+      { box: 'design', title: 'Mikrofon ön yükselteci', text: '9 V ile çalışan tek transistörlü bir mikrofon ön yükselteci tasarla. **İsterler:** |A_v| = 40 ± %10 (β = 100–400 boyunca), giriş direnci ≥ 10 kΩ, 20 Hz’de en fazla 3 dB düşüş, 2 V tepe-tepe çıkışta HD2 < %1, yük 10 kΩ. **İpucu:** emetör direncini ikiye böl: baypassız R_E1 kazancı A_v ≈ −(R_C ‖ R_L)/(r_e + R_E1) ile β’dan bağımsız kılar; bozulma için v_be = v_giriş/(1 + g_m·R_E1) tepe değerinin ≈ 1 mV’un (HD2 = x/4 < %1) altında kaldığını kontrol et. C_E ve kuplaj kondansatörlerini kısa devre zaman sabitleriyle boyutlandır.' },
+      { box: 'read', text: 'Sedra–Smith, *Microelectronic Circuits*: BJT küçük sinyal modeli, Early etkisi ve yükselteçlerin frekans cevabı. Razavi, *Fundamentals of Microelectronics*: ortak emetör katı, emetör dejenerasyonu ve frekans cevabı. Gray–Hurst–Lewis–Meyer, *Analysis and Design of Analog Integrated Circuits*: doğrusal olmayan bozulma ve aktif yükler.' },
+    ],
+    recap: ['Early etkisi r_o = V_A/I_C ekler: A_v = −g_m(R_C ‖ r_o ‖ R_L), içsel kazanç V_A/V_T; ikinci harmonik ≈ v̂_be/(4V_T), dejenerasyon onu (1 + g_m·R_E) kat azaltır.'],
+    check: [
+      { q: 'V_A = 100 V olan bir BJT’nin içsel kazancı g_m·r_o kaçtır? I_C’ye bağlı mı?', a: 'g_m·r_o = V_A/V_T = 100/0,02585 ≈ 3870 (≈ 72 dB). I_C sadeleştiği için akımdan bağımsızdır.' },
+      { q: 'Baypaslı katta girişe 2 mV tepe verirsen ikinci harmonik bozulma yaklaşık yüzde kaç olur?', a: 'x = 2/25,85 ≈ 0,077; HD2 ≈ x/4 ≈ %1,9.' },
+    ],
+  },
+  'l17-mosfet': {
+    blocks: [
+      { h: 'Derinleşme: kanal boyu modülasyonu ve içsel kazanç' },
+      { p: 'Doymada V_DS arttıkça kısılma noktası akaçtan kaynağa doğru kayar, etkin kanal kısalır ve akım (1 + λV_DS) çarpanıyla hafifçe artar. Küçük sinyal modelinde bu, akaç ile kaynak arasında bir **r_o = ∂V_DS/∂I_D ≈ 1/(λ·I_D)** direnci demektir. İçsel kazanç g_m·r_o = (2I_D/V_ov)·(1/(λI_D)) = **2/(λ·V_ov)**: BJT’de V_A/V_T olan büyüklüğün MOSFET karşılığı. Küçük V_ov hem g_m/I_D’yi hem de içsel kazancı büyütür.' },
+      { formula: 'r_o ≈ 1/(λ·I_D)      g_m·r_o ≈ 2/(λ·V_ov)      g_m/I_D = 2/V_ov', where: `Simülatörün 2N7000 modelinde λ = ${sf(LAMBDA, 3)} V⁻¹; uygulama devresinin Q noktasında (V_ov ≈ ${sf(VOV5, 3)} V) içsel kazanç ≈ ${sf(INTR5, 0)}.` },
+      { table: gmTable },
+      { caption: 'Simülatördeki 2N7000 modeli (k = 0,3 A/V², λ = 0,01 V⁻¹) için akımla değişen küçük sinyal büyüklükleri. Son sütun aynı akımdaki BJT’nin g_m’sidir (g_m/I_C = 1/V_T ≈ 38,7 V⁻¹): MOSFET’in g_m/I_D’si yalnızca V_ov, 2V_T’ye yaklaşınca BJT’ye yetişir.' },
+      { h: 'Derinleşme: kare yasasının sınırları ve gövde etkisi' },
+      { p: '**Eşik altı (zayıf evirtim):** V_GS, V_th’nin biraz altındayken akım sıfır değildir; MOSFET bu bölgede BJT gibi üstel davranır: I_D ∝ e^(V_GS/(n·V_T)), n ≈ 1,2–1,5. g_m/I_D burada en büyük değerine, 1/(n·V_T)’ye ulaşır; düşük güçlü analog devreler bu yüzden eşik altında çalıştırılır. Kare yasasının verdiği 2/V_ov, V_ov → 0’da sonsuza gider; bu fiziksel değildir ve modelin eşik yakınında geçersiz olduğunu gösterir. **Simülatörde eşik altı modellenmez:** V_GS < V_th iken akım tam sıfırdır.' },
+      { p: '**Hız doyması:** kısa kanallı (nanometre ölçekli) transistörlerde yüksek alanda elektron hızı doyar ve akım V_ov² yerine V_ov ile yaklaşık doğrusal artar. **Gövde etkisi:** tümleşik devrede kaynak gövdeye (substrat) göre yükselirse eşik gerilimi artar. Bu üç etki de ayrık 2N7000 ile yapılan bu derste ikincil kalır; 2N7000’de gövde kılıf içinde kaynağa bağlıdır, bu yüzden V_SB = 0’dır.' },
+      { formula: 'V_th = V_th0 + γ·(√(2φ_F + V_SB) − √(2φ_F))      k = µ_n·C_ox·(W/L)', where: 'γ: gövde etkisi katsayısı, φ_F: Fermi potansiyeli. Tasarımcı k’yı W/L oranıyla ayarlar: aynı akımda W/L’yi dört katına çıkarmak V_ov’yi yarıya indirir, g_m’yi iki katına çıkarır.' },
+      { example: { title: 'Örnek 4: dejenere ortak kaynak katı, r_o dahil', q: `2N7000 modeli (k = ${sf(KM, 1)} A/V², λ = ${sf(LAMBDA, 2)} V⁻¹) I_D = ${M4.Id * 1000} mA’de kutuplanmış. R_D = ${sf(M4.RD / 1000, 1)} kΩ, çıkışa R_L = ${sf(M4.RL / 1000, 1)} kΩ bağlı; kaynak direncinin ${M4.RS} Ω’luk kısmı baypassız, gerisi baypaslı. g_m, r_o ve gerilim kazancını bul; dejenerasyonsuz kazançla karşılaştır.`, steps: [
+        `V_ov = √(2I_D/k) ≈ ${sf(M4.vov, 4)} V, g_m = 2I_D/V_ov ≈ ${sf(M4.gm * 1000, 1)} mS, r_o = 1/(λI_D) ≈ ${sf(M4.ro / 1000, 1)} kΩ.`,
+        `Akaçtaki dış direnç: R_D ‖ R_L ≈ ${sf(M4.Rd, 0)} Ω.`,
+        `Dejenerasyonsuz (R_S tam baypaslı): A_v = −g_m·(R_D ‖ R_L ‖ r_o) ≈ ${sf(-M4.noDeg, 1)}.`,
+        `R_S’li tam ifade (akaç–kaynak arasında r_o ile): A_v = −g_m·r_o·R′_D / [R′_D + r_o + R_S + g_m·r_o·R_S] ≈ ${sf(-M4.exact, 2)}.`,
+        `r_o’yu ihmal eden basit formül: −g_m·R′_D/(1 + g_m·R_S) ≈ ${sf(-M4.simple, 2)}; fark %${sf(100 * Math.abs(M4.simple / M4.exact - 1), 1)}. Dejenerasyon çıkış direncini büyüttüğü için r_o’nun etkisi neredeyse kaybolur.`,
+        `Bedel: kazanç ≈ ${sf(M4.noDeg / M4.exact, 1)} kat düştü; karşılığında kazanç g_m’ye (yani V_th ve k dağılımına) çok daha az bağlı, giriş daha büyük sinyali bozulmadan kabul eder.`,
+      ], result: `A_v ≈ ${sf(-M4.exact, 2)} (dejenerasyonsuz ≈ ${sf(-M4.noDeg, 1)})`, verify: [M4.exact, M4.simple, 0.02] } },
+      { box: 'design', title: 'Eşik dağılımına dayanıklı ortak kaynak katı', text: '12 V ile çalışan, 2N7000 ile kazancı −8 ± %15 olan bir ortak kaynak yükselteci tasarla. **İsterler:** veri sayfasındaki V_th dağılımı (yaklaşık 0,8–3 V) boyunca I_D 1–3 mA aralığında kalsın; çıkış en az 4 V tepe-tepe bozulmadan salınabilsin. **İpucu:** I_D’nin V_th’ye duyarlılığı için V_G’yi büyük, R_S’yi büyük seç (I_D ≈ (V_G − V_th − V_ov)/R_S); kazanç için R_S’nin yalnızca küçük bir kısmını baypassız bırak ve A_v ≈ −R′_D/(1/g_m + R_S1) bağıntısını kullan. Her iki uç V_th değerinde bölge kontrolü (V_DS ≥ V_ov) yap.' },
+      { box: 'read', text: 'Razavi, *Fundamentals of Microelectronics*: MOSFET fiziği, kanal boyu modülasyonu ve ortak kaynak katı. Sedra–Smith, *Microelectronic Circuits*: MOS alan etkili transistörler ve küçük sinyal modeli. Tsividis, *Operation and Modeling of the MOS Transistor*: zayıf evirtim, gövde etkisi ve kısa kanal etkileri.' },
+    ],
+    recap: ['r_o ≈ 1/(λI_D) ve içsel kazanç 2/(λV_ov); g_m/I_D = 2/V_ov (BJT’de 1/V_T). Kare yasası eşik altında ve kısa kanalda geçersizdir; gövde etkisi V_SB ile V_th’yi yükseltir.'],
+    check: [
+      { q: 'Aynı I_D’de V_ov’yi yarıya indirirsen (W/L’yi dört katına çıkararak) g_m ve içsel kazanç nasıl değişir?', a: 'g_m = 2I_D/V_ov iki katına çıkar; r_o = 1/(λI_D) aynı kalır (λ sabit varsayımıyla), dolayısıyla içsel kazanç 2/(λV_ov) de iki katına çıkar.' },
+      { q: 'Kare yasası g_m/I_D = 2/V_ov verir. V_ov → 0’da bu neden fiziksel değildir?', a: 'Formül sonsuza gider; gerçekte eşik yakınında transistör zayıf evirtime geçer ve g_m/I_D, 1/(n·V_T) değerinde (≈ 25–30 V⁻¹) doyar. Kare yasası bu bölgeyi modellemez (simülatörde de V_GS < V_th iken akım sıfırdır).' },
+    ],
+  },
+});

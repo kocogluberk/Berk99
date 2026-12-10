@@ -677,3 +677,292 @@ export const THEORY = {
       },
     ],
 };
+
+// ================================================================== Derinleşme (üniversite düzeyi ekler)
+// Her dersin özetinden (recap) önce eklenir; özet bir madde, kendini sına iki soru ile genişletilir.
+// Tüm sayılar aşağıda kodla hesaplanır.
+const mn = (q) => String(q).replace(/-/g, '−');
+
+// ---- 31.1 port sürme bütçesi (kırmızı LED, 220 Ω; uygulamadaki değerlerden farklı)
+const DP_I = [5, 10, 20, 30, 40];
+
+const DP_ROWS = DP_I.map((i) => [String(i), fmt(5 - (i / 1000) * R_OUT, 3), fmt(((i / 1000) * R_OUT) * 1000, 0), fmt((i / 1000) ** 2 * R_OUT * 1000, 1), i <= 20 ? 'sürekli çalışma için uygun' : i < 40 ? 'kısa süreli; toplam bütçeye dikkat' : 'mutlak sınır (aşılmamalı)']);
+
+const DP_VF = 1.9;
+
+const DP_R = 220;
+
+const DP_N = 8;
+
+const DP_I1 = (5 - DP_VF) / (DP_R + R_OUT);
+
+const DP_TOT = DP_N * DP_I1;
+
+const DP_VOH = 5 - DP_I1 * R_OUT;
+
+const DP_PCHIP = DP_N * DP_I1 ** 2 * R_OUT;
+
+const DP_ILIM = 0.08 / DP_N;
+
+const DP_RMIN = (5 - DP_VF) / DP_ILIM - R_OUT;
+
+const E12 = [100, 120, 150, 180, 220, 270, 330, 390, 470, 560, 680, 820];
+
+const DP_RSTD = E12.find((r) => r >= DP_RMIN);
+
+const DP_TOT2 = (DP_N * (5 - DP_VF)) / (DP_RSTD + R_OUT);
+
+// ---- 31.2 PWM kipleri ve servo
+const PWM_N = [1, 8, 64, 256, 1024];
+
+const PWM_ROWS = PWM_N.map((N) => [String(N), fmt(F_CPU / (N * 256), N >= 256 ? 2 : 0), fmt(F_CPU / (N * 510), N >= 256 ? 2 : 0)]);
+
+const SV_F = 50;
+
+const SV_N = 8;
+
+const SV_TOP = F_CPU / (SV_N * SV_F) - 1;
+
+const SV_TICK = (SV_N / F_CPU) * 1e6;
+
+ // µs
+const SV_OCR = [1000, 1500, 2000].map((us) => us / SV_TICK - 1);
+
+const SV_DEG = 180 / (1000 / SV_TICK);
+
+const SV_TOP64 = F_CPU / (64 * SV_F) - 1;
+
+const SV_BITS = Math.log2(SV_TOP + 1);
+
+const PPM_DAY = (ppm) => ppm * 1e-6 * 86400;
+
+// ---- 31.3 kesme gecikmesi ve yük analizi
+const IR = [
+  { ad: 'INT0 (kodlayıcı)', vek: 2, f: 20000, cyc: 90 },
+  { ad: 'TIMER1_COMPA (denetim döngüsü)', vek: 12, f: 1000, cyc: 420 },
+  { ad: 'USART_RX (115 200 baud)', vek: 19, f: 11520, cyc: 80 },
+];
+
+const irUs = (c) => (c / F_CPU) * 1e6;
+
+const IR_ROWS = IR.map((s) => [s.ad, String(s.vek), fmt(s.f / 1000, 2), String(s.cyc), fmt(irUs(s.cyc), 2), `%${fmt((s.f * s.cyc * 100) / F_CPU, 2)}`]);
+
+const IR_U = IR.reduce((u, s) => u + (s.f * s.cyc) / F_CPU, 0);
+
+const IR_U2 = (20000 * 90 + 1000 * 420 + 11520 * 80) / F_CPU;
+
+/** Tepki süresi analizi: B engelleme + üst öncelikli kaynakların girişimi (çevrim) */
+const respTime = (B, higher) => {
+  let L = B;
+  for (let k = 0; k < 50; k++) {
+    const nL = B + higher.reduce((s, h) => s + Math.ceil(L / (F_CPU / h.f)) * h.cyc, 0);
+    if (nL === L) break;
+    L = nL;
+  }
+  return L;
+};
+
+const IR_LENC = 420;
+
+ // en kötü: denetim ISR'si yeni başlamış
+const IR_LRX = respTime(420, [IR[0]]);
+
+const IR_BIG = 2000;
+
+const IR_LENC2 = IR_BIG;
+
+const IR_LOST = Math.floor(irUs(IR_BIG) / 50);
+
+const IR_U3 = IR_U + (1000 * (IR_BIG - 420)) / F_CPU;
+
+// ---- 31.4 ADC: ideal SNR, örnekle-tut yerleşmesi
+const AD_ROWS = [8, 10, 12, 16].map((n) => [String(n), String(2 ** n), fmt((5 / 2 ** n) * 1000, n >= 12 ? 3 : 2), fmt(6.02 * n + 1.76, 1), fmt((5 / 2 ** n / Math.sqrt(12)) * 1000, n >= 12 ? 4 : 3)]);
+
+const AD_CSH = 14e-12;
+
+const AD_FADC = F_CPU / 128;
+
+const AD_TS = (1.5 / AD_FADC) * 1e6;
+
+ // µs
+const AD_NT = Math.log(2 ** 11);
+
+const AD_R1 = 100e3;
+
+const AD_TAU1 = AD_R1 * AD_CSH * 1e6;
+
+ // µs
+const AD_R2 = 470e3;
+
+const AD_TAU2 = AD_R2 * AD_CSH * 1e6;
+
+const AD_EPS2 = Math.exp(-AD_TS / AD_TAU2);
+
+const AD_ERR2 = 5 * AD_EPS2;
+
+ // V, en kötü 5 V'luk sıçramada
+const AD_LSB2 = AD_ERR2 / LSB;
+
+const AD_CEXT = 100e-9;
+
+const AD_SHARE = (5 * AD_CSH) / (AD_CEXT + AD_CSH);
+
+const AD_SHARE_LSB = AD_SHARE / LSB;
+
+const AD_TEXT = AD_R2 * AD_CEXT * 1000;
+
+ // ms
+const AD_FC = 1 / (2 * Math.PI * AD_R2 * AD_CEXT);
+
+const AD_FREAD = 1000;
+
+ // Hz, iki kanal sırayla okunurken bu kanalın okuma hızı
+const AD_DROP = AD_R2 * AD_CSH * 5 * AD_FREAD;
+
+ // V: ortalama I = C_SH·ΔV·f, R_s'de düşüm
+
+// ---- 31.5 UART alıcı toleransı
+const rSlow = (D, S, SF) => ((D + 1) * S) / (S - 1 + D * S + SF);
+
+const rFast = (D, S, SM) => ((D + 2) * S) / ((D + 1) * S + SM);
+
+const UT_ROWS = [5, 6, 7, 8, 9, 10].map((D) => [String(D), pct((rSlow(D, 16, 8) - 1) * 100), pct((rFast(D, 16, 9) - 1) * 100), pct((rSlow(D, 8, 4) - 1) * 100), pct((rFast(D, 8, 5) - 1) * 100)]);
+
+const U8 = 8e6;
+
+const U8_B = 57600;
+
+const U8_U0 = Math.round(U8 / (16 * U8_B) - 1);
+
+const U8_B0 = U8 / (16 * (U8_U0 + 1));
+
+const U8_E0 = (U8_B0 / U8_B - 1) * 100;
+
+const U8_U1 = Math.round(U8 / (8 * U8_B) - 1);
+
+const U8_B1 = U8 / (8 * (U8_U1 + 1));
+
+const U8_E1 = (U8_B1 / U8_B - 1) * 100;
+
+const U8_RS16 = rSlow(8, 16, 8);
+
+const U8_RS8 = rSlow(8, 8, 4);
+
+const U8_RF8 = rFast(8, 8, 5);
+
+const U8_RF16 = rFast(8, 16, 9);
+
+const DEEP = {
+  'l31-port': {
+    blocks: [
+      { h: 'Derinleşme: CMOS çıkış katı ve sürme bütçesi' },
+      { p: 'Bir G/Ç pininin çıkışı **itme-çekme** (push-pull) bir CMOS katıdır: pin 1 iken V_CC’ye bir PMOS, 0 iken GND’ye bir NMOS transistör iletimdedir. İletimdeki MOSFET doğrusal bölgede küçük bir direnç (R_on) gibi davranır; bu derste kullandığın R_çıkış ≈ 25 Ω modeli budur. Gerçekte R_on sabit değildir: akım büyüdükçe transistör doymaya yaklaşır, besleme gerilimi düştükçe ve sıcaklık arttıkça büyür. PMOS ve NMOS’un dirençleri de birbirinden farklıdır, yani kaynak (source) ve yutma (sink) yetenekleri eşit değildir.' },
+      { formula: 'V_OH = V_CC − I_OH·R_on,p,   V_OL = I_OL·R_on,n,   P_pin = I²·R_on', where: 'ATmega328P veri sayfası 5 V’ta 20 mA için V_OH ≥ 4,2 V ve V_OL ≤ 0,9 V garanti eder: en kötü durumda R_on ≈ 40–45 Ω demektir.' },
+      { p: 'Tek bir pinin sınırının yanında **toplam** sınırlar da vardır. Veri sayfası pin başına 40 mA’i **mutlak en büyük değer** (absolute maximum: aşılırsa kalıcı hasar riski) olarak verir; garanti edilen çalışma koşulları ise 20 mA civarındadır. Ayrıca V_CC ve GND bacaklarının her birinden en çok 200 mA geçebilir ve pin grupları için ayrı toplam akım sınırları tanımlanmıştır. Çok sayıda LED süren bir tasarımda sınırı çoğu zaman tek pin değil bu toplamlar belirler. Bu sınırlar simülatörde modellenmez: simülatör pini aşırı akımda yakmaz, yalnız R_çıkış üzerindeki düşümü hesaplar.' },
+      { table: { head: ['I (mA)', 'V_OH (V)', 'düşüm (mV)', 'pin kaybı (mW)', 'yorum'], rows: DP_ROWS } },
+      { caption: `R_çıkış = ${R_OUT} Ω modeliyle tek pinin çıkış gerilimi ve kaybı (kodla). Gerçek kartta R_on akımla büyüdüğünden yüksek akımlarda düşüm daha fazladır.` },
+      { h: 'Derinleşme: girişin iç yapısı ve atomik erişim' },
+      { list: ['**Koruma diyotları:** her pinden V_CC’ye ve GND’ye birer diyot vardır. Pine V_CC’den yüksek bir gerilim seri dirençle uygulanırsa akım bu diyottan V_CC rayına akar (enjeksiyon akımı). Seri direnç bu akımı küçük tutacak (tipik öneri ≤ 1 mA) seçilmelidir; aksi hâlde kart besleme rayını yukarı itebilir.', '**Schmitt tetikleyici:** sayısal girişlerde histerezis vardır; yavaş değişen bir işaret eşik çevresinde tek bir geçiş üretir. Eşikler yine V_IL ≤ 0,3·V_CC ve V_IH ≥ 0,6·V_CC garantileriyle tasarlanmalıdır.', '**Eşzamanlayıcı:** PINx okuması iki flip-flopluk bir eşzamanlayıcıdan geçer; pin değişimi PINx’e 0,5–1,5 saat çevrimi gecikmeyle yansır. Bu, asenkron girişte yarı kararlılığı (metastability) önler. Simülatörde bu gecikme modellenmez.', '**PINx’e yazmak:** ATmega328P’de PINx’in bir bitine 1 yazmak PORTx’teki o biti çevirir; tek komutla ve atomik olarak.', '**Oku-değiştir-yaz yarışı:** `PORTB |= (1 << 3);` I/O adresi düşük yazmaçlarda tek bir SBI komutuna derlenir ve atomiktir. Birden çok biti değiştiren `PORTB |= 0x0C;` ise IN–OR–OUT üçlüsüdür; arada bir kesme aynı portu değiştirirse o değişiklik kaybolur. Paylaşılan portu ana programda kesmeler kapalıyken değiştir.'] },
+      { example: { title: 'Örnek 4: Bir porta sekiz LED', q: `PORTD’nin sekiz pininin her birine bir kırmızı LED (V_F = ${fmt(DP_VF, 1)} V) ve ${DP_R} Ω seri direnç bağlanmış; LED’ler pinden GND’ye akım çekiyor (pin kaynak). R_çıkış = ${R_OUT} Ω. (a) Tüm LED’ler yanınca LED başına akım, toplam V_CC akımı, pin gerilimi ve yongada harcanan güç ne olur? (b) Toplam akımı 80 mA ile sınırlamak için en küçük E12 direnç kaçtır?`, steps: [`(a) Bir LED: I = (5 − ${fmt(DP_VF, 1)}) / (${DP_R} + ${R_OUT}) = ${fmt(DP_I1 * 1000, 2)} mA.`, `Toplam: ${DP_N}·${fmt(DP_I1 * 1000, 2)} = ${fmt(DP_TOT * 1000, 1)} mA. Tümü aynı V_CC bacağından geçer (200 mA sınırının yarısı). Veri sayfası ayrıca pin gruplarının toplamını 100–150 mA mertebesinde sınırlar (gruplar portlarla birebir örtüşmez): bu tasarım sınıra dayanır.`, `Pin gerilimi: V_OH = 5 − ${fmt(DP_I1 * 1000, 2)} mA·${R_OUT} Ω = ${fmt(DP_VOH, 3)} V.`, `Yonga içi kayıp (yalnız çıkış transistörleri): ${DP_N}·I²·R_çıkış = ${fmt(DP_PCHIP * 1000, 1)} mW.`, `(b) LED başına en çok 80/${DP_N} = ${fmt(DP_ILIM * 1000, 0)} mA → R ≥ (5 − ${fmt(DP_VF, 1)})/${fmt(DP_ILIM, 3)} − ${R_OUT} = ${fmt(DP_RMIN, 0)} Ω. En yakın büyük E12 değeri ${DP_RSTD} Ω; toplam ${fmt(DP_TOT2 * 1000, 1)} mA olur.`], result: `(a) ${fmt(DP_I1 * 1000, 1)} mA/LED, toplam ${fmt(DP_TOT * 1000, 0)} mA (grup sınırlarına dayanır). (b) ${DP_RSTD} Ω ile toplam ≈ ${fmt(DP_TOT2 * 1000, 0)} mA.`, verify: [DP_TOT * 1000, (8 * 3.1 * 1000) / 245, 1e-6] } },
+      { box: 'design', title: '4 haneli 7 parçalı gösterge', text: 'Ortak katotlu 4 haneli bir 7 parçalı göstergeyi (her parça V_F ≈ 2 V, istenen ortalama parlaklık 5 mA’lik sürekli akıma eşdeğer) bir Uno ile çoğullayarak (multiplex) sür. **İsterler:** titreşim görünmesin (her hane ≥ 100 Hz), tüm parçalar yanınca da sınırlar aşılmasın. **Kısıtlar:** en çok 12 pin, parça başına tek direnç. **İpucu:** her hane zamanın 1/4’ünde yanar; ortalama 5 mA için tepe akım 20 mA olmalı. Ortak katot bacağı 7 parçanın akımını birden (140 mA) taşır: bunu bir pin taşıyamaz, transistör gerekir. Hane taramasını zamanlayıcı kesmesiyle yapmayı düşün.' },
+      { box: 'read', text: 'Mazidi–Naimi–Naimi, *The AVR Microcontroller and Embedded Systems: Using Assembly and C*: AVR G/Ç port programlama ve bit işlemleri. Horowitz–Hill, *The Art of Electronics*: CMOS mantık çıkışları, sayısal girişlerin arabirimi ve koruma. Microchip (Atmel) ATmega328P veri sayfası: I/O Ports ve Electrical Characteristics kısımları.' },
+    ],
+    recap: 'CMOS çıkış katı iletimdeki MOSFET’in R_on’u kadar düşüm yapar; tasarımı pin başına sınır kadar V_CC/GND ve port grubu toplamları da kısıtlar. Çok bitli `|=` atomik değildir.',
+    check: [
+      { q: 'Datasheet 20 mA’de V_OL ≤ 0,9 V diyor. NMOS’un en kötü durumdaki iletim direnci kaç ohm’dur? 10 mA’de V_OL en çok ne olur?', a: 'R_on ≤ 0,9 V / 20 mA = 45 Ω. Doğrusal modelle 10 mA’de V_OL ≤ 0,45 V (gerçekte R_on küçük akımda biraz daha küçük olduğu için daha da az).' },
+      { q: 'Ana program `PORTB |= 0x0C;` yaparken bir ISR `PORTB ^= 0x01;` çalıştırıyor. Hangi hata oluşabilir, nasıl önlersin?', a: 'Ana programın IN–OR–OUT dizisinin ortasında kesme gelirse ISR’nin bit 0’a yaptığı değişiklik, ana programın eski değeri geri yazmasıyla silinir. Ana programdaki değişikliği `cli()`/`sei()` (ya da ATOMIC_BLOCK) arasına al ya da bit 0’ı PINB’ye 1 yazarak çevir.' },
+    ],
+  },
+  'l31-zamanlayici': {
+    blocks: [
+      { h: 'Derinleşme: PWM kipleri' },
+      { p: 'Zamanlayıcının en yaygın ikinci kullanımı donanımsal **PWM**’dir. Sayaç sürekli sayar, OCRx ile her karşılaştırmada çıkış pini donanım tarafından kurulur ya da temizlenir; işlemci hiçbir şey yapmaz. AVR’de iki temel kip vardır:' },
+      { formula: 'Hızlı PWM: f = f_clk / (N·(TOP + 1)),   faz doğru PWM: f = f_clk / (2·N·TOP)', where: 'TOP: sayacın döndüğü değer (8 bit kiplerde 255, Timer1’de ICR1 ya da OCR1A seçilebilir). Doluluk hızlı kipte (OCR + 1)/(TOP + 1).' },
+      { list: ['**Hızlı PWM** (fast PWM): sayaç 0 → TOP sayar ve sıfırlanır (testere dişi). Aynı TOP’ta en yüksek frekansı verir; ancak darbe merkezleri doluluk oranıyla kayar.', '**Faz doğru PWM** (phase-correct): sayaç 0 → TOP → 0 sayar (üçgen). Frekans yarıya iner, darbe periyodun ortasına simetrik yerleşir; motor sürücülerinde akım ölçümünü darbe ortasına denk getirmek için tercih edilir.', '**Çözünürlük:** log₂(TOP + 1) bit. Frekans ile çözünürlük arasında takas vardır: 16 MHz’de 8 bitlik hızlı PWM en çok 62,5 kHz verir; 10 bit isteniyorsa en çok 15,6 kHz.', 'Arduino `analogWrite()` Uno’da ön bölücüyü 64 kurar: Timer0 hızlı PWM (pin 5, 6) ≈ 977 Hz, Timer1 ve Timer2 faz doğru PWM ≈ 490 Hz verir. Timer0 ön bölücüsünü değiştirmek millis()’i de bozar.'] },
+      { table: { head: ['ön bölücü N', 'hızlı PWM, TOP = 255 (Hz)', 'faz doğru PWM, TOP = 255 (Hz)'], rows: PWM_ROWS } },
+      { caption: '16 MHz’de 8 bitlik zamanlayıcının PWM frekansları (kodla).' },
+      { h: 'Derinleşme: saat kaynağının doğruluğu' },
+      { p: 'Formüllerdeki f_clk, kartın saat kaynağının **gerçek** frekansıdır. Kuvars kristaller tipik olarak ±10–50 ppm (milyonda bir) toleranslıdır; seramik rezonatörler binde birler mertebesinde, dahili RC osilatörler ise fabrika ayarıyla yüzdeler mertebesinde sapabilir ve sıcaklık ile besleme gerilimine duyarlıdır. Yazılım ne kadar kusursuz olursa olsun, zamanlayıcıyla tutulan saat bu oranla kayar: 1 ppm günde 86,4 ms eder. Uzun süreli zaman tutmak için ayrı bir 32 768 Hz’lik saat kristali ya da gerçek zamanlı saat yongası (RTC) kullanılır; 2¹⁵ = 32 768 olduğu için 15 bitlik bir sayaç tam 1 s’de taşar. Saat kaynağının toleransı simülatörde modellenmez: simülatördeki 16 MHz kusursuzdur.' },
+      { p: '**Giriş yakalama** (input capture) kipi tersini yapar: dış bir kenar geldiğinde TCNT1’in o anki değeri donanımca ICR1’e kopyalanır. İki kenar arasındaki fark periyodu ±1 tik belirsizlikle verir; yazılımın kesmeye geç kalması sonucu etkilemez. Frekans ölçerlerin, ultrasonik mesafe sensörlerinin ve devir ölçümünün temelidir.' },
+      { example: { title: 'Örnek 4: Timer1 ile servo işareti', q: `Bir RC servo ${SV_F} Hz’lik bir darbe dizisi ister; darbe genişliği 1,0 ms (0°) ile 2,0 ms (180°) arasındadır. Timer1’i hızlı PWM kipinde (TOP = ICR1) N = ${SV_N} ön bölücüyle kur. ICR1 ve üç açı için OCR1A kaç olmalı? Açı çözünürlüğü nedir? N = 64 seçilseydi ne değişirdi?`, steps: [`Bir tik: N/f_clk = ${SV_N}/16 MHz = ${fmt(SV_TICK, 1)} µs.`, `f = f_clk/(N·(TOP + 1)) → TOP = 16·10⁶/(${SV_N}·${SV_F}) − 1 = ${SV_TOP}. ICR1 16 bitliktir (≤ 65 535): sığar.`, `Darbe (OCR1A + 1) tik sürer: 1,0 ms → OCR1A = ${SV_OCR[0]}; 1,5 ms → ${SV_OCR[1]}; 2,0 ms → ${SV_OCR[2]}.`, `1 ms’lik aralıkta ${fmt(1000 / SV_TICK, 0)} adım: 180°/${fmt(1000 / SV_TICK, 0)} = ${fmt(SV_DEG, 3)}° çözünürlük. PWM çözünürlüğü log₂(${SV_TOP + 1}) ≈ ${fmt(SV_BITS, 1)} bit.`, `N = 64’te TOP = ${SV_TOP64}, tik 4 µs: aralıkta yalnız 250 adım, çözünürlük 0,72°.`], result: `ICR1 = ${SV_TOP}, OCR1A = ${SV_OCR.join(' / ')}; çözünürlük ≈ ${fmt(SV_DEG, 2)}°. Daha küçük ön bölücü, TOP sığdığı sürece daha ince ayar verir.`, verify: [SV_TOP, 39999, 1e-9] } },
+      { box: 'design', title: 'Kristalsiz bir masa saati', text: 'Bir masa saati, yalnız dahili 8 MHz RC osilatörüyle çalışan bir AVR’de zamanı tutacak. **İsterler:** ayda en çok 1 dakika sapma. **Kısıtlar:** harici kristal yok, ama kartta şebeke (50 Hz) üzerinden beslenen bir transformatör var. **İpucu:** ayda 1 dakika kaç ppm’dir? RC osilatör bunu sağlayabilir mi? Şebeke frekansının uzun vadeli ortalaması çok kararlıdır: transformatör çıkışını bir girişe güvenle (bölücü + kenetleme) bağlayıp giriş yakalama ya da dış kesmeyle saymayı, kesinti sırasında ise RC osilatörle geçici sayım yapmayı düşün.' },
+      { box: 'read', text: 'Mazidi–Naimi–Naimi, *The AVR Microcontroller and Embedded Systems: Using Assembly and C*: zamanlayıcı programlama, giriş yakalama ve PWM üretimi. Horowitz–Hill, *The Art of Electronics*: osilatörler, kuvars kristal ve saat kaynaklarının kararlılığı.' },
+    ],
+    recap: 'Hızlı PWM f = f_clk/(N(TOP + 1)), faz doğru PWM f = f_clk/(2N·TOP); çözünürlük log₂(TOP + 1) bit. Zaman tutmanın doğruluğu saat kaynağının ppm toleransıyla sınırlıdır.',
+    check: [
+      { q: 'Timer1’i 10 bitlik hızlı PWM’de (TOP = 1023) N = 1 ile kurarsan PWM frekansı kaç olur? Bu frekans bir motor sürücüsü için neden rahatsız edici olabilir?', a: 'f = 16 MHz/1024 ≈ 15,6 kHz. İnsan kulağının duyabildiği bandın içindedir; motor sargıları ve bobinler bu frekansta ötebilir. 20 kHz üstü istenirse çözünürlükten ödün verilir (ör. TOP = 799 ile 20 kHz, ≈ 9,6 bit).' },
+      { q: '±30 ppm’lik bir kristalle çalışan saat bir haftada en çok ne kadar kayar?', a: '30·10⁻⁶·7·86 400 s ≈ 18 s.' },
+    ],
+  },
+  'l31-kesme': {
+    blocks: [
+      { h: 'Derinleşme: kesme gecikmesinin bileşenleri' },
+      { p: 'Bir olayın oluşmasından ISR’nin ilk yararlı komutuna kadar geçen süre **kesme gecikmesidir** (interrupt latency). Gerçek zamanlı bir sistemde ortalaması değil **en kötü durumu** önemlidir. AVR’de bu süre şu parçalardan oluşur:' },
+      { steps: ['Yürümekte olan komutun bitmesi: çok çevrimli komutlar (CALL, RET, LD/ST) yarıda kesilmez.', 'Kesme yanıtı en az 4 çevrim: PC yığına itilir, I biti temizlenir. Uyku kipinden uyanılıyorsa buna en az 4 çevrim ve osilatörün başlama süresi eklenir.', 'Vektördeki JMP: 3 çevrim. Ardından derleyicinin ürettiği giriş kodu (prolog) kullanılan yazmaçları yığına iter; bu, gövdenin karmaşıklığına göre onlarca çevrim olabilir.', '**Engelleme** (blocking): AVR’de ISR’ler varsayılan olarak iç içe geçmez. O sırada başka bir ISR çalışıyorsa ya da ana program `cli()` ile kritik bölgedeyse yeni kesme bekler. En kötü engelleme, en uzun ISR ya da en uzun kritik bölge kadardır.', '**Öncelik girişimi**: Birden çok bayrak bekliyorsa küçük vektör numaralı kesme önce servis edilir. Düşük öncelikli bir kaynak, beklerken gelen yüksek öncelikli kesmelerin tamamını da bekler.'] },
+      { p: 'Bu son iki bileşen gerçek zamanlı sistemlerin **tepki süresi analiziyle** (response-time analysis) hesaplanır. Bir kaynağın en kötü bekleme süresi L için yineleme şudur:' },
+      { formula: 'L = B + Σ_(j: daha öncelikli) ⌈L / T_j⌉·C_j', where: 'B: en uzun engelleme (daha düşük öncelikli bir ISR ya da kritik bölge), T_j: j kaynağının en kısa olay aralığı, C_j: ISR’sinin toplam süresi (giriş ve çıkış dahil). L sabitlenene kadar yinelenir.' },
+      { p: 'Kaynağın olayı kaçırmaması için kabaca L + C < T olmalıdır, çünkü bekleyen her kaynağın **tek bir bayrağı** vardır: bayrak kuruluyken gelen ikinci olay ayrıca sayılmaz. USART alıcısı biraz daha toleranslıdır; iki karakterlik bir tampon ile kaydırma yazmacı sayesinde yaklaşık iki karakter süresi bekleyebilir, sonra taşma (data overrun) bayrağı kurulur. Toplam yük U = Σ f_i·t_i < 1 gerekli ama yeterli değildir: düşük ortalama yükte bile tek bir uzun ISR kısa periyotlu bir kaynağı kaçırtabilir.' },
+      { table: { head: ['kaynak', 'vektör', 'f (kHz)', 'çevrim', 't (µs)', 'yük'], rows: IR_ROWS } },
+      { caption: `Örnek 4’teki kesme kümesi (kodla). Toplam yük %${fmt(IR_U * 100, 1)}. Çevrim sayıları; giriş, gövde ve RETI dahil varsayımsal değerlerdir.` },
+      { list: ['İç içe kesme gerekiyorsa uzun ISR’nin başında `sei()` çağrılabilir; ama yığın derinliği ve yeniden girme (reentrancy) riskleri doğar. Daha iyi çözüm uzun işi ana döngüye taşımaktır.', 'Çok baytlı paylaşılan değişkene atomik erişim için `<util/atomic.h>` içindeki `ATOMIC_BLOCK(ATOMIC_RESTORESTATE)` kalıbı I bitinin önceki durumunu geri yükler.', 'ISR’de kayan nokta işlemi, `Serial.print` ya da `delay` kullanmak ISR süresini yüzlerce, binlerce çevrime çıkarır; bu, diğer kaynakların gecikmesine doğrudan eklenir.', 'Simülatör kesme bayraklarını ve öncelik sırasını izler, ancak çevrim düzeyinde zamanlama (yanıt çevrimleri, prolog süresi) birebir modellenmez.'] },
+      { example: { title: 'Örnek 4: Üç kesmeli bir denetleyicinin zaman bütçesi', q: 'Tablodaki üç kesme aynı 16 MHz AVR’de çalışıyor: kodlayıcı INT0’da 20 kHz (ardışık kenarlar arasında en az 50 µs), 1 kHz’lik denetim döngüsü Timer1’de, 115 200 baud’luk seri alım USART_RX’te. (a) Toplam işlemci yükü nedir? (b) Kodlayıcı ve seri alım kesmelerinin en kötü bekleme süreleri nedir, olay kaçar mı? (c) Denetim ISR’si kayan noktalı bir PID hesabıyla 2000 çevrime çıkarsa ne olur?', steps: [`(a) U = Σ f·C/f_clk = (20 000·90 + 1000·420 + 11 520·80)/16·10⁶ = %${fmt(IR_U * 100, 1)}.`, `(b) INT0 en yüksek öncelikli: yalnız engellenir. En kötü durumda Timer1 ISR’si yeni başlamıştır: L = ${IR_LENC} çevrim = ${fmt(irUs(IR_LENC), 2)} µs < 50 µs. Kaçmaz.`, `USART_RX en düşük öncelikli: B = 420 (Timer1 ISR’si), üstünde INT0 girişimi (T = 800 çevrim, C = 90). L₀ = 420 → L = 420 + ⌈420/800⌉·90 = ${IR_LRX} → yeniden: ${IR_LRX} (sabit). L = ${fmt(irUs(IR_LRX), 1)} µs; bir karakter ${fmt(1e6 / 11520, 1)} µs: rahat.`, `(c) Yeni yük %${fmt(IR_U3 * 100, 1)} (hâlâ düşük). Ama INT0’ın engellenmesi ${IR_BIG} çevrim = ${fmt(irUs(IR_BIG), 0)} µs olur: bu sürede ${IR_LOST} kenar daha gelir; bayrak zaten kurulu olduğundan bunlar ayrıca sayılmaz.`], result: `(a) %${fmt(IR_U * 100, 1)}; (b) L_INT0 = ${fmt(irUs(IR_LENC), 1)} µs, L_RX = ${fmt(irUs(IR_LRX), 1)} µs, kayıp yok; (c) ortalama yük %${fmt(IR_U3 * 100, 0)} olsa da her denetim periyodunda ${IR_LOST} kodlayıcı kenarına kadar kaybolabilir. PID’yi ana döngüye taşı ya da tamsayı aritmetiğine geç.`, verify: [IR_U, IR_U2, 1e-9] } },
+      { box: 'design', title: 'Çok kanallı devir ölçer', text: 'Dört fanın devrini (her biri en çok 6000 dev/dk, devir başına 2 takometre darbesi) ölçen ve sonucu 10 Hz’de seri porttan bildiren bir AVR yazılımı tasarla. **İsterler:** ±%0,5 doğruluk, hiçbir darbe kaçmasın, seri gönderim ölçümü bozmasın. **Kısıtlar:** yalnız iki dış kesme (INT0, INT1) var; pin değişimi kesmeleri (PCINT) bir porttaki tüm pinler için tek vektör kullanır. **İpucu:** her kaynak için en kısa olay aralığını ve ISR süresini yaz, tepki süresi analizini uygula. PCINT ISR’sinde hangi pinin değiştiğini bulmak için eski ve yeni port değerinin XOR’unu al; periyodu giriş yakalama ya da micros() ile ölç.' },
+      { box: 'read', text: 'Mazidi–Naimi–Naimi, *The AVR Microcontroller and Embedded Systems: Using Assembly and C*: AVR kesmeleri, öncelik ve C’de ISR yazımı. Horowitz–Hill, *The Art of Electronics*: mikrodenetleyici arabirimi ve kesmelerle G/Ç. Buttazzo, *Hard Real-Time Computing Systems*: sabit öncelikli zamanlama ve tepki süresi analizi.' },
+    ],
+    recap: 'En kötü kesme gecikmesi = yanıt + engelleme (en uzun ISR/kritik bölge) + daha öncelikli kesmelerin girişimi; tek bayrak yüzünden L + C < T sağlanmazsa olay kaybolur, düşük ortalama yük bunu garanti etmez.',
+    check: [
+      { q: 'Toplam kesme yükü %20 olduğu hâlde bir kodlayıcının kenarları neden kaybolabilir?', a: 'Kayıp ortalama yüke değil en kötü gecikmeye bağlıdır. Uzun bir ISR (ya da cli bölgesi) kodlayıcının iki kenarı arasındaki süreden uzun sürerse, bekleyen tek bayrak yalnız bir kenarı tutar; diğerleri sayılmaz.' },
+      { q: 'Aynı anda INT0 (vektör 2) ve USART_RX (vektör 19) bayrakları kuruluysa hangisi önce servis edilir? USART alıcısı bekleyebilir mi?', a: 'Küçük vektör numaralı INT0 önce. USART_RX, iki karakterlik alım tamponu sayesinde yaklaşık iki karakter süresi bekleyebilir; daha uzun beklerse taşma (DOR) olur.' },
+    ],
+  },
+  'l31-adc': {
+    blocks: [
+      { h: 'Derinleşme: niceleme gürültüsü ve ideal SNR' },
+      { p: 'Niceleme hatası e, giriş birçok LSB boyunca değişiyorsa [−q/2, q/2] aralığında yaklaşık **düzgün dağılır** (q = 1 LSB). Düzgün dağılımın varyansı q²/12’dir; yani niceleme, etkin değeri q/√12 olan bir gürültü kaynağı gibi davranır. Tam ölçekli bir sinüsün (tepe-tepe 2ᴺ·q) etkin değeri 2ᴺ·q/(2√2) olduğundan:' },
+      { formula: 'SNR_ideal = 20·log₁₀((2ᴺ·q/(2√2)) / (q/√12)) = 6,02·N + 1,76 dB', where: 'N: bit sayısı. Gerçek ADC’de gürültü ve bozulma eklenir; ölçülen SINAD’dan etkin bit sayısı ENOB = (SINAD − 1,76)/6,02 bulunur.' },
+      { table: { head: ['N (bit)', 'seviye', '1 LSB @ 5 V (mV)', 'ideal SNR (dB)', 'niceleme gürültüsü q/√12 (mV)'], rows: AD_ROWS } },
+      { caption: 'İdeal ADC’nin niceleme sınırları (kodla). Her bit SNR’yi ≈ 6 dB artırır.' },
+      { p: 'Gerçek bir ADC’nin hataları dört grupta incelenir: **ofset** (aktarım eğrisinin kayması), **kazanç** (eğimin hatası), **DNL** (diferansiyel doğrusalsızlık: basamak genişliklerinin 1 LSB’den sapması; DNL < −1 LSB ise bir kod hiç çıkmaz, missing code) ve **INL** (integral doğrusalsızlık: eğrinin ideal doğrudan en büyük sapması). ATmega328P veri sayfası tipik ±2 LSB mutlak doğruluk ve 0,5 LSB INL verir; yani 10 bitin son biti tek başına güvenilir değildir. Ofset ve kazanç iki noktalı kalibrasyonla düzeltilebilir; INL düzeltilemez, ancak tabloyla telafi edilir. Bu hatalar simülatörde modellenmez: simülatörün ADC’si idealdir.' },
+      { h: 'Derinleşme: örnekle-tut girişinin yerleşmesi' },
+      { p: 'Örnekle-tut devresi, çevrimin başında küçük bir kondansatörü (ATmega328P’de ≈ 14 pF) kaynak direnci üzerinden girişe bağlar. Bu süre (AVR’de 1,5 ADC saat çevrimi) içinde kondansatör, önceki değerinden yeni değerine **birinci dereceden** yerleşir. Hata ½ LSB’nin altına inmek için:' },
+      { formula: 't_örnek ≥ R_s·C_SH·ln(2ᴺ⁺¹)', where: 'En kötü durum: kondansatör tam ölçek kadar uzaktan başlar (ör. çoklayıcı 0 V’luk bir kanaldan 5 V’luk kanala geçmiştir). N = 10 için ln(2¹¹) ≈ 7,6 zaman sabiti. Çoklayıcının iç anahtar direnci R_s’ye eklenir; burada ihmal edildi.' },
+      { p: 'Veri sayfasının kaynak empedansı için “10 kΩ ya da daha az” önerisi buradan gelir. Yüksek empedanslı kaynaklarda (NTC bölücüsü, piezo, yüksek değerli bölücü) çözüm, girişe toprağa bir **dış kondansatör** koymaktır: örnekleme anında C_SH yükünü büyük kondansatörden alır, hata C_SH/(C_dış + C_SH) oranına iner. Bedeli, dış RC’nin işaretin bant genişliğini sınırlamasıdır. Ayrıca örneklenen işaret, f_s/2’nin üstünde bileşen taşıyorsa **örtüşme** (aliasing) olur; dış RC aynı zamanda örtüşme önleyici süzgeç görevi görür. Örnekle-tut kondansatörü ve kaynak empedansı etkisi simülatörde modellenmez.' },
+      { example: { title: 'Örnek 4: Yüksek empedanslı kaynak', q: `Bir sensör bölücüsünün Thevenin direnci ${fmt(AD_R2 / 1000, 0)} kΩ. ADC ön bölücüsü 128 (f_ADC = ${fmt(AD_FADC / 1000, 0)} kHz), C_SH = 14 pF, V_ref = 5 V. (a) Örnekleme süresi nedir; 100 kΩ’luk bir kaynak bu sürede ½ LSB’ye yerleşir mi? (b) ${fmt(AD_R2 / 1000, 0)} kΩ’da tam ölçekli bir kanal değişiminden sonra hata kaç LSB olur? (c) Girişe 100 nF eklenirse paylaşım hatası ve işaretin yeni köşe frekansı nedir?`, steps: [`(a) t_örnek = 1,5/f_ADC = ${fmt(AD_TS, 0)} µs. 100 kΩ için τ = 100 kΩ·14 pF = ${fmt(AD_TAU1, 2)} µs; gereken ${fmt(AD_NT, 2)}·τ = ${fmt(AD_NT * AD_TAU1, 1)} µs < ${fmt(AD_TS, 0)} µs: yerleşir (az payla).`, `(b) τ = ${fmt(AD_R2 / 1000, 0)} kΩ·14 pF = ${fmt(AD_TAU2, 2)} µs; t/τ = ${fmt(AD_TS / AD_TAU2, 2)}. Kalan oran e^(−${fmt(AD_TS / AD_TAU2, 2)}) = ${fmt(AD_EPS2, 3)}.`, `5 V’luk sıçramada hata ${fmt(AD_EPS2, 3)}·5 V = ${fmt(AD_ERR2 * 1000, 0)} mV = ${fmt(AD_LSB2, 0)} LSB: kabul edilemez.`, `(c) Paylaşım: ΔV = 5 V·14 pF/(100 nF + 14 pF) = ${fmt(AD_SHARE * 1000, 2)} mV = ${fmt(AD_SHARE_LSB, 2)} LSB < ½ LSB.`, `Bedeli: τ_dış = ${fmt(AD_R2 / 1000, 0)} kΩ·100 nF = ${fmt(AD_TEXT, 0)} ms, f_c = 1/(2π·τ_dış) = ${fmt(AD_FC, 1)} Hz. `, `Gizli bedel: kanallar sırayla okunuyorsa her örnek C_SH·ΔV kadar yük çeker. Ortalama akım I = C_SH·ΔV·f_okuma, R_s üzerinde R_s·C_SH·ΔV·f kadar kalıcı düşüm yaratır: ${AD_FREAD} Hz’lik okumada ${fmt(AD_R2 / 1000, 0)} kΩ·14 pF·5 V·${AD_FREAD} Hz = ${fmt(AD_DROP * 1000, 1)} mV ≈ ${fmt(AD_DROP / LSB, 1)} LSB. Okuma hızı düşük tutulmalı ya da tampon op-amp kullanılmalı.`], result: `(a) ${fmt(AD_TS, 0)} µs, 100 kΩ yeterli. (b) ≈ ${fmt(AD_LSB2, 0)} LSB hata. (c) tek örnekte ≈ ${fmt(AD_SHARE_LSB, 2)} LSB, ama işaret bant genişliği ≈ ${fmt(AD_FC, 1)} Hz’e iner ve sık kanal değişiminde ≈ ${fmt(AD_DROP / LSB, 0)} LSB’lik ortalama düşüm oluşur: sıcaklık gibi yavaş ve seyrek okunan bir işaret için uygun.`, verify: [AD_SHARE_LSB, (5 * 14e-12) / (100e-9 + 14e-12) / (5 / 1024), 1e-9] } },
+      { box: 'design', title: 'Titreşim ölçer', text: 'Bir motorun titreşimini analog bir ivmeölçerle (çıkış 0–3,3 V, çıkış direnci 32 kΩ, ilgilenilen bant 0–500 Hz) Uno’nun ADC’siyle ölçeceksin. **İsterler:** 500 Hz’e kadar genlik hatası < %3, örtüşmeyle katlanan gürültü ihmal edilebilir. **Kısıtlar:** tek kanal, ADC saati 50–200 kHz arasında kalmalı. **İpucu:** örnekleme hızını seç (bir çevrim 13 ADC saati); 32 kΩ’luk kaynak örnekle-tut için uygun mu? Bir op-amp tampon ya da RC süzgeç ekle; süzgecin 500 Hz’deki zayıflaması ile f_s/2’deki bastırması arasındaki takası hesapla; referansı 3,3 V’a ayarlamanın çözünürlüğe katkısını değerlendir.' },
+      { box: 'read', text: 'Sedra–Smith, *Microelectronic Circuits*: veri dönüştürücüler (A/D ve D/A) ve örnekle-tut devreleri. Razavi, *Principles of Data Conversion System Design*: niceleme gürültüsü, DNL/INL ve SAR mimarisi. Mazidi–Naimi–Naimi, *The AVR Microcontroller and Embedded Systems: Using Assembly and C*: AVR ADC programlama. Oppenheim–Willsky, *Signals and Systems*: örnekleme kuramı ve örtüşme.' },
+    ],
+    recap: 'İdeal N bitlik ADC’nin SNR’si 6,02N + 1,76 dB’dir (niceleme gürültüsü q/√12); gerçek ADC ofset, kazanç, DNL ve INL taşır. Örnekle-tut, R_s·C_SH·ln(2ᴺ⁺¹) sürede yerleşmelidir; yüksek empedansa dış kondansatör eklenir.',
+    check: [
+      { q: 'Ölçülen SINAD 56 dB olan 10 bitlik bir ADC’nin etkin bit sayısı (ENOB) kaçtır?', a: 'ENOB = (56 − 1,76)/6,02 ≈ 9,0 bit.' },
+      { q: 'ADC girişine 1 MΩ’luk bir bölücü doğrudan bağlanmış. Aynı kanal art arda okununca değer doğru, başka kanaldan sonra okununca hatalı çıkıyor. Neden?', a: 'Örnekle-tut kondansatörü önceki kanalın gerilimini taşır; 1 MΩ·14 pF = 14 µs’lik zaman sabiti, 12 µs’lik örnekleme süresinde yerleşmeye yetmez. Aynı kanal art arda okununca kondansatör zaten yakın değerdedir. Çözüm: dış kondansatör, tampon op-amp ya da kanal değişiminden sonra ilk okumayı atmak.' },
+    ],
+  },
+  'l31-uart': {
+    blocks: [
+      { h: 'Derinleşme: alıcı toleransının türetilmesi' },
+      { p: 'AVR’nin USART alıcısı her biti normal kipte 16 (U2X’te 8) alt örnekle izler. Başlangıç bitinin düşen kenarı yakalandığında sayaç başlar; her bitin ortasındaki üç alt örnekten (normal kipte 8, 9 ve 10.) çoğunluk oyu alınır. Gelen işaret alıcının saatine göre yavaş ya da hızlıysa, örnekleme noktası çerçeve boyunca kayar. Kayma son bitte (bitiş biti) bit sınırına ulaşırsa hata olur. Veri sayfasındaki sınırlar şöyle türetilir (D: veri + eşlik bit sayısı, S: bit başına alt örnek, SF: çoğunluk için ilk örnek, SM: orta örnek):' },
+      { formula: 'R_yavaş = (D + 1)·S / (S − 1 + D·S + S_F),   R_hızlı = (D + 2)·S / ((D + 1)·S + S_M)', where: 'R: gelen veri hızının alıcı hızına oranı. Normal kipte S = 16, S_F = 8, S_M = 9; U2X’te S = 8, S_F = 4, S_M = 5.' },
+      { steps: ['Yavaş gelen işaret: başlangıç kenarı en kötü durumda bir alt örnek geç yakalanır (S − 1 payı). Bitiş bitinin ilk çoğunluk örneği (S_F), gelen bitiş bitinin başlangıcından önce düşmemelidir: bu, (D + 1) bit uzunluğunun alıcı saatinde S − 1 + D·S + S_F alt örneğe sığması koşuludur.', 'Hızlı gelen işaret: bitiş bitinin orta örneği (S_M), bitiş biti bitip bir sonraki başlangıç biti başlamadan alınmalıdır: (D + 2) gelen bit ≥ (D + 1)·S + S_M alt örnek.', 'İki taraf da hata yapabildiği için bu toplam pay iki uç arasında paylaşılır; veri sayfası her taraf için daha tutucu (yaklaşık yarısı) bir öneri verir.'] },
+      { table: { head: ['D (veri + eşlik)', 'normal: en yavaş', 'normal: en hızlı', 'U2X: en yavaş', 'U2X: en hızlı'], rows: UT_ROWS } },
+      { caption: 'Alıcının kaldırabileceği toplam hız hatası (kodla). Çerçeve uzadıkça ve U2X kipinde pay daralır. 8N1 için D = 8, 8E1 için D = 9.' },
+      { h: 'Derinleşme: fiziksel katman' },
+      { list: ['**TTL/CMOS seviye UART:** boşta 1 (yüksek), kısa mesafe (kart içi, birkaç on cm).', '**RS-232:** aynı çerçeve, ama ±3…±15 V ters mantık (1 = negatif gerilim). MAX232 benzeri bir dönüştürücü gerekir; tipik olarak birkaç on metreye kadar, düşük hızlarda.', '**RS-485:** fark (diferansiyel) hat, ortak kip gürültüsüne dayanıklı; uygun sonlandırmayla yüzlerce metre ve çok düğümlü (yarı çift yönlü) çalışma. Gönderici etkinleştirme pini yazılımca, son bitiş biti hattan çıktıktan sonra (TXC bayrağı) bırakılmalıdır.', '**Kırılma (break):** hattın bir çerçeveden uzun süre 0 kalması; alıcı bunu bitiş biti yerine 0 gördüğü için çerçeve hatası (FE) olarak işaretler.', 'Seri hattın gerilim seviyeleri, kablo gecikmesi ve RS-232/RS-485 dönüştürücüleri simülatörde modellenmez; simülatör UART’ı mantık düzeyinde benzetir.'] },
+      { example: { title: 'Örnek 4: 8 MHz kartta 57 600 baud', q: `Dahili 8 MHz osilatörle çalışan bir AVR, bir bilgisayarla (tam 57 600 baud) 8N1 haberleşecek. (a) U2X = 0 ve U2X = 1 için UBRR ve gerçek baud hatası nedir? (b) Her iki yön için alıcı toleransıyla karşılaştır; hangi kip seçilmeli? (c) Seçilen kipte osilatör sapmasına ne kadar pay kalır?`, steps: [`(a) U2X = 0: UBRR = round(8·10⁶/(16·57 600) − 1) = ${U8_U0} → baud = 8·10⁶/(16·${U8_U0 + 1}) = ${fmt(U8_B0, 0)}, hata ${pct(U8_E0)}.`, `U2X = 1: UBRR = round(8·10⁶/(8·57 600) − 1) = ${U8_U1} → baud = 8·10⁶/(8·${U8_U1 + 1}) = ${fmt(U8_B1, 0)}, hata ${pct(U8_E1)}.`, `(b) D = 8. AVR → PC (PC normal 16× örnekleme varsayımıyla): U2X = 0’da oran ${fmt(U8_B0 / U8_B, 4)}, alt sınır R_yavaş = ${fmt(U8_RS16, 4)}: pay yalnız ${fmt((U8_B0 / U8_B - U8_RS16) * 100, 2)} puan. U2X = 1’de oran ${fmt(U8_B1 / U8_B, 4)}, üst sınır R_hızlı = ${fmt(U8_RF16, 4)}: pay ${fmt((U8_RF16 - U8_B1 / U8_B) * 100, 2)} puan.`, `PC → AVR: U2X = 1’de AVR’nin alıcısı 8× örnekler; gelen/alıcı oranı ${fmt(U8_B / U8_B1, 4)}, alt sınır R_yavaş(U2X) = ${fmt(U8_RS8, 4)}: pay ${fmt((U8_B / U8_B1 - U8_RS8) * 100, 2)} puan. (U2X = 0’da oran ${fmt(U8_B / U8_B0, 4)}, üst sınır ${fmt(U8_RF16, 4)}: pay ${fmt((U8_RF16 - U8_B / U8_B0) * 100, 2)} puan.)`, `(c) U2X = 1 seçilir; en dar yön ≈ ${fmt(Math.min(U8_RF16 - U8_B1 / U8_B, U8_B / U8_B1 - U8_RS8) * 100, 1)} puan. Dahili RC osilatörün sapması (sıcaklık ve gerilimle yüzdeler mertebesi) bu payı kolayca tüketebilir: kalibrasyon (OSCCAL) ya da kristal gerekir.`], result: `U2X = 0: UBRR ${U8_U0}, ${pct(U8_E0)}; U2X = 1: UBRR ${U8_U1}, ${pct(U8_E1)}. U2X = 1 daha güvenlidir ama osilatöre ancak ≈ %${fmt(Math.min(U8_RF16 - U8_B1 / U8_B, U8_B / U8_B1 - U8_RS8) * 100, 1)} pay kalır.`, verify: [U8_E0, (8e6 / 144 / 57600 - 1) * 100, 1e-9] } },
+      { box: 'design', title: 'RS-485 sensör ağı', text: 'Bir serada 12 sıcaklık/nem düğümü, 300 m’lik tek bir bükümlü çift üzerinden bir ana kontrolcüye bağlanacak. **İsterler:** her düğüm saniyede bir 16 baytlık ölçüm göndersin; bozuk paketler fark edilsin. **Kısıtlar:** düğümler dahili osilatörlü ucuz AVR’ler, kristal yok; hat yarı çift yönlü. **İpucu:** ana kontrolcünün sırayla sorduğu (yoklama, polling) bir protokol düşün. Baud seçerken hem hat uzunluğunu hem de 8 MHz’de küçük baud hatası veren değerleri gözet (tablodaki gibi hesapla). Eşlik biti yerine paket sonuna CRC-16 ekle; gönderici etkinleştirme zamanlamasını TXC bayrağıyla yap.' },
+      { box: 'read', text: 'Mazidi–Naimi–Naimi, *The AVR Microcontroller and Embedded Systems: Using Assembly and C*: AVR seri port programlama. Horowitz–Hill, *The Art of Electronics*: seri haberleşme, RS-232 ve RS-485 fark hatları. Microchip (Atmel) ATmega328P veri sayfası: USART alıcısının asenkron veri alımı ve hız toleransı.' },
+    ],
+    recap: 'Alıcı toleransı R_yavaş = (D + 1)S/(S − 1 + DS + S_F), R_hızlı = (D + 2)S/((D + 1)S + S_M) ile hesaplanır; pay iki tarafın saat hatası arasında paylaşılır ve U2X kipinde daralır.',
+    check: [
+      { q: '8N1 ve normal kipte (S = 16) alıcının kaldırabileceği en büyük yavaşlık yüzde kaçtır? Formülü uygula.', a: `R_yavaş = 9·16/(15 + 128 + 8) = 144/151 ≈ ${fmt(rSlow(8, 16, 8), 4)} → yaklaşık ${pct((rSlow(8, 16, 8) - 1) * 100)}.` },
+      { q: 'U2X kipi baud hatasını küçültebildiği hâlde neden her zaman tercih edilmez?', a: 'Bit başına 8 alt örnek kullanır: başlangıç kenarının yakalanma belirsizliği bitin 1/8’i olur ve çoğunluk örnekleri birbirine daha yakındır. Alıcı toleransı daralır, gürültüye dayanıklılık azalır.' },
+    ],
+  },
+};
+
+for (const [id, d] of Object.entries(DEEP)) {
+  const th = THEORY[id];
+  const i = th.findIndex((b) => b.recap);
+  th[i].recap.push(d.recap);
+  th.splice(i, 0, ...d.blocks);
+  th.find((b) => b.check).check.push(...d.check);
+}

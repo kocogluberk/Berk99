@@ -973,3 +973,319 @@ export const THEORY = {
       },
     ],
 };
+
+// ================================================================== Derinleşme (üniversite düzeyi ekler)
+// Her dersin özetinden (recap) önce eklenir; özet bir madde, kendini sına iki soru ile genişletilir.
+// Tüm sayılar aşağıda kodla hesaplanır.
+
+// ---- 30.1 kesen yöntemi (R = 2,2 kΩ; uygulamadaki dirençlerden farklı)
+const D_R = 2200;
+
+const D_ROOT = newtonD(D_R).v;
+
+const secTrace = (R, a, b, n) => {
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const fa = fD(a, R);
+    const fb = fD(b, R);
+    const c = b - (fb * (b - a)) / (fb - fa);
+    out.push({ a, b, fa, fb, c });
+    a = b;
+    b = c;
+  }
+  return out;
+};
+
+const D_SEC = secTrace(D_R, 0.5, 0.55, 6);
+
+const D_NEW = newtonTrace(D_R, 0.55, 5);
+
+const mn = (q) => String(q).replace(/-/g, '−');
+
+const eStr = (e) => (Math.abs(e) < 1e-13 ? '< 10⁻¹³' : sci(Math.abs(e), 1));
+
+const D_SEC_ROWS = Array.from({ length: 5 }, (_, k) => [String(k + 1), eStr(D_SEC[k].c - D_ROOT), String(k + 3), eStr(D_NEW[k].v - D_NEW[k].dv - D_ROOT), String(2 * (k + 1))]);
+
+// ---- 30.2 LU ayrıştırma ve koşul sayısı
+const doolittle = (A) => {
+  const n = A.length;
+  const L = A.map((_, i) => A.map((__, j) => (i === j ? 1 : 0)));
+  const U = A.map((r) => r.map(() => 0));
+  for (let i = 0; i < n; i++) {
+    for (let j = i; j < n; j++) U[i][j] = A[i][j] - L[i].slice(0, i).reduce((s, l, k) => s + l * U[k][j], 0);
+    for (let j = i + 1; j < n; j++) L[j][i] = (A[j][i] - L[j].slice(0, i).reduce((s, l, k) => s + l * U[k][i], 0)) / U[i][i];
+  }
+  return { L, U };
+};
+
+const D_TRI = [[2, -1, 0], [-1, 2, -1], [0, -1, 2]];
+
+const D_LU = doolittle(D_TRI);
+
+// İki düğüm 1 Ω ile birbirine, her biri 10 kΩ ile toprağa; 1. düğüm kaynağa 10 kΩ ile bağlı (mS)
+const D_GC = 1000;
+
+const D_GA = [[0.1 + 0.1 + D_GC, -D_GC], [-D_GC, 0.1 + D_GC]];
+
+const D_DET = D_GA[0][0] * D_GA[1][1] - D_GA[0][1] * D_GA[1][0];
+
+const D_INV = [[D_GA[1][1] / D_DET, -D_GA[0][1] / D_DET], [-D_GA[1][0] / D_DET, D_GA[0][0] / D_DET]];
+
+const rowNorm = (M) => Math.max(...M.map((r) => r.reduce((s, q) => s + Math.abs(q), 0)));
+
+const D_NA = rowNorm(D_GA);
+
+const D_NI = rowNorm(D_INV);
+
+const D_KAPPA = D_NA * D_NI;
+
+// bağımsız sınama: tersi kısmi pivotlamalı Gauss ile sütun sütun bul
+const D_INV2 = (() => {
+  const cols = [[1, 0], [0, 1]].map((e) => gaussPiv(D_GA, e).x);
+  return [0, 1].map((r) => cols.map((c) => c[r]));
+})();
+
+const D_KAPPA2 = D_NA * rowNorm(D_INV2);
+
+const D_DIG = Math.log10(D_KAPPA);
+
+const D_F32 = -Math.log10(2 ** -24);
+
+// ---- 30.3 Romberg tablosu ve Gauss–Legendre
+const D_ROMB = (() => {
+  const R = [];
+  for (let k = 0; k < 4; k++) {
+    R.push([trapSin(2 ** k)]);
+    for (let j = 1; j <= k; j++) R[k].push((4 ** j * R[k][j - 1] - R[k - 1][j - 1]) / (4 ** j - 1));
+  }
+  return R;
+})();
+
+const D_I0 = 0.02;
+
+const D_RR = 100;
+
+const D_TAU = 1e-3;
+
+const D_gx = (x) => Math.exp(-2 * x);
+
+ // i²/I0², x = t/τ, aralık [0, 2]
+const D_G2 = D_gx(1 - 1 / Math.sqrt(3)) + D_gx(1 + 1 / Math.sqrt(3));
+
+const D_G3 = (8 / 9) * D_gx(1) + (5 / 9) * (D_gx(1 - Math.sqrt(0.6)) + D_gx(1 + Math.sqrt(0.6)));
+
+const D_GEX = (1 - Math.exp(-4)) / 2;
+
+const D_TR3 = 1 * ((D_gx(0) + D_gx(2)) / 2 + D_gx(1));
+
+ // aynı üç noktayla yamuk
+const D_SI3 = (1 / 3) * (D_gx(0) + 4 * D_gx(1) + D_gx(2));
+
+const D_W = (q) => D_RR * D_I0 ** 2 * D_TAU * q * 1e6;
+
+ // µJ
+
+// ---- 30.4 sertlik (stiffness) ve yamuk yöntemi
+const D_AMP = [0.1, 1, 2, 5, 10, 100].map((x) => [x, Math.exp(-x), 1 - x, 1 / (1 + x), (1 - x / 2) / (1 + x / 2)]);
+
+const D_T1 = 10e-6;
+
+const D_T2 = 10e-3;
+
+const D_TEND = 50e-3;
+
+const D_NFE = Math.ceil(D_TEND / (2 * D_T1));
+
+const D_HBE = D_T2 / 50;
+
+const D_NBE = Math.round(D_TEND / D_HBE);
+
+const D_TRF = (1 - D_HBE / D_T1 / 2) / (1 + D_HBE / D_T1 / 2);
+
+const D_TR10 = Math.abs(D_TRF) ** 10;
+
+const D_BEF = 1 / (1 + D_HBE / D_T1);
+
+// yavaş modda geri Euler'in en büyük mutlak hatası (başlangıç genliğine göre)
+const D_BEERR = Math.max(...Array.from({ length: D_NBE + 1 }, (_, n) => Math.abs((1 + D_HBE / D_T2) ** -n - Math.exp((-n * D_HBE) / D_T2))));
+
+// ---- 30.5 belirleme katsayısı, eğim belirsizliği, Runge olgusu
+const D_XO = F_X.reduce((s, q) => s + q, 0) / F_X.length;
+
+const D_YO = F_Y.reduce((s, q) => s + q, 0) / F_Y.length;
+
+const D_SXX = F_X.reduce((s, q) => s + (q - D_XO) ** 2, 0);
+
+const D_SYY = F_Y.reduce((s, q) => s + (q - D_YO) ** 2, 0);
+
+const D_SXY = F_X.reduce((s, q, i) => s + (q - D_XO) * (F_Y[i] - D_YO), 0);
+
+const D_R2 = 1 - F_S / D_SYY;
+
+const D_R2B = D_SXY ** 2 / (D_SXX * D_SYY);
+
+const D_SE = Math.sqrt(F_S / (F_X.length - 2));
+
+const D_SA = D_SE / Math.sqrt(D_SXX);
+
+const D_T975 = 4.303;
+
+ // Student t, 2 serbestlik derecesi, %95 iki yanlı
+
+const runge = (x) => 1 / (1 + 25 * x * x);
+
+const lagr = (xs) => (x) => xs.reduce((s, xi, i) => s + runge(xi) * xs.reduce((p, xj, j) => (j === i ? p : (p * (x - xj)) / (xi - xj)), 1), 0);
+
+const D_EQ = Array.from({ length: 11 }, (_, i) => -1 + i / 5);
+
+const D_CH = Array.from({ length: 11 }, (_, i) => Math.cos(((2 * i + 1) * Math.PI) / 22));
+
+const D_PEQ = lagr(D_EQ);
+
+const D_PCH = lagr(D_CH);
+
+const D_RMAX = Math.max(...Array.from({ length: 401 }, (_, i) => Math.abs(D_PEQ(-1 + i / 200) - runge(-1 + i / 200))));
+
+const D_CMAX = Math.max(...Array.from({ length: 401 }, (_, i) => Math.abs(D_PCH(-1 + i / 200) - runge(-1 + i / 200))));
+
+const rungeFig = plot({
+  series: [
+    { fn: runge, n: 200, label: 'f(x) = 1/(1 + 25x²)' },
+    { fn: D_PEQ, n: 400, label: 'eşit aralıklı 11 nokta', dash: true },
+    { fn: D_PCH, n: 400, label: 'Chebyshev 11 nokta' },
+  ],
+  x0: -1,
+  x1: 1,
+  y0: -0.5,
+  y1: 2,
+  xlabel: 'x',
+  ylabel: 'y',
+  hlines: [{ y: 0 }],
+  marks: D_EQ.map((x) => ({ x, y: runge(x) })),
+});
+
+const DEEP = {
+  'l30-kok': {
+    blocks: [
+      { h: 'Derinleşme: yakınsama kuramı ve denklem sistemleri' },
+      { p: 'Newton yönteminin karesel yakınsaması bir **yerel** teoremdir: f iki kez sürekli türevlenebilir, kökte f′(v*) ≠ 0 ve başlangıç kökün yeterince yakınındaysa e_(k+1) ≈ C·e_k² olur. Üç koşuldan biri bozulursa garanti de gider: katlı kökte yakınsama doğrusala iner, başlangıç uzaksa yöntem ıraksayabilir ya da başka bir köke gidebilir. Bir yöntemin **yakınsama derecesi** (order of convergence) p, |e_(k+1)| ≈ C·|e_k|ᵖ bağıntısındaki üstür: ikiye bölmede p = 1 (C = ½), Newton’da p = 2.' },
+      { p: '**Kesen yöntemi** (secant method), türevi son iki noktadan geçen doğrunun eğimiyle değiştirir. Türev formülü olmayan ya da pahalı olan durumlarda (ör. ölçülmüş bir eğri, tablo, kara kutu model) tercih edilir. İkiye bölmeden farklı olarak işaret değişimi istemez, bu yüzden garantisi de yoktur.' },
+      { formula: 'v_(k+1) = v_k − f(v_k)·(v_k − v_(k−1)) / (f(v_k) − f(v_(k−1)))', where: 'İki başlangıç noktası gerekir; her adımda yalnız bir yeni f hesabı yapılır.' },
+      { p: 'Hata analizi e_(k+1) ≈ C·e_k·e_(k−1) verir; bunun çözümü p = (1 + √5)/2 ≈ 1,618 (altın oran) derecesidir. Newton bir adımda iki değerlendirme (f ve f′) harcar; değerlendirme başına derecesi √2 ≈ 1,41’dir. f′ hesabı f kadar pahalıysa kesen yöntemi **değerlendirme başına** daha hızlıdır. Aşağıdaki tablo iki yöntemi aynı devrede (R = 2,2 kΩ) karşılaştırır.' },
+      { table: { head: ['adım k', '|e| kesen', 'f hesabı (toplam)', '|e| Newton', 'f + f′ hesabı (toplam)'], rows: D_SEC_ROWS } },
+      { caption: `Kesen: v₀ = 0,50 V, v₁ = 0,55 V; Newton: v₀ = 0,55 V. Kök v* ≈ ${fmt(D_ROOT, 4)} V. Newton’un hata üstü her adımda ikiye katlanır, kesenin üstü ≈ 1,6 ile çarpılır.` },
+      { h: 'Derinleşme: çok değişkenli Newton ve sönümleme' },
+      { p: 'Birden çok doğrusal olmayan eleman içeren devrede bilinmeyenler bir vektördür: F(x) = 0, F her düğümün KCL artığıdır. Tek değişkenli teğetin yerini **Jacobi matrisi** J_ij = ∂F_i/∂x_j alır.' },
+      { formula: 'J(x_k)·Δx = −F(x_k),   x_(k+1) = x_k + λ·Δx', where: 'λ = 1 saf Newton; 0 < λ < 1 sönümlü (damped) Newton.' },
+      { steps: ['Her diyot, o anki v_k’de teğetiyle değiştirilir: iletkenlik G_d = f′ ve paralel bir akım kaynağı (eşdeğer devre, companion model).', 'Bu doğrusallaştırılmış devrenin düğüm matrisi tam olarak J’dir; sağ taraf −F’dir. Yani her Newton yinelemesi **bir doğrusal düğüm analizi** = bir Gauss eleme demektir (30.2).', 'Δx bulunur, yeni çalışma noktası x_(k+1) hesaplanır, eşdeğer devre güncellenir.', 'Hem |Δx| hem |F| küçükse durulur; yalnız |Δx|’e bakmak düz bölgelerde (f′ küçük) erken durmaya yol açabilir.'] },
+      { p: '**Sönümleme** (damping): λ, ‖F(x_k + λΔx)‖ < ‖F(x_k)‖ olacak biçimde 1, ½, ¼… denenerek seçilir (geri izleme, backtracking). Bu, korumalı Newton’un çok boyutlu karşılığıdır. SPICE türü çözücüler bunun yanında eklem gerilimi sınırlaması (pnjlim), **gmin adımlama** (her düğüme küçük iletkenlik ekleyip yavaşça kaldırmak) ve **kaynak adımlama** (kaynakları sıfırdan yavaşça büyütmek) gibi süreklilik (homotopy) yöntemleri kullanır. Bu uygulamanın çözücüsü eklem sınırlamasının yanında her düğüme sabit küçük bir iletkenlik (10⁻¹¹ S) ekler; Newton 100 yinelemede yakınsamazsa **sözde-zaman** (pseudo-transient) sürekliliğine geçer: her düğümü önceki çözüme bir iletkenlikle bağlar ve bu bağı adım adım sıfıra indirir. Kademeli gmin azaltma ve kaynak adımlama simülatörde modellenmez.' },
+      { list: ['Katlı kökte doğrusal yakınsama, v_(k+1) = v_k − m·f/f′ ile (m: katlılık) yeniden karesele çıkarılabilir.', 'Durma ölçütü göreli + mutlak olmalıdır: |Δv| ≤ ε_a + ε_r·|v| (simülatörde 1 µV + 10⁻³·|x|).', 'Yuvarlama hatası bir taban oluşturur: f(v)’nin hesaplandığı duyarlılığın altında |f| küçültülemez.'] },
+      { example: { title: 'Örnek 4: Kesen yöntemiyle R = 2,2 kΩ', q: `5 V kaynak, 2,2 kΩ direnç ve 1N4007 modelindeki diyot (n·V_T = ${fmt(NVT * 1000, 2)} mV) seri bağlı. Türev kullanmadan, kesen yöntemiyle v₀ = 0,50 V ve v₁ = 0,55 V’tan başlayarak iki adım at (v₂, v₃). Sonucu Newton’la bulunan kökle karşılaştır; hata üstünün nasıl büyüdüğünü yorumla.`, steps: [`f(v₀) = ${mn(fmt(D_SEC[0].fa * 1000, 4))} mA, f(v₁) = ${fmt(D_SEC[0].fb * 1000, 4)} mA: işaret değişiyor, kök arada.`, `v₂ = v₁ − f(v₁)·(v₁ − v₀)/(f(v₁) − f(v₀)) = 0,55 − ${fmt(D_SEC[0].fb * 1000, 4)}·0,05/${fmt((D_SEC[0].fb - D_SEC[0].fa) * 1000, 4)} = ${fmt(D_SEC[0].c, 5)} V.`, `f(v₂) = ${mn(fmt(D_SEC[1].fb * 1000, 4))} mA. v₃ = v₂ − f(v₂)·(v₂ − v₁)/(f(v₂) − f(v₁)) = ${fmt(D_SEC[1].c, 5)} V.`, `Newton kökü v* = ${fmt(D_ROOT, 5)} V. Hatalar: |e₂| = ${sci(Math.abs(D_SEC[0].c - D_ROOT), 1)} V, |e₃| = ${sci(Math.abs(D_SEC[1].c - D_ROOT), 1)} V, bir adım sonra |e₄| = ${sci(Math.abs(D_SEC[2].c - D_ROOT), 1)} V.`, `log₁₀|e| sırasıyla ≈ ${[0, 1, 2, 3, 4].map((k) => mn(fmt(lg(D_SEC[k].c - D_ROOT), 1))).join('; ')}: ardışık düşüşler her adımda büyür ve oranları kesen yönteminin derecesi olan ≈ 1,6’ya yaklaşır (ilk adımlarda henüz asimptotik bölgede değiliz).`], result: `v₃ ≈ ${fmt(D_SEC[1].c, 4)} V (kök ${fmt(D_ROOT, 4)} V); toplam üç f hesabıyla ≈ 1 mV doğruluk.`, verify: [D_SEC[1].c, D_ROOT, 0.005] } },
+      { box: 'design', title: 'Güneş paneli için çalışma noktası çözücüsü', text: 'Bir güneş paneli tek diyot modeliyle I = I_L − I_s·(e^((V + I·R_s)/(n·V_T)) − 1) − (V + I·R_s)/R_sh olarak verilir ve akım her iki tarafta da geçer (kapalı biçimli değil). **İsterler:** 8 bitlik bir mikrodenetleyicide, verilen V için I’yı 0,1 mA duyarlıkla, her çağrıda en çok 10 f hesabıyla bulan bir fonksiyon yaz. **Kısıtlar:** 32 bit float, exp() pahalı, ıraksama kabul edilemez. **İpucu:** I için [0, I_L] her zaman bir köşeli aralıktır; korumalı Newton ya da kesen + ikiye bölme karışımı (Brent tipi) düşün; önceki çağrının sonucunu başlangıç olarak kullanmak adım sayısını ciddi azaltır.' },
+      { box: 'read', text: 'Chapra–Canale, *Numerical Methods for Engineers*: köşeli (bracketing) ve açık yöntemler, Newton–Raphson, kesen yöntemi, doğrusal olmayan denklem sistemleri. Burden–Faires, *Numerical Analysis*: sabit nokta yinelemesi, yakınsama derecesi, Newton ve kesen yöntemlerinin hata analizi. Devre simülasyonundaki uygulaması için Vlach–Singhal, *Computer Methods for Circuit Analysis and Design*: doğrusal olmayan devrelerin Newton ile çözümü.' },
+    ],
+    recap: 'Kesen yöntemi türevsiz çalışır, derecesi ≈ 1,618’dir; çok değişkenli Newton’da her yineleme J·Δx = −F doğrusal sistemidir ve sönümleme (λ < 1) ile güvenli hâle getirilir.',
+    check: [
+      { q: 'Kesen yöntemi Newton’dan daha düşük dereceli olduğu hâlde neden bazen daha hızlı sonuç verir?', a: 'Adım başına yalnız bir f hesabı yapar. f′ hesabı f kadar pahalıysa değerlendirme başına derece kesende ≈ 1,618, Newton’da √2 ≈ 1,41’dir; aynı hesap bütçesiyle kesen daha çok basamak kazanır.' },
+      { q: 'İki diyotlu bir devrede Newton yinelemesinin her adımında hangi doğrusal sistem çözülür, matrisin elemanları neyi temsil eder?', a: 'J·Δx = −F. J, diyotların o anki teğet iletkenlikleri (G_d = I_s/(nV_T)·e^(v/nV_T)) ve dirençlerin iletkenlikleriyle kurulan düğüm iletkenlik matrisidir; −F her düğümün KCL artığıdır.' },
+    ],
+  },
+  'l30-gauss': {
+    blocks: [
+      { h: 'Derinleşme: LU ayrıştırma' },
+      { p: 'Gauss elemenin ileri eleme aşaması, sağ taraftan bağımsız olarak A’yı iki üçgen matrisin çarpımına ayırır: **A = L·U**. U eleme sonunda kalan üst üçgen matristir; L’nin köşegeni 1, köşegen altı ise elemede kullanılan çarpanlar m_ik’dir (Doolittle biçimi). Pivotlama yapılırsa satır değişimleri bir permütasyon matrisiyle kaydedilir: P·A = L·U.' },
+      { steps: ['Ayrıştır: A = L·U (≈ n³/3 çarpma, bir kez).', 'İleri yerine koyma: L·y = b’den y (≈ n²/2 çarpma).', 'Geri yerine koyma: U·x = y’den x (≈ n²/2 çarpma).', 'Yeni bir b için yalnız 2. ve 3. adımlar tekrarlanır.'] },
+      { p: 'Bu ayrım pratikte büyük kazanç sağlar: aynı devrede farklı kaynak değerleri (DC tarama), geçici analizde matrisi değişmeyen doğrusal devrenin her zaman adımı ya da duyarlık analizi aynı L ve U’yu kullanır. Simetrik ve pozitif tanımlı matrislerde (yalnız direnç ve toprağa bağlı kaynaklardan oluşan düğüm matrisi böyledir) **Cholesky ayrıştırma** A = L·Lᵀ işi yarıya indirir ve pivotlama gerektirmez.' },
+      { table: { head: ['satır', 'A (mS)', 'L', 'U'], rows: [0, 1, 2].map((i) => [String(i + 1), ...[D_TRI[i], D_LU.L[i], D_LU.U[i]].map((r) => mn(r.map(nf).join('  ')))]) } },
+      { caption: 'Kaynak–d1–d2–d3–toprak zincirinin (her bağlantı 1 kΩ) iletkenlik matrisi ve Doolittle ayrıştırması, kodla hesaplandı. A üç köşegenli olduğu için L ve U’da yeni sıfır olmayan eleman (fill-in) oluşmaz; seyrek çözücüler bu yapıyı korumak için düğüm sırasını özenle seçer.' },
+      { h: 'Derinleşme: koşul sayısı ve hata sınırı' },
+      { p: 'Pivotlama algoritmanın kendi hatasını küçültür; ama problemin kendisi verideki küçük değişime duyarlıysa hiçbir algoritma bunu düzeltemez. Bu duyarlılığın ölçüsü **koşul sayısıdır** (condition number):' },
+      { formula: 'κ(A) = ‖A‖·‖A⁻¹‖,   ‖δx‖/‖x‖ ≤ κ(A)·‖δb‖/‖b‖', where: '‖·‖∞ satır normu: satırlardaki mutlak değerler toplamının en büyüğü. κ ≥ 1.' },
+      { p: 'Kural olarak κ ≈ 10ᵏ ise çözümde ≈ k ondalık basamak kaybedilir. 32 bit float ≈ 7,2, 64 bit double ≈ 16 basamak taşır. Devrede κ’yı büyüten tipik durum, aynı düğümlere bağlı **çok farklı büyüklükte iletkenliklerdir**: 1 Ω’luk bir bağlantı ve 10 kΩ’luk dirençler, 1 mΩ’luk akım ölçme direnci ya da kapalı bir anahtarın çok küçük direnci gibi. Simülatör ampermetreye ve anahtara bu yüzden sonlu (ör. 0,01 Ω) direnç verir ve double kullanır.' },
+      { list: ['Kalan (artık) r = b − A·x küçük olabilir ama hata yine büyük olabilir: ‖δx‖/‖x‖ ≤ κ·‖r‖/‖b‖.', 'Satır ölçekleme (her denklemi en büyük katsayısına bölmek) pivot seçimini iyileştirir, κ’yı ise ancak sınırlı ölçüde değiştirir.', 'Kötü koşullu bir devrede çare çoğu zaman modeldedir: çok küçük direnci kısa devre (aynı düğüm) saymak bilinmeyen sayısını da azaltır.'] },
+      { example: { title: 'Örnek 4: 1 Ω’luk köprünün koşul sayısı', q: 'İki düğüm birbirine 1 Ω ile bağlı; her biri 10 kΩ ile toprağa, 1. düğüm ayrıca 10 kΩ ile kaynağa bağlı. Düğüm matrisini mS cinsinden yaz, ‖·‖∞ normunda koşul sayısını hesapla ve 32 bit float ile çözülürse sonuçta kaç anlamlı basamak kalacağını kestir.', steps: [`G₁₁ = 0,1 + 0,1 + 1000 = ${nf(D_GA[0][0])} mS, G₂₂ = 0,1 + 1000 = ${nf(D_GA[1][1])} mS, G₁₂ = G₂₁ = −1000 mS.`, `det G = ${nf(D_GA[0][0])}·${nf(D_GA[1][1])} − 1000² = ${nf(D_DET)} mS²: köşegenlerin çarpımına (≈ 10⁶) göre çok küçük, matris neredeyse tekil.`, `G⁻¹ = (1/det)·[[G₂₂, 1000]; [1000, G₁₁]] → satır toplamları ${nf((D_GA[1][1] + D_GC) / D_DET)} ve ${nf((D_GA[0][0] + D_GC) / D_DET)} kΩ; ‖G⁻¹‖∞ = ${nf(D_NI)} kΩ.`, `‖G‖∞ = ${nf(D_GA[0][0])} + 1000 = ${nf(D_NA)} mS.`, `κ = ${nf(D_NA)}·${nf(D_NI)} ≈ ${fmt(D_KAPPA, 0)} → log₁₀ κ ≈ ${fmt(D_DIG, 1)} basamak kayıp.`, `float ≈ ${fmt(D_F32, 1)} basamak taşır: geriye ≈ ${fmt(D_F32 - D_DIG, 1)} anlamlı basamak kalır.`], result: `κ∞ ≈ ${fmt(D_KAPPA, 0)}; float ile ≈ ${fmt(D_F32 - D_DIG, 0)} basamak güvenilir. 1 Ω’u kısa devre sayıp iki düğümü birleştirmek problemi tek bilinmeyene indirir ve kötü koşulu ortadan kaldırır.`, verify: [D_KAPPA, D_KAPPA2, 1e-6] } },
+      { box: 'design', title: 'Gömülü DC tarama çözücüsü', text: 'Bir mikrodenetleyici, 6 düğümlü dirençli bir sensör ağında kaynak gerilimini 0–5 V arasında 256 adımda tarayıp her adımda düğüm gerilimlerini hesaplayacak. **İsterler:** tarama 50 ms içinde bitsin, sonuçlar 1 mV duyarlı olsun. **Kısıtlar:** 2 kB SRAM, 32 bit float, ağdaki en küçük direnç 10 Ω, en büyüğü 1 MΩ. **İpucu:** matris taramada değişmiyor; LU’yu bir kez hesapla. Belleği L ve U’yu A’nın yerine yazarak koru. Koşul sayısını kabaca tahmin et; float yetmiyorsa ölçekleme ya da 10 Ω’luk düğümleri birleştirme seçeneklerini değerlendir.' },
+      { box: 'read', text: 'Chapra–Canale, *Numerical Methods for Engineers*: Gauss eleme, LU ayrıştırma, matris tersi ve koşul sayısı. Burden–Faires, *Numerical Analysis*: pivotlama stratejileri, Cholesky ayrıştırma, hata sınırları ve yinelemeli iyileştirme. Vlach–Singhal, *Computer Methods for Circuit Analysis and Design*: düğüm ve değiştirilmiş düğüm (MNA) formülasyonu ve seyrek matris teknikleri.' },
+    ],
+    recap: 'A = L·U ayrıştırması bir kez yapılıp her yeni sağ taraf için n² işlemle kullanılır; κ(A) = ‖A‖·‖A⁻¹‖ ≈ 10ᵏ ise çözümde ≈ k basamak kaybolur.',
+    check: [
+      { q: 'Aynı dirençli devrede 1000 farklı kaynak gerilimi için çözüm istiyorsun (n = 100). Her seferinde Gauss eleme yerine LU kullanmak kabaca kaç kat iş kazandırır?', a: 'Gauss her seferinde ≈ n³/3 ≈ 3,3·10⁵ çarpma. LU: bir kez 3,3·10⁵, sonra her b için ≈ n² = 10⁴. Toplam ≈ 3,3·10⁸’e karşı ≈ 1,0·10⁷: yaklaşık 30 kat.' },
+      { q: 'Kalan r = b − A·x’in çok küçük çıkması çözümün doğru olduğunu garanti eder mi?', a: 'Hayır. Göreli hata κ(A)·‖r‖/‖b‖ ile sınırlıdır; kötü koşullu bir sistemde (κ büyük) küçük kalanla büyük hata bir arada bulunabilir.' },
+    ],
+  },
+  'l30-integral': {
+    blocks: [
+      { h: 'Derinleşme: hata terimleri ve Romberg integrali' },
+      { p: 'Bileşik yamuk ve Simpson kurallarının hata terimleri Taylor açılımından ya da Euler–Maclaurin formülünden çıkar. [a, b] aralığı n eşit parçaya (h = (b − a)/n) bölündüğünde, aralıkta bir ξ noktası için:' },
+      { formula: 'E_T = −(b − a)·h²·f″(ξ)/12,   E_S = −(b − a)·h⁴·f⁽⁴⁾(ξ)/180', where: 'E: tam değer eksi yaklaşım. ξ bilinmez; |f″| ya da |f⁽⁴⁾| için bir üst sınırla hata sınırı verilir.' },
+      { p: 'Euler–Maclaurin formülü daha fazlasını söyler: düzgün bir f için yamuk hatası yalnız **çift kuvvetler** içerir, T(h) = I + c₂h² + c₄h⁴ + c₆h⁶ + … Bu yapı Richardson dışdeğerlemesini tekrar tekrar uygulamaya izin verir: **Romberg integrali**. h’yi her seferinde yarıya indirip R(k, 0) = T(h/2ᵏ) hesaplanır, sonra' },
+      { formula: 'R(k, j) = (4ʲ·R(k, j − 1) − R(k − 1, j − 1)) / (4ʲ − 1)', where: 'j. sütun h^(2j+2) derecesindedir; j = 1 sütunu Simpson’a eşittir.' },
+      { table: { head: ['k (n = 2ᵏ)', 'R(k,0) yamuk', 'R(k,1) Simpson', 'R(k,2)', 'R(k,3)'], rows: D_ROMB.map((r, k) => [`${k} (n = ${2 ** k})`, ...[0, 1, 2, 3].map((j) => (r[j] == null ? '—' : fmt(r[j], 8)))]) } },
+      { caption: `∫₀^π sin x dx = 2 için Romberg tablosu (kodla). Yalnız 9 örnekle (n = 8) köşe değeri ${fmt(D_ROMB[3][3], 8)}; hata ${sci(Math.abs(D_ROMB[3][3] - 2), 1)}. Aynı örneklerle yamuk hatası ${sci(Math.abs(D_ROMB[3][0] - 2), 1)}.` },
+      { h: 'Derinleşme: Gauss–Legendre kuadratürü' },
+      { p: 'Newton–Cotes kuralları (yamuk, Simpson) eşit aralıklı noktalar kullanır; n nokta ile en çok n (n tek ise n − 1) dereceye kadar polinomları tam integre eder. Noktaların **yerini de** serbest bırakırsak 2n serbest parametre (n konum + n ağırlık) olur ve 2n − 1 dereceye kadar tamlık elde edilir. Bu noktalar Legendre polinomlarının kökleridir.' },
+      { list: ['2 nokta (aralık [−1, 1]): x = ±1/√3, ağırlıklar 1 ve 1; kübiklere kadar tam.', '3 nokta: x = 0 (ağırlık 8/9) ve x = ±√0,6 (ağırlık 5/9); 5. dereceye kadar tam.', '[a, b] aralığına dönüşüm: t = (a + b)/2 + (b − a)/2·x, integral (b − a)/2 ile çarpılır.', 'Uç noktalar kullanılmaz: uçta tekillik (ör. 1/√t) olan integrallerde de çalışır.'] },
+      { p: 'Ölçülen sinyallerde ise örnekler eşit aralıklıdır ve noktayı seçemezsin; Gauss kuadratürü bu yüzden daha çok **formülü bilinen** fonksiyonların (ör. bir model eğrisinin altında kalan enerji) hesabında, sonlu eleman yazılımlarında ve devre modellerinin ön hesaplarında kullanılır.' },
+      { example: { title: 'Örnek 4: Dirençte harcanan enerji, üç yöntem', q: `Bir kondansatör deşarjında ${fmt(D_RR, 0)} Ω’luk dirençten i(t) = ${fmt(D_I0 * 1000, 0)} mA·e^(−t/τ) akıyor, τ = 1 ms. 0 ≤ t ≤ 2τ aralığında dirençte harcanan enerjiyi W = R·∫i²dt ile hesapla: (a) tam çözüm, (b) üç noktalı yamuk ve Simpson (t = 0, τ, 2τ), (c) 2 ve 3 noktalı Gauss–Legendre. Hataları karşılaştır.`, steps: [`x = t/τ değişkeniyle W = R·I₀²·τ·∫₀² e^(−2x) dx; R·I₀²·τ = ${fmt(D_RR * D_I0 ** 2 * D_TAU * 1e6, 0)} µJ.`, `Tam: ∫₀² e^(−2x) dx = (1 − e^(−4))/2 = ${fmt(D_GEX, 5)} → W = ${fmt(D_W(D_GEX), 3)} µJ.`, `Yamuk (h = 1): (1/2 + e^(−2) + e^(−4)/2) = ${fmt(D_TR3, 5)}, hata %${fmt((100 * Math.abs(D_TR3 - D_GEX)) / D_GEX, 1)}. Simpson: (1 + 4e^(−2) + e^(−4))/3 = ${fmt(D_SI3, 5)}, hata %${fmt((100 * Math.abs(D_SI3 - D_GEX)) / D_GEX, 1)}.`, `Gauss 2 nokta: orta nokta 1, yarı genişlik 1 → x = 1 ∓ 0,57735: e^(−0,8453) + e^(−3,1547) = ${fmt(D_G2, 5)}, hata %${fmt((100 * Math.abs(D_G2 - D_GEX)) / D_GEX, 1)}.`, `Gauss 3 nokta: (8/9)·e^(−2) + (5/9)·(e^(−0,4508) + e^(−3,5492)) = ${fmt(D_G3, 5)}, hata %${fmt((100 * Math.abs(D_G3 - D_GEX)) / D_GEX, 2)}.`], result: `W ≈ ${fmt(D_W(D_GEX), 2)} µJ. Aynı üç f hesabıyla Gauss–Legendre ≈ ${fmt(D_W(D_G3), 2)} µJ verir; hatası Simpson’ınkinden ≈ ${fmt(Math.abs(D_SI3 - D_GEX) / Math.abs(D_G3 - D_GEX), 0)} kat küçüktür.`, verify: [D_W(D_G3), D_W(D_GEX), 0.005] } },
+      { box: 'design', title: 'Güç ölçer firmware’i', text: 'Bir priz tipi güç ölçer, 50 Hz şebekede gerilim ve akımı aynı anda örnekleyip etkin gücü P = (1/T)∫v·i dt ile hesaplayacak. **İsterler:** ±%0,5 doğruluk, her saniye yeni değer. **Kısıtlar:** 10 bit ADC, örnekleme 2 kHz’i aşamaz, iki kanal tek ADC’yi sırayla kullanıyor (kanallar arasında sabit zaman kayması var). **İpucu:** tam periyot üzerinden eşit aralıklı yamuk toplamı neden çok doğrudur? Şebeke frekansı 49,8 Hz olursa pencere ne olur; sıfır geçişlerine göre pencere seçmeyi düşün. Kanal kaymasının faz hatasını interpolasyonla düzeltmeyi değerlendir.' },
+      { box: 'read', text: 'Chapra–Canale, *Numerical Methods for Engineers*: Newton–Cotes integrasyon formülleri, Romberg integrali ve Gauss kuadratürü. Burden–Faires, *Numerical Analysis*: bileşik kuralların hata terimleri, Richardson dışdeğerlemesi, uyarlamalı (adaptive) kuadratür.' },
+    ],
+    recap: 'Yamuk hatası yalnız h’nin çift kuvvetlerini içerir; Richardson’ı tekrarlayan Romberg tablosu az örnekle çok yüksek doğruluk verir. Gauss–Legendre n noktayla 2n − 1 dereceye kadar tamdır.',
+    check: [
+      { q: 'f(x) = x³ − x fonksiyonunu [0, 2] aralığında 2 noktalı Gauss–Legendre ile integre edersen hata ne olur? Neden?', a: 'Sıfır. 2 noktalı Gauss–Legendre 2·2 − 1 = 3. dereceye kadar her polinomu tam integre eder; x³ − x kübiktir.' },
+      { q: 'Romberg tablosunda R(k, 1) sütunu hangi bilinen kurala eşittir ve neden?', a: 'Bileşik Simpson kuralına. (4·T(h/2) − T(h))/3 baş hata terimini (h²) siler; ağırlıklar açılınca 1-4-2-4-…-1 Simpson ağırlıkları çıkar.' },
+    ],
+  },
+  'l30-euler': {
+    blocks: [
+      { h: 'Derinleşme: yerel ve global hata, A-kararlılık' },
+      { p: 'Bir adımlı yöntemin **yerel kesme hatası** (local truncation error, LTE), tam çözümden başlayıp tek adım atınca yapılan hatadır. Yerel hata O(h^(p+1)) ise, T/h adım boyunca birikince **global hata** O(hᵖ) olur; p yöntemin derecesidir. İleri ve geri Euler için p = 1, RK4 için p = 4, yamuk (trapezoidal) yöntemi ve Gear-2 (BDF2) için p = 2.' },
+      { p: 'Kararlılığı incelemek için test denklemi y′ = λy kullanılır (RC devresinde λ = −1/τ). Her yöntem bir adımda y’yi bir **büyütme çarpanı** R(z) ile çarpar, z = h·λ. Sayısal çözümün sönmesi için |R(z)| < 1 olmalıdır.' },
+      { formula: 'İleri Euler: R = 1 + z,   geri Euler: R = 1/(1 − z),   yamuk: R = (1 + z/2)/(1 − z/2)', where: 'z = hλ; RC devresinde z = −h/τ. Tam çözüm e^z.' },
+      { p: 'Sol yarı düzlemin tamamında (Re z < 0) |R| ≤ 1 olan yönteme **A-kararlı** denir: geri Euler, yamuk ve BDF2 A-kararlıdır; ileri Euler ve RK4 değildir. Ama A-kararlılık her şey değildir. Yamuk yönteminde z → −∞ iken R → −1: çok hızlı bir mod sönmez, her adımda işaret değiştirerek **salınır** (trapezoidal ringing). Geri Euler ve BDF2’de R → 0: hızlı modlar bir adımda silinir (L-kararlılık).' },
+      { table: { head: ['x = h/τ', 'tam e^(−x)', 'ileri Euler 1 − x', 'geri Euler 1/(1 + x)', 'yamuk (1 − x/2)/(1 + x/2)'], rows: D_AMP.map((r) => [nf(r[0]), ...r.slice(1).map((q) => (Math.abs(q) < 1e-3 ? sci(q, 1) : mn(nf(q))))]) } },
+      { caption: 'Büyütme çarpanları (kodla). x büyüdükçe yamuk −1’e yaklaşır: kararlı ama salınımlı; geri Euler 0’a gider.' },
+      { h: 'Derinleşme: sert (stiff) sistemler ve adım denetimi' },
+      { p: 'Bir devrede hem çok hızlı hem çok yavaş zaman sabitleri varsa (ör. 10 µs’lik bir parazit RC ile 10 ms’lik bir süzgeç) sisteme **sert** ya da katı (stiff) denir. Açık yöntemlerde adımı **en hızlı** mod sınırlar (h < 2τ_min), oysa doğruluk açısından yalnız yavaş modu izlemek yeterlidir. Örtük (implicit) yöntemler bu kısıtı kaldırır; her adımda bir denklem (doğrusal olmayan devrede Newton) çözmek gerekse de toplam iş çok daha azdır. Devre simülatörlerinin örtük yöntemleri seçmesinin nedeni budur.' },
+      { list: ['SPICE türü programlar varsayılan olarak yamuk yöntemini, isteğe bağlı olarak Gear (BDF) yöntemlerini kullanır; bu uygulama Gear-2 kullanır.', '**Adım denetimi:** LTE, iki farklı dereceli tahminin farkından ya da bölünmüş farklardan kestirilir; LTE toleransı aşarsa adım reddedilip küçültülür, çok küçükse büyütülür.', 'Kesintili kaynaklarda (kare dalga kenarı) adım kenara denk getirilir; aksi hâlde kenar yuvarlanır.', 'Bu uygulamada adım LTE ile denetlenmez: temel adım 0,5 ms’dir; devrede AC kaynak varsa adım en yüksek frekansın periyodunun 1/40’ına (en az 10 µs) iner, Newton yakınsamazsa adım ikiye bölünüp yeniden denenir. LTE tabanlı adım reddi simülatörde modellenmez; sonucu adımı küçülterek sınamak iyi bir alışkanlıktır.'] },
+      { example: { title: 'Örnek 5: Sert RC devresi', q: `Bir devrede τ₁ = ${fmt(D_T1 * 1e6, 0)} µs ve τ₂ = ${fmt(D_T2 * 1000, 0)} ms zaman sabitli iki bağımsız mod var; ${fmt(D_TEND * 1000, 0)} ms’lik bir benzetim yapılacak. (a) İleri Euler’le kararlılık için en az kaç adım gerekir? (b) Geri Euler’le h = τ₂/50 seçilirse kaç adım atılır, hızlı mod bir adımda ne kadar söner? (c) Aynı h ile yamuk yöntemi hızlı modu nasıl işler?`, steps: [`(a) Kararlılık: h < 2τ₁ = ${fmt(2 * D_T1 * 1e6, 0)} µs → N ≥ ${fmt(D_TEND * 1000, 0)} ms / ${fmt(2 * D_T1 * 1e6, 0)} µs = ${D_NFE} adım (doğruluk için bunun da birkaç katı).`, `(b) h = ${fmt(D_HBE * 1000, 1)} ms → N = ${D_NBE} adım. Hızlı mod için x = h/τ₁ = ${fmt(D_HBE / D_T1, 0)}: R = 1/(1 + ${fmt(D_HBE / D_T1, 0)}) = ${fmt(D_BEF, 4)}, ilk adımda %${fmt(100 * (1 - D_BEF), 1)} söner.`, `Yavaş mod için x = h/τ₂ = ${nf(D_HBE / D_T2)}: sayısal çözüm (1 + x)⁻ⁿ ≈ e^(−nx)·e^(nx²/2); göreli hata t/τ₂·x/2 kadar büyür, mutlak hatanın en büyüğü t = τ₂’de ≈ x/(2e), yani başlangıç genliğine göre %${fmt(100 * D_BEERR, 2)}.`, `(c) Yamuk: R = (1 − ${fmt(D_HBE / D_T1 / 2, 0)})/(1 + ${fmt(D_HBE / D_T1 / 2, 0)}) = ${fmt(D_TRF, 3).replace('-', '−')}. Hızlı mod her adımda işaret değiştirir; 10 adım sonra genliği hâlâ %${fmt(100 * D_TR10, 1)}.`], result: `İleri Euler ≥ ${D_NFE} adım, geri Euler ${D_NBE} adım (≈ ${fmt(D_NFE / D_NBE, 0)} kat az). Yamuk aynı adımda kararlı ama hızlı modu salınımlı bırakır; bu durumda BDF2 ya da birkaç geri Euler adımı tercih edilir.`, verify: [D_NFE, 2500, 1e-9] } },
+      { box: 'design', title: 'Anahtarlamalı güç kaynağı benzetimi', text: '100 kHz’de anahtarlanan bir buck dönüştürücünün (L = 22 µH, C = 100 µF, yük 5 Ω) 20 ms’lik açılış geçici rejimini benzetecek bir program tasarla. **İsterler:** çıkış geriliminin ortalaması ±%0,5, dalgacık tepe-tepe ±%10 doğru. **Kısıtlar:** toplam adım sayısı 10⁶’yı geçmesin. **İpucu:** anahtarlama kenarları adım sınırına denk gelmeli; bir periyotta kaç adım gerekir? LC’nin doğal frekansı ile anahtarlama periyodunu karşılaştır; yamuk yönteminin kenarlardan sonra salınım üretme riskini nasıl azaltırsın (kenardan sonra bir-iki geri Euler adımı)?' },
+      { box: 'read', text: 'Chapra–Canale, *Numerical Methods for Engineers*: Euler ve Runge–Kutta yöntemleri, adım denetimi, sert sistemler. Burden–Faires, *Numerical Analysis*: başlangıç değer problemleri, çok adımlı yöntemler, mutlak kararlılık bölgeleri. Vlach–Singhal, *Computer Methods for Circuit Analysis and Design*: zaman tanım bölgesi analizinde integrasyon yöntemleri ve kararlılık.' },
+    ],
+    recap: 'Kararlılık y′ = λy testindeki büyütme çarpanı R(hλ) ile incelenir; A-kararlı örtük yöntemler sert devrelerde adımı hızlı moddan bağımsız kılar; yamuk yöntemi büyük h/τ’da salınır (ringing), geri Euler ve BDF2 sönümler.',
+    check: [
+      { q: 'Yamuk yöntemi A-kararlı olduğu hâlde neden büyük h/τ değerlerinde sorun çıkarır?', a: 'Büyütme çarpanı (1 − x/2)/(1 + x/2), x → ∞ iken −1’e gider: hızlı mod sönmez, her adımda işaret değiştirip yavaş söner (ringing). Geri Euler’de çarpan 1/(1 + x) → 0 olduğu için bu görülmez.' },
+      { q: 'Bir yöntemin yerel kesme hatası O(h³) ise global hatası hangi derecededir? Neden?', a: 'O(h²). Sabit bir aralığı geçmek için T/h adım gerekir; her adımda O(h³) hata birikince toplam (T/h)·O(h³) = O(h²) olur.' },
+    ],
+  },
+  'l30-egri': {
+    blocks: [
+      { h: 'Derinleşme: normal denklemler ve uyum kalitesi' },
+      { p: 'En küçük kareler matris biçiminde daha genel yazılır. Model y ≈ c₀·φ₀(x) + c₁·φ₁(x) + … (doğru için φ₀ = 1, φ₁ = x; polinom için φ_j = xʲ) ise m ölçüm satırından A matrisi kurulur, A_ij = φ_j(x_i). Artıkların karesi S = ‖y − A·c‖² en küçük olduğunda gradyan sıfırdır:' },
+      { formula: 'AᵀA·c = Aᵀy   (normal denklemler)', where: 'Doğru için AᵀA = [[n, Σx]; [Σx, Σx²]], Aᵀy = [Σy; Σxy]; çözüm a = Sxy/Sxx, b = ȳ − a·x̄.' },
+      { p: 'Normal denklemler hızlıdır ama AᵀA’nın koşul sayısı A’nınkinin **karesidir**; yüksek dereceli polinomlarda ve 30.5’te gördüğün gibi merkezlenmemiş verilerde basamak kaybı büyür. Sayısal kütüphaneler bu yüzden QR ayrıştırması ya da tekil değer ayrıştırması (SVD) kullanır.' },
+      { p: 'Uyumun kalitesi iki sayıyla özetlenir. **Belirleme katsayısı** R² = 1 − S/S_yy, verideki değişimin modelce açıklanan kesridir (S_yy = Σ(y − ȳ)²). **Standart hata** s = √(S/(n − p)), p parametre sayısı (doğruda 2); eğimin belirsizliği s_a = s/√S_xx’tir. Ölçüm hatası bağımsız ve normal dağılımlıysa eğimin %95 güven aralığı a ± t·s_a olur; t, n − 2 serbestlik dereceli Student dağılımından okunur.' },
+      { list: ['R² yüksek olması modelin doğru biçimli olduğunu göstermez: eğri bir veriye doğru uydurulsa da R² 0,99 çıkabilir; artıkların grafiğine (30.5’teki gibi) bakmak gerekir.', 'Parametre eklemek S’yi hep düşürür; n noktaya n − 1 dereceli polinom S = 0 verir (aşırı uyum, overfitting).', 'Ölçümlerin belirsizlikleri farklıysa ağırlıklı en küçük kareler kullanılır: her terim 1/σ_i² ile çarpılır.'] },
+      { h: 'Derinleşme: Runge olgusu ve kübik eğri (spline)' },
+      { p: 'Çok sayıda noktadan tek bir yüksek dereceli interpolasyon polinomu geçirmek tehlikelidir. Eşit aralıklı noktalarda polinom, noktalar arasında ve özellikle aralık uçlarına yakın yerlerde şiddetle salınır (**Runge olgusu**). Hata formülü f(x) − p(x) = f⁽ⁿ⁺¹⁾(ξ)/(n + 1)!·Π(x − x_i) bunun nedenini gösterir: Π(x − x_i) çarpımı eşit aralıklı noktalarda uçlarda çok büyür. Chebyshev noktaları x_i = cos((2i + 1)π/(2n + 2)) bu çarpımın en büyük değerini en aza indirir.' },
+      { fig: rungeFig, caption: `1/(1 + 25x²) fonksiyonuna 10. dereceden interpolasyon (kodla). Eşit aralıklı noktalarla en büyük hata ≈ ${fmt(D_RMAX, 2)}, Chebyshev noktalarıyla ≈ ${fmt(D_CMAX, 2)}.` },
+      { p: 'Pratikte daha iyi çözüm, parçalı düşük dereceli polinomlardır. **Kübik spline**, her aralıkta ayrı bir 3. derece polinom kullanır ve düğüm noktalarında fonksiyonun yanında birinci ve ikinci türevin de sürekli olmasını ister. Bu koşullar üç köşegenli bir doğrusal sisteme yol açar (30.2’deki gibi, fill-in olmadan O(n) işlemle çözülür). Termistör ve termokupl tabloları, motor sürücülerinin akım–tork eğrileri gibi kalibrasyon verileri genellikle böyle tutulur.' },
+      { example: { title: 'Örnek 5: Uyumun kalitesi ve eğimin güven aralığı', q: `Örnek 2’deki dört nokta (x = ${F_X.join(', ')}; y = ${F_Y.join(', ')}) için en küçük kareler doğrusu y = ${nf(F1.a)}·x + ${nf(F1.b)} bulunmuştu. R²’yi, standart hatayı ve eğimin %95 güven aralığını hesapla (t₀,₀₂₅;₂ = ${nf(D_T975)}).`, steps: [`x̄ = ${nf(D_XO)}, ȳ = ${nf(D_YO)}; S_xx = ${nf(D_SXX)}, S_xy = ${nf(D_SXY)}, S_yy = ${nf(D_SYY)}.`, `Artık kareler toplamı S = S_yy − a·S_xy = ${nf(D_SYY)} − ${nf(F1.a)}·${nf(D_SXY)} = ${nf(F_S)} (Örnek 2 ile aynı).`, `R² = 1 − S/S_yy = 1 − ${nf(F_S)}/${nf(D_SYY)} = ${fmt(D_R2, 4)}.`, `s = √(S/(n − 2)) = √(${nf(F_S)}/2) = ${fmt(D_SE, 4)}; s_a = s/√S_xx = ${fmt(D_SA, 4)}.`, `%95 aralık: a ± t·s_a = ${nf(F1.a)} ± ${nf(D_T975)}·${fmt(D_SA, 4)} = ${nf(F1.a)} ± ${fmt(D_T975 * D_SA, 2)}.`], result: `R² ≈ ${fmt(D_R2, 3)}, eğim ${nf(F1.a)} ± ${fmt(D_T975 * D_SA, 2)} (%95). R² yüksek görünse de yalnız 2 serbestlik derecesi olduğu için eğim belirsizliği büyüktür: daha çok nokta gerekir.`, verify: [D_R2, D_R2B, 1e-9] } },
+      { box: 'design', title: 'Termokupl doğrusallaştırma tablosu', text: 'K tipi termokuplun gerilim–sıcaklık eğrisi 0–400 °C aralığında hafifçe büküktür. Bir mikrodenetleyicide gerilimden sıcaklığa dönüşüm yapacaksın. **İsterler:** aralık boyunca ±0,5 °C model hatası. **Kısıtlar:** en çok 64 bayt tablo, kayan nokta yok (yalnız 16/32 bit tamsayı). **İpucu:** üç seçenek: tek bir yüksek dereceli polinom, eşit aralıklı parçalı doğrusal tablo, parçalı kübik. Her biri için gereken katsayı sayısını ve en kötü hatayı kestir; Runge olgusunu ve tamsayı ölçeklemesini (sabit nokta) unutma.' },
+      { box: 'read', text: 'Chapra–Canale, *Numerical Methods for Engineers*: en küçük kareler regresyonu, genel doğrusal en küçük kareler, polinom interpolasyonu ve spline. Burden–Faires, *Numerical Analysis*: Lagrange interpolasyonu, Chebyshev noktaları, kübik spline ve ayrık en küçük kareler yaklaşımı.' },
+    ],
+    recap: 'Normal denklemler AᵀA·c = Aᵀy genel en küçük karelerdir; R², standart hata ve eğimin güven aralığı uyumun kalitesini verir. Eşit aralıklı yüksek dereceli interpolasyon Runge salınımı yapar; Chebyshev noktaları ya da kübik spline kullanılır.',
+    check: [
+      { q: 'Normal denklemler yerine QR ayrıştırması neden daha güvenli kabul edilir?', a: 'AᵀA’nın koşul sayısı A’nınkinin karesidir; normal denklemler kurulurken basamaklar iki kat hızlı kaybolur. QR doğrudan A üzerinde çalışır ve bu kareyi almaz.' },
+      { q: '21 eşit aralıklı kalibrasyon noktasından 20. dereceden bir polinom geçirmek neden kötü bir fikirdir, ne önerirsin?', a: 'Runge olgusu: polinom noktalarda tam geçse de aralarda, özellikle uçlarda büyük salınım yapar ve ölçüm gürültüsünü büyütür. Parçalı doğrusal ya da kübik spline interpolasyon veya fiziğe uygun az parametreli bir modelle en küçük kareler kullanılmalı.' },
+    ],
+  },
+};
+
+for (const [id, d] of Object.entries(DEEP)) {
+  const th = THEORY[id];
+  const i = th.findIndex((b) => b.recap);
+  th[i].recap.push(d.recap);
+  th.splice(i, 0, ...d.blocks);
+  th.find((b) => b.check).check.push(...d.check);
+}

@@ -420,6 +420,173 @@ const RC_SYNC = F_TCQ + 2 * TG + F_TSU;
  // ns, VE + XOR
 const RC_RATIO = RC_RIPPLE / RC_SYNC;
 
+// ------------------------------------------------------------------ derinleşme bölümleri
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+const sup = (n) => String(n).split('').map((c) => (c === '-' ? '⁻' : SUP[+c])).join('');
+/** Bilimsel yazım: 1,84·10¹⁹ */
+const sci = (v, d = 2) => {
+  const e = Math.floor(Math.log10(v));
+  return `${fmt(v / 10 ** e, d)}·10${sup(e)}`;
+};
+
+// 28.1 — elde öngörülü toplayıcı
+/** Açılmış elde öngörü denklemleri: C_{i+1} = Σ_j G_j·P_{j+1}⋯P_i + P₀⋯P_i·C₀ (ripple() kullanılmaz) */
+function lookahead(a, b, n, c0 = 0) {
+  const g = Array.from({ length: n }, (_, i) => ((a >> i) & 1) & ((b >> i) & 1));
+  const p = Array.from({ length: n }, (_, i) => ((a >> i) & 1) ^ ((b >> i) & 1));
+  const c = [c0];
+  for (let i = 0; i < n; i++) {
+    let t = c0 && p.slice(0, i + 1).every(Boolean) ? 1 : 0;
+    for (let j = 0; j <= i; j++) if (g[j] && p.slice(j + 1, i + 1).every(Boolean)) t = 1;
+    c.push(t);
+  }
+  const s = p.map((pi, i) => pi ^ c[i]);
+  return { g, p, c, s, sum: s.reduce((t, v, i) => t + (v << i), 0) + (c[n] << n) };
+}
+
+const CLA_A = 0b1011;
+
+const CLA_B = 0b0101;
+
+const CLA = lookahead(CLA_A, CLA_B, 4);
+
+const msb = (arr) => arr.slice().reverse().join('');
+
+/** 4’lü bloklarla öngörü düzeyi sayısı ⌈log₄ n⌉ */
+const claLevels = (n) => Math.ceil(Math.log(n) / Math.log(4) - 1e-9);
+
+const CLA_ROWS = [4, 8, 16, 32, 64].map((n) => {
+  const r = 2 * n + 1;
+  const c = 4 * claLevels(n);
+  return [String(n), `${r} (${r * TG} ns)`, `${c} (${c * TG} ns)`, fmt(r / c, 1)];
+});
+
+const CLA16 = 4 * claLevels(16) * TG; // ns
+
+// 28.2 — fonksiyon sayısı, en küçükleme, tehlike taraması
+const FN_ROWS = [1, 2, 3, 4, 5, 6].map((n) => {
+  const rows = 2 ** n;
+  const cnt = rows <= 16 ? String(2 ** rows) : `2${sup(rows)} ≈ ${sci(2 ** rows)}`;
+  return [String(n), String(rows), cnt, `${rows}→1`];
+});
+
+const KM_MT = [0, 1, 2, 3, 7, 8, 9, 11, 15];
+
+const KM_F = (v) => (KM_MT.includes(v) ? 1 : 0);
+
+const kmBits = (v) => ({ A: (v >> 3) & 1, B: (v >> 2) & 1, C: (v >> 1) & 1, D: v & 1 });
+
+const kmTerm = (lits) => (v) => Object.entries(lits).every(([k, x]) => kmBits(v)[k] === x);
+
+const KM_COVER = [{ A: 0, B: 0 }, { C: 1, D: 1 }, { B: 0, C: 0 }];
+
+const KM_CONS = { B: 0, D: 1 };
+
+const kmCovers = (cover) => (v) => (cover.some((t) => kmTerm(t)(v)) ? 1 : 0);
+
+const KM_OK = Array.from({ length: 16 }, (_, v) => kmCovers(KM_COVER)(v) === KM_F(v)).every(Boolean);
+
+const KM_SAME = Array.from({ length: 16 }, (_, v) => kmCovers([...KM_COVER, KM_CONS])(v) === KM_F(v)).every(Boolean);
+
+/** Tek değişkende komşu 1 çiftlerinden ortak bir terimle örtülmeyenler (statik-1 tehlike adayları) */
+const kmHazards = (cover) => {
+  const out = [];
+  for (let v = 0; v < 16; v++)
+    for (let b = 0; b < 4; b++) {
+      const w = v ^ (1 << b);
+      if (w > v && KM_F(v) && KM_F(w) && !cover.some((t) => kmTerm(t)(v) && kmTerm(t)(w))) out.push([v, w, 'DCBA'[b]]);
+    }
+  return out;
+};
+
+const KM_HZ = kmHazards(KM_COVER);
+
+const KM_HZ2 = kmHazards([...KM_COVER, KM_CONS]);
+
+// 28.3 — saat kayması ile kurulma/tutma, MTBF eğrisi
+const SK = { tcqMin: 8, tcqMax: F_TCQ, tsu: F_TSU, th: 3, nMax: 4, skew: 4 };
+
+const SK_T = SK.tcqMax + SK.nMax * TG + SK.tsu - SK.skew;
+
+ // ns
+const SK_F = 1000 / SK_T;
+
+ // MHz
+const SK_HOLD = SK.tcqMin - (SK.th + SK.skew);
+
+ // ns, en kısa yol doğrudan bağlantı
+const SK_SKEW_MAX = SK.tcqMin - SK.th;
+
+const mtbfLog = (tr) => tr / M_TAU / Math.LN10 - Math.log10(M_TW * 1e-9 * M_FC * M_FD);
+
+const mtbfPlot = plot({
+  series: [{ fn: mtbfLog, label: 'log₁₀ MTBF (s)' }],
+  x0: 0,
+  x1: 25,
+  y0: -4,
+  y1: 20,
+  xlabel: 'Çözülmeye ayrılan süre t_r (ns)',
+  ylabel: 'log₁₀ MTBF (s)',
+  hlines: [{ y: Math.log10(3.156e7), label: '1 yıl' }, { y: Math.log10(4.35e17), label: 'evrenin yaşı' }],
+  marks: [{ x: M_TR, y: mtbfLog(M_TR), label: 'Örnek 3' }],
+});
+
+// 28.4 — LFSR
+/** Fibonacci LFSR adımı: Q₀ ← ⊕ Q_t (t: 1’den numaralı kat), Qᵢ ← Qᵢ₋₁ */
+const lfsrStep = (s, taps) => [taps.reduce((x, t) => x ^ s[t - 1], 0), ...s.slice(0, -1)];
+
+/** 100…0’dan başlayan döngü (başa dönene kadar) */
+function lfsrPath(n, taps) {
+  let s = Array.from({ length: n }, (_, i) => (i === 0 ? 1 : 0));
+  const st = s.join('');
+  const path = [s];
+  for (let k = 1; k <= 1 << n; k++) {
+    s = lfsrStep(s, taps);
+    if (s.join('') === st) return path;
+    path.push(s);
+  }
+  return path;
+}
+
+const poly = (n, taps) => `x${sup(n)} + ${taps.slice(1).map((t) => `x${sup(t)}`).join(' + ')} + 1`;
+
+const LFSR_TAPS = [[3, [3, 2]], [4, [4, 3]], [5, [5, 3]], [6, [6, 5]], [7, [7, 6]], [8, [8, 6, 5, 4]], [4, [4, 2]]];
+
+const LFSR_ROWS = LFSR_TAPS.map(([n, t], i) => [
+  i === LFSR_TAPS.length - 1 ? `${n} (karşı örnek)` : String(n),
+  `D₀ = ${t.map((x) => `Q${SUB[x - 1]}`).join(' ⊕ ')}`,
+  poly(n, t),
+  String(lfsrPath(n, t).length),
+  String((1 << n) - 1),
+]);
+
+const L4 = lfsrPath(4, [4, 3]);
+
+const L4_OUT = L4.map((s) => s[3]);
+
+const L4_42 = lfsrPath(4, [4, 2]);
+
+// 28.5 — durum kodlama, uyarma tabloları, mod-5 sayıcı
+const ENC_ROWS = [3, 5, 8, 12, 16].map((m) => {
+  const b = Math.ceil(Math.log2(m));
+  return [String(m), String(b), String(m), String(2 ** b - m)];
+});
+
+const EXC_ROWS = [[0, 0], [0, 1], [1, 0], [1, 1]].map(([q, n]) => [`${q} → ${n}`, String(n), String(q ^ n), `${q ? 'x' : n}  ${q ? 1 - n : 'x'}`]);
+
+/** Mod-5: D₂ = Q₁Q₀, D₁ = Q₁ ⊕ Q₀, D₀ = Q̅₂Q̅₀ */
+const M5_D = (s) => {
+  const [q2, q1, q0] = [(s >> 2) & 1, (s >> 1) & 1, s & 1];
+  return ((q1 & q0) << 2) | ((q1 ^ q0) << 1) | ((1 - q2) & (1 - q0));
+};
+
+const M5_OK = [0, 1, 2, 3, 4].every((s) => M5_D(s) === (s + 1) % 5);
+
+const M5_UN = [5, 6, 7].map((s) => [s, M5_D(s)]);
+
+/** En çok bir kenarda ana döngüye (0…4) giren durum sayısı */
+const M5_SELF = Array.from({ length: 8 }, (_, s) => (s < 5 || M5_D(s) < 5 ? 1 : 0)).reduce((a, b) => a + b, 0);
+
 export const THEORY = {
   'l28-toplayici': [
       { h: 'Neden önemli?' },
@@ -475,13 +642,40 @@ export const THEORY = {
       { box: 'mistake', text: 'C_n’i (elde çıkışı) işaretli taşma sanmak. İşaretli sayılarda geçerlilik V = C_n ⊕ C_(n−1) ile denetlenir; Örnek 2’de C₄ = 1 olduğu hâlde sonuç doğrudur. Bir başka sık hata: −x’i yalnız bitleri tersleyerek bulmak; +1 unutulursa bire tümleyen elde edilir ve sonuç bir eksik çıkar.' },
       { box: 'tip', text: 'Gerçek kapılarda elde zincir boyunca **dalga gibi** ilerler: n bitlik toplayıcının en kötü gecikmesi ≈ n·t_elde’dir (74HC’de kapı başına ~10 ns). 32–64 bitlik işlemcilerde bu yüzden **elde öngörülü (carry-lookahead)** yapı kullanılır: her bit için G = A·B (üret) ve P = A ⊕ B (yay) hesaplanır, C₂ = G₁ + P₁G₀ + P₁P₀C₀ gibi ifadeler bütün eldeleri iki-üç kapı düzeyinde paralel verir.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Kapı gecikmesi **modellenmez**: simülatör, bir girişi değiştirdiğinde bütün kapı çıkışlarını aynı zaman adımında yeniden hesaplar ve sonuç yerleşene kadar yineler; elde dalgası ve ara hatalı toplamlar ekranda görünmez. Modellenenler: 74HC girişleri gerilim eşikleriyle okunur (0,7·VCC üstü 1, 0,3·VCC altı 0, arada önceki değer korunur), çıkış yaklaşık 40 Ω iç dirençle VCC’ye ya da GND’ye bağlanır. Boşta bırakılan bir kapı girişi 0 sayılır ve uyarı verilir; gerçek CMOS girişinde boşta giriş belirsizdir, salınabilir ve akım çeker.' },
-      { recap: ['N = Σ dᵢ·rⁱ; n bit işaretsiz 0…2ⁿ − 1, ikiye tümleyen −2ⁿ⁻¹…2ⁿ⁻¹ − 1.', '−x = x̅ + 1, çünkü x + x̅ = 2ⁿ − 1; çıkarma A + B̅ + 1 ile aynı toplayıcıda yapılır.', 'Tam toplayıcı: S = A ⊕ B ⊕ C_gir (eşlik), C_çık = AB + C_gir(A ⊕ B) (çoğunluk).', 'C_n işaretsiz taşmayı, V = C_n ⊕ C_(n−1) işaretli taşmayı gösterir.', 'Elde zincirinde gecikme bit sayısıyla doğrusal artar; simülatörde bu gecikme yoktur.'] },
+      { h: 'Derinleşme: elde öngörüsü ve gecikmenin ölçeklenmesi' },
+      { p: 'Tam toplayıcının elde denklemini iki yeni ara sinyalle yeniden yazalım: **üret** (generate) Gᵢ = AᵢBᵢ ve **yay** (propagate) Pᵢ = Aᵢ ⊕ Bᵢ. Gᵢ = 1 ise i. bit, gelen eldeden bağımsız olarak bir elde üretir; Pᵢ = 1 ise gelen eldeyi bir üst bite aynen iletir. Böylece Cᵢ₊₁ = Gᵢ + Pᵢ·Cᵢ olur. Bu özyinelemeyi yerine koyarak açarsak her elde yalnız G, P ve C₀ cinsinden, yani **toplayıcının girişlerinden doğrudan** yazılır:' },
+      { formula: 'C₁ = G₀ + P₀C₀\nC₂ = G₁ + P₁G₀ + P₁P₀C₀\nC₃ = G₂ + P₂G₁ + P₂P₁G₀ + P₂P₁P₀C₀\nC₄ = G₃ + P₃G₂ + P₃P₂G₁ + P₃P₂P₁G₀ + P₃P₂P₁P₀C₀', where: 'Her satır iki katlı VE–VEYA (SOP) biçimindedir: Gᵢ ve Pᵢ hazır olduktan sonra bütün eldeler aynı anda, iki kapı gecikmesinde çıkar. Bedeli: C₄ için 5 girişli VE ve VEYA kapıları gerekir; kapı giriş sayısı bit sayısıyla doğrusal büyür.' },
+      { steps: ['**Taban:** C₁ = G₀ + P₀C₀, tam toplayıcının C_çık = AB + C(A ⊕ B) denkleminin kendisidir.', '**Varsayım:** Cᵢ = Σ_{j<i} G_j·P_{j+1}⋯P_{i−1} + P₀⋯P_{i−1}·C₀ olsun.', '**Adım:** Cᵢ₊₁ = Gᵢ + Pᵢ·Cᵢ. Pᵢ’yi toplamın içine dağıtınca her terimin çarpım zincirine Pᵢ eklenir, başa yeni terim Gᵢ gelir; biçim korunur.', '**Yorum:** “j. bitte üretilen elde, j’nin üstündeki bütün bitler yaydığı sürece i + 1. bite ulaşır.” Toplam yine Sᵢ = Pᵢ ⊕ Cᵢ ile alınır.'] },
+      { p: 'Kapı giriş sayısını sınırlamak için **bloklar** kurulur. Dört bitlik bir grup için grup sinyalleri G* = G₃ + P₃G₂ + P₃P₂G₁ + P₃P₂P₁G₀ ve P* = P₃P₂P₁P₀ hesaplanır; dört blok, aynı öngörü biriminin bir üst kopyasına bağlanır ve bu düzen ağaç gibi sürer. Her düzey bit sayısını 4 katına çıkardığından düzey sayısı ⌈log₄ n⌉’dir. Basit bir gecikme modeliyle (her kapı, giriş sayısından bağımsız olarak bir t_kapı): G/P üretimi 1; her düzeyde yukarı (G*, P*) 2, aşağı (blok eldeleri) 2; en üst düzeyde tek geçiş; sonda XOR 1. Toplam t ≈ 4·⌈log₄ n⌉ kapı gecikmesidir. Elde zincirli toplayıcıda ise t = 2n + 1 (Örnek 3). Aşağıdaki tablo bu iki ifadeden, kapı başına 9 ns ile kodla üretildi:' },
+      { table: { head: ['n (bit)', 'Elde zincirli: 2n + 1', 'Öngörülü: 4·⌈log₄ n⌉', 'Hız oranı'], rows: CLA_ROWS } },
+      { p: 'Model iyimserdir: gerçek CMOS’ta 4–5 girişli bir kapı 2 girişliden yavaştır ve yelpaze (fan-out) büyüdükçe gecikme artar. Yine de eğilim doğrudur: elde zincirli toplayıcının gecikmesi **O(n)**, öngörülü toplayıcınınki **O(log n)** büyür. Arada başka seçenekler de vardır. **Elde seçmeli** (carry-select) toplayıcı her bloğu C = 0 ve C = 1 için iki kez hesaplar, gelen elde gelince doğru sonucu bir çoklayıcıyla seçer; alanı yaklaşık iki katına çıkarır, uygun blok boyutlarıyla gecikme ≈ √n ile büyür. **Elde atlamalı** (carry-skip) toplayıcı, bloğun P* = 1 olduğu durumda eldeyi bloğun üstünden atlatır. FPGA’lerde ise mantık hücrelerinin yanına ayrılmış, çok hızlı bir elde zinciri (carry chain) konur; küçük ve orta genişliklerde elde zincirli yapı bu yüzden yine en iyi seçimdir. Kapı gecikmesi simülatörde modellenmez: burada yalnız mantığın doğruluğu sınanabilir, hız farkı görülemez.' },
+      {
+        example: {
+          title: 'Örnek 4: Öngörü denklemleriyle toplama ve 16 bitlik gecikme',
+          q: `4 bitlik elde öngörülü toplayıcıya A = ${toBin(CLA_A, 4)}, B = ${toBin(CLA_B, 4)}, C₀ = 0 uygulanıyor. Her bitin G ve P sinyallerini, öngörü denklemleriyle C₁…C₄’ü ve toplamı bul. Sonra yapıyı 4’lü bloklarla iki düzeyli olarak 16 bite genişlet; kapı başına ${TG} ns ile en kötü gecikmeyi Örnek 3’teki 16 bitlik elde zincirli toplayıcıyla karşılaştır.`,
+          given: [`A = ${toBin(CLA_A, 4)} (${CLA_A}), B = ${toBin(CLA_B, 4)} (${CLA_B})`, `t_kapı = ${TG} ns`],
+          steps: [
+            `G = A·B (G₃G₂G₁G₀) = ${msb(CLA.g)}; P = A ⊕ B (P₃P₂P₁P₀) = ${msb(CLA.p)}.`,
+            `C₁ = G₀ + P₀C₀ = ${CLA.c[1]}; C₂ = G₁ + P₁G₀ + P₁P₀C₀ = ${CLA.c[2]}; C₃ = G₂ + P₂G₁ + P₂P₁G₀ + … = ${CLA.c[3]}; C₄ = G₃ + P₃G₂ + P₃P₂G₁ + P₃P₂P₁G₀ + … = ${CLA.c[4]}.`,
+            `Bütün eldeleri P₃P₂P₁G₀ türü tek bir terim taşıyor: bit 0’da üretilen elde, üstteki üç bitin hepsi yaydığı için en üste kadar gidiyor. Bu, elde zincirli toplayıcı için **en kötü** girdidir; öngörülü yapıda ise yine iki kapı düzeyinde biter.`,
+            `Sᵢ = Pᵢ ⊕ Cᵢ: S₃S₂S₁S₀ = ${msb(CLA.s)}, C₄ = ${CLA.c[4]} ⇒ sonuç ${CLA.c[4]}${msb(CLA.s)}₂ = ${CLA.sum}.`,
+            `16 bit, iki düzey: t ≈ 4·2 = 8 kapı = ${CLA16} ns. Elde zincirli: 2·16 + 1 = 33 kapı = ${E3T} ns. Oran ≈ ${fmt(E3T / CLA16, 1)}.`,
+          ],
+          result: `${CLA_A} + ${CLA_B} = ${CLA.sum} (C₄ = 1, S = ${msb(CLA.s)}); öngörü denklemleri eldeyi zincir boyunca beklemeden verdi. 16 bitte gecikme ${E3T} ns’den ≈ ${CLA16} ns’ye iner; bedeli daha çok ve daha geniş kapıdır.`,
+          verify: [CLA.sum, CLA_A + CLA_B, 0],
+        },
+      },
+      { box: 'design', title: '32 bitlik toplayıcı–çıkarıcı', text: 'İster: 32 bitlik ikiye tümleyen toplayıcı–çıkarıcı; en kötü gecikme ≤ 120 ns; işaretli taşma bayrağı V de üretilecek. Kısıtlar: kapı başına 9 ns, kapılar en çok 4 girişli, kapı sayısı olabildiğince az. Elde zincirli yapı (≈ 65 kapı = 585 ns) yetmez; üç düzeyli tam öngörü sığar ama en çok kapıyı harcar. İpucu: 4 bitlik öngörülü blokları elde seçmeli ya da iki düzeyli öngörüyle birleştiren karma yapıları bir gecikme–kapı sayısı tablosunda karşılaştır. V = C₃₂ ⊕ C₃₁ için C₃₁’in de çıkarılması gerektiğini, çıkarmada B’yi tersleyen XOR katmanının da gecikmeye eklendiğini unutma.' },
+      { box: 'read', text: 'M. Morris Mano, Michael D. Ciletti — *Digital Design*: ikilik toplayıcı–çıkarıcı, elde öngörü üreteci. John F. Wakerly — *Digital Design: Principles and Practices*: ikiye tümleyen aritmetik ve toplayıcı yapıları. David M. Harris, Sarah L. Harris — *Digital Design and Computer Architecture*: elde zincirli, öngörülü ve önek (prefix) toplayıcıların gecikme karşılaştırması.' },
+      { recap: ['N = Σ dᵢ·rⁱ; n bit işaretsiz 0…2ⁿ − 1, ikiye tümleyen −2ⁿ⁻¹…2ⁿ⁻¹ − 1.', '−x = x̅ + 1, çünkü x + x̅ = 2ⁿ − 1; çıkarma A + B̅ + 1 ile aynı toplayıcıda yapılır.', 'Tam toplayıcı: S = A ⊕ B ⊕ C_gir (eşlik), C_çık = AB + C_gir(A ⊕ B) (çoğunluk).', 'C_n işaretsiz taşmayı, V = C_n ⊕ C_(n−1) işaretli taşmayı gösterir.', 'Elde zincirinde gecikme bit sayısıyla doğrusal artar; simülatörde bu gecikme yoktur.', 'Elde öngörüsü: Gᵢ = AᵢBᵢ, Pᵢ = Aᵢ ⊕ Bᵢ, Cᵢ₊₁ = Gᵢ + PᵢCᵢ açılarak eldeler paralel çıkar; gecikme O(n) yerine O(log n) büyür.'] },
       {
         check: [
           { q: '4 bitte −6 hangi desenle gösterilir?', a: `+6 = 0110 → tersi 1001 → +1 → ${toBin(-6, 4)}. Denetim: −8 + 2 = −6.` },
           { q: 'Tam toplayıcının C_çık ifadesi neden AB + AC + BC yerine AB + C(A ⊕ B) biçiminde kurulur?', a: 'A ⊕ B zaten toplam için üretilir; onu ikinci kez kullanmak kapı sayısını azaltır (iki yarım toplayıcı + bir VEYA). İki ifade aynı fonksiyondur.' },
           { q: '8 bitte 100 + 50 toplanıyor. İşaretli yorumda V kaç olur?', a: `150, +127 sınırını aşar; iki pozitifin toplamı negatif desen (${toBin(150, 8)} = ${sn(sval(150, 8))}) verir, V = 1.` },
           { q: 'Simülatörde iki bitlik toplayıcının girişini değiştirince LED’lerde bir an yanlış bir sonuç görür müsün?', a: 'Hayır. Kapı gecikmesi modellenmediği için çıkışlar aynı adımda son değerine yerleşir; gerçek devrede nanosaniyelik ara durumlar olur ama gözle de görülmez.' },
+          { q: 'Elde öngörüsünde Pᵢ = Aᵢ ⊕ Bᵢ yerine Pᵢ = Aᵢ + Bᵢ (VEYA) kullanılsa eldeler değişir mi? Toplam?', a: 'Eldeler değişmez: Aᵢ = Bᵢ = 1 iken Gᵢ = 1 zaten elde üretir, VEYA’nın fazladan verdiği 1 sonucu etkilemez. Ama toplam Sᵢ = Aᵢ ⊕ Bᵢ ⊕ Cᵢ için XOR gerekir; VEYA ile kurulan P toplamda kullanılamaz.' },
+          { q: '64 bitlik toplayıcıda basit gecikme modeliyle elde zincirli ve üç düzeyli öngörülü yapı kaçar kapı gecikmesi verir?', a: `Elde zincirli 2·64 + 1 = 129, öngörülü 4·⌈log₄ 64⌉ = 12 kapı gecikmesi; yaklaşık ${fmt(129 / 12, 1)} kat fark.` },
         ],
       },
     ],
@@ -535,13 +729,39 @@ export const THEORY = {
       { box: 'mistake', text: 'Çoklayıcıda **statik tehlike (hazard)**: D₀ = D₁ = 1 iken S değişince, S̅ yolu bir kapı gecikmesi geç kaldığından çıkışta nanosaniyelik bir 0 darbesi oluşabilir. Çaresi fazlalık terim (D₀·D₁) eklemek ya da çıkışı saatle örneklemektir.' },
       { fig: hazardFig, caption: 'D₀ = D₁ = 1 iken S 1’den 0’a inince S·D₁ terimi hemen düşer, S̅·D₀ terimi ise eviricinin gecikmesi kadar geç yükselir: Y’de bir dilimlik 0 darbesi. S 0’dan 1’e çıkarken iki terim üst üste bindiğinden darbe yoktur. Gecikme ölçeği abartılmıştır.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Kapı gecikmesi **modellenmez**: bir giriş değişince bütün kapılar aynı adımda yeniden hesaplanır, bu yüzden yukarıdaki tehlike darbesi bu simülatörde oluşmaz ve osiloskopta görülmez. Gerçek bir 74HC00’da darbe yaklaşık bir kapı gecikmesi (5 V’ta ~10 ns) sürer; LED’de görülmez ama aynı sinyal bir flip-flop’un saat girişine giderse yanlış bir kenar sayılabilir. Simülatördeki kod çözücü de yeni girişe tek adımda yerleşir; gerçekte geçiş sırasında kısa süre iki çıkış birden etkin görünebilir.' },
-      { recap: ['2→1 MUX: Y = S̅·D₀ + S·D₁; 2ⁿ→1 için n seçme hattı.', 'SOP ifadesi De Morgan ile NAND–NAND biçimine çevrilir; NAND (ve NOR) işlevsel olarak tamdır.', 'n→2ⁿ kod çözücünün her çıkışı bir mintermdir; aynı anda yalnız biri etkindir.', 'Shannon açılımı: her fonksiyon bir değişkene göre iki alt fonksiyona bölünüp çoklayıcıyla birleştirilir.', 'Gecikme farkları statik tehlike doğurur; simülatörde gecikme olmadığından görülmez.'] },
+      { h: 'Derinleşme: kanonik biçimler, en küçükleme ve tehlikesiz örtü' },
+      { p: 'n değişkenli bir doğruluk tablosunun 2ⁿ satırı vardır; her satırın çıkışına 0 ya da 1 yazılabildiğinden **2^(2ⁿ)** farklı Boole fonksiyonu vardır. Kanonik SOP, çıkışın 1 olduğu mintermlerin toplamıdır (Σm); kanonik POS, çıkışın 0 olduğu maxtermlerin çarpımıdır (ΠM). İkisi de tektir ve doğruluk tablosunun birebir yazımıdır. Bu sayım, FPGA’lerin temel hücresini de açıklar: k girişli bir **arama tablosu** (LUT) 2ᵏ bitlik bir bellek ile 2ᵏ→1 çoklayıcıdan oluşur; bellek bitleri doğruluk tablosunun çıkış sütunu, girişler çoklayıcının seçme hatlarıdır. Bir LUT, k değişkenli fonksiyonların **hepsini** aynı gecikmeyle gerçekler.' },
+      { table: { head: ['n (giriş)', 'Tablo satırı = LUT biti', 'Fonksiyon sayısı 2^(2ⁿ)', 'Eşdeğer MUX'], rows: FN_ROWS } },
+      { p: '**Shannon açılımının ispatı.** F(S, x) = S̅·F(0, x) + S·F(1, x) eşitliğinde S yalnız iki değer alabilir. S = 0 konunca sağ taraf 1·F(0, x) + 0·F(1, x) = F(0, x), S = 1 konunca F(1, x) olur; iki durumda da sol tarafla aynıdır. Bir değişkenin bütün olası değerlerinde eşit olan iki Boole ifadesi özdeştir (tam tümevarım, perfect induction). Açılımı her değişkene art arda uygulamak kanonik SOP’u verir; çoklayıcı ağacı da bu açılımın donanımıdır.' },
+      { p: '**En küçükleme.** Karnaugh haritası, tek bitte farklı iki mintermin XY + XY̅ = X ile birleşmesinin görsel biçimidir. Daha fazla büyütülemeyen gruplara **asal çarpan** (prime implicant), bir mintermi tek başına örten asal çarpana **zorunlu** (essential) denir. En küçük SOP, zorunlu asal çarpanlar ile kalan mintermleri en az terimle örten bir seçimden oluşur. Beş-altı değişkenden sonra harita kullanışsızlaşır; aynı işi tablolar üzerinde sistematik yapan **Quine–McCluskey** yöntemi ve onun sezgisel devamı Espresso, sentez araçlarının temelidir.' },
+      { steps: ['**Statik-1 tehlike:** haritada komşu iki 1 hücresi **farklı** terimlerle örtülmüşse, aradaki değişken değişirken bir terim düşer, öteki bir kapı gecikmesi sonra yükselir; çıkışta kısa bir 0 darbesi oluşabilir.', '**Tarama:** her komşu 1 çifti için, ikisini birden örten bir terim var mı diye bakılır.', '**Çare:** açıkta kalan çifti örten asal çarpan eklenir. Bu, iki terimin **uzlaşma** terimidir: XY + X̅Z için YZ. Uzlaşma teoremi XY + X̅Z + YZ = XY + X̅Z olduğundan fonksiyon değişmez.', '**Sınır:** yöntem yalnız **tek** değişkenin değiştiği geçişleri korur. İki giriş aynı anda değişirse oluşan fonksiyon tehlikesi fazlalık terimle giderilemez; çözüm çıkışı saatle örneklemektir.'] },
+      {
+        example: {
+          title: 'Örnek 4: Dört değişkenli en küçükleme ve tehlikesiz NAND–NAND',
+          q: `F(A, B, C, D) = Σm(${KM_MT.join(', ')}) fonksiyonunu en küçük SOP biçimine indir, yalnız NAND kapılarıyla gerçekle (girişlerin yalnız doğru hâlleri mevcut) ve tek değişkenli geçişlerde statik-1 tehlike olup olmadığını denetle. Tehlike varsa gider; kapı sayısı nasıl değişir?`,
+          steps: [
+            'Haritada dörtlü gruplar: m0–m3 (A = B = 0) → A̅B̅; m3, m7, m11, m15 (C = D = 1) → CD; m0, m1, m8, m9 (B = C = 0) → B̅C̅. B̅D (m1, m3, m9, m11) de asal çarpandır, ama mintermleri öteki gruplarca zaten örtülür.',
+            'Zorunluluk: m2 yalnız A̅B̅ ile, m7 ve m15 yalnız CD ile, m8 yalnız B̅C̅ ile örtülür; üç terim de zorunludur.',
+            `Örtü F = A̅B̅ + CD + B̅C̅; 16 satırın hepsi denetlendi: ${KM_OK ? 'uyuşuyor' : 'uyuşmuyor'}.`,
+            'NAND–NAND: A̅, B̅, C̅ için 3 evirici (girişleri birleştirilmiş NAND), her terim için bir 2 girişli NAND (3 kapı), toplayan bir 3 girişli NAND: toplam 7 kapı.',
+            `Komşu 1 çiftleri tarandı; ortak terimi olmayan çift: ${KM_HZ.map(([v, w, x]) => `${toBin(v, 4)} ↔ ${toBin(w, 4)} (${x} değişirken)`).join(', ')}. Birinci hücreyi B̅C̅, ikincisini CD örtüyor.`,
+            `B̅C̅ ile CD’nin uzlaşma terimi (C’ye göre) B̅D’dir. Eklenince açıkta kalan çift sayısı ${KM_HZ2.length}; fonksiyon ${KM_SAME ? 'değişmedi' : 'değişti'}. Kapı sayısı: 3 evirici + 4 iki girişli NAND + 1 dört girişli NAND = 8.`,
+          ],
+          result: 'En küçük biçim F = A̅B̅ + CD + B̅C̅ (7 NAND); tehlikesiz biçim F = A̅B̅ + CD + B̅C̅ + B̅D (8 NAND). Tek kapılık bedel, A = 1, B = 0, D = 1 iken C değişirken oluşabilecek 0 darbesini ortadan kaldırır.',
+          verify: [KM_HZ.length - KM_HZ2.length, 1, 0],
+        },
+      },
+      { box: 'design', title: 'BCD asal sayı göstergesi', text: 'İster: 4 bitlik BCD giriş (0–9) 2, 3, 5 ya da 7 ise yanan bir LED. Kısıtlar: yalnız 74HC00 (dört 2 girişli NAND) ve 74HC20 (iki 4 girişli NAND) kullanılacak; 10–15 kodları hiç gelmez; tek değişkenli geçişlerde statik-1 tehlike olmamalı; entegre sayısı en az olmalı. İpucu: önce farketmezleri gruplara katarak en küçük örtüyü bul, sonra komşu 1 çiftlerini tara; tehlikesiz örtünün entegre sayısını artırıp artırmadığına ve evirici olarak kaç NAND harcadığına bak.' },
+      { box: 'read', text: 'M. Morris Mano, Michael D. Ciletti — *Digital Design*: Boole cebiri, Karnaugh haritaları, kod çözücüler ve çoklayıcılar. John F. Wakerly — *Digital Design: Principles and Practices*: Quine–McCluskey yöntemi, zamanlama tehlikeleri (hazards). Stephen Brown, Zvonko Vranesic — *Fundamentals of Digital Logic with VHDL Design*: FPGA arama tabloları ve mantık sentezi.' },
+      { recap: ['2→1 MUX: Y = S̅·D₀ + S·D₁; 2ⁿ→1 için n seçme hattı.', 'SOP ifadesi De Morgan ile NAND–NAND biçimine çevrilir; NAND (ve NOR) işlevsel olarak tamdır.', 'n→2ⁿ kod çözücünün her çıkışı bir mintermdir; aynı anda yalnız biri etkindir.', 'Shannon açılımı: her fonksiyon bir değişkene göre iki alt fonksiyona bölünüp çoklayıcıyla birleştirilir.', 'Gecikme farkları statik tehlike doğurur; simülatörde gecikme olmadığından görülmez.', 'n değişkenin 2^(2ⁿ) fonksiyonu vardır; k girişli LUT = 2ᵏ bitlik bellek + 2ᵏ→1 MUX. En küçük SOP zorunlu asal çarpanlardan kurulur, statik-1 tehlike uzlaşma terimiyle giderilir.'] },
       {
         check: [
           { q: '4→1 çoklayıcının ifadesini yaz.', a: 'Y = S̅₁S̅₀·D₀ + S̅₁S₀·D₁ + S₁S̅₀·D₂ + S₁S₀·D₃: her veri girişi, seçme hatlarının bir mintermiyle çarpılır.' },
           { q: 'Yalnız NOR kapılarıyla A·B nasıl elde edilir, kaç kapı gerekir?', a: 'A·B = (A̅ + B̅)̅: iki NOR evirici olarak A̅ ve B̅’yi üretir, üçüncü NOR bunları birleştirir. 3 kapı.' },
           { q: 'Bir 2→4 kod çözücü ve bir VEYA kapısıyla F = A ⊕ B nasıl kurulur?', a: 'XOR’un 1 olduğu mintermler 01 ve 10’dur: F = Y₁ + Y₂.' },
           { q: 'Statik tehlikeyi gidermek için eklenen D₀·D₁ terimi fonksiyonu değiştirir mi?', a: 'Hayır. D₀·D₁ = 1 olan her durumda diğer terimlerden biri de zaten 1’dir (uzlaşma teoremi); terim yalnız S değişirken çıkışı 1’de tutar.' },
+          { q: 'Üç değişkenli kaç farklı Boole fonksiyonu vardır? 3 girişli bir LUT bunlardan kaçını gerçekleyebilir?', a: '2^(2³) = 256. LUT’un 8 bellek biti doğruluk tablosunun çıkış sütunu olduğundan 256’sının hepsini, aynı gecikmeyle.' },
+          { q: 'F = AB + A̅C’de B = C = 1 iken A değişirse statik-1 tehlike oluşabilir mi? Nasıl giderilir?', a: 'Evet: A = 1’de AB, A = 0’da A̅C örter; geçişi örten ortak terim yoktur. Uzlaşma terimi BC eklenir: F = AB + A̅C + BC; fonksiyon aynı kalır, geçiş boyunca BC = 1 çıkışı tutar.' },
         ],
       },
     ],
@@ -597,13 +817,39 @@ export const THEORY = {
       { box: 'mistake', text: 'Flip-flop’u “saat 1 iken çalışır” sanmak. Kenar tetiklemeli flip-flop saat **seviyesiyle** ilgilenmez; saat 1’de beklerken D’yi değiştirmek hiçbir şey yapmaz. Diğer yaygın hata: kullanılmayan CLR̅ ve PRE̅ girişlerini boşta bırakmak. Bunlar aktif düşüktür; gürültü onları 0’a çekerse flip-flop kendiliğinden silinir ya da kurulur, bu yüzden VCC’ye bağlanırlar.' },
       { box: 'tip', text: '**Yarı kararlılık (metastability):** D, kurulma–tutma penceresinde değişirse ana mandal iki kararlı nokta arasındaki dengesiz noktaya düşebilir; çıkış bir süre geçersiz seviyede kalır ve üstel olarak birine çözülür (zaman sabiti τ aileye göre onlarca ps ile birkaç ns arasıdır). Saatle ilişkisiz (asenkron) girişler bu yüzden art arda **iki flip-flop’tan** (eşzamanlayıcı) geçirilir: MTBF ∝ e^(t_bekleme/τ).' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Simülatördeki 74HC74 idealdir: yükselen kenarda D’nin kenardan hemen önceki çözümdeki seviyesini alır; kurulma/tutma süreleri, saat→Q gecikmesi ve yarı kararlılık **modellenmez**. Kapılar da gecikmesizdir; NOR mandalda iki kapının hız farkı olmadığından S = R = 1’den aynı anda çıkışın rastgele sonucu gerçekçi biçimde canlandırılmaz, bu yüzden anahtarları tek tek değiştir. Boşta bırakılan CLR̅/PRE̅ simülatörde etkisiz (1) sayılır, gerçekte sayılmaz. CLR̅ ve PRE̅ birlikte 0 olursa simülatör CLR̅’ye öncelik verip Q = 0 yapar; gerçek 74HC74’te bu durumda Q ve Q̅ ikisi de 1 olur.' },
-      { recap: ['Çapraz bağlı iki NOR/NAND iki kararlıdır: iki evirici halkası kendini destekler, 1 bit saklar.', 'SR mandal: Q⁺ = S + R̅·Q; NOR’da 11, NAND’de 00 yasaktır.', 'Kapılı D mandal saat seviyesi boyunca saydam, D flip-flop yalnız kenardaki D’yi alır: Q⁺ = D.', 'T ≥ t_cq + t_mantık + t_kur; tutma koşulu saat frekansından bağımsızdır.', 'Kurulma/tutma penceresi çiğnenirse yarı kararlılık; asenkron girişler çift flip-flop’la eşzamanlanır. Simülatörde bu etkiler yoktur.'] },
+      { h: 'Derinleşme: saat kayması, tutma payı ve yarı kararlılığın dinamiği' },
+      { p: 'Gerçek bir yongada saat kenarı bütün flip-flop’lara aynı anda ulaşmaz; iki flip-flop arasındaki varış farkına **saat kayması** (clock skew) δ denir. δ > 0, yakalayan (hedef) flip-flop’un saatinin gönderenden daha geç geldiğini gösterir. f_max türetmesindeki periyot ve tutma koşulları bu durumda şöyle genelleşir:' },
+      { formula: 'Kurulma:  T ≥ t_cq,max + t_mantık,max + t_kur − δ\nTutma:    t_cq,min + t_mantık,min ≥ t_tut + δ', where: 'δ: yakalayan flip-flop’un saatinin, gönderenin saatine göre gecikmesi. En kötü durum çözümlemesi kurulmada en **uzun**, tutmada en **kısa** yolu kullanır.' },
+      { p: '**Türetme.** Gönderen kenar t = 0’da, yakalayan kenar T + δ’da olur. Yeni veri en geç t_cq,max + t_mantık,max anında varır ve T + δ − t_kur’dan önce oturmuş olmalıdır: birinci eşitsizlik. Aynı t = 0 kenarının tetiklediği yeni veri ise en erken t_cq,min + t_mantık,min anında varır; yakalayan flip-flop’un o kenarı δ anındadır ve eski verinin δ + t_tut’a kadar korunması gerekir: ikinci eşitsizlik. Pozitif kayma kurulmaya **yardım eder**, tutmaya **zarar verir**. Kaydırmalı yazmaç gibi arada hiç mantık bulunmayan zincirler bu yüzden tutma ihlaline en yatkın yollardır. Statik zamanlama çözümlemesi (STA) araçları bu iki eşitsizliği yongadaki milyonlarca yol için kurar ve her yolun payını (slack) raporlar.' },
+      { p: '**Yarı kararlılığın üstel çözülmesi.** Çapraz bağlı iki evirici, dengesiz noktanın çevresinde doğrusallaştırılırsa her biri geçiş iletkenliği g_m ve yük sığası C olan bir kazanç katıdır. İki çıkış arasındaki küçük fark v için pozitif geri besleme C·dv/dt = g_m·v verir; çözümü v(t) = v₀·e^(t/τ), τ = C/g_m’dir. Çıkışın geçerli bir mantık seviyesine (V_e) ulaşması t = τ·ln(V_e/v₀) sürer: başlangıç farkı v₀ ne kadar küçükse, yani veri kenara ne kadar yakın değiştiyse çözülme o kadar uzar. v₀ kabaca veri değişimi ile kenar arasındaki zaman farkıyla orantılı olduğundan, t_r süresi içinde çözülmeme olasılığı ∝ e^(−t_r/τ) çıkar; saniyedeki “pencereye düşen” örnekleme sayısı T_w·f_saat·f_veri ile çarpılınca Örnek 3’teki MTBF = e^(t_r/τ)/(T_w·f_saat·f_veri) bulunur. Logaritmik eksende bu bir doğrudur:' },
+      { fig: mtbfPlot, caption: `Örnek 3’ün değerleriyle (τ = ${fmt(M_TAU, 1)} ns, T_w = ${fmt(M_TW, 1)} ns, ${M_FC / 1e6} MHz saat, ${M_FD / 1e6} MHz veri) log₁₀ MTBF, t_r’nin doğrusal fonksiyonudur: her τ·ln 10 ≈ ${fmt(M_TAU * Math.LN10, 2)} ns ek süre MTBF’yi 10 kat büyütür.` },
+      { p: 'τ teknolojiye bağlıdır: küçük transistörlerde C küçülüp g_m büyüdüğünden τ onlarca pikosaniyeye iner, ama saat frekansı da yükseldiği için eşzamanlayıcı ihtiyacı ortadan kalkmaz. Kurulma/tutma pencereleri, saat kayması ve yarı kararlılık simülatörde modellenmez; bu bölümdeki hesaplar kâğıt üzerindedir.' },
+      {
+        example: {
+          title: 'Örnek 4: Saat kaymasıyla kurulma ve tutma payı',
+          q: `Gönderen flip-flop’un saat→Q gecikmesi ${SK.tcqMin}–${SK.tcqMax} ns; hedefte t_kur = ${SK.tsu} ns, t_tut = ${SK.th} ns. Aradaki mantığın en uzun yolu ${SK.nMax} kapı (kapı başına ${TG} ns), en kısa yolu doğrudan bir bağlantıdır (0 ns). Hedefin saati ${SK.skew} ns geç geliyor. En yüksek saat frekansını ve tutma payını bul; kayma en çok kaç ns olabilir?`,
+          given: [`t_cq = ${SK.tcqMin}…${SK.tcqMax} ns`, `t_kur = ${SK.tsu} ns, t_tut = ${SK.th} ns`, `δ = +${SK.skew} ns`],
+          steps: [
+            `En uzun yol: t_cq,max + t_mantık,max = ${SK.tcqMax} + ${SK.nMax}·${TG} = ${SK.tcqMax + SK.nMax * TG} ns.`,
+            `Kurulma: T ≥ ${SK.tcqMax + SK.nMax * TG} + ${SK.tsu} − ${SK.skew} = ${SK_T} ns ⇒ f_max ≈ ${fmt(SK_F, 2)} MHz. Kayma olmasaydı T ≥ ${SK_T + SK.skew} ns, f_max ≈ ${fmt(1000 / (SK_T + SK.skew), 2)} MHz.`,
+            `Tutma: t_cq,min + 0 = ${SK.tcqMin} ns ≥ t_tut + δ = ${SK.th + SK.skew} ns ⇒ pay ${SK_HOLD} ns.`,
+            `Sınır: δ ≤ t_cq,min − t_tut = ${SK_SKEW_MAX} ns. Daha büyük kaymada kısa yola tampon (gecikme) eklenir; saati yavaşlatmak tutma ihlalini düzeltmez.`,
+          ],
+          result: `f_max ≈ ${fmt(SK_F, 1)} MHz, tutma payı yalnız ${SK_HOLD} ns. Kayma kurulma koşulunu ${SK.skew} ns rahatlattı, aynı ${SK.skew} ns’yi tutma payından aldı.`,
+          verify: [SK_T, 66, 0],
+        },
+      },
+      { box: 'design', title: 'Asenkron girişler için eşzamanlayıcı', text: 'İster: 16 MHz saatli bir mikrodenetleyiciye bir mekanik buton ve 1 kHz’e kadar değişen asenkron bir sensör sinyali girecek; her giriş için MTBF ≥ 1000 yıl olmalı. Kısıtlar: veri sayfası τ = 0,3 ns ve T_w = 0,05 ns veriyor; flip-flop başına t_cq + t_kur ≈ 10 ns harcanıyor. İpucu: MTBF formülünde t_r’yi “periyot − (t_cq + t_kur)” al ve kaç flip-flop gerektiğini bul; sonra sıcaklık ve besleme gerilimiyle τ’nun büyüyebileceğini hesaba katarak pay bırak. Butonun sıçramasını (bounce) eşzamanlamadan ayrı bir sorun olarak çöz.' },
+      { box: 'read', text: 'John F. Wakerly — *Digital Design: Principles and Practices*: mandallar, flip-flop’lar, zamanlama parametreleri, eşzamanlayıcı hatası ve yarı kararlılık. M. Morris Mano, Michael D. Ciletti — *Digital Design*: mandal ve flip-flop yapıları. Jan M. Rabaey, Anantha Chandrakasan, Borivoje Nikolić — *Digital Integrated Circuits: A Design Perspective*: ardışıl devrelerin zamanlaması ve saat kayması.' },
+      { recap: ['Çapraz bağlı iki NOR/NAND iki kararlıdır: iki evirici halkası kendini destekler, 1 bit saklar.', 'SR mandal: Q⁺ = S + R̅·Q; NOR’da 11, NAND’de 00 yasaktır.', 'Kapılı D mandal saat seviyesi boyunca saydam, D flip-flop yalnız kenardaki D’yi alır: Q⁺ = D.', 'T ≥ t_cq + t_mantık + t_kur; tutma koşulu saat frekansından bağımsızdır.', 'Kurulma/tutma penceresi çiğnenirse yarı kararlılık; asenkron girişler çift flip-flop’la eşzamanlanır. Simülatörde bu etkiler yoktur.', 'Saat kaymasıyla T ≥ t_cq + t_mantık + t_kur − δ ve t_cq,min + t_mantık,min ≥ t_tut + δ; yarı kararlılık e^(t/τ) ile, τ = C/g_m zaman sabitiyle çözülür.'] },
       {
         check: [
           { q: 'NOR mandalda S = 0, R = 0 iken Q’nun değeri neye bağlıdır?', a: 'Yalnız geçmişe: en son hangi giriş etkin olduysa (S ise 1, R ise 0) o değer tutulur. Q⁺ = S + R̅·Q = Q.' },
           { q: 'Bir D flip-flop’un Q̅ çıkışı D’ye bağlanıyor. Saat 2 kHz ise Q’nun frekansı kaç olur, neden?', a: '1 kHz. Her yükselen kenarda Q terslenir; iki kenarda bir tam periyot oluşur. Kapılı mandalla aynı bağlantı saat 1 iken salınırdı.' },
           { q: 'Tutma (hold) ihlali olan bir devrede saat frekansını yarıya indirmek sorunu çözer mi?', a: 'Hayır. Tutma koşulu aynı kenarın tetiklediği yolun en kısa gecikmesiyle ilgilidir, periyot denklemde yoktur. Çözüm yola gecikme eklemektir.' },
           { q: 'Eşzamanlayıcıdaki ikinci flip-flop MTBF’yi neden toplama değil çarpma etkisiyle büyütür?', a: 'Çözülme süresi bir periyot uzar ve MTBF bu süreye üstel bağlıdır: e^((t + T)/τ) = e^(t/τ)·e^(T/τ).' },
+          { q: 'Yakalayan flip-flop’un saati gönderenden 3 ns önce gelirse (δ = −3 ns) kurulma ve tutma koşulları nasıl etkilenir?', a: 'Kurulmada −δ terimi +3 ns olur: gereken periyot 3 ns uzar, f_max düşer. Tutma koşulu t_cq,min + t_mantık,min ≥ t_tut − 3 ns olur, yani rahatlar. Negatif kayma tutmaya yardım eder, kurulmaya zarar verir.' },
+          { q: 'τ = 0,5 ns iken MTBF’yi 1000 kat büyütmek için çözülmeye kaç ns daha ayırmak gerekir?', a: `MTBF ∝ e^(t_r/τ): Δt = τ·ln 1000 = 0,5 × ${fmt(Math.log(1000), 2)} ≈ ${fmt(0.5 * Math.log(1000), 2)} ns.` },
         ],
       },
     ],

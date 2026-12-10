@@ -548,3 +548,259 @@ export const THEORY = {
       },
     ],
 };
+
+// ================================================================ derinleşme (üniversite düzeyi ekler)
+// Her derse recap'ten önce eklenen bloklar; sayılar aşağıdaki sabitlerden hesaplanır.
+const rd = (d) => (d * Math.PI) / 180;
+const mf = (v, d = 2) => fmt(v, d).replace('-', '−');
+
+// 25.1: 10 kVA, 2300/230 V trafo; kısa devre deneyi YG tarafında (47 V, anma akımı, 160 W), P_fe = 100 W
+const Q1_S = 10000;
+const Q1_V = 2300;
+const Q1_VK = 47;
+const Q1_PK = 160;
+const Q1_PFE = 100;
+const Q1_IN = Q1_S / Q1_V;
+const Q1_Z = Q1_VK / Q1_IN;
+const Q1_R = Q1_PK / Q1_IN ** 2;
+const Q1_X = Math.sqrt(Q1_Z ** 2 - Q1_R ** 2);
+const Q1_ZB = Q1_V ** 2 / Q1_S;
+const Q1_PR = Q1_R / Q1_ZB;
+const Q1_PX = Q1_X / Q1_ZB;
+/** Tam fazör hesabıyla regülasyon (%): V₂ = 1 pu, I = 1 pu, φ > 0 geri (endüktif), φ < 0 ileri (kapasitif). */
+const regExact = (phi) => (Math.hypot(1 + Q1_PR * Math.cos(rd(phi)) + Q1_PX * Math.sin(rd(phi)), Q1_PX * Math.cos(rd(phi)) - Q1_PR * Math.sin(rd(phi))) - 1) * 100;
+/** İkinci dereceden yaklaşık formül: r·cos φ + x·sin φ + (x·cos φ − r·sin φ)²/2 */
+const regApprox = (phi) => {
+  const a = Q1_PR * Math.cos(rd(phi)) + Q1_PX * Math.sin(rd(phi));
+  const b = Q1_PX * Math.cos(rd(phi)) - Q1_PR * Math.sin(rd(phi));
+  return (a + (b * b) / 2) * 100;
+};
+const Q1_PHI = (Math.acos(0.8) * 180) / Math.PI;
+const Q1_REG = regExact(Q1_PHI);
+const Q1_REG1 = (Q1_PR * 0.8 + Q1_PX * 0.6) * 100;
+const Q1_ETA = ((0.8 * Q1_S) / (0.8 * Q1_S + Q1_PFE + Q1_PK)) * 100;
+const regPts = (f) => Array.from({ length: 121 }, (_, k) => [k - 60, f(k - 60)]);
+
+// 25.2: L_a’lı DC motor modeli
+const Z_V = 24;
+const Z_R = 1.2;
+const Z_L = 3e-3;
+const Z_K = 0.06;
+const Z_J = 4e-5;
+const Z_TE = Z_L / Z_R;
+const Z_TM = (Z_R * Z_J) / Z_K ** 2;
+const zPoles = (te, tm = Z_TM) => {
+  const d = 1 / te ** 2 - 4 / (tm * te);
+  return d >= 0 ? { re: true, a: (-1 / te + Math.sqrt(d)) / 2, b: (-1 / te - Math.sqrt(d)) / 2 } : { re: false, a: -1 / (2 * te), b: Math.sqrt(-d) / 2 };
+};
+const Z_P = zPoles(Z_TE);
+const Z_ZETA = 0.5 * Math.sqrt(Z_TM / Z_TE);
+const Z_ROWS = Array.from([0.5, 1, 2, 3, 5, 10], (mh) => {
+  const te = (mh * 1e-3) / Z_R;
+  const p = zPoles(te);
+  const z = 0.5 * Math.sqrt(Z_TM / te);
+  return [`${fmt(mh, 1)} mH`, `${fmt(te * 1000, 2)} ms`, fmt(z, 2), p.re ? `${mf(p.a, 0)} ve ${mf(p.b, 0)}` : `${mf(p.a, 0)} ± j${fmt(p.b, 0)}`, z >= 1 ? 'aşımsız' : 'aşımlı (salınımlı)'];
+});
+
+// 25.3: yabancı uyartımlı motor, alan zayıflatma
+const W_V = 220;
+const W_RA = 0.5;
+const W_IN = 20;
+const W_KN = 1.0;
+const W_K2 = 0.8;
+const W_EN = W_V - W_IN * W_RA;
+const W_WN = W_EN / W_KN;
+const W_TN = W_KN * W_IN;
+const W_PN = W_TN * W_WN;
+const W_T2 = W_K2 * W_IN;
+const W_W2 = (W_V - W_IN * W_RA) / W_K2;
+const W_P2 = W_T2 * W_W2;
+const W_I3 = W_TN / W_K2;
+const capPts = (f) => Array.from({ length: 101 }, (_, k) => [0.025 * k, f(0.025 * k)]);
+
+// 25.4: 48 V H-köprü, unipolar ve bipolar PWM
+const U_V = 48;
+const U_L = 1e-3;
+const U_RA = 0.4;
+const U_K = 0.1;
+const U_F = 10e3;
+const U_W = 300;
+const U_I = 8;
+const U_RON = 0.015;
+const U_TSW = 100e-9;
+const U_E = U_K * U_W;
+const U_VO = U_E + U_I * U_RA;
+const U_M = U_VO / U_V;
+const U_DB = (1 + U_M) / 2;
+const U_RB = (2 * U_V * U_DB * (1 - U_DB)) / (U_L * U_F);
+const U_RU = (U_V * U_M * (1 - U_M)) / (U_L * 2 * U_F);
+const U_PC = 2 * U_RON * (U_I ** 2 + U_RU ** 2 / 12);
+const U_PSW = 2 * 0.5 * U_V * U_I * U_TSW * U_F;
+const ripPts = (f, a = -1) => Array.from({ length: 81 }, (_, k) => a + ((1 - a) * k) / 80).map((m) => [m, f(m)]);
+
+// 25.5: verim haritası ve en yüksek verim akımı
+const N_KV = 1950;
+const N_R = 0.06;
+const N_I0 = 1.1;
+const N_V = 16;
+const N_KT = 60 / (2 * Math.PI * N_KV);
+const nEta = (I, V = N_V, R = N_R, I0 = N_I0) => ((V - I * R) * (I - I0)) / (V * I);
+const N_IOPT = Math.sqrt((N_V * N_I0) / N_R);
+const N_ETA = nEta(N_IOPT);
+const N_RPM = N_KV * (N_V - N_IOPT * N_R);
+const N_PM = (N_V - N_IOPT * N_R) * (N_IOPT - N_I0);
+const etaPts = (V) => Array.from({ length: 118 }, (_, k) => 1.5 + 0.5 * k).map((I) => [I, Math.max(0, nEta(I, V, B_RM, BM.i0) * 100)]);
+
+const DEEP = {
+  'l25-trafo': {
+    blocks: [
+      { h: 'Derinleşme: fazör eşdeğer devre ve gerilim regülasyonu' },
+      { p: 'Ders kitaplarındaki tam eşdeğer devrede sargı dirençlerine ek olarak **kaçak reaktanslar** (X_p, X_s) bulunur: akının bir kısmı çekirdekten değil havadan kapanır ve yalnız kendi sargısını sarar. Mıknatıslanma akımı anma akımının yalnız %1–5’i olduğundan paralel kol (R_c ∥ jX_m) primer uçlarına taşınabilir; böylece seri kol tek bir empedansta toplanır: **Z_eş = R_eş + jX_eş** (bir tarafa indirgenmiş). Bu “yaklaşık eşdeğer devre” ile yüklü trafo, ideal bir dönüştürücünün arkasındaki tek bir seri empedanstır ve fazörlerle tek satırda çözülür.' },
+      { formula: 'V₁′ = V₂ + I₂·(R_eş + jX_eş)        (her şey sekondere ya da primere indirgenmiş)\nRegülasyon ≈ r·cos φ + x·sin φ + (x·cos φ − r·sin φ)² / 2', where: 'r = R_eş/Z_baz, x = X_eş/Z_baz: birim değer (per-unit, pu); Z_baz = V_anma²/S_anma. φ: yük akımının gerilime göre geri kalma açısı (endüktif yükte φ > 0, kapasitif yükte φ < 0). İkinci terim çoğu zaman ihmal edilir.' },
+      { p: '**Formülün kaynağı.** V₂ = 1∠0 pu ve I = 1∠−φ pu alınırsa I·Z = (cos φ − j·sin φ)(r + jx) = (r·cos φ + x·sin φ) + j(x·cos φ − r·sin φ). Primer gerilimi V₁′ = |1 + I·Z|’dir. Gerçek kısım a, sanal kısım b olmak üzere √((1 + a)² + b²) ≈ 1 + a + b²/2 yazılır (a, b ≪ 1). Regülasyon V₁′ − 1 olduğundan formül çıkar. Endüktif yükte (φ > 0) iki terim toplanır; kapasitif yükte x·sin φ negatif olur ve regülasyon **negatif** çıkabilir: yük bindikçe sekonder gerilimi yükselir.' },
+      { steps: ['Kısa devre deneyinden: Z_eş = V_k / I_k (anma akımında).', 'Bakır kaybından: R_eş = P_k / I_k².', 'Kalan kısım kaçak reaktanstır: X_eş = √(Z_eş² − R_eş²).', 'Birim değere çevir: z = Z_eş / Z_baz. Bu sayı, anma geriliminin yüzdesi olarak **kısa devre gerilimi** u_k’ya eşittir: u_k = V_k / V_anma.', 'Sekonder uçlar kaza ile kısa devre olursa akım I_kd ≈ I_anma / u_k olur; u_k = %5 olan trafo anma akımının 20 katını verir. Kesici ve sigorta bu akıma göre seçilir.'] },
+      { p: '**Birim değer sisteminin yararı:** z, trafonun hangi tarafından bakıldığına bağlı değildir (empedans n² ile, baz empedans da n² ile taşınır) ve aynı tür makinelerde gücü ne olursa olsun benzer aralıktadır: dağıtım trafolarında u_k ≈ %4–6, r ≈ %1–2. Bir katalog değerinin “mantıklı” olup olmadığını bu aralıklarla hemen sınarsın.' },
+      { list: ['**Demir kaybının iki bileşeni:** histerezis kaybı P_h ≈ k_h·f·B_m^n (Steinmetz üssü n ≈ 1,6–2) ve girdap akımı kaybı P_e ≈ k_e·f²·B_m²·t² (t: sac kalınlığı). Çekirdeğin ince, yalıtılmış saclardan (laminasyon) yapılması girdap kaybını t² ile küçültmek içindir.', '**Doyum:** B_m doyuma yaklaşınca mıknatıslanma akımı sinüs olmaktan çıkar, 3. harmonik bakımından zenginleşir; açılıştaki **inrush** akımı anma akımının birkaç katına çıkabilir.', '**Sıcaklık:** bakırın direnci ≈ %0,39/°C artar; sıcak trafonun R_eş’i, dolayısıyla bakır kaybı ve regülasyonu soğuk ölçümden büyüktür.', 'Kaçak reaktans, demir kaybı, doyum ve sıcaklık etkileri **simülatörde modellenmez**; buradaki fazör hesabı yalnız teoridedir.'] },
+      { fig: plot({ series: [{ pts: regPts(regExact), label: 'tam fazör hesabı' }, { pts: regPts((p) => (Q1_PR * Math.cos(rd(p)) + Q1_PX * Math.sin(rd(p))) * 100), label: 'r·cos φ + x·sin φ', dash: true }], x0: -60, x1: 60, y0: -1.5, y1: 2.5, xlabel: 'Yük açısı φ (°): − ileri (kapasitif), + geri (endüktif)', ylabel: 'Regülasyon (%)', hlines: [{ y: 0, label: '' }], marks: [{ x: Q1_PHI, y: Q1_REG, label: 'cos φ = 0,8 geri' }], ticksX: [-60, -30, 0, 30, 60] }), caption: `Örnek 4’teki trafonun (r = ${fmt(Q1_PR, 4)}, x = ${fmt(Q1_PX, 4)} pu) anma yükündeki regülasyonu. Kapasitif yükte regülasyon negatife döner; birinci dereceden formül tam hesaba çok yakındır.` },
+      {
+        example: {
+          title: 'Örnek 4: Kısa devre deneyinden regülasyon ve verim',
+          q: '10 kVA, 2300/230 V, 50 Hz bir trafoda YG tarafında yapılan kısa devre deneyinde anma akımında V_k = 47 V ve P_k = 160 W ölçülüyor; boşta deneyde P₀ = 100 W. YG tarafına indirgenmiş R_eş ve X_eş’i, u_k’yı, cos φ = 0,8 (geri) anma yükünde regülasyonu (tam fazör hesabıyla) ve verimi bul. Sekonder kısa devre olursa akım anma akımının kaç katıdır?',
+          given: ['S = 10 kVA, V₁ = 2300 V', 'V_k = 47 V, P_k = 160 W', 'P_fe ≈ P₀ = 100 W', 'cos φ = 0,8 geri'],
+          steps: [`I_anma = 10 000 / 2300 ≈ ${fmt(Q1_IN, 3)} A; Z_eş = 47 / ${fmt(Q1_IN, 3)} ≈ ${fmt(Q1_Z, 2)} Ω.`, `R_eş = 160 / ${fmt(Q1_IN, 3)}² ≈ ${fmt(Q1_R, 2)} Ω; X_eş = √(${fmt(Q1_Z, 2)}² − ${fmt(Q1_R, 2)}²) ≈ ${fmt(Q1_X, 2)} Ω.`, `Z_baz = 2300² / 10 000 = ${fmt(Q1_ZB, 0)} Ω → r ≈ ${fmt(Q1_PR, 4)}, x ≈ ${fmt(Q1_PX, 4)} pu; u_k = 47/2300 ≈ %${fmt((Q1_VK / Q1_V) * 100, 2)}.`, `Fazör: 1 + (0,8 − j0,6)(r + jx) → |V₁′| ≈ ${fmt(1 + Q1_REG / 100, 5)} pu, regülasyon ≈ %${fmt(Q1_REG, 3)} (birinci dereceden formül: %${fmt(Q1_REG1, 3)}).`, `η = 8000 / (8000 + 100 + 160) ≈ %${fmt(Q1_ETA, 2)}.`, `Kısa devre akımı ≈ I_anma / u_k ≈ ${fmt(Q1_V / Q1_VK, 0)} × I_anma.`],
+          result: `R_eş ≈ ${fmt(Q1_R, 2)} Ω, X_eş ≈ ${fmt(Q1_X, 2)} Ω (YG), regülasyon ≈ %${fmt(Q1_REG, 2)}, η ≈ %${fmt(Q1_ETA, 1)}. u_k küçük olduğundan kısa devre akımı anmanın ≈ ${fmt(Q1_V / Q1_VK, 0)} katıdır: koruma bu değere göre seçilmelidir.`,
+          verify: [Q1_REG, regApprox(Q1_PHI), 0.002],
+        },
+      },
+      { box: 'design', title: 'Laboratuvar beslemesi için küçük trafo', text: 'İster: 230 V, 50 Hz şebekeden 2 × 15 V (orta uçlu), 60 VA çıkış; tam yükte regülasyon ≤ %8, verim ≥ %85, kısa devrede sargı akımı anmanın 15 katını geçmesin. Kısıtlar: çekirdekte B_m ≤ 1,3 T, sargı akım yoğunluğu ≤ 3 A/mm², elde 6–12 cm² kesitli EI sacları var. Yaklaşım: E = 4,44·f·N·A_c·B_m’den sarım başına gerilimi bul, N₁ ve N₂’yi seç (sekonderi regülasyon kadar fazla sar), tel kesitinden R_p, R_s’yi tahmin et ve u_k ≥ 1/15 koşulunun kaçak reaktansı mı yoksa direnci mi zorladığını tartış.' },
+      { box: 'read', text: 'Chapman, *Electric Machinery Fundamentals*: transformatörler, birim değer sistemi ve gerilim regülasyonu. Fitzgerald–Kingsley–Umans, *Electric Machinery*: transformatör eşdeğer devreleri ve deneyler. Alexander–Sadiku, *Fundamentals of Electric Circuits*: manyetik kuplajlı devreler ve ideal trafo.' },
+    ],
+    recap: 'Fazör modelde regülasyon ≈ r·cos φ + x·sin φ (pu); endüktif yükte büyür, kapasitif yükte negatif olabilir. u_k = z ve kısa devre akımı ≈ I_anma/u_k.',
+    check: [
+      { q: 'u_k = %4 olan bir dağıtım trafosunun sekonderi kısa devre olursa akım anma akımının yaklaşık kaç katına çıkar?', a: 'I_kd ≈ I_anma / u_k = 1/0,04 = 25 kat (şebeke empedansı ihmal). Koruma elemanlarının kesme kapasitesi bu akıma göre seçilir.' },
+      { q: 'Aynı trafo kapasitif bir yükü beslerken sekonder gerilimi neden boştakinden büyük olabilir?', a: 'Regülasyon ≈ r·cos φ + x·sin φ’de φ < 0 iken x·sin φ negatiftir; kaçak reaktanstaki düşüm, fazör olarak çıkış gerilimine eklenir ve x·|sin φ| > r·cos φ ise regülasyon negatif olur.' },
+    ],
+  },
+  'l25-zitemk': {
+    blocks: [
+      { h: 'Derinleşme: durum-uzay modeli ve iki zaman sabiti' },
+      { p: 'Ders boyunca endüvi endüktansı L_a ihmal edildi ve motor tek bir RC (τ_m) gibi davrandı. Ders kitabı modeli iki enerji deposu içerir: endüktanstaki manyetik enerji ½·L_a·i² ve rotordaki kinetik enerji ½·J·ω². Her depo bir durum değişkeni demektir; durum vektörü x = [i, ω]ᵀ seçilirse iki diferansiyel denklem matris biçiminde yazılır.' },
+      { formula: 'd/dt [i ; ω] = [ −R_a/L_a   −K/L_a ;  K/J   −B/J ] · [i ; ω] + [ 1/L_a   0 ;  0   −1/J ] · [V ; T_yük]', where: 'İlk satır endüvi denklemi L_a·di/dt = V − R_a·i − K·ω, ikinci satır hareket denklemi J·dω/dt = K·i − B·ω − T_yük. Kuplajı sağlayan iki terim, aynı K’nin bir kez zıt EMK, bir kez moment olarak görünmesidir.' },
+      { steps: ['Laplace’a geç (başlangıç koşulları sıfır): (L_a·s + R_a)·I = V − K·Ω ve (J·s + B)·Ω = K·I − T_yük.', 'T_yük = 0 alıp I’yı yok et: Ω/V = K / [(L_a·s + R_a)(J·s + B) + K²].', 'B’yi ihmal et ve K²’ye böl: Ω/V = (1/K) / (τ_m·τ_e·s² + τ_m·s + 1), burada τ_e = L_a/R_a (elektriksel), τ_m = R_a·J/K² (mekanik zaman sabiti).', 'Standart ikinci derece biçimle karşılaştır (27.4): ω_n = 1/√(τ_m·τ_e), ζ = ½·√(τ_m/τ_e).', 'τ_m ≥ 4·τ_e ise ζ ≥ 1: iki gerçek kutup, hız aşımsız yükselir. τ_m ≫ τ_e ise kutuplar ≈ −1/τ_m ve ≈ −1/τ_e olur; derste kullandığımız tek zaman sabitli model bu sınırdır.'] },
+      { p: 'Bu sonuç iki pratik ders verir. Birincisi, kalkış akımının tepesi ancak τ_e ≪ τ_m iken V/R_a’ya yaklaşır; endüktans büyüdükçe akım tepeye ulaşamadan zıt EMK büyümeye başlar. İkincisi, küçük ataletli (hafif rotorlu) ve büyük endüktanslı motorlarda ζ < 1 olabilir: hız ve akım adım girişe salınımla cevap verir. Hız kontrolörü tasarlarken (27. seviye) “motor birinci derecedir” varsayımı bu yüzden her zaman doğru değildir.' },
+      { table: { head: ['L_a', 'τ_e', 'ζ', 'Kutuplar (1/s)', 'Hız cevabı'], rows: Z_ROWS } },
+      { caption: `Örnek 4’teki motor (R_a = 1,2 Ω, K = 0,06 V·s/rad, J = 4·10⁻⁵ kg·m², τ_m ≈ ${fmt(Z_TM * 1000, 1)} ms) için farklı endüktanslarla kutuplar. L_a ≈ 4 mH’in üstünde (τ_m < 4τ_e) kutuplar karmaşık olur.` },
+      { list: ['**Fırça düşümü:** fırçalı makinede akımdan neredeyse bağımsız ≈ 1–2 V’luk bir düşüm vardır; düşük gerilimli motorlarda E’yi belirgin biçimde azaltır.', '**Endüvi reaksiyonu:** endüvi akımının kendi alanı ana akıyı çarpıtır ve büyük akımda K’yi bir miktar düşürür (kompanzasyon sargısı bunu giderir).', '**Doyum ve sıcaklık:** uyartım akısı doyumla sınırlanır; R_a sıcaklıkla artar. Bu etkiler simülatörde **modellenmez**.'] },
+      {
+        example: {
+          title: 'Örnek 4: Endüktanslı motorun kutupları',
+          q: '24 V’luk bir DC motorda R_a = 1,2 Ω, L_a = 3 mH, K = 0,06 V·s/rad, J = 4·10⁻⁵ kg·m², sürtünme ihmal. τ_e, τ_m, sönüm oranı ve kapalı (Ω/V) transfer fonksiyonunun kutupları nedir? Boşta son hız kaçtır? Tek zaman sabitli model hız cevabını ne kadar doğru tahmin eder?',
+          given: ['V = 24 V', 'R_a = 1,2 Ω, L_a = 3 mH', 'K = 0,06 V·s/rad', 'J = 4·10⁻⁵ kg·m², B = 0'],
+          steps: [`τ_e = L_a/R_a = ${fmt(Z_TE * 1000, 2)} ms; τ_m = R_a·J/K² = 1,2 × 4·10⁻⁵ / 0,0036 ≈ ${fmt(Z_TM * 1000, 2)} ms.`, `ζ = ½·√(τ_m/τ_e) = ½·√${fmt(Z_TM / Z_TE, 3)} ≈ ${fmt(Z_ZETA, 3)} > 1: aşımsız.`, `Karakteristik denklem s² + s/τ_e + 1/(τ_m·τ_e) = s² + ${fmt(1 / Z_TE, 0)}s + ${fmt(1 / (Z_TM * Z_TE), 0)} = 0.`, `Kökler: s = (−${fmt(1 / Z_TE, 0)} ± √(${fmt(1 / Z_TE ** 2, 0)} − ${fmt(4 / (Z_TM * Z_TE), 0)}))/2 → s₁ = ${mf(Z_P.a, 0)}, s₂ = ${mf(Z_P.b, 0)} 1/s.`, `Son hız: kalıcı halde s → 0, Ω/V = 1/K → ω = 24/0,06 = ${fmt(Z_V / Z_K, 0)} rad/s.`, `Baskın kutup ${mf(Z_P.a, 0)} 1/s ↔ ${fmt(-1000 / Z_P.a, 1)} ms; tek zaman sabitli model τ_m = ${fmt(Z_TM * 1000, 1)} ms öngörür.`],
+          result: `Kutuplar ${mf(Z_P.a, 0)} ve ${mf(Z_P.b, 0)} 1/s, ζ ≈ ${fmt(Z_ZETA, 2)}. τ_m/τ_e yalnız ≈ ${fmt(Z_TM / Z_TE, 1)} olduğu için tek zaman sabitli yaklaşım hızlanmayı ≈ %${fmt((Z_TM * 1000 / (-1000 / Z_P.a) - 1) * 100, 0)} yavaş gösterir; τ_m ≫ τ_e olmadıkça iki kutuplu model kullanılmalıdır.`,
+          verify: [Z_P.a * Z_P.b, 1 / (Z_TM * Z_TE), 1e-9],
+        },
+      },
+      { box: 'design', title: 'Kademeli yol verici', text: 'İster: 48 V, R_a = 0,2 Ω, anma akımı 10 A olan motora, kalkış boyunca akım 10 A ile 20 A arasında kalacak biçimde dirençli yol verici tasarla. Kısıtlar: kademe sayısı en az olsun, her kademede direnç bir kontaktörle kısa devre edilsin. İpucu: kademe değiştirme anında hız (yani E) değişmez; I_min·R_k = I_max·R_{k+1} koşulu dirençleri geometrik bir dizi yapar (oran I_min/I_max). Toplam direnç V/I_max’tan başlar; dizi R_a’ya inene kadar kaç kademe gerektiğini bul ve her kademede ne kadar beklemek gerektiğini τ_m ile tartış.' },
+      { box: 'read', text: 'Chapman, *Electric Machinery Fundamentals*: DC motorlar, yol verme devreleri ve verim. Fitzgerald–Kingsley–Umans, *Electric Machinery*: DC makinelerin dinamik modeli. Nise, *Control Systems Engineering*: elektromekanik sistemlerin transfer fonksiyonu (DC motor).' },
+    ],
+    recap: 'L_a ile model ikinci derecedir: Ω/V = (1/K)/(τ_m·τ_e·s² + τ_m·s + 1); ζ = ½√(τ_m/τ_e), τ_m ≥ 4τ_e ise aşımsız.',
+    check: [
+      { q: 'τ_e = 1 ms, τ_m = 2 ms olan bir motorun hız cevabı aşım yapar mı?', a: 'ζ = ½·√(2/1) ≈ 0,71 < 1: evet, küçük bir aşım (≈ %4) yapar. Tek zaman sabitli model bunu hiç göstermez.' },
+      { q: 'Endüvi endüktansı kalıcı durumdaki hızı ve akımı değiştirir mi?', a: 'Hayır. Kalıcı durumda di/dt = 0 olduğundan L_a’daki gerilim sıfırdır; denklemler V = E + I·R_a’ya iner. L_a yalnız geçici cevabı (akımın yükselme hızını, sönümü) etkiler.' },
+    ],
+  },
+  'l25-hizmoment': {
+    blocks: [
+      { h: 'Derinleşme: alan zayıflatma, kararlılık ve dört bölgeli çalışma' },
+      { p: 'Bu derste K sabit kabul edildi. Yabancı uyartımlı (ayrı uyartım sargılı) makinede ise K = k·Φ, akı Φ de doyum öncesinde uyartım akımı I_f ile orantılıdır; yani K bir **kontrol girişidir**. Hız kontrolü bu yüzden iki bölgede yapılır. **Taban hızın altında** endüvi gerilimi ayarlanır, K anma değerinde tutulur: sargı akımı ısıl sınır I_anma’yı geçemediği için en büyük sürekli moment T = K·I_anma sabittir (**sabit moment bölgesi**). Endüvi gerilimi anma değerine ulaşınca hız ancak K azaltılarak artırılabilir: ω₀ = V/K büyür. Akım yine I_anma ile sınırlı olduğundan izin verilen moment K ile azalır, ama E·I = V·I − I²R_a değişmez: **sabit güç bölgesi**.' },
+      { formula: 'Taban hızın altında:  T_maks = K_anma·I_anma,  P_maks = T_maks·ω\nTaban hızın üstünde:  K = K_anma·ω_b/ω,  T_maks = K·I_anma ∝ 1/ω,  P_maks = E·I_anma ≈ sabit', where: 'ω_b: taban (anma) hız. Alan zayıflatma, pratikte taban hızın 2–4 katına kadar kullanılır; daha ötesinde komütasyon ve mekanik dayanım sınırlar.' },
+      { fig: plot({ series: [{ pts: capPts((x) => (x <= 1 ? 1 : 1 / x)), label: 'T_maks / T_anma' }, { pts: capPts((x) => Math.min(x, 1)), label: 'P_maks / P_anma', dash: true }], x0: 0, x1: 2.5, y0: 0, y1: 1.2, xlabel: 'ω / ω_b', ylabel: 'normalize sınır', vlines: [{ x: 1, label: 'taban hız' }] }), caption: 'Yabancı uyartımlı DC motorun sürekli çalışma sınırları: taban hıza kadar sabit moment (gerilim kontrolü), üstünde sabit güç (alan zayıflatma). Bu model simülatörde kurulmaz; K orada sabittir.' },
+      { p: '**Çalışma noktasının kararlılığı.** Kesişim noktası her zaman kalıcı değildir. Hız küçük bir δω kadar artsın: J·dδω/dt = (dT_m/dω − dT_y/dω)·δω. Parantez negatifse sapma söner. Kararlılık koşulu: **dT_m/dω < dT_y/dω**. Sabit mıknatıslı motorda dT_m/dω = −K²/R_a < 0 olduğundan sabit moment, viskoz ve fan (T ∝ ω²) yüklerinin hepsiyle kararlıdır. Kararsızlık ise, örneğin endüvi reaksiyonunun akıyı azalttığı ve karakteristiğin yükselen bir eğime döndüğü makinelerde görülür.' },
+      { list: ['**Dinamik (direnç) fren:** endüvi kaynaktan ayrılıp bir dirence bağlanır; E akımı sürer, kinetik enerji dirençte ısıya döner. Hız düştükçe E ve fren momenti azalır.', '**Ters akım freni (plugging):** endüvi geriliminin yönü çevrilir; akım başta (V + E)/R_a olur, kalkış akımından da büyüktür. Seri direnç şarttır ve motor sıfır hızda ayrılmazsa ters yönde döner.', '**Rejeneratif fren:** E > V yapılır (V düşürülür ya da yük hızı artırır); enerji kaynağa döner. II. ve IV. bölgeler, dört bölgeli bir sürücü (H-köprü ya da çift tristör köprüsü) ister.'] },
+      {
+        example: {
+          title: 'Örnek 4: Alan zayıflatma ile taban hızın üstü',
+          q: 'Yabancı uyartımlı 220 V’luk bir DC motorda R_a = 0,5 Ω, anma endüvi akımı 20 A ve anma uyartımında K = 1,0 V·s/rad. (a) Anma çalışmasında hız, moment ve mekanik güç nedir? (b) Uyartım K = 0,8’e düşürülür ve yük, endüvi akımı yine 20 A olacak biçimde ayarlanırsa hız, moment ve güç ne olur? (c) Yük momenti anma değerinde kalsaydı endüvi akımı ne olurdu?',
+          given: ['V = 220 V, R_a = 0,5 Ω', 'I_anma = 20 A', 'K_anma = 1,0, K₂ = 0,8 V·s/rad'],
+          steps: [`(a) E = 220 − 20 × 0,5 = ${fmt(W_EN, 0)} V, ω = E/K = ${fmt(W_WN, 0)} rad/s, T = K·I = ${fmt(W_TN, 0)} N·m, P = T·ω = ${fmt(W_PN, 0)} W.`, `(b) Akım aynı olduğundan E = ${fmt(W_EN, 0)} V değişmez; ω = ${fmt(W_EN, 0)}/0,8 = ${fmt(W_W2, 1)} rad/s.`, `T = 0,8 × 20 = ${fmt(W_T2, 0)} N·m; P = ${fmt(W_T2, 0)} × ${fmt(W_W2, 1)} = ${fmt(W_P2, 0)} W: güç aynı.`, `(c) T = ${fmt(W_TN, 0)} N·m için I = T/K = ${fmt(W_TN, 0)}/0,8 = ${fmt(W_I3, 0)} A: anma akımının %${fmt((W_I3 / W_IN - 1) * 100, 0)} fazlası, sargı aşırı ısınır.`],
+          result: `Alan %20 zayıflatılınca hız %25 artar (${fmt(W_W2, 1)} rad/s), izin verilen moment %20 azalır ve güç ${fmt(W_P2, 0)} W’ta kalır. Sabit momentli bir yük bu bölgede sürekli taşınamaz.`,
+          verify: [W_P2, 4200, 1e-9],
+        },
+      },
+      { box: 'design', title: 'Konveyör sürücüsü', text: 'İster: 24 V’luk akü ile beslenen bir konveyör, 1,5 N·m sabit yük momentinde 100–250 rad/s arasında kademesiz hız ayarı istiyor; yük 0 ile 1,5 N·m arasında değişince hız en çok %5 değişmeli. Kısıtlar: sürücü yalnız endüvi gerilimini ayarlayabilir (alan sabit mıknatıs), akü gerilimi deşarjda 21 V’a iner. Yaklaşım: en yüksek hız ve en düşük akü geriliminden K’nin üst sınırını, %5 regülasyondan R_a/K² eğiminin üst sınırını bul; ikisini sağlayan bir (K, R_a) aralığı var mı? Yoksa hız geri beslemesi (27. seviye) nasıl yardım eder?' },
+      { box: 'read', text: 'Chapman, *Electric Machinery Fundamentals*: DC motorların hız kontrolü ve alan zayıflatma. Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: DC motor sürücüleri ve dört bölgeli çalışma. Fitzgerald–Kingsley–Umans, *Electric Machinery*: DC makinelerin hız–moment karakteristikleri.' },
+    ],
+    recap: 'Taban hızın altında gerilimle sabit moment, üstünde alan zayıflatmayla sabit güç; çalışma noktası dT_m/dω < dT_y/dω ise kararlıdır.',
+    check: [
+      { q: 'Alan zayıflatma bölgesinde en büyük sürekli moment neden hızla ters orantılı düşer?', a: 'Endüvi akımı ısıl sınırla I_anma’da kalır; hızı artırmak için K = V/ω küçültülür, moment T = K·I_anma da aynı oranda küçülür. Çarpım T·ω ≈ E·I_anma sabit kalır.' },
+      { q: 'Bir fan yükü (T_y = b·ω²) sabit mıknatıslı DC motorla kararlı çalışır mı?', a: 'Evet: dT_m/dω = −K²/R_a < 0 ve dT_y/dω = 2bω > 0, yani dT_m/dω < dT_y/dω her zaman sağlanır; hız sapmaları söner.' },
+    ],
+  },
+  'l25-pwm': {
+    blocks: [
+      { h: 'Derinleşme: bipolar ve unipolar PWM, akım dalgalılığı ve kayıplar' },
+      { p: 'H-köprü iki farklı biçimde kıyılabilir. **Bipolar PWM**’de çaprazlar birlikte anahtarlanır: yük gerilimi +V ile −V arasında gidip gelir ve ortalaması V_o = (2D − 1)·V’dir; D = 0,5’te motor durur ama akım en büyük dalgalılıkla salınır. **Unipolar PWM**’de iki kol ayrı (biri D, öbürü 1 − D ile, kaydırılmış) anahtarlanır: yük gerilimi +V ile 0 (ya da 0 ile −V) arasında, anahtarlama frekansının **iki katında** değişir. Bu derste kullandığımız “bir kol sabit, öbürü PWM” düzeni de +V ile 0 arasında çalışır, ama frekansı f’dir.' },
+      { steps: ['Endüvi denklemini dalgalılık için yaz: L·di/dt = v(t) − E − R·i ≈ v(t) − V_o (R·i ve E ortalamaya göre yavaş değişir, E + R·I = V_o).', 'Bipolar: iletim aralığında (D·T) v = +V; akım artışı ΔI = (V − V_o)·D·T/L. V_o = (2D − 1)V konunca ΔI = 2V·D(1 − D)/(L·f) = V·(1 − m²)/(2L·f), m = V_o/V.', 'Unipolar: v, +V ile 0 arasında 2f frekansında, etkin doluluk m ile değişir: ΔI = V·m(1 − m)/(L·2f).', 'Tek anahtarlı kıyıcı (+V ile 0, frekans f): ΔI = V·m(1 − m)/(L·f).', 'En kötü durumlar: bipolar m = 0’da V/(2Lf), unipolar m = 0,5’te V/(8Lf). Aynı anahtarlama frekansında unipolar dalgalılık en çok dörtte biri kadardır.'] },
+      { fig: plot({ series: [{ pts: ripPts((m) => (1 - m * m) / 2), label: 'bipolar' }, { pts: ripPts((m) => (Math.abs(m) * (1 - Math.abs(m))) / 2), label: 'unipolar', dash: true }, { pts: ripPts((m) => m * (1 - m), 0), label: 'tek anahtar (I. bölge)' }], x0: -1, x1: 1, y0: 0, y1: 0.55, xlabel: 'm = V_o / V', ylabel: 'ΔI · L·f / V', ticksX: [-1, -0.5, 0, 0.5, 1] }), caption: 'Aynı L ve f ile tepe-tepe akım dalgalılığı. Bipolar PWM sıfır hız civarında en kötüdür; unipolar PWM her yerde en iyisidir.' },
+      { p: '**Kesintili iletim.** Tek anahtarlı kıyıcıda (serbest geçiş diyotlu) ortalama akım ΔI/2’nin altına düşerse akım periyodun bir kısmında sıfırda kalır. O aralıkta motor uçlarında zıt EMK görünür ve V_o = D·V bağıntısı bozulur: hafif yükte motor beklenenden hızlı döner. Sınır ortalama akımı I_b = ΔI/2’dir. Üst ve alt MOSFET’in tamamlayıcı (senkron) anahtarlandığı H-köprüde ise akım sıfırda durmaz, ters yöne geçer; bağıntı her yükte geçerli kalır.' },
+      { formula: 'P_iletim = 2·R_on·I_rms²,   I_rms² = I² + ΔI²/12        P_anahtarlama ≈ ½·V·I·(t_r + t_f)·f   (anahtarlanan her kol için)', where: 'Üçgen dalgalılığın RMS katkısı ΔI/(2√3)’tür. Anahtarlama kaybı frekansla, iletim kaybı akımın karesiyle büyür; en iyi frekans ikisinin toplamını, motor ısınmasını ve duyulabilir gürültüyü birlikte gözeten bir uzlaşmadır. Diyotun ters toparlanma kaybı ve ölü zaman bu formüle girmez; bunlar **simülatörde modellenmez**.' },
+      {
+        example: {
+          title: 'Örnek 4: Unipolar mı bipolar mı?',
+          q: '48 V’luk bir H-köprü, R_a = 0,4 Ω, L_a = 1 mH, K = 0,1 V·s/rad olan motoru f = 10 kHz ile sürüyor; motor 300 rad/s’de ortalama 8 A çekiyor. Gereken ortalama gerilimi, bipolar ve unipolar PWM için doluluk oranlarını ve tepe-tepe akım dalgalılığını bul. MOSFET’ler için R_on = 15 mΩ, t_r + t_f = 100 ns ise unipolar çalışmada iletim ve anahtarlama kaybı kaçtır?',
+          given: ['V = 48 V, f = 10 kHz', 'R_a = 0,4 Ω, L_a = 1 mH, K = 0,1', 'ω = 300 rad/s, I = 8 A', 'R_on = 15 mΩ, t_r + t_f = 100 ns'],
+          steps: [`E = 0,1 × 300 = ${fmt(U_E, 0)} V; V_o = E + I·R_a = ${fmt(U_E, 0)} + 8 × 0,4 = ${fmt(U_VO, 1)} V; m = ${fmt(U_VO, 1)}/48 ≈ ${fmt(U_M, 4)}.`, `Bipolar: D = (1 + m)/2 ≈ ${fmt(U_DB, 4)}; ΔI = 2·48·D(1 − D)/(L·f) ≈ ${fmt(U_RB, 3)} A.`, `Unipolar: kol doluluk oranları ${fmt(U_DB, 3)} ve ${fmt(1 - U_DB, 3)}, yükte etkin doluluk m; ΔI = 48·m(1 − m)/(L·2f) ≈ ${fmt(U_RU, 3)} A.`, `İletim kaybı (unipolar): 2 × 0,015 × (8² + ${fmt(U_RU, 3)}²/12) ≈ ${fmt(U_PC, 3)} W.`, `Anahtarlama kaybı: iki kol × ½ × 48 × 8 × 100 ns × 10 kHz ≈ ${fmt(U_PSW, 3)} W.`],
+          result: `Unipolar PWM dalgalılığı ${fmt(U_RB, 2)} A’den ${fmt(U_RU, 2)} A’e indirir (≈ ${fmt(U_RB / U_RU, 1)} kat). Toplam yarı iletken kaybı ≈ ${fmt(U_PC + U_PSW, 2)} W, motora giden ≈ ${fmt(U_VO * U_I, 0)} W’ın yüzde birinden az.`,
+          verify: [U_RB, ((U_V - U_VO) * U_DB) / (U_L * U_F), 1e-9],
+        },
+      },
+      { box: 'design', title: 'Robot tekerleği için sürücü', text: 'İster: 12 V, en çok 5 A’lik bir redüktörlü motoru (R_a = 0,6 Ω, L_a = 0,4 mH) iki yönde süren köprü; anma akımında tepe-tepe dalgalılık ortalamanın %10’unu geçmesin, PWM duyulmasın, sürücü kaybı 1 W’ı aşmasın. Kısıtlar: MOSFET kapısı bir mikrodenetleyici zamanlayıcısından sürülecek, ölü zaman en az 200 ns. Yaklaşım: dalgalılık formülünden unipolar ve bipolar için gereken en küçük f’yi bul, 20 kHz üstü koşuluyla karşılaştır; seçtiğin frekansta R_on ve geçiş süresinden kaybı hesapla, ölü zamanın en düşük doluluk oranlarında yarattığı gerilim hatasını tartış.' },
+      { box: 'read', text: 'Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: tam köprü DC-DC dönüştürücü, bipolar ve unipolar anahtarlama, DC motor sürücüleri. Erickson–Maksimović, *Fundamentals of Power Electronics*: endüktörün volt-saniye dengesi ve dalgalılık hesabı. Horowitz–Hill, *The Art of Electronics*: güç anahtarlama ve motor sürme.' },
+    ],
+    recap: 'Bipolar PWM: V_o = (2D − 1)V, ΔI = V(1 − m²)/(2Lf); unipolar PWM yük frekansını ikiye katlar, dalgalılık en çok V/(8Lf). Kayıp = iletim (I_rms²) + anahtarlama (∝ f).',
+    check: [
+      { q: 'Bipolar PWM ile D = 0,5’te motor ne yapar ve neden bu durum verimsizdir?', a: 'V_o = (2·0,5 − 1)V = 0: motor durur, ama yük +V ile −V arasında kıyılmaya devam eder; akım en büyük dalgalılıkla (V/(2Lf)) salınır ve moment üretmeden R_a’da ve anahtarlarda kayıp yaratır.' },
+      { q: 'Tek anahtarlı kıyıcıda kesintili iletime girilince hafif yükte motor neden hesaplanandan hızlı döner?', a: 'Akımın sıfır olduğu aralıkta motor uçlarında 0 değil zıt EMK E görünür; ortalama uç gerilimi D·V’den büyük olur, dolayısıyla E ve hız da büyür.' },
+    ],
+  },
+  'l25-bldc': {
+    blocks: [
+      { h: 'Derinleşme: faz büyüklükleri, vektör kontrol ve en yüksek verim noktası' },
+      { p: 'Altı adımlı sürüşte her an yıldız bağlı iki faz seri iletimdedir; bu yüzden ESC’nin “gördüğü” direnç **faz–faz** direncidir: R_m = 2·R_faz. KV de faz–faz zıt EMK’dan ölçülür. Zıt EMK’sı yamuk (trapez) olan motor altı adımla, sinüs olan motor (PMSM) sinüs akımlarla en düzgün momenti verir. Yamuk EMK’lı motor altı adımla sürülünce her komütasyonda akım bir fazdan ötekine anında geçemez (sargı endüktansı); bu, elektriksel periyotta altı kez **moment dalgalanması** demektir.' },
+      { p: '**Vektör (alan yönlendirmeli) kontrol, FOC.** Üç faz akımı önce iki eksenli bir düzleme (Clarke dönüşümü), sonra rotorla birlikte dönen d–q eksenlerine (Park dönüşümü) taşınır. Dönen eksende sinüs akımlar DC büyüklüklere dönüşür: i_d akıyı, i_q momenti belirler. Böylece AC makine, fırçalı DC makine gibi iki bağımsız DC büyüklükle kontrol edilir. Moment, kutup çifti sayısı p_ç ve mıknatıs akı bağı λ_m ile **T = (3/2)·p_ç·λ_m·i_q** olur (genlik korumalı Park dönüşümüyle). Drone ESC’lerinin çoğu altı adımlı çalışır; elektrikli araç ve servo sürücüleri FOC kullanır. FOC ve faz dalga biçimleri **simülatörde modellenmez**.' },
+      { p: '**En yüksek verim akımı.** Ders boyunca kullandığımız modelde giriş gücü V·I, mile giden güç E·(I − I₀) = (V − I·R)(I − I₀)’dır. Verim iki çarpana ayrılır: η = (1 − I·R/V)·(1 − I₀/I). Birinci çarpan (bakır kaybı) akımla azalır, ikincisi (boşta kayıp) akımla artar; çarpımın en büyük olduğu akım türevle bulunur.' },
+      { formula: 'η(I) = (1 − I·R_m/V)·(1 − I₀/I)        I* = √(V·I₀ / R_m)        η_maks = (1 − √(I₀·R_m/V))²', where: 'Türetme: dη/dI = 0 ⇒ −R_m·I² + V·I₀ = 0. I* akımında bakır kaybı I*²·R_m, boşta kayba V·I₀ eşittir: trafodaki “değişen kayıp = sabit kayıp” kuralının aynısı. Model I₀’ı hızdan bağımsız alır; gerçekte demir ve sürtünme kayıpları hızla artar, bu yüzden sonuç yalnız bir tahmindir.' },
+      { fig: plot({ series: [8, 12, 16].map((V) => ({ pts: etaPts(V), label: `V_m = ${V} V`, dash: V === 8 })), x0: 0, x1: 60, y0: 0, y1: 100, xlabel: 'Motor akımı I (A)', ylabel: 'η (%)' }), caption: 'Ders motorunun (2207 2450KV, R_m = 52 mΩ, I₀ = 1,3 A) modelden hesaplanan verimi. Tepe, I* = √(V·I₀/R_m)’de; gerilim yükseldikçe tepe hem büyür hem sağa kayar. Pervane bu tepenin çok sağında çalıştırılırsa kayıplar hızla artar.' },
+      {
+        example: {
+          title: 'Örnek 4: Başka bir motorun en verimli noktası',
+          q: '2306 1950KV bir motorda faz–faz direnci R_m = 60 mΩ ve boşta akım I₀ = 1,1 A. Motor V_m = 16 V ile sürülüyor. K_t’yi, en yüksek verimin elde edildiği akımı, bu noktadaki verimi, devri ve mil gücünü bul.',
+          given: ['KV = 1950 dev/dk/V', 'R_m = 0,06 Ω, I₀ = 1,1 A', 'V_m = 16 V'],
+          steps: [`K_t = 60/(2π × 1950) ≈ ${fmt(N_KT * 1000, 3)} mN·m/A.`, `I* = √(16 × 1,1 / 0,06) ≈ ${fmt(N_IOPT, 2)} A.`, `E = 16 − ${fmt(N_IOPT, 2)} × 0,06 ≈ ${fmt(N_V - N_IOPT * N_R, 3)} V; n = 1950 × E ≈ ${fmt(N_RPM, 0)} dev/dk.`, `P_mil = E·(I* − I₀) ≈ ${fmt(N_V - N_IOPT * N_R, 2)} × ${fmt(N_IOPT - N_I0, 2)} ≈ ${fmt(N_PM, 0)} W; P_giriş = 16 × ${fmt(N_IOPT, 2)} ≈ ${fmt(N_V * N_IOPT, 0)} W.`, `η = ${fmt(N_PM, 0)} / ${fmt(N_V * N_IOPT, 0)} ≈ %${fmt(N_ETA * 100, 1)}; moment T = K_t·(I* − I₀) ≈ ${fmt(N_KT * (N_IOPT - N_I0) * 1000, 0)} mN·m.`],
+          result: `En verimli nokta ≈ ${fmt(N_IOPT, 1)} A’de, verim ≈ %${fmt(N_ETA * 100, 1)}. Bu akımda bakır kaybı (${fmt(N_IOPT ** 2 * N_R, 1)} W) boşta kayba (${fmt(N_V * N_I0, 1)} W) eşittir.`,
+          verify: [N_ETA, (1 - Math.sqrt((N_I0 * N_R) / N_V)) ** 2, 1e-9],
+        },
+      },
+      { box: 'design', title: 'Uzun uçuşlu drone için motor–pervane seçimi', text: 'İster: 1,2 kg kalkış ağırlıklı, 4S (14,8 V) pilli bir dört rotorlu; askıda (hover) motor başına ≈ 3 N itki, askıda gaz %40–55 arasında olsun ve motor en verimli akımına yakın çalışsın. Kısıtlar: pervane çapı en çok 7″, ESC akım sınırı 35 A. Yaklaşım: askıda itkiden pervane devrini ve akımı (katalog eğrisi ya da Q ∝ n² modeli) tahmin et; I* = √(V·I₀/R_m) ile karşılaştırarak KV’yi seç. Yüksek KV + küçük pervane ile düşük KV + büyük pervane seçeneklerini askıda verim ve en yüksek itki açısından tartış.' },
+      { box: 'read', text: 'Chapman, *Electric Machinery Fundamentals*: AC makinelerin temelleri, döner alan, senkron ve asenkron motorlar. Krishnan, *Electric Motor Drives: Modeling, Analysis, and Control*: fırçasız DC ve sabit mıknatıslı senkron motor sürücüleri, vektör kontrol. Hanselman, *Brushless Permanent Magnet Motor Design*: zıt EMK biçimi, moment dalgalanması ve motor sabitleri.' },
+    ],
+    recap: 'Verim η = (1 − I·R_m/V)(1 − I₀/I) en büyük değerine I* = √(V·I₀/R_m)’de ulaşır; FOC, d–q eksenlerinde AC motoru DC motor gibi kontrol eder (T ∝ i_q).',
+    check: [
+      { q: 'Yıldız bağlı bir BLDC’nin faz direnci 26 mΩ ise altı adımlı ESC hesabında hangi direnç kullanılır?', a: 'Her an iki faz seri iletimde olduğundan faz–faz direnci: R_m = 2 × 26 = 52 mΩ.' },
+      { q: 'V = 20 V, I₀ = 2 A, R_m = 0,1 Ω olan motorun en yüksek verimi ve bu akım kaçtır?', a: 'I* = √(20 × 2 / 0,1) = 20 A; η_maks = (1 − √(2 × 0,1/20))² = (1 − 0,1)² = %81.' },
+    ],
+  },
+};
+
+/** Derinleşme bloklarını recap’ten önce ekler; recap’e 1 madde, check’e sorular ekler. */
+function deepen(th, add) {
+  for (const [id, d] of Object.entries(add)) {
+    const L = th[id];
+    L.splice(L.findIndex((b) => b.recap), 0, ...d.blocks);
+    L.find((b) => b.recap).recap.push(d.recap);
+    L.find((b) => b.check).check.push(...d.check);
+  }
+}
+
+deepen(THEORY, DEEP);

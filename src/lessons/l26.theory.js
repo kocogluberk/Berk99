@@ -99,9 +99,9 @@ const E1_VM = 12 * Math.SQRT2;
 
 const E1_HALF = E1_VM / Math.PI;
 
-const E1_HALFD = (E1_VM - 0.7) / Math.PI;
+const E1_HALFD = E1_VM / Math.PI - 0.7 / 2;
 
- // tek diyot, yaklaşık
+ // tek diyot: çıkış iletimde V_D kadar düşük, diyot yarım periyot iletir → ortalamadan ≈ V_D/2 eksilir
 const E1_I = (E1_HALFD / 100) * 1000;
 
  // mA
@@ -276,7 +276,7 @@ export const THEORY = {
           title: 'Örnek 1: Tek diyotlu şarj devresi',
           q: '12 V (RMS) trafo, tek 1N4007 diyot ve 100 Ω yük. İdeal ve diyot düşümlü ortalama gerilimi, ortalama yük akımını ve diyotun ters tepe gerilimini (PIV) bul.',
           given: ['V_rms = 12 V', 'V_D ≈ 0,7 V', 'R = 100 Ω'],
-          steps: [`V_m = 12 · √2 ≈ ${fmt(E1_VM)} V.`, `İdeal: V_ort = V_m/π ≈ ${fmt(E1_HALF)} V.`, `Diyot iletirken tepe V_D kadar azalır; yaklaşık V_ort ≈ (V_m − V_D)/π ≈ ${fmt(E1_HALFD)} V.`, `I_ort = V_ort / R ≈ ${fmt(E1_I, 1)} mA.`, `Negatif tepede diyot tıkar ve kaynağın tamamını taşır: PIV = V_m ≈ ${fmt(E1_VM, 1)} V. 1N4007’nin 1000 V’luk sınırı rahatça yeter.`],
+          steps: [`V_m = 12 · √2 ≈ ${fmt(E1_VM)} V.`, `İdeal: V_ort = V_m/π ≈ ${fmt(E1_HALF)} V.`, `Diyot iletirken çıkış her an V_D kadar düşüktür ve diyot periyodun yaklaşık yarısında iletir; ortalamadan ≈ V_D/2 eksilir: V_ort ≈ V_m/π − V_D/2 ≈ ${fmt(E1_HALFD)} V.`, `I_ort = V_ort / R ≈ ${fmt(E1_I, 1)} mA.`, `Negatif tepede diyot tıkar ve kaynağın tamamını taşır: PIV = V_m ≈ ${fmt(E1_VM, 1)} V. 1N4007’nin 1000 V’luk sınırı rahatça yeter.`],
           result: `Ortalama ≈ ${fmt(E1_HALFD)} V, akım ≈ ${fmt(E1_I, 1)} mA, PIV ≈ ${fmt(E1_VM, 1)} V.`,
           verify: [E1_HALF, 5.4019, 0.001],
         },
@@ -561,3 +561,277 @@ export const THEORY = {
       },
     ],
 };
+
+// ================================================================ derinleşme (üniversite düzeyi ekler)
+// Her derse recap'ten önce eklenen bloklar; sayılar aşağıdaki sabitlerden hesaplanır.
+const W50 = 2 * Math.PI * 50;
+const deg = (r) => (r * 180) / Math.PI;
+/** [a, b] aralığında f’nin sayısal ortalaması (orta nokta kuralı). */
+const mean = (f, a, b, n = 6000) => Array.from({ length: n }, (_, k) => f(a + ((b - a) * (k + 0.5)) / n)).reduce((s, v) => s + v, 0) / n;
+
+// 26.1: q darbeli doğrultucu (V_m: darbeleri oluşturan gerilimin tepesi)
+const qAvg = (q) => (q / Math.PI) * Math.sin(Math.PI / q);
+const qRms = (q) => Math.sqrt(0.5 + (q / (4 * Math.PI)) * Math.sin((2 * Math.PI) / q));
+const Q_ROWS = Array.from([2, 3, 6, 12], (q) => [
+  { 2: 'Tek fazlı köprü', 3: 'Üç fazlı yarım dalga', 6: 'Üç fazlı köprü', 12: '12 darbeli (iki köprü)' }[q],
+  String(q),
+  fmt(qAvg(q), 4),
+  fmt(qRms(q), 4),
+  `%${fmt(Math.sqrt((qRms(q) / qAvg(q)) ** 2 - 1) * 100, 1)}`,
+  `${50 * q} Hz`,
+]);
+// Örnek 4: 400 V, 50 Hz üç fazlı köprü, R = 20 Ω, L_s = 1 mH/faz, diyot V_F0 = 0,8 V, r_d = 10 mΩ
+const R4_VLL = 400;
+const R4_R = 20;
+const R4_LS = 1e-3;
+const R4_VF = 0.8;
+const R4_RD = 0.01;
+const R4_VM = R4_VLL * Math.SQRT2;
+const R4_VD0 = (3 * R4_VM) / Math.PI;
+const R4_RX = (3 / Math.PI) * W50 * R4_LS;
+const R4_VD = (R4_VD0 - 2 * R4_VF) / (1 + (R4_RX + 2 * R4_RD) / R4_R);
+const R4_ID = R4_VD / R4_R;
+const R4_MU = deg(Math.acos(1 - (2 * W50 * R4_LS * R4_ID) / R4_VM));
+const R4_PD = 2 * (R4_VF * R4_ID + R4_RD * R4_ID ** 2);
+const R4_NUM = mean((t) => Math.max(...[0, 1, 2, 3, 4, 5].map((k) => R4_VM * Math.sin(t - (k * Math.PI) / 3))), 0, 2 * Math.PI);
+
+// 26.2: ideal kaynaklı tam dalga tepe doğrultucunun kesin çözümü (V_m = 1, akımlar V_m/R biriminde)
+function capExact(wrc) {
+  const toff = Math.PI - Math.atan(wrc);
+  const vOff = Math.sin(toff);
+  const vc = (t) => vOff * Math.exp(-(t - toff) / wrc);
+  let lo = Math.PI;
+  let hi = 1.5 * Math.PI;
+  for (let i = 0; i < 80; i++) {
+    const m = (lo + hi) / 2;
+    if (Math.sin(m - Math.PI) < vc(m)) lo = m;
+    else hi = m;
+  }
+  const ton = lo;
+  const phi = ton - Math.PI;
+  const N = 6000;
+  let sv = 0;
+  let sd2 = 0;
+  let sc2 = 0;
+  for (let k = 0; k < N; k++) {
+    const t = ton + (Math.PI * (k + 0.5)) / N;
+    const on = t <= toff + Math.PI;
+    const v = on ? Math.sin(t - Math.PI) : vOff * Math.exp(-(t - Math.PI - toff) / wrc);
+    const iD = on ? wrc * Math.cos(t - Math.PI) + v : 0;
+    sv += v;
+    sd2 += iD * iD;
+    sc2 += (iD - v) ** 2;
+  }
+  const vavg = sv / N;
+  return { dv: 1 - Math.sin(phi), thc: deg(toff + Math.PI - ton), vavg, ipk: wrc * Math.cos(phi) + Math.sin(phi), idrms: Math.sqrt(sd2 / N), icrms: Math.sqrt(sc2 / N), gap: Math.sin(phi) - vc(ton) };
+}
+const C_ROWS = Array.from([5, 10, 20, 50, 100, 200], (w) => {
+  const c = capExact(w);
+  return [String(w), `%${fmt(c.dv * 100, 1)}`, `%${fmt((Math.PI / w) * 100, 1)}`, `${fmt(c.thc, 1)}°`, fmt(c.ipk / c.vavg, 1), fmt(c.icrms / c.vavg, 2)];
+});
+const F4_VM = 20;
+const F4_R = 20;
+const F4_C = 2200e-6;
+const F4_WRC = W50 * F4_R * F4_C;
+const F4 = capExact(F4_WRC);
+const F4_IAVG = (F4.vavg * F4_VM) / F4_R;
+const F4_ESR = 0.05;
+
+// 26.3: tek fazlı tam kontrollü köprü, sürekli akım, kaynak endüktansı
+const S4_VS = 230;
+const S4_VM = S4_VS * Math.SQRT2;
+const S4_ID = 15;
+const S4_LS = 2e-3;
+const S4_E = 150;
+const S4_RA = 1;
+const S4_VD = S4_E + S4_ID * S4_RA;
+const S4_DX = (2 / Math.PI) * W50 * S4_LS * S4_ID;
+const S4_COSA = (S4_VD + S4_DX) / ((2 * S4_VM) / Math.PI);
+const S4_A = Math.acos(S4_COSA);
+const S4_AMU = Math.acos(S4_COSA - (2 * W50 * S4_LS * S4_ID) / S4_VM);
+const S4_MU = S4_AMU - S4_A;
+// örtüşme sırasında çıkış 0, sonra v = V_m·sin θ (θ: α + μ … π + α)
+const S4_NUM = mean((t) => (t < S4_AMU ? 0 : S4_VM * Math.sin(t)), S4_A, S4_A + Math.PI);
+const S4_PF = 0.9 * Math.cos(S4_A + S4_MU / 2);
+const ctlPts = (f) => Array.from({ length: 181 }, (_, a) => [a, f((a * Math.PI) / 180)]);
+
+// 26.4: Foster ısıl ağı (θ °C/W, τ s): jonksiyon–kılıf iki kademe, kılıf–soğutucu, soğutucu–hava
+const FOSTER = [
+  [0.5, 0.002],
+  [4.5, 0.4],
+  [1, 5],
+  [10, 200],
+];
+const zth = (t) => FOSTER.reduce((s, [th, tau]) => s + th * (1 - Math.exp(-t / tau)), 0);
+const H4_P = 3;
+const H4_TA = 35;
+const H4_TJ = (t) => H4_TA + H4_P * zth(t);
+const H4_PP = 20;
+const H4_TP = 0.01;
+const H4_SUM = FOSTER.reduce((s, [th]) => s + th, 0);
+
+// 26.5: yarı kare dalga (her yarım periyotta δ genişlikli darbe)
+const qsq = (n, dDeg) => ((4 / (n * Math.PI)) * Math.sin((n * dDeg * Math.PI) / 360));
+const qsqThd = (dDeg) => Math.sqrt(dDeg / 180 - (qsq(1, dDeg) / Math.SQRT2) ** 2) / (Math.abs(qsq(1, dDeg)) / Math.SQRT2);
+const QS_ROWS = Array.from([1, 3, 5, 7, 9, 11], (n) => [`${n}. (${50 * n} Hz)`, fmt(Math.abs(qsq(n, 180)), 3), fmt(Math.abs(qsq(n, 120)), 3), fmt(Math.abs(qsq(n, 144)), 3)]);
+const V4_DC = 24;
+const V4_V1 = 18;
+const V4_D = (2 * Math.asin((V4_V1 * Math.PI * Math.SQRT2) / (4 * V4_DC)) * 180) / Math.PI;
+const V4_VRMS = V4_DC * Math.sqrt(V4_D / 180);
+const V4_THD = qsqThd(V4_D);
+const V4_SER = Math.sqrt(Array.from({ length: 2000 }, (_, k) => 2 * k + 3).reduce((s, n) => s + qsq(n, V4_D) ** 2, 0)) / Math.abs(qsq(1, V4_D));
+
+const DEEP = {
+  'l26-dogrultucu': {
+    blocks: [
+      { h: 'Derinleşme: kaynak endüktansı, güç faktörü ve çok fazlı doğrultucular' },
+      { p: 'İdeal analizde akım bir diyot çiftinden ötekine anında geçti. Gerçek kaynağın (trafonun kaçak reaktansı, hat) bir **L_s** endüktansı vardır ve akım sıçrayamaz. Sıfır geçişinden sonra bir süre dört diyot birlikte iletir; bu **örtüşme (komütasyon) açısı μ** boyunca çıkış gerilimi sıfırdır (tek fazlı köprü). Gerilim–zaman alanından kaybedilen kısım, yük akımıyla orantılı bir DC düşüm olarak görünür: çıkış, iç direnci olan bir kaynak gibi davranır. Ama bu “direnç” ısı üretmez; enerji L_s’te depolanıp geri verilir.' },
+      { formula: 'Tek fazlı köprü:  V_d = 0,9·V_s − (2/π)·ω·L_s·I_d        cos μ = 1 − 2ω·L_s·I_d / V_m\nÜç fazlı köprü:   V_d = 1,35·V_HH − (3/π)·ω·L_s·I_d      cos μ = 1 − 2ω·L_s·I_d / (√2·V_HH)', where: 'V_s: faz (trafo sekonderi) RMS gerilimi, V_HH: hat–hat RMS gerilimi, L_s: faz başına kaynak endüktansı, I_d: DC tarafta sabit (iyi süzülmüş) kabul edilen akım. Türetme: örtüşme sırasında kaybolan alan V_m·(1 − cos μ) ile L_s’teki akım değişiminin volt-saniyesi 2ω·L_s·I_d eşitlenir.' },
+      { p: '**Güç faktörü.** PF = P / (V_s·I_s,rms). Köprü saf dirençli bir yükü beslerken AC taraftaki akım sinüsün kendisidir: PF = 1. Yarım dalgada ise akım yalnız pozitif alternansta akar: I_s,rms = V_m/(2R), P = V_m²/(4R), V_s = V_m/√2 ⇒ PF = 1/√2 ≈ 0,707. Faz kayması olmadığı hâlde güç faktörü düşüktür, çünkü akımda DC bileşen ve harmonikler vardır. 26.2’deki kondansatörlü doğrultucu sivri darbe akımları yüzünden PF’yi 0,5–0,7’ye düşürür; büyük cihazlarda bu yüzden **güç faktörü düzeltme (PFC)** devresi zorunludur. Örtüşme ve PFC **simülatörde modellenmez** (AC kaynak 0,2 Ω iç dirençli idealdir).' },
+      { p: '**Diyotun gerçek modeli.** Shockley denklemi V_D = n·V_T·ln(I/I_S)’dir: akım on kat artınca düşüm yalnız n·V_T·ln 10 ≈ 60–120 mV artar. Güç diyotlarında buna gövde ve bağlantıların omik direnci eklenir; büyük akımda baskın olan budur. Kayıp hesabı için parçalı doğrusal model V_D ≈ V_F0 + r_d·i kullanılır ve **P_D = V_F0·I_ort + r_d·I_rms²** olur: eşik kısmı ortalama, direnç kısmı etkin akımla ısınır.' },
+      { list: ['**q darbeli doğrultucu:** bir periyotta q eşit tümsek. V_ort = V_m·(q/π)·sin(π/q), V_rms² = V_m²·[½ + (q/4π)·sin(2π/q)], dalgalanma frekansı q·f.', 'q = 2 tek fazlı köprüdür ve 2V_m/π’yi verir; q = 6 (üç fazlı köprü) çıkışı 3V_m/π = 1,35·V_HH’ye ve dalgalanma faktörünü ≈ %4’e indirir: çoğu zaman kondansatör gerekmez.', 'AC taraftaki akım harmonikleri 6 darbede 5., 7., 11., 13. (6k ± 1) sıradadır; 12 darbede (iki köprü, biri Y biri Δ trafodan) 5 ve 7 birbirini götürür.'] },
+      { table: { head: ['Devre', 'q', 'V_ort / V_m', 'V_rms / V_m', 'Dalgalanma r', 'Dalgalanma frekansı'], rows: Q_ROWS } },
+      { caption: 'Darbe sayısı arttıkça çıkış düzleşir. Üç fazlı devrelerde V_m hat–hat geriliminin tepesidir. Değerler genel formülden hesaplanmıştır.' },
+      {
+        example: {
+          title: 'Örnek 4: Üç fazlı köprüde örtüşme ve diyot kaybı',
+          q: '400 V (hat–hat), 50 Hz şebekeden üç fazlı diyot köprüsü 20 Ω’luk bir yükü besliyor. Kaynak endüktansı faz başına 1 mH, diyotlar V_F0 = 0,8 V, r_d = 10 mΩ. İdeal çıkış ortalamasını, örtüşme ve diyot düşümleriyle gerçek çıkışı, örtüşme açısını ve toplam diyot kaybını bul.',
+          given: ['V_HH = 400 V, f = 50 Hz', 'R = 20 Ω', 'L_s = 1 mH/faz', 'V_F0 = 0,8 V, r_d = 10 mΩ'],
+          steps: [`İdeal: V_d0 = 3√2·400/π ≈ ${fmt(R4_VD0, 1)} V.`, `Örtüşme “direnci”: (3/π)·ω·L_s = (3/π)·314,16·0,001 ≈ ${fmt(R4_RX, 3)} Ω. Akım yolunda iki diyot: 2V_F0 = 1,6 V ve 2r_d = 0,02 Ω.`, `Çıkış dalgalanması ≈ %4 olduğundan I_d sabit kabul edilir: V_d = (${fmt(R4_VD0, 1)} − 1,6) / (1 + (${fmt(R4_RX, 3)} + 0,02)/20) ≈ ${fmt(R4_VD, 1)} V, I_d ≈ ${fmt(R4_ID, 2)} A.`, `cos μ = 1 − 2·314,16·0,001·${fmt(R4_ID, 2)}/(√2·400) → μ ≈ ${fmt(R4_MU, 1)}°.`, `Her diyot periyodun üçte birinde I_d taşır; altı diyotta toplam P = 2·(0,8·I_d + 0,01·I_d²) ≈ ${fmt(R4_PD, 1)} W.`],
+          result: `V_d ≈ ${fmt(R4_VD, 0)} V (idealden %${fmt((1 - R4_VD / R4_VD0) * 100, 1)} az), μ ≈ ${fmt(R4_MU, 0)}°, diyot kaybı ≈ ${fmt(R4_PD, 0)} W: ${fmt(R4_VD * R4_ID / 1000, 1)} kW’lık yükte ≈ %${fmt((R4_PD / (R4_VD * R4_ID)) * 100, 1)}.`,
+          verify: [R4_NUM, (3 * Math.SQRT2 * 400) / Math.PI, 1e-4],
+        },
+      },
+      { box: 'design', title: '24 V, 5 A’lik DC kaynak için doğrultucu', text: 'İster: 230 V şebekeden trafo + doğrultucu + kondansatörle en az 24 V (vadi), 5 A çıkış. Kısıtlar: diyot kılıfı soğutucusuz en çok 3 W harcayabilsin; açılışta kondansatörün dolma akımı (inrush) diyotun tek darbe dayanımını (I_FSM) aşmasın. Yaklaşım: köprü (iki diyot düşümü) ile orta uçlu trafo + iki diyot (tek düşüm ama sargı iki kat) seçeneklerini karşılaştır; Schottky diyotun düşük V_F0’ı ile ters akımını tart. Diyot akımının RMS’ini 26.2’deki darbe biçiminden tahmin et ve V_RRM için 2·V_m’lik pay bırak.' },
+      { box: 'read', text: 'Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: şebeke frekanslı diyot doğrultucular, kaynak endüktansının etkisi, üç fazlı köprü. Rashid, *Power Electronics: Circuits, Devices and Applications*: diyot doğrultucular ve performans parametreleri. Sedra–Smith, *Microelectronic Circuits*: diyot modelleri ve doğrultucu devreleri.' },
+    ],
+    recap: 'Kaynak endüktansı örtüşmeye ve I_d ile orantılı, kayıpsız bir DC düşüme yol açar; q darbede V_ort = V_m(q/π)sin(π/q), üç fazlı köprüde 1,35·V_HH. Yarım dalga dirençli yükte PF = 0,707.',
+    check: [
+      { q: '50 Hz şebekede üç fazlı köprü doğrultucunun çıkış dalgalanma frekansı kaçtır?', a: 'q = 6: 6 × 50 = 300 Hz. Bu yüzden süzme, tek fazlı köprünün (100 Hz) gerektirdiğinden çok daha küçük elemanlarla yapılır.' },
+      { q: 'Dirençli yükü besleyen yarım dalga doğrultucunun güç faktörü neden 1 değildir, akımla gerilim aynı fazda olduğu hâlde?', a: 'PF = P/(V·I_rms); akımda DC bileşen ve harmonikler RMS’i büyütür ama ortalama güce katkı vermez. Hesap PF = 1/√2 ≈ 0,707 verir.' },
+    ],
+  },
+  'l26-filtre': {
+    blocks: [
+      { h: 'Derinleşme: tepe doğrultucunun kesin çözümü, ESR ve LC süzgeç' },
+      { p: 'Ders boyunca kondansatörün doğrusal boşaldığını ve iletim süresinin kısa olduğunu varsaydık. İdeal kaynaklı tam dalga devrenin kesin çözümü iki koşuldan çıkar. **Diyotların sönmesi:** kaynak tepeden sonra düşerken diyot akımı i = ωC·V_m·cos θ + (V_m/R)·sin θ sıfıra inince diyotlar kesilir: tan θ_s = −ωRC, yani θ_s = π − arctan(ωRC). Tepe doğrultucu bu yüzden tepeden **biraz sonra** söner. **Yeniden iletim:** sönmeden sonra kondansatör üstel olarak V_m·sin θ_s·e^(−(θ − θ_s)/ωRC) ile boşalır; bir sonraki tümsek bu eğriyi kestiği anda diyotlar yeniden iletir. Bu ikinci denklem kapalı biçimde çözülemez, sayısal (ikiye bölme) yöntemle bulunur. Tüm sonuç yalnız **ωRC** boyutsuz sayısına bağlıdır; Schade’nin tarihî tasarım eğrileri bu sayı üzerine çizilmiştir.' },
+      { steps: ['Sönme açısı θ_s = π − arctan(ωRC); bu anda gerilim V_m·sin θ_s ≈ V_m (ωRC büyükse).', 'Boşalma: v(θ) = V_m·sin θ_s·exp(−(θ − θ_s)/ωRC).', 'İletimin başlangıcı θ_i: |sin θ_i| = v(θ_i) denklemi sayısal çözülür. Dalgalanma ΔV = V_m·(1 − |sin θ_i|), iletim açısı θ_c = θ_s + π − θ_i.', 'Diyot akımının tepesi iletimin başında olur: i_tepe = ωC·V_m·cos φ + (V_m/R)·sin φ (φ = θ_i − π).', 'Kondansatör akımının etkin değeri I_C,rms² = ortalama((i_D − v/R)²): kondansatörü ısıtan ve ömrünü belirleyen büyüklük budur.'] },
+      { table: { head: ['ωRC', 'ΔV/V_m (kesin)', 'ΔV/V_m ≈ π/ωRC', 'İletim açısı θ_c', 'I_tepe / I_ort', 'I_C,rms / I_ort'], rows: C_ROWS } },
+      { caption: 'Tam dalga, ideal kaynak (iç direnç yok). Basit formül dalgalanmayı her zaman fazla tahmin eder; ωRC büyüdükçe iletim açısı ∝ 1/√(ωRC) daralır, tepe ve RMS akımlar büyür. Gerçek kaynağın iç direnci tepe akımı bu tablodakinden belirgin biçimde küçültür.' },
+      { p: '**ESR ve ömür.** Gerçek elektrolitiğin eşdeğer seri direnci ESR, I_C,rms²·ESR kadar ısı üretir ve her akım darbesinde dalgalanmaya i_tepe·ESR’lik bir sıçrama ekler. Veri sayfasındaki “ripple current” sınırı bu ısınmaya göre verilir. Elektrolitik kondansatörün ömrü, kaba bir kural olarak her 10 °C’lik sıcaklık artışında yarıya iner; tepe doğrultucuda kondansatör seçimi bu yüzden çoğu zaman kapasiteye değil, dalgalanma akımına göre yapılır. ESR ve kondansatör ısınması **simülatörde modellenmez**.' },
+      { formula: 'LC süzgeç (tam dalga):  r ≈ √2 / (12·ω²·L·C)        Kritik endüktans:  L_k ≈ R / (3ω)', where: 'Tam dalga doğrultulmuş gerilimin 2ω’deki bileşeninin genliği 4V_m/3π’dir (DC’nin 2/3’ü). X_L ≫ X_C iken LC bölücü bu bileşeni ≈ 1/(4ω²LC) oranında zayıflatır. L ≥ L_k ise bobin akımı hiç sıfıra inmez; çıkış ≈ 2V_m/π olur ve diyot akımı darbe yerine yaklaşık kare dalgadır, yani güç faktörü ve RMS akımlar iyileşir.' },
+      {
+        example: {
+          title: 'Örnek 4: Kesin çözümle tasarım kontrolü',
+          q: 'Tam dalga köprünün ardında, diyot düşümleri çıkarılmış tepe gerilim V_m = 20 V, yük R = 20 Ω, C = 2200 µF, f = 50 Hz. Basit formülle ve kesin çözümle dalgalanmayı, iletim açısını, diyot tepe akımını ve kondansatörün RMS akımını bul. ESR = 50 mΩ ise kondansatörde ne kadar güç harcanır?',
+          given: ['V_m = 20 V', 'R = 20 Ω, C = 2200 µF', 'f = 50 Hz', 'ESR = 0,05 Ω'],
+          steps: [`ωRC = 314,16 × 20 × 0,0022 ≈ ${fmt(F4_WRC, 2)}.`, `Basit formül: ΔV ≈ V_m·π/ωRC = 20 × ${fmt(Math.PI / F4_WRC, 4)} ≈ ${fmt((F4_VM * Math.PI) / F4_WRC, 2)} V.`, `Kesin çözüm: θ_s = π − arctan(${fmt(F4_WRC, 2)}) ≈ ${fmt(180 - deg(Math.atan(F4_WRC)), 1)}°; ikiye bölmeyle ΔV ≈ ${fmt(F4.dv * F4_VM, 2)} V, θ_c ≈ ${fmt(F4.thc, 1)}°.`, `Ortalama çıkış ≈ ${fmt(F4.vavg * F4_VM, 2)} V, I_ort ≈ ${fmt(F4_IAVG, 3)} A; diyot tepe akımı ≈ ${fmt((F4.ipk * F4_VM) / F4_R, 2)} A (≈ ${fmt(F4.ipk / F4.vavg, 1)} × I_ort).`, `I_C,rms ≈ ${fmt((F4.icrms * F4_VM) / F4_R, 2)} A → P_ESR = I² × 0,05 ≈ ${fmt(((F4.icrms * F4_VM) / F4_R) ** 2 * F4_ESR, 2)} W.`],
+          result: `Dalgalanma ≈ ${fmt(F4.dv * F4_VM, 2)} V (basit formül ${fmt((F4_VM * Math.PI) / F4_WRC, 2)} V). Kondansatör, yük akımından büyük (≈ ${fmt((F4.icrms * F4_VM) / F4_R, 1)} A) bir RMS akım taşır; ideal kaynak varsayımı tepe akımı abartır, gerçek değer trafo direnciyle daha küçüktür.`,
+          verify: [F4.gap, 0, 1e-6],
+        },
+      },
+      { box: 'design', title: 'Lineer regülatör öncesi süzgeç', text: 'İster: 12 V, 2 A’lik bir lineer regülatörün girişi vadide en az 15 V olsun, tepe 20 V’u geçmesin. Kısıtlar: kondansatörün dalgalanma akımı sınırı 105 °C’de 3 A, 85 °C’lik kutuda 5 yıl ömür; açılışta sigortayı attırmamak için inrush sınırlanmalı. Yaklaşım: kesin çözüm tablosunu ya da basit formülü kullanarak C’yi seç, I_C,rms’i tablodaki oranla tahmin et ve gerekirse iki kondansatörü paralel bağla. NTC termistör ile seri direnç + röle seçeneklerini karşılaştır; LC süzgecin (L ≥ L_k) diyot ve trafo akımlarını nasıl değiştireceğini tartış.' },
+      { box: 'read', text: 'Sedra–Smith, *Microelectronic Circuits*: kondansatörlü doğrultucu, iletim açısı ve diyot tepe akımı. Horowitz–Hill, *The Art of Electronics*: regülesiz güç kaynakları, dalgalanma ve kondansatör seçimi. Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: DC tarafı kondansatörlü diyot doğrultucular ve hat akımı harmonikleri.' },
+    ],
+    recap: 'Kesin çözümde diyotlar θ_s = π − arctan(ωRC)’de söner; dalgalanma, iletim açısı ve akım oranları yalnız ωRC’ye bağlıdır. Kondansatör RMS akımı (ESR ısınması) çoğu zaman seçimi belirler.',
+    check: [
+      { q: 'ωRC dört katına çıkarılırsa iletim açısı yaklaşık nasıl değişir?', a: 'cos θ_c ≈ 1 − ΔV/V_m ve ΔV ∝ 1/ωRC ⇒ θ_c ≈ √(2ΔV/V_m) ∝ 1/√(ωRC): iletim açısı yaklaşık yarıya iner, tepe akım kabaca iki katına çıkar.' },
+      { q: 'ESR’si 0,1 Ω olan kondansatör 2 A RMS dalgalanma akımı taşıyor. İçinde ne kadar ısı üretilir ve neden önemlidir?', a: 'P = I²·ESR = 4 × 0,1 = 0,4 W. Kondansatör içi sıcaklığı yükseltir; elektrolitiğin ömrü kabaca her 10 °C’de yarıya indiği için bu ısı doğrudan ömrü kısaltır.' },
+    ],
+  },
+  'l26-scr': {
+    blocks: [
+      { h: 'Derinleşme: endüktif yük, evirici çalışma ve güç faktörü' },
+      { p: 'Dersteki bağıntılar dirençli yük içindi: akım gerilimle birlikte sıfırlanıyor, tristör doğal olarak sönüyordu. Bir DC motor ya da büyük bir bobin gibi **yüksek endüktanslı** yükte akım bir yarım periyotta neredeyse sabit kalır (sürekli iletim). Tam kontrollü tek fazlı köprüde bir tristör çifti α’da tetiklenir ve öbür çift π + α’da tetiklenene kadar, gerilim negatife düşse bile iletmeye devam eder. Çıkış v_d = V_m·sin θ, θ = α … π + α aralığındadır.' },
+      { formula: 'V_d = (1/π) ∫_α^(π+α) V_m·sin θ dθ = (2V_m/π)·cos α = 0,9·V_s·cos α\nYarı kontrollü köprü (iki tristör + iki diyot):  V_d = 0,45·V_s·(1 + cos α)', where: 'V_s: AC RMS gerilim. Yarı kontrollü köprüde diyotlar serbest geçiş yolu oluşturduğu için çıkış negatif olamaz.' },
+      { p: '**Evirici çalışma.** α > 90° ise cos α < 0 ve V_d negatiftir, ama tristörler akımı yalnız bir yönde geçirir: I_d > 0 kalır. Çarpım V_d·I_d negatiftir, yani güç **DC taraftan AC şebekeye** akar. Bunun için DC tarafında enerji veren bir kaynak gerekir: inen bir vincin motoru (generatör çalışma) ya da yüksek gerilim DC hattının öbür ucu. α 180°’ye kadar götürülemez; örtüşme açısı μ ve tristörün söndürme süresi t_q için bir **söndürme açısı** γ = π − (α + μ) > ω·t_q payı bırakılmalıdır. Aksi hâlde sönmesi gereken tristör yeniden iletir ve köprü kısa devreye düşer (komütasyon hatası). Pratikte α_maks ≈ 150–160°’dir.' },
+      { p: '**Kaynak endüktansı** burada da örtüşme yaratır: cos(α + μ) = cos α − 2ω·L_s·I_d/V_m ve V_d = 0,9·V_s·cos α − (2/π)·ω·L_s·I_d. **Güç faktörü:** μ ihmal edilirse AC akım ±I_d genlikli, α kadar geciken bir kare dalgadır. Temel bileşenin RMS’i I_s1 = 0,9·I_d, toplam RMS I_d’dir; kayma güç faktörü cos α, toplam PF ≈ 0,9·cos α olur. Düşük çıkış geriliminde (α büyük) köprü şebekeden büyük **reaktif güç** çeker: tristör sürücülerinin en önemli zaafı budur. Yarı kontrollü köprüde akım aralığın bir kısmında diyotlardan döndüğü için PF daha iyidir.' },
+      { list: ['**di/dt sınırı:** tetiklemede iletim kapıya yakın küçük bir bölgeden başlar; akım çok hızlı yükselirse bu bölge aşırı ısınır. Seri küçük bir endüktans di/dt’yi sınırlar.', '**dv/dt ve snubber:** kesimdeki tristöre hızlı yükselen gerilim, iç kapasitelerden kapı akımı akıtıp istenmeyen tetikleme yapar; paralel RC snubber bunu yavaşlatır.', '**Kapı yalıtımı:** köprünün üst tristörlerinin katodu şebeke potansiyelindedir; kapı darbesi darbe trafosu ya da optotriyak ile yalıtılarak verilir.', 'Sürekli iletim, örtüşme, evirici çalışma, di/dt ve dv/dt sınırları **simülatörde modellenmez**; tezgâh yalnız dirençli yüklü yarım dalga devreyi kurar.'] },
+      { fig: plot({ series: [{ pts: ctlPts((a) => Math.cos(a)), label: 'tam kontrollü köprü, sürekli akım: cos α' }, { pts: ctlPts((a) => (1 + Math.cos(a)) / 2), label: 'yarı kontrollü köprü ya da dirençli yük: (1 + cos α)/2', dash: true }], x0: 0, x1: 180, y0: -1.05, y1: 1.1, xlabel: 'Tetikleme açısı α (°)', ylabel: 'V_d / V_d(α = 0)', hlines: [{ y: 0, label: '' }], vlines: [{ x: 90, label: 'evirici bölge →' }], ticksX: [0, 30, 60, 90, 120, 150, 180] }), caption: 'Normalize çıkış gerilimi. Endüktif yüklü tam kontrollü köprü α > 90°’de negatif ortalama üretir ve enerjiyi şebekeye geri verebilir; yarı kontrollü köprü ve dirençli yük bunu yapamaz.' },
+      {
+        example: {
+          title: 'Örnek 4: Tristörlü DC motor sürücüsü',
+          q: '230 V, 50 Hz tek fazlı tam kontrollü köprü, yüksek endüktanslı bir DC motoru besliyor. Motor E = 150 V zıt EMK ile dönerken I_d = 15 A çekiyor (R_a = 1 Ω). Kaynak endüktansı L_s = 2 mH. Gereken tetikleme açısını, örtüşme açısını ve yaklaşık şebeke güç faktörünü bul.',
+          given: ['V_s = 230 V, f = 50 Hz', 'E = 150 V, R_a = 1 Ω, I_d = 15 A', 'L_s = 2 mH'],
+          steps: [`Gereken ortalama: V_d = E + I_d·R_a = 150 + 15 = ${fmt(S4_VD, 0)} V.`, `Örtüşme düşümü: (2/π)·ω·L_s·I_d = (2/π) × 314,16 × 0,002 × 15 ≈ ${fmt(S4_DX, 2)} V.`, `0,9·V_s·cos α = ${fmt(S4_VD, 0)} + ${fmt(S4_DX, 2)} ⇒ cos α = ${fmt(S4_VD + S4_DX, 2)} / ${fmt((2 * S4_VM) / Math.PI, 2)} ≈ ${fmt(S4_COSA, 4)} → α ≈ ${fmt(deg(S4_A), 1)}°.`, `cos(α + μ) = ${fmt(S4_COSA, 4)} − 2·314,16·0,002·15/${fmt(S4_VM, 1)} ≈ ${fmt(Math.cos(S4_AMU), 4)} → α + μ ≈ ${fmt(deg(S4_AMU), 1)}°, μ ≈ ${fmt(deg(S4_MU), 1)}°.`, `PF ≈ 0,9·cos(α + μ/2) ≈ ${fmt(S4_PF, 3)}.`],
+          result: `α ≈ ${fmt(deg(S4_A), 1)}°, μ ≈ ${fmt(deg(S4_MU), 1)}°, PF ≈ ${fmt(S4_PF, 2)}. Motor yavaşlatılırsa (E küçülür) α büyür ve PF daha da düşer. Dalga biçiminin sayısal ortalaması ${fmt(S4_NUM, 2)} V çıkar: formülle aynı.`,
+          verify: [S4_NUM, S4_VD, 1e-4],
+        },
+      },
+      { box: 'design', title: 'Tek fazlı tristörlü motor sürücüsü', text: 'İster: 180 V, 10 A’lik bir DC motoru 230 V tek fazlı şebekeden sürmek; motor hızlanırken ve yavaşlarken enerji geri kazanılsın, %20 yükte bile akım kesintisiz kalsın. Kısıtlar: tristör katalog değerleri V_DRM = 600 V ya da 800 V, I_T(RMS) = 10 A ya da 16 A. Yaklaşım: tam ve yarı kontrollü köprüyü dört bölge ve güç faktörü açısından karşılaştır; tristörün RMS akımını I_d/√2’den bul; sürekli iletim için gereken seri bobini, akımın 100 Hz bileşeninin %20 yükteki ortalamayı aşmaması koşulundan tahmin et; snubber ve kapı yalıtımını belirle.' },
+      { box: 'read', text: 'Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: şebeke frekanslı faz kontrollü doğrultucular ve eviriciler. Rashid, *Power Electronics: Circuits, Devices and Applications*: tristörler, kontrollü doğrultucular. Lander, *Power Electronics*: tristör devreleri ve faz kontrolü.' },
+    ],
+    recap: 'Sürekli akımlı tam kontrollü köprüde V_d = 0,9·V_s·cos α; α > 90° evirici çalışmadır. Örtüşme V_d’yi (2/π)ωL_sI_d kadar düşürür, PF ≈ 0,9·cos α.',
+    check: [
+      { q: 'Endüktif yüklü tam kontrollü köprüde α = 120° seçilirse ne olur?', a: 'V_d = 0,9·V_s·cos 120° < 0; akım yine pozitif olduğundan güç DC taraftan şebekeye akar (evirici çalışma). Bunun sürmesi için DC tarafta enerji veren bir kaynak, örneğin generatör olarak çalışan bir motor gerekir.' },
+      { q: 'Evirici çalışmada α neden 180°’ye kadar artırılamaz?', a: 'Örtüşme açısı μ ve tristörün söndürme süresi t_q için γ = π − (α + μ) > ω·t_q payı gerekir; pay kalmazsa sönmesi gereken tristör yeniden iletir ve komütasyon hatası (kısa devre) oluşur.' },
+    ],
+  },
+  'l26-isil': {
+    blocks: [
+      { h: 'Derinleşme: ısıl kapasite, geçici ısıl empedans ve darbeli güç' },
+      { p: 'Isıl Ohm yasası yalnız kararlı durumu verir. Isıl eşdeğer devreye her kütlenin **ısıl kapasitesi** C_th = m·c (J/°C) kondansatör olarak eklenirse ısınma bir RC dolmasına döner: tek kademede T_J(t) = T_A + P·θ·(1 − e^(−t/τ)), τ = θ·C_th. Gerçek düzenekte yonga, lehim, bakır taban, kılıf ve soğutucu ayrı ayrı ısınır; veri sayfaları bunu **geçici ısıl empedans** Z_th(t) eğrisiyle ya da ona uydurulmuş bir **Foster** RC ağıyla verir.' },
+      { formula: 'Z_th(t) = Σ θ_i·(1 − e^(−t/τ_i))        T_J(t) = T_A + P·Z_th(t)   (adım güç)\nTekrarlı darbe (yaklaşık):  ΔT_J,tepe ≈ P_tepe·[D·θ_top + (1 − D)·Z_th(t_p)]', where: 'Foster ağının kademeleri fiziksel katmanlara birebir karşılık gelmez, yalnız eğriyi temsil eder; katmanlara karşılık gelen merdiven biçimi Cauer ağıdır. Tekrarlı darbe formülü, periyodu ısıl zaman sabitlerine göre kısa darbeler için kullanılan yaygın bir yaklaşımdır.' },
+      { p: 'Sonuç: kısa bir güç darbesi yalnız küçük zaman sabitli kademeleri (yongayı) ısıtır. 10 ms süren 20 W’lık bir darbe, sürekli 20 W’ın ısıtacağının çok küçük bir kısmı kadar ısıtır; motor kalkışı, kondansatör dolması ya da kısa devre gibi olaylarda eleman bu sayede sağ kalır. Tersine, soğutucunun dakikalar süren zaman sabiti, ilk birkaç dakikadaki ölçümün kararlı sıcaklığı **olduğundan düşük** göstereceği anlamına gelir.' },
+      { fig: plot({ series: [{ pts: Array.from({ length: 121 }, (_, k) => -3 + k * 0.05).map((x) => [x, zth(10 ** x)]), label: 'Z_th(t), J→A (°C/W)' }], x0: -3, x1: 3, y0: 0, y1: 17, xlabel: 'log₁₀ t (s)', ylabel: '°C/W', hlines: [{ y: H4_SUM, label: `θ_top = ${H4_SUM} °C/W` }], vlines: [{ x: -2, label: '10 ms' }], ticksX: [-3, -2, -1, 0, 1, 2, 3] }), caption: 'Örnek bir TO-220 + küçük soğutucu düzeninin dört kademeli Foster modeliyle geçici ısıl empedansı (θ: 0,5 + 4,5 + 1 + 10 °C/W; τ: 2 ms, 0,4 s, 5 s, 200 s). Yatay eksen logaritmiktir: soğutucunun katkısı ancak dakikalar içinde ortaya çıkar.' },
+      { list: ['**Güvenilirlik:** yarı iletkenlerde arıza oranı sıcaklıkla üstel (Arrhenius) artar; kaba bir kural olarak her 10–15 °C’lik artış arıza oranını iki katına çıkarır. 125 °C sınırına “dokunmamak”, ömür hesabı için yetmez.', '**LDO’nun düşümü:** PMOS geçiş elemanlı LDO’da düşüm V_do ≈ I·R_DS(on)’dur; akımla doğrusal artar. Veri sayfasındaki “düşüm” değeri hep belirli bir akım için verilir.', '**Kart bakırı soğutucudur:** SMD kılıflarda ısının çoğu kart bakırına geçer; θ_JA bakır alanına güçlü biçimde bağlıdır ve veri sayfasında belirli bir test kartı için verilir.', 'Sıcaklık, ısıl kapasite ve ısıl koruma **simülatörde modellenmez**; simülatör yalnız gücü hesaplar.'] },
+      {
+        example: {
+          title: 'Örnek 4: Adım güçte ısınma ve kısa darbe',
+          q: 'Bir regülatör, şekildeki Foster ağıyla (θ: 0,5; 4,5; 1; 10 °C/W, τ: 2 ms; 0,4 s; 5 s; 200 s) modellenen bir soğutucuya bağlı, ortam 35 °C. (a) 3 W’lık sürekli kayıp başladıktan 1 s, 60 s, 10 dk sonra ve kararlı durumda T_J kaçtır? (b) Soğuk düzenekte 10 ms süren 20 W’lık tek bir darbe jonksiyonu kaç °C ısıtır?',
+          given: ['T_A = 35 °C', 'P = 3 W (adım)', 'darbe: 20 W, 10 ms'],
+          steps: [`Z_th(1 s) ≈ ${fmt(zth(1), 2)} °C/W → T_J ≈ 35 + 3 × ${fmt(zth(1), 2)} ≈ ${fmt(H4_TJ(1), 1)} °C.`, `Z_th(60 s) ≈ ${fmt(zth(60), 2)} °C/W → T_J ≈ ${fmt(H4_TJ(60), 1)} °C.`, `Z_th(600 s) ≈ ${fmt(zth(600), 2)} °C/W → T_J ≈ ${fmt(H4_TJ(600), 1)} °C.`, `Kararlı durum: Z_th(∞) = Σθ = ${fmt(H4_SUM, 0)} °C/W → T_J = 35 + 3 × ${fmt(H4_SUM, 0)} = ${fmt(H4_TJ(1e9), 0)} °C.`, `(b) Z_th(10 ms) ≈ ${fmt(zth(H4_TP), 3)} °C/W → ΔT_J ≈ 20 × ${fmt(zth(H4_TP), 3)} ≈ ${fmt(H4_PP * zth(H4_TP), 1)} °C.`],
+          result: `İlk dakikadaki ölçüm (≈ ${fmt(H4_TJ(60), 0)} °C) kararlı değerin (${fmt(H4_TJ(1e9), 0)} °C) çok altındadır; on dakika sonra bile son değere varılmamıştır. 20 W’lık kısa darbe ise jonksiyonu yalnız ≈ ${fmt(H4_PP * zth(H4_TP), 0)} °C ısıtır: sürekli 20 W’ın ısıtacağının (${fmt(H4_PP * H4_SUM, 0)} °C) yanında küçüktür.`,
+          verify: [H4_TJ(1e9), 83, 1e-9],
+        },
+      },
+      { box: 'design', title: '50 °C’lik kutuda 5 V, 1 A', text: 'İster: 12 V adaptörden 5 V, 1 A; kutu içi sıcaklık 50 °C, T_J en çok 110 °C (güvenilirlik payı), çıkış gürültüsü düşük olmalı. Kısıtlar: kutuda en çok 3 °C/W’lık bir soğutucuya yer var; kart iki katlı, 25 × 40 mm bakır alan ayrılabilir. Yaklaşım: lineer regülatörün kaybını ve gereken θ_SA’yı hesapla; olmuyorsa önce bir ön regülatör (buck) ile girişi 7 V’a indirip ardından LDO kullanan karma çözümü, sonra yalnız buck çözümünü verim, gürültü ve ısıl bütçe açısından karşılaştır. Açılışta kondansatör dolarken oluşan kısa güç darbesini Z_th(t) ile değerlendir.' },
+      { box: 'read', text: 'Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: soğutucular ve ısıl yönetim. Horowitz–Hill, *The Art of Electronics*: lineer regülatörler, güç kaybı ve soğutucu seçimi. Sedra–Smith, *Microelectronic Circuits*: güç çıkış katları ve ısıl değerlendirmeler.' },
+    ],
+    recap: 'Isıl kapasite eklenince ısınma Z_th(t) = Σθ_i(1 − e^(−t/τ_i)) ile ilerler; kısa darbeler yalnız küçük τ’lu kademeleri ısıtır, soğutucu dakikalar içinde oturur.',
+    check: [
+      { q: 'Bir MOSFET 1 ms süren 50 W’lık darbeye dayanırken neden sürekli 50 W’a dayanamaz?', a: 'Kısa darbede ısı yonga ve kılıfın ısıl kapasitesinde depolanır; Z_th(1 ms) ≪ θ_top olduğundan ΔT = P·Z_th(t_p) küçüktür. Sürekli güçte ısı tüm zincirden akmak zorundadır: ΔT = P·θ_top.' },
+      { q: 'θ_SA = 10 °C/W, ısıl kapasitesi 20 J/°C olan bir soğutucu kararlı sıcaklığa yaklaşık ne kadar sürede ulaşır?', a: 'τ = θ·C_th = 10 × 20 = 200 s; ≈ %98 için ≈ 4τ ≈ 13 dakika. Bu yüzden ısıl ölçümler birkaç dakikada değil, sıcaklık oturduktan sonra okunmalıdır.' },
+    ],
+  },
+  'l26-evirici': {
+    blocks: [
+      { h: 'Derinleşme: darbe genişliğiyle harmonik denetimi ve sinüs PWM' },
+      { p: 'Kare dalga eviricinin çıkış genliği yalnız V_DC ile ayarlanabilir ve 3. harmoniği büyüktür. H-köprünün iki kolu aynı anda değil, aralarında bir faz kaydırmasıyla anahtarlanırsa yük gerilimi her yarım periyotta δ genişlikli bir darbe ve iki sıfır aralığı içerir (**yarı kare dalga**, ticari adıyla “modifiye sinüs”). Darbe yarım periyodun ortasında simetrik durduğundan yine yalnız tek harmonikler vardır.' },
+      { steps: ['Dalga tek ve yarım dalga simetrik: b_n = (4/π) ∫ v(θ)·sin nθ dθ, integral 0…π/2.', 'Bu aralıkta v = V_DC yalnız θ ∈ [π/2 − δ/2, π/2]: ∫ sin nθ dθ = [−cos nθ / n] = cos(n(π/2 − δ/2))/n (n tek iken cos(nπ/2) = 0).', 'n tekken cos(nπ/2 − nδ/2) = ±sin(nδ/2): b_n = (4V_DC/nπ)·sin(nδ/2).', 'δ = 180° kare dalgayı verir; δ = 120°’de sin(3·60°) = 0: **3. harmonik ve 3’ün katları yok olur**.', 'Etkin değer V_rms = V_DC·√(δ/π); temel bileşen ise δ ile sin(δ/2) biçiminde ayarlanır: genlik kontrolü bedavaya gelir.'] },
+      { table: { head: ['Harmonik', 'Kare dalga (δ = 180°)', 'δ = 120°', 'δ = 144°'], rows: QS_ROWS } },
+      { caption: `Harmonik tepe değerleri, V_DC biriminde (|b_n|/V_DC). δ = 120°’de 3. ve 9. harmonik, δ = 144°’de 5. harmonik sıfırlanır. THD: kare dalga %${fmt(qsqThd(180) * 100, 1)}, δ = 120° için %${fmt(qsqThd(120) * 100, 1)}.` },
+      { p: '**Sinüs PWM (SPWM).** Gerçek eviricilerde her kol, bir sinüs referansın (genlik V̂_r) yüksek frekanslı bir üçgen taşıyıcıyla (genlik V̂_t, frekans f_s) karşılaştırılmasıyla anahtarlanır. Genlik modülasyon oranı m_a = V̂_r/V̂_t, frekans oranı m_f = f_s/f₁’dir. m_a ≤ 1 iken temel bileşenin tepesi doğrusal olarak **V̂₁ = m_a·V_DC** olur (tam köprü); m_a > 1 (aşırı modülasyon) doğrusallığı bozar ve en çok kare dalganın 4V_DC/π değerine yaklaşır. Harmonikler m_f·f₁ ve katlarının çevresinde yan bantlar olarak toplanır; unipolar anahtarlamada en düşük harmonik grubu 2m_f çevresine taşınır. Kesim frekansı f₁ ile f_s arasında seçilen küçük bir LC süzgeç bunları temizler.' },
+      { p: '**Ölü zamanın bedeli.** Üst ve alt anahtar arasında bırakılan t_d süresinde akım gövde diyotundan döner ve kol gerilimini akımın yönü belirler. Her kol, her periyotta ortalama V_DC·t_d·f_s kadar, akım yönüne bağlı işaretli bir gerilim hatası üretir; tam köprüde bu ≈ 2·V_DC·t_d·f_s’dir ve akımın sıfır geçişlerinde düşük sıralı bozulmaya (3., 5. harmonik) yol açar. Ölü zaman, SPWM ve anahtarlama kayıpları **simülatörde modellenmez**.' },
+      {
+        example: {
+          title: 'Örnek 4: Modifiye sinüs eviricinin darbe genişliği',
+          q: '24 V DC baradan beslenen yarı kare dalga evirici, çıkış trafosundan önce temel bileşeni 18 V (RMS) olan bir gerilim üretmeli. Gereken darbe genişliği δ, yük geriliminin RMS’i, 3. harmoniğin RMS’i ve THD nedir? THD’yi kapalı formülle ve harmonikleri toplayarak hesapla.',
+          given: ['V_DC = 24 V', 'V₁,rms = 18 V', 'b_n = (4V_DC/nπ)·sin(nδ/2)'],
+          steps: [`V₁,rms = (4·24/π√2)·sin(δ/2) = ${fmt((4 * V4_DC) / (Math.PI * Math.SQRT2), 2)}·sin(δ/2) = 18 ⇒ sin(δ/2) ≈ ${fmt((V4_V1 * Math.PI * Math.SQRT2) / (4 * V4_DC), 4)} → δ ≈ ${fmt(V4_D, 1)}°.`, `V_rms = 24·√(δ/180°) ≈ ${fmt(V4_VRMS, 2)} V.`, `3. harmonik: (4·24/3π)·|sin(3δ/2)|/√2 ≈ ${fmt((V4_DC * Math.abs(qsq(3, V4_D))) / Math.SQRT2, 2)} V (RMS).`, `THD = √(V_rms² − V₁²)/V₁ = √(${fmt(V4_VRMS ** 2, 1)} − 324)/18 ≈ %${fmt(V4_THD * 100, 1)}.`, `Harmonikleri n = 3, 5, …, 4001’e kadar toplayınca: %${fmt(V4_SER * 100, 1)}.`],
+          result: `δ ≈ ${fmt(V4_D, 0)}°, THD ≈ %${fmt(V4_THD * 100, 0)}: kare dalgadan (%48) iyi, sinüsten çok uzak. Genlik δ ile ayarlandığından bara gerilimi düştükçe δ büyütülerek çıkış sabit tutulabilir.`,
+          verify: [V4_SER, V4_THD, 0.002],
+        },
+      },
+      { box: 'design', title: '300 W’lık kesintisiz güç kaynağı çıkışı', text: 'İster: 12 V aküden 230 V, 50 Hz, 300 W sinüs çıkış; gerilim THD’si ≤ %5, akü 10,5–13,8 V arasında değişirken çıkış ±%5’te kalsın. Kısıtlar: MOSFET’ler için anahtarlama frekansı en çok 20 kHz, ölü zaman ≥ 300 ns. Yaklaşım: (a) düşük gerilimli H-köprü + 50 Hz yükseltici trafo ile (b) önce yüksek frekanslı DC-DC ile 350 V DC bara, sonra SPWM H-köprü seçeneklerini karşılaştır. Seçtiğin yapıda m_a aralığını, LC süzgecin kesim frekansını ve ölü zamanın yaratacağı gerilim hatasını hesapla.' },
+      { box: 'read', text: 'Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: anahtarlamalı DC-AC eviriciler, sinüs PWM, ölü zamanın etkisi. Holmes–Lipo, *Pulse Width Modulation for Power Converters*: modülasyon yöntemleri ve harmonik spektrumları. Rashid, *Power Electronics: Circuits, Devices and Applications*: eviriciler ve harmonik azaltma.' },
+    ],
+    recap: 'Yarı kare dalgada b_n = (4V_DC/nπ)·sin(nδ/2): δ genliği ayarlar, δ = 120° 3. harmoniği yok eder. SPWM’de V̂₁ = m_a·V_DC (m_a ≤ 1), harmonikler m_f·f₁ çevresine itilir.',
+    check: [
+      { q: 'Yarı kare dalgada δ = 120° seçilirse hangi harmonikler kaybolur?', a: 'b_n ∝ sin(n·60°): n = 3, 9, 15, … (3’ün tek katları) için sıfırdır. 5. ve 7. harmonik kalır.' },
+      { q: 'SPWM tam köprü 400 V DC barayla m_a = 0,8’de çalışıyor. Çıkışın temel bileşeni kaç volt (tepe ve RMS)?', a: 'V̂₁ = m_a·V_DC = 0,8 × 400 = 320 V tepe; RMS ≈ 320/√2 ≈ 226 V.' },
+    ],
+  },
+};
+
+/** Derinleşme bloklarını recap’ten önce ekler; recap’e 1 madde, check’e sorular ekler. */
+function deepen(th, add) {
+  for (const [id, d] of Object.entries(add)) {
+    const L = th[id];
+    L.splice(L.findIndex((b) => b.recap), 0, ...d.blocks);
+    L.find((b) => b.recap).recap.push(d.recap);
+    L.find((b) => b.check).check.push(...d.check);
+  }
+}
+
+deepen(THEORY, DEEP);
