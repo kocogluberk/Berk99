@@ -298,6 +298,12 @@ Sağ sütundaki **Asistan** devreni görür, açıklar ve istersen düzeltir.
 
 ## Yeni entegre projeleri (v1.16.2)
 
+**Üniversite projeleri:** Projeler panelinde yeni **Üniversite** zorluk düzeyi ve üç grup altında 12 laboratuvar deneyi var. Her birinin ⓘ ayrıntısında bir **🧪 Laboratuvar föyü** açılır: amaç, kuram, tasarım hesabı tablosu, deneyin yapılışı (hangi alet, hangi ayar), beklenen sonuçlar (kuram ve simülasyon yan yana) ve rapor soruları. Simülasyondaki ölçümler otomatik testte kuramla karşılaştırılır.
+
+- **Analog elektronik ve devre teorisi:** ortak emetörlü BJT yükselteç (çalışma noktası, baypaslı/baypassız kazanç) · üç op-amplı enstrümantasyon yükselteci ve NTC köprüsü · Sallen–Key Butterworth alçak geçiren süzgeç · op-amp gevşemeli osilatör · seri RLC rezonans, Q ve bant genişliği · op-amp integratör (kareden üçgen).
+- **Güç elektroniği ve kontrol:** ayrık buck ve boost dönüştürücü (görev oranı–çıkış, dalgalanma) · köprü doğrultucu, filtre ve 7805 regülasyonu · Arduino ile dijital PI denetimi (RC tesis, aşım ve yerleşme).
+- **Sayısal ve gömülü sistemler:** 6 bit R-2R merdiven DAC ile dalga üreteci · 74HC74 ile 3 bit senkron yukarı sayıcı.
+
 **Projeler → Entegreler** grubu 5 projeden 15 projeye çıktı. Yeni 10 proje, katalogda olup daha önce hiçbir projede kullanılmayan entegreleri tanıtır ve her birinin davranışı otomatik testle doğrulanır:
 
 | Proje | Entegre | Ne görürsün |
@@ -495,7 +501,13 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 | 20 · Robotik | Motor, tork ve robotun hızı (geri EMF, dişli, yumuşak kalkış) · enkoderle ölçülü sürüş (kesme, 1 m + 90°) · PID ile çizgi takibi (5’li dizi, S-viraj) · robot kol ileri/ters kinematik · denge robotu (tamamlayıcı filtre, PD) · sumo stratejisi (durum makinesi, μ·m·g). Uygulamalar robot dünyasında. |
 | 21 · Drone | İtki ve pervane (itki standı, HX711) · motor KV, ESC kalibrasyonu ve LiPo C değeri · tasarım hesabı (T/W, askı gazı, uçuş süresi) · uçuş kartı ve PID ayarı · uçuş modları · otonom görev kodu. Drone atölyesinde. |
 
-**🎓 Üniversite bölümü** — tam türetmeler, çözümlü örnekler ve “sık hata” kutuları; her derste simülasyon ölçümü teorik sonuçla karşılaştırılır:
+**🎓 Üniversite bölümü** — tam türetmeler, çözümlü örnekler ve “sık hata” kutuları; her derste simülasyon ölçümü teorik sonuçla karşılaştırılır. Her üniversite dersinin anlatımı ayrıca bir **Derinleşme** bölümü taşır (ders başına yaklaşık 1700–2900 kelime):
+
+- ders kitabı düzeyinde ek konu: genel türetme, matris/fazör/Laplace biçimi, varsayımların sınırı, gerçek bileşenin ideal olmayan davranışı (ör. op-amp GBW ve slew, Early etkisi, ESR, kuantalama), tasarım bağıntıları;
+- kodla üretilmiş en az bir yeni grafik ya da tablo ve **sınav düzeyinde 4. çözümlü örnek** (sonucu testte bağımsız bir hesapla doğrulanır);
+- **🛠️ Tasarım problemi** (isterler, kısıtlar, ipucu) ve **📚 İleri okuma** (konunun standart ders kitaplarındaki karşılığı; yalnız kitap, yazar ve konu adı);
+- özete bir madde, “Kendini sına”ya iki soru (en az 6 soru).
+
 
 | Seviye | Dersler |
 | --- | --- |

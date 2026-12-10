@@ -42,7 +42,15 @@ test('genişletilmiş derslerin konu anlatımı ortak iskelete uyar', () => {
     const visuals = of('fig').length + of('table').length + of('code').length;
     assert.ok(visuals >= 2, `${l.id}: görsel blok ${visuals} (en az 2)`);
     const words = theoryWords(th);
-    const min = uni(l.level) ? 700 : 450;
+    const min = uni(l.level) ? 1600 : 450;
+    if (uni(l.level)) {
+      // üniversite dersleri: derinleşme bölümü, sınav düzeyi 4. örnek, tasarım problemi, ileri okuma
+      assert.ok(ex.length >= 4, `${l.id}: üniversite dersinde en az 4 çözümlü örnek`);
+      assert.ok(th.some((b) => /^Derinleşme/.test(b.h || '')), `${l.id}: Derinleşme başlığı`);
+      assert.equal(th.filter((b) => b.box === 'design').length, 1, `${l.id}: tasarım problemi`);
+      assert.equal(th.filter((b) => b.box === 'read').length, 1, `${l.id}: ileri okuma`);
+      assert.ok(check[0].check.length >= 6, `${l.id}: kendini sına en az 6 soru`);
+    }
     assert.ok(words >= min, `${l.id}: ${words} kelime (en az ${min})`);
     assert.ok(of('h').length >= 4, `${l.id}: en az 4 başlık`);
     for (const b of of('fig')) assert.ok(/^<svg[\s>]/.test(b.fig.trim()) && b.fig.trim().endsWith('</svg>'), `${l.id}: şekil SVG değil`);

@@ -11,7 +11,7 @@ import { ntcR } from './parts/basic.js';
 const G = 'Üniversite: analog elektronik ve devre teorisi';
 
 /** Ondalık virgüllü sayı */
-export const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+export const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',').replace(/^-/, '−');
 const par = (a, b) => (a * b) / (a + b);
 const k = (r) => `${fmt(r / 1000, r % 1000 ? 1 : 0)} kΩ`;
 
