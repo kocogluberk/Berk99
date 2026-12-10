@@ -182,7 +182,7 @@ export const L15 = [
     steps: [
       { kind: 'measure', text: 'Az sönümlü durumda CH2’nin tepe-tepe değeri (V)? (aşmalar 0–5 V aralığının dışına taşar)', unit: 'V', answer: (x) => scopePP(x, first(x, 'scope'), 2) ?? 0, tol: 0.08, abs: 0.1, why: 'Tepe-tepe > 5 V: üstte ve altta aşma var.' },
       { kind: 'calc', text: 'Kritik sönüm için **R** (direnç parçasının değeri) kaç Ω olmalı? (R_toplam = R + 51 Ω)', unit: 'Ω', answer: RCRIT, tol: 0.04, why: `2√(L/C) ≈ ${fmt(2 * Math.sqrt(L0 / C0), 0)} Ω − 51 Ω ≈ ${fmt(RCRIT, 0)} Ω.` },
-      { text: 'R’yi kritik sönüm değerine ayarla (**±%10**).', hint: `≈ ${Math.round(RCRIT)} Ω; standart 1,2 kΩ ya da 1,5 kΩ yakın.`, check: (x) => Math.abs(rlcOf(x).zeta - 1) <= 0.1, why: 'CH2 artık 5 V’u aşmadan, salınımsız ve en kısa sürede oturuyor.' },
+      { text: 'R’yi kritik sönüm değerine ayarla (**±%10**).', hint: `≈ ${Math.round(RCRIT)} Ω; standart değerlerden 1,2 kΩ ya da 1,3 kΩ uygun (1,5 kΩ ile ζ ≈ ${fmt((1500 + GEN_R + 1) / (2 * Math.sqrt(L0 / C0)), 2)} olur, ±%10’un dışına çıkar).`, check: (x) => Math.abs(rlcOf(x).zeta - 1) <= 0.1, why: 'CH2 artık 5 V’u aşmadan, salınımsız ve en kısa sürede oturuyor.' },
       { kind: 'measure', text: 'Kritik sönümde CH2 tepe-tepe değeri (V)?', unit: 'V', answer: (x) => scopePP(x, first(x, 'scope'), 2) ?? 0, tol: 0.08, abs: 0.1, why: 'Yaklaşık 5 V: aşma yok.' },
       { text: 'Şimdi devreyi **aşırı sönümlü** yap: ζ ≥ 3.', hint: 'R_toplam ≥ 3 × 1348 Ω → R ≈ 4,7 kΩ.', check: (x) => rlcOf(x).zeta >= 3, why: 'Cevap daha da yavaşladı: yarım periyotta (500 ms) 5 V’a bile ulaşamayabilir.' },
       { kind: 'predict', text: 'Hangi ζ değeri aşmasız **en hızlı** oturur?', options: ['0,1', '1', '5'], answer: 1, why: 'Kritik sönüm.' },

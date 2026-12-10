@@ -523,7 +523,7 @@ export function cLibraries(rt, fmtPrint) {
         temp = m.props.temp;
         gx = m.gyro?.[0] ?? 0; // °/s — robot dünyası (denge robotu) yazar
         gy = m.gyro?.[1] ?? 0;
-        gz = m.gyro?.[2] ?? 0; // robot dünyası: sağa dönüş +
+        gz = m.gyro?.[2] ?? 0; // robot dünyası: sola (saat yönünün tersine) dönüş +
         return true;
       };
       const rad = (d) => (d * Math.PI) / 180;
