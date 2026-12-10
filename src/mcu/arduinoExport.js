@@ -53,6 +53,12 @@ export const LIBS = [
   { use: /\bAdafruit_APDS9960\b/, headers: ['Adafruit_APDS9960.h'], libs: ['Adafruit APDS9960 Library'] },
   { use: /\bAdafruit_CCS811\b/, headers: ['Adafruit_CCS811.h'], libs: ['Adafruit CCS811 Library'] },
   { use: /\bNewPing\b/, headers: ['NewPing.h'], libs: ['NewPing'] },
+  { use: /\bAdafruit_ST7735\b/, headers: ['SPI.h', 'Adafruit_GFX.h', 'Adafruit_ST7735.h'], libs: ['Adafruit ST7735 and ST7789 Library', 'Adafruit GFX Library'] },
+  { use: /\bAdafruit_ILI9341\b/, headers: ['SPI.h', 'Adafruit_GFX.h', 'Adafruit_ILI9341.h'], libs: ['Adafruit ILI9341', 'Adafruit GFX Library'] },
+  { use: /\bAdafruit_PCD8544\b/, headers: ['SPI.h', 'Adafruit_GFX.h', 'Adafruit_PCD8544.h'], libs: ['Adafruit PCD8544 Nokia 5110 LCD library', 'Adafruit GFX Library'] },
+  { use: /\bAdafruit_SH1106G\b/, headers: ['Wire.h', 'Adafruit_GFX.h', 'Adafruit_SH110X.h'], libs: ['Adafruit SH110X', 'Adafruit GFX Library'] },
+  { use: /\bAccelStepper\b/, headers: ['AccelStepper.h'], libs: ['AccelStepper'] },
+  { use: /\bDFRobotDFPlayerMini\b/, headers: ['DFRobotDFPlayerMini.h'], libs: ['DFRobotDFPlayerMini'] },
   { use: /\bWire\s*\./, headers: ['Wire.h'], libs: [] },
 ];
 

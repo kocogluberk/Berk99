@@ -668,3 +668,6 @@ export const CONSTS = {
   FileMismatch: 6,
   Advertise: 7,
 };
+
+/** I2C taramasında görünen r5d modülleri */
+export const I2C_DEVICES = [{ type: 'sh1106', sda: 3, scl: 2, minV: 3, addr: (c) => c.props.addr ?? 0x3c }];
