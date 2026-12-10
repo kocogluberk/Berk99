@@ -86,7 +86,7 @@ export const L10 = [
     quiz: [
       { q: '3000 mAh pil 300 mA çeken devreyi (kayıpsız) kaç saat besler?', options: ['1', '3', '10', '30'], answer: 2, explain: '3000 / 300 = 10 saat.' },
       { q: 'Li-ion şarjının iki evresi?', options: ['AC/DC', 'Sabit akım, sonra sabit gerilim', 'Hızlı, sonra yavaş deşarj', 'PWM/PFM'], answer: 1, explain: 'CC → CV.' },
-      { q: 'Tek hücre Li-ion için şarj bitiş gerilimi?', options: ['3,0 V', '3,7 V', '4,2 V', '5,0 V'], answer: 2, explain: '4,2 V (±%1).' },
+      { q: 'Tek hücre Li-ion için şarj bitiş gerilimi?', options: ['3,0 V', '3,7 V', '4,2 V', '5,0 V'], answer: 2, explain: '4,2 V (datasheet’e göre ±%1–1,5).' },
     ],
     summary: ['Süre ≈ mAh / mA × 0,8.', 'Li-ion: CC (sabit akım) → CV (4,2 V) → akım düşünce biter.', 'TP4056’da akım Rprog ile seçilir.', 'Korumasız Li-ion pil tehlikelidir.'],
   },
