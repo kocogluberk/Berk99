@@ -342,6 +342,415 @@ const bagFig = sketch(
   180,
 );
 
+// ------------------------------------------------------------------ derinleşme bölümleri (lisans düzeyi): sayılar koddan üretilir
+const pts = (n, x0, x1, f) => Array.from({ length: n + 1 }, (_, i) => { const x = x0 + ((x1 - x0) * i) / n; return [x, f(x)]; });
+
+// 24.1 derinleşme: Poisson, sınır koşulları, koaksiyel yapı
+const coaxFig = plot({
+  series: [{ pts: pts(200, 0.04, 0.96, (x) => 1 / (x * Math.log(1 / x))), label: 'E_max · b / V' }],
+  x0: 0,
+  x1: 1,
+  y0: 0,
+  y1: 12,
+  xlabel: 'a / b',
+  ylabel: 'normalize en büyük alan',
+  marks: [{ x: 1 / Math.E, y: Math.E, label: 'a/b = 1/e' }],
+});
+
+const CO = { a: 0.45e-3, b: 1.47e-3, er: 2.25, V: 1000, len: 10 };
+
+const CO_LN = Math.log(CO.b / CO.a);
+
+const CO_CP = (2 * Math.PI * EPS0 * CO.er) / CO_LN; // F/m
+
+const CO_EMAX = CO.V / (CO.a * CO_LN);
+
+const CO_AOPT = CO.b / Math.E;
+
+const CO_EOPT = (CO.V * Math.E) / CO.b;
+
+const CO_Z0 = (60 / Math.sqrt(CO.er)) * CO_LN;
+
+const CO_CNUM = (() => {
+  // C′ = 2W′/V², W′ = ∫ ½εE²·2πr dr (orta nokta toplamı)
+  const n = 20000;
+  const d = (CO.b - CO.a) / n;
+  let w = 0;
+  for (let k = 0; k < n; k++) {
+    const r = CO.a + (k + 0.5) * d;
+    const e = CO.V / (r * CO_LN);
+    w += 0.5 * EPS0 * CO.er * e * e * 2 * Math.PI * r * d;
+  }
+  return (2 * w) / CO.V ** 2;
+})();
+
+const DEEP_GAUSS = [
+  { h: 'Derinleşme: Poisson denklemi ve sınır koşulları' },
+  { p: 'Gauss yasasının noktasal biçimi ∇·D = ρ’dur. Elektrostatikte alan korunumludur (∮E·dl = 0), bu yüzden E = −∇V yazılabilir. Homojen bir ortamda bu ikisi tek bir denklemde birleşir; iki ortamın sınırında ise Gauss ve korunumluluk yasaları küçük kutu ve küçük halkalara uygulanarak sınır koşulları çıkar:' },
+  { formula: '∇²V = −ρ / ε   (Poisson)        ∇²V = 0   (yüksüz bölgede: Laplace)\nSınırda:   D₁ₙ − D₂ₙ = ρ_s        E₁ₜ = E₂ₜ', where: 'n: sınıra dik, t: sınıra teğet bileşen; ρ_s: arayüzdeki serbest yüzey yükü. Teklik teoremi: sınırlarda gerilimi (ya da yükü) belli bir bölgede Laplace denkleminin tek bir çözümü vardır. Simetriden “tahmin edilen” bir alan denklemi ve sınır koşullarını sağlıyorsa doğru çözüm odur.' },
+  { p: 'Sınır koşullarının önemli bir sonucu: plakalara paralel iki katmanlı bir dielektrikte (arayüzde serbest yük yok) D katmanlardan aynen geçer, E ise ε ile ters orantılı bölüşülür: E₁/E₂ = ε₂/ε₁. Kondansatör, katman kapasitelerinin serisi gibi davranır. Düşük ε’lu katman (çoğunlukla istenmeyen bir hava boşluğu) alanın büyük kısmını üstlenir ve ilk o delinir. Yüksek gerilim yalıtımındaki hava kabarcıklarının **kısmi boşalma** (partial discharge) başlatması bu yüzdendir.' },
+  { h: 'Derinleşme: koaksiyel yapının kapasitesi ve alan tasarımı' },
+  {
+    steps: [
+      'İç iletkenin yarıçapı a, dış iletkenin iç yarıçapı b; iç iletkende birim boyda +λ yük. r yarıçaplı, ℓ boylu silindirik Gauss yüzeyi: D·2πrℓ = λℓ → E = λ/(2πεr), a ≤ r ≤ b.',
+      'Gerilim: V = ∫ₐᵇ E dr = (λ/(2πε))·ln(b/a).',
+      'Birim boy kapasitesi: C′ = λ/V = 2πε/ln(b/a). Eş merkezli kürelerde aynı yolla C = 4πε·ab/(b − a) çıkar.',
+      'En büyük alan iç iletkenin yüzeyindedir: E_max = V/(a·ln(b/a)). b sabitken a·ln(b/a) çarpımının türevi ln(b/a) − 1’dir; sıfır olduğu yerde, yani b/a = e ≈ 2,72’de E_max en küçüktür. Yüksek gerilim kablolarında oran bu yüzden bu değere yakın seçilir.',
+    ],
+  },
+  { formula: 'C′ = 2πε / ln(b/a)        E(r) = V / (r · ln(b/a))        E_max = V / (a · ln(b/a))', where: 'Koaksiyel yapı, a ≤ r ≤ b. Alan merkezden uzaklıkla 1/r gibi azalır; delinmeyi iç iletkenin yüzeyindeki alan belirler.' },
+  { fig: coaxFig, caption: 'Dış yarıçap sabitken iç iletkenin yüzeyindeki alanın a/b oranına bağlılığı. Minimum a/b = 1/e’dedir ve yassıdır: oran ondan biraz saptığında alan çok az artar.' },
+  {
+    list: [
+      '**Saçak alanı:** sonlu plakalı kondansatörün kenarında alan dışarı taşar; gerçek C, εA/d’den biraz büyüktür. Aralık plaka boyutuna göre küçüldükçe etki azalır.',
+      '**Dielektrik kaybı ve ESR:** AC alanda dielektrik her periyotta yeniden kutuplanır ve enerjinin bir kısmı ısıya döner. Kayıp, kayıp faktörü tan δ ile verilir; kondansatör ideal C’ye seri bir eşdeğer direnç (ESR) gibi davranır.',
+      '**Dielektrik soğurma:** kısa devre edilip bırakılan bir kondansatörün uçlarında gerilim yavaş yavaş geri gelir; örnekle-tut devrelerinde hata kaynağıdır.',
+      'Saçak alanı, tan δ, ESR ve dielektrik soğurma simülatörde **modellenmez**.',
+    ],
+  },
+  {
+    example: {
+      title: 'Örnek 4: Koaksiyel kablonun kapasitesi ve en büyük alanı',
+      q: 'Polietilen dielektrikli (ε_r = 2,25) bir koaksiyel kablonun iç iletken yarıçapı a = 0,45 mm, dielektriğin dış yarıçapı b = 1,47 mm. (a) Birim boy kapasitesini ve 10 m’lik kablonun kapasitesini bul. (b) Kablo 1 kV’a dayanacak: dielektrikteki en büyük alan nerede ve kaçtır? (c) b sabit kalmak üzere E_max’ı en küçük yapan a nedir, kazanç ne kadardır? (d) Kapasiteyi alan enerjisinden (W′ = ∫½εE²dA) bağımsız olarak denetle.',
+      given: ['a = 0,45 mm', 'b = 1,47 mm', 'ε_r = 2,25', 'V = 1 kV', 'ℓ = 10 m'],
+      steps: [
+        `ln(b/a) = ln ${fmt(CO.b / CO.a, 3)} ≈ ${fmt(CO_LN, 4)}; C′ = 2π · 8,854·10⁻¹² · 2,25 / ${fmt(CO_LN, 4)} ≈ ${fmt(CO_CP * 1e12, 1)} pF/m; 10 m → ${fmt(CO_CP * CO.len * 1e9, 2)} nF.`,
+        `E_max = V/(a·ln(b/a)) = 1000/(0,45·10⁻³ · ${fmt(CO_LN, 4)}) ≈ ${fmt(CO_EMAX / 1e6, 2)} MV/m, iç iletkenin yüzeyinde.`,
+        `a_opt = b/e ≈ ${fmt(CO_AOPT * 1e3, 3)} mm → E_max = V·e/b ≈ ${fmt(CO_EOPT / 1e6, 2)} MV/m: yalnızca %${fmt((100 * (CO_EMAX - CO_EOPT)) / CO_EMAX, 1)} daha düşük; minimum çok yassıdır.`,
+        `Enerji denetimi: W′ = ∫ₐᵇ ½ε·[V/(r·ln(b/a))]²·2πr dr sayısal olarak (20 000 halka) → C′ = 2W′/V² ≈ ${fmt(CO_CNUM * 1e12, 1)} pF/m.`,
+        `Ek: aynı oran Z₀ = (60 Ω/√ε_r)·ln(b/a) ≈ ${fmt(CO_Z0, 1)} Ω verir; bu ölçüler 50 Ω’luk RG-58 sınıfı kablolara yakındır (24.5).`,
+      ],
+      result: `C′ ≈ ${fmt(CO_CP * 1e12, 0)} pF/m (10 m’de ≈ ${fmt(CO_CP * CO.len * 1e9, 2)} nF); 1 kV’ta E_max ≈ ${fmt(CO_EMAX / 1e6, 1)} MV/m. Polietilenin delinme alanı bunun çok üstünde olduğundan kablo bu gerilimde güvenli çalışır; asıl sınırı kusurlar ve hava boşlukları belirler.`,
+      verify: [CO_CNUM, CO_CP, 1e-4],
+    },
+  },
+  { box: 'design', title: 'Kapasitif dokunmatik tuş', text: 'Bir kapasitif dokunmatik tuş tasarla: bakır elektrot, üstünde 2 mm kalınlığında cam panel (ε_r ≈ 7). İsterler: parmak dokununca kapasite değişimi ≥ 1 pF; elektrotun toprağa parazitik kapasitesi ≤ 15 pF; komşu tuşlar birbirini tetiklemesin. Parmağı cam üstünde çapı ≈ 10 mm olan topraklı iletken bir disk gibi düşünüp paralel plaka formülüyle elektrot boyutunu kestir. Sonra saçak alanının, elektrotun altındaki toprak düzleminin (parazitik C) ve elektrotu çevreleyen, elektrotla aynı gerilimle sürülen koruma halkasının (guard ring) etkisini tartış. İpucu: koruma halkası elektrotla aynı potansiyelde olduğundan aralarındaki kapasiteden akım akmaz; alan çizgileri yukarı, parmağa doğru yönlenir.' },
+  { box: 'read', text: 'Cheng, *Field and Wave Electromagnetics*: Gauss yasası, Poisson ve Laplace denklemleri, sınır koşulları, kapasitans ve elektrostatik enerji. Sadiku, *Elements of Electromagnetics*: elektrostatik sınır değer problemleri, koaksiyel ve küresel kondansatörler. Griffiths, *Introduction to Electrodynamics*: elektrostatik, teklik teoremleri ve dielektrikler.' },
+];
+
+// 24.2 derinleşme: Biot–Savart, sonlu solenoid, manyetik devre
+const solB = (u, ld) => {
+  // eksende B / (μ₀NI/l); u = z/(l/2), ld = l/D
+  const h = ld; // l/2 ÷ R = l/D
+  const c1 = (h * (1 - u)) / Math.hypot(h * (1 - u), 1);
+  const c2 = (h * (1 + u)) / Math.hypot(h * (1 + u), 1);
+  return (c1 + c2) / 2;
+};
+
+const SOL_CEN = solB(0, AIRC.l / AIRC.D);
+
+const solFigB = plot({
+  series: [
+    { pts: pts(200, -1.6, 1.6, (u) => solB(u, AIRC.l / AIRC.D)), label: `l/D = ${fmt(AIRC.l / AIRC.D, 1)}` },
+    { pts: pts(200, -1.6, 1.6, (u) => solB(u, 10)), label: 'l/D = 10' },
+  ],
+  x0: -1.6,
+  x1: 1.6,
+  y0: 0,
+  y1: 1.1,
+  xlabel: 'z / (l/2)   (±1: bobinin uçları)',
+  ylabel: 'B / (μ₀NI/l)',
+  vlines: [{ x: -1, label: '' }, { x: 1, label: '' }],
+});
+
+const MC = { mur: 2000, lc: 0.05, A: 40e-6, Bmax: 0.3 };
+
+const relC = (mur = MC.mur) => MC.lc / (MU0 * mur * MC.A);
+
+const relG = (g) => g / (MU0 * MC.A);
+
+const GAP_ROWS = [0, 0.1e-3, 0.25e-3, 0.5e-3, 1e-3].map((g) => {
+  const N = 100;
+  const rt = relC() + relG(g);
+  const L = N ** 2 / rt;
+  const Is = (MC.Bmax * MC.A * rt) / N;
+  return [`${fmt(g * 1000, 2)} mm`, `${fmt(L * 1000, 2)} mH`, `${fmt(Is, 3)} A`, `${fmt(0.5 * L * Is ** 2 * 1000, 2)} mJ`, `%${fmt((100 * relG(g)) / rt, 1)}`];
+});
+
+const MD = { N: 60, g: 0.3e-3 };
+
+const MD_RC = relC();
+
+const MD_RG = relG(MD.g);
+
+const MD_RT = MD_RC + MD_RG;
+
+const MD_L = MD.N ** 2 / MD_RT;
+
+const MD_IS = (MC.Bmax * MC.A * MD_RT) / MD.N;
+
+const MD_L0 = MD.N ** 2 / MD_RC;
+
+const MD_IS0 = (MC.Bmax * MC.A * MD_RC) / MD.N;
+
+const MD_L3 = MD.N ** 2 / (relC(3000) + MD_RG);
+
+const DEEP_AMPERE = [
+  { h: 'Derinleşme: Biot–Savart ve sonlu solenoid' },
+  { p: 'Ampère yasası alanı yalnız yüksek simetride verir. Genel araç **Biot–Savart yasasıdır**: her akım parçasının katkısı vektörel olarak toplanır. Halkanın ekseni üzerindeki alan doğrudan integralden çıkar; solenoid, yan yana dizilmiş halkaların toplamıdır.' },
+  { formula: 'dB = (μ₀ / 4π) · I · dl × r̂ / r²        Halka ekseninde:  B = μ₀·I·R² / [2·(R² + z²)^(3/2)]\nSonlu solenoidin ekseninde:  B(z) = (μ₀·N·I / 2l) · (cos α₁ + cos α₂)', where: 'R: halka yarıçapı; z: merkezden eksen boyunca uzaklık; α₁, α₂: eksendeki noktadan solenoidin iki ucundaki sarımlara bakış açıları. Uzun solenoidde iki açı da sıfıra gider ve B = μ₀NI/l olur; tam uçta alan bunun yaklaşık yarısıdır.' },
+  { p: `Örnek 2’deki bobinde (D = ${fmt(AIRC.D * 100, 0)} cm, l = ${fmt(AIRC.l * 100, 0)} cm) merkezde cos α = 2,5/√(2,5² + 1²) ≈ ${fmt(SOL_CEN, 3)}: alan, uzun solenoid formülünün verdiği değerin ≈ ${fmt(SOL_CEN, 2)} katıdır ve uçlara doğru yarısına iner. Kısa bobinde L = μ₀N²A/l bu yüzden gerçek değerden büyük çıkar; ölçü oranına bağlı bu düzeltmeye Nagaoka katsayısı denir.` },
+  { fig: solFigB, caption: 'Sonlu solenoidin ekseni boyunca alan, uzun solenoid değerine oranla. Kısa bobinde (l/D = 2,5) alan merkezde bile belirgin biçimde düşüktür; uzun bobinde (l/D = 10) içeride neredeyse düzgündür. İki durumda da uçlarda yaklaşık yarıdır.' },
+  { h: 'Derinleşme: manyetik devre ve hava aralığı' },
+  { p: 'Yüksek μ_r’li bir çekirdekte akı neredeyse tümüyle çekirdeğin içinde kalır, tıpkı bir telin içindeki akım gibi. Bu benzerlik devre analizine çok benzeyen bir hesap yöntemi verir:' },
+  {
+    steps: [
+      'Ampère yasasını çekirdek boyunca kapalı yola uygula: H_ç·l_ç + H_g·g = N·I (g: hava aralığının uzunluğu).',
+      'Akı her kesitten aynen geçer (manyetik Gauss): Φ = B·A; çekirdekte B = μ₀μ_r·H_ç, aralıkta B = μ₀·H_g (saçak alanı ihmal).',
+      'Yerine koy: Φ·[l_ç/(μ₀μ_rA) + g/(μ₀A)] = N·I. Köşeli parantezdeki terimler **relüktanstır** (ℛ = l/(μA)) ve seri dirençler gibi toplanır.',
+      'Akı bağı NΦ = N²I/ℛ_top olduğundan L = N²/ℛ_top. Aralık relüktansı, aynı boydaki çekirdeğinkinden μ_r kat büyüktür: g = l_ç/μ_r olduğunda ikisi eşitlenir.',
+    ],
+  },
+  { formula: 'ℱ = N·I = Φ · ℛ_top        ℛ = l / (μ·A)        L = N² / (ℛ_ç + ℛ_g)        B = N·I / (A · ℛ_top)', where: 'ℱ: manyetomotor kuvvet (amper-sarım). Benzetme: ℱ ↔ gerilim, Φ ↔ akım, ℛ ↔ direnç. Benzetmenin bozulduğu yer: relüktansta enerji harcanmaz, depolanır; ayrıca μ_r sabit değildir ve doymada hızla düşer.' },
+  { p: 'Hava aralığı neden bilerek açılır? (1) L, çekirdeğin sıcaklığa ve akıma bağlı μ_r’sinden neredeyse bağımsız olur. (2) Aynı akımda B küçülür, doyma akımı büyür. (3) Depolanabilen en büyük enerji ½·L·I_sat² = ½·B_max²·A²·ℛ_top’tur ve ℛ_top ile artar; enerji ağırlıkla aralıkta depolanır. Güç elektroniğindeki bobinler ve flyback trafoları bu yüzden aralıklıdır; sıradan trafolarda ise mıknatıslanma akımı küçük kalsın diye aralık istenmez. Tablo, μ_r = 2000, l_ç = 50 mm, A = 40 mm², N = 100 sarımlı bir ferrit çekirdek için hesaplandı (tasarım sınırı B_max = 0,3 T).' },
+  { table: { head: ['Hava aralığı g', 'L', 'I_sat (B = 0,3 T)', 'En büyük enerji ½LI²', 'Enerjinin aralıktaki payı'], rows: GAP_ROWS } },
+  {
+    example: {
+      title: 'Örnek 4: Hava aralıklı ferrit bobin',
+      q: 'Ferrit bir çekirdekte μ_r = 2000, manyetik yol uzunluğu l_ç = 50 mm, kesit A = 40 mm²; çekirdeğe g = 0,3 mm hava aralığı açılmış ve N = 60 sarım sarılmış. Doymaya karşı tasarım sınırı B_max = 0,3 T. (a) Çekirdek ve aralık relüktanslarını, L’yi bul. (b) Doymadan taşınabilecek akım nedir? Aralık olmasaydı L ve bu akım ne olurdu? (c) Enerjinin yüzde kaçı aralıkta depolanır? (d) Sıcaklıkla μ_r 3000’e çıkarsa L yüzde kaç değişir?',
+      given: ['μ_r = 2000', 'l_ç = 50 mm', 'A = 40 mm²', 'g = 0,3 mm', 'N = 60', 'B_max = 0,3 T'],
+      steps: [
+        `ℛ_ç = l_ç/(μ₀μ_rA) ≈ ${sci(MD_RC, 3)} A/Wb; ℛ_g = g/(μ₀A) ≈ ${sci(MD_RG, 3)} A/Wb; ℛ_top ≈ ${sci(MD_RT, 3)} A/Wb.`,
+        `L = N²/ℛ_top = 3600/${sci(MD_RT, 3)} ≈ ${fmt(MD_L * 1e3, 3)} mH.`,
+        `I_sat = B_max·A·ℛ_top/N = 0,3 · 40·10⁻⁶ · ${sci(MD_RT, 3)}/60 ≈ ${fmt(MD_IS, 2)} A. Aralıksız: L ≈ ${fmt(MD_L0 * 1e3, 2)} mH, I_sat ≈ ${fmt(MD_IS0 * 1000, 0)} mA.`,
+        `Seri relüktanslarda aynı akı geçtiğinden enerji relüktanslarla orantılı paylaşılır: ℛ_g/ℛ_top ≈ %${fmt((100 * MD_RG) / MD_RT, 1)} aralıkta.`,
+        `μ_r = 3000: ℛ_ç ≈ ${sci(relC(3000), 3)} A/Wb → L ≈ ${fmt(MD_L3 * 1e3, 3)} mH, yani yalnızca +%${fmt(100 * (MD_L3 / MD_L - 1), 1)}.`,
+      ],
+      result: `L ≈ ${fmt(MD_L * 1e3, 2)} mH ve I_sat ≈ ${fmt(MD_IS, 2)} A. Aralık L’yi ≈ ${fmt(MD_L0 / MD_L, 0)} kat azalttı ama doyma akımını aynı oranda artırdı; depolanabilen enerji ≈ ${fmt((MD_L * MD_IS ** 2) / (MD_L0 * MD_IS0 ** 2), 0)} kat büyüdü ve L, μ_r’deki değişime neredeyse duyarsız hale geldi.`,
+      verify: [MD_L * MD_IS, MD.N * MC.Bmax * MC.A, 1e-9],
+    },
+  },
+  { box: 'design', title: 'Düşürücü dönüştürücü bobini', text: 'Bir düşürücü (buck) dönüştürücü için L = 47 µH, tepe akımı 3 A olan bir bobin tasarla. Elinde kesiti A = 50 mm², manyetik yol uzunluğu l_ç = 40 mm olan bir ferrit E çekirdek çifti (μ_r ≈ 2000, B_sat ≈ 0,35 T; tasarımda 0,3 T’yi aşma) ve orta bacağa açılabilen bir hava aralığı var. Sarım sayısını ve aralığı seç; sargının pencereye sığıp sığmadığını ve bakır kaybını (I_rms²·R) kontrol et. İpucu: önce N ≥ L·I_tepe/(B_max·A) ile en az sarımı bul, sonra L = N²/ℛ_top’tan gereken ℛ_top’u ve buradan g ≈ μ₀·A·(ℛ_top − ℛ_ç)’yi hesapla. Aralıktaki saçak alanının etkin kesiti büyüttüğünü, dolayısıyla L’yi biraz artırdığını unutma.' },
+  { box: 'read', text: 'Cheng, *Field and Wave Electromagnetics*: Biot–Savart yasası, manyetik devreler ve endüktans. Chapman, *Electric Machinery Fundamentals*: manyetik devreler, relüktans, hava aralığı ve B–H eğrisi. Erickson–Maksimović, *Fundamentals of Power Electronics*: bobin ve trafo tasarımı, hava aralığı ve doyma.' },
+];
+
+// 24.3 derinleşme: genel Faraday, bağlaşık bobinler, girdap kaybı
+const LM = { rho: 4.7e-7, B: 1.5, f: 50, dens: 7650, mur: 4000, m: 2 };
+
+const eddyV = (d, B = LM.B, f = LM.f) => (Math.PI ** 2 * f ** 2 * B ** 2 * d ** 2) / (6 * LM.rho); // W/m³
+
+const LM_P35 = eddyV(0.35e-3) / LM.dens; // W/kg
+
+const LM_P50 = eddyV(0.5e-3) / LM.dens;
+
+const LM_DELTA = Math.sqrt((2 * LM.rho) / (2 * Math.PI * LM.f * MU0 * LM.mur));
+
+const LM_NUM = (() => {
+  // kalınlık boyunca J²ρ ortalaması: J = ωBx/ρ (tepe), zaman ortalaması ½
+  const d = 0.35e-3;
+  const n = 20000;
+  const w = 2 * Math.PI * LM.f;
+  let s = 0;
+  for (let k = 0; k < n; k++) {
+    const x = -d / 2 + ((k + 0.5) * d) / n;
+    const j = (w * LM.B * x) / LM.rho;
+    s += 0.5 * j * j * LM.rho;
+  }
+  return s / n / LM.dens;
+})();
+
+const eddyFig = plot({
+  series: [
+    { pts: pts(100, 0, 1, (dm) => eddyV(dm * 1e-3) / LM.dens), label: 'B = 1,5 T' },
+    { pts: pts(100, 0, 1, (dm) => eddyV(dm * 1e-3, 1.0) / LM.dens), label: 'B = 1,0 T' },
+  ],
+  x0: 0,
+  x1: 1,
+  y0: 0,
+  y1: 3,
+  xlabel: 'sac kalınlığı d (mm)',
+  ylabel: 'girdap kaybı (W/kg), 50 Hz',
+  vlines: [{ x: LM_DELTA * 1000, label: 'δ' }],
+});
+
+const DEEP_FARADAY = [
+  { h: 'Derinleşme: trafo EMK’sı, hareket EMK’sı ve akı kuralı' },
+  { p: 'EMK iki farklı yoldan doğabilir: duran bir devrede zamanla değişen B (**trafo EMK’sı**, ∮E·dl = −∫∂B/∂t·dS) ya da sabit bir alanda hareket eden iletken (**hareket EMK’sı**, ∮(v × B)·dl). Ray örneğinde ikincisini kullandık. İkisi tek bir “akı kuralında” birleşir:' },
+  { formula: 'e = ∮ (E + v × B) · dl = −∫ ∂B/∂t · dS + ∮ (v × B) · dl = −dΦ/dt', where: 'Yol hareket etsin ya da etmesin EMK, yolun çevrelediği akının toplam değişim hızıdır. Kayan kontaklı bazı düzeneklerde akı kuralı dikkatle uygulanmalıdır; temel yasa her zaman Lorentz kuvvetidir (24.4).' },
+  { h: 'Derinleşme: bağlaşık bobinler ve gerçek trafo' },
+  { formula: 'v₁ = L₁·di₁/dt + M·di₂/dt        v₂ = M·di₁/dt + L₂·di₂/dt\nW = ½·L₁·i₁² + M·i₁·i₂ + ½·L₂·i₂²  ≥ 0    →    M ≤ √(L₁·L₂)', where: 'Akımlar noktalı uçlardan giriyorsa M artı alınır. Depolanan enerji hiçbir (i₁, i₂) çifti için negatif olamayacağından bu ikinci dereceden ifadenin ayırt edicisi M² − L₁L₂ ≤ 0 olmalıdır: k ≤ 1 bağıntısının kanıtı budur.' },
+  { p: 'Gerçek trafo, ideal trafoya şu elemanlar eklenerek modellenir (T eşdeğer devresi): sargı dirençleri R₁ ve R₂; ortak çekirdeğe ulaşmayan akıyı temsil eden kaçak endüktanslar L_σ1 ve L_σ2 (k < 1’den gelir); primere paralel mıknatıslanma endüktansı L_m ve çekirdek kayıplarını temsil eden bir R_c. Kaçak endüktans yük akımıyla gerilim düşümü yapar; R_c, trafo boştayken bile ısınmasının nedenidir. Simülatördeki trafo bunlardan yalnızca sarım oranını, L_m’yi ve sargı dirençlerini içerir; kaçak endüktans ve R_c **modellenmez**.' },
+  { h: 'Derinleşme: girdap akımı kaybı ve laminasyon' },
+  {
+    steps: [
+      'Kalınlığı d, öteki boyutları çok büyük, özdirenci ρ olan bir sac, yüzeyine paralel B_m·sin ωt alanında olsun. Sacın orta düzleminden x uzaklıkta kapanan ince bir akım halkası, birim genişlik başına 2x’lik bir alanı çevreler.',
+      'Faraday: halkadaki elektrik alanın tepe değeri E = ω·B_m·x, akım yoğunluğu J = E/ρ = ω·B_m·x/ρ; anlık kayıp yoğunluğu J²ρ.',
+      'Zamanda ortalama (sin²’nin ortalaması ½) ve kalınlık boyunca ortalama (⟨x²⟩ = d²/12): P_v = ω²B_m²d²/(24ρ) = π²f²B_m²d²/(6ρ).',
+      'Kayıp d² ile büyür: aynı demiri d kalınlıkta, birbirinden yalıtılmış saclara bölmek (laminasyon) kaybı d² oranında düşürür. Ferritlerin özdirenci çok yüksek olduğundan girdap kaybı küçüktür; yüksek frekanslı çekirdekler bu yüzden ferrittir.',
+    ],
+  },
+  { formula: 'P_v = π² · f² · B_m² · d² / (6ρ)    (d ≲ δ)        δ = √( 2ρ / (ω·μ) )', where: 'Girdap akımı kaybı yoğunluğu (W/m³). Formül, alanın sacın içine tam girdiği, yani sacın deri derinliğinden (δ; 24.5) ince olduğu durumda geçerlidir. Çekirdek kaybının öteki parçası olan histerezis kaybı f ile orantılıdır ve ayrıca eklenir.' },
+  { fig: eddyFig, caption: `Silisyumlu sacta (ρ ≈ 4,7·10⁻⁷ Ω·m, yoğunluk 7650 kg/m³) 50 Hz’de girdap akımı kaybı. δ çizgisi μ_r ≈ ${LM.mur} varsayımıyla hesaplanan deri derinliğidir; ondan kalın saclarda formül kaybı olduğundan büyük gösterir.` },
+  {
+    example: {
+      title: 'Örnek 4: Trafo sacında girdap akımı kaybı',
+      q: 'Bir 50 Hz trafosunun çekirdeği silisyumlu sactan (ρ = 4,7·10⁻⁷ Ω·m, yoğunluk 7650 kg/m³, μ_r ≈ 4000 kabul) yapılacak; B_m = 1,5 T. (a) 0,35 mm’lik sacta kilogram başına girdap kaybı nedir? (b) 0,50 mm’lik sac kullanılırsa kayıp ne olur? 2 kg’lık çekirdekte fark kaç W eder? (c) Deri derinliğini hesaplayıp formülün geçerliliğini sına.',
+      given: ['ρ = 4,7·10⁻⁷ Ω·m', 'B_m = 1,5 T', 'f = 50 Hz', 'd = 0,35 mm ve 0,50 mm', 'm = 2 kg'],
+      steps: [
+        `P_v = π²·50²·1,5²·(0,35·10⁻³)²/(6·4,7·10⁻⁷) ≈ ${fmt(eddyV(0.35e-3), 0)} W/m³ → ${fmt(eddyV(0.35e-3), 0)}/7650 ≈ ${fmt(LM_P35, 3)} W/kg.`,
+        `Denetim: J²ρ kalınlık boyunca 20 000 dilimde sayısal ortalanınca ${fmt(LM_NUM, 3)} W/kg.`,
+        `0,50 mm: kayıp (0,50/0,35)² ≈ ${fmt((0.5 / 0.35) ** 2, 2)} kat → ${fmt(LM_P50, 3)} W/kg. 2 kg’da fark ≈ ${fmt(LM.m * (LM_P50 - LM_P35), 2)} W.`,
+        `δ = √(2ρ/(ωμ₀μ_r)) ≈ ${fmt(LM_DELTA * 1000, 2)} mm. 0,35 mm ondan belirgin biçimde ince; 0,50 mm sınıra yakın. Bloklu (lamine edilmemiş) 10 mm’lik bir çekirdekte d ≫ δ olur ve formül geçersizdir: akı yüzeyde toplanır, kayıp yine de çok büyüktür.`,
+      ],
+      result: `Girdap kaybı 0,35 mm’de ≈ ${fmt(LM_P35, 2)} W/kg, 0,50 mm’de ≈ ${fmt(LM_P50, 2)} W/kg. Toplam çekirdek kaybı histerezis kaybıyla birlikte daha büyüktür; ince sac, sürekli çalışan şebeke trafolarında yıllık enerji kaybını belirgin biçimde azaltır.`,
+      verify: [LM_NUM, LM_P35, 1e-3],
+    },
+  },
+  { box: 'design', title: 'Kablosuz şarj bağlantısı', text: '5 W’lık bir kablosuz şarj bağlantısı tasarla: verici ve alıcı bobinlerin çapı 4 cm, aralarında 5 mm; ölçülen bağlaşım k ≈ 0,3, iki bobinin endüktansı ≈ 10 µH, sargı dirençleri ≈ 0,1 Ω; çalışma frekansı 100–200 kHz. İster: alıcı tarafta 5 V’ta 1 A, toplam verim ≥ %70. Bu gevşek bağlaşımda kaçak endüktans büyüktür: alıcıya seri bir kondansatörle rezonans kurmanın (seri kompanzasyon) neden gerekli olduğunu açıkla, kondansatör değerini seç ve bobin kalitesi Q = ωL/R ile k’nın verimi nasıl sınırladığını tartış. İpucu: iki rezonanslı bağlantının erişebileceği en yüksek verim k²·Q₁·Q₂ çarpımı büyüdükçe 1’e yaklaşır. Bobinlerin arkasına konan ferrit levhanın işlevini de yaz.' },
+  { box: 'read', text: 'Chapman, *Electric Machinery Fundamentals*: trafo eşdeğer devresi, kaçak ve mıknatıslanma endüktansları, çekirdek kayıpları. Fitzgerald–Kingsley–Umans, *Electric Machinery*: manyetik bağlaşımlı devreler ve elektromekanik enerji dönüşümü. Cheng, *Field and Wave Electromagnetics*: zamanla değişen alanlar, Faraday yasası ve hareket EMK’sı.' },
+];
+
+// 24.4 derinleşme: enerji yöntemiyle kuvvet, Bl çarpanı, güç dengesi
+const VC = { Bl: 5, R: 6, V: 10, v: 0.5 };
+
+const VC_E = VC.Bl * VC.v;
+
+const VC_I = (VC.V - VC_E) / VC.R;
+
+const VC_F = VC.Bl * VC_I;
+
+const VC_PIN = VC.V * VC_I;
+
+const VC_PJ = VC_I ** 2 * VC.R;
+
+const VC_PM = VC_F * VC.v;
+
+const VC_FS = (VC.Bl * VC.V) / VC.R;
+
+const VC_V0 = VC.V / VC.Bl;
+
+const VC_PMAX = VC.V ** 2 / (4 * VC.R);
+
+const vcFig = plot({
+  series: [
+    { pts: pts(100, 0, VC_V0, (v) => (VC.Bl * (VC.V - VC.Bl * v)) / VC.R), label: 'kuvvet F (N)' },
+    { pts: pts(100, 0, VC_V0, (v) => (v * VC.Bl * (VC.V - VC.Bl * v)) / VC.R), label: 'mekanik güç F·v (W)', dash: true },
+  ],
+  x0: 0,
+  x1: VC_V0,
+  y0: 0,
+  y1: 9,
+  xlabel: 'hız v (m/s)',
+  ylabel: 'N  |  W',
+  marks: [{ x: VC_V0 / 2, y: VC_PMAX, label: 'en büyük güç' }],
+});
+
+const DEEP_LORENTZ = [
+  { h: 'Derinleşme: enerji yöntemiyle kuvvet' },
+  { p: 'Karmaşık geometrilerde kuvveti F = I·L × B ile parça parça toplamak zordur. Daha güçlü yol **sanal iş** ilkesidir: hareketli parça dx kadar yer değiştirirken yapılan mekanik iş, sistemin enerji dengesinden bulunur.' },
+  {
+    steps: [
+      'Bobin akımı I sabit tutulurken (kaynak bağlı) parça dx kadar yer değiştirsin; endüktans konuma bağlı, L(x).',
+      'Kaynağın bu sürede verdiği enerji: ∫v·I dt = I·dλ = I²·dL. Alanda depolanan enerjinin artışı: d(½LI²) = ½I²·dL.',
+      'Aradaki fark mekanik işe gider: F·dx = I²·dL − ½I²·dL = ½I²·dL → F = ½·I²·dL/dx.',
+      'Tek hava aralıklı elektromıknatısta çekirdek relüktansı ihmal edilirse ℛ ≈ g/(μ₀A) ve L = N²μ₀A/g. Aralık kapandıkça (g azaldıkça) L artar, kuvvet çekicidir: F = ½·I²·N²μ₀A/g². B = μ₀NI/g yerine konunca F = B²A/(2μ₀): yukarıdaki formül yeniden çıktı.',
+    ],
+  },
+  { formula: 'F = ½ · I² · dL/dx   (I sabit)        F = B²·A / (2μ₀)   (aralık yüzeyinde)', where: 'Kuvvet, endüktansı (ya da depolanan enerjiyi) artıran yöndedir: elektromıknatıs armatürü çeker, solenoid valfin pistonu bobinin içine çekilir. Aynı yöntem kondansatör plakaları için F = ½·V²·dC/dx verir.' },
+  { h: 'Derinleşme: elektromekanik dönüşüm, geri EMK ve Bl çarpanı' },
+  { p: 'Lorentz kuvveti ile hareket EMK’sı aynı fiziğin iki yüzüdür. B alanında boyu l olan bir iletken I akımıyla F = B·l·I kuvveti görür; aynı iletken v hızıyla hareket ederse uçlarında e = B·l·v gerilimi doğar. Hoparlörde bu çarpana **Bl çarpanı** (T·m = N/A = V·s/m), DC motorda **motor sabiti** denir: SI birimlerinde moment sabiti (N·m/A) ile geri EMK sabiti (V·s/rad) sayıca eşittir. Elektrik tarafından bakınca hareketli bobin şöyle görünür:' },
+  { formula: 'V = R·I + L·dI/dt + Bl·v        F = Bl·I        V·I = I²·R + d(½·L·I²)/dt + F·v', where: 'Bl·v: geri EMK. Son satır güç dengesidir: kaynak gücü = ısı + manyetik enerjinin değişimi + mekanik güç. Mekanik güç F·v, geri EMK ile akımın çarpımına (e·I) eşittir.' },
+  { p: 'Sabit V ile sürülen ve endüktansı ihmal edilen bir aktüatörde I = (V − Bl·v)/R ve F = Bl·(V − Bl·v)/R olur: kuvvet hızla doğrusal azalır; v = 0’da durma kuvveti, F = 0’da boşta hız V/Bl’dir. Mekanik güç F·v bir paraboldür, en büyük değeri V²/(4R)’dir ve boşta hızın yarısında görülür; o noktada giriş gücünün yarısı ısıya gider (verim %50).' },
+  { fig: vcFig, caption: 'Örnek 4’teki aktüatörün kuvvet–hız doğrusu ve mekanik güç parabolü. En büyük mekanik güç boşta hızın yarısındadır; en yüksek verim ise boşta hıza yakın, düşük güçte elde edilir.' },
+  {
+    list: [
+      '**Hall katsayısı** R_H = 1/(n·q): işareti taşıyıcı türünü, büyüklüğü yoğunluğu verir. İletkenlikle birlikte ölçülürse **hareketlilik** μ = σ·R_H bulunur; yarı iletken üretiminde Hall ölçümünün asıl kullanımı budur.',
+      'Gerçek bir Hall elemanında alan sıfırken de küçük bir gerilim görülür (kontakların tam karşı karşıya olmamasından gelen **ofset**) ve duyarlılık sıcaklıkla değişir. Tümleşik sensörler akımın yönünü periyodik olarak döndürüp (spinning current) ofseti ortalamayla yok eder.',
+      '**Siklotron frekansı** ω_c = q·B/m hızdan bağımsızdır: düzgün alandaki yükler, hızları ne olursa olsun (göreli olmayan hızlarda) aynı sürede tur atar. Siklotron ve manyetron bu özelliğe dayanır.',
+      'Simülatörde Hall sensörü ve röle kurallarla modellenir; ofset, sıcaklık etkisi ve kuvvetin hava aralığına bağlılığı **modellenmez**.',
+    ],
+  },
+  {
+    example: {
+      title: 'Örnek 4: Ses bobinli aktüatörde güç dengesi',
+      q: 'Ses bobini tipi bir doğrusal aktüatörün Bl çarpanı 5 T·m, bobin direnci 6 Ω; endüktansı ihmal edilecek. Bobin 10 V DC ile sürülüyor. (a) Hareketli parça 0,5 m/s hızla giderken geri EMK, akım ve kuvvet nedir? (b) Bu anda güç dengesini (elektrik, ısı, mekanik) kur; verim kaçtır? (c) Durma kuvveti, boşta hız ve en büyük mekanik güç nedir?',
+      given: ['Bl = 5 T·m', 'R = 6 Ω', 'V = 10 V', 'v = 0,5 m/s'],
+      steps: [
+        `Geri EMK e = Bl·v = 5 · 0,5 = ${fmt(VC_E, 1)} V; I = (V − e)/R = (10 − ${fmt(VC_E, 1)})/6 ≈ ${fmt(VC_I, 3)} A; F = Bl·I ≈ ${fmt(VC_F, 2)} N.`,
+        `Güç: giriş V·I ≈ ${fmt(VC_PIN, 2)} W; ısı I²R ≈ ${fmt(VC_PJ, 3)} W; mekanik F·v ≈ ${fmt(VC_PM, 3)} W. Toplam ${fmt(VC_PJ + VC_PM, 2)} W = giriş.`,
+        `Verim = F·v/(V·I) = e/V = %${fmt((100 * VC_PM) / VC_PIN, 0)}.`,
+        `Durma kuvveti Bl·V/R ≈ ${fmt(VC_FS, 2)} N; boşta hız V/Bl = ${fmt(VC_V0, 1)} m/s; en büyük mekanik güç V²/(4R) ≈ ${fmt(VC_PMAX, 2)} W, v = ${fmt(VC_V0 / 2, 1)} m/s’de.`,
+      ],
+      result: `0,5 m/s’de F ≈ ${fmt(VC_F, 2)} N ve verim %${fmt((100 * VC_PM) / VC_PIN, 0)}: hız düşükken gücün çoğu bobinde ısıya döner. Verim e/V oranına eşittir; bu yüzden aktüatörler ve motorlar boşta hıza yakın çalıştırıldığında verimlidir.`,
+      verify: [VC_PIN, VC_PJ + VC_PM, 1e-9],
+    },
+  },
+  { box: 'design', title: 'Açık döngülü Hall akım sensörü', text: 'Açık döngülü bir Hall akım sensörü tasarla: akım taşıyan bara, hava aralıklı bir ferrit toroidin içinden tek sarım olarak geçiyor; Hall elemanı aralığa yerleştirilecek. İsterler: 0–25 A ölçüm; tam skalada aralıktaki alan, Hall IC’nin doğrusal aralığı olan ±40 mT’yi aşmasın; çözünürlük ≈ 25 mA. Kısıtlar: çekirdek B_sat ≈ 0,35 T; Hall IC’nin duyarlılığı ≈ 50 mV/mT, çıkış gürültüsü ≈ 1 mV RMS. Hava aralığını seç (ipucu: aralık relüktansı baskınsa B ≈ μ₀·I/g). Çözünürlük isteri bu gürültüyle sağlanıyor mu? Ofseti ve sıcaklık kaymasını nasıl kalibre edersin? Kapalı döngülü (sıfır akılı) sensöre geçmenin getirisini ve bedelini tartış.' },
+  { box: 'read', text: 'Griffiths, *Introduction to Electrodynamics*: Lorentz kuvveti, manyetik kuvvetlerin iş yapmaması ve hareket EMK’sı. Chapman, *Electric Machinery Fundamentals*: doğrusal DC makinesi, endüklenen kuvvet ve gerilim, motor sabitleri. Streetman–Banerjee, *Solid State Electronic Devices*: Hall etkisi ve taşıyıcı hareketliliğinin ölçülmesi.' },
+];
+
+// 24.5 derinleşme: Poynting, deri etkisi, yansıma
+const CU = { sigma: 5.8e7 };
+
+const skin = (f, sigma, mur = 1) => 1 / Math.sqrt(Math.PI * f * MU0 * mur * sigma);
+
+const lenAuto = (m) => (m >= 1 ? `${fmt(m, 1)} m` : m >= 0.01 ? `${fmt(m * 100, 1)} cm` : m >= 1e-3 ? `${fmt(m * 1000, 2)} mm` : `${fmt(m * 1e6, 1)} µm`);
+
+const MAT_ROWS = [
+  ['Bakır', 5.8e7, 1, '5,8·10⁷'],
+  ['Deniz suyu (tipik)', 4, 80, '≈ 4'],
+].map(([n, s, er, sl]) => [n, sl, `≈ ${er}`, `${sci(s / (2 * Math.PI * EPS0 * er), 2)} Hz`, lenAuto(skin(50, s)), lenAuto(skin(1e6, s))]);
+
+const skinFig = plot({
+  series: [{ pts: pts(200, 0, 10, (lf) => Math.log10(skin(10 ** lf, CU.sigma))), label: 'bakır' }],
+  x0: 0,
+  x1: 10,
+  y0: -6,
+  y1: -1,
+  xlabel: 'log₁₀ f (Hz)',
+  ylabel: 'log₁₀ δ (m)',
+  marks: [{ x: Math.log10(50), y: Math.log10(skin(50, CU.sigma)), label: '50 Hz' }, { x: 6, y: Math.log10(skin(1e6, CU.sigma)), label: '1 MHz' }, { x: 9, y: Math.log10(skin(1e9, CU.sigma)), label: '1 GHz' }],
+});
+
+const RF = { P: 0.1, Z0: 50, ZL: 75, GdBi: 2, r: 3, f: 2.4e9 };
+
+const RF_G = (RF.ZL - RF.Z0) / (RF.ZL + RF.Z0);
+
+const RF_PD = RF.P * (1 - RF_G ** 2);
+
+const RF_GAIN = 10 ** (RF.GdBi / 10);
+
+const RF_EIRP = RF_PD * RF_GAIN;
+
+const RF_S = RF_EIRP / (4 * Math.PI * RF.r ** 2);
+
+const RF_E = Math.sqrt(RF_S * ETA0);
+
+const RF_H = RF_E / ETA0;
+
+const RF_LAM = C_LIGHT / RF.f;
+
+const DEEP_MAXWELL = [
+  { h: 'Derinleşme: Poynting vektörü ve enerji akışı' },
+  { p: 'Elektromanyetik dalga enerji taşır. Enerjinin akış yönü ve yoğunluğu **Poynting vektörüyle** verilir: S = E × H (W/m²). Faraday ve Ampère–Maxwell denklemlerinden türetilen **Poynting teoremi**, kapalı bir yüzeyden içeri giren gücün, alanlarda depolanan enerjinin artışına ve ısıya (J·E) eşit olduğunu söyler: devrelerdeki güç dengesinin alan biçimidir.' },
+  { formula: '−∮ (E × H) · dS = d/dt ∫ (½εE² + ½μH²) dV + ∫ J · E dV\nDüzlem dalga:  S = E_rms² / η        Uzak alan:  S = P·G / (4πr²),   E_rms = √(S·η₀)', where: 'P·G: antene verilen güç × anten kazancı (EIRP). Uzak alan bağıntısı r ≫ λ ve r antenin boyutuna göre büyükken geçerlidir; boşlukta η₀/(4π) ≈ 30 Ω olduğundan E_rms ≈ √(30·EIRP)/r kısayolu kullanılır.' },
+  { p: 'Şaşırtıcı bir sonuç: DC akım taşıyan bir kabloda bile enerji telin içinden değil, çevresindeki alandan akar. Dirençli telin yüzeyinde E tel boyuncadır (üzerinde gerilim düşer), H teli sarar; S = E × H tele doğru, içeri bakar ve yüzey boyunca toplamı tam olarak I²R’dir. Tel enerjiyi taşımaz, ona yol gösterir; iletim hattında da güç iki iletkenin arasındaki alanda ilerler.' },
+  { h: 'Derinleşme: iletken ortam ve deri etkisi' },
+  { p: 'İletkenliği σ olan bir ortamda Ampère–Maxwell yasasının sağ tarafında iki akım yarışır: iletim akımı σE ve yer değiştirme akımı jωεE. Oranları σ/(ωε)’dur: ≫ 1 ise ortam iyi iletken gibi davranır ve dalga içeride hızla söner; ≪ 1 ise iyi yalıtkan gibi davranır. Aynı malzeme frekansa göre ikisi de olabilir:' },
+  { table: { head: ['Malzeme', 'σ (S/m)', 'ε_r', 'σ = ωε olduğu frekans', 'δ (50 Hz)', 'δ (1 MHz)'], rows: MAT_ROWS } },
+  { formula: 'δ = 1 / √(π·f·μ·σ)        R_AC ≈ R_DC · r / (2δ)    (yuvarlak tel, r ≫ δ)', where: 'Deri derinliği: iyi iletkende alan ve akım yoğunluğu yüzeyden δ derinlikte 1/e’ye iner. Yüksek frekansta akım yalnızca yüzeydeki ince kabukta aktığından direnç artar; birbirinden yalıtılmış ince tellerden örülen Litz teli bu yüzden kullanılır. Trafo saclarının (24.3) ve deniz altı haberleşmesinin çok düşük frekans seçmesinin nedeni de budur.' },
+  { fig: skinFig, caption: 'Bakırda deri derinliğinin frekansla değişimi (log–log): frekans 100 kat artınca δ 10 kat incelir. 50 Hz’de ≈ 9,3 mm, 1 MHz’de ≈ 66 µm, 1 GHz’de ≈ 2 µm.' },
+  { p: 'Devre boyutu dalga boyunun onda birini aştığında (pratik kural) iletim hattı etkileri belirir. Z₀ empedanslı bir hat Z_L yüküyle sonlanırsa gelen dalganın bir kısmı yansır; yansıma katsayısı Γ = (Z_L − Z₀)/(Z_L + Z₀)’dır ve yüke aktarılan güç gelen gücün (1 − |Γ|²) katıdır. Γ = 0 ise hat **uyumludur**. Simülatör toplu parametreli olduğundan bu yansımalar **görülmez**.' },
+  {
+    example: {
+      title: 'Örnek 4: Uyumsuz anten ve 3 m’deki alan',
+      q: '2,4 GHz’lik bir verici 100 mW (20 dBm) gücü 50 Ω’luk bir kabloyla, giriş empedansı 75 Ω olan bir antene veriyor; antenin kazancı 2 dBi, kablo kaybı ihmal. (a) Yansıma katsayısı, yansıyan güç oranı ve antene giden güç nedir? (b) EIRP nedir? (c) Antenden 3 m uzakta güç yoğunluğu, RMS elektrik alan ve manyetik alan şiddeti kaçtır? Uzak alan varsayımı geçerli mi?',
+      given: ['P = 100 mW', 'Z₀ = 50 Ω, Z_L = 75 Ω', 'G = 2 dBi', 'r = 3 m', 'f = 2,4 GHz'],
+      steps: [
+        `Γ = (75 − 50)/(75 + 50) = ${fmt(RF_G, 2)}; |Γ|² = %${fmt(100 * RF_G ** 2, 0)} yansır → antene ${fmt(RF_PD * 1000, 0)} mW gider. Geri dönüş kaybı −20·log₁₀ ${fmt(RF_G, 1)} ≈ ${fmt(-20 * Math.log10(RF_G), 1)} dB.`,
+        `G = 10^(2/10) ≈ ${fmt(RF_GAIN, 3)} → EIRP = ${fmt(RF_PD, 3)} · ${fmt(RF_GAIN, 3)} ≈ ${fmt(RF_EIRP * 1000, 0)} mW.`,
+        `S = EIRP/(4π·3²) ≈ ${fmt(RF_S * 1000, 2)} mW/m².`,
+        `E_rms = √(S·η₀) ≈ ${fmt(RF_E, 3)} V/m; H = E/η₀ ≈ ${fmt(RF_H * 1000, 2)} mA/m. Kısayol: √(30·EIRP)/r ≈ ${fmt(Math.sqrt(30 * RF_EIRP) / RF.r, 3)} V/m.`,
+        `λ = c/f ≈ ${fmt(RF_LAM * 100, 1)} cm; r ≈ ${fmt(RF.r / RF_LAM, 0)}λ: uzak alan varsayımı geçerli.`,
+      ],
+      result: `Uyumsuzluk gücün yalnızca %${fmt(100 * RF_G ** 2, 0)}’ünü geri yollar; 3 m’de E_rms ≈ ${fmt(RF_E, 2)} V/m, S ≈ ${fmt(RF_S * 1000, 2)} mW/m². Alan uzaklıkla 1/r, güç yoğunluğu 1/r² azalır.`,
+      verify: [RF_E, Math.sqrt(30 * RF_EIRP) / RF.r, 0.002],
+    },
+  },
+  { box: 'design', title: 'Uzun kabloda saat sinyali', text: 'Bir sensör kartından 3 m uzaktaki işlemciye 10 MHz saatli bir SPI hattı taşınacak; kenarların yükselme süresi ≈ 5 ns. Kablo: Z₀ ≈ 100 Ω bükümlü çift, dalga hızı ≈ 0,7c. Sürücünün çıkış direnci ≈ 20 Ω, alıcı girişi yüksek empedanslı (≈ 5 pF). İster: alıcıda çınlama ve çift kenar (yansıma kaynaklı yanlış saat) olmasın. Önce hattın tek yön gecikmesini hesapla ve yükselme süresiyle karşılaştırarak hattın “elektriksel olarak uzun” olduğunu göster. Seri (kaynak) sonlandırma ile paralel (yük) sonlandırmayı güç tüketimi, alıcıdaki dalga biçimi ve birden çok alıcı bağlanması açısından karşılaştır; her iki uçta Γ’yı hesapla. Alternatif olarak hız düşürmeyi ya da diferansiyel sürücüyü (RS-485, LVDS) tartış.' },
+  { box: 'read', text: 'Cheng, *Field and Wave Electromagnetics*: Poynting teoremi, kayıplı ortamda düzlem dalgalar, deri derinliği ve iletim hatları. Sadiku, *Elements of Electromagnetics*: elektromanyetik dalga yayılımı ve iletim hatları. Pozar, *Microwave Engineering*: iletim hattı teorisi, yansıma katsayısı ve empedans uydurma.' },
+];
+
 export const THEORY = {
   'l24-gauss': [
       { h: 'Neden önemli?' },
@@ -374,8 +783,9 @@ export const THEORY = {
       { box: 'mistake', text: 'Gauss yasasını simetri olmayan bir durumda “E·A = Q/ε” diye kullanmak: yasa toplam akıyı verir; alanın tek tek noktalardaki değerini ancak E yüzey üzerinde sabit ve yüzeye dikse verir. Kısa plakalı bir kondansatörün kenarındaki saçak alanı bu kestirmeyle bulunamaz.' },
       { box: 'mistake', text: 'Kapasitansın gerilime bağlı olduğunu sanmak: C = Q/V oranı sabittir, V iki katına çıkınca Q da iki katına çıkar. (Gerçek X7R seramiklerde C, DC gerilim arttıkça belirgin düşer; bu malzeme kusuru simülatörde modellenmez.)' },
       { box: 'warn', text: 'Simülatör bir alan çözücü değildir: kondansatör tek bir C değeriyle (toplu parametre) modellenir; plaka alanı, aralık, dielektrik delinmesi ve saçak alanı simülasyonda görülmez. Geometri hesabı el hesabıdır; devrede ölçebildiğimiz büyüklükler V, Q = C·V ve enerjidir. Voltmetrelerin 10 MΩ iç direnci kondansatörleri çok yavaş (τ ≈ 1000 s) boşaltır.' },
-      { recap: ['E = F/q; akı Φ_E = ∫E·dS, alanın bir yüzeyden geçen miktarıdır.', 'Gauss: ∮D·dS = Q_serbest; simetri varsa alanı verir: nokta yükte Q/(4πε₀r²), plakada σ/ε.', 'C = εA/d yalnızca geometri ve dielektriğe bağlıdır; dielektrik C’yi ε_r kat büyütür, delinme alanı gerilimi sınırlar.', 'W = ½CV² = Q²/(2C); enerji alanda durur, yoğunluğu ½εE².', 'Yük paylaşımında yük korunur, enerjinin bir kısmı dirençte ısıya döner.'] },
-      { check: [{ q: 'Nokta yükten uzaklık iki katına çıkınca alan ne olur? Uzun yüklü telde?', a: 'Nokta yükte dörtte birine (1/r²), telde yarıya (1/r) iner.' }, { q: 'Dolu bir kondansatör kaynaktan ayrıldıktan sonra plakaları birbirinden uzaklaştırılırsa V ne olur?', a: 'Q sabit kalır, C = εA/d azalır, V = Q/C artar. Depolanan enerjideki artış, plakaları ayırmak için yapılan mekanik işten gelir.' }, { q: 'Kapalı bir yüzeyin içinde +2 µC ve −2 µC yük var. Yüzeyden çıkan net akı nedir? Yüzeyde alan her yerde sıfır mıdır?', a: 'Net akı sıfırdır. Alan ise sıfır olmak zorunda değildir: akının bir bölgeden girip başka bölgeden çıkması yeterlidir.' }, { q: 'Yük paylaşımında R2 büyütülürse ısıya dönen enerji değişir mi?', a: 'Hayır; yalnızca süre (τ = R·C₁C₂/(C₁ + C₂)) uzar. Kayıp, kondansatörler ve başlangıç gerilimiyle belirlenir.' }, { q: 'Havada E = 1 MV/m olan bir bölgede enerji yoğunluğu kaç J/m³?', a: `w_e = ½ε₀E² = ½ · 8,854·10⁻¹² · 10¹² ≈ ${fmt(WE1, 2)} J/m³. Havanın delinmeye yakın alanında bile yoğunluk küçüktür; bu yüzden büyük enerji için ε_r’si yüksek, ince dielektrik gerekir.` }] },
+      ...DEEP_GAUSS,
+      { recap: ['E = F/q; akı Φ_E = ∫E·dS, alanın bir yüzeyden geçen miktarıdır.', 'Gauss: ∮D·dS = Q_serbest; simetri varsa alanı verir: nokta yükte Q/(4πε₀r²), plakada σ/ε.', 'C = εA/d yalnızca geometri ve dielektriğe bağlıdır; dielektrik C’yi ε_r kat büyütür, delinme alanı gerilimi sınırlar.', 'W = ½CV² = Q²/(2C); enerji alanda durur, yoğunluğu ½εE².', 'Yük paylaşımında yük korunur, enerjinin bir kısmı dirençte ısıya döner.', 'Poisson/Laplace denklemi ve sınır koşulları (D normal, E teğet bileşende sürekli) alanı belirler; koaksiyelde C′ = 2πε/ln(b/a), E_max = V/(a·ln(b/a)); katmanlı dielektrikte alan düşük ε’lu katmanda yoğunlaşır.'] },
+      { check: [{ q: 'Nokta yükten uzaklık iki katına çıkınca alan ne olur? Uzun yüklü telde?', a: 'Nokta yükte dörtte birine (1/r²), telde yarıya (1/r) iner.' }, { q: 'Dolu bir kondansatör kaynaktan ayrıldıktan sonra plakaları birbirinden uzaklaştırılırsa V ne olur?', a: 'Q sabit kalır, C = εA/d azalır, V = Q/C artar. Depolanan enerjideki artış, plakaları ayırmak için yapılan mekanik işten gelir.' }, { q: 'Kapalı bir yüzeyin içinde +2 µC ve −2 µC yük var. Yüzeyden çıkan net akı nedir? Yüzeyde alan her yerde sıfır mıdır?', a: 'Net akı sıfırdır. Alan ise sıfır olmak zorunda değildir: akının bir bölgeden girip başka bölgeden çıkması yeterlidir.' }, { q: 'Yük paylaşımında R2 büyütülürse ısıya dönen enerji değişir mi?', a: 'Hayır; yalnızca süre (τ = R·C₁C₂/(C₁ + C₂)) uzar. Kayıp, kondansatörler ve başlangıç gerilimiyle belirlenir.' }, { q: 'Havada E = 1 MV/m olan bir bölgede enerji yoğunluğu kaç J/m³?', a: `w_e = ½ε₀E² = ½ · 8,854·10⁻¹² · 10¹² ≈ ${fmt(WE1, 2)} J/m³. Havanın delinmeye yakın alanında bile yoğunluk küçüktür; bu yüzden büyük enerji için ε_r’si yüksek, ince dielektrik gerekir.` }, { q: 'Plakalar arasında 0,1 mm hava ve 0,2 mm polyester (ε_r = 3,3) katmanı olan bir kondansatöre gerilim uygulanıyor. Hangi katmandaki alan daha büyüktür, kaç kat?', a: 'Hava katmanındaki: arayüzde serbest yük olmadığından D iki katmanda aynıdır, E_hava/E_polyester = ε_polyester/ε_hava = 3,3. Hava hem daha zayıf bir yalıtkandır hem de daha büyük alanı taşır; ilk o delinir.' }, { q: 'Koaksiyel kablonun b/a oranını büyütürsen birim boy kapasitesi nasıl değişir?', a: 'Azalır: C′ = 2πε/ln(b/a). Oran e ≈ 2,72’den e² ≈ 7,4’e çıkarılınca ln(b/a) 1’den 2’ye çıkar ve C′ yarıya iner.' }] },
     ],
   'l24-ampere': [
       { h: 'Neden önemli?' },
@@ -407,8 +817,9 @@ export const THEORY = {
       { box: 'mistake', text: 'τ hesabında yalnızca görünen direnci almak: akım jeneratörün 50 Ω çıkış direncinden ve bobinin sargı direncinden de geçer. Uygulamada yalnızca 100 Ω’u kullanırsan τ’yu %60 uzun beklersin.' },
       { box: 'mistake', text: 'B ile H’yi karıştırmak: H akımdan ve geometriden gelir (A/m), B çekirdeğe bağlıdır (T). Demir çekirdek aynı akımda H’yi değil B’yi (ve L’yi) μ_r kat büyütür; doyma sınırı B için verilir.' },
       { box: 'warn', text: 'Simülatörde bobin sabit L ve seri sargı direnciyle modellenir. Çekirdek doyması (B–H eğrisi), histerezis kaybı, sarımlar arası kapasitans ve bobinin dışına taşan alan simülasyonda görülmez; N, A, l ve B hesapları el hesabıdır. Gerçek demir çekirdek ~1,5 T’da doyar ve L hızla düşer.' },
-      { recap: ['Ampère: ∮H·dl = I_çevrelenen; düz telde B = μ₀I/(2πr), uzun solenoidde B = μN·I/l.', 'B = μ₀μ_r·H; ferromanyetik çekirdek B’yi büyütür, doyma B_sat’ta sınırlar.', 'L = λ/I = μN²A/l: sarım sayısının karesiyle artar, doyma yoksa akıma bağlı değildir.', 'W = ½LI²; enerji yoğunluğu B²/(2μ).', 'Seri RL’de τ = L/R_toplam; direncin gerilimi akımın kopyasıdır.'] },
-      { check: [{ q: 'Düz telden 2 cm uzakta B = 100 µT. 8 cm uzakta kaç µT olur?', a: '25 µT: tel dışında B ∝ 1/r ve uzaklık dört katına çıktı.' }, { q: 'Solenoidin içine μ_r = 1000 olan bir çekirdek konursa aynı akımda H, B ve L ne olur?', a: 'H değişmez (yalnız akıma bağlı); B ve L yaklaşık 1000 kat artar. B doymaya yaklaşınca μ düşer ve artış durur.' }, { q: 'Solenoidin boyu iki katına çıkarılır, sarım sayısı ve kesit aynı kalırsa L ne olur?', a: 'Yarıya iner (L = μN²A/l): sarımlar seyrekleşir, B ve akı yarıya düşer.' }, { q: 'Seri RL devresinde akım son değerinin %95’ine ne zaman ulaşır?', a: '1 − e^(−t/τ) = 0,95 → t = τ·ln 20 ≈ 3τ.' }, { q: 'Hava aralığında B = 1 T. Enerji yoğunluğu kaç kJ/m³?', a: `w_m = B²/(2μ₀) = 1 / (2 · 4π·10⁻⁷) ≈ ${fmt(WM1 / 1000, 0)} kJ/m³. Elektrik alanla (24.1’deki 1 MV/m örneği) karşılaştırınca manyetik alanın çok daha yoğun enerji taşıdığı görülür.` }] },
+      ...DEEP_AMPERE,
+      { recap: ['Ampère: ∮H·dl = I_çevrelenen; düz telde B = μ₀I/(2πr), uzun solenoidde B = μN·I/l.', 'B = μ₀μ_r·H; ferromanyetik çekirdek B’yi büyütür, doyma B_sat’ta sınırlar.', 'L = λ/I = μN²A/l: sarım sayısının karesiyle artar, doyma yoksa akıma bağlı değildir.', 'W = ½LI²; enerji yoğunluğu B²/(2μ).', 'Seri RL’de τ = L/R_toplam; direncin gerilimi akımın kopyasıdır.', 'Manyetik devrede ℱ = N·I = Φ·ℛ_top, relüktanslar (ℛ = l/(μA)) seri toplanır ve L = N²/ℛ_top; hava aralığı L’yi μ_r’den bağımsızlaştırır, doyma akımını ve depolanabilen enerjiyi artırır.'] },
+      { check: [{ q: 'Düz telden 2 cm uzakta B = 100 µT. 8 cm uzakta kaç µT olur?', a: '25 µT: tel dışında B ∝ 1/r ve uzaklık dört katına çıktı.' }, { q: 'Solenoidin içine μ_r = 1000 olan bir çekirdek konursa aynı akımda H, B ve L ne olur?', a: 'H değişmez (yalnız akıma bağlı); B ve L yaklaşık 1000 kat artar. B doymaya yaklaşınca μ düşer ve artış durur.' }, { q: 'Solenoidin boyu iki katına çıkarılır, sarım sayısı ve kesit aynı kalırsa L ne olur?', a: 'Yarıya iner (L = μN²A/l): sarımlar seyrekleşir, B ve akı yarıya düşer.' }, { q: 'Seri RL devresinde akım son değerinin %95’ine ne zaman ulaşır?', a: '1 − e^(−t/τ) = 0,95 → t = τ·ln 20 ≈ 3τ.' }, { q: 'Hava aralığında B = 1 T. Enerji yoğunluğu kaç kJ/m³?', a: `w_m = B²/(2μ₀) = 1 / (2 · 4π·10⁻⁷) ≈ ${fmt(WM1 / 1000, 0)} kJ/m³. Elektrik alanla (24.1’deki 1 MV/m örneği) karşılaştırınca manyetik alanın çok daha yoğun enerji taşıdığı görülür.` }, { q: 'Aralıklı bir ferrit çekirdekte ℛ_g ≈ 20·ℛ_ç. Sıcaklıkla μ_r %30 düşerse L ne kadar değişir?', a: 'ℛ_ç 1/0,7 ≈ 1,43 katına çıkar; ℛ_top 21 birimden ≈ 21,43’e çıkar, L ≈ %2 düşer. Aralıksız çekirdekte L doğrudan %30 düşerdi.' }, { q: 'Uzun bir solenoidin tam ucunda, eksen üzerindeki alan merkezdekine göre yaklaşık ne kadardır?', a: 'Yarısı: uçtaki noktadan bakınca bir uçtaki sarımlar 90°’de (cos α = 0), öteki uçtakiler ≈ 0°’de (cos α ≈ 1) görülür; B ≈ μ₀NI/(2l).' }] },
     ],
   'l24-faraday': [
       { h: 'Neden önemli?' },
@@ -438,8 +849,9 @@ export const THEORY = {
       { box: 'mistake', text: 'EMK’yı akının büyüklüğüyle orantılı sanmak: güçlü ama sabit bir mıknatıs hiç gerilim üretmez, zayıf ama hızlı değişen bir alan büyük gerilim üretir. Sinüste gerilim, akının sıfırdan geçtiği anda en büyüktür.' },
       { box: 'mistake', text: 'Trafoyu DC’yi de düşüren bir eleman sanmak: DC’de sekonder 0 V’tur ve primer yalnızca sargı direncidir. Bir trafoyu sınırlayıcı direnç olmadan pile ya da DC kaynağa bağlamak gerçekte sargıyı ısıtıp yakar.' },
       { box: 'warn', text: 'Simülatördeki transformatör: ideal sarım oranı + primerde 2 H mıknatıslanma endüktansı + sargı dirençleri (primer 0,5 Ω, sekonder 0,2 Ω). Kaçak akı (k < 1), çekirdek doyması, histerezis ve girdap akımı kayıpları modellenmez; akı Φ doğrudan ölçülemez, 4,44·f·N·Φ hesabı el hesabıdır. Hareketle endükleme (bir mıknatısı bobine yaklaştırma) da simülasyonda yoktur.' },
-      { recap: ['Φ = ∫B·dS; Faraday: e = −N·dΦ/dt, EMK akının değişim hızına bağlıdır.', 'Lenz: endüklenen akım kendisini doğuran değişime karşı koyar; enerji korunumunun sonucudur.', 'Hareketle endükleme: e = B·l·v; frenleyici kuvvet F = B·I·l, mekanik güç = elektriksel güç.', 'Ortak akıda v₂/v₁ = N₂/N₁; M = k·√(L₁L₂).', 'V_rms = 4,44·f·N·Φ_max; DC’de dΦ/dt = 0, sekonder gerilimi yoktur.'] },
-      { check: [{ q: 'Bir bobindeki akı iki katına çıkarılıyor ama bu değişim iki kat uzun sürede yapılıyor. EMK nasıl değişir?', a: 'Değişmez: ΔΦ iki kat, Δt de iki kat, oran aynı kalır.' }, { q: 'Ray jeneratöründe direnç sökülüp devre açılırsa çubuğu itmek kolaylaşır mı?', a: 'Evet. EMK yine oluşur ama akım akmaz, B·I·l fren kuvveti sıfırdır; elektriksel güç sıfır olduğu için mekanik iş de gerekmez.' }, { q: 'Sinüzoidal akıda EMK hangi anda en büyüktür?', a: 'Akının sıfırdan geçtiği anda: türev (eğim) orada en büyüktür. Akının tepe anında EMK sıfırdır.' }, { q: 'Sekonderi açık devre olan bir trafo neden yine de primerden akım çeker?', a: 'Çekirdeği mıknatıslamak için: primer, L_m’den V/(ωL_m) kadar akım çeker. Bu akım gerilimden 90° geridedir ve ortalama güç taşımaz.' }, { q: '100 sarımlı bir bobindeki akı Φ(t) = 2 mWb · sin(2π·50·t). Tepe EMK kaç volt?', a: `E_max = N·ω·Φ_max = 100 · 2π·50 · 0,002 ≈ ${fmt(CHK3, 1)} V.` }] },
+      ...DEEP_FARADAY,
+      { recap: ['Φ = ∫B·dS; Faraday: e = −N·dΦ/dt, EMK akının değişim hızına bağlıdır.', 'Lenz: endüklenen akım kendisini doğuran değişime karşı koyar; enerji korunumunun sonucudur.', 'Hareketle endükleme: e = B·l·v; frenleyici kuvvet F = B·I·l, mekanik güç = elektriksel güç.', 'Ortak akıda v₂/v₁ = N₂/N₁; M = k·√(L₁L₂).', 'V_rms = 4,44·f·N·Φ_max; DC’de dΦ/dt = 0, sekonder gerilimi yoktur.', 'EMK = −dΦ/dt hem trafo hem hareket EMK’sını kapsar; bağlaşık bobinlerde enerji koşulu k ≤ 1’i verir; girdap kaybı P_v = π²f²B_m²d²/(6ρ) laminasyonla d² oranında düşer.'] },
+      { check: [{ q: 'Bir bobindeki akı iki katına çıkarılıyor ama bu değişim iki kat uzun sürede yapılıyor. EMK nasıl değişir?', a: 'Değişmez: ΔΦ iki kat, Δt de iki kat, oran aynı kalır.' }, { q: 'Ray jeneratöründe direnç sökülüp devre açılırsa çubuğu itmek kolaylaşır mı?', a: 'Evet. EMK yine oluşur ama akım akmaz, B·I·l fren kuvveti sıfırdır; elektriksel güç sıfır olduğu için mekanik iş de gerekmez.' }, { q: 'Sinüzoidal akıda EMK hangi anda en büyüktür?', a: 'Akının sıfırdan geçtiği anda: türev (eğim) orada en büyüktür. Akının tepe anında EMK sıfırdır.' }, { q: 'Sekonderi açık devre olan bir trafo neden yine de primerden akım çeker?', a: 'Çekirdeği mıknatıslamak için: primer, L_m’den V/(ωL_m) kadar akım çeker. Bu akım gerilimden 90° geridedir ve ortalama güç taşımaz.' }, { q: '100 sarımlı bir bobindeki akı Φ(t) = 2 mWb · sin(2π·50·t). Tepe EMK kaç volt?', a: `E_max = N·ω·Φ_max = 100 · 2π·50 · 0,002 ≈ ${fmt(CHK3, 1)} V.` }, { q: 'Trafo sacının kalınlığını yarıya indirirsen (aynı B_m ve f) girdap akımı kaybı ne olur?', a: 'P_v ∝ d² olduğundan dörtte birine iner (sac deri derinliğinden ince kaldıkça).' }, { q: 'İki bobin arasındaki k = M/√(L₁L₂) neden 1’i aşamaz?', a: 'Depolanan enerji W = ½L₁i₁² + Mi₁i₂ + ½L₂i₂² her akım çifti için sıfır ya da artı olmalıdır. Bu ikinci dereceden ifadenin hiç negatif olmaması M² ≤ L₁L₂ koşulunu gerektirir.' }] },
     ],
   'l24-lorentz': [
       { h: 'Neden önemli?' },
@@ -467,8 +879,9 @@ export const THEORY = {
       { box: 'mistake', text: 'Elektromıknatıs kuvvetini akımla doğru orantılı sanmak: F ∝ B² ∝ I². Akımı yarıya indirmek tutma kuvvetini dörtte birine düşürür; hava aralığı iki katına çıkarsa kuvvet (aynı akımda) yine kabaca dörtte birine iner.' },
       { box: 'mistake', text: 'Röle ve elektromıknatıs bobinini korumasız sürmek: gerçek bobinin endüktansı vardır ve akım kesilince L·di/dt yüzlerce voltluk bir sıçrama üretir; bobine ters paralel diyot bağlanır. Simülatörde bu bobinler endüktanssız olduğu için sıçrama görülmez; bu, diyotun gereksiz olduğu anlamına gelmez.' },
       { box: 'warn', text: 'Simülatör alanı hesaplamaz: röle “bobin akımı 45 mA’i aşınca çeker, 20 mA’in altına inince bırakır” kuralıyla, elektromıknatıs 40 Ω’luk bir sargı ve “0,15 A’in üstünde tutar” eşiğiyle modellenir; bobinlerin endüktansı (ve kesilince oluşan gerilim sıçraması) yoktur. Hall sensörünün mıknatısı elle yaklaştırılıp uzaklaştırılır; elektromıknatısın alanı sensörü **etkilemez**. V_H, B ve F değerleri el hesabıdır.' },
-      { recap: ['F = q(E + v × B); manyetik kuvvet hıza diktir, iş yapmaz, yükü r = mv/(qB) çemberine sokar.', 'Telde F = B·I·L·sin θ: taşıyıcılara etkiyen kuvvetlerin toplamı; hoparlör ve motorun ilkesi.', 'Hall: V_H = I·B/(n·q·t); küçük n’li yarı iletkende ölçülebilir, işareti taşıyıcı tipini verir.', 'Elektromıknatıs: F ≈ B²A/(2μ₀), B ≈ μ₀NI/g; röle çekme akımı bırakma akımından büyüktür.', 'Simülatör eşik akımlarını modeller; alan, kuvvet ve bobin endüktansı modellenmez.'] },
-      { check: [{ q: 'Bir elektron ve bir proton aynı hızla aynı B alanına dik giriyor. Yörüngeleri nasıl farklıdır?', a: 'Zıt yönlere dönerler (yükler zıt). Proton yaklaşık 1836 kat ağır olduğundan r = mv/(qB) yarıçapı da o kadar büyüktür.' }, { q: 'Hall levhasının malzemesi bakırla değiştirilirse (I, B, t aynı) V_H neden neredeyse kaybolur?', a: 'Bakırda n ≈ 10²⁹ m⁻³ mertebesindedir: aynı akım için taşıyıcılar çok yavaş sürüklenir, v_d·B kuvveti ve V_H milyonlarca kat küçülür.' }, { q: 'Alan levhaya paralel uygulanırsa Hall gerilimi ne olur?', a: 'Sıfır: kuvvet v × B ile orantılıdır ve v ∥ B iken sıfırdır. Hall sensörü yalnızca yüzeyine dik bileşeni algılar.' }, { q: 'Elektromıknatısın hava aralığı yarıya inerse aynı akımda çekme kuvveti kabaca ne olur?', a: 'B ≈ μ₀NI/g iki katına, F ∝ B² dört katına çıkar (çekirdek doymadıkça).' }, { q: 'Bir kablodaki akımı temas etmeden Hall sensörüyle nasıl ölçersin?', a: 'Kablonun alanı akımla orantılıdır. Kabloyu saran yarıklı bir demir halkanın yarığına Hall sensörü konursa V_H akımla orantılı olur; pens ampermetreler DC akımı böyle ölçer.' }] },
+      ...DEEP_LORENTZ,
+      { recap: ['F = q(E + v × B); manyetik kuvvet hıza diktir, iş yapmaz, yükü r = mv/(qB) çemberine sokar.', 'Telde F = B·I·L·sin θ: taşıyıcılara etkiyen kuvvetlerin toplamı; hoparlör ve motorun ilkesi.', 'Hall: V_H = I·B/(n·q·t); küçük n’li yarı iletkende ölçülebilir, işareti taşıyıcı tipini verir.', 'Elektromıknatıs: F ≈ B²A/(2μ₀), B ≈ μ₀NI/g; röle çekme akımı bırakma akımından büyüktür.', 'Simülatör eşik akımlarını modeller; alan, kuvvet ve bobin endüktansı modellenmez.', 'Kuvvet enerji yöntemiyle F = ½I²·dL/dx’tir; Lorentz kuvveti ve hareket EMK’sı aynı Bl çarpanıyla bağlıdır (F = Bl·I, e = Bl·v) ve güç dengesi V·I = I²R + F·v’dir.'] },
+      { check: [{ q: 'Bir elektron ve bir proton aynı hızla aynı B alanına dik giriyor. Yörüngeleri nasıl farklıdır?', a: 'Zıt yönlere dönerler (yükler zıt). Proton yaklaşık 1836 kat ağır olduğundan r = mv/(qB) yarıçapı da o kadar büyüktür.' }, { q: 'Hall levhasının malzemesi bakırla değiştirilirse (I, B, t aynı) V_H neden neredeyse kaybolur?', a: 'Bakırda n ≈ 10²⁹ m⁻³ mertebesindedir: aynı akım için taşıyıcılar çok yavaş sürüklenir, v_d·B kuvveti ve V_H milyonlarca kat küçülür.' }, { q: 'Alan levhaya paralel uygulanırsa Hall gerilimi ne olur?', a: 'Sıfır: kuvvet v × B ile orantılıdır ve v ∥ B iken sıfırdır. Hall sensörü yalnızca yüzeyine dik bileşeni algılar.' }, { q: 'Elektromıknatısın hava aralığı yarıya inerse aynı akımda çekme kuvveti kabaca ne olur?', a: 'B ≈ μ₀NI/g iki katına, F ∝ B² dört katına çıkar (çekirdek doymadıkça).' }, { q: 'Bir kablodaki akımı temas etmeden Hall sensörüyle nasıl ölçersin?', a: 'Kablonun alanı akımla orantılıdır. Kabloyu saran yarıklı bir demir halkanın yarığına Hall sensörü konursa V_H akımla orantılı olur; pens ampermetreler DC akımı böyle ölçer.' }, { q: 'Tek hava aralıklı bir elektromıknatısta akım sabitken aralık yarıya indirilirse çekme kuvveti ne olur?', a: 'F = ½I²·N²μ₀A/g² olduğundan 4 katına çıkar (çekirdek relüktansı ihmal edilirse).' }, { q: 'Sabit gerilimle sürülen bir DC motorun mekanik gücü hangi hızda en büyüktür ve o noktada verim nedir?', a: 'Boşta hızın yarısında; endüktans ve sürtünme ihmal edilirse geri EMK besleme geriliminin yarısıdır, giriş gücünün yarısı ısıya gider: verim %50.' }] },
     ],
   'l24-maxwell': [
       { h: 'Neden önemli?' },
@@ -497,7 +910,8 @@ export const THEORY = {
       { box: 'mistake', text: 'Yer değiştirme akımını plakalar arasından geçen yük sanmak: aradan hiçbir taşıyıcı geçmez. ∂D/∂t, değişen elektrik alanın manyetik alan üretmesidir; “akım” adını Ampère yasasında iletim akımıyla aynı yeri tuttuğu için alır.' },
       { box: 'mistake', text: 'λ = c/f’yi her ortamda boşluktaki c ile hesaplamak: kabloda ve baskı devrede dalga c/√ε_r ile ilerler. Polietilen dielektrikli 50 Ω koaksiyelde dalga boyu boşluktakinin yaklaşık üçte ikisidir.' },
       { box: 'warn', text: 'Simülatör toplu parametreli bir devre çözücüdür: gerilim tüm tel boyunca aynı anda değişir; yayılma gecikmesi, yansıma, ışıma (anten) ve dalga boyu **simülasyonda görülmez**. Bu yaklaşım devre boyutu ≪ λ iken geçerlidir: 1 kHz’de λ = 300 km’dir, masadaki devre için kusursuzdur; 2,4 GHz’de λ = 12,5 cm olduğundan baskı devre yolları bile iletim hattı gibi ele alınır. Dalga hesapları bu derste yalnızca el hesabıdır.' },
-      { recap: ['Dört Maxwell denklemi: iki Gauss yasası, Faraday ve Ampère–Maxwell; önceki derslerin her biri bir satırdır.', 'Yer değiştirme akımı ∂D/∂t kondansatörde sürekliliği sağlar: I_d = C·dv/dt, sinüste ωC·V_m.', 'Faraday ile Ampère–Maxwell birleşince dalga denklemi çıkar; hız c = 1/√(μ₀ε₀).', 'λ = c/f; ortamda v = c/√(ε_r·μ_r); boşluğun empedansı ≈ 377 Ω, hatta Z₀ = √(L′/C′).', 'Devre boyutu ≪ λ ise toplu parametre (ve bu simülatör) yeterlidir; değilse yayılma ve yansıma hesaba girer.'] },
-      { check: [{ q: 'Kondansatörün plaka alanı iki katına çıkarılırsa (aralık ve sinüs aynı) toplam I_d ve yoğunluk J_d nasıl değişir?', a: 'C iki katına çıkar, I_d = C·dv/dt de iki katına çıkar. J_d = ε·dE/dt ise değişmez, çünkü E = v/d aynıdır; artan, akımın yayıldığı alandır.' }, { q: 'Manyetik Gauss yasası (∮B·dS = 0) ne anlama gelir?', a: 'Kapalı bir yüzeye giren manyetik akının tamamı geri çıkar; tek başına bir kuzey ya da güney kutbu yoktur.' }, { q: 'Boşlukta E = 1 V/m genlikli bir düzlem dalgada H ve B kaçtır?', a: `H = E/η₀ ≈ ${fmt((1 / ETA0) * 1000, 2)} mA/m, B = E/c ≈ ${fmt((1 / C_LIGHT) * 1e9, 2)} nT.` }, { q: '50 Hz şebekede 100 m’lik bir uzatma kablosu için toplu parametre yaklaşımı geçerli midir?', a: `Evet: λ ≈ ${lenStr(C_LIGHT / 50)}; kablo bunun yalnızca yüz binde ${fmt((100 / (C_LIGHT / 50)) * 1e5, 1)}’si kadardır.` }, { q: 'Bir antenin boyu neden dalga boyuyla ilişkilidir?', a: 'Anten, üzerindeki akım dalgası λ/2 ya da λ/4 boyunda olunca rezonansa girer ve enerjiyi verimli yayar; λ’dan çok kısa bir tel çok az ışıma yapar.' }] },
+      ...DEEP_MAXWELL,
+      { recap: ['Dört Maxwell denklemi: iki Gauss yasası, Faraday ve Ampère–Maxwell; önceki derslerin her biri bir satırdır.', 'Yer değiştirme akımı ∂D/∂t kondansatörde sürekliliği sağlar: I_d = C·dv/dt, sinüste ωC·V_m.', 'Faraday ile Ampère–Maxwell birleşince dalga denklemi çıkar; hız c = 1/√(μ₀ε₀).', 'λ = c/f; ortamda v = c/√(ε_r·μ_r); boşluğun empedansı ≈ 377 Ω, hatta Z₀ = √(L′/C′).', 'Devre boyutu ≪ λ ise toplu parametre (ve bu simülatör) yeterlidir; değilse yayılma ve yansıma hesaba girer.', 'Enerji Poynting vektörü S = E × H ile akar (düzlem dalgada E_rms²/η, uzak alanda P·G/(4πr²)); iletkende alan δ = 1/√(πfμσ) deri derinliğinde söner; hat sonundaki yansıma Γ = (Z_L − Z₀)/(Z_L + Z₀) ile belirlenir.'] },
+      { check: [{ q: 'Kondansatörün plaka alanı iki katına çıkarılırsa (aralık ve sinüs aynı) toplam I_d ve yoğunluk J_d nasıl değişir?', a: 'C iki katına çıkar, I_d = C·dv/dt de iki katına çıkar. J_d = ε·dE/dt ise değişmez, çünkü E = v/d aynıdır; artan, akımın yayıldığı alandır.' }, { q: 'Manyetik Gauss yasası (∮B·dS = 0) ne anlama gelir?', a: 'Kapalı bir yüzeye giren manyetik akının tamamı geri çıkar; tek başına bir kuzey ya da güney kutbu yoktur.' }, { q: 'Boşlukta E = 1 V/m genlikli bir düzlem dalgada H ve B kaçtır?', a: `H = E/η₀ ≈ ${fmt((1 / ETA0) * 1000, 2)} mA/m, B = E/c ≈ ${fmt((1 / C_LIGHT) * 1e9, 2)} nT.` }, { q: '50 Hz şebekede 100 m’lik bir uzatma kablosu için toplu parametre yaklaşımı geçerli midir?', a: `Evet: λ ≈ ${lenStr(C_LIGHT / 50)}; kablo bunun yalnızca yüz binde ${fmt((100 / (C_LIGHT / 50)) * 1e5, 1)}’si kadardır.` }, { q: 'Bir antenin boyu neden dalga boyuyla ilişkilidir?', a: 'Anten, üzerindeki akım dalgası λ/2 ya da λ/4 boyunda olunca rezonansa girer ve enerjiyi verimli yayar; λ’dan çok kısa bir tel çok az ışıma yapar.' }, { q: 'Boşlukta E_rms = 10 V/m olan bir düzlem dalganın güç yoğunluğu kaçtır?', a: 'S = E_rms²/η₀ = 100/377 ≈ 0,27 W/m².' }, { q: 'Bakırda 1 MHz’de deri derinliği yaklaşık kaçtır? Yarıçapı 0,5 mm olan bir telin AC direnci DC’ye göre ne olur?', a: 'δ = 1/√(πfμσ) ≈ 66 µm. R_AC/R_DC ≈ r/(2δ) ≈ 0,5/0,132 ≈ 3,8: yaklaşık 4 kat (r ≫ δ yaklaşımıyla).' }] },
     ],
 };
