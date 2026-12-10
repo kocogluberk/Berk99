@@ -20,6 +20,8 @@ function softplus(x, k = 0.01) {
 /** 0 … 1 yumuşak basamak */
 const step = (x, k = 0.05) => 1 / (1 + Math.exp(-clamp(x / k, -60, 60)));
 /** Yumuşak diyot (Vf ≈ v0, seri r): anot−katot gerilimine göre akım */
+/** stampNumeric; uçlardan biri boştaysa (FLOAT) damga yok — boştaki uç 0 V sayılıp akım akıtmasın */
+const sNum = (ctx, nodes, fn) => (nodes.some((n) => n < -1) ? null : stampNumeric(ctx, nodes, fn));
 const sdiode = (vd, v0 = 0.6, r = 0.05) => softplus(vd - v0, 0.025) / r;
 
 // ======================================================================== GÜÇ MODÜLLERİ
@@ -80,7 +82,7 @@ function converter({ type, name, prefix = 'DC', desc, terminals, schema, default
     stamp(ctx, c, st, e) {
       const [inp, inm, outp, outm] = e.nodes;
       ctx.g(inm, outm, 1 / 0.005); // ortak toprak (kart üstü bakır)
-      stampNumeric(ctx, [inp, inm, outp], (v) => {
+      sNum(ctx, [inp, inm, outp], (v) => {
         const m = model(v, c);
         return [m.iin, -m.iin - m.Iout, m.Iout];
       });
@@ -224,7 +226,7 @@ const BMS_PART = {
     const n = e.nodes;
     ctx.g(n[k.pp], n[k.bp], 1 / 0.002); // P+ ile B+ aynı bakır
     for (let i = 0; i < k.cells; i++) ctx.g(n[i], n[i + 1], 1 / 2e6); // hücre izleme (µA)
-    stampNumeric(ctx, [n[k.pm], n[k.bm]], (v) => {
+    sNum(ctx, [n[k.pm], n[k.bm]], (v) => {
       const i = bmsPath(v[0] - v[1], st);
       return [i, -i];
     });
@@ -320,12 +322,12 @@ const MB102 = {
     if (c.props.on) {
       if (usb) ctx.g(na, n5, 1 / 0.3); // USB kablosu + çok amaçlı sigorta
       else
-        stampNumeric(ctx, [na, am, n5], (v) => {
+        sNum(ctx, [na, am, n5], (v) => {
           const i = ams(v[0] - v[1], v[2] - v[1], 5, MB_DIODE);
           const iq = 0.005 * step(v[0] - v[1] - 2, 0.2);
           return [i + iq, -iq, -i];
         });
-      stampNumeric(ctx, [n5, am, n33], (v) => {
+      sNum(ctx, [n5, am, n33], (v) => {
         const i = ams(v[0] - v[1], v[2] - v[1], 3.3);
         const iq = 0.005 * step(v[0] - v[1] - 2, 0.2);
         return [i + iq, -iq, -i];
@@ -415,7 +417,7 @@ const CN3791_PART = {
   stamp(ctx, c, st, e) {
     const [pp, pm, bp, bm] = e.nodes;
     ctx.g(pm, bm, 1 / 0.005);
-    stampNumeric(ctx, [pp, pm, bp], (v) => {
+    sNum(ctx, [pp, pm, bp], (v) => {
       const m = cnModel(v, c, st);
       return [m.iin, -m.iin + m.i - m.ib, -m.i + m.ib];
     });
@@ -471,7 +473,7 @@ const PANELVOLT = {
   defaults: () => ({}),
   stamp(ctx, c, st, e) {
     const [vp, gnd, meas] = e.nodes;
-    stampNumeric(ctx, [vp, gnd], (v) => {
+    sNum(ctx, [vp, gnd], (v) => {
       const i = 0.016 * step(v[0] - v[1] - 3.2, 0.15) + (v[0] - v[1]) / 1e5;
       return [i, -i];
     });
@@ -560,6 +562,13 @@ export function uartToModules(sim, net, text, from, baud, now) {
 /** Gönderim kuyruğu: at zamanında t ucundan (varsayılan uart.tx) yayımlanır */
 function later(st, at, text, t = null, baud = null) {
   const q = (st.txq ||= []);
+  const last = q[q.length - 1];
+  // art arda gelen parçalar (print + println) tek blok halinde ulaşsın: 20 ms içindekiler birleşir
+  if (last && last.t === t && last.baud === baud && at >= last.at - 1e-9 && at - last.at < 0.02) {
+    last.text += text;
+    last.at = at;
+    return;
+  }
   let i = q.length;
   while (i > 0 && q[i - 1].at > at) i--;
   q.splice(i, 0, { at, text, t, baud });
@@ -863,16 +872,16 @@ export function loraAirtime(len, { sf = 7, bw = 125e3, cr = 5, pre = 8, crc = tr
   const n = 8 + Math.max(Math.ceil((8 * len - 4 * sf + 28 + 16 * (crc ? 1 : 0) - 20 * (implicit ? 1 : 0)) / (4 * (sf - 2 * de))) * cr, 0);
   return (pre + 4.25) * ts + n * ts;
 }
-/** Bağlantı bütçesi: log-mesafe yol kaybı (n = 2,7, kır / banliyö yer seviyesi ≈) */
+/** Bağlantı bütçesi: log-mesafe yol kaybı (n = 3,0, banliyö / yer seviyesi anten ≈) */
 export function loraLink(dist, { freq = 433e6, sf = 7, bw = 125e3, txp = 17 } = {}) {
   const d = Math.max(1, dist);
   const fspl1 = 20 * Math.log10((4 * Math.PI * freq) / 3e8); // 1 m'de serbest uzay kaybı
-  const pl = fspl1 + 27 * Math.log10(d);
+  const pl = fspl1 + 30 * Math.log10(d);
   const rssi = txp - pl;
   const noise = -174 + 10 * Math.log10(bw) + 6;
   const snr = rssi - noise;
   const sens = (LORA_SENS[sf] ?? -123) + 10 * Math.log10(bw / 125e3);
-  return { rssi: Math.round(rssi), snr: Math.round(snr * 4) / 4, ok: rssi >= sens && snr >= (LORA_SNR[sf] ?? -7.5) };
+  return { rssi: Math.round(rssi), snr: Math.round(Math.min(snr, 9.75) * 4) / 4, ok: rssi >= sens && snr >= (LORA_SNR[sf] ?? -7.5) };
 }
 
 const LORA = {
@@ -889,7 +898,7 @@ const LORA = {
   stamp(ctx, c, st, e) {
     const n = e.nodes;
     const I = st.mode === 'tx' ? 0.12 : st.mode === 'rx' ? 0.0115 : st.mode === 'stdby' ? 0.0016 : 1e-6;
-    stampNumeric(ctx, [n[LR.VCC], n[LR.GND]], (v) => {
+    sNum(ctx, [n[LR.VCC], n[LR.GND]], (v) => {
       const i = I * step(v[0] - v[1] - 1.6, 0.1) + (v[0] - v[1]) / 1e6;
       return [i, -i];
     });
@@ -902,7 +911,7 @@ const LORA = {
   warn(c, st, r) {
     if (r.V > 3.7) return `${c.label}: besleme ${F(r.V, 1)} V — SX1278 en çok 3,7 V (mutlak 3,9 V)! 5 V’a bağlama, 3,3 V regülatör kullan.`;
     if (r.V > 0.5 && r.V < 1.8) return `${c.label}: besleme ${F(r.V, 1)} V — en az 1,8 V (önerilen 3,3 V).`;
-    if (st.lowLink) return `${c.label}: son paket alınamadı — sinyal duyarlılığın altında (${st.lowLink} dBm). SF’yi büyüt ya da mesafeyi azalt.`;
+    if (st.lowLink) return `${c.label}: son paket alınamadı — sinyal duyarlılığın altında (${String(st.lowLink).replace('-', '−')} dBm). SF’yi büyüt ya da mesafeyi azalt.`;
     return null;
   },
 };
@@ -1031,7 +1040,8 @@ const ESP01 = uartPart({
   initState: () => ({ txq: [], booted: false, echo: true, mode: 1, buf: '' }),
   tick(c, st, sim, t) {
     const V = supplyOf(sim, c);
-    const en = pinLevel(sim, c, ES.EN, 3.3);
+    // ESP-01S'te EN kartta 12 kΩ ile 3,3 V'a çekili: boştaki uç HIGH sayılır
+    const en = pinLevel(sim, c, ES.EN, 3.3) ?? (c.props.ver !== 'esp01' ? 1 : null);
     const rst = pinLevel(sim, c, ES.RST, 3.3);
     const run = V >= 3.0 && en === 1 && rst !== 0;
     st.uno3v3 = false;
@@ -1083,7 +1093,7 @@ const ESP01 = uartPart({
     const n = e.nodes;
     const vcc = n[ES.VCC];
     const gnd = n[ES.GND];
-    stampNumeric(ctx, [vcc, gnd], (v) => {
+    sNum(ctx, [vcc, gnd], (v) => {
       const i = (st.booted ? 0.08 : 0.07) * step(v[0] - v[1] - 2.5, 0.1) + (v[0] - v[1]) / 1e5;
       return [i, -i];
     });
@@ -1250,7 +1260,7 @@ const SIM800 = uartPart({
   },
   stamp(ctx, c, st, e) {
     const n = e.nodes;
-    stampNumeric(ctx, [n[SM.VCC], n[SM.GND]], (v) => {
+    sNum(ctx, [n[SM.VCC], n[SM.GND]], (v) => {
       const i = 0.022 * step(v[0] - v[1] - 3.0, 0.1) + (v[0] - v[1]) / 1e5;
       return [i, -i];
     });
@@ -1303,7 +1313,8 @@ const LEVELSHIFT = {
     for (const [l, h] of LS_CH) {
       ctx.g(n[LS.LV], n[l], 1 / 10000);
       ctx.g(n[LS.HV], n[h], 1 / 10000);
-      stampNumeric(ctx, [n[LS.LV], n[l], n[h]], (v) => {
+      if (n[l] < -1 || n[h] < -1 || n[LS.LV] < -1) continue; // boştaki uç: kanal akımı yok
+      sNum(ctx, [n[LS.LV], n[l], n[h]], (v) => {
         const i = bssCurrent(v[0], v[1], v[2]);
         return [0, -i, i];
       });
@@ -1458,7 +1469,7 @@ const PCF8574_PART = {
     const V = power(S, PCF.VCC, PCF.GND);
     st.inByte = V > 2.3 ? pcfInputs(S, V, st.inByte ?? 0xff) : 0xff;
     let I = 0;
-    for (let i = 0; i < 8; i++) if (!((st.out >> i) & 1) && !S.floating(PCF.P0 + i)) I = Math.max(I, (S.v(PCF.P0 + i) - S.v(PCF.GND)) * 20 * 0 + (S.v(PCF.P0 + i) - S.v(PCF.GND)) / 20);
+    for (let i = 0; i < 8; i++) if (!((st.out >> i) & 1) && !S.floating(PCF.P0 + i)) I = Math.max(I, (S.v(PCF.P0 + i) - S.v(PCF.GND)) / 20); // LOW uçtan çekilen akım
     return { V, I: 0, P: 0, out: st.out, inByte: st.inByte, int: !!st.int, sinkMax: I };
   },
   check(c, st, r) {
@@ -1475,7 +1486,7 @@ const PCF8574_PART = {
   },
   warn(c, st, r) {
     if (r.V > 6) return `${c.label}: besleme ${F(r.V, 1)} V — PCF8574 en çok 6 V (önerilen 2,5 – 6 V).`;
-    if (r.sinkMax > 0.5) return `${c.label}: LOW uçta ${F(r.sinkMax, 2)} V — 25 mA’den fazla akım çekiliyor; seri direnç ekle (toplam en çok 80 mA).`;
+    if (r.sinkMax > 0.025) return `${c.label}: LOW uçtan ${F(r.sinkMax * 1000, 0)} mA çekiliyor — uç başına en çok 25 mA (toplam 80 mA); seri direnci büyüt.`;
     return null;
   },
 };
@@ -1632,7 +1643,7 @@ export const SHEETS = {
   ),
   tca9548a: S(
     [['Kanal', '8 çift yönlü I2C alt hattı'], ['Adres', '0x70 – 0x77 (A0 – A2)'], ['Besleme', '1,65 – 5,5 V'], ['Hız', '400 kHz’e kadar'], ['Geçiş direnci', '≈ 20 Ω (Ron, tipik)'], ['Reset', 'RST LOW → bütün kanallar kapanır'], ['Kart', 'Ana hat 10 kΩ pull-up’lı, A0 – A2 10 kΩ ile GND’ye']],
-    { VIN: 'Besleme 1,65 – 5,5 V', GND: 'Toprak', SDA: 'Ana I2C veri (kartın SDA’sı)', SCL: 'Ana I2C saat (kartın SCL’si)', RST: 'Reset (aktif LOW, kartta pull-up)', A0: 'Adres biti 0', A1: 'Adres biti 1', A2: 'Adres biti 2', SD0: 'Kanal 0 veri', SC0: 'Kanal 0 saat', SD7: 'Kanal 7 veri', SC7: 'Kanal 7 saat' },
+    { VIN: 'Besleme 1,65 – 5,5 V', GND: 'Toprak', SDA: 'Ana I2C veri (kartın SDA’sı)', SCL: 'Ana I2C saat (kartın SCL’si)', RST: 'Reset (aktif LOW, kartta pull-up)', A0: 'Adres biti 0', A1: 'Adres biti 1', A2: 'Adres biti 2', ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [[`SD${k}`, `Kanal ${k} veri`], [`SC${k}`, `Kanal ${k} saat`]])) },
     'Entegrenin tek bir kontrol kaydı vardır: kaydın her biti bir kanalın geçiş MOSFET’lerini açar. Kart önce çoklayıcının adresine kanal maskesini yazar, sonra hedef modülün adresiyle normal haberleşir; kapalı kanallardaki modüller ana hattı görmez. Böylece aynı adresli modüller ayrı kanallara takılarak birlikte kullanılır.',
     ['İki / sekiz aynı adresli OLED veya sensör', '3,3 V ve 5 V I2C bölümlerini ayırma', 'Uzun I2C hattını parçalara bölme'],
     ['Alt kanallarda pull-up yoksa (çoğu modülde vardır) 4,7 – 10 kΩ ekle.', 'Aynı anda birden çok kanalı açarken aynı adresli modüller çakışır.', 'Çoklayıcının kendi adresi (0x70) diğer modüllerle çakışmamalı.'],

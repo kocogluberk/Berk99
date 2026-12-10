@@ -549,7 +549,7 @@ function ctRig(model, burden) {
 
 test('SCT-013-030: 10 A RMS → 0,333 V RMS (30 A / 1 V); -000 + 33 Ω yük: 10 A → 0,165 V RMS', () => {
   const a = ctRig('030');
-  near(a.peakI / Math.SQRT2, 12 / 1.2, 0.3, 'primer akım');
+  near(a.peakI / Math.SQRT2, 12 / (1.2 + 0.2), 0.3, 'primer akım (kaynak iç direnci 0,2 Ω)');
   near(a.peakV / a.peakI, 1 / 30, 0.0005, 'V/A');
   const b = ctRig('000', 33);
   near(b.peakV / b.peakI, 33 / 2000, 0.0005, '-000 + 33 Ω');

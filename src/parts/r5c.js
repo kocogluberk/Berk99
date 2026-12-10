@@ -33,6 +33,9 @@ export const phVolt = (pH, tC, vcc = 5) => vcc / 2 - 0.1775 * (pH - 7) * ((tC + 
 /** GP2Y1010: Vo = Voc + 0,5 V / (0,1 mg/m³) (5 V), doyma ≈ 3,6 V */
 export const dustV = (mg) => Math.min(0.9 + 5 * Math.max(0, mg), 3.6);
 
+// Tepe izleyici: ≈ 0,2 s zaman sabitiyle söner (adım sayısından bağımsız).
+const peakDecay = (S) => (S.dt ? Math.exp(-S.dt / 0.2) : 0);
+
 export const PARTS = [
   // ---------------------------------------------------------------- BME280
   {
@@ -471,7 +474,7 @@ export const PARTS = [
     },
     report(c, st, S) {
       const vac = S.floating(3) || S.floating(4) ? 0 : S.v(3) - S.v(4);
-      st.peak = Math.max(Math.abs(vac), (st.peak || 0) * 0.995);
+      st.peak = Math.max(Math.abs(vac), (st.peak || 0) * peakDecay(S));
       return { V: power(S, 0, 2), I: 0, P: 0, out: S.v(1) - S.v(2), vac, peak: st.peak };
     },
     warn(c, st, r) {
@@ -527,13 +530,15 @@ export const PARTS = [
     },
     report(c, st, S) {
       const I = (S.v(0) - S.v(1)) / 0.001;
-      st.peak = Math.max(Math.abs(I), (st.peak || 0) * 0.995);
-      return { V: 0, I, P: I * I * 0.001, out: S.v(2) - S.v(3), peak: st.peak };
+      const out = S.v(2) - S.v(3);
+      st.peak = Math.max(Math.abs(I), (st.peak || 0) * peakDecay(S));
+      st.outPeak = Math.max(Math.abs(out), (st.outPeak || 0) * peakDecay(S));
+      return { V: 0, I, P: I * I * 0.001, out, peak: st.peak, outPeak: st.outPeak };
     },
     warn(c, st, r) {
       const full = { '005': 5, '030': 30, '000': 100 }[c.props.model] ?? 30;
       if (r.peak / Math.SQRT2 > full * 1.2) return `${c.label}: ≈ ${(r.peak / Math.SQRT2).toFixed(1)} A RMS — ölçüm aralığı ${full} A; çekirdek doyar, okuma kırpılır.`;
-      if (c.props.model === '000' && Math.abs(r.out) > 5) return `${c.label}: SCT-013-000 yük dirençsiz — sekonder açık bırakılan akım trafosunda gerilim tehlikeli biçimde yükselir; OUT–COM arasına yük direnci (ör. 33 Ω) bağla.`;
+      if (c.props.model === '000' && r.outPeak > 5) return `${c.label}: SCT-013-000 yük dirençsiz — sekonder açık bırakılan akım trafosunda gerilim tehlikeli biçimde yükselir; OUT–COM arasına yük direnci (ör. 33 Ω) bağla.`;
       return null;
     },
   },
