@@ -610,7 +610,7 @@ function jstxh(c) {
   const hz = (pins[0][1] + pins[1][1]) / 2;
   // B2B-XH-A başlık: 7,5 (z) × 5,75 (x) × 7,0 mm, kare pimler 0,64 mm
   g.add(at(rbox(mm(5.75), mm(7), mm(7.5), nyl, mm(0.3)), hx, mm(3.5), hz));
-  for (const [x, z] of pins.slice(0, 2)) g.add(at(rbox(mm(0.64), mm(10), mm(0.64), M.tin(), 0), x, mm(4), z));
+  for (const [x, z] of pins.slice(0, 2)) g.add(at(rbox(mm(0.64), mm(9), mm(0.64), M.tin(), 0), x, mm(4.5), z));
   // XHP-2 dişi yuva (kablolu), başlığın içine oturur
   const plug = new THREE.Group();
   plug.add(at(rbox(mm(4.6), mm(9.6), mm(6.6), nyl, mm(0.3)), 0, mm(4.8), 0));
