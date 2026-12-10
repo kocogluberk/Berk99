@@ -266,6 +266,221 @@ const X53C = F5.C / X53KF;
 
 const X53F0 = 1 / (2 * Math.PI * Math.sqrt(X53L * X53C));
 
+// ------------------------------------------------------------------ derinleşme bölümleri
+// 29.1 — sonlu açık çevrim kazancı (uygulama devresi), emetör izleyici
+/** Op-amp açık çevrim kazancı A iken evirici katın etkin kazancı K_e = K / (1 + (1 + K)/A) */
+const keffA = (a) => K1 / (1 + (1 + K1) / a);
+
+/** A sonluyken a–toprak R_th: v₋ = K_e·v_a/A, R_g akımı (1 − K_e/A)·v_a/R_g */
+const rthA = (a) => 1 / (1 / D1.R1 + (1 - keffA(a) / a) / D1.RG + (1 + keffA(a)) / D1.R3);
+
+const GAIN_LBL = { 10: '10', 100: '100', 1000: '1000', 10000: '10⁴', 200000: '2·10⁵' };
+
+const GAIN_ROWS = [10, 100, 1000, 1e4, 2e5].map((a) => [GAIN_LBL[a], fmt(keffA(a), 4), fmt(rthA(a), 1), `%${fmt(((rthA(a) - RTH1) / RTH1) * 100, a >= 1e4 ? 3 : 2)}`]);
+
+const X14 = { RPI: 2500, BETA: 100, RE: 1000, RS: 10000, RB: 47000 };
+
+const X14RINB = X14.RPI + (X14.BETA + 1) * X14.RE;
+
+const X14RIN = par(X14.RB, X14RINB);
+
+const X14RSP = par(X14.RS, X14.RB);
+
+const X14RS = (X14.RPI + X14RSP) / (X14.BETA + 1);
+
+const X14ROUT = par(X14.RE, X14RS);
+
+// denetim: emetöre V_t = 1 V, düğüm düğüm çözüm
+const X14ROUT2 = (() => {
+  const vt = 1;
+  const ib = -vt / (X14.RPI + X14RSP); // beyzden emetöre r_π akımı
+  const it = vt / X14.RE - (X14.BETA + 1) * ib;
+  return vt / it;
+})();
+
+// 29.2 — Örnek 1’deki T ağının bütün takımları, kaynak dirençli Thevenin
+const X24Y = { y11: X21Z.z22 / X21DZ, y12: -X21Z.z21 / X21DZ, y22: X21Z.z11 / X21DZ };
+
+const X24H = { h11: X21DZ / X21Z.z22, h12: X21Z.z21 / X21Z.z22, h21: -X21Z.z21 / X21Z.z22, h22: 1 / X21Z.z22 };
+
+const PARAM_ROWS = [
+  ['z', `z₁₁ = ${fmt(X21Z.z11, 0)} Ω`, `z₁₂ = z₂₁ = ${fmt(X21Z.z21, 0)} Ω`, `z₂₂ = ${fmt(X21Z.z22, 0)} Ω`, 'z₁₂ = z₂₁'],
+  ['y', `y₁₁ = ${fmt(X24Y.y11 * 1000, 3)} mS`, `y₁₂ = y₂₁ = ${fmtS(X24Y.y12 * 1000, 3)} mS`, `y₂₂ = ${fmt(X24Y.y22 * 1000, 3)} mS`, 'y₁₂ = y₂₁'],
+  ['h', `h₁₁ = ${fmt(X24H.h11, 0)} Ω`, `h₁₂ = ${fmt(X24H.h12, 3)}, h₂₁ = ${fmtS(X24H.h21, 3)}`, `h₂₂ = ${fmt(X24H.h22 * 1000, 3)} mS`, 'h₁₂ = −h₂₁'],
+  ['ABCD', `A = ${fmt(X21A, 3)}`, `B = ${fmt(X21B, 0)} Ω, C = ${fmt(X21C * 1000, 3)} mS`, `D = ${fmt(X21D, 2)}`, 'AD − BC = 1'],
+];
+
+const X24 = { VS: 10, RS: 100 };
+
+const X24P = X21Z.z21 * X21Z.z21;
+
+ // z₁₂·z₂₁
+const X24ZTH = X21Z.z22 - X24P / (X21Z.z11 + X24.RS);
+
+const X24VTH = (X21Z.z21 * X24.VS) / (X21Z.z11 + X24.RS);
+
+const X24PMAX = X24VTH ** 2 / (4 * X24ZTH);
+
+const X24ZIN = X21Z.z11 - X24P / (X21Z.z22 + X24ZTH);
+
+// 29.3 — simetrili bileşenler, iki wattmetre
+const cpol = (m, deg) => [m * Math.cos((deg * Math.PI) / 180), m * Math.sin((deg * Math.PI) / 180)];
+
+const cadd = (...zs) => zs.reduce(([a, b], [c, d]) => [a + c, b + d], [0, 0]);
+
+const crot = ([re, im], deg) => {
+  const r = (deg * Math.PI) / 180;
+  return [re * Math.cos(r) - im * Math.sin(r), re * Math.sin(r) + im * Math.cos(r)];
+};
+
+const cabs = ([re, im]) => Math.hypot(re, im);
+
+const cang = ([re, im]) => (Math.atan2(im, re) * 180) / Math.PI;
+
+/** Açıyı tam dereceye yuvarlayıp yaz (−0° çıkmasın) */
+const deg = (z) => fmtS(Math.round(cang(z)) || 0, 0);
+
+const X34 = { IA: 20, IB: 15, IC: 10 };
+
+const X34I = [cpol(X34.IA, 0), cpol(X34.IB, -120), cpol(X34.IC, 120)];
+
+const X34SUM = cadd(...X34I);
+
+const X34_0 = X34SUM.map((v) => v / 3);
+
+const X34_1 = cadd(X34I[0], crot(X34I[1], 120), crot(X34I[2], 240)).map((v) => v / 3);
+
+const X34_2 = cadd(X34I[0], crot(X34I[1], 240), crot(X34I[2], 120)).map((v) => v / 3);
+
+const WM2 = { V: 400, I: 10 };
+
+const wattPlot = plot({
+  series: [
+    { fn: (p) => (WM2.V * WM2.I * Math.cos(((30 + p) * Math.PI) / 180)) / 1000, label: 'W₁ (kW)' },
+    { fn: (p) => (WM2.V * WM2.I * Math.cos(((30 - p) * Math.PI) / 180)) / 1000, label: 'W₂ (kW)' },
+    { fn: (p) => (Math.sqrt(3) * WM2.V * WM2.I * Math.cos((p * Math.PI) / 180)) / 1000, label: 'P = W₁ + W₂', dash: true },
+  ],
+  x0: -90,
+  x1: 90,
+  y0: -2.5,
+  y1: 7.5,
+  xlabel: 'Yük açısı φ (°), endüktif yük pozitif',
+  ylabel: 'kW',
+  hlines: [{ y: 0 }],
+  vlines: [{ x: 60, label: 'W₁ = 0' }],
+  ticksX: [-90, -60, -30, 0, 30, 60, 90],
+});
+
+// 29.4 — kaçak endüktans (açık/kısa devre deneyi), rezonanslı kablosuz aktarım
+const X43 = { V1: 230, I1: 0.1, V2: 23, VK: 12, IK: 0.4 };
+
+const X43L1 = X43.V1 / (W50 * X43.I1);
+
+const X43M = X43.V2 / (W50 * X43.I1);
+
+const X43LK = X43.VK / (W50 * X43.IK);
+
+ // L₁(1 − k²)
+const X43K = Math.sqrt(1 - X43LK / X43L1);
+
+const X43L2 = X43M ** 2 / (X43K ** 2 * X43L1);
+
+const X44 = { F: 100e3, L: 24e-6, R: 0.15, K: 0.2, RL: 5, V: 10 };
+
+const X44W = 2 * Math.PI * X44.F;
+
+const X44XL = X44W * X44.L;
+
+const X44Q = X44XL / X44.R;
+
+const X44C = 1 / (X44W * X44XL);
+
+const X44WM = X44.K * X44XL;
+
+/** Seri–seri ayarlı bağlantının rezonanstaki verimi (özdeş sargılar, R₁ = R₂ = R) */
+const wptEta = (rl) => {
+  const rr = X44WM ** 2 / (X44.R + rl);
+  return (rr / (X44.R + rr)) * (rl / (X44.R + rl));
+};
+
+const X44RR = X44WM ** 2 / (X44.R + X44.RL);
+
+const X44ETA = wptEta(X44.RL);
+
+const X44I1 = X44.V / (X44.R + X44RR);
+
+const X44PIN = X44.V * X44I1;
+
+const X44PL = ((X44WM * X44I1) / (X44.R + X44.RL)) ** 2 * X44.RL;
+
+const X44RLOPT = X44.R * Math.sqrt(1 + (X44.K * X44Q) ** 2);
+
+/** En büyük verim, başarım ölçütü x = k²Q₁Q₂ cinsinden */
+const etaMax = (x) => x / (1 + Math.sqrt(1 + x)) ** 2;
+
+const X44EMAX = etaMax((X44.K * X44Q) ** 2);
+
+/** η_max = 0,9 için gereken kQ: (u − 1)/(u + 1) = 0,9 ⇒ u = 19 ⇒ k²Q² = 360 */
+const KQ90 = Math.sqrt(19 ** 2 - 1);
+
+const effPlot = plot({
+  series: [30, 100, 300].map((q) => ({
+    pts: Array.from({ length: 101 }, (_, i) => {
+      const lk = -2 + i / 50;
+      return [lk, 100 * etaMax((10 ** lk * q) ** 2)];
+    }),
+    label: `Q = ${q}`,
+  })),
+  x0: -2,
+  x1: 0,
+  y0: 0,
+  y1: 100,
+  xlabel: 'log₁₀ k',
+  ylabel: 'η_max (%)',
+  vlines: [{ x: Math.log10(X44.K), label: 'k = 0,2' }],
+  hlines: [{ y: 90, label: '%90' }],
+});
+
+const leakFig = sketch(
+  `${sym.wire([[20, 40], [60, 40]])}<path class="sk-s" d="M60 40 q8 -16 16 0 q8 -16 16 0 q8 -16 16 0"/>${sym.text(84, 18, 'L_σ = (1 − k²)·L₁')}${sym.wire([[108, 40], [210, 40]])}${sym.dot(150, 40)}${sym.wire([[150, 40], [150, 55]])}<path class="sk-s" d="M150 55 q14 6 0 12 q14 6 0 12 q14 6 0 12 V125"/>${sym.text(168, 88, 'L_m = k²·L₁', 'sk-t', 'start')}${sym.wire([[150, 125], [150, 140]])}${sym.dot(150, 140)}${sym.wire([[20, 140], [210, 140]])}${sym.box(255, 90, 90, 110, 'ideal 1 : n_e')}${sym.wire([[300, 40], [350, 40]])}${sym.wire([[300, 140], [350, 140]])}${sym.text(20, 94, 'V₁', 'sk-t', 'start')}${sym.text(360, 94, 'V₂', 'sk-t', 'end')}${sym.text(255, 162, 'n_e = √(L₂/L₁) / k', 'sk-al')}`,
+  380,
+  170,
+);
+
+// 29.5 — kutup–sıfır, tolerans
+/** 50 Hz’e ayarlı ideal (r = 0) çentikte C, (1 + tol) katına çıkınca 50 Hz’deki |H| (dB); Q da √(1 + tol) ile küçülür */
+const tolDb = (q, tol) => 20 * Math.log10(notchMag(Math.sqrt(1 + tol), q / Math.sqrt(1 + tol)));
+
+const TOLS = [-0.05, -0.02, 0.02, 0.05];
+
+const TOL_ROWS = [1.5, 5, 10, 30].map((q) => [fmt(q, 1).replace(',0', ''), ...TOLS.map((t) => `${fmtS(tolDb(q, t), 1)} dB`)]);
+
+const X54 = { L: 0.5, r: 4, R: 150, F: 60, TOL: 0.05 };
+
+const X54W0 = 2 * Math.PI * X54.F;
+
+const X54C = 1 / (X54W0 ** 2 * X54.L);
+
+const X54A = (X54.R + X54.r) / (2 * X54.L);
+
+const X54WD = Math.sqrt(X54W0 ** 2 - X54A ** 2);
+
+const X54ZR = X54.r / (2 * X54.L);
+
+const X54ZI = Math.sqrt(X54W0 ** 2 - X54ZR ** 2);
+
+const X54Q = X54W0 / (2 * X54A);
+
+const X54D = [Math.hypot(X54ZR, X54W0 - X54ZI), Math.hypot(X54ZR, X54W0 + X54ZI), Math.hypot(X54A, X54W0 - X54WD), Math.hypot(X54A, X54W0 + X54WD)];
+
+const X54H0 = (X54D[0] * X54D[1]) / (X54D[2] * X54D[3]);
+
+const X54F0P = X54.F / Math.sqrt(1 + X54.TOL);
+
+const X54X = X54W0 * X54.L - 1 / (X54W0 * X54C * (1 + X54.TOL));
+
+const X54HT = Math.hypot(X54.r, X54X) / Math.hypot(X54.R + X54.r, X54X);
+
 export const THEORY = {
   'l29-bagimli': [
       { h: 'Neden önemli?' },
@@ -337,7 +552,33 @@ export const THEORY = {
       { box: 'mistake', title: 'Test akımının yönü', text: 'R_th = V_t / I_t’de I_t, test kaynağının + ucundan çıkıp devreye **giren** akımdır. Ampermetre akım − ucundan girecek biçimde bağlıysa okuma eksi işaretli görünür (bu derste I_t ampermetresi böyle bağlı); bunu “negatif direnç” sanma, büyüklüğü ve yönü ayrı ayrı düşün.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'µA741 burada açık çevrim kazancı 2·10⁵, çıkış direnci 75 Ω olan ve çıkışı raylara 2 V’tan fazla yaklaşamayan bir yükselteçtir. Girişleri akım çekmez; ofset gerilimi, giriş kutuplama akımı ve frekansla düşen kazanç (kazanç-bant genişliği) **modellenmez**. Bu yüzden − girişi neredeyse tam 0 V’tadır ve ölçümler hesapla binde birkaç içinde örtüşür. Gerçek bir 741’de ≈ 80 nA giriş akımı ve 1–2 mV ofset vardır; mA düzeyindeki bu deneyde etkileri ihmal edilir. Bağımlı kaynak modeli ise ancak çıkış doymadıkça geçerlidir: K·|v_a| ≈ 10 V’u aşarsa v_o artık v_a ile orantılı değildir ve R_th formülü bozulur.' },
       { box: 'life', text: 'Ses yükselteçlerinde hoparlörü süren çıkış katının çıkış direnci, geri besleme sayesinde miliohm düzeyine iner; kataloglardaki “sönüm faktörü” bunu anlatır. Fikir bu dersle aynıdır: hiçbir direnci değiştirmeden, kazanç uçlardan görünen direnci belirler.' },
-      { recap: ['Bağımlı kaynak bir dış uyarı değil, yükselten elemanın modelidir; analizde kontrol bağıntısı ek denklem olarak yazılır.', 'Thevenin, Norton ve süperpozisyonda yalnız bağımsız kaynaklar sıfırlanır.', 'R_th iki yoldan bulunur: V_ad / I_kd ya da bağımsız kaynaklar sıfırken V_t / I_t. Bağımsız kaynak yoksa yalnız test kaynağı işe yarar.', 'Uçları arasındaki gerilimi (1 + K) kat büyüten bir yükseltece bağlı direnç, (1 + K) kat küçük görünür (Miller).', 'Bağımlı kaynak R_th’yi büyütebilir, küçültebilir ya da negatif yapabilir; negatif R_th devrenin dışarıya güç verdiği anlamına gelir.'] },
+      { h: 'Derinleşme: Miller teoremi, sonlu kazanç ve düğüm matrisinin simetrisi' },
+      { p: '**Miller teoreminin genel biçimi.** İki düğüm (1 ve 2) arasına Z empedansı bağlı ve V₂ = K·V₁ olsun; K, devrenin geri kalanınca belirlenen gerilim oranıdır. 1. düğümden Z’ye akan akım (V₁ − V₂)/Z = V₁(1 − K)/Z’dir; aynı akımı, 1. düğümden toprağa bağlı Z₁ = Z/(1 − K) çeker. 2. düğüm tarafında aynı akım −V₂(1 − 1/K)/Z olarak görünür ve Z₂ = Z/(1 − 1/K) bulunur. Böylece köprü eleman, iki ayrı toprak bağlantılı elemana dönüşür.' },
+      { formula: 'Z₁ = Z / (1 − K)        Z₂ = Z / (1 − 1/K) = Z·K / (K − 1)', where: 'K = V₂/V₁, Z yerindeyken hesaplanan oran. Bu dersteki devrede K = −K_v olduğundan Z₁ = R₃/(1 + K_v). K’yı Z’siz devreden almak bir yaklaşımdır; yükseltecin çıkış direnci büyükse hata verir.' },
+      { list: ['**K < 0 (evirici kazanç):** Z₁ = Z/(1 + |K|) küçülür. Kolektör–beyz sığasının girişte (1 + |K|) kat büyük görünmesi (Miller sığası) yükselteçlerin bant genişliğini sınırlayan başlıca etkidir.', '**0 < K < 1 (izleyici):** Z₁ = Z/(1 − K) büyür. Buna **önyükleme** (bootstrapping) denir; K = 0,99 ile bir direnç girişten 100 kat büyük görünür.', '**K > 1 (evirmeyen kazanç):** Z₁ negatif olur. Negatif empedans dönüştürücü (NIC) bu ilkeyle çalışır.'] },
+      { p: '**Sonlu açık çevrim kazancı.** İdeal op-amp’ta − giriş tam sanal topraktır; gerçekte v₋ = −v_o/A’dır. Evirici katın − giriş düğümünde KAY yazılırsa (v_a − v₋)/R_g = (v₋ − v_o)/R_f ve v₋ = −v_o/A’dan etkin kazanç K_e = K/(1 + (1 + K)/A) çıkar; R_g’nin a düğümünden çektiği akım da (1 − K_e/A) katına iner. Thevenin iletkenliği G_th = 1/R₁ + (1 − K_e/A)/R_g + (1 + K_e)/R₃ olur. Uygulamadaki değerlerle (K = 1) kodla hesaplanan tablo:' },
+      { table: { head: ['Açık çevrim kazancı A', 'Etkin kazanç K_e', 'R_th (Ω)', 'İdeale göre hata'], rows: GAIN_ROWS } },
+      { p: 'Simülatördeki µA741 modelinin A = 2·10⁵ kazancı hatayı yüz binde birler düzeyinde tutar; ölçümlerin hesapla bu kadar iyi örtüşmesinin bir nedeni budur. Kazancın frekansla düşmesi simülatörde modellenmez; gerçek bir 741’de kazanç-bant genişliği çarpımı yaklaşık 1 MHz olduğundan A, 10 kHz dolayında yaklaşık 100’e iner ve tablodaki hatalar AC ölçümde görünür hâle gelir.' },
+      { p: '**Düğüm matrisi neden simetrik değil?** Yalnız dirençli bir devrede düğüm iletkenlik matrisi simetriktir (G_ij = G_ji): i ile j arasındaki direnç iki düğümün denkleminde aynı katsayıyla görünür. Bir GKAK (i = g_m·v_x) ise kontrol düğümünün **sütununa**, akımı bastığı düğümün **satırına** g_m ekler; karşı hücreye eklemez. Matris simetrisini, devre de karşılıklılığını (iki kapılıda z₁₂ = z₂₁) kaybeder. SPICE gibi benzetim programları bu yüzden simetrik olmayan genel bir doğrusal sistemi değiştirilmiş düğüm analiziyle (MNA) çözer; gerilim kaynaklı bağımlı kaynaklar (GKGK, AKGK) akımları ek bilinmeyen olarak sisteme katar.' },
+      {
+        example: {
+          title: 'Örnek 4: Emetör izleyicinin giriş ve çıkış direnci',
+          q: `Bir emetör izleyicide transistörün küçük sinyal modeli: beyz–emetör arasında r_π = ${fmt(X14.RPI / 1000, 1)} kΩ ve kolektörden emetöre i_c = β·i_b akımı basan bir AKAK (β = ${X14.BETA}). Emetörden toprağa R_E = ${fmt(X14.RE / 1000, 0)} kΩ, beyzden toprağa kutuplama direnci R_B = ${fmt(X14.RB / 1000, 0)} kΩ; kaynak direnci R_s = ${fmt(X14.RS / 1000, 0)} kΩ, kolektör AC topraktır. (a) Kaynağın gördüğü giriş direncini (R_B dahil), (b) emetörden görülen çıkış direncini test kaynağıyla bul.`,
+          given: [`r_π = ${fmt(X14.RPI / 1000, 1)} kΩ, β = ${X14.BETA}`, `R_E = ${fmt(X14.RE / 1000, 0)} kΩ, R_B = ${fmt(X14.RB / 1000, 0)} kΩ, R_s = ${fmt(X14.RS / 1000, 0)} kΩ`],
+          steps: [
+            '(a) Beyze V_t uygula, beyze giren akım i_b olsun. Emetör düğümünde R_E’den i_b + β·i_b = (β + 1)·i_b akar: V_t = i_b·r_π + (β + 1)·i_b·R_E.',
+            `Beyzden bakış: r_π + (β + 1)·R_E = ${fmt(X14.RPI / 1000, 1)} + ${X14.BETA + 1} × ${fmt(X14.RE / 1000, 0)} = ${fmt(X14RINB / 1000, 1)} kΩ; R_B ile paralel: R_giriş = ${fmt(X14.RB / 1000, 0)}k ‖ ${fmt(X14RINB / 1000, 1)}k ≈ ${fmt(X14RIN / 1000, 2)} kΩ.`,
+            `(b) Bağımsız kaynak sıfırlanır: beyzden toprağa R_s′ = R_s ‖ R_B ≈ ${fmt(X14RSP / 1000, 2)} kΩ kalır. Emetöre V_t uygulanınca beyz yolu r_π + R_s′ üzerinden toprağa bağlanır: i_b = −V_t/(r_π + R_s′).`,
+            'Emetör düğümünde KAY (giren = çıkan): I_t + β·i_b + i_b = V_t/R_E ⇒ I_t = V_t·[1/R_E + (β + 1)/(r_π + R_s′)].',
+            `R_çıkış = R_E ‖ (r_π + R_s′)/(β + 1) = ${fmt(X14.RE, 0)} Ω ‖ ${fmt(X14RS, 1)} Ω ≈ ${fmt(X14ROUT, 1)} Ω. Düğüm düğüm sayısal denetim: ${fmt(X14ROUT2, 1)} Ω.`,
+          ],
+          result: `R_giriş ≈ ${fmt(X14RIN / 1000, 1)} kΩ (kutuplama direnci R_B ile paralel olduğu için 47 kΩ’un altında kalır), R_çıkış ≈ ${fmt(X14ROUT, 0)} Ω. Bağımlı kaynak emetördeki direnci beyzden (β + 1) kat büyük, beyz tarafındaki direnci emetörden (β + 1) kat küçük gösterir; emetör izleyicinin “empedans dönüştürücü” adı buradan gelir.`,
+          verify: [X14ROUT, X14ROUT2, 1e-9],
+        },
+      },
+      { box: 'design', title: 'Negatif direnç (NIC)', text: 'İster: uçlarından −2 kΩ görünen, ±2 V tepe sinyale kadar doğrusal kalan iki uçlu bir devre. Kısıtlar: tek op-amp, ±12 V besleme (çıkış yaklaşık ±10 V’ta doyar), E12 serisi dirençler. İpucu: kazancı K = 1 + R_a/R_b olan evirmeyen yükseltecin + girişini uç olarak kullan, çıkışını R üzerinden aynı uca geri bağla; Miller bağıntısı Z₁ = R/(1 − K) negatif bir direnç verir. Doğrusal aralığı K·2 V ≤ 10 V koşulundan çıkar. Devreyi R_k iç dirençli bir kaynağa bağladığında R_k ile −2 kΩ’un paralel eşdeğerinin işaretine göre devrenin kararlı mı yoksa doymaya kaçan bir anahtar mı olduğunu tartış.' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin — *Engineering Circuit Analysis*: bağımlı kaynaklı devrelerde Thevenin ve Norton eşdeğerleri. Alexander–Sadiku — *Fundamentals of Electric Circuits*: bağımlı kaynaklar ve test kaynağı yöntemi. Sedra–Smith — *Microelectronic Circuits*: Miller teoremi, BJT küçük sinyal modelleri, emetör izleyici ve önyükleme.' },
+      { recap: ['Bağımlı kaynak bir dış uyarı değil, yükselten elemanın modelidir; analizde kontrol bağıntısı ek denklem olarak yazılır.', 'Thevenin, Norton ve süperpozisyonda yalnız bağımsız kaynaklar sıfırlanır.', 'R_th iki yoldan bulunur: V_ad / I_kd ya da bağımsız kaynaklar sıfırken V_t / I_t. Bağımsız kaynak yoksa yalnız test kaynağı işe yarar.', 'Uçları arasındaki gerilimi (1 + K) kat büyüten bir yükseltece bağlı direnç, (1 + K) kat küçük görünür (Miller).', 'Bağımlı kaynak R_th’yi büyütebilir, küçültebilir ya da negatif yapabilir; negatif R_th devrenin dışarıya güç verdiği anlamına gelir.', 'Miller: Z₁ = Z/(1 − K); K < 0 küçültür, 0 < K < 1 büyütür (önyükleme), K > 1 negatif direnç verir. Sonlu kazançta K_e = K/(1 + (1 + K)/A).'] },
       {
         check: [
           { q: 'Uygulama devresinde K = 0 olsaydı (R_f = 0) R_th kaç olurdu? Neden?', a: `Bağımlı kaynak 0 V üretir, R₃’ün öbür ucu topraktaymış gibi olur: R_th = R₁ ‖ R_g ‖ R₃ = ${fmt(RWRONG1, 0)} Ω. Bağımlı kaynağı yok sayan yöntem yalnız bu durumda doğru çıkar.` },
@@ -345,6 +586,8 @@ export const THEORY = {
           { q: 'Test kaynağını 1 V yerine 5 V seçsen R_th sonucu değişir mi?', a: 'Doğrusal devrede I_t de 5 katına çıkar, oran aynı kalır. Yalnız op-amp çıkışı −K·V_t olduğundan büyük K ile 5 V çıkışı doyma sınırına itebilir; o zaman sonuç bozulur.' },
           { q: 'Bir AKAK’ın kontrol akımı, kısa devre edilen uçlardan geçen akımsa V_ad / I_kd yönteminde bağımlı kaynak “susar” mı?', a: 'Hayır. Kısa devrede o akım sıfır olmaz, büyüyebilir; bağımlı kaynak çalışmaya devam eder ve I_kd denklemine girer. “Kısa devrede susar” kolaylığı yalnız kontrol büyüklüğü uç gerilimi olduğunda geçerlidir.' },
           { q: 'R₃’ten geçen akımı yazarak R₃’ün neden R₃/(1 + K) gibi göründüğünü göster.', a: 'i = (v_a − (−K·v_a))/R₃ = (1 + K)·v_a/R₃ = v_a / (R₃/(1 + K)). a düğümü açısından aynı v_a ile aynı akımı çeken direnç R₃/(1 + K)’dır.' },
+          { q: 'Kazancı K = +0,95 olan bir izleyicinin girişi ile çıkışı arasına 100 kΩ bağlanmış. Girişten bu direnç nasıl görünür?', a: 'Miller: Z₁ = 100 kΩ/(1 − 0,95) = 2 MΩ. Önyükleme (bootstrapping) direnci 20 kat büyük gösterir.' },
+          { q: 'Uygulama devresinde op-amp’ın açık çevrim kazancı yalnız A = 10 olsaydı R_th ne olurdu? Neden ideal değerden büyük?', a: `Tablodan ≈ ${fmt(rthA(10), 0)} Ω. Etkin kazanç K_e = 1/(1 + 2/10) ≈ ${fmt(keffA(10), 3)}’e düşer; R₃’ü küçük gösteren (1 + K_e) çarpanı azalır, ayrıca R_g’den çekilen akım (1 − K_e/A) katına iner. İletkenlik azaldığı için direnç büyür.` },
         ],
       },
     ],
@@ -419,7 +662,34 @@ export const THEORY = {
       { box: 'mistake', title: 'I₂ yönü', text: 'I₂ devreye giren yönde tanımlıdır. Kısa devre deneyinde akım kapı 2’den dışarı akıyorsa I₂ negatif yazılır; işaret atlanırsa h₂₁ pozitif, B negatif çıkar ve dönüşüm formülleri tutarsızlaşır.' },
       { box: 'mistake', title: 'Ölçme koşulunu karıştırmak', text: 'z parametreleri karşı kapı açıkken, y parametreleri karşı kapı kısayken ölçülür. Örneğin z₂₁’i çıkış kısa devreyken ölçmeye çalışırsan V₂ = 0 olduğundan anlamlı bir oran elde edemezsin.' },
       { box: 'note', title: 'Simülatör ve gerçek dünya', text: 'Bu derste dirençler idealdir. Ampermetrenin iç direnci 0,01 Ω, voltmetreninki 10 MΩ’dur: “açık” kapıdan yine de mikroamper düzeyinde akım geçer, ölçümler hesaptan yüz binde birkaç sapar. Yüksek frekansta bir kapıyı gerçekten açık ya da kısa yapmak zorlaşır (kablo sığası, tel endüktansı); RF mühendisleri bu yüzden kapıları 50 Ω’la sonlandırarak S parametrelerini ölçer. S parametreleri ve frekansa bağlı parazitik etkiler bu simülatörde **modellenmez**.' },
-      { recap: ['Doğrusal, kaynaksız bir iki kapılı dört parametreyle tanımlanır; akımlar iki kapıda da devreye giren yönde pozitiftir.', 'Her parametre, karşı kapıdaki bağımsız büyüklük sıfırlanarak ölçülür: z açık devre, y kısa devre, h ve ABCD karma.', 'T ağı: z₁₁ = R_a + R_c, z₂₂ = R_b + R_c, z₁₂ = z₂₁ = R_c; ABCD’ye A = z₁₁/z₂₁, B = Δz/z₂₁, C = 1/z₂₁, D = z₂₂/z₂₁ ile geçilir.', 'Yüklü kapı: V₂/V₁ = R_L/(A·R_L + B), R_giriş = (A·R_L + B)/(C·R_L + D).', 'Kaskadda ABCD matrisleri sırayla çarpılır; yükleme etkisi B₁C₂ teriminde kendiliğinden hesaba girer.', 'Karşılıklı devrede z₁₂ = z₂₁ ve AD − BC = 1; bağımlı kaynak bu eşitliği bozar.'] },
+      { h: 'Derinleşme: sonlandırılmış iki kapılı ve bağlantı kuralları' },
+      { p: 'Gerçek kullanımda bir iki kapılı iki uçtan da sonlandırılır: girişte iç empedansı Z_s olan bir V_s kaynağı, çıkışta Z_L yükü. z denklemlerine V₁ = V_s − Z_s·I₁ ve V₂ = −Z_L·I₂ konunca dört bilinmeyenli sistem iki denkleme iner ve tasarımın bütün büyüklükleri kapalı biçimde çıkar:' },
+      { formula: 'Z_giriş = z₁₁ − z₁₂z₂₁ / (z₂₂ + Z_L)\nZ_th (kapı 2) = z₂₂ − z₁₂z₂₁ / (z₁₁ + Z_s)        V_th = z₂₁·V_s / (z₁₁ + Z_s)\nV₂ / V_s = z₂₁·Z_L / [ (z₁₁ + Z_s)(z₂₂ + Z_L) − z₁₂z₂₁ ]', where: 'Z_L → ∞ için Z_giriş = z₁₁; Z_L = 0 için Z_giriş = Δz/z₂₂ = h₁₁. Aynı biçim y, h ve ABCD takımlarıyla da yazılabilir; hangi takımın verildiğine göre seçilir.' },
+      { steps: ['Çıkış: V₂ = −Z_L·I₂ ikinci z denklemine konur: −Z_L·I₂ = z₂₁I₁ + z₂₂I₂ ⇒ I₂ = −z₂₁·I₁/(z₂₂ + Z_L).', 'Bu I₂ birinci denkleme konur: V₁ = [z₁₁ − z₁₂z₂₁/(z₂₂ + Z_L)]·I₁. Köşeli parantez Z_giriş’tir: yük, z₁₂z₂₁ çarpanıyla girişe “yansır”.', 'Kapı 2’den bakınca roller değişir: V_s = 0 yapılır, girişte Z_s kalır; aynı işlemle Z_th = z₂₂ − z₁₂z₂₁/(z₁₁ + Z_s). Açık çıkışta I₂ = 0, I₁ = V_s/(z₁₁ + Z_s) ve V_th = z₂₁·I₁.', 'Bağlaşımlı bobinlerin yansıyan empedansı (29.4) bunun özel hâlidir: z₁₁ = jωL₁, z₂₂ = jωL₂, z₁₂z₂₁ = (jωM)² = −(ωM)² ⇒ Z_giriş = jωL₁ + (ωM)²/(jωL₂ + Z_L).'] },
+      { p: '**Bağlantı kuralları.** İki iki kapılı birleştirildiğinde hangi kapı büyüklüklerinin **ortak** olduğuna bakılır; ortak büyüklükleri bağımsız değişken alan takımın matrisleri **toplanır**:' },
+      { list: ['**Seri–seri** (girişler seri, çıkışlar seri): kapı akımları ortak → [z] = [z_a] + [z_b].', '**Paralel–paralel**: kapı gerilimleri ortak → [y] = [y_a] + [y_b].', '**Seri–paralel** (girişler seri, çıkışlar paralel): [h] = [h_a] + [h_b]; geri beslemeli yükselteçlerin seri–paralel (gerilim örnekleyen, gerilim karşılaştıran) yapısı.', '**Kaskad**: [T] = [T_a]·[T_b] (ABCD), sıra önemli.'] },
+      { p: 'Toplama kuralları, birleştirmeden sonra her kapıya giren akımın aynı kapının öbür ucundan aynen çıkmasına (**kapı koşulu**) dayanır. Ortak toprağı olan iki üç uçlu ağ seri bağlanınca topraklar arasında dolaşan bir akım bu koşulu bozabilir ve [z] toplamı yanlış sonuç verir; bunu denetleyen sınamaya Brune sınaması denir. Güvenli yol, ağlardan birini 1:1 ideal trafoyla yalıtmaktır. Dönüşüm formülleriyle Örnek 1’deki T ağının dört takımı (kodla hesaplandı; her satırda karşılıklılığın o takımdaki biçimi görülüyor):' },
+      { table: { head: ['Takım', 'Giriş tarafı', 'Geçiş terimleri', 'Çıkış tarafı', 'Karşılıklılık'], rows: PARAM_ROWS } },
+      {
+        example: {
+          title: 'Örnek 4: Kaynak dirençli sürüşte en büyük güç',
+          q: `Örnek 1’deki T ağı (R_a = ${X21.RA} Ω, R_b = ${X21.RB} Ω, R_c = ${X21.RC} Ω) kapı 1’den iç direnci ${X24.RS} Ω olan ${X24.VS} V’luk bir kaynakla sürülüyor. Kapı 2’nin Thevenin eşdeğerini z parametreleriyle bul; en çok güç çeken yük direncini, bu gücü ve o yük takılıyken kaynağın gördüğü giriş direncini hesapla. Sonucu eleman düzeyinde denetle.`,
+          given: [`z₁₁ = ${X21Z.z11} Ω, z₂₂ = ${X21Z.z22} Ω, z₁₂ = z₂₁ = ${X21Z.z21} Ω`, `V_s = ${X24.VS} V, Z_s = ${X24.RS} Ω`],
+          steps: [
+            `z₁₁ + Z_s = ${X21Z.z11 + X24.RS} Ω, z₁₂z₂₁ = ${fmt(X24P / 1e5, 1)}·10⁵ Ω².`,
+            `Z_th = z₂₂ − z₁₂z₂₁/(z₁₁ + Z_s) = ${X21Z.z22} − ${fmt(X24P / (X21Z.z11 + X24.RS), 0)} = ${fmt(X24ZTH, 0)} Ω.`,
+            `V_th = z₂₁·V_s/(z₁₁ + Z_s) = ${X21Z.z21} × ${X24.VS} / ${X21Z.z11 + X24.RS} ≈ ${fmt(X24VTH, 3)} V.`,
+            `En büyük güç R_L = Z_th = ${fmt(X24ZTH, 0)} Ω’da: P_max = V_th²/(4·R_L) ≈ ${fmt(X24PMAX * 1000, 1)} mW; yük gerilimi V_th/2 ≈ ${fmt(X24VTH / 2, 2)} V.`,
+            `Bu yükte Z_giriş = z₁₁ − z₁₂z₂₁/(z₂₂ + R_L) = ${X21Z.z11} − ${fmt(X24P / (X21Z.z22 + X24ZTH), 1)} ≈ ${fmt(X24ZIN, 1)} Ω.`,
+            `Eleman düzeyinde: kaynak sıfırken kapı 2’den R_b + R_c ‖ (R_a + R_s) = ${X21.RB} + ${X21.RC} ‖ ${X21.RA + X24.RS} = ${fmt(X21.RB + par(X21.RC, X21.RA + X24.RS), 0)} Ω görünür.`,
+          ],
+          result: `Kapı 2 ≈ ${fmt(X24VTH, 2)} V arkasında ${fmt(X24ZTH, 0)} Ω’dur; ${fmt(X24ZTH, 0)} Ω’luk yük ≈ ${fmt(X24PMAX * 1000, 1)} mW çeker ve kaynak ≈ ${fmt(X24ZIN, 0)} Ω görür. Kaynak direnci, açık devre z₂₂ = ${X21Z.z22} Ω yerine daha küçük bir çıkış direnci verdi: kapı 1’in sonlandırılması kapı 2’yi etkiler.`,
+          verify: [X24ZTH, X21.RB + par(X21.RC, X21.RA + X24.RS), 1e-9],
+        },
+      },
+      { box: 'design', title: '600 Ω’luk 10 dB T zayıflatıcı', text: 'İster: 600 Ω’luk bir ses hattına takılacak, 10 dB zayıflatan simetrik T ağı; iki ucu da 600 Ω ile sonlandırıldığında her uçtan 600 Ω görünmeli. Kısıtlar: E24 serisi %1 dirençler; en kötü toleransta zayıflama 10 ± 0,2 dB, giriş direnci 600 Ω ± %2. İpucu: simetrik ağda R_a = R_b. Z_giriş formülünde Z_L = 600 Ω koyup Z_giriş = 600 Ω ve V₂/V₁ = 10^(−10/20) koşullarından iki denklem kur; sonuçları bilinen R_a = Z₀(N − 1)/(N + 1), R_c = 2Z₀N/(N² − 1) (N = 10^(dB/20)) bağıntılarıyla karşılaştır, sonra en yakın E24 değerleriyle tolerans çözümlemesini yap.' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin — *Engineering Circuit Analysis*: iki kapılı ağlar ve parametre dönüşümleri. Nilsson–Riedel — *Electric Circuits*: sonlandırılmış iki kapılı devreler. Alexander–Sadiku — *Fundamentals of Electric Circuits*: iki kapılıların bağlantıları. David M. Pozar — *Microwave Engineering*: ABCD matrisiyle kaskad ve S parametreleri.' },
+      { recap: ['Doğrusal, kaynaksız bir iki kapılı dört parametreyle tanımlanır; akımlar iki kapıda da devreye giren yönde pozitiftir.', 'Her parametre, karşı kapıdaki bağımsız büyüklük sıfırlanarak ölçülür: z açık devre, y kısa devre, h ve ABCD karma.', 'T ağı: z₁₁ = R_a + R_c, z₂₂ = R_b + R_c, z₁₂ = z₂₁ = R_c; ABCD’ye A = z₁₁/z₂₁, B = Δz/z₂₁, C = 1/z₂₁, D = z₂₂/z₂₁ ile geçilir.', 'Yüklü kapı: V₂/V₁ = R_L/(A·R_L + B), R_giriş = (A·R_L + B)/(C·R_L + D).', 'Kaskadda ABCD matrisleri sırayla çarpılır; yükleme etkisi B₁C₂ teriminde kendiliğinden hesaba girer.', 'Karşılıklı devrede z₁₂ = z₂₁ ve AD − BC = 1; bağımlı kaynak bu eşitliği bozar.', 'Sonlandırılmış iki kapılı: Z_giriş = z₁₁ − z₁₂z₂₁/(z₂₂ + Z_L), Z_th = z₂₂ − z₁₂z₂₁/(z₁₁ + Z_s); seri–seri z, paralel–paralel y, seri–paralel h toplanır, kaskadda ABCD çarpılır.'] },
       {
         check: [
           { q: 'Bir iki kapılıda z₁₂ ≠ z₂₁ ölçüyorsun. İçinde ne olabilir?', a: 'Bağımlı kaynak içeren aktif bir eleman (transistör, op-amp). Yalnız R, L, C ve trafodan oluşan devreler karşılıklıdır.' },
@@ -427,6 +697,8 @@ export const THEORY = {
           { q: 'Simetrik (z₁₁ = z₂₂) ve karşılıklı bir devrede ABCD parametrelerinden hangi ikisi kesin eşittir?', a: 'A = z₁₁/z₂₁ ve D = z₂₂/z₂₁ olduğundan A = D.' },
           { q: 'Uygulamadaki iki özdeş T kaskad bağlıyken toplam B kaçtır?', a: `B_top = A·B + B·D = B·(A + D) = ${fmt(BP / 1000, 3)} kΩ × ${fmt(AP + DP, 0)} = ${fmt((BP * (AP + DP)) / 1000, 0)} kΩ (matris çarpımının sağ üst elemanı).` },
           { q: 'Kaskad hesaplarında neden z yerine ABCD kullanılır?', a: 'z ile kaskad için ara kapının büyüklüklerini denklemlerden ayrıca yok etmek gerekir. ABCD’de bir katın çıkış ikilisi tam olarak sonrakinin giriş ikilisi olduğundan iş tek bir matris çarpımına iner.' },
+          { q: 'Z_giriş = z₁₁ − z₁₂z₂₁/(z₂₂ + Z_L) ifadesi Z_L → ∞ ve Z_L = 0 için neye indirgenir?', a: 'Z_L → ∞: z₁₁ (açık çıkış). Z_L = 0: z₁₁ − z₁₂z₂₁/z₂₂ = Δz/z₂₂ = h₁₁ = 1/y₁₁ (kısa çıkış).' },
+          { q: 'Ortak topraklı iki üç uçlu ağ seri–seri bağlanınca z matrislerini toplamak neden her zaman doğru sonuç vermez?', a: 'Toplama, her kapıya giren akımın aynı kapıdan çıkmasını (kapı koşulu) varsayar. Topraklar arasında dolaşan bir akım bu koşulu bozabilir; ağlardan biri 1:1 ideal trafoyla yalıtılırsa koşul sağlanır.' },
         ],
       },
     ],
@@ -499,7 +771,34 @@ export const THEORY = {
       { box: 'mistake', title: 'Büyüklükleri toplamak', text: 'Nötr akımı faz akımlarının **fazör** toplamıdır. Üç faz da 10 A taşıyorsa nötr akımı 30 A değil 0 A’dir; dengesiz yükte de büyüklüklerin farkı değil, fazör toplamı hesaplanır.' },
       { box: 'note', title: 'Simülatör ve gerçek dünya', text: 'LM358 burada ±9 V ile beslenir ve çıkışı ≈ −9 V ile +7,5 V arasında kalır; 5 V tepe sinyal bu sınırların içindedir. Kondansatörler idealdir. Multimetre RMS değerini son 0,1 s’lik pencereden (50 Hz’de 5 periyot) hesaplar: bir değişiklikten sonra okumanın oturması için kısa bir süre bekle. Dengeli yükte nötrde okunan küçük akım, faz kaydırıcıların sonlu kazancından kalan artıktır. Gerçek binalarda nötr akımının önemli bir kaynağı ise bu simülatörde **modellenmeyen** harmoniklerdir: bilgisayar ve LED sürücülerinin akımındaki 3. harmonikler üç fazda aynı fazdadır, birbirini yok etmez, nötrde **toplanır**. Bu yüzden ofis binalarında nötr iletkeni faz iletkeninden ince seçilmez.' },
       { box: 'life', text: 'Elektrikçiler apartmanlarda daireleri üç faza dengeli dağıtmaya çalışır; amaç nötr akımını ve nötr kopması durumunda oluşacak gerilim kaymasını küçük tutmaktır. Nötr bağlantısı gevşemiş bir panoda lambaların bir dairede parlayıp ötekinde sönükleşmesi, Örnek 3’teki yıldız noktası kaymasının belirtisidir.' },
-      { recap: ['Dengeli üç faz: eşit genlik, 120° aralık; fazör toplamı her an sıfırdır, faz sırası motorun dönüş yönünü belirler.', 'Yıldızda V_h = √3·V_f (fazör farkı: √3·V_f∠30°), I_h = I_f; üçgende V_h = V_f, I_h = √3·I_f; Z_Δ = 3·Z_Y.', 'Dengeli yükte toplam anlık güç sabittir: P = √3·V_h·I_h·cos φ.', 'Nötr akımı faz akımlarının fazör toplamıdır; dengeli yükte sıfırdır.', 'Nötr yoksa yıldız noktası Millman formülüne göre kayar: hafif yüklü fazın gerilimi yükselir, ağır yüklününki düşer.'] },
+      { h: 'Derinleşme: simetrili bileşenler ve iki wattmetre yöntemi' },
+      { p: 'Dengesiz bir üç fazlı büyüklük kümesini (I_A, I_B, I_C) çözümlemenin genel yolu, onu üç **dengeli** kümenin toplamı olarak yazmaktır (Fortescue, 1918): **pozitif sıra** (A-B-C sırasıyla 120° aralıklı), **negatif sıra** (A-C-B sırasıyla) ve **sıfır sıra** (üçü aynı fazda). a = 1∠120° döndürme işleciyle (a² = 1∠240°, a³ = 1, 1 + a + a² = 0):' },
+      { formula: 'I₀ = (I_A + I_B + I_C) / 3\nI₁ = (I_A + a·I_B + a²·I_C) / 3\nI₂ = (I_A + a²·I_B + a·I_C) / 3\nI_A = I₀ + I₁ + I₂     I_B = I₀ + a²I₁ + aI₂     I_C = I₀ + aI₁ + a²I₂', where: 'a = 1∠120° = −0,5 + j0,866. Bileşenler A fazına göre verilir; pozitif sırada B fazı A’dan 120° geride olduğu için I₁’in B’deki karşılığı a²I₁’dir.' },
+      { steps: ['Tanım: son satırdaki üç eşitlik (her faz = sıfır + pozitif + negatif sıra katkısı).', 'Üçünü topla: I₁ ve I₂’nin katsayıları 1 + a² + a = 0 olur, geriye I_A + I_B + I_C = 3I₀ kalır.', 'İkinciyi a ile, üçüncüyü a² ile çarpıp birinciye ekle: I₁’in katsayısı 1 + a³ + a³ = 3, I₀’ınki 1 + a + a² = 0, I₂’ninki 1 + a² + a⁴ = 1 + a² + a = 0 ⇒ I₁ formülü.', 'Sonuç: nötr akımı **I_N = 3I₀**’dır; dengeli bir yükte yalnız I₁ vardır. Bir yükün dengesizliği I₂/I₁ oranıyla ölçülür.'] },
+      { p: 'Bu ayrıştırma güç sistemlerinin ortak dilidir: dönen makineler negatif sıra akımında ters dönen bir alan görür ve rotorları ısınır; koruma röleleri negatif ve sıfır sıra bileşenlerini ayrı ayrı izler; tek faz–toprak kısa devresi gibi dengesiz arızalar, üç ayrı sıra devresinin birleştirilmesiyle hesaplanır. Yukarıdaki harmonik notu da bu dille söylenebilir: 3. harmonik akımlar üç fazda aynı fazdadır, yani **sıfır sıra** gibi davranır ve nötrde üç katı olarak toplanır.' },
+      { p: '**İki wattmetre yöntemi.** Nötrsüz (üç telli) bir sistemde toplam güç iki wattmetreyle ölçülür: akım bobinleri A ve C hatlarına, gerilim bobinleri V_AB ve V_CB’ye bağlanır. Anlık güç p = v_AN·i_A + v_BN·i_B + v_CN·i_C’de i_B = −i_A − i_C (nötr yok) konunca p = v_AB·i_A + v_CB·i_C çıkar: iki okumanın toplamı, yük dengesiz olsa bile toplam güçtür (Blondel teoremi: n telli sistem n − 1 wattmetre ister). Dengeli yükte okumalar ve onlardan çıkan bilgiler:' },
+      { formula: 'W₁ = V_h·I_h·cos(30° + φ)        W₂ = V_h·I_h·cos(30° − φ)\nP = W₁ + W₂        Q = √3·(W₂ − W₁)        tan φ = √3·(W₂ − W₁) / (W₁ + W₂)', where: 'A-B-C sırası; φ yükün empedans açısıdır (endüktifte pozitif). Toplam: V_h·I_h·2·cos 30°·cos φ = √3·V_h·I_h·cos φ. φ > 60° (cos φ < 0,5) iken W₁ negatiftir; analog wattmetre ters sapar, bağlantısı çevrilip okuma eksiyle alınır.' },
+      { fig: wattPlot, caption: `V_h = ${WM2.V} V, I_h = ${WM2.I} A’lik dengeli yükte iki wattmetre okuması: toplamları her açıda √3·V_h·I_h·cos φ’dir (kesikli). Farkları yükün reaktif gücünü verir. Simülatörde wattmetre yoktur; bu bölüm hesap düzeyindedir.` },
+      {
+        example: {
+          title: 'Örnek 4: Dengesiz yükün simetrili bileşenleri',
+          q: `230 V’luk (faz–nötr) dört telli bir şebekede A, B, C fazları sırasıyla ${X34.IA}, ${X34.IB} ve ${X34.IC} A’lik dirençsel yük çekiyor (her akım kendi faz gerilimiyle aynı fazda). Akımların sıfır, pozitif ve negatif sıra bileşenlerini, nötr akımını ve dengesizlik oranı I₂/I₁’i bul.`,
+          given: [`I_A = ${X34.IA}∠0°, I_B = ${X34.IB}∠−120°, I_C = ${X34.IC}∠120° A`, 'a = 1∠120°'],
+          steps: [
+            `Toplam: I_A + I_B + I_C = ${fmt(X34SUM[0], 2)} − j${fmt(-X34SUM[1], 2)} A ⇒ I₀ = toplam/3 ≈ ${fmt(cabs(X34_0), 2)}∠${deg(X34_0)}° A.`,
+            `I₁: a·I_B = ${X34.IB}∠0°, a²·I_C = ${X34.IC}∠360° = ${X34.IC}∠0° ⇒ I₁ = (${X34.IA} + ${X34.IB} + ${X34.IC})/3 = ${fmt(cabs(X34_1), 1)}∠${deg(X34_1)}° A.`,
+            `I₂: a²·I_B = ${X34.IB}∠120°, a·I_C = ${X34.IC}∠240° ⇒ I₂ ≈ ${fmt(cabs(X34_2), 2)}∠${deg(X34_2)}° A.`,
+            `Nötr: I_N = 3·I₀ ≈ ${fmt(3 * cabs(X34_0), 2)} A; doğrudan toplamın büyüklüğüyle aynı.`,
+            `Dengesizlik: I₂/I₁ ≈ ${fmt(cabs(X34_2), 2)}/${fmt(cabs(X34_1), 0)} ≈ %${fmt((100 * cabs(X34_2)) / cabs(X34_1), 1)}.`,
+            `Sağlama: I₀ + I₁ + I₂ = ${fmt(cadd(X34_0, X34_1, X34_2)[0], 2)} + j${fmt(Math.abs(cadd(X34_0, X34_1, X34_2)[1]), 2)} A = I_A.`,
+          ],
+          result: `I₀ ≈ ${fmt(cabs(X34_0), 2)} A, I₁ = ${fmt(cabs(X34_1), 0)} A, I₂ ≈ ${fmt(cabs(X34_2), 2)} A; I_N ≈ ${fmt(3 * cabs(X34_0), 2)} A (= 5√3). Faz akımlarındaki 20–15–10 A dağılımı yaklaşık %${fmt((100 * cabs(X34_2)) / cabs(X34_1), 0)}’lik bir negatif sıra ve aynı büyüklükte bir sıfır sıra bileşeni demektir; bu yük üç telli bir motor besleseydi negatif sıra kısmı motoru ısıtırdı.`,
+          verify: [3 * cabs(X34_0), 5 * Math.sqrt(3), 1e-9],
+        },
+      },
+      { box: 'design', title: 'Apartman panosunda faz dağılımı', text: 'İster: 24 daireli bir apartmanın dairelerini üç faza dağıt. Daireler ortalama 2–4 kW çekiyor, akşam saatlerinde bazıları 7 kW’a çıkıyor. Kısıtlar: gerçekçi en kötü senaryoda nötr akımı faz akımının yarısını aşmamalı; nötr koparsa hiçbir fazın gerilimi 253 V’u (230 V + %10) uzun süre aşmamalı. İpucu: senaryoları I₀ ve I₂ bileşenleriyle tanımla; nötr kopması için Millman formülünü en dengesiz dağılımla dene ve bir aşırı/düşük gerilim (nötr kopma) rölesinin neden gerektiğini, dağıtımın bunu tek başına çözüp çözemeyeceğini tartış.' },
+      { box: 'read', text: 'Alexander–Sadiku — *Fundamentals of Electric Circuits*: dengeli üç fazlı devreler ve iki wattmetre yöntemi. Nilsson–Riedel — *Electric Circuits*: dengeli üç fazlı devreler ve güç ölçümü. John J. Grainger, William D. Stevenson — *Power System Analysis*: simetrili bileşenler ve dengesiz arıza hesabı.' },
+      { recap: ['Dengeli üç faz: eşit genlik, 120° aralık; fazör toplamı her an sıfırdır, faz sırası motorun dönüş yönünü belirler.', 'Yıldızda V_h = √3·V_f (fazör farkı: √3·V_f∠30°), I_h = I_f; üçgende V_h = V_f, I_h = √3·I_f; Z_Δ = 3·Z_Y.', 'Dengeli yükte toplam anlık güç sabittir: P = √3·V_h·I_h·cos φ.', 'Nötr akımı faz akımlarının fazör toplamıdır; dengeli yükte sıfırdır.', 'Nötr yoksa yıldız noktası Millman formülüne göre kayar: hafif yüklü fazın gerilimi yükselir, ağır yüklününki düşer.', 'Dengesiz küme = sıfır + pozitif + negatif sıra (a = 1∠120°), I_N = 3I₀. Üç telli sistemde P = W₁ + W₂, Q = √3(W₂ − W₁).'] },
       {
         check: [
           { q: 'Üçgen bağlı dengeli bir yükün kol akımı 5 A. Hat akımı kaç amperdir?', a: `I_h = √3 × 5 ≈ ${fmt(5 * Math.sqrt(3), 2)} A: her hat akımı iki kol akımının fazör farkıdır.` },
@@ -507,6 +806,8 @@ export const THEORY = {
           { q: 'Uygulamada nötr bağlıyken R_A’yı değiştirmek V_AN′ okumasını neden etkilemez?', a: 'Nötr teli N′’yü (yalnız 1 Ω’luk şöntle) kaynağın nötrüne bağlar; her yük kendi faz gerilimini doğrudan görür. Değişen yalnız o fazın akımı ve nötr akımıdır.' },
           { q: 'Nötrü kopuk dengeli yıldız yükte bir faz yükü tümüyle sökülürse kalan iki yük ne görür?', a: `Kalan iki eş yük seri olarak hat gerilimini paylaşır: her biri √3·V_f/2 ≈ 0,87·V_f görür; 230 V’luk fazlarda ≈ ${fmt((230 * Math.sqrt(3)) / 2, 0)} V.` },
           { q: '230 V için yapılmış bir ısıtıcıyı yanlışlıkla iki faz arasına (400 V) bağlarsan gücü kaç katına çıkar?', a: `Direnç sabitse P ∝ V²: (400/230)² ≈ ${fmt((400 / 230) ** 2, 1)} kat. Isıtıcı büyük olasılıkla yanar.` },
+          { q: 'Dengeli bir yükte iki wattmetre eşit okuyor (W₁ = W₂). Güç katsayısı nedir? W₁ = 0 okunursa?', a: 'W₁ = W₂ ⇒ tan φ = 0, cos φ = 1. W₁ = 0 ⇒ cos(30° + φ) = 0, φ = 60°, cos φ = 0,5; bütün güç W₂’den okunur.' },
+          { q: 'Nötrsüz (üç telli) bir sistemde hat akımlarının sıfır sıra bileşeni neden her zaman sıfırdır?', a: 'Nötr yoksa KAY gereği I_A + I_B + I_C = 0, yani 3I₀ = 0. Üç telli sistemde yalnız pozitif ve negatif sıra akımlar akabilir; 3. harmonik akımlar da bu yüzden hatlarda dolaşamaz.' },
         ],
       },
     ],
@@ -568,7 +869,51 @@ export const THEORY = {
       { box: 'mistake', title: 'Karşılıklı terimin işaretini yanlış akıma bağlamak', text: 'V₁ denklemindeki jωM·I₂ teriminin işaretini **öbür** sargının akımının noktaya göre yönü belirler. Bir sargının kendi akım yönü yalnız kendi jωL·I teriminin işaretini (pasif işaret kuralı) belirler; iki kuralı karıştırınca yardımlaşan bağlantı karşıt gibi çözülür.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Trafo; primerde 0,5 Ω, sekonderde 0,2 Ω sargı direnci, primerde 2 H’lik doğrusal mıknatıslanma endüktansı ve ideal bir dönüştürücüden oluşur. Bu yüzden k tam olarak 1’dir ve L₁ = 2 H her sarım oranında aynıdır. Kaçak akı (k < 1), çekirdek kaybı, doyma ve sargılar arası sığa **modellenmez**. Simülatör 50 Hz’lik bir periyodu 40 zaman adımına böler; mıknatıslanma endüktansı bu adımlarla tümlendiği için akımı gerilimden tam 90° değil birkaç derece eksik geride kalır. Yüksüz deneylerde bu fark binde birkaçtır, sekonder yüklüyken primer akımı hesaptan birkaç yüzde fazla okunur.' },
       { box: 'life', text: 'Kablosuz şarjda iki sargı arasında hava boşluğu vardır; k bire yakın değildir ve bobinler hizadan çıktıkça hızla düşer. Telefonu pedin tam ortasına koymanın nedeni budur: k küçüldükçe aynı gücü aktarmak için daha büyük primer akımı ve daha fazla kayıp gerekir.' },
-      { recap: ['Bağlaşımlı bobinler: V₁ = jωL₁I₁ ± jωMI₂, V₂ = ±jωMI₁ + jωL₂I₂; M = k√(L₁L₂) ve enerji ≥ 0 koşulundan k ≤ 1.', 'Nokta kuralı: iki akım da noktalı uçtan giriyorsa (ya da ikisi de çıkıyorsa) M’li terimler artı, aksi halde eksi.', 'Açık devre deneyi: L₁ = V₁/(ωI₁), M = V₂/(ωI₁).', 'Seri bağlantı: L = L₁ + L₂ ± 2M; iki ölçümden M = (L_yard − L_karşıt)/4.', 'k = 1’de L₂ = n²L₁ ve M = nL₁; ideal trafo ayrıca L₁ → ∞ sınırıdır. Yüklü sekonder primerde (ωM)²/Z₂₂ olarak görünür.'] },
+      { h: 'Derinleşme: kaçak endüktans ve gerçek trafonun eşdeğer devresi' },
+      { p: 'Simülatördeki trafoda k = 1’dir, kaçak akı modellenmez. Gerçek sargılarda akının bir kısmı yalnız tek sargıyı keser; bu **kaçak akı**, k < 1 ve M < √(L₁L₂) demektir. Devre denklemleri aynı kalır; ama k < 1’in sonuçlarını görmek için bağlaşımlı bobinleri, iki basit deneyle ölçülebilen bir eşdeğer devreye çevirmek işe yarar:' },
+      { steps: ['**Sekonder açık** (I₂ = 0): primerden bakılan endüktans L_aç = L₁; sekonderde V₂ = jωM·I₁ okunur.', '**Sekonder kısa** (V₂ = 0): ikinci denklemden I₂ = −(M/L₂)·I₁. Birinciye konunca V₁ = jω(L₁ − M²/L₂)·I₁; kısa devre endüktansı L_kd = L₁ − M²/L₂ = L₁(1 − k²).', 'Demek ki **k² = 1 − L_kd/L_aç**: k, primer tarafından yapılan iki ölçümle bulunur. L_kd, sekonder kısa devreyken bile akımı sınırlayan **kaçak endüktanstır**.', 'Eşdeğer devre (aşağıda): seri L_σ = (1 − k²)L₁, paralel mıknatıslanma L_m = k²L₁ ve oranı n_e = √(L₂/L₁)/k olan ideal trafo. Denetim: açık devrede L_σ + L_m = L₁; kısa devrede yalnız L_σ; açık sekonder gerilimi n_e·jωk²L₁·I₁ = jωk√(L₁L₂)·I₁ = jωM·I₁; sekonderden bakınca n_e²·k²L₁ = L₂. Dört z parametresinin hepsi tutar, yani model kesindir.'] },
+      { fig: leakFig, caption: 'k < 1 olan bağlaşımlı bobinlerin kesin eşdeğeri: kaçak endüktans primer tarafında toplanmıştır. k = 1’de L_σ = 0, n_e = n olur ve simülatördeki model (L₁ ile paralel ideal trafo) elde edilir.' },
+      { p: 'Kaçak endüktansın pratik sonuçları: yük akımı L_σ’dan geçtiği için sekonder gerilimi yük arttıkça düşer (gerilim regülasyonu); kısa devre akımını yalnız L_σ ve sargı dirençleri sınırlar; anahtarlamalı güç kaynaklarında L_σ’da depolanan enerji anahtar kesilince bir gerilim sıçraması üretir ve bastırıcı (snubber) ister. Şebeke trafolarında k 0,99’un üstündedir; hava aralıklı kablosuz şarj bobinlerinde ise 0,1–0,5 dolayındadır.' },
+      { h: 'Derinleşme: rezonanslı bağlaşım ve kablosuz güç aktarımı' },
+      { p: 'k küçükken primer akımının büyük kısmı yalnız mıknatıslanmaya (L_m) gider ve aktarım verimsizleşir. Çare, iki sargıyı da birer seri kondansatörle **aynı frekansa** ayarlamaktır (seri–seri kompanzasyon): ω₀ = 1/√(L₁C₁) = 1/√(L₂C₂). Rezonansta sekonder çevresinin empedansı saf dirençtir (R₂ + R_L); yansıyan empedans (ωM)²/(R₂ + R_L) de saf direnç olur ve kaynak yalnız gerçek güç görür. Verim, primerde ve sekonderde iki gerilim bölücünün çarpımıdır:' },
+      { formula: 'R_yans = (ωM)² / (R₂ + R_L)\nη = [R_yans / (R₁ + R_yans)] · [R_L / (R₂ + R_L)]\nR_L,opt = R₂·√(1 + k²Q₁Q₂)        η_max = k²Q₁Q₂ / (1 + √(1 + k²Q₁Q₂))²', where: 'Q₁ = ωL₁/R₁, Q₂ = ωL₂/R₂: sargıların nitelik katsayıları. u = √(1 + k²Q₁Q₂) ile η_max = (u − 1)/(u + 1). Verimi belirleyen tek büyüklük k²Q₁Q₂’dir (başarım ölçütü): k yarıya inerse aynı verim için Q₁Q₂ dört katına çıkmalıdır.' },
+      { fig: effPlot, caption: `Özdeş iki sargı (Q₁ = Q₂ = Q), en iyi yükte ulaşılabilecek en büyük verim. %90 için k·Q ≈ ${fmt(KQ90, 1)} gerekir: k = 0,1’de Q ≈ ${fmt(KQ90 / 0.1, 0)}, k = 0,2’de Q ≈ ${fmt(KQ90 / 0.2, 0)}.` },
+      { p: 'Simülatörde trafo k = 1 ile modellenir; kaçak akı, çekirdek kaybı ve frekansla artan sargı direnci (deri etkisi) modellenmez. Bu bölümdeki k < 1 ve 100 kHz hesapları kâğıt üzerindedir.' },
+      {
+        example: {
+          title: 'Örnek 3: Açık ve kısa devre deneyinden k ve kaçak endüktans',
+          q: `Etiketi silinmiş küçük bir trafoya 50 Hz’de iki deney yapılıyor. Sekonder açıkken primere ${X43.V1} V uygulanınca primer akımı ${fmt(X43.I1 * 1000, 0)} mA, sekonder gerilimi ${X43.V2} V. Sekonder kısa devreyken primere ${X43.VK} V uygulanınca primer akımı ${fmt(X43.IK * 1000, 0)} mA. Sargı dirençlerini ihmal ederek L₁, M, k, L₂ ve kaçak endüktansı bul.`,
+          given: ['ω = 314,2 rad/s', 'Açık devre: V₁, I₁, V₂', 'Kısa devre: V_kd, I_kd'],
+          steps: [
+            `Açık devre: L₁ = V₁/(ωI₁) = ${X43.V1}/(314,2 × ${fmt(X43.I1, 1)}) ≈ ${fmt(X43L1, 2)} H; M = V₂/(ωI₁) ≈ ${fmt(X43M, 3)} H.`,
+            `Kısa devre: L_kd = ${X43.VK}/(314,2 × ${fmt(X43.IK, 1)}) ≈ ${fmt(X43LK * 1000, 1)} mH = L₁(1 − k²).`,
+            `k² = 1 − L_kd/L₁ = 1 − ${fmt(X43LK / X43L1, 4)} = ${fmt(X43K ** 2, 4)} ⇒ k ≈ ${fmt(X43K, 4)}.`,
+            `L₂ = M²/(k²L₁) ≈ ${fmt(X43L2 * 1000, 1)} mH. Denetim: M/√(L₁L₂) = ${fmt(X43M / Math.sqrt(X43L1 * X43L2), 4)} = k.`,
+            `Eşdeğer devre: L_σ = L_kd ≈ ${fmt(X43LK * 1000, 1)} mH, L_m = k²L₁ ≈ ${fmt(X43K ** 2 * X43L1, 2)} H, n_e = √(L₂/L₁)/k ≈ ${fmt(Math.sqrt(X43L2 / X43L1) / X43K, 4)}.`,
+          ],
+          result: `L₁ ≈ ${fmt(X43L1, 2)} H, L₂ ≈ ${fmt(X43L2 * 1000, 0)} mH, M ≈ ${fmt(X43M, 3)} H, k ≈ ${fmt(X43K, 3)}; kaçak endüktans (primere göre) ≈ ${fmt(X43LK * 1000, 0)} mH. k bire çok yakın olsa da sekonder kısa devreyken akımı sınırlayan yalnız bu küçük endüktanstır. Gerçek deneyde sargı direnci de akımı sınırlar; bir wattmetreyle ölçülen güçten direnç ve reaktans ayrıştırılır.`,
+          verify: [X43K, Math.sqrt(1 - X43.VK / X43.IK / (X43.V1 / X43.I1)), 1e-9],
+        },
+      },
+      {
+        example: {
+          title: 'Örnek 4: Rezonanslı kablosuz güç aktarımı',
+          q: `Özdeş iki bobin: L = ${fmt(X44.L * 1e6, 0)} µH, sargı direnci ${fmt(X44.R, 2)} Ω, f = ${fmt(X44.F / 1000, 0)} kHz, bağlaşım k = ${fmt(X44.K, 1)}. İki taraf da seri kondansatörle ${fmt(X44.F / 1000, 0)} kHz’e ayarlanıyor; sekonderde R_L = ${X44.RL} Ω yük, primerde ${X44.V} V (RMS) kaynak var. Kondansatörü, Q’yu, yansıyan direnci, verimi ve yük gücünü bul. En iyi yük direnci ve en büyük verim nedir?`,
+          given: [`L₁ = L₂ = ${fmt(X44.L * 1e6, 0)} µH, R₁ = R₂ = ${fmt(X44.R, 2)} Ω`, `k = ${fmt(X44.K, 1)}, f = ${fmt(X44.F / 1000, 0)} kHz`],
+          steps: [
+            `ω ≈ ${fmt(X44W / 1e5, 3)}·10⁵ rad/s; ωL ≈ ${fmt(X44XL, 2)} Ω, Q = ωL/R ≈ ${fmt(X44Q, 1)}; C = 1/(ω²L) ≈ ${fmt(X44C * 1e9, 1)} nF.`,
+            `ωM = k·ωL ≈ ${fmt(X44WM, 3)} Ω; R_yans = (ωM)²/(R + R_L) = ${fmt(X44WM ** 2, 3)}/${fmt(X44.R + X44.RL, 2)} ≈ ${fmt(X44RR, 3)} Ω.`,
+            `η = [${fmt(X44RR, 3)}/(${fmt(X44.R, 2)} + ${fmt(X44RR, 3)})]·[${X44.RL}/${fmt(X44.R + X44.RL, 2)}] ≈ %${fmt(X44ETA * 100, 1)}.`,
+            `I₁ = V/(R + R_yans) ≈ ${fmt(X44I1, 2)} A; P_giriş ≈ ${fmt(X44PIN, 1)} W. Sekonder akımı |I₂| = ωM·I₁/(R + R_L), P_L = |I₂|²·R_L ≈ ${fmt(X44PL, 1)} W (= η·P_giriş).`,
+            `En iyi yük: R_L,opt = R·√(1 + k²Q²) ≈ ${fmt(X44RLOPT, 2)} Ω; η_max = k²Q²/(1 + √(1 + k²Q²))² ≈ %${fmt(X44EMAX * 100, 1)}.`,
+          ],
+          result: `C ≈ ${fmt(X44C * 1e9, 0)} nF, Q ≈ ${fmt(X44Q, 0)}, η ≈ %${fmt(X44ETA * 100, 1)}, P_L ≈ ${fmt(X44PL, 0)} W. Yük ${fmt(X44RLOPT, 1)} Ω’a indirilirse verim ancak %${fmt(X44EMAX * 100, 1)}’e çıkar: k²Q² ≈ ${fmt((X44.K * X44Q) ** 2, 0)} olan bu bağlantıda sınır, yükten çok bobinlerin Q’su ve aradaki boşluktur.`,
+          verify: [wptEta(X44RLOPT), X44EMAX, 1e-9],
+        },
+      },
+      { box: 'design', title: '5 W kablosuz şarj bağlantısı', text: 'İster: 5 W’lık bir kablosuz şarj bağlantısı; bobinler arası hava boşluğu 5 mm, bobin çapı yaklaşık 40 mm; yalnız bobinlerin verimi ≥ %85. Kısıtlar: çalışma frekansı yüz kHz mertebesinde; Litz teliyle bobin Q’su en çok ≈ 100; telefon ±5 mm kayabilir (k birkaç kat değişebilir). İpucu: η_max formülünden gereken k²Q₁Q₂’yi bul ve en kötü hizalamadaki k ile karşılaştır. Şarj boyunca yük direnci değiştiği için R_L,opt’u izleyen bir DC–DC katı ya da frekans/kompanzasyon ayarı düşün; seri–seri yapıda kompanzasyon kondansatörlerinin neden k’dan ve yükten bağımsız seçilebildiğini de göster.' },
+      { box: 'read', text: 'Hayt–Kemmerly–Durbin — *Engineering Circuit Analysis*: manyetik bağlaşımlı devreler, doğrusal trafo. Alexander–Sadiku — *Fundamentals of Electric Circuits*: karşılıklı endüktans, nokta kuralı, doğrusal ve ideal trafo. Stephen J. Chapman — *Electric Machinery Fundamentals*: gerçek trafonun eşdeğer devresi, açık devre ve kısa devre deneyleri. Erickson–Maksimović — *Fundamentals of Power Electronics*: trafo modelleri ve kaçak endüktans.' },
+      { recap: ['Bağlaşımlı bobinler: V₁ = jωL₁I₁ ± jωMI₂, V₂ = ±jωMI₁ + jωL₂I₂; M = k√(L₁L₂) ve enerji ≥ 0 koşulundan k ≤ 1.', 'Nokta kuralı: iki akım da noktalı uçtan giriyorsa (ya da ikisi de çıkıyorsa) M’li terimler artı, aksi halde eksi.', 'Açık devre deneyi: L₁ = V₁/(ωI₁), M = V₂/(ωI₁).', 'Seri bağlantı: L = L₁ + L₂ ± 2M; iki ölçümden M = (L_yard − L_karşıt)/4.', 'k = 1’de L₂ = n²L₁ ve M = nL₁; ideal trafo ayrıca L₁ → ∞ sınırıdır. Yüklü sekonder primerde (ωM)²/Z₂₂ olarak görünür.', 'k < 1’de L_kd = L₁(1 − k²) kaçak endüktanstır ve k² = 1 − L_kd/L_aç; rezonanslı aktarımda en büyük verim yalnız k²Q₁Q₂ ile belirlenir.'] },
       {
         check: [
           { q: 'Uygulamadaki trafo 1:1 (n = 1) olsaydı karşıt seri bağlantıda ne olurdu?', a: `L₂ = L₁ ve M = L₁ olduğundan L_karşıt = 0. Akımı yalnız dirençler (≈ 10,9 Ω) sınırlar: 12 V’ta ≈ ${fmt(12 / 10.9, 1)} A. Gerçek trafoda kaçak akı nedeniyle küçük bir endüktans kalır ama akım yine çok büyür.` },
@@ -576,6 +921,8 @@ export const THEORY = {
           { q: 'L₁ = L₂ = 8 mH, k = 0,5 ise L_yard ve L_karşıt kaçtır?', a: 'M = 0,5 × 8 = 4 mH; L_yard = 8 + 8 + 8 = 24 mH, L_karşıt = 8 + 8 − 8 = 8 mH.' },
           { q: 'Nokta işaretleri silinmiş bir trafoda noktaları nasıl bulursun?', a: 'İki sargıyı seri bağlayıp AC akımı ölç, sonra sargılardan birinin uçlarını ters çevirip tekrar ölç. Akımın küçük olduğu bağlantı yardımlaşandır: o bağlantıda akımın iki sargıya girdiği uçlar noktalı (aynı kutuplu) uçlardır.' },
           { q: 'Bir ölçümde M = 1,2·√(L₁L₂) bulursan ne düşünürsün?', a: 'k > 1 fiziksel olarak imkânsızdır (depolanan enerji bazı akımlarda negatif olurdu). Ölçümde hata vardır: sargı dirençleri ihmal edilmiş, frekans yanlış alınmış ya da L₁, L₂ farklı koşulda ölçülmüş olabilir.' },
+          { q: 'Simülatördeki trafonun sekonderini kısa devre edip primerden endüktans ölçseydin ne bulurdun?', a: 'Simülatörde k = 1 olduğundan L_kd = L₁(1 − k²) = 0: primer akımını yalnız sargı dirençleri ve devredeki seri dirençler sınırlar. Gerçek bir trafoda kaçak endüktans kalır ve akımı sınırlar.' },
+          { q: 'Kablosuz aktarımda bobinlerin arası açılınca k yarıya iniyor. Aynı en büyük verimi korumak için bobinlerin Q’su ne olmalı?', a: 'En büyük verim yalnız k²Q₁Q₂’ye bağlıdır: k yarıya inince Q₁Q₂ dört katına çıkmalı; özdeş bobinlerde her birinin Q’su iki katına.' },
         ],
       },
     ],
@@ -646,7 +993,32 @@ export const THEORY = {
       { box: 'mistake', title: 'Bobin direncini unutmak', text: 'Q ve BG hesaplarında seri direnç R + r’dir. r’yi unutmak Q’yu olduğundan büyük, çentiği olduğundan derin gösterir; ideal bobinle hesaplanan çentik dibi sıfırdır, gerçekte r/(R + r) kalır.' },
       { box: 'note', title: 'Simülatör neyi modeller?', text: 'Bobin, ideal bir endüktans ile seri sargı direncidir; çekirdek kaybı, doyma ve sargılar arası sığa (öz rezonans) **modellenmez**. Kondansatör idealdir (ESR ve kaçak akım yok). Jeneratörün 50 Ω iç direnci vardır; giriş jeneratör ucunda ölçüldüğü için oran etkilenmez, yalnız V_giriş frekansla biraz değişir. Devre zaman adımlarıyla çözüldüğünden çentiğin dibinde küçük bir sayısal hata kalır: kuramsal %4,8 yerine %5–6 dolayında okunur. Gerçek bir bobinin direnci frekansla artar (deri etkisi, çekirdek kayıpları); bu yüzden gerçek çentik hesaplanandan daha sığ olabilir.' },
       { box: 'life', text: 'Gerçek uğultu yalnız 50 Hz değildir: doğrultucular ve anahtarlamalı kaynaklar 100, 150, 250 Hz gibi harmonikler de üretir. Tek bir çentik yalnız birini söndürür. Bu yüzden ses cihazlarında ya birkaç çentik art arda kullanılır ya da sorun kaynağında (topraklama döngüsü, kablo yerleşimi) çözülür.' },
-      { recap: ['Seri RLC: çıkış R’den alınırsa bant geçiren, L + C’den alınırsa bant durduran; aynı paydayı paylaşırlar ve H_BG + H_BD = 1.', 'ω₀ = 1/√(LC), Q = √(L/C)/(R + r), BG = f₀/Q = (R + r)/(2πL).', '−3 dB frekansları (u − 1/u)² = 1/Q² denkleminden gelir: f₁·f₂ = f₀², f₂ − f₁ = BG.', 'Çentiğin derinliği bobin direnciyle sınırlıdır: |H(f₀)| = r/(R + r).', 'Empedans ölçekleme (R, L × k_m; C ÷ k_m) ve frekans ölçekleme (L, C ÷ k_f) süzgecin biçimini (Q) korur.'] },
+      { h: 'Derinleşme: kutup–sıfır yerleşimi ve eleman duyarlılığı' },
+      { p: 'H(s)’nin paydası s² + (ω₀/Q)s + ω₀²’nin kökleri süzgecin **kutuplarıdır**. Q > ½ iken s = −ω₀/(2Q) ± jω₀√(1 − 1/(4Q²)); büyüklükleri |s| = ω₀’dır, yani kutuplar karmaşık düzlemde yarıçapı ω₀ olan bir çemberin üzerindedir ve Q büyüdükçe jω eksenine yaklaşır. Çentiğin **sıfırları** payın kökleridir: ideal bobinde s = ±jω₀, tam jω ekseninin üzerinde; bu yüzden f₀’da çıkış tam sıfırdır. Sargı direnci r payı s² + (r/L)s + ω₀² yapar ve sıfırları eksenden −r/(2L) kadar sola çeker: çentik artık sonlu derinliktedir.' },
+      { formula: 'Kutuplar:  p₁,₂ = −α ± jω_d,      α = (R + r)/(2L),   ω_d = √(ω₀² − α²)\nSıfırlar:  z₁,₂ = −r/(2L) ± j√(ω₀² − (r/2L)²)\n|H(jω)| = |jω − z₁|·|jω − z₂| / ( |jω − p₁|·|jω − p₂| )', where: 'Son satır geometrik yorumdur: jω eksenindeki bir noktanın sıfırlara ve kutuplara uzaklıklarının oranı (pay ve paydanın baş katsayıları 1). jω bir sıfıra yaklaşınca pay küçülür (çentik), bir kutba yaklaşınca payda küçülür (tepe). Q = ω₀/(2α).' },
+      { p: '**Duyarlılık.** Bir y büyüklüğünün x elemanına göre bağıl duyarlılığı S_x^y = (∂y/∂x)·(x/y)’dir: x’teki %1 değişimin y’de yaklaşık yüzde kaç değişim yaptığını söyler. ω₀ = (LC)^(−½) olduğundan S_L^ω₀ = S_C^ω₀ = −½; Q = √(L/C)/(R + r) için S_L^Q = ½, S_C^Q = −½, S_R^Q = −R/(R + r). Yani %5’lik bir kondansatör hatası çentiği yaklaşık %2,5 kaydırır.' },
+      { p: 'Bu kaymanın ne kadar zarar verdiği Q’ya bağlıdır. f₀ çevresinde küçük bağıl sapma δ = (f − f₀)/f₀ için u − 1/u ≈ 2δ olduğundan ideal çentikte |H| ≈ 2Qδ/√(1 + (2Qδ)²) ≈ 2Qδ’dır (2Qδ ≪ 1). **Dar (yüksek Q) çentik, hedefi ıskaladığında daha az bastırır**: aynı kayma, Q ile orantılı daha büyük bir kaçak verir. Aşağıdaki tablo, 50 Hz’e tam ayarlanmış ideal (r = 0) bir çentikte kondansatör toleransının 50 Hz’deki bastırmayı nasıl bozduğunu gösteriyor (kodla hesaplandı; Q’nun C ile değişimi dahil, ayarlı durumda bastırma sonsuzdur):' },
+      { table: { head: ['Q', 'C %5 küçük', 'C %2 küçük', 'C %2 büyük', 'C %5 büyük'], rows: TOL_ROWS } },
+      { p: 'Sonuç bir tasarım çatışmasıdır: dar çentik komşu frekanslara dokunmaz ama ayar hassasiyeti ister; geniş çentik toleransa dayanıklıdır ama yararlı sinyalden de keser. Pratik çözümler: ayarlı (trimmer) eleman, şebeke frekansını izleyen anahtarlamalı kondansatörlü süzgeç ya da sayısal süzgeç. Bobinin çekirdek kayıpları ve sargılar arası sığası simülatörde modellenmez; gerçekte bunlar da sıfırları ve kutupları kaydırır.' },
+      {
+        example: {
+          title: 'Örnek 4: 60 Hz çentiğin kutup–sıfır çözümlemesi ve tolerans',
+          q: `60 Hz çentik: L = ${fmt(X54.L, 1)} H (sargı direnci r = ${X54.r} Ω), R = ${X54.R} Ω, çıkış L + C kolundan. (a) f₀ = ${X54.F} Hz için C’yi bul. (b) Kutupları, sıfırları ve Q’yu hesapla; f₀’daki derinliği kutup–sıfır uzaklıklarından bul. (c) Kondansatör %${X54.TOL * 100} büyük çıkarsa çentik nereye kayar ve ${X54.F} Hz’deki bastırma kaç dB olur?`,
+          given: [`L = ${fmt(X54.L, 1)} H, r = ${X54.r} Ω, R = ${X54.R} Ω`, `f₀ = ${X54.F} Hz`],
+          steps: [
+            `(a) ω₀ = 2π·${X54.F} ≈ ${fmt(X54W0, 1)} rad/s; C = 1/(ω₀²L) ≈ ${fmt(X54C * 1e6, 2)} µF.`,
+            `(b) α = (R + r)/(2L) = ${fmt(X54A, 0)} s⁻¹, ω_d = √(ω₀² − α²) ≈ ${fmt(X54WD, 1)} rad/s ⇒ p₁,₂ ≈ −${fmt(X54A, 0)} ± j${fmt(X54WD, 1)} s⁻¹; Q = ω₀/(2α) ≈ ${fmt(X54Q, 3)}.`,
+            `Sıfırlar: −r/(2L) = −${fmt(X54ZR, 0)} s⁻¹, sanal kısım ≈ ${fmt(X54ZI, 2)} rad/s: jω eksenine çok yakın.`,
+            `s = jω₀’dan uzaklıklar: sıfırlara ${fmt(X54D[0], 2)} ve ${fmt(X54D[1], 1)}, kutuplara ${fmt(X54D[2], 1)} ve ${fmt(X54D[3], 1)} ⇒ |H(jω₀)| ≈ ${fmt(X54H0, 4)} (${fmtS(20 * Math.log10(X54H0), 1)} dB). Doğrudan: r/(R + r) = ${X54.r}/${X54.R + X54.r} ≈ ${fmt(X54.r / (X54.R + X54.r), 4)}.`,
+            `(c) C′ = ${fmt(1 + X54.TOL, 2)}·C ⇒ f₀′ = ${X54.F}/√${fmt(1 + X54.TOL, 2)} ≈ ${fmt(X54F0P, 2)} Hz. ${X54.F} Hz’de kolun net reaktansı X = ωL − 1/(ωC′) ≈ ${fmt(X54X, 2)} Ω; |H| = |r + jX|/|R + r + jX| ≈ ${fmt(X54HT, 3)} (${fmtS(20 * Math.log10(X54HT), 1)} dB).`,
+          ],
+          result: `C ≈ ${fmt(X54C * 1e6, 2)} µF, Q ≈ ${fmt(X54Q, 2)}; ayarlıyken çentik dibi ${fmtS(20 * Math.log10(X54H0), 1)} dB. %${X54.TOL * 100}’lik kondansatör hatası çentiği ${fmt(X54F0P, 1)} Hz’e kaydırır ve ${X54.F} Hz’deki bastırmayı ${fmtS(20 * Math.log10(X54HT), 1)} dB’e indirir: ayarlı duruma göre ≈ ${fmt(20 * Math.log10(X54HT / X54H0), 0)} dB kayıp. Q bu kadar düşükken bile tolerans, çentik dibinin keskinliğini harcıyor.`,
+          verify: [X54H0, X54.r / (X54.R + X54.r), 1e-9],
+        },
+      },
+      { box: 'design', title: 'EKG için 50 Hz çentik', text: 'İster: EKG ön yükseltecinin ardına 50 Hz çentik; 49,8–50,2 Hz bandında en az 20 dB bastırma, 35 Hz’de ve 70 Hz’de en çok 1 dB kayıp. Kısıtlar: %1 toleranslı kondansatörler, bobin kullanılmayacak (boyut ve manyetik gürültü). İpucu: 1 dB koşulu Q için bir alt sınır, 20 dB koşulu (tolerans kaymasını da δ’ya ekleyerek) bir üst sınır verir; önce bu aralığın boş olmadığını göster. Sonra pasif RC ikiz-T (twin-T) ile durum değişkenli (state-variable) aktif süzgeci, Q ile f₀’ı bağımsız ayarlamaya izin verip vermemelerine göre karşılaştır.' },
+      { box: 'read', text: 'M. E. Van Valkenburg — *Analog Filter Design*: ikinci derece hücreler, duyarlılık ve çentik süzgeçler. Rolf Schaumann, Mac E. Van Valkenburg — *Design of Analog Filters*: kutup–sıfır yerleşimi, ölçekleme ve eleman duyarlılığı. Franco — *Design with Operational Amplifiers and Analog Integrated Circuits*: aktif bant geçiren ve çentik süzgeçler. Hayt–Kemmerly–Durbin — *Engineering Circuit Analysis*: frekans yanıtı, rezonans ve ölçekleme.' },
+      { recap: ['Seri RLC: çıkış R’den alınırsa bant geçiren, L + C’den alınırsa bant durduran; aynı paydayı paylaşırlar ve H_BG + H_BD = 1.', 'ω₀ = 1/√(LC), Q = √(L/C)/(R + r), BG = f₀/Q = (R + r)/(2πL).', '−3 dB frekansları (u − 1/u)² = 1/Q² denkleminden gelir: f₁·f₂ = f₀², f₂ − f₁ = BG.', 'Çentiğin derinliği bobin direnciyle sınırlıdır: |H(f₀)| = r/(R + r).', 'Empedans ölçekleme (R, L × k_m; C ÷ k_m) ve frekans ölçekleme (L, C ÷ k_f) süzgecin biçimini (Q) korur.', 'Kutuplar −ω₀/(2Q) ± jω₀√(1 − 1/(4Q²)) (ω₀ yarıçaplı çember); çentik sıfırları r yüzünden −r/(2L) sola kayar. S_C^ω₀ = −½: dar çentik eleman toleransına daha duyarlıdır.'] },
       {
         check: [
           { q: 'Uygulamadaki devrede çıkışı R’nin uçlarından alsaydın f₀’da |H| kaç olurdu?', a: `L + C kolu f₀’da yalnız r’dir: |H| = R/(R + r) = 200/210 ≈ ${fmt(F5.R / (F5.R + F5.RL), 3)}. Bant geçiren süzgecin tepe kazancı r yüzünden tam 1 değildir.` },
@@ -654,6 +1026,8 @@ export const THEORY = {
           { q: 'Bir bant geçirende f₁ = 900 Hz, f₂ = 1100 Hz ölçülüyor. f₀ ve Q?', a: `f₀ = √(f₁·f₂) = √(9,9·10⁵) ≈ ${fmt(Math.sqrt(900 * 1100), 0)} Hz (aritmetik ortalama 1000 Hz değil); Q = f₀/(f₂ − f₁) ≈ ${fmt(Math.sqrt(900 * 1100) / 200, 2)}.` },
           { q: 'Empedans ölçeklemede k_m = 10 seçmek kaynağı nasıl etkiler?', a: 'Bütün empedanslar 10 kat büyür, kaynaktan çekilen akım 10 kat küçülür. Kaynağın iç direnci (burada 50 Ω) süzgecin dirençlerine göre daha da küçük kaldığından tasarım ondan daha az etkilenir.' },
           { q: 'Çentiğin derinliğini ve genişliğini (Q) yalnız R ile bağımsız ayarlayabilir misin?', a: 'Hayır. Derinlik r/(R + r), Q = √(L/C)/(R + r). R’yi büyütmek çentiği derinleştirir ama Q’yu düşürür (genişletir). Hem derin hem dar çentik için r küçük, √(L/C) büyük olmalı.' },
+          { q: '%4 büyük bir kondansatör ω₀’ı ve Q’yu yaklaşık yüzde kaç değiştirir?', a: 'S_C^ω₀ = −½: ω₀ ≈ %2 düşer. S_C^Q = −½: √(L/C) küçüldüğünden Q da ≈ %2 düşer.' },
+          { q: 'Bant geçiren H_BG’nin sıfırları nerededir? Bu, düşük ve yüksek frekanstaki davranışı nasıl açıklar?', a: 'Pay (ω₀/Q)·s: bir sıfır s = 0’da, öteki sonsuzdadır (pay birinci, payda ikinci derece). Sıfır frekansta ve sonsuzda |H| → 0; iki yanda da eğim 20 dB/dekattır.' },
         ],
       },
     ],

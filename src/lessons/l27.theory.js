@@ -380,3 +380,264 @@ export const THEORY = {
       { check: [{ q: 's³ + 4s² + 5s + K = 0 hangi K aralığında kararlıdır?', a: 'a₂a₁ > a₃a₀ → 4 · 5 > K → 0 < K < 20.' }, { q: 'Faz geçiş frekansında |L| = 0,5 ise kazanç payı kaç dB?', a: 'GM = 1/0,5 = 2 → ≈ 6 dB.' }, { q: 'Dört özdeş gecikmeli süreçte faz −180° hangi ωτ’da olur?', a: 'Her kademe −45°: ωτ = tan 45° = 1; süreç kazancı (1/√2)⁴ = 1/4, K_kr = 4.' }, { q: 'Bir çevrime saf gecikme eklenirse kazanç payı neden düşer?', a: 'Gecikme genliği değiştirmez ama faz ekler; −180° daha düşük frekansa kayar, orada süreç kazancı daha büyüktür ve sınır kazancı küçülür.' }] },
     ],
 };
+
+// ================================================================ derinleşme (üniversite düzeyi ekler)
+// Her derse recap'ten önce eklenen bloklar; sayılar aşağıdaki sabitlerden hesaplanır.
+const C = (re, im = 0) => ({ re, im });
+const cadd = (a, b) => C(a.re + b.re, a.im + b.im);
+const cmul = (a, b) => C(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
+const cdiv = (a, b) => {
+  const d = b.re * b.re + b.im * b.im;
+  return C((a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d);
+};
+const cabs = (a) => Math.hypot(a.re, a.im);
+const mf = (v, d = 2) => fmt(v, d).replace('-', '−');
+const logPts = (f, a, b, n = 160) => Array.from({ length: n + 1 }, (_, k) => a + ((b - a) * k) / n).map((x) => [x, f(10 ** x)]);
+
+// 27.1: tek kutuplu op-amp (A₀ = 10⁵, f_a = 10 Hz) ile kazancı 101 olan evirmeyen yükselteç
+const OA_A0 = 1e5;
+const OA_FA = 10;
+const OA_G = 101;
+const OA_B = 1 / OA_G;
+const OA_T0 = OA_A0 * OA_B;
+const OA_FCL = OA_FA * (1 + OA_T0);
+const oaAcl = (f) => {
+  const A = cdiv(C(OA_A0), C(1, f / OA_FA));
+  return cdiv(A, cadd(C(1), cmul(A, C(OA_B))));
+};
+const OA_1K = oaAcl(1000);
+const OA_T1K = OA_A0 * OA_B / Math.hypot(1, 1000 / OA_FA);
+const OA_ERR = (1 - cabs(OA_1K) / OA_G) * 100;
+const SL = (w) => cdiv(C(10), C(1, w)); // L(s) = 10/(s + 1)
+
+// 27.2: ölü zamanlı birinci derece (FOPDT) tanılama, Smith’in iki nokta yöntemi
+const P4_DU = 10;
+const P4_Y0 = 25;
+const P4_Y1 = 85;
+const P4_T28 = 7.1;
+const P4_T63 = 16.4;
+const P4_K = (P4_Y1 - P4_Y0) / P4_DU;
+const P4_TAU = 1.5 * (P4_T63 - P4_T28);
+const P4_L = P4_T63 - P4_TAU;
+const p4y = (t) => (t < P4_L ? P4_Y0 : P4_Y0 + (P4_Y1 - P4_Y0) * (1 - Math.exp(-(t - P4_L) / P4_TAU)));
+const BODE_ROWS = Array.from([0.1, 0.5, 1, 2, 5, 10, 100], (x) => [fmt(x, x < 1 ? 1 : 0), fmt(1 / Math.hypot(1, x), 3), mf(-10 * Math.log10(1 + x * x), 2), x <= 1 ? '0' : mf(-20 * Math.log10(x), 2), `${mf(-deg(Math.atan(x)), 1)}°`]);
+
+// 27.3: süreç girişinde bozucu; G = 2/((s + 1)(0,2s + 1))
+const KL_K = 5;
+const KL_G0 = 2;
+const KL_D = 0.3;
+const KL_TI = 0.5;
+const KL_Y = (KL_K * KL_G0 * 1 + KL_G0 * KL_D) / (1 + KL_K * KL_G0);
+const KL_ED = (KL_G0 * KL_D) / (1 + KL_K * KL_G0);
+/** Kapalı çevrimin Euler benzetimi (r = 1, sabit bozucu): t_son anındaki çıkış. */
+function klSim(K, Ti = 0, tEnd = 20, dt = 1e-4) {
+  let x1 = 0;
+  let x2 = 0;
+  let z = 0;
+  for (let t = 0; t < tEnd; t += dt) {
+    const e = 1 - x2;
+    if (Ti) z += (e * dt) / Ti;
+    const u = K * (e + z);
+    x1 += (KL_G0 * (u + KL_D) - x1) * dt;
+    x2 += ((x1 - x2) * dt) / 0.2;
+  }
+  return x2;
+}
+const KL_SIMP = klSim(KL_K);
+const KL_SIMPI = klSim(KL_K, KL_TI);
+const sAbs = (w, Ti) => {
+  const Cc = Ti ? cmul(C(4), cadd(C(1), cdiv(C(1), C(0, w * Ti)))) : C(4);
+  return 1 / cabs(cadd(C(1), cdiv(Cc, C(1, w))));
+};
+const SIN_ROWS = Array.from([0.01, 0.1, 0.3, 1, 3], (w) => [fmt(w, w < 0.1 ? 2 : 1), `%${fmt(sAbs(w) * 100, 1)}`, `%${fmt(sAbs(w, 0.4) * 100, 2)}`]);
+
+// 27.4: L(s) = K/(s(s + 10)), aşım ≤ %5
+const SD_A = 10;
+const SD_Z = -Math.log(0.05) / Math.sqrt(Math.PI ** 2 + Math.log(0.05) ** 2);
+const SD_WN = SD_A / 2 / SD_Z;
+const SD_K = SD_WN ** 2;
+const pmOf = (z) => deg(Math.atan((2 * z) / Math.sqrt(Math.sqrt(1 + 4 * z ** 4) - 2 * z * z)));
+const bwOf = (z) => Math.sqrt(1 - 2 * z * z + Math.sqrt(4 * z ** 4 - 4 * z * z + 2));
+const mrOf = (z) => 1 / (2 * z * Math.sqrt(1 - z * z));
+const trOf = (z) => 1 - 0.4167 * z + 2.917 * z * z;
+let sdLo = 0;
+let sdHi = 1000;
+for (let i = 0; i < 100; i++) {
+  const w = (sdLo + sdHi) / 2;
+  if (SD_K / (w * Math.hypot(w, SD_A)) > 1) sdLo = w;
+  else sdHi = w;
+}
+const SD_WC = sdLo;
+const SD_PM = 90 - deg(Math.atan(SD_WC / SD_A));
+const Z_ROWS2 = Array.from({ length: 9 }, (_, k) => (k + 1) / 10).map((z) => [fmt(z, 1), `%${fmt(mpOf(z), 1)}`, z < Math.SQRT1_2 ? `${fmt(20 * Math.log10(mrOf(z)), 1)} dB` : 'yok', `${fmt(pmOf(z), 1)}°`, fmt(bwOf(z), 2), fmt(trOf(z), 2)]);
+
+// 27.5: bağıl kararlılık (s = z − σ kaydırması) ve Nyquist eğrisi
+const RS_S = 0.5;
+const shift3 = (a2, a1, a0, s) => [a2 - 3 * s, 3 * s * s - 2 * a2 * s + a1, -(s ** 3) + a2 * s * s - a1 * s + a0];
+const RS = shift3(6, 8, 0, RS_S);
+const RS_KMIN = -RS[2];
+const RS_KMAX = RS[0] * RS[1] + RS_KMIN;
+const RS_W = Math.sqrt(RS[1]);
+const RS_ROOT = C(-RS_S, RS_W);
+const RS_S2 = cmul(RS_ROOT, RS_ROOT);
+const RS_P = cadd(cadd(cmul(RS_S2, RS_ROOT), cmul(C(6), RS_S2)), cadd(cmul(C(8), RS_ROOT), C(RS_KMAX)));
+const nyq = (K) =>
+  Array.from({ length: 401 }, (_, k) => 10 ** (-2 + k / 100))
+    .map((w) => cdiv(C(K), C(1 - 3 * w * w, 3 * w - w ** 3)))
+    .filter((p) => p.re <= 4.5 && p.re >= -1.5 && p.im >= -5.5 && p.im <= 1.5)
+    .map((p) => [p.re, p.im]);
+
+const DEEP = {
+  'l27-geribesleme': {
+    blocks: [
+      { h: 'Derinleşme: duyarlılık fonksiyonları, Mason kuralı ve bant genişliği' },
+      { p: 'Ders boyunca G ve H sabit sayılardı. Frekansa bağlı bloklarda aynı formüller s’nin fonksiyonudur ve çevrime üç dış sinyal girer: referans R, çıkışa etkiyen bozucu D ve sensör gürültüsü N. Birim olmayan H’yi şimdilik 1 alıp L(s) = C(s)·G(s) açık çevrim transfer fonksiyonuyla süperpozisyon yazılırsa çıkış üç parçaya ayrılır.' },
+      { formula: 'Y = T(s)·R + S(s)·D − T(s)·N        S(s) = 1 / (1 + L(s)),   T(s) = L(s) / (1 + L(s))\nS(s) + T(s) = 1', where: 'S: duyarlılık fonksiyonu (bozucunun ve parametre değişiminin geçen kısmı), T: tamamlayıcı duyarlılık (referansın izlenen, gürültünün geçen kısmı). Toplamları her frekansta 1’dir.' },
+      { p: '**S + T = 1 neyi söyler?** Aynı frekansta hem bozucuyu bastırmak (|S| küçük) hem sensör gürültüsünü bastırmak (|T| küçük) mümkün değildir. Tasarım bu yüzden frekansa göre yapılır: düşük frekanslarda |L| büyük tutulur (bozucu ve parametre değişimi bastırılır, referans izlenir), yüksek frekanslarda |L| küçük tutulur (gürültü geçmez). Geçiş, |L| = 1 olan kazanç geçiş frekansı ω_c çevresindedir ve 27.5’teki faz payı bu geçişin ne kadar “yumuşak” olduğunu belirler.' },
+      { fig: plot({ series: [{ pts: logPts((w) => 1 / cabs(cadd(C(1), SL(w)))), label: '|S(jω)|' }, { pts: logPts((w) => { const l = SL(w); return cabs(cdiv(l, cadd(C(1), l))); }), label: '|T(jω)|', dash: true }], x0: -1, x1: 3, y0: 0, y1: 1.1, xlabel: 'log₁₀ ω (rad/s)', ylabel: 'genlik', ticksX: [-1, 0, 1, 2, 3], hlines: [{ y: 1, label: '' }] }), caption: 'L(s) = 10/(s + 1) için duyarlılık ve tamamlayıcı duyarlılık. Düşük frekansta |S| = 1/11: bozucu on bir kat bastırılır; yüksek frekansta |T| → 0: sensör gürültüsü süzülür. Arada ikisi de büyüktür.' },
+      { p: '**Mason kuralı.** Büyük blok diyagramları adım adım indirgemek yerine sinyal akış grafiği üzerinde tek formülle çözülebilir: T = Σ P_k·Δ_k / Δ. P_k: k. ileri yolun kazancı; Δ = 1 − (tüm çevrim kazançlarının toplamı) + (birbirine değmeyen çevrim çiftlerinin çarpımları toplamı) − …; Δ_k: k. yola değmeyen çevrimlerle hesaplanan Δ. Örnek 3’teki yapıda tek ileri yol P = G₁G₂, iki çevrim L₁ = −G₂H₂ ve L₂ = −G₁G₂ vardır; ikisi de ileri yola ve birbirine değer: Δ = 1 + G₂H₂ + G₁G₂, Δ₁ = 1. Sonuç G₁G₂/(1 + G₂H₂ + G₁G₂) = 50/52 ≈ 0,962’dir; içten dışa indirgemeyle aynıdır.' },
+      { p: '**Gerçek op-amp: kazanç–bant genişliği çarpımı.** Frekans dengelemeli bir op-amp tek kutuplu modelle yazılır: A(s) = A₀/(1 + s/ω_a). Çevrim kapatılınca A_cl(s) = (1/β)/(1 + s/(ω_a·(1 + A₀β))): kapalı çevrimin kutbu (1 + T₀) kat yukarı kayar. Kazanç–bant genişliği çarpımı GBW = A₀·f_a sabit olduğundan kapalı çevrim bant genişliği **f_CL ≈ β·GBW = GBW/(1/β)**’dır: kazancı on kat artırmak bant genişliğini on kat daraltır. Bu, tip kutusundaki “bant genişliği 1 + T ile çarpılır” sözünün nicel karşılığıdır. Simülatördeki op-amp modelinde GBW yoktur; bu etki **modellenmez**.' },
+      {
+        example: {
+          title: 'Örnek 4: Op-amp’ın bant genişliği ve frekansta kazanç hatası',
+          q: 'A₀ = 100 000 ve f_a = 10 Hz (tek kutup) olan bir op-amp ile ideal kazancı 101 olan evirmeyen yükselteç kuruluyor. GBW, DC’deki çevrim kazancı ve bağıl hata, kapalı çevrim bant genişliği ve 1 kHz’teki genlik hatası nedir?',
+          given: ['A₀ = 10⁵, f_a = 10 Hz', '1/β = 101'],
+          steps: [`GBW = A₀·f_a = ${fmt((OA_A0 * OA_FA) / 1e6, 0)} MHz. DC’de T₀ = A₀β = 10⁵/101 ≈ ${fmt(OA_T0, 0)}, hata 1/(1 + T₀) ≈ %${fmt(100 / (1 + OA_T0), 3)}.`, `Kapalı çevrim kutbu: f_CL = f_a·(1 + T₀) = 10 × ${fmt(1 + OA_T0, 1)} ≈ ${fmt(OA_FCL, 0)} Hz (≈ GBW/101 = ${fmt(1e6 / 101, 0)} Hz).`, `1 kHz’te |A| ≈ 10⁵/√(1 + 100²) ≈ ${fmt(OA_A0 / Math.hypot(1, 100), 0)}, |T| ≈ ${fmt(OA_T1K, 2)}: çevrim kazancı yüz kat azalmış.`, `A_cl = (1/β)·T/(1 + T), T = T₀/(1 + j·100) ≈ ${fmt(OA_T0 / (1 + 1e4), 3)} − j${fmt((OA_T0 * 100) / (1 + 1e4), 2)}: neredeyse saf sanal. |T/(1 + T)| = ${fmt(OA_T1K, 2)}/√(${fmt(1 + OA_T0 / (1 + 1e4), 3)}² + ${fmt((OA_T0 * 100) / (1 + 1e4), 2)}²) ≈ ${fmt(cabs(OA_1K) / OA_G, 4)}.`, `Genlik hatası ≈ %${fmt(OA_ERR, 2)}, faz ≈ ${mf(deg(Math.atan2(OA_1K.im, OA_1K.re)), 1)}°.`],
+          result: `Bant genişliği ≈ ${fmt(OA_FCL / 1000, 1)} kHz. 1 kHz’te |T| yalnız ≈ ${fmt(OA_T1K, 1)} olduğu hâlde genlik hatası %${fmt(OA_ERR, 1)}’dir, 1/(1 + |T|) ≈ %${fmt(100 / (1 + OA_T1K), 0)} değil: hata vektörü çıkışa dik düştüğü için genlik az, faz çok (≈ ${fmt(-deg(Math.atan2(OA_1K.im, OA_1K.re)), 1)}°) bozulur.`,
+          verify: [OA_FCL, 1e6 / 101, 0.002],
+        },
+      },
+      { box: 'design', title: 'Isıtıcı gücünden bağımsız sıcaklık', text: 'İster: bir ısıtıcı–sensör çevriminin kapalı çevrim kazancı, ısıtıcı kazancı ±%30 değişse bile ±%0,5 içinde kalsın; sensörün kendi kazanç hatası %0,2. Kısıtlar: sensör gürültüsü 5 Hz’in üstünde yoğun, ısıl süreç 0,05 Hz civarında yavaşlıyor. Yaklaşım: büyük değişim için tam formülle (1/(1 + T) yaklaşımı yetmez) gereken en küçük çevrim kazancını bul; sensör hatasının neden geri beslemeyle düzelmediğini göster. S + T = 1 kısıtını kullanarak |L|’nin 5 Hz’te en çok ne olması gerektiğini tartış ve bunun için kontrolöre ne tür bir frekans biçimlendirme gerektiğini öner.' },
+      { box: 'read', text: 'Ogata, *Modern Control Engineering*: blok diyagramlar, sinyal akış grafikleri ve Mason kazanç formülü. Nise, *Control Systems Engineering*: çok alt sistemli yapıların indirgenmesi. Franco, *Design with Operational Amplifiers and Analog Integrated Circuits*: negatif geri besleme, çevrim kazancı ve kazanç–bant genişliği ilişkisi.' },
+    ],
+    recap: 'Y = T·R + S·D − T·N ve S + T = 1: düşük frekansta |L| büyük, yüksek frekansta küçük tutulur. Op-amp’ta f_CL ≈ β·GBW.',
+    check: [
+      { q: 'S(s) + T(s) = 1 bağıntısı bir tasarımcıya neyi yasaklar?', a: 'Aynı frekansta hem bozucuyu (|S| küçük) hem sensör gürültüsünü (|T| küçük) bastırmayı. Bu yüzden bastırma frekansa göre paylaştırılır: düşükte bozucu, yüksekte gürültü.' },
+      { q: 'GBW’si 1 MHz olan op-amp’la kazancı 50 olan evirmeyen yükselteç yaklaşık hangi bant genişliğine sahiptir?', a: 'f_CL ≈ GBW/(1/β) = 1 MHz/50 = 20 kHz.' },
+    ],
+  },
+  'l27-birinci': {
+    blocks: [
+      { h: 'Derinleşme: frekans cevabı ve ölü zamanlı model' },
+      { p: 'Aynı birinci derece süreç sinüs girişe de bilinen bir biçimde cevap verir. s = jω konunca G(jω) = K/(1 + jωτ): kalıcı durumda çıkış yine sinüstür, genliği |G| kat, fazı ∠G kadar kaymıştır. **Köşe frekansı** ω_k = 1/τ’dur: burada genlik 1/√2 (−3 dB), faz −45°’dir. Köşenin çok altında süreç girişi aynen izler; çok üstünde genlik on katlık frekans artışında on kat (−20 dB/dekad) düşer ve faz −90°’ye yaklaşır.' },
+      { formula: '|G(jω)| = K / √(1 + ω²τ²)        ∠G(jω) = −arctan(ωτ)        ω_k = 1/τ\nBant genişliği × yükselme zamanı:  t_r · f_bw = 2,2τ · 1/(2πτ) ≈ 0,35', where: 'Asimptotlar: ωτ ≪ 1’de 0 dB, ωτ ≫ 1’de −20·log(ωτ) dB; en büyük asimptot hatası köşede 3 dB’dir. t_r·f_bw ≈ 0,35 kuralı, osiloskop ve yükselteçlerin bant genişliğini yükselme zamanından tahmin etmek için de kullanılır.' },
+      { table: { head: ['ωτ', '|G|/K', 'Tam (dB)', 'Asimptot (dB)', 'Faz'], rows: BODE_ROWS } },
+      { p: '**Rampa cevabı.** Giriş u = a·t ise Y(s) = K·a/(s²(τs + 1)) ve kısmi kesirlerle y(t) = K·a·(t − τ + τ·e^(−t/τ)) bulunur. Üstel söndükten sonra (K = 1 için) çıkış rampayı **tam τ kadar geriden** izler; aradaki fark a·τ’dur. Bu, 27.3’teki tip 0 sistemin rampada büyüyen hatasının açık çevrim karşılığıdır ve τ’yu ölçmek için bir başka yöntem verir.' },
+      { p: '**Ölü zaman + birinci derece (FOPDT).** Gerçek ısıl süreçlerde birden çok küçük zaman sabiti ve taşıma gecikmesi, adım cevabını “S” biçimli yapar. Endüstride en yaygın model G(s) = K·e^(−Ls)/(τs + 1)’dir. **Smith’in iki nokta yöntemi** eğrinin iki güvenilir noktasını kullanır: y, değişimin %28,3’üne t₂₈’de ve %63,2’sine t₆₃’te ulaşsın. Modelde bu anlar L + τ/3 ve L + τ’dur (1 − e^(−1/3) = 0,283), dolayısıyla τ = 1,5·(t₆₃ − t₂₈) ve L = t₆₃ − τ bulunur. Teğet yöntemine göre gürültüye çok daha az duyarlıdır.' },
+      { list: ['**En küçük kareler:** ln(1 − (y − y₀)/Δy) = −(t − L)/τ doğrusaldır; kayıttaki birçok noktaya doğru uydurulunca eğim −1/τ’yu verir. Son değer Δy’deki küçük bir hata, eğrinin kuyruğunu büyük ölçüde bozar; bu yüzden yalnız %10–%90 arasındaki noktalar kullanılır.', '**Padé yaklaşımı:** e^(−Ls) ≈ (1 − Ls/2)/(1 + Ls/2). Ölü zamanı rasyonel bir transfer fonksiyonuyla değiştirip Routh gibi yöntemlere sokmayı sağlar; ωL ≲ 1 aralığında iyidir.', 'Simülatördeki RC süreçte ölü zaman yoktur; FOPDT tanılaması burada yalnız teoridedir.'] },
+      { fig: plot({ series: [{ fn: p4y, label: 'FOPDT modeli y(t), °C', n: 240 }], x0: 0, x1: 60, y0: 20, y1: 90, xlabel: 't (dk)', ylabel: 'y (°C)', vlines: [{ x: P4_L, label: 'L' }], marks: [{ x: P4_T28, y: p4y(P4_T28), label: '%28,3' }, { x: P4_T63, y: p4y(P4_T63), label: '%63,2' }], hlines: [{ y: P4_Y1, label: 'son değer' }] }), caption: `Örnek 4’teki fırının tanılanan modeli: L ≈ ${fmt(P4_L, 2)} dk ölü zaman, τ ≈ ${fmt(P4_TAU, 2)} dk. İki işaretli nokta, Smith yönteminin kullandığı anlardır.` },
+      {
+        example: {
+          title: 'Örnek 4: Fırının ölü zamanlı modeli',
+          q: `Bir fırının ısıtıcı gücü %${P4_DU} artırılıyor; sıcaklık ${P4_Y0} °C’tan ${P4_Y1} °C’a oturuyor. Değişimin %28,3’ü adımdan ${fmt(P4_T28, 1)} dk, %63,2’si ${fmt(P4_T63, 1)} dk sonra tamamlanıyor. K, τ ve L’yi bul; model, adımdan 30 dk sonra sıcaklığın kaç °C olacağını öngörür?`,
+          given: [`Δu = %${P4_DU}`, `Δy = ${P4_Y1 - P4_Y0} °C`, `t₂₈ = ${fmt(P4_T28, 1)} dk, t₆₃ = ${fmt(P4_T63, 1)} dk`],
+          steps: [`K = Δy/Δu = ${P4_Y1 - P4_Y0}/${P4_DU} = ${fmt(P4_K, 0)} °C/%.`, `τ = 1,5·(t₆₃ − t₂₈) = 1,5 × ${fmt(P4_T63 - P4_T28, 1)} = ${fmt(P4_TAU, 2)} dk.`, `L = t₆₃ − τ = ${fmt(P4_T63, 1)} − ${fmt(P4_TAU, 2)} = ${fmt(P4_L, 2)} dk.`, `Sağlama: t₂₈ − L = ${fmt(P4_T28 - P4_L, 2)} dk = τ/3 → 1 − e^(−1/3) = %28,3.`, `t = 30 dk: y = ${P4_Y0} + ${P4_Y1 - P4_Y0}·(1 − e^(−(30 − ${fmt(P4_L, 2)})/${fmt(P4_TAU, 2)})) ≈ ${fmt(p4y(30), 1)} °C.`],
+          result: `G(s) ≈ ${fmt(P4_K, 0)}·e^(−${fmt(P4_L, 2)}s)/(${fmt(P4_TAU, 2)}s + 1) (s: 1/dk); 30 dk sonra ≈ ${fmt(p4y(30), 1)} °C. L/τ ≈ ${fmt(P4_L / P4_TAU, 2)}: ölü zaman küçük, süreç PI ile kolayca kontrol edilebilir.`,
+          verify: [1 - Math.exp(-(P4_T28 - P4_L) / P4_TAU), 1 - Math.exp(-1 / 3), 1e-9],
+        },
+      },
+      { box: 'design', title: 'Gürültülü kayıttan tanılama deneyi', text: 'İster: bir Arduino, termistörle ölçülen bir ısıtıcı bloğunu PWM ile sürüyor; ölçüm gürültüsü ±0,3 °C, beklenen zaman sabiti 1–5 dk. K, τ ve L’yi %5 doğrulukla bulmak isteniyor. Kısıtlar: blok 80 °C’ı geçmemeli, deney 30 dakikadan uzun sürmemeli. Yaklaşım: adım büyüklüğünü (sinyal/gürültü oranı ile doğrusallık arasında), örnekleme aralığını (τ’nun en az 1/20’si) ve yöntemi (iki nokta, en küçük kareler, birkaç adımın ortalaması) seç; deneyin sonunda son değere gerçekten ulaşıldığını nasıl sınayacağını açıkla.' },
+      { box: 'read', text: 'Ogata, *Modern Control Engineering*: birinci derece sistemlerin geçici cevabı ve frekans cevabı. Seborg–Edgar–Mellichamp–Doyle, *Process Dynamics and Control*: adım cevabından deneysel modeller, ölü zamanlı birinci derece model. Nise, *Control Systems Engineering*: Bode diyagramları ve asimptotik yaklaşım.' },
+    ],
+    recap: 'G(jω) = K/(1 + jωτ): köşe 1/τ’da −3 dB ve −45°, üstünde −20 dB/dekad; t_r·f_bw ≈ 0,35. FOPDT’de τ = 1,5(t₆₃ − t₂₈), L = t₆₃ − τ.',
+    check: [
+      { q: 'ω = 1/τ frekansında birinci derece sürecin genliği ve fazı nedir?', a: '|G| = K/√2 (−3 dB), ∠G = −45°.' },
+      { q: 'K = 1, τ = 2 s olan süreç 0,5 V/s’lik rampayla sürülüyor. Üstel söndükten sonra çıkış girişin ne kadar gerisindedir?', a: 'Zamanda τ = 2 s, gerilimde a·τ = 0,5 × 2 = 1 V geride izler (y = a(t − τ) + sönen terim).' },
+    ],
+  },
+  'l27-kalici': {
+    blocks: [
+      { h: 'Derinleşme: bozucu transfer fonksiyonu, iç model ilkesi ve sayısal sınırlar' },
+      { p: 'Dersteki tip kavramı yalnız referansa göreydi. Bozucu çevrime başka bir noktadan girdiği için “hangi integratör nerede?” sorusu önem kazanır. Bozucu d, kontrolör C(s) ile süreç G(s) arasına (süreç girişine) eklensin: Y = G·(C·E + D), E = R − Y. Buradan hatanın iki bileşeni çıkar.' },
+      { formula: 'E(s) = R(s) / (1 + C·G) − G·D(s) / (1 + C·G)        e_ss,d = −lim(s→0) G(s)·d / (1 + C(s)·G(s))', where: 'Adım bozucuda (D = d/s): C(0) = K sonluysa e_ss,d = −G(0)·d/(1 + K·G(0)). C(s) bir integratör içeriyorsa |C(0)| → ∞ ve e_ss,d = 0. Süreçteki integratör ise süreç girişindeki bozucuyu reddetmez: integratörün **kontrolörde**, bozucunun giriş noktasından önce olması gerekir.' },
+      { p: '**İç model ilkesi.** Bu sonucun genel hali şudur: bir referansı sıfır hatayla izlemek ya da bir bozucuyu tamamen reddetmek için çevrim, o sinyali üreten dinamiği (Laplace dönüşümünün kutuplarını) içinde taşımalıdır. Adımın kutbu s = 0’dır: bir integratör gerekir. Rampanın çift kutbu s = 0’dadır: iki integratör (tip 2). ω₀ frekanslı bir sinüsün kutupları ±jω₀’dır: kontrolörde 1/(s² + ω₀²) biçiminde bir **rezonans** terimi (oransal–rezonans kontrolör) gerekir. Şebeke bağlantılı eviricilerin 50 Hz akımı sıfır hatayla izleyebilmesi bu fikre dayanır. Sinüs referansta PI’nin kalıcı genlik hatası |S(jω₀)|·A’dır; sıfır değildir.' },
+      { table: { head: ['ωτ (sinüs referans)', '|S| P (K = 4)', '|S| PI (K = 4, T_i = 0,4τ)'], rows: SIN_ROWS } },
+      { caption: 'Süreç 1/(τs + 1). Tablodaki |S(jω)|, sinüs referansın kalıcı durumdaki hata genliğinin referans genliğine oranıdır. PI düşük frekansta hatayı neredeyse sıfırlar ama ω arttıkça avantajı kaybolur; ωτ = 3’te PI hatası P’ninkinden bile büyüktür.' },
+      { list: ['**Kuantalama:** 10 bitlik, 0–5 V ADC’nin adımı 5/1024 ≈ 4,9 mV’tur. Dijital PI hatayı bundan daha iyi göremez; integratör ±1 LSB arasında gidip gelen küçük bir sınır çevrimi (limit cycle) yapabilir. Çıkıştaki PWM çözünürlüğü (8 bitte ≈ 19,6 mV) de aynı etkiyi yapar.', '**Sayısal integrasyon:** kodda kullanılan ileri Euler toplamı (integral += Ki·e·Δt) Δt ≪ τ iken yeterlidir. Tustin (yamuk) kuralı integral += Ki·(e + e_önceki)·Δt/2 aynı Δt’de daha doğrudur ve kararlılığı korur.', '**Sarma önleme (anti-windup):** kodda integral doğrudan sınırlandı (kenetleme). Alternatif “geri hesaplama” yönteminde integratöre (u_doymuş − u)/T_t terimi eklenir; doyumdayken integral kendi kendine boşalır. T_t çoğu zaman √(T_i·T_d) ya da T_i civarında seçilir.'] },
+      {
+        example: {
+          title: 'Örnek 4: Süreç girişindeki bozucu ve doğrulama',
+          q: `Süreç G(s) = 2/((s + 1)(0,2s + 1)), birim geri besleme, r = 1 V. Süreç girişine sabit d = ${fmt(KL_D, 1)} V bozucu etkiyor. (a) P kontrolle (K = ${KL_K}) kalıcı çıkış ve hata nedir, bozucunun katkısı ne kadardır? (b) PI (K = ${KL_K}, T_i = ${fmt(KL_TI, 1)} s) ile ne olur? Sonuçları sayısal benzetimle doğrula.`,
+          given: ['G(0) = 2', `K = ${KL_K}`, `d = ${fmt(KL_D, 1)} V`, `T_i = ${fmt(KL_TI, 1)} s`],
+          steps: [`(a) Kalıcı halde y = G(0)·(u + d), u = K·(1 − y) ⇒ y = (K·G(0) + G(0)·d)/(1 + K·G(0)) = (10 + ${fmt(KL_G0 * KL_D, 1)})/11 ≈ ${fmt(KL_Y, 4)} V.`, `Hata e = 1 − y ≈ ${fmt(1 - KL_Y, 4)} V; bozucusuz olsaydı 1/11 ≈ ${fmt(1 / 11, 4)} V. Bozucunun katkısı G(0)·d/(1 + K·G(0)) ≈ ${fmt(KL_ED, 4)} V: çıkışı yukarı iter.`, `Kararlılık: karakteristik denklem 0,2s² + 1,2s + 11 = 0 → s² + 6s + 55 = 0, kökler −3 ± j${fmt(Math.sqrt(46), 2)}: kararlı, son değer teoremi geçerli.`, `(b) PI: karakteristik denklem 0,1s³ + 0,6s² + 5,5s + 10 = 0; Routh: 0,6 × 5,5 = 3,3 > 0,1 × 10 = 1 → kararlı. C(0) → ∞ olduğundan hem referans hem bozucu hatası sıfır.`, `Euler benzetimi (Δt = 0,1 ms, 20 s): P ile y ≈ ${fmt(KL_SIMP, 4)} V, PI ile y ≈ ${fmt(KL_SIMPI, 4)} V.`],
+          result: `P kontrolde y ≈ ${fmt(KL_Y, 3)} V (bozucu, hatayı ${fmt(1 / 11, 3)} V’tan ${fmt(1 - KL_Y, 3)} V’a değiştirir), PI ile y = 1 V. Benzetim her iki sonucu da doğrular.`,
+          verify: [KL_SIMP, KL_Y, 1e-3],
+        },
+      },
+      { box: 'design', title: 'Hız profili izleyen motor sürücüsü', text: 'İster: bir DC motorun hızı 100 rad/s²’lik rampalarla değiştirilecek; rampa boyunca hız hatası 1 rad/s’yi, ani 0,2 N·m’lik yük momenti değişiminden sonra kalıcı hız hatası sıfır olmalı. Kısıtlar: sürücü 1 kHz’te örnekleme yapan bir mikrodenetleyici, akım (dolayısıyla moment) ±10 A ile sınırlı. Yaklaşım: rampa için gereken K_v’yi ve bunun tip 1 mi tip 2 mi gerektirdiğini belirle; yük momentinin çevrime nereden girdiğini blok diyagramda göster ve integratörün yerini iç model ilkesiyle gerekçelendir. Akım sınırına takılan rampalarda sarma önlemeyi nasıl kuracağını açıkla.' },
+      { box: 'read', text: 'Nise, *Control Systems Engineering*: kalıcı durum hataları, sistem tipi ve bozucuların etkisi. Franklin–Powell–Emami-Naeini, *Feedback Control of Dynamic Systems*: sistem tipi, gürbüz izleme ve iç model ilkesi. Åström–Hägglund, *PID Controllers: Theory, Design, and Tuning*: integral sarması ve sayısal PID uygulaması.' },
+    ],
+    recap: 'Süreç girişindeki adım bozucuyu yalnız kontrolördeki integratör reddeder; iç model ilkesi: izlenecek/reddedilecek sinyalin kutupları çevrimde bulunmalıdır.',
+    check: [
+      { q: 'Süreç G(s) = 1/(s(s + 2)) bir integratör içeriyor; P kontrolle süreç girişindeki sabit bozucu reddedilir mi?', a: 'Hayır. e_ss,d = −lim G·d/(1 + K·G) = −lim d/(s(s + 2) + K) = −d/K: sıfır değildir. Bozucuyu reddetmek için integratör, bozucunun girdiği noktadan önce, yani kontrolörde olmalıdır.' },
+      { q: 'Şebekeye bağlı bir eviricinin 50 Hz’lik akım referansını sıfır hatayla izlemesi için kontrolörde ne bulunmalıdır?', a: 'İç model ilkesi gereği ±j2π·50 rad/s’de kutuplar: 1/(s² + ω₀²) biçiminde bir rezonans terimi (oransal–rezonans kontrolör). PI, sinüste yalnız |S(jω₀)| oranında bir hata bırakır.' },
+    ],
+  },
+  'l27-ikinci': {
+    blocks: [
+      { h: 'Derinleşme: frekans bölgesi bağlantıları, sıfırlar ve baskın kutuplar' },
+      { p: 'Şartnameler çoğu zaman zaman bölgesinde (aşım, yerleşme) yazılır, ama tasarım araçları (Bode, faz payı) frekans bölgesindedir. Standart ikinci derece sistemde ikisi kapalı formüllerle bağlıdır. Birim geri beslemeli L(s) = ω_n²/(s(s + 2ζω_n)) çevriminin kapalı hali tam olarak ders formülüdür; bu çevrimin faz payı, kapalı çevrimin rezonans tepesi ve bant genişliği yalnız ζ’ye (ve ω_n ölçeğine) bağlıdır.' },
+      { formula: 'Rezonans tepesi:  M_r = 1 / (2ζ√(1 − ζ²)),  ω_r = ω_n√(1 − 2ζ²)   (ζ < 0,707)\nBant genişliği:  ω_BW = ω_n·√( 1 − 2ζ² + √(4ζ⁴ − 4ζ² + 2) )\nFaz payı:  PM = arctan( 2ζ / √(√(1 + 4ζ⁴) − 2ζ²) ) ≈ 100·ζ  (derece, ζ ≲ 0,6)\nYükselme zamanı (%10–%90, yaklaşık):  ω_n·t_r ≈ 1 − 0,4167ζ + 2,917ζ²', where: 'M_r ve ω_BW kapalı çevrimin, PM açık çevrimin büyüklüğüdür. t_r formülü 0 < ζ < 0,9 aralığında uydurulmuş bir yaklaşımdır.' },
+      { table: { head: ['ζ', 'M_p', 'M_r', 'PM', 'ω_BW / ω_n', 'ω_n·t_r'], rows: Z_ROWS2 } },
+      { caption: 'Standart ikinci derece sistemin zaman ve frekans bölgesi ölçüleri. “PM ≈ 100·ζ” kuralı ζ ≈ 0,6’ya kadar iyi tutar; PM = 45° yaklaşık ζ ≈ 0,42 ve %23 aşım demektir.' },
+      { p: '**Sıfırın etkisi.** Kapalı çevrimde −a’da bir sıfır varsa T(s) = (s/a + 1)·T₀(s) yazılır ve cevap y(t) = y₀(t) + (1/a)·dy₀/dt olur: standart cevaba kendi türevi eklenir. Türev yükselme aralığında pozitif olduğundan cevap hızlanır, **aşım büyür**; sıfır baskın kutuplara yaklaştıkça etki artar. Sağ yarı düzlemdeki bir sıfırda (minimum fazlı olmayan sistem) işaret tersine döner: cevap önce **ters yönde** başlar (undershoot). PD kontrolün ve öncü dengeleyicinin aşımı tablodan beklenenden büyük çıkarması bu yüzdendir.' },
+      { p: '**Baskın kutup yaklaşımı.** Üçüncü bir gerçek kutup −p₃’te bulunsun. Ortak kural: p₃ baskın çiftin gerçek kısmının (ζω_n) en az **beş katı** soldaysa onun söndüğü üstel e^(−p₃t), baskın zarf e^(−ζω_n·t)’den çok hızlı söner ve sistem ikinci derece gibi davranır. Daha yakınsa cevap yavaşlar ve aşım azalır; 27.5’teki üç gecikmeli süreçte üç kutup eşit olduğu için ikinci derece formülleri ancak kaba bir tahmin verir.' },
+      {
+        example: {
+          title: 'Örnek 4: Aşım şartından kazanç, sonra frekans ölçüleri',
+          q: 'L(s) = K/(s(s + 10)) birim geri beslemeli çevrimde aşımın %5’i geçmemesi isteniyor. En büyük K, ω_n, yerleşme ve tepe zamanı nedir? Bu ayarda faz payını hem formülle hem |L(jω_c)| = 1 koşulunu sayısal çözerek bul; kapalı çevrim bant genişliği nedir?',
+          given: ['L(s) = K/(s(s + 10))', 'M_p ≤ %5'],
+          steps: [`Kapalı çevrim: s² + 10s + K = 0 → 2ζω_n = 10, ω_n² = K. σ = ζω_n = 5 sabit: t_s ≈ 4/5 = 0,8 s (K’den bağımsız).`, `ζ = −ln 0,05/√(π² + ln² 0,05) ≈ ${fmt(SD_Z, 3)} → ω_n = 5/ζ ≈ ${fmt(SD_WN, 3)} rad/s, K = ω_n² ≈ ${fmt(SD_K, 1)}.`, `t_p = π/(ω_n√(1 − ζ²)) ≈ ${fmt(Math.PI / (SD_WN * Math.sqrt(1 - SD_Z ** 2)), 3)} s.`, `Formül: PM = arctan(2ζ/√(√(1 + 4ζ⁴) − 2ζ²)) ≈ ${fmt(pmOf(SD_Z), 2)}°.`, `Sayısal: K/(ω√(ω² + 100)) = 1 ikiye bölmeyle ω_c ≈ ${fmt(SD_WC, 3)} rad/s; ∠L = −90° − arctan(ω_c/10) → PM = 90° − ${fmt(deg(Math.atan(SD_WC / SD_A)), 2)}° ≈ ${fmt(SD_PM, 2)}°.`, `ω_BW = ω_n·${fmt(bwOf(SD_Z), 3)} ≈ ${fmt(SD_WN * bwOf(SD_Z), 2)} rad/s (≈ ${fmt((SD_WN * bwOf(SD_Z)) / (2 * Math.PI), 2)} Hz).`],
+          result: `K ≈ ${fmt(SD_K, 1)}, PM ≈ ${fmt(SD_PM, 1)}° (kaba kural 100ζ ≈ ${fmt(100 * SD_Z, 0)}°), ω_BW ≈ ${fmt(SD_WN * bwOf(SD_Z), 1)} rad/s. Yerleşme 0,8 s’den kısaltılamaz: bunun için kutupları sola çekecek bir PD ya da öncü dengeleyici gerekir.`,
+          verify: [SD_PM, pmOf(SD_Z), 1e-6],
+        },
+      },
+      { box: 'design', title: 'Konumlama servosu', text: 'İster: bir konumlama ekseninde aşım ≤ %5, ±%2 yerleşme ≤ 0,2 s, 1 rad/s’lik rampada kalıcı hata ≤ 0,01 rad. Süreç (motor + redüktör) G(s) = 20/(s(0,05s + 1)). Kısıtlar: ölçüm gürültüsü yüzünden kapalı çevrim bant genişliği 60 rad/s’yi geçmemeli. Yaklaşım: yalnız P ile ζω_n’nin sabit kaldığını göster ve hangi şartın sağlanamadığını bul; şartlardan ζ, ω_n bölgesini s-düzleminde çiz, gereken K_v’yi hesapla ve bir öncü (lead) dengeleyicinin sıfırını hangi bölgeye koyacağını, sıfırın aşımı artırma etkisini hesaba katarak tartış.' },
+      { box: 'read', text: 'Nise, *Control Systems Engineering*: zaman cevabı, ikinci derece sistemler, ek kutup ve sıfırların etkisi; frekans cevabından geçici cevaba geçiş. Ogata, *Modern Control Engineering*: geçici cevap ölçütleri ve frekans bölgesi özellikleri. Dorf–Bishop, *Modern Control Systems*: performans ölçütleri ve baskın kutup yaklaşımı.' },
+    ],
+    recap: 'ζ hem zaman (M_p) hem frekans (M_r, PM ≈ 100ζ) ölçülerini belirler; ek sıfır aşımı artırır, kutup baskın çiftin ≥ 5 katı soldaysa ihmal edilebilir.',
+    check: [
+      { q: 'ζ = 0,5 olan standart sistemin kapalı çevrim rezonans tepesi ve açık çevrim faz payı yaklaşık kaçtır?', a: 'M_r = 1/(2 × 0,5 × 0,866) ≈ 1,155 (≈ 1,25 dB); PM ≈ 51,8° (kaba kural 100ζ = 50°).' },
+      { q: 'Baskın kutupları −2 ± j3 olan bir sistemde üçüncü kutup −4’te. İkinci derece formülleriyle aşım tahmini güvenilir midir?', a: 'Hayır: −4, baskın gerçek kısmın (2) yalnız iki katı soldadır; beş kat kuralı sağlanmaz. Üçüncü kutup cevabı yavaşlatır ve aşımı formülün verdiğinden küçültür.' },
+    ],
+  },
+  'l27-kararlilik': {
+    blocks: [
+      { h: 'Derinleşme: Nyquist ölçütü, Routh’un özel durumları ve bağıl kararlılık' },
+      { p: 'Routh tablosu karakteristik polinomu ister; ölçülmüş bir frekans cevabından ya da ölü zaman içeren bir çevrimden ise polinom elde edilemez. **Nyquist ölçütü** doğrudan açık çevrim frekans cevabı L(jω) ile çalışır. Kapalı çevrimin kutupları 1 + L(s) = 0’ın kökleridir. Karmaşık analizdeki argüman ilkesine göre s, sağ yarı düzlemi saat yönünde çevreleyen bir eğri (Nyquist eğrisi) boyunca dolaşırken L(s)’nin görüntüsü −1 noktasını, sağ yarı düzlemdeki sıfır ve kutup sayılarının farkı kadar çevreler.' },
+      { formula: 'Z = N + P', where: 'Z: kapalı çevrimin sağ yarı düzlemdeki kutup sayısı (kararlılık için 0 olmalı); P: açık çevrim L(s)’nin sağ yarı düzlemdeki kutup sayısı; N: L(jω) eğrisinin −1 noktasını saat yönünde çevirme sayısı (saat yönünün tersi negatif sayılır). Açık çevrim kararlıysa (P = 0) kararlılık koşulu: eğri −1’i hiç çevrelememelidir.' },
+      { p: 'Kazanç ve faz payı Nyquist düzleminde geometrik anlam kazanır: eğrinin negatif gerçek ekseni kestiği nokta −1/GM’dir; eğrinin birim çemberi kestiği noktanın −1 ile yaptığı açı PM’dir. Ölü zaman e^(−jωT_d) genliği değiştirmeden eğriyi ω ile orantılı döndürür; bu yüzden gecikme, eğriyi −1’e doğru “sarar”. Nyquist yöntemi ölü zamanı yaklaşıksız ele alabilen tek klasik araçtır.' },
+      { fig: plot({ series: [{ pts: nyq(4), label: 'K = 4' }, { pts: nyq(8), label: 'K = 8 (sınır)', dash: true }], x0: -1.5, x1: 4.5, y0: -5.5, y1: 1.5, xlabel: 'Re L(jω)', ylabel: 'Im L(jω)', marks: [{ x: -1, y: 0, label: '−1' }, { x: -0.5, y: 0, label: '' }], hlines: [{ y: 0, label: '' }], vlines: [{ x: 0, label: '' }] }), caption: 'L(jω) = K/(1 + jωτ)³ için Nyquist eğrisinin ω > 0 kısmı (K = 8 eğrisinin başı çerçevenin dışında, 8’den başlar). K = 4’te eğri gerçek ekseni −0,5’te keser (GM = 2); K = 8’de tam −1’den geçer: sanal eksen kutupları.' },
+      { list: ['**Birinci sütunda sıfır (satırın geri kalanı sıfır değil):** sıfır yerine küçük pozitif ε yazılıp tabloya devam edilir, sonra ε → 0⁺ alınarak işaret değişimleri sayılır.', '**Bütün satır sıfır:** polinom, orijine göre simetrik kök çiftleri (çoğu zaman sanal eksende ±jω) içerir. Üstteki satırdan yardımcı polinom P(s) kurulur, satır yerine dP/ds’nin katsayıları yazılır; P(s) = 0’ın kökleri simetrik kökleri verir.', '**Bağıl kararlılık:** “bütün kökler −σ’nın solunda mı?” sorusu için s = z − σ konup z’ye göre Routh uygulanır. Bu, zarfın en az e^(−σt) hızıyla sönmesi, yani t_s ≲ 4/σ şartını Routh’la sınamanın yoludur.', '**Padé:** e^(−sT) ≈ (1 − sT/2)/(1 + sT/2) ile ölü zaman polinoma sokulabilir; ωT büyüdükçe yaklaşım bozulur.'] },
+      {
+        example: {
+          title: 'Örnek 4: Kökleri s = −0,5’in soluna almak',
+          q: 'Örnek 1’deki çevrimin (s³ + 6s² + 8s + K = 0) bütün kapalı çevrim kutuplarının s = −0,5’in solunda kalması, yani zarfın en az e^(−0,5t) hızıyla sönmesi isteniyor. K hangi aralıkta olmalı? Üst sınırda kutuplar nerededir?',
+          given: ['s³ + 6s² + 8s + K = 0', 'σ = 0,5'],
+          steps: [`s = z − 0,5 koy ve aç: z³ + (6 − 1,5)z² + (0,75 − 6 + 8)z + (−0,125 + 1,5 − 4 + K) = z³ + ${fmt(RS[0], 1)}z² + ${fmt(RS[1], 2)}z + (K − ${fmt(RS_KMIN, 3)}).`, `Üçüncü derece Routh koşulları: bütün katsayılar pozitif → K > ${fmt(RS_KMIN, 3)}.`, `a₂a₁ > a₃a₀ → ${fmt(RS[0], 1)} × ${fmt(RS[1], 2)} > K − ${fmt(RS_KMIN, 3)} → K < ${fmt(RS_KMAX, 0)}.`, `K = ${fmt(RS_KMAX, 0)}’te z¹ satırı sıfırlanır; yardımcı denklem ${fmt(RS[0], 1)}z² + ${fmt(RS[0] * RS[1], 3)} = 0 → z = ±j${fmt(RS_W, 3)}, yani s = −0,5 ± j${fmt(RS_W, 3)}.`, `Sağlama: s = −0,5 + j${fmt(RS_W, 3)} değeri s³ + 6s² + 8s + ${fmt(RS_KMAX, 0)} polinomuna konunca |p(s)| ${cabs(RS_P) < 1e-9 ? '≈ 0 (yalnız kayan nokta yuvarlaması)' : `≈ ${fmt(cabs(RS_P), 6)}`}.`],
+          result: `${fmt(RS_KMIN, 3)} < K < ${fmt(RS_KMAX, 0)}. Alt sınır, gerçek bir kökün −0,5’i geçmesinden (küçük K’de yavaş bir kutup orijine yakındır), üst sınır karmaşık çiftin −0,5 doğrusuna ulaşmasından gelir. Mutlak kararlılık aralığı (0, 48) iken bu şart aralığı (${fmt(RS_KMIN, 3)}, ${fmt(RS_KMAX, 0)})’e daraltır.`,
+          verify: [cabs(RS_P), 0, 1e-9],
+        },
+      },
+      { box: 'design', title: 'Örneklemeli sıcaklık kontrolü için pay bütçesi', text: 'İster: τ ≈ 40 s olan iki ısıl kütleli bir süreç (G ≈ K_s/((40s + 1)(8s + 1)), ölü zaman ≈ 3 s) Arduino ile PI kontrol edilecek; GM ≥ 6 dB, PM ≥ 45°. Kısıtlar: döngü 0,5 s ile 2 s arasında bir örnekleme aralığıyla çalışabilir; hesap bir örnek sürüyor. Yaklaşım: ölü zamanı, örnekleme gecikmesini (≈ 1,5·T_s) ve PI’nin sıfırını faz bütçesine ekleyerek ω_c’yi ve K’yi seç; Nyquist ya da Bode üzerinde payları göster ve T_s’yi büyütmenin payları nasıl azalttığını tartış.' },
+      { box: 'read', text: 'Nise, *Control Systems Engineering*: kararlılık, Routh–Hurwitz ölçütü ve özel durumları; Nyquist ölçütü. Ogata, *Modern Control Engineering*: Nyquist kararlılık ölçütü ve bağıl kararlılık. Franklin–Powell–Emami-Naeini, *Feedback Control of Dynamic Systems*: Nyquist ölçütü, kazanç ve faz payları, ölü zamanın etkisi.' },
+    ],
+    recap: 'Nyquist: Z = N + P; açık çevrim kararlıysa L(jω) −1’i çevrelememeli. Routh’ta s = z − σ kaydırması bağıl kararlılığı (bütün kökler −σ’nın solunda mı?) sınar.',
+    check: [
+      { q: 's⁴ + s³ + 2s² + 2s + 3 = 0 polinomunun kaç kökü sağ yarı düzlemdedir?', a: 'Routh: s⁴ [1, 2, 3], s³ [1, 2], s² [0 → ε, 3], s¹ [(2ε − 3)/ε ≈ −3/ε], s⁰ [3]. Birinci sütun 1, 1, ε, −, + : iki işaret değişimi → iki sağ yarı düzlem kökü.' },
+      { q: 'Açık çevrimi kararlı (P = 0) bir sistemin Nyquist eğrisi −1 noktasını saat yönünde iki kez çevreliyor. Kapalı çevrim için ne söylenir?', a: 'Z = N + P = 2 + 0 = 2: kapalı çevrimin sağ yarı düzlemde iki kutbu vardır, sistem kararsızdır.' },
+    ],
+  },
+};
+
+/** Derinleşme bloklarını recap’ten önce ekler; recap’e 1 madde, check’e sorular ekler. */
+function deepen(th, add) {
+  for (const [id, d] of Object.entries(add)) {
+    const L = th[id];
+    L.splice(L.findIndex((b) => b.recap), 0, ...d.blocks);
+    L.find((b) => b.recap).recap.push(d.recap);
+    L.find((b) => b.check).check.push(...d.check);
+  }
+}
+
+deepen(THEORY, DEEP);
