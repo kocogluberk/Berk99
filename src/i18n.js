@@ -333,7 +333,7 @@ const DICT = {
   'Tüm kartlar': 'All boards', Kartsız: 'No board', '☆ Favoriler': '☆ Favorites', '★ Favoriler': '★ Favorites', 'Yalnızca favoriler': 'Favorites only', 'Son açılanlar': 'Recently opened',
   '⭐ Projelerim': '⭐ My projects', '＋ Mevcut devreyi kaydet': '＋ Save current circuit', 'Kurduğun devreleri buraya kaydet; tek tıkla geri aç. (Bu cihazda saklanır.)': 'Save the circuits you build here and reopen them with one click. (Stored on this device.)',
   'Aç': 'Open', '🧭 Rehberli': '🧭 Guided', 'Ayrıntılar': 'Details', 'Favorilere ekle': 'Add to favorites', 'Favorilerden çıkar': 'Remove from favorites', 'Bu projede öğrenirsin': 'In this project you learn',
-  'Malzeme listesi': 'Bill of materials', kodlu: 'with code', 'Bu filtreyle proje bulunamadı.': 'No projects match this filter.', 'Adım adım kendin kur (rehberli)': 'Build it yourself step by step (guided)',
+  'Malzeme listesi': 'Bill of materials', '🧪 Laboratuvar föyü': '🧪 Lab sheet', Amaç: 'Aim', Kuram: 'Theory', 'Tasarım hesabı': 'Design calculation', 'Deneyin yapılışı': 'Procedure', 'Beklenen sonuçlar': 'Expected results', 'Rapor soruları': 'Report questions', Üniversite: 'University', kodlu: 'with code', 'Bu filtreyle proje bulunamadı.': 'No projects match this filter.', 'Adım adım kendin kur (rehberli)': 'Build it yourself step by step (guided)',
   // v1.6 dersler
   'Devam et': 'Continue', Başla: 'Start', Sıradaki: 'Up next', 'Tebrikler! Bu ders tamamlandı.': 'Congratulations! Lesson completed.', İlerleme: 'Progress',
   'Sensörler ve modüller': 'Sensors and modules', 'Haberleşme ve IoT': 'Communication and IoT', 'Güç elektroniği': 'Power electronics', 'Devre tasarımı': 'Circuit design', 'Mini projeler': 'Mini projects',

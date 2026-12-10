@@ -42,6 +42,8 @@ export const BOX = {
   example: ['✏️', 'Çözümlü örnek'],
   history: ['📜', 'Biraz tarih'],
   mistake: ['🚫', 'Sık yapılan hata'],
+  design: ['🛠️', 'Tasarım problemi'],
+  read: ['📚', 'İleri okuma'],
 };
 
 /** Blok dizisini HTML'e çevirir. idp: başlık kimliği öneki (içindekiler bağlantıları için). */

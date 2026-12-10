@@ -38,6 +38,26 @@ export function upsertMine(list, entry, max = MINE_MAX) {
   return [entry, ...list.filter((e) => e.name !== entry.name)].slice(0, max);
 }
 
+/** Üniversite projelerinin laboratuvar föyü: amaç, kuram, tasarım hesabı, adımlar, beklenen sonuçlar, rapor soruları */
+export function reportHTML(r) {
+  const tbl = (rows) =>
+    rows?.length > 1
+      ? `<div class="pj-rtbl"><table><thead><tr>${rows[0].map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows
+          .slice(1)
+          .map((row) => `<tr>${row.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`)
+          .join('')}</tbody></table></div>`
+      : '';
+  const ol = (xs) => (xs?.length ? `<ol>${xs.map((x) => `<li>${esc(String(x).replace(/^\d+[.)]\s*/, ''))}</li>`).join('')}</ol>` : '');
+  return `<details class="pj-report" open><summary>🧪 Laboratuvar föyü</summary>
+    ${r.aim ? `<h5>Amaç</h5><p>${esc(r.aim)}</p>` : ''}
+    ${r.theory?.length ? `<h5>Kuram</h5><ul>${r.theory.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${r.design?.length ? `<h5>Tasarım hesabı</h5>${tbl(r.design)}` : ''}
+    ${r.procedure?.length ? `<h5>Deneyin yapılışı</h5>${ol(r.procedure)}` : ''}
+    ${r.expected?.length ? `<h5>Beklenen sonuçlar</h5>${tbl(r.expected)}` : ''}
+    ${r.questions?.length ? `<h5>Rapor soruları</h5>${ol(r.questions)}` : ''}
+  </details>`;
+}
+
 /**
  * @param root #preset-list
  * @param o { projects, onOpen(p), onGuide(p), onLesson(id), thumb(type), snapshot() → {name, json}, loadJSON(json, name), toast(msg) }
@@ -94,6 +114,7 @@ export function initProjectsPanel(root, o) {
         open
           ? `<div class="pj-detail">
         ${lesson?.goals?.length ? `<h4>Bu projede öğrenirsin</h4><ul>${lesson.goals.map((g) => `<li>${esc(g.replace(/\*\*|`/g, ''))}</li>`).join('')}</ul>` : ''}
+        ${m.report ? reportHTML(m.report) : ''}
         <h4>Malzeme listesi</h4>
         <div class="pj-parts">${info.parts.map((x) => `<span><b>${x.n}×</b> ${esc(x.name)}</span>`).join('')}</div>
         ${lesson ? `<button type="button" class="small pj-lesson" data-lesson="${lesson.id}">🎓 İlgili ders: ${esc(lesson.title)} →</button>` : ''}

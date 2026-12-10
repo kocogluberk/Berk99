@@ -1571,6 +1571,15 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
 .pj-detail { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .pj-detail h4 { margin: 2px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .pj-detail ul { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
+.pj-report { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 8px; background: var(--panel2, transparent); font-size: 12px; line-height: 1.5; }
+.pj-report summary { cursor: pointer; font-weight: 600; font-size: 12.5px; }
+.pj-report h5 { margin: 8px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent, var(--muted)); }
+.pj-report p { margin: 0; }
+.pj-report ol, .pj-report ul { margin: 0; padding-left: 18px; }
+.pj-rtbl { overflow-x: auto; max-width: 100%; }
+.pj-rtbl table { border-collapse: collapse; font-size: 11.5px; min-width: 100%; }
+.pj-rtbl th, .pj-rtbl td { border: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+.pj-rtbl th { background: color-mix(in srgb, var(--line) 40%, transparent); font-weight: 600; }
 .pj-parts { display: flex; flex-wrap: wrap; gap: 4px; }
 .pj-parts span { font-size: 11.5px; padding: 2px 8px; border-radius: 8px; background: var(--panel-3); }
 .pj-parts b { color: var(--accent); }
