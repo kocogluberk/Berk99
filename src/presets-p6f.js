@@ -746,9 +746,9 @@ function fullAdder() {
   const { dip, pins } = inputs(add, W, ps, g, -10, -6, ['A', 'B', 'Cᵢ']);
   dip.label = 'A B Cᵢ';
   const [A, B, CI] = pins;
-  const ux = add('hc86', {}, { x: 2, z: -6 });
-  const ua = add('hc08', {}, { x: 2, z: 1 });
-  const uo = add('hc32', {}, { x: 2, z: 8 });
+  const ux = add('hc86', {}, { x: 4, z: -6 });
+  const ua = add('hc08', {}, { x: 4, z: 1 });
+  const uo = add('hc32', {}, { x: 4, z: 8 });
   ux.label = 'U1 (XOR)';
   ua.label = 'U2 (VE)';
   uo.label = 'U3 (VEYA)';
@@ -1015,6 +1015,797 @@ export const PROJECTS = [
   { group: GD, name: 'Karnaugh ile çoğunluk devresi (yalnız NAND)', build: majority },
 ];
 
-export const META = {};
+// ======================================================================================
+// laboratuvar föyleri
+
+/** Simülasyonda ölçülen değerler (tests/presets-p6f.test.js bunları yeniden ölçüp doğrular). */
+export const P6F_SIM = {
+  thv: { vth: 8.25, iN: 7.13, vl: 4.2, p470: 12.08, p1200: 14.69, p2200: 13.28 }, // V, mA, V, mW
+  dbl: { vo: 18.25, lo: -0.68, hi: 18.92, dv: 17.4 }, // V, V, V, mV
+  sum: { lsb: 1.244, v5: 6.244, fs: 8.743 },
+  tt: { g025: 0.671, g05: 0.344, g1: 0.004, g2: 0.353, g4: 0.69 },
+  cs: { id: 1.65, vds: 7.59, av: 57.0, av0: 3.59 }, // mA, V
+  bb: { vo40: -7.56, vo60: -17.19, dv40: 63.5, dv60: 191 }, // V, V, mV, mV
+  reg: { vo: 5.14, iin: 0.239, pd: 1.64, eta: 42.0, vo2: 8.99, vdrop: 4.38 }, // V, A, W, %, V, V
+  pf: { v: 11.88, ia: 0.1736, ib: 0.1251, pfa: 0.716, pfb: 0.993 },
+  onf: { T: 0.374, lo: 343, hi: 412 }, // s, ADC, ADC
+  id: { yinf: 537, tau: 0.337 }, // ADC, s
+  fa: { iS: 7.7, iC: 8.5 }, // mA
+  jc: { f: 2.1, seq: '0000→1000→1100→1110→1111→0111→0011→0001→0000' },
+  adc: { n: [123, 378, 511, 828] },
+  fm: { f1: 37, f2: 230 },
+  maj: { table: '00010111' },
+};
+const S = P6F_SIM;
+const HDR = ['Büyüklük', 'Değer', 'Nasıl seçildi'];
+const EXP = ['Ölçüm', 'Kuram', 'Simülasyon'];
+const dB = (g) => `${fmt(20 * Math.log10(g), 1)} dB`;
+const mW = (p) => `${fmt(p * 1000, 2)} mW`;
+const sgn = (v, d) => `${v < 0 ? '−' : ''}${fmt(Math.abs(v), d)}`;
+
+const THV_REPORT = {
+  aim: 'Doğrusal bir direnç ağının a–b uçlarına göre Thevenin ve Norton eşdeğerini açık devre ve kısa devre ölçümleriyle bulmak; yük direnci R_th’ye eşit olduğunda güç aktarımının en büyük olduğunu göstermek.',
+  theory: [
+    'Thevenin: doğrusal ağ, uçlarından bakıldığında V_th kaynağı ile seri R_th’ye eşdeğerdir; Norton: I_N = V_th/R_th kaynağı paralel R_th',
+    'V_th = açık devre gerilimi = V_s·R2/(R1 + R2); R_th = kaynaklar söndürülünce görülen direnç = (R1 ∥ R2) + R3',
+    'Ölçümle: R_th = V_aç/I_kısa — kaynakları söndürmeye gerek kalmaz',
+    'Yük gücü P_L = V_th²·R_L/(R_th + R_L)²; dP_L/dR_L = 0 → R_L = R_th, P_max = V_th²/(4R_th), verim %50',
+  ],
+  design: [
+    HDR,
+    ['V_s ; R1 ; R2 ; R3', '12 V ; 1 kΩ ; 2,2 kΩ ; 470 Ω', 'Üç E12 direnç: Thevenin direnci yaklaşık 1,2 kΩ olacak biçimde'],
+    ['V_th', `${fmt(THV.Vth)} V`, 'V_s·R2/(R1 + R2)'],
+    ['R_th', `${fmt(THV.Rth, 1)} Ω`, `R1 ∥ R2 = ${fmt(par(THV.R1, THV.R2), 1)} Ω, üstüne R3`],
+    ['I_N', `${fmt(THV.In * 1000)} mA`, 'V_th/R_th; ampermetrenin 0,1 Ω şöntü ihmal edilebilir'],
+    ['R_L (en yakın E12)', '1,2 kΩ', `P(1,2 kΩ) = ${mW(THV.P(1200))}, P_max = ${mW(THV.Pmax)}: fark binde birden az`],
+  ],
+  procedure: [
+    '1. "Yük" anahtarını aç, "Kısa devre" anahtarını açık tut: V_AB multimetresi açık devre gerilimini (V_th) gösterir.',
+    '2. "Kısa devre" anahtarını kapat: ampermetre (A kademesi) a–b kısa devre akımını (I_N) gösterir; R_th = V_th/I_N’yi hesapla.',
+    '3. "Kısa devre"yi aç, "Yük"ü kapat. R_L = 1,2 kΩ iken V_AB’yi oku ve P_L = V_AB²/R_L’yi hesapla.',
+    '4. R_L’yi 470 Ω, 680 Ω, 1,2 kΩ, 1,5 kΩ, 2,2 kΩ ve 4,7 kΩ yaparak her biri için V_AB ve P_L’yi tabloya geçir.',
+    '5. P_L–R_L eğrisini logaritmik eksende çiz; tepe noktasını R_th ile karşılaştır.',
+    '6. Ölçtüğün V_th ve R_th ile Thevenin eşdeğer devresini kurup aynı R_L’lerde V_AB’yi yeniden ölç (eşdeğerliğin sınaması).',
+  ],
+  expected: [
+    EXP,
+    ['V_th (açık devre)', `${fmt(THV.Vth)} V`, `${fmt(S.thv.vth)} V`],
+    ['I_N (kısa devre)', `${fmt(THV.In * 1000)} mA`, `${fmt(S.thv.iN)} mA`],
+    ['V_AB (R_L = 1,2 kΩ)', `${fmt(THV.VL(1200))} V`, `${fmt(S.thv.vl)} V`],
+    ['P_L (470 Ω)', mW(THV.P(470)), `${fmt(S.thv.p470)} mW`],
+    ['P_L (1,2 kΩ ≈ R_th)', mW(THV.P(1200)), `${fmt(S.thv.p1200)} mW`],
+    ['P_L (2,2 kΩ)', mW(THV.P(2200)), `${fmt(S.thv.p2200)} mW`],
+  ],
+  questions: [
+    'R_th’yi kaynağı söndürerek (V_s yerine kısa devre) ohmmetreyle ölç; neden kaynak bağlıyken ohmmetre kullanılamaz?',
+    'Ampermetrenin iç direnci 10 Ω olsaydı I_N ölçümü yüzde kaç hatalı olurdu?',
+    'Maksimum güç aktarımında verim neden %50’dir? Bir enerji dağıtım şebekesi neden bu noktada çalıştırılmaz?',
+    'R_L = R_th/2 ve R_L = 2·R_th’de güçlerin eşit olduğunu göster.',
+    'Ağa R2’ye paralel bağımlı bir akım kaynağı eklenseydi R_th’yi nasıl ölçerdin (test kaynağı yöntemi)?',
+  ],
+};
+
+const DBL_REPORT = {
+  aim: 'Kenetleyici (C1–D1) ve tepe dedektöründen (D2–C2) oluşan Villard–Greinacher gerilim katlayıcıyı kurmak; kenetlenmiş dalga biçimini ve yük altında çıkış gerilimi ile dalgalanmasını ölçmek.',
+  theory: [
+    'Kenetleyici: negatif yarı periyotta D1 iletir ve C1’i ≈ V_m − V_D’ye doldurur; düğüm gerilimi −V_D ile 2V_m − V_D arasında salınır (dalga yukarı kaydırılır)',
+    'Tepe dedektörü: D2, C2’yi kenetlenmiş dalganın tepesine doldurur; yüksüz V_o ≈ 2·(V_m − V_D)',
+    'Yük altında C2 her periyotta bir kez dolar: ΔV ≈ I_o/(f·C2), ortalama V_o ≈ 2(V_m − V_D) − ΔV/2',
+    'Her diyot en çok 2V_m ters gerilim görür; C1 V_m’ye, C2 2V_m’ye göre seçilir',
+  ],
+  design: [
+    HDR,
+    ['V_m ; f', '10 V ; 1 kHz', 'Sinyal jeneratörü (50 Ω çıkış), 20 V tepe-tepe'],
+    ['C1 ; C2', '10 µF (MKT) ; 10 µF / 35 V', 'C1 ilk yarım periyotta ters kutuplanabilir: kutupsuz seçildi'],
+    ['V_D (1N4148)', `${fmt(DBL.VD, 1)} V`, 'Kısa şarj darbelerinde birkaç mA’de ileri gerilim'],
+    ['V_o yüksüz', `${fmt(DBL.Vo0, 1)} V`, '2·(V_m − V_D)'],
+    ['I_o ; ΔV', `${fmt(DBL.Io * 1e6, 0)} µA ; ${fmt(DBL.dV * 1000, 1)} mV`, 'R_L = 100 kΩ; I_o/(f·C2)'],
+    ['V_RRM gereksinimi', `${fmt(2 * DBL.Vm, 0)} V`, '1N4148: 100 V, bol pay'],
+  ],
+  procedure: [
+    '1. Jeneratörü 10 V tepe, 1 kHz sinüse ayarla; osiloskop CH1 = C1–D1 düğümü, CH2 = çıkış (C2).',
+    '2. CH1’de kenetlenmiş dalganın en küçük ve en büyük değerini oku; dalganın ≈ V_m kadar yukarı kaydığını doğrula.',
+    '3. V_o multimetresini oku; CH2’yi AC kuplaja alıp (ya da ölçeği büyütüp) tepe-tepe dalgalanmayı ölç.',
+    '4. R_L’yi 10 kΩ’a düşür; V_o ve ΔV’nin nasıl değiştiğini not et.',
+    '5. Frekansı 100 Hz’e indir ve dalgalanmanın 1/f ile büyüdüğünü göster.',
+    '6. Devreye bir kat (iki diyot + iki kondansatör) daha ekleyerek dörtleyiciye dönüştürmeyi tasarla.',
+  ],
+  expected: [
+    EXP,
+    ['Kenet düğümü en küçük', `${sgn(DBL.clampMin, 2)} V`, `${sgn(S.dbl.lo, 2)} V`],
+    ['Kenet düğümü en büyük', `${fmt(DBL.clampMax, 1)} V`, `${fmt(S.dbl.hi, 2)} V`],
+    ['V_o (R_L = 100 kΩ)', `${fmt(DBL.Vo, 2)} V`, `${fmt(S.dbl.vo)} V`],
+    ['ΔV_o (tepe-tepe)', `${fmt(DBL.dV * 1000, 1)} mV`, `${fmt(S.dbl.dv, 1)} mV`],
+  ],
+  questions: [
+    'Kenet düğümünün tepesi neden tam 2V_m − V_D değil de biraz altındadır? Jeneratörün 50 Ω iç direncinin etkisini açıkla.',
+    'R_L = 10 kΩ’da ΔV ve V_o’yu hesapla; neden katlayıcılar yalnız küçük akımlı yüklerde (CRT, fotoçoğaltıcı, iyonlaştırıcı) kullanılır?',
+    'n katlı Cockcroft–Walton zincirinde yük altında gerilim düşümü n’e nasıl bağlıdır?',
+    'D1 ters bağlansaydı çıkış ne olurdu? Negatif gerilim katlayıcı nasıl elde edilir?',
+    'C1 elektrolitik seçilip ters bağlansaydı ne olurdu? Bu devrede kutupsuz kondansatör neden güvenlidir?',
+  ],
+};
+
+const SUM_REPORT = {
+  aim: 'Evirici toplayıcıyı ağırlıklı giriş dirençleriyle 3 bitlik sayısal–analog dönüştürücü olarak kullanmak; sekiz kodun çıkışını ölçüp LSB, tam ölçek ve doğrusallığı incelemek.',
+  theory: [
+    'Evirici girişi sanal topraktır: her giriş akımı I_k = V_k/R_k birbirinden bağımsızdır ve tamamı R_f’den akar',
+    'V₁ = −R_f·Σ(V_k/R_k); ağırlıklar R, 2R, 4R seçilirse V₁ = −V_ref·(R_f/R)·(b₂ + b₁/2 + b₀/4)',
+    'İkinci kat (R_i = R_f2) birim kazançlı evirici: V_o = −V₁, çıkış pozitif olur',
+    'LSB = V_ref·R_f/(4R); tam ölçek = 7·LSB; direnç toleransı kodlar arası adımları (DNL) bozar',
+  ],
+  design: [
+    HDR,
+    ['R₂ ; R₁ ; R₀', '10 kΩ ; 20 kΩ ; 40,2 kΩ', 'İkili ağırlık; 40 kΩ yerine E96 40,2 kΩ (%0,5 hata)'],
+    ['R_f ; R_i = R_f2', '10 kΩ ; 10 kΩ', 'MSB kazancı 1, ikinci kat −1'],
+    ['V_ref', '5 V', 'Bitler DIP anahtarla V_ref’e bağlanır; açık giriş akım akıtmaz'],
+    ['LSB', `${fmt(SUM.lsb, 3)} V`, `V_ref·R_f/R₀ = 5·10/40,2`],
+    ['Tam ölçek (111)', `${fmt(SUM.fs, 3)} V`, 'TL072 ±12 V beslemede ±10,5 V doyumunun altında'],
+  ],
+  procedure: [
+    '1. ±12 V ve V_ref = 5 V kaynaklarını aç. DIP anahtarları 101’e ayarla (b₂ = 1, b₁ = 0, b₀ = 1).',
+    '2. V₁ (toplayıcı çıkışı) ve V_o multimetrelerini oku; V₁’in negatif, V_o’nun eşit büyüklükte pozitif olduğunu doğrula.',
+    '3. 000’dan 111’e kadar sekiz kodun hepsinde V_o’yu ölç ve tabloya yaz.',
+    '4. Ardışık kodlar arasındaki adımları hesapla; en büyük ve en küçük adımı LSB ile karşılaştır (DNL).',
+    '5. Ölçülen noktalara doğru uydur; kazanç ve ofset hatasını hesapla.',
+    '6. R₀’ı 39 kΩ (E12) yapıp 001 ve 111 kodlarını yeniden ölç; adım hatasını yorumla.',
+  ],
+  expected: [
+    EXP,
+    ['V_o (001 = LSB)', `${fmt(SUM.lsb, 3)} V`, `${fmt(S.sum.lsb, 3)} V`],
+    ['V₁ (101)', `${sgn(SUM.v1(5), 3)} V`, `${sgn(-S.sum.v5, 3)} V`],
+    ['V_o (101)', `${fmt(SUM.vo(5), 3)} V`, `${fmt(S.sum.v5, 3)} V`],
+    ['V_o (111 = tam ölçek)', `${fmt(SUM.fs, 3)} V`, `${fmt(S.sum.fs, 3)} V`],
+    ['Seviye sayısı', '8', '8 (monoton)'],
+  ],
+  questions: [
+    '8 bitlik ağırlıklı dirençli DAC için en büyük ve en küçük direnç oranı ne olur? Bunun üretimdeki sakıncası nedir? R-2R merdivenle karşılaştır.',
+    'Açık bir anahtarın girişi topraklamak yerine boşta bırakması neden sorun çıkarmaz? Anahtarın 50 Ω direnci MSB’de ne kadar hata yaratır?',
+    'R₂’nin ±%1 toleransı 011 → 100 geçişinde en kötü durumda ne kadar adım hatası (DNL) doğurur?',
+    'Çıkışı 0–5 V aralığına ölçeklemek için R_f ne olmalı?',
+    'Toplayıcının çıkış ofseti op-ampın giriş ofset gerilimine göre neden (1 + R_f/(R₀∥R₁∥R₂)) kat büyür?',
+  ],
+};
+
+const TT_REPORT = {
+  aim: 'Pasif twin-T (çift T) çentik süzgecinin f₀’daki derin söndürmesini ve iki yanındaki genlik cevabını ölçmek; düğüm analiziyle hesaplanan |H(f)| ile karşılaştırmak.',
+  theory: [
+    'İki T ağı paraleldir: alçak geçiren T (R – 2C – R) ve yüksek geçiren T (C – R/2 – C); f₀’da iki yolun çıkış akımları eşit genlikli ve ters fazlıdır',
+    'Dengeli ağda çentik frekansı f₀ = 1/(2πRC); f₀’da iletim sıfırı yükten bağımsızdır',
+    'Yüksüz: H(jx) = (1 − x²)/(1 − x² + 4jx), x = f/f₀; Q = 1/4 — çentik geniş, −3 dB noktaları x = √5 ± 2',
+    'Gerçek eleman toleransı sıfırı f₀ çevresinde sonlu bir minimuma dönüştürür; derin çentik %1’lik elemanlar ya da ayar ister',
+  ],
+  design: [
+    HDR,
+    ['R ; C', '10 kΩ ; 15 nF', `f₀ = 1/(2πRC) = ${fmt(TT.f0, 0)} Hz`],
+    ['R/2 ; 2C', '2 × 10 kΩ paralel ; 2 × 15 nF paralel', 'Oranlar tam tutsun diye aynı değerli eleman çiftleri'],
+    ['Yük', '1 MΩ (osiloskop)', 'Düğüm denklemlerine katıldı; f₀’daki sıfırı bozmaz'],
+    ['|H| (f₀/4 ; 4f₀)', `${fmt(TT.H(TT.f0 / 4), 3)} ; ${fmt(TT.H(4 * TT.f0), 3)}`, 'Üç düğümlü karmaşık doğrusal sistemin çözümü'],
+    ['−3 dB bandı (yüksüz)', `${fmt(TT.f0 * (Math.sqrt(5) - 2), 0)} – ${fmt(TT.f0 * (Math.sqrt(5) + 2), 0)} Hz`, 'x = √5 ∓ 2: Q = 1/4'],
+  ],
+  procedure: [
+    '1. Jeneratörü 1 V tepe sinüse ayarla; CH1 = giriş, CH2 = süzgeç çıkışı.',
+    `2. Frekansı f₀/4, f₀/2, f₀ (${fmt(TT.f0, 0)} Hz), 2f₀ ve 4f₀ yap; her birinde CH2/CH1 tepe-tepe oranını ölç.`,
+    '3. f₀ çevresinde frekansı ±%5 adımlarla değiştirerek en derin noktayı bul; derinliği dB olarak yaz.',
+    '4. f₀/10 ve 10f₀’da kazancın 1’e yaklaştığını doğrula (süzgeç yalnız çentik bölgesini söndürür).',
+    '5. Bir "C (giriş)" kondansatörünü 16,5 nF (+%10) yapıp çentik derinliğinin ve frekansının nasıl değiştiğini ölç.',
+  ],
+  expected: [
+    EXP,
+    ['|H| (f₀/4)', fmt(TT.H(TT.f0 / 4), 3), fmt(S.tt.g025, 3)],
+    ['|H| (f₀/2)', fmt(TT.H(TT.f0 / 2), 3), fmt(S.tt.g05, 3)],
+    ['|H| (f₀)', '0 (−∞ dB)', `${fmt(S.tt.g1, 3)} (${dB(S.tt.g1)})`],
+    ['|H| (2f₀)', fmt(TT.H(2 * TT.f0), 3), fmt(S.tt.g2, 3)],
+    ['|H| (4f₀)', fmt(TT.H(4 * TT.f0), 3), fmt(S.tt.g4, 3)],
+  ],
+  questions: [
+    'Yüksüz twin-T’nin H(jx) ifadesini düğüm denklemlerinden türet ve x = 1’de sıfır olduğunu göster.',
+    'Q = 1/4 neden pratikte yetersizdir? Çıkışı bir gerilim izleyiciyle tamponlayıp R/2 ve 2C’nin ortak ucunu toprak yerine çıkışın k katına bağlayan aktif twin-T’de Q nasıl artar?',
+    '50 Hz şebeke uğultusunu süzmek için R = 10 kΩ ile C ne olmalı? En yakın E6 değerle f₀ kaç olur?',
+    'Bir kondansatör %10 saparsa çentik derinliği neden sonlu kalır? Ayar için hangi elemanı potansiyometre yapardın?',
+    'Twin-T’yi op-amp’ın geri besleme yoluna koyarak bir osilatör (ya da seçici yükselteç) nasıl elde edilir?',
+  ],
+};
+
+const CS_FL = 1 / (2 * Math.PI * (CS.Rin + 50) * 1e-6);
+const CS_REPORT = {
+  aim: 'Gerilim bölücüyle kutuplanmış, kaynağı baypaslı 2N7000 ortak kaynaklı yükseltecin DC çalışma noktasını (I_D, V_DS) ve küçük sinyal kazancını ölçüp kare yasası modeliyle karşılaştırmak.',
+  theory: [
+    'Doymada (V_DS > V_GS − V_th): I_D = (k/2)·(V_GS − V_th)²·(1 + λV_DS); kapı akımı sıfır olduğundan V_G = V_DD·R2/(R1 + R2)',
+    'Kutuplama denklemi: V_G = V_GS + I_D·R_S → I_D için ikinci derece denklem; R_S geri beslemesi I_D’yi V_th dağılımına karşı kararlı kılar',
+    'Küçük sinyal: g_m = k·V_ov = √(2k·I_D), r_o = 1/(λ·I_D)',
+    'Baypaslı: A_v = −g_m·(R_D ∥ R_L ∥ r_o); baypassız: A_v ≈ −g_m·(R_D ∥ R_L)/(1 + g_m·R_S)',
+    'Giriş direnci R1 ∥ R2 (kapı yalıtılmış): BJT’ye göre çok büyük, kuplaj kondansatörü küçük seçilebilir',
+  ],
+  design: [
+    HDR,
+    ['2N7000 modeli', `k = ${fmt(CS.k, 1)} A/V², V_th = ${fmt(CS.vth, 1)} V`, 'Simülatör modelindeki parametreler; λ = 0,01 V⁻¹'],
+    ['V_G', `${fmt(CS.VG, 3)} V`, 'R1 = 1 MΩ, R2 = 330 kΩ: bölücü akımı yalnız 9 µA'],
+    ['I_D ; V_ov', `${fmt(CS.Id * 1000, 2)} mA ; ${fmt(CS.vov * 1000, 0)} mV`, 'Kutuplama denkleminin sayısal (ikiye bölme) çözümü'],
+    ['V_DS', `${fmt(CS.Vds, 2)} V`, `> V_ov: doymada; R_D = 2,2 kΩ, R_S = 470 Ω`],
+    ['g_m ; r_o', `${fmt(CS.gm * 1000, 1)} mS ; ${fmt(CS.ro / 1000, 0)} kΩ`, 'Q noktasından'],
+    ['|A_v| baypaslı ; baypassız', `${fmt(CS.Av, 1)} ; ${fmt(CS.Av0, 2)}`, `R_D ∥ R_L ∥ r_o = ${fmt(CS.Rload / 1000, 2)} kΩ`],
+    ['R_giriş ; f_alt', `${fmt(CS.Rin / 1000, 0)} kΩ ; ${fmt(CS_FL, 2)} Hz`, 'C_giriş = 1 µF yeter; C_S = 220 µF (1 kHz’de 0,7 Ω ≪ 1/g_m)'],
+  ],
+  procedure: [
+    '1. Jeneratör genliğini 0 yap; kondansatörlerin dolması için 2–3 s bekle. I_D (A kademesi) ve V_DS multimetrelerini oku.',
+    '2. V_G ve V_S’yi ölçüp V_GS’yi bul; V_DS > V_GS − V_th (doyma) koşulunu doğrula.',
+    '3. Jeneratörü 1 kHz, 10 mV tepe sinüse ayarla (Baypas kapalı). CH1 = giriş, CH2 = R_L üzerindeki çıkış; kazancı ve 180° faz farkını ölç.',
+    '4. Baypas anahtarını aç ve kazancı yeniden ölç.',
+    '5. Girişi 50 mV’a çıkararak baypaslı durumda çıkıştaki bozulmayı (kare yasası doğrusal olmayışı) gözle.',
+    '6. R2’yi 360 kΩ yapıp I_D’nin ne kadar değiştiğini ölç; V_ov’un küçüklüğünün duyarlılığa etkisini yorumla.',
+  ],
+  expected: [
+    EXP,
+    ['I_D (DC)', `${fmt(CS.Id * 1000, 2)} mA`, `${fmt(S.cs.id, 2)} mA`],
+    ['V_DS (DC)', `${fmt(CS.Vds, 2)} V`, `${fmt(S.cs.vds, 2)} V`],
+    ['|A_v| baypaslı', fmt(CS.Av, 1), fmt(S.cs.av, 1)],
+    ['|A_v| baypassız', fmt(CS.Av0, 2), fmt(S.cs.av0, 2)],
+    ['Giriş–çıkış fazı', '180°', '180° (evirici)'],
+  ],
+  questions: [
+    'Aynı I_D’de BJT’nin g_m’si (I_C/V_T) 2N7000’inkinin kaç katıdır? MOSFET yükselteçlerinin kazancı neden daha düşüktür?',
+    'V_th üretimde 0,8–3 V arasında dağılır. R_S = 0 olsaydı V_th’deki 0,1 V’luk değişim I_D’yi ne kadar değiştirirdi? R_S ile karşılaştır.',
+    'Baypassız kazançta r_o’yu da hesaba kat; ölçtüğün değerin kuramdan biraz büyük çıkmasının nedenini tartış.',
+    'Girişi 50 mV’a çıkarınca çıkışın iki yarısı neden eşit değildir? I_D = (k/2)(V_ov + v_gs)² açılımından ikinci harmoniği bul.',
+    'Bu kat ortak kapılı ya da ortak savaklı (kaynak izleyici) bağlansaydı kazanç ve çıkış direnci ne olurdu?',
+  ],
+};
+
+const BB_REPORT = {
+  aim: 'Ters çeviren buck-boost dönüştürücüde çıkış geriliminin görev oranıyla (D < 0,5 düşürme, D > 0,5 yükseltme) değişimini ve dalgalanmasını ölçmek; ideal ve kayıplı modelle karşılaştırmak.',
+  theory: [
+    'Anahtar iletimdeyken bobin V_g’ye bağlanır ve enerji depolar; kesimdeyken diyot üzerinden yüke boşalır ve çıkışı negatif yönde doldurur',
+    'Volt-saniye dengesi: V_g·D = |V_o|·(1 − D) → V_o = −V_g·D/(1 − D)',
+    'Kayıplı model: D·(V_g − I_L·r_ds) − (1 − D)·(|V_o| + V_F) − I_L·r_L = 0, I_L = |V_o|/(R(1 − D))',
+    'ΔI_L = V_g·D/(L·f_s); çıkış akımı yalnız kesim aralığında beslenir: ΔV_o = I_o·D/(f_s·C)',
+    'Sürekli iletim: R < R_kr = 2L·f_s/(1 − D)²',
+  ],
+  design: [
+    HDR,
+    ['V_g ; f_s', '12 V ; 5 kHz', 'Yüzen kapı sürücüsü: jeneratör GND’si anahtarlama düğümüne (S)'],
+    ['L ; r_L', '4,7 mH ; 0,3 Ω', `ΔI_L (D = 0,4) = ${fmt(BB.dI(0.4) * 1000, 0)} mA < 2·I_L = ${fmt(2 * BB.iL(0.4) * 1000, 0)} mA: sürekli iletim`],
+    ['C ; R', '100 µF ; 100 Ω', `R_kr (D = 0,4) = ${fmt(BB.Rcrit(0.4), 0)} Ω > 100 Ω`],
+    ['V_o ideal (D = 0,4 ; 0,6)', `${sgn(-BB.ideal(0.4), 1)} V ; ${sgn(-BB.ideal(0.6), 1)} V`, '−V_g·D/(1 − D)'],
+    ['V_o kayıplı (D = 0,4 ; 0,6)', `${sgn(-BB.vo(0.4), 2)} V ; ${sgn(-BB.vo(0.6), 2)} V`, 'Schottky V_F ve r_L kayıpları, ikiye bölme ile çözüm'],
+    ['ΔV_o (D = 0,4 ; 0,6)', `${fmt(BB.dV(0.4) * 1000, 0)} mV ; ${fmt(BB.dV(0.6) * 1000, 0)} mV`, 'I_o·D/(f_s·C)'],
+  ],
+  procedure: [
+    '1. Görev oranını %40’a ayarla; V_o multimetresinin (+ ucu çıkışta) negatif okuduğunu doğrula.',
+    '2. Osiloskopta CH1 = anahtarlama düğümü, CH2 = çıkış. Anahtarlama düğümünün +12 V ile −(|V_o| + V_F) arasında gidip geldiğini gözle.',
+    '3. V_o’yu ve CH2’den çıkış dalgalanmasını ölç.',
+    '4. Görev oranını %25, %50, %60 ve %70 yap; her birinde V_o’yu ölçüp ideal ve kayıplı modelle tabloya yaz.',
+    '5. |V_o|–D eğrisini çiz; D = 0,5’te |V_o| ≈ V_g olduğunu, yüksek D’de kayıpların büyüdüğünü göster.',
+    '6. R_yük’ü 470 Ω yap; dalgalanmanın ve sürekli iletim koşulunun değişimini yorumla.',
+  ],
+  expected: [
+    EXP,
+    ['V_o (D = 0,4)', `${sgn(-BB.vo(0.4), 2)} V (ideal −8)`, `${sgn(S.bb.vo40, 2)} V`],
+    ['V_o (D = 0,6)', `${sgn(-BB.vo(0.6), 2)} V (ideal −18)`, `${sgn(S.bb.vo60, 2)} V`],
+    ['ΔV_o (D = 0,4)', `${fmt(BB.dV(0.4) * 1000, 0)} mV`, `${fmt(S.bb.dv40, 0)} mV`],
+    ['ΔV_o (D = 0,6)', `${fmt(BB.dV(0.6) * 1000, 0)} mV`, `${fmt(S.bb.dv60, 0)} mV`],
+  ],
+  questions: [
+    'Buck-boost’ta giriş ve çıkış akımları neden ikisi de darbelidir? Giriş ve çıkış kondansatörü seçimini buck ve boost ile karşılaştır.',
+    'Anahtar ve diyotun gördüğü en büyük gerilim V_g + |V_o|’dur; D = 0,7’de bunu hesapla.',
+    'D → 1’de ideal kazanç sonsuza giderken kayıplı modelde |V_o| neden bir tepe yapıp düşer? Kayıplı denklemden |V_o|(D)’yi çiz.',
+    'Çıkışın toprağa göre negatif olması geri besleme ölçümünde ne sorun çıkarır? Bir evirici op-amp ile nasıl çözülür?',
+    'Aynı işlevi gören SEPIC ve Ćuk dönüştürücülerinin buck-boost’a göre üstünlükleri nelerdir?',
+  ],
+};
+
+const REG_REPORT = {
+  aim: 'LM317 ayarlı regülatörün çıkış gerilimini iki dirençle ayarlamak; giriş/çıkış güçlerinden kaybı ve verimi ölçmek, eklem sıcaklığını hesaplayıp gereken soğutucuyu seçmek ve düşüş gerilimini gözlemek.',
+  theory: [
+    'LM317 OUT–ADJ arasında V_ref = 1,25 V tutar: V_o = V_ref·(1 + R2/R1) + I_ADJ·R2 (I_ADJ ≈ 50 µA)',
+    'Doğrusal regülatörde fazla gerilim ısıya dönüşür: P_D = (V_giriş − V_o)·I_giriş; verim η ≈ V_o/V_giriş',
+    'Isıl devre: T_J = T_A + P_D·(θ_JC + θ_CS + θ_SA); soğutucusuz T_J = T_A + P_D·θ_JA',
+    'Regülasyon için V_giriş − V_o en az düşüş gerilimi kadar (LM317’de ≈ 1,6–2 V) olmalıdır; altında çıkış girişi izler',
+  ],
+  design: [
+    HDR,
+    ['R1 ; R2', '240 Ω ; 750 Ω', 'R1’den 5,2 mA (en az yük akımı ≥ 3,5 mA); R2 E24’ten'],
+    ['V_o', `${fmt(REG.Vo, 2)} V`, '1,25·(1 + 750/240) + 50 µA·750 Ω'],
+    ['I_L ; I_giriş', `${fmt(REG.IL * 1000, 0)} mA ; ${fmt(REG.Iin * 1000, 0)} mA`, 'R_L = 22 Ω (5 W tel sargılı); bölücü ve ADJ akımı eklenir'],
+    ['P_D ; η', `${fmt(REG.Pd, 2)} W ; %${fmt(REG.eta * 100, 1)}`, `(12 − ${fmt(REG.Vo, 2)})·I_giriş`],
+    ['T_J soğutucusuz', `${fmt(REG.Tj0, 0)} °C`, `T_A = 40 °C, θ_JA = 50 °C/W: 125 °C sınırına çok yakın`],
+    ['Gereken θ_SA', `≤ ${fmt(REG.thSA, 0)} °C/W`, 'T_J ≤ 125 °C; θ_JC = 5, θ_CS = 0,5 °C/W (macunlu): küçük bir TO-220 soğutucusu yeter'],
+    ['R2 = 1,5 kΩ’da V_o', `${fmt(REG.Vo2, 2)} V`, 'Ayar aralığının sınanması'],
+  ],
+  procedure: [
+    '1. 12 V girişi aç; I_giriş (10 A jakı), V_giriş ve V_o multimetrelerini oku.',
+    '2. P_giriş = V_giriş·I_giriş, P_çıkış = V_o²/R_L ve P_D = P_giriş − P_çıkış’ı hesapla; uyarı penceresindeki ısınma iletisini not et.',
+    '3. Verimi hesapla ve V_o/V_giriş oranıyla karşılaştır.',
+    '4. R2’yi 1,5 kΩ yap; yeni V_o’yu ölç ve formülle karşılaştır. Sonra 750 Ω’a geri al.',
+    '5. Giriş gerilimini 12 V’tan 6 V’a adım adım düşür; V_o’nun hangi girişte regülasyondan çıktığını (düşüş gerilimini) bul.',
+    '6. Ölçtüğün P_D ile soğutucusuz T_J’yi hesapla ve gereken soğutucu ısıl direncini seç.',
+  ],
+  expected: [
+    EXP,
+    ['V_o (R2 = 750 Ω)', `${fmt(REG.Vo, 2)} V`, `${fmt(S.reg.vo, 2)} V`],
+    ['I_giriş', `${fmt(REG.Iin, 3)} A`, `${fmt(S.reg.iin, 3)} A`],
+    ['P_D', `${fmt(REG.Pd, 2)} W`, `${fmt(S.reg.pd, 2)} W`],
+    ['η', `%${fmt(REG.eta * 100, 1)}`, `%${fmt(S.reg.eta, 1)}`],
+    ['V_o (R2 = 1,5 kΩ)', `${fmt(REG.Vo2, 2)} V`, `${fmt(S.reg.vo2, 2)} V`],
+    ['V_o (V_giriş = 6 V, düşüşte)', `≈ 6 − 1,6 = 4,4 V`, `${fmt(S.reg.vdrop, 2)} V`],
+  ],
+  questions: [
+    'Aynı 5 V / 236 mA yükü %85 verimli bir buck dönüştürücü besleseydi kayıp kaç W olurdu? Pil ömrüne etkisini yorumla.',
+    'R1 neden 240 Ω gibi küçük seçilir? Yük çıkarıldığında (I_L = 0) R1 = 2,4 kΩ olsaydı ne olurdu?',
+    'ADJ ucuna 10 µF kondansatör bağlamak dalgalanma bastırmayı nasıl iyileştirir? Bu durumda koruma diyotu neden gerekir?',
+    'T_A = 60 °C’de aynı yükü taşımak için θ_SA ne olmalı? Termal kapanma devreye girerse çıkışta ne gözlenir?',
+    'LM317’yi R = 1,25 V/I direnciyle sabit akım kaynağı (LED sürücü) olarak bağla; 350 mA için R’yi hesapla.',
+  ],
+};
+
+const PF_REPORT = {
+  aim: 'Endüktif bir yükün (R + L, motor sargısı benzetimi) güç faktörünü ölçmek; paralel kondansatörle düzeltip kaynak akımının ve görünür gücün azaldığını, aktif gücün değişmediğini göstermek.',
+  theory: [
+    'P = V·I·cos φ (W), Q = V·I·sin φ (VAr), S = V·I (VA), S² = P² + Q²; güç faktörü PF = P/S = cos φ',
+    'RL yükte akım gerilimden φ = arctan(X_L/R) geri kalır; Y = 1/(R + jX_L) = G − jB_L',
+    'Paralel C, B_C = ωC kadar sığal susseptans ekler; B_C = B_L olunca kaynak yalnız aktif akım çeker: C = X_L/(ω·(R² + X_L²))',
+    'Kaynak akımı I = V·|G + j(B_C − B_L)|; yük akımı ve aktif güç kondansatörden etkilenmez',
+  ],
+  design: [
+    HDR,
+    ['Yük', '47 Ω + 150 mH (r_L = 2 Ω)', `X_L = ωL = ${fmt(PF.XL, 1)} Ω ≈ R: φ ≈ ${fmt(PF.a.phi, 0)}°`],
+    ['PF (düzeltmesiz)', fmt(PF.a.pf, 3), `cos(arctan(${fmt(PF.XL, 1)}/49))`],
+    ['Gereken C', `${fmt(PF.Copt * 1e6, 1)} µF`, 'X_L/(ω(R² + X_L²)); seçilen 33 µF / 63 V film (kutupsuz)'],
+    ['P ; Q ; S (düzeltmesiz)', `${fmt(PF.a.P, 2)} W ; ${fmt(PF.a.Q, 2)} VAr ; ${fmt(PF.a.S, 2)} VA`, `V_yük = ${fmt(PF.a.V, 2)} V (kaynak 0,2 Ω + şönt 1 Ω düşümü)`],
+    ['Akım ölçümü', '1 Ω şönt + AC voltmetre', 'V_şönt (V) = I (A); ampermetre DC okur, AC için şönt kullanılır'],
+  ],
+  procedure: [
+    '1. "Düzeltme" anahtarı açıkken I (şönt), V_yük ve V_R multimetrelerini (V∿, RMS) oku.',
+    '2. Yük akımını I_R = V_R/R’den bul; P = I_R²·(R + r_L), S = V_yük·I ve PF = P/S’yi hesapla.',
+    '3. Osiloskopta CH1 (şönt üstü, akım) ile CH2 (şebeke) arasındaki zaman farkından φ’yi ölç ve cos φ ile karşılaştır.',
+    '4. "Düzeltme" anahtarını kapat; ölçümleri yinele. I’nın düştüğünü, V_R’nin (aktif gücün) değişmediğini doğrula.',
+    '5. Güç üçgenini düzeltmeden önce ve sonra çiz; kondansatörün sağladığı reaktif gücü (Q_C = V²ωC) hesapla.',
+    '6. C’yi 47 µF yapıp aşırı düzeltmede PF’nin yeniden düştüğünü ve akımın öne geçtiğini göster.',
+  ],
+  expected: [
+    EXP,
+    ['V_yük', `${fmt(PF.a.V, 2)} V`, `${fmt(S.pf.v, 2)} V`],
+    ['I (düzeltmesiz)', `${fmt(PF.a.I, 4)} A`, `${fmt(S.pf.ia, 4)} A`],
+    ['I (C = 33 µF)', `${fmt(PF.b.I, 4)} A`, `${fmt(S.pf.ib, 4)} A`],
+    ['PF (düzeltmesiz)', fmt(PF.a.pf, 3), fmt(S.pf.pfa, 3)],
+    ['PF (düzeltmeli)', fmt(PF.b.pf, 3), fmt(S.pf.pfb, 3)],
+  ],
+  questions: [
+    'Kaynak akımı %28 azalınca hat kayıpları (I²R) yüzde kaç azalır? Elektrik dağıtım şirketleri neden reaktif güç cezası uygular?',
+    'Kondansatör seri bağlansaydı ne olurdu? Neden düzeltme her zaman yüke paralel yapılır?',
+    '230 V / 50 Hz şebekede 1 kW, PF = 0,7 bir motoru PF = 0,95’e çıkarmak için gereken C’yi hesapla.',
+    'Doğrultuculu (kondansatör girişli) yüklerde PF neden kondansatörle düzeltilemez? Bozulma (harmonik) güç faktörünü açıkla.',
+    'Üç fazlı bir tesiste kompanzasyon kondansatörleri yıldız ve üçgen bağlandığında gereken kapasitans oranı nedir?',
+  ],
+};
+
+const ONF_REPORT = {
+  aim: 'Arduino ile histerezisli aç-kapa (bang-bang) denetimini birinci derece RC tesiste (ısıtıcı benzetimi) uygulamak; kalıcı salınımın genliğini ve periyodunu ölçüp sürekli ve ayrık modelle karşılaştırmak.',
+  theory: [
+    'Aç-kapa denetleyici: y < ALT ise u = 1, y > ÜST ise u = 0; arada son durum korunur (histerezis bandı)',
+    'Tesis birinci derecedir: τ = (R ∥ R_y)·C, açıkken y → y_∞ = V_OH·R_y/(R + R_y), kapalıyken y → 0',
+    'Isınma süresi t_on = τ·ln((y_∞ − y_alt)/(y_∞ − y_üst)); soğuma süresi t_off = τ·ln(y_üst/y_alt); T = t_on + t_off',
+    'Örnekleme (T_s) gecikmesi y’nin eşikleri aşmasına izin verir: genlik bandı büyür ve periyot uzar',
+    'Histerezis olmasaydı (ALT = ÜST) denetleyici örnekleme hızında açılıp kapanırdı (röle/kontaktör yıpranması)',
+  ],
+  design: [
+    HDR,
+    ['R ; R_y ; C', '10 kΩ ; 10 kΩ ; 100 µF', `τ = ${fmt(ONF.tau, 2)} s (ısıl kütle), y_∞ = ${fmt(ONF.yinf, 2)} V`],
+    ['ALT ; ÜST', `${ONF.lo} ; ${ONF.hi} (ADC)`, `${fmt(ONF.vlo, 3)} V ; ${fmt(ONF.vhi, 3)} V — bant ≈ 0,29 V`],
+    ['V_OH', `${fmt(ONF.Voh, 2)} V`, 'Pin 25 Ω çıkış direnci, LED kolu ≈ 3,4 mA çeker'],
+    ['t_on ; t_off', `${fmt(ONF.ton * 1000, 0)} ms ; ${fmt(ONF.toff * 1000, 0)} ms`, 'Sürekli zaman çözümü'],
+    ['T ; görev oranı', `${fmt(ONF.T * 1000, 0)} ms ; %${fmt(ONF.duty * 100, 0)}`, 'Ortalama sıcaklığı tutmak için gereken ısıtıcı gücü oranı'],
+    ['T (ayrık model)', `${fmt(ONF_M.T * 1000, 0)} ms`, `T_s = 10 ms örneklemeli benzetim: y ${ONF_M.lo}…${ONF_M.hi}`],
+  ],
+  procedure: [
+    '1. Kodu yükle ve çalıştır; Seri Çizici’de y ve u eğrilerini izle, osiloskopta CH1 = y (kondansatör), CH2 = D8.',
+    '2. Kalıcı salınım oturduktan sonra (≈ 3 s) y’nin en küçük ve en büyük değerini oku; eşiklerle karşılaştır.',
+    '3. Art arda on açılma anından ortalama periyodu ve her periyottaki açık kalma süresini ölç.',
+    '4. ALT/ÜST eşiklerini 370/390 yaparak bandı daralt; periyodun ve anahtarlama sayısının nasıl değiştiğini ölç.',
+    '5. delay(10) satırını delay(50) yap; örnekleme gecikmesinin genliği büyüttüğünü göster.',
+    '6. R_y’yi 4,7 kΩ yap (ısı kaybı arttı): y_∞ ayar noktasının altına düşer mi? Denetleyici ne yapar?',
+  ],
+  expected: [
+    EXP,
+    ['y en küçük (ADC)', `${ONF.lo} (ayrık model ${ONF_M.lo})`, String(S.onf.lo)],
+    ['y en büyük (ADC)', `${ONF.hi} (ayrık model ${ONF_M.hi})`, String(S.onf.hi)],
+    ['Periyot T', `${fmt(ONF.T * 1000, 0)} ms (ayrık model ${fmt(ONF_M.T * 1000, 0)} ms)`, `${fmt(S.onf.T * 1000, 0)} ms`],
+  ],
+  questions: [
+    'Sürekli model T’yi neden ayrık modelden ve ölçümden kısa verir? Örnekleme gecikmesini her eşik geçişine ekleyerek düzeltilmiş T’yi hesapla.',
+    'Gerçek bir ısıtıcıda ölü zaman (sensör gecikmesi) da vardır. Ölü zaman genliği nasıl etkiler?',
+    'Bu tesisi PI denetleyiciyle PWM üzerinden sürmek ile aç-kapa sürmeyi enerji, kalıcı hata ve aktüatör ömrü açısından karşılaştır.',
+    'Kombi, buzdolabı ve ütü termostatlarında histerezis bandı neden birkaç °C seçilir?',
+    'Bant sıfıra giderken anahtarlama frekansı ne olur? Tanımlayıcı fonksiyon yöntemiyle salınım koşulunu tartış.',
+  ],
+};
+
+const ID_REPORT = {
+  aim: 'Bilinmeyen bir birinci derece tesisin (RC benzetimi) açık çevrim basamak cevabını Arduino ile kaydedip kazancını (K) ve zaman sabitini (τ) bulmak; devre elemanlarından hesaplanan değerlerle karşılaştırmak.',
+  theory: [
+    'Birinci derece tesis: τ·dy/dt + y = K·u; G(s) = K/(τs + 1)',
+    'Basamak cevabı: y(t) = K·Δu·(1 − e^(−t/τ)); t = τ’da son değerin %63,2’si, 3τ’da %95, 4τ’da %98’i',
+    'Kalıcı kazanç K = Δy/Δu (ADC birimi / PWM birimi); zaman sabiti %63,2 noktasından ya da ln(1 − y/y_∞) doğrusunun eğiminden',
+    'Yükselme süresi (%10 → %90) t_r = τ·ln 9 ≈ 2,2τ; %2 yerleşme t_s = τ·ln 50 ≈ 3,9τ',
+    'Bu RC tesiste K = (R_y/(R + R_y))·1023/255 ve τ = (R ∥ R_y)·C — tanılanan model kuram ile doğrulanabilir',
+  ],
+  design: [
+    HDR,
+    ['R ; R_y ; C', '22 kΩ ; 47 kΩ ; 22 µF', `τ = (22k ∥ 47k)·22 µF = ${fmt(ID.tau * 1000, 0)} ms`],
+    ['K', `${fmt(ID.K, 3)} ADC/PWM`, `R_y/(R + R_y) = ${fmt(ID.kv, 3)}; 10 bit ADC / 8 bit PWM ölçeği 1023/255`],
+    ['Basamak', `u: 0 → ${ID.u} (t = ${ID.t0} s)`, `y_∞ = K·${ID.u} = ${fmt(ID.yinf, 0)} ADC (${fmt(ID.Vinf, 2)} V)`],
+    ['Örnekleme', `${fmt(ID.Ts * 1000, 0)} ms`, `τ/T_s ≈ ${fmt(ID.tau / ID.Ts, 0)}: τ yeterli çözünürlükle okunur`],
+    ['t_r ; t_s', `${fmt(ID.tr * 1000, 0)} ms ; ${fmt(ID.ts * 1000, 0)} ms`, 'τ·ln 9 ; τ·ln 50'],
+  ],
+  procedure: [
+    '1. Kodu yükle ve çalıştır; Seri Çizici’de y(t)’yi izle. Seri monitörden t, u, y satırlarını kaydet.',
+    '2. Basamaktan önceki y değerini (≈ 0) ve 3 s sonraki son değeri (y_∞) oku; K = Δy/Δu’yu hesapla.',
+    '3. y’nin 0,632·y_∞’ye ulaştığı anı bul; basamak anından farkı τ’dur.',
+    '4. Doğrulama: ln(1 − y/y_∞)–t grafiğini çiz; eğim −1/τ olmalı. İki τ kestirimini karşılaştır.',
+    '5. %10 ve %90 noktalarından t_r’yi ölç ve 2,2τ ile karşılaştır.',
+    '6. U değerini 100 yaparak basamağı yinele; K’nın değişmediğini (doğrusallık) doğrula.',
+  ],
+  expected: [
+    EXP,
+    ['y_∞ (ADC)', fmt(ID.yinf, 0), String(S.id.yinf)],
+    ['K = Δy/Δu', fmt(ID.K, 3), fmt(S.id.yinf / ID.u, 3)],
+    ['τ (%63,2 noktası)', `${fmt(ID.tau * 1000, 0)} ms`, `${fmt(S.id.tau * 1000, 0)} ms`],
+  ],
+  questions: [
+    'Ölçtüğün K kuramdan biraz küçüktür. Pinin 25 Ω çıkış direnci ve PWM’in simülasyonda ortalamayla modellenmesi bu farkı açıklar mı? Hesapla.',
+    'Yalnız %63,2 noktasından bulunan τ gürültüye neden duyarlıdır? Logaritmik doğru uydurma bunu nasıl azaltır?',
+    'Tanıladığın modelle bir PI denetleyiciyi kutup–sıfır götürme yöntemiyle (T_i = τ) tasarla; kapalı çevrim zaman sabitini 0,1 s yapmak için K_p ne olmalı?',
+    'Tesiste ölü zaman (ör. 50 ms) olsaydı basamak cevabından nasıl ayırt ederdin? Ziegler–Nichols tepki eğrisi yöntemini açıkla.',
+    'Örnekleme periyodu 200 ms olsaydı τ ne kadar doğru kestirilebilirdi?',
+  ],
+};
+
+const FA_REPORT = {
+  aim: 'Tam toplayıcının doğruluk tablosunu çıkarıp toplam ve elde fonksiyonlarını XOR/VE/VEYA kapılarıyla gerçekleştirmek; sekiz giriş birleşiminin hepsini sınamak.',
+  theory: [
+    'Toplam: S = A ⊕ B ⊕ Cᵢ (tek sayıda 1 varsa 1); elde: C_o = A·B + Cᵢ·(A ⊕ B)',
+    'Üret (G = A·B) ve yay (P = A ⊕ B) sinyalleri: C_o = G + P·Cᵢ — ileri eldeli toplayıcıların temeli',
+    'n bitlik dalgalı eldeli toplayıcıda en kötü gecikme ≈ n·t_elde',
+    'LED akımı: I = (V_OH − V_F)/R; 74HC çıkışı birkaç mA’de V_OH ≈ 4,7 V verir',
+  ],
+  design: [
+    HDR,
+    ['Kapılar', '74HC86 (XOR), 74HC08 (VE), 74HC32 (VEYA)', 'İki XOR, iki VE, bir VEYA: 3 entegre; kullanılmayan girişler toprağa'],
+    ['Girişler', 'DIP anahtar + 10 kΩ aşağı çekme', 'Anahtar açıkken giriş kararlı 0 (CMOS girişi boşta bırakılmaz)'],
+    ['LED direnci', '330 Ω', `I_LED ≈ (4,7 − ${fmt(FA.VF, 1)})/330 ≈ ${fmt(((4.7 - FA.VF) / FA.Rled) * 1000, 1)} mA`],
+    ['Sınama', '8 birleşim', 'A, B, Cᵢ = 000 … 111'],
+  ],
+  procedure: [
+    '1. 5 V’u aç. DIP anahtarlarını 000 yap; iki LED’in de sönük olduğunu doğrula.',
+    '2. A, B, Cᵢ’yi ikili sayma sırasıyla 001’den 111’e kadar değiştir; her adımda S ve C_o LED’lerini doğruluk tablosuna yaz.',
+    '3. Tablonun S = A ⊕ B ⊕ Cᵢ ve C_o = AB + Cᵢ(A ⊕ B) ile örtüştüğünü göster.',
+    '4. Mantık probuyla P = A ⊕ B ve G = A·B ara sinyallerini her birleşimde ölç.',
+    '5. LED akımlarını ölçüp V_OH’yi kestir.',
+  ],
+  expected: [
+    EXP,
+    ['S (000…111 sırasıyla)', [0, 1, 2, 3, 4, 5, 6, 7].map((n) => FA.sum((n >> 2) & 1, (n >> 1) & 1, n & 1)).join(''), '01101001'],
+    ['C_o (000…111 sırasıyla)', [0, 1, 2, 3, 4, 5, 6, 7].map((n) => FA.cout((n >> 2) & 1, (n >> 1) & 1, n & 1)).join(''), '00010111'],
+    ['I_LED (S, yeşil ; C_o, kırmızı)', `≈ ${fmt(((4.7 - FA.VF) / FA.Rled) * 1000, 1)} mA`, `${fmt(S.fa.iS, 1)} mA ; ${fmt(S.fa.iC, 1)} mA`],
+  ],
+  questions: [
+    'C_o’nun A, B, Cᵢ’nin çoğunluk fonksiyonu olduğunu Karnaugh haritasıyla göster ve en sade VE–VEYA biçimini yaz.',
+    'Bu devreden dört tane kullanarak 4 bitlik toplayıcı kur; 0111 + 0001 işleminde elde kaç kapıdan geçer?',
+    'Tam toplayıcıyı yalnız 74HC00 (NAND) kapılarıyla gerçekleştir; kaç kapı gerekir?',
+    'İki tümleyen sayılarla çıkarma için B girişlerine XOR ve Cᵢ = 1 eklemenin neden yettiğini açıkla.',
+    'Taşma (overflow) bayrağı işaretli toplamada nasıl üretilir?',
+  ],
+};
+
+const JC_REPORT = {
+  aim: 'Seri girişli kaydırmalı yazmacın (74HC164) son çıkışını evirip girişe vererek 4 bitlik Johnson (bükümlü halka) sayıcı kurmak; 2n = 8 durumlu diziyi ve çıkış frekansını doğrulamak.',
+  theory: [
+    'Kaydırmalı yazmaçta her saat kenarında Q_A ← giriş, Q_B ← Q_A, …; giriş = Q̅_D olunca 1’ler dolar, sonra 0’lar dolar',
+    'n bitlik Johnson sayıcı 2n durumludur (halka sayıcı n): 0000 → 1000 → 1100 → 1110 → 1111 → 0111 → 0011 → 0001',
+    'Her çıkış f_saat/(2n) frekanslı, %50 görev oranlı kare dalgadır; ardışık çıkışlar 360°/(2n) faz kaymalıdır',
+    'Her durum yalnız iki komşu bitle (2 girişli VE) çözülebilir; geçişlerde tek bit değiştiği için çözücüde aksaklık (glitch) olmaz',
+    '555 kararsız saat: f = 1,44/((R_A + 2R_B)·C)',
+  ],
+  design: [
+    HDR,
+    ['Saat (555)', `${fmt(JC.f, 2)} Hz`, 'R_A = 10 kΩ, R_B = 68 kΩ, C = 4,7 µF: durumlar gözle izlenebilsin'],
+    ['Durum sayısı', String(JC.states), '2n, n = 4 (Q_A…Q_D kullanıldı)'],
+    ['Q_D frekansı', `${fmt(JC.fout, 3)} Hz`, 'f_saat/8'],
+    ['Geri besleme', '74HC04: A = B = Q̅_D', '164’ün A·B veri girişlerinin ikisi de aynı sinyale bağlı; CLR̅ = 1'],
+  ],
+  procedure: [
+    '1. 5 V’u aç; LED’lerin 0000’dan başlayıp her saat darbesinde bir 1 daha yaktığını izle.',
+    '2. Sekiz saat darbesi boyunca Q_A…Q_D durumlarını tabloya yaz; dizinin tekrarladığını doğrula.',
+    '3. Osiloskopta CH1 = saat, CH2 = Q_D; Q_D’nin periyodunun 8 saat periyodu olduğunu ölç.',
+    '4. Q_A ve Q_C’nin faz farkını (90°) ölç.',
+    '5. Q̅_D yerine Q_D’yi doğrudan geri besle (evirici yok): devre ne yapar? Halka sayıcı için ne gerekir?',
+  ],
+  expected: [
+    EXP,
+    ['Durum dizisi (Q_A Q_B Q_C Q_D)', JC.seq.map(bits4).concat('0000').join('→'), S.jc.seq],
+    ['Saat frekansı', `${fmt(JC.f, 2)} Hz`, `${fmt(S.jc.f, 2)} Hz`],
+    ['Q_D frekansı', `${fmt(JC.fout, 3)} Hz`, `${fmt(S.jc.f / 8, 3)} Hz`],
+  ],
+  questions: [
+    '4 bitlik Johnson sayıcının 16 durumdan 8’i kullanılmaz. 0100 gibi geçersiz bir durumdan başlarsa ne olur? Kendi kendini düzelten geri besleme öner.',
+    '8 durumun her birini 2 girişli VE kapılarıyla çözen ifadeleri yaz.',
+    'Johnson sayıcı ile 3 fazlı (120°) kare dalga üretmek için kaç bit gerekir?',
+    'Aynı işi 74HC74 flip-flop’larıyla yapmak ile 74HC164 kullanmayı entegre sayısı ve kablolama açısından karşılaştır.',
+    'CD4017 onluk sayıcının içinde 5 bitlik Johnson sayıcı ve çözücü bulunur; çıkış sayısını açıkla.',
+  ],
+};
+
+const ADC_REPORT = {
+  aim: 'Arduino’nun 10 bitlik ardışık yaklaşımlı ADC’siyle bilinen gerilimleri ölçüp niceleme adımını (LSB) ve niceleme hatasını incelemek; ham kodu gerilime dönüştürmek.',
+  theory: [
+    'n bitlik ADC: N = ⌊2ⁿ·V/V_ref⌋, 0 ≤ N ≤ 2ⁿ − 1; LSB = V_ref/2ⁿ',
+    'Ardışık yaklaşım (SAR): MSB’den başlayarak n karşılaştırmada ikili arama; örnekle-tut kondansatörü dönüşüm boyunca girişi sabit tutar',
+    'Niceleme hatası ±½ LSB (yuvarlamalı) ya da 0…1 LSB (kesmeli); düzgün dağılımlı hatanın RMS’i LSB/√12',
+    'İdeal SNR = 6,02·n + 1,76 dB; giriş kaynağının çıkış direnci küçük (≤ 10 kΩ) olmalı ya da girişe kondansatör konmalı',
+  ],
+  design: [
+    HDR,
+    ['V_ref ; n', '5 V ; 10 bit', `LSB = ${fmt(ADC.lsb * 1000, 3)} mV`],
+    ['Niceleme gürültüsü', `${fmt(ADC.qrms * 1000, 2)} mV_rms`, 'LSB/√12'],
+    ['İdeal SNR', `${fmt(ADC.snr, 1)} dB`, '6,02·10 + 1,76'],
+    ['Kaynak', '10 kΩ potansiyometre + 100 nF', 'Thevenin direnci ≤ 2,5 kΩ; örnekle-tut kondansatörünü hızlı doldurur'],
+    ['Gerilim hesabı', 'mV = N·5000/1024', 'Tam sayı (long) aritmetiği: taşmayı önler'],
+  ],
+  procedure: [
+    '1. Kodu yükle; potansiyometreyi %12’ye ayarla. Multimetrenin V_A0 okuması ile seri monitördeki N ve mV’yi kaydet.',
+    '2. Potansiyometreyi %37, %50 ve %81’e getirip ölçümleri yinele.',
+    '3. Her noktada kuramsal N = ⌊1024·V/5⌋’i hesapla; ölçülen N ile farkın en çok 1 LSB olduğunu göster.',
+    '4. Hesaplanan mV ile multimetre değeri arasındaki farkı LSB cinsinden yaz (niceleme hatası).',
+    '5. Potansiyometreyi en küçük adımla çevirerek N’nin bir artması için gereken gerilim değişimini (≈ 4,9 mV) ölç.',
+    '6. analogReference(INTERNAL) (1,1 V) kullanılsaydı LSB ve ölçüm aralığı ne olurdu? Hesapla.',
+  ],
+  expected: [
+    EXP,
+    ...ADC.pos.map((p, i) => [`N (%${p} → ${fmt(ADC.v(p), 3)} V)`, String(ADC.N(ADC.v(p))), `${S.adc.n[i]} (±1 LSB)`]),
+    ['LSB', `${fmt(ADC.lsb * 1000, 3)} mV`, `${fmt(ADC.lsb * 1000, 3)} mV`],
+  ],
+  questions: [
+    'Simülatör N = round(1023·V/5) kullanır, AVR veri sayfası ⌊1024·V/5⌋ verir. İki tanım arasındaki en büyük fark kaç LSB’dir? Hangi gerilimlerde ortaya çıkar?',
+    'Aynı gerilimi 16 kez okuyup ortalamak (aşırı örnekleme) çözünürlüğü kaç bit artırır? Bunun için girişte hangi koşul (gürültü) gerekir?',
+    '0–20 mA akım döngüsünü 250 Ω dirençle ölçerken 1 LSB kaç µA’e karşılık gelir?',
+    'Potansiyometre 1 MΩ olsaydı örnekle-tut kondansatörünün (14 pF) dolma süresi neden sorun olurdu?',
+    'ADC’yi bir sıcaklık sensörüyle (LM35, 10 mV/°C) kullanırken çözünürlük kaç °C’dir? Nasıl iyileştirilir?',
+  ],
+};
+
+const FM_REPORT = {
+  aim: 'Dış kesme (INT0) ile bir sinyalin yükselen kenarlarını sayan, 1 s kapı süreli frekans ölçer yapmak; ISR kurallarını (kısa ISR, volatile, atomik okuma) uygulamak ve ölçüm çözünürlüğünü incelemek.',
+  theory: [
+    'Kesme: donanım olayı (D2’de yükselen kenar) ana programı durdurur, ISR çalışır ve kalınan yere dönülür',
+    'ISR kısa tutulur (yalnız sayaç++); ISR ile ana döngünün paylaştığı değişken volatile tanımlanır',
+    'Çok baytlı değişken (long) okunurken kesmeler kapatılır (noInterrupts) — okuma atomik olur',
+    'Kapı süresi T_g’de sayılan kenar sayısı N: f = N/T_g; çözünürlük ±1 sayım = ±1/T_g Hz',
+    'Düşük frekansta periyot ölçmek (iki kenar arası micros()) daha hassastır; geçiş frekansı f ≈ √(f_saat/T_g)’dir',
+  ],
+  design: [
+    HDR,
+    ['Kapı süresi', `${FM.gate} s`, `Çözünürlük ±${fmt(FM.res, 0)} Hz`],
+    ['Giriş', 'D2 (INT0), 1 kΩ seri direnç', 'Jeneratör 0–5 V kare dalga; seri direnç pinin koruma diyotlarını sınırlar'],
+    ['Sınama frekansları', `${FM.f1} Hz ; ${FM.f2} Hz`, 'Biri düşük, biri orta frekans'],
+    ['millis() kapısı', 'kapi += 1000', 'Kapı sınırı kaymaz: döngü gecikmeleri birikmez'],
+  ],
+  procedure: [
+    `1. Jeneratörü ${FM.f1} Hz, 0–5 V kare dalgaya ayarla; seri monitörde ilk satırı yok say (kısmi kapı), sonraki değerleri kaydet.`,
+    `2. Frekansı ${FM.f2} Hz’e çıkar; iki kapı sonra okunan değeri kaydet.`,
+    '3. Frekansı 2,5 kHz’e çıkar; ölçümün hâlâ doğru olduğunu göster.',
+    '4. Kodda RISING yerine CHANGE kullan; okunan değerin iki katına çıktığını açıkla.',
+    '5. Kapı süresini 100 ms yap ve 37 Hz’i yeniden ölç: çözünürlüğün ±10 Hz’e düştüğünü göster.',
+    '6. ISR içine Serial.print eklemenin neden yanlış olduğunu tartış.',
+  ],
+  expected: [
+    EXP,
+    [`f (${FM.f1} Hz giriş)`, `${FM.f1} ± 1 Hz`, `${S.fm.f1} Hz`],
+    [`f (${FM.f2} Hz giriş)`, `${FM.f2} ± 1 Hz`, `${S.fm.f2} Hz`],
+    ['İlk kapı (kısmi)', 'eksik sayım', 'eksik sayım'],
+  ],
+  questions: [
+    '37 Hz’i ±0,01 Hz çözünürlükle ölçmek için kapı süresi ne olmalıdır? Bunun yerine periyot ölçümü önerip micros() çözünürlüğüyle (4 µs) hatayı hesapla.',
+    'sayac neden volatile olmalıdır? Derleyici iyileştirmesinin ana döngüde neye yol açabileceğini açıkla.',
+    'noInterrupts() olmadan 4 baytlık sayacın okunması sırasında kesme gelirse hangi hatalı değerler okunabilir?',
+    'Mekanik bir anahtarın kenarlarını saymak istesek sıçrama (bounce) yüzünden ne olur? Donanım ve yazılım çözümü öner.',
+    'Uno’nun INT0 kesmesiyle sayılabilecek en yüksek frekansı ISR süresine (≈ 5 µs) göre kestir.',
+  ],
+};
+
+const MAJ_REPORT = {
+  aim: 'Üç girişli çoğunluk (oylama) fonksiyonunu doğruluk tablosu ve Karnaugh haritasıyla sadeleştirmek; iki düzeyli NAND–NAND yapısıyla gerçekleştirip sınamak.',
+  theory: [
+    'Çoğunluk: en az iki giriş 1 ise F = 1; mintermler Σm(3, 5, 6, 7)',
+    'Karnaugh haritasında üç ikili grup: F = AB + BC + AC (en sade çarpımlar toplamı)',
+    'De Morgan: AB + BC + AC = ((AB)′·(BC)′·(AC)′)′ — iki düzeyli VE–VEYA yapısı NAND–NAND’a dönüşür',
+    'NAND evrenseldir: her Boole fonksiyonu yalnız NAND kapılarıyla kurulabilir',
+  ],
+  design: [
+    HDR,
+    ['Birinci düzey', '74HC00: (AB)′, (BC)′, (AC)′', 'Üç adet 2 girişli NAND; dördüncü kapının girişleri toprakta'],
+    ['İkinci düzey', '74HC10: üç girişli NAND', 'F = ((AB)′(BC)′(AC)′)′'],
+    ['Girişler', 'DIP anahtar + 10 kΩ aşağı çekme', 'A, B, C oyları'],
+    ['Çıkış', 'Yeşil LED + 330 Ω', 'F = 1: öneri kabul'],
+  ],
+  procedure: [
+    '1. Doğruluk tablosunu doldur ve Karnaugh haritasında grupları çizerek F’yi sadeleştir.',
+    '2. 5 V’u aç; DIP anahtarlarıyla ABC = 000 … 111 birleşimlerini sırayla uygula ve LED’i tabloya yaz.',
+    '3. Mantık probuyla birinci düzey NAND çıkışlarını her birleşimde ölç; De Morgan dönüşümünü doğrula.',
+    '4. Gecikmeyi tartış: her yol iki kapıdan geçer (iki düzeyli mantık).',
+    '5. Aynı fonksiyonu tam toplayıcının elde çıkışıyla karşılaştır.',
+  ],
+  expected: [
+    EXP,
+    ['F (000…111 sırasıyla)', [0, 1, 2, 3, 4, 5, 6, 7].map((n) => MAJ.f((n >> 2) & 1, (n >> 1) & 1, n & 1)).join(''), S.maj.table],
+    ['Kapı sayısı / entegre', '3 × NAND2 + 1 × NAND3 / 2', '2 entegre'],
+  ],
+  questions: [
+    'F’yi çarpımlar toplamı yerine toplamlar çarpımı biçiminde (Karnaugh’ta 0’ları gruplayarak) yaz ve NOR–NOR ile gerçekleştir.',
+    'Beş girişli çoğunluk fonksiyonu için kaç çarpım terimi gerekir?',
+    'Üçlü yedekli (TMR) sistemlerde çoğunluk kapısı neden kullanılır? Kapının kendisi arızalanırsa ne olur?',
+    '74HC10 yerine yalnız 74HC00 kullanılsaydı üç girişli NAND nasıl elde edilirdi? Gecikme nasıl değişir?',
+    'Bu devrenin çıkışının tam toplayıcının elde çıkışıyla aynı olmasının nedeni nedir?',
+  ],
+};
+
+export const META = {
+  'Thevenin eşdeğeri ve maksimum güç aktarımı': {
+    lvl: 3,
+    lesson: 'l14-maxguc',
+    desc: `12 V, 1k / 2,2k / 470 Ω’luk ağın Thevenin eşdeğeri açık ve kısa devre ölçümüyle bulunur: V_th = ${fmt(THV.Vth)} V, R_th ≈ ${fmt(THV.Rth, 0)} Ω. R_L = 1,2 kΩ’da yük gücü en büyük (≈ ${fmt(THV.Pmax * 1000, 1)} mW).`,
+    report: THV_REPORT,
+  },
+  'Villard–Greinacher gerilim katlayıcı': {
+    lvl: 3,
+    lesson: 'l17-kirpici',
+    desc: `C1–D1 kenetleyici ve D2–C2 tepe dedektörü 10 V tepe, 1 kHz sinüsü ≈ 2·(V_m − V_D) DC’ye katlar: 100 kΩ yükte ≈ ${fmt(S.dbl.vo, 1)} V ve ≈ ${fmt(DBL.dV * 1000, 0)} mV dalgalanma.`,
+    report: DBL_REPORT,
+  },
+  'Op-amp ağırlıklı toplayıcı: 3 bitlik DAC': {
+    lvl: 3,
+    lesson: 'l18-toplayici',
+    desc: `TL072 evirici toplayıcıda 10k / 20k / 40,2k ağırlıklı girişler ve DIP anahtarlar 3 bitlik DAC oluşturur; ikinci kat işareti çevirir. LSB ≈ ${fmt(SUM.lsb, 2)} V, tam ölçek ≈ ${fmt(SUM.fs, 2)} V.`,
+    report: SUM_REPORT,
+  },
+  'Twin-T çentik süzgeci': {
+    lvl: 3,
+    lesson: 'l29-suzgec',
+    desc: `R = 10 kΩ, C = 15 nF’lık pasif çift T süzgeç f₀ = 1/(2πRC) ≈ ${fmt(TT.f0, 0)} Hz’i söndürür (≈ ${dB(S.tt.g1)}); f₀/4 ve 4f₀’da kazanç ≈ ${fmt(TT.H(TT.f0 / 4), 2)}.`,
+    report: TT_REPORT,
+  },
+  'Ortak kaynaklı MOSFET yükselteç (2N7000)': {
+    lvl: 3,
+    lesson: 'l17-mosfet',
+    desc: `Bölücü kutuplamalı, kaynağı baypaslı 2N7000 yükselteç: I_D ≈ ${fmt(CS.Id * 1000, 2)} mA, V_DS ≈ ${fmt(CS.Vds, 1)} V; 1 kHz’de kazanç ≈ ${fmt(CS.Av, 0)} (baypas açılınca ≈ ${fmt(CS.Av0, 1)}).`,
+    report: CS_REPORT,
+  },
+  'Ters çeviren buck-boost dönüştürücü (5 kHz)': {
+    lvl: 3,
+    lesson: 'l19-boost',
+    desc: `12 V girişli ayrık buck-boost: IRLZ44N, 4,7 mH, 1N5819, 100 µF, 100 Ω yük. V_o = −V_g·D/(1 − D): D = 0,4’te ≈ ${sgn(S.bb.vo40, 1)} V (ideal −8), D = 0,6’da ≈ ${sgn(S.bb.vo60, 1)} V (ideal −18).`,
+    report: BB_REPORT,
+  },
+  'LM317 regülatör: kayıp, verim ve soğutucu': {
+    lvl: 3,
+    lesson: 'l26-isil',
+    desc: `LM317, 240 Ω / 750 Ω ile 12 V’tan ≈ ${fmt(REG.Vo, 2)} V üretir; 22 Ω yükte ≈ ${fmt(REG.Pd, 1)} W ısı, verim ≈ %${fmt(REG.eta * 100, 0)}. Soğutucusuz T_J ≈ ${fmt(REG.Tj0, 0)} °C: gereken soğutucu θ_SA ≤ ${fmt(REG.thSA, 0)} °C/W.`,
+    report: REG_REPORT,
+  },
+  'Güç faktörü düzeltme (RL yük + kondansatör)': {
+    lvl: 3,
+    lesson: 'l16-pf',
+    desc: `12 V / 50 Hz, 47 Ω + 150 mH yükün güç faktörü ≈ ${fmt(PF.a.pf, 2)}; paralel 33 µF ile 0,99’un üzerine çıkar, kaynak akımı ≈ ${fmt(PF.a.I * 1000, 0)} mA’den ≈ ${fmt(PF.b.I * 1000, 0)} mA’e düşer, aktif güç değişmez.`,
+    report: PF_REPORT,
+  },
+  'Histerezisli aç-kapa denetim (Arduino + RC tesis)': {
+    lvl: 3,
+    lesson: 'l27-geribesleme',
+    desc: `Arduino, τ = ${fmt(ONF.tau, 1)} s’lik RC “ısıtıcı” tesisini ${ONF.lo}/${ONF.hi} ADC eşikleriyle aç-kapa sürer: y bant içinde salınır, periyot ≈ ${fmt(S.onf.T * 1000, 0)} ms (sürekli model ${fmt(ONF.T * 1000, 0)} ms, 10 ms örneklemeli model ${fmt(ONF_M.T * 1000, 0)} ms).`,
+    report: ONF_REPORT,
+  },
+  'Birinci derece tesis tanılama: K ve τ': {
+    lvl: 3,
+    lesson: 'l27-birinci',
+    desc: `Arduino, RC tesise 0 → ${ID.u} PWM basamağı uygulayıp cevabı kaydeder: K = Δy/Δu ≈ ${fmt(ID.K, 2)}, τ ≈ ${fmt(ID.tau * 1000, 0)} ms (%63,2 noktası); ölçülen τ ≈ ${fmt(S.id.tau * 1000, 0)} ms.`,
+    report: ID_REPORT,
+  },
+  '1 bitlik tam toplayıcı (74HC86/08/32)': {
+    lvl: 3,
+    lesson: 'l28-toplayici',
+    desc: 'İki XOR, iki VE ve bir VEYA kapısıyla tam toplayıcı: S = A ⊕ B ⊕ Cᵢ, C_o = AB + Cᵢ(A ⊕ B). DIP anahtarlarla 8 birleşimin hepsi LED’lerde sınanır.',
+    report: FA_REPORT,
+  },
+  '4 bitlik Johnson sayıcı (74HC164)': {
+    lvl: 3,
+    lesson: 'l28-kaydirma',
+    desc: `74HC164’ün Q_D çıkışı 74HC04 ile evrilip girişe verilir: 8 durumlu Johnson dizisi (0000 → 1000 → … → 0001). 555 saati ≈ ${fmt(JC.f, 1)} Hz, Q_D ≈ ${fmt(JC.fout, 2)} Hz.`,
+    report: JC_REPORT,
+  },
+  'Arduino ADC: niceleme ve çözünürlük': {
+    lvl: 3,
+    lesson: 'l31-adc',
+    desc: `Potansiyometre gerilimi 10 bitlik ADC ile okunur: LSB = 5 V/1024 ≈ ${fmt(ADC.lsb * 1000, 2)} mV; ham kod ve hesaplanan mV seri monitörde multimetreyle karşılaştırılır (fark ≤ 1 LSB).`,
+    report: ADC_REPORT,
+  },
+  'Kesme ile frekans ölçer (attachInterrupt)': {
+    lvl: 3,
+    lesson: 'l31-kesme',
+    desc: `D2’ye gelen her yükselen kenar INT0 kesmesinde sayılır; 1 s kapı süresi sonunda sayı = frekans. ${FM.f1} Hz ve ${FM.f2} Hz girişler ±1 Hz çözünürlükle ölçülür.`,
+    report: FM_REPORT,
+  },
+  'Karnaugh ile çoğunluk devresi (yalnız NAND)': {
+    lvl: 3,
+    lesson: 'l19-karnaugh',
+    desc: 'Üç oydan en az ikisi 1 ise LED yanar: Karnaugh ile F = AB + BC + AC, De Morgan ile 74HC00 + 74HC10 NAND–NAND yapısı. 8 birleşimin hepsi sınanır.',
+    report: MAJ_REPORT,
+  },
+};
+
 /** Proje adları ve açıklamalarının İngilizcesi (i18n-extra.js'e bağlı) */
+const EN_TEXT = {
+  'Thevenin eşdeğeri ve maksimum güç aktarımı': [
+    'Thevenin equivalent and maximum power transfer',
+    `The Thevenin equivalent of a 12 V, 1k / 2.2k / 470 Ω network is found from open- and short-circuit measurements: V_th = ${fe(THV.Vth)} V, R_th ≈ ${fe(THV.Rth, 0)} Ω. Load power peaks at R_L = 1.2 kΩ (≈ ${fe(THV.Pmax * 1000, 1)} mW).`,
+  ],
+  'Villard–Greinacher gerilim katlayıcı': [
+    'Villard–Greinacher voltage doubler',
+    `A C1–D1 clamp and a D2–C2 peak detector double a 10 V peak, 1 kHz sine to ≈ 2·(V_m − V_D) DC: ≈ ${fe(S.dbl.vo, 1)} V into 100 kΩ with ≈ ${fe(DBL.dV * 1000, 0)} mV ripple.`,
+  ],
+  'Op-amp ağırlıklı toplayıcı: 3 bitlik DAC': [
+    'Op-amp weighted summer: 3-bit DAC',
+    `A TL072 inverting summer with 10k / 20k / 40.2k binary-weighted inputs and DIP switches forms a 3-bit DAC; a second stage restores the sign. LSB ≈ ${fe(SUM.lsb, 2)} V, full scale ≈ ${fe(SUM.fs, 2)} V.`,
+  ],
+  'Twin-T çentik süzgeci': [
+    'Twin-T notch filter',
+    `A passive twin-T with R = 10 kΩ, C = 15 nF rejects f₀ = 1/(2πRC) ≈ ${fe(TT.f0, 0)} Hz (≈ ${fe(20 * Math.log10(S.tt.g1), 1)} dB); gain at f₀/4 and 4f₀ is ≈ ${fe(TT.H(TT.f0 / 4), 2)}.`,
+  ],
+  'Ortak kaynaklı MOSFET yükselteç (2N7000)': [
+    'Common-source MOSFET amplifier (2N7000)',
+    `Divider-biased 2N7000 amplifier with bypassed source resistor: I_D ≈ ${fe(CS.Id * 1000, 2)} mA, V_DS ≈ ${fe(CS.Vds, 1)} V; gain at 1 kHz ≈ ${fe(CS.Av, 0)} (≈ ${fe(CS.Av0, 1)} with the bypass removed).`,
+  ],
+  'Ters çeviren buck-boost dönüştürücü (5 kHz)': [
+    'Inverting buck-boost converter (5 kHz)',
+    `Discrete buck-boost from 12 V: IRLZ44N, 4.7 mH, 1N5819, 100 µF, 100 Ω load. V_o = −V_g·D/(1 − D): ≈ ${fe(S.bb.vo40, 1)} V at D = 0.4 (ideal −8), ≈ ${fe(S.bb.vo60, 1)} V at D = 0.6 (ideal −18).`,
+  ],
+  'LM317 regülatör: kayıp, verim ve soğutucu': [
+    'LM317 regulator: dissipation, efficiency and heatsink',
+    `An LM317 with 240 Ω / 750 Ω makes ≈ ${fe(REG.Vo, 2)} V from 12 V; with a 22 Ω load it dissipates ≈ ${fe(REG.Pd, 1)} W at ≈ ${fe(REG.eta * 100, 0)} % efficiency. Without a heatsink T_J ≈ ${fe(REG.Tj0, 0)} °C: a heatsink with θ_SA ≤ ${fe(REG.thSA, 0)} °C/W is needed.`,
+  ],
+  'Güç faktörü düzeltme (RL yük + kondansatör)': [
+    'Power factor correction (RL load + capacitor)',
+    `A 47 Ω + 150 mH load on 12 V / 50 Hz has a power factor of ≈ ${fe(PF.a.pf, 2)}; a parallel 33 µF raises it above 0.99 and the source current drops from ≈ ${fe(PF.a.I * 1000, 0)} mA to ≈ ${fe(PF.b.I * 1000, 0)} mA while the real power stays the same.`,
+  ],
+  'Histerezisli aç-kapa denetim (Arduino + RC tesis)': [
+    'Hysteresis on-off control (Arduino + RC plant)',
+    `An Arduino drives a τ = ${fe(ONF.tau, 1)} s RC "heater" plant on/off with ${ONF.lo}/${ONF.hi} ADC thresholds: y oscillates inside the band with a period of ≈ ${fe(S.onf.T * 1000, 0)} ms (continuous model ${fe(ONF.T * 1000, 0)} ms, 10 ms sampled model ${fe(ONF_M.T * 1000, 0)} ms).`,
+  ],
+  'Birinci derece tesis tanılama: K ve τ': [
+    'First-order plant identification: K and τ',
+    `An Arduino applies a 0 → ${ID.u} PWM step to an RC plant and logs the response: K = Δy/Δu ≈ ${fe(ID.K, 2)}, τ ≈ ${fe(ID.tau * 1000, 0)} ms (63.2 % point); measured τ ≈ ${fe(S.id.tau * 1000, 0)} ms.`,
+  ],
+  '1 bitlik tam toplayıcı (74HC86/08/32)': [
+    '1-bit full adder (74HC86/08/32)',
+    'Full adder from two XOR, two AND and one OR gate: S = A ⊕ B ⊕ Cᵢ, C_o = AB + Cᵢ(A ⊕ B). All 8 input combinations are tested on LEDs with DIP switches.',
+  ],
+  '4 bitlik Johnson sayıcı (74HC164)': [
+    '4-bit Johnson counter (74HC164)',
+    `The Q_D output of a 74HC164 is inverted by a 74HC04 and fed back to the input: an 8-state Johnson sequence (0000 → 1000 → … → 0001). 555 clock ≈ ${fe(JC.f, 1)} Hz, Q_D ≈ ${fe(JC.fout, 2)} Hz.`,
+  ],
+  'Arduino ADC: niceleme ve çözünürlük': [
+    'Arduino ADC: quantization and resolution',
+    `A potentiometer voltage is read by the 10-bit ADC: LSB = 5 V/1024 ≈ ${fe(ADC.lsb * 1000, 2)} mV; the raw code and computed mV on the serial monitor are compared with a multimeter (difference ≤ 1 LSB).`,
+  ],
+  'Kesme ile frekans ölçer (attachInterrupt)': [
+    'Interrupt-driven frequency meter (attachInterrupt)',
+    `Every rising edge on D2 is counted in the INT0 interrupt; after a 1 s gate the count equals the frequency. ${FM.f1} Hz and ${FM.f2} Hz inputs are measured with ±1 Hz resolution.`,
+  ],
+  'Karnaugh ile çoğunluk devresi (yalnız NAND)': [
+    'Majority circuit by Karnaugh map (NAND only)',
+    'The LED lights when at least two of three votes are 1: Karnaugh gives F = AB + BC + AC, De Morgan turns it into a 74HC00 + 74HC10 NAND–NAND circuit. All 8 combinations are tested.',
+  ],
+};
 export const EN = {};
+for (const [name, [en, enDesc]] of Object.entries(EN_TEXT)) {
+  EN[name] = en;
+  EN[META[name].desc] = enDesc;
+}
