@@ -956,7 +956,7 @@ const TH_SENSOR = [
   { fig: FIG_GURULTU, caption: 'Gerçek bir devreden beklenen görüntü (temsilî): ham okuma birkaç basamak oynar, son 10 okumanın ortalaması çok daha durgundur.' },
   { p: 'Neden işe yarar? Gürültü rastgeledir: bazı okumalar gerçek değerin biraz üstünde, bazıları biraz altındadır. Toplarken artılar ve eksiler büyük ölçüde birbirini götürür, gerçek değer ise her okumada aynı yönde birikir. √N kuralı kazancın giderek küçüldüğünü söyler: 10 okuma gürültüyü yaklaşık ' + fmt(Math.sqrt(10), 1) + ' kat, 100 okuma ancak 10 kat azaltır. Bedeli zamandır: okuma sayısı arttıkça sonuç gecikir ve hızlı değişimler de yumuşayıp kaybolur.' },
   { code: 'long toplam = 0;\nfor (int i = 0; i < 10; i++) toplam += analogRead(A0);\nint ort = toplam / 10;\nint yuzde = map(ort, 0, 1023, 0, 100);' },
-  { box: 'tip', text: 'Toplamı `long` tut: 64 tane 1023’ün toplamı bile int sınırını (32 767) aşar.' },
+  { box: 'tip', text: 'Toplamı `long` tut: en büyük okuma 1023 olduğundan ' + (SEN_NMAX + 1) + ' tane 1023’ün toplamı (' + fmt((SEN_NMAX + 1) * 1023, 0) + ') bile int sınırını (32 767) aşar.' },
   { h: 'map(): bir aralığı başka aralığa taşımak' },
   { p: '`map(x, a1, b1, a2, b2)` x’i [a1, b1] aralığından [a2, b2] aralığına doğrusal olarak taşır. Sonuç tam sayıdır.' },
   { formula: 'sonuç = (x − a1) × (b2 − a2) / (b1 − a1) + a2', where: 'Önce x’in giriş aralığının neresinde olduğu bulunur, sonra çıkış aralığında aynı orana karşılık gelen nokta hesaplanır. Bölme tam sayı bölmesidir.' },

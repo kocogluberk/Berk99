@@ -225,7 +225,7 @@ export const L17 = [
       { kind: 'predict', text: 'R_E = 0 olsaydı (emetör doğrudan toprakta) β değişimi I_C’yi nasıl etkilerdi?', options: ['Hiç etkilemezdi', 'Çok etkilerdi; transistör doyuma da gidebilirdi', 'I_C sıfır olurdu'], answer: 1, why: 'Geri besleme yok: I_B’yi yalnız R_th belirler, I_C = β·I_B tamamen β’ya bağlı.' },
     ],
     quiz: [
-      { q: 'NPN aktif bölgede hangi eklemler nasıl kutuplanır?', options: ['BE ileri, BC ileri', 'BE ileri, BC ters', 'BE ters, BC ileri', 'İkisi de ters'], answer: 1, explain: 'İkisi ileri: doyma; ikisi ters: kesim.' },
+      { q: 'NPN aktif bölgede hangi eklemler nasıl kutuplanır?', options: ['BE ileri, BC ileri', 'BE ileri, BC ters', 'BE ters, BC ileri', 'İkisi de ters'], answer: 1, explain: 'İkisi ileri: doyum; ikisi ters: kesim.' },
       { q: 'V_CC = 10 V, I_C = 2 mA, R_C = 2 kΩ, R_E = 500 Ω. V_CE ≈ ?', options: ['5 V', '6 V', '4 V', '9 V'], answer: 0, explain: '10 − 4 − 1 = 5 V (I_E ≈ I_C).' },
       { q: 'R_E’nin kutuplamaya etkisi?', options: ['Kazancı artırır', 'Q noktasını β ve sıcaklığa karşı kararlı kılar', 'Gürültüyü artırır', 'Hiç etkisi yok'], answer: 1, explain: 'Negatif DC geri besleme.' },
     ],

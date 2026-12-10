@@ -334,7 +334,7 @@ export const L22 = [
     ],
     quiz: [
       { q: 'V₁ = 2 V, V₂ = 0,2 V (RMS). Kazanç?', options: ['−10 dB', '−20 dB', '−14 dB', '+20 dB'], answer: 1, explain: '20·log(0,1) = −20 dB.' },
-      { q: 'Birinci derece alçak geçirende f = 10·f_c’deki kazanç yaklaşık?', options: ['−3 dB', '−6 dB', '−20 dB', '−40 dB'], answer: 2, explain: 'Kesimin üstünde eğim −20 dB/dekat.' },
+      { q: 'Birinci derece alçak geçirende f = 10·f_c’deki kazanç yaklaşık?', options: ['−3 dB', '−6 dB', '−20 dB', '−40 dB'], answer: 2, explain: 'Kesimin üstünde eğim −20 dB/dekad.' },
       { q: 'Kazanç ölçülürken V₁ neden her frekansta yeniden okunur?', options: ['Multimetre ısındığı için', 'Kaynağın iç direnci yüzünden giriş gerilimi frekansla değiştiği için', 'Kondansatör boşaldığı için', 'Gerek yoktur'], answer: 1, explain: 'Devrenin giriş empedansı frekansa bağlıdır; iç dirençli kaynağın uç gerilimi de öyle.' },
       { q: 'Yüksüz RC alçak geçirenin çıkışına R_L = R bağlanırsa köşe frekansı?', options: ['Yarıya iner', 'Değişmez', 'İki katına çıkar', 'Sıfır olur'], answer: 2, explain: 'Zaman sabiti C·(R ‖ R_L) = RC/2 → f_c iki katı.' },
     ],

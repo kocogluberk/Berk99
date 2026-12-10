@@ -222,7 +222,7 @@ export const L20 = [
     steps: [
       { kind: 'calc', text: 'θ₁ = 90°, θ₂ = −90° (L₁ = 10,5, L₂ = 10). Uç tabandan kaç cm **uzakta** (r)?', unit: 'cm', answer: 10, tol: 0.02, why: 'r = 10,5·cos 90° + 10·cos 0° = 0 + 10 = 10 cm; h = 7,5 + 10,5 = 18 cm.' },
       { text: 'Robot dünyasında **Robot kol** sahnesini aç ve kodu çalıştır. Kol en az **bir küpü** hedef kutuya bıraksın.', check: () => onTrack('arm') && (robotStats()?.placed ?? 0) >= 1, why: 'Kod her küp için: üstüne git → in → kıskaç kapa → kalk → kutunun üstüne git → bırak.' },
-      { kind: 'predict', text: 'Hedef tabandan **30 cm** uzakta (L₁ + L₂ = 20,5). Ters kinematik ne döner?', options: ['İki çözüm', 'Tek çözüm', 'Çözüm yok (erişilemez)', 'Sonsuz çözüm'], answer: 2, why: 'd > L₁ + L₂ → cos θ₂ < −1… aralık dışı: kol uzansa da yetişemez.' },
+      { kind: 'predict', text: 'Hedef tabandan **30 cm** uzakta (L₁ + L₂ = 20,5). Ters kinematik ne döner?', options: ['İki çözüm', 'Tek çözüm', 'Çözüm yok (erişilemez)', 'Sonsuz çözüm'], answer: 2, why: 'd > L₁ + L₂ → cos θ₂ > 1, yani [−1, 1] aralığının dışında: kol tam uzansa da yetişemez.' },
       { text: 'Görev tamamlansın: **tüm küpler** kutularda.', check: () => onTrack('arm') && !!robotStats()?.goal, why: 'Ters kinematik + adım adım hareket + kıskaç zamanlaması: endüstriyel “al-bırak” döngüsünün özü.' },
     ],
     quiz: [

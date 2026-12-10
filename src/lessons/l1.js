@@ -111,7 +111,7 @@ export const L1 = [
         options: ['Ampul daha parlak yanar', 'Ampul söner ve akım çok büyür — sigorta atar', 'Hiçbir şey değişmez'],
         answer: 1,
         wrong: { 0: 'S2 ampulün iki ucunu birleştiriyor. Akım dirençli ampul yerine hangi yolu seçer?', 2: 'S2 akım için dirençsiz yeni bir yol açıyor.' },
-        why: 'Akım en kolay yolu seçer: ampulün 30 Ω’u yerine S2’nin ~0 Ω yolundan döner. Akımı yalnızca pilin 0,5 Ω iç direnci sınırlar: 9 / 0,5 = 18 A!',
+        why: 'Akım en kolay yolu seçer: ampulün 30 Ω’u yerine S2’nin ~0 Ω yolundan döner. Akımı yalnızca pilin 0,5 Ω iç direnci (ve sigortanın 0,05 Ω’u) sınırlar: 9 / 0,55 ≈ 16 A!',
       },
       { text: 'Deneyelim: **S1 ve S2’yi kapat.** Sigortanın attığını gör.', check: (x) => first(x, 'fuse')?.props.blown, why: 'Akım 0,5 A’i aşınca sigortanın teli eridi ve devreyi kesti. Sigorta olmasaydı kablolar ve pil aşırı ısınacaktı.' },
       { text: 'Arızayı gider: **S2’yi aç**, sigortayı seçip **“Sigortayı değiştir”**. Ampul yeniden yansın.', check: (x) => !first(x, 'fuse')?.props.blown && I(x, first(x, 'lamp')) > 0.1, why: 'Önce kısa devrenin nedenini ortadan kaldırıp sonra sigortayı değiştirdin — gerçekte de sıra budur. Nedeni gidermeden takılan yeni sigorta hemen yine atar.' },
@@ -219,7 +219,7 @@ export const L1 = [
     steps: [
       { text: 'İki pili **seri** bağla (birinin + ucu diğerinin − ucuna) ve ampulü bu ikilinin uçlarına bağla.', hint: 'Pil1 + → ampul → Pil2 − ; Pil1 − → Pil2 +.', check: (x) => V(x, first(x, 'lamp')) > 2.4, why: 'Ampulün gerilimi ~2,9 V: iki hücrenin gerilimleri toplandı.' },
       { kind: 'measure', text: 'Multimetreyle **ampulün uçlarındaki** gerilimi ölç ve yaz.', unit: 'V', answer: (x) => V(x, first(x, 'lamp')), why: '3 V × 10 / (10 + 0,3) ≈ 2,91 V. Neden tam 3 V değil? Bir sonraki adıma bak.' },
-      { kind: 'observe', text: 'Ölçtüğün değer 3 V’tan **biraz düşük**. Pillerden birini seçip “İç direnç” değerine bak (0,15 Ω).', why: 'Akım (~0,29 A) iki pilin toplam 0,3 Ω iç direncinden de geçiyor ve orada 0,29 × 0,3 ≈ 0,09 V kaybolıyor. Uçlardaki gerilim: V = E − I·r.' },
+      { kind: 'observe', text: 'Ölçtüğün değer 3 V’tan **biraz düşük**. Pillerden birini seçip “İç direnç” değerine bak (0,15 Ω).', why: 'Akım (~0,29 A) iki pilin toplam 0,3 Ω iç direncinden de geçiyor ve orada 0,29 × 0,3 ≈ 0,09 V kayboluyor. Uçlardaki gerilim: V = E − I·r.' },
       { kind: 'calc', text: 'İç direnci toplam **0,3 Ω** olan 3 V’luk pil grubu, **2 Ω**’luk bir yüke bağlanırsa uç gerilimi kaç V olur?', unit: 'V', answer: 3 * 2 / 2.3, tol: 0.02, hint: 'Önce akımı bul: I = E / (R + r). Sonra V = I · R.', why: 'I = 3 / 2,3 ≈ 1,30 A; V = 1,30 × 2 ≈ 2,61 V. Yük küçüldükçe (akım büyüdükçe) iç dirençteki kayıp artar.' },
       { kind: 'predict', text: 'İki AA pili **paralel** bağlasaydık ampulün gerilimi yaklaşık ne olurdu?', options: ['~3 V', '~1,5 V', '~0,75 V'], answer: 1, why: 'Paralelde gerilim toplanmaz; 1,5 V kalır. Ama iki pil akımı paylaştığı için daha uzun süre dayanırlar.' },
     ],

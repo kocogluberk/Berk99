@@ -908,7 +908,7 @@ export const L7 = [
       { text: '**Görev 1:** Okumayı `map` ile 0…40 °C’ye çevir ve `Sicaklik: …` yazdır. (Pot ortadayken ≈ 20.)', code: true, check: (x) => {
         const t = lastNum(x, /Sicaklik:\s*(\d+)/);
         return has(x, /map\s*\(/) && t != null && t >= 18 && t <= 22 && noError(x);
-      }, solution: TERMO_SOL, why: '511 × 40 / 1023 ≈ 20.' },
+      }, solution: TERMO_SOL, why: 'Pot ortadayken A0 ≈ 511–512 okunur: 512 × 40 / 1023 ≈ 20,02 → 20. `map` tam sayı bölmesi yaptığı için küsuratı atar; 511 için sonuç 19,98 değil 19 olur.' },
       { text: '**Görev 2:** Histerezisi ekle (20 altında AÇ, 22 üstünde KAPAT). Potu **%20**’ye çek: sıcaklık ≈ 8 °C, ısıtıcı (LED) yansın.', code: true, check: (x) => {
         const t = lastNum(x, /Sicaklik:\s*(\d+)/);
         return t != null && t < 20 && high(x, 9) && noError(x);

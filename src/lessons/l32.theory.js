@@ -349,6 +349,9 @@ const E52_TARGET = 300e6;
 
 const E52_NEED_DB = 10 * Math.log10(2 ** (E52_TARGET / E52_B) - 1);
 
+// Aynı verici gücüyle bant iki katına çıkarsa gürültü gücü de iki katına çıkar: SNR yarıya iner (−3 dB)
+const E52_C2P = 2 * E52_B * Math.log2(1 + 10 ** (E52_DB / 10) / 2);
+
 // Örnek 3: eşlik bitinin kaçırdığı hatalar
 const E53_N = 9;
 
@@ -462,6 +465,7 @@ export const THEORY = {
       { p: 'Bu derste kanal seçici, kaynak ile çıkış direnci arasına seri bağlı bir L ve C’dir. Döngünün empedansı Z = R_t + j(ωL − 1/(ωC)). Sanal kısım ω₀L = 1/(ω₀C) olduğunda, yani ω₀ = 1/√(LC)’de sıfırlanır: bobinin ve kondansatörün reaktansları birbirini götürür, akım yalnız R_t ile sınırlanır. Bu frekansta her iki reaktansın büyüklüğü de √(L/C)’dir; **kalite faktörü** Q bu reaktansın toplam dirence oranıdır.' },
       { formula: 'f₀ = 1 / (2π√(LC))      Q = (1/R_t)·√(L/C)      BW = f₀ / Q = R_t / (2π·L)', where: 'R_t: döngüdeki toplam direnç (yük + kaynak iç dirençleri + sargı). Seri devrede BW yalnız R_t ve L’ye bağlıdır; C ile ayar yapılırken bant genişliği değişmez.' },
       { steps: ['Çıkış R üzerinden alınır; rezonanstaki değere oranı H = R_t / Z = 1 / [1 + j(ωL − 1/(ωC)) / R_t].', 'ωL = (ω/ω₀)·ω₀L ve 1/(ωC) = (ω₀/ω)·(1/(ω₀C)) yaz; ikisinde de ω₀L = 1/(ω₀C) = Q·R_t olduğundan sanal kısım Q·(ω/ω₀ − ω₀/ω) olur.', 'Büyüklük: |H| = 1/√(1 + Q²(f/f₀ − f₀/f)²). Bu formül yalnız Q’ya ve f/f₀ oranına bağlıdır: aynı Q’lu bütün süzgeçler aynı eğriyi çizer.', 'Yarım güç (−3 dB) noktaları Q·(f/f₀ − f₀/f) = ±1’de. İki kökü çıkarınca f₂ − f₁ = f₀/Q = R_t/(2πL): bant genişliği.'] },
+      { box: 'tip', title: 'Q’nun fiziksel anlamı', text: 'Rezonansta enerji bobinin manyetik alanı ile kondansatörün elektrik alanı arasında gidip gelir; direnç ise her çevrimde bir kısmını ısıya çevirir. Q = 2π · (depolanan enerji) / (bir periyotta kaybedilen enerji). Q = 10’luk bir devre, dışarıdan sürülmezse salınımını yaklaşık Q/π ≈ 3 periyotta e kat söndürür. Yüksek Q “uzun çınlayan zil”, düşük Q “tok ses veren tahta” gibidir: uzun çınlayan zil yalnız kendi frekansına güçlü yanıt verir, yani seçicidir.' },
       { formula: '|H(f)| = 1 / √(1 + Q²·(f/f₀ − f₀/f)²)', where: 'Rezonanstaki değere göre normalize akım (ve V_R). Komşu kanalın bastırılması: 20·log₁₀|H(f_komşu)| dB.' },
       { fig: plot({ series: [3, 10, 30].map((q) => ({ pts: Array.from({ length: 201 }, (_, i) => { const u = 0.4 + (i / 200) * 2; return [u, 20 * Math.log10(1 / Math.sqrt(1 + q * q * (u - 1 / u) ** 2))]; }), label: `Q = ${q}` })), x0: 0.4, x1: 2.4, y0: -40, y1: 2, xlabel: 'f / f₀', ylabel: '|H| (dB)', hlines: [{ y: -3, label: '−3 dB' }], vlines: [{ x: 2, label: 'komşu kanal (2·f₀)' }] }), caption: 'Seçicilik eğrisi: Q büyüdükçe komşu kanal daha çok bastırılır ama geçirme bandı daralır.' },
       { h: 'Ne kadar dar?' },
@@ -677,8 +681,8 @@ export const THEORY = {
         example: {
           title: 'Örnek 2: Band mı, güç mü?',
           q: `Bir kablosuz kanal B = ${E52_B / 1e6} MHz ve SNR = ${E52_DB} dB. Shannon kapasitesi nedir? ${E52_TARGET / 1e6} Mbit/s için aynı bantta SNR kaç dB olmalı; bunun yerine bant iki katına çıkarılsa ne olur?`,
-          steps: [`${E52_DB} dB → SNR = 10^(${E52_DB}/10) ≈ ${fmt(10 ** (E52_DB / 10), 1)}.`, `C = ${E52_B / 1e6}·10⁶ · log₂(${fmt(1 + 10 ** (E52_DB / 10), 1)}) ≈ ${E52_B / 1e6}·10⁶ · ${fmt(Math.log2(1 + 10 ** (E52_DB / 10)), 2)} ≈ ${fmt(E52_C / 1e6, 0)} Mbit/s.`, `${E52_TARGET / 1e6} Mbit/s için log₂(1 + SNR) = ${E52_TARGET / E52_B} → SNR = 2^${E52_TARGET / E52_B} − 1 = ${2 ** (E52_TARGET / E52_B) - 1} → ≈ ${fmt(E52_NEED_DB, 1)} dB.`, `Bant 40 MHz, SNR ${E52_DB} dB: C ≈ ${fmt((2 * E52_C) / 1e6, 0)} Mbit/s (bant genişliği doğrusal etki eder).`],
-          result: `Kapasite ≈ ${fmt(E52_C / 1e6, 0)} Mbit/s. Hedef için SNR’yi ≈ ${fmt(E52_NEED_DB - E52_DB, 0)} dB artırmak (gücü ≈ ${fmt(10 ** ((E52_NEED_DB - E52_DB) / 10), 0)} kat) ya da bantı iki katına çıkarmak gerekir; Wi-Fi’nin hızlanmak için kanalları birleştirmesi bu yüzdendir.`,
+          steps: [`${E52_DB} dB → SNR = 10^(${E52_DB}/10) ≈ ${fmt(10 ** (E52_DB / 10), 1)}.`, `C = ${E52_B / 1e6}·10⁶ · log₂(${fmt(1 + 10 ** (E52_DB / 10), 1)}) ≈ ${E52_B / 1e6}·10⁶ · ${fmt(Math.log2(1 + 10 ** (E52_DB / 10)), 2)} ≈ ${fmt(E52_C / 1e6, 0)} Mbit/s.`, `${E52_TARGET / 1e6} Mbit/s için log₂(1 + SNR) = ${E52_TARGET / E52_B} → SNR = 2^${E52_TARGET / E52_B} − 1 = ${2 ** (E52_TARGET / E52_B) - 1} → ≈ ${fmt(E52_NEED_DB, 1)} dB.`, `Bant 40 MHz, SNR yine ${E52_DB} dB tutulabilirse: C ≈ ${fmt((2 * E52_C) / 1e6, 0)} Mbit/s (bant genişliği doğrusal etki eder). Ama gürültü gücü N₀·B olduğundan aynı verici gücüyle bant iki katına çıkınca SNR yarıya (${E52_DB} − 3 = ${E52_DB - 3} dB) iner: C = 40·10⁶·log₂(1 + ${fmt(10 ** (E52_DB / 10) / 2, 1)}) ≈ ${fmt(E52_C2P / 1e6, 0)} Mbit/s. Yine de hedefe bant genişletmek, gücü artırmaktan çok daha yakındır.`],
+          result: `Kapasite ≈ ${fmt(E52_C / 1e6, 0)} Mbit/s. Aynı bantta hedefe ulaşmak için SNR’yi ≈ ${fmt(E52_NEED_DB - E52_DB, 0)} dB artırmak (gücü ≈ ${fmt(10 ** ((E52_NEED_DB - E52_DB) / 10), 0)} kat) gerekir; bandı iki katına çıkarmak ise aynı güçle bile ≈ ${fmt(E52_C2P / 1e6, 0)} Mbit/s verir ve hedefe neredeyse ulaştırır (üstüne gücü iki katına çıkarmak yeter). Wi-Fi’nin hızlanmak için kanalları birleştirmesi bu yüzdendir.`,
           verify: [E52_C / 1e6, 166.2, 0.005],
         },
       },
@@ -921,6 +925,31 @@ const FR_SENS2 = -174 + dB10(FR_B) + dB10(FR2.F) + FR_SNR;
 
 const FR_TE = (FR1.F - 1) * 290;
 
+// ---- Hamming(7,4): konum 1, 2, 4 eşlik; 3, 5, 6, 7 veri. Sendrom = hatalı konumun ikili yazılışı
+const HM_D = [1, 0, 1, 1];
+
+const hmEncode = (d) => {
+  const c = [0, 0, d[0], 0, d[1], d[2], d[3]];
+  [1, 2, 4].forEach((pb) => {
+    c[pb - 1] = c.reduce((x, v, i) => (((i + 1) & pb) && i + 1 !== pb ? x ^ v : x), 0);
+  });
+  return c;
+};
+
+const hmSyn = (c) => c.reduce((x, v, i) => (v ? x ^ (i + 1) : x), 0);
+
+const HM_C = hmEncode(HM_D);
+
+const HM_ERR = 5;
+
+const HM_R = HM_C.map((v, i) => (i + 1 === HM_ERR ? 1 - v : v));
+
+const HM_S = hmSyn(HM_R);
+
+const HM_R2 = HM_R.map((v, i) => (i + 1 === 2 ? 1 - v : v));
+
+const HM_S2 = hmSyn(HM_R2);
+
 const DEEP = {
   'l32-am': {
     blocks: [
@@ -991,7 +1020,7 @@ const DEEP = {
     blocks: [
       { h: 'Derinleşme: gürültüde bit hata olasılığı' },
       { p: 'Sayısal modülasyonların karşılaştırması bant genişliğinin yanında, belirli bir gürültüde ne kadar hata yaptıklarına göre yapılır. Ölçüt, bit başına enerjinin gürültü güç yoğunluğuna oranıdır: E_b/N₀ = (P_s·T_b)/N₀ = P_s/(N₀·R_b). Beyaz Gauss gürültülü kanalda (AWGN) en iyi alıcı, her sembolün beklenen dalga biçimiyle ilinti (korelasyon) hesaplayan **uyumlu süzgeçtir** (matched filter); bit hata olasılıkları bu alıcı için şöyledir:' },
-      { formula: 'BPSK: P_b = Q(√(2E_b/N₀)),   eşevreli FSK: P_b = Q(√(E_b/N₀)),   eşevresiz FSK: P_b = ½·e^(−E_b/(2N₀))', where: 'Q(x) = ½·erfc(x/√2): standart normal dağılımın x’ten büyük olma olasılığı. FSK tonlarının dik (ortogonal) olduğu varsayılır.' },
+      { formula: 'BPSK: P_b = Q(√(2E_b/N₀)),   eşevreli FSK: P_b = Q(√(E_b/N₀)),   eşevresiz FSK: P_b = ½·e^(−E_b/(2N₀))', where: 'E_b: bit başına enerji (J = W·s), N₀: gürültünün tek yanlı güç spektral yoğunluğu (W/Hz); oran boyutsuzdur ve genelde dB ile verilir. Q(x) = ½·erfc(x/√2): standart normal dağılımın x’ten büyük olma olasılığı. FSK tonlarının dik (ortogonal) olduğu varsayılır. Fiziksel anlamı: gürültü, alıcının karar değişkenini Gauss dağılımıyla oynatır; iki sembolün beklenen değerleri arasındaki uzaklık ne kadar büyükse gürültünün karar eşiğini aşma olasılığı o kadar küçüktür.' },
       { fig: berFig, caption: 'Bit hata olasılığı eğrileri (kodla; Q fonksiyonu Abramowitz–Stegun yaklaşımıyla). P_b = 10⁻⁵’te eşevreli FSK BPSK’ye göre 3 dB, eşevresiz FSK ayrıca ≈ 0,8 dB daha fazla E_b/N₀ ister.' },
       { list: ['**Ortogonallik:** iki tonun bir bit süresince ilintisi sıfır olmalıdır. Eşevreli algılamada en küçük ton aralığı Δf = R_b/2’dir (MSK, minimum shift keying); eşevresiz algılamada Δf = R_b (ya da katları) gerekir.', 'BPSK, FSK’ye göre 3 dB avantajlıdır çünkü iki sembolü birbirinin tam tersidir (antipodal): aralarındaki uzaklık en büyüktür.', 'Eşevresiz alıcı (bu dersteki tank + zarf dedektörü) taşıyıcı fazını bilmek zorunda değildir; yüksek E_b/N₀’da bunun bedeli 1 dB’den azdır. Basitliği yüzünden düşük maliyetli telsiz modüllerinde yaygındır.', 'Bu dersteki tank + RC alıcı uyumlu süzgeç değildir; gerçek bir uygulamada başarımı eğrinin birkaç dB gerisinde kalır. Simülatör kanal gürültüsünü modellemez; bu eğriler yalnız kuramsal karşılaştırma içindir.'] },
       { h: 'Derinleşme: bağlantı bütçesi' },
@@ -1017,9 +1046,13 @@ const DEEP = {
       { caption: 'kT/C gürültüsü (kodla). Pozitif dB: 12 bitlik niceleme gürültüsü (q/√12 ≈ 352 µV) kT/C gürültüsünden büyük. 16 bitte q/√12 ≈ 22 µV’a iner: o zaman 1–10 pF’lık örnekleme kondansatörlerinde kT/C baskın hâle gelir.' },
       { h: 'Derinleşme: gürültü sayısı ve Friis formülü' },
       { p: 'Bir katın kendi gürültüsü, **gürültü çarpanı** F = SNR_giriş/SNR_çıkış ile ölçülür (giriş gürültüsü T₀ = 290 K’de bir kaynak direncinin ısıl gürültüsü kabul edilir). dB cinsine **gürültü sayısı** denir: NF = 10·log₁₀ F. Eşdeğer gürültü sıcaklığı T_e = (F − 1)·T₀’dır. Art arda bağlı katlarda toplam gürültü çarpanı:' },
-      { formula: 'F_top = F₁ + (F₂ − 1)/G₁ + (F₃ − 1)/(G₁·G₂) + …', where: 'G: katların doğrusal güç kazancı (kayıplı karıştırıcıda G < 1). Bütün değerler doğrusal oranlarla hesaplanır, sonra dB’ye çevrilir.' },
+      { formula: 'F_top = F₁ + (F₂ − 1)/G₁ + (F₃ − 1)/(G₁·G₂) + …', where: 'F_i: i. katın gürültü çarpanı, G_i: i. katın doğrusal güç kazancı (kayıplı karıştırıcıda G < 1). Her katın fazladan gürültüsü (F_i − 1), kendisinden önceki katların toplam kazancına bölünerek girişe taşınır. Bütün değerler doğrusal oranlarla hesaplanır, sonra dB’ye çevrilir.' },
       { p: 'Friis formülünün tasarım dersi açıktır: **ilk kat** baskındır. Yüksek kazançlı, düşük gürültülü bir ön yükselteç (LNA) sonraki katların gürültüsünü kendi kazancına böler. Kayıplı bir eleman (kablo, süzgeç, pasif karıştırıcı) ilk sıraya konursa kaybı kadar NF ekler ve sonraki katların katkısını da büyütür. Alıcı duyarlığı bu toplamdan hesaplanır: P_min (dBm) = −174 + 10·log₁₀ B + NF + SNR_min.' },
-      { list: ['**Hamming kodları:** eşlik biti yalnız sezer (en küçük Hamming uzaklığı d = 2). Hamming(7,4) 4 veri bitine 3 eşlik biti ekler, d = 3 olur ve tek bit hatasını **düzeltir**: üç eşlik denetiminin sonucu (sendrom) hatalı bitin konumunu ikili sayı olarak verir.', 'Genel kural: d uzaklıklı kod d − 1 hatayı sezer, ⌊(d − 1)/2⌋ hatayı düzeltir.', 'CRC, ardışık bit hatalarının (patlama) sezilmesinde güçlüdür; Ethernet, USB ve Modbus RTU CRC kullanır.', 'Bu bölümdeki gürültü kaynakları (ısıl, kT/C, katların gürültüsü) simülatörde modellenmez; simülatördeki gürültü ancak kaynak olarak bilerek eklenirse görülür.'] },
+      { h: 'Derinleşme: Hamming(7,4) ile hata düzeltme' },
+      { p: 'Eşlik biti hatayı yalnız **sezer**; yerini bilmez. **Hamming uzaklığı** iki kod sözcüğünün farklı olduğu bit sayısıdır; bir kodun en küçük uzaklığı d ise d − 1 hata sezilir, ⌊(d − 1)/2⌋ hata düzeltilir. Tek eşlik bitli kodda d = 2’dir. Hamming(7,4) 4 veri bitine 3 eşlik biti ekler (verim 4/7) ve d = 3 elde eder: tek bit hatasını **düzeltir**. Neden 3 eşlik biti yeter? 3 bitlik bir sendrom 2³ = 8 durum ayırt eder: “hata yok” + 7 olası hata konumu. Bu eşitlik (2ʳ = n + 1, r: eşlik biti sayısı, n: kod sözcüğü uzunluğu) Hamming kodlarını “mükemmel” kılar.' },
+      { formula: 'p₁ = d₁ ⊕ d₂ ⊕ d₄,   p₂ = d₁ ⊕ d₃ ⊕ d₄,   p₄ = d₂ ⊕ d₃ ⊕ d₄        kod sözcüğü (konum 1…7): p₁ p₂ d₁ p₄ d₂ d₃ d₄', where: '⊕: ÖZEL VEYA (toplama mod 2). Eşlik bitleri 2’nin kuvveti olan konumlara (1, 2, 4) konur; p_k, konum numarasının ikili yazılışında k biti 1 olan bütün konumları denetler. Alıcı aynı üç denetimi yeniden yapar: sonuç (s₄ s₂ s₁) sıfırsa hata yoktur, değilse hatalı bitin konumunu ikili sayı olarak verir.' },
+      { steps: [`Veri d₁d₂d₃d₄ = ${HM_D.join('')}. p₁ = ${HM_D[0]}⊕${HM_D[1]}⊕${HM_D[3]} = ${HM_C[0]}, p₂ = ${HM_D[0]}⊕${HM_D[2]}⊕${HM_D[3]} = ${HM_C[1]}, p₄ = ${HM_D[1]}⊕${HM_D[2]}⊕${HM_D[3]} = ${HM_C[3]}. Gönderilen: ${HM_C.join('')}.`, `Kanal ${HM_ERR}. konumdaki biti (d₂) çeviriyor: alınan ${HM_R.join('')}.`, `Sendrom: 1’lerin bulunduğu konum numaralarının XOR’u = ${HM_S} = ${HM_S.toString(2).padStart(3, '0')}₂ → hatalı bit ${HM_S}. konum; onu çevirince ${HM_C.join('')} geri gelir.`, `İki hata olsaydı (ör. ${HM_ERR}. ve 2. konum): sendrom ${HM_S2} = ${HM_S2.toString(2).padStart(3, '0')}₂ olur; kod hatayı sezer ama yanlış konumu (${HM_S2}) “düzeltir” ve sonuç bozulur. d = 3’ün sınırı budur.`] },
+      { list: ['Bit sırası standarttan standarda değişebilir (ör. veri bitleri önce, eşlikler sonda yazılabilir); o zaman sendrom yine hatalı biti tek başına belirler ama konum numarası doğrudan okunmaz, bir tabloyla eşlenir.', 'CRC, ardışık bit hatalarının (patlama) sezilmesinde güçlüdür; Ethernet, USB ve Modbus RTU CRC kullanır.', 'Bu bölümdeki gürültü kaynakları (ısıl, kT/C, katların gürültüsü) simülatörde modellenmez; simülatördeki gürültü ancak kaynak olarak bilerek eklenirse görülür.'] },
       { example: { title: 'Örnek 4: Alıcı zincirinin gürültü sayısı ve duyarlığı', q: `Bir alıcı zinciri sırasıyla şu katlardan oluşuyor: LNA (G = 15 dB, NF = 1,5 dB), pasif karıştırıcı (G = −7 dB, NF = 7 dB), IF yükselteci (G = 30 dB, NF = 4 dB). (a) Toplam NF ve eşdeğer gürültü sıcaklığı nedir? (b) Kanal bant genişliği ${fmt(FR_B / 1000, 0)} kHz ve gereken SNR ${FR_SNR} dB ise duyarlık kaç dBm olur? (c) LNA çıkarılırsa duyarlık ne kadar kötüleşir?`, steps: [`Doğrusal değerler: F₁ = 10^0,15 = ${fmt(lin(1.5), 3)}, G₁ = ${fmt(lin(15), 2)}; F₂ = ${fmt(lin(7), 3)}, G₂ = ${fmt(lin(-7), 3)}; F₃ = ${fmt(lin(4), 3)}.`, `(a) F_top = ${fmt(lin(1.5), 3)} + (${fmt(lin(7), 3)} − 1)/${fmt(lin(15), 2)} + (${fmt(lin(4), 3)} − 1)/(${fmt(lin(15), 2)}·${fmt(lin(-7), 3)}) = ${fmt(lin(1.5), 3)} + ${fmt((lin(7) - 1) / lin(15), 3)} + ${fmt((lin(4) - 1) / lin(8), 3)} = ${fmt(FR1.F, 3)} → NF = ${fmt(dB10(FR1.F), 2)} dB.`, `T_e = (F − 1)·290 K = ${fmt(FR_TE, 0)} K.`, `(b) P_min = −174 + 10·log₁₀(${fmt(FR_B, 0)}) + ${fmt(dB10(FR1.F), 2)} + ${FR_SNR} = ${fmt(FR_SENS, 1)} dBm.`, `(c) LNA’sız: F = ${fmt(lin(7), 3)} + (${fmt(lin(4), 3)} − 1)/${fmt(lin(-7), 3)} = ${fmt(FR2.F, 2)} → NF = ${fmt(dB10(FR2.F), 2)} dB; duyarlık ${fmt(FR_SENS2, 1)} dBm, yani ${fmt(FR_SENS2 - FR_SENS, 1)} dB daha kötü.`], result: `NF ≈ ${fmt(dB10(FR1.F), 2)} dB (T_e ≈ ${fmt(FR_TE, 0)} K), duyarlık ≈ ${fmt(FR_SENS, 1)} dBm; LNA çıkarılırsa ${fmt(FR_SENS2 - FR_SENS, 1)} dB kayıp.`, verify: [FR1.F, FR_CHK, 1e-9] } },
       { box: 'design', title: 'Anten ile alıcı arasındaki kablo', text: 'Bir çatı antenine bağlı 1,5 GHz’lik bir alıcı (NF = 5 dB) içeride duruyor; anten ile alıcı arasında 3 dB kayıplı 20 m kablo var. **İsterler:** sistemin gürültü sayısı ≤ 2 dB. **Kısıtlar:** kullanılabilecek LNA’nın NF’i 0,8 dB, kazancı 20 dB; LNA’nın beslemesi kablo üzerinden verilebilir. **İpucu:** kayıplı kablonun gürültü çarpanı kaybına eşittir (F = L). LNA’yı alıcının yanına ve antenin yanına koyduğun iki durumda Friis formülünü uygula; hangi sıralama isteri sağlar?' },
       { box: 'read', text: 'Haykin, *Communication Systems*: gürültü, eşdeğer gürültü bant genişliği, gürültü sayısı ve Friis formülü. Razavi, *RF Microelectronics*: gürültü sayısı, alıcı duyarlığı ve kaskad katlar. Sedra–Smith, *Microelectronic Circuits*: elektronik devrelerde gürültü. Proakis–Salehi, *Communication Systems Engineering*: blok kodlar ve Hamming kodu.' },
