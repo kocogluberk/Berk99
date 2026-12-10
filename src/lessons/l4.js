@@ -199,7 +199,7 @@ export const L4 = [
     },
     setupText: 'Baz: 9 V → **220 kΩ** → ampermetre A1 → baz. Kollektör: 9 V → **470 Ω** → ampermetre A2 → kollektör. Voltmetre C–E arasında.',
     steps: [
-      { kind: 'measure', text: 'Baz akımını (A1) **µA** olarak yaz.', unit: 'µA', answer: (x) => I(x, comps(x, 'ammeter')[0]) * 1e6, why: '(9 − 0,65) / 220 kΩ ≈ 38 µA.' },
+      { kind: 'measure', text: 'Baz akımını (A1) **µA** olarak yaz.', unit: 'µA', answer: (x) => I(x, comps(x, 'ammeter')[0]) * 1e6, why: '(9 − 0,7) / 220 kΩ ≈ 38 µA.' },
       { kind: 'measure', text: 'Kollektör akımını (A2) **mA** olarak yaz.', unit: 'mA', answer: (x) => I(x, comps(x, 'ammeter')[1]) * 1000, why: 'Yaklaşık 9–10 mA: baz akımının yüzlerce katı.' },
       { kind: 'measure', text: 'Ölçümlerinden **β = I_C / I_B** hesapla.', unit: '', answer: (x) => I(x, comps(x, 'ammeter')[1]) / Math.max(1e-12, I(x, comps(x, 'ammeter')[0])), why: 'Bu transistörün akım kazancı ~250. Gerçek BC547’ler 110–800 arasında değişir.' },
       { kind: 'predict', text: 'Baz direncini **440 kΩ** yaparsak (I_B yarıya inerse) I_C?', options: ['Yarıya iner', 'Değişmez', 'İki katına çıkar'], answer: 0, why: 'Aktif bölgede I_C = β·I_B: orantılı olarak yarıya iner.' },
