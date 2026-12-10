@@ -59,6 +59,11 @@ export const LIBS = [
   { use: /\bAdafruit_SH1106G\b/, headers: ['Wire.h', 'Adafruit_GFX.h', 'Adafruit_SH110X.h'], libs: ['Adafruit SH110X', 'Adafruit GFX Library'] },
   { use: /\bAccelStepper\b/, headers: ['AccelStepper.h'], libs: ['AccelStepper'] },
   { use: /\bDFRobotDFPlayerMini\b/, headers: ['DFRobotDFPlayerMini.h'], libs: ['DFRobotDFPlayerMini'] },
+  { use: /\bPCF8574\b/, headers: ['Wire.h', 'PCF8574.h'], libs: ['PCF8574'] },
+  { use: /\bLoRa\b/, headers: ['SPI.h', 'LoRa.h'], libs: ['LoRa'] },
+  { use: /\bMCP_CAN\b/, headers: ['SPI.h', 'mcp_can.h'], libs: ['mcp_can'] },
+  { use: /\bTCA9548A\b/, headers: ['Wire.h', 'TCA9548A.h'], libs: ['TCA9548A'] },
+  { use: /\bTCA9548\b/, headers: ['Wire.h', 'TCA9548.h'], libs: ['TCA9548'] },
   { use: /\bWire\s*\./, headers: ['Wire.h'], libs: [] },
 ];
 

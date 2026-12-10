@@ -88,6 +88,7 @@ function converter({ type, name, prefix = 'DC', desc, terminals, schema, default
       });
     },
     report(c, st, S) {
+      if (S.floating(0) || S.floating(1) || S.floating(2)) return { V: 0, I: 0, P: 0, vin: 0, vout: 0, iin: 0, iout: 0, pin: 0, pout: 0, eff: 0, mode: '', limited: false };
       const m = model([S.v(0), S.v(1), S.v(2)], c);
       const pin = m.vin * m.iin;
       const pout = Math.max(0, m.vo * m.src);
@@ -311,9 +312,11 @@ const MB102 = {
     { key: 'on', label: 'Güç düğmesi', kind: 'toggle', on: '⏻ Kapat', off: '⏻ Aç' },
   ],
   stamp(ctx, c, st, e) {
-    const [am, ap, bp, bm] = e.nodes;
+    const [am0, ap, bp, bm] = e.nodes;
     const [na, n5, n33] = e.internal;
-    ctx.g(am, bm, 1 / 0.005);
+    // toprak referansı: A− yoksa B− (kartta ikisi birleşik); ikisi de boşsa genel toprak
+    const am = am0 >= -1 ? am0 : bm >= -1 ? bm : -1;
+    if (am0 >= -1 && bm >= -1) ctx.g(am0, bm, 1 / 0.005);
     const usb = Number(c.props.input) === 0;
     ctx.vsrc(e.branches[0], na, am, usb ? 5 : Number(c.props.input));
     ctx.g(na, am, 1e-6);
@@ -341,7 +344,7 @@ const MB102 = {
     rail(c.props.railB, bp);
   },
   report(c, st, S) {
-    const gnd = S.v(0);
+    const gnd = !S.floating(0) ? S.v(0) : !S.floating(3) ? S.v(3) : 0;
     const vin = S.int(0) - gnd;
     const v5 = S.int(1) - gnd;
     const v33 = S.int(2) - gnd;

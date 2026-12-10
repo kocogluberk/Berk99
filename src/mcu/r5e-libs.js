@@ -312,6 +312,13 @@ export function classes(rt, M, L) {
       begin: ([b]) => {
         baud = Number(b) || null;
         if (baud) baudMap().set(rxPin, baud);
+        // gerçek SoftwareSerial: TX çıkış ve boşta HIGH (UART boşta seviyesi)
+        try {
+          rt.setMode(txPin, 'out');
+          rt.write(txPin, 1);
+        } catch {
+          /* pin yoksa yok say */
+        }
       },
       end: () => undefined,
       ...rt.streamReader(rxPin),
@@ -747,3 +754,9 @@ export const CONSTS = {
   P6: 6,
   P7: 7,
 };
+
+/** I2C taramasında görünen r5e modülleri (TCA9548A arkasındaki PCF8574'ler TwoWire yolundan ayrıca yanıt verir). */
+export const I2C_DEVICES = [
+  { type: 'pcf8574', sda: 2, scl: 3, minV: 2.3, addr: (c) => Number(c.props.addr) },
+  { type: 'tca9548a', sda: 2, scl: 3, minV: 1.65, addr: (c, r, sim) => tcaAddr(sim, c) },
+];
