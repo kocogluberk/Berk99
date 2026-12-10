@@ -708,3 +708,334 @@ export const THEORY = {
       },
     ],
 };
+
+// ================================================================== Derinleşme (üniversite düzeyi ekler)
+// Her dersin özetinden (recap) önce eklenir; özet bir madde, kendini sına iki soru ile genişletilir.
+// Tüm sayılar aşağıda kodla hesaplanır.
+const dB10 = (x) => 10 * Math.log10(x);
+
+// ---- 32.1 DSB-SC, SSB, çok tonlu AM
+const AMX_ROWS = [
+  ['AM (taşıyıcılı DSB)', '2·f_m', `%${fmt(100 / 3, 1)}`, 'zarf dedektörü (basit)', 'yayın (OD/UD)'],
+  ['DSB-SC (taşıyıcısız)', '2·f_m', '%100', 'eşevreli (yerel osilatör)', 'stereo FM’in fark kanalı, QAM’in bileşenleri'],
+  ['SSB (tek yan bant)', 'f_m', '%100', 'eşevreli (frekans hatası tonu kaydırır)', 'HF telsiz, amatör radyo'],
+];
+
+const D_PC = 100;
+
+ // W, taşıyıcı gücü
+const D_M1 = 0.4;
+
+const D_M2 = 0.3;
+
+const D_MT = Math.hypot(D_M1, D_M2);
+
+const D_PT = D_PC * (1 + D_MT ** 2 / 2);
+
+const D_PSB = D_PT - D_PC;
+
+// bağımsız sınama: çizgi çizgi güç toplamı (R = 50 Ω)
+const D_AC = Math.sqrt(2 * 50 * D_PC);
+
+const D_PLINES = D_AC ** 2 / 100 + [D_M1, D_M2].reduce((s, m) => s + (2 * ((m * D_AC) / 2) ** 2) / 100, 0);
+
+const D_PHI = 30;
+
+const dsbFig = plot({
+  series: [
+    { fn: (t) => Math.cos((2 * Math.PI * t) / 40) * Math.sin((2 * Math.PI * t) / 2.5), n: 480, label: 'DSB-SC: m(t)·cos ω_c t' },
+    { fn: (t) => Math.abs(Math.cos((2 * Math.PI * t) / 40)), color: '#f59e0b', dash: true, label: 'zarf = |m(t)|' },
+  ],
+  x0: 0,
+  x1: 80,
+  y0: -1.3,
+  y1: 1.5,
+  xlabel: 't (ms) — taşıyıcı seyreltilmiştir',
+  ylabel: 'v / A_c',
+  vlines: [{ x: 10, label: 'faz 180° döner' }, { x: 30 }],
+});
+
+// ---- 32.2 kademeli süzgeçler ve görüntü frekansı
+const SH_ROWS = [1, 2, 3, 4].map((n) => {
+  const x3 = Math.sqrt(2 ** (1 / n) - 1);
+  const x40 = Math.sqrt(100 ** (2 / n) - 1);
+  return [String(n), fmt(x3, 3), fmt(x40, 1), fmt(x40 / x3, 1)];
+});
+
+const IF_RF = 1000e3;
+
+const IF_IF = 455e3;
+
+const IF_LO = IF_RF + IF_IF;
+
+const IF_IM = IF_RF + 2 * IF_IF;
+
+const IF_Q = 50;
+
+const IF_U = IF_IM / IF_RF;
+
+const IF_X = IF_Q * (IF_U - 1 / IF_U);
+
+const IF_REJ = 10 * Math.log10(1 + IF_X ** 2);
+
+// bağımsız sınama: aynı f₀ ve Q'lu seri RLC ile hSel
+const IF_L = 220e-6;
+
+const IF_C = 1 / ((2 * Math.PI * IF_RF) ** 2 * IF_L);
+
+const IF_RT = Math.sqrt(IF_L / IF_C) / IF_Q;
+
+const IF_REJ2 = -20 * Math.log10(hSel(IF_IM, IF_C, IF_RT, IF_L));
+
+const IF_IF2 = 10.7e6;
+
+const IF_IM2 = IF_RF + 2 * IF_IF2;
+
+const IF_REJ3 = 10 * Math.log10(1 + (IF_Q * (IF_IM2 / IF_RF - IF_RF / IF_IM2)) ** 2);
+
+// ---- 32.3 PWM spektrumu ve ikinci dereceden süzgeç
+const bN = (V, D, n) => ((2 * V) / (n * Math.PI)) * Math.abs(Math.sin(n * Math.PI * D));
+
+const PH_ROWS = [1, 2, 3, 4, 5].map((n) => [String(n), fmt(bN(VCC, 0.25, n), 3), fmt(bN(VCC, 0.5, n), 3), fmt(bN(VCC, 0.1, n), 3)]);
+
+// Parseval sınaması: V²D = (VD)² + Σ b_n²/2
+const PH_PARS = (VCC * 0.25) ** 2 + Array.from({ length: 20000 }, (_, k) => bN(VCC, 0.25, k + 1) ** 2 / 2).reduce((a, b) => a + b, 0);
+
+const P2_FS = 20000;
+
+const P2_PP = 0.01;
+
+const P2_B1 = bN(VCC, 0.5, 1);
+
+const P2_H = P2_PP / 2 / P2_B1;
+
+const P2_FC1 = P2_FS * P2_H;
+
+const P2_FC2 = P2_FS * Math.sqrt(P2_H);
+
+const P2_FC1T = 1 / (2 * Math.PI * ((VCC * 0.25) / P2_FS / P2_PP));
+
+ // üçgen dalgacık formülünden
+const P2_H3 = (P2_FC2 / (3 * P2_FS)) ** 2;
+
+// ---- 32.4 bit hata olasılığı
+const erfc = (x) => {
+  // Abramowitz–Stegun 7.1.26 (|hata| < 1,5·10⁻⁷), x ≥ 0
+  const t = 1 / (1 + 0.3275911 * x);
+  const y = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  return y * Math.exp(-x * x);
+};
+
+const Qf = (x) => 0.5 * erfc(x / Math.SQRT2);
+
+const BER = {
+  bpsk: (g) => Qf(Math.sqrt(2 * g)),
+  cfsk: (g) => Qf(Math.sqrt(g)),
+  nfsk: (g) => 0.5 * Math.exp(-g / 2),
+};
+
+const berFig = plot({
+  series: [
+    { pts: Array.from({ length: 29 }, (_, i) => [i / 2, Math.log10(BER.bpsk(10 ** (i / 20)))]), label: 'BPSK (eşevreli)' },
+    { pts: Array.from({ length: 33 }, (_, i) => [i / 2, Math.log10(BER.cfsk(10 ** (i / 20)))]), label: 'FSK (eşevreli)' },
+    { pts: Array.from({ length: 33 }, (_, i) => [i / 2, Math.log10(BER.nfsk(10 ** (i / 20)))]), label: 'FSK (eşevresiz)' },
+  ],
+  x0: 0,
+  x1: 16,
+  y0: -8,
+  y1: 0,
+  xlabel: 'E_b/N₀ (dB)',
+  ylabel: 'log₁₀ P_b',
+  ticksX: [0, 2, 4, 6, 8, 10, 12, 14, 16],
+  hlines: [{ y: -5, label: 'P_b = 10⁻⁵' }],
+});
+
+const F_PB = 1e-5;
+
+const F_G = 2 * Math.log(1 / (2 * F_PB));
+
+const F_GDB = dB10(F_G);
+
+const F_GB = (() => {
+  let a = 0.1;
+  let b = 100;
+  for (let k = 0; k < 100; k++) {
+    const c = (a + b) / 2;
+    if (BER.bpsk(c) > F_PB) a = c;
+    else b = c;
+  }
+  return (a + b) / 2;
+})();
+
+const F_NF = 6;
+
+const F_RB = 1200;
+
+const F_N0 = K_B * 290 * 10 ** (F_NF / 10);
+
+const F_P = F_G * F_N0 * F_RB;
+
+const F_PDBM = dB10(F_P / 1e-3);
+
+const F_PDBM2 = -174 + F_NF + dB10(F_RB) + F_GDB;
+
+ // bağımsız: dB toplamı (−174 dBm/Hz ≈ kT₀)
+
+// ---- 32.5 kT/C, Friis
+const KTC_ROWS = [1e-12, 10e-12, 100e-12, 1e-9].map((C) => [C >= 1e-9 ? `${C * 1e9} nF` : `${Math.round(C * 1e12)} pF`, fmt(Math.sqrt((K_B * 300) / C) * 1e6, 1), fmt(20 * Math.log10(5 / 2 ** 12 / Math.sqrt(12) / Math.sqrt((K_B * 300) / C)), 1)]);
+
+const FR = [
+  { ad: 'LNA', g: 15, nf: 1.5 },
+  { ad: 'karıştırıcı', g: -7, nf: 7 },
+  { ad: 'IF yükselteci', g: 30, nf: 4 },
+];
+
+const friis = (st) => {
+  let F = 0;
+  let G = 1;
+  const rows = [];
+  st.forEach((s, i) => {
+    const f = 10 ** (s.nf / 10);
+    F += i === 0 ? f : (f - 1) / G;
+    G *= 10 ** (s.g / 10);
+    rows.push({ ...s, Fc: F });
+  });
+  return { F, rows };
+};
+
+const FR1 = friis(FR);
+
+const FR2 = friis(FR.slice(1));
+
+const lin = (d) => 10 ** (d / 10);
+
+const FR_CHK = lin(1.5) + (lin(7) - 1) / lin(15) + (lin(4) - 1) / lin(15 - 7);
+
+const FR_B = 10e3;
+
+const FR_SNR = 10;
+
+const FR_SENS = -174 + dB10(FR_B) + dB10(FR1.F) + FR_SNR;
+
+const FR_SENS2 = -174 + dB10(FR_B) + dB10(FR2.F) + FR_SNR;
+
+const FR_TE = (FR1.F - 1) * 290;
+
+const DEEP = {
+  'l32-am': {
+    blocks: [
+      { h: 'Derinleşme: DSB-SC, SSB ve eşevreli algılama' },
+      { p: 'AM’de gücün en az üçte ikisi bilgi taşımayan taşıyıcıdadır. Taşıyıcıyı bastırırsak **DSB-SC** (double sideband, suppressed carrier) elde ederiz: s(t) = A_c·m(t)·cos ω_c t. Bunu üreten devre bir **çarpıcıdır** (balanslı karıştırıcı, Gilbert hücresi). Bedeli alıcıdadır: zarf artık |m(t)|’dir ve m(t) sıfırdan geçerken taşıyıcının fazı 180° döner; zarf dedektörü m(t) yerine onun mutlak değerini verir.' },
+      { fig: dsbFig, caption: 'DSB-SC dalgası (kodla): zarf |m(t)| olur, m(t)’nin işaret değiştirdiği anlarda taşıyıcı ters döner. Zarf dedektörü bu yüzden kullanılamaz.' },
+      { p: 'Çözüm **eşevreli** (coherent, senkron) algılamadır: alıcı, taşıyıcıyla aynı frekans ve fazda bir yerel osilatör üretir, gelen işaretle çarpar ve alçak geçiren süzgeçten geçirir.' },
+      { formula: 'A_c·m(t)·cos ω_c t · cos(ω_c t + φ) = (A_c/2)·m(t)·[cos φ + cos(2ω_c t + φ)]  →  süzgeç çıkışı (A_c/2)·m(t)·cos φ', where: 'φ: yerel osilatörün faz hatası. Frekans hatası Δω varsa φ = Δω·t olur ve çıkış cos(Δω t) ile “çarpar” (beat).' },
+      { list: ['Faz hatası çıkışı cos φ oranında zayıflatır; φ = 90°’de çıkış sıfırdır. Bu özellik, aynı taşıyıcının sinüs ve kosinüsüne iki ayrı işaret bindiren **QAM**’in temelidir.', 'Yerel osilatörü kilitlemek için faz kilitli döngü (PLL) ya da Costas döngüsü kullanılır; bazı sistemler bu amaçla küçük bir pilot taşıyıcı gönderir (FM stereo’da 19 kHz pilot).', '**SSB** (tek yan bant): iki yan bant aynı bilgiyi taşır; birini süzgeçle ya da Hilbert dönüşümlü faz kaydırma yöntemiyle atmak bant genişliğini f_m’e indirir. SSB’de frekans hatası sesi Δf kadar kaydırır (konuşma birkaç on Hz’lik kaymada anlaşılır kalır, ama müzik bozulur).', '**Çok tonlu AM:** m(t) = Σ m_i·cos ω_i t ise toplam güç P_c·(1 + Σ m_i²/2); etkin indeks m_t = √(Σ m_i²).', '**Diyot dedektörünün ideal olmayan yanları:** küçük işarette diyot kare yasa bölgesinde çalışır ve çıkış bozulur; dedektör çıkışı bir sonraki kata kuplaj kondansatörüyle bağlanınca AC yük DC yükten küçük olur ve m > R_ac/R_dc iken negatif tepeler kırpılır (negative peak clipping). Bu ikinci dereceden etkiler simülatördeki ideal kaynaklarla kurulan devrede ancak kısmen görülür.'] },
+      { table: { head: ['tür', 'bant genişliği', 'en iyi güç verimi', 'alıcı', 'tipik kullanım'], rows: AMX_ROWS } },
+      { caption: 'Genlik modülasyonu ailesi. Güç verimi, yan bantlara giden gücün toplam güce oranıdır (AM’de m = 1’de 1/3).' },
+      { example: { title: 'Örnek 4: İki tonlu AM ve taşıyıcısız karşılığı', q: `Bir AM verici ${D_PC} W taşıyıcı gücüyle, aynı anda m₁ = ${fmt(D_M1, 1)} (1 kHz) ve m₂ = ${fmt(D_M2, 1)} (3 kHz) indeksli iki tonla modüle ediliyor. (a) Etkin indeks, toplam güç ve yan bant gücü nedir? (b) Spektrum hangi frekanslarda çizgi içerir, bant genişliği kaçtır? (c) Aynı yan bantlar DSB-SC ve SSB ile gönderilseydi verici kaç W harcardı? (d) DSB-SC alıcısının yerel osilatörü ${D_PHI}° faz hatalıysa çıkış kaç dB düşer?`, steps: [`(a) m_t = √(${fmt(D_M1, 1)}² + ${fmt(D_M2, 1)}²) = ${fmt(D_MT, 2)}. P_t = P_c·(1 + m_t²/2) = ${D_PC}·(1 + ${fmt(D_MT ** 2 / 2, 3)}) = ${fmt(D_PT, 1)} W; yan bantlar ${fmt(D_PSB, 1)} W.`, `Verim: ${fmt(D_PSB, 1)}/${fmt(D_PT, 1)} = %${fmt((100 * D_PSB) / D_PT, 1)}.`, `(b) Çizgiler: f_c, f_c ± 1 kHz (genlik m₁A_c/2), f_c ± 3 kHz (m₂A_c/2). Bant genişliği 2·3 kHz = 6 kHz.`, `(c) DSB-SC: yalnız yan bantlar, ${fmt(D_PSB, 1)} W (${fmt(D_PT / D_PSB, 1)} kat az). SSB: tek yan bant, ${fmt(D_PSB / 2, 2)} W ve 3 kHz bant.`, `(d) Çıkış cos ${D_PHI}° = ${fmt(Math.cos((D_PHI * Math.PI) / 180), 3)} katına iner: 20·log₁₀(${fmt(Math.cos((D_PHI * Math.PI) / 180), 3)}) = ${fmt(20 * Math.log10(Math.cos((D_PHI * Math.PI) / 180)), 2)} dB.`], result: `m_t = ${fmt(D_MT, 2)}, P_t = ${fmt(D_PT, 1)} W, yan bantlar ${fmt(D_PSB, 1)} W (%${fmt((100 * D_PSB) / D_PT, 1)}); DSB-SC ${fmt(D_PSB, 1)} W, SSB ${fmt(D_PSB / 2, 2)} W; ${D_PHI}° faz hatası ${fmt(20 * Math.log10(Math.cos((D_PHI * Math.PI) / 180)), 2)} dB.`, verify: [D_PT, D_PLINES, 1e-9] } },
+      { box: 'design', title: 'Eşevreli AM alıcısının yerel osilatörü', text: 'Bir DSB-SC alıcısı için yerel osilatör tasarlayacaksın; taşıyıcı 100 kHz, ses bandı 300 Hz–3 kHz. **İsterler:** çıkıştaki genlik dalgalanması %1’in altında, ses duyulur bir “vuru” (beat) üretmesin. **Kısıtlar:** verici taşıyıcı göndermiyor; kristal osilatörün toleransı ±50 ppm. **İpucu:** 50 ppm, 100 kHz’de kaç Hz frekans hatası demektir, çıkış cos(Δω t) ile nasıl dalgalanır? Faz hatası için cos φ > 0,99 koşulundan φ sınırını bul. Costas döngüsü ya da küçük bir pilot taşıyıcı ile PLL çözümlerini karşılaştır.' },
+      { box: 'read', text: 'Haykin, *Communication Systems*: genlik modülasyonu, DSB-SC, SSB, eşevreli algılama ve Costas alıcısı. Proakis–Salehi, *Communication Systems Engineering*: analog modülasyon sistemleri ve güç–bant genişliği karşılaştırması. Lathi–Ding, *Modern Digital and Analog Communication Systems*: zarf dedektörü ve modülatör devreleri.' },
+    ],
+    recap: 'DSB-SC taşıyıcıyı bastırır, tüm güç yan bantlardadır ama eşevreli algılama gerekir: çıkış (A_c/2)·m(t)·cos φ. SSB bant genişliğini f_m’e indirir; çok tonlu AM’de m_t = √(Σm_i²).',
+    check: [
+      { q: 'Bir DSB-SC işaretine zarf dedektörü uygulanırsa çıkışta ne görülür?', a: 'm(t) yerine |m(t)|: sinüs biçimli bir ton tam dalga doğrultulmuş gibi görünür, frekansı iki katına çıkmış gibi duyulur. m(t) sıfırdan geçerken taşıyıcı ters döndüğü hâlde zarf hep pozitiftir.' },
+      { q: 'Eşevreli alıcının yerel osilatörü 2 Hz yüksek frekansta çalışıyor. Ses çıkışında ne olur?', a: 'φ = 2π·2·t: çıkış m(t)·cos(2π·2t) olur; ses saniyede 4 kez sıfıra inip yükselerek “pompalanır”. Bu yüzden DSB-SC’de frekans ve faz kilidi (PLL/Costas) şarttır.' },
+    ],
+  },
+  'l32-kanal': {
+    blocks: [
+      { h: 'Derinleşme: yüklenmiş Q ve kademeli süzgeçler' },
+      { p: 'Rezonans devresinin Q’su yalnız kendi kayıplarıyla değil, **bağlı olduğu kaynak ve yükle** belirlenir. Seri RLC’de kaynak ve yük dirençleri R_t’ye eklenir (bu derste 50 Ω’luk jeneratör ve bobin direnci böyle hesaba katıldı); paralel tankta ise kaynak ve yük dirençleri tankın paralel kayıp direnciyle **paralel** girer ve Q’yu düşürür. Bu yüzden yüksek Q isteyen katlar ya yüksek empedanslı bir yükle (FET girişi) ya da bobine **kademe** (tap) ya da transformatörle bağlanır: dönüş oranı n ise yük direnci tanka n² kat büyümüş görünür.' },
+      { formula: 'Q_yüklü = R_p,eş / (ω₀L),   R_p,eş = R_p ∥ R_kaynak,yansıyan ∥ R_yük,yansıyan', where: 'Paralel tank için. Tankın kendi Q’su Q₀ = R_p/(ω₀L); bağlantı bunu ancak düşürebilir.' },
+      { p: 'Tek bir ayarlı devrenin eteği yavaştır: f₀’dan uzaklaştıkça zayıflama sonunda 20 dB/dekad olur. **n özdeş katı** art arda bağlamak (aralarında tampon varsayarak) zayıflamayı dB cinsinden n ile çarpar, ama −3 dB bant genişliğini de daraltır. x = Q(f/f₀ − f₀/f) normalize sapma olmak üzere |H| = (1 + x²)^(−n/2):' },
+      { formula: 'BW_n = BW₁·√(2^(1/n) − 1)', where: 'Aynı istenen bant genişliği için her katın Q’su bu oranla düşürülmelidir. Biçim çarpanı (shape factor): −40 dB genişliğinin −3 dB genişliğine oranı; ideal süzgeçte 1.' },
+      { table: { head: ['kat sayısı n', '−3 dB’de x (BW_n/BW₁)', '−40 dB’de x', 'biçim çarpanı (−40/−3 dB)'], rows: SH_ROWS } },
+      { caption: 'Özdeş tek ayarlı katlar (kodla). Kat eklemek eteği dikleştirir ama 4 katla bile biçim çarpanı ideal süzgeçten çok uzaktır. Bu yüzden gerçek IF süzgeçleri bağlı (coupled) rezonatörler, seramik ya da kristal süzgeçlerle yapılır.' },
+      { h: 'Derinleşme: süperheterodinde görüntü frekansı' },
+      { p: 'Süperheterodin alıcıda karıştırıcı |f_RF − f_LO| = f_IF farkını üretir. Ancak bu koşulu **iki** giriş frekansı sağlar: istenen f_RF ve LO’nun öbür yanında, f_RF’den 2·f_IF uzaktaki **görüntü** (image) frekansı. Görüntü bir kez IF’e indikten sonra hiçbir IF süzgeci onu ayıramaz; karıştırıcıdan **önce**, RF ön seçici (preselector) tarafından bastırılmalıdır.' },
+      { formula: 'f_LO = f_RF + f_IF,   f_görüntü = f_RF + 2·f_IF   (LO üstte)', where: 'Görüntü bastırma = ön seçicinin f_görüntü’deki zayıflaması: 20·log₁₀ √(1 + Q²(u − 1/u)²), u = f_görüntü/f_RF.' },
+      { list: ['**Yüksek IF**: görüntü uzaklaşır, ön seçici onu kolayca bastırır; ama IF süzgecinin dar bandı yüksek frekansta zor (Q büyük) olur.', '**Düşük IF**: seçicilik kolay, görüntü bastırma zor. Çözüm: **çift dönüşüm** (önce yüksek IF ile görüntüden kurtul, sonra düşük IF’de seç).', 'Orta dalga yayın alıcılarında IF tipik olarak 455 kHz, FM yayın alıcılarında 10,7 MHz’dir.', 'Karıştırıcının doğrusalsızlığı başka istenmeyen ürünler de (ör. 2·f_LO − f_RF karışımları, ara modülasyon) üretir; bunlar simülatörde modellenmez.'] },
+      { example: { title: 'Örnek 4: Orta dalga alıcısında görüntü bastırma', q: `Bir orta dalga süperheterodin alıcısı ${fmt(IF_RF / 1e3, 0)} kHz’e ayarlı, IF = ${fmt(IF_IF / 1e3, 0)} kHz, LO istasyonun üstünde. Ön seçici tek bir ayarlı devre, Q = ${IF_Q}. (a) LO ve görüntü frekansı nedir? (b) Görüntü kaç dB bastırılır? (c) Aynı ön seçiciyle IF = 10,7 MHz seçilseydi? (d) Görüntü bastırmayı 70 dB’e çıkarmak için kaç özdeş ön seçici katı gerekir?`, steps: [`(a) f_LO = ${fmt(IF_RF / 1e3, 0)} + ${fmt(IF_IF / 1e3, 0)} = ${fmt(IF_LO / 1e3, 0)} kHz; f_görüntü = ${fmt(IF_LO / 1e3, 0)} + ${fmt(IF_IF / 1e3, 0)} = ${fmt(IF_IM / 1e3, 0)} kHz (bu frekanstaki bir verici de ${fmt(IF_IF / 1e3, 0)} kHz fark üretir).`, `(b) u = ${fmt(IF_U, 2)}; u − 1/u = ${fmt(IF_U - 1 / IF_U, 4)}; x = ${IF_Q}·${fmt(IF_U - 1 / IF_U, 4)} = ${fmt(IF_X, 1)}.`, `Bastırma = 10·log₁₀(1 + ${fmt(IF_X, 1)}²) = ${fmt(IF_REJ, 1)} dB.`, `(c) f_görüntü = 1 + 21,4 = ${fmt(IF_IM2 / 1e6, 1)} MHz; u ≈ ${fmt(IF_IM2 / IF_RF, 1)} → bastırma ≈ ${fmt(IF_REJ3, 1)} dB.`, `(d) Her kat ≈ ${fmt(IF_REJ, 1)} dB: 70/${fmt(IF_REJ, 1)} = ${fmt(70 / IF_REJ, 2)} → ${Math.ceil(70 / IF_REJ)} kat (katlar arası tampon varsayımıyla).`], result: `f_LO = ${fmt(IF_LO / 1e3, 0)} kHz, f_görüntü = ${fmt(IF_IM / 1e3, 0)} kHz, bastırma ≈ ${fmt(IF_REJ, 1)} dB; 10,7 MHz IF ile ≈ ${fmt(IF_REJ3, 0)} dB; 70 dB için ${Math.ceil(70 / IF_REJ)} kat.`, verify: [IF_REJ, IF_REJ2, 1e-6] } },
+      { box: 'design', title: 'Çift dönüşümlü kısa dalga alıcısı', text: '3–30 MHz bandını kapsayan bir kısa dalga alıcısı tasarla. **İsterler:** görüntü bastırma ≥ 70 dB, komşu kanal (±5 kHz) bastırma ≥ 50 dB, kanal bant genişliği 6 kHz. **Kısıtlar:** ön seçici her ayarda en çok Q = 40 olabilir; ikinci IF süzgeci olarak 455 kHz’lik seramik süzgeç var. **İpucu:** tek dönüşümde 455 kHz IF ile 30 MHz’de görüntü ne kadar yakın düşer, Q = 40 ne kadar bastırır? Birinci IF’i bandın üstüne (ör. 45 MHz) koymanın görüntüyü nereye taşıdığını hesapla; ikinci karıştırıcının görüntüsünü birinci IF süzgecinin bastırması gerektiğini unutma.' },
+      { box: 'read', text: 'Haykin, *Communication Systems*: süperheterodin alıcı, görüntü frekansı ve frekans bölmeli çoğullama. Proakis–Salehi, *Communication Systems Engineering*: alıcı yapıları. Alexander–Sadiku, *Fundamentals of Electric Circuits*: rezonans, kalite faktörü ve bant geçiren süzgeçler. Horowitz–Hill, *The Art of Electronics*: radyo alıcılarında ayarlı devreler ve karıştırıcılar.' },
+    ],
+    recap: 'Yük ve kaynak Q’yu düşürür (paralel tankta paralel girer); n özdeş kat BW’yi √(2^(1/n) − 1) ile daraltır. Süperheterodinde f_görüntü = f_RF + 2f_IF karıştırıcıdan önce bastırılmalıdır; yüksek IF görüntüyü, düşük IF seçiciliği kolaylaştırır.',
+    check: [
+      { q: 'Bir FM alıcısı 100 MHz’e ayarlı, IF = 10,7 MHz ve LO üstte. Görüntü frekansı kaçtır? Bu frekans FM yayın bandının (88–108 MHz) içinde mi?', a: 'f_LO = 110,7 MHz, f_görüntü = 121,4 MHz. Bandın dışındadır (2·10,7 = 21,4 MHz > bant genişliği 20 MHz); FM yayın IF’inin 10,7 MHz seçilmesinin nedenlerinden biri budur.' },
+      { q: 'Q₀ = 100 olan bir paralel tank, kendi paralel kayıp direnci kadar bir yükle yüklenirse yüklü Q ne olur?', a: 'R_p,eş = R_p ∥ R_p = R_p/2 → Q_yüklü = Q₀/2 = 50; bant genişliği iki katına çıkar.' },
+    ],
+  },
+  'l32-pwm': {
+    blocks: [
+      { h: 'Derinleşme: PWM dalgasının Fourier serisi' },
+      { p: 'Sabit doluluk oranlı, genliği V olan bir darbe dizisinin Fourier serisi, demodülasyon süzgecinin neyi bastırması gerektiğini tam olarak söyler. Darbe periyodun başında ve D·T süreli ise:' },
+      { formula: 'v(t) = V·D + Σ_(n≥1) b_n·cos(nω_s t − nπD),   b_n = (2V/(nπ))·|sin(nπD)|', where: 'ω_s = 2π/T anahtarlama frekansı. DC terim V·D bilgidir; geri kalan harmonikler süzülmelidir.' },
+      { list: ['b₁ en büyük D = 0,5’te olur: 2V/π ≈ 0,64·V. D = 0,5’te çift harmonikler sıfırdır.', 'Parseval: V²·D = (V·D)² + Σ b_n²/2. Harmoniklerin toplam gücü V²·D(1 − D) ile D = 0,5’te en büyüktür; dalgacık formülündeki D(1 − D) çarpanı buradan gelir.', 'Modülasyonlu PWM’de (doğal örnekleme) taban bant yalnız modüle eden işareti içerir; taşıyıcı ve katlarının çevresinde Bessel fonksiyonlarıyla verilen **yan bantlar** oluşur. Sayısal (düzgün örneklemeli) PWM’de ise taban bantta da küçük harmonik bozulma görülür.', 'Süzgecin görevi: taban bandı (≤ f_m) geçirmek, f_s − f_m’den başlayan yan bantları bastırmak. Bu yüzden f_s ≫ f_m gerekir.'] },
+      { table: { head: ['harmonik n', `b_n (V), D = 0,25`, `b_n (V), D = 0,5`, `b_n (V), D = 0,1`], rows: PH_ROWS } },
+      { caption: `V = ${VCC} V için harmonik genlikleri (kodla). Parseval sınaması (D = 0,25): (VD)² + Σb_n²/2 = ${fmt(PH_PARS, 4)} V², V²·D = ${fmt(VCC ** 2 * 0.25, 4)} V².` },
+      { h: 'Derinleşme: ikinci dereceden süzgeç' },
+      { p: 'Birinci dereceden RC süzgecin zayıflaması köşe frekansının üstünde f_c/f oranındadır (−20 dB/dekad). İkinci dereceden bir süzgeç (LC ya da aktif Sallen–Key) bunu (f_c/f)² yapar (−40 dB/dekad). Aynı dalgacık hedefi için köşe frekansı çok daha yükseğe konabilir ve **taban bant çok daha geniş** kalır. Bedeli: rezonans tepesi ve salınımlı basamak yanıtı; bu yüzden sönüm oranı ζ ≈ 0,7 (Butterworth) civarında seçilir.' },
+      { formula: '|H(f)| ≈ (f_c/f)ᵏ  (f ≫ f_c),   dalgacık_tt ≈ 2·b₁·|H(f_s)|', where: 'k: süzgeç derecesi. Yaklaşım yalnız temel harmoniği hesaba katar; üst harmonikler (f_c/nf_s)ᵏ ile daha da bastırılır.' },
+      { p: 'Sınıf D ses yükselteçleri tam bu ilkeyle çalışır: yüzlerce kHz’lik PWM, hoparlörden önce ikinci dereceden bir LC süzgeçle ses bandına indirilir. LC süzgeç neredeyse kayıpsız olduğundan verim %90’ın üstüne çıkar. Bobin direnci ve kondansatörün ESR’si süzgecin sönümünü ve kaybını belirler; simülatördeki ideal L ve C’de bunlar ayrıca girilmedikçe yer almaz.' },
+      { example: { title: 'Örnek 4: Dalgacık hedefinden süzgeç derecesi', q: `${fmt(P2_FS / 1000, 0)} kHz’lik, ${VCC} V genlikli bir PWM bir ses işaretini taşıyor. En kötü durumda (D = 0,5) çıkış dalgacığı tepe-tepe ${fmt(P2_PP * 1000, 0)} mV’u aşmamalı. (a) Yalnız temel harmoniği hesaba katarak birinci ve ikinci dereceden süzgeç için gereken köşe frekanslarını bul. (b) Birinci dereceden sonucu dersteki üçgen dalgacık formülüyle karşılaştır. (c) Hangisi 3 kHz’lik bir ses bandını geçirebilir?`, steps: [`(a) b₁ = 2·${VCC}/π = ${fmt(P2_B1, 3)} V (tepe). Gereken |H(f_s)| = (${fmt(P2_PP * 1000, 0)} mV/2)/${fmt(P2_B1, 3)} V = ${sci(P2_H, 3)}.`, `Birinci derece: f_c = f_s·|H| = ${fmt(P2_FS, 0)}·${sci(P2_H, 3)} = ${fmt(P2_FC1, 1)} Hz.`, `İkinci derece: f_c = f_s·√|H| = ${fmt(P2_FS, 0)}·${fmt(Math.sqrt(P2_H), 4)} = ${fmt(P2_FC2, 0)} Hz. Üçüncü harmonik (D = 0,5’te var) ek olarak (1/3)²·(1/3) ile zayıflar: |H(3f_s)|·b₃ ihmal edilebilir.`, `(b) Üçgen formülü: V·T/(4RC) = ${fmt(P2_PP * 1000, 0)} mV → RC = ${fmt((VCC * 0.25) / P2_FS / P2_PP * 1000, 2)} ms, f_c = ${fmt(P2_FC1T, 1)} Hz. Temel harmonik yaklaşımı (${fmt(P2_FC1, 1)} Hz) biraz iyimserdir: kare dalganın üst harmonikleri birinci derece süzgeçte yeterince bastırılmaz ve dalgacığa katkı yapar.`, `(c) Birinci derece ${fmt(P2_FC1T, 0)} Hz köşe frekansıyla 3 kHz’de ≈ ${fmt(dB10(1 + (3000 / P2_FC1T) ** 2), 0)} dB zayıflatır: ses bandını yok eder. İkinci derece ${fmt(P2_FC2, 0)} Hz de 3 kHz’i zayıflatır; ses bandı için f_s yükseltilmelidir.`], result: `f_c,1 ≈ ${fmt(P2_FC1T, 0)}–${fmt(P2_FC1, 0)} Hz, f_c,2 ≈ ${fmt(P2_FC2, 0)} Hz. İkisi de 3 kHz’i geçiremez: ses için f_s’yi ≥ 200 kHz’e çıkarıp ikinci dereceden süzgeç kullanmak gerekir (f_c,2 f_s ile doğru orantılı büyür).`, verify: [P2_FC2, 20000 * Math.sqrt((0.005 * Math.PI) / 10), 1e-9] } },
+      { box: 'design', title: 'Mikrodenetleyiciyle 12 bitlik DAC', text: 'Bir mikrodenetleyicinin PWM çıkışından 0–5 V arasında, 12 bit çözünürlüklü ve 100 ms içinde yerleşen bir DC referans gerilimi üret. **İsterler:** dalgacık < ½ LSB (≈ 0,6 mV tepe-tepe), yerleşme (son değerin ½ LSB’sine) < 100 ms. **Kısıtlar:** 16 MHz saat; 12 bit PWM’de frekans 16 MHz/4096 ≈ 3,9 kHz olur. **İpucu:** birinci dereceden RC ile dalgacık ve yerleşme koşulları çelişir mi? İkinci ya da üçüncü dereceden süzgeçle, ya da iki 8 bitlik PWM’i 1/256 oranlı dirençlerle toplayarak (yüksek frekans, yüksek çözünürlük) çözümü karşılaştır.' },
+      { box: 'read', text: 'Mohan–Undeland–Robbins, *Power Electronics: Converters, Applications, and Design*: PWM’in harmonik içeriği ve anahtarlamalı dönüştürücülerde süzgeç tasarımı. Holmes–Lipo, *Pulse Width Modulation for Power Converters*: doğal ve düzgün örneklemeli PWM’in spektrumu. Oppenheim–Willsky, *Signals and Systems*: Fourier serisi ve Parseval bağıntısı. Franco, *Design with Operational Amplifiers and Analog Integrated Circuits*: aktif süzgeçler (Sallen–Key, Butterworth).' },
+    ],
+    recap: 'PWM’in harmonik genlikleri b_n = (2V/nπ)|sin nπD|; harmonik gücü V²D(1 − D). k. dereceden süzgeç (f_c/f_s)ᵏ bastırır: ikinci derece aynı dalgacıkta çok daha geniş taban bant bırakır.',
+    check: [
+      { q: 'D = 0,5 olan bir PWM’de neden ikinci harmonik yoktur?', a: 'b₂ ∝ |sin(2π·0,5)| = |sin π| = 0. Simetrik kare dalga yarım dalga simetrisine sahiptir; yalnız tek harmonikler içerir.' },
+      { q: 'Aynı dalgacık hedefi için anahtarlama frekansı iki katına çıkarılırsa birinci ve ikinci dereceden süzgecin köşe frekansları nasıl değişir?', a: 'Gerekli |H(f_s)| aynı kalır. Birinci derecede f_c = f_s·|H| → iki katına; ikinci derecede f_c = f_s·√|H| → yine iki katına çıkar. Yani taban bant her iki durumda f_s ile orantılı genişler; ikinci derece baştan √|H|/|H| kat avantajlıdır.' },
+    ],
+  },
+  'l32-fsk': {
+    blocks: [
+      { h: 'Derinleşme: gürültüde bit hata olasılığı' },
+      { p: 'Sayısal modülasyonların karşılaştırması bant genişliğinin yanında, belirli bir gürültüde ne kadar hata yaptıklarına göre yapılır. Ölçüt, bit başına enerjinin gürültü güç yoğunluğuna oranıdır: E_b/N₀ = (P_s·T_b)/N₀ = P_s/(N₀·R_b). Beyaz Gauss gürültülü kanalda (AWGN) en iyi alıcı, her sembolün beklenen dalga biçimiyle ilinti (korelasyon) hesaplayan **uyumlu süzgeçtir** (matched filter); bit hata olasılıkları bu alıcı için şöyledir:' },
+      { formula: 'BPSK: P_b = Q(√(2E_b/N₀)),   eşevreli FSK: P_b = Q(√(E_b/N₀)),   eşevresiz FSK: P_b = ½·e^(−E_b/(2N₀))', where: 'Q(x) = ½·erfc(x/√2): standart normal dağılımın x’ten büyük olma olasılığı. FSK tonlarının dik (ortogonal) olduğu varsayılır.' },
+      { fig: berFig, caption: 'Bit hata olasılığı eğrileri (kodla; Q fonksiyonu Abramowitz–Stegun yaklaşımıyla). P_b = 10⁻⁵’te eşevreli FSK BPSK’ye göre 3 dB, eşevresiz FSK ayrıca ≈ 0,8 dB daha fazla E_b/N₀ ister.' },
+      { list: ['**Ortogonallik:** iki tonun bir bit süresince ilintisi sıfır olmalıdır. Eşevreli algılamada en küçük ton aralığı Δf = R_b/2’dir (MSK, minimum shift keying); eşevresiz algılamada Δf = R_b (ya da katları) gerekir.', 'BPSK, FSK’ye göre 3 dB avantajlıdır çünkü iki sembolü birbirinin tam tersidir (antipodal): aralarındaki uzaklık en büyüktür.', 'Eşevresiz alıcı (bu dersteki tank + zarf dedektörü) taşıyıcı fazını bilmek zorunda değildir; yüksek E_b/N₀’da bunun bedeli 1 dB’den azdır. Basitliği yüzünden düşük maliyetli telsiz modüllerinde yaygındır.', 'Bu dersteki tank + RC alıcı uyumlu süzgeç değildir; gerçek bir uygulamada başarımı eğrinin birkaç dB gerisinde kalır. Simülatör kanal gürültüsünü modellemez; bu eğriler yalnız kuramsal karşılaştırma içindir.'] },
+      { h: 'Derinleşme: bağlantı bütçesi' },
+      { p: 'Gerekli E_b/N₀ bilindiğinde alıcının girişinde ne kadar güç gerektiği hesaplanabilir. Oda sıcaklığında (T₀ = 290 K) ısıl gürültü yoğunluğu kT₀ ≈ −174 dBm/Hz’dir; alıcının gürültü sayısı NF bunu artırır. **Bağlantı bütçesi** (link budget) dB cinsinden toplamadır:' },
+      { formula: 'P_min (dBm) = −174 + NF + 10·log₁₀ R_b + (E_b/N₀)_dB', where: 'Vericinin gücü, anten kazançları ve yol kaybı bu değerle karşılaştırılır; aradaki fark “pay”dır (fade margin).' },
+      { example: { title: 'Örnek 4: Düşük güçlü telsiz modülünün duyarlığı', q: `Bir sensör telsizi ${F_RB} bit/s hızla eşevresiz FSK kullanıyor; alıcının gürültü sayısı ${F_NF} dB. P_b = 10⁻⁵ için (a) gereken E_b/N₀’ı, (b) alıcı girişindeki en küçük gücü (dBm) bul. (c) Aynı bağlantı BPSK ile kurulsaydı kaç dB kazanılırdı?`, steps: [`(a) ½·e^(−γ/2) = 10⁻⁵ → γ = 2·ln(1/(2·10⁻⁵)) = ${fmt(F_G, 2)} → ${fmt(F_GDB, 2)} dB.`, `(b) N₀ = k·T₀·F = 1,38·10⁻²³·290·${fmt(10 ** (F_NF / 10), 2)} = ${sci(F_N0, 2)} W/Hz.`, `P_min = γ·N₀·R_b = ${fmt(F_G, 2)}·${sci(F_N0, 2)}·${F_RB} = ${sci(F_P, 2)} W = ${fmt(F_PDBM, 1)} dBm.`, `dB toplamıyla sınama: −174 + ${F_NF} + 10·log₁₀ ${F_RB} (= ${fmt(dB10(F_RB), 1)}) + ${fmt(F_GDB, 2)} = ${fmt(F_PDBM2, 1)} dBm.`, `(c) BPSK: Q(√(2γ)) = 10⁻⁵ → γ = ${fmt(F_GB, 2)} (${fmt(dB10(F_GB), 2)} dB). Kazanç ${fmt(F_GDB - dB10(F_GB), 2)} dB: aynı vericiyle yol kaybına bu kadar fazla pay kalır.`], result: `γ ≈ ${fmt(F_GDB, 1)} dB, P_min ≈ ${fmt(F_PDBM, 1)} dBm; BPSK ${fmt(F_GDB - dB10(F_GB), 1)} dB daha az güçle aynı hata oranını sağlar.`, verify: [F_PDBM, F_PDBM2, 0.002] } },
+      { box: 'design', title: '433 MHz sensör bağlantısı', text: 'Bir bahçe sensörü, 433 MHz bandında 10 mW çıkış gücüyle 200 m uzaktaki bir alıcıya veri gönderecek. **İsterler:** paket hata oranı < %1 (32 baytlık paket), pil ömrü ≥ 1 yıl. **Kısıtlar:** alıcı modülü eşevresiz FSK, NF ≈ 8 dB; yol kaybı engeller yüzünden serbest uzaydan 20 dB fazla. **İpucu:** paket hata oranından bit hata oranına (1 − P_b)²⁵⁶ ile geç; serbest uzay yol kaybını 20·log₁₀(4πd/λ) ile hesapla ve bağlantı bütçesini çıkar. Bit hızını düşürmenin duyarlığa ve pil ömrüne (iletim süresi) etkisini birlikte değerlendir.' },
+      { box: 'read', text: 'Haykin, *Communication Systems*: uyumlu süzgeç, ikili ASK/FSK/PSK’nin gürültüde hata olasılığı, eşevresiz algılama. Proakis–Salehi, *Communication Systems Engineering*: AWGN kanalda optimum alıcı ve sayısal modülasyonların karşılaştırması. Sklar, *Digital Communications: Fundamentals and Applications*: bağlantı bütçesi analizi.' },
+    ],
+    recap: 'AWGN’de BPSK P_b = Q(√(2E_b/N₀)), eşevreli FSK Q(√(E_b/N₀)), eşevresiz FSK ½e^(−E_b/2N₀); bağlantı bütçesi P_min = −174 + NF + 10log R_b + (E_b/N₀)_dB.',
+    check: [
+      { q: 'Eşevreli FSK’de tonlar arası en küçük aralık neden R_b/2, eşevresiz FSK’de neden R_b’dir?', a: 'Tonların bir bit süresince ilintisi sıfır olmalıdır. Faz biliniyorsa cos ilintisi Δf = R_b/2’de sıfırlanır (MSK). Faz bilinmiyorsa hem cos hem sin ilintisinin sıfır olması gerekir; bu ancak Δf = R_b katlarında sağlanır.' },
+      { q: 'Bit hızını 1200’den 9600 bit/s’ye çıkarırsan alıcının duyarlığı kaç dB kötüleşir?', a: '10·log₁₀(9600/1200) = 10·log₁₀ 8 ≈ 9 dB. Aynı E_b/N₀ için gereken güç bit hızıyla doğru orantılıdır.' },
+    ],
+  },
+  'l32-gurultu': {
+    blocks: [
+      { h: 'Derinleşme: kT/C gürültüsü ve gürültü eşdeğer bant genişliği' },
+      { p: 'Isıl gürültü formülü √(4kTRB) beyaz gürültü içindir; gerçek devrede bant genişliği bir süzgeçle sınırlanır. R’nin gürültüsü bir C kondansatörüyle süzülürse (birinci dereceden RC), çıkıştaki toplam gürültü gücü spektrumun integralidir:' },
+      { formula: 'v̄²_n = ∫₀^∞ 4kTR·|H(f)|² df = 4kTR · (1/(4RC)) = kT/C', where: '|H(f)|² = 1/(1 + (f/f_c)²), f_c = 1/(2πRC). Sonuç R’den bağımsızdır: R büyüdükçe gürültü yoğunluğu artar ama bant genişliği aynı oranda daralır.' },
+      { p: 'İntegralden çıkan önemli bir yan sonuç **gürültü eşdeğer bant genişliğidir** (ENBW): birinci dereceden süzgeç, gürültü açısından f_c’de değil (π/2)·f_c’de kesilen ideal bir süzgece eşdeğerdir. Yüksek dereceli süzgeçlerde bu oran 1’e yaklaşır. kT/C gürültüsü örnekle-tut devrelerinin, anahtarlı kondansatörlü süzgeçlerin ve görüntü sensörlerinin temel sınırıdır: örnekleme kondansatörü küçüldükçe her örneğe eklenen gürültü büyür.' },
+      { table: { head: ['C', '√(kT/C), 300 K (µV)', '12 bit, 5 V ADC’nin niceleme gürültüsüne oranı (dB)'], rows: KTC_ROWS } },
+      { caption: 'kT/C gürültüsü (kodla). Pozitif dB: 12 bitlik niceleme gürültüsü (q/√12 ≈ 352 µV) kT/C gürültüsünden büyük. 16 bitte q/√12 ≈ 22 µV’a iner: o zaman 1–10 pF’lık örnekleme kondansatörlerinde kT/C baskın hâle gelir.' },
+      { h: 'Derinleşme: gürültü sayısı ve Friis formülü' },
+      { p: 'Bir katın kendi gürültüsü, **gürültü çarpanı** F = SNR_giriş/SNR_çıkış ile ölçülür (giriş gürültüsü T₀ = 290 K’de bir kaynak direncinin ısıl gürültüsü kabul edilir). dB cinsine **gürültü sayısı** denir: NF = 10·log₁₀ F. Eşdeğer gürültü sıcaklığı T_e = (F − 1)·T₀’dır. Art arda bağlı katlarda toplam gürültü çarpanı:' },
+      { formula: 'F_top = F₁ + (F₂ − 1)/G₁ + (F₃ − 1)/(G₁·G₂) + …', where: 'G: katların doğrusal güç kazancı (kayıplı karıştırıcıda G < 1). Bütün değerler doğrusal oranlarla hesaplanır, sonra dB’ye çevrilir.' },
+      { p: 'Friis formülünün tasarım dersi açıktır: **ilk kat** baskındır. Yüksek kazançlı, düşük gürültülü bir ön yükselteç (LNA) sonraki katların gürültüsünü kendi kazancına böler. Kayıplı bir eleman (kablo, süzgeç, pasif karıştırıcı) ilk sıraya konursa kaybı kadar NF ekler ve sonraki katların katkısını da büyütür. Alıcı duyarlığı bu toplamdan hesaplanır: P_min (dBm) = −174 + 10·log₁₀ B + NF + SNR_min.' },
+      { list: ['**Hamming kodları:** eşlik biti yalnız sezer (en küçük Hamming uzaklığı d = 2). Hamming(7,4) 4 veri bitine 3 eşlik biti ekler, d = 3 olur ve tek bit hatasını **düzeltir**: üç eşlik denetiminin sonucu (sendrom) hatalı bitin konumunu ikili sayı olarak verir.', 'Genel kural: d uzaklıklı kod d − 1 hatayı sezer, ⌊(d − 1)/2⌋ hatayı düzeltir.', 'CRC, ardışık bit hatalarının (patlama) sezilmesinde güçlüdür; Ethernet, USB ve Modbus RTU CRC kullanır.', 'Bu bölümdeki gürültü kaynakları (ısıl, kT/C, katların gürültüsü) simülatörde modellenmez; simülatördeki gürültü ancak kaynak olarak bilerek eklenirse görülür.'] },
+      { example: { title: 'Örnek 4: Alıcı zincirinin gürültü sayısı ve duyarlığı', q: `Bir alıcı zinciri sırasıyla şu katlardan oluşuyor: LNA (G = 15 dB, NF = 1,5 dB), pasif karıştırıcı (G = −7 dB, NF = 7 dB), IF yükselteci (G = 30 dB, NF = 4 dB). (a) Toplam NF ve eşdeğer gürültü sıcaklığı nedir? (b) Kanal bant genişliği ${fmt(FR_B / 1000, 0)} kHz ve gereken SNR ${FR_SNR} dB ise duyarlık kaç dBm olur? (c) LNA çıkarılırsa duyarlık ne kadar kötüleşir?`, steps: [`Doğrusal değerler: F₁ = 10^0,15 = ${fmt(lin(1.5), 3)}, G₁ = ${fmt(lin(15), 2)}; F₂ = ${fmt(lin(7), 3)}, G₂ = ${fmt(lin(-7), 3)}; F₃ = ${fmt(lin(4), 3)}.`, `(a) F_top = ${fmt(lin(1.5), 3)} + (${fmt(lin(7), 3)} − 1)/${fmt(lin(15), 2)} + (${fmt(lin(4), 3)} − 1)/(${fmt(lin(15), 2)}·${fmt(lin(-7), 3)}) = ${fmt(lin(1.5), 3)} + ${fmt((lin(7) - 1) / lin(15), 3)} + ${fmt((lin(4) - 1) / lin(8), 3)} = ${fmt(FR1.F, 3)} → NF = ${fmt(dB10(FR1.F), 2)} dB.`, `T_e = (F − 1)·290 K = ${fmt(FR_TE, 0)} K.`, `(b) P_min = −174 + 10·log₁₀(${fmt(FR_B, 0)}) + ${fmt(dB10(FR1.F), 2)} + ${FR_SNR} = ${fmt(FR_SENS, 1)} dBm.`, `(c) LNA’sız: F = ${fmt(lin(7), 3)} + (${fmt(lin(4), 3)} − 1)/${fmt(lin(-7), 3)} = ${fmt(FR2.F, 2)} → NF = ${fmt(dB10(FR2.F), 2)} dB; duyarlık ${fmt(FR_SENS2, 1)} dBm, yani ${fmt(FR_SENS2 - FR_SENS, 1)} dB daha kötü.`], result: `NF ≈ ${fmt(dB10(FR1.F), 2)} dB (T_e ≈ ${fmt(FR_TE, 0)} K), duyarlık ≈ ${fmt(FR_SENS, 1)} dBm; LNA çıkarılırsa ${fmt(FR_SENS2 - FR_SENS, 1)} dB kayıp.`, verify: [FR1.F, FR_CHK, 1e-9] } },
+      { box: 'design', title: 'Anten ile alıcı arasındaki kablo', text: 'Bir çatı antenine bağlı 1,5 GHz’lik bir alıcı (NF = 5 dB) içeride duruyor; anten ile alıcı arasında 3 dB kayıplı 20 m kablo var. **İsterler:** sistemin gürültü sayısı ≤ 2 dB. **Kısıtlar:** kullanılabilecek LNA’nın NF’i 0,8 dB, kazancı 20 dB; LNA’nın beslemesi kablo üzerinden verilebilir. **İpucu:** kayıplı kablonun gürültü çarpanı kaybına eşittir (F = L). LNA’yı alıcının yanına ve antenin yanına koyduğun iki durumda Friis formülünü uygula; hangi sıralama isteri sağlar?' },
+      { box: 'read', text: 'Haykin, *Communication Systems*: gürültü, eşdeğer gürültü bant genişliği, gürültü sayısı ve Friis formülü. Razavi, *RF Microelectronics*: gürültü sayısı, alıcı duyarlığı ve kaskad katlar. Sedra–Smith, *Microelectronic Circuits*: elektronik devrelerde gürültü. Proakis–Salehi, *Communication Systems Engineering*: blok kodlar ve Hamming kodu.' },
+    ],
+    recap: 'RC süzülmüş ısıl gürültü kT/C’dir (R’den bağımsız), birinci dereceden süzgecin ENBW’si (π/2)f_c’dir. Kaskad alıcıda F_top = F₁ + (F₂ − 1)/G₁ + …: ilk kat baskındır; duyarlık −174 + 10logB + NF + SNR_min dBm.',
+    check: [
+      { q: 'Bir örnekle-tut devresinin kondansatörü 1 pF’tan 10 pF’a çıkarılırsa kT/C gürültüsü nasıl değişir? Bedeli nedir?', a: '√(kT/C) √10 ≈ 3,16 kat azalır (≈ 64 µV’tan ≈ 20 µV’a). Bedeli: kondansatörü aynı sürede doldurmak için 10 kat akım ya da 10 kat küçük anahtar direnci gerekir (hız/güç tüketimi).' },
+      { q: 'Hamming(7,4) kodunda bir kod sözcüğünde iki bit birden bozulursa ne olur?', a: 'd = 3 olduğu için iki hata sezilir ama yanlış düzeltilir: sendrom sıfır olmaz, kod onu tek bit hatası sanıp üçüncü bir biti çevirir. Tek hata düzeltme + çift hata sezme için bir genel eşlik biti eklenir (genişletilmiş Hamming(8,4), d = 4).' },
+    ],
+  },
+};
+
+for (const [id, d] of Object.entries(DEEP)) {
+  const th = THEORY[id];
+  const i = th.findIndex((b) => b.recap);
+  th[i].recap.push(d.recap);
+  th.splice(i, 0, ...d.blocks);
+  th.find((b) => b.check).check.push(...d.check);
+}
