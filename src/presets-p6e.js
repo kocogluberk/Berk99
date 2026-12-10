@@ -673,11 +673,11 @@ function vario() {
 
 const GD = 'Drone';
 const DRONES = [
-  { group: GD, name: 'LiPo 4S gerilim izleme ve düşük pil alarmı', build: lipoMonitor, drone: { tab: 'design' } },
-  { group: GD, name: 'Otomatik itki taraması: akım, güç ve g/W', build: thrustSweep, drone: { tab: 'design' } },
-  { group: GD, name: 'Arm anahtarı ve gaz güvenliği', build: armSwitch, drone: { tab: 'fly' } },
-  { group: GD, name: 'İki eksenli kamera gimbali (MPU6050 + 2 servo)', build: gimbal, drone: { tab: 'fly' } },
-  { group: GD, name: 'Barometrik altimetre ve variometre (BME280)', build: vario, drone: { tab: 'mission' } },
+  { group: GD, name: 'LiPo 4S gerilim izleme ve düşük pil alarmı', build: lipoMonitor },
+  { group: GD, name: 'Otomatik itki taraması: akım, güç ve g/W', build: thrustSweep },
+  { group: GD, name: 'Arm anahtarı ve gaz güvenliği', build: armSwitch },
+  { group: GD, name: 'İki eksenli kamera gimbali (MPU6050 + 2 servo)', build: gimbal },
+  { group: GD, name: 'Barometrik altimetre ve variometre (BME280)', build: vario },
 ];
 
 // ---------------------------------------------------------------- Telefon sensörleri
