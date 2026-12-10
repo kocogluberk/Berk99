@@ -1,7 +1,14 @@
 // Yalnız İngilizce seçilince yüklenen büyük çeviri tabloları (bkz. i18n.js → loadExtra).
 // Proje adları/açıklamaları, ders listesi, tesisat ve araç hesaplayıcıları.
 // TPL_EN: sayılar # ile değiştirilmiş satır kalıpları (hesap sonuçları).
+import { EN as P6A_EN } from './presets-p6a.js';
+import { EN as P6B_EN } from './presets-p6b.js';
+import { EN as P6C_EN } from './presets-p6c.js';
+import { EN as P6D_EN } from './presets-p6d.js';
+import { EN as P6E_EN } from './presets-p6e.js';
+import { EN as P6F_EN } from './presets-p6f.js';
 export const EXTRA_EN = {
+...P6A_EN, ...P6B_EN, ...P6C_EN, ...P6D_EN, ...P6E_EN, ...P6F_EN,
 "(simülasyon kontrol eder) →": "(the simulation checks it) →",
 ". Program devrenin bir kopyası üzerinde test tezgâhı kurar (ışığı değiştirir, anahtarlara basar, potu çevirir) ve 1–3 yıldız verir.": ". The program sets up a test bench on a copy of the circuit (changes the light, presses switches, turns the pot) and awards 1–3 stars.",
 "0,85 (motorlu: klima, buzdolabı)": "0.85 (motor loads: air conditioner, fridge)",

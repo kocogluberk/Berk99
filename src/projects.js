@@ -11,6 +11,12 @@ import { ROBOT_PROJECTS } from './presets-robot.js';
 import { DRONE_PROJECTS, DRONE_META } from './presets-drone.js';
 import { UNI_A_PROJECTS, UNI_A_META } from './presets-uni-a.js';
 import { UNI_B_PROJECTS, UNI_B_META } from './presets-uni-b.js';
+import * as P6A from './presets-p6a.js';
+import * as P6B from './presets-p6b.js';
+import * as P6C from './presets-p6c.js';
+import * as P6D from './presets-p6d.js';
+import * as P6E from './presets-p6e.js';
+import * as P6F from './presets-p6f.js';
 
 /** Bir dersin başlangıç devresi; kodlu adımın çözümüyle (varsa) */
 function fromLesson(id, solvedStep) {
@@ -42,7 +48,7 @@ export const EXTRA_PROJECTS = [
   { group: 'Lehim atölyesi', name: 'Arızalı kart: tamir et', build: () => brokenBoard().c },
 ];
 
-export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_PROJECTS, ...IC_PROJECTS, ...ROBOT_PROJECTS, ...DRONE_PROJECTS, ...UNI_A_PROJECTS, ...UNI_B_PROJECTS];
+export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_PROJECTS, ...IC_PROJECTS, ...ROBOT_PROJECTS, ...DRONE_PROJECTS, ...UNI_A_PROJECTS, ...UNI_B_PROJECTS, ...[P6A, P6B, P6C, P6D, P6E, P6F].flatMap((m) => m.PROJECTS)];
 
 // zorluk: 1 kolay, 2 orta, 3 ileri · desc: kısa açıklama · lesson: ilgili ders
 const M = (lvl, desc, lesson) => ({ lvl, desc, lesson });
@@ -54,6 +60,12 @@ export const META = {
   ...DRONE_META,
   ...uni(UNI_A_META),
   ...uni(UNI_B_META),
+  ...P6A.META,
+  ...P6B.META,
+  ...P6C.META,
+  ...P6D.META,
+  ...P6E.META,
+  ...uni(P6F.META),
   'Çizgi izleyen robot': M(2, 'İki TCRT5000 sensörüyle siyah bandı izleyen robot araba. Robot dünyasında oval pistte tur atar.', 'l12-robot'),
   'Engelden kaçan robot': M(2, 'HC-SR04 önündeki engeli ölçer; yaklaşınca geri çekilip döner. Robot dünyasındaki engel parkurunda dene.', 'l12-robot'),
   'Labirent çözen robot': M(3, 'Ön ve sağ ultrason sensörüyle sağ duvarı takip ederek (sağ el kuralı) labirentten çıkar.', 'l12-robot'),
