@@ -113,7 +113,8 @@ function thevenin() {
 
 // ======================================================================================
 // A2. Villard–Greinacher gerilim katlayıcı
-export const DBL = { Vm: 10, f: 1000, C1: 10e-6, C2: 10e-6, RL: 100000, VD: 0.6 };
+/** V_D ≈ 0,7 V: 1N4148’in kısa şarj darbelerindeki (birkaç mA) ileri gerilimi */
+export const DBL = { Vm: 10, f: 1000, C1: 10e-6, C2: 10e-6, RL: 100000, VD: 0.7 };
 DBL.Vo0 = 2 * (DBL.Vm - DBL.VD); // ideal (yüksüz, dalgalanmasız) çıkış
 DBL.Io = DBL.Vo0 / DBL.RL;
 DBL.dV = DBL.Io / (DBL.f * DBL.C2); // tepe-tepe dalgalanma
@@ -320,7 +321,7 @@ function csAmp() {
   const vm = add('multimeter', { mode: 'vdc' }, { x: 3, z: 2 });
   const rs = add('resistor', { resistance: CS.RS }, { x: -1, z: 6 }, 1);
   const sw = add('switch', { closed: true }, { x: 3, z: 7 }, 1);
-  const cs = add('electrolytic', { capacitance: 1000, ratedVoltage: 16 }, { x: 6, z: 7 }, 1);
+  const cs = add('electrolytic', { capacitance: 220, ratedVoltage: 16 }, { x: 6, z: 7 }, 1);
   const cout = add('electrolytic', { capacitance: 10, ratedVoltage: 25 }, { x: 8, z: -4 });
   const rl = add('resistor', { resistance: CS.RL }, { x: 10, z: 2 }, 1);
   const sc = add('scope', { timeDiv: 0.0005, vDiv1: 0.01, vDiv2: 0.5 }, { x: 14, z: -6 });
@@ -480,26 +481,30 @@ function lm317Reg() {
 // ======================================================================================
 // P3. Güç faktörü düzeltme
 /** 12 V_rms 50 Hz; yük R = 47 Ω + L = 150 mH (r_L = 2 Ω); düzeltme C = 33 µF (film); akım 1 Ω şöntle ölçülür. */
-export const PF = { V: 12, f: 50, R: 47, L: 0.15, rL: 2, C: 33e-6, Rsh: 1 };
+export const PF = { V: 12, f: 50, R: 47, L: 0.15, rL: 2, C: 33e-6, Rsh: 1, Rsrc: 0.2 };
 {
   const w = 2 * Math.PI * PF.f;
   const Zl = [PF.R + PF.rL, w * PF.L];
   const Y = cx.div([1, 0], Zl);
   PF.w = w;
   PF.XL = w * PF.L;
-  PF.Copt = Y[1] < 0 ? -Y[1] / w : 0;
   PF.Copt = PF.XL / (((PF.R + PF.rL) ** 2 + PF.XL ** 2) * w);
-  /** yük terminalinde V_rms için akım, güç faktörü */
-  PF.calc = (withC, V = PF.V) => {
+  /** Yük uçlarındaki gerilim: kaynak iç direnci (0,2 Ω) + şönt (1 Ω) ile bölünür. withC: düzeltme kondansatörü bağlı */
+  PF.vload = (withC) => {
+    const Yt = withC ? cx.add(Y, [0, w * PF.C]) : Y;
+    const Zt = cx.div([1, 0], Yt);
+    return PF.V * cx.abs(cx.div(Zt, cx.add(Zt, [PF.Rsrc + PF.Rsh, 0])));
+  };
+  /** yük uçlarında V_rms için kaynak akımı, güç faktörü, güçler */
+  PF.calc = (withC, V = PF.vload(withC)) => {
     const Yt = withC ? cx.add(Y, [0, w * PF.C]) : Y;
     const I = V * cx.abs(Yt);
     const pf = Yt[0] / cx.abs(Yt);
     const P = V * V * Y[0];
-    return { I, pf, P, S: V * I, Q: -V * V * Yt[1], phi: (Math.atan2(-Yt[1], Yt[0]) * 180) / Math.PI };
+    return { V, I, pf, P, S: V * I, Q: -V * V * Yt[1], IL: V * cx.abs(Y), phi: (Math.atan2(-Yt[1], Yt[0]) * 180) / Math.PI };
   };
   PF.a = PF.calc(false);
   PF.b = PF.calc(true);
-  PF.IR = PF.V * cx.abs(Y);
 }
 
 function pfCorrection() {
