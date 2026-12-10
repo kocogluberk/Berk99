@@ -4,7 +4,6 @@
 import { table } from './presets-extra.js';
 import { protoBench } from './solder/bench.js';
 import { applyGrade, solderPerfect } from './solder/board.js';
-import { protoLayout } from './parts/protoboard.js';
 
 /** Ondalık virgüllü sayı */
 const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
@@ -502,6 +501,113 @@ function scrCrowbar() {
   return c;
 }
 
+// ================================================================ Lehim atölyesi
+// Kartlar lehimsiz kurulur (l13.js'teki stripLed / kitBoard gibi): bacaklar ve kablo uçları deliklerde, eklem yok.
+// Şeritli pertinaksta her satır bir bakır şerittir; gerektiğinde şerit kesilir (cuts), satırlar arası tel köprü (kablo) ile bağlanır.
+
+const GL = 'Lehim atölyesi';
+const pk = (p) => `${Math.round(p.x * 100)},${Math.round(p.z * 100)}`;
+
+/** Çok bacaklı parçayı döndürüp 1. bacağı verilen deliğe gelecek şekilde takar; tüm bacaklar deliğe oturmalı */
+function seat(b, type, props, hole0, rot = 0) {
+  const comp = b.c.addComponent(type, props, { x: 0, z: 0 }, rot);
+  const t0 = b.c.terminalsOf(comp)[0];
+  const h = b.hole(hole0).p;
+  comp.pos = { x: h.x - t0.x, z: h.z - t0.z };
+  const holes = new Set(b.terms.map(pk));
+  for (const t of b.c.terminalsOf(comp)) if (!holes.has(pk(t))) throw new Error(`${type}: ${t.name} bacağı deliğe oturmuyor (${hole0})`);
+  return comp;
+}
+/** Şerit kesikleri: delik adları */
+const cut = (b, ...names) => {
+  b.bb.props.cuts = [...(b.bb.props.cuts || []), ...names.map((n) => b.hole(n).ref.t)];
+};
+
+/** Kapı zili kartı: + şeridi (B) → buton (B–F) → buzzer (F–H) → − şeridi (H) */
+export function bellBoard() {
+  const b = protoBench('stripboard', { size: '20x14' });
+  const bat = b.c.addComponent('battery', { voltage: 9, model: '9v', internalR: 1.5 }, { x: -8, z: 0 }, 1);
+  b.put('button', {}, 'B6', 'F6');
+  b.put('buzzer', {}, 'F12', 'H12');
+  b.put('resistor', { resistance: 1000 }, 'B15', 'F15');
+  b.put('led', { color: 'green' }, 'F17', 'H17');
+  b.wire({ id: bat.id, t: 0 }, 'B1', 'red');
+  b.wire({ id: bat.id, t: 1 }, 'H1', 'black');
+  return b;
+}
+
+/** Karanlık sensörü kartı: LDR baz–GND, 10 kΩ baz–+; karanlıkta BC547 LED'i yakar. İki tel köprü. */
+export function darkBoard() {
+  const b = protoBench('stripboard', { size: '20x14' });
+  const bat = b.c.addComponent('battery', { voltage: 9, model: '9v', internalR: 1.5 }, { x: -8, z: 0 }, 1);
+  // satırlar: D (LDR alt ucu, köprüyle E'ye) · E (−) · F (baz) · G (kollektör) · I (LED anodu) · J (+) · M (köprüyle J'ye)
+  b.put('ldr', { lux: 300 }, 'F5', 'D5');
+  b.put('resistor', { resistance: 10000 }, 'F3', 'J3');
+  seat(b, 'npn', { model: 'BC547' }, 'G10', 1); // C G10, B F10, E E10
+  b.put('led', { color: 'red' }, 'I13', 'G13');
+  b.put('resistor', { resistance: 470 }, 'I15', 'M15');
+  b.wire('D8', 'E8', 'black');
+  b.wire('J17', 'M17', 'red');
+  b.wire({ id: bat.id, t: 0 }, 'J1', 'red');
+  b.wire({ id: bat.id, t: 1 }, 'E1', 'black');
+  return b;
+}
+
+/** Şeritli pertinaksta 555 flaşör: entegre şeritlere dik, altındaki şeritler 10. sütunda kesik; dört tel köprü. */
+export const STRIP555 = { R1: 1000, R2: 47000, C: 10 };
+STRIP555.f = 1.44 / ((STRIP555.R1 + 2 * STRIP555.R2) * STRIP555.C * 1e-6);
+export function flasherStrip() {
+  const b = protoBench('stripboard', { size: '20x14' });
+  const bat = b.c.addComponent('battery', { voltage: 9, model: '9v', internalR: 1.5 }, { x: -8, z: 0 }, 1);
+  // 555 dik: sağ sütun (12) E RESET · F OUT · G TRIG · H GND; sol sütun (9) E CTRL · F THR · G DIS · H VCC
+  seat(b, 'ne555', {}, 'H12', 1);
+  cut(b, 'E10', 'F10', 'G10', 'H10');
+  b.put('resistor', { resistance: STRIP555.R1 }, 'C5', 'G5'); // + (C) → DIS
+  b.put('resistor', { resistance: STRIP555.R2 }, 'G7', 'K7'); // DIS → THR (K)
+  b.put('electrolytic', { capacitance: STRIP555.C, ratedVoltage: 16 }, 'K4', 'I4'); // THR → − (I)
+  b.put('resistor', { resistance: 470 }, 'F16', 'J16'); // OUT → LED anodu (J)
+  b.put('led', { color: 'green' }, 'J18', 'H18'); // katot H sağ (−)
+  b.wire('H3', 'C3', 'red'); // VCC → +
+  b.wire('E13', 'C13', 'red'); // RESET → +
+  b.wire('F2', 'K2', 'yellow'); // THR → K
+  b.wire('G14', 'K14', 'yellow'); // TRIG → K
+  b.wire('H20', 'I20', 'black'); // GND → I
+  b.wire({ id: bat.id, t: 0 }, 'C1', 'red');
+  b.wire({ id: bat.id, t: 1 }, 'I1', 'black');
+  return b;
+}
+
+/** Arızalı 555 kartı: lehimli ama VCC köprüsü soğuk, OUT–TRIG arasında lehim köprüsü, G satırındaki kesik unutulmuş */
+export function faultyFlasher() {
+  const b = flasherStrip();
+  b.bb.props.cuts = b.bb.props.cuts.filter((t) => t !== b.hole('G10').ref.t);
+  solderPerfect(b.c, b.bb);
+  applyGrade(b.bb, b.hole('C3').ref.t, 'cold');
+  applyGrade(b.bb, b.hole('F12').ref.t, 'bridge', b.hole('G12').ref.t);
+  return b;
+}
+
+/** 7805 regülatör kartı: 9 V → 5 V, giriş/çıkış kondansatörleri ve gösterge LED'i; GND şeridi iki tel köprüyle çoğaltılır */
+export function regBoard() {
+  const b = protoBench('stripboard', { size: '20x14' });
+  const bat = b.c.addComponent('battery', { voltage: 9, model: '9v', internalR: 1.5 }, { x: -8, z: 0 }, 1);
+  // satırlar: B (−, köprü) · D GİRİŞ · E GND · F ÇIKIŞ · H (−, köprü) · J LED anodu
+  seat(b, 'lm7805', {}, 'D8', 3); // GİRİŞ D8, GND E8, ÇIKIŞ F8
+  b.put('capacitor', { capacitance: 0.33 }, 'D5', 'B5');
+  b.put('electrolytic', { capacitance: 10, ratedVoltage: 16 }, 'F11', 'H11');
+  b.put('resistor', { resistance: 330 }, 'F14', 'J14');
+  b.put('led', { color: 'red' }, 'J16', 'H16');
+  b.wire('B3', 'E3', 'black');
+  b.wire('E18', 'H18', 'black');
+  b.wire({ id: bat.id, t: 0 }, 'D1', 'red');
+  b.wire({ id: bat.id, t: 1 }, 'E1', 'black');
+  const vm = b.c.addComponent('voltmeter', {}, { x: 0, z: 6 });
+  const cap = b.c.components.find((x) => x.type === 'electrolytic');
+  b.c.addWire({ id: vm.id, t: 0 }, { id: cap.id, t: 0 }, 0xdc2626);
+  b.c.addWire({ id: vm.id, t: 1 }, { id: cap.id, t: 1 }, 0x18181b);
+  return b;
+}
+
 export const PROJECTS = [
   { group: GI, name: 'CD4060 ile dört hızlı flaşör', build: cd4060Flasher },
   { group: GI, name: 'İkili sayıcı (74HC161 + ULN2803)', build: hc161Counter },
@@ -518,6 +624,11 @@ export const PROJECTS = [
   { group: GP, name: '24 V’tan 5 V düşürücü (MP1584)', build: mp1584Buck },
   { group: GP, name: 'IGBT ile 24 V lamba anahtarlama', build: igbtLamp },
   { group: GP, name: 'Tristörlü aşırı gerilim koruması (crowbar)', build: scrCrowbar },
+  { group: GL, name: 'Kapı zili kartı (şeritli pertinaks)', build: () => bellBoard().c },
+  { group: GL, name: 'Karanlık sensörü kartı (şeritli pertinaks)', build: () => darkBoard().c },
+  { group: GL, name: '7805 regülatör kartı (şeritli pertinaks)', build: () => regBoard().c },
+  { group: GL, name: '555 flaşör (şeritli pertinaks, şerit kesme)', build: () => flasherStrip().c },
+  { group: GL, name: 'Arızalı 555 kartı: tamir et', build: () => faultyFlasher().c },
 ];
 
 export const META = {};

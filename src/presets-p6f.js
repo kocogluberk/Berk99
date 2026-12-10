@@ -4,6 +4,7 @@
 // Föylerdeki "Simülasyon" sütunu P6F_SIM'den gelir; tests/presets-p6f.test.js bu değerleri yeniden ölçüp
 // hem kuramla hem föyle karşılaştırır.
 import { table } from './presets-extra.js';
+import { NMOS_MODELS } from './parts/semi.js';
 
 const GA = 'Üniversite: analog elektronik ve devre teorisi';
 const GP = 'Üniversite: güç elektroniği ve kontrol';
@@ -284,48 +285,81 @@ function twinT() {
 }
 
 // ======================================================================================
-// A5. Seri RLC adım cevabı
-/** Kare dalga 0 → 5 V (jeneratör R_g = 50 Ω). L = 100 mH (r_L = 20 Ω), C = 1 µF, R₁ = 100 Ω, R₂ = 470 Ω (anahtarla kısa devre). */
-export const STEP = { E: 5, f: 20, L: 0.1, rL: 20, C: 1e-6, R1: 100, R2: 470, Rg: 50 };
-STEP.w0 = 1 / Math.sqrt(STEP.L * STEP.C);
-STEP.f0 = STEP.w0 / (2 * Math.PI);
-STEP.zeta = (R) => (R / 2) * Math.sqrt(STEP.C / STEP.L);
-STEP.Ra = STEP.R1 + STEP.rL + STEP.Rg; // R₂ kısa devre
-STEP.Rb = STEP.Ra + STEP.R2;
-STEP.za = STEP.zeta(STEP.Ra);
-STEP.zb = STEP.zeta(STEP.Rb);
-STEP.os = (z) => (z >= 1 ? 0 : 100 * Math.exp((-Math.PI * z) / Math.sqrt(1 - z * z)));
-STEP.osa = STEP.os(STEP.za);
-STEP.fd = STEP.f0 * Math.sqrt(1 - STEP.za ** 2);
-STEP.Rcrit = 2 * Math.sqrt(STEP.L / STEP.C);
+// A5. Ortak kaynaklı MOSFET yükselteç (2N7000)
+/** V_DD = 12 V, R1 = 1 MΩ, R2 = 330 kΩ, R_D = 2,2 kΩ, R_S = 470 Ω (baypaslı), R_L = 10 kΩ; 1 kHz, 10 mV tepe */
+export const CS = { Vdd: 12, R1: 1e6, R2: 330e3, RD: 2200, RS: 470, RL: 10000, vin: 0.01, f: 1000, lam: 0.01 };
+{
+  const m = NMOS_MODELS['2N7000'];
+  CS.k = m.k;
+  CS.vth = m.vth;
+  CS.VG = (CS.Vdd * CS.R2) / (CS.R1 + CS.R2);
+  // I_D = (k/2)·(V_G − I_D·R_S − V_th)²·(1 + λ·V_DS), V_DS = V_DD − I_D·(R_D + R_S)
+  CS.Id = bisect((id) => id - (CS.k / 2) * Math.max(0, CS.VG - id * CS.RS - CS.vth) ** 2 * (1 + CS.lam * (CS.Vdd - id * (CS.RD + CS.RS))), 0, 0.02);
+  CS.vov = CS.VG - CS.Id * CS.RS - CS.vth;
+  CS.Vgs = CS.vov + CS.vth;
+  CS.Vds = CS.Vdd - CS.Id * (CS.RD + CS.RS);
+  CS.gm = CS.k * CS.vov * (1 + CS.lam * CS.Vds);
+  CS.ro = 1 / ((CS.k / 2) * CS.vov ** 2 * CS.lam);
+  CS.Rload = 1 / (1 / CS.RD + 1 / CS.RL + 1 / CS.ro);
+  CS.Av = CS.gm * CS.Rload; // baypaslı |A_v|
+  CS.Av0 = (CS.gm * CS.Rload) / (1 + CS.gm * CS.RS); // baypassız |A_v| (r_o ihmal)
+  CS.Rin = par(CS.R1, CS.R2);
+}
 
-function rlcStep() {
+function csAmp() {
   const { c, add, W } = table();
-  const fg = add('funcgen', { waveform: 'square', freq: STEP.f, amplitude: STEP.E / 2, offset: STEP.E / 2 }, { x: -14, z: 0 }, 1);
-  const g = add('ground', {}, { x: -14, z: 8 });
-  const r1 = add('resistor', { resistance: STEP.R1 }, { x: -8, z: -6 });
-  const r2 = add('resistor', { resistance: STEP.R2 }, { x: -3, z: -6 });
-  const sw = add('switch', { closed: true }, { x: -3, z: -2 });
-  const ind = add('inductor', { inductance: STEP.L * 1000, resistance: STEP.rL }, { x: 3, z: -6 });
-  const cap = add('capacitor', { capacitance: STEP.C * 1e6, kind: 'film' }, { x: 7, z: 1 }, 1);
-  const sc = add('scope', { timeDiv: 0.002, vDiv1: 2, vDiv2: 2 }, { x: 13, z: 1 });
-  fg.label = 'Kare dalga (0–5 V)';
-  r1.label = 'R₁';
-  r2.label = 'R₂ (sönüm)';
-  sw.label = 'R₂ köprüsü';
-  ind.label = 'L';
-  cap.label = 'C';
-  W(fg, 'GND', g, 0, 'black');
-  W(fg, 'Çıkış', r1, 0, 'yellow');
-  W(r1, 1, r2, 0, 'orange');
-  W(r1, 1, sw, 0, 'orange');
-  W(r2, 1, ind, 0, 'orange');
-  W(sw, 1, ind, 0, 'orange');
-  W(ind, 1, cap, 0, 'green');
-  W(cap, 1, g, 0, 'black');
+  const ps = add('dcsupply', { voltage: CS.Vdd }, { x: -15, z: 3 }, 1);
+  const gnd = add('ground', {}, { x: -11, z: 9 });
+  const fg = add('funcgen', { waveform: 'sine', freq: CS.f, amplitude: CS.vin }, { x: -15, z: -6 }, 1);
+  const cin = add('electrolytic', { capacitance: 1, ratedVoltage: 25 }, { x: -10, z: -3 });
+  const r1 = add('resistor', { resistance: CS.R1 }, { x: -6, z: -6 }, 1);
+  const r2 = add('resistor', { resistance: CS.R2 }, { x: -6, z: 4 }, 1);
+  const q = add('nmos', { model: '2N7000', vth: CS.vth, k: CS.k }, { x: -1, z: -1 });
+  const am = add('multimeter', { mode: 'a' }, { x: 3, z: -10 });
+  const rd = add('resistor', { resistance: CS.RD }, { x: 3, z: -5 }, 1);
+  const vm = add('multimeter', { mode: 'vdc' }, { x: 3, z: 2 });
+  const rs = add('resistor', { resistance: CS.RS }, { x: -1, z: 6 }, 1);
+  const sw = add('switch', { closed: true }, { x: 3, z: 7 }, 1);
+  const cs = add('electrolytic', { capacitance: 1000, ratedVoltage: 16 }, { x: 6, z: 7 }, 1);
+  const cout = add('electrolytic', { capacitance: 10, ratedVoltage: 25 }, { x: 8, z: -4 });
+  const rl = add('resistor', { resistance: CS.RL }, { x: 10, z: 2 }, 1);
+  const sc = add('scope', { timeDiv: 0.0005, vDiv1: 0.01, vDiv2: 0.5 }, { x: 14, z: -6 });
+  r1.label = 'R1';
+  r2.label = 'R2';
+  rd.label = 'R_D';
+  rs.label = 'R_S';
+  rl.label = 'R_L';
+  q.label = 'Q1 (2N7000)';
+  cin.label = 'C_giriş';
+  cout.label = 'C_çıkış';
+  cs.label = 'C_S (baypas)';
+  sw.label = 'Baypas';
+  am.label = 'I_D';
+  vm.label = 'V_DS';
+  W(ps, '−', gnd, 0, 'black');
+  W(ps, '+', am, 0, 'red');
+  W(am, 1, rd, 0, 'red');
+  W(rd, 1, q, 'Drain', 'orange');
+  W(ps, '+', r1, 0, 'red');
+  W(r1, 1, q, 'Gate', 'blue');
+  W(r2, 0, q, 'Gate', 'blue');
+  W(r2, 1, gnd, 0, 'black');
+  W(q, 'Source', rs, 0, 'green');
+  W(rs, 1, gnd, 0, 'black');
+  W(q, 'Source', sw, 0, 'green');
+  W(sw, 1, cs, '+', 'green');
+  W(cs, '−', gnd, 0, 'black');
+  W(fg, 'Çıkış', cin, '−', 'yellow');
+  W(cin, '+', q, 'Gate', 'blue');
+  W(fg, 'GND', gnd, 0, 'black');
+  W(q, 'Drain', cout, '+', 'orange');
+  W(cout, '−', rl, 0, 'orange');
+  W(rl, 1, gnd, 0, 'black');
+  W(vm, 0, q, 'Drain', 'orange');
+  W(vm, 1, q, 'Source', 'green');
   W(sc, 'CH1', fg, 'Çıkış', 'yellow');
-  W(sc, 'CH2', cap, 0, 'green');
-  W(sc, 'GND', g, 0, 'black');
+  W(sc, 'CH2', rl, 0, 'cyan');
+  W(sc, 'GND', gnd, 0, 'black');
   return c;
 }
 
@@ -424,7 +458,7 @@ function lm317Reg() {
   vm.label = 'V_o';
   vin.label = 'V_giriş';
   W(ps, '−', g, 0, 'black');
-  W(ps, '+', am, 0, 'red');
+  W(ps, '+', am, '10A', 'red');
   W(am, 1, u, 'IN', 'red');
   W(cin, 0, u, 'IN', 'red');
   W(cin, 1, g, 0, 'black');
@@ -511,9 +545,10 @@ function pfCorrection() {
 // ======================================================================================
 // P4. Histerezisli aç-kapa denetimi (Arduino + RC tesis)
 /** D8 → R = 10k → [C = 100 µF ∥ R_y = 10k] → A0. Eşikler 350 / 410 (ADC), örnekleme 10 ms. */
-export const ONF = { R: 10000, Ry: 10000, C: 100e-6, lo: 350, hi: 410, Ts: 0.01, Vcc: 5 };
+/** V_OH: Uno pininin 25 Ω çıkış direnci LED kolunun ≈ 3,4 mA’iyle ≈ 0,09 V düşer */
+export const ONF = { R: 10000, Ry: 10000, C: 100e-6, lo: 350, hi: 410, Ts: 0.01, Vcc: 5, Voh: 4.91 };
 ONF.tau = par(ONF.R, ONF.Ry) * ONF.C;
-ONF.yinf = (ONF.Vcc * ONF.Ry) / (ONF.R + ONF.Ry);
+ONF.yinf = (ONF.Voh * ONF.Ry) / (ONF.R + ONF.Ry);
 ONF.vlo = (ONF.lo * ONF.Vcc) / 1023;
 ONF.vhi = (ONF.hi * ONF.Vcc) / 1023;
 ONF.ton = ONF.tau * Math.log((ONF.yinf - ONF.vlo) / (ONF.yinf - ONF.vhi));
@@ -853,8 +888,8 @@ function adcLab() {
   pot.label = 'P (10 kΩ)';
   cf.label = 'C (100 nF)';
   vm.label = 'V_A0';
-  W(b, '5V', pot, '1', 'red');
-  W(pot, '3', b, 'GND', 'black');
+  W(b, '5V', pot, '3', 'red');
+  W(pot, '1', b, 'GND', 'black');
   W(pot, 'Orta', b, 'A0', 'green');
   W(cf, 0, pot, 'Orta', 'green');
   W(cf, 1, b, 'GND', 'black');
@@ -962,7 +997,7 @@ export const PROJECTS = [
   { group: GA, name: 'Villard–Greinacher gerilim katlayıcı', build: doubler },
   { group: GA, name: 'Op-amp ağırlıklı toplayıcı: 3 bitlik DAC', build: summer },
   { group: GA, name: 'Twin-T çentik süzgeci', build: twinT },
-  { group: GA, name: 'Seri RLC adım cevabı: sönüm ve aşım', build: rlcStep },
+  { group: GA, name: 'Ortak kaynaklı MOSFET yükselteç (2N7000)', build: csAmp },
   { group: GP, name: 'Ters çeviren buck-boost dönüştürücü (5 kHz)', build: buckBoost },
   { group: GP, name: 'LM317 regülatör: kayıp, verim ve soğutucu', build: lm317Reg },
   { group: GP, name: 'Güç faktörü düzeltme (RL yük + kondansatör)', build: pfCorrection },

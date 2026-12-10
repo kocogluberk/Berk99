@@ -284,7 +284,7 @@ test('telefon: dokunmatik lamba kısa dokunuşla açılır/kapanır, uzun bası�
   const full = x.I(led);
   tap(1);
   assert.match(x.out(), /Parlaklik: %25/);
-  assert.ok(x.ledOn(led) && x.I(led) < full * 0.5, `kısık ${x.I(led)} < ${full}`);
+  assert.ok(x.I(led) > 0.0005 && x.I(led) < full * 0.5, `kısık ${x.I(led)} < ${full}`);
   tap(0.2);
   assert.ok(!x.ledOn(led), 'kısa dokunuş: kapalı');
   x.noErr();
@@ -316,7 +316,7 @@ test('telefon: GPS eve 1 km kuzeyden uzaklığı ve güney yönünü hesaplar', 
   assert.match(x.out(), /Ev kaydedildi/);
   x.set(g, { lat: g.props.lat + 0.009 });
   x.run(2.5);
-  const m = [...x.out().matchAll(/Eve: (\d+) m {2}yon: (\d+) (\S+)/g)].pop();
+  const m = [...x.out().matchAll(/Eve: (\d+) m {2}yon: (\d+) ([KDGB]+)/g)].pop();
   assert.ok(m, x.out().slice(-200));
   const expect = (6371000 * 0.009 * Math.PI) / 180; // ≈ 1000,8 m
   assert.ok(Math.abs(+m[1] - expect) < 5, `${m[1]} m, beklenen ${expect.toFixed(1)}`);
