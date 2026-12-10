@@ -493,7 +493,8 @@ export const PARTS = [
       const R = 8;
       const Ke = 0.0036;
       const I0 = 0.04 + 0.5 * (Number(c.props.load) || 0) / 100;
-      const v = st.vm;
+      // PWM'de her faz ayrı çözülür; report() son fazın (kapalı) gerilimini yazar. Ortalama (harmanlanmış) sonucu kullan.
+      const v = sim.result?.comp.get(c.id)?.V ?? st.vm;
       const target = Math.sign(v) * Math.max(0, Math.abs(v) - I0 * R) / Ke;
       st.w += (target - st.w) * clamp(dt / 0.04, 0, 1);
       if (Math.abs(st.w) < 0.5 && target === 0) st.w = 0;

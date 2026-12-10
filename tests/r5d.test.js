@@ -526,3 +526,17 @@ void loop() {
   assert.equal(out[3], 'bitti 2');
   assert.equal(r.r().playing, false);
 });
+
+test('N20: DRV8833 üzerinden PWM ile sürülünce döner (faz harmanlı gerilim)', async () => {
+  const { PROJECTS } = await import('../src/projects.js');
+  const { Simulation } = await import('../src/sim/simulation.js');
+  const p = PROJECTS.find((q) => q.name.startsWith('Enkoderli motor devir'));
+  const c = p.build();
+  const b = c.components.find((k) => k.props.code != null);
+  b.props.code = b.props.code.replace(/digitalWrite\(\s*5\s*,\s*HIGH\s*\)/, 'analogWrite(5, 200)');
+  const sim = new Simulation(c);
+  for (let i = 0; i < 120; i++) sim.advance(1 / 60);
+  const m = c.components.find((k) => k.type === 'n20enc');
+  const assert = (await import('node:assert/strict')).default;
+  assert.ok(sim.result.comp.get(m.id).rpm > 100, `rpm ${sim.result.comp.get(m.id).rpm}`);
+});
