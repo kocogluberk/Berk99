@@ -382,7 +382,9 @@ function buildClusters(items, groups) {
       list.forEach(({ p, chain }, idx) => {
         const col = horizSide ? list.length - 1 - idx : idx;
         // sütun konumu çapanın kenarından uzaklaşır
-        const base = horizSide ? (sgn > 0 ? ab[2] : ab[0]) + sgn * (3 + col * step) : (sgn > 0 ? ab[3] : ab[1]) + sgn * (3 + col * step);
+        // kartta uçların önü ağ etiketlerine ayrılır: ilk sütun etiket payı kadar uzakta başlar
+        const gap = A.sym.kind === 'board' ? 6 : 3;
+        const base = horizSide ? (sgn > 0 ? ab[2] : ab[0]) + sgn * (gap + col * step) : (sgn > 0 ? ab[3] : ab[1]) + sgn * (gap + col * step);
         let ex = horizSide ? Math.round(base) : p.wx + 2;
         let ey = horizSide ? p.wy + 2 : Math.round(base);
         for (const c of chain) {
