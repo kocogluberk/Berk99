@@ -16,17 +16,6 @@ const par = (a, b) => (a * b) / (a + b);
 const rad = (d) => (d * Math.PI) / 180;
 const deg = (r) => (r * 180) / Math.PI;
 const W50 = 2 * Math.PI * 50;
-/** Karmaşık sayı yardımcıları ([re, im]) */
-const cx = {
-  add: (a, b) => [a[0] + b[0], a[1] + b[1]],
-  mul: (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]],
-  div: (a, b) => {
-    const d = b[0] * b[0] + b[1] * b[1];
-    return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d];
-  },
-  abs: (a) => Math.hypot(a[0], a[1]),
-  par: (a, b) => cx.div(cx.mul(a, b), cx.add(a, b)),
-};
 const bisect = (f, lo, hi) => {
   for (let k = 0; k < 80; k++) {
     const m = (lo + hi) / 2;
@@ -872,7 +861,7 @@ function threePulse() {
 // P12. Nokta kuralıyla orta uçlu tam dalga doğrultucu (l29-baglasim)
 /** 12 V AC → iki özdeş 2:1 trafo (primerler paralel); sekonderler seri: yardımlaşan bağlantıda uçlar arası 2·n·V,
  *  orta nokta (CT) toprak. İki 1N4007 + 100 Ω yük. */
-export const CT = { V: 12, n: 0.5, RL: 100, VD: 0.8, Rsec: 0.2, Rp: 0.5, Rsrc: 0.2 };
+export const CT = { V: 12, n: 0.5, RL: 100, VD: 0.9, Rsec: 0.2, Rp: 0.5, Rsrc: 0.2 };
 CT.Vs = CT.V * CT.n; // her sekonder RMS
 CT.Vm = CT.Vs * Math.SQRT2;
 CT.Vend = 2 * CT.Vs; // uçtan uca (yardımlaşan)
@@ -930,7 +919,7 @@ function centerTap() {
   W(sc, 'CH1', d1, 'Anot', 'yellow');
   W(sc, 'CH2', rl, 0, 'red');
   W(sc, 'GND', g, 0, 'black');
-  averager(add, W, [rl, 0], [g, 0], 9, -8, 'V_ort (DC)');
+  averager(add, W, [rl, 0], [g, 0], 9, -6, 'V_ort (DC)');
   return c;
 }
 
@@ -959,13 +948,13 @@ export const P7E_SIM = {
   dim: { aA: 63, avgA: 8.0, rmsA: 14.86, aB: 117, avgB: 3.22, rmsB: 8.35 }, // °, V, V (α 0,5 ms adıma yuvarlı: ±9°)
   rinv: { vrms: 10.27, v1: 14.43, thd: 3.98 }, // V, V tepe, %
   trk: { eUp: 99.57, eStep: 0.15 }, // mV
-  srv: { mp1: 0, tp1: 0, mp2: 0, tp2: 0, yf: 0 }, // %, ms, %, ms, mV
+  srv: { mp1: 44.83, tp1: 152.5, mp2: 16.32, tp2: 170.5, yf: 496 }, // %, ms, %, ms, mV
   pso: { f: 6.206, pp: 15.47, sig27: -0.655 }, // Hz, V, 1/s
   dec: { table: '00 01 01 10 01 10 10 11' },
   how: { i10: 0.9994, i22: 0.9989, i47: 0.9966, ib: 0.819, ic: 1.2799 }, // mA
   pad: { v1: 0.9973, v2: 0.5012, zin: 49.75, v3: 0.2512 },
   tri: { avg: 3.464, min: 1.9, max: 4.319 },
-  ct: { vend: 0, avgF: 0, fr: 100, vendOpp: 0, avgH: 0 }, // V, V, Hz, V, V
+  ct: { vend: 12.01, avgF: 4.733, fr: 100, vendOpp: 0.0, avgH: 2.396 }, // V, V, Hz, V, V
 };
 const S = P7E_SIM;
 const HDR = ['Büyüklük', 'Değer', 'Nasıl seçildi'];

@@ -244,7 +244,7 @@ test('Konum servosu: hız geri beslemesi ζ’yi ayarlar; aşım ve t_p kuramla'
   x.run(4);
   const A = step();
   x.set('R_v (hız)', { resistance: SRV.Rv2 });
-  x.run(2);
+  x.run(3); // t = 7 s: 6. saniyedeki basamak tamamen ζ₂ ile
   const B = step();
   log('srv', A, B, SRV.mp(SRV.z1), SRV.tp(SRV.z1), SRV.mp(SRV.z2), SRV.tp(SRV.z2));
   near(A.mp, SRV.mp(SRV.z1), 0.08, 'M_p (ζ₁)');
