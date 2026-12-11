@@ -59,7 +59,7 @@ export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_
 // zorluk: 1 kolay, 2 orta, 3 ileri · desc: kısa açıklama · lesson: ilgili ders
 const M = (lvl, desc, lesson) => ({ lvl, desc, lesson });
 /** Üniversite projeleri ayrı zorluk düzeyinde (4) listelenir */
-const uni = (meta) => Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, { ...v, lvl: 4 }]));
+const uni = (meta) => Object.fromEntries(Object.entries(meta || {}).map(([k, v]) => [k, { ...v, lvl: 4 }]));
 export const META = {
   ...R3_META,
   ...IC_META,
