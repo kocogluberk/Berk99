@@ -125,11 +125,11 @@ function kokLab() {
   const { c, add, W } = table('uno', KOK_CODE, { x: -9, z: 0 });
   const b = c.components[0];
   b.label = 'Uno';
-  const am = add('multimeter', { mode: 'a' }, { x: 2, z: -7 });
+  const am = add('multimeter', { mode: 'a' }, { x: 3, z: -7 });
   const r = add('resistor', { resistance: KOK.R }, { x: 7, z: -3 }, 1);
   const d = add('diode', { model: '1N4148' }, { x: 10, z: 2 }, 1);
   const led = add('led', { color: 'red' }, { x: 13, z: 6 }, 1);
-  const vm = add('multimeter', { mode: 'vdc' }, { x: 2, z: 7 });
+  const vm = add('multimeter', { mode: 'vdc' }, { x: 3, z: 7 });
   am.label = 'I';
   r.label = `R (${KOK.R} Ω)`;
   d.label = 'D1 (1N4148)';
@@ -289,7 +289,7 @@ function gaussLab() {
   const r3 = add('resistor', { resistance: WB.R3 }, { x: 13, z: -3 }, 1);
   const r4 = add('resistor', { resistance: WB.R4 }, { x: 13, z: 6 }, 1);
   const am = add('multimeter', { mode: 'a' }, { x: 8, z: 1 });
-  const rg = add('resistor', { resistance: WB.Rg }, { x: 9, z: 6 }, 1);
+  const rg = add('resistor', { resistance: WB.Rg }, { x: 9, z: 7 }, 1);
   rs.label = 'Rs';
   r1.label = 'R1';
   r2.label = 'R2';
@@ -766,7 +766,7 @@ function schedLab() {
   const cols = ['yellow', 'green', 'blue'];
   SCH.pins.forEach((p, i) => W(b, String(p), la, `D${i}`, cols[i]));
   W(b, 'GND', la, 'GND', 'black');
-  const leds = SCH.pins.map((p, i) => {
+  SCH.pins.forEach((p, i) => {
     const r = add('resistor', { resistance: 330 }, { x: 4 + 4 * i, z: 3 }, 1);
     const led = add('led', { color: ['red', 'yellow', 'green'][i] }, { x: 4 + 4 * i, z: 8 }, 1);
     r.label = `R${i + 1}`;
@@ -774,9 +774,7 @@ function schedLab() {
     W(b, String(p), r, 0, cols[i]);
     W(r, 1, led, 'Anot', cols[i]);
     W(led, 'Katot', b, 'GND', 'black');
-    return led;
   });
-  void leds;
   return c;
 }
 
@@ -875,12 +873,12 @@ void loop() {
 `;
 
 function uartLab() {
-  const { c, add, W } = table('uno', UART_TX, { x: -10, z: -1 });
+  const { c, add, W } = table('uno', UART_TX, { x: -10, z: -2 });
   const tx = c.components[0];
   tx.label = 'Verici';
-  const rx = add('uno', { code: UART_RX }, { x: 8, z: -1 });
+  const rx = add('uno', { code: UART_RX }, { x: 8, z: -2 });
   rx.label = 'Alıcı';
-  const la = add('logic8', { timeDiv: 0.001 }, { x: -1, z: 7 });
+  const la = add('logic8', { timeDiv: 0.001 }, { x: -1, z: 8 });
   la.label = 'Analizör';
   W(tx, '8', rx, '2', 'yellow');
   W(tx, 'GND', rx, 'GND', 'black');
@@ -958,20 +956,20 @@ void loop() {
 `;
 
 function amChopper() {
-  const { c, add, W } = table('uno', AMC_CODE, { x: 11, z: 3 });
+  const { c, add, W } = table('uno', AMC_CODE, { x: 10, z: 5 });
   const b = c.components[0];
   b.label = 'Uno (m ölçer)';
   const gm = add('funcgen', { waveform: 'sine', freq: AMC.fm, amplitude: AMC.Am, offset: AMC.Vo }, { x: -14, z: -6 }, 1);
   const gc = add('funcgen', { waveform: 'square', freq: AMC.fc, amplitude: 2.5, offset: 2.5, duty: 50 }, { x: -14, z: 4 }, 1);
   const u = add('cd4066', {}, { x: -8, z: -1 });
-  const rl = add('resistor', { resistance: AMC.RL }, { x: -4, z: 6 }, 1);
+  const rl = add('resistor', { resistance: AMC.RL }, { x: -6, z: 3 }, 1);
   const rf = add('resistor', { resistance: AMC.Rf }, { x: -3, z: -7 });
-  const l = add('inductor', { inductance: AMC.L * 1000, resistance: AMC.rL }, { x: 1, z: -1 }, 1);
-  const ct = add('capacitor', { capacitance: AMC.Ct * 1e6, kind: 'film' }, { x: 4, z: -1 }, 1);
+  const l = add('inductor', { inductance: AMC.L * 1000, resistance: AMC.rL }, { x: 0, z: -2 }, 1);
+  const ct = add('capacitor', { capacitance: AMC.Ct * 1e6, kind: 'film' }, { x: 3, z: -2 }, 1);
   const d = add('schottky', {}, { x: 7, z: -7 });
-  const rd = add('resistor', { resistance: AMC.Rd }, { x: 10, z: -3 }, 1);
-  const cd = add('capacitor', { capacitance: AMC.Cd * 1e6, kind: 'film' }, { x: 14, z: -3 }, 1);
-  const sc = add('scope', { timeDiv: 0.01, vDiv1: 1, vDiv2: 1 }, { x: 1, z: 7 });
+  const rd = add('resistor', { resistance: AMC.Rd }, { x: 10, z: -2 }, 1);
+  const cd = add('capacitor', { capacitance: AMC.Cd * 1e6, kind: 'film' }, { x: 14, z: -2 }, 1);
+  const sc = add('scope', { timeDiv: 0.01, vDiv1: 1, vDiv2: 1 }, { x: -3, z: 8 });
   gm.label = 'Mesaj (25 Hz)';
   gc.label = 'Taşıyıcı (2 kHz kare)';
   u.label = 'U1 (CD4066)';
@@ -1071,7 +1069,7 @@ void loop() {
 `;
 
 function channelLab() {
-  const { c, add, W } = table('uno', CH_CODE, { x: 11, z: 3 });
+  const { c, add, W } = table('uno', CH_CODE, { x: 12, z: 5 });
   const b = c.components[0];
   b.label = 'Uno (S-metre)';
   const ga = add('funcgen', { waveform: 'sine', freq: CH.fA, amplitude: CH.amp }, { x: -14, z: -5 }, 1);
@@ -1081,7 +1079,7 @@ function channelLab() {
   const sw = add('spdt', { toB: false }, { x: 0, z: 2 }, 1);
   const ca = add('capacitor', { capacitance: CH.CA * 1e6, kind: 'film' }, { x: -3, z: 7 }, 1);
   const cb = add('capacitor', { capacitance: CH.CB * 1e6, kind: 'film' }, { x: 3, z: 7 }, 1);
-  const d = add('schottky', {}, { x: 4, z: -8 });
+  const d = add('diode', { model: '1N4148' }, { x: 4, z: -8 });
   const rd = add('resistor', { resistance: CH.Rd }, { x: 6, z: -3 }, 1);
   const cd = add('capacitor', { capacitance: CH.Cd * 1e6, kind: 'film' }, { x: 9, z: -3 }, 1);
   const sc = add('scope', { timeDiv: 0.002, vDiv1: 2, vDiv2: 1 }, { x: -8, z: 8 });
@@ -1092,7 +1090,7 @@ function channelLab() {
   sw.label = 'Kanal (A/B)';
   ca.label = 'C_A';
   cb.label = 'C_B';
-  d.label = 'D (1N5819)';
+  d.label = 'D (1N4148)';
   rd.label = 'R_d';
   cd.label = 'C_d';
   const G = [b, 'GND'];
@@ -1183,14 +1181,14 @@ void loop() {
 `;
 
 function pwmLink() {
-  const { c, add, W } = table('uno', PWMT_CODE, { x: 10, z: 2 });
+  const { c, add, W } = table('uno', PWMT_CODE, { x: 10, z: 5 });
   const b = c.components[0];
   b.label = 'Uno (demodülatör)';
   const tri = add('funcgen', { waveform: 'triangle', freq: PWMT.f, amplitude: PWMT.pp / 2, offset: PWMT.lo + PWMT.pp / 2 }, { x: -14, z: -5 }, 1);
   const msg = add('funcgen', { waveform: 'sine', freq: PWMT.fm, amplitude: PWMT.Am, offset: PWMT.Vo }, { x: -14, z: 4 }, 1);
   const u = add('mcp6002', {}, { x: -6, z: 0 });
   const r = add('resistor', { resistance: PWMT.R }, { x: 0, z: -7 });
-  const cf = add('capacitor', { capacitance: PWMT.C * 1e6, kind: 'film' }, { x: 3, z: -2 }, 1);
+  const cf = add('capacitor', { capacitance: PWMT.C * 1e6, kind: 'film' }, { x: 3, z: -3 }, 1);
   const sc = add('scope', { timeDiv: 0.002, vDiv1: 2, vDiv2: 2 }, { x: -2, z: 7 });
   tri.label = 'Taşıyıcı (üçgen 500 Hz)';
   msg.label = 'Mesaj';
@@ -1305,7 +1303,7 @@ function fskModem() {
   const rpd = add('resistor', { resistance: FSK.Rpd }, { x: 0, z: 6 }, 1);
   const r = add('resistor', { resistance: 330 }, { x: 3, z: -7 }, 1);
   const led = add('led', { color: 'green' }, { x: 6, z: -7 }, 1);
-  const sc = add('scope', { timeDiv: 0.02, vDiv1: 2, vDiv2: 2 }, { x: 1, z: -1 });
+  const sc = add('scope', { timeDiv: 0.02, vDiv1: 2, vDiv2: 2 }, { x: -2, z: -3 });
   gd.label = 'Veri (50 bit/s)';
   gm.label = 'Mark (1200 Hz)';
   gs.label = 'Space (2200 Hz)';
@@ -1463,13 +1461,13 @@ export const P7F_SIM = {
   qc: { trap: 487.2, simp: 488.8, cv: 489.2 }, // µC
   lad: { v1: 3.299, v2: 2.268, eu: 2.356, rk: 2.278 }, // V
   fit: { n: 2.055, Is: 5.33, vf20: 1.905, i470: 2.151 }, // –, aA, V, mA
-  sch: { T: [2000, 5000, 20000], jit: 32, s50: 1000000 }, // µs
+  sch: { T: [2001, 4998, 20000], jit: 32, s50: 999973 }, // µs
   uart: { bit: 833, text: 'MERHABA', err: 0 },
-  amc: { emax: 1.18, emin: 0.51, m: 0.4, mDet: 0.478 }, // V
-  ch: { aWant: 1.37, aLeak: 0.083, bWant: 1.58, bLeak: 0.164 }, // V tepe
-  pwm: { D: [0.175, 0.425, 0.675], vRC: [1.21, 2.2, 3.19] },
+  amc: { emax: 1.164, emin: 0.49, m: 0.408, mDet: 0.478 }, // V
+  ch: { aWant: 1.555, aLeak: 0.0818, bWant: 1.805, bLeak: 0.165 }, // V tepe
+  pwm: { D: [0.174, 0.426, 0.676], vRC: [1.212, 2.199, 3.189] },
   fsk: { mark: 600, space: 1100, gecis: 50, agree: 96.7 },
-  ber: { p: [0, 0.228, 0.27] },
+  ber: { p: [0, 0.229, 0.27] },
 };
 const S = P7F_SIM;
 const HDR = ['Büyüklük', 'Değer', 'Nasıl seçildi'];
@@ -1813,7 +1811,7 @@ const CH_REPORT = {
     ['C_A ; f₀', `253 nF ; ${fmt(CH.sel.A.f0, 0)} Hz`, '220 nF + 33 nF paralel'],
     ['C_B ; f₀', `62,8 nF ; ${fmt(CH.sel.B.f0, 0)} Hz`, '56 nF + 6,8 nF paralel'],
     ['Q ; B (A / B)', `${fmt(CH.sel.A.Q, 1)} ; ${fmt(CH.sel.A.BW, 0)} Hz / ${fmt(CH.sel.B.Q, 1)} ; ${fmt(CH.sel.B.BW, 0)} Hz`, 'R = 10 kΩ; dedektör (R_d/2) ve osiloskop (1 MΩ) yükü dahil'],
-    ['Dedektör', '1N5819, 1 MΩ ∥ 10 nF', 'τ = 10 ms ≫ 1 ms; tankı az yükler (Q korunur)'],
+    ['Dedektör', '1N4148, 1 MΩ ∥ 10 nF', 'τ = 10 ms ≫ 1 ms; tankı az yükler. Schottky’nin µA’lik sızıntısı 1 MΩ’da kabul edilemez'],
   ],
   procedure: [
     '1. İki jeneratörü seri bağla (her biri 2 V tepe), toplamı 10 kΩ üzerinden tanka ver; kanal anahtarını A’ya al.',

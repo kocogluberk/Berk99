@@ -332,7 +332,7 @@ test('LC tank kanal seçimi: istenen kanal ve komşu kanal sızıntısı kuramla
   x.set(gb, { amplitude: CH.amp });
   x.run(0.5);
   const [lv] = x.nums(/^Seviye: /);
-  assert.ok(lv > CH.sel.B.want - 0.4 && lv < CH.sel.B.want + CH.sel.B.leak, `S-metre ${lv}`);
+  assert.ok(lv > CH.sel.B.want - 0.7 && lv < CH.sel.B.want, `S-metre ${lv}`);
 });
 
 test('PWM telemetri: D = (V_m − 0,5)/4; sayısal ve RC demodülasyonu V_m’yi geri verir', () => {
