@@ -55,7 +55,7 @@ export const L21 = [
     steps: [
       { text: 'Simülasyonu başlat. ESC kalibrasyonu bitsin ve silahlansın (seri port: **“Hazir”**).', check: (x) => serialHas(x, 'Hazir') && escSt(x)?.phase === 'armed', why: 'Açılışta 2000 µs → kalibrasyon kipi; ardından 1000 µs en düşük olarak kaydedilir ve ESC silahlanır.' },
       { kind: 'calc', text: '**1750KV** motor dolu 4S pille (**16,8 V**) yüksüz kaç dev/dk döner?', unit: 'dev/dk', answer: 29400, tol: 0.02, why: '1750 × 16,8 = 29 400 dev/dk. Pervaneyle yük altında ~%70’i kadar.' },
-      { text: 'Butona basarak gazı **%30**’a çıkar; motor dönsün.', check: (x) => (lastNum(x, /Gaz: %(\d+)/) ?? 0) >= 30 && (bldc(x)?.rpm ?? 0) > 5000, why: 'writeMicroseconds(1000 + gaz·10): %30 → 1300 µs.' },
+      { text: 'Butona basarak gazı **%30**’a çıkar; motor dönsün.', check: (x) => (lastNum(x, /Gaz: %(\d+)/) ?? 0) >= 30 && (bldc(x)?.rpm ?? 0) > 5000, why: 'writeMicroseconds(1000 + gaz·10): %30 → 1300 µs. ESC’nin 20 µs’lik ölü bölgesi düşülünce motorun gördüğü gaz ≈ (1300 − 1020) / 980 ≈ %29 olur.' },
       { kind: 'measure', text: 'ESC’nin pilden çektiği akım kaç A? (ESC kartında **I**)', unit: 'A', answer: (x) => Math.abs(escSt(x)?.I ?? 0), tol: 0.12, abs: 0.3, why: 'Akım gazla hızla artar: güç ∝ n³.' },
       { kind: 'calc', text: '**1300 mAh 100C** pilin izin verdiği sürekli akım kaç A?', unit: 'A', answer: 130, tol: 0.01, why: '1,3 Ah × 100 = 130 A. 4 motor × 30 A tam gaz = 120 A: sınıra yakın.' },
       { kind: 'calc', text: 'Ortalama **15 A** çeken drone, 1300 mAh pilin %80’ini kullanırsa kaç dakika uçar?', unit: 'dk', answer: 4.16, tol: 0.03, why: '0,8 · 1,3 / 15 · 60 ≈ 4,2 dk. Freestyle uçuşları bu yüzden kısadır.' },
