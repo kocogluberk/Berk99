@@ -91,7 +91,7 @@ export const L11 = [
     ],
     quiz: [
       { q: '“Absolute maximum ratings” ne anlama gelir?', options: ['Önerilen çalışma noktası', 'Aşılırsa parça bozulabilecek sınırlar', 'Ortalama değerler', 'Fiyat'], answer: 1, explain: 'Bu değerlerde çalışılmaz; yalnızca aşılmaması gereken sınırlardır.' },
-      { q: '12 V, 100 Ω dirençte P? Hangi anma gücü seçilmeli?', options: ['1,44 W → 2 W ya da 3 W', '0,12 W → 0,25 W', '12 W → 12 W', '1,2 W → 1 W'], answer: 0, explain: '144 / 100 = 1,44 W; %50 payla ≥ 2,9 W → 3 W.' },
+      { q: '12 V, 100 Ω dirençte P? Hangi anma gücü seçilmeli?', options: ['1,44 W → 2 W ya da 3 W', '0,12 W → 0,25 W', '12 W → 12 W', '1,2 W → 1 W'], answer: 0, explain: '144 / 100 = 1,44 W. En az %50 pay için ≥ 2,16 W gerekir, bu yüzden 1 W olmaz; 2 W sınırda kalır, 2 kat pay (≥ 2,9 W) için 3 W seçilir.' },
     ],
     summary: ['Mutlak sınırlar çalışma noktası değildir.', 'Tipik değerle tasarla, en kötü durumla kontrol et.', 'Güç payı: P ≤ anma gücünün %50’si.', 'Uygulamadaki ⓘ bilgi kartları datasheet özetidir.'],
   },
