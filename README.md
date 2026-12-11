@@ -6,6 +6,26 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## İçerik paketi: proje videoları, çevrimdışı PDF'ler, HD dokular (yalnız masaüstü)
+
+Windows sürümü kurulumla birlikte yaklaşık **1 GB'lık bir içerik paketi** getirir (videolar hariç ~515 MB). Paket olmadan (web, Android) uygulama aynen çalışır; ilgili düğmeler ve videolar yalnız gizlenir. Ayarlar → **İçerik paketi** satırı yüklü içeriği ve boyutu gösterir.
+
+| İçerik | Adet | Boyut | Nerede görünür |
+|---|---|---|---|
+| Proje videoları (960×540, 8 s) | 348 | ≈ 500 MB | Projeler → ⓘ ayrıntı |
+| Parça bilgi kartı PDF'leri | 318 | ≈ 105 MB | Parça kartı başlığı → 📄 |
+| Ders PDF'leri | 199 | ≈ 66 MB | Ders → Konu → 📄 |
+| El Kitabı, Tamir, laboratuvar föyü PDF'leri | 124 | ≈ 33 MB | ilgili sayfanın üstü |
+| HD dokular (4096/2048 px, PBR) | 43 | ≈ 287 MB | Tezgâh, iç tesisat zemini/duvarı, drone ve robot dünyası |
+
+- **HD dokular** yalnız masaüstünde ve **Yüksek** görüntü kademesinde yüklenir. Telefon, dokunmatik ekran ve düşük kademelerde prosedürel dokular kullanılır.
+- **Üretim:** `npm run content` (vite build → `scripts/content/textures.py` → `scripts/content/gen.cjs`). Videolar ve PDF'ler uygulamanın kendisi tarafından deterministik olarak çizilir, ffmpeg ile kodlanır. Üretim artımlıdır: yalnız değişen proje/ders/parça yeniden üretilir.
+  - Seçenekler: `--only video|pdf`, `--match <düzenli ifade>`, `--limit N`, `--shard k/n`, `--budget <dakika>`, `--manifest-only`.
+  - Gerekenler: ffmpeg, Python 3 + numpy + Pillow; ekransız Linux'ta `xvfb-run`.
+- **CI:** `build-exe.yml` içeriği dört paralel işte (`content-media`) üretir ve önbellekte tutar; `content` işi dokuları ve manifesti ekler, Windows derlemesi paketi `resources/content` olarak içine alır. İlk çalıştırma birkaç saat sürer; sonrakiler yalnız değişenleri üretir.
+- Electron paketi `arcyra-content://` protokolüyle okur (klasör dışına çıkılamaz); PDF'ler sistemin PDF görüntüleyicisinde açılır.
+- **Not:** taşınabilir (portable) .exe her açılışta kendini geçici klasöre açtığı için içerik paketiyle büyür ve geç açılır; düzenli kullanım için kurulum (NSIS) sürümü önerilir.
+
 ## Tamir Atölyesi (🔧 Tamir)
 
 Sol menüdeki **Tamir** sekmesi, elektronik cihazların bozulma türlerine göre arızanın nasıl bulunup nasıl tamir edileceğini anlatır. 21 arıza türü dört grupta toplanır:
