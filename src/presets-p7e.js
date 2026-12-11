@@ -356,43 +356,93 @@ function tracker() {
 }
 
 // ======================================================================================
-// P5. Seri RLC adım cevabı (l27-ikinci)
-/** Kare dalga 0 ↔ 1 V, 2 Hz; jeneratör 50 Ω + R + bobin sargısı 10 Ω; L = 1 H, C = 10 µF */
-export const RLC = { Rg: 50, R: 150, RLw: 10, L: 1, C: 10e-6, V: 1, f: 2 };
-RLC.wn = 1 / Math.sqrt(RLC.L * RLC.C);
-RLC.zeta = (R) => ((RLC.Rg + R + RLC.RLw) / 2) * Math.sqrt(RLC.C / RLC.L);
-RLC.mp = (z) => (z >= 1 ? 0 : Math.exp((-Math.PI * z) / Math.sqrt(1 - z * z)) * 100);
-RLC.tp = (z) => Math.PI / (RLC.wn * Math.sqrt(1 - z * z));
-RLC.z1 = RLC.zeta(RLC.R);
-/** Kritik sönüm (ζ = 1) için gereken R */
-RLC.Rcrit = 2 * Math.sqrt(RLC.L / RLC.C) - RLC.Rg - RLC.RLw;
-RLC.R2 = 560;
-RLC.z2 = RLC.zeta(RLC.R2);
+// P5. Takometre geri beslemeli konum servosu (l27-ikinci)
+/** Çift integratör tesis (τ = 10 kΩ · 4,7 µF): p″ = a/τ². Kontrol: a = g_p·(r − p) − g_v·τ·ṗ (hız geri beslemesi).
+ *  Kapalı çevrim: τ²s² + g_v·τ·s + g_p = 0 → ω_n = √g_p/τ, ζ = g_v/(2√g_p). Referans −r olarak girer (evirici toplayıcı). */
+export const SRV = { R: 10000, Rf: 10000, Rp: 10000, Ri: 10000, Ci: 4.7e-6, Rv: 20000, Rv2: 10000, r: 0.5, f: 0.5 };
+SRV.tau = SRV.Ri * SRV.Ci;
+SRV.gp = SRV.Rf / SRV.Rp;
+SRV.gv = (Rv) => SRV.Rf / Rv;
+SRV.wn = Math.sqrt(SRV.gp) / SRV.tau;
+SRV.zeta = (Rv) => SRV.gv(Rv) / (2 * Math.sqrt(SRV.gp));
+SRV.mp = (z) => (z >= 1 ? 0 : Math.exp((-Math.PI * z) / Math.sqrt(1 - z * z)) * 100);
+SRV.tp = (z) => Math.PI / (SRV.wn * Math.sqrt(1 - z * z));
+SRV.ts = (z) => 4 / (z * SRV.wn);
+SRV.z1 = SRV.zeta(SRV.Rv);
+SRV.z2 = SRV.zeta(SRV.Rv2);
+/** Kritik sönüm (ζ = 1) için R_v */
+SRV.Rcrit = SRV.Rf / (2 * Math.sqrt(SRV.gp));
 
-function rlcStep() {
+function servo() {
   const { c, add, W } = table();
-  const g = add('funcgen', { waveform: 'square', freq: RLC.f, amplitude: RLC.V / 2, offset: RLC.V / 2, duty: 50 }, { x: -12, z: 0 }, 1);
-  const gnd = add('ground', {}, { x: -12, z: 7 });
-  const r = add('resistor', { resistance: RLC.R }, { x: -6, z: -5 });
-  const l = add('inductor', { inductance: RLC.L * 1000, resistance: RLC.RLw }, { x: 0, z: -5 });
-  const cc = add('capacitor', { capacitance: RLC.C * 1e6, kind: 'film', ratedVoltage: 63 }, { x: 5, z: 1 }, 1);
-  const sc = add('scope', { timeDiv: 0.05, vDiv1: 0.5, vDiv2: 0.5 }, { x: 0, z: 7 });
-  const vm = add('voltmeter', {}, { x: 10, z: 1 }, 1);
-  g.label = 'Adım (0 ↔ 1 V, 2 Hz)';
-  r.label = 'R (sönüm)';
-  l.label = 'L (kütle)';
-  cc.label = 'C (yay)';
-  vm.label = 'y = v_C';
-  W(g, 'GND', gnd, 0, 'black');
-  W(g, 'Çıkış', r, 0, 'yellow');
-  W(r, 1, l, 0, 'orange');
-  W(l, 1, cc, 0, 'green');
-  W(cc, 1, gnd, 0, 'black');
+  const P = dual(add, W, -15, 0, 9);
+  const g = add('funcgen', { waveform: 'square', freq: SRV.f, amplitude: -SRV.r / 2, offset: -SRV.r / 2, duty: 50 }, { x: -10, z: -7 }, 1);
+  const rr = add('resistor', { resistance: SRV.R }, { x: -6, z: -9 });
+  const rp = add('resistor', { resistance: SRV.Rp }, { x: -6, z: 8 });
+  const rv = add('resistor', { resistance: SRV.Rv }, { x: -2, z: 8 });
+  const u1 = add('lm358', {}, { x: -2, z: 0 });
+  const rf = add('resistor', { resistance: SRV.Rf }, { x: -2, z: -6 });
+  const ri1 = add('resistor', { resistance: SRV.Ri }, { x: 3, z: -9 });
+  const ci1 = add('capacitor', { capacitance: SRV.Ci * 1e6, kind: 'film' }, { x: 3, z: -5 });
+  const u2 = add('lm358', {}, { x: 8, z: 0 });
+  const ri2 = add('resistor', { resistance: SRV.Ri }, { x: 8, z: -9 });
+  const ci2 = add('capacitor', { capacitance: SRV.Ci * 1e6, kind: 'film' }, { x: 8, z: -5 });
+  const rn1 = add('resistor', { resistance: 10000 }, { x: 3, z: 5 });
+  const rn2 = add('resistor', { resistance: 10000 }, { x: 7, z: 8 });
+  const sc = add('scope', { timeDiv: 0.1, vDiv1: 0.2, vDiv2: 0.2 }, { x: 13, z: 5 });
+  const vm = add('voltmeter', {}, { x: 14, z: -5 }, 1);
+  g.label = 'Referans (−r, kare)';
+  rr.label = 'R_r';
+  rp.label = 'R_p (konum)';
+  rv.label = 'R_v (hız)';
+  rf.label = 'R_f';
+  ri1.label = 'R_i1';
+  ci1.label = 'C_i1';
+  ri2.label = 'R_i2';
+  ci2.label = 'C_i2';
+  rn1.label = 'R_e1';
+  rn2.label = 'R_e2';
+  u1.label = 'U1 (toplayıcı + hız)';
+  u2.label = 'U2 (konum + evirici)';
+  vm.label = 'p (konum)';
+  for (const u of [u1, u2]) {
+    W(u, 'VCC', P.sp, '+', 'red');
+    W(u, 'GND', P.sn, '−', 'blue');
+  }
+  W(g, 'GND', P.g, 0, 'black');
+  // U1/1: a = −(R_f/R_r)·(−r) − (R_f/R_p)·p − (R_f/R_v)·(τ·ṗ)
+  W(g, 'Çıkış', rr, 0, 'yellow');
+  W(rr, 1, u1, 'IN1−', 'yellow');
+  W(rp, 1, u1, 'IN1−', 'blue');
+  W(rv, 1, u1, 'IN1−', 'purple');
+  W(u1, 'IN1+', P.g, 0, 'black');
+  W(u1, 'IN1−', rf, 0, 'green');
+  W(rf, 1, u1, 'OUT1', 'green');
+  // U1/2: hız integratörü x₁ = −(1/τ)∫a  (x₁ = −τ·ṗ)
+  W(u1, 'OUT1', ri1, 0, 'orange');
+  W(ri1, 1, u1, 'IN2−', 'orange');
+  W(u1, 'IN2−', ci1, 0, 'orange');
+  W(ci1, 1, u1, 'OUT2', 'orange');
+  W(u1, 'IN2+', P.g, 0, 'black');
+  // U2/1: konum integratörü p = −(1/τ)∫x₁
+  W(u1, 'OUT2', ri2, 0, 'orange');
+  W(ri2, 1, u2, 'IN1−', 'orange');
+  W(u2, 'IN1−', ci2, 0, 'orange');
+  W(ci2, 1, u2, 'OUT1', 'orange');
+  W(u2, 'IN1+', P.g, 0, 'black');
+  // U2/2: takometre işareti τ·ṗ = −x₁ (evirici)
+  W(u1, 'OUT2', rn1, 0, 'purple');
+  W(rn1, 1, u2, 'IN2−', 'purple');
+  W(u2, 'IN2−', rn2, 0, 'purple');
+  W(rn2, 1, u2, 'OUT2', 'purple');
+  W(u2, 'IN2+', P.g, 0, 'black');
+  W(u2, 'OUT2', rv, 0, 'purple');
+  W(u2, 'OUT1', rp, 0, 'blue');
   W(sc, 'CH1', g, 'Çıkış', 'yellow');
-  W(sc, 'CH2', cc, 0, 'green');
-  W(sc, 'GND', gnd, 0, 'black');
-  W(vm, '+', cc, 0, 'green');
-  W(vm, '−', gnd, 0, 'black');
+  W(sc, 'CH2', u2, 'OUT1', 'blue');
+  W(sc, 'GND', P.g, 0, 'black');
+  W(vm, '+', u2, 'OUT1', 'blue');
+  W(vm, '−', P.g, 0, 'black');
   return c;
 }
 
@@ -819,63 +869,68 @@ function threePulse() {
 }
 
 // ======================================================================================
-// P12. Trafoyla empedans uydurma (l29-baglasim)
-/** 12 V, 50 Hz kaynak + 100 Ω iç direnç; yük 25 Ω. Trafo 2:1 (n = 0,5): yansıyan direnç R_L/n² = 100 Ω. */
-export const MATCH = { V: 12, Rs: 100, RL: 25, n: 0.5, L1: 2, Rp: 0.5, Rsec: 0.2, Rsrc: 0.2 };
-{
-  const m = MATCH;
-  const w = W50;
-  const zm = [0, w * m.L1];
-  const zr = [(m.RL + m.Rsec) / (m.n * m.n), 0];
-  const zp = cx.par(zm, zr);
-  const zin = cx.add(zp, [m.Rp, 0]);
-  const ztot = cx.add(zin, [m.Rs + m.Rsrc, 0]);
-  const i1 = cx.div([m.V, 0], ztot);
-  const vpi = cx.abs(cx.mul(i1, zp));
-  m.Zin = cx.abs(zin);
-  m.I1 = cx.abs(i1);
-  m.VL = (vpi * m.n * m.RL) / (m.RL + m.Rsec);
-  m.PL = m.VL ** 2 / m.RL;
-  m.Pideal = m.V ** 2 / (4 * m.Rs);
-  m.VLd = (m.V * m.RL) / (m.Rs + m.Rsrc + m.RL);
-  m.PLd = m.VLd ** 2 / m.RL;
-  m.nOpt = Math.sqrt(m.RL / m.Rs);
-}
+// P12. Nokta kuralıyla orta uçlu tam dalga doğrultucu (l29-baglasim)
+/** 12 V AC → iki özdeş 2:1 trafo (primerler paralel); sekonderler seri: yardımlaşan bağlantıda uçlar arası 2·n·V,
+ *  orta nokta (CT) toprak. İki 1N4007 + 100 Ω yük. */
+export const CT = { V: 12, n: 0.5, RL: 100, VD: 0.8, Rsec: 0.2, Rp: 0.5, Rsrc: 0.2 };
+CT.Vs = CT.V * CT.n; // her sekonder RMS
+CT.Vm = CT.Vs * Math.SQRT2;
+CT.Vend = 2 * CT.Vs; // uçtan uca (yardımlaşan)
+CT.Vp = CT.Vm - CT.VD;
+CT.avgFull = (2 * CT.Vp) / Math.PI;
+CT.avgHalf = CT.Vp / Math.PI;
+CT.rmsFull = CT.Vp / Math.SQRT2;
+CT.Iavg = CT.avgFull / CT.RL;
+CT.PIV = 2 * CT.Vm;
 
-function matching() {
+function centerTap() {
   const { c, add, W } = table();
-  const s = add('acsource', { vrms: MATCH.V, freq: 50 }, { x: -14, z: 0 }, 1);
-  const rs = add('resistor', { resistance: MATCH.Rs, ratedPower: 2, kind: 'wire' }, { x: -10, z: -5 });
-  const sw = add('spdt', { toB: false }, { x: -5, z: -5 });
-  const t = add('transformer', { ratio: MATCH.n }, { x: 2, z: -6 });
-  const rl = add('resistor', { resistance: MATCH.RL, ratedPower: 2, kind: 'wire' }, { x: 8, z: -6 }, 1);
-  const rld = add('resistor', { resistance: MATCH.RL, ratedPower: 2, kind: 'wire' }, { x: 0, z: 4 }, 1);
-  const mt = add('multimeter', { mode: 'vac' }, { x: 13, z: -6 });
-  const md = add('multimeter', { mode: 'vac' }, { x: 6, z: 5 });
-  const mi = add('multimeter', { mode: 'vac' }, { x: -10, z: -9 });
-  s.label = 'Kaynak 12 V (R_i = 100 Ω)';
-  rs.label = 'R_i (100 Ω)';
-  sw.label = 'A: trafo · B: doğrudan';
-  t.label = 'T (2:1)';
-  rl.label = 'R_L (trafo, 25 Ω)';
-  rld.label = 'R_L (doğrudan, 25 Ω)';
-  mt.label = 'V_L (trafo)';
-  md.label = 'V_L (doğrudan)';
-  mi.label = 'V_Ri';
-  W(s, 'L', rs, 0, 'red');
-  W(rs, 1, sw, 'COM', 'red');
-  W(sw, 'A', t, 'Primer 1', 'orange');
-  W(t, 'Primer 2', s, 'N', 'black');
-  W(t, 'Sekonder 1', rl, 0, 'yellow');
-  W(rl, 1, t, 'Sekonder 2', 'green');
-  W(sw, 'B', rld, 0, 'blue');
-  W(rld, 1, s, 'N', 'black');
-  W(mt, 0, rl, 0, 'yellow');
-  W(mt, 1, rl, 1, 'green');
-  W(md, 0, rld, 0, 'blue');
-  W(md, 1, rld, 1, 'black');
-  W(mi, 0, rs, 0, 'red');
-  W(mi, 1, rs, 1, 'red');
+  const s = add('acsource', { vrms: CT.V, freq: 50 }, { x: -15, z: 0 }, 1);
+  const t1 = add('transformer', { ratio: CT.n }, { x: -8, z: -5 });
+  const t2 = add('transformer', { ratio: CT.n }, { x: -8, z: 5 });
+  const sa = add('spdt', { toB: false }, { x: -2, z: 3 });
+  const sb = add('spdt', { toB: false }, { x: -2, z: 8 });
+  const g = add('ground', {}, { x: -3, z: -1 });
+  const d1 = add('diode', { model: '1N4007' }, { x: 3, z: -6 });
+  const d2 = add('diode', { model: '1N4007' }, { x: 3, z: 8 });
+  const rl = add('resistor', { resistance: CT.RL, ratedPower: 1 }, { x: 8, z: 1 }, 1);
+  const me = add('multimeter', { mode: 'vac' }, { x: 3, z: -2 });
+  const sc = add('scope', { timeDiv: 0.005, vDiv1: 5, vDiv2: 5 }, { x: 13, z: 7 });
+  s.label = 'AC 12 V';
+  t1.label = 'T1 (2:1)';
+  t2.label = 'T2 (2:1)';
+  sa.label = 'S_a';
+  sb.label = 'S_b';
+  g.label = 'CT (orta nokta)';
+  d1.label = 'D1';
+  d2.label = 'D2';
+  rl.label = 'R_yük (100 Ω)';
+  me.label = 'V_uç-uç';
+  // primerler paralel, noktalı uçlar (Primer 1) L’de
+  W(s, 'L', t1, 'Primer 1', 'red');
+  W(s, 'N', t1, 'Primer 2', 'blue');
+  W(s, 'L', t2, 'Primer 1', 'red');
+  W(s, 'N', t2, 'Primer 2', 'blue');
+  // T1: Sekonder 1 (noktalı) → uç 1, Sekonder 2 → CT
+  W(t1, 'Sekonder 2', g, 0, 'black');
+  W(t1, 'Sekonder 1', d1, 'Anot', 'yellow');
+  // T2: S_a = A, S_b = A → Sekonder 1 (noktalı) CT’de, Sekonder 2 uç 2 (yardımlaşan seri)
+  //     S_a = B, S_b = B → ters (karşıt): iki uç aynı fazda
+  W(sa, 'COM', g, 0, 'black');
+  W(sa, 'A', t2, 'Sekonder 1', 'green');
+  W(sa, 'B', t2, 'Sekonder 2', 'orange');
+  W(sb, 'COM', d2, 'Anot', 'green');
+  W(sb, 'A', t2, 'Sekonder 2', 'orange');
+  W(sb, 'B', t2, 'Sekonder 1', 'green');
+  W(d1, 'Katot', rl, 0, 'red');
+  W(d2, 'Katot', rl, 0, 'red');
+  W(rl, 1, g, 0, 'black');
+  W(me, 0, d1, 'Anot', 'yellow');
+  W(me, 1, d2, 'Anot', 'green');
+  W(sc, 'CH1', d1, 'Anot', 'yellow');
+  W(sc, 'CH2', rl, 0, 'red');
+  W(sc, 'GND', g, 0, 'black');
+  averager(add, W, [rl, 0], [g, 0], 9, -8, 'V_ort (DC)');
   return c;
 }
 
@@ -884,14 +939,14 @@ export const PROJECTS = [
   { group: GP, name: 'RC faz kaydırmalı tristör dimmer (ısıtıcı güç ayarı)', build: dimmer },
   { group: GP, name: 'Rezonans süzgeçli H-köprü evirici: kareden sinüse', build: resInverter },
   { group: GP, name: 'Tip 1 izleme sistemi: rampa hatası ve K_v', build: tracker },
-  { group: GP, name: 'Seri RLC adım cevabı: kütle–yay benzeşimi', build: rlcStep },
+  { group: GP, name: 'Takometre geri beslemeli konum servosu: ζ ayarı', build: servo },
   { group: GP, name: 'Faz kaydırmalı RC osilatör: kritik kazanç 29', build: phaseShiftOsc },
   { group: GD, name: '74HC138 kod çözücüyle tam toplayıcı', build: decoderAdder },
   { group: GD, name: 'Yarışma butonu: ilk basan kilitler (74HC74)', build: quizLockout },
   { group: GA, name: 'Howland akım kaynağı: op-amp ile GKAK', build: howland },
   { group: GA, name: '50 Ω T zayıflatıcı (6 dB) ve kaskad bağlantı', build: tPad },
   { group: GA, name: 'Üç fazlı yarım dalga (3 darbeli) doğrultucu', build: threePulse },
-  { group: GA, name: 'Trafoyla empedans uydurma: yansıyan yük R_L/n²', build: matching },
+  { group: GA, name: 'Nokta kuralı: iki sekonderle orta uçlu tam dalga doğrultucu', build: centerTap },
 ];
 
 
@@ -904,13 +959,13 @@ export const P7E_SIM = {
   dim: { aA: 63, avgA: 8.0, rmsA: 14.86, aB: 117, avgB: 3.22, rmsB: 8.35 }, // °, V, V (α 0,5 ms adıma yuvarlı: ±9°)
   rinv: { vrms: 10.27, v1: 14.43, thd: 3.98 }, // V, V tepe, %
   trk: { eUp: 99.57, eStep: 0.15 }, // mV
-  rlc: { mp: 33.02, tp: 10.5, mp2: 0.0 }, // %, ms, %
+  srv: { mp1: 0, tp1: 0, mp2: 0, tp2: 0, yf: 0 }, // %, ms, %, ms, mV
   pso: { f: 6.206, pp: 15.47, sig27: -0.655 }, // Hz, V, 1/s
   dec: { table: '00 01 01 10 01 10 10 11' },
   how: { i10: 0.9994, i22: 0.9989, i47: 0.9966, ib: 0.819, ic: 1.2799 }, // mA
   pad: { v1: 0.9973, v2: 0.5012, zin: 49.75, v3: 0.2512 },
   tri: { avg: 3.464, min: 1.9, max: 4.319 },
-  match: { vt: 2.957, i1: 60.63, vd: 2.402 }, // V, mA, V
+  ct: { vend: 0, avgF: 0, fr: 100, vendOpp: 0, avgH: 0 }, // V, V, Hz, V, V
 };
 const S = P7E_SIM;
 const HDR = ['Büyüklük', 'Değer', 'Nasıl seçildi'];
@@ -1084,42 +1139,46 @@ const TRK_REPORT = {
   ],
 };
 
-const RLC_REPORT = {
-  aim: 'Seri RLC devresinin basamak cevabını ikinci derece mekanik sistemle (kütle L, yay 1/C, sönüm R) eşleştirmek; ζ ve ω_n’yi eleman değerlerinden hesaplayıp yüzde aşım ve tepe zamanını ölçmek, kritik sönümü R ile ayarlamak.',
+const SRV_REPORT = {
+  aim: 'İki integratörden oluşan (eylemsizlikli motor konumu benzeri) tesisi oransal konum kontrolü ve takometre (hız) geri beslemesiyle kapalı çevrimde sürmek; hız geri beslemesi kazancıyla sönüm oranını ayarlayıp yüzde aşımı ve tepe zamanını ölçmek.',
   theory: [
-    'v_C için: LC·v″ + RC·v′ + v = v_g → ω_n = 1/√(LC), ζ = (R/2)·√(C/L) (R: jeneratör + direnç + bobin sargısı)',
-    'Kütle–yay benzeşimi: m ↔ L, b ↔ R, k ↔ 1/C; konum ↔ yük q = C·v_C',
-    'ζ < 1: M_p = exp(−πζ/√(1 − ζ²)), t_p = π/(ω_n√(1 − ζ²))',
-    'ζ = 1 (R = 2√(L/C)) aşımsız en hızlı cevap; ζ > 1 aşırı sönümlü',
+    'Tesis: p″ = a/τ² (iki integratör); kontrol a = g_p·(r − p) − g_v·τ·ṗ',
+    'Kapalı çevrim: τ²s² + g_v·τ·s + g_p = 0 → ω_n = √g_p/τ, ζ = g_v/(2√g_p)',
+    'Hız geri beslemesi kutupları ω_n’yi değiştirmeden sol yarı düzleme çeker: yalnız ζ değişir',
+    'M_p = exp(−πζ/√(1 − ζ²)), t_p = π/(ω_n√(1 − ζ²)), t_s ≈ 4/(ζω_n); tip 2 tesis: basamakta kalıcı hata sıfır',
+    'g_v = 0 (hız geri beslemesi yok): ζ = 0, sönümsüz salınım — saf konum kontrolü çift integratörü kararlı yapamaz',
   ],
   design: [
     HDR,
-    ['L ; C', `${fmt(RLC.L, 0)} H (${fmt(RLC.RLw, 0)} Ω) ; ${fmt(RLC.C * 1e6, 0)} µF`, `ω_n = ${fmt(RLC.wn, 1)} rad/s (${fmt(RLC.wn / (2 * Math.PI), 1)} Hz)`],
-    ['R_toplam', `${fmt(RLC.Rg + RLC.R + RLC.RLw, 0)} Ω`, '50 Ω jeneratör + 150 Ω + 10 Ω sargı'],
-    ['ζ ; M_p ; t_p', `${fmt(RLC.z1, 3)} ; %${fmt(RLC.mp(RLC.z1), 1)} ; ${fmt(RLC.tp(RLC.z1) * 1000, 2)} ms`, '(R/2)√(C/L)'],
-    ['Kritik sönüm için R', `${fmt(RLC.Rcrit, 0)} Ω → 560 Ω (E12)`, `2√(L/C) − 60 Ω; ζ = ${fmt(RLC.z2, 2)}`],
-    ['Adım', '0 ↔ 1 V, 2 Hz kare', 'Yarım periyot (250 ms) ≫ 4/(ζω_n) = 38 ms'],
+    ['τ = R_i·C_i', `${fmt(SRV.tau * 1000, 0)} ms`, '10 kΩ, 4,7 µF; iki özdeş integratör'],
+    ['g_p = R_f/R_p ; ω_n', `${fmt(SRV.gp, 0)} ; ${fmt(SRV.wn, 2)} rad/s`, '√g_p/τ'],
+    ['R_v = 20 kΩ', `g_v = ${fmt(SRV.gv(SRV.Rv), 2)} → ζ = ${fmt(SRV.z1, 2)}`, `M_p = %${fmt(SRV.mp(SRV.z1), 1)}, t_p = ${fmt(SRV.tp(SRV.z1) * 1000, 0)} ms`],
+    ['R_v = 10 kΩ', `g_v = ${fmt(SRV.gv(SRV.Rv2), 2)} → ζ = ${fmt(SRV.z2, 2)}`, `M_p = %${fmt(SRV.mp(SRV.z2), 1)}, t_p = ${fmt(SRV.tp(SRV.z2) * 1000, 0)} ms`],
+    ['Kritik sönüm için R_v', `${fmt(SRV.Rcrit / 1000, 0)} kΩ`, 'ζ = 1: R_f/(2√g_p)'],
+    ['Referans', `0 ↔ ${fmt(SRV.r, 1)} V, ${fmt(SRV.f, 1)} Hz kare`, 'Toplayıcıya −r olarak girer; yarım periyot ≫ t_s'],
   ],
   procedure: [
-    '1. CH1 = adım girişi, CH2 = v_C. Yükselen kenarda CH2’nin tepe değerini ve son değerini oku; M_p’yi hesapla.',
-    '2. Kenardan ilk tepeye kadar geçen süreyi (t_p) ölç; sönümlü salınım periyodundan ω_d’yi bul.',
-    '3. Ardışık iki tepenin oranından logaritmik azalmayı (δ) hesapla ve ζ’yi bundan da bul.',
-    '4. R’yi 560 Ω yap: aşımın kaybolduğunu, %10–%90 yükselme süresini ölç.',
-    '5. R’yi 0 Ω (ζ ≈ 0,09) yap: salınımın uzun sürdüğünü göster; yerleşme süresini 4/(ζω_n) ile karşılaştır.',
-    '6. ζ’yi değiştirmeden ω_n’yi iki katına çıkarmak için L ve C’yi nasıl değiştireceğini hesapla ve dene.',
+    '1. CH1 = −r, CH2 = konum p. Yükselen basamakta p’nin tepe ve son değerini oku; M_p’yi hesapla.',
+    '2. Basamaktan ilk tepeye kadar geçen süreyi (t_p) ölç; ardışık tepelerin aralığından ω_d’yi bul.',
+    '3. R_v’yi 10 kΩ yap (g_v iki katı): aşımın küçüldüğünü, ω_n’nin (salınım hızının) değişmediğini göster.',
+    '4. R_v’yi 5 kΩ yap (ζ = 1): aşımsız cevabı ve yükselme süresini ölç.',
+    '5. R_v’yi sök (g_v = 0): sönümsüz salınımı gözle; ω_n’yi frekansından ölç.',
+    '6. R_p’yi 5 kΩ yap (g_p = 2): ω_n ve ζ’nin nasıl değiştiğini hesapla ve ölç.',
   ],
   expected: [
     EXP,
-    ['M_p (R = 150 Ω)', `%${fmt(RLC.mp(RLC.z1), 1)}`, `%${fmt(S.rlc.mp, 1)}`],
-    ['t_p', `${fmt(RLC.tp(RLC.z1) * 1000, 2)} ms`, `${fmt(S.rlc.tp, 1)} ms (0,5 ms adım)`],
-    ['M_p (R = 560 Ω)', `%${fmt(RLC.mp(RLC.z2), 2)}`, `%${fmt(S.rlc.mp2, 2)}`],
+    ['M_p (R_v = 20 kΩ)', `%${fmt(SRV.mp(SRV.z1), 1)}`, `%${fmt(S.srv.mp1, 1)}`],
+    ['t_p (R_v = 20 kΩ)', `${fmt(SRV.tp(SRV.z1) * 1000, 0)} ms`, `${fmt(S.srv.tp1, 0)} ms`],
+    ['M_p (R_v = 10 kΩ)', `%${fmt(SRV.mp(SRV.z2), 1)}`, `%${fmt(S.srv.mp2, 1)}`],
+    ['t_p (R_v = 10 kΩ)', `${fmt(SRV.tp(SRV.z2) * 1000, 0)} ms`, `${fmt(S.srv.tp2, 0)} ms`],
+    ['Son değer (r = 0,5 V)', `${fmt(SRV.r * 1000, 0)} mV`, `${fmt(S.srv.yf, 0)} mV`],
   ],
   questions: [
-    'Jeneratörün 50 Ω iç direnci ζ’ye ne kadar katkı yapıyor? İç direnci yok sayarsan ölçüm hatan ne olur?',
-    'Aynı ζ ve ω_n’ye sahip bir yay–kütle–sönüm sisteminde m = 1 kg ise k ve b ne olmalıdır?',
-    'v_R (akım) cevabının biçimi v_C’ninkinden nasıl farklıdır? Neden?',
-    'Bobinin manyetik çekirdeği doyuma girerse (L akımla azalırsa) cevap nasıl değişir?',
-    'Kapalı çevrim kontrol sistemlerinde (ders 27.4) aşım şartnamesi neden genellikle %5–%20 arasında seçilir?',
+    'Hız geri beslemesi yerine kontrolöre türev (D) terimi eklemek aynı karakteristik denklemi verir mi? Farkı nedir (sıfır)?',
+    'Gerçek bir DC motorda takometre yerine enkoder kullanılırsa hız bilgisi nasıl elde edilir?',
+    'g_p’yi artırınca hem ω_n hem ζ değişiyor; ζ’yi sabit tutmak için g_v nasıl ayarlanmalı?',
+    'Tesise sürtünme (p″ = a/τ² − b·ṗ) eklenirse sönüm nasıl değişir?',
+    'Bu sistem neden rampa referansını da sıfır kalıcı hatayla izler (tip 2)?',
   ],
 };
 
@@ -1360,45 +1419,44 @@ const TRI_REPORT = {
   ],
 };
 
-const MATCH_REPORT = {
-  aim: 'Bağlaşımlı bobinlerin (trafonun) sekonder yükünü primere 1/n² oranında yansıttığını kullanarak 100 Ω iç dirençli bir kaynağa 25 Ω’luk yükü uydurmak; doğrudan bağlantıya göre yükteki gücün arttığını ölçmek.',
+const CT_REPORT = {
+  aim: 'İki özdeş trafonun sekonderlerini nokta kuralına göre seri bağlayıp orta uçlu bir sargı elde etmek; yardımlaşan bağlantıda uçlar arası gerilimin 2·n·V olduğunu, iki diyotla tam dalga doğrultma yapıldığını ve sargılardan biri ters bağlanınca devrenin yarım dalgaya düştüğünü ölçmek.',
   theory: [
-    'Bağlaşımlı bobin denklemlerinden (k = 1) primerden görülen empedans: Z_g = jωL₁ ∥ (Z_L/n²), n = N₂/N₁',
-    'İdeal trafo (L₁ → ∞): Z_g = Z_L/n²; maksimum güç için Z_L/n² = R_i → n = √(R_L/R_i)',
-    'Uyumda yük gücü P = V²/(4R_i); doğrudan bağlantıda P = V²·R_L/(R_i + R_L)²',
-    'Gerçek trafoda mıknatıslanma endüktansı ve sargı dirençleri uyumu bozar: yansıyan direnç jωL₁ ile paralel kalır',
+    'Nokta kuralı: akım noktalı uçlardan girerken gerilimler aynı yönde endüklenir; noktalı uç → noktasız uç → noktalı uç seri bağlantısı yardımlaşandır',
+    'Yardımlaşan seri: v_uç = v₁ + v₂ = 2·n·v_p; orta nokta toprakken iki uç 180° zıt fazdadır',
+    'Orta uçlu tam dalga: her alternansta bir diyot iletir; V_ort = 2(V_m − V_D)/π, dalgalanma 2f, her diyot 2V_m ters gerilim görür',
+    'Karşıt seri: v_uç = v₁ − v₂ = 0; iki uç aynı fazda, iki diyot aynı alternansta iletir: yarım dalga (V_ort = (V_m − V_D)/π)',
   ],
   design: [
     HDR,
-    ['Kaynak ; R_i', `${fmt(MATCH.V, 0)} V, 50 Hz ; ${fmt(MATCH.Rs, 0)} Ω`, 'Yüksek iç dirençli kaynak (ör. tüplü yükselteç çıkışı)'],
-    ['R_L', `${fmt(MATCH.RL, 0)} Ω`, 'Düşük empedanslı yük (hoparlör benzeri)'],
-    ['n (en iyi)', `${fmt(MATCH.nOpt, 2)} (2:1)`, '√(R_L/R_i)'],
-    ['L₁ ; ωL₁', `${fmt(MATCH.L1, 0)} H ; ${fmt(W50 * MATCH.L1, 0)} Ω`, 'Simülasyon trafo modelinin mıknatıslanma endüktansı'],
-    ['|Z_g| (trafo ile)', `${fmt(MATCH.Zin, 1)} Ω`, '0,5 Ω + jωL₁ ∥ (25,2 Ω/n²)'],
+    ['Kaynak ; n', `${fmt(CT.V, 0)} V, 50 Hz ; ${fmt(CT.n, 1)} (2:1)`, 'Primerler paralel, noktalı uçlar L’de'],
+    ['Her sekonder', `${fmt(CT.Vs, 0)} V RMS (V_m = ${fmt(CT.Vm, 2)} V)`, 'n·V'],
+    ['Uç-uç (yardımlaşan)', `${fmt(CT.Vend, 0)} V RMS`, '“12 V orta uçlu” sargı'],
+    ['Diyot ; V_D ; PIV', `1N4007 ; ${fmt(CT.VD, 1)} V ; ${fmt(CT.PIV, 1)} V`, 'Ters gerilim 2V_m: 1000 V’luk diyotta bol pay'],
+    ['R_yük ; I_ort', `${fmt(CT.RL, 0)} Ω ; ${fmt(CT.Iavg * 1000, 0)} mA`, '2(V_m − V_D)/(π·R)'],
   ],
   procedure: [
-    '1. Anahtar A’da (trafo): “V_L (trafo)” ve “V_Ri” multimetrelerini oku; P_L = V_L²/R_L ve I₁ = V_Ri/R_i’yi hesapla.',
-    '2. Primerden görülen empedansı V_primer/I₁ ile bul ve R_L/n² ile karşılaştır.',
-    '3. Anahtarı B’ye al (doğrudan bağlantı): V_L’yi oku ve gücü hesapla.',
-    '4. Trafo oranını 1:1 ve 10:1 yaparak yük gücünü ölç; P–n eğrisinde en iyi noktanın n = 0,5 olduğunu göster.',
-    '5. Sekonderi açık bırak: primer akımından L₁’i hesapla (ders 29.4 açık devre deneyi).',
-    '6. Frekans 50 Hz’ten düşerse mıknatıslanma akımı nasıl değişir? Ses trafolarında alt kesim frekansını tartış.',
+    '1. S_a = S_b = A (yardımlaşan): “V_uç-uç” multimetresini oku; 2·n·V ile karşılaştır.',
+    '2. Osiloskop CH1 = uç 1, CH2 = yük: yükte her 10 ms’de bir tepe (100 Hz) olduğunu göster; V_ort’u oku.',
+    '3. İki anahtarı da B’ye al (T2 ters, karşıt): V_uç-uç’un ≈ 0’a düştüğünü, yükte 50 Hz yarım dalga kaldığını göster.',
+    '4. Karşıt bağlantıda V_ort’u oku ve (V_m − V_D)/π ile karşılaştır.',
+    '5. Yalnız bir anahtarı çevir (S_a = A, S_b = B): T2’nin kısa devre olup olmadığını ve devrenin ne yaptığını açıkla.',
+    '6. Bir diyotun ters gerilimini osiloskopla ölç ve 2V_m ile karşılaştır.',
   ],
   expected: [
     EXP,
-    ['V_L (trafo)', `${fmt(MATCH.VL, 3)} V`, `${fmt(S.match.vt, 3)} V`],
-    ['P_L (trafo)', `${fmt(MATCH.PL * 1000, 0)} mW`, `${fmt((S.match.vt ** 2 / MATCH.RL) * 1000, 0)} mW`],
-    ['I₁ (trafo)', mA(MATCH.I1, 1), `${fmt(S.match.i1, 1)} mA`],
-    ['V_L (doğrudan)', `${fmt(MATCH.VLd, 3)} V`, `${fmt(S.match.vd, 3)} V`],
-    ['P_L (doğrudan)', `${fmt(MATCH.PLd * 1000, 0)} mW`, `${fmt((S.match.vd ** 2 / MATCH.RL) * 1000, 0)} mW`],
-    ['P_maks (ideal uyum)', `${fmt(MATCH.Pideal * 1000, 0)} mW`, '—'],
+    ['V_uç-uç (yardımlaşan)', `${fmt(CT.Vend, 2)} V`, `${fmt(S.ct.vend, 2)} V`],
+    ['V_ort (yardımlaşan)', `${fmt(CT.avgFull, 2)} V`, `${fmt(S.ct.avgF, 2)} V`],
+    ['Dalgalanma frekansı', '100 Hz', `${fmt(S.ct.fr, 0)} Hz`],
+    ['V_uç-uç (karşıt)', '0 V', `${fmt(S.ct.vendOpp, 2)} V`],
+    ['V_ort (karşıt)', `${fmt(CT.avgHalf, 2)} V`, `${fmt(S.ct.avgH, 2)} V`],
   ],
   questions: [
-    'Uyumdaki gücün ideal değerden (360 mW) az olmasının nedenlerini sırala.',
-    'Bağlaşım katsayısı k < 1 olsaydı kaçak endüktans yansıyan empedansa nasıl girerdi?',
-    'Maksimum güç aktarımında verim neden %50’dir? Güç dağıtımında neden uyum aranmaz?',
-    '8 Ω hoparlörü 2 kΩ çıkış dirençli bir yükseltece uydurmak için sarım oranı ne olmalı?',
-    'Nokta kuralı bu deneyde önemli midir? Sekonder ters bağlanırsa ne değişir?',
+    'Orta uçlu doğrultucuyu köprü doğrultucuyla diyot sayısı, diyot ters gerilimi ve trafo kullanımı açısından karşılaştır.',
+    'Gerçek trafolarda iki sekonder tam özdeş değilse (n₁ ≠ n₂) yükte ne görürsün?',
+    'Sekonderleri paralel bağlamak (akımı artırmak) için nokta kuralı neden daha da kritiktir? Ters paralel bağlanırsa ne olur?',
+    'Bağlaşım katsayısı k < 1 (kaçak endüktans) diyot iletim anlarını nasıl etkiler?',
+    'Simetrik ±V besleme elde etmek için aynı orta uçlu sargıyı nasıl kullanırsın?',
   ],
 };
 
@@ -1425,10 +1483,10 @@ export const UNI_META = {
     `Op-amp integratör tesisi (T_i = 0,1 s) K = 2 oransal kontrolle sürülür: K_v = ${fmt(TRK.Kv, 0)} 1/s. ${fmt(TRK.slope, 0)} V/s’lik rampada sabit ${fmt(TRK.ess * 1000, 0)} mV hata, basamakta sıfır hata.`,
     TRK_REPORT,
   ),
-  'Seri RLC adım cevabı: kütle–yay benzeşimi': M7(
+  'Takometre geri beslemeli konum servosu: ζ ayarı': M7(
     'l27-ikinci',
-    `1 H, 10 µF ve toplam 210 Ω’luk seri RLC: ω_n ≈ ${fmt(RLC.wn, 0)} rad/s, ζ ≈ ${fmt(RLC.z1, 2)} → %${fmt(RLC.mp(RLC.z1), 0)} aşım, t_p ≈ ${fmt(RLC.tp(RLC.z1) * 1000, 1)} ms. R = 560 Ω ile ζ ≈ ${fmt(RLC.z2, 2)}: aşımsız cevap.`,
-    RLC_REPORT,
+    `Çift integratör tesis (τ = ${fmt(SRV.tau * 1000, 0)} ms) konum ve hız geri beslemesiyle sürülür: ω_n ≈ ${fmt(SRV.wn, 1)} rad/s. R_v = 20 kΩ’ta ζ = ${fmt(SRV.z1, 2)} → %${fmt(SRV.mp(SRV.z1), 0)} aşım; 10 kΩ’ta ζ = ${fmt(SRV.z2, 2)} → %${fmt(SRV.mp(SRV.z2), 0)}.`,
+    SRV_REPORT,
   ),
   'Faz kaydırmalı RC osilatör: kritik kazanç 29': M7(
     'l27-kararlilik',
@@ -1460,10 +1518,10 @@ export const UNI_META = {
     `Op-amp’lı üç faz kaynağı (5 V tepe, 50 Hz) üç 1N4148 ile 1 kΩ yükü besler: çıkış fazların üst zarfı, V_ort ≈ 0,827·(V_m − V_D) ≈ ${fmt(TRI.avg, 2)} V, dalgalanma ${fmt(TRI.fr, 0)} Hz.`,
     TRI_REPORT,
   ),
-  'Trafoyla empedans uydurma: yansıyan yük R_L/n²': M7(
+  'Nokta kuralı: iki sekonderle orta uçlu tam dalga doğrultucu': M7(
     'l29-baglasim',
-    `100 Ω iç dirençli 12 V kaynak 25 Ω yükü 2:1 trafo üzerinden görür (25/0,5² = 100 Ω): yük gücü ≈ ${fmt(MATCH.PL * 1000, 0)} mW, doğrudan bağlantıda ≈ ${fmt(MATCH.PLd * 1000, 0)} mW.`,
-    MATCH_REPORT,
+    `İki 2:1 trafonun 6 V’luk sekonderleri yardımlaşan seri bağlanınca uçlar arası ${fmt(CT.Vend, 0)} V olur; iki 1N4007 ile 100 Ω yükte ≈ ${fmt(CT.avgFull, 1)} V ortalama, 100 Hz dalgalanma. Sargılardan biri ters (karşıt) bağlanınca uçlar aynı fazda: yarım dalga.`,
+    CT_REPORT,
   ),
 };
 
@@ -1488,9 +1546,9 @@ const EN_TEXT = {
     'Type 1 tracking system: ramp error and K_v',
     `An op-amp integrator plant (T_i = 0.1 s) is driven by proportional control with K = 2: K_v = ${fe(TRK.Kv, 0)} 1/s. A constant ${fe(TRK.ess * 1000, 0)} mV error on a ${fe(TRK.slope, 0)} V/s ramp, zero error on a step.`,
   ],
-  'Seri RLC adım cevabı: kütle–yay benzeşimi': [
-    'Series RLC step response: mass–spring analogy',
-    `Series RLC with 1 H, 10 µF and 210 Ω in total: ω_n ≈ ${fe(RLC.wn, 0)} rad/s, ζ ≈ ${fe(RLC.z1, 2)} → ${fe(RLC.mp(RLC.z1), 0)} % overshoot, t_p ≈ ${fe(RLC.tp(RLC.z1) * 1000, 1)} ms. With R = 560 Ω, ζ ≈ ${fe(RLC.z2, 2)}: no overshoot.`,
+  'Takometre geri beslemeli konum servosu: ζ ayarı': [
+    'Position servo with tachometer feedback: setting ζ',
+    `A double-integrator plant (τ = ${fe(SRV.tau * 1000, 0)} ms) is driven with position and velocity feedback: ω_n ≈ ${fe(SRV.wn, 1)} rad/s. With R_v = 20 kΩ, ζ = ${fe(SRV.z1, 2)} → ${fe(SRV.mp(SRV.z1), 0)} % overshoot; with 10 kΩ, ζ = ${fe(SRV.z2, 2)} → ${fe(SRV.mp(SRV.z2), 0)} %.`,
   ],
   'Faz kaydırmalı RC osilatör: kritik kazanç 29': [
     'RC phase-shift oscillator: critical gain 29',
@@ -1516,9 +1574,9 @@ const EN_TEXT = {
     'Three-phase half-wave (3-pulse) rectifier',
     `An op-amp three-phase source (5 V peak, 50 Hz) feeds a 1 kΩ load through three 1N4148s: the output is the upper envelope of the phases, V_avg ≈ 0.827·(V_m − V_D) ≈ ${fe(TRI.avg, 2)} V, ripple at ${fe(TRI.fr, 0)} Hz.`,
   ],
-  'Trafoyla empedans uydurma: yansıyan yük R_L/n²': [
-    'Impedance matching with a transformer: reflected load R_L/n²',
-    `A 12 V source with 100 Ω internal resistance sees a 25 Ω load through a 2:1 transformer (25/0.5² = 100 Ω): load power ≈ ${fe(MATCH.PL * 1000, 0)} mW versus ≈ ${fe(MATCH.PLd * 1000, 0)} mW when connected directly.`,
+  'Nokta kuralı: iki sekonderle orta uçlu tam dalga doğrultucu': [
+    'Dot convention: centre-tapped full-wave rectifier from two secondaries',
+    `The 6 V secondaries of two 2:1 transformers in series-aiding give ${fe(CT.Vend, 0)} V end to end; two 1N4007s give ≈ ${fe(CT.avgFull, 1)} V average on a 100 Ω load with 100 Hz ripple. With one winding reversed (opposing) the ends are in phase: half-wave.`,
   ],
 };
 export const EN = {};

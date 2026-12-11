@@ -2,7 +2,7 @@
 // kuramsal büyüklüğü ölçülerek doğrulanır; föydeki "Simülasyon" sütunu (P7E_SIM) ölçümle tutarlıdır.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PROJECTS as MINE, META, UNI_META, EN, P7E_SIM as S, CHG, DIM, RINV, TRK, RLC, PSO, DEC, HOW, PAD, TRI, MATCH } from '../src/presets-p7e.js';
+import { PROJECTS as MINE, META, UNI_META, EN, P7E_SIM as S, CHG, DIM, RINV, TRK, SRV, PSO, DEC, HOW, PAD, TRI, CT } from '../src/presets-p7e.js';
 import { PROJECTS, META as ALL_META } from '../src/projects.js';
 import { LESSONS } from '../src/lessons/index.js';
 import { Simulation } from '../src/sim/simulation.js';
@@ -224,15 +224,16 @@ test('İzleme sistemi: rampada sabit hata v/K_v, basamakta sıfır hata', () => 
   near(eUp * 1000, S.trk.eUp, 0.02, 'föy e_rampa');
 });
 
-test('Seri RLC: aşım ve tepe zamanı ζ ile; ζ ≈ 1’de aşım yok', () => {
-  const x = setup('Seri RLC adım cevabı: kütle–yay benzeşimi');
+test('Konum servosu: hız geri beslemesi ζ’yi ayarlar; aşım ve t_p kuramla', () => {
+  const x = setup('Takometre geri beslemeli konum servosu: ζ ayarı');
   const step = () => {
-    const w = x.win(1.2);
+    const w = x.win(2.4);
     let i0 = -1;
-    for (let i = w.length - 1; i > 0 && i0 < 0; i--) if (w[i - 1].a < 0.5 && w[i].a >= 0.5 && w.length - i > 300) i0 = i;
-    assert.ok(i0 > 0, 'yükselen kenar');
+    // referans −r: CH1 0 → −0,5 V düşen kenar = r’nin yükselen basamağı
+    for (let i = w.length - 1; i > 0 && i0 < 0; i--) if (w[i - 1].a > -SRV.r / 2 && w[i].a <= -SRV.r / 2 && w[w.length - 1].t - w[i].t > 0.95) i0 = i;
+    assert.ok(i0 > 0, 'basamak kenarı');
     const t0 = w[i0].t;
-    const seg = w.filter((p) => p.t >= t0 && p.t < t0 + 0.24);
+    const seg = w.filter((p) => p.t >= t0 && p.t < t0 + 0.98);
     const y0 = w[i0 - 1].b;
     const yf = seg[seg.length - 1].b;
     let pk = -Infinity;
@@ -240,18 +241,20 @@ test('Seri RLC: aşım ve tepe zamanı ζ ile; ζ ≈ 1’de aşım yok', () => 
     for (const p of seg) if (p.b > pk) [pk, tp] = [p.b, p.t - t0];
     return { mp: ((pk - yf) / (yf - y0)) * 100, tp, yf };
   };
-  x.run(2);
+  x.run(4);
   const A = step();
-  x.set('R (sönüm)', { resistance: RLC.R2 });
-  x.run(1);
+  x.set('R_v (hız)', { resistance: SRV.Rv2 });
+  x.run(2);
   const B = step();
-  log('rlc', A, B);
-  near(A.mp, RLC.mp(RLC.z1), 0.08, 'M_p');
-  near(A.tp, RLC.tp(RLC.z1), 0.08, 't_p');
-  near(A.yf, RLC.V, 0.01, 'son değer');
-  assert.ok(B.mp < 1, `kritik sönüme yakın aşım ${B.mp}`);
-  near(A.mp, S.rlc.mp, 0.03, 'föy M_p');
-  near(A.tp * 1000, S.rlc.tp, 0.05, 'föy t_p');
+  log('srv', A, B, SRV.mp(SRV.z1), SRV.tp(SRV.z1), SRV.mp(SRV.z2), SRV.tp(SRV.z2));
+  near(A.mp, SRV.mp(SRV.z1), 0.08, 'M_p (ζ₁)');
+  near(A.tp, SRV.tp(SRV.z1), 0.08, 't_p (ζ₁)');
+  near(B.mp, SRV.mp(SRV.z2), 0.12, 'M_p (ζ₂)');
+  near(B.tp, SRV.tp(SRV.z2), 0.08, 't_p (ζ₂)');
+  near(A.yf, SRV.r, 0.02, 'son değer (tip 2: hata yok)');
+  near(A.mp, S.srv.mp1, 0.03, 'föy M_p1');
+  near(B.mp, S.srv.mp2, 0.05, 'föy M_p2');
+  near(A.tp * 1000, S.srv.tp1, 0.03, 'föy t_p1');
 });
 
 test('Faz kaydırmalı osilatör: K > 29’da kendini sürdürür, frekans kuramla; K < 29’da söner', () => {
@@ -387,18 +390,29 @@ test('3 darbeli doğrultucu: ortalama 3√3/2π·V_p, dalgalanma 150 Hz', () => 
   near(st.avg, S.tri.avg, 0.02, 'föy');
 });
 
-test('Empedans uydurma: trafo 25 Ω’u ≈ 100 Ω gösterir, yük gücü artar', () => {
-  const x = setup('Trafoyla empedans uydurma: yansıyan yük R_L/n²');
+test('Orta uçlu doğrultucu: yardımlaşan bağlantıda 2nV ve tam dalga, karşıt bağlantıda 0 V ve yarım dalga', () => {
+  const x = setup('Nokta kuralı: iki sekonderle orta uçlu tam dalga doğrultucu');
+  const meas = () => {
+    const w = x.win(0.04);
+    const st = x.stats(w, 'b');
+    let peaks = 0;
+    for (let i = 2; i < w.length - 2; i++) if (w[i].b > w[i - 1].b && w[i].b >= w[i + 1].b && w[i].b > 0.8 * st.max) peaks++;
+    return { avg: st.avg, peaks, vend: x.read('V_uç-uç') };
+  };
+  x.run(2);
+  const A = meas();
+  x.set('S_a', { toB: true });
+  x.set('S_b', { toB: true });
   x.run(1);
-  const vt = x.read('V_L (trafo)');
-  const vri = x.read('V_Ri');
-  x.set('A: trafo · B: doğrudan', { toB: true });
-  x.run(1);
-  const vd = x.read('V_L (doğrudan)');
-  log('match', { vt, vri, vd, pt: vt ** 2 / MATCH.RL, pd: vd ** 2 / MATCH.RL });
-  near(vt, MATCH.VL, 0.03, 'V_L trafo');
-  near(vri / MATCH.Rs, MATCH.I1, 0.03, 'I₁');
-  near(vd, MATCH.VLd, 0.02, 'V_L doğrudan');
-  assert.ok(vt ** 2 > 1.4 * vd ** 2, 'trafo ile güç ≥ %40 fazla');
-  near(vt, S.match.vt, 0.01, 'föy');
+  const B = meas();
+  log('ct', A, B, CT.avgFull, CT.avgHalf);
+  near(A.vend, CT.Vend, 0.02, 'uç-uç (yardımlaşan)');
+  near(A.avg, CT.avgFull, 0.05, 'V_ort tam dalga');
+  assert.equal(A.peaks, 4, '40 ms’de 4 tepe = 100 Hz');
+  close(B.vend, 0, 0.1, 'uç-uç (karşıt)');
+  near(B.avg, CT.avgHalf, 0.08, 'V_ort yarım dalga');
+  assert.equal(B.peaks, 2, '40 ms’de 2 tepe = 50 Hz');
+  near(A.avg, S.ct.avgF, 0.02, 'föy tam');
+  near(B.avg, S.ct.avgH, 0.02, 'föy yarım');
+  near(A.vend, S.ct.vend, 0.01, 'föy uç-uç');
 });
