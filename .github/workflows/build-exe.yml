@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# aynı dalda yeni gönderim gelince eski (saatler sürebilen) çalıştırma iptal edilir; içerik önbelleği yine kaydedilir
+concurrency:
+  group: build-exe-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # İçerik paketi (proje videoları, PDF'ler, yüksek çözünürlüklü dokular): Linux'ta dört paralel işte üretilir.
   # Her parça kendi önbelleğinde tutulur, böylece sonraki çalıştırmalarda yalnız değişen öğeler yeniden üretilir.
@@ -28,7 +33,7 @@ jobs:
       - run: npm ci
       - name: Araçlar (ffmpeg, Xvfb)
         run: |
-          sudo apt-get update -qq
+          sudo apt-get update -qq || true  # üçüncü taraf depolar ara sıra 403 veriyor
           sudo apt-get install -y -qq ffmpeg xvfb
       - uses: actions/cache/restore@v4
         with:
@@ -62,7 +67,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: |
-          sudo apt-get update -qq
+          sudo apt-get update -qq || true  # üçüncü taraf depolar ara sıra 403 veriyor
           sudo apt-get install -y -qq xvfb
           python3 -m pip install --quiet numpy pillow
       - uses: actions/download-artifact@v4
