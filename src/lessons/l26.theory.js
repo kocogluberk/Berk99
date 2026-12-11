@@ -60,7 +60,7 @@ const phaseFig = plot({
 const alphaFig = plot({
   series: [
     { fn: (a) => (1 + Math.cos(rad(a))) / 2, label: 'V_ort / (V_m/π)' },
-    { fn: (a) => Math.sqrt(1 - a / 180 + Math.sin(2 * rad(a)) / (2 * Math.PI)), label: 'V_rms / (V_m/2)' },
+    { fn: (a) => Math.sqrt(Math.max(0, 1 - a / 180 + Math.sin(2 * rad(a)) / (2 * Math.PI))), label: 'V_rms / (V_m/2)' },
   ],
   x0: 0,
   x1: 180,

@@ -1,5 +1,5 @@
 import { cloudAdapters } from './platform/mobile.js';
-import { wireContentButtons } from './content/ui.js';
+import { wireContentButtons, fillContentInfo } from './content/ui.js';
 import './ui/webgl-check.js';
 import { buildCircuit, Circuit, termKey } from './circuit.js';
 import { getPart, hasPart, localTerminals, allParts } from './parts/index.js';
@@ -726,6 +726,7 @@ void projectsPanel;
 
 // içerik paketi (masaüstü): PDF düğmelerinin tıklaması
 wireContentButtons((m, k) => toast(m, k));
+fillContentInfo(document.getElementById('content-info'));
 
 // Elektrikçinin El Kitabı: sahada elektrik işleri (bölümler açılınca yüklenir)
 initHandbookPanel($('#pane-handbook'), { t, toast: (m, k) => toast(m, k) });

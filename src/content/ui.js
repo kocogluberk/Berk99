@@ -58,3 +58,16 @@ export function wireContentButtons(toast) {
     if (ok === false) toast?.(T('PDF açılamadı.'), 'bad');
   });
 }
+
+/** Ayarlar'daki "İçerik paketi" satırı */
+export async function fillContentInfo(el) {
+  if (!el) return;
+  const m = await contentManifest();
+  if (!m) {
+    el.textContent = T('Yüklü değil. Proje videoları, çevrimdışı PDF’ler ve yüksek çözünürlüklü dokular yalnız masaüstü (Windows) sürümüyle gelir.');
+    return;
+  }
+  const n = (o) => Object.values(o || {}).reduce((a, g) => a + Object.keys(g || {}).length, 0);
+  const vids = Object.keys(m.video?.projects || {}).length;
+  el.textContent = `${vids} ${T('video')} · ${n(m.pdf)} PDF · ${n(m.texture)} ${T('doku')} · ${(m.bytes / 1e6).toFixed(0)} MB`;
+}

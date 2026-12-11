@@ -54,6 +54,7 @@ test('genişletilmiş derslerin konu anlatımı ortak iskelete uyar', () => {
     assert.ok(words >= min, `${l.id}: ${words} kelime (en az ${min})`);
     assert.ok(of('h').length >= 4, `${l.id}: en az 4 başlık`);
     for (const b of of('fig')) assert.ok(/^<svg[\s>]/.test(b.fig.trim()) && b.fig.trim().endsWith('</svg>'), `${l.id}: şekil SVG değil`);
+    for (const b of of('fig')) assert.ok(!/NaN|Infinity|undefined/.test(b.fig), `${l.id}: şekilde geçersiz sayı (${b.caption ?? ''})`);
     for (const s of strs(th)) {
       assert.ok(s.trim().length > 0, `${l.id}: boş metin`);
       assert.ok(!/undefined|NaN|\[object Object\]/.test(s.replace(/<svg[\s\S]*<\/svg>/, '')), `${l.id}: bozuk metin: ${s.slice(0, 80)}`);
