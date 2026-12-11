@@ -19,11 +19,16 @@ const OUT = path.resolve(ROOT, opt('out', 'content'));
 const ONLY = opt('only', '');
 const LIMIT = Number(opt('limit', '0')) || Infinity;
 const MATCH = opt('match', '');
-const W = Number(opt('w', '1280'));
-const H = Number(opt('h', '720'));
-const FPS = Number(opt('fps', '30'));
-const SECONDS = Number(opt('seconds', '10'));
-const CRF = opt('crf', '24');
+const W = Number(opt('w', '960'));
+const H = Number(opt('h', '540'));
+const FPS = Number(opt('fps', '24'));
+const SECONDS = Number(opt('seconds', '8'));
+// paralel çalıştırma: --shard 0/3 → işlerin her 3'ünden 0. sıradaki (her parça kendi index dosyasını yazar)
+const [SH_K, SH_N] = (opt('shard', '0/1') || '0/1').split('/').map(Number);
+const SFX = SH_N > 1 ? `-${SH_K}` : '';
+const mine = (i) => i % SH_N === SH_K;
+const CRF = opt('crf', '22');
+const QUALITY = opt('quality', 'balanced');
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const URL_ = process.env.CONTENT_URL || null; // ör. http://localhost:5199/ (geliştirme sunucusu)
 // süre sınırı (dakika): CI işi zaman aşımına uğramadan biter, yarım kalan öğeler bir sonraki çalıştırmada üretilir
@@ -61,10 +66,14 @@ function dirSize(dir) {
   return n;
 }
 
+/** Bir klasördeki bütün index dosyaları (index.json, index-0.json, …) */
+const all = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^index(-\d+)?\.json$/.test(f)).map((f) => readJSON(path.join(dir, f), {})) : []);
+
 /** Bütün index dosyalarını tek manifest'te birleştir (dokular ayrı üreticiden gelir). */
 async function writeManifest() {
-  const vidx = readJSON(path.join(OUT, 'video', 'index.json'), {});
-  const pidx = readJSON(path.join(OUT, 'pdf', 'index.json'), {});
+  const vidx = Object.assign({}, ...all(path.join(OUT, 'video')));
+  const pidx = {};
+  for (const part of all(path.join(OUT, 'pdf'))) for (const [k, v] of Object.entries(part)) Object.assign((pidx[k] ??= {}), v);
   const tidx = readJSON(path.join(OUT, 'textures', 'index.json'), {});
   const video = { projects: {} };
   for (const [k, v] of Object.entries(vidx)) if (fs.existsSync(path.join(OUT, v.file))) video.projects[k] = { file: v.file, poster: v.poster, name: v.name, seconds: v.seconds };
@@ -118,17 +127,21 @@ async function main() {
 
   // ------------------------------------------------------------------ PDF
   if (ONLY !== 'video') {
-    const idxPath = path.join(OUT, 'pdf', 'index.json');
+    const idxPath = path.join(OUT, 'pdf', `index${SFX}.json`);
     const idx = readJSON(idxPath, {});
+    const pAll = {};
+    for (const part of all(path.join(OUT, 'pdf'))) for (const [k, v] of Object.entries(part)) Object.assign((pAll[k] ??= {}), v);
     let done = 0;
     let made = 0;
-    for (const j of jobs.pdfs) {
+    for (const [ji, j] of jobs.pdfs.entries()) {
+      if (!mine(ji)) continue;
       if (MATCH && !`${j.kind}/${j.key}/${j.title}`.includes(MATCH)) continue;
       if (made >= LIMIT || overBudget()) break;
       const file = `pdf/${j.kind}/${j.key}.pdf`;
       const abs = path.join(OUT, file);
-      const prev = idx[j.kind]?.[j.key];
+      const prev = idx[j.kind]?.[j.key] ?? pAll[j.kind]?.[j.key];
       if (prev && prev.hash === j.hash && fs.existsSync(abs)) {
+        (idx[j.kind] ??= {})[j.key] = prev;
         done++;
         continue;
       }
@@ -155,11 +168,13 @@ async function main() {
 
   // ------------------------------------------------------------------ video
   if (ONLY !== 'pdf') {
-    const idxPath = path.join(OUT, 'video', 'index.json');
+    const idxPath = path.join(OUT, 'video', `index${SFX}.json`);
     const idx = readJSON(idxPath, {});
+    const vAll = Object.assign({}, ...all(path.join(OUT, 'video')));
     let made = 0;
     let skipped = 0;
-    for (const j of jobs.videos) {
+    for (const [ji, j] of jobs.videos.entries()) {
+      if (!mine(ji)) continue;
       if (MATCH && !j.name.includes(MATCH)) continue;
       if (made >= LIMIT || overBudget()) {
         log('süre sınırı/limit: kalan videolar sonraki çalıştırmaya');
@@ -168,14 +183,15 @@ async function main() {
       const file = `video/projects/${j.key}.mp4`;
       const poster = `video/projects/${j.key}.jpg`;
       const abs = path.join(OUT, file);
-      const prev = idx[j.key];
+      const prev = idx[j.key] ?? vAll[j.key];
       if (prev && prev.hash === j.hash && fs.existsSync(abs)) {
+        idx[j.key] = prev;
         skipped++;
         continue;
       }
       const t0 = Date.now();
       try {
-        const { frames } = await js(`window.__cg.videoStart(${JSON.stringify(j.name)}, { w: ${W}, h: ${H}, fps: ${FPS}, seconds: ${SECONDS} })`);
+        const { frames } = await js(`window.__cg.videoStart(${JSON.stringify(j.name)}, { w: ${W}, h: ${H}, fps: ${FPS}, seconds: ${SECONDS}, quality: ${JSON.stringify(QUALITY)} })`);
         await fsp.mkdir(path.dirname(abs), { recursive: true });
         const tmp = abs + '.part.mp4';
         const ff = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'slow', '-crf', CRF, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp], { stdio: ['pipe', 'inherit', 'inherit'] });
@@ -192,10 +208,11 @@ async function main() {
         ff.stdin.end();
         await closed;
         await fsp.rename(tmp, abs);
+        const st = await js('window.__cg.videoStats()');
         await js('window.__cg.videoEnd()');
         idx[j.key] = { file, poster, name: j.name, group: j.group, hash: j.hash, seconds: SECONDS, bytes: fs.statSync(abs).size };
         made++;
-        log(`video ${made}: ${j.name} (${((Date.now() - t0) / 1000).toFixed(0)} s, ${(idx[j.key].bytes / 1e6).toFixed(2)} MB)`);
+        log(`video ${made}: ${j.name} (${((Date.now() - t0) / 1000).toFixed(0)} s, ${(idx[j.key].bytes / 1e6).toFixed(2)} MB, çizim ${(st.render / 1000).toFixed(0)} s, kodlama ${(st.enc / 1000).toFixed(0)} s)`);
         if (made % 5 === 0) await writeJSON(idxPath, idx);
       } catch (e) {
         log('VİDEO HATA', j.name, String(e?.message || e).slice(0, 200));
@@ -204,6 +221,7 @@ async function main() {
     await writeJSON(idxPath, idx);
     log(`video bitti: ${made} yeni, ${skipped} değişmemiş`);
   }
+  if (SH_K !== 0) return;
   const m = await writeManifest();
   log('manifest:', (m.bytes / 1e6).toFixed(1), 'MB');
 }

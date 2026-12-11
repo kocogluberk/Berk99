@@ -387,7 +387,8 @@ const SCR = {
   check(c, st, r, S, env) {
     if (!st.on && r.ig > 200e-6 && r.V > 0.5) {
       st.on = true;
-      env.events.push(`${c.label} tetiklendi: kapı akımı ${(r.ig * 1000).toFixed(2)} mA.`);
+      if (!st.told) env.events.push(`${c.label} tetiklendi: kapı akımı ${(r.ig * 1000).toFixed(2)} mA.`); // ilk tetiklemede bir kez (AC'de her yarım periyotta tekrarlanmasın)
+      st.told = true;
       return true;
     }
     if (st.on && r.I < 0.005 && r.ig < 200e-6) {
@@ -432,7 +433,8 @@ const TRIAC = {
   check(c, st, r, S, env) {
     if (!st.on && r.ig > 0.01 && Math.abs(r.V) > 0.5) {
       st.on = true;
-      env.events.push(`${c.label} tetiklendi (kapı ${(r.ig * 1000).toFixed(1)} mA).`);
+      if (!st.told) env.events.push(`${c.label} tetiklendi (kapı ${(r.ig * 1000).toFixed(1)} mA).`); // ilk tetiklemede bir kez (AC'de her yarım periyotta tekrarlanmasın)
+      st.told = true;
       return true;
     }
     if (st.on && Math.abs(r.I) < 0.01 && r.ig < 0.01) {

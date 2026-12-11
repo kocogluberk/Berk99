@@ -246,7 +246,8 @@ function frame(dt) {
   if (res.events?.length) {
     for (const ev of res.events) {
       if (ev.includes('çekti')) clickSound();
-      else toast(ev, 'bad');
+      // tristör/triyak tetiklenmesi bilgi mesajıdır, hata değil
+      else toast(ev, ev.includes('tetiklendi') ? '' : 'bad');
     }
     res.events = [];
     renderProps();

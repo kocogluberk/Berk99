@@ -142,21 +142,29 @@ export function videoFrame(i) {
   view.camera.position.set(target.x + Math.sin(a) * r, y * (1 + 0.05 * Math.cos(t * Math.PI * 2)), target.z + Math.cos(a) * r);
   view.camera.lookAt(target);
   view.renderer.shadowMap.needsUpdate = true;
-  const url = view.screenshot().replace(/^data:image\/png/, 'data:image/png');
-  // PNG → JPEG: tuvalden yeniden kodla (dosya boyutu ve aktarım için)
-  return pngToJpeg(url);
+  const t0 = performance.now();
+  view._syncWireEnds();
+  if (view.renderer.shadowMap.enabled) view._fitShadow();
+  view._renderFrame();
+  const t1 = performance.now();
+  // WebGL tuvalini aynı görevde 2B tuvale kopyala → JPEG (PNG kodlaması atlanır)
+  const src = view.renderer.domElement;
+  if (!cvs) cvs = document.createElement('canvas');
+  if (cvs.width !== src.width || cvs.height !== src.height) {
+    cvs.width = src.width;
+    cvs.height = src.height;
+  }
+  cvs.getContext('2d').drawImage(src, 0, 0);
+  const out = cvs.toDataURL('image/jpeg', 0.9).split(',')[1];
+  vid.tRender = (vid.tRender || 0) + (t1 - t0);
+  vid.tEnc = (vid.tEnc || 0) + (performance.now() - t1);
+  return out;
 }
 
 let cvs = null;
-function pngToJpeg(pngURL) {
-  const src = A().view.renderer.domElement;
-  if (!cvs) cvs = document.createElement('canvas');
-  cvs.width = src.width;
-  cvs.height = src.height;
-  const g = cvs.getContext('2d');
-  g.drawImage(src, 0, 0);
-  void pngURL;
-  return cvs.toDataURL('image/jpeg', 0.92).split(',')[1];
+
+export function videoStats() {
+  return vid ? { render: Math.round(vid.tRender || 0), enc: Math.round(vid.tEnc || 0) } : null;
 }
 
 export function videoEnd() {

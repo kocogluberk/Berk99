@@ -666,7 +666,9 @@ const MOC3021 = {
   check(c, st, r, S, env) {
     if (!st.on && r.If >= MOC_IFT && Math.abs(r.V) > 1) {
       st.on = true;
-      env?.events?.push(`${c.label} tetiklendi (LED ${(r.If * 1000).toFixed(1)} mA).`);
+      // ilk tetiklemede bir kez (AC'de her yarım periyotta tekrarlanmasın)
+      if (!st.told) env?.events?.push(`${c.label} tetiklendi (LED ${(r.If * 1000).toFixed(1)} mA).`);
+      st.told = true;
       return true;
     }
     if (st.on && Math.abs(r.I) < MOC_IH && r.If < MOC_IFT) {
