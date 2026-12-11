@@ -1,8 +1,899 @@
-// Proje partisi p7b: projesi olmayan dersler için projeler (yardımcı tarafından doldurulacak).
-export const PROJECTS = [];
-/** lvl 1–3 projeler */
-export const META = {};
-/** Üniversite grubundaki föylü projeler (projects.js'te uni() ile lvl 4 olur) */
+// Proje partisi p7b — projesi olmayan 14 üniversite dersine (seviye 14–17) birer föylü laboratuvar deneyi.
+// Kalıp presets-uni-a.js / presets-p6f.js ile aynıdır: tasarım değerleri aşağıdaki sabitlerden kodla hesaplanır,
+// UNI_META[ad].report bir lab föyüdür (amaç / kuram / tasarım / yöntem / beklenen sonuç / rapor soruları).
+// Föylerdeki "Simülasyon" sütunu P7B_SIM'den gelir; tests/presets-p7b.test.js bu değerleri yeniden ölçüp
+// hem kuramla hem föyle karşılaştırır.
+// Kuram hesapları simülatördeki parça modellerini (ampermetre 0,01 Ω, voltmetre 10 MΩ, jeneratör 50 Ω,
+// osiloskop 1 MΩ / ×10 probta 10 MΩ, trafo sargı dirençleri ve 2 H mıknatıslanma endüktansı, Shockley diyot,
+// Ebers–Moll BJT) içerir; böylece kuram ile ölçüm arasındaki fark yalnız sayısal çözümden gelir.
+import { table } from './presets-extra.js';
+import { DIODE_MODELS, BJT_MODELS, NMOS_MODELS, ledParams } from './parts/semi.js';
+import { VT } from './parts/util.js';
+
+const GA = 'Üniversite: analog elektronik ve devre teorisi';
+const GP = 'Üniversite: güç elektroniği ve kontrol';
+
+/** Ondalık virgüllü sayı */
+export const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',').replace(/^-/, '−');
+/** İngilizce metin için ondalık noktalı sayı */
+const fe = (v, d = 2) => v.toFixed(d).replace(/^-/, '−');
+const par = (a, b) => (a * b) / (a + b);
+const bisect = (f, lo, hi) => {
+  for (let k = 0; k < 100; k++) {
+    const m = (lo + hi) / 2;
+    if (f(m) > 0) hi = m;
+    else lo = m;
+  }
+  return (lo + hi) / 2;
+};
+
+/** Gerçel doğrusal sistem A·x = b (Gauss eleme) */
+function rsolve(A, b) {
+  const n = b.length;
+  const M = A.map((r, i) => [...r, b[i]]);
+  for (let i = 0; i < n; i++) {
+    let p = i;
+    for (let r = i + 1; r < n; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r;
+    [M[i], M[p]] = [M[p], M[i]];
+    for (let r = 0; r < n; r++) {
+      if (r === i) continue;
+      const f = M[r][i] / M[i][i];
+      for (let k = i; k <= n; k++) M[r][k] -= f * M[i][k];
+    }
+  }
+  return M.map((r, i) => r[n] / r[i]);
+}
+/**
+ * Düğüm analizi: n bilinmeyen düğüm (1…n, 0 = toprak); dallar [a, b, R], kaynaklar [düğüm, V, R_iç] (Norton'a çevrilir).
+ * Dönen dizi [0, V1, …, Vn].
+ */
+function nodal(n, branches, sources = []) {
+  const G = Array.from({ length: n }, () => Array(n).fill(0));
+  const I = Array(n).fill(0);
+  const stamp = (a, b, g) => {
+    if (a) G[a - 1][a - 1] += g;
+    if (b) G[b - 1][b - 1] += g;
+    if (a && b) {
+      G[a - 1][b - 1] -= g;
+      G[b - 1][a - 1] -= g;
+    }
+  };
+  for (const [a, b, R] of branches) stamp(a, b, 1 / R);
+  for (const [a, V, R] of sources) {
+    stamp(a, 0, 1 / R);
+    I[a - 1] += V / R;
+  }
+  return [0, ...rsolve(G, I)];
+}
+
+/** Karmaşık sayı yardımcıları ([re, im]) */
+const cx = {
+  add: (a, b) => [a[0] + b[0], a[1] + b[1]],
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1]],
+  mul: (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]],
+  div: (a, b) => {
+    const d = b[0] * b[0] + b[1] * b[1];
+    return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d];
+  },
+  inv: (a) => cx.div([1, 0], a),
+  abs: (a) => Math.hypot(a[0], a[1]),
+  arg: (a) => Math.atan2(a[1], a[0]),
+};
+/** Karmaşık doğrusal sistem A·x = b */
+function csolve(A, b) {
+  const n = b.length;
+  const M = A.map((r, i) => [...r.map((v) => [...v]), [...b[i]]]);
+  for (let i = 0; i < n; i++) {
+    let p = i;
+    for (let r = i + 1; r < n; r++) if (cx.abs(M[r][i]) > cx.abs(M[p][i])) p = r;
+    [M[i], M[p]] = [M[p], M[i]];
+    for (let r = 0; r < n; r++) {
+      if (r === i) continue;
+      const f = cx.div(M[r][i], M[i][i]);
+      for (let k = i; k <= n; k++) M[r][k] = cx.sub(M[r][k], cx.mul(f, M[i][k]));
+    }
+  }
+  return M.map((r, i) => cx.div(r[n], r[i]));
+}
+
+/** Seri RLC basamak cevabı (C'ye paralel R_p): RK4 ile v_C(t) örnekleri ve aşma / %2 oturma süresi */
+export function rlcStep({ V, R, L, C, Rp = Infinity, T = 1, dt = 2e-5 }) {
+  const f = (i, v) => [(V - R * i - v) / L, (i - v / Rp) / C];
+  let i = 0;
+  let v = 0;
+  const out = [[0, 0]];
+  for (let t = 0; t < T; t += dt) {
+    const k1 = f(i, v);
+    const k2 = f(i + (dt / 2) * k1[0], v + (dt / 2) * k1[1]);
+    const k3 = f(i + (dt / 2) * k2[0], v + (dt / 2) * k2[1]);
+    const k4 = f(i + dt * k3[0], v + dt * k3[1]);
+    i += (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+    v += (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+    out.push([t + dt, v]);
+  }
+  return out;
+}
+/** Basamak cevabından aşma (%) ve %2 oturma süresi */
+export function stepMetrics(pts, vf) {
+  const max = Math.max(...pts.map((p) => p[1]));
+  let ts = 0;
+  for (const [t, v] of pts) if (Math.abs(v - vf) > 0.02 * vf) ts = t;
+  return { os: Math.max(0, ((max - vf) / vf) * 100), ts };
+}
+
+const RA = 0.01; // ampermetre iç direnci
+const RV = 1e7; // voltmetre / multimetre iç direnci
+const RSW = 1e-3; // kapalı anahtar
+const RPS = 0.01; // ayarlı güç kaynağı iç direnci
+const RFG = 50; // sinyal jeneratörü çıkış direnci
+const RSC = 1e6; // osiloskop girişi (×1 prob)
+const RSC10 = 1e7; // ×10 prob
+
+const HDR = ['Büyüklük', 'Değer', 'Nasıl seçildi'];
+const EXP = ['Ölçüm', 'Kuram', 'Simülasyon'];
+const mA = (i, d = 2) => `${fmt(i * 1000, d)} mA`;
+const ms = (t, d = 1) => `${fmt(t * 1000, d)} ms`;
+
+// ======================================================================================
+// 1. Wheatstone köprüsü + PT100 (l14-dugum)
+/** T → R1 → A → R2 → 0 ; T → R3 → B → R_x → 0 ; A → ampermetre → M → R_g → B */
+export const WB = { Vs: 5, R1: 100, R2: 100, R3: 100, Rg: 100, T: 50, alpha: 0.00385 };
+WB.Rx = 100 * (1 + WB.alpha * WB.T);
+/** Düğümler: 1 = T, 2 = A, 3 = B, 4 = M */
+WB.solve = (R3 = WB.R3, Rx = WB.Rx) => {
+  const v = nodal(
+    4,
+    [
+      [1, 2, WB.R1],
+      [2, 0, WB.R2],
+      [1, 3, R3],
+      [3, 0, Rx],
+      [2, 4, RA],
+      [4, 3, WB.Rg],
+      [2, 0, RV],
+      [3, 0, RV],
+    ],
+    [[1, WB.Vs, RPS]],
+  );
+  return { VA: v[2], VB: v[3], Ig: (v[2] - v[4]) / RA };
+};
+WB.s = WB.solve();
+/** Galvanometre kolu yokken (açık devre) köprü çıkışı */
+WB.Voc = WB.Vs * (WB.Rx / (WB.R3 + WB.Rx) - WB.R2 / (WB.R1 + WB.R2));
+
+function bridge() {
+  const { c, add, W } = table();
+  const ps = add('dcsupply', { voltage: WB.Vs }, { x: -14, z: 0 }, 1);
+  const g = add('ground', {}, { x: -14, z: 8 });
+  const r1 = add('resistor', { resistance: WB.R1, kind: 'metal', tolerance: 1 }, { x: -6, z: -4 }, 1);
+  const r2 = add('resistor', { resistance: WB.R2, kind: 'metal', tolerance: 1 }, { x: -6, z: 4 }, 1);
+  const r3 = add('resistor', { resistance: WB.R3, kind: 'metal', tolerance: 1 }, { x: 6, z: -4 }, 1);
+  const rx = add('resistor', { resistance: Math.round(WB.Rx * 100) / 100, kind: 'metal', tolerance: 1 }, { x: 6, z: 4 }, 1);
+  const am = add('ammeter', {}, { x: -2, z: 0 });
+  const rg = add('resistor', { resistance: WB.Rg }, { x: 2, z: 0 });
+  const va = add('voltmeter', {}, { x: -10, z: 4 });
+  const vb = add('voltmeter', {}, { x: 11, z: 1 });
+  r1.label = 'R1';
+  r2.label = 'R2';
+  r3.label = 'R3';
+  rx.label = 'PT100 (50 °C)';
+  rg.label = 'R_g';
+  am.label = 'I_g';
+  va.label = 'V_A';
+  vb.label = 'V_B';
+  W(ps, '−', g, 0, 'black');
+  W(ps, '+', r1, 0, 'red');
+  W(r1, 0, r3, 0, 'red');
+  W(r1, 1, r2, 0, 'orange');
+  W(r2, 1, g, 0, 'black');
+  W(r3, 1, rx, 0, 'blue');
+  W(rx, 1, g, 0, 'black');
+  W(r1, 1, am, '+', 'orange');
+  W(am, '−', rg, 0, 'yellow');
+  W(rg, 1, r3, 1, 'blue');
+  W(va, '+', r2, 0, 'orange');
+  W(va, '−', g, 0, 'black');
+  W(vb, '+', rx, 0, 'blue');
+  W(vb, '−', g, 0, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 2. Paralel iki akü: çevre akımları (l14-cevre)
+export const BAT = { E1: 12.6, E2: 12.4, r1: 0.47, r2: 1.0, RL: 22 };
+BAT.Ra = RPS + BAT.r1 + RA;
+BAT.Rb = RPS + BAT.r2 + RA;
+BAT.Rl = RSW + RA + BAT.RL;
+/** Göz 1: E1 – r1 – r2 – E2 (saat yönü), göz 2: E2 – yük. Dönen: I1 (akü A), I2 − I1 (akü B), I2 (yük) */
+BAT.solve = (load = true) => {
+  if (!load) {
+    const i = (BAT.E1 - BAT.E2) / (BAT.Ra + BAT.Rb);
+    return { I1: i, I2: 0, iA: i, iB: -i, iL: 0 };
+  }
+  const A = [
+    [BAT.Ra + BAT.Rb, -BAT.Rb],
+    [-BAT.Rb, BAT.Rb + BAT.Rl],
+  ];
+  const [I1, I2] = rsolve(A, [BAT.E1 - BAT.E2, BAT.E2]);
+  return { I1, I2, iA: I1, iB: I2 - I1, iL: I2 };
+};
+BAT.on = BAT.solve(true);
+BAT.off = BAT.solve(false);
+
+function batteries() {
+  const { c, add, W } = table();
+  const e1 = add('dcsupply', { voltage: BAT.E1 }, { x: -13, z: 1 }, 1);
+  const r1 = add('resistor', { resistance: BAT.r1, ratedPower: 2, kind: 'wire' }, { x: -9, z: -6 });
+  const a1 = add('ammeter', {}, { x: -5, z: -6 });
+  const e2 = add('dcsupply', { voltage: BAT.E2 }, { x: -1, z: 5 }, 1);
+  const r2 = add('resistor', { resistance: BAT.r2, ratedPower: 2, kind: 'wire' }, { x: -1, z: -1 }, 1);
+  const a2 = add('ammeter', {}, { x: 3, z: -2 }, 1);
+  const sw = add('switch', { closed: true }, { x: 7, z: -6 });
+  const al = add('ammeter', {}, { x: 11, z: -6 });
+  const rl = add('resistor', { resistance: BAT.RL, ratedPower: 10, kind: 'wire' }, { x: 12, z: 1 }, 1);
+  const g = add('ground', {}, { x: -7, z: 7 });
+  e1.label = 'Akü A (12,6 V)';
+  e2.label = 'Akü B (12,4 V)';
+  r1.label = 'r_A';
+  r2.label = 'r_B';
+  a1.label = 'I_A';
+  a2.label = 'I_B';
+  al.label = 'I_L';
+  sw.label = 'Yük anahtarı';
+  rl.label = 'R_L';
+  W(e1, '−', g, 0, 'black');
+  W(e2, '−', g, 0, 'black');
+  W(e1, '+', r1, 0, 'red');
+  W(r1, 1, a1, '+', 'red');
+  W(e2, '+', r2, 1, 'red');
+  W(r2, 0, a2, '+', 'red');
+  W(a2, '−', a1, '−', 'orange');
+  W(a1, '−', sw, 0, 'orange');
+  W(sw, 1, al, '+', 'orange');
+  W(al, '−', rl, 0, 'yellow');
+  W(rl, 1, g, 0, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 3. Süperpozisyonla ADC seviye kaydırıcı (l14-superpozisyon)
+/** F (jeneratör) → R1 → N ; +5 V → R2 → N ; N → R3 → 0. ±10 V → 0–5 V: V_N = V_in/4 + 2,5 */
+export const LS = { A: 10, f: 100, Vref: 5, R1: 20000, R2: 10000, R3: 20000 };
+/** Düğümler: 1 = F, 2 = N, 3 = S (+5 V). Kaynak gerilimleri (vin, vref) ile çözüm */
+LS.solve = (vin, vref) => {
+  const v = nodal(
+    3,
+    [
+      [1, 2, LS.R1],
+      [1, 0, RSC],
+      [2, 0, LS.R3],
+      [2, 0, RSC],
+      [3, 2, LS.R2],
+    ],
+    [
+      [1, vin, RFG],
+      [3, vref, RPS],
+    ],
+  );
+  return v[2];
+};
+LS.a = LS.solve(1, 0); // V_in katkısının kazancı
+LS.b = LS.solve(0, LS.Vref); // V_ref katkısı
+LS.aIdeal = 1 / LS.R1 / (1 / LS.R1 + 1 / LS.R2 + 1 / LS.R3);
+LS.bIdeal = (LS.Vref / LS.R2) / (1 / LS.R1 + 1 / LS.R2 + 1 / LS.R3);
+LS.lo = LS.b - LS.A * LS.a;
+LS.hi = LS.b + LS.A * LS.a;
+
+function levelShift() {
+  const { c, add, W } = table();
+  const fg = add('funcgen', { waveform: 'sine', freq: LS.f, amplitude: LS.A }, { x: -13, z: 0 }, 1);
+  const g = add('ground', {}, { x: -13, z: 7 });
+  const r1 = add('resistor', { resistance: LS.R1, kind: 'metal', tolerance: 1 }, { x: -6, z: -5 });
+  const r3 = add('resistor', { resistance: LS.R3, kind: 'metal', tolerance: 1 }, { x: 1, z: 2 }, 1);
+  const r2 = add('resistor', { resistance: LS.R2, kind: 'metal', tolerance: 1 }, { x: 7, z: -2 }, 1);
+  const ps = add('dcsupply', { voltage: LS.Vref }, { x: 7, z: 5 }, 1);
+  const sc = add('scope', { timeDiv: 0.002, vDiv1: 5, vDiv2: 1 }, { x: 13, z: 1 });
+  fg.label = 'Sensör sinyali (±10 V)';
+  r1.label = 'R1';
+  r2.label = 'R2';
+  r3.label = 'R3';
+  ps.label = 'V_ref';
+  W(fg, 'GND', g, 0, 'black');
+  W(fg, 'Çıkış', r1, 0, 'yellow');
+  W(r1, 1, r3, 0, 'green');
+  W(r3, 1, g, 0, 'black');
+  W(ps, '+', r2, 1, 'red');
+  W(r2, 0, r1, 1, 'green');
+  W(ps, '−', g, 0, 'black');
+  W(sc, 'CH1', fg, 'Çıkış', 'yellow');
+  W(sc, 'CH2', r3, 0, 'green');
+  W(sc, 'GND', g, 0, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 4. Bölücü çıkışında yükleme hatası (l14-thevenin)
+export const LD = { Vs: 12, R1: 47000, R2: 100000, loads: [10000, 100000, 1000000] };
+LD.Vth = (LD.Vs * LD.R2) / (LD.R1 + LD.R2);
+LD.Rth = par(LD.R1, LD.R2);
+/** Voltmetre (10 MΩ) ile birlikte R_L yükünde okunan gerilim */
+LD.V = (RL = Infinity) => {
+  const Rl = RL === Infinity ? RV : par(RL, RV);
+  return (LD.Vth * Rl) / (LD.Rth + Rl);
+};
+LD.err = (RL) => (1 - RL / (LD.Rth + RL)) * 100; // ideal ölçerle yükleme hatası (%)
+/** İki yük yöntemi: (R_a, V_a), (R_b, V_b) → R_th, V_th */
+LD.twoLoad = (Ra, Va, Rb, Vb) => {
+  const Rth = (Va - Vb) / (Vb / Rb - Va / Ra);
+  return { Rth, Vth: Va * (1 + Rth / Ra) };
+};
+
+function loading() {
+  const { c, add, W } = table();
+  const ps = add('dcsupply', { voltage: LD.Vs }, { x: -13, z: 0 }, 1);
+  const g = add('ground', {}, { x: -8, z: 7 });
+  const r1 = add('resistor', { resistance: LD.R1, kind: 'metal', tolerance: 1 }, { x: -8, z: -5 });
+  const r2 = add('resistor', { resistance: LD.R2, kind: 'metal', tolerance: 1 }, { x: -3, z: 2 }, 1);
+  const vm = add('voltmeter', {}, { x: 14, z: -1 });
+  r1.label = 'R1';
+  r2.label = 'R2';
+  vm.label = 'V_çıkış';
+  W(ps, '+', r1, 0, 'red');
+  W(r1, 1, r2, 0, 'orange');
+  W(r2, 1, g, 0, 'black');
+  W(ps, '−', g, 0, 'black');
+  let prev = null;
+  LD.loads.forEach((R, i) => {
+    const x = 2 + 4 * i;
+    const sw = add('switch', { closed: false }, { x, z: -5 });
+    const rl = add('resistor', { resistance: R, kind: 'metal', tolerance: 1 }, { x, z: 2 }, 1);
+    const nm = R >= 1e6 ? `${R / 1e6} MΩ` : `${R / 1000} kΩ`;
+    sw.label = `S${i + 1} (${nm})`;
+    rl.label = `R_L${i + 1} (${nm})`;
+    W(sw, 1, rl, 0, 'yellow');
+    W(rl, 1, g, 0, 'black');
+    if (prev) W(prev, 0, sw, 0, 'orange');
+    else W(r1, 1, sw, 0, 'orange');
+    prev = sw;
+  });
+  W(vm, '+', prev, 0, 'orange');
+  W(vm, '−', g, 0, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 5. Araç tavan lambası gecikmesi (l15-rc)
+export const DL = { Vs: 12, Rc: 1000, Rd: 100000, C: 47e-6, Rled: 470, mos: '2N7000' };
+DL.Vth = NMOS_MODELS[DL.mos].vth;
+DL.Rp = par(DL.Rd, RV); // deşarj direnci: R_d ∥ voltmetre
+DL.tau = DL.Rp * DL.C;
+DL.V0 = (DL.Vs * DL.Rp) / (DL.Rp + DL.Rc + RSW + RPS);
+DL.tOff = DL.tau * Math.log(DL.V0 / DL.Vth);
+DL.tauCh = par(DL.Rc + RSW + RPS, DL.Rp) * DL.C; // kapı açıkken dolma zaman sabiti
+{
+  const lp = ledParams('white');
+  // tam iletimde LED akımı: V_s = V_LED(I) + I·(R + R_A) (MOSFET triyot bölgesinde, V_DS ≈ 0)
+  DL.Iled = bisect((i) => lp.nVt * Math.log(i / lp.Is + 1) + i * (DL.Rled + RA) - DL.Vs, 1e-6, 0.05);
+}
+
+function domeLight() {
+  const { c, add, W } = table();
+  const ps = add('dcsupply', { voltage: DL.Vs }, { x: -13, z: 0 }, 1);
+  const g = add('ground', {}, { x: -10, z: 8 });
+  const sw = add('switch', { closed: true }, { x: -9, z: -6 });
+  const rc = add('resistor', { resistance: DL.Rc }, { x: -5, z: -6 });
+  const cap = add('electrolytic', { capacitance: DL.C * 1e6, ratedVoltage: 25 }, { x: -2, z: 3 }, 1);
+  const rd = add('resistor', { resistance: DL.Rd }, { x: 2, z: 3 }, 1);
+  const vm = add('voltmeter', {}, { x: -6, z: 4 });
+  const q = add('nmos', { model: DL.mos, vth: DL.Vth, k: NMOS_MODELS[DL.mos].k }, { x: 6, z: 4 });
+  const led = add('led', { color: 'white' }, { x: 8, z: -7 }, 1);
+  const rl = add('resistor', { resistance: DL.Rled }, { x: 12, z: -4 }, 1);
+  const am = add('ammeter', {}, { x: 12, z: 2 }, 1);
+  sw.label = 'Kapı anahtarı';
+  rc.label = 'R_c';
+  cap.label = 'C';
+  rd.label = 'R_d';
+  vm.label = 'V_C';
+  q.label = 'Q (2N7000)';
+  led.label = 'Tavan LED';
+  rl.label = 'R_LED';
+  am.label = 'I_LED';
+  W(ps, '−', g, 0, 'black');
+  W(ps, '+', sw, 0, 'red');
+  W(sw, 1, rc, 0, 'red');
+  W(rc, 1, cap, '+', 'orange');
+  W(cap, '−', g, 0, 'black');
+  W(rd, 0, cap, '+', 'orange');
+  W(rd, 1, g, 0, 'black');
+  W(vm, '+', cap, '+', 'orange');
+  W(vm, '−', g, 0, 'black');
+  W(q, 'Gate', cap, '+', 'orange');
+  W(q, 'Source', g, 0, 'black');
+  W(ps, '+', led, 'Anot', 'red');
+  W(led, 'Katot', rl, 0, 'yellow');
+  W(rl, 1, am, '+', 'yellow');
+  W(am, '−', q, 'Drain', 'yellow');
+  return c;
+}
+
+// ======================================================================================
+// 6. Solenoit sürücü: RL yükselişi ve serbest geçiş (l15-rl)
+export const SOL = { Vs: 12, L: 2, rL: 20, Rf: 47, diode: '1N4007' };
+SOL.Ron = SOL.rL + RA + RSW + RPS;
+SOL.Iinf = SOL.Vs / SOL.Ron;
+SOL.tauOn = SOL.L / SOL.Ron;
+/** Kesimden sonra bobin akımı diyot (+ R_f) üzerinden söner: L·di/dt = −(r_L + R_A + R_f)·i − V_D(i) */
+SOL.decay = (Rf) => {
+  const p = DIODE_MODELS[SOL.diode].p;
+  const vd = (i) => p.nVt * Math.log(i / p.Is + 1);
+  const R = SOL.rL + RA + Rf;
+  const dt = 1e-5;
+  let i = SOL.Iinf;
+  let t = 0;
+  const target = SOL.Iinf * Math.exp(-1);
+  while (i > target) {
+    const f = (x) => -(R * x + vd(x)) / SOL.L;
+    const k1 = f(i);
+    const k2 = f(i + (dt / 2) * k1);
+    const k3 = f(i + (dt / 2) * k2);
+    const k4 = f(i + dt * k3);
+    i += (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+    t += dt;
+  }
+  return { t63: t, Vpk: -(SOL.Iinf * Rf + vd(SOL.Iinf)), tauR: SOL.L / R };
+};
+SOL.slow = SOL.decay(RSW);
+SOL.fast = SOL.decay(SOL.Rf);
+
+function solenoid() {
+  const { c, add, W } = table();
+  const ps = add('dcsupply', { voltage: SOL.Vs }, { x: -13, z: 0 }, 1);
+  const g = add('ground', {}, { x: 3, z: 8 });
+  const sw = add('switch', { closed: false }, { x: -8, z: -6 });
+  const am = add('ammeter', {}, { x: -2, z: -1 }, 1);
+  const L = add('inductor', { inductance: SOL.L * 1000, resistance: SOL.rL }, { x: -2, z: 4 }, 1);
+  const d = add('diode', { model: SOL.diode }, { x: 5, z: -6 });
+  const rf = add('resistor', { resistance: SOL.Rf, ratedPower: 5, kind: 'wire' }, { x: 8, z: 1 }, 1);
+  const sb = add('switch', { closed: true }, { x: 12, z: 1 }, 1);
+  const sc = add('scope', { timeDiv: 0.05, vDiv1: 10, vDiv2: 2 }, { x: -9, z: 5 });
+  sw.label = 'Sürücü anahtarı';
+  am.label = 'I_bobin';
+  L.label = 'Solenoit (2 H, 20 Ω)';
+  d.label = 'D (serbest geçiş)';
+  rf.label = 'R_f';
+  sb.label = 'R_f köprüsü (yavaş)';
+  W(ps, '−', g, 0, 'black');
+  W(ps, '+', sw, 0, 'red');
+  W(sw, 1, am, '+', 'orange');
+  W(am, '−', L, 0, 'orange');
+  W(L, 1, g, 0, 'black');
+  W(d, 'Katot', sw, 1, 'orange');
+  W(d, 'Anot', rf, 0, 'blue');
+  W(rf, 1, g, 0, 'black');
+  W(sb, 0, rf, 0, 'blue');
+  W(sb, 1, rf, 1, 'black');
+  W(sc, 'CH1', sw, 1, 'yellow');
+  W(sc, 'GND', g, 0, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 7. Sönümlü salınımdan bobin ölçümü (l15-rlc)
+export const RD = { V: 5, L: 10, rL: 56, C: 22e-6 };
+RD.R = RD.rL + RSW + RPS; // devredeki toplam seri direnç
+RD.Rp = RSC10; // ×10 prob C'ye paralel
+{
+  // s² + s·(R/L + 1/(R_p·C)) + (1 + R/R_p)/(L·C) = 0
+  const b = RD.R / RD.L + 1 / (RD.Rp * RD.C);
+  const c0 = (1 + RD.R / RD.Rp) / (RD.L * RD.C);
+  RD.alpha = b / 2;
+  RD.w0 = Math.sqrt(c0);
+  RD.wd = Math.sqrt(c0 - RD.alpha ** 2);
+  RD.fd = RD.wd / (2 * Math.PI);
+  RD.Td = 1 / RD.fd;
+  RD.delta = RD.alpha * RD.Td; // logaritmik azalma
+  RD.Q = RD.w0 / (2 * RD.alpha);
+  RD.vf = (RD.V * RD.Rp) / (RD.Rp + RD.R);
+}
+/** Ölçülen T_d ve Δ'dan L ve R (R_p ihmal) */
+RD.fromMeas = (Td, delta) => {
+  const a = delta / Td;
+  const wd = (2 * Math.PI) / Td;
+  const L = 1 / ((wd * wd + a * a) * RD.C);
+  return { L, R: 2 * a * L, alpha: a };
+};
+
+function ringdown() {
+  const { c, add, W } = table();
+  const ps = add('dcsupply', { voltage: RD.V }, { x: -13, z: 0 }, 1);
+  const g = add('ground', {}, { x: -13, z: 8 });
+  const sw = add('switch', { closed: false }, { x: -8, z: -6 });
+  const L = add('inductor', { inductance: RD.L * 1000, resistance: RD.rL }, { x: -1, z: -6 });
+  const cap = add('capacitor', { capacitance: RD.C * 1e6, kind: 'film', ratedVoltage: 63, tolerance: 5 }, { x: 5, z: 1 }, 1);
+  const sc = add('scope', { timeDiv: 0.1, vDiv1: 2, vDiv2: 2, probe1: 10, probe2: 10 }, { x: 11, z: 1 });
+  sw.label = 'Basamak anahtarı';
+  L.label = 'Bilinmeyen bobin';
+  cap.label = 'C (22 µF, %5)';
+  W(ps, '−', g, 0, 'black');
+  W(ps, '+', sw, 0, 'red');
+  W(sw, 1, L, 0, 'red');
+  W(L, 1, cap, 0, 'orange');
+  W(cap, 1, g, 0, 'black');
+  W(sc, 'CH2', cap, 0, 'green');
+  W(sc, 'GND', g, 0, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 8. Kritik sönüm tasarımı (l15-sonum)
+export const CD = { V: 5, L: 10, rL: 1, C: 10e-6, Rs: [200, 2000, 10000] };
+CD.Rc = 2 * Math.sqrt(CD.L / CD.C); // kritik toplam direnç
+CD.w0 = 1 / Math.sqrt(CD.L * CD.C);
+CD.zeta = (R) => (R + CD.rL + RSW + RPS) / CD.Rc;
+CD.vf = (R) => (CD.V * RSC10) / (RSC10 + R + CD.rL + RSW + RPS);
+CD.m = Object.fromEntries(
+  CD.Rs.map((R) => {
+    const pts = rlcStep({ V: CD.V, R: R + CD.rL + RSW + RPS, L: CD.L, C: CD.C, Rp: RSC10, T: 1.5 });
+    return [R, stepMetrics(pts, CD.vf(R))];
+  }),
+);
+
+function damping() {
+  const { c, add, W } = table();
+  const ps = add('dcsupply', { voltage: CD.V }, { x: -13, z: 0 }, 1);
+  const g = add('ground', {}, { x: -13, z: 8 });
+  const sw = add('switch', { closed: false }, { x: -8, z: -6 });
+  const r = add('resistor', { resistance: CD.Rs[1], kind: 'metal', tolerance: 1 }, { x: -3, z: -6 });
+  const L = add('inductor', { inductance: CD.L * 1000, resistance: CD.rL }, { x: 3, z: -6 });
+  const cap = add('capacitor', { capacitance: CD.C * 1e6, kind: 'film', ratedVoltage: 63, tolerance: 5 }, { x: 7, z: 1 }, 1);
+  const sc = add('scope', { timeDiv: 0.05, vDiv1: 2, vDiv2: 2, probe1: 10, probe2: 10 }, { x: 12, z: 6 });
+  sw.label = 'Basamak anahtarı';
+  r.label = 'R (sönüm)';
+  L.label = 'L (10 H)';
+  cap.label = 'C (10 µF)';
+  W(ps, '−', g, 0, 'black');
+  W(ps, '+', sw, 0, 'red');
+  W(sw, 1, r, 0, 'red');
+  W(r, 1, L, 0, 'orange');
+  W(L, 1, cap, 0, 'orange');
+  W(cap, 1, g, 0, 'black');
+  W(sc, 'CH1', sw, 1, 'yellow');
+  W(sc, 'CH2', cap, 0, 'green');
+  W(sc, 'GND', g, 0, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 9. Laplace ile iki katlı RC süzgeç (l15-laplace)
+export const LP = { V: 10, R1: 10000, C1: 10e-6, R2: 10000, C2: 10e-6, ts: [0.05, 0.1, 0.3, 0.6] };
+{
+  const a = LP.R1 * LP.C1 * LP.R2 * LP.C2;
+  const b = LP.R1 * LP.C1 + LP.R2 * LP.C2 + LP.R1 * LP.C2;
+  const d = Math.sqrt(b * b - 4 * a);
+  LP.a = a;
+  LP.b = b;
+  LP.p1 = (-b + d) / (2 * a); // yavaş kutup
+  LP.p2 = (-b - d) / (2 * a); // hızlı kutup
+  LP.k1 = LP.p2 / (LP.p1 - LP.p2);
+  LP.k2 = LP.p1 / (LP.p2 - LP.p1);
+}
+LP.v2 = (t) => LP.V * (1 + LP.k1 * Math.exp(LP.p1 * t) + LP.k2 * Math.exp(LP.p2 * t));
+/** v1 = V2(s)·(1 + sR2C2) → aynı kutuplar, farklı artıklar */
+LP.v1 = (t) => {
+  const r = (p) => (1 + p * LP.R2 * LP.C2) / (LP.a * p);
+  return LP.V * (1 + (r(LP.p1) / (LP.p1 - LP.p2)) * Math.exp(LP.p1 * t) + (r(LP.p2) / (LP.p2 - LP.p1)) * Math.exp(LP.p2 * t));
+};
+LP.t63 = bisect((t) => LP.v2(t) - 0.632 * LP.V, 0, 2);
+
+function ladder() {
+  const { c, add, W } = table();
+  const ps = add('dcsupply', { voltage: LP.V }, { x: -13, z: 0 }, 1);
+  const g = add('ground', {}, { x: -13, z: 8 });
+  const sw = add('switch', { closed: false }, { x: -8, z: -6 });
+  const r1 = add('resistor', { resistance: LP.R1, kind: 'metal', tolerance: 1 }, { x: -3, z: -6 });
+  const c1 = add('capacitor', { capacitance: LP.C1 * 1e6, kind: 'film', ratedVoltage: 63, tolerance: 5 }, { x: 0, z: 2 }, 1);
+  const r2 = add('resistor', { resistance: LP.R2, kind: 'metal', tolerance: 1 }, { x: 4, z: -6 });
+  const c2 = add('capacitor', { capacitance: LP.C2 * 1e6, kind: 'film', ratedVoltage: 63, tolerance: 5 }, { x: 8, z: 2 }, 1);
+  const v1 = add('voltmeter', {}, { x: -4, z: 3 });
+  const v2 = add('voltmeter', {}, { x: 13, z: 2 });
+  sw.label = 'Basamak anahtarı';
+  r1.label = 'R1';
+  c1.label = 'C1';
+  r2.label = 'R2';
+  c2.label = 'C2';
+  v1.label = 'v₁';
+  v2.label = 'v₂ (çıkış)';
+  W(ps, '−', g, 0, 'black');
+  W(ps, '+', sw, 0, 'red');
+  W(sw, 1, r1, 0, 'red');
+  W(r1, 1, c1, 0, 'orange');
+  W(c1, 1, g, 0, 'black');
+  W(r1, 1, r2, 0, 'orange');
+  W(r2, 1, c2, 0, 'green');
+  W(c2, 1, g, 0, 'black');
+  W(v1, '+', c1, 0, 'orange');
+  W(v1, '−', g, 0, 'black');
+  W(v2, '+', c2, 0, 'green');
+  W(v2, '−', g, 0, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 10. Fazörle RC faz kaydırma ağı (l16-fazor)
+export const PS = { A: 10, R: 10000, C: 10e-9 };
+PS.f0 = 1 / (2 * Math.PI * Math.sqrt(6) * PS.R * PS.C);
+PS.fset = Math.round(PS.f0);
+/** Düğümler: 1 = F (jeneratör), 2, 3, 4 = çıkış. Dönen: çıkış/giriş(F) fazörü */
+PS.H = (f) => {
+  const w = 2 * Math.PI * f;
+  const yc = [0, w * PS.C];
+  const gR = [1 / PS.R, 0];
+  const gS = [1 / RSC, 0];
+  const Z = [0, 0];
+  const A = [
+    [cx.add(cx.add([1 / RFG, 0], gS), yc), cx.sub(Z, yc), Z, Z],
+    [cx.sub(Z, yc), cx.add(cx.add(yc, yc), gR), cx.sub(Z, yc), Z],
+    [Z, cx.sub(Z, yc), cx.add(cx.add(yc, yc), gR), cx.sub(Z, yc)],
+    [Z, Z, cx.sub(Z, yc), cx.add(cx.add(yc, gR), gS)],
+  ];
+  const v = csolve(A, [[1 / RFG, 0], Z, Z, Z]);
+  return cx.div(v[3], v[0]);
+};
+PS.g = (f) => cx.abs(PS.H(f));
+PS.ph = (f) => (cx.arg(PS.H(f)) * 180) / Math.PI;
+
+function phaseShift() {
+  const { c, add, W } = table();
+  const fg = add('funcgen', { waveform: 'sine', freq: PS.fset, amplitude: PS.A }, { x: -13, z: 0 }, 1);
+  const g = add('ground', {}, { x: -13, z: 7 });
+  const cs = [];
+  const rs = [];
+  for (let k = 0; k < 3; k++) {
+    cs.push(add('capacitor', { capacitance: PS.C * 1e6, kind: 'film', ratedVoltage: 63, tolerance: 5 }, { x: -8 + 7 * k, z: -5 }));
+    rs.push(add('resistor', { resistance: PS.R, kind: 'metal', tolerance: 1 }, { x: -4 + 7 * k, z: 2 }, 1));
+    cs[k].label = `C${k + 1}`;
+    rs[k].label = `R${k + 1}`;
+  }
+  const sc = add('scope', { timeDiv: 0.0005, vDiv1: 5, vDiv2: 0.2 }, { x: 13, z: 6 });
+  fg.label = 'Jeneratör (10 V tepe)';
+  W(fg, 'GND', g, 0, 'black');
+  W(fg, 'Çıkış', cs[0], 0, 'yellow');
+  for (let k = 0; k < 3; k++) {
+    W(cs[k], 1, rs[k], 0, 'orange');
+    W(rs[k], 1, g, 0, 'black');
+    if (k < 2) W(cs[k], 1, cs[k + 1], 0, 'orange');
+  }
+  W(sc, 'CH1', fg, 'Çıkış', 'yellow');
+  W(sc, 'CH2', rs[2], 0, 'green');
+  W(sc, 'GND', g, 0, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 11. Üç voltmetre yöntemi (l16-guc)
+export const TV = { V: 12, f: 50, Rint: 0.2, R: 10, L: 0.1, rL: 15 };
+{
+  const w = 2 * TV.f * Math.PI;
+  const Zc = [TV.rL, w * TV.L];
+  const Zt = cx.add([TV.Rint + TV.R, 0], Zc);
+  const I = cx.div([TV.V, 0], Zt);
+  TV.I = cx.abs(I);
+  TV.Vt = cx.abs(cx.mul(I, cx.add([TV.R, 0], Zc))); // kaynak uçlarındaki gerilim
+  TV.VR = TV.I * TV.R;
+  TV.VZ = TV.I * cx.abs(Zc);
+  TV.P = TV.I ** 2 * TV.rL;
+  TV.Q = TV.I ** 2 * w * TV.L;
+  TV.S = TV.VZ * TV.I;
+  TV.pf = TV.P / TV.S;
+  TV.phi = (Math.atan2(w * TV.L, TV.rL) * 180) / Math.PI;
+}
+/** Üç voltmetre formülü */
+TV.power = (V, VR, VZ) => (V * V - VR * VR - VZ * VZ) / (2 * TV.R);
+
+function threeVolt() {
+  const { c, add, W } = table();
+  const ac = add('acsource', { vrms: TV.V, freq: TV.f }, { x: -13, z: 0 }, 1);
+  const g = add('ground', {}, { x: -13, z: 8 });
+  const r = add('resistor', { resistance: TV.R, ratedPower: 2, kind: 'metal', tolerance: 1 }, { x: -4, z: -6 });
+  const L = add('inductor', { inductance: TV.L * 1000, resistance: TV.rL }, { x: 5, z: 1 }, 1);
+  const mv = add('multimeter', { mode: 'vac' }, { x: -7, z: 4 });
+  const mr = add('multimeter', { mode: 'vac' }, { x: 1, z: -9 });
+  const mz = add('multimeter', { mode: 'vac' }, { x: 11, z: 1 });
+  ac.label = 'AC 12 V / 50 Hz';
+  r.label = 'R (10 Ω, ölçü)';
+  L.label = 'Bobin (yük)';
+  mv.label = 'V';
+  mr.label = 'V_R';
+  mz.label = 'V_Z';
+  W(ac, 'N', g, 0, 'black');
+  W(ac, 'L', r, 0, 'red');
+  W(r, 1, L, 0, 'orange');
+  W(L, 1, ac, 'N', 'blue');
+  W(mv, 0, ac, 'L', 'red');
+  W(mv, 1, ac, 'N', 'black');
+  W(mr, 0, r, 0, 'red');
+  W(mr, 1, r, 1, 'black');
+  W(mz, 0, L, 0, 'red');
+  W(mz, 1, L, 1, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 12. Trafo ile hoparlör empedans uydurma (l16-trafo)
+export const TR = { A: 10, f: 1000, Ro: 750, RL: 8, Lm: 2, Rp: 0.5, Rs: 0.2, ratios: [1, 0.5, 0.1] };
+TR.Rsrc = TR.Ro + RFG;
+TR.calc = (k) => {
+  const w = 2 * Math.PI * TR.f;
+  const Rsec = par(TR.RL, RV) + TR.Rs;
+  const Zr = [Rsec / (k * k), 0]; // yansıyan yük
+  const Zm = [0, w * TR.Lm];
+  const Zp = cx.inv(cx.add(cx.inv(Zr), cx.inv(Zm)));
+  const Zin = cx.add([TR.Rsrc + TR.Rp, 0], Zp);
+  const Vpi = cx.div(cx.mul([TR.A, 0], Zp), Zin);
+  const VL = (cx.abs(Vpi) * k * par(TR.RL, RV)) / Rsec;
+  const Vp = cx.abs(cx.div(cx.mul([TR.A, 0], cx.add([TR.Rp, 0], Zp)), Zin)); // primer uçları (tepe)
+  return { VL: VL / Math.SQRT2, P: (VL * VL) / 2 / TR.RL, Vp: Vp / Math.SQRT2, Zin: TR.RL / (k * k) };
+};
+TR.kopt = Math.sqrt(TR.RL / TR.Rsrc);
+TR.Pmax = (TR.A / Math.SQRT2) ** 2 / (4 * TR.Rsrc);
+TR.r = Object.fromEntries(TR.ratios.map((k) => [k, TR.calc(k)]));
+
+function trafo() {
+  const { c, add, W } = table();
+  const fg = add('funcgen', { waveform: 'sine', freq: TR.f, amplitude: TR.A }, { x: -13, z: 0 }, 1);
+  const g = add('ground', {}, { x: -13, z: 7 });
+  const ro = add('resistor', { resistance: TR.Ro, kind: 'metal', tolerance: 1 }, { x: -7, z: -5 });
+  const t = add('transformer', { ratio: 0.1 }, { x: 0, z: 0 });
+  const sp = add('resistor', { resistance: TR.RL, ratedPower: 1 }, { x: 6, z: 1 }, 1);
+  const ml = add('multimeter', { mode: 'vac' }, { x: 11, z: 1 });
+  const mp = add('multimeter', { mode: 'vac' }, { x: -5, z: 5 });
+  fg.label = 'Yükselteç çıkışı (10 V tepe)';
+  ro.label = 'R_o (çıkış direnci)';
+  t.label = 'T (N_s/N_p)';
+  sp.label = 'Hoparlör (8 Ω)';
+  ml.label = 'V_L';
+  mp.label = 'V_P';
+  W(fg, 'GND', g, 0, 'black');
+  W(fg, 'Çıkış', ro, 0, 'yellow');
+  W(ro, 1, t, 'Primer 1', 'yellow');
+  W(t, 'Primer 2', g, 0, 'black');
+  W(t, 'Sekonder 1', sp, 0, 'green');
+  W(sp, 1, t, 'Sekonder 2', 'blue');
+  W(t, 'Sekonder 2', g, 0, 'black');
+  W(ml, 0, sp, 0, 'green');
+  W(ml, 1, sp, 1, 'black');
+  W(mp, 0, t, 'Primer 1', 'yellow');
+  W(mp, 1, t, 'Primer 2', 'black');
+  return c;
+}
+
+// ======================================================================================
+// 13. 1N4148 I–V karakterizasyonu (l17-diyot)
+export const DI = { Vs: 5, Rs: [47000, 4700, 470], model: '1N4148' };
+DI.p = DIODE_MODELS[DI.model].p;
+DI.n = DI.p.nVt / VT;
+DI.Is = DI.p.Is;
+/** Yük doğrusu + Shockley: V_s = V_D + I·(R + R_A + R_iç), voltmetre paralel */
+DI.op = (R) => {
+  const Rt = R + RA + RPS;
+  const V = bisect((v) => DI.Is * (Math.exp(v / DI.p.nVt) - 1) + 1e-12 * v + v / RV - (DI.Vs - v) / Rt, 0, 1);
+  return { V, I: (DI.Vs - V) / Rt - V / RV };
+};
+DI.pts = DI.Rs.map((R) => DI.op(R));
+DI.slope = DI.n * VT * Math.log(10); // V/dekad
+DI.rd = (I) => (DI.n * VT) / I;
+
+function diodeIv() {
+  const { c, add, W } = table();
+  const ps = add('dcsupply', { voltage: DI.Vs }, { x: -12, z: 0 }, 1);
+  const g = add('ground', {}, { x: -12, z: 7 });
+  const am = add('ammeter', {}, { x: -7, z: -6 });
+  const r = add('resistor', { resistance: DI.Rs[1], kind: 'metal', tolerance: 1 }, { x: -1, z: -6 });
+  const d = add('diode', { model: DI.model }, { x: 4, z: 1 }, 1);
+  const vm = add('voltmeter', {}, { x: 9, z: 1 });
+  am.label = 'I_D';
+  r.label = 'R_s';
+  d.label = 'D (1N4148)';
+  vm.label = 'V_D';
+  W(ps, '−', g, 0, 'black');
+  W(ps, '+', am, '+', 'red');
+  W(am, '−', r, 0, 'red');
+  W(r, 1, d, 'Anot', 'orange');
+  W(d, 'Katot', g, 0, 'black');
+  W(vm, '+', d, 'Anot', 'orange');
+  W(vm, '−', g, 0, 'black');
+  return c;
+}
+
+// ======================================================================================
+// 14. BJT sabit akımlı LED sürücü (l17-bjt-kutup)
+export const BJ = { Vcc: 12, R1: 10000, R2: 3300, RE: 100, n: 3, color: 'red' };
+BJ.Vbb = (BJ.Vcc * BJ.R2) / (BJ.R1 + BJ.R2);
+BJ.Rbb = par(BJ.R1, BJ.R2);
+/** Ebers–Moll ileri aktif: V_BB = I_B·R_BB + V_BE + I_E·R_E, I_C = I_S·e^(V_BE/V_T) */
+BJ.q = (model = 'BC547', nLed = BJ.n) => {
+  const P = BJT_MODELS.npn[model];
+  const vbe = bisect((v) => {
+    const ic = P.Is * (Math.exp(v / VT) - 1);
+    const ib = ic / P.bf;
+    return ib * BJ.Rbb + v + (ic + ib) * BJ.RE - BJ.Vbb;
+  }, 0.3, 0.9);
+  const Ic = P.Is * (Math.exp(vbe / VT) - 1);
+  const lp = ledParams(BJ.color);
+  const vled = lp.nVt * Math.log(Ic / lp.Is + 1);
+  const VE = Ic * (1 + 1 / P.bf) * BJ.RE;
+  return { Ic, vbe, VE, Vce: BJ.Vcc - nLed * vled - Ic * RA - VE, bf: P.bf, vled };
+};
+BJ.ideal = (BJ.Vbb - 0.7) / BJ.RE; // R_BB ihmal, V_BE = 0,7 V
+BJ.a = BJ.q('BC547', 3);
+BJ.b = BJ.q('BC547', 2);
+BJ.c = BJ.q('2N2222', 3);
+
+function ledDriver() {
+  const { c, add, W } = table();
+  const ps = add('dcsupply', { voltage: BJ.Vcc }, { x: -14, z: 0 }, 1);
+  const g = add('ground', {}, { x: -14, z: 8 });
+  const r1 = add('resistor', { resistance: BJ.R1 }, { x: -9, z: -4 }, 1);
+  const r2 = add('resistor', { resistance: BJ.R2 }, { x: -9, z: 4 }, 1);
+  const q = add('npn', { model: 'BC547' }, { x: -3, z: 0 });
+  const re = add('resistor', { resistance: BJ.RE }, { x: -3, z: 6 }, 1);
+  const leds = [0, 1, 2].map((k) => add('led', { color: BJ.color }, { x: 1 + 4 * k, z: -7 }));
+  const sw = add('switch', { closed: false }, { x: 9, z: -3 });
+  const am = add('ammeter', {}, { x: 4, z: -2 }, 1);
+  const vm = add('voltmeter', {}, { x: 4, z: 4 });
+  r1.label = 'R1';
+  r2.label = 'R2';
+  q.label = 'Q (BC547)';
+  re.label = 'R_E';
+  leds.forEach((l, k) => (l.label = `LED${k + 1}`));
+  sw.label = 'LED3 köprüsü';
+  am.label = 'I_C';
+  vm.label = 'V_CE';
+  W(ps, '−', g, 0, 'black');
+  W(ps, '+', leds[0], 'Anot', 'red');
+  W(leds[0], 'Katot', leds[1], 'Anot', 'orange');
+  W(leds[1], 'Katot', leds[2], 'Anot', 'orange');
+  W(leds[2], 'Katot', am, '+', 'yellow');
+  W(sw, 0, leds[2], 'Anot', 'orange');
+  W(sw, 1, leds[2], 'Katot', 'yellow');
+  W(am, '−', q, 'C', 'yellow');
+  W(q, 'E', re, 0, 'green');
+  W(re, 1, g, 0, 'black');
+  W(ps, '+', r1, 0, 'red');
+  W(r1, 1, q, 'B', 'blue');
+  W(r2, 0, q, 'B', 'blue');
+  W(r2, 1, g, 0, 'black');
+  W(vm, '+', q, 'C', 'yellow');
+  W(vm, '−', q, 'E', 'green');
+  return c;
+}
+
+// ======================================================================================
+export const PROJECTS = [
+  { group: GA, name: 'Wheatstone köprüsüyle PT100 ölçümü: düğüm analizi', build: bridge },
+  { group: GA, name: 'Paralel iki akü: çevre akımlarıyla akım paylaşımı', build: batteries },
+  { group: GA, name: 'Süperpozisyonla ADC seviye kaydırıcı (±10 V → 0–5 V)', build: levelShift },
+  { group: GA, name: 'Bölücü çıkışında yükleme hatası: Thevenin ile iki yük yöntemi', build: loading },
+  { group: GA, name: 'Araç tavan lambası gecikmesi: RC deşarjı ve MOSFET eşiği', build: domeLight },
+  { group: GP, name: 'Solenoit sürücü: RL akım yükselişi ve serbest geçiş diyotu', build: solenoid },
+  { group: GA, name: 'Sönümlü salınımdan bobin ölçümü: L ve sargı direnci', build: ringdown },
+  { group: GA, name: 'Kritik sönüm tasarımı: aşmasız en hızlı oturma', build: damping },
+  { group: GA, name: 'Laplace ile iki katlı RC süzgeç: kutuplar ve kısmi kesirler', build: ladder },
+  { group: GA, name: 'Fazörle RC faz kaydırma ağı: 180° ve 1/29', build: phaseShift },
+  { group: GP, name: 'Üç voltmetre yöntemiyle bobinin aktif gücü', build: threeVolt },
+  { group: GA, name: 'Trafo ile hoparlör empedans uydurma (800 Ω → 8 Ω)', build: trafo },
+  { group: GA, name: '1N4148 I–V karakterizasyonu: I_S, n ve dinamik direnç', build: diodeIv },
+  { group: GA, name: 'BJT sabit akımlı LED sürücü: β’dan bağımsız Q noktası', build: ledDriver },
+];
+
+// ======================================================================================
+// laboratuvar föyleri
+
+/** Simülasyonda ölçülen değerler (tests/presets-p7b.test.js bunları yeniden ölçüp doğrular). */
+export const P7B_SIM = {};
+const S = P7B_SIM;
+
 export const UNI_META = {};
-/** Proje adları ve açıklamalarının İngilizcesi (i18n-extra.js'e bağlı) */
+export const META = {};
 export const EN = {};
+
