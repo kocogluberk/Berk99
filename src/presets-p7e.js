@@ -971,7 +971,7 @@ const DIM_REPORT = {
   ],
   design: [
     HDR,
-    ['V_s ; V_m', `${fmt(DIM.Vrms, 0)} V ; ${fmt(DIM.Vm, 2)} V`, 'Ders 26.3 ile aynı kaynak'],
+    ['V_s ; V_m', `${fmt(DIM.Vrms, 0)} V ; ${fmt(DIM.Vm, 2)} V`, 'Tristör dersindeki kaynakla aynı'],
     ['C_t ; R_min ; pot', `1 µF ; ${fmt(DIM.Rmin / 1000, 1)} kΩ ; ${fmt(DIM.Pot / 1000, 0)} kΩ`, 'RC = 4,7 … 255 ms: α ≈ 20° … 180°'],
     ['R_G ; eşik', `${fmt(DIM.RG / 1000, 0)} kΩ ; ≈ ${fmt(DIM.Vth, 2)} V`, '2N5060 I_GT = 200 µA (duyarlı kapı)'],
     ['Pot %15 → R', `${fmt(DIM.R(DIM.posA) / 1000, 1)} kΩ → α ≈ ${fmt(DIM.aA, 0)}°`, 'RC denkleminin sayısal çözümü (kapı yükü dahil)'],
@@ -1014,7 +1014,7 @@ const RINV_REPORT = {
   ],
   design: [
     HDR,
-    ['V_DC ; f', `${fmt(RINV.Vdc, 0)} V ; ${fmt(RINV.f, 0)} Hz`, 'Ders 26.5 H-köprüsü ve sürücüsü'],
+    ['V_DC ; f', `${fmt(RINV.Vdc, 0)} V ; ${fmt(RINV.f, 0)} Hz`, 'H-köprü evirici dersindeki köprü ve sürücü'],
     ['L_r ; C_r', `${fmt(RINV.L, 0)} H (${fmt(RINV.RLw, 0)} Ω) ; ${fmt(RINV.C * 1e6, 0)} µF`, `f₀ = ${fmt(RINV.f0, 2)} Hz (≈ 50 Hz)`],
     ['R_yük ; Q', `${fmt(RINV.R, 0)} Ω ; ${fmt(RINV.Q, 2)}`, '√(L/C)/(R + R_L)'],
     ['V₁ (yük, tepe)', `${fmt(RINV.V1, 2)} V`, `4·12/π = ${fmt((4 * RINV.Vdc) / Math.PI, 2)} V’un R/|Z| kadarı`],
@@ -1330,7 +1330,7 @@ const TRI_REPORT = {
   ],
   design: [
     HDR,
-    ['V_m ; f', `${fmt(TRI.Vm, 0)} V ; ${fmt(TRI.f, 0)} Hz`, 'Ders 29.3 üç faz kaynağı (izleyici + iki tüm geçiren kat)'],
+    ['V_m ; f', `${fmt(TRI.Vm, 0)} V ; ${fmt(TRI.f, 0)} Hz`, 'Üç faz dersindeki kaynak (izleyici + iki tüm geçiren kat)'],
     ['R_φ ; C_φ', `${fmt(TRI.Rph, 0)} Ω ; ${fmt(TRI.C * 1e6, 0)} µF`, '√3/(ωC): her kat −120°'],
     ['Diyot ; V_D', `1N4148 ; ${fmt(TRI.VD, 1)} V`, 'Birkaç mA’de ileri gerilim'],
     ['R_yük', `${fmt(TRI.RL, 0)} Ω`, `I_ort ≈ ${fmt(TRI.avg, 1)} mA: LM358 çıkışı rahat sürer`],

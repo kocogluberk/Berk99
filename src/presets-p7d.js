@@ -542,6 +542,11 @@ CAPD.Irms = (vdc) => {
   const integ = (Math.PI - th) / 2 + Math.sin(2 * th) / 4;
   return I0 * Math.sqrt(integ / Math.PI);
 };
+/** Tasarım: kırmızı LED ≈ 1,9 V, köprü diyodu ≈ 0,7 V → I = 4fC(V_p − 3V_LED − 2V_D)/(1 + 4fC·R_LED) */
+CAPD.VLED = 1.9;
+CAPD.VD = 0.7;
+CAPD.IdcTh = (4 * CAPD.f * CAPD.C * (CAPD.Vp - CAPD.nLed * CAPD.VLED - 2 * CAPD.VD)) / (1 + 4 * CAPD.f * CAPD.C * CAPD.Rled);
+CAPD.VdcTh = CAPD.nLed * CAPD.VLED + CAPD.IdcTh * CAPD.Rled;
 
 function capDropper() {
   const { c, add, W } = table();
@@ -890,9 +895,760 @@ export const PROJECTS = [
   { group: GP, name: 'Fırçasız motorun KV sabitini yük altında ölçme (920KV, 4S)', build: kvLab },
 ];
 
+// ======================================================================================
+// laboratuvar föyleri
+
+/** Simülasyonda ölçülen değerler (tests/presets-p7d.test.js bunları yeniden ölçüp doğrular). */
+export const P7D_SIM = {
+  fir: { step: '127 255 383 511 639 767 895 1023 1023 1023', imp: '127 128 128 128 128 128 128 128 0 0' },
+  sqf: { a1: 6.1, pp: 11.29, rms: 4.336 }, // V
+  lead: { g: [0.0915, 0.3034, 0.918], ph: [6.5, 56.4, 21.0] }, // oran, derece
+  sus: { mpS: 59.4, mpH: 6.5, tpS: 7, tpH: 9 }, // %, ms
+  aaf: { f: 7, filt: 68, byp: 409, sig: 371 }, // Hz, ADC sayımı
+  lvl: { v: [0.0675, 0.8306, 1.4877] }, // V
+  coil: { vl: 2.23, vsh: 0.4454, z: 50.06, L: 7.96 }, // V, V, Ω, mH
+  ct: { ip: 2.79, vb33: 46.0, vb100: 139.6, ip8: 1.446, vb8: 72.2 }, // A, mV
+  hal: { zero: 511, n1: 522, i1: 0.291, n2: 534, i2: 0.608, v1: 2.552, v2: 2.608 },
+  capd: { idc: 13.99, vdc: 8.72, ic: 15.94 }, // mA, V, mA
+  imp: { p1: 29.0, p05: 57.6, p01: 13.2, p04: 60.3 }, // mW
+  brk: { e0: 4.759, ib: -0.891, e2: 3.081, e5: 1.606, c5: 4.189 }, // V, A
+  spd: { al: 10.7, ah: 7.98, bl: 10.7, bh: 10.03 }, // V
+  pwm: { min50: 0.982, max50: 1.116, avg50: 1.049, avg25: 0.489, avg75: 1.611, dI25: 99.7, dI75: 99.9 }, // A, mA
+  kv: { rpm: [4615, 6116, 7474], I: [5.11, 8.6, 12.59], kv: 920 },
+};
+const S = P7D_SIM;
+const HDR = ['Büyüklük', 'Değer', 'Nasıl seçildi'];
+const EXP = ['Ölçüm', 'Kuram', 'Simülasyon'];
+const dB = (g) => `${fmt(20 * Math.log10(g), 1)} dB`;
+const deg = (v, d = 1) => `${fmt(v, d)}°`;
+
+// ------------------------------------------------------------------ 1. FIR
+const FIR_REPORT = {
+  aim: 'Doğrusal ve zamanla değişmez (DZD) bir ayrık sistemi, 8 örnekli hareketli ortalama süzgecini Arduino’da gerçeklemek; adım cevabını ölçüp farkından dürtü cevabını elde etmek ve çıkışın giriş ile dürtü cevabının konvolüsyonu olduğunu göstermek.',
+  theory: [
+    'DZD sistem dürtü cevabı h[n] ile tamamen belirlenir: y[n] = Σ h[k]·x[n − k] (konvolüsyon toplamı)',
+    `Hareketli ortalama: h[n] = 1/N (n = 0…N − 1), aksi halde 0. Sonlu dürtü cevaplı (FIR) olduğu için her zaman kararlıdır`,
+    'Adım cevabı dürtü cevabının birikimli toplamıdır: s[n] = Σ h[k] (k ≤ n); tersine h[n] = s[n] − s[n − 1]',
+    `Frekans cevabı |H(f)| = |sin(πfN·T_s)/(N·sin(πf·T_s))|; ilk sıfır f = f_s/N`,
+  ],
+  design: [
+    HDR,
+    ['N ; T_s', `${FIR.N} ; ${FIR.Ts} ms`, 'Tampon 8 örnek; f_s = 100 Hz millis() ile'],
+    ['Adım cevabı yükselme süresi', `${FIR.rise} ms`, 'N·T_s: çıkış N örnekte tam değere ulaşır'],
+    ['Basamak boyu (ADC)', `${FIR.step[0]} sayım`, `⌊1023·n/8⌋: tamsayı bölmesi her basamağı ${FIR.step[0]} ya da ${FIR.imp[1]} yapar`],
+    ['İlk sıfır frekansı', `${fmt(FIR.fz, 1)} Hz`, 'f_s/N: bu frekanstaki girişim tamamen söner'],
+    ['Giriş', '0–5 V kare, 1 Hz', 'Her yükselen kenar yeni bir adımdır'],
+  ],
+  procedure: [
+    '1. Programı yükle; seri monitörde her saniye bir “adim:” ve bir “durtu:” satırı görünür.',
+    '2. “adim” satırındaki 10 değeri n’ye karşı çiz; doğrusal rampanın N·T_s = 80 ms sürdüğünü göster.',
+    '3. “durtu” satırını s[n] − s[n − 1] farkı olarak doğrula; 8 eşit basamaktan sonra sıfır olduğunu göster.',
+    '4. N’yi 4 yap; rampanın 40 ms’ye kısaldığını ve basamakların ikiye katlandığını gözle.',
+    '5. Jeneratörü 12,5 Hz sinüse (f_s/N) al ve y’yi yazdıran bir satır ekleyerek çıkışın neredeyse sabit kaldığını göster.',
+    '6. Ölçtüğün h[n] ile 1 Hz kare girişin konvolüsyonunu elle hesaplayıp ölçülen adım cevabıyla karşılaştır.',
+  ],
+  expected: [
+    EXP,
+    ['s[n] (n = 0…9)', FIR.step.join(' '), S.fir.step],
+    ['h[n] = s[n] − s[n − 1]', FIR.imp.join(' '), S.fir.imp],
+    ['Yükselme süresi', `${FIR.rise} ms`, `${FIR.N} örnek = ${FIR.rise} ms`],
+  ],
+  questions: [
+    'h[n]’nin toplamı neden 1 olmalıdır? Toplam 1’den farklı olsaydı DC kazanç ne olurdu?',
+    'Tamsayı bölmesi yerine float kullanılsaydı s[n] basamakları nasıl değişirdi?',
+    'Aynı süzgeci y[n] = y[n − 1] + (x[n] − x[n − N])/N biçiminde özyinelemeli yaz; dürtü cevabı neden yine sonludur?',
+    '50 Hz şebeke girişimini tamamen söndürmek için f_s = 100 Hz’te N kaç olmalıdır?',
+    'Hareketli ortalamanın faz cevabı neden doğrusaldır ve grup gecikmesi kaç ms’dir?',
+  ],
+};
+
+// ------------------------------------------------------------------ 2. Fourier
+const SQF_REPORT = {
+  aim: 'Kare dalganın Fourier serisini kullanarak, ikinci dereceden LC alçak geçiren süzgecin çıkışını harmonik harmonik hesaplamak; temel bileşenin geçip üst harmoniklerin bastırıldığını (eviricilerde sinüs süzgeci) ölçümle doğrulamak.',
+  theory: [
+    '±A genlikli kare dalga: x(t) = (4A/π)·Σ sin(nωt)/n, yalnız tek n; harmonik genlikleri 1/n ile azalır',
+    'Doğrusal sistemde her harmonik ayrı ayrı H(jnω) ile çarpılır: y(t) = Σ (4A/nπ)·|H(jnω)|·sin(nωt + ∠H)',
+    'LC süzgeç: H(jω) = Z_p/(R_g + R_L + jωL + Z_p), Z_p = R_yük ∥ 1/(jωC); f > f₀’da eğim −40 dB/dek',
+    'THD = √(Σ_{n≥3} b_n²)/b₁; girişte (kare) ≈ %48, çıkışta harmonikler bastırıldığı için çok daha küçük',
+    'Parseval: çıkışın RMS’i harmonik RMS’lerinin karelerinin toplamının köküdür',
+  ],
+  design: [
+    HDR,
+    ['A ; f', `±${SQF.A} V ; ${SQF.f} Hz`, 'Jeneratör (50 Ω) kare dalga'],
+    ['L ; C ; R_yük', '100 mH (2 Ω) ; 1 µF ; 330 Ω', `f₀ = 1/(2π√(LC)) ≈ ${fmt(SQF.f0, 0)} Hz: temel bileşen f₀’ın altında`],
+    ['b₁ (giriş temel)', `${fmt(SQF.bin(1), 2)} V`, '4A/π'],
+    ['|H(f)| ; |H(3f)|', `${fmt(cx.abs(SQF.H(SQF.f)), 3)} ; ${fmt(cx.abs(SQF.H(3 * SQF.f)), 3)}`, 'Karmaşık bölücüden'],
+    ['3. harmonik / temel', `girişte ${fmt(SQF.r3in, 3)} → çıkışta ${fmt(SQF.r3out, 3)}`, 'Oran |H(3f)|/(3|H(f)|)'],
+    ['THD', `%${fmt(SQF.thdIn * 100, 1)} → %${fmt(SQF.thdOut * 100, 1)}`, '199. harmoniğe kadar toplam'],
+  ],
+  procedure: [
+    '1. Osiloskopta CH1 (kare giriş) ve CH2 (süzgeç çıkışı) dalga biçimlerini aynı ekranda gözle.',
+    '2. CH2’nin tepe-tepe değerini oku; multimetreden çıkışın RMS değerini kaydet.',
+    '3. Osiloskop verisini dışa aktarıp (ya da FFT ile) temel bileşenin genliğini bul; kuramsal b₁·|H(f)| ile karşılaştır.',
+    '4. Frekansı 100 Hz’e indir: üçüncü ve beşinci harmonikler geçiş bandına girer, çıkış kareye benzer; nedenini |H| ile açıkla.',
+    '5. Frekansı f₀/3 ≈ 168 Hz yap: üçüncü harmonik rezonansa düşer; çıkıştaki 3f bileşenini gözle.',
+    '6. R_yük’ü 1 kΩ yap; rezonans tepesinin (Q) büyüdüğünü ve temel bileşenin değiştiğini ölç.',
+  ],
+  expected: [
+    EXP,
+    ['Temel bileşen genliği (çıkış)', `${fmt(SQF.a1, 2)} V`, `${fmt(S.sqf.a1, 2)} V`],
+    ['Çıkış tepe-tepe', `${fmt(SQF.pp, 2)} V`, `${fmt(S.sqf.pp, 2)} V`],
+    ['Çıkış RMS (Parseval)', `${fmt((SQF.a1 / Math.SQRT2) * Math.sqrt(1 + SQF.thdOut ** 2), 2)} V`, `${fmt(S.sqf.rms, 2)} V`],
+  ],
+  questions: [
+    'Kare dalganın neden yalnız tek harmonikleri vardır? Görev oranı %25 olsaydı hangi harmonikler sıfırlanırdı?',
+    'Çıkış neden tam sinüs değildir? THD’yi %1’in altına indirmek için süzgeç derecesi kaç olmalıdır?',
+    'Gibbs olayı: kare dalgayı sonlu sayıda harmonikle sentezlerken kenarlardaki %9’luk aşım neden kaybolmaz?',
+    'f₀’ı temel frekansa eşit seçmek neden riskli olur (Q ve yük değişimi)?',
+    'Eviricilerde (UPS) PWM çıkışının LC süzgecinin kesim frekansı neden anahtarlama frekansının çok altında seçilir?',
+  ],
+};
+
+// ------------------------------------------------------------------ 3. lead
+const LEAD_REPORT = {
+  aim: 'Bir sıfır ve bir kutbu olan pasif faz ilerletici ağın transfer fonksiyonunu çıkarmak, Bode genlik ve faz eğrilerini ölçmek ve en büyük faz ilerlemesinin kutup ile sıfırın geometrik ortasında oluştuğunu doğrulamak.',
+  theory: [
+    'H(s) = α·(1 + s/ω_z)/(1 + s/ω_p); α = R2/(R1 + R2), ω_z = 1/(R1C), ω_p = 1/((R1 ∥ R2)·C) = ω_z/α',
+    'Alçak frekansta kazanç α (zayıflatma), yüksek frekansta 1; arada +20 dB/dek eğim',
+    'Faz φ(ω) = atan(ω/ω_z) − atan(ω/ω_p) > 0; en büyük değer ω_m = √(ω_zω_p)’de: φ_max = asin((1 − α)/(1 + α))',
+    'Denetim sistemlerinde faz payını artırmak için kullanılır; |H(ω_m)| = √α',
+  ],
+  design: [
+    HDR,
+    ['R1 ; R2 ; C', '10 kΩ ; 1 kΩ ; 100 nF', 'α ≈ 0,09 → yaklaşık 56° faz ilerlemesi'],
+    ['α (DC kazanç)', `${fmt(LEAD.alpha, 4)} (${dB(LEAD.alpha)})`, 'R2/(R1 + R2)'],
+    ['f_z ; f_p', `${fmt(LEAD.fz, 1)} Hz ; ${fmt(LEAD.fp, 0)} Hz`, '1/(2πR1C) ; 1/(2π(R1 ∥ R2)C)'],
+    ['f_m', `${fmt(LEAD.fm, 0)} Hz`, '√(f_z·f_p)'],
+    ['φ_max ; |H(f_m)|', `${deg(LEAD.phm)} ; ${fmt(Math.sqrt(LEAD.alpha), 4)}`, 'asin((1 − α)/(1 + α)) ; √α'],
+  ],
+  procedure: [
+    `1. Jeneratörü ${LEAD.fs[1]} Hz, 2 V tepe sinüse ayarla; CH1 giriş (jeneratör ucu), CH2 çıkış.`,
+    '2. Kazancı CH2/CH1 tepe-tepe oranından, fazı iki kanalın sıfır geçişleri arasındaki Δt’den (φ = 360°·f·Δt) bul.',
+    '3. Frekansı 20 Hz, 50 Hz, 100 Hz, 200 Hz, 528 Hz, 1 kHz, 2 kHz ve 4 kHz yaparak ölçümü tekrarla.',
+    '4. Genliği dB olarak ve fazı derece olarak logaritmik frekans ekseninde çiz; asimptotları ekle.',
+    '5. Faz eğrisinin tepe noktasını ve frekansını oku; f_m ve φ_max ile karşılaştır.',
+    '6. R2’yi 2,2 kΩ yaparak α’yı değiştir ve φ_max’ın nasıl azaldığını göster.',
+  ],
+  expected: [
+    EXP,
+    [`|H| (${LEAD.fs[0]} Hz)`, fmt(LEAD.mag(LEAD.fs[0]), 4), fmt(S.lead.g[0], 4)],
+    [`|H| (${LEAD.fs[1]} Hz)`, fmt(LEAD.mag(LEAD.fs[1]), 4), fmt(S.lead.g[1], 4)],
+    [`|H| (${LEAD.fs[2]} Hz)`, fmt(LEAD.mag(LEAD.fs[2]), 3), fmt(S.lead.g[2], 3)],
+    [`φ (${LEAD.fs[0]} Hz)`, deg(LEAD.ph(LEAD.fs[0])), deg(S.lead.ph[0])],
+    [`φ (${LEAD.fs[1]} Hz)`, deg(LEAD.ph(LEAD.fs[1])), deg(S.lead.ph[1])],
+    [`φ (${LEAD.fs[2]} Hz)`, deg(LEAD.ph(LEAD.fs[2])), deg(S.lead.ph[2])],
+  ],
+  questions: [
+    'Ağı bir op-amp’ın çıkışına bağlayıp yükle sürersen transfer fonksiyonu nasıl değişir? Neden tampon gerekir?',
+    'φ_max = 60° istenseydi α ne olmalıydı?',
+    'Faz ilerletici ile faz geciktirici (lag) ağın kutup–sıfır dizilimlerini s-düzleminde karşılaştır.',
+    'Kapalı çevrimde lead ağın yüksek frekans gürültüsünü artırmasının nedeni nedir?',
+    'Ölçülen fazdan grup gecikmesini (−dφ/dω) f_m civarında hesapla.',
+  ],
+};
+
+// ------------------------------------------------------------------ 4. süspansiyon
+const SUS_REPORT = {
+  aim: 'Kütle–yay–sönümleyici sistemini seri RLC devresiyle benzeştirip sönüm oranı ζ’nın basamak cevabındaki aşıma ve tepe zamanına etkisini ölçmek; “yumuşak” ve “sert” amortisör ayarını karşılaştırmak.',
+  theory: [
+    'Kuvvet–gerilim benzeşimi: m ↔ L, b (sönüm) ↔ R, 1/k (esneklik) ↔ C; konum ↔ yük, hız ↔ akım',
+    'Kondansatör gerilimi için G(s) = ω₀²/(s² + 2ζω₀s + ω₀²), ω₀ = 1/√(LC), ζ = (R/2)·√(C/L)',
+    'Az sönümlü (ζ < 1) basamak cevabında aşım M_p = exp(−πζ/√(1 − ζ²)), tepe zamanı t_p = π/(ω₀√(1 − ζ²))',
+    'Oturma süresi (%2) t_s ≈ 4/(ζω₀); ζ ≈ 0,7 aşım (%4,6) ile hız arasında iyi bir uzlaşmadır',
+  ],
+  design: [
+    HDR,
+    ['L ; C', '1 H (sargı 10 Ω) ; 4,7 µF', `ω₀ = ${fmt(SUS.w0, 1)} rad/s (f₀ ≈ ${fmt(SUS.f0, 1)} Hz), √(L/C) = ${fmt(SUS.Z0, 0)} Ω`],
+    ['Yumuşak: R_a + R_g + R_L', `${SUS.Ra} + 50 + 10 Ω`, `ζ = ${fmt(SUS.zs, 3)}`],
+    ['Sert: + R_b', `${SUS.Ra + SUS.Rb} + 50 + 10 Ω`, `ζ = ${fmt(SUS.zh, 3)}`],
+    ['ζ = 0,707 için amortisör', `${fmt(SUS.Ropt, 0)} Ω`, '√2·√(L/C) − R_g − R_L'],
+    ['Basamak', '0 → 5 V, 2 Hz kare', 'Her yükselen kenar bir “tümsekten inme”dir; 250 ms bol oturma süresi'],
+  ],
+  procedure: [
+    '1. “Yumuşak” anahtarı kapalıyken (R_b baypas) CH2’de kondansatör geriliminin basamak cevabını gözle.',
+    '2. Tepe değeri V_max’ı ve kenardan tepeye geçen süreyi ölç; M_p = (V_max − 5)/5 hesapla.',
+    '3. Ardışık iki tepe arasındaki süreden sönümlü frekansı ω_d’yi, tepe oranından logaritmik azalımı bul; ζ’yı hesapla.',
+    '4. Anahtarı aç (sert ayar); aşımı ve tepe zamanını yeniden ölç.',
+    `5. R_a’yı ζ = 0,707 verecek değere (≈ ${fmt(SUS.Ropt, 0)} Ω) getir ve aşımın ≈ %4,6 olduğunu doğrula.`,
+    '6. İki ayarın oturma sürelerini karşılaştır ve yolcu konforu açısından yorumla.',
+  ],
+  expected: [
+    EXP,
+    ['M_p (yumuşak)', `%${fmt(SUS.Mp(SUS.zs) * 100, 1)}`, `%${fmt(S.sus.mpS, 1)}`],
+    ['t_p (yumuşak)', `${fmt(SUS.tp(SUS.zs) * 1000, 1)} ms`, `≈ ${S.sus.tpS} ms`],
+    ['M_p (sert)', `%${fmt(SUS.Mp(SUS.zh) * 100, 1)}`, `%${fmt(S.sus.mpH, 1)}`],
+    ['t_p (sert)', `${fmt(SUS.tp(SUS.zh) * 1000, 1)} ms`, `≈ ${S.sus.tpH} ms`],
+  ],
+  questions: [
+    'Benzeşimde gerçek bir aracın çeyrek modeli için m = 300 kg, k = 20 kN/m ise ζ = 0,3 için b ne olmalıdır?',
+    'Jeneratörün 50 Ω iç direnci neden sönüme eklenir? Mekanik karşılığı nedir?',
+    'Aşırı sönümlü (ζ > 1) durumda cevap neden yavaşlar? Kritik sönüm için R kaçtır?',
+    'Logaritmik azalım δ = ln(V₁/V₂) ile ζ arasındaki bağıntıyı türet ve ölçümünle sına.',
+    'Ayarlanabilir amortisörlü araçlar hangi durumlarda “sert” ayarı seçer?',
+  ],
+};
+
+// ------------------------------------------------------------------ 5. örtüşme
+const AAF_REPORT = {
+  aim: 'Örnekleme frekansının yarısının üstündeki bir girişimin ADC’de alçak frekansa katlandığını (örtüşme) göstermek ve ADC önüne konan RC alçak geçiren süzgecin bu girişimi örneklemeden önce bastırdığını ölçmek.',
+  theory: [
+    'f_s ile örneklenen f frekanslı sinüs |f − k·f_s| frekansında görünür; 0…f_s/2 dışındaki her şey bu banda katlanır',
+    `93 Hz, f_s = 100 Hz’te |93 − 100| = 7 Hz’e katlanır: örneklerden gerçek 7 Hz’lik bir sinyalden ayırt edilemez`,
+    'Örtüşme örnekleme anında oluşur; sonradan sayısal süzgeçle düzeltilemez, önlem analog olarak alınmalıdır',
+    'Birinci derece RC: |H(f)| = 1/√(1 + (f/f_c)²), f_c = 1/(2π(R + R_g)C); f ≫ f_c’de −20 dB/dek',
+  ],
+  design: [
+    HDR,
+    ['f_s ; Nyquist', `${AAF.fs} Hz ; ${AAF.fs / 2} Hz`, 'T_s = 10 ms, millis() ile'],
+    ['Girişim', `${AAF.f} Hz, 1 V tepe (2,5 V üstünde)`, 'Örneğin bir motor sürücüsünden sızan titreşim'],
+    ['Görünen frekans', `${AAF.alias} Hz`, '|93 − 100|'],
+    ['R ; C ; f_c', `10 kΩ ; 1 µF ; ${fmt(AAF.fc, 1)} Hz`, 'Yararlı bant (< 10 Hz) az etkilensin diye'],
+    ['|H(93 Hz)| ; |H(7 Hz)|', `${fmt(AAF.Hm(AAF.f), 3)} ; ${fmt(AAF.Hm(7), 3)}`, 'Süzgeç gerçek 7 Hz’i geçirir, 93 Hz’i ≈ 6 kat bastırır'],
+  ],
+  procedure: [
+    '1. Süzgeç devredeyken (baypas açık) seri monitörde “f=… pp=…” satırlarını oku.',
+    '2. “Süzgeç baypas” anahtarını kapat; f = 7 Hz’in değişmediğini, pp’nin ise büyüdüğünü gözle.',
+    '3. Osiloskopta CH1’de gerçek 93 Hz’i, CH2’de A0 gerilimini karşılaştır; ADC’nin “gördüğü” 7 Hz’in osiloskopta olmadığını not et.',
+    '4. Jeneratörü gerçekten 7 Hz’e ayarla ve süzgeç devredeyken ölç: aynı f, yüksek pp.',
+    '5. Jeneratörü 50 Hz’e (tam Nyquist) ve 107 Hz’e al; görünen frekansları kuramla karşılaştır.',
+    '6. Süzgeç kesim frekansını yarıya indir (C = 2,2 µF) ve bastırma oranını yeniden ölç.',
+  ],
+  expected: [
+    EXP,
+    ['Görünen frekans', `${AAF.alias} Hz`, `${S.aaf.f} Hz`],
+    ['pp (93 Hz, süzgeçsiz)', `${fmt(AAF.pp(AAF.f, 0), 0)} sayım`, `${S.aaf.byp} sayım`],
+    ['pp (93 Hz, süzgeçli)', `${fmt(AAF.pp(AAF.f), 0)} sayım`, `${S.aaf.filt} sayım`],
+    ['pp (gerçek 7 Hz, süzgeçli)', `${fmt(AAF.pp(7), 0)} sayım`, `${S.aaf.sig} sayım`],
+  ],
+  questions: [
+    'Süzgeç 93 Hz’i yalnız ≈ 6 kat zayıflattı; 10 bitlik ADC’de 1 LSB’nin altına indirmek için kaçıncı dereceden süzgeç gerekir?',
+    'f_s’yi 1 kHz’e çıkarmak örtüşme sorununu nasıl değiştirir? Hangi maliyeti vardır?',
+    'Tam 50 Hz’lik bir sinüs f_s = 100 Hz’te neden bazen hiç görünmez?',
+    'Sigma-delta ADC’ler neden çok basit analog ön süzgeçle yetinebilir (aşırı örnekleme)?',
+    'Arduino’nun ADC’sinin örnek-tut kondansatörü yüksek kaynak empedansında (10 kΩ) nasıl hata yaratır?',
+  ],
+};
+
+// ------------------------------------------------------------------ 6. seviye
+const LVL_REPORT = {
+  aim: 'Gauss yasasıyla eş eksenli iki silindirin sığasını türetmek; yalıtkan bir sıvının (etanol) yüksekliği arttıkça sığanın doğrusal arttığını ve bunun bir AC köprü/bölücü ölçümüyle seviyeye çevrilebildiğini göstermek.',
+  theory: [
+    'Gauss yasası: ∮D·dA = Q_iç → iç elektrot çevresinde E(r) = λ/(2πεr) (a < r < b)',
+    'Gerilim V = ∫E·dr = λ·ln(b/a)/(2πε) → birim boy sığası C′ = 2πε/ln(b/a)',
+    'Sıvı h yüksekliğe kadar doldurursa iki sığa paralel: C(h) = C₀·[1 + (ε_r − 1)·h/H], C₀ = 2πε₀H/ln(b/a)',
+    'Ölçüm: V_R = V·R/|R + R_g + 1/(jωC)| → C = 1/(ω√((V·R/V_R)² − (R + R_g)²))',
+  ],
+  design: [
+    HDR,
+    ['a ; b ; H', '10 mm ; 12 mm ; 1 m', 'Dar aralık: büyük sığa, düşük gerilimle güçlü alan'],
+    ['C₀ (boş)', `${fmt(LVL.C0 * 1e12, 0)} pF`, '2πε₀H/ln(b/a)'],
+    ['ε_r (etanol)', fmt(LVL.er, 1), 'Yalıtkan sıvı; iletken suda elektrot yalıtılmalıdır'],
+    ['C (yarı dolu) ; C (dolu)', `${fmt(LVL.C(0.5) * 1e9, 2)} nF ; ${fmt(LVL.C(1) * 1e9, 2)} nF`, 'C(h) doğrusal'],
+    ['Uyarma ; R_s', '1 kHz, 5 V tepe ; 10 kΩ', `X_C (yarı dolu) ≈ ${fmt(1 / (TAU * LVL.f * LVL.C(0.5)) / 1000, 1)} kΩ, R_s ile aynı mertebede`],
+    ['E (1 V, r = a)', `${fmt(LVL.E(1, LVL.a), 0)} V/m`, 'V/(a·ln(b/a))'],
+  ],
+  procedure: [
+    '1. Başlangıçta sensör yarı dolu (C_x = C(0,5 m)); V_R multimetresini oku.',
+    '2. V_R’den C_x’i ve h’yi hesapla; gerçek değerle karşılaştır.',
+    '3. C_x’i boş tank (C₀) ve dolu tank değerine ayarlayarak ölçümü tekrarla.',
+    '4. h = 0,25 m ve 0,75 m için de ölç; V_R–h ve C–h eğrilerini çiz. Hangisi doğrusal?',
+    '5. Uyarma frekansını 2 kHz yap: duyarlılığın (dV_R/dh) nasıl değiştiğini göster.',
+    '6. Etanol yerine yağ (ε_r ≈ 2,2) için duyarlılığı hesapla ve yorumla.',
+  ],
+  expected: [
+    EXP,
+    ['V_R (boş)', `${fmt(LVL.VR(LVL.C(0)) * 1000, 1)} mV`, `${fmt(S.lvl.v[0] * 1000, 1)} mV`],
+    ['V_R (yarı dolu)', `${fmt(LVL.VR(LVL.C(0.5)), 3)} V`, `${fmt(S.lvl.v[1], 3)} V`],
+    ['V_R (dolu)', `${fmt(LVL.VR(LVL.C(1)), 3)} V`, `${fmt(S.lvl.v[2], 3)} V`],
+    ['h (yarı dolu, ölçümden)', '0,50 m', `${fmt(LVL.hOf(LVL.Cof(S.lvl.v[1])), 3)} m`],
+  ],
+  questions: [
+    'Elektrot aralığı b − a yarıya inseydi C₀ kaç olurdu? Pratik sınır nedir?',
+    'İletken sıvıda (musluk suyu) iç elektrot neden yalıtılır? Yalıtım katmanı seri bir sığa olarak ölçümü nasıl değiştirir?',
+    'Kablo sığası (≈ 100 pF/m) ölçüme nasıl karışır? Koruma (guard) elektrodu ne işe yarar?',
+    'V_R–h neden tam doğrusal değildir? Doğrusal bir çıkış için hangi ölçme düzeni (ör. RC salınıcı frekansı) seçilir?',
+    'Sıcaklıkla ε_r değişirse seviye ölçümü nasıl düzeltilir (referans elektrot)?',
+  ],
+};
+
+// ------------------------------------------------------------------ 7. bobin
+const COIL_REPORT = {
+  aim: 'Ampère yasasından uzun solenoidin alanını ve endüktansını hesaplayarak ferrit çubuklu bir bobin tasarlamak; sargı direncini tel boyundan bulmak ve 1 kHz’de empedans ölçümüyle endüktansı doğrulamak.',
+  theory: [
+    'Ampère yasası: ∮H·dl = N·I → uzun solenoid içinde H = N·I/l, B = μ₀μ_e·N·I/l',
+    'Akı Φ = B·A, halkalanma λ = N·Φ → L = λ/I = μ₀μ_e·N²·A/l',
+    'Sargı direnci R_w = ρ·ℓ_tel/A_tel, ℓ_tel ≈ N·π·(d + d_tel)',
+    'Empedans Z = R_w + jωL: |Z| = V_L/I, L = √(|Z|² − R_w²)/ω',
+  ],
+  design: [
+    HDR,
+    ['N ; d ; l', `${COIL.N} ; 10 mm ; 50 mm`, 'Tek kat, 0,3 mm emaye tel (çubuk boyunca ≈ 0,25 mm adım)'],
+    ['μ_e (çubuğun etkin geçirgenliği)', String(COIL.mue), 'Açık manyetik devre: malzemenin μ_r’sinden çok küçük'],
+    ['L', `${fmt(COIL.L * 1000, 2)} mH`, 'μ₀μ_e·N²·A/l'],
+    ['Tel boyu ; R_w', `${fmt(COIL.wire, 2)} m ; ${fmt(COIL.Rw, 2)} Ω`, 'ρ_Cu = 1,72·10⁻⁸ Ω·m'],
+    ['B (I = 0,1 A)', `${fmt(COIL.B(0.1) * 1000, 1)} mT`, 'μ₀μ_e·N·I/l'],
+    ['X_L (1 kHz)', `${fmt(COIL.XL, 1)} Ω`, 'ωL ≫ R_w: bobin 1 kHz’de neredeyse saf endüktif'],
+  ],
+  procedure: [
+    '1. Jeneratörü 1 kHz, 5 V tepe sinüse ayarla; V_L ve V_şönt multimetrelerini oku.',
+    '2. I = V_şönt/10 Ω, |Z| = V_L/I hesapla; R_w’yi ohmmetreyle (ya da DC ölçümle) bul.',
+    '3. L = √(|Z|² − R_w²)/ω’dan endüktansı hesapla ve tasarım değeriyle karşılaştır.',
+    '4. Osiloskopta CH1 (giriş) ile CH2 (akım) arasındaki faz farkını ölç; arctan(ωL/R_toplam) ile karşılaştır.',
+    '5. Frekansı 500 Hz ve 2 kHz yap; |Z|’nin frekansla doğrusal arttığını göster.',
+    '6. Sarım sayısını 300’e çıkarsan L’nin kaç kat artacağını hesapla ve bobin özelliğini değiştirerek sına.',
+  ],
+  expected: [
+    EXP,
+    ['V_L (RMS)', `${fmt(COIL.VL, 3)} V`, `${fmt(S.coil.vl, 3)} V`],
+    ['V_şönt (RMS)', `${fmt(COIL.Vsh * 1000, 1)} mV`, `${fmt(S.coil.vsh * 1000, 1)} mV`],
+    ['|Z_L|', `${fmt(COIL.Z, 2)} Ω`, `${fmt(S.coil.z, 2)} Ω`],
+    ['L (ölçümden)', `${fmt(COIL.L * 1000, 2)} mH`, `${fmt(S.coil.L, 2)} mH`],
+  ],
+  questions: [
+    'Kısa bir bobinde (l ≈ d) uzun solenoid formülü neden fazla verir? Nagaoka katsayısını araştır.',
+    'Ferrit çubuk yerine kapalı bir toroid çekirdek (μ_r = 2000) kullanılsaydı aynı L için kaç sarım gerekirdi?',
+    'Çekirdek doyması: B_sat = 0,3 T ise bu bobin en çok kaç amperde doğrusal kalır?',
+    'Yüksek frekansta deri etkisi ve sarımlar arası sığa |Z|’yi nasıl değiştirir?',
+    'AM radyolardaki ferrit çubuk antenler neden bu yapıdadır?',
+  ],
+};
+
+// ------------------------------------------------------------------ 8. akım trafosu
+const CT_REPORT = {
+  aim: 'Faraday yasasına dayanan akım trafosuyla (SCT-013-000, 1:2000) AC bir yük akımını devreyi kesmeden ve yalıtımlı olarak ölçmek; yük direncinin çıkış gerilimine etkisini ve sekonderin neden açık bırakılmaması gerektiğini incelemek.',
+  theory: [
+    'Faraday: sekonderde e = −N₂·dΦ/dt; akı yalnız değişirse gerilim indüklenir — akım trafosu DC ölçemez',
+    'Amper-sarım dengesi: N₁I₁ ≈ N₂I₂ → I₂ = I₁/N (N₁ = 1 iletken, N = 2000)',
+    'Yük (burden) direncinde V_b = I₁·R_b/N; sekonder akım kaynağı gibi davranır, V_b R_b ile orantılıdır',
+    'Sekonder açık bırakılırsa akıyı karşılayan akım kalmaz: çekirdek doyar, tepe gerilimi tehlikeli yükselir',
+  ],
+  design: [
+    HDR,
+    ['Kaynak ; yük', '12 V, 50 Hz ; 4 Ω (tel sargılı)', `I₁ = 12/(0,2 + 0,1 + 4) ≈ ${fmt(CT.Ip(), 3)} A (kaynak iç direnci 0,2 Ω, şönt 0,1 Ω)`],
+    ['N', String(CT.N), 'SCT-013-000: 100 A → 50 mA'],
+    ['I₂', `${fmt((CT.Ip() / CT.N) * 1000, 3)} mA`, 'I₁/N'],
+    ['R_b = 33 Ω → V_b', `${fmt(CT.Vb(33) * 1000, 1)} mV`, 'Arduino’ya uygun: 100 A’de ≈ 1,65 V'],
+    ['R_b = 100 Ω → V_b', `${fmt(CT.Vb(100) * 1000, 1)} mV`, 'Duyarlılık 3 katı, ölçüm aralığı 3’te biri'],
+  ],
+  procedure: [
+    '1. Şönt üzerinden I₁’i (1 mV = 10 mA) ve yük direnci üzerinden V_b’yi oku.',
+    '2. I₂ = V_b/R_b ve N = I₁/I₂’yi hesapla.',
+    '3. R_b’yi 100 Ω yap; V_b’nin R_b ile orantılı arttığını (akım kaynağı davranışı) doğrula.',
+    '4. R_yük’ü 8 Ω yap; I₁’in yarıya inmesiyle V_b’nin de yarıya indiğini göster (doğrusallık).',
+    '5. Kaynağı bir DC kaynakla değiştir: indüklenen gerilim olmadığından gerçek bir akım trafosunun çıkışı sıfırdır (bu modelde ideal oran alındığı için DC’de de oran gösterilir; sonucu Faraday yasasıyla yorumla).',
+    '6. R_b’yi çıkar ve uyarıyı oku: sekonderin açık devre tehlikesini açıkla.',
+  ],
+  expected: [
+    EXP,
+    ['I₁ (4 Ω)', `${fmt(CT.Ip(), 3)} A`, `${fmt(S.ct.ip, 3)} A`],
+    ['V_b (33 Ω)', `${fmt(CT.Vb(33) * 1000, 1)} mV`, `${fmt(S.ct.vb33, 1)} mV`],
+    ['V_b (100 Ω)', `${fmt(CT.Vb(100) * 1000, 1)} mV`, `${fmt(S.ct.vb100, 1)} mV`],
+    ['I₁ (8 Ω)', `${fmt(CT.Ip(8), 3)} A`, `${fmt(S.ct.ip8, 3)} A`],
+    ['V_b (8 Ω yük, 100 Ω)', `${fmt(CT.Vb(100, 8) * 1000, 1)} mV`, `${fmt(S.ct.vb8, 1)} mV`],
+  ],
+  questions: [
+    'İletken kıskaçtan iki kez geçirilirse (2 sarım) V_b nasıl değişir? Küçük akımları ölçmek için bu neden kullanılır?',
+    'Faz ve nötrü birlikte kıskaçtan geçirirsen ne okursun? Kaçak akım rölesi bu ilkeyi nasıl kullanır?',
+    'Çıkışı Arduino ADC’sine bağlamak için VCC/2 ofset devresini tasarla; 30 A’de ADC tepe-tepe sayımı kaç olur?',
+    'Akım trafosunun sekonderi neden kısa devre güvenli, açık devre tehlikelidir? Gerilim trafosunda durum neden tersidir?',
+    'Çekirdeğin sınırlı mıknatıslanma endüktansı düşük frekansta oran hatasına nasıl yol açar?',
+  ],
+};
+
+// ------------------------------------------------------------------ 9. Hall
+const HAL_REPORT = {
+  aim: 'Lorentz kuvvetine dayanan Hall etkisini kullanan ACS712 akım sensörüyle bir elektromıknatısın akımını yalıtımlı olarak ölçmek; Arduino ile sıfır ayarı, ortalama alma ve 10 bitlik ADC’nin akım çözünürlüğünü incelemek.',
+  theory: [
+    'Lorentz kuvveti F = q(v × B): B alanında akan taşıyıcılar levhanın bir yanına itilir, enine Hall gerilimi oluşur',
+    'Hall gerilimi V_H = I·B/(n·q·t); küçük taşıyıcı yoğunluklu (yarı iletken) ince levhada ölçülebilir büyüklüktedir',
+    'ACS712: ölçülen akım entegre içindeki bakır yoldan geçer, oluşturduğu B ∝ I alanı Hall elemanınca algılanır: OUT = VCC/2 + 185 mV/A·I',
+    'ADC çözünürlüğü ΔI = (5 V/1023)/0,185 V/A ≈ 26 mA; ortalama alma gürültüyü azaltır, nicelemeyi azaltmaz',
+  ],
+  design: [
+    HDR,
+    ['Elektromıknatıs', '12 V, 40 Ω', `I = 12/40 = ${fmt(HAL.I(1), 3)} A, P = 3,6 W`],
+    ['OUT (bir / iki mıknatıs)', `${fmt(HAL.out(HAL.I(1)), 4)} V ; ${fmt(HAL.out(HAL.I(2)), 4)} V`, '2,5 V + 0,185·I'],
+    ['1 LSB', `${fmt(HAL.lsb * 1000, 1)} mA`, '5/1023/0,185'],
+    ['Sıfır ayarı', 'açılışta 100 örnek', 'Sensör ofseti ve VCC’deki küçük sapmalar yok edilir'],
+    ['Örnek V_H (1 mA, 50 mT, n = 10²² m⁻³, t = 1 µm)', `${fmt(HAL.VH.v * 1000, 1)} mV`, 'I·B/(nqt): yükseltme gerektirir'],
+  ],
+  procedure: [
+    '1. Programı çalıştır; şalterler açıkken seri monitörde sıfır değerini ve I ≈ 0 A’yı gör.',
+    '2. EM1 şalterini kapat; seri monitördeki I’yı ve V_OUT multimetresini oku.',
+    '3. EM2’yi de kapat; akımın iki katına çıktığını doğrula.',
+    '4. Ham ADC değerinin kaç sayım değiştiğini not et; çözünürlüğün neden ≈ 26 mA olduğunu açıkla.',
+    '5. Besleme gerilimini 6 V’a indir ve ölçümü tekrarla; I–OUT doğrusunu çiz.',
+    '6. Kodu ACS712-20A (100 mV/A) için uyarla ve çözünürlüğü karşılaştır.',
+  ],
+  expected: [
+    EXP,
+    ['Sıfır (ham ADC)', `${HAL.zero} sayım (VCC tam 5 V ise)`, `${S.hal.zero} sayım`],
+    ['V_OUT (EM1)', `${fmt(HAL.out(HAL.I(1)), 3)} V`, `${fmt(S.hal.v1, 3)} V`],
+    ['I okunan (EM1)', `${fmt(HAL.I(1), 3)} A ± 1 LSB`, `${fmt(S.hal.i1, 3)} A (ham ${S.hal.n1})`],
+    ['V_OUT (EM1 + EM2)', `${fmt(HAL.out(HAL.I(2)), 3)} V`, `${fmt(S.hal.v2, 3)} V`],
+    ['I okunan (EM1 + EM2)', `${fmt(HAL.I(2), 3)} A ± 1 LSB`, `${fmt(S.hal.i2, 3)} A (ham ${S.hal.n2})`],
+  ],
+  questions: [
+    'Hall gerilimi neden metallerde çok küçük, yarı iletkenlerde büyüktür? Hall katsayısının işareti neyi gösterir?',
+    'Sensör yerine 0,1 Ω şönt kullanılsaydı yalıtım ve kayıp açısından ne değişirdi?',
+    'Elektromıknatısın tutma kuvveti akımın karesiyle neden orantılıdır (F ∝ B²)?',
+    'Çözünürlüğü artırmak için ADC referansını (AREF) 2,5 V’ta tutmak neden işe yaramaz, hangi yöntem işe yarar (fark yükselteci, ADS1115)?',
+    'Elektromıknatıs söndürülürken akım neden ani kesilemez? Bobine paralel diyotun görevi nedir?',
+  ],
+};
+
+// ------------------------------------------------------------------ 10. kapasitif besleme
+const CAPD_REPORT = {
+  aim: 'Maxwell’in yer değiştirme akımı kavramıyla kondansatörden “geçen” AC akımı açıklamak; trafosuz kapasitif beslemede X2 kondansatörün reaktansıyla LED akımını sınırlamak ve DC akımın I = 4fC(V_p − V_dc′) bağıntısına uyduğunu ölçmek.',
+  theory: [
+    'Ampère–Maxwell: ∮H·dl = I + ε·dΦ_E/dt; kondansatör plakaları arasında iletim akımı yerine yer değiştirme akımı i_D = C·dv/dt akar',
+    'Sinüs gerilimde I_C = V/X_C = ωCV: kondansatör güç harcamadan akımı sınırlar (reaktif düşürücü)',
+    'Köprü ve çıkış V_dc′ iken her yarım periyotta kondansatör −(V_p − V_dc′)’dan +(V_p − V_dc′)’ya dolar: Q = 2C(V_p − V_dc′) → I_dc = 4fC(V_p − V_dc′)',
+    'Çıkış gerilimi şebekeye göre küçük olduğu için devre bir akım kaynağıdır; yük açılırsa gerilim yükselir, zener korur',
+  ],
+  design: [
+    HDR,
+    ['C_X2 ; X_C', `220 nF ; ${fmt(CAPD.Xc / 1000, 2)} kΩ`, '50 Hz’te 1/(ωC)'],
+    ['I_C (çıkış kısa devre, RMS)', `${fmt(CAPD.Iac * 1000, 2)} mA`, '230/|R_s + X_C|'],
+    ['V_dc′', `3 × 1,9 V + I·220 Ω + 2 × 0,7 V ≈ ${fmt(CAPD.VdcTh + 1.4, 2)} V`, 'Kırmızı LED, R_LED ve iki köprü diyodu'],
+    ['I_dc (kuram)', `${fmt(CAPD.IdcTh * 1000, 2)} mA`, '4fC(V_p − V_dc′)'],
+    ['C_f ; DZ', '470 µF / 25 V ; 12 V', 'LED akımı dalgalanmasın; LED kopunca çıkışı sınırla'],
+    ['R_s ; R_boşaltma', '100 Ω ; 1 MΩ', 'Açılış darbesi; fiş çekilince X2’nin boşalması (τ = 0,22 s)'],
+  ],
+  procedure: [
+    '1. Simülasyonu başlat; V_Rs multimetresinden kondansatör akımının RMS değerini (1 mV = 10 µA) oku.',
+    '2. V_dc’yi ve I_LED’i oku; I_LED birkaç periyot boyunca ortalanmalıdır (ampermetre anlık değer gösterir).',
+    '3. V_dc′ = V_dc + 2V_D ile I_dc = 4fC(V_p − V_dc′)’yi hesapla, ölçümle karşılaştır.',
+    '4. C_X2’yi 0,47 µF yap; LED akımının yaklaşık iki katına çıktığını göster (LED akım sınırına dikkat).',
+    '5. Bir LED’i söküp (açık devre) zenerin çıkışı nasıl sınırladığını gözle.',
+    '6. Devreye neden trafo yalıtımı olmadığını, dokunma güvenliğini ve X2 sınıfının önemini rapora yaz.',
+  ],
+  expected: [
+    EXP,
+    ['I_C (RMS)', `${fmt(CAPD.Irms(CAPD.VdcTh + 1.4) * 1000, 2)} mA`, `${fmt(S.capd.ic, 2)} mA`],
+    ['V_dc', `${fmt(CAPD.VdcTh, 2)} V`, `${fmt(S.capd.vdc, 2)} V`],
+    ['I_LED (ortalama)', `${fmt(CAPD.IdcTh * 1000, 2)} mA`, `${fmt(S.capd.idc, 2)} mA`],
+  ],
+  questions: [
+    'Kondansatörün dielektriğinden yük geçmediği halde devrede akım nasıl sürekli olur? Yer değiştirme akımını plakalar arasındaki E alanıyla ifade et.',
+    'Bu beslemenin görünür gücü ile LED’lere aktarılan gücü karşılaştır; güç faktörü neden çok düşüktür?',
+    'X2 yerine sıradan bir polyester kondansatör kullanılırsa ne tür bir arıza riski doğar?',
+    '60 Hz şebekede aynı devre kaç mA verir?',
+    'Devrenin hiçbir noktası toprağa göre güvenli değildir; neden? Bu devreyle beslenen bir Arduino’ya USB bağlamak neden tehlikelidir?',
+  ],
+};
+
+// ------------------------------------------------------------------ 11. empedans uydurma
+const IMP_REPORT = {
+  aim: 'Transformatörün empedans dönüştürme özelliğini (Z₁ = Z₂/n²) kullanarak 50 Ω çıkışlı bir kaynaktan 8 Ω’luk hoparlöre aktarılan gücü en büyük yapmak; sarım oranının güce etkisini ölçmek.',
+  theory: [
+    'İdeal trafo: V₂ = n·V₁, I₂ = I₁/n (n = N₂/N₁) → primerden görülen yük Z₁ = Z₂/n²',
+    'En büyük güç aktarımı: yansıyan yük kaynak direncine eşit → n_opt = √(R_yük/R_kaynak)',
+    'Gerçek trafo: sargı dirençleri R_p, R_s seri; mıknatıslanma endüktansı L_m primere paralel (düşük frekansta yükü şöntler)',
+    'Kaynağa doğrudan bağlanan 8 Ω, 50 Ω’un yanında küçük kalır: gücün büyük kısmı kaynağın iç direncinde harcanır',
+  ],
+  design: [
+    HDR,
+    ['Kaynak', '5 V tepe, 1 kHz, 50 Ω', `P_max = V²/(4R_g) = ${fmt(IMP.Pmax * 1000, 1)} mW`],
+    ['Trafo modeli', 'R_p = 0,5 Ω, R_s = 0,2 Ω, L_m = 2 H', `1 kHz’de ωL_m ≈ ${fmt((TAU * IMP.f * IMP.Lm) / 1000, 1)} kΩ (ihmal edilebilir)`],
+    ['n_opt', fmt(IMP.nopt, 3), '√((R_s + 8)/(50 + R_p))'],
+    ['Trafosuz', `${fmt(IMP.Pdirect * 1000, 1)} mW`, 'Hoparlör doğrudan jeneratöre'],
+    ['n = 0,5 (2:1)', `${fmt(IMP.P(0.5) * 1000, 1)} mW`, 'Seçeneklerdeki en yakın oran; yansıyan yük ≈ 33 Ω'],
+  ],
+  procedure: [
+    '1. Trafo 2:1 (n = 0,5) iken hoparlör gerilimini oku; P = V²/8 hesapla.',
+    '2. Trafoyu 1:1 yap ve ölçümü tekrarla (trafosuz duruma yakın).',
+    '3. Oranı 10:1 (n = 0,1) yap: yansıyan yük 800 Ω olur, güç düşer.',
+    '4. P–n eğrisini çiz; tepe noktasını n_opt ile karşılaştır.',
+    '5. Primer gerilimini de ölçerek primerden görülen empedansı (V₁/I₁) hesapla.',
+    '6. Frekansı 50 Hz’e düşür; L_m’nin yükü şöntlemeye başladığını ve gücün azaldığını göster.',
+  ],
+  expected: [
+    EXP,
+    ['P (n = 1)', `${fmt(IMP.P(1) * 1000, 1)} mW`, `${fmt(S.imp.p1, 1)} mW`],
+    ['P (n = 0,5)', `${fmt(IMP.P(0.5) * 1000, 1)} mW`, `${fmt(S.imp.p05, 1)} mW`],
+    ['P (n = 0,4 ≈ n_opt)', `${fmt(IMP.P(0.4) * 1000, 1)} mW`, `${fmt(S.imp.p04, 1)} mW`],
+    ['P (n = 0,1)', `${fmt(IMP.P(0.1) * 1000, 1)} mW`, `${fmt(S.imp.p01, 1)} mW`],
+  ],
+  questions: [
+    'Lambalı yükselteçlerde çıkış trafosu neden zorunludur? Tipik 5 kΩ çıkış empedansı için n ne olmalıdır?',
+    'En büyük güç aktarımında verim %50’dir; ses yükselteçlerinde neden bunun yerine düşük çıkış empedansı tercih edilir?',
+    'Mıknatıslanma endüktansı bas frekanslarını nasıl kısar? Alt kesim frekansını hesapla.',
+    '100 V hat ses sistemlerinde trafolar neden kullanılır?',
+    'Trafonun sargı dirençleri n_opt’u neden biraz değiştirir?',
+  ],
+};
+
+// ------------------------------------------------------------------ 12. dinamik fren
+const BRK_REPORT = {
+  aim: 'DC motorun zıt EMK’sını eşdeğer devre üzerinde ölçmek; besleme kesildikten sonra motoru üreteç olarak bir fren direncine bağlayıp (dinamik frenleme) kinetik enerjinin dirençte harcanmasını ve hızın üstel azalmasını serbest durmayla karşılaştırmak.',
+  theory: [
+    'Zıt EMK E = K·ω; endüvi denklemi V = R_a·I + E; moment T = K·I',
+    'Mekanik taraf elektrik eşdeğerine çevrilir: J ↔ C = J/K², viskoz sürtünme B ↔ R_B = K²/B; E kondansatör gerilimidir',
+    'Dinamik frende makine üreteç olur: I = −E/(R_a + R_fren), fren momenti T = K·I hızla orantılı',
+    'Hız üstel azalır: τ_fren = ((R_a + R_fren) ∥ R_B)·C; serbest durmada τ = R_B·C = J/B çok daha uzundur',
+  ],
+  design: [
+    HDR,
+    ['V ; R_a ; K', '5 V ; 2 Ω ; 0,02 V·s/rad', `Kalkış akımı V/R_a = ${fmt(BRK.Istart, 1)} A`],
+    ['C = J/K² ; R_B = K²/B', `${fmt(BRK.C, 1)} F ; ${fmt(BRK.RB, 0)} Ω`, 'J = 4·10⁻⁴ kg·m², B = 10⁻⁵ N·m·s'],
+    ['Kalıcı E ; ω', `${fmt(BRK.E0, 3)} V ; ${fmt(BRK.rpm0, 0)} dev/dk`, `E = V·R_B/(R_a + R_B), ω = E/K`],
+    ['Kinetik enerji', `${fmt(BRK.Wk, 2)} J`, '½Jω² (= ½CE²)'],
+    ['R_fren ; ilk fren akımı', `3,3 Ω ; ${fmt(BRK.Ib0, 3)} A`, `İlk fren momenti ${fmt(BRK.Tb0 * 1000, 1)} mN·m`],
+    ['τ_fren ; τ_serbest', `${fmt(BRK.tauBrake, 2)} s ; ${fmt(BRK.tauCoast, 0)} s`, `%10 hıza iniş: ${fmt(BRK.t10(BRK.tauBrake), 1)} s ve ${fmt(BRK.t10(BRK.tauCoast), 0)} s`],
+  ],
+  procedure: [
+    '1. Anahtar “Sür” konumunda motorun hızlanmasını izle; E’nin oturmasını (≈ 5τ) bekle ve E ile I_a’yı oku.',
+    '2. Anahtarı “Fren”e al: I_a’nın işaret değiştirdiği andaki değerini oku (motor üreteç oldu).',
+    '3. Frenden 2 s ve 5 s sonra E’yi oku; ln(E) – t doğrusunun eğiminden τ_fren’i bul.',
+    '4. Deneyi “Fren direnci bağlı” anahtarı açıkken tekrarla (serbest durma); τ’yı karşılaştır.',
+    '5. R_fren’i 1 Ω yap: fren daha hızlı ama ilk akım daha büyük; R_a’daki güç sınırını yorumla.',
+    '6. Frende dirençte harcanan enerjiyi ∫I²R dt ile hesaplayıp ½CE² ile karşılaştır.',
+  ],
+  expected: [
+    EXP,
+    ['E (kalıcı)', `${fmt(BRK.E0, 3)} V`, `${fmt(S.brk.e0, 3)} V`],
+    ['I_a (ilk fren anı)', `${fmt(BRK.Ib0, 3)} A`, `${fmt(S.brk.ib, 3)} A`],
+    ['E (frenden 2 s sonra)', `${fmt(BRK.E(2, BRK.tauBrake), 3)} V`, `${fmt(S.brk.e2, 3)} V`],
+    ['E (frenden 5 s sonra)', `${fmt(BRK.E(5, BRK.tauBrake), 3)} V`, `${fmt(S.brk.e5, 3)} V`],
+    ['E (serbest, 5 s sonra)', `${fmt(BRK.E(5, BRK.tauCoast), 3)} V`, `${fmt(S.brk.c5, 3)} V`],
+  ],
+  questions: [
+    'Dinamik frende hız sıfıra yaklaştıkça fren momenti neden azalır? Tam durdurmak için ne gerekir?',
+    'Rejeneratif frenle dinamik freni karşılaştır: enerji nereye gider, hangi koşulda mümkündür?',
+    'Ters akımla frenleme (plugging) anında akım neden kalkış akımının yaklaşık iki katıdır?',
+    'Asansör ve trenlerde fren dirençleri neden büyük soğutuculu yapılır?',
+    'Eşdeğer devrede R_B’nin mekanik anlamı nedir? Sürtünme sıfır olsaydı serbest durma ne kadar sürerdi?',
+  ],
+};
+
+// ------------------------------------------------------------------ 13. hız denetimi
+const SPD_REPORT = {
+  aim: 'Serbest uyarmalı DC motorun hızını iki yolla düşürmek — endüviye seri direnç eklemek (reostatik) ve endüvi gerilimini azaltmak — ve iki yöntemin yük altında hız düşümünü ve verimini karşılaştırmak.',
+  theory: [
+    'Hız–moment: ω = V/K − (R_a + R_seri)·T/K²; eğim toplam endüvi direncine bağlıdır',
+    'Gerilimle denetim eğriyi paralel kaydırır (eğim değişmez); reostatik denetim eğimi büyütür: yük artınca hız çok düşer',
+    'Eşdeğer devre: C = J/K², viskoz yük R_y = K²/b; E = K·ω gerilimi hızın ölçüsüdür, yük momenti T = K·E/R_y',
+    'Reostatik yöntemde R_seri’deki I²R kaybı ısıdır; gerilim (PWM/kıyıcı) denetimi bu kaybı önler',
+  ],
+  design: [
+    HDR,
+    ['R_a ; K', '1 Ω ; 0,05 V·s/rad', 'Eşdeğer devre, C = 10 000 µF'],
+    ['Hafif / ağır yük', `R_y = 47 Ω ; 47 ∥ 15 = ${fmt(SPD.Rheavy, 2)} Ω`, 'Ağır yükte moment ≈ 3 kat'],
+    ['A: reostatik', '12 V + R_seri 4,7 Ω', `Hafif yükte ${fmt(SPD.A.light, 2)} V → ${fmt(SPD.rpm(SPD.A.light), 0)} dev/dk`],
+    ['B: gerilimle', `${fmt(SPD.VB, 2)} V, R_seri baypas`, 'Hafif yükte aynı hız olacak biçimde seçildi'],
+    ['Ağır yükte R_seri kaybı', `${fmt(SPD.Pser, 2)} W`, 'I_a²·R_seri'],
+    ['Ağır yükte verim (A / B)', `%${fmt(SPD.etaA * 100, 0)} / %${fmt(SPD.etaB * 100, 0)}`, 'Mekanik güç / kaynaktan çekilen güç'],
+  ],
+  procedure: [
+    '1. A yöntemi: baypas açık, besleme 12 V, “Ağır yük” açık. E’yi ve I_a’yı oku; hızı ω = E/K’dan hesapla.',
+    '2. “Ağır yük”ü kapat; E’nin düştüğü yeni değeri oku ve hız düşümünü yüzde olarak hesapla.',
+    `3. B yöntemi: baypası kapat, beslemeyi ${fmt(SPD.VB, 2)} V yap. Ağır yükte E’yi oku.`,
+    '4. “Ağır yük”ü aç; hafif yükte A ile aynı hıza geldiğini doğrula.',
+    '5. İki yöntem için T–ω noktalarını aynı grafiğe çiz; eğimleri karşılaştır.',
+    '6. Her iki yöntemde ağır yükte kaynaktan çekilen gücü ve mekanik gücü (E²/R_y) hesaplayıp verimi karşılaştır.',
+  ],
+  expected: [
+    EXP,
+    ['E (A, hafif yük)', `${fmt(SPD.A.light, 2)} V`, `${fmt(S.spd.al, 2)} V`],
+    ['E (A, ağır yük)', `${fmt(SPD.A.heavy, 2)} V (düşüm %${fmt(SPD.drop(SPD.A), 1)})`, `${fmt(S.spd.ah, 2)} V`],
+    ['E (B, hafif yük)', `${fmt(SPD.B.light, 2)} V`, `${fmt(S.spd.bl, 2)} V`],
+    ['E (B, ağır yük)', `${fmt(SPD.B.heavy, 2)} V (düşüm %${fmt(SPD.drop(SPD.B), 1)})`, `${fmt(S.spd.bh, 2)} V`],
+  ],
+  questions: [
+    'Reostatik denetim eski tramvaylarda neden kullanılırdı? Bugün neden yerini kıyıcılara bıraktı?',
+    'Gerilimle denetimde bile hız yükle biraz düşer; bunu geri beslemeyle (IR kompanzasyon, takometre) nasıl giderirsin?',
+    'Alan zayıflatma ile hız anma hızının üstüne nasıl çıkarılır? Moment nasıl değişir?',
+    'Kalkışta R_seri’nin yararı nedir? Kalkış akımını 3 A ile sınırlamak için kaç Ω gerekir?',
+    'T–ω eğrilerini kullanarak ağır yükteki çalışma noktasını grafik olarak bul.',
+  ],
+};
+
+// ------------------------------------------------------------------ 14. PWM
+const PWM_REPORT = {
+  aim: 'Bir DC motoru üst taraf P-MOSFET ve serbest geçiş diyoduyla PWM sürmek; endüvi endüktansı sayesinde akımın sürekli kaldığını, ortalama akımın doluluk oranıyla, dalgalanmanın D(1 − D)/(L·f) ile değiştiğini ölçmek.',
+  theory: [
+    'Anahtar iletimdeyken L·di/dt = V − R·i (akım yükselir); kesimdeyken akım diyottan döner: L·di/dt = −V_D − R·i',
+    'Ortalama motor gerilimi ≈ D·V − (1 − D)·V_D; ortalama akım I_ort = V_ort/R',
+    'τ = L/R ≫ T olduğunda dalgalanma ΔI ≈ V·D(1 − D)/(L·f); en büyüğü D = 0,5’te',
+    'Serbest geçiş diyodu olmasaydı kesimde L·di/dt anahtarı yüksek gerilimle zorlar (endüktif tepe)',
+  ],
+  design: [
+    HDR,
+    ['V ; f', '12 V ; 1 kHz', 'Kapı 0/12 V kare: P-MOSFET kapı LOW iken iletir, D = 1 − görev oranı'],
+    ['R_m ; L_a ; R_şönt', '4 Ω ; 22 mH (0,5 Ω) ; 1 Ω', `τ = L/R = ${fmt(PWM.tau * 1000, 1)} ms ≫ T = 1 ms`],
+    ['V_D (1N5819, ≈ 1 A)', `${fmt(PWM.VD, 2)} V`, 'Schottky: küçük ileri gerilim, hızlı'],
+    ['I_ort (D = 0,5)', `${fmt(PWM.d50.avg, 3)} A`, '(D·V − (1 − D)V_D)/R'],
+    ['ΔI (D = 0,5)', `${fmt(PWM.d50.dI * 1000, 0)} mA`, `Üstel çözüm; yaklaşık formül ${fmt(PWM.d50.dIapprox * 1000, 0)} mA`],
+  ],
+  procedure: [
+    '1. D = 0,5’te CH1’de anahtar çıkışını (drain), CH2’de şönt gerilimini (motor akımı, 1 V = 1 A) gözle.',
+    '2. Akımın tepe ve dip değerlerini, ortalamasını ölç; kuramla karşılaştır.',
+    '3. Kesimdeki drain geriliminin ≈ −V_D olduğunu doğrula: akım diyottan dönüyor.',
+    '4. Görev oranını %75 (D = 0,25) ve %25 (D = 0,75) yap; ortalama akımın D ile doğrusal değiştiğini göster.',
+    '5. Üç D değerinde ΔI’yı ölç ve D(1 − D) ile orantılı olduğunu göster.',
+    '6. Frekansı 5 kHz’e çıkar: ΔI’nın beşte birine indiğini doğrula.',
+  ],
+  expected: [
+    EXP,
+    ['i_min ; i_max (D = 0,5)', `${fmt(PWM.d50.imin, 3)} ; ${fmt(PWM.d50.imax, 3)} A`, `${fmt(S.pwm.min50, 3)} ; ${fmt(S.pwm.max50, 3)} A`],
+    ['I_ort (D = 0,5)', `${fmt(PWM.d50.avg, 3)} A`, `${fmt(S.pwm.avg50, 3)} A`],
+    ['I_ort (D = 0,25)', `${fmt(PWM.d25.avg, 3)} A`, `${fmt(S.pwm.avg25, 3)} A`],
+    ['I_ort (D = 0,75)', `${fmt(PWM.d75.avg, 3)} A`, `${fmt(S.pwm.avg75, 3)} A`],
+    ['ΔI (D = 0,25 ve 0,75)', `${fmt(PWM.d25.dI * 1000, 0)} mA`, `${fmt(S.pwm.dI25, 0)} ; ${fmt(S.pwm.dI75, 0)} mA`],
+  ],
+  questions: [
+    'Gerçek motorda dönen rotorun zıt EMK’sı ortalama akımı nasıl değiştirir? Yüksüz motorda I_ort neden çok küçüktür?',
+    'PWM frekansı neden genellikle 20 kHz’in üstünde seçilir? Çok yüksek frekansın sakıncası nedir?',
+    'Diyot yerine ikinci bir MOSFET (senkron doğrultma) kullanılırsa kayıplar nasıl değişir?',
+    'H-köprüde yön değiştirirken ölü zaman (dead time) neden gereklidir?',
+    'Akım süreksiz (DCM) hale gelmesi için L en çok kaç mH olmalıdır (D = 0,25)?',
+  ],
+};
+
+// ------------------------------------------------------------------ 15. KV
+const KV_REPORT = {
+  aim: 'Fırçasız DC motorun ESC ile elektronik komütasyonla sürülmesini incelemek; üç gaz kademesinde devir, faz akımı ve pil gerilimini ölçüp zıt EMK sabitini (KV) yük altında E = V_m − I·R_m bağıntısıyla hesaplamak.',
+  theory: [
+    'ESC, rotor konumuna göre (sensörsüz: boştaki fazın zıt EMK’sından) üç fazı sırayla anahtarlar; ortalama faz gerilimi V_m ≈ 0,985·D·V_pil',
+    'Motor eşdeğeri DC motorunkiyle aynıdır: V_m = R_m·I + E, E = n/KV (n dev/dk), moment T = K_t·(I − I₀)',
+    'Yüksüz devir KV·V_m değildir: pervane momenti ∝ n² olduğu için akım ve R_m·I düşümü büyür',
+    'Ölçülen n, I ve V_m ile KV = n/(V_m − I·R_m) yükten bağımsız çıkar',
+  ],
+  design: [
+    HDR,
+    ['Motor', `${KV.m.name}: R_m = ${fmt(KV.m.rm, 2)} Ω, I₀ = ${fmt(KV.m.i0, 1)} A`, `En çok ${KV.m.imax} A, 3–4S`],
+    ['Pervane ; pil', `${KV.p.name} ; 4S, 16 V (R_i = 26 mΩ)`, 'F450 sınıfı çok rotorlu tipik takım'],
+    ['Gaz kademeleri', `${KV.us.join(' / ')} µs`, `D = ${KV.pts.map((p) => fmt(p.D, 3)).join(' / ')} (ESC: (µs − 1020)/980)`],
+    ['V_m (orta kademe)', `${fmt(KV.pts[1].Vm, 2)} V`, '0,985·D·V_pil (sarkma dahil)'],
+    ['Beklenen itki (üst kademe)', `${fmt(KV.pts[2].thrust, 0)} g`, 'Pervane katsayılarından'],
+  ],
+  procedure: [
+    '1. Programı yükle; ESC açılışta 1000 µs’yi görüp silahlanır, ardından kademeler 3’er saniye uygulanır.',
+    '2. Her kademede motor kartından devri ve faz akımını, ESC kartından pil gerilimini ve gazı oku.',
+    '3. V_m = 0,985·D·V_pil ve E = V_m − I·R_m hesapla; KV = n/E’yi bul.',
+    '4. Üç kademedeki KV değerlerini karşılaştır; yükten bağımsız olduğunu göster.',
+    '5. n’yi V_m’ye karşı çiz; doğrunun eğiminin KV’den neden küçük olduğunu açıkla.',
+    '6. Pervaneyi 7035’e değiştir; akım ve devrin nasıl değiştiğini ölç.',
+  ],
+  expected: [
+    EXP,
+    ...KV.pts.map((p, i) => [`${KV.us[i]} µs: n ; I`, `${fmt(p.rpm, 0)} dev/dk ; ${fmt(p.I, 2)} A`, `${S.kv.rpm[i]} dev/dk ; ${fmt(S.kv.I[i], 2)} A`]),
+    ['KV (n/E)', `${KV.m.kv} dev/dk/V`, `${S.kv.kv} dev/dk/V`],
+  ],
+  questions: [
+    'Sensörsüz ESC motor dururken rotor konumunu neden bilemez? Kalkışta nasıl çözer?',
+    'Aynı stator boyutunda düşük KV’li motor neden büyük pervaneyle daha verimlidir?',
+    'K_t = 60/(2π·KV) bağıntısını türet; bu motorun moment sabiti kaç N·m/A’dir?',
+    'Pil sarkması ölçülen KV’yi etkiler mi? Neden?',
+    'Fırçalı DC motora göre fırçasız motorun komütasyon ve ömür açısından üstünlükleri nelerdir?',
+  ],
+};
+
+const NM = PROJECTS.map((p) => p.name);
+
 /** lvl 1–3 projeler (bu partide yok: hepsi üniversite föylü) */
 export const META = {};
+
 /** Üniversite grubundaki föylü projeler (projects.js'te uni() ile lvl 4 olur) */
-export const UNI_META = {};
+export const UNI_META = {
+  [NM[0]]: {
+    lesson: 'l23-lti',
+    desc: `Arduino, A0’ı 10 ms’de bir örnekleyip 8 örnekli hareketli ortalamayı hesaplar: kare dalganın her kenarında adım cevabı (${FIR.N} basamaklı, ${FIR.rise} ms’lik rampa) ve farkından dürtü cevabı h[n] ≈ 1023/8 seri monitöre yazılır.`,
+    report: FIR_REPORT,
+  },
+  [NM[1]]: {
+    lesson: 'l23-fourier',
+    desc: `±5 V, 300 Hz kare dalga 100 mH / 1 µF süzgeçten (f₀ ≈ ${fmt(SQF.f0, 0)} Hz) geçince temel bileşen (≈ ${fmt(SQF.a1, 1)} V tepe) kalır; THD %${fmt(SQF.thdIn * 100, 0)}’den ≈ %${fmt(SQF.thdOut * 100, 0)}’ye düşer.`,
+    report: SQF_REPORT,
+  },
+  [NM[2]]: {
+    lesson: 'l23-bode',
+    desc: `10 kΩ ∥ 100 nF ve 1 kΩ’luk ağ f_z ≈ ${fmt(LEAD.fz, 0)} Hz’te sıfır, f_p ≈ ${fmt(LEAD.fp, 0)} Hz’te kutup verir: ${fmt(LEAD.fm, 0)} Hz’te ≈ ${fmt(LEAD.phm, 0)}° faz ilerlemesi ölçülür.`,
+    report: LEAD_REPORT,
+  },
+  [NM[3]]: {
+    lesson: 'l23-ikinci',
+    desc: `L = 1 H (kütle), C = 4,7 µF (yay) ve amortisör direnciyle çeyrek araç modeli: yumuşak ayarda ζ ≈ ${fmt(SUS.zs, 2)} ve %${fmt(SUS.Mp(SUS.zs) * 100, 0)} aşım, sert ayarda ζ ≈ ${fmt(SUS.zh, 2)} ve %${fmt(SUS.Mp(SUS.zh) * 100, 0)} aşım.`,
+    report: SUS_REPORT,
+  },
+  [NM[4]]: {
+    lesson: 'l23-ornekleme',
+    desc: `100 Hz’te örnekleyen Arduino 93 Hz’lik girişimi ${AAF.alias} Hz olarak görür; f_c ≈ ${fmt(AAF.fc, 0)} Hz’lik RC süzgeç örneklemeden önce genliği ≈ ${fmt(1 / AAF.Hm(AAF.f), 0)} kat bastırır (${fmt(AAF.pp(AAF.f, 0), 0)} → ${fmt(AAF.pp(AAF.f), 0)} sayım).`,
+    report: AAF_REPORT,
+  },
+  [NM[5]]: {
+    lesson: 'l24-gauss',
+    desc: `10/12 mm’lik 1 m boyunda eş eksenli elektrotlar boşken ≈ ${fmt(LVL.C0 * 1e12, 0)} pF, etanolle doluyken ≈ ${fmt(LVL.C(1) * 1e9, 1)} nF; sığa 1 kHz’lik bölücüyle ölçülüp seviyeye çevrilir.`,
+    report: LVL_REPORT,
+  },
+  [NM[6]]: {
+    lesson: 'l24-ampere',
+    desc: `200 sarım, 10 mm çaplı, 50 mm boyunda ferrit çubuk (μ_e = 100): L = μ₀μ_eN²A/l ≈ ${fmt(COIL.L * 1000, 1)} mH, R_w ≈ ${fmt(COIL.Rw, 1)} Ω. 1 kHz’de |Z| ≈ ${fmt(COIL.Z, 0)} Ω ölçülerek doğrulanır.`,
+    report: COIL_REPORT,
+  },
+  [NM[7]]: {
+    lesson: 'l24-faraday',
+    desc: `12 V / 4 Ω yükün ≈ ${fmt(CT.Ip(), 2)} A’lik akımı 1:2000 akım trafosundan 33 Ω yük direncinde ≈ ${fmt(CT.Vb(33) * 1000, 0)} mV’a çevrilir; V_b, R_b ile orantılıdır.`,
+    report: CT_REPORT,
+  },
+  [NM[8]]: {
+    lesson: 'l24-lorentz',
+    desc: `ACS712-05B (185 mV/A) 12 V / 40 Ω elektromıknatısların akımını yalıtımlı ölçer; Arduino sıfır ayarı yapıp 0,3 ve 0,6 A’yı ≈ ${fmt(HAL.lsb * 1000, 0)} mA çözünürlükle seri monitöre yazar.`,
+    report: HAL_REPORT,
+  },
+  [NM[9]]: {
+    lesson: 'l24-maxwell',
+    desc: `230 V / 50 Hz’ten 220 nF X2 kondansatör (X_C ≈ ${fmt(CAPD.Xc / 1000, 1)} kΩ), köprü ve 470 µF ile üç kırmızı LED’e ≈ ${fmt(CAPD.IdcTh * 1000, 0)} mA: I = 4fC(V_p − V_dc′).`,
+    report: CAPD_REPORT,
+  },
+  [NM[10]]: {
+    lesson: 'l25-trafo',
+    desc: `50 Ω çıkışlı kaynaktan 8 Ω hoparlöre doğrudan ≈ ${fmt(IMP.Pdirect * 1000, 0)} mW, 2:1 trafoyla ≈ ${fmt(IMP.P(0.5) * 1000, 0)} mW aktarılır; en iyi oran n = √(8/50) ≈ ${fmt(IMP.nopt, 2)}.`,
+    report: IMP_REPORT,
+  },
+  [NM[11]]: {
+    lesson: 'l25-zitemk',
+    desc: `Eşdeğer devrede (C = J/K² = 1 F, R_B = 40 Ω) motor ${fmt(BRK.rpm0, 0)} dev/dk’da döner; 3,3 Ω’luk fren direnciyle hız τ ≈ ${fmt(BRK.tauBrake, 1)} s ile, serbest durmada τ = ${fmt(BRK.tauCoast, 0)} s ile azalır.`,
+    report: BRK_REPORT,
+  },
+  [NM[12]]: {
+    lesson: 'l25-hizmoment',
+    desc: `Aynı başlangıç hızında (≈ ${fmt(SPD.rpm(SPD.A.light), 0)} dev/dk) yük üç katına çıkınca 4,7 Ω seri dirençli denetimde hız %${fmt(SPD.drop(SPD.A), 0)}, ${fmt(SPD.VB, 1)} V gerilimle denetimde yalnız %${fmt(SPD.drop(SPD.B), 0)} düşer.`,
+    report: SPD_REPORT,
+  },
+  [NM[13]]: {
+    lesson: 'l25-pwm',
+    desc: `12 V, 1 kHz PWM, P-MOSFET ve 1N5819 ile 4 Ω + 22 mH motor: D = 0,5’te ortalama ≈ ${fmt(PWM.d50.avg, 2)} A, dalgalanma ≈ ${fmt(PWM.d50.dI * 1000, 0)} mA; ΔI, D(1 − D) ile değişir.`,
+    report: PWM_REPORT,
+  },
+  [NM[14]]: {
+    lesson: 'l25-bldc',
+    desc: `Arduino ESC’ye ${KV.us.join(' / ')} µs gaz verir; 2212 920KV motor 10″ pervaneyle ${KV.pts.map((p) => fmt(p.rpm, 0)).join(' / ')} dev/dk döner. KV = n/(V_m − I·R_m) her kademede ≈ 920 çıkar.`,
+    report: KV_REPORT,
+  },
+};
+
 /** Proje adları ve açıklamalarının İngilizcesi (i18n-extra.js'e bağlı) */
+const EN_TEXT = [
+  ['Moving-average FIR filter: step and impulse response', `An Arduino samples A0 every 10 ms and computes an 8-sample moving average: on every square-wave edge the step response (${FIR.N} steps, a ${FIR.rise} ms ramp) and its difference, the impulse response h[n] ≈ 1023/8, are printed to the serial monitor.`],
+  ['Sine from a square wave: extracting the fundamental with an LC filter', `A ±5 V, 300 Hz square wave through a 100 mH / 1 µF filter (f₀ ≈ ${fe(SQF.f0, 0)} Hz) leaves the fundamental (≈ ${fe(SQF.a1, 1)} V peak); THD falls from ${fe(SQF.thdIn * 100, 0)} % to ≈ ${fe(SQF.thdOut * 100, 0)} %.`],
+  ['Phase-lead network: measuring Bode magnitude and phase', `A 10 kΩ ∥ 100 nF and 1 kΩ network has a zero at f_z ≈ ${fe(LEAD.fz, 0)} Hz and a pole at f_p ≈ ${fe(LEAD.fp, 0)} Hz: ≈ ${fe(LEAD.phm, 0)}° of phase lead is measured at ${fe(LEAD.fm, 0)} Hz.`],
+  ['Electrical analogue of a suspension: choosing damping with RLC', `Quarter-car model with L = 1 H (mass), C = 4.7 µF (spring) and a damper resistor: soft setting ζ ≈ ${fe(SUS.zs, 2)} with ${fe(SUS.Mp(SUS.zs) * 100, 0)} % overshoot, firm setting ζ ≈ ${fe(SUS.zh, 2)} with ${fe(SUS.Mp(SUS.zh) * 100, 0)} % overshoot.`],
+  ['Anti-aliasing RC filter: a 93 Hz interferer folding to 7 Hz', `An Arduino sampling at 100 Hz sees a 93 Hz interferer as ${AAF.alias} Hz; an RC filter with f_c ≈ ${fe(AAF.fc, 0)} Hz attenuates it ≈ ${fe(1 / AAF.Hm(AAF.f), 0)} times before sampling (${fe(AAF.pp(AAF.f, 0), 0)} → ${fe(AAF.pp(AAF.f), 0)} counts).`],
+  ['Capacitive liquid level sensor: capacitance of coaxial cylinders', `1 m long coaxial 10/12 mm electrodes measure ≈ ${fe(LVL.C0 * 1e12, 0)} pF empty and ≈ ${fe(LVL.C(1) * 1e9, 1)} nF full of ethanol; the capacitance is measured with a 1 kHz divider and converted to level.`],
+  ['Ferrite rod coil: design by Ampère’s law and reactance measurement', `200 turns on a 10 mm, 50 mm long ferrite rod (μ_e = 100): L = μ₀μ_eN²A/l ≈ ${fe(COIL.L * 1000, 1)} mH, R_w ≈ ${fe(COIL.Rw, 1)} Ω. Verified by measuring |Z| ≈ ${fe(COIL.Z, 0)} Ω at 1 kHz.`],
+  ['Measuring AC load current isolated with a current transformer (SCT-013-000)', `The ≈ ${fe(CT.Ip(), 2)} A current of a 12 V / 4 Ω load is turned into ≈ ${fe(CT.Vb(33) * 1000, 0)} mV across a 33 Ω burden by a 1:2000 current transformer; V_b is proportional to R_b.`],
+  ['Hall-effect current sensing: electromagnet current with an ACS712', `An ACS712-05B (185 mV/A) measures the current of 12 V / 40 Ω electromagnets isolated; the Arduino zeroes the offset and prints 0.3 and 0.6 A with ≈ ${fe(HAL.lsb * 1000, 0)} mA resolution.`],
+  ['Capacitive dropper: driving LEDs with the displacement current of an X2 capacitor', `From 230 V / 50 Hz a 220 nF X2 capacitor (X_C ≈ ${fe(CAPD.Xc / 1000, 1)} kΩ), a bridge and 470 µF feed three red LEDs with ≈ ${fe(CAPD.IdcTh * 1000, 0)} mA: I = 4fC(V_p − V_dc′).`],
+  ['Impedance matching with a transformer: maximum power into an 8 Ω speaker', `From a 50 Ω source an 8 Ω speaker gets ≈ ${fe(IMP.Pdirect * 1000, 0)} mW directly and ≈ ${fe(IMP.P(0.5) * 1000, 0)} mW through a 2:1 transformer; the best ratio is n = √(8/50) ≈ ${fe(IMP.nopt, 2)}.`],
+  ['Dynamic braking of a DC motor: back EMF and braking resistor', `In the equivalent circuit (C = J/K² = 1 F, R_B = 40 Ω) the motor runs at ${fe(BRK.rpm0, 0)} rpm; with a 3.3 Ω braking resistor the speed decays with τ ≈ ${fe(BRK.tauBrake, 1)} s, coasting with τ = ${fe(BRK.tauCoast, 0)} s.`],
+  ['Rheostatic or voltage control? Comparing DC motor speed control', `From the same starting speed (≈ ${fe(SPD.rpm(SPD.A.light), 0)} rpm), tripling the load drops the speed ${fe(SPD.drop(SPD.A), 0)} % with a 4.7 Ω series resistor but only ${fe(SPD.drop(SPD.B), 0)} % with ${fe(SPD.VB, 1)} V voltage control.`],
+  ['Motor current under PWM: freewheeling diode and current ripple', `12 V, 1 kHz PWM with a P-MOSFET and 1N5819 driving a 4 Ω + 22 mH motor: at D = 0.5 the average is ≈ ${fe(PWM.d50.avg, 2)} A with ≈ ${fe(PWM.d50.dI * 1000, 0)} mA ripple; ΔI varies with D(1 − D).`],
+  ['Measuring the KV of a brushless motor under load (920KV, 4S)', `An Arduino gives the ESC ${KV.us.join(' / ')} µs throttle; a 2212 920KV motor with a 10″ prop spins at ${KV.pts.map((p) => fe(p.rpm, 0)).join(' / ')} rpm. KV = n/(V_m − I·R_m) comes out ≈ 920 at every step.`],
+];
 export const EN = {};
+EN_TEXT.forEach(([en, enDesc], i) => {
+  EN[NM[i]] = en;
+  EN[UNI_META[NM[i]].desc] = enDesc;
+});
