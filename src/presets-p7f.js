@@ -1013,7 +1013,7 @@ function amChopper() {
 // ======================================================================================
 // 9. Kanal seçimi (l32-kanal): paralel LC tanklı iki kanallı alıcı ve Arduino sinyal seviyesi (S-metre)
 /** İki istasyon seri: A = 1 kHz, B = 2 kHz. R → tank (L ∥ C_A ya da C_B) → zarf dedektörü → A0 */
-export const CH = { fA: 1000, fB: 2000, amp: 2, R: 10000, L: 0.1, rL: 10, CA: 0.253e-6, CB: 0.0628e-6, Rd: 100000, Cd: 0.1e-6 };
+export const CH = { fA: 1000, fB: 2000, amp: 2, R: 10000, L: 0.1, rL: 10, CA: 0.253e-6, CB: 0.0628e-6, Rd: 1e6, Cd: 0.01e-6, Rsc: 1e6 };
 const cxz = {
   add: (a, b) => [a[0] + b[0], a[1] + b[1]],
   mul: (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]],
@@ -1024,10 +1024,10 @@ const cxz = {
   abs: (a) => Math.hypot(a[0], a[1]),
   inv: (a) => cxz.div([1, 0], a),
 };
-/** Tank empedansı: (r_L + jωL) ∥ 1/(jωC) ∥ R_d/2 (dedektörün yaklaşık AC yükü) */
+/** Tank empedansı: (r_L + jωL) ∥ 1/(jωC) ∥ R_d/2 (dedektörün yaklaşık AC yükü) ∥ 1 MΩ (osiloskop girişi) */
 CH.Zt = (f, C) => {
   const w = 2 * Math.PI * f;
-  const y = cxz.add(cxz.add(cxz.inv([CH.rL, w * CH.L]), [0, w * C]), [2 / CH.Rd, 0]);
+  const y = cxz.add(cxz.add(cxz.inv([CH.rL, w * CH.L]), [0, w * C]), [2 / CH.Rd + 1 / CH.Rsc, 0]);
   return cxz.inv(y);
 };
 /** Tank çıkışı / istasyon genliği (jeneratörlerin 2 × 50 Ω'u R'ye eklenir) */
@@ -1039,7 +1039,7 @@ CH.f0 = (C) => 1 / (2 * Math.PI * Math.sqrt(CH.L * C));
 CH.Q = (C) => {
   const w = 2 * Math.PI * CH.f0(C);
   const Rp = CH.L / (C * CH.rL);
-  return par(par(Rp, CH.Rd / 2), CH.R + 2 * GEN_R) / (w * CH.L);
+  return par(par(par(Rp, CH.Rd / 2), CH.Rsc), CH.R + 2 * GEN_R) / (w * CH.L);
 };
 CH.sel = {
   A: { want: CH.amp * CH.H(CH.fA, CH.CA), leak: CH.amp * CH.H(CH.fB, CH.CA), f0: CH.f0(CH.CA), Q: CH.Q(CH.CA) },
@@ -1812,8 +1812,8 @@ const CH_REPORT = {
     ['L ; r_L', '100 mH ; 10 Ω', 'Ses frekansında makul bobin'],
     ['C_A ; f₀', `253 nF ; ${fmt(CH.sel.A.f0, 0)} Hz`, '220 nF + 33 nF paralel'],
     ['C_B ; f₀', `62,8 nF ; ${fmt(CH.sel.B.f0, 0)} Hz`, '56 nF + 6,8 nF paralel'],
-    ['Q ; B (A / B)', `${fmt(CH.sel.A.Q, 1)} ; ${fmt(CH.sel.A.BW, 0)} Hz / ${fmt(CH.sel.B.Q, 1)} ; ${fmt(CH.sel.B.BW, 0)} Hz`, 'R = 10 kΩ, dedektör yükü R_d/2 dahil'],
-    ['Dedektör', '1N5819, 100 kΩ ∥ 100 nF', 'τ = 10 ms ≫ 1 ms'],
+    ['Q ; B (A / B)', `${fmt(CH.sel.A.Q, 1)} ; ${fmt(CH.sel.A.BW, 0)} Hz / ${fmt(CH.sel.B.Q, 1)} ; ${fmt(CH.sel.B.BW, 0)} Hz`, 'R = 10 kΩ; dedektör (R_d/2) ve osiloskop (1 MΩ) yükü dahil'],
+    ['Dedektör', '1N5819, 1 MΩ ∥ 10 nF', 'τ = 10 ms ≫ 1 ms; tankı az yükler (Q korunur)'],
   ],
   procedure: [
     '1. İki jeneratörü seri bağla (her biri 2 V tepe), toplamı 10 kΩ üzerinden tanka ver; kanal anahtarını A’ya al.',

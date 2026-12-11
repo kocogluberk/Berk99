@@ -40,7 +40,7 @@ function setup(name, edit) {
   const nums = (re, k) => {
     const l = serial(k).filter((q) => re.test(q)).at(-1);
     assert.ok(l, `${name}: ${re} satırı yok — ${serial(k).slice(-3).join(' | ')}`);
-    return [...l.matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => parseFloat(m[0]));
+    return [...l.matchAll(/(?<![A-Za-z_])-?\d+(?:\.\d+)?/g)].map((m) => parseFloat(m[0]));
   };
   /** Osiloskobun son T saniyesindeki kanal örnekleri */
   const win = (ch, T, label) => {
@@ -192,16 +192,16 @@ test('RC merdiveni: Euler ve RK4 programda doğru, ölçülen v1/v2 kapalı çö
   const rk = x.nums(/^RK4: /);
   const [v1, v2] = x.nums(/^Olcum: /);
   log('lad', { eu, rk, v1, v2 });
-  close(eu[1], LAD.eu[0], 0.002, 'Euler v1');
-  close(eu[2], LAD.eu[1], 0.002, 'Euler v2');
-  close(rk[2], LAD.rk[1], 0.002, 'RK4 v2');
-  assert.ok(Math.abs(rk[2] - LAD.ex[1]) < Math.abs(eu[2] - LAD.ex[1]) / 10, 'RK4 Euler’den çok daha doğru');
+  close(eu[0], LAD.eu[0], 0.002, 'Euler v1');
+  close(eu[1], LAD.eu[1], 0.002, 'Euler v2');
+  close(rk[1], LAD.rk[1], 0.002, 'RK4 v2');
+  assert.ok(Math.abs(rk[1] - LAD.ex[1]) < Math.abs(eu[1] - LAD.ex[1]) / 10, 'RK4 Euler’den çok daha doğru');
   near(v1, LAD.ex[0], 0.01, 'ölçülen v1');
   near(v2, LAD.ex[1], 0.01, 'ölçülen v2');
   near(v1, S.lad.v1, 0.002, 'föy v1');
   near(v2, S.lad.v2, 0.002, 'föy v2');
-  close(eu[2], S.lad.eu, 0.001, 'föy Euler');
-  close(rk[2], S.lad.rk, 0.001, 'föy RK4');
+  close(eu[1], S.lad.eu, 0.001, 'föy Euler');
+  close(rk[1], S.lad.rk, 0.001, 'föy RK4');
 });
 
 test('LED eğri uydurma: n ≈ 2, V_F(20 mA) ≈ 1,9 V; nicelenmiş veriden beklenen değerler', () => {
@@ -385,7 +385,7 @@ test('BER: A = 2 V’ta hatasız, 3,3 V ve 4 V’ta BER ≈ acos(r)/π', () => {
   const out = [];
   for (const A of BER.A) {
     x.set(gn, { amplitude: A });
-    x.run(2.1);
+    x.run(3.1);
     const bl = x.serial().filter((l) => /^Bit: /.test(l)).slice(-2).map((l) => parseFloat(l.match(/BER: ([\d.]+)/)[1]));
     const p = (bl[0] + bl[1]) / 2;
     out.push(p);
