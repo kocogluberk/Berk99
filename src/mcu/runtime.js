@@ -486,7 +486,8 @@ export class Runtime {
         noTone: ([g]) => rt.noTone(g),
         map: ([x, a, b2, c, d]) => {
           if (b2 === a) return c;
-          return Math.trunc(((x - a) * (d - c)) / (b2 - a) + c);
+          // Arduino: long aritmetiği; bölme sıfıra doğru kesilir, out_min sonra eklenir
+          return Math.trunc(Math.trunc(x - a) * Math.trunc(d - c) / Math.trunc(b2 - a)) + Math.trunc(c);
         },
         constrain: ([x, a, b2]) => Math.min(Math.max(x, a), b2),
         min: ([a, b2]) => Math.min(a, b2),

@@ -15,7 +15,7 @@ const VREF = 5;
 const adcOf = (v) => Math.max(0, Math.min(ADC_MAX, Math.round((v / VREF) * ADC_MAX)));
 
 /** Arduino map(): tam sayı, kesirli kısım atılır */
-const amap = (x, a, b, c, d) => Math.trunc(((x - a) * (d - c)) / (b - a) + c);
+const amap = (x, a, b, c, d) => Math.trunc(((x - a) * (d - c)) / (b - a)) + c;
 
 /** 16 bit işaretli int'e sarma (gerçek Uno'daki taşma) */
 const wrap16 = (n) => ((((n + 32768) % 65536) + 65536) % 65536) - 32768;

@@ -589,7 +589,7 @@ void loop() {
 }
 `;
 
-const TERMO_START = `// 7.12 Mini proje: termostat
+const TERMO_START = `// 7.11 Mini proje: termostat
 // Pot (A0) bir sıcaklık sensörünü taklit ediyor: 0..1023 → 0..40 °C
 // LED (9) ısıtıcıyı temsil ediyor.
 void setup() {
@@ -606,7 +606,7 @@ void loop() {
 }
 `;
 
-const TERMO_SOL = `// 7.12 Histerezisli termostat
+const TERMO_SOL = `// 7.11 Histerezisli termostat
 const int ALT = 20;   // °C: altında ısıt
 const int UST = 22;   // °C: üstünde dur
 bool isitici = false;

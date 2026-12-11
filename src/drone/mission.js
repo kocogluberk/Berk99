@@ -1367,7 +1367,7 @@ export class MissionRun {
       constrain: ([x, a, b]) => Math.min(Math.max(x, a), b),
       round: ([a]) => Math.round(a),
       floor: ([a]) => Math.floor(a),
-      map: ([x, a, b, c, d]) => (b === a ? c : Math.trunc(((x - a) * (d - c)) / (b - a) + c)),
+      map: ([x, a, b, c, d]) => (b === a ? c : Math.trunc(((x - a) * (d - c)) / (b - a)) + c),
       random: ([a, b]) => {
         const lo = b === undefined ? 0 : a;
         const hi = b === undefined ? a : b;

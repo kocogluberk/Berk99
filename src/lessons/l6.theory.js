@@ -36,7 +36,7 @@ const ledMa = (v, vf, r) => ((v - vf) / r) * 1000;
 
 const adcOf = (v, ref = VCC, max = ADC_MAX) => Math.round((v / ref) * max);
 
-const mapInt = (x, a, b, c, d) => Math.trunc(((x - a) * (d - c)) / (b - a) + c);
+const mapInt = (x, a, b, c, d) => Math.trunc(((x - a) * (d - c)) / (b - a)) + c;
 
 /** Dijital iz: bit dizisini basamaklı çizgiye çevirir (y: izin taban yüksekliği). */
 const stepPts = (bits, y = 0, dt = 1) => bits.flatMap((b, i) => [[i * dt, y + b * 0.8], [(i + 1) * dt, y + b * 0.8]]);
