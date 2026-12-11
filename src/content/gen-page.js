@@ -58,6 +58,8 @@ export async function listJobs() {
   }
   for (const [c, d] of chapters) pdfs.push({ kind: 'handbook', key: c.id, title: c.title, hash: hash(`${GEN_VER}|h|${JSON.stringify(d, fnReplacer)}`) });
   for (const f of FAULTS) if (faults[f.id]) pdfs.push({ kind: 'repair', key: f.id, title: f.title, hash: hash(`${GEN_VER}|r|${JSON.stringify(faults[f.id], fnReplacer)}`) });
+  const { loadAllQ } = await import('../qbank/index.js');
+  for (const [lv, d] of await loadAllQ()) if (d) pdfs.push({ kind: 'qbank', key: `q${lv.n}`, title: `Soru Bankası · Seviye ${lv.n}: ${lv.title}`, hash: hash(`${GEN_VER}|q|${JSON.stringify(d, fnReplacer)}`) });
   for (const p of PROJECTS) {
     const r = META[p.name]?.report;
     if (r) pdfs.push({ kind: 'labs', key: contentKey(p.name), title: p.name, hash: hash(`${GEN_VER}|f|${JSON.stringify(r, fnReplacer)}`) });
@@ -237,6 +239,20 @@ export async function printPrepare(kind, key) {
     title = c.title;
     html = head(c.title, 'Elektrikçinin El Kitabı · ' + esc(c.summary)) + `<div class="ls-theory hb-body">${d.sections.map((s, k) => `<section class="hb-sec" data-i="${k}"><h2>${k + 1}. ${md(s.title)}</h2>${blocksHTML(s.blocks)}</section>`).join('')}</div>`;
     bind = (r) => d.sections.forEach((s, k) => bindCalcs(r.querySelector(`.hb-sec[data-i="${k}"]`), s.blocks));
+  } else if (kind === 'qbank') {
+    const { QB_LEVELS, loadQLevel } = await import('../qbank/index.js');
+    const { levelHTML } = await import('../ui/qbank-panel.js');
+    const lv = QB_LEVELS.find((x) => `q${x.n}` === key);
+    const d = await loadQLevel(lv.n);
+    title = `Soru Bankası · Seviye ${lv.n}`;
+    html = head(`Soru Bankası · Seviye ${lv.n}: ${esc(lv.title)}`, `${d.lessons.length} ders · ${d.lessons.reduce((a, L) => a + L.questions.length, 0)} soru · çözümler açık`) + `<div class="hb-body qb-print">${levelHTML(lv, d)}</div>`;
+    bind = (r) => {
+      r.querySelectorAll('details').forEach((x) => (x.open = true));
+      d.lessons.forEach((L) => {
+        const el = r.querySelector(`#qb-${CSS.escape(L.id)}`);
+        if (el && L.intro) bindCalcs(el, L.intro);
+      });
+    };
   } else if (kind === 'repair') {
     const { faultById, loadFault } = await import('../repair/index.js');
     const f = faultById(key);

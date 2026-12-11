@@ -195,6 +195,7 @@ export function initAndroidLayout(o) {
     ['install', 'house', 'Tesisat'],
     ['devices', 'device', 'Cihazlar'],
     ['handbook', 'book', 'El Kitabı'],
+    ['qbank', 'quiz', 'Soru Bankası'],
     ['repair', 'wrench', 'Tamir'],
     ['form', 'build', 'Oluştur'],
   ];

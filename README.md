@@ -43,6 +43,17 @@ Devrede karşılığı olan 14 arızada **🔬 Simülatörde dene** düğmesi, i
 
 > Bu bölüm bilgi ve eğitim içindir. Şebekeye bağlı cihazlarda ve lityum bataryalarda çalışmak tehlikelidir; emin olmadığın işi yapma.
 
+## Soru Bankası (📝 Soru Bankası)
+
+Sol menüdeki **Soru Bankası** sekmesi, derslerle aynı sırada ilerleyen çözümlü bir soru kitabıdır.
+
+- **32 seviye, 199 ders, 2360 soru:** her ders bir bölüm; önce kısa bir **Konu özeti** (kavramlar, formüller, sık yapılan hatalar), ardından kolaydan zora numaralı sorular.
+- **Soru türleri:** kavram, hesap, yorum, tasarım, türetme, devre ve kod. Soruların 1108'i açık uçlu (yorum, tasarım, türetme, kavram).
+- Her soruda verilenler, isteğe bağlı ipucu ve **adım adım çözüm** var; çözüm ve ipucu kapalı gelir, önce kendin çözersin. **Çözdüm** işareti cihazda saklanır.
+- Kitap içinde arama (Türkçe karakter yazmadan da bulur), zorluk ve tür süzgeci, "yalnız çözmediklerim" seçeneği.
+- Her seviye, çözümleri açık biçimde **PDF** olarak indirilebilir (içerik paketi).
+- **Doğruluk:** sorulardaki sayılar kodla hesaplanır; hesap sorularının 1488'i cevabı ikinci bir yoldan yeniden hesaplayıp karşılaştıran bir denetim taşır (`tests/qbank.test.js`).
+
 ## Elektrikçinin El Kitabı (📘 El Kitabı)
 
 Sol menüdeki **El Kitabı** sekmesi, sahada elektrik işlerini anlatan bir başvuru kitabıdır: uygulamada ne yapılır, nasıl yapılır, nelere dikkat edilir.

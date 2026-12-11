@@ -487,7 +487,7 @@ kbd { background: var(--panel-3); border: 1px solid var(--line-2); border-radius
 .ls-theory ul, .ls-theory ol { padding-left: 20px; margin: 6px 0; }
 .ls-theory code, .ls-sum code, .ls-stext code, .ls-why code, .ls-qq code, .ls-opt code, .lesson-steps code, .hint code { background: var(--input-bg); border: 1px solid var(--line); border-radius: 2px; padding: 0 4px; font: 11.5px var(--mono); }
 .ls-formula { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--line); border-left: 2px solid var(--accent); background: var(--input-bg); border-radius: 0 var(--radius) var(--radius) 0; }
-.ls-formula .f { font: 500 16px/1.4 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', Georgia, serif; color: var(--text-strong); }
+.ls-formula .f { white-space: pre-wrap; font: 500 16px/1.4 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', Georgia, serif; color: var(--text-strong); }
 .ls-formula .w { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
 .ls-fig { margin: 10px 0; }
 .ls-fig figcaption { font-size: 11px; color: var(--muted); margin-top: 4px; text-align: center; }
@@ -1360,7 +1360,7 @@ html, body { overscroll-behavior: none; }
   /* 10 sekme dar telefonda da sığsın; sığmazsa yana kaysın */
   #rail .rail-group.tabs { overflow-x: auto; scrollbar-width: none; }
   #rail .rail-group.tabs::-webkit-scrollbar { display: none; }
-  #rail .rail-group.tabs button { flex: 1 0 36px; padding-left: 0 !important; padding-right: 0 !important; }
+  #rail .rail-group.tabs button { flex: 1 0 auto; min-width: 52px; padding-left: 6px !important; padding-right: 6px !important; }
   #rail .rail-group.tabs button .btxt { font-size: 10px; letter-spacing: -0.01em; }
   #tab-form { display: none !important; }
   .rail-sep { display: none; }
@@ -1819,6 +1819,42 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
 .hbf .hb-fill { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: none; }
 .hbf .hb-zone { fill: color-mix(in srgb, var(--warn) 16%, transparent); stroke: none; }
 .hbf .hb-danger { fill: color-mix(in srgb, var(--bad) 16%, transparent); stroke: none; }
+/* Soru Bankası */
+#pane-qbank .hb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.qb-track { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 14px 0 6px; }
+.qb-lvl { font: 700 16px var(--mono); color: var(--accent); }
+.qb-lvl.uni { color: #a855f7; }
+.qb-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 8px; }
+.qb-filter .pj-seg { flex: none; }
+.qb-filter select { width: auto; height: 30px; font-size: 12px; }
+.qb-filter .hint { margin: 0; }
+.qb-todo { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; }
+.qb-sec { scroll-margin-top: 8px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); margin-bottom: 10px; }
+.qb-sec.qb-empty .qb-list::after { content: '—'; color: var(--muted); }
+.qb-intro { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; background: var(--panel-2); }
+.qb-intro > summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.qb-list { display: flex; flex-direction: column; gap: 10px; }
+.qb-q { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 8px 12px; background: var(--panel); }
+.qb-q[data-diff="2"] { border-left-color: var(--warn); }
+.qb-q[data-diff="3"] { border-left-color: var(--bad); }
+.qb-q.qb-flash { box-shadow: 0 0 0 2px var(--accent); }
+.qb-qh { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 4px; }
+.qb-no { font: 700 12.5px var(--mono); color: var(--text-strong); }
+.qb-kind { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); }
+.qb-diff { font-size: 11.5px; color: var(--muted); }
+.qb-diff.d1 { color: var(--good, #16a34a); } .qb-diff.d2 { color: var(--warn); } .qb-diff.d3 { color: var(--bad); }
+.qb-qh .qb-done { margin-left: auto; width: auto !important; flex: 0 0 auto !important; height: 26px; padding: 0 10px; font-size: 11.5px; }
+.qb-done.on { color: var(--good, #16a34a); border-color: currentColor; }
+.qb-text { font-size: 13.2px; line-height: 1.55; }
+.qb-text p { margin: 4px 0; }
+.qb-given { font-size: 12.5px; margin: 6px 0; }
+.qb-given ul { margin: 2px 0 0; padding-left: 18px; }
+.qb-hint, .qb-sol { margin-top: 6px; font-size: 12.8px; }
+.qb-hint > summary, .qb-sol > summary { cursor: pointer; font-weight: 600; }
+.qb-sol ol { margin: 6px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
+.qb-ans { padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.qb-q .ls-fig svg { max-width: 100%; height: auto; max-height: 300px; }
+@media print { .qb-done, .qb-filter, .hb-top, .hb-nav, .hb-toc { display: none !important; } .qb-q { break-inside: avoid; } }
 .dv-detail { display: flex; flex-direction: column; gap: 12px; }
 .dv-back { align-self: flex-start; height: 30px; font-size: 12px; }
 .dv-head { display: flex; gap: 12px; align-items: center; }

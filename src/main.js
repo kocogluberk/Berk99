@@ -12,6 +12,7 @@ import { initPartsStrip, pushRecent } from './ui/parts-strip.js';
 import { partThumb } from './ui/part-thumbs.js';
 import { initDevicesPanel } from './ui/devices-panel.js';
 import { initHandbookPanel } from './ui/handbook-panel.js';
+import { initQbankPanel } from './ui/qbank-panel.js';
 import { initRepairPanel } from './ui/repair-panel.js';
 import { updateBuzzers, setMuted, setVolume, installUnlock, suspendAudio, click as clickSound } from './ui/audio.js';
 installUnlock();
@@ -362,7 +363,7 @@ function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
 
 // ------------------------------------------------------------------ sol panel: sekmeler
 
-const TABS = ['lib', 'form', 'presets', 'lessons', 'tools', 'install', 'devices', 'handbook', 'repair'];
+const TABS = ['lib', 'form', 'presets', 'lessons', 'tools', 'install', 'devices', 'handbook', 'qbank', 'repair'];
 function selectTab(id) {
   for (const t of TABS) {
     const on = t === id;
@@ -370,7 +371,7 @@ function selectTab(id) {
     $(`#tab-${t}`).setAttribute('aria-selected', on);
     $(`#pane-${t}`).hidden = !on;
   }
-  $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install' || id === 'devices' || id === 'handbook' || id === 'repair');
+  $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install' || id === 'devices' || id === 'handbook' || id === 'qbank' || id === 'repair');
   $('#app').classList.toggle('install-open', id === 'install');
 }
 // masaüstü/tablet: panel çekmecesi (aynı sekmeye yeniden tıklayınca kapanır); telefonda alttan kayan sayfa (mobile-layout)
@@ -731,6 +732,7 @@ fillContentInfo(document.getElementById('content-info'));
 
 // Elektrikçinin El Kitabı: sahada elektrik işleri (bölümler açılınca yüklenir)
 initHandbookPanel($('#pane-handbook'), { t, toast: (m, k) => toast(m, k) });
+initQbankPanel($('#pane-qbank'), { t, toast: (m, k) => toast(m, k) });
 
 // Tamir Atölyesi: arıza türleri, 3B tezgâhta tamir canlandırması; "Simülatörde dene" arızayı devrede gizler
 initRepairPanel($('#pane-repair'), {
