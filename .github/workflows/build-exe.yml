@@ -10,7 +10,87 @@ permissions:
   contents: write
 
 jobs:
+  # İçerik paketi (proje videoları, PDF'ler, yüksek çözünürlüklü dokular): Linux'ta dört paralel işte üretilir.
+  # Her parça kendi önbelleğinde tutulur, böylece sonraki çalıştırmalarda yalnız değişen öğeler yeniden üretilir.
+  content-media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Araçlar (ffmpeg, Xvfb)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg xvfb
+      - uses: actions/cache/restore@v4
+        with:
+          path: content
+          key: content-media-v1-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: content-media-v1-${{ matrix.shard }}-
+      - run: npx vite build
+      # süre sınırı: iş zaman aşımından önce durur; yetişmeyen videolar sonraki çalıştırmada üretilir
+      - run: xvfb-run -a npx electron --no-sandbox scripts/content/gen.cjs --budget 320 --shard ${{ matrix.shard }}/4
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: content
+          key: content-media-v1-${{ matrix.shard }}-${{ github.sha }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: content-${{ matrix.shard }}
+          path: content
+          retention-days: 2
+          compression-level: 0
+
+  content:
+    needs: content-media
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          python3 -m pip install --quiet numpy pillow
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: content-*
+          path: content
+          merge-multiple: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: content/textures
+          key: content-tex-v1-${{ hashFiles('scripts/content/textures.py') }}
+      - run: python3 -I scripts/content/textures.py --out content/textures
+      - uses: actions/cache/save@v4
+        with:
+          path: content/textures
+          key: content-tex-v1-${{ hashFiles('scripts/content/textures.py') }}
+        continue-on-error: true
+      - run: xvfb-run -a npx electron --no-sandbox scripts/content/gen.cjs --manifest-only
+      - run: du -sh content content/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: content
+          path: content
+          retention-days: 3
+          compression-level: 0
+
   build:
+    needs: content
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +100,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - uses: actions/download-artifact@v4
+        with:
+          name: content
+          path: content
       - run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

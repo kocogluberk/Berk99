@@ -48,6 +48,7 @@ import {
   scaleUV,
   parquetTex,
 } from './room-props.js';
+import { hdAllowed, hdTexture, applyHD, disposeHDSet, dropHD } from '../content/textures.js';
 
 const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -56,6 +57,28 @@ const DAY_S = 16; // enerji görünümünde bir gün kaç saniyede geçer
 const WALL_T = 0.12;
 /** Göz uyumu: ortalama aydınlığa göre pozlama (parlak oda yine biraz daha parlak görünür) */
 const exposureFor = (E) => (1.5 * Math.PI) / (Math.max(15, E) ** 0.7 * 200 ** 0.3);
+
+/**
+ * Duvar kutusunun UV'sini dünya ölçüsüne çevir (metre / tile): parçalara bölünmüş duvarda (pencere, kapı boşluğu)
+ * desen kesintisiz sürer. BoxGeometry yüz sırası: +x, −x, +y, −y, +z, −z (her yüz 4 köşe).
+ */
+function wallUV(mesh, tile) {
+  const g = mesh.geometry;
+  const pos = g.attributes.position;
+  const uv = g.attributes.uv;
+  const o = mesh.position;
+  for (let i = 0; i < pos.count; i++) {
+    const f = Math.floor(i / 4);
+    const x = pos.getX(i) + o.x;
+    const y = pos.getY(i) + o.y;
+    const z = pos.getZ(i) + o.z;
+    if (f < 2) uv.setXY(i, (f ? z : -z) / tile, y / tile);
+    else if (f < 4) uv.setXY(i, x / tile, z / tile);
+    else uv.setXY(i, (f === 4 ? x : -x) / tile, y / tile);
+  }
+  uv.needsUpdate = true;
+  g.userData.hdUV = true;
+}
 
 /** Kenarlı yazı etiketi (her zaman önde) */
 function label(text, { h = 0.3, color = '#eef1ff', bg = 'rgba(16,19,44,0.82)', border = 'rgba(140,150,255,0.45)' } = {}) {
@@ -526,6 +549,8 @@ export class RoomSim {
     }
     this.lowQ = !!this.o.isPhone?.() || /Android|iPhone|iPad/i.test(navigator.userAgent);
     this.basePR = Math.min(this.lowQ ? 1.5 : 2, window.devicePixelRatio || 1);
+    // yüksek çözünürlüklü zemin/duvar dokuları (içerik paketi): yalnız masaüstünde ve Yüksek kademede
+    this.hdOn = !this.lowQ && hdAllowed();
     this.scale = 1; // hareket sırasında uyarlanan çözünürlük çarpanı
     this.renderer.setPixelRatio(this.basePR);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -685,6 +710,10 @@ export class RoomSim {
       }
     });
     this.root.clear();
+    this.hdSeq = (this.hdSeq || 0) + 1;
+    disposeHDSet(this.hdFloorSet, 'room');
+    disposeHDSet(this.hdWallSet, 'room');
+    this.hdFloorSet = this.hdWallSet = null;
     this.walls = [];
     this.wallGroups = {};
     this.shape = null;
@@ -971,6 +1000,7 @@ export class RoomSim {
     if (!this.furn && this.moving) this.setMoving(false);
     this.bounds = { L, W, H: wallH };
     this.labelScale = Math.min(2.4, Math.max(1, Math.max(L, W) / 5.5));
+    this.hdSurfaces(floorMat ? null : floor, fin, wm);
     return { door: doorSpec, window: winSpec, finish: fin };
   }
 
@@ -1083,7 +1113,58 @@ export class RoomSim {
     if (!this.furn && this.moving) this.setMoving(false);
     this.bounds = { L, W, H: wallH };
     this.labelScale = Math.min(2.4, Math.max(1, Math.max(L, W) / 5.5));
+    this.hdSurfaces(floorMat ? null : floor, fin, wm);
     return { door: doorSpec, window: winSpec, finish: fin };
+  }
+
+  /**
+   * Yüksek çözünürlüklü kaplama (içerik paketi varsa, Yüksek kademede): önce prosedürel doku görünür, HD doku
+   * yüklenince zemine ve duvarlara takılır. Zeminin UV birimi FLOOR_SIZE'dır (tekrar = FLOOR_SIZE / tile_m);
+   * duvar kutularının UV'si dünya ölçüsüne (metre / tile_m) çevrilir. Duvar boyası albedo × renk olarak kalır.
+   */
+  hdSurfaces(floor, fin, wm) {
+    if (!this.hdOn) return;
+    const seq = this.hdSeq;
+    const live = () => seq === this.hdSeq && this.renderer;
+    if (floor) {
+      const key = fin.floor;
+      if (this.hdFloorKey && this.hdFloorKey !== key) dropHD('floor', this.hdFloorKey, 'room');
+      this.hdFloorKey = key;
+      hdTexture('floor', key, { owner: 'room' }).then((set) => {
+        if (!set) return;
+        if (!live()) return disposeHDSet(set, 'room');
+        const r = FLOOR_SIZE[key] / set.tile_m;
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) set[k]?.repeat.set(r, r);
+        // paylaşılan (önbellekli) kaplama malzemesine dokunma: bu odaya ait kopya
+        const m = floor.material.clone();
+        m.userData = {};
+        floor.material = m;
+        applyHD(m, set, { normal: 1, rough: 1, ao: 0.8 });
+        if (m.clearcoat) m.clearcoatRoughness = Math.max(m.clearcoatRoughness ?? 0.3, 0.25);
+        this.hdFloorSet = set;
+        this.hdDirty();
+      });
+    }
+    const wkey = fin.wallTile ? 'tile' : 'plaster';
+    if (this.hdWallKey && this.hdWallKey !== wkey) dropHD('wall', this.hdWallKey, 'room');
+    this.hdWallKey = wkey;
+    hdTexture('wall', wkey, { owner: 'room' }).then((set) => {
+      if (!set) return;
+      if (!live() || this.wallM !== wm) return disposeHDSet(set, 'room');
+      for (const wg of this.walls)
+        wg.traverse((o) => {
+          if (o.isMesh && o.material === wm && o.geometry?.type === 'BoxGeometry' && !o.geometry.userData.hdUV) wallUV(o, set.tile_m);
+        });
+      // boya rengi korunur (fin.wall albedoyla çarpılır); fayans beyaz
+      applyHD(wm, set, { color: fin.wallTile ? 0xffffff : fin.wall, normal: fin.wallTile ? 1 : 1.4, rough: 1, ao: 0.7 });
+      this.hdWallSet = set;
+      this.hdDirty();
+    });
+  }
+
+  hdDirty() {
+    this.dirty = true;
+    if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
   }
 
   // ------------------------------------------------------------ mobilya: yerleşim ve taşıma

@@ -30,12 +30,16 @@ function contentPath(rel) {
 }
 
 function registerContent() {
-  protocol.handle('arcyra-content', (req) => {
+  protocol.handle('arcyra-content', async (req) => {
     const u = new URL(req.url);
     const p = contentPath(u.pathname);
     if (!p) return new Response('yasak', { status: 403 });
     // Range istekleri (video ileri sarma) net.fetch ile file:// üzerinden desteklenir
-    return net.fetch(pathToFileURL(p).toString(), { headers: req.headers });
+    const res = await net.fetch(pathToFileURL(p).toString(), { headers: req.headers });
+    // WebGL dokuları crossOrigin=anonymous ile istenir: izin başlığı olmazsa resim tuvale işlenemez
+    const h = new Headers(res.headers);
+    h.set('Access-Control-Allow-Origin', '*');
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
   });
   ipcMain.handle('content:openFile', async (_e, rel) => {
     const p = contentPath(rel);

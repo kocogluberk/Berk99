@@ -11,6 +11,7 @@ import { Telemetry } from '../robot/telemetry.js';
 import { t } from '../i18n.js';
 import { wmat, boxUV, patternCanvas, detailMaps, worldTier } from '../models/real/textures.js';
 import { makePost } from './world-post.js';
+import { hdAllowed, hdTexture, disposeHDSet, releaseHD } from '../content/textures.js';
 import { PoseInterp, FollowRig } from './follow-cam.js';
 import { buildLab } from './robot-lab.js';
 import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js';
@@ -30,7 +31,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const fmtT = (s) => (s == null ? '—' : `${s.toFixed(1).replace('.', ',')} s`);
 const WALL_H = 14;
 
-function floorTexture(track) {
+function floorTexture(track, hd = null) {
   const { w, h } = track.size;
   const k = Math.min(4, 2048 / Math.max(w, h));
   const cv = document.createElement('canvas');
@@ -48,13 +49,31 @@ function floorTexture(track) {
     const [kind, tint, T] = track.furniture ? ['parquet', 0xd29a62, 90] : track.kind === 'maze' ? ['wood', 0xe2cfa6, 70] : track.kind === 'sumo' ? ['concrete', 0x3a3f55, 80] : ['vinyl', base, 60];
     const rx = Math.max(1, Math.round(w / T));
     const ry = Math.max(1, Math.round(h / T));
-    const pc = patternCanvas(kind, tint);
-    const pat = g.createPattern(pc, 'repeat');
-    if (pat && typeof DOMMatrix !== 'undefined') {
-      pat.setTransform(new DOMMatrix().scale(((w / rx) * k) / pc.width, ((h / ry) * k) / pc.height));
-      g.fillStyle = pat;
-      g.fillRect(0, 0, cv.width, cv.height);
-      detail = { kind, rx, ry };
+    if (hd?.img) {
+      // HD albedo (içerik paketi): gerçek ölçüde (tile_m), pürüz/normal haritası aynı tekrarla hizalanır
+      const pat = g.createPattern(hd.img, 'repeat');
+      if (pat && typeof DOMMatrix !== 'undefined') {
+        const T = hd.tile_m * 100; // cm
+        pat.setTransform(new DOMMatrix().scale((T * k) / hd.img.width, (T * k) / hd.img.height));
+        g.fillStyle = pat;
+        g.fillRect(0, 0, cv.width, cv.height);
+        if (hd.tint) {
+          g.globalCompositeOperation = 'multiply';
+          g.fillStyle = '#' + tint.toString(16).padStart(6, '0');
+          g.fillRect(0, 0, cv.width, cv.height);
+          g.globalCompositeOperation = 'source-over';
+        }
+        detail = { kind, hd: true };
+      }
+    } else {
+      const pc = patternCanvas(kind, tint);
+      const pat = g.createPattern(pc, 'repeat');
+      if (pat && typeof DOMMatrix !== 'undefined') {
+        pat.setTransform(new DOMMatrix().scale(((w / rx) * k) / pc.width, ((h / ry) * k) / pc.height));
+        g.fillStyle = pat;
+        g.fillRect(0, 0, cv.width, cv.height);
+        detail = { kind, rx, ry };
+      }
     }
   }
   // 10 cm ızgara
@@ -160,7 +179,7 @@ function floorMaterial(tr) {
   const map = floorTexture(tr);
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.85 });
   const det = map.userData.detail;
-  if (det) {
+  if (det && !det.hd) {
     const d = detailMaps(det.kind, det.rx, -det.ry);
     const want = det.kind === 'parquet' ? 0.5 : det.kind === 'vinyl' ? 0.62 : 0.8;
     if (d.roughnessMap) {
@@ -174,6 +193,47 @@ function floorMaterial(tr) {
     }
   }
   return m;
+}
+
+/** Pist zemini malzeme türü → içerik paketindeki HD doku ('grup/ad', albedo pist rengiyle tonlanır mı) */
+const HD_FLOOR = { parquet: ['floor', 'oak', false], wood: ['bench', 'plywood', false], concrete: ['world', 'concrete', true], vinyl: ['world', 'vinyl', true] };
+
+/**
+ * HD pist zemini (masaüstü, Yüksek kademe, içerik paketi varsa): pist tuvali HD albedoyla yeniden çizilir, HD pürüz ve
+ * normal haritası aynı gerçek ölçüyle hizalanır. ready(): yeniden çizim iste. Dönen söz: takıldıysa true.
+ */
+function hdFloor(tr, floor, ready) {
+  const det = floor.material.map?.userData?.detail;
+  const spec = det && HD_FLOOR[det.kind];
+  if (!spec || worldTier() !== 'high' || !hdAllowed('high')) return Promise.resolve(false);
+  return hdTexture(spec[0], spec[1], { owner: 'robot' }).then((set) => {
+    if (!set) return false;
+    const m = floor.material;
+    if (!floor.parent || m.userData.disposed) return disposeHDSet(set, 'robot'), false;
+    const { w, h } = tr.size;
+    const tex = floorTexture(tr, { img: set.map.image, tile_m: set.tile_m, tint: spec[2] });
+    // uzunluklar cm; tuval deseni üst kenardan (v = 1) başlar → v ekseninde tam sayıya kaydır
+    const ru = w / 100 / set.tile_m;
+    const rv = h / 100 / set.tile_m;
+    for (const k of ['normalMap', 'roughnessMap']) {
+      set[k].repeat.set(ru, rv);
+      set[k].offset.set(0, Math.ceil(rv) - rv);
+    }
+    const old = m.map;
+    m.map = tex;
+    if (!(tr.ramps || []).length) old?.dispose(); // rampalar eski tuvali kullanır: sahneyle birlikte atılır
+    m.roughnessMap?.dispose();
+    m.normalMap?.dispose();
+    m.roughnessMap = set.roughnessMap;
+    m.roughness = 1;
+    m.normalMap = set.normalMap;
+    m.normalScale.set(1, 1);
+    set.map.dispose(); // albedo tuvale çizildi
+    set.aoMap?.dispose();
+    m.needsUpdate = true;
+    ready();
+    return true;
+  });
 }
 
 /** Rampa: zemin dokusunu taşıyan, yüksekliği world.ground'dan gelen ızgara yüzey + yan duvarlar. */
@@ -1161,6 +1221,7 @@ export class RobotWindow {
     this.renderer.forceContextLoss?.();
     this.renderer.domElement.remove();
     this.renderer = null;
+    releaseHD('robot');
   }
 
   _disposeScene() {
@@ -1225,6 +1286,8 @@ export class RobotWindow {
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
+    floor.material.addEventListener('dispose', () => (floor.material.userData.disposed = true));
+    hdFloor(tr, floor, () => (this._dirty = Math.max(this._dirty || 0, 2)));
     // duvarlar (dış çerçeve alçak kenar, iç engeller/labirent tam yükseklik)
     const wallMat = tr.kind === 'maze' ? wmat('wood', 0xd2ab76, { rough: 0.6 }) : wmat('mdf', 0xe6e8ec, { rough: 0.7 });
     const edgeMat = wmat('brushed', 0xb8bec6, { metal: 0.85, rough: 0.35 });

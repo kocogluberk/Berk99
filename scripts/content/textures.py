@@ -27,7 +27,7 @@ from PIL import Image, ImageFile
 
 ImageFile.MAXBLOCK = 1 << 26  # büyük JPEG'de optimize kodlama tamponu yetmesin diye
 
-VER = 1  # üretici sürümü: desen değişince artır (eski dosyalar yeniden üretilir)
+VER = 2  # üretici sürümü: desen değişince artır (eski dosyalar yeniden üretilir)
 F = np.float32
 
 
@@ -282,15 +282,15 @@ def ceramic(c, p):
     vein = np.zeros_like(de)
     if p.get('veins', 0) > 0:
         # karo başına kaydırılmış damar alanı (her karo ayrı damar)
-        n1 = c.noise(0.012, 1.2, 1.6)
-        wv = c.noise(0.03, 0.6, 1.4)
+        n1 = c.noise(0.08, 2.0, 2.4)
+        wv = np.sin(2 * math.pi * (3 * c.x + c.y) / c.tile + 1.3 * n1)  # akan, çapraz damar (periyodik)
         sh = rr.integers(0, c.N, (nT, 2))
         yy = (np.arange(c.N)[:, None] + sh[tid, 0]) % c.N
         xx = (np.arange(c.N)[None, :] + sh[tid, 1]) % c.N
-        f = n1[yy, xx] + 0.9 * wv[yy, xx]
+        f = np.broadcast_to(wv, n1.shape)[yy, xx]
         vein = np.exp(-((f / p.get('vein_w', 0.06)) ** 2))
-        fine = c.noise(0.004, 0.3, 1.4)
-        vein = np.maximum(vein, 0.45 * np.exp(-((fine[yy, xx] / 0.03) ** 2)))
+        fine = np.sin(2 * math.pi * (-3 * c.x + 5 * c.y) / c.tile + 1.0 * c.noise(0.06, 1.5, 2.4))
+        vein = np.maximum(vein, 0.4 * np.exp(-((np.broadcast_to(fine, n1.shape)[yy, xx] / 0.025) ** 2)))
         vein *= p['veins']
         col = mix(col, hexc(p.get('vein_col', '#8b8a86')), vein)
         cloud = c.noise(0.02, 0.6, 1.2)[yy, xx]
@@ -759,18 +759,18 @@ SPECS = {
     # ---- floor: room-props.js FLOORS anahtarları; tile_m = FLOOR_SIZE (UV ölçeği aynen kalır)
     'floor/oak': (wood, 2.0, S4, dict(WOOD_P, rows=10, early='#c99d6c', late='#97673f', pore_col='#6e4a2a', ringf=150, pores=0.8, knots=0.12)),
     'floor/walnut': (wood, 2.0, S4, dict(WOOD_P, rows=10, early='#7f553a', late='#4c2f1f', pore_col='#3a2416', ringf=130, pores=0.6, hue=0.03, tone=0.1, rough=0.42)),
-    'floor/lightwood': (wood, 2.0, S2, dict(WOOD_P, rows=12, early='#e0c49a', late='#c9a274', ringf=170, pores=0.25, ringc=0.7, knots=0.08, rough=0.48)),
-    'floor/whitewood': (wood, 2.0, S2, dict(WOOD_P, rows=10, early='#e8dfd1', late='#cdbfa9', pore_col='#a3957f', ringf=150, pores=0.7, ringc=0.8, tone=0.04, rough=0.5)),
-    'floor/greywood': (wood, 2.0, S2, dict(rows=10, plen=1.0, early='#a7a39b', late='#878279', pore_col='#6c6860', ringf=150, pores=0.5, tone=0.05, hue=0.005, rough=0.5, bevel=0.001, bevel_d=0.0005)),
-    'floor/ebony': (wood, 2.0, S2, dict(WOOD_P, rows=10, early='#4d3f37', late='#2c231e', pore_col='#1f1814', ringf=150, pores=0.5, tone=0.08, rough=0.4, seam_col='#120c08')),
-    'floor/tile': (ceramic, 2.4, S2, dict(n=4, grout=0.003, color='#d4d1cb', var=0.025, grout_col='#aaa79f', rough=0.22, veins=0.25, vein_col='#9c9a95', vein_w=0.05)),
-    'floor/tiledark': (ceramic, 2.4, S2, dict(n=4, grout=0.003, color='#606268', var=0.03, grout_col='#323336', rough=0.28, speck=0.5, speck_col='#8a8c92', speck_col2='#3c3d42')),
-    'floor/tileblue': (ceramic, 2.4, S2, dict(n=4, grout=0.003, color='#79a1bf', var=0.04, mott=0.035, grout_col='#d8d8d2', rough=0.16)),
-    'floor/marble': (ceramic, 3.2, S4, dict(n=4, grout=0.0015, color='#efede8', var=0.015, grout_col='#d8d5cf', rough=0.1, veins=0.75, vein_col='#7f7e7b', vein_w=0.07, vein_rough=0.5, bevel=0.0008)),
-    'floor/terracotta': (ceramic, 1.6, S2, dict(n=4, grout=0.008, color='#b0623f', var=0.07, mott=0.05, grout_col='#9a9184', rough=0.72, kind='clay', bevel=0.004)),
-    'floor/concrete': (concrete, 3.0, S2, dict(color='#8f9297', rough=0.5, joint=True, stain=0.6, stain_gloss=1)),
-    'floor/carpet': (carpet, 1.5, S2, dict(yarns=['#cdb99b', '#c2ad8c', '#d6c5aa', '#b9a283'])),
-    'floor/carpetgrey': (carpet, 1.5, S2, dict(yarns=['#7d8087', '#6f7279', '#8b8e95', '#5f6268'])),
+    'floor/lightwood': (wood, 2.0, S4, dict(WOOD_P, rows=12, early='#e0c49a', late='#c9a274', ringf=170, pores=0.25, ringc=0.7, knots=0.08, rough=0.48)),
+    'floor/whitewood': (wood, 2.0, S4, dict(WOOD_P, rows=10, early='#e8dfd1', late='#cdbfa9', pore_col='#a3957f', ringf=150, pores=0.7, ringc=0.8, tone=0.04, rough=0.5)),
+    'floor/greywood': (wood, 2.0, S4, dict(rows=10, plen=1.0, early='#a7a39b', late='#878279', pore_col='#6c6860', ringf=150, pores=0.5, tone=0.05, hue=0.005, rough=0.5, bevel=0.001, bevel_d=0.0005)),
+    'floor/ebony': (wood, 2.0, S4, dict(WOOD_P, rows=10, early='#4d3f37', late='#2c231e', pore_col='#1f1814', ringf=150, pores=0.5, tone=0.08, rough=0.4, seam_col='#120c08')),
+    'floor/tile': (ceramic, 2.4, S4, dict(n=4, grout=0.003, color='#d4d1cb', var=0.025, grout_col='#aaa79f', rough=0.22, veins=0.25, vein_col='#9c9a95', vein_w=0.05)),
+    'floor/tiledark': (ceramic, 2.4, S4, dict(n=4, grout=0.003, color='#606268', var=0.03, grout_col='#323336', rough=0.28, speck=0.5, speck_col='#8a8c92', speck_col2='#3c3d42')),
+    'floor/tileblue': (ceramic, 2.4, S4, dict(n=4, grout=0.003, color='#79a1bf', var=0.04, mott=0.035, grout_col='#d8d8d2', rough=0.16)),
+    'floor/marble': (ceramic, 3.2, S4, dict(n=4, grout=0.0015, color='#efede8', var=0.015, grout_col='#d8d5cf', rough=0.1, veins=0.75, vein_col='#8a8984', vein_w=0.07, vein_rough=0.5, bevel=0.0008)),
+    'floor/terracotta': (ceramic, 1.6, S4, dict(n=4, grout=0.008, color='#b0623f', var=0.07, mott=0.05, grout_col='#9a9184', rough=0.72, kind='clay', bevel=0.004)),
+    'floor/concrete': (concrete, 3.0, S4, dict(color='#8f9297', rough=0.5, joint=True, stain=0.6, stain_gloss=1)),
+    'floor/carpet': (carpet, 1.5, S4, dict(yarns=['#cdb99b', '#c2ad8c', '#d6c5aa', '#b9a283'])),
+    'floor/carpetgrey': (carpet, 1.5, S4, dict(yarns=['#7d8087', '#6f7279', '#8b8e95', '#5f6268'])),
     # ---- wall
     'wall/plaster': (plaster, 1.5, S2, dict(color='#efeeeb')),
     'wall/tile': (ceramic, 1.2, S2, dict(n=4, grout=0.002, color='#e2e7e9', var=0.012, grout_col='#c8ccce', rough=0.1, bevel=0.002)),
@@ -784,7 +784,7 @@ SPECS = {
     'bench/leather': (leather, 0.5, S2, dict(color='#5a3a28')),
     'bench/plywood': (wood, 1.2, S2, dict(rows=3, ends=False, early='#dcc39b', late='#c19f70', ringf=60, pores=0.15, knots=0.3, rough=0.55, bevel=0.0001, bevel_d=0.00005, seam_col='#b89a70')),
     # ---- world (robot / drone dünyaları; textures.js türleriyle aynı adlar)
-    'world/grass': (grass, 4.0, S2, dict(greens=['#4f7d33', '#5d8a3a', '#3f6a2a', '#6b9443', '#56803a'])),
+    'world/grass': (grass, 4.0, S2, dict(density=26000, dry_p=0.04, greens=['#5f9a3a', '#6fa443', '#4f8432', '#7fae4c', '#669a3e'])),
     'world/dirt': (dirt, 3.0, S2, dict(color='#8a6e4f')),
     'world/asphalt': (aggregate, 3.0, S2, dict(cell=0.008, stones=['#5d5e60', '#6e6d6a', '#4a4b4d', '#7d7b76'], binder='#2f3032', rough=0.88, gap=0.25, exposed=0.7, relief=0.0015, stone_gloss=0.1)),
     'world/concrete': (concrete, 3.0, S2, dict(color='#a4a6a7', rough=0.8, broom=True, stain=0.5)),

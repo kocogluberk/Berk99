@@ -558,6 +558,11 @@ export class DroneWorkshop {
     if (preset && PRESETS[preset]) this.applyPreset(preset, false);
     if (mission && MISSIONS[mission]) this.misId = mission;
     this._mount();
+    // HD doku yüklenince boşta duran uçuş görünümü de yeniden çizilsin
+    if (!this._onHD) {
+      this._onHD = () => (this._dirty = Math.max(this._dirty || 0, 2));
+      addEventListener('arcyra-hd-texture', this._onHD);
+    }
     this.setTab(tab || this.tab);
   }
 
@@ -567,6 +572,8 @@ export class DroneWorkshop {
     this.o.occlude?.(false);
     this.keys.clear();
     this.misRun = null;
+    if (this._onHD) removeEventListener('arcyra-hd-texture', this._onHD);
+    this._onHD = null;
     this._unmount();
   }
 

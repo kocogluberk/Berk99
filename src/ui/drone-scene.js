@@ -6,6 +6,7 @@ import { motorLayout } from '../drone/dynamics.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { wmat, boxUV, textureSet, worldTier, fbm, detailMaps } from '../models/real/textures.js';
 import { applyBackdrop, shadowSize } from './world-render.js';
+import { hdAllowed, hdTexture, applyHD, releaseWith } from '../content/textures.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, ...o });
 
@@ -617,8 +618,36 @@ function groundMaterial() {
   if (worldTier() === 'high') {
     m.normalMap = rep(set.normalMap);
     m.normalScale.set(0.45, 0.45);
+    // içerik paketinde HD çim varsa (masaüstü, Yüksek): gerçek ölçüde (tile_m) tekrar eden çim yaprakları
+    hdWorld(m, 'grass', 240, 240, { normal: 1, ao: 0.8 }, true);
   }
   return m;
+}
+
+/**
+ * HD dünya dokusu (world/<name>) bir malzemeye: w × h metrelik yüzey, UV 0–1. Yüklenince takılır (prosedürel
+ * doku o ana dek görünür); malzeme atılınca HD kopyalar da atılır. Albedo renkli olduğundan malzeme rengi beyaz.
+ */
+function hdWorld(m, name, w, h, opts = {}, ownProc = false) {
+  if (worldTier() !== 'high' || !hdAllowed('high')) return;
+  let gone = false;
+  const onGone = () => (gone = true);
+  m.addEventListener('dispose', onGone);
+  hdTexture('world', name, { owner: 'drone' }).then((set) => {
+    m.removeEventListener('dispose', onGone);
+    if (!set) return;
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) set[k]?.repeat.set(w / set.tile_m, h / set.tile_m);
+    releaseWith(m, set, 'world', name, 'drone');
+    if (gone) return m.dispatchEvent({ type: 'dispose' });
+    applyHD(m, set, { rough: 1, ...opts });
+    globalThis.dispatchEvent?.(new Event('arcyra-hd-texture'));
+    // bu malzemeye ait prosedürel kopyalar (paylaşılan değil): malzemeyle birlikte atılsın
+    if (ownProc)
+      m.addEventListener('dispose', () => {
+        const p = m.userData.proc;
+        for (const k of ['map', 'normalMap', 'roughnessMap']) p?.[k]?.dispose();
+      });
+  });
 }
 
 /**
@@ -680,6 +709,12 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
   if (worldTier() === 'high') g.add(grassTufts(pads));
   // toprak yol
   const path = new THREE.Mesh(new THREE.PlaneGeometry(60, 3), worldTier() === 'low' ? new THREE.MeshStandardMaterial({ color: 0xa08560, roughness: 1 }) : wmat('dirt', 0xb39572, { rough: 0.95, repeat: [20, 1] }));
+  if (worldTier() === 'high' && hdAllowed('high')) {
+    // paylaşılan (önbellekli) malzemeye dokunmadan bu yola ait kopya
+    path.material = path.material.clone();
+    path.material.userData = {};
+    hdWorld(path.material, 'dirt', 60, 3, { normal: 1, ao: 0.8, color: 0xf2ece4 });
+  }
   path.rotation.x = -Math.PI / 2;
   path.position.set(10, 0.005, 5);
   path.receiveShadow = true;

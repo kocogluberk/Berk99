@@ -5,6 +5,7 @@ import { studioEnv, fitShadow, useStudioTone, KEY_DIR } from './render-env.js';
 import { setSurfaceTier, surfaceTier, surfStd, surfPhys } from './models/real/surface.js';
 import { QUALITY, AUTO, AUTO_STEPS, AutoQuality, RefreshMeter, expectedInterval, autoStart, gpuName, saveAutoStep, setLiveStep, savedQuality, pixelRatioFor } from './render-quality.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { hdAllowed, hdTexture, applyHD, restoreProcedural, disposeHDSet } from './content/textures.js';
 import { termKey } from './circuit.js';
 import { getPart, localTerminals } from './parts/index.js';
 import { buildModel, updateModel, modelBounds } from './models/index.js';
@@ -525,6 +526,7 @@ export class CircuitView {
     }
     this._applyEnv();
     this.hemi.intensity = Q.hemi;
+    this._syncHDTable();
     this._syncPost();
     this._resize?.();
     this.markShadows();
@@ -560,12 +562,56 @@ export class CircuitView {
     this.scene.background = makeBackground(light);
     this.scene.fog.color.setHex(light ? 0xe4e5f3 : 0x12152e);
     this._applyEnv();
-    const old = this.table.material.map;
-    this.table.material.map = makeTableTexture(light);
-    this.table.material.map.anisotropy = QUALITY[this.quality].aniso;
-    this.table.material.needsUpdate = true;
-    old?.dispose();
+    const tm = this.table.material;
+    const fresh = makeTableTexture(light);
+    fresh.anisotropy = QUALITY[this.quality].aniso;
+    if (tm.userData.proc) {
+      // HD doku takılı: prosedürel yedek yenilenir, temanın HD albedosu _syncHDTable'da gelir
+      tm.userData.proc.map?.dispose();
+      tm.userData.proc.map = fresh;
+    } else {
+      const old = tm.map;
+      tm.map = fresh;
+      tm.needsUpdate = true;
+      old?.dispose();
+    }
+    this._syncHDTable();
     this.invalidate();
+  }
+
+  /**
+   * Masa tablası: içerik paketinde HD doku varsa yalnız Yüksek kademede (masaüstü) takılır; tema başına ayrı albedo
+   * (aynı nokta ızgarası), ortak normal/pürüz. Kademe düşünce prosedürel dokuya dönülür ve HD kopyalar atılır.
+   */
+  _syncHDTable() {
+    if (!this.table) return;
+    const theme = this._theme === 'light' ? 'light' : 'dark';
+    const key = this.quality === 'high' && hdAllowed('high') ? theme : null;
+    if (this._hdTableKey === key) return;
+    this._hdTableKey = key;
+    const seq = (this._hdTableSeq = (this._hdTableSeq || 0) + 1);
+    const m = this.table.material;
+    if (!key) {
+      const prev = m.userData.hd;
+      if (prev) {
+        restoreProcedural(m);
+        disposeHDSet(prev, 'bench');
+        this.invalidate();
+      }
+      return;
+    }
+    hdTexture('bench', `table_${key}`, { owner: 'bench' }).then((set) => {
+      if (!set) return;
+      if (seq !== this._hdTableSeq) return disposeHDSet(set, 'bench');
+      // masa birimi 5,08 mm (0,1 inç): doku bir tekrarda tile_m metre
+      const ru = (TABLE_W * 0.00508) / set.tile_m;
+      const rv = (TABLE_D * 0.00508) / set.tile_m;
+      for (const k of ['map', 'normalMap', 'roughnessMap']) set[k]?.repeat.set(ru, rv);
+      const prev = m.userData.hd;
+      applyHD(m, set, { normal: 0.6, rough: 1, aoMap: false });
+      if (prev) disposeHDSet(prev, 'bench');
+      this.invalidate();
+    });
   }
 
   /** Bir kare çizer: Yüksek kademede son işlemeyle (temas gölgesi + ışıma), diğerlerinde doğrudan */
