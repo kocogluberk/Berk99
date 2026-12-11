@@ -61,3 +61,4 @@ devre3b-onizleme.html
 .env.local
 .env.*.local
 /content/
+__pycache__/
