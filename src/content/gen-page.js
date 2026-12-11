@@ -6,6 +6,8 @@ import { contentKey } from './index.js';
 import { blocksHTML, bindCalcs, esc, md } from '../ui/blocks.js';
 
 export const GEN_VER = 1;
+/** Video kurgusu değişince artır (yalnız videolar yeniden üretilir). */
+export const VIDEO_VER = 2;
 
 /** Kısa, kararlı özet (FNV-1a, 32 bit → 8 hex) */
 export function hash(s) {
@@ -42,7 +44,7 @@ export async function listJobs() {
     } catch {
       continue;
     }
-    videos.push({ key: contentKey(p.name), name: p.name, group: p.group, hash: hash(`${GEN_VER}|v|${json}`) });
+    videos.push({ key: contentKey(p.name), name: p.name, group: p.group, hash: hash(`${GEN_VER}.${VIDEO_VER}|v|${json}`) });
   }
   const pdfs = [];
   for (const d of allParts()) {
@@ -101,10 +103,10 @@ export async function videoStart(name, { w = 1280, h = 720, fps = 30, seconds = 
   tidyLayout(c);
   A().load(c);
   view.fitView();
-  // kadraj: devre görüntünün daha büyük kısmını kaplasın
+  // kadraj: fitView kenarlarda pay bırakır; yörüngede yana dönünce uçtaki parçalar kesilmesin diye biraz daha uzaklaş
   {
     const tg = view.controls.target;
-    view.camera.position.sub(tg).multiplyScalar(0.8).add(tg);
+    view.camera.position.sub(tg).multiplyScalar(1.08).add(tg);
   }
   const sim = A().sim;
   // butonlu projeler bir şey göstersin: ilk butona 1. saniyede kısa basış
@@ -136,9 +138,9 @@ export function videoFrame(i) {
     }
   }
   if (sim.result) view.setResult(sim.result, sim.states);
-  // yavaş yörünge: ±18° salınım, hafif yükselip alçalma
+  // yavaş yörünge: ±13° salınım, hafif yükselip alçalma
   const t = i / Math.max(1, frames - 1);
-  const a = a0 + Math.sin(t * Math.PI * 2) * 0.31;
+  const a = a0 + Math.sin(t * Math.PI * 2) * 0.22;
   view.camera.position.set(target.x + Math.sin(a) * r, y * (1 + 0.05 * Math.cos(t * Math.PI * 2)), target.z + Math.cos(a) * r);
   view.camera.lookAt(target);
   view.renderer.shadowMap.needsUpdate = true;

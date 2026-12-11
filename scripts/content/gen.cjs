@@ -19,6 +19,7 @@ const OUT = path.resolve(ROOT, opt('out', 'content'));
 const ONLY = opt('only', '');
 const LIMIT = Number(opt('limit', '0')) || Infinity;
 const MATCH = opt('match', '');
+const MATCH_RE = MATCH ? new RegExp(MATCH, 'i') : null;
 const W = Number(opt('w', '960'));
 const H = Number(opt('h', '540'));
 const FPS = Number(opt('fps', '24'));
@@ -135,7 +136,7 @@ async function main() {
     let made = 0;
     for (const [ji, j] of jobs.pdfs.entries()) {
       if (!mine(ji)) continue;
-      if (MATCH && !`${j.kind}/${j.key}/${j.title}`.includes(MATCH)) continue;
+      if (MATCH_RE && !MATCH_RE.test(`${j.kind}/${j.key}/${j.title}`)) continue;
       if (made >= LIMIT || overBudget()) break;
       const file = `pdf/${j.kind}/${j.key}.pdf`;
       const abs = path.join(OUT, file);
@@ -175,7 +176,7 @@ async function main() {
     let skipped = 0;
     for (const [ji, j] of jobs.videos.entries()) {
       if (!mine(ji)) continue;
-      if (MATCH && !j.name.includes(MATCH)) continue;
+      if (MATCH_RE && !MATCH_RE.test(j.name)) continue;
       if (made >= LIMIT || overBudget()) {
         log('süre sınırı/limit: kalan videolar sonraki çalıştırmaya');
         break;
