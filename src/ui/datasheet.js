@@ -2,6 +2,7 @@
 import { getPart, localTerminals } from '../parts/index.js';
 import { datasheetOf } from '../parts/datasheets.js';
 import { partGlyph } from './library.js';
+import { pdfSlot, fillPdfSlots } from '../content/ui.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
@@ -132,6 +133,20 @@ const TABS = [
   ['test', 'Test ve sorunlar'],
 ];
 
+/** Baskı/PDF için kartın tamamı (sekmesiz): bütün bölümler ve pin şeması alt alta. */
+export async function datasheetPrintHTML(type) {
+  const def = getPart(type);
+  const c = { type, props: def.defaults(), label: def.prefix };
+  const ds = datasheetOf(type) || {};
+  const specs = typeof ds.specs === 'function' ? ds.specs(c) : ds.specs || [];
+  const terms = localTerminals(c);
+  const more = (await loadMore())?.moreOf(type) || null;
+  const S = sheetSections(ds, more, specs);
+  const pinRows = terms.map((t, i) => `<tr><td class="mono">${t.pin ?? i + 1}</td><td><b>${esc(t.name)}</b></td><td>${esc(pinDesc(ds.pins, t.name))}</td></tr>`).join('');
+  const pins = terms.length ? `<h2>Pin şeması</h2>${pinDiagram(def, c)}<table class="tbl ds-tbl ds-pins"><thead><tr><th>#</th><th>Pin</th><th>Görev</th></tr></thead><tbody>${pinRows}</tbody></table>` : '';
+  return `<div class="ds-print">${def.desc ? `<p class="ds-desc">${esc(def.desc)}</p>` : ''}${TABS.filter(([k]) => S[k]).map(([k, l]) => `<h2>${esc(l)}</h2>${S[k]}`).join('')}${pins}</div>`;
+}
+
 export function openDatasheet(type, comp) {
   const def = getPart(type);
   const c = comp || { type, props: def.defaults(), label: def.prefix };
@@ -179,11 +194,13 @@ export function openDatasheet(type, comp) {
     <div class="modal-card ds-card" role="dialog" aria-modal="true" aria-label="Teknik bilgi">
       <div class="modal-head">
         <div class="ds-title"><span class="lib-ico">${partGlyph(def)}</span><div><h2>${esc(def.name)}</h2><p class="muted">${esc(def.category)} · teknik bilgi kartı${comp ? ` · ${esc(comp.label)}` : ''}</p></div></div>
+        ${pdfSlot('parts', type, '📄 PDF')}
         <button class="ds-close" title="Kapat (Esc)">✕</button>
       </div>
       <div class="ds-content">${render(null)}</div>
     </div>`;
   modal.hidden = false;
+  fillPdfSlots(modal);
   modal.querySelector('.ds-close').focus();
   const token = {};
   modal._token = token;

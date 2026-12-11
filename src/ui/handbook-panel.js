@@ -2,6 +2,7 @@
 // (içindekiler, bölüm bölüm anlatım, önceki/sonraki bölüm). İçerik src/handbook/ altında, açılınca yüklenir.
 import { CHAPTERS, loadChapter, loadAll, sectionText } from '../handbook/index.js';
 import { esc, md, blocksHTML, bindCalcs, theoryWords } from './blocks.js';
+import { pdfSlot, fillPdfSlots } from '../content/ui.js';
 
 const KEY = 'devre3b.handbook';
 // arama: Türkçe küçük harf + aksan katlama ("sigorta" = "SİGORTA", "kacak" = "kaçak")
@@ -149,6 +150,7 @@ export function initHandbookPanel(root, o = {}) {
     host.innerHTML = `
       <div class="hb-top"><button type="button" class="small ghost hb-back">← ${esc(t('Tüm bölümler'))}</button><span class="hint">${idx + 1} / ${CHAPTERS.length}</span></div>
       <div class="hb-head"><span class="dv-icon big">${c.icon}</span><div><h2 class="ls-title">${esc(t(c.title))}</h2><p class="hint">${esc(t(c.summary))}</p></div></div>
+      <div class="cp-bar">${pdfSlot('handbook', c.id, '📄 Bölümü PDF olarak aç')}</div>
       <nav class="ls-toc hb-toc" lang="tr"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} ${esc(t('dk okuma'))}</span>${d.sections
         .map((s) => `<button type="button" data-s="${s.id}">${esc(s.title)}</button>`)
         .join('')}</nav>
@@ -159,6 +161,7 @@ export function initHandbookPanel(root, o = {}) {
         next ? `<button type="button" class="small primary hb-go" data-id="${next.id}">${next.icon} ${esc(t(next.title))} →</button>` : ''
       }</div>`;
     host.querySelector('.hb-back').addEventListener('click', back);
+    fillPdfSlots(host);
     host.querySelectorAll('.hb-go').forEach((b) => b.addEventListener('click', () => openChapter(b.dataset.id)));
     host.querySelectorAll('.hb-toc button').forEach((b) =>
       b.addEventListener('click', () => host.querySelector(`#hb-${c.id}-${b.dataset.s}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })),

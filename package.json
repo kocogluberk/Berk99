@@ -12,7 +12,9 @@
     "start": "vite build && electron .",
     "dev:desktop": "node scripts/dev.mjs",
     "icons": "node scripts/make-icons.mjs",
-    "dist:win": "vite build && electron-builder --win portable nsis --x64 --publish never",
+    "content": "vite build && python3 -I scripts/content/textures.py --out content/textures && electron --no-sandbox scripts/content/gen.cjs",
+    "content:manifest": "electron --no-sandbox scripts/content/gen.cjs --manifest-only",
+    "dist:win": "vite build && node -e \"require('fs').mkdirSync('content',{recursive:true})\" && electron-builder --win portable nsis --x64 --publish never",
     "dist:win:nowine": "vite build && electron-builder --win portable nsis --x64 -c.win.signAndEditExecutable=false --publish never",
     "mobile:sync": "vite build && cap sync",
     "mobile:android": "vite build && cap sync android && cd android && ./gradlew assembleDebug"
@@ -45,6 +47,16 @@
       "output": "release",
       "buildResources": "build"
     },
+    "extraResources": [
+      {
+        "from": "content",
+        "to": "content",
+        "filter": [
+          "**/*",
+          "!**/*.part.mp4"
+        ]
+      }
+    ],
     "files": [
       "dist/**",
       "electron/**",

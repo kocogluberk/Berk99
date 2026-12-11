@@ -1,4 +1,5 @@
 import { cloudAdapters } from './platform/mobile.js';
+import { wireContentButtons } from './content/ui.js';
 import './ui/webgl-check.js';
 import { buildCircuit, Circuit, termKey } from './circuit.js';
 import { getPart, hasPart, localTerminals, allParts } from './parts/index.js';
@@ -721,6 +722,9 @@ const projectsPanel = initProjectsPanel($('#preset-list'), {
   toast: (m, k) => toast(m, k),
 });
 void projectsPanel;
+
+// içerik paketi (masaüstü): PDF düğmelerinin tıklaması
+wireContentButtons((m, k) => toast(m, k));
 
 // Elektrikçinin El Kitabı: sahada elektrik işleri (bölümler açılınca yüklenir)
 initHandbookPanel($('#pane-handbook'), { t, toast: (m, k) => toast(m, k) });
@@ -3526,4 +3530,6 @@ window.__app = {
   },
   solder,
   allParts,
+  // içerik paketi üreticisi (npm run content): yalnız istendiğinde yüklenir
+  contentGen: () => import('./content/gen-page.js'),
 };

@@ -3,6 +3,7 @@
 import { FAULTS, GROUPS, loadFault, loadAllFaults } from '../repair/index.js';
 import { sectionText } from '../handbook/index.js';
 import { esc, md, blocksHTML, bindCalcs, theoryWords } from './blocks.js';
+import { pdfSlot, fillPdfSlots } from '../content/ui.js';
 
 const KEY = 'devre3b.repair';
 const fold = (s) =>
@@ -156,12 +157,14 @@ export function initRepairPanel(root, o = {}) {
     const seen = new Set();
     const words = d.sections.reduce((a, s) => a + theoryWords(s.blocks), 0);
     box.innerHTML = `
+      <div class="cp-bar">${pdfSlot('repair', f.id, '📄 Anlatımı PDF olarak aç')}</div>
       <nav class="ls-toc hb-toc" lang="tr"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} ${esc(t('dk okuma'))}</span>${d.sections
         .map((s) => `<button type="button" data-s="${s.id}">${esc(s.title)}</button>`)
         .join('')}</nav>
       <div class="ls-theory hb-body">${d.sections
         .map((s, k) => `<section class="hb-sec" id="rp-${f.id}-${s.id}"><h2 class="hb-h"><span>${k + 1}</span> ${md(s.title)}</h2>${blocksHTML(s.blocks, seen, `rp-${f.id}-${s.id}-`)}</section>`)
         .join('')}</div>`;
+    fillPdfSlots(box);
     box.querySelectorAll('.hb-toc button').forEach((b) =>
       b.addEventListener('click', () => box.querySelector(`#rp-${f.id}-${b.dataset.s}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })),
     );

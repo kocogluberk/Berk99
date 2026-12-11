@@ -76,6 +76,15 @@ const CAT_EN = {
 };
 
 const DICT = {
+  // içerik paketi
+  sayfa: 'pages',
+  'Çevrimdışı PDF olarak aç': 'Open as offline PDF',
+  'Föyü PDF olarak aç': 'Open lab sheet as PDF',
+  'Proje önizleme videosu': 'Project preview video',
+  'PDF açılamadı.': 'Could not open the PDF.',
+  '📄 Dersi PDF olarak aç': '📄 Open lesson as PDF',
+  '📄 Bölümü PDF olarak aç': '📄 Open chapter as PDF',
+  '📄 Anlatımı PDF olarak aç': '📄 Open guide as PDF',
   // v1.19 robot dünyası
   'Serbest sürüş': 'Free driving',
   'Labirentin çıkışına ulaş': 'Reach the exit of the maze',

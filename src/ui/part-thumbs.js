@@ -77,7 +77,7 @@ function setup() {
   return true;
 }
 
-function render(type) {
+function render(type, fmt = 'image/webp') {
   if (!setup()) return null;
   const def = getPart(type);
   const comp = { id: 'thumb', type, label: def.prefix || '', props: structuredClone(def.defaults()), pos: { x: 0, z: 0 }, rot: 0 };
@@ -101,12 +101,27 @@ function render(type) {
   camera.position.copy(center).addScaledVector(dir, dist);
   camera.lookAt(center);
   renderer.render(scene, camera);
-  const url = renderer.domElement.toDataURL('image/webp', 0.85);
+  const url = renderer.domElement.toDataURL(fmt, 0.88);
   scene.remove(obj);
   obj.traverse((o) => {
     if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose?.();
   });
   return url;
+}
+
+/** Türün büyük görüntüsü (içerik paketi PDF'leri için; önbelleğe alınmaz). */
+export function partImage(type, w = 960, h = 630) {
+  if (!setup()) return null;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  try {
+    return render(type, 'image/jpeg');
+  } finally {
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H;
+    camera.updateProjectionMatrix();
+  }
 }
 
 /** Türün küçük resmi (data URL); çizilemezse null */

@@ -3,6 +3,7 @@
 import { projectInfo, filterProjects, LEVEL_NAMES } from '../projects.js';
 import { LESSONS } from '../lessons/index.js';
 import { whenVisible } from './part-thumbs.js';
+import { projectMediaSlot, fillProjectMedia } from '../content/ui.js';
 
 const FAV_KEY = 'devre3b.favProjects';
 const RECENT_KEY = 'devre3b.recentProjects';
@@ -113,6 +114,7 @@ export function initProjectsPanel(root, o) {
       ${
         open
           ? `<div class="pj-detail">
+        ${projectMediaSlot(p.name)}
         ${lesson?.goals?.length ? `<h4>Bu projede öğrenirsin</h4><ul>${lesson.goals.map((g) => `<li>${esc(g.replace(/\*\*|`/g, ''))}</li>`).join('')}</ul>` : ''}
         ${m.report ? reportHTML(m.report) : ''}
         <h4>Malzeme listesi</h4>
@@ -173,6 +175,7 @@ export function initProjectsPanel(root, o) {
       .join('');
     $('.pj-groups').innerHTML = html || '<p class="hint pj-empty">Bu filtreyle proje bulunamadı.</p>';
     loadThumbs();
+    fillProjectMedia(root);
   }
 
   const render = () => {

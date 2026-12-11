@@ -8,6 +8,11 @@ contextBridge.exposeInMainWorld('devre', {
   openCircuit: () => ipcRenderer.invoke('circuit:open'),
   saveFile: (opts) => ipcRenderer.invoke('file:save', opts),
   htmlToPdf: (html) => ipcRenderer.invoke('pdf:fromHTML', html),
+  // içerik paketi (videolar, PDF'ler, dokular)
+  content: {
+    base: 'arcyra-content://pack/',
+    openFile: (rel) => ipcRenderer.invoke('content:openFile', rel),
+  },
   onMenu: (cb) => ipcRenderer.on('menu', (_e, action) => cb(action)),
   // fotoğraftan devre tanıma (kullanıcının kendi Anthropic API anahtarıyla)
   vision: {

@@ -1,6 +1,7 @@
 // Ders paneli (öğretici simülasyon): seviyeler, konu anlatımı, uygulama adımları, ölçüm/hesap soruları, sınav ve özet.
 import { LEVELS, LESSONS, TRACKS, trackOf, loadTheory, theoryReady } from '../lessons/index.js';
 import { md, esc, blocksHTML, bindCalcs, theoryWords } from './blocks.js';
+import { pdfSlot, fillPdfSlots } from '../content/ui.js';
 import { CHALLENGES, scoreChallenge } from '../lessons/challenges.js';
 import { drawExam, gradeExam, examPool, PASS } from '../lessons/exams.js';
 import { BADGES, summarize, earnedBadges, skillMap, certificateHTML } from './progress.js';
@@ -515,7 +516,7 @@ export class LessonPanel {
     const heads = (l.theory || []).map((b, i) => (b.h ? [i, b.h] : null)).filter(Boolean);
     const words = theoryWords(l.theory || []);
     const toc = heads.length >= 4 ? `<nav class="ls-toc"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} dk okuma</span>${heads.map(([i, h]) => `<button type="button" data-h="ls-h${i}">${md(h)}</button>`).join('')}</nav>` : '';
-    return `${toc}<div class="ls-theory">${blocks}</div>
+    return `<div class="cp-bar">${pdfSlot('lessons', l.id, '📄 Dersi PDF olarak aç')}</div>${toc}<div class="ls-theory">${blocks}</div>
       <div class="ls-cta"><button type="button" class="primary ls-go">🔧 Uygulamaya geç →</button></div>`;
   }
 
@@ -623,6 +624,7 @@ export class LessonPanel {
     r.querySelector('.ls-world')?.addEventListener('click', openWorld);
     r.querySelectorAll('.ls-toc button').forEach((b) => b.addEventListener('click', () => r.querySelector(`#${b.dataset.h}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
     bindCalcs(r, l.theory || []);
+    fillPdfSlots(r);
     r.querySelectorAll('.ls-check').forEach((b) => b.addEventListener('click', () => this.checkAnswer(l, Number(b.dataset.i))));
     r.querySelectorAll('.ls-edit').forEach((b) => b.addEventListener('click', () => this.opts.editCode?.()));
     r.querySelectorAll('.ls-solload').forEach((b) =>

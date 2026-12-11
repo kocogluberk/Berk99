@@ -1,5 +1,6 @@
 // Electron ana süreci: Arcyra masaüstü penceresi, menü ve dosya kaydet/aç.
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, protocol, net } = require('electron');
+const { pathToFileURL } = require('node:url');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
@@ -16,6 +17,38 @@ let win = null;
 // çiziciye (SwiftShader) düşebilsin. Yeni Chromium sürümleri bu geri düşüşü kendiliğinden yapmıyor.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
+// İçerik paketi (videolar, PDF'ler, dokular): resources/content altında; arayüz arcyra-content://pack/… ile okur.
+const CONTENT_DIR = app.isPackaged ? path.join(process.resourcesPath, 'content') : path.join(__dirname, '..', 'content');
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'arcyra-content', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
+]);
+
+/** İçerik paketindeki göreli yolu güvenle mutlak yola çevirir (klasör dışına çıkılamaz). */
+function contentPath(rel) {
+  const p = path.resolve(CONTENT_DIR, decodeURIComponent(String(rel || '')).replace(/^[/\\]+/, ''));
+  return p === CONTENT_DIR || p.startsWith(CONTENT_DIR + path.sep) ? p : null;
+}
+
+function registerContent() {
+  protocol.handle('arcyra-content', (req) => {
+    const u = new URL(req.url);
+    const p = contentPath(u.pathname);
+    if (!p) return new Response('yasak', { status: 403 });
+    // Range istekleri (video ileri sarma) net.fetch ile file:// üzerinden desteklenir
+    return net.fetch(pathToFileURL(p).toString(), { headers: req.headers });
+  });
+  ipcMain.handle('content:openFile', async (_e, rel) => {
+    const p = contentPath(rel);
+    if (!p) return false;
+    try {
+      await fs.access(p);
+    } catch {
+      return false;
+    }
+    return (await shell.openPath(p)) === '';
+  });
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -26,6 +59,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.whenReady().then(() => {
+    registerContent();
     registerIpc();
     createWindow();
   });
