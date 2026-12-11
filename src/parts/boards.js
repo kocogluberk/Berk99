@@ -3,9 +3,25 @@ import { BOARDS, gpioTerminals } from '../mcu/boards.js';
 import { Runtime } from '../mcu/runtime.js';
 import { expireRequests } from '../mcu/wifi.js';
 import { defaultExample } from '../mcu/examples.js';
+import { stampNumeric } from './util.js';
 
 const SUPPLY_R = 0.05;
 const PULL_R = 35000;
+const FLOAT = -2;
+
+/**
+ * VIN girişi (kart üstü doğrusal regülatör): min — regülatörün kartın gerilimini verebildiği en düşük giriş
+ * (Uno/Nano: NCP1117 5 V + düşüm; ESP32 DevKit: VIN = 5 V hattı → AMS1117 3,3 V + düşüm), hi — önerilen üst sınır,
+ * idle — kartın kendi tüketimi (MCU + regülatör + güç LED'i). VIN bu eşiğin üstündeyse kart VIN'den beslenir
+ * (gerçek kartlarda VIN, USB'ye göre öncelikli: Uno'da karşılaştırıcı + MOSFET, ESP32'de diyot-VEYA);
+ * değilse USB kablosundan. Kablo çıkarılmış ve VIN yetersizse kart çalışmaz.
+ */
+const VIN_SPEC = {
+  arduino: { min: 6.5, hi: 12, idle: 0.045, range: '7–12 V' },
+  esp32: { min: 4.4, hi: 12, idle: 0.05, range: '5–12 V' },
+};
+/** VIN'den çekilen akımın yumuşak açılışı (Newton için türevlenebilir): eşiğin ~0,3 V altından başlar. */
+const vinOn = (V, min) => 0.5 * (1 + Math.tanh((V - min + 0.15) / 0.06));
 
 function boardPart(key, spec) {
   const gnd = [];
@@ -21,6 +37,10 @@ function boardPart(key, spec) {
   });
   const links = [gnd, ...[...byGpio.values()].filter((g) => g.length > 1)];
   const gpioT = gpioTerminals(spec);
+  const vinT = spec.pins.findIndex((p) => p.kind === 'vin');
+  const VS = vinT >= 0 ? VIN_SPEC[spec.family] : null;
+  /** Kartın o anki beslemesi: 'VIN' | 'USB' | null (beslenmiyor). st.vin: son çözümde VIN−GND gerilimi. */
+  const supplyOf = (c, st) => (VS && (st.vin ?? 0) >= VS.min ? 'VIN' : c.props.usb !== false ? 'USB' : null);
   const lang = spec.lang;
   const firstExample = defaultExample(spec.family);
 
@@ -39,9 +59,10 @@ function boardPart(key, spec) {
     terminals: spec.pins.map((p) => ({ ...p })),
     links: () => links,
     groundTerm: gnd[0],
-    defaults: () => ({ code: firstExample ? firstExample.code : '', running: true }),
+    defaults: () => ({ code: firstExample ? firstExample.code : '', running: true, ...(VS ? { usb: true } : {}) }),
     schema: [
       { kind: 'action', label: '✎ Kodu düzenle', action: 'editCode' },
+      ...(VS ? [{ key: 'usb', label: 'USB kablosu', kind: 'toggle', on: '🔌 USB kablosunu çıkar', off: '🔌 USB kablosunu tak' }] : []),
       ...(spec.family === 'arduino' ? [{ kind: 'action', label: '🔌 Gerçek karta yükle', action: 'uploadReal' }] : []),
       { key: 'running', label: 'Program çalışıyor', kind: 'toggle', on: '⏸ Programı durdur', off: '▶ Programı çalıştır' },
       { kind: 'action', label: '⟲ Kartı sıfırla (RESET)', action: 'resetBoard' },
@@ -52,7 +73,12 @@ function boardPart(key, spec) {
     },
     tick(c, st, sim, tEnd) {
       if (!c.props.running) return;
-      if (!st.rt || st.rt.code !== c.props.code) {
+      const powered = !!supplyOf(c, st);
+      if (!powered) {
+        // beslemesiz kart: program durur, pinler boşta; besleme gelince baştan açılır (güç açılışı reseti)
+        st.rt = null;
+        st.pins = new Map();
+      } else if (!st.rt || st.rt.code !== c.props.code) {
         st.pins = new Map();
         st.error = null;
         st.serial = [];
@@ -62,9 +88,11 @@ function boardPart(key, spec) {
           if (t != null) sim.notifyDigital(c, t, lv, st.rt.time);
         };
       }
-      st.rt.breakpoints = c.props.breakpoints?.length ? new Set(c.props.breakpoints) : null;
-      st.rt.runUntil(tEnd);
-      if (sim.wifi) expireRequests(sim);
+      if (powered) {
+        st.rt.breakpoints = c.props.breakpoints?.length ? new Set(c.props.breakpoints) : null;
+        st.rt.runUntil(tEnd);
+        if (sim.wifi) expireRequests(sim);
+      }
       // Kodla sürülen pinlerin dijital seviyesi (entegreler için)
       const net = sim.net;
       if (net) {
@@ -79,6 +107,16 @@ function boardPart(key, spec) {
     },
     stamp(ctx, c, st, e) {
       const ng = e.nodes[gnd[0]];
+      const nv = VS ? e.nodes[vinT] : FLOAT;
+      if (nv !== FLOAT) {
+        // VIN girişi: regülatör girişi kadar akım çeker (kartın kendi tüketimi + rayların ve pinlerin son adımdaki yükü)
+        const load = VS.idle + (st.loadI || 0);
+        stampNumeric(ctx, [nv, ng], (v) => {
+          const I = load * vinOn(v[0] - v[1], VS.min) + 1e-9 * (v[0] - v[1]);
+          return [I, -I];
+        });
+      }
+      if (!supplyOf(c, st)) return;
       spec.pins.forEach((p, t) => {
         const n = e.nodes[t];
         if (p.kind === '5v') supply(ctx, n, ng, 5);
@@ -123,7 +161,33 @@ function boardPart(key, spec) {
         supplyI += Math.max(0, i);
       }
       const I = Math.abs(supplyI) < 1e-9 ? 0 : supplyI;
-      return { V: spec.vcc, I, P: 5 * I, pins };
+      const supply = supplyOf(c, st);
+      const vin = VS && !S.floating(vinT) ? S.v(vinT) - vg : null;
+      if (supply === 'VIN') {
+        const Iv = (VS.idle + (st.loadI || 0)) * vinOn(vin, VS.min);
+        return { V: spec.vcc, I: Iv, P: vin * Iv, pins, supply, vin };
+      }
+      return { V: supply ? spec.vcc : 0, I, P: 5 * I, pins, supply, vin };
+    },
+    commit(c, st, S) {
+      if (!VS) return;
+      const vg = S.v(gnd[0]);
+      st.vin = S.floating(vinT) ? 0 : S.v(vinT) - vg;
+      // rayların (5V / 3V3 pinleri) ve çıkış pinlerinin verdiği akım: bir sonraki adımda VIN'den çekilir
+      let load = 0;
+      spec.pins.forEach((p, t) => {
+        if (S.floating(t)) return;
+        const V = p.kind === '5v' ? 5 : p.kind === '3v3' ? 3.3 : null;
+        if (V != null && supplyOf(c, st)) load += Math.max(0, (V - (S.v(t) - vg)) / SUPPLY_R);
+      });
+      if (c.props.running && supplyOf(c, st)) {
+        for (const [g, t] of gpioT) {
+          const ps = st.pins.get(g);
+          if (!ps || ps.mode !== 'out' || S.floating(t)) continue;
+          load += Math.max(0, (level(ps, S.sim) * spec.vcc - (S.v(t) - vg)) / spec.rout);
+        }
+      }
+      st.loadI = Math.min(load, 2);
     },
     warn(c, st, r) {
       if (st.error) return `${c.label}: program hatası (satır ${st.error.line ?? '?'}) — ${st.error.message}`;
@@ -133,7 +197,9 @@ function boardPart(key, spec) {
           return `${c.label} pin ${g} üzerinden ${(Math.abs(p.i) * 1000).toFixed(0)} mA çekiliyor (sınır ${spec.maxPinCurrent * 1000} mA) — pin zarar görebilir, direnç ekle.`;
         }
       }
-      if (r.I > 0.5) return `${c.label} USB’den ${r.I.toFixed(2)} A çekiyor (sınır 0,5 A).`;
+      if (VS && r.supply == null) return `${c.label}: kart beslenmiyor — USB kablosu çıkarılmış ve VIN’de yeterli gerilim yok (VIN’e ${VS.range} ver).`;
+      if (r.supply === 'VIN' && r.vin > VS.hi + 0.5) return `${c.label}: VIN ${r.vin.toFixed(1)} V — önerilen ${VS.range}; kart üstü regülatör aşırı ısınır.`;
+      if (r.supply !== 'VIN' && r.I > 0.5) return `${c.label} USB’den ${r.I.toFixed(2)} A çekiyor (sınır 0,5 A).`;
       return null;
     },
   };

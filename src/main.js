@@ -355,6 +355,7 @@ function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
   mobileUI.revealStage();
   view.setCircuit(c, { keepCamera });
   $('#empty').hidden = c.components.length > 0;
+  $('#t-tol').checked = !!c.settings?.tolerances;
   changed();
   view.select(null);
 }
@@ -1282,6 +1283,13 @@ $('#t-safety').addEventListener('change', (e) => {
   }
   setStatus(safetyOn ? t('Güvenlik modu açık: gerçek hayattaki tehlikeler uyarılır.') : t('Güvenlik modu kapalı.'));
   refreshUI();
+});
+// parça toleransları: devrenin kendi ayarı (circuit.settings, devreyle kaydedilir; geri alınabilir)
+$('#t-tol').addEventListener('change', (e) => {
+  record();
+  circuit.settings.tolerances = e.target.checked;
+  changed();
+  setStatus(e.target.checked ? t('Parça toleransları açık: direnç ve kondansatörler tolerans içinde sapıyor.') : t('Parça toleransları kapalı: ideal değerler.'));
 });
 const seenDanger = new Set();
 const SAFETY_ICON = { danger: '⛔', warn: '⚠', info: 'ℹ' };

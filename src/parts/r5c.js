@@ -4,6 +4,7 @@
 // Dışa aktarımlar kayıt dosyalarına bağlıdır (parts/index.js, datasheets.js, prices.js, i18n.js, ui/library.js).
 import { clamp, stampNumeric, softmax } from './util.js';
 import { row, power, drive, digitalOut, analogSensor, inputOf } from './v9.js';
+import { gearCoef, gearCommit } from './basic.js';
 
 const CAT = 'Modüller';
 const load = (ctx, vcc, gnd, I, V = 3.3) => ctx.g(vcc, gnd, I / V);
@@ -32,6 +33,10 @@ export const ntuOf = (V) => clamp(-1120.4 * V * V + 5742.3 * V - 4352.9, 0, 3000
 export const phVolt = (pH, tC, vcc = 5) => vcc / 2 - 0.1775 * (pH - 7) * ((tC + 273.15) / 298.15);
 /** GP2Y1010: Vo = Voc + 0,5 V / (0,1 mg/m³) (5 V), doyma ≈ 3,6 V */
 export const dustV = (mg) => Math.min(0.9 + 5 * Math.max(0, mg), 3.6);
+
+// SCT-013 mıknatıslanma zaman sabiti (f_c = 1/(2π·τ) ≈ 0,32 Hz) ve i_m iç düğümünün ölçeği (V/A)
+const CT_TAU = 0.5;
+const IM_K = 1000;
 
 // Tepe izleyici: ≈ 0,2 s zaman sabitiyle söner (adım sayısından bağımsız).
 const peakDecay = (S) => (S.dt ? Math.exp(-S.dt / 0.2) : 0);
@@ -511,22 +516,44 @@ export const PARTS = [
         ],
       },
     ],
-    initState: () => ({ ip: 0, peak: 0 }),
+    initState: () => ({ ip: 0, peak: 0, im: 0 }),
+    // Mıknatıslanma endüktansı: sekonder akımının bir kısmı (i_m) çekirdeği mıknatıslar ve çıkışa ulaşmaz.
+    // τ·di_m/dt = i_s − i_m → çıkış = i_s − i_m, köşesi f_c = 1/(2π·τ) ≈ 0,3 Hz olan birinci dereceden yüksek
+    // geçiren: 50 Hz’de genlik hatası ≈ %0,002, faz önü ≈ 0,36°; DC birincil akımda çıkış τ ile sıfıra söner.
+    // i_m bir iç düğümün gerilimi olarak tutulur (IM_K V/A); böylece yük direncinden bağımsızdır.
+    dynamic: true,
+    internalNodes: () => 1,
     stamp(ctx, c, st, e) {
       const [ip, im, out, com] = e.nodes;
+      const mn = e.internal[0];
       const Rp = 0.001;
       ctx.g(ip, im, 1 / Rp);
       const m = c.props.model;
       const N = m === '000' ? 2000 : m === '005' ? 1800 : 1800;
       const Rb = m === '000' ? 0 : m === '005' ? 1800 / 5 : 60; // iç yük direnci: tam ölçekte 1 V
-      stampNumeric(ctx, [ip, im, out, com], (v) => {
+      // i_m düğümü: 1 S toprağa + τ F kondansatör (geri Euler / Gear-2); DC çalışma noktasında v_m = K·i_s
+      ctx.g(mn, -1, 1);
+      if (ctx.dt) {
+        if (st.x1 !== st.vm) {
+          st.x1 = st.vm ?? 0;
+          st.n2 = false;
+        }
+        const k = gearCoef(st, ctx.dt);
+        ctx.g(mn, -1, (k.a * CT_TAU) / ctx.dt);
+        ctx.i(mn, -1, (-CT_TAU / ctx.dt) * k.h);
+      }
+      stampNumeric(ctx, [ip, im, out, com, mn, -1], (v) => {
         const Is = (v[0] - v[1]) / Rp / N; // sekonder akımı
         const vo = v[2] - v[3];
-        let I = -Is; // OUT ucundan elemana giren: kaynak akımı dışarı
+        let I = -(Is - v[4] / IM_K); // OUT ucundan elemana giren: mıknatıslanma akımı düşülmüş kaynak akımı dışarı
         if (Rb > 0) I += vo / Rb;
         else I += vo / 1e5 + (softmax(vo - 22, 0, 0.2) - softmax(-vo - 22, 0, 0.2)) / 2; // ≈ 22 V koruma
-        return [0, 0, I, -I];
+        return [0, 0, I, -I, -IM_K * Is, IM_K * Is];
       });
+    },
+    commit(c, st, S, dt) {
+      st.vm = S.int(0);
+      gearCommit(st, st.vm, dt);
     },
     report(c, st, S) {
       const I = (S.v(0) - S.v(1)) / 0.001;

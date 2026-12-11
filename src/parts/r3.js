@@ -171,9 +171,29 @@ function amplifierIC({ type, name, desc, pins, amps, vcc, gnd, aol = 2e4, rout =
         const uRaw = clamp((aol * (v0[1] - v0[2])) / span, -20, 20);
         const uOld = clamp(st[key] ?? 0, -20, 20);
         let u = uRaw;
+        // Adım sınırı: u bir Newton adımında en çok `step` kadar değişir. Sınırlı adımda girişlere türev verilmediği için
+        // (aşağıda) karma geri beslemeli devrelerde (Howland: hem + hem − geri besleme) sabit ±2'lik adım çözümün iki
+        // yanında 2-çevrime kilitleniyordu (u: 0 → 2 → 0 …; LM741 Howland 1,5–4 kΩ yükte yakınsamıyordu). Yön her
+        // döndüğünde adım yarıya iner (ikiye bölme); üst üste iki kez aynı yönde gidince yeniden büyür (doyuma giden
+        // karşılaştırıcı yavaşlamasın); serbest (sınırsız) adımda sıfırlanır.
+        const sk = `s${o}`;
+        const dk = `d${o}`;
+        const ck = `c${o}`;
         if (Math.abs(uRaw - uOld) > 2) {
-          u = uOld + Math.sign(uRaw - uOld) * 2;
+          const dir = Math.sign(uRaw - uOld);
+          let step = st[sk] ?? 2;
+          if (st[dk] && st[dk] !== dir) {
+            step = Math.max(step / 2, 1e-5);
+            st[ck] = 0;
+          } else if (st[dk] === dir && ++st[ck] >= 2) step = Math.min(step * 2, 2);
+          st[sk] = step;
+          st[dk] = dir;
+          u = uOld + dir * step;
           ctx.limited = true;
+        } else {
+          st[sk] = 2;
+          st[dk] = 0;
+          st[ck] = 0;
         }
         st[key] = u;
         if (u === uRaw && Math.abs(uRaw) < 20) {
