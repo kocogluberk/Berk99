@@ -397,7 +397,7 @@ export default {
         {
           kind: 'hesap', diff: 1,
           q: `Uygulamadaki ${L2.V} V devrede kırmızı LED için **${fmt(L2.I * 1000, 0)} mA** veren direnci hesapla ve standart değeri seç.`,
-          solution: [`R = (${L2.V} − ${fmt(L2.vf, 1)}) / ${fmt(L2.I, 2)} = ${fmt(L2.R, 0)} Ω.`, `Bir üstteki standart değer: ${L2.std} Ω → I ≈ ${fmt(L2.Ireal * 1000, 1)} mA.`, '330 Ω de kabul edilebilir (~21,5 mA) ama büyük değer daha güvenlidir.'],
+          solution: [`R = (${L2.V} − ${fmt(L2.vf, 1)}) / ${fmt(L2.I, 2)} = ${fmt(L2.R, 0)} Ω.`, `Bir üstteki standart değer: ${L2.std} Ω → I ≈ ${fmt(L2.Ireal * 1000, 1)} mA.`, '330 Ω ile akım ~21,5 mA olurdu: 20 mA’lik tipik sürekli akım sınırının üstüne çıktığı için bir üstteki değer seçilir.'],
           answer: `R = ${fmt(L2.R, 0)} Ω → ${L2.std} Ω (≈ ${fmt(L2.Ireal * 1000, 1)} mA)`,
           verify: [[L2.R, 355, 0.001]],
         },

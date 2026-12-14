@@ -612,7 +612,7 @@ export default {
           solution: [
             'Yarım dalgada yalnızca pozitif yarım dalgalar geçer; kondansatör her **tam periyotta** (20 ms) bir dolar.',
             `ΔV ≈ I / (f · C) = ${R_I} / (50 × ${R_C1}) ≈ ${fmt(R_DV_HALF)} V.`,
-            `Köprüdeki ${fmt(R_DV1)} V’un iki katıdır. Karşılığında tek diyot kaybı (0,7 V) vardır, ama dalgalanma artar; bu yüzden güç kaynaklarında köprü tercih edilir.`,
+            `Köprüdeki ${fmt(R_DV1)} V’un iki katıdır. Yarım dalganın tek kazancı kaybın tek diyotta (1,4 V yerine 0,7 V) kalmasıdır; buna karşılık dalgalanma iki katına çıkar ve trafo verimsiz kullanılır. Bu yüzden güç kaynaklarında köprü tercih edilir.`,
           ],
           answer: `≈ ${fmt(R_DV_HALF)} V (köprünün 2 katı)`,
           verify: [[R_DV_HALF, 2 * R_DV1, 0.001]],

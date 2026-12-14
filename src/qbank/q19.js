@@ -927,7 +927,7 @@ export default {
             'Açık çevrim: L(s) = K_pK/(sτ). Kapalı çevrim: 1/(1 + sτ/(K_pK)), birinci derece, aşmasız.',
             `Zaman sabiti τ_cl = τ/(K_pK) ≈ 0,235/${fmt(2 * PL.K, 2)} ≈ ${fmt(P.tcl * 1000, 0)} ms.`,
             'Ayrık uygulama: τ_cl, dt = 20 ms’nin yalnız ~3 katı; daha hızlı istemek örnekleme yüzünden aşma/salınım getirir. Anti-windup: u 0–255 sınırındayken integrali dondur. Türev terimi gerekmez.',
-            'Değerlendirme: sadeleştirme koşulu, K_i değeri, τ_cl, örnekleme ve windup gerekçesi. (Dersteki K_i = 5 de çalışır; biraz yavaş ve az aşmalıdır.)',
+            'Değerlendirme: sadeleştirme koşulu, K_i değeri, τ_cl, örnekleme ve windup gerekçesi. (Dersteki K_i = 5 de çalışır; sıfır kutbu tam sadeleştirmediği için cevap yavaş bir kuyrukla yerleşir.)',
           ],
           answer: `K_p = 2, K_i ≈ ${fmt(P.ki, 1)}; τ_cl ≈ ${fmt(P.tcl * 1000, 0)} ms; anti-windup ile`,
           verify: [[P.ki, 8.51, 0.001]],

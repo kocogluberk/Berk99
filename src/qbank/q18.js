@@ -405,7 +405,7 @@ export default {
             'Yorum: yalnızca %1’lik bir uyumsuzluk CMRR’yi ~46 dB’e düşürür. Hassas uygulamalarda %0,1 veya lazerle ayarlanmış direnç ağları kullanılır.',
           ],
           answer: `A_cm ≈ ${fmt(S.acm, 4)}, CMRR ≈ ${fmt(S.cmrr, 1)} dB`,
-          verify: [[S.acm, 0.1 / 20.1, 0.001], [S.cmrr, 46.07, 0.003]],
+          verify: [[S.acm, 0.1 / 20.1, 0.001], [S.cmrr, 46.09, 0.001]],
         },
         {
           kind: 'hesap', diff: 2,
@@ -609,7 +609,7 @@ export default {
           given: ['f = 1 kHz, V_g = 2 V', 'Δv ≈ 4 V', 'C = 10 nF', 'E24 değerleri'],
           solution: [
             `Δv = V_g·(T/2)/(RC) → RC = V_g·(T/2)/Δv = 2·0,5 ms/4 = ${fmt(I.tRC * 1e6, 0)} µs.`,
-            `R = RC/C = ${fmt(I.tR / 1000, 0)} kΩ. E24’te en yakın 24 kΩ: Δv = 2·0,5 ms/(24k·10 nF) ≈ ${fmt(I.tPP, 2)} V (hedefe %4 yakın).`,
+            `R = RC/C = ${fmt(I.tR / 1000, 0)} kΩ. E24’te en yakın 24 kΩ: Δv = 2·0,5 ms/(24k·10 nF) ≈ ${fmt(I.tPP, 2)} V (hedeften ≈ %${fmt((I.tPP / 4 - 1) * 100, 0)} sapma).`,
             `R_p: köşe frekansı 1 kHz’in çok altında olmalı. R_p = 1 MΩ → f_p = 1/(2π·1 MΩ·10 nF) ≈ ${fmt(I.tFp, 1)} Hz (≈ 60 kat aşağıda). DC kazancı 1 M/24 k ≈ 42 ile ofset kayması sınırlanır.`,
             'Doyma denetimi: üçgen ±2 V civarında, ±9 V beslemede rahat. Op-amp hızı: 1 kHz için LM358 yeterli.',
             'Değerlendirme: formülü RC için çözmek, E24 seçimi ve oluşan hata, R_p’nin f_p ≪ f koşulu ve DC kazanç gerekçesi.',
@@ -766,7 +766,7 @@ export default {
             'C₁/C₂ = 2 ve R₁ = R₂ ile Q = 0,707 kendiliğinden sağlanır (Q dirençten bağımsız).',
             `R = 1/(2πf₀√(C₁C₂)) = 1/(2π·1000·14,14 nF) ≈ ${fmt(K.Rdes / 1000, 2)} kΩ.`,
             `E24: 11 kΩ → f₀ = ${fmt(K.fdes, 0)} Hz (hedeften %${fmt((K.fdes / 1000 - 1) * 100, 1)} sapma). (12 kΩ ile ≈ 938 Hz, daha uzak.)`,
-            'Op-amp: kazanç-bant genişliği f₀’ın en az ~100 katı olmalı; LM358 (≈ 1 MHz) yeterli. Kondansatörler film (C0G/NP0) seçilmeli; toleransları Q ve f₀’ı doğrudan etkiler.',
+            'Op-amp: kazanç-bant genişliği f₀’ın en az ~100 katı olmalı; LM358 (≈ 1 MHz) yeterli. Kondansatörler film ya da C0G/NP0 seramik seçilmeli; toleransları Q ve f₀’ı doğrudan etkiler.',
             'Değerlendirme: Q’yu kondansatör oranının belirlediğini görmek, R hesabı, E24 seçimi ve sapma, eleman tipi.',
           ],
           answer: `R₁ = R₂ = 11 kΩ → f₀ ≈ ${fmt(K.fdes, 0)} Hz, Q = 0,707`,
@@ -867,7 +867,7 @@ export default {
           solution: [
             'Periyot RC ile orantılıdır: f ∝ 1/R.',
             `R = 10 kΩ × ${fmt(1 / X.T, 1)}/20 ≈ ${fmt(X.R20 / 1000, 1)} kΩ.`,
-            'E12’de en yakın değer 22 kΩ (≈ %2 sapma).',
+            `E12’de en yakın değer 22 kΩ: f ≈ ${fmt((1 / X.T) * 10 / 22, 1)} Hz (hedeften ≈ %${fmt(((1 / X.T) * 10 / 22 / 20 - 1) * 100, 0)} sapma).`,
           ],
           answer: `R ≈ ${fmt(X.R20 / 1000, 1)} kΩ → 22 kΩ`,
           verify: [[X.R20, 10e3 / (20 * X.T), 0.001]],
@@ -893,7 +893,7 @@ export default {
             `f ≈ ${fmt(1 / X.T, 1)}/2 ≈ ${fmt(1 / (2 * X.T), 1)} Hz.`,
           ],
           answer: `Tepe-tepe değişmez (${fmt(X.TH - X.TL)} V); f ≈ ${fmt(1 / (2 * X.T), 1)} Hz`,
-          verify: [[1 / (2 * X.T), 1 / (X.R * 2e-6 * (X.T / (X.R * X.C))), 0.001]],
+          verify: [[1 / (2 * X.T), 1 / (X.R * 2e-6 * (Math.log((VH - X.TL) / (VH - X.TH)) + Math.log((VL - X.TH) / (VL - X.TL)))), 0.001]],
         },
         {
           kind: 'hesap', diff: 3,

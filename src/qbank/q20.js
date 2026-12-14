@@ -116,7 +116,7 @@ const L_MOTOR = {
     Q('hesap', 3, 'Robot düz giderken her motor **0,25 A** çekiyor; L298N’nin her anahtarı 1,6 Ω gibi davranıyor ve akım iki anahtardan geçiyor; sürücünün boşta akımı 22 mA. Motor uçlarında kaç volt kalır ve 2000 mAh’lik 7,4 V pil kaç saat dayanır?', {
       given: ['I_motor = 0,25 A (her biri)', 'R_anahtar = 1,6 Ω (×2)', 'I_boşta = 0,022 A', 'kapasite = 2,0 Ah'],
       hint: 'Pilden çekilen toplam akım iki motorun ve sürücünün toplamıdır.',
-      solution: [`Sürücü düşümü: 0,25 · 2 · 1,6 = ${f(M1_VDROP, 2)} V.`, `Motor gerilimi: 7,4 − ${f(M1_VDROP, 2)} = ${f(VB - M1_VDROP, 1)} V.`, `Toplam akım: 2 · 0,25 + 0,022 = ${f(M1_ITOT, 3)} A.`, `Süre: 2,0 / ${f(M1_ITOT, 3)} ≈ ${f(M1_HRS, 2)} saat.`, 'Gerçek L298N’nin bipolar transistörleri ~1,5–2 V düşürür; motor daha da az gerilim görür.'],
+      solution: [`Sürücü düşümü: 0,25 · 2 · 1,6 = ${f(M1_VDROP, 2)} V.`, `Motor gerilimi: 7,4 − ${f(M1_VDROP, 2)} = ${f(VB - M1_VDROP, 1)} V.`, `Toplam akım: 2 · 0,25 + 0,022 = ${f(M1_ITOT, 3)} A.`, `Süre: 2,0 / ${f(M1_ITOT, 3)} ≈ ${f(M1_HRS, 2)} saat.`, 'Gerçek L298N’nin bipolar çıkışları düşük akımda ~1,5–2 V, 1 A civarında 3 V’a kadar düşürür; motor daha da az gerilim görür.'],
       answer: `≈ ${f(VB - M1_VDROP, 1)} V; ≈ ${f(M1_HRS, 1)} saat`,
       verify: [[VB - M1_VDROP, 6.6, 0.001], [M1_HRS, 3.83, 0.01]],
     }),
@@ -759,7 +759,7 @@ const L_SUMO = {
     }),
     Q('yorum', 2, 'Robotun rakibe saldırırken sık sık kendi kendine ringden çıkıyor; seri monitörde sonarın 120–150 cm okuduğu anlarda SALDIR durumuna geçtiği görülüyor. Bu ölçümü yorumla ve düzelt.', {
       solution: [
-        'Ring içinde rakip ancak birkaç on cm uzakta olabilir; 120–150 cm okuması ring dışındaki bir cismi (hakem, seyirci, duvar) gösterir.',
+        'Gerçek mini sumo ringinin çapı 77 cm’dir: rakip ring içindeyse sonar en çok ~77 cm okur; 120–150 cm okuması ring dışındaki bir cismi (hakem, seyirci, duvar) gösterir. (Robot dünyasındaki ring iki kat büyüktür; orada eşik ring boyutuna göre seçilir.)',
         'Eşik çok uzun seçilmiş: robot boşluğa tam gaz saldırır, kenar sensörü görse bile atalet onu dışarı taşır.',
         'Düzeltme: eşiği rakibin ring içinde olabileceği uzaklığın altına çek (ör. 70 cm ya da daha az), kenar kontrolünü en başta tut ve kaçışta önce geri çekil.',
       ],
@@ -1544,7 +1544,7 @@ const L_JIRO = {
       answer: `${f(J13_RECT, 0)}°`,
       verify: [[J13_RECT, J13_TRAP, 0.001]],
     }),
-    Q('hesap', 3, 'Kütüphane `update()` çağrıları arasındaki süreyi en çok 100 ms sayıyor. Döngüde `delay(300)` var ve robot 0,6 s boyunca **150 °/s** ile dönüyor (2 güncelleme). Ölçülen açı ve gerçek açı kaç derece? Robot ne yapar?', {
+    Q('hesap', 3, 'Simülatördeki jiroskop modeli `update()` çağrıları arasındaki süreyi en çok 100 ms sayıyor. Döngüde `delay(300)` var ve robot 0,6 s boyunca **150 °/s** ile dönüyor (2 güncelleme). Ölçülen açı ve gerçek açı kaç derece? Robot ne yapar?', {
       given: ['aralık sınırı = 0,1 s', 'gerçek aralık = 0,3 s', 'ω = 150 °/s'],
       solution: [`Gerçek: 150 · 0,6 = ${f(J13_REAL, 0)}°.`, `Ölçülen: her güncelleme 150 · 0,1 = 15° ekler → 2 · 15 = ${f(J13_MEAS, 0)}°.`, 'Ölçülen açı gerçeğin üçte biri: robot hedefe varmadığını sanıp dönmeye devam eder, fazla döner.', 'Çözüm: update()’i sık çağır, yazdırmayı seyrekleştir.'],
       answer: `Ölçülen ${f(J13_MEAS, 0)}°, gerçek ${f(J13_REAL, 0)}°; robot fazla döner.`,

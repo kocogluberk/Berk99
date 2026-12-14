@@ -294,7 +294,7 @@ export default {
           q: 'Kablodaki elektronlar saniyede bir milimetreden bile az ilerler. Buna rağmen anahtarı kapattığın anda odanın öbür ucundaki lamba neden hemen yanar? Açıkla.',
           solution: [
             'Kablo, iletken olduğu için zaten serbest elektronlarla doludur; lamba yanmak için pilden çıkan “ilk” elektronun gelmesini beklemez.',
-            'Anahtar kapanınca gerilimin oluşturduğu itme (elektrik alanı) bütün döngüye neredeyse ışık hızına yakın bir hızla yayılır ve devredeki bütün elektronlar hemen hemen aynı anda kaymaya başlar.',
+            'Anahtar kapanınca gerilimin oluşturduğu itme (elektrik alanı) bütün döngüye ışık hızına yakın bir hızla yayılır ve devredeki bütün elektronlar hemen hemen aynı anda kaymaya başlar.',
             'Benzetme: ağzına kadar dolu bir hortumun bir ucundan su itersen diğer ucundan hemen su çıkar; çıkan su senin ittiğin su değildir.',
             'Beklenen ana noktalar: kablo baştan yükle dolu, itme hızla yayılır, tek tek elektronun hızı ile sinyalin yayılma hızı farklı şeylerdir.',
           ],

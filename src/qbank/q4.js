@@ -401,7 +401,7 @@ export default {
       intro: [
         { h: 'Büyük yükleri sürmek' },
         { p: 'Motorlar ve röleler yüzlerce mA ile birkaç A çeker; küçük sinyal transistörü (BC547, ~100 mA) yetmez. İki seçenek vardır: **Darlington** (TIP120) ve **MOSFET** (IRLZ44N gibi).' },
-        { list: ['**Darlington:** birinci transistörün emiter akımı ikincinin baz akımıdır; kazançlar çarpılır (β ≈ β₁·β₂, TIP120’de ~1000). Bedeli: iki eklem yüzünden V_BE ≈ 1,4 V ve doyumda V_CE ≈ 0,8–2 V.', '**MOSFET:** gerilimle kontrol edilir. Gate (G) ince bir oksitle yalıtılmıştır, DC’de gate akımı yok denecek kadar azdır. V_GS eşik gerilimini (V_th) aştıkça drain–source kanalı açılır ve R_DS(on) küçülür. “Mantık seviyeli” parçalar (IRLZ44N) 3,3–5 V ile iyi iletir.'] },
+        { list: ['**Darlington:** birinci transistörün emiter akımı ikincinin baz akımıdır; kazançlar çarpılır (β ≈ β₁·β₂, TIP120’de ~1000). Bedeli: iki eklem yüzünden V_BE ≈ 1,4 V ve doyumda V_CE ≈ 0,8–2 V.', '**MOSFET:** gerilimle kontrol edilir. Gate (G) ince bir oksitle yalıtılmıştır, DC’de gate akımı yok denecek kadar azdır. V_GS eşik gerilimini (V_th) aştıkça drain–source kanalı açılır ve R_DS(on) küçülür. “Mantık seviyeli” parçalar (IRLZ44N) 4,5–5 V gate gerilimiyle tam iletir; 3,3 V’ta da açılır ama R_DS belirgin büyür.'] },
         { formula: 'P_BJT = V_CE · I        P_MOSFET = I² · R_DS(on)', where: 'Bu bankada MOSFET hesaplarında simülatördeki IRLZ44N modeli kullanılır: küçük V_DS için R_DS ≈ 1 / (k · (V_GS − V_th)), k = 10 A/V², V_th = 2 V. Gerçek parçada değerleri datasheet’ten oku.' },
         { table: { head: ['Özellik', 'Darlington (TIP120)', 'MOSFET (IRLZ44N)'], rows: [['Kontrol', 'Baz akımı (mA)', 'Gate gerilimi (DC akım ≈ 0)'], ['İletim kaybı', 'V_CE(sat) · I', 'I² · R_DS(on)'], ['Baz/gate direnci', 'R_B = (V − 1,4) / I_B', 'Seri 100–220 Ω, GND’ye 10–100 kΩ']] } },
         { h: 'Serbest geçiş diyotu' },
@@ -459,8 +459,8 @@ export default {
         },
         {
           kind: 'yorum', diff: 2,
-          q: 'Bir öğrenci IRF540N’i (V_th ≈ 4 V, R_DS(on) datasheet’te V_GS = 10 V için verilmiş) 3,3 V’luk bir pine bağlıyor; motor dönmüyor. 5 V’luk bir kartla denediğinde motor yavaş dönüyor ve MOSFET çok ısınıyor. Gözlemleri yorumla.',
-          solution: ['3,3 V, IRF540N’in eşiğinin (≈ 4 V) altında: kanal açılmaz, motor dönmez.', '5 V eşiğin hemen üstünde: kanal zayıf açılır, R_DS büyüktür. Motor akımının bir kısmı geçer (yavaş döner) ve MOSFET üzerinde büyük bir gerilim kalır.', 'Kayıp P = I² · R_DS (ya da V_DS · I) büyür: MOSFET çok ısınır.', 'Çözüm: “mantık seviyeli” (IRLZ44N gibi, R_DS(on) V_GS = 4,5 V ya da altında verilen) bir MOSFET seçmek ya da gate’i 10 V ile süren bir sürücü kullanmak.'],
+          q: 'Bir öğrenci IRF540N’i (V_th 2–4 V arası, R_DS(on) datasheet’te yalnız V_GS = 10 V için verilmiş) 3,3 V’luk bir pine bağlıyor; motor dönmüyor. 5 V’luk bir kartla denediğinde motor yavaş dönüyor ve MOSFET çok ısınıyor. Gözlemleri yorumla.',
+          solution: ['3,3 V, IRF540N’in eşik aralığının (2–4 V) içinde ya da altında: kanal ya hiç açılmaz ya da ancak birkaç mA geçirir; motor dönmez.', '5 V eşiğin biraz üstünde ama datasheet’teki 10 V’un çok altında: kanal zayıf açılır, R_DS büyüktür. Motor akımının bir kısmı geçer (yavaş döner) ve MOSFET üzerinde büyük bir gerilim kalır.', 'Kayıp P = I² · R_DS (ya da V_DS · I) büyür: MOSFET çok ısınır.', 'Çözüm: “mantık seviyeli” (IRLZ44N gibi, R_DS(on) V_GS = 4,5 V ya da altında verilen) bir MOSFET seçmek ya da gate’i 10 V ile süren bir sürücü kullanmak.'],
           answer: 'Gate gerilimi eşiğe çok yakın/altında: kanal açılmıyor ya da yarı açık. Mantık seviyeli MOSFET kullan.',
         },
         {

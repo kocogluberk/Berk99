@@ -326,6 +326,7 @@ export default {
             'Anahtar açıkken giriş hiçbir yere bağlı değildir (“yüzer”). CMOS girişin direnci çok yüksektir; çevredeki elektrik alanlarından, kablodan, parmaktan gelen küçük yükler bile gerilimi rastgele değiştirir.',
             'Sonuç: kapı bazen 0, bazen 1 okur; belirsiz bölgede kalırsa içindeki transistörler aynı anda yarı iletime girip fazla akım da çekebilir.',
             'Çözüm: girişi bir **aşağı çekme direnciyle** (ör. 10 kΩ) GND’ye bağla. Anahtar açıkken giriş 0 V’a çekilir; kapalıyken anahtar girişi doğrudan 5 V yapar.',
+            'Anahtar kapalıyken 5 V ile GND arasında 10 kΩ kalır; akım yalnız 0,5 mA olur, yani kısa devre oluşmaz.',
             'Beklenen ana noktalar: yüksek giriş empedansı, gürültü, pull-down çözümü ve direncin neden kısa devre yaratmadığı.',
           ],
           answer: 'Açık anahtarda giriş yüzer; 10 kΩ gibi bir pull-down ile GND’ye bağlanmalı.',
@@ -828,7 +829,7 @@ export default {
             'Her adımda tüm pinleri açıkça yazmak, bir önceki adımdan kalan ışığın yanık unutulmasını önler; program her adımda durumu kesin olarak tanımlar.',
           ],
           answer: 'Üç adım: kırmızı 5 s → yeşil 4 s → sarı 1 s; döngü 10 s (%50 / %40 / %10).',
-          verify: [[5 + 4 + 1, 10, 0.001]],
+          verify: [[(5 / (5 + 4 + 1)) * 100, 50, 0.001], [(1 / (5 + 4 + 1)) * 100, 10, 0.001]],
         },
       ],
     },
@@ -1572,7 +1573,6 @@ export default {
             'Değerlendirme: ISR’nin kısalığı, volatile, millis tabanlı zamanlama, atomik okuma ve RPM formülü.',
           ],
           answer: 'ISR yalnız sayar; loop millis ile saniyede bir okur–sıfırlar (noInterrupts/interrupts arasında), RPM = adet × 60.',
-          verify: [[1 * 60, 60, 0.001]],
         },
         {
           kind: 'yorum',
@@ -1738,7 +1738,7 @@ export default {
       id: 'l6-debug',
       intro: [
         { h: 'Üç tür hata' },
-        { table: { head: ['Tür', 'Ne zaman ortaya çıkar', 'Örnek', 'Nasıl bulunur'], rows: [['Sözdizimi hatası', 'Program hiç başlamaz', 'Eksik `;` ya da parantez', 'Derleyici mesajındaki satır numarası'], ['Çalışma zamanı hatası', 'Çalışırken durur', 'Olmayan bir pine yazmak, sıfıra bölmek', 'Hata mesajı ve durduğu satır'], ['Mantık hatası', 'Çalışır ama yanlış sonuç verir', '`>` yerine `<` yazmak', 'Hata ayıklayıcı ya da yazdırma']] } },
+        { table: { head: ['Tür', 'Ne zaman ortaya çıkar', 'Örnek', 'Nasıl bulunur'], rows: [['Sözdizimi hatası', 'Program hiç başlamaz', 'Eksik `;` ya da parantez', 'Derleyici mesajındaki satır numarası'], ['Çalışma zamanı hatası', 'Çalışırken durur', 'Olmayan bir pine yazmak', 'Hata mesajı ve durduğu satır'], ['Mantık hatası', 'Çalışır ama yanlış sonuç verir', '`>` yerine `<` yazmak', 'Hata ayıklayıcı ya da yazdırma']] } },
         { p: 'İlk ikisinde bilgisayar yerini söyler. Mantık hatasında program kurallara uygundur; yalnızca istediğin şeyi yapmıyordur. Onu sen bulursun.' },
         { h: 'Hata ayıklayıcı (debugger)' },
         { list: ['**Kesme noktası (breakpoint):** program o satıra gelince, satır **henüz çalışmadan** durur.', '**Adım (F10):** bir sonraki satırı çalıştırıp yeniden durur.', '**Devam (F8):** bir sonraki kesme noktasına kadar çalışır.', 'Durunca tüm değişkenlerin o anki değerleri görülür. Donanım kesmesi (interrupt) ile karıştırma: adları benzer, işleri farklıdır.'] },
@@ -1756,7 +1756,7 @@ export default {
           q: 'Sözdizimi, çalışma zamanı ve mantık hatası arasındaki farkı birer Arduino örneğiyle açıkla. Hangisini bulmak en zordur, neden?',
           solution: [
             'Sözdizimi: dilin kuralı bozulmuştur, program derlenmez. Örnek: `digitalWrite(13, HIGH)` sonunda `;` yok.',
-            'Çalışma zamanı: program başlar ama çalışırken geçersiz bir işlem yapar. Örnek: sıfıra bölme ya da olmayan bir pine yazmak.',
+            'Çalışma zamanı: program başlar ama çalışırken geçersiz bir işlem yapar. Örnek: olmayan bir pine yazmak (uygulamanın benzetiminde program durur; gerçek Uno’da bu tür hatalar çoğu zaman sessizce yanlış davranışa dönüşür).',
             'Mantık: program çalışır ama yanlış iş yapar. Örnek: `if (sicaklik < 40)` yazıp soğukta alarm vermek.',
             'En zoru mantık hatasıdır: hiçbir hata mesajı yoktur; programın ne yapması gerektiğini bilen sensin, farkı da sen bulmalısın.',
           ],
