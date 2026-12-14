@@ -143,7 +143,7 @@ const gauss = {
         `Her iki durumda C → 3C = ${fmt(CPd * 1e12, 0)} pF. İlk enerji ½CV² = ${fmt(WPa * 1e9, 1)} nJ.`,
         `(a) V = 10 V sabit: Q = 3C·V = ${fmt(3 * QP * 1e9, 1)} nC (fazla yükü kaynak verir), W = ${fmt(WPc * 1e9, 1)} nJ (3 katı).`,
         `(b) Q = ${fmt(QP * 1e9, 2)} nC sabit: V = Q/(3C) = ${fmt(10 / 3, 2)} V, W = Q²/(2·3C) = ${fmt(WPi * 1e9, 2)} nJ (1/3’ü).`,
-        '(b)’deki enerji farkı, dielektriğin aralığa çekilirken alana yaptığı işe karşılık gelir: alan dielektriği içeri çeker.',
+        '(b)’deki enerji azalması, alanın dielektriği aralığa çekerken yaptığı mekanik işe karşılık gelir: alan dielektriği içeri çeker (dielektriği tutan el iş alır).',
       ],
       answer: `(a) Q ve W ×3 (W ≈ ${fmt(WPc * 1e9, 0)} nJ); (b) V = 3,33 V, W ≈ ${fmt(WPi * 1e9, 1)} nJ`,
       verify: [[WPi, WPa / 3, 0.001]],
@@ -218,7 +218,7 @@ const gauss = {
     {
       kind: 'yorum',
       diff: 2,
-      q: 'Derste C1 = C2 = 100 µF ile yük paylaşımında son gerilim 5 V ölçüldü; bir öğrenci “enerji korunur, ½C₁·10² = ½(C₁ + C₂)V² → V = 7,07 V olmalıydı” diyor. Ölçümü ve öğrencinin hatasını yorumla. R2 sıfıra yaklaşırsa kayıp enerji nereye gider?',
+      q: 'Derste C1 = C2 = 100 µF ile yük paylaşımında son gerilim 5 V ölçüldü; bir öğrenci “enerji korunur, ½C₁·10² = ½(C₁ + C₂)V² → V = 7,07 V olmalıydı” diyor. Ölçümü ve öğrencinin hatasını yorumla. Paylaşım direnci R2 sıfıra yaklaşırsa kayıp enerji nereye gider?',
       solution: [
         'Kapalı sistemde yük kesinlikle korunur: 1 mC = 200 µF × V → V = 5 V. Ölçüm bunu doğrular.',
         'Öğrencinin hatası: devrede direnç (ve gerçekte tellerin direnci) varken elektrik enerjisinin korunduğunu varsaymak. Geçiş akımı i(t) direnç üzerinde ∫i²R dt kadar ısı üretir.',
@@ -261,7 +261,7 @@ const W2dens = (B2 * B2) / (2 * MU0 * SOL.mur);
 const W2vol = W2dens * SOL.A * SOL.l;
 const W2solenoid = 0.5 * LSOL * I2 * I2;
 const LHALF = LSOL / 4;
-const TAUHALF = (2 / 4 / RT2) * 1000;
+const TAUHALF = (LHALF / RT2) * 1000;
 // hava aralıklı çekirdek
 const MURc = 2000;
 const LC = 0.2;
@@ -373,7 +373,7 @@ const ampere = {
       solution: [
         'L ∝ N²: N yarıya inince L dörtte birine iner.',
         `L = ${fmt(LSOL, 3)} / 4 = ${fmt(LHALF, 3)} H.`,
-        `Derste L = 2 H ayarlı olduğundan: τ = (2/4)/160 = ${fmt(TAUHALF, 3)} ms.`,
+        `τ = L/R_T = ${fmt(LHALF, 3)}/160 = ${fmt(TAUHALF, 3)} ms (L ≈ 2 H’nin dörtte biri: ≈ 3,1 ms).`,
         'Yorum: gerçekte sarım azalınca tel de kısalır, sargı direnci düşer; burada sabit kabul edildi.',
       ],
       answer: `L ≈ ${fmt(LHALF, 3)} H; τ ≈ ${fmt(TAUHALF, 2)} ms`,
@@ -459,7 +459,7 @@ const ampere = {
         'Gerekçe: aralıksız ferrit (μ_r ≈ 2000) aynı N ile çok büyük L verir ama çok düşük akımda doyar; aralık enerjiyi havada depolar ve L’yi toleranslara karşı kararlı yapar. Tel kesiti 2 A için (≈ 4–5 A/mm²) ≈ 0,5 mm² seçilir; aralıktaki saçaklanma gerçek L’yi birkaç % artırır, ölçüp ayarlamak gerekir.',
       ],
       answer: `N = ${NDs} sarım, g ≈ ${fmt(GDs * 1000, 2)} mm`,
-      verify: [[(MU0 * NDs * NDs * ADs) / GDs, LDs, 0.001]],
+      verify: [[BDchk, (LDs * IDs) / (NDs * ADs), 0.001]],
     },
     {
       kind: 'kavram',
@@ -921,7 +921,6 @@ const C5 = 100e-9;
 const XC5 = 1 / (2 * PI * F5 * C5);
 const ID5 = 2 * PI * F5 * C5 * 5;
 const I5R = 5 / Math.hypot(150, XC5);
-const I5Rcx = 5 / Math.hypot(150, 1 / (2 * PI * F5 * C5));
 const PH5 = deg(Math.atan(XC5 / 100));
 const PH5cx = deg(Math.atan2(1, (2 * PI * F5 * C5) * 100)); // arg(1/(R + 1/jωC)) farklı yoldan
 const F62 = (6.2e-3 / ID5) * F5;
@@ -983,7 +982,7 @@ const maxwell = {
       answer: `≈ ${fmt(ID5 * 1000, 2)} mA (dirençlerle ${fmt(I5R * 1000, 2)} mA)`,
       verify: [
         [ID5 * 1000, 3.1416, 0.001],
-        [I5R, I5Rcx, 0.001],
+        [I5R, ID5 / Math.sqrt(1 + (150 * 2 * PI * F5 * C5) ** 2), 0.001],
       ],
     },
     {
@@ -1018,7 +1017,7 @@ const maxwell = {
       solution: [
         'I_d = ωC·V_m ∝ f.',
         `f = 1 kHz × 6,2/${fmt(ID5 * 1000, 3)} = ${fmt(F62, 0)} Hz.`,
-        'Yorum: dD/dt frekansla orantılıdır; kondansatör yüksek frekansta “daha iyi iletir” (X_C = 1/ωC küçülür). Dirençler hesaba katılınca gereken frekans birkaç % artar.',
+        'Yorum: dD/dt frekansla orantılıdır; kondansatör yüksek frekansta “daha iyi iletir” (X_C = 1/ωC küçülür). Dirençler hesaba katılınca gereken frekans ≈ %2 artar (≈ 2,01 kHz).',
       ],
       answer: `≈ ${fmt(F62 / 1000, 2)} kHz`,
       verify: [[(2 * PI * F62 * C5 * 5) * 1000, 6.2, 0.001]],

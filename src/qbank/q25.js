@@ -716,7 +716,6 @@ const D1 = 191 / 255;
 const VORT1 = D1 * VON;
 const PM = (D1 * VON ** 2) / HRM;
 const PMbad = VORT1 ** 2 / HRM;
-const PMrms = (VON * Math.sqrt(D1)) ** 2 / HRM;
 // dalgalılık
 const LA = 10e-3;
 const FPWM = 20e3;
@@ -733,7 +732,8 @@ const ETAB = PM / (PM + PBR);
 const LT = 1e-3;
 const DIMAX = 0.1;
 const FMIN = (12 * 0.25) / (LT * DIMAX);
-const PSW = 0.5 * 12 * 1 * 200e-9 * FMIN;
+const FSEL = 40e3;
+const PSW = 0.5 * 12 * 1 * 200e-9 * FSEL;
 
 const pwm = {
   id: 'l25-pwm',
@@ -821,7 +821,7 @@ const pwm = {
         `Oran P_doğru/P_yanlış = 1/D = ${fmt(PM / PMbad, 3)}. Güç RMS ile hesaplanır: V_rms = V_on√D = ${fmt(VON * Math.sqrt(D1), 3)} V.`,
       ],
       answer: `P ≈ ${fmt(PM, 2)} W (V_ort²/R ile ${fmt(PMbad, 2)} W bulunurdu)`,
-      verify: [[PM, PMrms, 0.001]],
+      verify: [[PM, D1 * ION ** 2 * HRM, 0.001]],
     },
     {
       kind: 'hesap',
@@ -883,7 +883,7 @@ const pwm = {
         'Yön: `bool ileri = false;` → IN1 = LOW, IN2 = HIGH; köprünün öbür çaprazı iletir, motor gerilimi ve akımı ters işaretli olur (III. bölge).',
         'Hızlı fren: `digitalWrite(IN1, LOW); digitalWrite(IN2, LOW); analogWrite(ENA, 255);` — iki çıkış aynı potansiyele çekilir, motor uçları kısa devre olur.',
         'Frende motor jeneratör gibi çalışır: E zıt EMK’sı kısa devre üzerinden I = E/R_a akımı sürer, bu akımın momenti dönmeye karşıdır (II/IV. bölge); kinetik enerji R_a’da ısıya döner, motor hızla durur.',
-        'Serbest bırakma: `analogWrite(ENA, 0)` — tüm anahtarlar kesimde, akım yolu yok (L298N’in koruma diyotları hariç), motor yalnız sürtünmeyle yavaşça durur.',
+        'Serbest bırakma: `analogWrite(ENA, 0)` — tüm anahtarlar kesimde, akım yolu yok (modüldeki serbest geçiş diyotları hariç), motor yalnız sürtünmeyle yavaşça durur.',
         'Yön değiştirmeden önce kısa bir fren/bekleme vermek, ters gerilimin dönen motora binmesiyle oluşacak büyük akım tepesini önler.',
       ],
       answer: 'Ters yön: IN1 = LOW, IN2 = HIGH; hızlı fren: IN1 = IN2 = LOW, ENA = 255 (uçlar kısa); serbest: ENA = 0.',
@@ -907,11 +907,11 @@ const pwm = {
       given: ['L_a = 1 mH, V = 12 V', 'ΔI ≤ 0,1 A, I = 1 A, t_r + t_f = 200 ns'],
       solution: [
         `ΔI ≈ V·D(1 − D)/(L·f) ≤ 0,1 → f ≥ 12 × 0,25/(10⁻³ × 0,1) = ${fmt(FMIN / 1000, 0)} kHz.`,
-        'Duyulmama için f > 20 kHz zaten sağlanıyor; f = 30 kHz seçilir.',
-        `Anahtarlama kaybı ≈ ½·V·I·(t_r + t_f)·f = ½ × 12 × 1 × 200·10⁻⁹ × ${fmt(FMIN, 0)} = ${fmt(PSW * 1000, 0)} mW (anahtarlanan kol başına).`,
-        'Gerekçe: frekansı artırmak dalgalılığı ve gürültüyü azaltır ama anahtarlama kaybı f ile doğrusal artar; 30 kHz’de kayıp hâlâ küçüktür. Arduino’nun varsayılan 490/980 Hz PWM’i bu motor için çok düşüktür; zamanlayıcı yeniden ayarlanmalı ya da sürücünün kendi PWM’i kullanılmalı.',
+        'Duyulmama için f > 20 kHz zaten sağlanıyor; L_a toleransına (doyma, sıcaklık) karşı pay bırakarak f = 40 kHz seçilir (40 kHz’de ΔI ≈ 75 mA).',
+        `Anahtarlama kaybı ≈ ½·V·I·(t_r + t_f)·f = ½ × 12 × 1 × 200·10⁻⁹ × ${fmt(FSEL, 0)} = ${fmt(PSW * 1000, 0)} mW (anahtarlanan kol başına).`,
+        'Gerekçe: frekansı artırmak dalgalılığı ve gürültüyü azaltır ama anahtarlama kaybı f ile doğrusal artar; 40 kHz’de kayıp hâlâ küçüktür. Arduino’nun varsayılan 490/980 Hz PWM’i bu motor için çok düşüktür; zamanlayıcı yeniden ayarlanmalı ya da sürücünün kendi PWM’i kullanılmalı.',
       ],
-      answer: `f ≥ ${fmt(FMIN / 1000, 0)} kHz (30 kHz seçilir); anahtarlama kaybı ≈ ${fmt(PSW * 1000, 0)} mW`,
+      answer: `f ≥ ${fmt(FMIN / 1000, 0)} kHz (40 kHz seçilir); anahtarlama kaybı ≈ ${fmt(PSW * 1000, 0)} mW`,
       verify: [[(12 * 0.25) / (LT * FMIN), DIMAX, 0.001]],
     },
   ],

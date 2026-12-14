@@ -450,8 +450,8 @@ export default {
           diff: 3,
           q: 'Bir öğrenci 1,0 V’tan 4,0 V’a oturan bir kayıtta τ’yu “son değerin %63,2’si = 2,528 V’a ulaşma süresi” olarak okuyor. Gerçek τ = 0,5 s ise öğrenci hangi değeri bulur, hata yüzde kaçtır? Yorumla.',
           given: ['y₀ = 1,0 V', 'y∞ = 4,0 V', 'Gerçek τ = 0,5 s'],
-          solution: [`Öğrencinin hedefi 0,632·4 = ${fmt(G2.target, 3)} V; doğrusu 1 + 0,632·3 = 2,896 V.`, `2,528 V’a ulaşma: (2,528 − 1)/3 = ${fmt((G2.target - 1) / 3, 4)} = 1 − e^(−t/τ) → t = −0,5·ln(${fmt(1 - (G2.target - 1) / 3, 4)}) ≈ ${fmt(G2.tWrong, 3)} s.`, `Hata ≈ %${fmt(G2.errPct, 1)}: τ olduğundan ≈ %29 küçük bulunur.`, 'Yorum: %63,2 kuralı **değişime** uygulanır; başlangıç sıfır değilse son değerin yüzdesi yanlış sonuç verir.'],
-          answer: `Öğrenci ≈ ${fmt(G2.tWrong, 3)} s bulur (≈ %${fmt(G2.errPct, 0)} hata).`,
+          solution: [`Öğrencinin hedefi 0,632·4 = ${fmt(G2.target, 3)} V; doğrusu 1 + 0,632·3 = 2,896 V.`, `2,528 V’a ulaşma: (2,528 − 1)/3 = ${fmt((G2.target - 1) / 3, 4)} = 1 − e^(−t/τ) → t = −0,5·ln(${fmt(1 - (G2.target - 1) / 3, 4)}) ≈ ${fmt(G2.tWrong, 3)} s.`, `Hata ≈ −%${fmt(Math.abs(G2.errPct), 1)}: τ olduğundan ≈ %${fmt(Math.abs(G2.errPct), 0)} küçük bulunur.`, 'Yorum: %63,2 kuralı **değişime** uygulanır; başlangıç sıfır değilse son değerin yüzdesi yanlış sonuç verir.'],
+          answer: `Öğrenci ≈ ${fmt(G2.tWrong, 3)} s bulur (≈ %${fmt(Math.abs(G2.errPct), 0)} eksik).`,
           verify: [[G2.tWrong, -0.5 * Math.log(1 - 1.528 / 3), 1e-9]],
         },
         {
@@ -563,7 +563,7 @@ export default {
           given: ['K = 9', 'r = 1 V', 'd = 0,5 V (süreç girişinde)'],
           solution: ['Kalıcı halde y = u + d, u = K·(r − y).', `y = K·r − K·y + d → y = (K·r + d)/(1 + K) = (9 + 0,5)/10 = ${fmt(F3.y, 2)} V.`, `Hata e = ${fmt(F3.e, 2)} V; bozucusuz ${fmt(F3.e0, 1)} V idi: bozucu hatayı d/(1 + K) kadar değiştirdi.`, 'PI kontrolde integratör hata sıfır olana dek birikir: y = r, e = 0 ve u = r − d = 0,5 V. Sabit bozucular tamamen reddedilir.'],
           answer: `P: y = ${fmt(F3.y, 2)} V, e = ${fmt(F3.e, 2)} V; PI: e = 0.`,
-          verify: [[F3.y, F3.y * (1 + F3.K) - F3.K * F3.y, 1e-9], [F3.e, 0.05, 1e-9]],
+          verify: [[F3.K * (F3.r - F3.y) + F3.d, F3.y, 1e-9], [F3.e, 0.05, 1e-9]],
         },
         {
           kind: 'yorum',

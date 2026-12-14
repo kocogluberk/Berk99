@@ -339,7 +339,7 @@ export default {
           kind: 'tasarim',
           diff: 3,
           q: '4 bitlik ikiye tümleyen toplayıcı–çıkarıcı tasarla: bir M girişi 0 iken A + B, 1 iken A − B hesaplansın; işaretli taşma bayrağı V üretilsin. Devreyi tanımla ve 6 − (−5) işlemiyle sına.',
-          solution: ['Dört tam toplayıcı ripple zinciri; her B_i bir XOR’dan geçer: B_i′ = B_i ⊕ M (M = 1’de terslenir).', 'İlk elde girişi C₀ = M: M = 1’de A + B̅ + 1 = A − B.', 'Taşma: V = C₄ ⊕ C₃ (son tam toplayıcının elde girişi ve çıkışı) — bir XOR daha.', 'Parça: 4 XOR (B tersleme) + 1 XOR (V) + 4 tam toplayıcı (ör. 74HC283) .', `Sınama: A = 0110 (6), B = 1011 (−5), M = 1 → 0110 + 0100 + 1 = ${bin(I1.s, 4)}, V = ${I1.v}.`, 'Gerçek sonuç +11, 4 bitlik aralığın (−8…+7) dışında: V = 1 doğru biçimde taşmayı bildiriyor.'],
+          solution: ['Dört tam toplayıcı ripple zinciri; her B_i bir XOR’dan geçer: B_i′ = B_i ⊕ M (M = 1’de terslenir).', 'İlk elde girişi C₀ = M: M = 1’de A + B̅ + 1 = A − B.', 'Taşma: V = C₄ ⊕ C₃ (son tam toplayıcının elde girişi ve çıkışı) — bir XOR daha.', 'Parça: 4 XOR (B tersleme) + 1 XOR (V) + 4 tam toplayıcı (ör. 74HC283).', `Sınama: A = 0110 (6), B = 1011 (−5), M = 1 → 0110 + 0100 + 1 = ${bin(I1.s, 4)}, V = ${I1.v}.`, 'Gerçek sonuç +11, 4 bitlik aralığın (−8…+7) dışında: V = 1 doğru biçimde taşmayı bildiriyor.'],
           answer: `B ⊕ M, C₀ = M, V = C₄ ⊕ C₃; 6 − (−5) → ${bin(I1.s, 4)} ve V = 1 (taşma).`,
           verify: [[I1.v, 1, 0], [I1.s, (6 + 5) & 0xf, 0]],
         },
@@ -811,8 +811,8 @@ export default {
         {
           kind: 'yorum',
           diff: 3,
-          q: 'Bir öğrenci 3 bitlik ripple sayıcının çıkışlarından 011 durumunu 3 girişli bir VE ile çözüyor; osiloskopta 011 dışında, 011 → 100 ve 111 → 000 geçişlerinde de kısa darbeler görülüyor. Bunu yorumla ve senkron çözüm öner.',
-          solution: ['Ripple sayıcıda Q₀ önce, Q₁ ondan t_cq sonra, Q₂ ondan da sonra değişir: geçişler ara kodlardan geçer.', '111 → 000 geçişi: 111 → 110 → 100 → 000; 011 → 100: 011 → 010 → 000 → 100. Ara kodlar kısa süreliğine başka durumları taklit eder; çözücü bu anlarda yanlış darbe üretebilir (kapı gecikmeleri ve eşzamansızlık birleşince 011 benzeri desenler de oluşabilir).', 'Senkron sayıcıda bütün bitler aynı kenarda değişir; kalan küçük çarpıklığa karşı çözücü çıkışı bir flip-flop’la saatlenir (kayıtlı çıkış) ya da Gray/Johnson kodlama kullanılır.'],
+          q: 'Bir öğrenci 3 bitlik yukarı sayan ripple sayıcının çıkışlarından 100 durumunu 3 girişli bir VE ile (Q₂·Q̅₁·Q̅₀) çözüyor; osiloskopta gerçek 100 durumunun yanı sıra 101 → 110 ve 111 → 000 geçişlerinde de kısa darbeler görülüyor. Bunu yorumla ve senkron çözüm öner.',
+          solution: ['Ripple sayıcıda Q₀ önce, Q₁ ondan t_cq sonra, Q₂ ondan da sonra değişir: geçişler ara kodlardan geçer.', '101 → 110 geçişi: 101 → 100 → 110; 111 → 000 geçişi: 111 → 110 → 100 → 000 (Q₂Q₁Q₀). İki geçiş de birkaç ns boyunca 100 kodundan geçer; çözücü bu anlarda ≈ t_cq genişliğinde yanlış bir darbe üretir.', 'Diğer geçişlerin ara kodları (000, 010, 110 …) 100 değildir; bu yüzden darbeler yalnız bu iki geçişte görülür.', 'Senkron sayıcıda bütün bitler aynı kenarda değişir; kalan küçük çarpıklığa karşı çözücü çıkışı bir flip-flop’la saatlenir (kayıtlı çıkış) ya da Gray/Johnson kodlama kullanılır.'],
           answer: 'Ripple geçişleri ara kodlardan geçer, çözücü glitch üretir; senkron sayıcı + kayıtlı çıkış ya da tek bit değişen kodlama.',
         },
         {
