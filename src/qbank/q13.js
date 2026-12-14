@@ -253,7 +253,7 @@ export default {
           q: 'Pertinaks pedinin (τ = 2,2 sn) Sn63Pb37 için tam **1,0 sn**’de 183 °C’ye varmasını istiyorsun. Uç en az kaç °C olmalıdır? Bu sonucu güvenlik açısından yorumla.',
           given: ['t = 1,0 sn', 'τ = 2,2 sn', 'T_oda = 25 °C', 'T_erime = 183 °C'],
           hint: '183 = T_uç − (T_uç − 25)·e^(−t/τ) denklemini T_uç için çöz.',
-          solution: [`e^(−1/2,2) ≈ ${fmt(Math.exp(-1 / TAU_P), 4)}.`, '183 = T_uç·(1 − e) + 25·e ⇒ T_uç = (183 − 25·e) / (1 − e).', `T_uç ≈ ${fmt(tip1s, 0)} °C.`, 'Bu, ped hasar eşiğinin (modelde 320 °C) çok üstündedir. Süreyi 1,6 sn’den 1,0 sn’ye indirmek için uç yaklaşık iki katı fazla sıcaklık ister: kazanç sıcaklıkla giderek azalır.', 'Sonuç: süreyi kısaltmanın doğru yolu sıcaklık değil, iyi temas (temiz, kalaylı uç, biraz erimiş lehimle ısı köprüsü) ve kalın uçtur.'],
+          solution: [`e^(−1/2,2) ≈ ${fmt(Math.exp(-1 / TAU_P), 4)}.`, '183 = T_uç·(1 − e) + 25·e ⇒ T_uç = (183 − 25·e) / (1 − e).', `T_uç ≈ ${fmt(tip1s, 0)} °C.`, `Bu, ped hasar eşiğinin (modelde 320 °C) çok üstündedir. Süreyi 1,6 sn’den 1,0 sn’ye indirmek için uç ile erime noktası arasındaki farkın ${fmt(TIP - MELT, 0)} °C’den ≈ ${fmt(tip1s - MELT, 0)} °C’ye, yaklaşık iki katına çıkması gerekir: kazanç sıcaklıkla giderek azalır.`, 'Sonuç: süreyi kısaltmanın doğru yolu sıcaklık değil, iyi temas (temiz, kalaylı uç, biraz erimiş lehimle ısı köprüsü) ve kalın uçtur.'],
           answer: `≈ ${fmt(tip1s, 0)} °C; pratikte kabul edilemez, 300–330 °C’de 1–2 sn ısıtmak doğrudur.`,
           verify: [[tReach(TAU_P, tip1s, MELT), 1.0, 0.001]],
         },
@@ -412,7 +412,7 @@ export default {
           hint: 'Akım yoksa dirençte gerilim düşer mi?',
           solution: ['Soğuk eklem yolu açtığı için devreden akım geçmez: I = 0.', 'Dirençteki düşüm I·R = 0: E şeridi pilin + ucuyla aynı potansiyelde, 5 V.', 'G şeridi pilin − ucuna bağlı: 0 V. Ölçüm: E–G arası 5 V.', `Sağlam devrede aynı ölçüm LED’in gerilimini, ≈ ${fmt(VF, 1)} V gösterirdi; köprü varken 0 V gösterirdi. Yani 5 V okumak “yol açık, akım yok” demektir; açık nokta LED’in bir bacağındadır.`],
           answer: `5 V (akım yok, dirençte düşüm yok); sağlamken ≈ ${fmt(VF, 1)} V, köprülüyken 0 V olurdu.`,
-          verify: [[V5 - 0 * R470, 5, 0.001]],
+          verify: [[V5 - iOk * R470, VF, 0.001]],
         },
         {
           kind: 'hesap', diff: 1,
@@ -591,7 +591,7 @@ export default {
           given: ['Başlangıç = 1 birim', 'Kalan oran = 0,15', 'Temiz sınırı = 0,2 birim'],
           solution: [`Kalan = 1 × 0,15 = ${fmt(1 * PUMP_KEEP, 2)} birim.`, `${fmt(PUMP_KEEP, 2)} < 0,2: temiz; bacak serbest.`],
           answer: `${fmt(PUMP_KEEP, 2)} birim; bacak serbest (tek basış yeter)`,
-          verify: [[pumpCount(1), 1, 0.001]],
+          verify: [[1 * PUMP_KEEP, 0.15, 0.001], [pumpCount(1), pumpLog(1), 0.001]],
         },
         {
           kind: 'hesap', diff: 2,
@@ -707,7 +707,7 @@ export default {
           kind: 'hesap', diff: 2,
           q: 'IPC-2221 yaklaşımına göre (dış katman, 35 µm, 10 °C ısınma) 0,4 mm’lik yol ≈ 1,2 A, 0,8 mm’lik yol ≈ 2,0 A taşır. 1,5 A çeken motor için hangisi seçilmelidir? Genişlik iki katına çıkınca taşınabilir akım neden iki katına çıkmıyor?',
           given: ['I = 1,5 A', 'Akım ∝ (kesit)^0,725'],
-          solution: [`0,4 mm: ≈ ${fmt(ipc(0.4), 2)} A < 1,5 A: yetersiz, yol fazla ısınır.`, `0,8 mm: ≈ ${fmt(ipc(0.8), 2)} A > 1,5 A: pay kalır. Seçim 0,8 mm.`, `Oran: ${fmt(ipc(0.8) / ipc(0.4), 2)} = 2^0,725. Isınma yolun yüzeyinden atılan ısıya bağlıdır; direnç yarıya iner ama ısı atma kesitle doğru orantılı artmaz, bu yüzden deneysel üs 1’den küçüktür.`],
+          solution: [`0,4 mm: ≈ ${fmt(ipc(0.4), 2)} A < 1,5 A: yetersiz, yol fazla ısınır.`, `0,8 mm: ≈ ${fmt(ipc(0.8), 2)} A > 1,5 A: pay kalır. Seçim 0,8 mm.`, `Oran: ${fmt(ipc(0.8) / ipc(0.4), 2)} = 2^0,725. İzin verilen akım, yolda üretilen ısının (I²R) atılan ısıyla dengelenmesinden gelir: genişlik iki katına çıkınca direnç yarıya iner, ama yolun ısı atması genişlikle tam orantılı artmaz (dar yol ısıyı yanlara, karta da yayar). Bu yüzden akım 2 kat değil yaklaşık 1,65 kat artar; 0,725 deneysel bir üstür.`],
           answer: `0,8 mm (≈ ${fmt(ipc(0.8), 1)} A); oran 2^0,725 ≈ ${fmt(2 ** 0.725, 2)}`,
           verify: [[ipc(0.4), 1.2, 0.05], [ipc(0.8) / ipc(0.4), 2 ** 0.725, 0.001]],
         },
@@ -717,7 +717,7 @@ export default {
           given: ['Aralık = 2,54 mm', 'Ped = 1,6 mm', 'Yol = 0,4 mm', 'Açıklık = 0,3 mm'],
           solution: [`Pedler arası boşluk: 2,54 − 1,6 = ${fmt(GAP, 2)} mm.`, `Yolun ihtiyacı: 0,3 + 0,4 + 0,3 = ${fmt(NEED, 2)} mm > ${fmt(GAP, 2)} mm: **sığmaz**, DRC açıklık hatası verir.`, `En geniş yol: ${fmt(GAP, 2)} − 2 × 0,3 = ${fmt(W_FIT, 2)} mm.`, 'Çözüm: yolu entegrenin çevresinden dolaştır, via ile alt katmana in ya da yolu bu noktada ≈ 0,3 mm’ye daralt.'],
           answer: `Geçemez (${fmt(NEED, 2)} mm gerekir, ${fmt(GAP, 2)} mm var); en çok ≈ ${fmt(W_FIT, 2)} mm`,
-          verify: [[W_FIT + 0.6, GAP, 0.001], [GAP, 0.94, 0.001]],
+          verify: [[NEED, 1.0, 0.001], [W_FIT, 0.34, 0.001]],
         },
         {
           kind: 'kavram', diff: 2,
@@ -743,7 +743,7 @@ export default {
           given: ['w = 0,25 mm', 'L = 50 mm', 't = 35 µm', 'I = 1,5 A'],
           solution: [`R ≈ ${fmt(R_THIN * 1000, 1)} mΩ.`, `ΔV = 1,5 × ${fmt(R_THIN, 4)} ≈ ${fmt(1.5 * R_THIN * 1000, 0)} mV.`, `P = 2,25 × ${fmt(R_THIN, 4)} ≈ ${fmt(P_THIN * 1000, 0)} mW: küçük bir yolda bu ısı belirgindir.`, `IPC (10 °C ısınma): ≈ ${fmt(ipc(0.25), 2)} A; 1,5 A bunun çok üstünde, yol aşırı ısınır, uzun vadede kopabilir.`, 'Yorum: besleme yolu en az 0,8 mm çizilmelidir; motor yolu gibi darbeli yüklerde pay bırakmak gerekir.'],
           answer: `R ≈ ${fmt(R_THIN * 1000, 0)} mΩ, ΔV ≈ ${fmt(1.5 * R_THIN * 1000, 0)} mV, P ≈ ${fmt(P_THIN * 1000, 0)} mW; kapasite ≈ ${fmt(ipc(0.25), 1)} A: yetersiz`,
-          verify: [[R_THIN, sheet * (50 / 0.25), 0.001], [P_THIN, 1.5 * 1.5 * R_THIN, 0.001]],
+          verify: [[R_THIN, sheet * (50 / 0.25), 0.001], [ipc(0.25), 0.88, 0.02]],
         },
         {
           kind: 'hesap', diff: 3,

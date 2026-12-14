@@ -273,7 +273,7 @@ export default {
           ...d12.it.map((s, k) => `Adım ${k + 1}: V_D = ${fmt(s.V, 4)} V → I = (2 − V_D)/100 = ${fmt(s.I * 1000, 3)} mA.`),
           `Sonuç: I_D ≈ ${fmt(d12.I * 1000, 2)} mA, V_D ≈ ${fmt(d12.V, 3)} V.`,
           `Sabit düşüm modeli 13 mA verirdi: hata %${fmt(Math.abs(13e-3 / d12.I - 1) * 100, 1)}. Kaynak gerilimi küçük olduğu için V_D’deki birkaç on mV’luk fark akımı belirgin etkiler.`,
-        ], `I_D ≈ ${fmt(d12.I * 1000, 1)} mA, V_D ≈ ${fmt(d12.V, 3)} V (sabit düşüm hatası ≈ %${fmt(Math.abs(13e-3 / d12.I - 1) * 100, 0)})`, {
+        ], `I_D ≈ ${fmt(d12.I * 1000, 1)} mA, V_D ≈ ${fmt(d12.V, 3)} V (sabit düşüm hatası ≈ %${fmt(Math.abs(13e-3 / d12.I - 1) * 100, 1)})`, {
           verify: [[d12.I * 100 + NVT * Math.log(d12.I / IS + 1), 2, 0.0005]],
         }),
       ],
@@ -477,7 +477,7 @@ export default {
         ], 'Transistör doyumda; R_E kısa/küçük, bölücü ters ya da R_C büyük olabilir. V_B, V_E, V_C ölçülerek akımlar kontrol edilir.'),
         Q('tasarim', 3, `V_CC = 12 V ile I_C = 2 mA’de çalışan, β = 100–250 aralığında kararlı bir gerilim bölücü kutuplama tasarla (V_E ≈ V_CC/10, bölücü akımı ≈ 10·I_B,max). E-serisinden değerleri seç ve β = 100 ile 250 için I_C’yi kontrol et.`, [
           `V_E = 1,2 V → R_E = 1,2 V/2 mA = ${fmt(b11.REcalc, 0)} Ω → E24: ${b11.RE} Ω.`,
-          `V_CE ≈ V_RC için kalan (12 − 1,2)/2 = 5,4 V R_C’ye: R_C = 5,4/2 mA = ${fmt(b11.RCcalc, 0)} Ω → ${fmt(b11.RC / 1000, 1)} kΩ.`,
+          `V_CE ≈ V_RC olsun: kalan 12 − 1,2 = 10,8 V ikiye bölünür, 5,4 V R_C’ye düşer: R_C = 5,4/2 mA = ${fmt(b11.RCcalc, 0)} Ω → ${fmt(b11.RC / 1000, 1)} kΩ.`,
           `V_B = V_E + 0,68 = ${fmt(b11.VB, 2)} V. I_B,max = 2 mA/100 = 20 µA → bölücü akımı ${fmt(b11.Idiv * 1e6, 0)} µA: R2 = ${fmt(b11.VB, 2)}/${fmt(b11.Idiv * 1e6, 0)} µA = ${fmt(b11.R2calc / 1000, 2)} kΩ → ${fmt(b11.R2 / 1000, 1)} kΩ; R1 = (12 − ${fmt(b11.VB, 2)})/${fmt((b11.Idiv + 20e-6) * 1e6, 0)} µA = ${fmt(b11.R1calc / 1000, 1)} kΩ → ${fmt(b11.R1 / 1000, 0)} kΩ.`,
           `Kontrol: V_th = ${fmt(b11.Vth, 3)} V, R_th = ${fmt(b11.Rth / 1000, 2)} kΩ. β = 250: I_C = ${fmt(b11.op250.Ic * 1000, 3)} mA; β = 100: I_C = ${fmt(b11.op100.Ic * 1000, 3)} mA (değişim %${fmt((1 - b11.op100.Ic / b11.op250.Ic) * 100, 1)}).`,
           `V_CE (β = 250) = ${fmt(b11.Vce, 2)} V: aktif bölge, iki yönde salınım payı var. Gerekçe: (β+1)R_E ≫ R_th sağlandığı için akım β’ya duyarsız; E-serisi yuvarlamaları I_C’yi hedeften birkaç % kaydırır.`,
@@ -679,7 +679,7 @@ export default {
           `BJT: g_m = I_C/V_T = ${fmt(M.ID * 1000, 2)} mA/25,85 mV = ${fmt(m10.gmB * 1000, 0)} mS.`,
           `MOSFET: g_m = ${fmt(M.gm * 1000, 1)} mS → BJT ≈ ${fmt(m10.gmB / M.gm, 1)} kat büyük.`,
           'Yorum: aynı akımda BJT daha fazla kazanç üretir (V_T ≪ V_ov/2).',
-          'MOSFET’in üstünlükleri: kapı akımı yok → çok yüksek giriş direnci (yüksek empedanslı sensörler, bölücü MΩ olabilir); anahtarlamada düşük sürme gücü; tümleşik devrelerde küçük alan ve CMOS’ta düşük statik güç; ısıl kaçağa daha az eğilim (yüksek akımda pozitif sıcaklık katsayısı paralelleme kolaylığı).',
+          'MOSFET’in üstünlükleri: kapı akımı yok → çok yüksek giriş direnci (yüksek empedanslı sensörler, bölücü MΩ olabilir); anahtarlamada düşük sürme gücü; tümleşik devrelerde küçük alan ve CMOS’ta düşük statik güç; ısıl kaçağa daha az eğilim (yüksek akımda kanal direnci sıcaklıkla arttığı için akım kendini sınırlar; bu da paralel bağlamayı kolaylaştırır).',
         ], `BJT ≈ ${fmt(m10.gmB * 1000, 0)} mS, MOSFET ≈ ${fmt(M.gm * 1000, 0)} mS; MOSFET yüksek giriş direnci ve tümleşik devre avantajları için tercih edilir.`),
         Q('tasarim', 3, `Aynı 2N7000 (k = 0,3 A/V², V_th = 2,1 V) ve V_DD = 12 V ile I_D = 2 mA’de çalışan bir ortak kaynak katı tasarla: R_S = 470 Ω, R2 = 680 kΩ sabit. R1’i ve R_D’yi seç, doyma koşulunu ve kazancı kontrol et; V_th’nin parçadan parçaya değişimine karşı devrenin duyarlılığını tartış.`, [
           `V_ov = √(2I_D/k) = ${fmt(m11.Vov, 4)} V; V_S = I_D·R_S = ${fmt(m11.VS, 2)} V → V_G = V_th + V_ov + V_S = ${fmt(m11.VG, 3)} V.`,

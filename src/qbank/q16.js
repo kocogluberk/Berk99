@@ -390,8 +390,8 @@ export default {
         Q('devre', 2, `Uygulama devresinde jeneratör ${r7.f} Hz’e ayarlı (5 V tepe). Empedansı, RMS akımı ve 100 Ω’luk direnç üzerindeki RMS gerilimi bul. Devre bu frekansta kapasitif mi, endüktif mi?`, [
           `X_L = 2π·${r7.f}·0,1 = ${fmt(r7.XL, 1)} Ω; X_C = 1/(2π·${r7.f}·10⁻⁶) = ${fmt(r7.XC, 1)} Ω.`,
           `X = X_L − X_C = ${fmt(r7.XL - r7.XC, 1)} Ω (negatif → kapasitif; f < f₀).`,
-          `|Z| = √(${RZ.R}² + ${fmt(r7.XL - r7.XC, 1)}²) = ${fmt(r7.Z, 1)} Ω → I = ${fmt(RZ.Vrms, 3)}/${fmt(r7.Z, 1)} = ${fmt(r7.I * 1e3, 2)} mA.`,
-          `V_R = 100 × I = ${fmt(r7.VR, 3)} V. Rezonanstakinin (${fmt(RZ.I0 * 100, 2)} V) yalnız %${fmt((r7.VR / (RZ.I0 * 100)) * 100, 0)}’i.`,
+          `|Z| = √(${RZ.R}² + (${fmt(r7.XL - r7.XC, 1)})²) = ${fmt(r7.Z, 1)} Ω → I = ${fmt(RZ.Vrms, 3)}/${fmt(r7.Z, 1)} = ${fmt(r7.I * 1e3, 2)} mA.`,
+          `V_R = 100 × I = ${fmt(r7.VR, 3)} V. Bu, rezonanstaki değerin (${fmt(RZ.I0 * 100, 2)} V) yalnız ≈ %${fmt((r7.VR / (RZ.I0 * 100)) * 100, 0)} kadarıdır.`,
         ], `|Z| ≈ ${fmt(r7.Z, 0)} Ω (kapasitif), I ≈ ${fmt(r7.I * 1e3, 2)} mA, V_R ≈ ${fmt(r7.VR, 2)} V`, {
           verify: [[r7.Z, 686.9, 0.01]],
         }),
@@ -414,7 +414,7 @@ export default {
           `Q = √(L/C)/R = ${fmt(Math.sqrt(1e5), 1)}/${r10.R} = ${fmt(r10.Q, 2)} (önce ${fmt(RZ.Q, 2)}). BW = f₀/Q ≈ ${fmt(RZ.f0 / r10.Q, 0)} Hz’e daralır: devre daha seçici olur.`,
           `Rezonansta akım V/R ile ${fmt(RZ.R / r10.R, 2)} kat büyür; V_C = Q·V ≈ ${fmt(r10.VC, 1)} V RMS (tepe ≈ ${fmt(r10.VC * SQ2, 1)} V) olur: kaynağın 5 V tepesinin yaklaşık ${fmt(r10.Q, 0)} katı.`,
           'Risk: gerilim değeri düşük seçilmiş kondansatör delinebilir; güç sistemlerinde kompanzasyon kondansatörleri ile şebeke endüktansı arasında harmonik rezonans benzer aşırı gerilimlere yol açar. Ayrıca dar bantta küçük bileşen toleransı f₀’ı banttan dışarı kaydırabilir.',
-        ], `Q ≈ ${fmt(r10.Q, 1)}’e çıkar, bant daralır, V_C ≈ ${fmt(r10.VC, 0)} V RMS’e yükselir; kondansatör gerilim dayanımı kritikleşir.`),
+        ], `Q ≈ ${fmt(r10.Q, 1)} olur, bant daralır, V_C ≈ ${fmt(r10.VC, 0)} V RMS’e yükselir; kondansatör gerilim dayanımı kritikleşir.`),
         Q('tasarim', 3, `f₀ = ${fmt(r11.f0 / 1000, 0)} kHz ve BW = ${r11.BW} Hz olan bir seri rezonans bant geçiren devre tasarla. C = 100 nF kullanılacak. L ve toplam R’yi hesapla, gerçekleştirmeyle ilgili kararlarını gerekçelendir.`, [
           `Q = f₀/BW = ${fmt(r11.Q, 0)}.`,
           `L = 1/(ω₀²C) = 1/((2π·${r11.f0})² × 10⁻⁷) = ${fmt(r11.L * 1e3, 1)} mH.`,
@@ -514,7 +514,7 @@ export default {
         ], 'Enerji depolanıp geri verildiği için P = 0; ama akım hattı ısıtır ve kapasite harcar, bu yüzden reaktif güç istenmez.'),
         Q('yorum', 2, `Bir atölyede ölçüm: sayaç ${g10.P} W aktif güç, pens ampermetre ${g10.I} A, voltmetre ${g10.V} V gösteriyor. Bu ölçümleri yorumla: güç faktörü ve reaktif güç nedir, ne önerirsin?`, [
           `S = ${g10.V} × ${g10.I} = ${fmt(g10.S, 0)} VA; pf = ${g10.P}/${fmt(g10.S, 0)} = ${fmt(g10.pf, 3)}.`,
-          `Q = √(S² − P²) = ${fmt(g10.Q, 0)} VAr. Akımın yaklaşık %${fmt((1 - g10.pf) * 100, 0)}’i iş yapmayan bileşen nedeniyle fazladan akıyor.`,
+          `Q = √(S² − P²) = ${fmt(g10.Q, 0)} VAr. Hat akımı, aynı aktif gücü pf = 1’de taşıyacak akımdan 1/pf ≈ ${fmt(1 / g10.pf, 2)} kat (≈ %${fmt((1 / g10.pf - 1) * 100, 0)}) fazladır; fazlalık iş yapmayan reaktif bileşenden gelir.`,
           'Olası neden: motorlar, balastlı lambalar, trafolar gibi endüktif yükler (ya da sinüs olmayan akım çeken elektronik yükler; bu durumda pf düşüklüğünün bir kısmı harmoniklerdendir).',
           'Öneri: yük tipini belirle; endüktifse paralel kondansatörle düzeltme (16.4) yap; harmonik varsa harmonik filtre/aktif PFC gerekir. Ölçümün bir anlık olduğunu, yük değişince değerlerin değişeceğini belirt.',
         ], `pf ≈ ${fmt(g10.pf, 2)}, Q ≈ ${fmt(g10.Q, 0)} VAr; yük endüktifse kondansatörle düzeltme önerilir.`),
@@ -613,7 +613,7 @@ export default {
           `ωC = 314,16 × ${fmt(p9.C * 1e6, 0)}·10⁻⁶ = ${fmt(W * p9.C * 1e3, 2)} mS; yükün B’si ${fmt(PF.B * 1e3, 2)} mS.`,
           `Net sanal admitans: ${fmt(p9.Bnet * 1e3, 2)} mS (kapasitif). |Y| = √(G² + B_net²) = ${fmt(Math.hypot(PF.G, p9.Bnet) * 1e3, 2)} mS.`,
           `Kaynak akımı: 12 × |Y| = ${fmt(p9.I * 1e3, 0)} mA — düzeltme öncesinin (${fmt(PF.I1 * 1e3, 0)} mA) bile ${p9.I > PF.I1 ? 'üstünde' : 'altında'}!`,
-          `Yorum: aşırı kompanzasyon; pf kapasitif tarafta ${fmt(PF.G / Math.hypot(PF.G, p9.Bnet), 2)}’ye düştü. Fazla kondansatör kendi reaktif akımını kaynaktan çeker. Ayrıca şebekede gerilim yükselmesine ve harmonik rezonansa yol açabilir; bu yüzden kademeli (otomatik) kompanzasyon panoları kullanılır.`,
+          `Yorum: aşırı kompanzasyon; pf kapasitif tarafta ≈ ${fmt(PF.G / Math.hypot(PF.G, p9.Bnet), 2)} değerine düştü. Fazla kondansatör kendi reaktif akımını kaynaktan çeker. Ayrıca şebekede gerilim yükselmesine ve harmonik rezonansa yol açabilir; bu yüzden kademeli (otomatik) kompanzasyon panoları kullanılır.`,
         ], `I ≈ ${fmt(p9.I * 1e3, 0)} mA: aşırı kompanzasyon, pf kapasitif ve düşük; akım düzeltmesiz durumdan bile büyük.`, {
           verify: [[p9.I, 0.5166, 0.01]],
         }),

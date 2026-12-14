@@ -442,7 +442,7 @@ export default {
           `f_d = ω_d/2π = ${fmt(P0.wd / (2 * Math.PI), 3)} Hz.`,
           `T_d = 1/f_d = ${fmt(Td0 * 1e3, 0)} ms. ζ küçük olduğu için ω_d ≈ ω₀.`,
         ], `ω_d ≈ ${fmt(P0.wd, 1)} rad/s, f_d ≈ ${fmt(P0.wd / (2 * Math.PI), 2)} Hz, T_d ≈ ${fmt(Td0 * 1e3, 0)} ms`, {
-          verify: [[P0.wd ** 2 + P0.a ** 2, P0.w0 ** 2, 0.001]],
+          verify: [[P0.wd ** 2 + P0.a ** 2, P0.w0 ** 2, 0.001], [Math.sqrt(1 / (10 * 22e-6) - (151 / 20) ** 2) / (2 * Math.PI), 10.663, 0.001]],
         }),
         Q('hesap', 2, '0–5 V adım uygulandığında aynı devrede kondansatör geriliminin ilk tepe değeri ve bu tepenin zamanı nedir?', [
           `t_p = π/ω_d = 3,1416/${fmt(P0.wd, 2)} = ${fmt((Math.PI / P0.wd) * 1e3, 1)} ms.`,
