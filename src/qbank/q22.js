@@ -442,7 +442,7 @@ export default {
           solution: [
             'Dengede ve en yüksek duyarlılık için eşit kollar: R1 = R2 = R3 = 10 kΩ (metal film, düşük sıcaklık katsayısı).',
             `P = I²R ≤ 0,1 mW → I ≤ √(10⁻⁴/10⁴) = ${fmt(W.iMax * 1000, 2)} mA.`,
-            `Sağ kolun akımı V_s/(R2 + R_x) → V_s ≤ 0,1 mA · 20 kΩ = ${fmt(W.vsMax, 1)} V (25 °C’de). Isınınca R_x düşer, akım artar: pay bırakıp V_s ≈ 1,5 V seçilir (40 °C’de ≈ 0,1 mA).`,
+            `Sağ kolun akımı V_s/(R2 + R_x) → V_s ≤ 0,1 mA · 20 kΩ = ${fmt(W.vsMax, 1)} V (25 °C’de). Termistör gücü P = V_s²·R_x/(R2 + R_x)² en büyük değerini R_x = R2’de (25 °C) alır; ısınınca R_x düşer, akım artar ama termistördeki güç azalır (40 °C’de 2 V ile ≈ ${fmt((4 * W.rx40) / (10e3 + W.rx40) ** 2 * 1000, 3)} mW). Direnç toleransları ve pay için V_s ≈ 1,5 V seçilir (25 °C’de ≈ ${fmt((1.5 ** 2 / 40e3) * 1000, 3)} mW).`,
             'Çıkış küçük olacağından bir enstrümantasyon yükselteci ile yükseltilir; büyük sıcaklık aralığında tam formül ya da tablo ile doğrusallaştırma yapılır.',
             'Değerlendirme: eşit kol seçimi, güç sınırından akım ve V_s hesabı, sıcaklıkla akım artışını hesaba katma.',
           ],
@@ -861,7 +861,7 @@ export default {
           solution: [
             `φ = −arctan(5000/${fmt(T.fc, 0)}) ≈ ${fmt(T.ph5, 1)}°.`,
             `Δt = |φ|/360° · T = ${fmt(-T.ph5, 1)}/360 · 200 µs ≈ ${fmt(T.dt5 * 1e6, 1)} µs.`,
-            'Kesimin bir dekad üstünde faz −90°’ye yaklaşır.',
+            `Faz −90°’ye ancak kesimin çok üstünde yaklaşır: 5 kHz ≈ ${fmt(5000 / T.fc, 1)}·f_c’de ${fmt(T.ph5, 0)}°, 10·f_c’de ≈ −84°.`,
           ],
           answer: `≈ ${fmt(T.ph5, 1)}°, Δt ≈ ${fmt(T.dt5 * 1e6, 0)} µs`,
           verify: [[T.dt5, Math.atan(5000 / T.fc) / (2 * Math.PI * 5000), 0.0001]],

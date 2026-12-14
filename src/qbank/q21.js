@@ -171,7 +171,7 @@ const L_ITKI = {
         'Sonuç: verimli (uzun) uçuş düşük gazda, büyük ve yavaş dönen pervaneyle olur.',
       ],
       answer: `%25: ${fmt(IT.ef.e25, 2)} g/W; %75: ${fmt(IT.ef.e75, 2)} g/W`,
-      verify: [[IT.ef.e25, 151 / 24, 0.001], [IT.ef.e75, 2.65, 0.005]],
+      verify: [[IT.ef.e25, 6.292, 0.001], [IT.ef.e75, 2.65, 0.005]],
     },
     {
       kind: 'hesap', diff: 3,
@@ -341,7 +341,7 @@ const L_KV = {
         'Kullanılabilir aralık: 2000 − 1000 − 20 = 980 µs.',
         `Ölü bölgeden sonraki kısım: ${KV.esc.us} − 1000 − 20 = ${KV.esc.us - 1020} µs.`,
         `Gaz = ${KV.esc.us - 1020} / 980 = ${fmt(KV.esc.thr, 3)} → %${fmt(KV.esc.thr * 100, 1)}.`,
-        `Kestirme: (${KV.esc.us} − 1000) / 10 = %${fmt(KV.esc.naive * 100, 0)}; birkaç puan fazla söyler.`,
+        `Kestirme: (${KV.esc.us} − 1000) / 10 = %${fmt(KV.esc.naive * 100, 0)}; ölü bölgeyi yok saydığı için yaklaşık ${fmt((KV.esc.naive - KV.esc.thr) * 100, 1)} puan fazla söyler.`,
       ],
       answer: `≈ %${fmt(KV.esc.thr * 100, 1)} (kestirme %${fmt(KV.esc.naive * 100, 0)})`,
       verify: [[KV.esc.thr, 0.5918, 0.001]],
@@ -391,7 +391,7 @@ const L_KV = {
       hint: 'KV × V sabit kalmalı.',
       solution: [
         `Dolu gerilimler: ${KV.eq.s1}S = ${fmt(KV.eq.s1 * 4.2, 1)} V, ${KV.eq.s2}S = ${fmt(KV.eq.s2 * 4.2, 1)} V.`,
-        `Aynı n₀ için KV₂ = KV₁ × V₁ / V₂ = ${KV.eq.kv4} × ${KV.eq.s1} / ${KV.eq.s2} = ${fmt(KV.eq.kv6, 0)} KV (piyasada 1700–1750KV seçilir).`,
+        `Aynı n₀ için KV₂ = KV₁ × V₁ / V₂ = ${KV.eq.kv4} × ${KV.eq.s1} / ${KV.eq.s2} = ${fmt(KV.eq.kv6, 0)} KV (piyasada buna en yakın değer, ör. 1600–1700KV, seçilir).`,
         `2450KV’yi 6S’te sürmek devri 1,5 katına çıkarır: itki 1,5² = 2,25, güç 1,5³ ≈ 3,4 kat. Akım ESC ve motor sınırını aşar, uç hızı ses hızına yaklaşır; motor dakikalar içinde yanabilir.`,
       ],
       answer: `≈ ${fmt(KV.eq.kv6, 0)} KV; 2450KV 6S’te aşırı devir ve akım demektir`,
@@ -1119,7 +1119,7 @@ const L_GOREV = {
         `Doğu bileşeni: ${GV.fw.m} × cos ${GV.fw.h}° = ${GV.fw.m} × (${fmt(Math.cos(rad(GV.fw.h)), 3)}) = ${fmt(GV.fw.m * Math.cos(rad(GV.fw.h)), 2)} m.`,
         `Kuzey bileşeni: ${GV.fw.m} × sin ${GV.fw.h}° = ${GV.fw.m} × ${fmt(Math.sin(rad(GV.fw.h)), 3)} = ${fmt(GV.fw.m * Math.sin(rad(GV.fw.h)), 2)} m.`,
         `Yeni konum: x = ${GV.fw.x} + (${fmt(GV.fw.m * Math.cos(rad(GV.fw.h)), 2)}) = ${fmt(GV.fw.nx, 2)}; y = ${fmt(GV.fw.y, 0)} + ${fmt(GV.fw.m * Math.sin(rad(GV.fw.h)), 2)} = ${fmt(GV.fw.ny, 2)}.`,
-        '120° kuzeybatı yönüdür: drone batıya ve kuzeye gider, sonuç bununla uyumlu.',
+        '120°, kuzeyin 30° batısıdır (kuzeybatı çeyreği): drone biraz batıya, daha çok kuzeye gider; sonuç bununla uyumlu.',
       ],
       answer: `≈ (${fmt(GV.fw.nx, 2)}; ${fmt(GV.fw.ny, 2)})`,
       verify: [[GV.fw.nx, -2, 0.001], [GV.fw.ny, -1 + 4 * Math.sqrt(3), 0.001]],
@@ -1780,7 +1780,7 @@ const L_ASKI = {
       hint: 'tan θ = a/g.',
       solution: [
         `İvme sınırı: a ≤ g·tan ${AS.ds.th}° = 9,81 × ${fmt(Math.tan(rad(AS.ds.th)), 4)} = ${fmt(AS.ds.a, 2)} m/s².`,
-        'Yavaş hızlan ve yavaş fren yap (hizAyarla düşük; uçuş kartının yumuşak yavaşlaması zaten ≈ 1,5 m/s², bu yüzden düşük seyir hızı seçilir ki kısa sürede yavaşlasın).',
+        `Yavaş hızlan ve yavaş fren yap. Uçuş kartının yumuşak yavaşlaması (≈ 1,5 m/s²) bu sınırın üstündedir (ip ≈ ${fmt(deg(Math.atan(1.5 / G)), 1)}° açılır); bu yüzden seyir hızı düşük tutulur (hizAyarla küçük) ki fren kısa sürsün ve uyarılan salınım küçük kalsın; hedefte salınım ayrıca beklenerek söndürülür.`,
         'Hedefin üstünde sakinleşmeyi sensörle bekle (art arda küçük açı).',
         'Adım adım (ör. 0,25 m) alçal, her adımda kısa bekle: ani dikey hareket ipi sarsmaz.',
         'yukYerde() = 1 olunca ~0,5 s bekle, ipi çöz, yüksel ve eve dön.',
@@ -1977,7 +1977,7 @@ const L_YASAK = {
       solution: [
         'BFS hücreleri başlangıca adım uzaklığı sırasıyla ziyaret eder; hedefe ilk varış en az adımlı yoldur (her adımın maliyeti eşit).',
         'Adımlar yalnızca doğu/batı/kuzey/güney: çapraz bir hedefe basamaklı (merdiven) yol çıkar; uzunluğu Manhattan uzaklığıdır, kuş uçuşundan uzundur.',
-        'Örnek kod görüş hattı kısaltması yapar: yol üzerindeki noktalara, arada yasak bölge yoksa doğrudan uçar. Basamaklar birkaç düz ayağa iner (50 m → ~44,5 m).',
+        'Örnek kod görüş hattı kısaltması yapar: yol üzerindeki noktalara, arada yasak bölge yoksa doğrudan uçar. Basamaklar birkaç düz ayağa iner; örnek görevdeki 50 m’lik basamaklı yol belirgin biçimde kısalır ve köşe sayısı azalır.',
       ],
       answer: 'Eşit maliyetli adımlarda en az adımı bulur; çapraz adım olmadığı için yol basamaklıdır. Görüş hattı kısaltması düz ayaklar çıkarır.',
     },
@@ -2000,7 +2000,7 @@ const L_YASAK = {
       solution: [
         `Pay ≥ GPS hatası + taşma = 1 + 0,5 = 1,5 m.`,
         `Etkin geçit: ${YS.gate.w} − 2 × ${fmt(YS.gate.pay, 1)} = ${fmt(YS.gate.eff, 1)} m.`,
-        `2 m’lik hücrelerde ${fmt(YS.gate.eff, 1)} m’lik açıklıkta bir hücre merkezinin düşmesi şansa bağlıdır (hizalamaya göre 0 ya da 1 hücre): geçit kapanabilir, yol uzar.`,
+        `2 m’lik hücrelerde ${fmt(YS.gate.eff, 1)} m’lik açıklığa (hizalamaya göre) çoğu zaman yalnız 1 hücre merkezi düşer ve bu merkez açıklığın kenarına denk gelebilir: sınırdaki hücre kapalı sayılırsa geçit kapanır, yol uzar.`,
         '1 m’lik hücre seçilirse açıklığa en az iki hücre merkezi düşer ve geçit güvenle kullanılır; bedeli 4 kat hücre (bellek, süre).',
         'Alternatif: payı ancak ölçülmüş GPS doğruluğu daha iyiyse (RTK) küçültmek; payı küçültüp güvenliği riske atmamak.',
         'Değerlendirme: payın hata kaynaklarından türetilmesi, etkin geçit hesabı, çözünürlük–bellek dengesi.',
