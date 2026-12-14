@@ -611,7 +611,7 @@ export default {
         {
           kind: 'turetme',
           diff: 3,
-          q: 'İki durumlu (uyanık/uyku) bir cihazın ortalama akım formülünü türet. Uyku akımı ihmal edilebilecek kadar küçükse ömrün uyanık süreyle yaklaşık ters orantılı olduğunu göster. 40 mA × 2 s / 0,1 mA × 58 s örneğinde uyanık süreyi 1 s’ye indirince ömür kaç kat artar?',
+          q: 'İki durumlu (uyanık/uyku) bir cihazın ortalama akım formülünü türet. Uyku akımı ihmal edilebilecek kadar küçükse ömrün uyanık süreyle yaklaşık ters orantılı olduğunu göster. uyanık 40 mA × 2 s, uyku 0,1 mA × 58 s örneğinde uyanık süreyi 1 s’ye indirince ömür kaç kat artar?',
           hint: 'Bir periyotta harcanan toplam yükü periyoda böl.',
           solution: [
             'Bir periyotta (T = t₁ + t₂) çekilen yük: Q = I₁ t₁ + I₂ t₂. Ortalama akım, aynı yükü aynı sürede taşıyan sabit akımdır: I_ort = Q / T = (I₁ t₁ + I₂ t₂) / (t₁ + t₂).',
@@ -795,7 +795,7 @@ export default {
           solution: [
             `En büyük: 5 × 10,1 / (9,9 + 10,1) = ${fmt(G.hi11, 3)} V.`,
             `En küçük: 5 × 9,9 / (10,1 + 9,9) = ${fmt(G.lo11, 3)} V.`,
-            'Sapma ±%1: iki direnç ters yönde saptığı için hataları toplanmaz ama birbirini de götürmez.',
+            'Her direncin %1’lik sapması çıkışı yaklaşık %0,5 kaydırır; en kötü durumda (biri −%1, öbürü +%1) iki etki aynı yöne toplanır ve çıkış ±%1 (±25 mV) sapar. İki direnç aynı yöne saparsa oran değişmez, çıkış 2,5 V kalır.',
           ],
           answer: `${fmt(G.lo11, 3)}–${fmt(G.hi11, 3)} V`,
           verify: [[G.hi11, 2.525, 0.001], [G.lo11, 2.475, 0.001]],

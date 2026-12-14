@@ -422,7 +422,7 @@ export default {
         },
         {
           kind: 'tasarim', diff: 3,
-          q: 'Bir serada hem sıcaklık hem nem izlenecek; sensör kartan 10 m uzakta olacak ve fan, sıcaklık 30 °C’u geçince çalışacak. Sensörü seç, okuma sıklığını ve hata durumunda yapılacakları belirle; seçimini gerekçelendir.',
+          q: 'Bir serada hem sıcaklık hem nem izlenecek; sensör karttan 10 m uzakta olacak ve fan, sıcaklık 30 °C’u geçince çalışacak. Sensörü seç, okuma sıklığını ve hata durumunda yapılacakları belirle; seçimini gerekçelendir.',
           solution: ['Sensör: nem de gerektiği ve kablo uzun olduğu için dijital DHT11/DHT22 (doğruluk önemliyse DHT22, ±0,5 °C). Analog LM35 hem nemi ölçemez hem de 10 m kabloda gürültü alır.', 'Okuma: 2 s’de bir (DHT22 sınırı), millis ile.', `Hata: ${c('isnan(t)')} ise ölçümü kullanma, fanı son güvenli durumda bırak, hata sayacını artır; art arda birkaç hata olursa uyarı ver.`, 'Kontrol: tek eşik yerine 30 °C’ta aç, 28 °C’ta kapat (histerezis) — fan sık aç-kapa yapmaz.', '**Değerlendirme:** nem gereksinimi, kablo boyu, okuma sınırı, nan denetimi, histerezis.'],
           answer: 'DHT22 (dijital, nemli, uzun kabloda güvenilir), 2 s okuma, isnan denetimi, histerezisli fan.',
         },
@@ -716,7 +716,7 @@ export default {
           kind: 'kod', diff: 2,
           q: `Servoyu 0°’den 180°’ye birer derece adımlarla, her adımda ${SW_MS} ms bekleyerek süpüren bir döngü yaz. Tek yönlü süpürme yaklaşık kaç saniye sürer?`,
           solution: [`${c(`for (int a = 0; a <= 180; a++) { servo.write(a); delay(${SW_MS}); }`)}`, `Döngü 0’dan 180’e kadar ${SW_STEPS} kez döner.`, `Süre ≈ ${SW_STEPS} · ${SW_MS} ms = ${fmt(SW_SEC, 3)} s.`, 'Bekleme, servonun her adıma yetişmesi içindir; çok kısa tutulursa servo komutların gerisinde kalır.'],
-          answer: `for döngüsü; ≈ ${fmt(SW_SEC, 2)} s`,
+          answer: `for döngüsü; ≈ ${fmt(SW_SEC, 1)} s`,
         },
         {
           kind: 'tasarim', diff: 3,

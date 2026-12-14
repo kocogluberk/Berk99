@@ -731,7 +731,7 @@ export default {
           solution: [
             'Durumlar: KAPALI, SAYIM, KURULU, ALARM. Yeni olay: “süre doldu”.',
             'Geçişler: KAPALI + kur → SAYIM (`sayimBasla = millis()`); SAYIM + süre doldu (millis() − sayimBasla ≥ 10000) → KURULU; SAYIM + titreşim → SAYIM (yok sayılır); SAYIM + şifre → KAPALI; KURULU + titreşim → ALARM; ALARM + şifre → KAPALI (siren kapatılır); ALARM + kur → yok sayılır.',
-            'Kilit: `int yanlis = 0; unsigned long kilitBitis = 0;` Yanlış şifrede `yanlis++`; `yanlis >= 3` ise `kilitBitis = millis() + 30000; yanlis = 0;`. `millis() < kilitBitis` iken gelen girişler “KILITLI” cevabıyla reddedilir. Doğru şifre `yanlis`’ı sıfırlar.',
+            'Kilit: `int yanlis = 0; bool kilitli = false; unsigned long kilitBasla = 0;` Yanlış şifrede `yanlis++`; `yanlis >= 3` ise `kilitli = true; kilitBasla = millis(); yanlis = 0;`. `kilitli && millis() - kilitBasla < 30000` iken gelen girişler “KILITLI” cevabıyla reddedilir; süre dolunca `kilitli = false`. (Fark biçimi millis taşmasında da doğru çalışır; `millis() + 30000` ile karşılaştırmak taşmada bozulur.) Doğru şifre `yanlis`’ı sıfırlar.',
             'Kod: `switch` içine `case SAYIM:` eklenir; bütün zamanlamalar millis() ile, delay kullanılmadan.',
             'Test planı: her hücre en az bir kez denenir (ör. sayım sırasında titreşim, 3 yanlış + 4. deneme, kilit bitince doğru şifre).',
           ],

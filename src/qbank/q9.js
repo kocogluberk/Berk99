@@ -393,8 +393,8 @@ export default {
         },
         {
           kind: 'kod', diff: 2,
-          q: `Basıncın 3 saatte 3 hPa’dan fazla düşmesi kötü havanın işaretidir. BMP280’den her saat basınç okuyup son 4 değeri bir dizide tutan ve ${c('dizi[0] - dizi[3] > 3')} olursa “Tahmin: yagmur olabilir” yazan kodun ana fikrini yaz (bloklamadan, millis ile).`,
-          solution: [`${c('float p[4]; unsigned long son = 0;')}`, `${c('if (millis() - son >= 3600000UL) { son = millis();')}`, `${c('for (int i = 3; i > 0; i--) p[i] = p[i - 1];')}  (eskileri kaydır)`, `${c('p[0] = bmp.readPressure() / 100.0; sayi++;')}`, `${c('if (sayi >= 4 && p[3] - p[0] > 3) Serial.println("Tahmin: yagmur olabilir"); }')}`, 'p[0] en yeni, p[3] 3 saat önceki ölçüm; düşüş = eski − yeni. Dizi dolmadan karar verilmez. 3 600 000 sabitinin sonundaki UL, int taşmasını önler.'],
+          q: `Basıncın 3 saatte 3 hPa’dan fazla düşmesi kötü havanın işaretidir. BMP280’den her saat basınç okuyup son 4 değeri bir dizide tutan (${c('p[0]')} en yeni, ${c('p[3]')} 3 saat önceki) ve ${c('p[3] - p[0] > 3')} olursa “Tahmin: yagmur olabilir” yazan kodun ana fikrini yaz (bloklamadan, millis ile).`,
+          solution: [`${c('float p[4]; int sayi = 0; unsigned long son = 0;')}`, `${c('if (millis() - son >= 3600000UL) { son = millis();')}`, `${c('for (int i = 3; i > 0; i--) p[i] = p[i - 1];')}  (eskileri kaydır)`, `${c('p[0] = bmp.readPressure() / 100.0; sayi++;')}`, `${c('if (sayi >= 4 && p[3] - p[0] > 3) Serial.println("Tahmin: yagmur olabilir"); }')}`, 'p[0] en yeni, p[3] 3 saat önceki ölçüm; düşüş = eski − yeni. Dizi dolmadan karar verilmez. 3 600 000 sabitinin sonundaki UL, int taşmasını önler.'],
           answer: 'Saatlik kaydırmalı dizi; eski − yeni > 3 hPa ise uyarı.',
         },
         {
@@ -447,7 +447,7 @@ export default {
           q: `SPI saati ${SP_HZ / 1e6} MHz’e ayarlı. Bir bayt kaç µs’de taşınır? SD karta ${SECTOR} baytlık bir blok en az ne kadar sürede gönderilir (komut ve bekleme süreleri hariç)?`,
           solution: [`Bayt = 8 vuruş: 8 / ${SP_HZ / 1e6} MHz = ${fmt(SP_BYTE_US, 0)} µs.`, `${SECTOR} bayt: ${SECTOR} · ${fmt(SP_BYTE_US, 0)} µs = ${SP_SECT_US} µs ≈ ${fmt(SP_SECT_US / 1000, 3)} ms.`, 'Gerçekte kartın yazma meşguliyeti ve komut baytları bunu birkaç katına çıkarır.'],
           answer: `${fmt(SP_BYTE_US, 0)} µs/bayt; ≥ ${SP_SECT_US} µs`,
-          verify: [[SP_SECT_US, (SECTOR * 8) / 8, 0]],
+          verify: [[SP_SECT_US, ((SECTOR * 8) / SP_HZ) * 1e6, 0.001]],
         },
         {
           kind: 'hesap', diff: 2,
@@ -670,7 +670,7 @@ export default {
         },
         {
           kind: 'tasarim', diff: 3,
-          q: 'Bahçede eve 60 m, en uzağı 1,5 km olan üç sensör noktası var; her biri 10 dakikada bir 12 baytlık ölçüm gönderecek ve pille aylarca çalışmalı. Her nokta için iletim teknolojisini seç ve paket, güç ve güvenilirlik kararlarını gerekçelendir.',
+          q: 'Üç sensör noktası var: ikisi eve yaklaşık 60 m, biri 1,5 km uzakta; her biri 10 dakikada bir 12 baytlık ölçüm gönderecek ve pille aylarca çalışmalı. Her nokta için iletim teknolojisini seç ve paket, güç ve güvenilirlik kararlarını gerekçelendir.',
           solution: ['60 m’deki noktalar: nRF24 (açık alanda ≈ 100 m menzil, çok ucuz). Gerekirse 250 kbit/s’ye düşürülerek menzil artırılır.', '1,5 km’deki nokta: nRF24 yetmez; **LoRa** (kilometrelerce menzil, çok düşük güç, düşük hız yeterli).', 'Paket: 12 bayt tek pakete sığar (32 bayt sınırı); kimlik + ölçümler + pil seviyesi; boyutu belli türler (int16_t).', 'Güç: ölçümler arasında kart ve radyo uykuda; günde 144 kısa gönderim.', 'Güvenilirlik: ACK + yeniden deneme; alınamazsa sonraki pakette tekrar gönder ya da yerelde biriktir; 3,3 V besleme + kondansatör. **Değerlendirme:** menzile göre seçim, paket boyutu, uyku, ACK.'],
           answer: '60 m → nRF24; 1,5 km → LoRa; tek pakette 12 bayt, uyku modu, ACK + yeniden deneme.',
         },
