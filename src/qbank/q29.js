@@ -398,7 +398,7 @@ export default {
         },
         {
           kind: 'yorum', diff: 2,
-          q: 'Test kaynağı deneyinde V_t = 1 V uygulanıyor ve test ampermetresi −1,00 mA gösteriyor. Bir öğrenci “devrenin direnci −1 kΩ, yani negatif direnç” diyor. Bu ölçümü yorumla; öğrencinin vardığı sonuç doğru mu?',
+          q: 'Dersin devresindeki test kaynağı deneyinde (V_s = 0) V_t = 1 V uygulanıyor ve test ampermetresi −1,00 mA gösteriyor. Bir öğrenci “devrenin direnci −1 kΩ, yani negatif direnç” diyor. Bu ölçümü yorumla; öğrencinin vardığı sonuç doğru mu?',
           solution: [
             'R_th = V_t/I_t formülünde I_t, test kaynağının + ucundan çıkıp devreye **giren** akımdır.',
             'Ampermetrenin işareti, akımın onun hangi ucundan girdiğine bağlıdır. Ampermetre ters bağlıysa (akım − ucundan giriyorsa) doğru yönlü bir akımı eksi gösterir.',
@@ -414,7 +414,7 @@ export default {
           given: ['Hedef R_th = 250 Ω', 'Op-amp çıkış sınırı ≈ ±10 V'],
           solution: [
             `Hedef G_th = 1/250 Ω = 4 mS. Sabit kısım 0,6 mS → (1 + K)/R₃ = 3,4 mS → 1 + K = 17 → K = ${fmt(K250, 0)}.`,
-            `R_f = K·R_g = ${fmt(RF250 / 1000, 0)} kΩ (standart değer olarak 150 kΩ + 10 kΩ seri ya da 162 kΩ %1 ile yakın sonuç).`,
+            `R_f = K·R_g = ${fmt(RF250 / 1000, 0)} kΩ (160 kΩ, E24 serisinde standart bir değerdir).`,
             `Denetim: I_kd = 1,5 mA (değişmez) → V_ad = 1,5 mA × 250 Ω = ${fmt(VOC250, 3)} V; op-amp çıkışı −K·v_a = ${fmtS(VO250, 1)} V, ±10 V sınırının içinde: model geçerli.`,
             'Gerekçe: hiçbir direnç 250 Ω’a yakın değildir; düşük çıkış direnci kazançla (geri beslemeyle) elde edildi. Daha düşük bir R_th istenirse K büyür ve çıkış daha büyük V_ad’de doyar; o zaman R₃ küçültülmeli ya da V_s düşürülmelidir.',
             'Değerlendirme: K’nın doğru bulunması, R_f, doyma denetimi ve sınırların tartışılması.',
@@ -570,7 +570,7 @@ export default {
           q: 'Transistör kataloglarında neden z ya da y değil de h parametreleri verilir? h₂₁ ve h₁₁’in transistördeki anlamını açıkla.',
           solution: [
             'h₁₁ ve h₂₁ çıkış **kısa devre**yken ölçülür; transistörün kolektörü bir kondansatörle AC olarak kolayca kısa devre edilir. h₁₂ ve h₂₂ ise giriş **açık**ken ölçülür; beyzin AC açık devre edilmesi de kolaydır.',
-            'Transistörün çıkış direnci çok büyük, giriş direnci orta büyüklüktedir; z parametreleri için çıkışı açık bırakmak kutuplamayı bozar, y için girişi kısa devre etmek ise kolay ama çıkış tarafı da kısa gerekir. h takımı her iki kapıda “doğal” koşulu kullanır.',
+            'Transistörün çıkış direnci çok büyük, giriş direnci küçük–orta büyüklüktedir. Bir kapıyı “açık” saymak için oraya bağlanan empedans kapınınkinden çok büyük, “kısa” saymak için çok küçük olmalıdır. z takımı yüksek dirençli çıkışı AC açık bırakmayı, y takımı düşük dirençli girişi AC kısa devre etmeyi ister; ikisi de pratikte zordur. h takımı ise yüksek dirençli çıkışı kısa, düşük dirençli girişi açık tutar: her iki kapıda kolay sağlanan koşulu kullanır.',
             'h₂₁ = h_fe ≈ β: ileri akım kazancı (tipik 100–300). h₁₁ = h_ie ≈ r_π: giriş direnci (birkaç kΩ). h₂₂ = h_oe: çıkış iletkenliği (küçük), h₁₂ = h_re: geri besleme oranı (çok küçük).',
             'Beklenen noktalar: ölçüm kolaylığı, β ve r_π ile ilişki, transistörün karşılıklı olmadığı (h₁₂ ≠ −h₂₁).',
           ],
@@ -774,7 +774,7 @@ export default {
           q: 'Aynı gücü aynı mesafeye taşımak için üç fazlı sistemin tek fazlıdan neden daha avantajlı olduğunu açıkla (iletken miktarı ve anlık güç açısından).',
           solution: [
             'Anlık güç: dengeli üç fazlı sistemde üç fazın anlık güçlerinin toplamı sabittir, p(t) = 3·V_f·I_f·cos φ; tek fazlıda güç 2ω frekansında salınır. Sabit güç motorlarda titreşimsiz moment demektir.',
-            'İletken: dengeli yükte nötr akımı sıfır olduğundan üç telle (nötrsüz) iletim mümkündür. Aynı güç ve aynı hat kaybı için gereken toplam bakır, tek fazlı iki telli sisteme göre yaklaşık %25 daha azdır (aynı faz–nötr gerilimi varsayımıyla).',
+            'İletken: dengeli yükte nötr akımı sıfır olduğundan üç telle (nötrsüz) iletim mümkündür. Aynı güç ve aynı hat kaybı için gereken toplam bakır, tek fazlı iki telli sisteme göre yaklaşık %25 daha azdır (iletkenler arası gerilim her iki sistemde aynı alınırsa).',
             'Ayrıca üç faz, döner manyetik alanı doğal olarak üretir: asenkron motorlar ek bir yol verme düzeni olmadan döner.',
             'Beklenen noktalar: sabit anlık güç, nötrsüz iletim / bakır tasarrufu, döner alan.',
           ],
@@ -913,10 +913,10 @@ export default {
           q: 'Kablosuz şarj için her biri L = 24 µH olan iki özdeş bobin, aralarındaki mesafede k = 0,1 bağlaşımlı. Çalışma frekansı 100 kHz. Her iki tarafa seri rezonans kondansatörü seç; M ve karşılıklı reaktans ωM’yi hesapla; rezonansın neden gerekli olduğunu gerekçelendir.',
           given: ['L₁ = L₂ = 24 µH', 'k = 0,1', 'f = 100 kHz'],
           solution: [
-            `C = 1/(ω²L) = 1/((2π·10⁵)² × 24·10⁻⁶) = ${fmt(WP_C * 1e9, 1)} nF (standart: 100 nF + 5,6 nF paralel ya da 105 nF).`,
+            `C = 1/(ω²L) = 1/((2π·10⁵)² × 24·10⁻⁶) = ${fmt(WP_C * 1e9, 1)} nF (pratikte 100 nF + 5,6 nF paralel; ince ayar ölçerek yapılır).`,
             `Denetim: f₀ = 1/(2π√(LC)) = ${fmt(WP_fchk / 1000, 1)} kHz.`,
             `M = k·L = ${fmt(WP_M * 1e6, 1)} µH; ωM = ${fmt(WP_XM, 2)} Ω.`,
-            `Gerekçe: ωL = ${fmt(WP_w * WP.L, 1)} Ω’luk kaçak reaktans, ωM = ${fmt(WP_XM, 2)} Ω’luk bağlaşımdan çok büyüktür; rezonanssız devrede kaynak çoğunlukla reaktif akım sürer. Seri kondansatörler her iki taraftaki jωL’yi sıfırlar; geriye yalnız direnç ve ωM kalır ve zayıf bağlaşımda bile güç aktarılabilir.`,
+            `Gerekçe: ωL = ${fmt(WP_w * WP.L, 1)} Ω’luk öz reaktans (çoğu kaçak akıya ait), ωM = ${fmt(WP_XM, 2)} Ω’luk bağlaşımdan çok büyüktür; rezonanssız devrede kaynak çoğunlukla reaktif akım sürer. Seri kondansatörler her iki taraftaki jωL’yi sıfırlar; geriye yalnız direnç ve ωM kalır ve zayıf bağlaşımda bile güç aktarılabilir.`,
             'Yansıyan direnç (ωM)²/R_yük: en yüksek verim için ωM, sargı dirençleri ve yük direnciyle uyumlu seçilir; frekans ya da L bu yüzden mesafeye göre ayarlanır.',
           ],
           answer: `C ≈ ${fmt(WP_C * 1e9, 0)} nF her tarafta; M = 2,4 µH, ωM ≈ ${fmt(WP_XM, 2)} Ω.`,
@@ -1132,11 +1132,11 @@ export default {
           solution: [
             `f₀′ = f₀/√1,05 = ${fmt(f0tol, 2)} Hz → kayma ${fmtS(dfrel, 2)} % (yaklaşık −%2,5 = −½·%5: f₀ ∝ C^(−1/2)).`,
             `Hedef frekansta artık ωL ≠ 1/(ωC′): Z_LC = 10 + j(${fmt(w0 * F.L, 1)} − ${fmt(1 / (w0 * F.C * TOL), 1)}) Ω.`,
-            `|H| = |Z_LC|/|200 + Z_LC| = ${fmt(Htol, 3)} (%${fmt(Htol * 100, 1)}); toleranssız ${fmt(DEPTH * 100, 1)}% idi.`,
-            'Yorum: zayıflama ≈ 26 dB’den ≈ 22 dB’e geriledi. Q büyüdükçe aynı kayma çok daha büyük bir kayıp yaratır; dar çentiklerde ayarlanabilir eleman ya da sıkı toleranslı (%1) kondansatör gerekir.',
+            `|H| = |Z_LC|/|200 + Z_LC| = ${fmt(Htol, 3)} (%${fmt(Htol * 100, 1)}); toleranssız %${fmt(DEPTH * 100, 1)} idi.`,
+            `Yorum: zayıflama ≈ ${fmt(-DEPTHdB, 0)} dB’den ≈ ${fmt(-20 * Math.log10(Htol), 0)} dB’e geriledi. Q büyüdükçe aynı kayma çok daha büyük bir kayıp yaratır; dar çentiklerde ayarlanabilir eleman ya da sıkı toleranslı (%1) kondansatör gerekir.`,
           ],
           answer: `f₀ ≈ ${fmt(f0tol, 2)} Hz (${fmtS(dfrel, 1)} %); hedefte |H| ≈ ${fmt(Htol, 3)}`,
-          verify: [[dfrel / 100, Math.pow(1.05, -0.5) - 1, 0.001], [f0tol, 49.116, 0.001]],
+          verify: [[dfrel / 100, Math.pow(1.05, -0.5) - 1, 0.001], [f0tol, 49.116, 0.001], [Htol, cabs(csub(cx(1), cdiv(cx(F.R), cx(F.R + F.r, w0 * F.L - 1 / (w0 * F.C * TOL))))), 0.001]],
         },
       ],
     },

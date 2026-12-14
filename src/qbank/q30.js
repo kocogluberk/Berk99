@@ -245,6 +245,8 @@ function lsqNormal(xs, ys) {
 }
 const FIT = lsq(AK, TK);
 const FITn = lsqNormal(AK, TK);
+const adcRaw = (t) => (1023 * 10000) / (ntcOhm(t) + 10000);
+const ADCSLOPE = (t) => adcRaw(t + 0.5) - adcRaw(t - 0.5); // basamak/°C
 const A32 = adcOf(32);
 const interpT = (adc) => {
   let i = 0;
@@ -547,7 +549,7 @@ export default {
           q: 'Gauss elemenin ileri eleme aşamasında yapılan çarpma sayısı n = 100 ve n = 1000 için kabaca kaçtır? Bilgisayar 100 düğümü 1 ms’de çözüyorsa 1000 düğümü ne kadar sürede çözer?',
           given: ['Çarpma sayısı ≈ n³/3'],
           solution: [
-            `n = 100: Σ (n − k)(n − k + 1) = ${OP100.toLocaleString('tr-TR')} ≈ 100³/3 = 333 333.`,
+            `n = 100: Σ (n − k)(n − k + 1) = ${OP100.toLocaleString('tr-TR')} ≈ 100³/3 ≈ 333.333.`,
             `n = 1000: ${OP1000.toLocaleString('tr-TR')} ≈ 3,3·10⁸.`,
             `Oran ≈ ${fmt(OP1000 / OP100, 0)} ≈ 10³: 1 ms × 1000 ≈ 1 s.`,
             'Bu yüzden büyük devrelerde (seyrek G) yalnız sıfır olmayan elemanlarla çalışan seyrek LU kullanılır.',
@@ -935,11 +937,11 @@ export default {
             `Aday adımlar: h = 0,1 (1 adım) hata ${fmt(errRk(0.1) * 1000, 1)} mV; h = 0,05 (2 adım) ${fmt(errRk(0.05) * 1000, 2)} mV; h = 0,025 (4 adım) ${fmt(errRk(0.025) * 1000, 3)} mV.`,
             `Seçim: h = 0,025 s (4 adım, 16 f hesabı): hata ≈ ${fmt(errRk(0.025) * 1000, 3)} mV < 1 mV, rahat pay bırakır. h = 0,05 sınırı az farkla aşar.`,
             'Kontrol yolu: RK4’te hata ∝ h⁴ olduğundan h yarıya inince ≈ 16–20 kat küçülür (1,46 → 0,074 mV).',
-            'Euler ile: hata ≈ (h/2τ)·V_s·e⁻¹·(t/τ)… kabaca hata ≈ 9,6 mV·(h/1 ms); 1 mV için h ≈ 0,1 ms, yani ≈ 1000 adım (1000 f hesabı).',
+            `Euler ile: küresel hata h ile orantılıdır; t = τ’da kuramsal katsayı (t/τ)·e⁻¹·V_s/(2τ) ≈ ${fmt((VS * Math.exp(-1)) / (2 * TAU), 1)} V/s, yani ≈ 9 mV/ms (h = 10 ms’de ölçülen hata ${fmt(Math.abs(errEu(0.01)) * 1000, 0)} mV). 1 mV için h ≈ 0,1 ms gerekir: ≈ 1000 adım (1000 f hesabı); bu adımda hata ${fmt(Math.abs(errEu(0.0001)) * 1000, 2)} mV.`,
             'Gerekçe: yüksek mertebe yöntem, adım başına daha pahalı olsa da aynı doğruluğu çok daha az toplam işlemle verir. Kararlılık sınırı (RK4 için h < ≈ 2,78τ) bu seçimde sorun değildir.',
           ],
           answer: `h = 0,025 s (4 RK4 adımı) → hata ≈ ${fmt(errRk(0.025) * 1000, 2)} mV; Euler’de ≈ 1000 adım gerekirdi.`,
-          verify: [[errRk(0.025) * 1000, 0.07379, 0.01], [Math.abs(errEu(0.0001)) * 1000, 0.96, 0.05]],
+          verify: [[errRk(0.025) * 1000, 0.07379, 0.01], [Math.abs(errEu(0.0001)) * 1000, ((VS * Math.exp(-1)) / (2 * TAU)) * 0.0001 * 1000, 0.02]],
         },
         {
           kind: 'hesap', diff: 3,
@@ -1112,7 +1114,7 @@ export default {
             `Tek doğru yetmez: 20–40 °C’ye uydurulan doğru 60 °C’de bile ≈ ${fmt(60 - T60l, 1)} °C düşük okur; NTC’nin direnci sıcaklıkla üstel değişir ve bölücü bunu S biçimli bir eğriye çevirir.`,
             'Seçenek 1 (fizik modeli): ADC’den R’yi hesapla (R = 10 kΩ·(1023/ADC − 1)), sonra 1/T = 1/T₀ + ln(R/R₀)/B (ya da üç parametreli Steinhart–Hart: 1/T = A + B·ln R + C·(ln R)³). Parametreler 3–5 kalibrasyon noktasından en küçük karelerle (doğrusallaştırılmış biçimde) bulunur.',
             'Seçenek 2 (tablo): 5 °C aralıklı 17 noktalı tablo + parçalı doğrusal interpolasyon. 30–35 °C aralığında interpolasyon hatası ≈ 0,1 °C idi; uçlarda eğrilik arttığı için aralıklar orada sıklaştırılabilir.',
-            'Çözünürlük denetimi: uçlarda (0 °C ve 80 °C) ADC eğimi küçülür, 1 LSB > 0,5 °C olabilir. Gerekirse seri direnç orta sıcaklıktaki NTC direncine yakın seçilir ve birkaç okumanın ortalaması alınır.',
+            `Çözünürlük denetimi: ADC eğimi 25 °C’de ≈ ${fmt(ADCSLOPE(25), 1)} basamak/°C iken sıcak uçta küçülür (80 °C’de ≈ ${fmt(ADCSLOPE(80), 1)} basamak/°C → 1 LSB ≈ ${fmt(1 / ADCSLOPE(80), 2)} °C). ±0,5 °C için yeterlidir ama pay azalır; gerekirse seri direnç aralığın ortasındaki NTC direncine yakın seçilir ve birkaç okumanın ortalaması alınır.`,
             'Gerekçe: model hatası (doğru yerine eğri) en büyük hata kaynağıdır; fiziğe uygun model az noktayla tüm aralıkta doğru sonuç verir, tablo yöntemi ise hesapça ucuzdur (Arduino’da log gerekmez).',
           ],
           answer: 'Tek doğru yerine Steinhart–Hart / B modeli (3–5 nokta, doğrusallaştırılmış en küçük kareler) ya da sık aralıklı tablo + parçalı interpolasyon; uçlardaki ADC çözünürlüğü denetlenir.',
@@ -1135,7 +1137,7 @@ export default {
           solution: [
             `Gerçek: 1 − cos(0,001) = ${sci(CAN_true, 6)} (≈ x²/2 = 5·10⁻⁷).`,
             `(a) cos(0,001) = 0,9999995 float’a yuvarlanırken en yakın 2⁻²⁴ katına gider; fark ${sci(CAN_bad, 4)} çıkar: bağıl hata %${fmtS(CAN_err, 1)}.`,
-            `(b) sin(0,0005) küçük bir sayıdır ve float’ta tam 7 basamakla temsil edilir: 2·sin²(x/2) = ${sci(CAN_good, 4)}, hata 10⁻⁷ mertebesinde.`,
+            `(b) sin(0,0005) küçük bir sayıdır ve float’ta tam 7 basamakla temsil edilir: 2·sin²(x/2) = ${sci(CAN_good, 4)}, bağıl hata ≈ ${sci(Math.abs((CAN_good - CAN_true) / CAN_true), 1)} (float duyarlığının altında).`,
             'Açıklama: (a)’da birbirine çok yakın iki sayı çıkarılıyor; ortak ilk basamaklar sadeleşir, geriye cos’un yuvarlama hatası kalır (yok olma / catastrophic cancellation). (b) aynı niceliği çıkarma yapmadan hesaplar.',
           ],
           answer: `(a) ≈ ${sci(CAN_bad, 3)} (≈ %${fmt(Math.abs(CAN_err), 0)} hata), (b) ≈ ${sci(CAN_good, 3)} (doğru)`,

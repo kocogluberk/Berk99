@@ -197,6 +197,8 @@ const C12 = 1 / ((TWO_PI * FM12) ** 2 * L12);
 const RS12 = 10 * TWO_PI * FM12 * L12;
 const Q12 = 10;
 const SREJ12 = 20 * Math.log10(hSel(FS12, FM12, Q12));
+const Q12R = 10e3 / (TWO_PI * FM12 * L12); // seçilen R_s = 10 kΩ ile gerçek Q
+const SREJ12R = 20 * Math.log10(hSel(FS12, FM12, Q12R));
 const CE12 = 2e-3 / RE4;
 
 // ---------------------------------------------------------------- 32.5 gürültü
@@ -239,7 +241,7 @@ const SYN8 = s4 * 4 + s2 * 2 + s1;
 // Friis
 const ST9 = [
   { n: 'LNA', nf: 1, g: 15 },
-  { n: 'Karıştırıcı', nf: 8, g: -6 },
+  { n: 'karıştırıcı', nf: 8, g: -6 },
   { n: 'IF yükselteci', nf: 4, g: 30 },
 ];
 const F9 = (() => {
@@ -359,7 +361,7 @@ const am = {
       solution: [
         `Alt sınır: RC ≫ 1/f_c = ${fmt((1 / FC7) * 1e6, 2)} µs.`,
         `Üst sınır: RC ≤ √(1 − m²)/(2π f_m m) = ${fmt(Math.sqrt(1 - M7 * M7), 2)}/(2π·${FM7}·${fmt(M7, 1)}) = ${fmt(RCMAX7 * 1e6, 2)} µs.`,
-        `Arada bir değer: RC ≈ 10 µs (taşıyıcı periyodunun ≈ ${fmt(10e-6 * FC7, 1)} katı, üst sınırın ≈ %${fmt((10e-6 / RCMAX7) * 100, 0)}’i).`,
+        `Arada bir değer: RC ≈ 10 µs (taşıyıcı periyodunun ≈ ${fmt(10e-6 * FC7, 1)} katı, üst sınırın ≈ ${fmt(10e-6 / RCMAX7, 2)} katı).`,
         'R = 10 kΩ ⇒ C = 10 µs / 10 kΩ = **1 nF**.',
       ],
       answer: `${fmt((1 / FC7) * 1e6, 1)} µs ≪ RC ≤ ${fmt(RCMAX7 * 1e6, 1)} µs; ör. 10 kΩ + 1 nF (10 µs)`,
@@ -384,7 +386,7 @@ const am = {
       solution: [
         `Alt sınır: 1/f_c = ${fmt((1 / FC9) * 1000, 1)} ms; RC bunun en az ≈ 10 katı olmalı (≥ 5 ms civarı).`,
         `Üst sınır: √(1 − ${fmt(M9 * M9, 2)})/(2π·${FM9}·${fmt(M9, 1)}) = ${fmt(RCMAX9 * 1000, 2)} ms.`,
-        `Seçim: C = 0,68 µF ⇒ RC = ${fmt(RC9 * 1000, 1)} ms: taşıyıcı periyodunun ${fmt(RC9 * FC9, 1)} katı, üst sınırın %${fmt((RC9 / RCMAX9) * 100, 0)}’i (köşegen kırpılmaya karşı pay).`,
+        `Seçim: C = 0,68 µF ⇒ RC = ${fmt(RC9 * 1000, 1)} ms: taşıyıcı periyodunun ${fmt(RC9 * FC9, 1)} katı, üst sınırın ${fmt(RC9 / RCMAX9, 2)} katı (köşegen kırpılmaya karşı pay).`,
         `Dalgacık (en büyük zarfta, V_tepe = ${fmt(VP9, 0)} V): ΔV ≈ ${fmt(VP9, 0)}/(${FC9}·${fmt(RC9, 4)}) ≈ ${fmt(RIP9, 2)} V. Mesajın tepe-tepe değeri 2·m·A_c = ${fmt(2 * M9 * 4, 0)} V olduğundan bu dalgacık hâlâ görünür; gerekirse dedektörden sonra köşesi ≈ 100–200 Hz olan ikinci bir RC süzgeç eklenir.`,
         'Değerlendirme: iki sınırın hesaplanması, seçilen RC’nin her ikisine göre payı, dalgacık–kırpılma ödünleşiminin açıklanması.',
       ],
@@ -569,7 +571,7 @@ const kanal = {
       solution: [
         'Rezonansta çıkış gerilimi V·R/R_t’dir; R_t değişmediği için istenen istasyonun genliği aynı kalır.',
         'BW = R_t/(2πL) de değişmez; ama Q = f₀/BW iki katına çıkar. Göreli bant genişliği (BW/f₀) yarıya iner.',
-        'Komşu istasyon artık oransal olarak daha uzaktadır: ör. 500 Hz’deki istasyon 1000 Hz’e ayarlı devrede f/f₀ = 0,5 noktasındadır ve Q daha büyüktür: daha çok bastırılır.',
+        `Komşu istasyonun göreli uzaklığı iki durumda aynıdır: 500 Hz’e ayarlıyken komşu f/f₀ ≈ 2’de, 1000 Hz’e ayarlıyken f/f₀ = 0,5’te; ikisinde de |f/f₀ − f₀/f| ≈ 1,5. Fark yalnız Q’dan gelir: Q iki katına çıkınca |H(komşu)| ≈ ${fmt(hSel(1000, F04, Q4), 4)} → ${fmt(hSel(500, 1000, 1000 / (RT4 / (TWO_PI * L4))), 4)}, yani ≈ ${fmt(20 * Math.log10(hSel(1000, F04, Q4) / hSel(500, 1000, 1000 / (RT4 / (TWO_PI * L4)))), 1)} dB daha çok bastırma.`,
         'Sonuç: sabit L ve R’li seri devre yüksek frekansta daha seçicidir. Süperheterodin bu bağımlılığı sabit IF ile ortadan kaldırır.',
       ],
       answer: 'R_t ve L sabit: genlik (V·R/R_t) ve BW aynı; Q = f₀/BW iki katına çıktığından komşu kanal daha çok bastırılır.',
@@ -831,7 +833,7 @@ const fsk = {
       solution: [
         'OOK: 2·2400 = 4800 Hz.',
         'FSK: |2200 − 1200| + 2·1200 = 1000 + 2400 = 3400 Hz.',
-        'FSK sinyali 1200 − 1200 = 0 Hz…2200 + 1200 = 3400 Hz’e yayılır: telefon kanalına (300…3400 Hz) ancak sığar.',
+        'Bu kaba tahmin 1200 − 1200 = 0 Hz ile 2200 + 1200 = 3400 Hz arasını kapsar; ama enerjinin büyük kısmı 1200 ve 2200 Hz tonlarının çevresinde toplandığından sinyal telefon kanalına (300…3400 Hz) sınırda da olsa sığar.',
       ],
       answer: 'OOK ≈ 4800 Hz, FSK ≈ 3400 Hz',
       verify: [[Math.abs(2200 - 1200) + 2 * 1200, 3400, 0]],
@@ -930,12 +932,12 @@ const fsk = {
       solution: [
         `Tank: C = 1/((2π·${FM12})²·0,1) = ${fmt(C12 * 1e9, 1)} nF (standart 68 nF’a yakın; ya da 47 nF + 15 nF + ayar).`,
         `Bant: BW ≥ 2R_b = 200 Hz ⇒ Q ≤ ${FM12}/200 = ${Q12}. Q ≈ R_s/(ω₀L) ⇒ R_s ≤ ${Q12}·2π·${FM12}·0,1 = ${fmt(RS12 / 1000, 2)} kΩ → **R_s = 10 kΩ** (Q ≈ ${fmt(10e3 / (TWO_PI * FM12 * 0.1), 1)}).`,
-        `Space bastırması (Q = ${Q12}, f/f₀ = 0,5): |H| = 1/√(1 + ${Q12}²·(0,5 − 2)²) ⇒ ${fmt(-SREJ12, 1)} dB: space zarfı mark’ın ≈ %${fmt(10 ** (SREJ12 / 20) * 100, 0)}’i kadar.`,
+        `Space bastırması (seçilen Q ≈ ${fmt(Q12R, 2)}, f/f₀ = 0,5): |H| = 1/√(1 + Q²·(0,5 − 2)²) ⇒ ${fmt(-SREJ12R, 1)} dB (Q = ${Q12} sınırında ${fmt(-SREJ12, 1)} dB): space zarfı mark’ınkinin ≈ ${fmt(10 ** (SREJ12R / 20), 2)} katı kalır.`,
         `Zarf: 1/f_mark = 0,5 ms ≪ τ ≪ T_b = 10 ms ⇒ τ ≈ 2 ms. C_e = 2 ms/47 kΩ = ${fmt(CE12 * 1e9, 1)} nF → 47 nF (τ ≈ 2,2 ms).`,
         'Karar: histerezisli karşılaştırıcı, eşikler mark ve space zarflarının arasında (ör. mark zarfının %30 ve %60’ı). Gerekçe: Q bit hızını, τ hem taşıyıcı dalgacığını hem kenar gecikmesini, histerezis gürültüde çoklu geçişleri belirler.',
       ],
-      answer: `C ≈ ${fmt(C12 * 1e9, 0)} nF, Q ≤ ${Q12} (R_s ≈ 10 kΩ), space ≈ ${fmt(-SREJ12, 0)} dB bastırılır, C_e ≈ 47 nF`,
-      verify: [[f0(L12, C12), FM12, 0.0001], [-SREJ12, 23.54, 0.002]],
+      answer: `C ≈ ${fmt(C12 * 1e9, 0)} nF, Q ≤ ${Q12} (R_s ≈ 10 kΩ), space ≈ ${fmt(-SREJ12R, 0)} dB bastırılır, C_e ≈ 47 nF`,
+      verify: [[f0(L12, C12), FM12, 0.0001], [-SREJ12, 23.54, 0.002], [-SREJ12R, 10 * Math.log10(1 + (Q12R * 1.5) ** 2), 0.001]],
     },
     {
       kind: 'kavram', diff: 2,
@@ -1041,7 +1043,7 @@ const gurultu = {
       q: `${hex2(B7)} baytı çift eşlik biriyle gönderiliyor. Eşlik biti nedir? Kanal ${hex2(ERR7)} maskesindeki bitleri çevirirse alıcı hatayı sezer mi?`,
       given: [`${hex2(B7)} = ${bin8(B7)}`, `Hata maskesi ${hex2(ERR7)} = ${bin8(ERR7)}`],
       solution: [
-        `${hex2(B7)}’te ${ones(B7)} tane 1 var ⇒ eşlik biti ${P7} (toplam ${ones(B7) + P7}, çift).`,
+        `${hex2(B7)}’de ${ones(B7)} tane 1 var ⇒ eşlik biti ${P7} (toplam ${ones(B7) + P7}, çift).`,
         `Alınan: ${bin8(B7)} ⊕ ${bin8(ERR7)} = ${bin8(B7 ^ ERR7)} → ${ones(B7 ^ ERR7)} tane 1 ⇒ alıcının hesapladığı eşlik ${ones(B7 ^ ERR7) % 2}.`,
         `Gönderilen eşlik ${P7} ile ${ones(B7 ^ ERR7) % 2 === P7 ? 'aynı: hata **sezilmez**' : 'farklı: hata sezilir'}. Maskede ${ones(ERR7)} bit var (çift sayıda hata).`,
       ],
@@ -1064,14 +1066,14 @@ const gurultu = {
     },
     {
       kind: 'hesap', diff: 3,
-      q: `Bir alıcı zinciri: ${ST9.map((s) => `${s.n} (NF = ${s.nf} dB, G = ${s.g} dB)`).join(', ')}. Friis formülüyle toplam gürültü sayısını bul.`,
+      q: `Bir alıcı zinciri: ${ST9.map((s) => `${s.n} (NF = ${s.nf} dB, G = ${fmt(s.g, 0)} dB)`).join(', ')}. Friis formülüyle toplam gürültü sayısını bul.`,
       given: ['F_top = F₁ + (F₂ − 1)/G₁ + (F₃ − 1)/(G₁G₂); hepsi doğrusal'],
       solution: [
         `Doğrusal: F₁ = ${fmt(fromDb(ST9[0].nf), 3)}, G₁ = ${fmt(fromDb(ST9[0].g), 2)}; F₂ = ${fmt(fromDb(ST9[1].nf), 3)}, G₂ = ${fmt(fromDb(ST9[1].g), 4)}; F₃ = ${fmt(fromDb(ST9[2].nf), 3)}.`,
         `F_top = ${fmt(fromDb(ST9[0].nf), 3)} + ${fmt(fromDb(ST9[1].nf) - 1, 3)}/${fmt(fromDb(ST9[0].g), 2)} + ${fmt(fromDb(ST9[2].nf) - 1, 3)}/(${fmt(fromDb(ST9[0].g), 2)}·${fmt(fromDb(ST9[1].g), 4)}) = ${fmt(F9, 4)}.`,
         `NF_top = 10·log₁₀(${fmt(F9, 4)}) = ${fmt(db(F9), 2)} dB.`,
         `Sağlama (eşdeğer gürültü sıcaklığıyla): T_e = Σ T_i/ΠG = ${fmt(TE9, 1)} K ⇒ F = 1 + T_e/290 = ${fmt(1 + TE9 / 290, 4)}.`,
-        'Yorum: LNA’nın 1 dB’si toplamın yarısından fazlası; karıştırıcının 8 dB’si LNA kazancına bölünerek küçülür.',
+        `Yorum: fazla gürültü F − 1 = ${fmt(F9 - 1, 3)}; bunun ${fmt(fromDb(ST9[0].nf) - 1, 3)}’ü (≈ %${fmt(((fromDb(ST9[0].nf) - 1) / (F9 - 1)) * 100, 0)}) LNA’dan gelir: en büyük tek katkı. Karıştırıcının 8 dB’si (F₂ − 1 = ${fmt(fromDb(ST9[1].nf) - 1, 2)}) LNA kazancına bölünerek ${fmt((fromDb(ST9[1].nf) - 1) / fromDb(ST9[0].g), 3)}’e iner.`,
       ],
       answer: `F ≈ ${fmt(F9, 3)} → NF ≈ ${fmt(db(F9), 2)} dB`,
       verify: [[F9, 1 + TE9 / 290, 0.0001]],
