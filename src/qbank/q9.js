@@ -300,7 +300,7 @@ export default {
           kind: 'tasarim', diff: 3,
           q: 'Telefondan Bluetooth ile üç röleyi (salon lambası, fan, pompa) kontrol eden bir sistem için **komut protokolü** tasarla: komut biçimi, onay (cevap) mesajları, hatalı komut ve bağlantı kopması durumları. Kararlarını gerekçelendir.',
           solution: ['Biçim: tek satırlık metin komutları, ör. `R1:1\\n`, `R2:0\\n` (röle no : durum) ve `?\\n` (tüm durum). Satır sonu komutun bittiğini belirtir; çok karakterli komutlar tampona biriktirilir.', 'Onay: her komuta `OK R1:1` ya da `ERR` cevabı. Telefon cevabı görmezse komutu yineler.', 'Hata: bilinmeyen numara/değer → `ERR`; uzun satır (ör. > 16 karakter) atılır.', 'Kopma: belirli süre (ör. 30 s) komut gelmezse pompa gibi riskli yükler güvenli konuma (kapalı) alınır.', 'Fiziksel: aynı baud (9600), çapraz bağlantı, RXD için bölücü, ortak GND. **Değerlendirme:** çerçeveleme, onay, hata, güvenli durum.'],
-          answer: 'Satır sonlu “R<n>:<0/1>” komutları, OK/ERR cevabı, zaman aşımında güvenli durum.',
+          answer: 'Satır sonlu `R<n>:<0/1>` komutları, OK/ERR cevabı, zaman aşımında güvenli durum.',
         },
       ],
     },

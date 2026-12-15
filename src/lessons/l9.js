@@ -345,7 +345,7 @@ export const L9 = [
       { text: '**Tarayıcı** sekmesinde **AÇ** bağlantısına tıkla: LED (GPIO 23) yansın.', check: (x) => high(x, 23), why: 'Tarayıcı GET /ac isteği gönderdi; handleClient() bunu ac() fonksiyonuna yönlendirdi.' },
       { text: '**Kod görevi:** `/kapa` yolu için LED’i söndüren bir işleyici yaz ve `server.on("/kapa", kapa);` ile bağla. Sonra sayfadaki **KAPA**’ya tıkla.', code: true, solution: WIFI_SOL, check: (x) => routes(x).includes('/kapa') && noError(x), why: 'Her yol ayrı bir fonksiyona bağlanır; bilinmeyen yollar için onNotFound kullanılır.' },
       { kind: 'predict', text: 'loop() içinden `server.handleClient();` satırını silersen ne olur?', options: ['Sayfa yine açılır', 'İstekler işlenmez, tarayıcı zaman aşımı verir', 'Kart Wi-Fi’den kopar'], answer: 1, why: 'Sunucu istekleri yalnızca handleClient() çağrıldığında işler.' },
-      { kind: 'predict', text: 'Salon lambası `ev/salon/lamba`, mutfak lambası `ev/mutfak/lamba` konusunu dinliyor. İkisine birden ulaşan abonelik filtresi hangisi?', options: ['ev/salon', 'ev/+/lamba', 'lamba/#'], answer: 1, why: '+ tek seviyeyi joker olarak eşler: ev/<herhangi>/lamba.' },
+      { kind: 'predict', text: 'Salon lambası `ev/salon/lamba`, mutfak lambası `ev/mutfak/lamba` konusunu dinliyor. İkisine birden ulaşan abonelik filtresi hangisi?', options: ['ev/salon', 'ev/+/lamba', 'lamba/#'], answer: 1, why: '+ tek seviyeyi joker olarak eşler: `ev/<herhangi>/lamba`.' },
     ],
     quiz: [
       { q: 'WebServer’da gelen istekleri işleyen çağrı hangisi?', options: ['server.begin()', 'server.handleClient()', 'WiFi.status()', 'server.send()'], answer: 1, explain: 'handleClient() loop() içinde sürekli çağrılmalıdır.' },
