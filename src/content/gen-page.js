@@ -6,6 +6,8 @@ import { contentKey } from './index.js';
 import { blocksHTML, bindCalcs, esc, md } from '../ui/blocks.js';
 
 export const GEN_VER = 1;
+/** PDF görünümü (ör. formül dizgisi) değişince artır (yalnız PDF'ler yeniden üretilir). */
+export const PDF_VER = 2;
 /** Video kurgusu değişince artır (yalnız videolar yeniden üretilir). */
 export const VIDEO_VER = 2;
 
@@ -50,19 +52,19 @@ export async function listJobs() {
   for (const d of allParts()) {
     if (['junction', 'note'].includes(d.type)) continue;
     const ds = datasheetOf(d.type);
-    pdfs.push({ kind: 'parts', key: d.type, title: d.name || d.type, hash: hash(`${GEN_VER}|p|${d.type}|${d.name}|${JSON.stringify(ds, fnReplacer)}`) });
+    pdfs.push({ kind: 'parts', key: d.type, title: d.name || d.type, hash: hash(`${GEN_VER}.${PDF_VER}|p|${d.type}|${d.name}|${JSON.stringify(ds, fnReplacer)}`) });
   }
   for (const l of LESSONS) {
     const lv = LEVELS.find((v) => v.n === l.level);
-    pdfs.push({ kind: 'lessons', key: l.id, title: `${lv ? lv.n + '. ' : ''}${l.title}`, hash: hash(`${GEN_VER}|l|${JSON.stringify(l.theory, fnReplacer)}|${l.title}`) });
+    pdfs.push({ kind: 'lessons', key: l.id, title: `${lv ? lv.n + '. ' : ''}${l.title}`, hash: hash(`${GEN_VER}.${PDF_VER}|l|${JSON.stringify(l.theory, fnReplacer)}|${l.title}`) });
   }
-  for (const [c, d] of chapters) pdfs.push({ kind: 'handbook', key: c.id, title: c.title, hash: hash(`${GEN_VER}|h|${JSON.stringify(d, fnReplacer)}`) });
-  for (const f of FAULTS) if (faults[f.id]) pdfs.push({ kind: 'repair', key: f.id, title: f.title, hash: hash(`${GEN_VER}|r|${JSON.stringify(faults[f.id], fnReplacer)}`) });
+  for (const [c, d] of chapters) pdfs.push({ kind: 'handbook', key: c.id, title: c.title, hash: hash(`${GEN_VER}.${PDF_VER}|h|${JSON.stringify(d, fnReplacer)}`) });
+  for (const f of FAULTS) if (faults[f.id]) pdfs.push({ kind: 'repair', key: f.id, title: f.title, hash: hash(`${GEN_VER}.${PDF_VER}|r|${JSON.stringify(faults[f.id], fnReplacer)}`) });
   const { loadAllQ } = await import('../qbank/index.js');
-  for (const [lv, d] of await loadAllQ()) if (d) pdfs.push({ kind: 'qbank', key: `q${lv.n}`, title: `Soru Bankası · Seviye ${lv.n}: ${lv.title}`, hash: hash(`${GEN_VER}|q|${JSON.stringify(d, fnReplacer)}`) });
+  for (const [lv, d] of await loadAllQ()) if (d) pdfs.push({ kind: 'qbank', key: `q${lv.n}`, title: `Soru Bankası · Seviye ${lv.n}: ${lv.title}`, hash: hash(`${GEN_VER}.${PDF_VER}|q|${JSON.stringify(d, fnReplacer)}`) });
   for (const p of PROJECTS) {
     const r = META[p.name]?.report;
-    if (r) pdfs.push({ kind: 'labs', key: contentKey(p.name), title: p.name, hash: hash(`${GEN_VER}|f|${JSON.stringify(r, fnReplacer)}`) });
+    if (r) pdfs.push({ kind: 'labs', key: contentKey(p.name), title: p.name, hash: hash(`${GEN_VER}.${PDF_VER}|f|${JSON.stringify(r, fnReplacer)}`) });
   }
   return { videos, pdfs };
 }

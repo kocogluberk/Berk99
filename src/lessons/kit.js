@@ -95,7 +95,11 @@ export const isBoard = (type) => !!getPart(type).board;
 
 // ---------------------------------------------------------------- SVG şekiller
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+// Şekil yazıları: kaçış + X_ab / X_(a b) → SVG alt simge (yalnız <text> içeriğinde kullanılır)
+const esc = (s) =>
+  String(s)
+    .replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
+    .replace(/([\p{L}\p{N}′)])_(\([^()]{1,30}\)|[\p{L}\p{N}]+(?:,\p{L}+)*)/gu, (m, b, sub) => `${b}<tspan dy="0.3em" font-size="78%">${sub.replace(/^\((.*)\)$/, '$1')}</tspan><tspan dy="-0.3em">&#8203;</tspan>`);
 
 /**
  * Fonksiyon grafiği. series: [{ fn, color, label }] veya [{ pts:[[x,y]...] }].
@@ -113,7 +117,13 @@ export function plot({ series, x0, x1, y0, y1, xlabel = '', ylabel = '', marks =
   const ty = ticksY || niceTicks(y0, y1);
   for (const t of tx) out += `<line x1="${px(t)}" y1="${Tp}" x2="${px(t)}" y2="${h - B}" class="fig-grid"/><text x="${px(t)}" y="${h - B + 13}" text-anchor="middle" class="fig-tick">${fmtTick(t)}</text>`;
   for (const t of ty) out += `<line x1="${L}" y1="${py(t)}" x2="${w - R}" y2="${py(t)}" class="fig-grid"/><text x="${L - 4}" y="${py(t) + 3}" text-anchor="end" class="fig-tick">${fmtTick(t)}</text>`;
-  for (const v of hlines) out += `<line x1="${L}" y1="${py(v.y)}" x2="${w - R}" y2="${py(v.y)}" class="fig-ref"/>${v.label ? `<text x="${w - R - 2}" y="${py(v.y) - 3}" text-anchor="end" class="fig-reflbl">${esc(v.label)}</text>` : ''}`;
+  // sağ üstteki açıklama satırlarıyla çakışan yatay çizgi yazısı sola alınır
+  const legBottom = Tp + 14 + series.filter((s) => s.label).length * 13;
+  for (const v of hlines) {
+    const ly = py(v.y) - 3;
+    const left = series.some((s) => s.label) && ly < legBottom + 2;
+    out += `<line x1="${L}" y1="${py(v.y)}" x2="${w - R}" y2="${py(v.y)}" class="fig-ref"/>${v.label ? `<text x="${left ? L + 4 : w - R - 2}" y="${ly}" text-anchor="${left ? 'start' : 'end'}" class="fig-reflbl">${esc(v.label)}</text>` : ''}`;
+  }
   for (const v of vlines) out += `<line x1="${px(v.x)}" y1="${Tp}" x2="${px(v.x)}" y2="${h - B}" class="fig-ref"/>${v.label ? `<text x="${px(v.x) + 3}" y="${Tp + 10}" class="fig-reflbl">${esc(v.label)}</text>` : ''}`;
   series.forEach((s, k) => {
     let pts = s.pts;

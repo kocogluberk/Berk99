@@ -43,6 +43,17 @@ Devrede karşılığı olan 14 arızada **🔬 Simülatörde dene** düğmesi, i
 
 > Bu bölüm bilgi ve eğitim içindir. Şebekeye bağlı cihazlarda ve lityum bataryalarda çalışmak tehlikelidir; emin olmadığın işi yapma.
 
+## Formül dizgisi
+
+Ders, El Kitabı, Soru Bankası ve formül kartlarındaki formüller düz metin olarak yazılır; `src/ui/formula.js` onları okunaklı matematik düzenine çevirir (ek kütüphane yok):
+
+- `V_rms`, `I_Z(min)` → alt simge; `e^(−t/τ)`, `x^2` → üst simge. Aynı dönüşüm düz yazıdaki `V_T` gibi sembollere ve şekil etiketlerine de uygulanır.
+- `1 / (2π · R · C)` → üst üste kesir (sol taraf çarpım zinciri, sağ taraf tek terim; `V / 5 V` gibi belirsiz yazımlara dokunulmaz). `√(LC)` → üstü çizgili kök.
+- Tek harfli değişkenler ve kısa çarpımlar (`RC`, `kT`) italik; sayılar, birimler (`5 V`), kelimeler ve `sin`, `ln` gibi fonksiyonlar dik.
+- Satırlar alt alta, geniş boşlukla ayrılmış eşitlikler ayrı sütunlar; `Göz 1:` gibi etiketler renkli kutucuk, `(not)` açıklamaları soluk yazı.
+- `I: akım (A) · Q: yük (C)` biçimindeki açıklamalar sembol–anlam tablosu olarak gösterilir.
+- `tests/formula.test.js` bütün formüllerde (≈ 840) hiçbir karakterin kaybolmadığını denetler.
+
 ## Soru Bankası (📝 Soru Bankası)
 
 Sol menüdeki **Soru Bankası** sekmesi, derslerle aynı sırada ilerleyen çözümlü bir soru kitabıdır.

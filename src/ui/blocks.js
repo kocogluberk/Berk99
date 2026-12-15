@@ -2,6 +2,7 @@
 // Blok türleri: h, p, list, steps, code, formula(+where), fig(+caption), box(+title,text), table{head,rows},
 // example{title,q,given,steps,result}, recap[], check[{q,a}], calc{title,inputs[{k,label,v,unit}],out(vals)}
 import { autoLink } from '../lessons/glossary.js';
+import { formulaHTML, inline, whereList } from './formula.js';
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
@@ -11,6 +12,10 @@ export function md(s) {
     // [[terim]] ya da [[terim|görünen yazı]] → sözlük bağlantısı
     .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, id, txt) => `<a class="gl-term" data-term="${esc(id.trim())}" tabindex="0">${esc((txt || id).trim())}</a>`)
     .replace(/`(.+?)`/g, (m, c) => `<code>${esc(c)}</code>`)
+    // X_ab, x^2 → alt/üst simge (kod ve etiketlerin dışında)
+    .split(/(<code>[\s\S]*?<\/code>|<[^>]+>)/)
+    .map((part, i) => (i % 2 ? part : inline(part)))
+    .join('')
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/(^|[\s(])\*(?!\s)([^*]+?)\*(?=[\s.,;:)!?]|$)/g, '$1<i>$2</i>')
     .replace(/\n/g, '<br>');
@@ -58,7 +63,7 @@ export function blocksHTML(blocks, seen = new Set(), idp = 'ls-h') {
       if (b.list) return `<ul>${b.list.map((x) => `<li>${autoLink(md(x), seen)}</li>`).join('')}</ul>`;
       if (b.steps) return `<ol>${b.steps.map((x) => `<li>${md(x)}</li>`).join('')}</ol>`;
       if (b.code) return `<pre class="ls-code">${esc(b.code)}</pre>`;
-      if (b.formula) return `<div class="ls-formula"><div class="f">${b.formula}</div>${b.where ? `<div class="w">${md(b.where)}</div>` : ''}</div>`;
+      if (b.formula) return `<div class="ls-formula"><div class="f">${formulaHTML(b.formula)}</div>${b.where ? whereList(b.where, md) || `<div class="w">${md(b.where)}</div>` : ''}</div>`;
       if (b.fig) return `<figure class="ls-fig">${b.fig}${b.caption ? `<figcaption>${md(b.caption)}</figcaption>` : ''}</figure>`;
       if (b.caption) return `<p class="ls-cap">${md(b.caption)}</p>`; // tablo/kod altı açıklama (tek başına)
       if (b.box) {

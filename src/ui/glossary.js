@@ -1,5 +1,6 @@
 // Sözlük penceresi, terim baloncuğu (ders metnindeki bağlantılar) ve formül kartları.
 import { TERMS, FORMULAS, findTerm, searchTerms } from '../lessons/glossary.js';
+import { formulaHTML, inline } from './formula.js';
 import { LESSONS } from '../lessons/index.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
@@ -95,7 +96,7 @@ export function formulasHTML() {
   return groups
     .map(
       (g) => `<section class="fm-group"><h3>${esc(g)}</h3><div class="fm-grid">${FORMULAS.filter((f) => f.group === g)
-        .map((f) => `<div class="fm-card"><b>${esc(f.title)}</b><div class="fm-f">${esc(f.f)}</div><span class="muted">${esc(f.vars)}</span><span class="fm-ex">Örnek: ${esc(f.ex)}</span></div>`)
+        .map((f) => `<div class="fm-card"><b>${esc(f.title)}</b><div class="fm-f">${formulaHTML(esc(f.f))}</div><span class="muted">${inline(esc(f.vars))}</span><span class="fm-ex">Örnek: ${esc(f.ex)}</span></div>`)
         .join('')}</div></section>`,
     )
     .join('');
