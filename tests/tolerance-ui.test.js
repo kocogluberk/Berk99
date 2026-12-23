@@ -26,7 +26,7 @@ test('Ayarlar → Simülasyon: parça toleransı anahtarı var', () => {
 
 test('main.js: anahtar circuit.settings.tolerances’ı değiştirir, devre yüklenince anahtar devreye uyar', () => {
   assert.match(main, /\$\('#t-tol'\)\.addEventListener\('change'[\s\S]{0,200}circuit\.settings\.tolerances = e\.target\.checked/);
-  const load = main.match(/function loadCircuit\([\s\S]*?\n}\n/)[0];
+  const load = main.match(/function loadCircuit\([\s\S]*?\n}\r?\n/)[0];
   assert.match(load, /\$\('#t-tol'\)\.checked = !!c\.settings\?\.tolerances/);
 });
 

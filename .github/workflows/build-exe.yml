@@ -104,6 +104,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: python3 -m pip install --quiet numpy pillow # doku üretici testi için
+      - run: python3 -I -c "import numpy, PIL"
       - run: npm test
       - uses: actions/download-artifact@v4
         with:

@@ -870,6 +870,9 @@ def entry_ok(e, root, size):
 
 
 def main(argv=None):
+    # Windows'ta boruya yazarken cp1252 kullanılır, 'ş' ve '→' hata verir
+    for st in (sys.stdout, sys.stderr):
+        st.reconfigure(encoding='utf-8')
     ap = argparse.ArgumentParser(description='Arcyra HD PBR doku üreticisi')
     ap.add_argument('--out', default='content/textures')
     ap.add_argument('--size', type=int, default=0, help='bütün malzemeler için tek boyut (varsayılan: malzemeye göre 2048 / 4096)')
