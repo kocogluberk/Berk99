@@ -4,8 +4,10 @@ import { niceTicks, siFmt } from './data-core.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export const SCREEN = { s: ['var(--en-s1)', 'var(--en-s2)', 'var(--en-s3)'], ink: 'var(--text)', dim: 'var(--muted)', grid: 'var(--line)', bg: 'none', bad: 'var(--en-bad)' };
-export const PRINT = { s: ['#257de0', '#f47230', '#00b894'], ink: '#191919', dim: '#555555', grid: '#dddddd', bg: '#ffffff', bad: '#dc3c3d' };
-const DASH = ['', '7 4', '2 3'];
+export const PRINT = { s: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'], ink: '#191919', dim: '#555555', grid: '#dddddd', bg: '#ffffff', bad: '#dc3c3d' };
+/** Siyah-beyaz baskı: seriler yalnız çizgi biçimiyle ayrılır */
+export const MONO = { s: ['#000000'], ink: '#000000', dim: '#444444', grid: '#d4d4d4', bg: '#ffffff', bad: '#9a9a9a' };
+const DASH = ['', '7 4', '2 3', '10 3 2 3', '14 4', '5 2 1 2 1 2', '1 5', '12 3 4 3'];
 const FONT = 'font-family="system-ui, sans-serif"';
 
 function frame({ w, h, m, x0, x1, y0, y1, logX, xTicks, yTicks, xLabel, yLabel, c, fy = (v) => siFmt(v) }) {
@@ -15,11 +17,13 @@ function frame({ w, h, m, x0, x1, y0, y1, logX, xTicks, yTicks, xLabel, yLabel, 
   const X = (v) => m.l + ((lx(v) - lx(x0)) / (lx(x1) - lx(x0) || 1)) * pw;
   const Y = (v) => m.t + ph - ((v - y0) / (y1 - y0 || 1)) * ph;
   const L = [];
-  for (const v of yTicks) L.push(`<line x1="${m.l}" x2="${w - m.r}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${c.grid}"/><text x="${m.l - 7}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="${c.dim}" ${FONT}>${esc(fy(v))}</text>`);
+  const gl = c.noGrid ? 'none' : c.grid;
+  for (const v of yTicks) L.push(`<line x1="${m.l}" x2="${w - m.r}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${gl}"/><text x="${m.l - 7}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="${c.dim}" ${FONT}>${esc(fy(v))}</text>`);
   let dx = 3;
   while (dx < 7 && new Set(xTicks.map((v) => siFmt(v, dx))).size < xTicks.length) dx++;
-  for (const v of xTicks) L.push(`<line x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${m.t}" y2="${m.t + ph}" stroke="${c.grid}"/><text x="${X(v).toFixed(1)}" y="${m.t + ph + 16}" text-anchor="middle" font-size="11" fill="${c.dim}" ${FONT}>${esc(siFmt(v, dx))}</text>`);
+  for (const v of xTicks) L.push(`<line x1="${X(v).toFixed(1)}" x2="${X(v).toFixed(1)}" y1="${m.t}" y2="${m.t + ph}" stroke="${gl}"/><text x="${X(v).toFixed(1)}" y="${m.t + ph + 16}" text-anchor="middle" font-size="11" fill="${c.dim}" ${FONT}>${esc(siFmt(v, dx))}</text>`);
   L.push(`<text x="${m.l + pw / 2}" y="${h - 4}" text-anchor="middle" font-size="12" fill="${c.dim}" ${FONT}>${esc(xLabel)}</text>`);
+  if (c.noGrid) L.push(`<path d="M${m.l} ${m.t}V${m.t + ph}H${w - m.r}" fill="none" stroke="${c.dim}"/>`);
   if (yLabel) L.push(`<text x="${m.l}" y="${m.t - 8}" font-size="12" fill="${c.dim}" ${FONT}>${esc(yLabel)}</text>`);
   return { X, Y, pw, ph, body: L.join('') };
 }
@@ -55,57 +59,126 @@ function thin(x, y, max) {
   return out;
 }
 
+/** Açıklama satırları: genişliğe göre alt satıra geçer */
+function legend(series, w, l, r) {
+  const items = [];
+  let lx = l;
+  let row = 0;
+  series.forEach((s, i) => {
+    if (!s.name) return;
+    const need = 34 + s.name.length * 6.8;
+    if (lx > l && lx + need > w - r) {
+      lx = l;
+      row++;
+    }
+    items.push({ s, i, x: lx, y: 12 + row * 17 });
+    lx += need + 12;
+  });
+  return { items, rows: items.length ? row + 1 : 0 };
+}
+
 /**
- * @param o { x, series: { name, y, dash? }[], logX, xLabel, yLabel, w, h, marks: { x?, y?, label }[], colors }
- * Açıklama yalnız birden çok seri varken çizilir.
+ * @param o { x, series: { name, y, x?, step?, points?, c?, dash? }[], logX, xLabel, yLabel, w, h, marks: { x?, y?, label }[], colors, xMin, xMax, yMin, yMax, lw }
+ * Seri kendi x dizisini taşıyabilir. c: renk/çizgi sırası (eğri uydurma, verisiyle aynı renkte kalsın diye).
+ * marks: yalnız x → dikey çizgi, yalnız y → yatay çizgi, ikisi → nokta. Açıklama yalnız birden çok seri varken çizilir.
  */
-export function lineChart({ x, series, logX = false, xLabel = '', yLabel = '', w = 860, h = 300, marks = [], colors = SCREEN }) {
+export function lineChart({ x, series, logX = false, xLabel = '', yLabel = '', w = 860, h = 300, marks = [], colors = SCREEN, xMin, xMax, yMin, yMax, lw = 2 }) {
   const c = colors;
-  const m = { l: 62, r: 18, t: series.length > 1 ? 44 : 26, b: 40 };
-  let y0 = Infinity;
-  let y1 = -Infinity;
-  for (const s of series) for (const v of s.y) if (Number.isFinite(v)) {
-    if (v < y0) y0 = v;
-    if (v > y1) y1 = v;
+  const lg = series.length > 1 ? legend(series, w, 62, 18) : { items: [], rows: 0 };
+  const m = { l: 62, r: 18, t: 26 + (lg.rows ? 1 + lg.rows * 17 : 0), b: 40 };
+  let y0 = yMin ?? Infinity;
+  let y1 = yMax ?? -Infinity;
+  let x0 = xMin ?? Infinity;
+  let x1 = xMax ?? -Infinity;
+  for (const s of series) {
+    const sx = s.x || x;
+    if (sx.length) {
+      x0 = Math.min(x0, sx[0]);
+      x1 = Math.max(x1, sx.at(-1));
+    }
+    for (const v of s.y) if (Number.isFinite(v)) {
+      if (v < y0) y0 = v;
+      if (v > y1) y1 = v;
+    }
   }
-  if (!Number.isFinite(y0)) [y0, y1] = [0, 1];
+  if (!Number.isFinite(x0)) [x0, x1] = [0, 1];
+  if (!Number.isFinite(y0) || !Number.isFinite(y1)) [y0, y1] = [0, 1];
+  if (x1 === x0 && !logX) [x0, x1] = [x0 - 1, x1 + 1];
   // sabit eğride çözücü gürültüsü tüm ekseni doldurmasın
   const pad = Math.max((y1 - y0) * 0.06, Math.abs(y1) * 1e-4, 1e-15);
-  y0 -= pad;
-  y1 += pad;
-  const x0 = x[0];
-  const x1 = x.at(-1);
+  if (yMin == null || y0 < yMin) y0 -= pad;
+  if (yMax == null || y1 > yMax) y1 += pad;
   const yT = niceTicks(y0, y1, 5);
   // komşu işaretler aynı yazıya yuvarlanıyorsa (ör. 4,9998 / 5,0002) fazla basamak göster
   let dg = 3;
   while (dg < 7 && new Set(yT.map((v) => siFmt(v, dg))).size < yT.length) dg++;
   const F = frame({ w, h, m, x0, x1, y0, y1, logX, xTicks: xTicksOf(x0, x1, logX), yTicks: yT, xLabel, yLabel, c, fy: (v) => siFmt(v, dg) });
   const L = [`<rect width="${w}" height="${h}" fill="${c.bg}"/>`, F.body];
+  const inX = (v) => v != null && v >= x0 && v <= x1;
+  const lbl = (px, py, end, s) => `<text x="${px.toFixed(1)}" y="${py.toFixed(1)}" text-anchor="${end ? 'end' : 'start'}" font-size="11" fill="${c.ink}" ${FONT}>${esc(s)}</text>`;
   marks.forEach((k) => {
-    if (k.x != null && k.x >= x0 && k.x <= x1) L.push(`<line x1="${F.X(k.x).toFixed(1)}" x2="${F.X(k.x).toFixed(1)}" y1="${m.t}" y2="${m.t + F.ph}" stroke="${c.dim}" stroke-dasharray="4 4"/><text x="${(F.X(k.x) + (F.X(k.x) > w * 0.75 ? -5 : 5)).toFixed(1)}" y="${m.t + F.ph - 8}" text-anchor="${F.X(k.x) > w * 0.75 ? 'end' : 'start'}" font-size="11" fill="${c.ink}" ${FONT}>${esc(k.label)}</text>`);
+    if (k.y != null) {
+      if (k.y < y0 || k.y > y1 || (k.x != null && !inX(k.x))) return;
+      const Y = F.Y(k.y);
+      if (k.x == null) L.push(`<line x1="${m.l}" x2="${w - m.r}" y1="${Y.toFixed(1)}" y2="${Y.toFixed(1)}" stroke="${c.dim}" stroke-dasharray="4 4"/>${lbl(w - m.r - 4, Y - 5, true, k.label)}`);
+      return;
+    }
+    if (inX(k.x)) L.push(`<line x1="${F.X(k.x).toFixed(1)}" x2="${F.X(k.x).toFixed(1)}" y1="${m.t}" y2="${m.t + F.ph}" stroke="${c.dim}" stroke-dasharray="4 4"/>${lbl(F.X(k.x) + (F.X(k.x) > w * 0.75 ? -5 : 5), m.t + F.ph - 8, F.X(k.x) > w * 0.75, k.label)}`);
   });
+  const look = (s, i) => {
+    const k = s.c ?? i;
+    const d = s.dash ?? DASH[k % DASH.length];
+    return { col: c.s[k % c.s.length], dash: d ? `stroke-dasharray="${d}"` : '' };
+  };
   series.forEach((s, i) => {
-    const pts = thin(x, s.y, Math.round(F.pw));
+    const { col, dash } = look(s, i);
+    if (s.points) {
+      const sx = s.x || x;
+      L.push(sx.map((a, k) => (Number.isFinite(s.y[k]) ? `<circle cx="${F.X(a).toFixed(1)}" cy="${F.Y(s.y[k]).toFixed(1)}" r="3.2" fill="${(s.c ?? i) % 2 ? c.bg : col}" stroke="${col}" stroke-width="1.5"/>` : '')).join(''));
+      if (s.points === 'only') return;
+    }
     let d = '';
-    let pen = false;
-    for (const [a, b] of pts) {
+    let py = null;
+    for (const [a, b] of thin(s.x || x, s.y, Math.round(F.pw))) {
       if (!Number.isFinite(b)) {
-        pen = false;
+        py = null;
         continue;
       }
-      d += `${pen ? 'L' : 'M'}${F.X(a).toFixed(1)} ${F.Y(b).toFixed(1)}`;
-      pen = true;
+      if (py != null && s.step) d += `L${F.X(a).toFixed(1)} ${F.Y(py).toFixed(1)}`;
+      d += `${py != null ? 'L' : 'M'}${F.X(a).toFixed(1)} ${F.Y(b).toFixed(1)}`;
+      py = b;
     }
-    L.push(`<path d="${d}" fill="none" stroke="${c.s[i % 3]}" stroke-width="2" stroke-linejoin="round" ${DASH[i] ? `stroke-dasharray="${DASH[i]}"` : ''}/>`);
+    L.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${lw}" stroke-linejoin="round" ${dash}/>`);
   });
-  if (series.length > 1) {
-    let lx = m.l;
-    series.forEach((s, i) => {
-      L.push(`<line x1="${lx}" x2="${lx + 20}" y1="12" y2="12" stroke="${c.s[i % 3]}" stroke-width="2.5" ${DASH[i] ? `stroke-dasharray="${DASH[i]}"` : ''}/><text x="${lx + 26}" y="16" font-size="12" fill="${c.ink}" ${FONT}>${esc(s.name)}</text>`);
-      lx += 46 + s.name.length * 7.2;
-    });
+  // nokta işaretleri çizgilerin üstünde
+  for (const k of marks) if (k.y != null && inX(k.x) && k.y >= y0 && k.y <= y1) {
+    const end = F.X(k.x) > w * 0.75;
+    L.push(`<circle cx="${F.X(k.x).toFixed(1)}" cy="${F.Y(k.y).toFixed(1)}" r="4.5" fill="${c.ink}" stroke="${c.bg === 'none' ? 'none' : c.bg}" stroke-width="1.5"/>${lbl(F.X(k.x) + (end ? -8 : 8), F.Y(k.y) + 16, end, k.label)}`);
+  }
+  for (const { s, i, x: lx, y } of lg.items) {
+    const { col, dash } = look(s, i);
+    L.push(`${s.points === 'only' ? `<circle cx="${lx + 11}" cy="${y}" r="3.2" fill="${(s.c ?? i) % 2 ? c.bg : col}" stroke="${col}" stroke-width="1.5"/>` : `<line x1="${lx}" x2="${lx + 22}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="2.5" ${dash}/>`}<text x="${lx + 28}" y="${y + 4}" font-size="12" fill="${c.ink}" ${FONT}>${esc(s.name)}</text>`);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(yLabel || series[0]?.name)}">${L.join('')}</svg>`;
+}
+
+/** Zamanlama diyagramı. rows: { name, ev: [t, 0|1][] } — ilk olay başlangıç seviyesidir */
+export function logicChart({ rows, t0, t1, xLabel, w = 860, h = 300, colors = PRINT, lw = 2 }) {
+  const c = colors;
+  const m = { l: 92, r: 18, t: 12, b: 40 };
+  const F = frame({ w, h, m, x0: t0, x1: t1, y0: 0, y1: 1, xTicks: niceTicks(t0, t1, 8), yTicks: [], xLabel, c });
+  const L = [`<rect width="${w}" height="${h}" fill="${c.bg}"/>`, F.body];
+  const rh = F.ph / rows.length;
+  rows.forEach((r, k) => {
+    const top = m.t + k * rh;
+    const Y = (v) => top + (v ? rh * 0.2 : rh * 0.8);
+    L.push(`<line x1="${m.l}" x2="${w - m.r}" y1="${(top + rh).toFixed(1)}" y2="${(top + rh).toFixed(1)}" stroke="${c.noGrid ? 'none' : c.grid}"/><text x="${m.l - 8}" y="${(top + rh / 2 + 4).toFixed(1)}" text-anchor="end" font-size="12" fill="${c.ink}" ${FONT}>${esc(r.name)}</text>`);
+    if (!r.ev.length) return;
+    let d = `M${F.X(Math.max(t0, r.ev[0][0])).toFixed(1)} ${Y(r.ev[0][1]).toFixed(1)}`;
+    for (const [t, v] of r.ev.slice(1)) d += `H${F.X(Math.min(t1, t)).toFixed(1)}V${Y(v).toFixed(1)}`;
+    L.push(`<path d="${d}H${(w - m.r).toFixed(1)}" fill="none" stroke="${c.s[0]}" stroke-width="${lw}" stroke-linejoin="round"/>`);
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(xLabel)}">${L.join('')}</svg>`;
 }
 
 /** Çizginin üstüne imleç ve değer kutusu ekler (kap: position relative) */

@@ -53,6 +53,7 @@ export class DataLab {
               <button type="button" class="small dl-csv">⬇ CSV</button>
               <button type="button" class="small dl-copy">⧉ Tabloyu kopyala</button>
               <button type="button" class="small dl-png">🖼 Grafiği kaydet</button>
+              <button type="button" class="small dl-print">🖨 Yazdır</button>
               <button type="button" class="small danger dl-clear">🗑 Temizle</button>
               <span class="dl-count muted"></span>
             </div>
@@ -84,6 +85,7 @@ export class DataLab {
     $('.dl-csv').onclick = () => this.exportCSV();
     $('.dl-copy').onclick = () => this.copyTable();
     $('.dl-png').onclick = () => this.exportPNG();
+    $('.dl-print').onclick = () => this.o.print({ charts: [this.printChart()] });
     $('.dl-clear').onclick = () => {
       if (this.rows.length && !confirm('Kaydedilen tüm ölçümler silinsin mi?')) return;
       this.stopRec();
@@ -287,7 +289,7 @@ export class DataLab {
     this.$('.dl-chart').innerHTML = has ? this.chartSVG() : `<div class="dl-empty">📈<b>Henüz veri yok</b><span>Soldan bir kip seç ve ölçüme başla.</span></div>`;
     this.$('.dl-fitout').innerHTML = has ? this.fitHTML() : '';
     this.$('.dl-tablewrap').innerHTML = has ? this.tableHTML() : '';
-    for (const b of this.m.querySelectorAll('.dl-csv, .dl-copy, .dl-png, .dl-clear')) b.disabled = !has;
+    for (const b of this.m.querySelectorAll('.dl-csv, .dl-copy, .dl-png, .dl-print, .dl-clear')) b.disabled = !has;
   }
 
   fitFor(i) {
@@ -403,6 +405,35 @@ export class DataLab {
     } catch {
       this.o.toast?.('Panoya kopyalanamadı.', 'bad');
     }
+  }
+  /** Yazdırma penceresi için: ölçüm noktaları + uydurulan eğriler */
+  printChart() {
+    const T = this.o.t || ((s) => s);
+    const name = (c) => `${T(c.label)}${c.unit ? ` (${c.unit})` : ''}`;
+    const rows = this.rows.filter((r) => Number.isFinite(r[this.xCol])).sort((a, b) => a[this.xCol] - b[this.xCol]);
+    const x = rows.map((r) => r[this.xCol]);
+    const ys = [...this.yCols].filter((i) => i < this.cols.length);
+    const series = [];
+    ys.forEach((i, k) => {
+      series.push({ name: name(this.cols[i]), y: rows.map((r) => r[i] ?? NaN), c: k, points: rows.length <= 120 ? (this.fit === 'none' ? true : 'only') : false });
+      const f = this.fitFor(i);
+      if (!f || !x.length) return;
+      const fx = Array.from({ length: 81 }, (_, q) => x[0] + ((x.at(-1) - x[0]) * q) / 80);
+      series.push({ name: `${T(this.cols[i].label)} — ${T('eğri')}`, x: fx, y: fx.map(f.f), c: k, dash: '7 4', fit: true });
+    });
+    const one = new Set(ys.map((i) => this.cols[i].unit)).size === 1;
+    const text = document.createElement('div');
+    text.innerHTML = this.fitHTML().replace(/<\/(b|code|span)>/g, ' ').replace(/<\/div>/g, ' · ');
+    return {
+      kind: 'line',
+      title: `${ys.map((i) => T(this.cols[i].label)).join(', ')} – ${T(this.cols[this.xCol].label)}`,
+      x,
+      xLabel: name(this.cols[this.xCol]),
+      yLabel: ys.length === 1 ? name(this.cols[ys[0]]) : one ? `(${this.cols[ys[0]].unit})` : T('Değer'),
+      series,
+      wave: this.cols[this.xCol].label === 'Zaman',
+      note: text.textContent.replace(/\s+/g, ' ').replace(/[ ·]+$/, '').trim() || undefined,
+    };
   }
   exportPNG() {
     const svg = this.m.querySelector('.dl-svg');

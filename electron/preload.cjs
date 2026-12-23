@@ -7,7 +7,8 @@ contextBridge.exposeInMainWorld('devre', {
   saveCircuit: (json) => ipcRenderer.invoke('circuit:save', json),
   openCircuit: () => ipcRenderer.invoke('circuit:open'),
   saveFile: (opts) => ipcRenderer.invoke('file:save', opts),
-  htmlToPdf: (html) => ipcRenderer.invoke('pdf:fromHTML', html),
+  htmlToPdf: (html, opts) => ipcRenderer.invoke('pdf:fromHTML', html, opts),
+  printHtml: (html, opts) => ipcRenderer.invoke('print:fromHTML', html, opts),
   // içerik paketi (videolar, PDF'ler, dokular)
   content: {
     base: 'arcyra-content://pack/',

@@ -700,7 +700,7 @@ export class RobotWindow {
             </div>
             <label class="rw-check"><input type="checkbox" class="rw-trail" checked> İzi göster</label>
             <label class="rw-check" title="Sonar ölçümlerinden doluluk ızgarası: ışın boyunca boş (mavi), uçta engel (kırmızı)"><input type="checkbox" class="rw-occ"> 🗺 Harita (sonar)</label>
-            <div class="rw-telebox"><label class="rw-check" title="Son 10 saniye: sol/sağ motor gerilimi, hız ve ana sensör — PID ayarı için"><input type="checkbox" class="rw-teleon"> 📈 Telemetri</label><button type="button" class="rw-telecsv" title="Telemetriyi CSV olarak kaydet" hidden>⬇ CSV</button></div>
+            <div class="rw-telebox"><label class="rw-check" title="Son 10 saniye: sol/sağ motor gerilimi, hız ve ana sensör — PID ayarı için"><input type="checkbox" class="rw-teleon"> 📈 Telemetri</label><button type="button" class="rw-telecsv" title="Telemetriyi CSV olarak kaydet" hidden>⬇ CSV</button><button type="button" class="rw-teleprint" title="Grafiği yazdır" aria-label="Grafiği yazdır" hidden>🖨</button></div>
             <p class="muted rw-telestat" hidden></p>
             <div class="rw-ctl"></div>
             <div class="rw-race"></div>
@@ -740,6 +740,7 @@ export class RobotWindow {
     };
     this.tele = new Telemetry(10);
     $('.rw-teleon').onchange = (e) => this.setTelemetry(e.target.checked);
+    $('.rw-teleprint').onclick = () => this.o.print?.((q) => ({ title: t('Robot telemetrisi'), charts: q.telemetryCharts(this.tele.rows, this.tele.sensorLabel, t) }));
     $('.rw-telecsv').onclick = () => {
       if (!this.tele.rows.length) return this.o.toast?.('Henüz telemetri yok: robotu çalıştır.', 'warn');
       this.o.save?.({ name: `robot-telemetri-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`, data: this.tele.csv(), mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
@@ -1724,7 +1725,7 @@ export class RobotWindow {
     const cb = this.$('.rw-teleon');
     if (cb) cb.checked = this.teleOn;
     this.$('.rw-tele').hidden = !this.teleOn;
-    this.$('.rw-telecsv').hidden = !this.teleOn;
+    this.$('.rw-telecsv').hidden = this.$('.rw-teleprint').hidden = !this.teleOn;
     this.$('.rw-telestat').hidden = !this.teleOn;
     if (this.teleOn) this._teleDraw();
   }

@@ -52,6 +52,9 @@ export const BOX = {
 };
 
 /** Blok dizisini HTML'e çevirir. idp: başlık kimliği öneki (içindekiler bağlantıları için). */
+/** Şeklin köşesindeki yazdır düğmesi (tıklamayı main.js dinler; baskı ve PDF'te gizli) */
+export const FIG_PRINT = '<button type="button" class="fig-print" title="Grafiği yazdır" aria-label="Grafiği yazdır">🖨</button>';
+
 export function blocksHTML(blocks, seen = new Set(), idp = 'ls-h') {
   return blocks
     .map((b, i) => {
@@ -64,7 +67,7 @@ export function blocksHTML(blocks, seen = new Set(), idp = 'ls-h') {
       if (b.steps) return `<ol>${b.steps.map((x) => `<li>${md(x)}</li>`).join('')}</ol>`;
       if (b.code) return `<pre class="ls-code">${esc(b.code)}</pre>`;
       if (b.formula) return `<div class="ls-formula"><div class="f">${formulaHTML(b.formula)}</div>${b.where ? whereList(b.where, md) || `<div class="w">${md(b.where)}</div>` : ''}</div>`;
-      if (b.fig) return `<figure class="ls-fig">${b.fig}${b.caption ? `<figcaption>${md(b.caption)}</figcaption>` : ''}</figure>`;
+      if (b.fig) return `<figure class="ls-fig">${b.fig}${FIG_PRINT}${b.caption ? `<figcaption>${md(b.caption)}</figcaption>` : ''}</figure>`;
       if (b.caption) return `<p class="ls-cap">${md(b.caption)}</p>`; // tablo/kod altı açıklama (tek başına)
       if (b.box) {
         const [ico, ttl] = BOX[b.box] || BOX.note;

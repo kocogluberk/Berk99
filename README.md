@@ -26,6 +26,16 @@ Windows sürümü kurulumla birlikte yaklaşık **1 GB'lık bir içerik paketi**
 - Electron paketi `arcyra-content://` protokolüyle okur (klasör dışına çıkılamaz); PDF'ler sistemin PDF görüntüleyicisinde açılır.
 - **Not:** taşınabilir (portable) .exe her açılışta kendini geçici klasöre açtığı için içerik paketiyle büyür ve geç açılır; düzenli kullanım için kurulum (NSIS) sürümü önerilir.
 
+## Grafik yazdırma (🖨)
+
+Uygulamadaki ölçüm ve analiz grafikleri aynı pencereden yazdırılır: osiloskop, Bode, mantık analizörü, seri çizici, Canlı Ölçümler, Veri laboratuvarı, Mühendislik analizi, robot telemetrisi, drone tasarım/PID/uçuş kaydı grafikleri ve ders, El Kitabı, Soru Bankası şekilleri (şeklin köşesindeki 🖨).
+
+- **Sayfa:** A4, A3, Letter; yatay/dikey; sayfa başına 1, 2, 3, 4 ya da 6 grafik; canlı önizleme.
+- **Görünüm:** renkli ya da siyah-beyaz (seriler çizgi biçimiyle ayrılır), çizgi kalınlığı, ızgara.
+- **Tablolar:** en küçük, en büyük, tepeden tepeye, ortalama, RMS; istenirse 20 ya da 50 noktalı değer tablosu.
+- **Antet:** başlık, hazırlayan, kurum/ders, not. 📌 ile tutulan grafik sonraki baskılara da girer.
+- **Çıktı:** yazıcı, PDF, Word, PNG, SVG. Android'de sistemin yazdırma penceresi açılır (`HtmlPrintPlugin.java`).
+
 ## Mühendislik analizi (📐 Araçlar → Mühendislik analizi)
 Devreyi yalnız çalıştırmak değil, tasarım olarak doğrulamak ve belgelemek için:
 
@@ -806,6 +816,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/analysis/` | Çalışma noktası, AC/gürültü, geçici hal, Monte Carlo, en kötü durum, zorlanma, ERC, ngspice karşılaştırması |
 | `src/export/kicad.js`, `report.js`, `data-export.js` | KiCad projesi, PDF/Word raporu, CSV/MATLAB/Python verisi |
+| `src/ui/chart-print.js`, `chart-sources.js` | Grafik yazdırma penceresi; ölçüm ekranlarındaki verinin grafiğe çevrilmesi |
 | `src/ui/eng-lab.js`, `plot-xy.js` | Mühendislik analizi penceresi ve grafikleri |
 | `electron/ngspice.cjs` | Kurulu ngspice'ı güvenli çalıştırma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |

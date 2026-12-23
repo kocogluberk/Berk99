@@ -90,6 +90,7 @@ function partInfo(cat, p) {
  */
 function plot(cv, series, o = {}) {
   if (!cv?.isConnected) return { x2v: () => 0 };
+  cv._chart = { series, o }; // yazdırma için
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const W = Math.max(60, cv.clientWidth);
   const H = Math.max(60, cv.clientHeight);
@@ -720,7 +721,9 @@ export class DroneWorkshop {
         <canvas class="dw-plot" data-k="thrust"></canvas>
         <canvas class="dw-plot" data-k="amps"></canvas>
         <canvas class="dw-plot" data-k="eff"></canvas>
-      </div>`;
+      </div>
+      <button type="button" class="small dw-plotprint">🖨 Grafikleri yazdır</button>`;
+    ch.querySelector('.dw-plotprint').onclick = () => this._printPlots('Drone tasarım grafikleri');
     const cv = curves(sel, 24);
     const xs = cv.map((c) => c.throttle * 100);
     const hoverX = A.hoverThr * 100;
@@ -817,7 +820,7 @@ export class DroneWorkshop {
         <button type="button" class="dw-rth" title="Eve dön (H)" ${hasGps ? '' : 'disabled'}>🏠 Eve dön</button>
       </div>
       <div class="dw-flyacts2"><button type="button" class="dw-reset" title="Kalkış pistine al (R)">↺ Baştan</button>
-      <button type="button" class="dw-flycsv" title="Son 30 saniyenin kara kutu kaydı: hedef/ölçülen açısal hız, PID terimleri, motorlar, pil">⬇ Uçuş kaydı (CSV)</button></div>
+      <button type="button" class="dw-flycsv" title="Son 30 saniyenin kara kutu kaydı: hedef/ölçülen açısal hız, PID terimleri, motorlar, pil">⬇ Uçuş kaydı (CSV)</button><button type="button" class="dw-flyprint" title="Uçuş kaydının grafiklerini yazdır">🖨 Yazdır</button></div>
       <h4>Uçuş modu</h4>
       <div class="rw-seg dw-modes">${['acro', 'angle', 'alt', 'pos']
         .map((m, i) => `<button type="button" data-mode="${m}" title="${esc(MODES[m].name)} (${i + 1})" ${m === 'pos' && !hasGps ? 'disabled' : ''}>${MODES[m].short}</button>`)
@@ -860,6 +863,7 @@ export class DroneWorkshop {
     $('.dw-land').onclick = () => this.fc?.land();
     $('.dw-rth').onclick = () => this.fc?.armed && this.fc.setMode('rth');
     $('.dw-reset').onclick = () => this._resetFlight();
+    $('.dw-flyprint').onclick = () => this.o.print?.((q) => ({ title: t('Drone uçuş kaydı'), charts: q.flightCharts(this.fc?.bb?.rows || [], t) }));
     $('.dw-flycsv').onclick = () => {
       const csv = this.fc?.bb?.csv();
       if (!csv) return this.o.toast?.('Henüz uçuş kaydı yok: önce uç.', 'warn');
@@ -1318,7 +1322,7 @@ export class DroneWorkshop {
       <label class="rw-check"><input type="checkbox" class="dw-cmp" checked> Önceki denemeyi kesikli göster</label>
       <div class="dw-metrics"></div>
       <ul class="dw-tips"></ul>
-      <div class="dw-pidacts"><button type="button" class="dw-csv" disabled>⬇ Kara kutu (CSV)</button><button type="button" class="dw-pidreset">↺ Profile dön</button></div>
+      <div class="dw-pidacts"><button type="button" class="dw-csv" disabled>⬇ Kara kutu (CSV)</button><button type="button" class="dw-plotprint" disabled>🖨 Yazdır</button><button type="button" class="dw-pidreset">↺ Profile dön</button></div>
       <p class="muted dw-note">Değerler Betaflight ölçeğindedir; uçuş kartı tasarımın motor zaman sabitine göre fiziksel kazanca çevirir. Uç sekmesindeki uçuş da bu ayarı kullanır.</p>`;
     const $ = (s) => side.querySelector(s);
     const persist = () => {
@@ -1362,6 +1366,8 @@ export class DroneWorkshop {
     };
     $('.dw-rate').onchange = $('.dw-ang').onchange = persist;
     side.querySelectorAll('[data-man]').forEach((b) => (b.onclick = () => this._runManeuver(b.dataset.man)));
+    $('.dw-plotprint').disabled = !this.tuneRes;
+    $('.dw-plotprint').onclick = () => this._printPlots('PID test manevrası');
     $('.dw-csv').onclick = () => {
       if (!this.tuneRes) return;
       this.o.save?.({ name: `drone-karakutu-${this.tuneRes.kind}.csv`, data: this.tuneRes.csv, mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
@@ -1393,6 +1399,12 @@ export class DroneWorkshop {
     }
   }
 
+  /** Ekrandaki grafikleri yazdırma penceresine gönderir */
+  _printPlots(title) {
+    const list = [...this.$('.dw-charts').querySelectorAll('.dw-plot')].map((cv) => cv._chart).filter(Boolean);
+    this.o.print?.((q) => ({ title: t(title), charts: list.flatMap(({ series, o }) => q.canvasCharts(series, o, t)) }));
+  }
+
   _runManeuver(kind) {
     const side = this.$('.dw-side');
     side.querySelectorAll('[data-man]').forEach((b) => (b.disabled = true));
@@ -1405,7 +1417,7 @@ export class DroneWorkshop {
         if (this.tuneRes && this.tuneRes.kind === kind) this.tunePrev = this.tuneRes;
         else this.tunePrev = null;
         this.tuneRes = res;
-        side.querySelector('.dw-csv').disabled = false;
+        side.querySelector('.dw-csv').disabled = side.querySelector('.dw-plotprint').disabled = false;
         this._drawTune();
         this._showMetrics();
       } finally {

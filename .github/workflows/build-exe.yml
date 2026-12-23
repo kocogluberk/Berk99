@@ -68,8 +68,8 @@ jobs:
       - run: npm ci
       - run: |
           sudo apt-get update -qq || true  # üçüncü taraf depolar ara sıra 403 veriyor
-          sudo apt-get install -y -qq xvfb
-          python3 -m pip install --quiet numpy pillow
+          # python3 -I kullanıcı klasörünü okumaz: paketler sisteme kurulur
+          sudo apt-get install -y -qq xvfb python3-numpy python3-pil
       - uses: actions/download-artifact@v4
         with:
           pattern: content-*

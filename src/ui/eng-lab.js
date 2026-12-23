@@ -579,13 +579,14 @@ export class EngLab {
         .map((b, i) => {
           let h = b.sub ? `<h4>${esc(b.sub)}</h4>` : '';
           if (b.stats) h += `<dl class="en-stats">${b.stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
-          if (b.chart) h += `<div class="en-chart" data-ch="${i}">${this.chart(b.chart)}</div>`;
+          if (b.chart) h += `<div class="en-chart" data-ch="${i}">${this.chart(b.chart)}<button type="button" class="fig-print" data-pr="${i}" title="${esc(T('Grafiği yazdır'))}" aria-label="${esc(T('Grafiği yazdır'))}">🖨</button></div>`;
           if (b.table) h += `<div class="en-tw"><table class="en-table"><thead><tr>${b.table.head.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${b.table.rows.map((q, k) => `<tr class="${b.table.cls?.[k] || ''}" ${b.table.ids?.[k] ? `data-id="${esc(b.table.ids[k])}"` : ''}>${q.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
           if (b.ul) h += `<ul class="${b.cls || ''}">${b.ul.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
           if (b.p) h += `<p class="hint">${esc(b.p)}</p>`;
           return h;
         })
-        .join('') + (r.data ? `<div class="en-exp"><span>${esc(T('Veriyi indir'))}:</span><button type="button" class="small" data-x="csv">CSV</button><button type="button" class="small" data-x="m">MATLAB / Octave (.m)</button><button type="button" class="small" data-x="py">Python (.py)</button></div>` : '');
+        .join('') + (r.data ? `<div class="en-exp"><span>${esc(T('Veriyi indir'))}:</span><button type="button" class="small" data-x="csv">CSV</button><button type="button" class="small" data-x="m">MATLAB / Octave (.m)</button><button type="button" class="small" data-x="py">Python (.py)</button>${r.blocks.some((b) => b.chart) ? `<button type="button" class="small" data-pr="all">🖨 ${esc(T('Grafikleri yazdır'))}</button>` : ''}</div>` : '');
+    O.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => this.printCharts(b.dataset.pr)));
     O.querySelectorAll('[data-ch]').forEach((e) => {
       const c = r.blocks[e.dataset.ch].chart;
       if (c.kind === 'line') hoverLine(e, c);
@@ -598,6 +599,25 @@ export class EngLab {
         this.o.select(tr.dataset.id);
       };
     });
+  }
+
+  /** Yazdırma penceresi: tek grafik ya da sekmedeki hepsi */
+  printCharts(which) {
+    const T = this.t;
+    const blocks = this.res[this.tab].blocks;
+    const name = T(TABS.find(([k]) => k === this.tab)[2]);
+    let sub = '';
+    const charts = [];
+    blocks.forEach((b, i) => {
+      if (b.sub) sub = b.sub;
+      if (!b.chart || (which !== 'all' && i !== Number(which))) return;
+      const c = b.chart;
+      charts.push({ ...c, title: sub || `${name}${c.kind === 'hist' ? ` — ${c.xLabel}` : ` — ${/^\(/.test(c.yLabel || '') ? c.series.map((s) => s.name).join(', ') : c.yLabel}`}`, wave: this.tab === 'tran' && !c.logX, h: undefined, w: undefined });
+    });
+    // Monte Carlo: özet değerler grafiğin altında
+    const st = this.tab === 'mc' && blocks.find((b) => b.stats)?.stats;
+    if (st) for (const c of charts) c.table = { head: st.map((q) => q[0]), rows: [st.map((q) => q[1])] };
+    this.o.printCharts({ title: this.circuit.name || name, charts });
   }
 
   base() {

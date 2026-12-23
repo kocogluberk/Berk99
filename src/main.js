@@ -296,7 +296,8 @@ function refreshUI() {
   $('#empty').hidden = circuit.components.length > 0;
   renderSafety();
   renderCodeCard();
-  if (shown($('#meter-card'))) renderMeter();
+  // kart `hidden` iken de güncellenir: kanal bulununca görünür yapan renderMeter'ın kendisi
+  if ($('#meter-card').hidden || shown($('#meter-card'))) renderMeter();
   view.refreshLabels();
   if (shown($('#analysis'))) renderAnalysis();
   refreshReadings();
@@ -886,6 +887,28 @@ $('#code-reset').addEventListener('click', () => {
 
 const meter = new LiveMeter($('#meter-card'), { getPart, gpioTerminals, fmt, t });
 // Veri analizi: kayıt, tarama, grafik, eğri uydurma
+// Grafik yazdırma: her ekrandaki grafik aynı pencereye gelir (yazıcı, PDF, PNG, SVG, Word)
+const loadPrint = lazy(() =>
+  Promise.all([import('./ui/chart-print.js'), import('./ui/chart-sources.js'), import('./pcb/gerber.js')]).then(([P, src, { fileBase }]) => ({
+    src,
+    figureSvg: P.figureSvg,
+    win: new P.ChartPrint($('#print-modal'), { save: (o) => saveBlob(o), toast: (m, k) => toast(m, k), t, lang: () => $('#lang').value, fileBase }),
+  })),
+);
+/** @param job { title?, charts } ya da kaynak işlevlerini alıp onu döndüren işlev */
+async function printCharts(job) {
+  const p = await loadPrint();
+  const j = typeof job === 'function' ? job(p.src, p) : job;
+  p.win.open({ ...j, title: j.title || circuit.name || 'Arcyra' });
+}
+document.addEventListener('click', (e) => {
+  const fig = e.target.closest?.('figure.ls-fig .fig-print')?.closest('figure');
+  const svg = fig?.querySelector('svg');
+  if (!svg) return;
+  const cap = fig.querySelector('figcaption')?.textContent.trim() || svg.getAttribute('aria-label') || '';
+  const head = fig.closest('.modal-card, .ls-page, section, article')?.querySelector('h1, h2, h3')?.textContent.trim();
+  void printCharts((_, p) => ({ title: head || t('Grafik'), charts: [{ kind: 'svg', title: cap, svg: p.figureSvg(svg) }] }));
+});
 var dataLab = new DataLab($('#data-modal'), {
   ctx: () => ({ circuit, sim }),
   getPart,
@@ -894,6 +917,8 @@ var dataLab = new DataLab($('#data-modal'), {
   save: (o) => saveBlob(o),
   toast: (m, k) => toast(m, k),
   isRunning: () => running,
+  t,
+  print: (job) => printCharts(job),
 });
 // Mühendislik analizi: çalışma noktası, AC, geçici hal, tolerans, zorlanma, ERC, SPICE karşılaştırması, rapor
 const loadEng = lazy(() =>
@@ -908,6 +933,7 @@ const loadEng = lazy(() =>
         schematicSvg: () => schematicSVG(),
         bom: () => bomRows(),
         print: (html, name) => printDocument(html, name),
+        printCharts: (job) => printCharts(job),
         select: (id) => view.select({ kind: 'comp', id }),
       }),
   ),
@@ -940,6 +966,8 @@ const loadRobot = lazy(() =>
       resetSim: () => $('#btn-reset').click(),
       occlude: (on) => view.setOccluded(on || schematic.visible),
       toast: (m, k) => toast(m, k),
+      save: (o) => saveBlob(o),
+      print: (job) => printCharts(job),
     });
     return robotWin;
   }),
@@ -953,6 +981,7 @@ const loadDrone = lazy(() =>
         occlude: (on) => view.setOccluded(on || schematic.visible),
         toast: (m, k) => toast(m, k),
         save: (o) => saveBlob(o),
+        print: (job) => printCharts(job),
       }),
   ),
 );
@@ -2933,6 +2962,29 @@ const faultGame = new FaultGame($('#fault-game'), {
 });
 void faultGame;
 
+let lastBode = null; // son tarama (yazdırma için)
+$('#scope-print').addEventListener('click', () => {
+  const sc = selectedOf('scope');
+  if (!sc) return;
+  const bode = lastBode && lastBode.scope === sc.id && !$('#bode-canvas').hidden ? lastBode : null;
+  void printCharts((q) => ({ charts: [...q.scopeCharts(sc, sim.states.get(sc.id), t), ...(bode ? q.bodeCharts(bode.pts, bode.fc, t) : [])] }));
+});
+$('#la-print').addEventListener('click', () => {
+  const c = selectedOf('logic8');
+  if (!c) return;
+  const ev = sim.states.get(c.id)?.ev || [];
+  void printCharts((q) => ({ charts: q.logicCharts(ev, logicNames(c), { timeDiv: c.props.timeDiv, tEnd: Math.max(sim.time, ev.at(-1)?.[0] ?? 0), label: c.label }, t) }));
+});
+$('#plot-print').addEventListener('click', () => {
+  const lines = sim.states.get(selectedBoard()?.id)?.serial || [];
+  void printCharts((q) => ({ charts: q.serialCharts(lines, t) }));
+});
+$('#meter-print').addEventListener('click', () => {
+  const label = meter.list?.find((c) => c.id === meter.channel)?.label || t('Canlı Ölçümler');
+  const buf = [...meter.buf];
+  void printCharts((q) => ({ charts: q.meterCharts(buf, label, t) }));
+});
+
 $('#bode-run').addEventListener('click', async () => {
   const sc = selectedOf('scope');
   const fg = circuit.components.find((x) => x.type === 'funcgen');
@@ -2952,6 +3004,7 @@ $('#bode-run').addEventListener('click', async () => {
     });
     const fc = cutoff(pts);
     drawBode(cv, pts, fc);
+    lastBode = { pts, fc, scope: sc.id };
     $('#bode-prog').textContent = fc ? `−3 dB ≈ ${fmt(fc, 'Hz')}` : 'tamamlandı';
   } catch (e) {
     toast(`Tarama başarısız: ${e.message}`, 'bad');
@@ -3045,6 +3098,13 @@ window.addEventListener('keydown', (e) => {
 
 // ------------------------------------------------------------------ mantık analizörü paneli
 
+function logicNames(c) {
+  return Array.from({ length: 8 }, (_, i) => {
+    const pins = sim.net ? sim.boardPinsOnNet(sim.netOfTerm(c, i)) : [];
+    return pins.length ? `D${i} ${pins[0].spec.pins[pins[0].t]?.name ?? ''}` : `D${i}`;
+  });
+}
+
 function drawLogicPanel() {
   const c = selectedOf('logic8');
   const panel = $('#la-panel');
@@ -3073,11 +3133,7 @@ function drawLogicPanel() {
     ctx.stroke();
   }
   // kanal adları: kart pinine bağlıysa pin adı
-  const names = [];
-  for (let i = 0; i < 8; i++) {
-    const pins = sim.net ? sim.boardPinsOnNet(sim.netOfTerm(c, i)) : [];
-    names.push(pins.length ? `D${i} ${pins[0].spec.pins[pins[0].t]?.name ?? ''}` : `D${i}`);
-  }
+  const names = logicNames(c);
   ctx.font = '11px ui-monospace, monospace';
   for (let ch = 0; ch < 8; ch++) {
     const yHi = 8 + ch * rowH + 4;
@@ -3169,7 +3225,7 @@ function setSerialTab(t) {
   $('#st-text').classList.toggle('active', t === 'text');
   $('#st-plot').classList.toggle('active', t === 'plot');
   $('#serial').hidden = t !== 'text';
-  $('#plotter').hidden = t !== 'plot';
+  $('#plotter').hidden = $('#plot-print').hidden = t !== 'plot';
   renderBoardPanel(true);
 }
 

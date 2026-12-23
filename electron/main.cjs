@@ -194,13 +194,35 @@ function registerIpc() {
   });
 
   // Şema PDF'i: gizli pencerede HTML'i yükleyip yazdır
-  ipcMain.handle('pdf:fromHTML', async (_e, html) => {
+  ipcMain.handle('pdf:fromHTML', async (_e, html, opts) => {
     if (typeof html !== 'string' || html.length > 20 * 1024 * 1024) throw new Error('Geçersiz veri');
     const pw = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
     try {
       await pw.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(html, 'utf8').toString('base64')}`);
-      const pdf = await pw.webContents.printToPDF({ landscape: true, printBackground: true, pageSize: 'A4', margins: { marginType: 'default' } });
+      const pdf = await pw.webContents.printToPDF(
+        opts?.css // sayfa ölçüsü ve kenar boşluğu belgenin @page kuralından
+          ? { printBackground: true, preferCSSPageSize: true, margins: { marginType: 'none' } }
+          : { landscape: true, printBackground: true, pageSize: 'A4', margins: { marginType: 'default' } },
+      );
       return pdf.toString('base64');
+    } finally {
+      pw.destroy();
+    }
+  });
+
+  // Grafik yazdırma: sistemin yazıcı penceresi
+  ipcMain.handle('print:fromHTML', async (_e, html, opts) => {
+    if (typeof html !== 'string' || html.length > 20 * 1024 * 1024) throw new Error('Geçersiz veri');
+    const pageSize = ['A4', 'A3', 'Letter'].includes(opts?.paper) ? opts.paper : 'A4';
+    const pw = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+    try {
+      await pw.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(html, 'utf8').toString('base64')}`);
+      return await new Promise((resolve) => {
+        pw.webContents.print({ silent: false, printBackground: true, landscape: !!opts?.landscape, pageSize, margins: { marginType: 'none' } }, (ok, reason) => {
+          // yazıcı penceresini kapatmak hata değildir
+          resolve(ok || /cancel/i.test(reason || '') ? {} : { error: reason || 'print' });
+        });
+      });
     } finally {
       pw.destroy();
     }

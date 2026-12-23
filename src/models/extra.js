@@ -192,6 +192,23 @@ function drawScope(disp, c, st) {
 }
 
 /** Osiloskop ekranını tuvale çizer (3B ekran ve büyük panel ortak). */
+/** Ekranın başladığı an. Tetikleme: CH1'in son yükselen eşik geçişi */
+export function scopeStart(buf, span, trig = 0) {
+  const tEnd = buf[buf.length - 1][0];
+  let tStart = tEnd - span;
+  for (let i = buf.length - 1; i > 0; i--) {
+    const [t, v] = buf[i];
+    const pv = buf[i - 1][1];
+    if (t > tEnd - span * 0.05) continue;
+    if (t < tEnd - span * 2) break;
+    if (pv != null && v != null && pv < trig && v >= trig) {
+      tStart = t - span * 0.1;
+      if (tStart + span <= tEnd) break;
+    }
+  }
+  return tStart;
+}
+
 export function drawScopeCanvas(ctx, w, h, c, st, big) {
   ctx.fillStyle = '#04120c';
   ctx.fillRect(0, 0, w, h);
@@ -217,20 +234,7 @@ export function drawScopeCanvas(ctx, w, h, c, st, big) {
   const buf = st?.buf || [];
   if (buf.length < 2) return;
   const span = c.props.timeDiv * 10;
-  const tEnd = buf[buf.length - 1][0];
-  // tetikleme: CH1'in son yükselen sıfır geçişi
-  let tStart = tEnd - span;
-  const trig = st.trigLevel ?? 0;
-  for (let i = buf.length - 1; i > 0; i--) {
-    const [t, v] = buf[i];
-    const pv = buf[i - 1][1];
-    if (t > tEnd - span * 0.05) continue;
-    if (t < tEnd - span * 2) break;
-    if (pv != null && v != null && pv < trig && v >= trig) {
-      tStart = t - span * 0.1;
-      if (tStart + span <= tEnd) break;
-    }
-  }
+  const tStart = scopeStart(buf, span, st.trigLevel ?? 0);
   const draw = (ch, color, vdiv) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = big ? 2 : 3;

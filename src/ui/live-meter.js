@@ -14,7 +14,7 @@ export class LiveMeter {
     this.channel = null;
     this.userPicked = false;
     root.innerHTML = `<div class="card-head"><h2 class="card-title"><span class="ci-pulse"></span>${t('Canlı Ölçümler')}</h2>
-      <label class="meter-ch"><span>${t('Kanal')}:</span><select id="meter-ch" aria-label="${t('Ölçüm kanalı')}"></select></label></div>
+      <label class="meter-ch"><span>${t('Kanal')}:</span><select id="meter-ch" aria-label="${t('Ölçüm kanalı')}"></select></label><button type="button" class="small ghost ic-print" id="meter-print" title="${t('Grafiği yazdır')}" aria-label="${t('Grafiği yazdır')}">🖨</button></div>
       <canvas id="meter-canvas" width="720" height="300" aria-label="${t('Gerilim grafiği')}"></canvas>
       <div class="meter-tiles">
         <div class="mt"><span class="mt-k"><i class="mt-ico v"></i>${t('Gerilim')}</span><b id="mt-v">—</b></div>

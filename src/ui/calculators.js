@@ -1,6 +1,7 @@
 // Araçlar sekmesi: elektronik hesaplayıcıları. Üstte saf hesap fonksiyonları (test edilir), altta panel.
 import { fmt } from '../format.js';
 import { plot } from '../lessons/kit.js';
+import { FIG_PRINT } from './blocks.js';
 
 // ---------------------------------------------------------------- saf hesaplar
 
@@ -259,7 +260,7 @@ export const CALCS = [
       });
       return {
         html: `<div class="ex-f">τ = R · C = ${f3(R, 'Ω')} × ${f3(C, 'F')} = ${f3(r.tau, 's')}\n1τ → %63 dolu, 5τ = ${f3(r.t99, 's')} → %99 dolu\nf_kesim = 1 / (2π·τ) = ${f3(r.fc, 'Hz')}</div>
-          ${plot({ series: [{ pts, label: 'V_C (dolma)' }], x0: 0, x1: 5 * r.tau, y0: 0, y1: V * 1.05, xlabel: 't (s)', ylabel: 'V_C (V)', vlines: [{ x: r.tau, label: '1τ' }], hlines: [{ y: V * 0.632, label: '%63' }], w: 320, h: 160 })}`,
+          <figure class="ls-fig">${plot({ series: [{ pts, label: 'V_C (dolma)' }], x0: 0, x1: 5 * r.tau, y0: 0, y1: V * 1.05, xlabel: 't (s)', ylabel: 'V_C (V)', vlines: [{ x: r.tau, label: '1τ' }], hlines: [{ y: V * 0.632, label: '%63' }], w: 320, h: 160 })}${FIG_PRINT}</figure>`,
         apply: { type: 'capacitor', props: { capacitance: C * 1e6 }, label: `C = ${f3(C, 'F')} uygula` },
       };
     },

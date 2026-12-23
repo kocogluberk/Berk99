@@ -278,6 +278,7 @@
         </section>
         <section id="la-panel" hidden>
           <h2>Mantık analizörü</h2>
+          <div class="actions"><button id="la-print" class="small">🖨 Yazdır</button></div>
           <canvas id="la-canvas" width="620" height="330" aria-label="Zamanlama diyagramı"></canvas>
           <p class="hint">Sarı: HIGH, gri: LOW. Kod ile üretilen hızlı darbeler (ör. shiftOut) zaman ekseninde ayrı ayrı görünür.</p>
         </section>
@@ -285,7 +286,7 @@
           <h2>Osiloskop ekranı</h2>
           <canvas id="scope-canvas" width="620" height="400" aria-label="Osiloskop ekranı"></canvas>
           <div id="scope-stats" class="stats"></div>
-          <div class="actions"><button id="bode-run" class="small">📈 Frekans taraması (Bode)</button><span id="bode-prog" class="muted"></span></div>
+          <div class="actions"><button id="bode-run" class="small">📈 Frekans taraması (Bode)</button><button id="scope-print" class="small">🖨 Yazdır</button><span id="bode-prog" class="muted"></span></div>
           <canvas id="bode-canvas" width="620" height="320" hidden aria-label="Bode grafiği"></canvas>
         </section>
         <section id="board-panel" hidden>
@@ -293,6 +294,7 @@
             <h2>Seri port</h2>
             <button id="st-text" class="active">Metin</button>
             <button id="st-plot">Grafik</button>
+            <button id="plot-print" class="ic-print" title="Grafiği yazdır" aria-label="Grafiği yazdır" hidden>🖨</button>
           </div>
           <pre id="serial" class="serial" aria-live="polite"></pre>
           <canvas id="plotter" width="620" height="260" hidden aria-label="Seri çizici"></canvas>
@@ -372,6 +374,7 @@
     </div>
     <div id="data-modal" class="modal" hidden></div>
     <div id="eng-modal" class="modal" hidden></div>
+    <div id="print-modal" class="modal" hidden></div>
     <div id="pcb-modal" class="modal" hidden></div>
     <div id="robot-modal" class="modal" hidden></div>
     <div id="drone-modal" class="modal" hidden></div>

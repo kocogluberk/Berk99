@@ -4,7 +4,7 @@
 //  - aç → sistemin dosya seçicisi
 //  - fotoğraftan tanıma → kullanıcının kendi Anthropic anahtarıyla doğrudan API'ye istek
 //  - Android geri tuşu → açık pencereyi / paneli kapatır
-import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { App } from '@capacitor/app';
@@ -203,6 +203,8 @@ export function enableMd3() {
   );
 }
 
+const HtmlPrint = registerPlugin('HtmlPrint'); // android/…/HtmlPrintPlugin.java
+
 /** Mobilde window.devre'yi kurar (masaüstünde ve tarayıcıda hiçbir şey yapmaz) */
 export function installMobilePlatform() {
   if (!isNative || window.devre) return;
@@ -220,6 +222,8 @@ export function installMobilePlatform() {
       return { canceled: false, filePath: f.name, content: await f.text() };
     },
     saveFile: (opts) => shareFile(opts.defaultPath, opts.data, opts.encoding),
+    // Android'in yazdırma penceresi (yazıcı ya da "PDF olarak kaydet"); iOS'ta sayfa kendi içinden yazdırılır
+    ...(mobilePlatform === 'android' ? { printHtml: (html, o) => HtmlPrint.print({ html, ...o }).then(() => ({}), (e) => ({ error: e.message })) } : {}),
     onMenu: (cb) => menuHandlers.push(cb),
     vision,
     assistant,

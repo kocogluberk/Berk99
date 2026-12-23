@@ -75,6 +75,15 @@ export const EN = {
   'frekans davranışı modellenmiyor, çalışma noktasındaki durumuyla sabit alındı.': 'its frequency behaviour is not modelled; it is held at its operating-point state.',
   'AC matrisi tekil: boşta kalan bir düğüm ya da ideal kaynak döngüsü var.': 'The AC matrix is singular: there is a floating node or a loop of ideal sources.', 'AC çıkışı bir düğüm ya da parça gerilimi olmalı.': 'The AC output must be a node or part voltage.', 'AC giriş kaynağını seç.': 'Choose the AC input source.',
   'Süre ve adım pozitif, adım süreden küçük olmalı.': 'Time and step must be positive, and the step must be smaller than the time.', 'Kayıt adımı, kaynağın periyoduna göre kaba: periyot başına en az 20 nokta seç.': 'The time step is coarse for the source period: use at least 20 points per period.', 'Toleransı olan parça yok.': 'No part has a tolerance.',
+  // grafik yazdırma
+  'Grafik yazdır': 'Print chart', 'Yazdır': 'Print', '🖨 Yazdır': '🖨 Print', 'Yazdır / PDF': 'Print / PDF', '🖨 Grafikleri yazdır': '🖨 Print charts', 'Grafikleri yazdır': 'Print charts', 'Grafiği yazdır': 'Print this chart', 'Kapat (Esc)': 'Close (Esc)',
+  'Uçuş kaydının grafiklerini yazdır': 'Print the flight log charts', 'Robot telemetrisi': 'Robot telemetry', 'Drone uçuş kaydı': 'Drone flight log', 'PID test manevrası': 'PID test manoeuvre', 'Drone tasarım grafikleri': 'Drone design charts',
+  'Sinyal': 'Signal', 'Nominal': 'Nominal', 'Değer tablosu': 'Value table', 'Yazdırılacak grafik yok: önce ölçüm yap ya da simülasyonu çalıştır.': 'Nothing to print yet: take a measurement or run the simulation first.',
+  'Grafikler': 'Charts', 'Baskıya al': 'Include in print', 'Grafik başlığı': 'Chart title', 'Listede tut: sonraki grafiklerle aynı baskıya girer': 'Keep in list: it will be printed together with the charts you open next',
+  'Yatay': 'Landscape', 'Dikey': 'Portrait', 'Renkli': 'Colour', 'Siyah-beyaz': 'Black and white', 'İnce': 'Thin', 'Kalın': 'Bold', 'nokta': 'points', 'Baskı önizleme': 'Print preview', 'En az bir grafik seç.': 'Select at least one chart.',
+  'Çıktı alınamadı': 'Could not create the output', 'Yazdırılamadı': 'Could not print', 'Kâğıt': 'Paper', 'Yön': 'Orientation', 'Sayfa başına grafik': 'Charts per page', 'Izgara': 'Grid', 'Ölçüm tablosu': 'Measurement table',
+  'bölme': 'div', 'Zaman': 'Time', 'değer': 'value', 'Seri port grafiği': 'Serial port chart', 'Örnek': 'Sample', 'Motor gerilimleri': 'Motor voltages', 'Robot hızı': 'Robot speed', 'eğri': 'fit',
+  'Roll dönüş hızı': 'Roll rate', 'Pitch dönüş hızı': 'Pitch rate', 'Yaw dönüş hızı': 'Yaw rate', 'Eğim açıları': 'Tilt angles', 'Pil gerilimi': 'Battery voltage', 'Pil akımı': 'Battery current', 'yükseklik': 'height',
 };
 export const TPL = {
   'En çok # nokta: adımı büyüt ya da süreyi kısalt.': 'At most # points: increase the step or shorten the time.',

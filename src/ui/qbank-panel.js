@@ -1,7 +1,7 @@
 // "Soru Bankası" paneli: seviye kartları (ilerlemeyle), tüm kitapta arama, seviye okuma görünümü
 // (konu özeti + çözümlü sorular, zorluk/tür süzgeci, "çözdüm" işareti). İçerik src/qbank/ altında, açılınca yüklenir.
 import { QB_LEVELS, KINDS, DIFF, loadQLevel, loadAllQ, qid, questionText } from '../qbank/index.js';
-import { esc, md, blocksHTML, bindCalcs } from './blocks.js';
+import { esc, md, blocksHTML, bindCalcs, FIG_PRINT } from './blocks.js';
 import { pdfSlot, fillPdfSlots } from '../content/ui.js';
 
 const KEY = 'devre3b.qbank';
@@ -19,7 +19,7 @@ export function questionHTML(q, id, no, done = false, t = (s) => s) {
     <header class="qb-qh"><span class="qb-no">${esc(t('Soru'))} ${esc(no)}</span><span class="qb-kind">${ico} ${esc(t(kname))}</span><span class="qb-diff d${d}" title="${esc(t(DIFF[d]))}">${'●'.repeat(d)}${'○'.repeat(3 - d)} ${esc(t(DIFF[d]))}</span>
       <button type="button" class="small ghost qb-done ${done ? 'on' : ''}" aria-pressed="${done}">${done ? '☑' : '☐'} ${esc(t('Çözdüm'))}</button></header>
     <div class="qb-text">${md(q.q)}</div>
-    ${q.fig ? `<figure class="ls-fig">${q.fig}</figure>` : ''}
+    ${q.fig ? `<figure class="ls-fig">${q.fig}${FIG_PRINT}</figure>` : ''}
     ${q.given?.length ? `<div class="qb-given"><b>${esc(t('Verilenler'))}</b><ul>${q.given.map((g) => `<li>${md(g)}</li>`).join('')}</ul></div>` : ''}
     ${q.hint ? `<details class="qb-hint"><summary>💡 ${esc(t('İpucu'))}</summary><div>${md(q.hint)}</div></details>` : ''}
     <details class="qb-sol"><summary>✅ ${esc(t('Çözüm'))}</summary><ol>${(q.solution || []).map((s) => `<li>${md(s)}</li>`).join('')}</ol><div class="qb-ans"><b>${esc(t('Sonuç'))}:</b> ${md(q.answer)}</div></details>
