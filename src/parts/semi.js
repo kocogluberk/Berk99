@@ -37,6 +37,7 @@ function diodePart(type, name, prefix, desc, params, extra = {}) {
     desc,
     terminals: twoTerm(1, ['Anot', 'Katot']),
     nonlinear: true,
+    diode: (c) => (typeof params === 'function' ? params(c) : params), // SPICE dışa aktarımı aynı değerleri kullanır
     defaults: () => ({}),
     stamp(ctx, c, st, e) {
       stampDiode(ctx, e.nodes[0], e.nodes[1], st, 'vd', typeof params === 'function' ? params(c) : params);
@@ -122,6 +123,7 @@ export const PARTS = [
     desc: 'Işık yayan diyot. Uzun bacak (+) anot. Mutlaka seri direnç ile kullan; ~40 mA üstünde yanar.',
     terminals: twoTerm(0.5, ['Anot (+)', 'Katot (−)']),
     nonlinear: true,
+    diode: (c) => ledParams(c.props.color),
     defaults: () => ({ color: 'red', burned: false, size: 5, lens: 'diffused' }),
     schema: [
       { key: 'color', label: 'Renk', kind: 'select', options: Object.entries(LED_COLORS).map(([k, v]) => [k, v.name]) },

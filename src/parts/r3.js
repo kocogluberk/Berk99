@@ -154,6 +154,7 @@ function amplifierIC({ type, name, desc, pins, amps, vcc, gnd, aol = 2e4, rout =
     desc,
     terminals: dip(pins),
     nonlinear: true,
+    amp: { amps, vcc, gnd, aol, rout, hiDrop, loDrop, kind, iq, inR }, // analiz ve SPICE dışa aktarımı için model değerleri
     defaults: () => ({}),
     stamp(ctx, c, st, e) {
       const n = e.nodes;
@@ -306,6 +307,7 @@ function regulator({ type, name, desc, vnom, drop, order = ['IN', 'GND', 'OUT'],
     desc,
     terminals: order.map((k, i) => ({ x: (i - 1) * 0.5, z: 0, name: names[k] })),
     nonlinear: true,
+    reg: { vnom, drop, iq, pins: [iIn, iG, iO] },
     defaults: () => ({}),
     pRated: () => pmax,
     stamp(ctx, c, st, e) {

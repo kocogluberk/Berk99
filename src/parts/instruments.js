@@ -168,6 +168,7 @@ export const PARTS = [
   },
   {
     type: 'bridge',
+    diode: () => BRIDGE_D,
     name: 'Köprü diyot',
     prefix: 'BR',
     category: 'Yarı iletken',

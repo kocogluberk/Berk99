@@ -66,7 +66,8 @@ export function textStrokes(text, x, y, h = 1.2) {
   const out = [];
   let cx = x;
   for (const raw of String(text).toUpperCase()) {
-    const ch = TR[raw] ?? raw;
+    // alt/üst simge rakamlar (R₁, C²) düz rakam olarak basılır
+    const ch = TR[raw] ?? raw.normalize('NFKC');
     const def = F[ch] ?? F['-'];
     if (def) {
       for (const poly of def.split(';')) {

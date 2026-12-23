@@ -103,3 +103,10 @@ export function readZip(bytes) {
   }
   return out;
 }
+
+/** Bayt dizisi → base64 (dosya kaydetme köprüsü için) */
+export const toBase64 = (bytes) => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};

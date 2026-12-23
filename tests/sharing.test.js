@@ -47,7 +47,7 @@ test('desteklenmeyen parçalar yorum olarak yazılır, modeller eklenir', () => 
   const c = new Circuit();
   const b = c.addComponent('battery', { voltage: 5 }, { x: 0, z: 0 });
   const led = c.addComponent('led', { color: 'green' }, { x: 4, z: 0 });
-  const u = c.addComponent('ne555', {}, { x: 8, z: 4 });
+  const u = c.addComponent('hcsr04', {}, { x: 8, z: 4 });
   c.addWire({ id: b.id, t: 0 }, { id: led.id, t: 0 });
   c.addWire({ id: led.id, t: 1 }, { id: b.id, t: 1 });
   const s = toSpice(c);

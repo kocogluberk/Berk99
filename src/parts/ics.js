@@ -84,6 +84,7 @@ const LM358 = {
   desc: 'Çift işlemsel yükselteç. Karşılaştırıcı, evirmeyen/eviren yükselteç ve filtre devrelerinde kullanılır. Çıkış 0 V ile VCC−1,5 V arasında salınır.',
   terminals: PLM,
   nonlinear: true,
+  amp: { amps: [[0, 1, 2], [6, 5, 4]], vcc: 7, gnd: 3, aol: A_OL, rout: R_OUT, hiDrop: 1.5, loDrop: 0.02, kind: 'amp', iq: 0, rq: 10000, inR: 0 },
   defaults: () => ({}),
   stamp(ctx, c, st, e) {
     const n = e.nodes;
@@ -286,6 +287,7 @@ function regulator(type, name, vnom, drop, desc) {
       { x: 0.5, z: 0, name: 'ÇIKIŞ' },
     ],
     nonlinear: true,
+    reg: { vnom, drop, iq: 0.005, pins: [0, 1, 2] },
     defaults: () => ({}),
     pRated: () => 2,
     stamp(ctx, c, st, e) {

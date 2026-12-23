@@ -13,7 +13,9 @@ import { EN as P7C_EN } from './presets-p7c.js';
 import { EN as P7D_EN } from './presets-p7d.js';
 import { EN as P7E_EN } from './presets-p7e.js';
 import { EN as P7F_EN } from './presets-p7f.js';
+import { EN as ENG_EN, TPL as ENG_TPL } from './ui/eng-en.js';
 export const EXTRA_EN = {
+...ENG_EN,
 ...P6A_EN, ...P6B_EN, ...P6C_EN, ...P6D_EN, ...P6E_EN, ...P6F_EN, ...P7A_EN, ...P7B_EN, ...P7C_EN, ...P7D_EN, ...P7E_EN, ...P7F_EN,
 "(simülasyon kontrol eder) →": "(the simulation checks it) →",
 ". Program devrenin bir kopyası üzerinde test tezgâhı kurar (ışığı değiştirir, anahtarlara basar, potu çevirir) ve 1–3 yıldız verir.": ". The program sets up a test bench on a copy of the circuit (changes the light, presses switches, turns the pot) and awards 1–3 stars.",
@@ -1242,6 +1244,7 @@ export const EXTRA_EN = {
 "🧾 Formül kartları": "🧾 Formula cards"
 };
 export const TPL_EN = {
+...ENG_TPL,
 "# Hz için R# = (# / (f·C) − R#) / # = # MΩ → standart # MΩ (f ≈ # Hz)": "For # Hz: R# = (# / (f·C) − R#) / # = # MΩ → standard # MΩ (f ≈ # Hz)",
 "# Hz için R# = (# / (f·C) − R#) / # = # MΩ → standart # MΩ (f ≈ # MHz)": "For # Hz: R# = (# / (f·C) − R#) / # = # MΩ → standard # MΩ (f ≈ # MHz)",
 "# Hz için R# = (# / (f·C) − R#) / # = # MΩ → standart # MΩ (f ≈ # kHz)": "For # Hz: R# = (# / (f·C) − R#) / # = # MΩ → standard # MΩ (f ≈ # kHz)",

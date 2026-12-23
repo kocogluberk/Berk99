@@ -102,7 +102,7 @@
             </details>
             <details class="set-sec" data-sec="export">
               <summary>Dışa aktar</summary>
-              <div class="set-row"><select id="export-menu" aria-label="Dışa aktar" title="Dışa aktar"><option value="" data-i18n="export.title">Dışa aktar…</option><option value="svg" data-i18n="export.svg">Şema (SVG)</option><option value="pdf" data-i18n="export.pdf">Şema + malzeme listesi (PDF)</option><option value="spice" data-i18n="export.spice">SPICE netlist (.cir)</option><option value="pcb" data-i18n="export.pcb">PCB tasarla (Gerber)…</option></select><button id="btn-shot" class="small" data-icon="camera" data-text="Ekran görüntüsü" title="Ekran görüntüsü kaydet"></button></div>
+              <div class="set-row"><select id="export-menu" aria-label="Dışa aktar" title="Dışa aktar"><option value="" data-i18n="export.title">Dışa aktar…</option><option value="svg" data-i18n="export.svg">Şema (SVG)</option><option value="pdf" data-i18n="export.pdf">Şema + malzeme listesi (PDF)</option><option value="spice" data-i18n="export.spice">SPICE netlist (.cir)</option><option value="kicad">KiCad projesi (.zip)</option><option value="report">Mühendislik raporu (PDF / Word)…</option><option value="pcb" data-i18n="export.pcb">PCB tasarla (Gerber)…</option></select><button id="btn-shot" class="small" data-icon="camera" data-text="Ekran görüntüsü" title="Ekran görüntüsü kaydet"></button></div>
             </details>
             <details class="set-sec" data-sec="content">
               <summary>İçerik paketi</summary>
@@ -371,6 +371,7 @@
       </section>
     </div>
     <div id="data-modal" class="modal" hidden></div>
+    <div id="eng-modal" class="modal" hidden></div>
     <div id="pcb-modal" class="modal" hidden></div>
     <div id="robot-modal" class="modal" hidden></div>
     <div id="drone-modal" class="modal" hidden></div>

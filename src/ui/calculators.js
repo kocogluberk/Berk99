@@ -377,11 +377,12 @@ export class ToolsPanel {
   }
 
   render() {
-    const anyExtra = this.opts.openGlossary || this.opts.openFormulas || this.opts.openData || this.opts.openPhoto || this.opts.openPcb || this.opts.openRobot || this.opts.openDrone;
+    const anyExtra = this.opts.openGlossary || this.opts.openFormulas || this.opts.openData || this.opts.openPhoto || this.opts.openPcb || this.opts.openEng || this.opts.openRobot || this.opts.openDrone;
     const extra = !anyExtra ? '' : `<div class="tools-top">
         ${this.opts.openGlossary ? '<button type="button" class="small" data-gl="1">📖 Sözlük</button>' : ''}
         ${this.opts.openFormulas ? '<button type="button" class="small" data-fm="1">🧾 Formül kartları</button>' : ''}
         ${this.opts.openData ? '<button type="button" class="small" data-dl="1">📈 Veri analizi</button>' : ''}
+        ${this.opts.openEng ? '<button type="button" class="small" data-eng="1">📐 Mühendislik analizi</button>' : ''}
         ${this.opts.openPhoto ? '<button type="button" class="small" data-ph="1">📷 Fotoğraftan kur</button>' : ''}
         ${this.opts.openPcb ? '<button type="button" class="small" data-pcb="1">🟩 PCB tasarla</button>' : ''}
         ${this.opts.openRobot ? '<button type="button" class="small" data-robot="1">🤖 Robot dünyası</button>' : ''}
@@ -405,6 +406,7 @@ export class ToolsPanel {
     this.root.querySelector('[data-gl]')?.addEventListener('click', () => this.opts.openGlossary());
     this.root.querySelector('[data-fm]')?.addEventListener('click', () => this.opts.openFormulas());
     this.root.querySelector('[data-dl]')?.addEventListener('click', () => this.opts.openData());
+    this.root.querySelector('[data-eng]')?.addEventListener('click', () => this.opts.openEng());
     this.root.querySelector('[data-pcb]')?.addEventListener('click', () => this.opts.openPcb());
     this.root.querySelector('[data-robot]')?.addEventListener('click', () => this.opts.openRobot());
     this.root.querySelector('[data-drone]')?.addEventListener('click', () => this.opts.openDrone());

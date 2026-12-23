@@ -49,6 +49,11 @@ contextBridge.exposeInMainWorld('devre', {
     signOut: () => ipcRenderer.invoke('google:signOut'),
     request: (req) => ipcRenderer.invoke('google:request', req),
   },
+  // kurulu ngspice ile sonuç doğrulama
+  ngspice: {
+    find: () => ipcRenderer.invoke('ngspice:find'),
+    run: (req) => ipcRenderer.invoke('ngspice:run', req),
+  },
   // otomatik güncelleme
   update: {
     status: () => ipcRenderer.invoke('update:status'),

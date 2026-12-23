@@ -30,7 +30,6 @@ import { drawScopeCanvas } from './models/extra.js';
 import { KEYPAD_KEYS, NEC_KEYS } from './parts/modules2.js';
 import { FaultGame, applyFault } from './ui/faults.js';
 import { runBode, cutoff, drawBode } from './ui/bode.js';
-import { toSpice } from './export/spice.js';
 import { t, setLang, savedLang, lang, partName } from './i18n.js';
 import { setIcon } from './ui/icons.js';
 import { openContextMenu } from './ui/context-menu.js';
@@ -458,6 +457,7 @@ var tools = new ToolsPanel($('#pane-tools'), {
   openGlossary: () => openGlossary(),
   openPhoto: () => openPhotoWindow(),
   openData: () => dataLab.open(),
+  openEng: () => engLab.open(),
   openPcb: () => pcbEditor.open(),
   openRobot: () => robotWorld.open(),
   openDrone: () => droneShop.open(),
@@ -895,6 +895,24 @@ var dataLab = new DataLab($('#data-modal'), {
   toast: (m, k) => toast(m, k),
   isRunning: () => running,
 });
+// Mühendislik analizi: çalışma noktası, AC, geçici hal, tolerans, zorlanma, ERC, SPICE karşılaştırması, rapor
+const loadEng = lazy(() =>
+  import('./ui/eng-lab.js').then(
+    ({ EngLab }) =>
+      new EngLab($('#eng-modal'), {
+        ctx: () => ({ circuit, sim }),
+        save: (o) => saveBlob(o),
+        toast: (m, k) => toast(m, k),
+        t,
+        lang: () => $('#lang').value,
+        schematicSvg: () => schematicSVG(),
+        bom: () => bomRows(),
+        print: (html, name) => printDocument(html, name),
+        select: (id) => view.select({ kind: 'comp', id }),
+      }),
+  ),
+);
+var engLab = { open: (tab) => loadEng().then((e) => e.open(tab)) };
 // PCB tasarımı: yerleşim, otomatik yönlendirme, DRC, Gerber
 const loadPcb = lazy(() =>
   import('./ui/pcb-editor.js').then(
@@ -903,6 +921,7 @@ const loadPcb = lazy(() =>
         getCircuit: () => circuit,
         record: () => record(),
         save: (o) => saveBlob(o),
+        kicad: () => exportKicad(),
         toast: (m, k) => toast(m, k),
         t,
       }),
@@ -2817,7 +2836,12 @@ async function exportAs(kind) {
     if (svg) await saveBlob({ name: 'devre-sema.svg', data: svg, mime: 'image/svg+xml', filters: [{ name: 'SVG', extensions: ['svg'] }] });
   } else if (kind === 'pcb') {
     pcbEditor.open();
+  } else if (kind === 'report') {
+    engLab.open('report');
+  } else if (kind === 'kicad') {
+    await exportKicad();
   } else if (kind === 'spice') {
+    const { toSpice } = await import('./export/spice.js');
     await saveBlob({ name: 'devre.cir', data: toSpice(circuit), mime: 'text/plain', filters: [{ name: 'SPICE netlist', extensions: ['cir', 'net', 'sp'] }] });
   } else if (kind === 'pdf') {
     const svg = schematicSVG().replace(/^<\?xml[^>]*>\s*/, '');
@@ -2843,6 +2867,14 @@ async function exportAs(kind) {
     </body></html>`;
     await printDocument(html, 'devre-sema.pdf');
   }
+}
+
+/** KiCad projesi: şema + (kartı tasarlanmışsa ya da otomatik yerleşimle) PCB */
+async function exportKicad() {
+  const [{ kicadZip }, { fileBase }, { toBase64 }, { autoPlace, loadDesign }] = await Promise.all([import('./export/kicad.js'), import('./pcb/gerber.js'), import('./pcb/zip.js'), import('./pcb/place.js')]);
+  const name = fileBase(circuit.name || 'arcyra');
+  const zip = kicadZip(circuit, circuit.pcb ? loadDesign(circuit, circuit.pcb) : autoPlace(circuit), { name, title: circuit.name || name });
+  await saveBlob({ name: `${name}-kicad.zip`, data: toBase64(zip), encoding: 'base64', mime: 'application/zip', filters: [{ name: 'KiCad ZIP', extensions: ['zip'] }] });
 }
 
 /** Tam HTML belgesini PDF olarak kaydet (Electron) ya da tarayıcıda yazdır. */
@@ -3400,6 +3432,7 @@ const palette = initPalette({
       });
     }
     items.push({ group: t('Komutlar'), icon: '📈', label: t('Veri analizi ve grafik çizici'), run: () => dataLab.open() });
+    items.push({ group: t('Komutlar'), icon: '📐', label: t('Mühendislik analizi'), run: () => engLab.open() });
     items.push({ group: t('Komutlar'), icon: '🟩', label: t('PCB tasarla (Gerber)'), run: () => pcbEditor.open() });
     items.push({ group: t('Komutlar'), icon: '🤖', label: t('Robot dünyası'), run: () => robotWorld.open() });
     items.push({ group: t('Komutlar'), icon: '🛩', label: t('Drone atölyesi'), run: () => droneShop.open() });
@@ -3531,6 +3564,7 @@ window.__app = {
   addPart: (...a) => addPart(...a),
   // denetim betikleri için pencere açıcılar
   ui: {
+    eng: (tab) => engLab.open(tab),
     pcb: () => pcbEditor.open(),
     robot: (o) => robotWorld.open(o),
     drone: (o) => droneShop.open(o),

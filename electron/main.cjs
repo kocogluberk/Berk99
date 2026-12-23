@@ -170,6 +170,7 @@ function registerIpc() {
   require('./assistant.cjs').register();
   require('./updater.cjs').register(() => win);
   require('./google.cjs').register();
+  require('./ngspice.cjs').register();
   ipcMain.handle('circuit:save', async (_e, json) => {
     if (typeof json !== 'string') throw new Error('Geçersiz veri');
     const { canceled, filePath } = await dialog.showSaveDialog(win, {

@@ -26,6 +26,22 @@ Windows sürümü kurulumla birlikte yaklaşık **1 GB'lık bir içerik paketi**
 - Electron paketi `arcyra-content://` protokolüyle okur (klasör dışına çıkılamaz); PDF'ler sistemin PDF görüntüleyicisinde açılır.
 - **Not:** taşınabilir (portable) .exe her açılışta kendini geçici klasöre açtığı için içerik paketiyle büyür ve geç açılır; düzenli kullanım için kurulum (NSIS) sürümü önerilir.
 
+## Mühendislik analizi (📐 Araçlar → Mühendislik analizi)
+Devreyi yalnız çalıştırmak değil, tasarım olarak doğrulamak ve belgelemek için:
+
+- **Çalışma noktası:** düğüm gerilimleri, parça akım/güçleri, transistör bölgesi.
+- **AC ve gürültü:** küçük sinyal kazanç/faz, −3 dB köşeleri, bant genişliği; ısıl, atış ve op-amp beyaz gürültüsü (1/f yok).
+- **Geçici hal ve FFT:** seçilen süre ve adımla dalga biçimi, RMS, harmonikler, THD.
+- **Monte Carlo ve en kötü durum:** toleranslarla dağılım, üretim verimi, Cpk, köşeler ve duyarlılık tablosu.
+- **Zorlanma:** güç, gerilim ve akımın anma değerine oranı (yaygın paylarla).
+- **Kural denetimi (ERC):** boşta uç, kısa devre, bağlanmamış besleme, eksik dekuplaj, eksik serbest geçiş diyotu.
+- **SPICE doğrulama:** Windows uygulamasında, bilgisayarda kurulu ngspice aynı devreyi çözer; farklar yan yana gösterilir. ngspice uygulamayla gelmez.
+- **Rapor:** şema, malzeme listesi ve yapılan analizler antetli PDF ya da Word dosyasında. Veriler CSV, MATLAB/Octave ve Python olarak iner.
+
+**Dışa aktarma:** KiCad 7+ projesi (şema + kart), dizgi (pick-and-place) CSV'si, genişletilmiş SPICE netlist'i. PCB düzenleyicide kaydedilmiş kart yoksa KiCad kartı yalnız yerleştirilmiş, yolları çizilmemiş olarak çıkar.
+
+**Sınırlar:** parçalar tipik değerlerle modellenir; kart/kablo parazitleri, EMI ve ayrıntılı ısıl davranış yoktur. SPICE modeli olmayan parçalar (kartlar, modüller) netlist'te açıklama satırı olur ve o devrede ngspice karşılaştırması yapılamaz.
+
 ## Tamir Atölyesi (🔧 Tamir)
 
 Sol menüdeki **Tamir** sekmesi, elektronik cihazların bozulma türlerine göre arızanın nasıl bulunup nasıl tamir edileceğini anlatır. 21 arıza türü dört grupta toplanır:
@@ -788,6 +804,10 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/ui/live-meter.js`, `src/ui/meter-math.js` | Canlı Ölçümler kartı (kanal, grafik, frekans) |
 | `src/ui/parts-strip.js`, `src/ui/part-thumbs.js` | Alt parça şeridi ve 3B küçük resimler |
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
+| `src/analysis/` | Çalışma noktası, AC/gürültü, geçici hal, Monte Carlo, en kötü durum, zorlanma, ERC, ngspice karşılaştırması |
+| `src/export/kicad.js`, `report.js`, `data-export.js` | KiCad projesi, PDF/Word raporu, CSV/MATLAB/Python verisi |
+| `src/ui/eng-lab.js`, `plot-xy.js` | Mühendislik analizi penceresi ve grafikleri |
+| `electron/ngspice.cjs` | Kurulu ngspice'ı güvenli çalıştırma |
 | `src/i18n.js` | Türkçe / İngilizce arayüz |
 | `src/solder/`, `src/parts/protoboard.js`, `src/models/protoboard.js`, `src/ui/solder-station.js` | Lehim simülatörü: eklem fiziği, kart yardımcıları, PCB kitleri, havya kipi, istasyon kartı, kart ve eklem modelleri |
 | `src/lessons/` | Ders içerikleri (seviye 1–32; 14–19 ve 22–32 üniversite bölümü), sınavlar, tasarım görevleri ve ders yazım araçları (devre kurucu, grafik/şekil çizici). `lN.js` dersin iskeletidir (adımlar, sınav, kurulum); `lN.theory.js` konu anlatımıdır ve ders ilk açıldığında ayrı bir parça olarak yüklenir (`loadTheory`), böylece açılış paketi küçük kalır |

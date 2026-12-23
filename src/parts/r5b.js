@@ -521,6 +521,7 @@ function amplifierIC({ type, name, desc, pins, terminals, amps, vcc, gnd, emit, 
     desc,
     terminals: terminals || dip(pins),
     nonlinear: true,
+    amp: { amps, vcc, gnd, emit, aol, rout, hiDrop, loDrop, kind, iq, inR, rsat }, // analiz ve SPICE dışa aktarımı için model değerleri
     defaults: () => ({}),
     stamp(ctx, c, st, e) {
       const n = e.nodes;

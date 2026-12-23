@@ -1,6 +1,7 @@
 // PCB tasarım penceresi: devreden baskı devre kartı. SVG kanvasta yerleşim, yollar, via'lar, ipek baskı ve
 // bağlanmamış bağlantılar (ratsnest) görünür. Otomatik yerleştir/yönlendir, parça sürükle-döndür, elle yol çiz,
 // DRC listesi, ağ listesi, Gerber (.zip) ve SVG çıktısı, 3B önizleme. Tasarım circuit.pcb'de saklanır.
+import { toBase64 } from '../pcb/zip.js';
 import { autoPlace, loadDesign, padsOf, resolveOverlaps, fitBoard } from '../pcb/place.js';
 import { autoRoute, RULES } from '../pcb/route.js';
 import { runDrc } from '../pcb/drc.js';
@@ -17,11 +18,6 @@ const COLOR_NAMES = { green: 'Yeşil', blue: 'Mavi', red: 'Kırmızı', black: '
 const CU = { F: '#e0533d', B: '#3f7be0' };
 const SNAP = 0.635;
 const snap = (v, g = SNAP) => Math.round(v / g) * g;
-const toBase64 = (bytes) => {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-};
 
 /** Bir pedin SVG'si */
 function padSvg(p, fill) {
@@ -117,6 +113,8 @@ export class PcbEditor {
             <div class="pcb-out">
               <button type="button" class="small primary pcb-gerber" title="${t('Üreticiye (JLCPCB, PCBWay …) yüklenebilir Gerber + delik dosyaları')}">⬇ ${t('Gerber indir (.zip)')}</button>
               <button type="button" class="small pcb-svgout">⬇ ${t('PCB SVG')}</button>
+              <button type="button" class="small pcb-kicad" title="${t('Şema ve kart KiCad 7 ve üstünde açılır')}">⬇ ${t('KiCad projesi (.zip)')}</button>
+              <button type="button" class="small pcb-pnp" title="${t('Dizgi makinesi için parça konumları')}">⬇ ${t('Dizgi dosyası (CSV)')}</button>
               <button type="button" class="small pcb-3dbtn">🧊 ${t('3B önizleme')}</button>
             </div>
             <label class="pcb-color">${t('Lehim maskesi')} <select class="pcb-mask">${Object.keys(MASK)
@@ -141,6 +139,8 @@ export class PcbEditor {
     $('.pcb-fit').onclick = () => this.fit();
     $('.pcb-gerber').onclick = () => this.exportGerber();
     $('.pcb-svgout').onclick = () => this.exportSvg();
+    $('.pcb-kicad').onclick = () => this.o.kicad();
+    $('.pcb-pnp').onclick = () => this.exportPlacement();
     $('.pcb-3dbtn').onclick = () => this.show3d();
     $('.pcb-3d-close').onclick = () => this.hide3d();
     $('.pcb-mask').onchange = (e) => {
@@ -473,6 +473,11 @@ export class PcbEditor {
     await this.o.save({ name: file, data: toBase64(zip), encoding: 'base64', mime: 'application/zip', filters: [{ name: 'Gerber ZIP', extensions: ['zip'] }] });
     d.exported = true;
     this.persist();
+  }
+
+  async exportPlacement() {
+    const { placementCsv } = await import('../export/kicad.js');
+    await this.o.save({ name: `${fileBase(this.circuit.name || 'arcyra')}-dizgi.csv`, data: placementCsv(this.design), mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
   }
 
   async exportSvg() {

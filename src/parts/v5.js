@@ -306,6 +306,7 @@ const PMOS = {
 const DARL_BE = diodeParams({ vf: 1.35, ifwd: 0.005, n: 3.6 });
 const TIP120 = {
   type: 'tip120',
+  diode: () => DARL_BE,
   name: 'Darlington transistör (TIP120)',
   prefix: 'Q',
   category: 'Yarı iletken',
