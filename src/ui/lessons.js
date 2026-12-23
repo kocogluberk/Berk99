@@ -3,6 +3,9 @@ import { LEVELS, LESSONS, TRACKS, trackOf, loadTheory, theoryReady } from '../le
 import { md, esc, blocksHTML, bindCalcs, theoryWords } from './blocks.js';
 import { pdfSlot, fillPdfSlots } from '../content/ui.js';
 import { CHALLENGES, scoreChallenge } from '../lessons/challenges.js';
+import { PROJECTS, META } from '../projects.js';
+import { loadLessonExtra } from '../labs/index.js';
+import { reportHTML } from './projects-panel.js';
 import { drawExam, gradeExam, examPool, PASS } from '../lessons/exams.js';
 import { BADGES, summarize, earnedBadges, skillMap, certificateHTML } from './progress.js';
 
@@ -448,6 +451,7 @@ export class LessonPanel {
     const tabs = [
       ['theory', '📖 Konu'],
       ['practice', `🔧 Uygulama ${done.size}/${l.steps.length}`],
+      ['lab', '🧪 Föy'],
       ['quiz', `❓ Sınav${q.answered ? ` ${q.right}/${q.total}` : ''}`],
       ['summary', '📝 Özet'],
     ];
@@ -492,6 +496,7 @@ export class LessonPanel {
   tabHTML(l) {
     if (this.tab === 'theory') return this.theoryHTML(l);
     if (this.tab === 'practice') return this.practiceHTML(l);
+    if (this.tab === 'lab') return '<div class="ls-lab"><p class="hint">Föy yükleniyor…</p></div>';
     if (this.tab === 'quiz') return this.quizHTML(l);
     return this.summaryHTML(l);
   }
@@ -593,12 +598,39 @@ export class LessonPanel {
       <h3>Akılda kalsın</h3>
       <ul>${(l.summary || []).map((x) => `<li>${md(x)}</li>`).join('')}</ul>
       ${l.further ? `<div class="ls-box tip"><b>🚀 Kendin dene</b><div>${md(l.further)}</div></div>` : ''}
+      <div class="ls-more"></div>
+      ${this.linksHTML(l)}
       ${done ? `<div class="ls-celebrate"><div class="ls-confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div><div class="ls-cel-ico">🎉</div><b>Tebrikler! Bu ders tamamlandı.</b><span>${this.quizScore(l).right}/${this.quizScore(l).total} sınav sorusu doğru</span>${LESSONS[LESSONS.indexOf(l) + 1] ? `<button type="button" class="primary ls-next2">Sonraki ders: ${esc(LESSONS[LESSONS.indexOf(l) + 1].title)} →</button>` : ''}</div>` : '<p class="hint">Dersi tamamlamak için tüm uygulama adımlarını bitir ve sınavı cevapla.</p>'}
     </div>`;
   }
 
+  /** Dersten sonra: ilgili projeler, soru bankası, deneme sınavı */
+  linksHTML(l) {
+    const ps = PROJECTS.filter((p) => META[p.name]?.lesson === l.id);
+    return `<div class="ls-links">${ps.length ? `<h3>Bu dersin projeleri</h3><div>${ps.map((p) => `<button type="button" class="small ls-prj" data-name="${esc(p.name)}">📁 ${esc(p.name)}</button>`).join('')}</div>` : ''}
+      <h3>Kendini dene</h3><div><button type="button" class="small ls-qb">📝 Bu dersin soruları</button><button type="button" class="small ls-exm">⏱ Bu dersten sınav</button></div></div>`;
+  }
+
+  /** Föy ve özet eklerini (nerede kullanılır, daha ileri) yükler */
+  async fillExtra(l) {
+    const lab = this.root.querySelector('.ls-lab');
+    const more = this.root.querySelector('.ls-more');
+    if (!lab && !more) return;
+    const e = await loadLessonExtra(l.id).catch(() => null);
+    if (lab?.isConnected) {
+      lab.innerHTML = e?.lab ? `<button type="button" class="primary small ls-rep">🧪 Laboratuvar raporu yaz</button>${reportHTML(e.lab)}` : '<p class="hint">Föy yüklenemedi. Sekmeyi yeniden açmayı dene.</p>';
+      lab.querySelector('.ls-rep')?.addEventListener('click', () => this.opts.openReport?.(l.id));
+    }
+    const ul = (h, xs) => (xs?.length ? `<h3>${h}</h3><ul>${xs.map((x) => `<li>${md(x)}</li>`).join('')}</ul>` : '');
+    if (more?.isConnected && e) more.innerHTML = `${ul('Nerede kullanılır?', e.uses)}${ul('Daha ileri', e.extend)}`;
+  }
+
   bindTab(l) {
     const r = this.root;
+    void this.fillExtra(l);
+    r.querySelectorAll('.ls-prj').forEach((b) => b.addEventListener('click', () => this.opts.openProject?.(b.dataset.name)));
+    r.querySelector('.ls-qb')?.addEventListener('click', () => this.opts.openQuestions?.(l));
+    r.querySelector('.ls-exm')?.addEventListener('click', () => this.opts.openExam?.([l.id]));
     const go = (tab) => {
       this.tab = tab;
       this.render();

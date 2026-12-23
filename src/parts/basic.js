@@ -241,7 +241,7 @@ export const PARTS = [
     desc: 'Işık arttıkça direnci düşer. Karanlıkta ~1 MΩ, aydınlıkta birkaç yüz Ω.',
     terminals: twoTerm(0.5),
     defaults: () => ({ lux: 300 }),
-    schema: [{ key: 'lux', label: 'Ortam ışığı', kind: 'range', unit: 'lx', min: 0, max: 2000, step: 10 }],
+    schema: [{ key: 'lux', label: 'Ortam ışığı', kind: 'range', unit: 'lx', min: 0, max: 2000, step: 1 }],
     ...resistive((c) => ldrR(c.props.lux)),
     report(c, st, S) {
       const R = ldrR(c.props.lux);

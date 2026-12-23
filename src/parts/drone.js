@@ -117,6 +117,7 @@ export const PARTS = [
     desc: '4 hücre seri LiPo: dolu 16,8 V, nominal 14,8 V, boş 13,2 V. 100C → 130 A anlık akım verebilir; hücre başına ~5,5 mΩ iç direnç tam gazda gerilimi birkaç volt düşürür (sarkma). XT60 konnektör. Drone ve itki standı için.',
     terminals: twoTerm(1, ['+', '−']),
     termY: undefined,
+    maxCurrent: 130, // 1300 mAh · 100C: motor yükü 20 A'i aşar, kısa devre değildir
     defaults: () => ({ voltage: 16.0, internalR: 0.026 }),
     schema: [
       {
@@ -163,6 +164,7 @@ export const PARTS = [
       escStep(st, c.props, us, st.vb || 0, dt);
       // aynı faz ağındaki motorlar
       let I = 0;
+      let Im = 0; // MOSFET'lerden geçen motor akımı (kısmi gazda pil akımından büyüktür)
       const nA = sim.netOfTerm(c, 5);
       for (const m of sim.circuit.components) {
         if (m.type !== 'bldc') continue;
@@ -171,9 +173,11 @@ export const PARTS = [
         if (!ms) sim.states.set(m.id, (ms = {}));
         ms.cmd = { thr: st.thr, V: st.vb || 0, t };
         I += ms.Ibat || 0;
+        Im += ms.I || 0;
       }
       const prev = st.Ibat || 0;
       st.Ibat = I;
+      st.Im = Im;
       if (Math.abs(I - prev) > 0.02) sim.needSolve = true;
     },
     stamp(ctx, c, st, e) {
@@ -210,7 +214,8 @@ export const PARTS = [
     warn: (c, st, r) => {
       if (!r) return null;
       if (r.V > 26) return `${c.label}: ${r.V.toFixed(1)} V — bu ESC en fazla 6S (25,2 V) ister.`;
-      if (r.I > c.props.amps) return `${c.label}: ${r.I.toFixed(1)} A > ${c.props.amps} A — ESC aşırı ısınır, MOSFET yanar.`;
+      const I = Math.max(r.I, st?.Im || 0);
+      if (I > c.props.amps) return `${c.label}: ${I.toFixed(1)} A > ${c.props.amps} A — ESC aşırı ısınır, MOSFET yanar.`;
       return null;
     },
   },

@@ -3,6 +3,7 @@
 //  - video: projeyi kur, simülasyonu sabit adımla ilerlet, her kareyi JPEG olarak döndür (ffmpeg MP4 yapar)
 //  - pdf:   belgeyi (#print-root) baskı düzeninde kur; sürücü printToPDF ile kaydeder
 import { contentKey } from './index.js';
+import { loadProjectLab, loadLessonExtra } from '../labs/index.js';
 import { blocksHTML, bindCalcs, esc, md } from '../ui/blocks.js';
 
 export const GEN_VER = 1;
@@ -56,14 +57,14 @@ export async function listJobs() {
   }
   for (const l of LESSONS) {
     const lv = LEVELS.find((v) => v.n === l.level);
-    pdfs.push({ kind: 'lessons', key: l.id, title: `${lv ? lv.n + '. ' : ''}${l.title}`, hash: hash(`${GEN_VER}.${PDF_VER}|l|${JSON.stringify(l.theory, fnReplacer)}|${l.title}`) });
+    pdfs.push({ kind: 'lessons', key: l.id, title: `${lv ? lv.n + '. ' : ''}${l.title}`, hash: hash(`${GEN_VER}.${PDF_VER}|l|${JSON.stringify(l.theory, fnReplacer)}|${l.title}|${JSON.stringify(await loadLessonExtra(l.id))}`) });
   }
   for (const [c, d] of chapters) pdfs.push({ kind: 'handbook', key: c.id, title: c.title, hash: hash(`${GEN_VER}.${PDF_VER}|h|${JSON.stringify(d, fnReplacer)}`) });
   for (const f of FAULTS) if (faults[f.id]) pdfs.push({ kind: 'repair', key: f.id, title: f.title, hash: hash(`${GEN_VER}.${PDF_VER}|r|${JSON.stringify(faults[f.id], fnReplacer)}`) });
   const { loadAllQ } = await import('../qbank/index.js');
   for (const [lv, d] of await loadAllQ()) if (d) pdfs.push({ kind: 'qbank', key: `q${lv.n}`, title: `Soru Bankası · Seviye ${lv.n}: ${lv.title}`, hash: hash(`${GEN_VER}.${PDF_VER}|q|${JSON.stringify(d, fnReplacer)}`) });
   for (const p of PROJECTS) {
-    const r = META[p.name]?.report;
+    const r = await loadProjectLab(p.name);
     if (r) pdfs.push({ kind: 'labs', key: contentKey(p.name), title: p.name, hash: hash(`${GEN_VER}.${PDF_VER}|f|${JSON.stringify(r, fnReplacer)}`) });
   }
   return { videos, pdfs };
@@ -233,6 +234,12 @@ export async function printPrepare(kind, key) {
     title = l.title;
     html = head(l.title, lv ? `Seviye ${lv.n} · ${esc(lv.title || '')}` : '') + `<div class="ls-theory">${blocksHTML(l.theory || [])}</div>`;
     if (l.steps?.length) html += `<h2>Uygulama adımları</h2><ol>${l.steps.map((s) => `<li>${md(s.text || s.title || '')}</li>`).join('')}</ol>`;
+    const x = await loadLessonExtra(key);
+    const ul = (h, xs) => (xs?.length ? `<h2>${h}</h2><ul>${xs.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>` : '');
+    if (x) {
+      const { reportHTML } = await import('../ui/projects-panel.js');
+      html += `${ul('Nerede kullanılır?', x.uses)}<h2>Laboratuvar föyü</h2>${reportHTML(x.lab)}${ul('Daha ileri', x.extend)}`;
+    }
     bind = (r) => bindCalcs(r.querySelector('.ls-theory'), l.theory || []);
   } else if (kind === 'handbook') {
     const { CHAPTERS, loadChapter } = await import('../handbook/index.js');
@@ -281,7 +288,7 @@ export async function printPrepare(kind, key) {
     const { reportHTML } = await import('../ui/projects-panel.js');
     const p = PROJECTS.find((q) => contentKey(q.name) === key);
     title = p.name;
-    html = head(p.name, 'Laboratuvar föyü') + (META[p.name]?.desc ? `<p>${esc(META[p.name].desc)}</p>` : '') + reportHTML(META[p.name].report);
+    html = head(p.name, 'Laboratuvar föyü') + (META[p.name]?.desc ? `<p>${esc(META[p.name].desc)}</p>` : '') + reportHTML(await loadProjectLab(p.name));
   } else throw new Error(`Bilinmeyen tür: ${kind}`);
   root.innerHTML = html;
   root.querySelectorAll('details').forEach((d) => (d.open = true));

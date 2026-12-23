@@ -121,7 +121,7 @@ export const R3_PROJECTS = [
 ];
 
 export const R3_META = {
-  'Tristörlü kapı alarmı (mandallı)': { lvl: 2, desc: 'Kapı (mikro switch) bir kez açılınca tristör tetiklenir ve buzzer kapı kapansa bile çalar; yalnızca rocker anahtarla sıfırlanır.' },
+  'Tristörlü kapı alarmı (mandallı)': { lvl: 2, desc: 'Mikro switch bir kez basılınca tristör tetiklenir ve buzzer switch bırakılsa bile çalar; yalnızca rocker anahtarla sıfırlanır.' },
   'TL431 hassas 5 V referans': { lvl: 2, desc: 'TL431 ayarlı şönt referans: iki eşit dirençle çıkış 2 × 2,495 V = 4,99 V’ta sabit kalır; adaptör gerilimini değiştirip dene.' },
   'Karanlık algılayıcı (LM393 + LDR modülü)': { lvl: 2, desc: 'LM393 karşılaştırıcı LDR modülünün gerilimini potansiyometre eşiğiyle kıyaslar; ortam kararınca açık kollektör çıkış LED’i yakar.' },
   'Schmitt NAND flaşör (CD4093)': { lvl: 2, desc: 'Tek Schmitt NAND kapısı, bir direnç ve bir kondansatörle osilatör: histerezis sayesinde kondansatör iki eşik arasında dolup boşalır.' },

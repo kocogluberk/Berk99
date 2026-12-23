@@ -3,6 +3,7 @@
 import { QB_LEVELS, KINDS, DIFF, loadQLevel, loadAllQ, qid, questionText } from '../qbank/index.js';
 import { esc, md, blocksHTML, bindCalcs, FIG_PRINT } from './blocks.js';
 import { pdfSlot, fillPdfSlots } from '../content/ui.js';
+import { initExamView } from './exam-view.js';
 
 const KEY = 'devre3b.qbank';
 const fold = (s) =>
@@ -45,7 +46,7 @@ export function levelHTML(lv, d, doneSet = new Set(), t = (s) => s) {
 
 /**
  * @param root #pane-qbank
- * @param o { t(s), toast(msg, kind), openLesson(id) }
+ * @param o { t(s), toast(msg, kind), openLesson(id), print(html, name), lang() }
  */
 export function initQbankPanel(root, o = {}) {
   const t = o.t || ((s) => s);
@@ -68,6 +69,7 @@ export function initQbankPanel(root, o = {}) {
 
   root.innerHTML = '<div class="hb qb"></div>';
   const host = root.querySelector('.qb');
+  const examView = initExamView(host, { t, toast: o.toast, openLesson: o.openLesson, print: o.print, lang: o.lang || (() => 'tr'), exit: () => home() });
   let searchTimer = 0;
   let searchSeq = 0;
 
@@ -79,6 +81,7 @@ export function initQbankPanel(root, o = {}) {
   }
 
   function home() {
+    examView.stop();
     const school = QB_LEVELS.filter((l) => !uni(l));
     const univ = QB_LEVELS.filter(uni);
     host.innerHTML = `
@@ -86,6 +89,7 @@ export function initQbankPanel(root, o = {}) {
         <div class="pj-title"><h2>📝 ${esc(t('Soru Bankası'))}</h2><span class="pj-count">${QB_LEVELS.length} ${esc(t('bölüm'))} · ${QB_LEVELS.reduce((a, l) => a + l.lessons.length, 0)} ${esc(t('ders'))}</span></div>
         <p class="hint">${esc(t('Derslerin sırasıyla: her derste kısa konu özeti, ardından kolaydan zora açık uçlu ve hesap soruları. Her sorunun adım adım çözümü var; önce kendin çöz, sonra aç.'))}</p>
         <label class="pj-search"><span aria-hidden="true">⌕</span><input type="search" class="hb-q" placeholder="${esc(t('Sorularda ara… (ör. Thevenin, zener, PID)'))}" autocomplete="off" value="${esc(st.q)}"/></label>
+        <button type="button" class="primary xm-open">📝 ${esc(t(examView.hasRun() ? 'Yarım kalan sınava dön' : 'Sınav hazırla'))}</button>
       </div>
       <div class="hb-results" hidden></div>
       <div class="qb-home">
@@ -93,6 +97,7 @@ export function initQbankPanel(root, o = {}) {
         <h3 class="qb-track">🎓 ${esc(t('Üniversite'))}</h3><div class="hb-grid">${univ.map(card).join('')}</div>
       </div>`;
     host.querySelectorAll('.qb-card').forEach((b) => b.addEventListener('click', () => openLevel(Number(b.dataset.n))));
+    host.querySelector('.xm-open').addEventListener('click', () => examView.open());
     const q = host.querySelector('.hb-q');
     q.addEventListener('input', () => {
       st.q = q.value;
@@ -175,7 +180,7 @@ export function initQbankPanel(root, o = {}) {
     host.innerHTML = `
       <div class="hb-top"><button type="button" class="small ghost hb-back">← ${esc(t('Tüm bölümler'))}</button><span class="hint">${idx + 1} / ${QB_LEVELS.length}</span></div>
       <div class="hb-head"><span class="dv-icon big qb-lvl ${uni(lv) ? 'uni' : ''}">${lv.n}</span><div><h2 class="ls-title">${esc(t('Seviye'))} ${lv.n}: ${esc(t(lv.title))}</h2><p class="hint">${d.lessons.length} ${esc(t('ders'))} · ${total} ${esc(t('soru'))}</p></div></div>
-      <div class="cp-bar">${pdfSlot('qbank', `q${lv.n}`, '📄 Bölümü PDF olarak aç')}</div>
+      <div class="cp-bar"><button type="button" class="small xm-lvl">📝 ${esc(t('Bu seviyeden sınav'))}</button> ${pdfSlot('qbank', `q${lv.n}`, '📄 Bölümü PDF olarak aç')}</div>
       <div class="qb-filter" role="group" aria-label="${esc(t('Süzgeç'))}">
         <div class="pj-seg">${[0, 1, 2, 3].map((k) => `<button type="button" data-diff="${k}" class="${st.diff === k ? 'on' : ''}">${esc(t(k ? DIFF[k] : 'Tümü'))}</button>`).join('')}</div>
         <select class="qb-kindsel" aria-label="${esc(t('Soru türü'))}"><option value="">${esc(t('Bütün türler'))}</option>${kinds
@@ -195,6 +200,7 @@ export function initQbankPanel(root, o = {}) {
         next ? `<button type="button" class="small primary hb-go" data-n="${next.n}">${esc(t('Seviye'))} ${next.n} →</button>` : ''
       }</div>`;
     host.querySelector('.hb-back').addEventListener('click', back);
+    host.querySelector('.xm-lvl').addEventListener('click', () => exam(lv.lessons.map((l) => l.id)));
     fillPdfSlots(host);
     host.querySelectorAll('.hb-go').forEach((b) => b.addEventListener('click', () => openLevel(Number(b.dataset.n))));
     host.querySelectorAll('.hb-toc button').forEach((b) => b.addEventListener('click', () => host.querySelector(`#qb-${CSS.escape(b.dataset.l)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
@@ -248,7 +254,13 @@ export function initQbankPanel(root, o = {}) {
     root.scrollTop = 0;
   }
 
+  function exam(lessons) {
+    st.open = null;
+    save();
+    examView.open(lessons);
+  }
+
   if (st.open) openLevel(st.open);
   else home();
-  return { openLevel, home };
+  return { openLevel, home, exam };
 }

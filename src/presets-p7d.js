@@ -567,7 +567,7 @@ function capDropper() {
   cx2.label = 'C_X2 (220 nF)';
   rbl.label = 'R_boşaltma (1 MΩ)';
   br.label = 'Köprü';
-  cf.label = 'C_f (100 µF)';
+  cf.label = 'C_f (470 µF)';
   zd.label = 'DZ (12 V koruma)';
   leds.forEach((l, i) => (l.label = `LED${i + 1}`));
   rled.label = 'R_LED (220 Ω)';
@@ -1361,7 +1361,7 @@ const IMP_REPORT = {
     '3. Oranı 10:1 (n = 0,1) yap: yansıyan yük 800 Ω olur, güç düşer.',
     '4. P–n eğrisini çiz; tepe noktasını n_opt ile karşılaştır.',
     '5. Primer gerilimini de ölçerek primerden görülen empedansı (V₁/I₁) hesapla.',
-    '6. Frekansı 50 Hz’e düşür; L_m’nin yükü şöntlemeye başladığını ve gücün azaldığını göster.',
+    '6. Frekansı 50 Hz’e düşür: L_m = 2 H’lik bu trafoda gücün değişmediğini gör; 3. sorudaki f_L hesabıyla nedenini açıkla.',
   ],
   expected: [
     EXP,

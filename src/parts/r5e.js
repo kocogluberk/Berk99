@@ -59,7 +59,9 @@ export function boostModel(v, P, vset) {
   const reg = on * softplus((vset - vo) / 0.005, 0.002);
   const vin1 = Math.max(vin, 0.5);
   const ilim = (P.isw * vin1 * 0.92) / softmax(vo, vin1, 0.05); // güç sınırı: ortalama giriş akımı ≈ anahtar akımı sınırı
-  const src = softmin(softmax(reg, pass, 0.002), Math.max(ilim, 0.01) + pass, 0.01);
+  // Giriş yoksa (< ≈ 0,3 V) çıkışa da akım yok: yumuşatmanın bıraktığı ~1 mA kapalı bir kaynaktan çekilip gerilimi binlerce volta itmesin
+  const gate = step(vin - 0.3, 0.03);
+  const src = gate * softmin(softmax(reg, pass, 0.002), Math.max(ilim, 0.01) + pass, 0.01);
   const iest = (Math.max(vo, 0) * src) / (vin1 * 0.9);
   const loss = P.vf * src + P.rl * iest * iest + P.ksw * Math.max(vo, vin1) * src;
   const iin = (Math.max(vo, 0) * src + loss) / vin1 + on * P.iq + (vin > 0 ? vin / 2e5 : 0);

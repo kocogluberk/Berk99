@@ -13,6 +13,7 @@ import { partThumb } from './ui/part-thumbs.js';
 import { initDevicesPanel } from './ui/devices-panel.js';
 import { initHandbookPanel } from './ui/handbook-panel.js';
 import { initQbankPanel } from './ui/qbank-panel.js';
+import { LESSONS } from './lessons/index.js';
 import { initRepairPanel } from './ui/repair-panel.js';
 import { updateBuzzers, setMuted, setVolume, installUnlock, suspendAudio, click as clickSound } from './ui/audio.js';
 installUnlock();
@@ -21,6 +22,7 @@ import { PROJECTS } from './projects.js';
 import { initProjectsPanel } from './ui/projects-panel.js';
 import { LED_COLORS } from './parts/semi.js';
 import { gpioTerminals } from './mcu/boards.js';
+import { pinNoise } from './mcu/noise.js';
 import { DataLab } from './ui/data-lab.js';
 import { History } from './ui/history.js';
 import { SchematicView } from './ui/schematic.js';
@@ -67,6 +69,8 @@ import { pref, setPref, onPref, resetPrefs, PREF_DEFAULTS } from './prefs.js';
 import { WebPanel } from './ui/web-panel.js';
 import { createAccount } from './cloud/account.js';
 import { CloudPanel } from './ui/cloud-panel.js';
+
+pinNoise.on = true; // zar, refleks gibi oyunlar her çalıştırmada farklı dizi üretsin
 
 const $ = (sel) => document.querySelector(sel);
 // Arayüz ikonları (data-icon / data-text)
@@ -420,6 +424,17 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   openDrone: (o) => droneShop.open(o),
   setLibraryFilter: (types, label) => library.setFilter(types, label),
   printCertificate: (html) => printDocument(html, 'devre3b-sertifika.pdf'),
+  openReport: (id) => labReport.lesson(id),
+  openProject: (name) => {
+    const p = PROJECTS.find((q) => q.name === name);
+    if (p) loadProject(p);
+    mobileUI?.revealStage?.();
+  },
+  openQuestions: (l) => openQuestions(l.id),
+  openExam: (ids) => {
+    openPanel('qbank');
+    qbank.exam(ids);
+  },
   // kodlama dersleri: devredeki ilk kartın kodunu değiştir / düzenleyiciyi aç
   setCode: (code) => {
     const b = circuit.components.find((c) => getPart(c.type).board);
@@ -707,6 +722,8 @@ const projectsPanel = initProjectsPanel($('#preset-list'), {
     openPanel('lessons');
     lessons.open(id);
   },
+  onReport: (name) => labReport.project(name),
+  onQuestions: (id) => openQuestions(id),
   thumb: (type) => partThumb(type),
   snapshot: () => {
     if (!circuit.components.length) {
@@ -733,7 +750,24 @@ fillContentInfo(document.getElementById('content-info'));
 
 // Elektrikçinin El Kitabı: sahada elektrik işleri (bölümler açılınca yüklenir)
 initHandbookPanel($('#pane-handbook'), { t, toast: (m, k) => toast(m, k) });
-initQbankPanel($('#pane-qbank'), { t, toast: (m, k) => toast(m, k) });
+const qbank = initQbankPanel($('#pane-qbank'), {
+  t,
+  toast: (m, k) => toast(m, k),
+  lang: () => $('#lang').value,
+  print: (html, name) => printPaper(html, name),
+  openLesson: (id) => {
+    openPanel('lessons');
+    lessons.open(id);
+  },
+});
+/** Soru Bankası'nda dersin sorularını aç */
+function openQuestions(id) {
+  const l = LESSONS.find((q) => q.id === id);
+  if (!l) return;
+  openPanel('qbank');
+  qbank.openLevel(l.level, `${id}#1`);
+}
+
 
 // Tamir Atölyesi: arıza türleri, 3B tezgâhta tamir canlandırması; "Simülatörde dene" arızayı devrede gizler
 initRepairPanel($('#pane-repair'), {
@@ -909,6 +943,51 @@ document.addEventListener('click', (e) => {
   const head = fig.closest('.modal-card, .ls-page, section, article')?.querySelector('h1, h2, h3')?.textContent.trim();
   void printCharts((_, p) => ({ title: head || t('Grafik'), charts: [{ kind: 'svg', title: cap, svg: p.figureSvg(svg) }] }));
 });
+// Laboratuvar raporu: föyden doldurulan ölçüm tablosu, şekiller ve sorular (PDF / Word)
+const loadLab = lazy(() =>
+  Promise.all([import('./ui/lab-report.js'), loadPrint(), import('./ui/chart-print.js'), import('./pcb/gerber.js')]).then(([{ LabReport }, { src }, { renderChart }, { fileBase }]) => {
+    const draw = (charts) => charts.map((c) => ({ svg: renderChart(c, { grid: true }, 860, 320, t), caption: c.title || '' }));
+    const first = (type) => selectedOf(type) || circuit.components.find((c) => c.type === type);
+    return new LabReport($('#lab-modal'), {
+      ctx: () => ({ circuit, sim }),
+      openProject: (p) => {
+        loadProject(p);
+        mobileUI?.revealStage?.();
+      },
+      openLesson: (id) => {
+        const l = LESSONS.find((q) => q.id === id);
+        record();
+        loadCircuit(l.setup(), { tidy: true });
+        mobileUI?.revealStage?.();
+      },
+      figures: () => [
+        { icon: '📐', name: 'Şema', get: () => (circuit.components.length ? [{ svg: schematicSVG(), caption: `${circuit.name || ''} ${t('devre şeması')}`.trim() }] : []) },
+        { icon: '📈', name: 'Osiloskop', get: () => { const sc = first('scope'); return sc ? draw(src.scopeCharts(sc, sim.states.get(sc.id), t)) : []; } },
+        { icon: '📉', name: 'Canlı Ölçümler', get: () => draw(src.meterCharts([...meter.buf], meter.list?.find((c) => c.id === meter.channel)?.label || t('Canlı Ölçümler'), t)) },
+        { icon: '💬', name: 'Seri grafik', get: () => draw(src.serialCharts(sim.states.get(selectedBoard()?.id)?.serial || [], t)) },
+        { icon: '📷', name: '3B görüntü', get: () => (circuit.components.length ? [scenePhoto()] : []) },
+      ],
+      print: (html, name) => printPaper(html, name),
+      save: (o) => saveBlob(o),
+      toast: (m, k) => toast(m, k),
+      t,
+      lang: () => $('#lang').value,
+      fileBase,
+    });
+  }),
+);
+const labReport = { project: (name) => loadLab().then((l) => l.openProject(name)), lesson: (id) => loadLab().then((l) => l.openLesson(id)) };
+/** Sahnenin beyaz zeminli, küçültülmüş fotoğrafı (rapor kaydı şişmesin diye en çok 800 px) */
+function scenePhoto() {
+  view.screenshot();
+  const src = view.renderer.domElement;
+  const k = Math.min(1, 800 / src.width);
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(src.width * k);
+  cv.height = Math.round(src.height * k);
+  cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+  return { png: cv.toDataURL('image/png').split(',')[1], w: cv.width, h: cv.height, caption: `${circuit.name || ''} ${t('3B görünüm')}`.trim() };
+}
 var dataLab = new DataLab($('#data-modal'), {
   ctx: () => ({ circuit, sim }),
   getPart,
@@ -2928,6 +3007,26 @@ async function printDocument(html, name) {
     w.focus();
     w.print();
   }
+}
+
+/** Kâğıt düzeni belgenin @page kuralında olan belge: PDF (masaüstü), sistem yazdırma penceresi (Android, tarayıcı). */
+async function printPaper(html, name) {
+  const base = name.replace(/[\\/:*?"<>|]+/g, '-');
+  if (window.devre?.mobile && window.devre.printHtml) {
+    const r = await window.devre.printHtml(html, { paper: 'A4', landscape: false, name: base });
+    if (r?.error) toast(`${t('Yazdırılamadı')}: ${r.error}`, 'bad');
+    return;
+  }
+  if (window.devre?.htmlToPdf) {
+    try {
+      const b64 = await window.devre.htmlToPdf(html, { css: true });
+      await saveBlob({ name: `${base}.pdf`, data: b64, encoding: 'base64', mime: 'application/pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    } catch (err) {
+      toast(`PDF: ${err.message}`, 'bad');
+    }
+    return;
+  }
+  await printDocument(html, `${base}.pdf`);
 }
 
 /** Yazdırma için sade A4 sayfa şablonu */

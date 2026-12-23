@@ -641,7 +641,7 @@ export const UNI_B_META = {
         'Ki arttıkça neden aşım büyür? Kapalı çevrim kutuplarının s-düzlemindeki yer değişimini çiz.',
         'Yalnız P denetiminde Kp’yi artırarak kalıcı hatayı sıfıra indirebilir misin? Ayrık sistemde Kp’nin üst sınırı nedir?',
         'Örnekleme periyodu 100 ms’ye çıkarılsaydı yanıt nasıl değişirdi? τ/T oranının önemini tartış.',
-        'Anti-windup satırı kaldırılırsa 0 → 500 gibi erişilemeyen bir ayar noktasında ne olur?',
+        'Anti-windup satırı kaldırılırsa 0 → 500 gibi tesisin tavanına (≈ 512) çok yakın bir ayar noktasında ne olur? 512’nin üstünde?',
         'Türev terimi (D) bu tesise ne katar? ADC gürültüsü varken türevi nasıl süzersin?',
       ],
     },

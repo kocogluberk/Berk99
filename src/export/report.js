@@ -1,5 +1,5 @@
 // Mühendislik raporu: ortak blok listesinden HTML (yazdır/PDF) ve Word (.docx) üretir.
-// Blok türleri: { h: 'başlık' } · { p: 'metin' } · { ul: [] } · { table: { head, rows, align? } } ·
+// Blok türleri: { h: 'başlık' } · { p: 'metin' } · { q: 'soru' } · { note: 'dipnot' } · { ul: [] } · { ol: [] } · { table: { head, rows, align? } } ·
 // { svg, png?: { b64, w, h }, caption } — Word'e PNG girer, HTML'e SVG.
 import { makeZip } from '../pcb/zip.js';
 
@@ -14,20 +14,24 @@ export function reportHtml(meta, blocks) {
     .map((b) => {
       if (b.h) return `<h2>${++h}. ${esc(b.h)}</h2>`;
       if (b.p) return `<p>${esc(b.p)}</p>`;
+      if (b.q) return `<p class="q"><b>${esc(b.q)}</b></p>`;
+      if (b.note) return `<p class="note">${esc(b.note)}</p>`;
+      if (b.ol) return `<ol>${b.ol.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
       if (b.ul) return `<ul>${b.ul.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
       if (b.table) return `<table><thead><tr>${b.table.head.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${b.table.rows.map((r) => `<tr>${r.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
       if (b.svg) return `<figure>${b.svg.replace(/^<\?xml[^>]*>\s*/, '')}<figcaption>${esc(b.caption || '')}</figcaption></figure>`;
+      if (b.png) return `<figure><img src="data:image/png;base64,${b.png.b64}" alt=""><figcaption>${esc(b.caption || '')}</figcaption></figure>`;
       return '';
     })
     .join('\n');
   const row = meta.rows.filter(([, v]) => v).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
   return `<!doctype html><html lang="${esc(meta.lang || 'tr')}"><head><meta charset="utf-8"><title>${esc(meta.title)}</title><style>
-  @page { size: A4 landscape; margin: 12mm; }
+  @page { size: A4 ${meta.portrait ? 'portrait' : 'landscape'}; margin: ${meta.portrait ? 16 : 12}mm; }
   body { font: 11.5px/1.5 system-ui, sans-serif; color: #0f172a; margin: 0; }
   h1 { font-size: 22px; margin: 0 0 8px; } h2 { font-size: 15px; margin: 18px 0 6px; border-bottom: 1.5px solid #334155; padding-bottom: 3px; break-after: avoid; }
   table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; } th, td { border: 1px solid #cbd5e1; padding: 3px 7px; text-align: left; vertical-align: top; }
   thead th { background: #e2e8f0; } tr { break-inside: avoid; } .meta { width: auto; min-width: 50%; } .meta th { background: #f1f5f9; width: 130px; }
-  figure { margin: 8px 0 12px; break-inside: avoid; text-align: center; } figure svg { width: 100%; height: auto; max-height: 138mm; } figcaption { color: #475569; font-size: 11px; }
+  figure { margin: 8px 0 12px; break-inside: avoid; text-align: center; } figure svg { width: 100%; height: auto; max-height: ${meta.portrait ? 105 : 138}mm; } figure img { max-width: 100%; max-height: 105mm; } .q { break-after: avoid; margin-bottom: 2px; } .note { color: #475569; font-size: 10.5px; margin-top: 16px; } figcaption { color: #475569; font-size: 11px; }
   </style></head><body><h1>${esc(meta.title)}</h1><table class="meta">${row}</table>${body}</body></html>`;
 }
 
@@ -67,6 +71,9 @@ export function reportDocx(meta, blocks) {
   for (const b of blocks) {
     if (b.h) body.push(para(`${++h}. ${b.h}`, 'Heading1'));
     else if (b.p) body.push(para(b.p));
+    else if (b.q) body.push(para(b.q, '', '<w:b/>'));
+    else if (b.note) body.push(para(b.note, '', '<w:i/><w:color w:val="475569"/><w:sz w:val="18"/>'));
+    else if (b.ol) body.push(...b.ol.map((x, i) => para(`${i + 1}.  ${x}`)));
     else if (b.ul) body.push(...b.ul.map((x) => para(`•  ${x}`)));
     else if (b.table) body.push(table(b.table.head, b.table.rows));
     else if (b.png) {

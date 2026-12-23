@@ -52,6 +52,11 @@ export function moduleHelpers(rt) {
       const n = netOfGpio(g);
       return n != null && n >= -1 && sim.netOfTerm(c, t) === n;
     },
+    /** Modülün SCK / MOSI / MISO uçları kartın donanım SPI pinlerinde mi? */
+    spiOk(c, sck, mosi, miso) {
+      const p = rt.spec.family === 'esp32' ? [18, 23, 19] : [13, 11, 12];
+      return this.sameNet(c, sck, p[0]) && this.sameNet(c, mosi, p[1]) && this.sameNet(c, miso, p[2]);
+    },
     /** Modülün i2c hattı bu karta bağlı mı? */
     i2cFind(type, sdaT, sclT, pred = () => true) {
       if (!sim) return null;
@@ -712,7 +717,18 @@ export function pyLibraries(rt, fn) {
       MotionSensor: fn(([p], kw, n) => {
         const g = gpioOf(p, n.line);
         rt.setMode(g, 'in', n.line);
+        const handlers = {};
         const obj = pyObj('MotionSensor', {
+          __setattr: (attr, v) => {
+            if (attr !== 'when_motion' && attr !== 'when_no_motion') throw new CodeError(`'${attr}' ayarlanamaz.`, rt.line);
+            handlers[attr] = v;
+            const run = (rising) => {
+              const cb = rising ? handlers.when_motion : handlers.when_no_motion;
+              if (cb) rt.interp.callFunction(cb, []);
+            };
+            run.key = 'pir';
+            rt.addWatcher(g, 'change', run);
+          },
           wait_for_motion: fn(() => {
             throw new CodeError('wait_for_motion desteklenmiyor; "while not pir.motion_detected: sleep(0.1)" kullanın.', n.line);
           }),
@@ -725,7 +741,7 @@ export function pyLibraries(rt, fn) {
     });
     // RPLCD
     const CharLCD = fn((a, kw, n) => {
-      const addr = kw.address ?? 0x27;
+      const addr = kw.address ?? a[1] ?? 0x27; // CharLCD('PCF8574', 0x3F)
       const lcd = lcdObj('CharLCD', addr, kw.cols ?? 16, kw.rows ?? 2, n.line);
       const obj = pyObj('CharLCD', {
         write_string: fn(([s]) => (lcd.write(String(s)), null)),
@@ -1070,14 +1086,19 @@ function iotClasses(rt, M, L) {
       let mod = null;
       let halted = null; // HaltA sonrası aynı kart yeniden okunmaz (kart çekilene kadar)
       const uid = { size: 0, uidByte: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], sak: 0 };
+      const reader = () => {
+        const m = M.find('rc522', 0, ss, 2.5);
+        return m && M.spiOk(m, 1, 2, 3) ? m : null;
+      };
       const card = () => {
-        mod = M.find('rc522', 0, ss, 2.5) || mod;
-        const c = mod && M.find('rc522', 0, ss, 2.5) ? mod.props.card : 'none';
+        const m = reader();
+        mod = m || mod;
+        const c = m ? m.props.card : 'none';
         return c && c !== 'none' ? c : null;
       };
       return {
         PCD_Init: (args, n) => {
-          mod = M.find('rc522', 0, ss, 2.5);
+          mod = reader();
           if (!mod) rt.serialWrite('⚠ RC522 bulunamadı: SDA pini, SPI hattı (11/12/13) ve 3.3V beslemesini kontrol et.\n');
           void rst;
           void n;
@@ -1128,6 +1149,7 @@ function iotClasses(rt, M, L) {
       return {
         begin: () => {
           mod = M.find('nrf24', 2, ce, 1.9);
+          if (mod && !M.spiOk(mod, 4, 5, 6)) mod = null;
           node.ok = !!mod;
           if (mod) radios().set(`${rt.comp?.id}:${ce}`, node);
           else rt.serialWrite('⚠ nRF24L01 bulunamadı: CE/CSN pinleri, SPI hattı ve 3,3 V beslemesini kontrol et.\n');

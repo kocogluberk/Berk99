@@ -195,7 +195,7 @@ export const L1 = [
       { q: 'Direncin anma gücü aşılırsa ne olur?', options: ['Direnç değeri artar ve hiçbir şey olmaz', 'Aşırı ısınır, sonunda yanar', 'Gerilim üretir', 'Kondansatöre dönüşür'], answer: 1, explain: 'Harcanan güç ısıya dönüşür; anma gücü bu ısıyı güvenle atabileceği sınırdır.' },
     ],
     summary: ['Direnç akıma karşı zorluktur: **R = ρ·L/A** (uzunlukla artar, kalınlıkla azalır).', '4 bantlı kodda: rakam – rakam – çarpan – tolerans.', 'Değerler E12 gibi standart serilerden seçilir; tolerans gerçek değerin sapmasını verir.', 'Dirençler anma güçlerini (genelde ¼ W) aşmamalıdır.'],
-    further: 'Araç çubuğundaki Toleransları uygula ayarını kullanıp aynı değerli birkaç direnci ölç: hepsi biraz farklı çıkacak.',
+    further: 'Ayarlar’daki “Parça toleransları” kutusunu işaretleyip aynı değerli birkaç direnci ölç: hepsi biraz farklı çıkacak.',
   },
 
   // ------------------------------------------------------------------ 1.5

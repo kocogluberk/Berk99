@@ -12,10 +12,11 @@ Windows sürümü kurulumla birlikte yaklaşık **1 GB'lık bir içerik paketi**
 
 | İçerik | Adet | Boyut | Nerede görünür |
 |---|---|---|---|
-| Proje videoları (960×540, 8 s) | 348 | ≈ 500 MB | Projeler → ⓘ ayrıntı |
+| Proje videoları (960×540, 8 s) | 344 | ≈ 500 MB | Projeler → ⓘ ayrıntı |
 | Parça bilgi kartı PDF'leri | 318 | ≈ 105 MB | Parça kartı başlığı → 📄 |
 | Ders PDF'leri | 199 | ≈ 66 MB | Ders → Konu → 📄 |
-| El Kitabı, Tamir, laboratuvar föyü PDF'leri | 124 | ≈ 33 MB | ilgili sayfanın üstü |
+| Laboratuvar föyü PDF'leri | 348 | sonraki derlemede kesinleşir | Projeler → ⓘ ayrıntı |
+| El Kitabı, Tamir ve Soru Bankası PDF'leri | 70 | | ilgili sayfanın üstü |
 | HD dokular (4096/2048 px, PBR) | 43 | ≈ 287 MB | Tezgâh, iç tesisat zemini/duvarı, drone ve robot dünyası |
 
 - **HD dokular** yalnız masaüstünde ve **Yüksek** görüntü kademesinde yüklenir. Telefon, dokunmatik ekran ve düşük kademelerde prosedürel dokular kullanılır.
@@ -25,6 +26,24 @@ Windows sürümü kurulumla birlikte yaklaşık **1 GB'lık bir içerik paketi**
 - **CI:** `build-exe.yml` içeriği dört paralel işte (`content-media`) üretir ve önbellekte tutar; `content` işi dokuları ve manifesti ekler, Windows derlemesi paketi `resources/content` olarak içine alır. İlk çalıştırma birkaç saat sürer; sonrakiler yalnız değişenleri üretir.
 - Electron paketi `arcyra-content://` protokolüyle okur (klasör dışına çıkılamaz); PDF'ler sistemin PDF görüntüleyicisinde açılır.
 - **Not:** taşınabilir (portable) .exe her açılışta kendini geçici klasöre açtığı için içerik paketiyle büyür ve geç açılır; düzenli kullanım için kurulum (NSIS) sürümü önerilir.
+
+## Laboratuvar raporu (🧪) ve sınav modu (📝)
+
+Her projenin (348) ve her dersin (199) bir **laboratuvar föyü** var: amaç, güvenlik, kuram, tasarım hesabı, deneyin yapılışı, beklenen sonuçlar (kuram ve simülasyon), sık yapılan hatalar, rapor soruları, örnek cevaplar ve geliştirme önerileri. Föy derslerde **🧪 Föy** sekmesinde, projelerde kartın ayrıntısında açılır. Derslerin **Özet** sekmesinde ayrıca "Nerede kullanılır?", "Daha ileri" ve dersin projeleri bulunur.
+
+**Laboratuvar raporu yaz** düğmesi föyü doldurulabilir bir rapora çevirir:
+
+- Ölçülen değer yazılınca kurama göre bağıl hata hesaplanır; devredeki ölçü aletlerinin değeri tek dokunuşla alınır.
+- Açık devreden şema, osiloskop, Canlı Ölçümler, seri grafik ve 3B görüntü eklenir.
+- Yazılanlar cihazda saklanır (`devre3b.labs`). Çıktı PDF ya da Word olarak, öğrencinin bilgileriyle alınır.
+
+**Sınav modu** Soru Bankası sekmesindedir. Ders, soru sayısı, zorluk ve süre seçilir:
+
+- Çoktan seçmeli ve tek sayılı hesap soruları kendiliğinden puanlanır (±%3); açık uçlu sorularda öğrenci cevabını çözümle karşılaştırır.
+- Sonuçta 100 üzerinden not, ders ders başarı ve yalnız zayıf konulardan yeni sınav seçeneği vardır. Sınav yarıda kalırsa devam edilir, süre işlemeyi sürdürür.
+- **Kâğıda bas:** antetli soru kâğıdı, ayrı cevap anahtarı, istenirse soru ve şık sırası farklı A ve B kitapçığı.
+
+Dosyalar: `src/labs/` (föyler; biçim `index.js` başında), `src/ui/lab-report.js`, `src/exam/`, `src/ui/exam-view.js`. `tests/labs*.test.js` her föyün yapısını ve simülasyon sütununu, `tests/exam.test.js` puanlamayı ve kâğıdı denetler.
 
 ## Grafik yazdırma (🖨)
 

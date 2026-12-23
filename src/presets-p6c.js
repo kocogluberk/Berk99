@@ -683,9 +683,9 @@ const D = {
   ],
   'Histerezisli alacakaranlık anahtarı (Schmitt)': [
     2,
-    'LDR’li bölücü LM358’in eviren girişine gider; çıkıştan IN+’ya 100 kΩ pozitif geri besleme iki ayrı eşik oluşturur: lamba yaklaşık 8 lx’in altında yanar, ışık 12 lx’i geçmeden sönmez. Alacakaranlıkta titreşmeyen gece lambası.',
+    'LDR’li bölücü LM358’in eviren girişine gider; çıkıştan IN+’ya 100 kΩ pozitif geri besleme iki ayrı eşik oluşturur: lamba yaklaşık 9 lx’in altında yanar, ışık 11 lx’i geçmeden sönmez. Alacakaranlıkta titreşmeyen gece lambası.',
     'l18-osilator',
-    'The LDR divider feeds the LM358’s inverting input; 100 kΩ positive feedback from the output to IN+ creates two separate thresholds: the lamp turns on below about 8 lx and does not turn off until the light exceeds 12 lx. A night light that does not flicker at dusk.',
+    'The LDR divider feeds the LM358’s inverting input; 100 kΩ positive feedback from the output to IN+ creates two separate thresholds: the lamp turns on below about 9 lx and does not turn off until the light exceeds about 11 lx. A night light that does not flicker at dusk.',
     'Twilight switch with hysteresis (Schmitt)',
   ],
   'Pencere karşılaştırıcı (LM393)': [

@@ -303,7 +303,8 @@ export const CS = { Vdd: 12, R1: 1e6, R2: 330e3, RD: 2200, RS: 470, RL: 10000, v
   CS.ro = 1 / ((CS.k / 2) * CS.vov ** 2 * CS.lam);
   CS.Rload = 1 / (1 / CS.RD + 1 / CS.RL + 1 / CS.ro);
   CS.Av = CS.gm * CS.Rload; // baypaslı |A_v|
-  CS.Av0 = (CS.gm * CS.Rload) / (1 + CS.gm * CS.RS); // baypassız |A_v| (r_o ihmal)
+  const rp = 1 / (1 / CS.RD + 1 / CS.RL);
+  CS.Av0 = (CS.gm * rp) / (1 + CS.gm * CS.RS + (CS.RS + rp) / CS.ro); // baypassız |A_v| (r_o dahil tam ifade)
   CS.Rin = par(CS.R1, CS.R2);
 }
 
@@ -1214,7 +1215,7 @@ const CS_REPORT = {
     'Doymada (V_DS > V_GS − V_th): I_D = (k/2)·(V_GS − V_th)²·(1 + λV_DS); kapı akımı sıfır olduğundan V_G = V_DD·R2/(R1 + R2)',
     'Kutuplama denklemi: V_G = V_GS + I_D·R_S → I_D için ikinci derece denklem; R_S geri beslemesi I_D’yi V_th dağılımına karşı kararlı kılar',
     'Küçük sinyal: g_m = k·V_ov = √(2k·I_D), r_o = 1/(λ·I_D)',
-    'Baypaslı: A_v = −g_m·(R_D ∥ R_L ∥ r_o); baypassız: A_v ≈ −g_m·(R_D ∥ R_L)/(1 + g_m·R_S)',
+    'Baypaslı: A_v = −g_m·(R_D ∥ R_L ∥ r_o); baypassız, R = R_D ∥ R_L: A_v = −g_m·R/(1 + g_m·R_S + (R_S + R)/r_o)',
     'Giriş direnci R1 ∥ R2 (kapı yalıtılmış): BJT’ye göre çok büyük, kuplaj kondansatörü küçük seçilebilir',
   ],
   design: [
@@ -1246,7 +1247,7 @@ const CS_REPORT = {
   questions: [
     'Aynı I_D’de BJT’nin g_m’si (I_C/V_T) 2N7000’inkinin kaç katıdır? MOSFET yükselteçlerinin kazancı neden daha düşüktür?',
     'V_th üretimde 0,8–3 V arasında dağılır. R_S = 0 olsaydı V_th’deki 0,1 V’luk değişim I_D’yi ne kadar değiştirirdi? R_S ile karşılaştır.',
-    'Baypassız kazançta r_o’yu da hesaba kat; ölçtüğün değerin kuramdan biraz büyük çıkmasının nedenini tartış.',
+    'Baypassız kazançta r_o’yu R_D ∥ R_L’ye paralel saymak neden yanlış sonuç verir? İki hesabı ölçtüğün değerle karşılaştır.',
     'Girişi 50 mV’a çıkarınca çıkışın iki yarısı neden eşit değildir? I_D = (k/2)(V_ov + v_gs)² açılımından ikinci harmoniği bul.',
     'Bu kat ortak kapılı ya da ortak savaklı (kaynak izleyici) bağlansaydı kazanç ve çıkış direnci ne olurdu?',
   ],
@@ -1452,7 +1453,7 @@ const ID_REPORT = {
     ['τ (%63,2 noktası)', `${fmt(ID.tau * 1000, 0)} ms`, `${fmt(S.id.tau * 1000, 0)} ms`],
   ],
   questions: [
-    'Ölçtüğün K kuramdan biraz küçüktür. Pinin 25 Ω çıkış direnci ve PWM’in simülasyonda ortalamayla modellenmesi bu farkı açıklar mı? Hesapla.',
+    'Ölçtüğün K kuramdan biraz küçüktür. Pinin 25 Ω çıkış direnci bu farkı açıklar mı, yoksa R_y’ye paralel bağlı ölçü aletleri mi? Hesapla.',
     'Yalnız %63,2 noktasından bulunan τ gürültüye neden duyarlıdır? Logaritmik doğru uydurma bunu nasıl azaltır?',
     'Tanıladığın modelle bir PI denetleyiciyi kutup–sıfır götürme yöntemiyle (T_i = τ) tasarla; kapalı çevrim zaman sabitini 0,1 s yapmak için K_p ne olmalı?',
     'Tesiste ölü zaman (ör. 50 ms) olsaydı basamak cevabından nasıl ayırt ederdin? Ziegler–Nichols tepki eğrisi yöntemini açıkla.',

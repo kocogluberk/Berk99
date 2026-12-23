@@ -269,9 +269,11 @@ const OVERLOAD = {
     ...['97', '98', 'T1', 'T2', 'T3', '95', '96'].map((name, i) => ({ x: [-4, -3, -1.5, 0, 1.5, 3, 4][i], z: 8, name })),
   ],
   dynamic: true,
-  defaults: () => ({ setting: 5, tripped: false }),
+  defaults: () => ({ range: 'hi', setting: 5, tripped: false }),
   schema: [
-    { key: 'setting', label: 'Ayar akımı (Ir, kadran)', kind: 'range', unit: 'A', min: 4, max: 6, step: 0.1 },
+    { key: 'range', label: 'Model (ayar aralığı)', kind: 'select', options: [['hi', '4 – 6 A'], ['lo', '0,4 – 0,63 A (küçük motor)']] },
+    { key: 'setting', label: 'Ayar akımı (Ir, kadran)', kind: 'range', unit: 'A', min: 4, max: 6, step: 0.1, when: (c) => c.props.range !== 'lo' },
+    { key: 'setting', label: 'Ayar akımı (Ir, kadran)', kind: 'range', unit: 'A', min: 0.4, max: 0.63, step: 0.01, when: (c) => c.props.range === 'lo' },
     { kind: 'action', label: 'Mavi RESET butonuna bas', action: 'olReset', when: (c) => c.props.tripped },
   ],
   actions: {
@@ -331,7 +333,7 @@ const TIMERELAY = {
   defaults: () => ({ mode: 'on', delay: 5 }),
   schema: [
     { key: 'mode', label: 'Çalışma modu', kind: 'select', options: Object.entries(TR_MODES) },
-    { key: 'delay', label: 'Süre (kadran)', kind: 'select', options: [0.5, 1, 2, 5, 10, 30, 60].map((s) => [s, `${String(s).replace('.', ',')} s`]) },
+    { key: 'delay', label: 'Süre (kadran)', kind: 'select', options: [0.5, 1, 2, 3, 5, 10, 30, 60].map((s) => [s, `${String(s).replace('.', ',')} s`]) },
   ],
   initState: () => ({ v2: 0, t: 0, pw: false, out: false }),
   stamp(ctx, c, st, e) {

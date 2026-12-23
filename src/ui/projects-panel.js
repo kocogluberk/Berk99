@@ -4,6 +4,8 @@ import { projectInfo, filterProjects, LEVEL_NAMES } from '../projects.js';
 import { LESSONS } from '../lessons/index.js';
 import { whenVisible } from './part-thumbs.js';
 import { projectMediaSlot, fillProjectMedia } from '../content/ui.js';
+import { loadProjectLab } from '../labs/index.js';
+import { steps } from '../labs/num.js';
 
 const FAV_KEY = 'devre3b.favProjects';
 const RECENT_KEY = 'devre3b.recentProjects';
@@ -39,8 +41,9 @@ export function upsertMine(list, entry, max = MINE_MAX) {
   return [entry, ...list.filter((e) => e.name !== entry.name)].slice(0, max);
 }
 
-/** Üniversite projelerinin laboratuvar föyü: amaç, kuram, tasarım hesabı, adımlar, beklenen sonuçlar, rapor soruları */
+/** Laboratuvar föyü (proje ve ders): amaç, kuram, tasarım hesabı, adımlar, beklenen sonuçlar, hatalar, rapor soruları */
 export function reportHTML(r) {
+  const ul = (h, xs) => (xs?.length ? `<h5>${h}</h5><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
   const tbl = (rows) =>
     rows?.length > 1
       ? `<div class="pj-rtbl"><table><thead><tr>${rows[0].map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows
@@ -48,20 +51,24 @@ export function reportHTML(r) {
           .map((row) => `<tr>${row.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`)
           .join('')}</tbody></table></div>`
       : '';
-  const ol = (xs) => (xs?.length ? `<ol>${xs.map((x) => `<li>${esc(String(x).replace(/^\d+[.)]\s*/, ''))}</li>`).join('')}</ol>` : '');
+  const ol = (xs) => (xs?.length ? `<ol>${steps(xs).map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '');
   return `<details class="pj-report" open><summary>🧪 Laboratuvar föyü</summary>
     ${r.aim ? `<h5>Amaç</h5><p>${esc(r.aim)}</p>` : ''}
+    ${ul('Güvenlik', r.safety)}
     ${r.theory?.length ? `<h5>Kuram</h5><ul>${r.theory.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${r.design?.length ? `<h5>Tasarım hesabı</h5>${tbl(r.design)}` : ''}
     ${r.procedure?.length ? `<h5>Deneyin yapılışı</h5>${ol(r.procedure)}` : ''}
     ${r.expected?.length ? `<h5>Beklenen sonuçlar</h5>${tbl(r.expected)}` : ''}
+    ${ul('Sık yapılan hatalar', r.errors)}
     ${r.questions?.length ? `<h5>Rapor soruları</h5>${ol(r.questions)}` : ''}
+    ${r.answers?.length ? `<details class="pj-ans"><summary>Örnek cevaplar</summary>${ol(r.answers)}</details>` : ''}
+    ${ul('Projeyi geliştir', r.extend)}
   </details>`;
 }
 
 /**
  * @param root #preset-list
- * @param o { projects, onOpen(p), onGuide(p), onLesson(id), thumb(type), snapshot() → {name, json}, loadJSON(json, name), toast(msg) }
+ * @param o { projects, onOpen(p), onGuide(p), onLesson(id), onReport(name), onQuestions(lessonId), thumb(type), snapshot() → {name, json}, loadJSON(json, name), toast(msg) }
  */
 export function initProjectsPanel(root, o) {
   const byName = new Map(o.projects.map((p) => [p.name, p]));
@@ -116,10 +123,11 @@ export function initProjectsPanel(root, o) {
           ? `<div class="pj-detail">
         ${projectMediaSlot(p.name)}
         ${lesson?.goals?.length ? `<h4>Bu projede öğrenirsin</h4><ul>${lesson.goals.map((g) => `<li>${esc(g.replace(/\*\*|`/g, ''))}</li>`).join('')}</ul>` : ''}
-        ${m.report ? reportHTML(m.report) : ''}
+        <button type="button" class="small primary pj-rep">🧪 Laboratuvar raporu yaz</button>
+        <div class="pj-lab" data-lab="${esc(p.name)}"><p class="hint">Föy yükleniyor…</p></div>
         <h4>Malzeme listesi</h4>
         <div class="pj-parts">${info.parts.map((x) => `<span><b>${x.n}×</b> ${esc(x.name)}</span>`).join('')}</div>
-        ${lesson ? `<button type="button" class="small pj-lesson" data-lesson="${lesson.id}">🎓 İlgili ders: ${esc(lesson.title)} →</button>` : ''}
+        ${lesson ? `<button type="button" class="small pj-lesson" data-lesson="${lesson.id}">🎓 İlgili ders: ${esc(lesson.title)} →</button><button type="button" class="small pj-qs" data-lesson="${lesson.id}">📝 Bu konunun soruları →</button>` : ''}
       </div>`
           : ''
       }
@@ -140,6 +148,17 @@ export function initProjectsPanel(root, o) {
         }),
       );
     }
+  };
+
+  const fillLabs = () => {
+    for (const el of root.querySelectorAll('.pj-lab'))
+      loadProjectLab(el.dataset.lab).then(
+        (r) => {
+          if (r) el.innerHTML = reportHTML(r);
+          else el.remove();
+        },
+        () => (el.innerHTML = '<p class="hint">Föy yüklenemedi.</p>'),
+      );
   };
 
   function renderRecent() {
@@ -176,6 +195,7 @@ export function initProjectsPanel(root, o) {
     $('.pj-groups').innerHTML = html || '<p class="hint pj-empty">Bu filtreyle proje bulunamadı.</p>';
     loadThumbs();
     fillProjectMedia(root);
+    fillLabs();
   }
 
   const render = () => {
@@ -240,6 +260,9 @@ export function initProjectsPanel(root, o) {
       expanded.has(p.name) ? expanded.delete(p.name) : expanded.add(p.name);
       return renderGroups();
     }
+    if (t.closest('.pj-rep') && p) return o.onReport(p.name);
+    const qs = t.closest('.pj-qs');
+    if (qs) return o.onQuestions(qs.dataset.lesson);
     const les = t.closest('.pj-lesson');
     if (les) return o.onLesson(les.dataset.lesson);
     const rc = t.closest('.pj-rchip');

@@ -4,7 +4,7 @@ import { tolerance } from '../parts/util.js';
 import { thermalStep } from './thermal.js';
 import { getPart } from '../parts/index.js';
 
-const SHORT_CIRCUIT_CURRENT = 20; // A
+const SHORT_CIRCUIT_CURRENT = 20; // A (yüksek akımlı kaynak kendi sınırını verir: def.maxCurrent)
 const MAX_STEPS_PER_ADVANCE = 80;
 const MAX_FINE_STEPS = 4000;
 // Newton bir zaman adımında yakınsamazsa adım ikiye bölünüp yeniden denenir (en çok 2^MAX_SPLIT parça).
@@ -345,7 +345,7 @@ export class Simulation {
         power += reports.get(c.id)?.P || 0;
       }
       res.summary = { voltage: V, current: Iout, Req, power, source: src.label };
-      if (Math.abs(Iout) > SHORT_CIRCUIT_CURRENT) {
+      if (Math.abs(Iout) > (def.maxCurrent ?? SHORT_CIRCUIT_CURRENT)) {
         res.warnings.push(`Kısa devre! ${src.label} kaynağından ${Math.abs(Iout).toFixed(1)} A çekiliyor. Bir direnç veya yük ekleyin.`);
         res.shortCircuit = true;
       } else if (Iout === 0 && !net.dynamic) {

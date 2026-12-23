@@ -345,7 +345,7 @@ export function classes(rt, M, L) {
         const v0 = Math.min(maxSpeed, 1 / (0.676 * Math.sqrt(2 / accel)));
         if (s !== 0 && (s !== want || stop >= Math.abs(d))) {
           const nv = Math.sqrt(Math.max(0, v * v - 2 * accel));
-          speed = nv > 0 ? s * nv : d !== 0 ? want * v0 : 0;
+          speed = nv >= v0 ? s * nv : d !== 0 ? want * v0 : 0; // son adımlar en düşük hızla (v0): sıfıra yakın hızda takılmaz
         } else speed = want * (s === 0 ? v0 : Math.min(maxSpeed, Math.sqrt(v * v + 2 * accel)));
       };
       const runSpeed = () => {

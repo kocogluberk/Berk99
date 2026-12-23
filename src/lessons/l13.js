@@ -235,7 +235,7 @@ export const L13 = [
       { q: 'Beyaz baskı neyi gösterir?', options: ['Akım yönünü', 'Parça yerini, adını ve yönünü', 'Gerilimi', 'Hiçbir şeyi'], answer: 1, explain: 'Silkscreen montaj kılavuzudur.' },
     ],
     summary: ['PCB: hazır izler, maske, beyaz baskı.', 'Kablo uçları da lehimlenir.', 'Yönlü parçalara (LED, elektrolitik) dikkat.'],
-    further: 'Projeler → Lehim atölyesi → **555 flaşör kiti**: 18 eklemli daha büyük bir kit.',
+    further: 'Projeler → Lehim atölyesi → **555 flaşör kiti**: 20 eklemli daha büyük bir kit.',
   },
 
   // ------------------------------------------------------------------ 13.5

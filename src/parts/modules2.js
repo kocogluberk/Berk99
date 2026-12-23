@@ -176,7 +176,10 @@ export const PARTS = [
     report(c, st, S) {
       const pw = power(S, 2, 3);
       st.pw = pw;
-      return { V: pw, I: 0, P: 0, segs: st.segs, bright: st.bright };
+      let lit = 0;
+      for (const s of st.segs) for (let b = 0; b < 8; b++) lit += (s >> b) & 1;
+      const I = (Math.max(0, pw) / 5) * (0.002 + lit * 0.002); // stamp ile aynı yük
+      return { V: pw, I, P: pw * I, segs: st.segs, bright: st.bright };
     },
   },
   {
@@ -205,7 +208,10 @@ export const PARTS = [
     report(c, st, S) {
       const pw = power(S, 0, 1);
       st.pw = pw;
-      return { V: pw, I: 0, P: 0, rows: st.rows, intensity: st.intensity };
+      let lit = 0;
+      for (const r of st.rows) for (let b = 0; b < 8; b++) lit += (r >> b) & 1;
+      const I = (Math.max(0, pw) / 5) * (0.003 + lit * 0.004 * ((st.intensity ?? 8) / 15)); // stamp ile aynı yük
+      return { V: pw, I, P: pw * I, rows: st.rows, intensity: st.intensity };
     },
   },
   {

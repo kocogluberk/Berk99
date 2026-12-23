@@ -491,8 +491,8 @@ function parking() {
   W(P(b, '8'), { id: bz.id, t: 0 }, 'orange');
   W(P(b, 'GND'), { id: bz.id, t: 1 }, 'black');
   W(P(b, '13'), { id: r.id, t: 1 }, 'red');
-  W({ id: r.id, t: 0 }, { id: led.id, t: 1 }, 'red');
-  W({ id: led.id, t: 0 }, P(b, 'GND'), 'black');
+  W({ id: r.id, t: 0 }, { id: led.id, t: 0 }, 'red'); // anot dirence, katot GND'ye
+  W({ id: led.id, t: 1 }, P(b, 'GND'), 'black');
   return c;
 }
 

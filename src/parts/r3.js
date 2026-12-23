@@ -517,7 +517,7 @@ const PROTECT = [
     terminals: twoTerm(0.5, ['Anot', 'Katot']),
     nonlinear: true,
     defaults: () => ({ lux: 300 }),
-    schema: [{ key: 'lux', label: 'Ortam ışığı', kind: 'range', unit: 'lx', min: 0, max: 5000, step: 10 }],
+    schema: [{ key: 'lux', label: 'Ortam ışığı', kind: 'range', unit: 'lx', min: 0, max: 5000, step: 1 }],
     stamp(ctx, c, st, e) {
       const [a, k] = e.nodes;
       stampDiode(ctx, a, k, st, 'vd', PHOTO_D);

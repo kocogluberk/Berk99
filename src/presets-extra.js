@@ -597,7 +597,7 @@ void loop() {
     for (int i = 0; i < metin.length(); i++) {
       char ch = metin.charAt(i);
       if (ch == ' ') {
-        delay(BIRIM * 7);
+        delay(BIRIM * 4);   // harf sonundaki 3 birimle birlikte 7 birim
         continue;
       }
       if (ch < 'A' || ch > 'Z') continue;

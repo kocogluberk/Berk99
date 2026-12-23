@@ -806,7 +806,7 @@ function motorStarter() {
   const stop = add('estop', {}, { x: -4, z: 8 });
   const start = add('button', {}, { x: 3, z: 10 });
   const k = add('contactor', { coil: 'ac230' }, { x: 3, z: -2 });
-  const ol = add('overload', { setting: 0.5 }, { x: 11, z: -2 });
+  const ol = add('overload', { range: 'lo', setting: 0.5 }, { x: 11, z: -2 });
   const load = add('e27bulb', { watt: 100 }, { x: 17, z: 4 });
   W(src, 'L', mcb, '1', 'red');
   // kumanda: L → termik 95–96 → stop 11–12 → start ‖ 13–14 → A1, A2 → N

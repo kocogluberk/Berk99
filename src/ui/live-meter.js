@@ -1,4 +1,5 @@
 // Canlı Ölçümler kartı: seçili kanalın gerilimini zaman içinde çizer; gerilim / akım / frekans kutucukları.
+import { lang } from '../i18n.js';
 import { frequency, niceMax, trimWindow, fmtFreq, meterChannels, pinVoltage } from './meter-math.js';
 
 const SPAN = 2; // saniye
@@ -99,16 +100,19 @@ export class LiveMeter {
     const grid = col('--line', '#2c2c30');
     const muted = col('--muted', '#9a9aa2');
     g.clearRect(0, 0, W, H);
-    const L = 64;
     const R = 10;
     const T = 12;
     const B = 34;
     const buf = this.buf;
     const vmax = niceMax(Math.max(1, ...buf.map((s) => Math.abs(s.v))));
     const vmin = buf.some((s) => s.v < -0.05) ? -vmax : 0;
+    // eksen yazıları: devredeki basamak sayısına göre sol pay ("−10,0 V" kırpılmasın)
+    const loc = lang() === 'en' ? 'en-GB' : 'tr-TR';
+    const tick = (v) => `${v.toLocaleString(loc, { minimumFractionDigits: vmax < 100 ? 1 : 0, maximumFractionDigits: vmax < 100 ? 1 : 0 })} V`;
+    g.font = '22px Inter Variable, Inter, sans-serif';
+    const L = Math.ceil(Math.max(g.measureText(tick(vmax)).width, g.measureText(tick(vmin)).width)) + 14;
     const x = (t) => L + ((t - (buf.length ? buf[buf.length - 1].t - SPAN : 0)) / SPAN) * (W - L - R);
     const y = (v) => T + (1 - (v - vmin) / (vmax - vmin)) * (H - T - B);
-    g.font = '22px Inter Variable, Inter, sans-serif';
     g.fillStyle = muted;
     g.strokeStyle = grid;
     g.lineWidth = 1.5;
@@ -122,13 +126,14 @@ export class LiveMeter {
       g.stroke();
       g.textAlign = 'right';
       g.textBaseline = 'middle';
-      g.fillText(`${v.toFixed(1)} V`, L - 8, yy);
+      g.fillText(tick(v), L - 8, yy);
     }
     g.textAlign = 'center';
     g.textBaseline = 'top';
     for (let k = 0; k <= 4; k++) {
       const xx = L + ((W - L - R) * k) / 4;
-      g.fillText(`${Math.round((SPAN * 1000 * k) / 4).toLocaleString('tr-TR')} ms`, Math.min(W - 40, Math.max(L + 20, xx)), H - B + 8);
+      const s = `${Math.round((SPAN * 1000 * k) / 4).toLocaleString(loc)} ms`;
+      g.fillText(s, Math.min(W - 2 - g.measureText(s).width / 2, xx), H - B + 8);
     }
     if (buf.length > 1) {
       g.strokeStyle = accent;

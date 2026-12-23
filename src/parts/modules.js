@@ -270,11 +270,11 @@ export const PARTS = [
     defaults: () => ({}),
     initState: () => ({ steps: 0, phase: null, pw: 0, active: 0 }),
     edgeInputs: () => [0, 1, 2, 3],
-    onEdge(c, st, t, level, sim) {
-      stepUpdate(c, st, sim);
+    onEdge(c, st, t, level, sim, time) {
+      stepUpdate(c, st, sim, time ?? sim.time);
     },
     tick(c, st, sim) {
-      stepUpdate(c, st, sim);
+      stepUpdate(c, st, sim, sim.time);
     },
     stamp(ctx, c, st, e) {
       const n = e.nodes;
@@ -311,7 +311,9 @@ export const PARTS = [
 
 const HALF = ['1000', '1100', '0100', '0110', '0010', '0011', '0001', '1001'];
 
-function stepUpdate(c, st, sim) {
+const STEP_SETTLE = 2e-4; // s: pinler art arda yazılırken oluşan ara desenler (µs) rotoru oynatmaz
+
+function stepUpdate(c, st, sim, now) {
   const net = sim.net;
   if (!net) return;
   const e = net.compNodes.get(c.id);
@@ -319,8 +321,12 @@ function stepUpdate(c, st, sim) {
   const bits = [0, 1, 2, 3].map((i) => sim.nodeLevel(e.nodes[i], 5) ?? 0);
   st.active = bits.reduce((a, b) => a + b, 0);
   st.bits = bits;
-  if (st.pw < 4) return;
-  const idx = HALF.indexOf(bits.join(''));
+  const key = bits.join('');
+  const prev = st.pat;
+  if (!prev || prev.key !== key) st.pat = { key, t: now };
+  // Yalnız yeterince süren desen adım sayılır (kenar geldiğinde bir önceki, tikte şimdiki desen)
+  if (st.pw < 4 || !prev || now - prev.t < STEP_SETTLE) return;
+  const idx = HALF.indexOf(prev.key);
   if (idx < 0) return;
   if (st.phase != null) {
     const d = (idx - st.phase + 8) % 8;

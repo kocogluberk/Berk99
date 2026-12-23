@@ -760,7 +760,7 @@ Servo bas;
 
 long bak(int aci) {                    // 0° sağ, 90° ön, 180° sol
   bas.write(aci);
-  delay(140);                          // servo dönsün, yankı otursun
+  delay(260);                          // 20° → 160° dönüş ≈ 235 ms sürer; servo dursun, sonra ölç
   return mesafe(TRIG, ECHO);
 }
 
@@ -1374,7 +1374,7 @@ function parkingBot() {
 
 ROBOT_CODE.gyro = `// Jiroskopla kare: kaygan zeminde 100 cm’lik kare çiz.
 // Düz gidişte yol enkoderden, yön MPU6050 jiroskobundan (getAngleZ: sola dönüş +, °).
-// Kaygan zeminde yerinde dönerken tekerlekler kayar: enkoder “döndüm” der ama gövde dönmemiştir.
+// Kaygan zeminde yerinde dönerken tekerlekler kayar: enkoderin ölçtüğü açı gövdenin gerçek açısı değildir.
 ${MOTORS}
 #include <Wire.h>
 #include <MPU6050_light.h>

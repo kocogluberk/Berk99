@@ -6,6 +6,7 @@ import { CInterp, coerce, cFormat } from './cinterp.js';
 import { parsePy } from './pyparser.js';
 import { PyInterp, pyObj, str as pyStr, rangeIter, truthy as pyTruthy, typeName } from './pyinterp.js';
 import { piPhysicalToBcm } from './boards.js';
+import { pinNoise } from './noise.js';
 import { cLibraries, pyLibraries, machineI2C, microSsd1306, C_CLASSES } from './libs.js';
 
 export { C_CLASSES };
@@ -326,6 +327,7 @@ export class Runtime {
     this.checkPin(g, line);
     const v = this.read(g);
     const max = 2 ** bits - 1;
+    this.floatRead = v == null; // boştaki pin: randomSeed(analogRead(A0)) kalıbı gürültüyü tohum sayar
     if (v == null) return 0;
     return Math.max(0, Math.min(max, Math.round((v / this.spec.vcc) * max)));
   }
@@ -519,7 +521,9 @@ export class Runtime {
           return hi <= lo ? lo : lo + Math.floor(rt.rand() * (hi - lo));
         },
         randomSeed: ([s]) => {
-          rt.seed = (s >>> 0) || 1;
+          // Boştaki analog pin gerçekte gürültü okur; uygulamada her çalıştırma farklı dizi üretir (testlerde kapalı)
+          rt.seed = s >>> 0 || (rt.floatRead && pinNoise.on && (Math.random() * 2 ** 32) >>> 0) || 1;
+          rt.floatRead = false;
         },
         bitRead: ([v, i]) => (v >> i) & 1,
         bitSet: () => {

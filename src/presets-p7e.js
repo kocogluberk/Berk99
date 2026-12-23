@@ -788,12 +788,15 @@ function tPad() {
 export const TRI = { Vm: 5, f: 50, C: 1e-6, RL: 1000, VD: 0.7 };
 TRI.Rph = Math.round(Math.sqrt(3) / (W50 * TRI.C));
 TRI.Vp = TRI.Vm - TRI.VD;
-TRI.avg = ((3 * Math.sqrt(3)) / (2 * Math.PI)) * TRI.Vp;
+// 1 kΩ yükte akım hiç kesilmez: diyot düşümü periyodun tamamında çıkarılır
+TRI.avg = ((3 * Math.sqrt(3)) / (2 * Math.PI)) * TRI.Vm - TRI.VD;
 /** Geçiş anında iki faz eşit (V_m·sin 30°) ve iki diyot akımı paylaşır */
 TRI.min = TRI.Vm * Math.sin(rad(30)) - TRI.VD;
 TRI.fr = 3 * TRI.f;
-TRI.avg1 = TRI.Vp / Math.PI; // tek faz yarım dalga karşılaştırması
-TRI.rf = Math.sqrt(((1 / 2 + (3 * Math.sqrt(3)) / (8 * Math.PI)) * TRI.Vp ** 2) / TRI.avg ** 2 - 1);
+{
+  const th = Math.asin(TRI.VD / TRI.Vm); // tek faz yarım dalga karşılaştırması: iletim θ₁ … π − θ₁
+  TRI.avg1 = (2 * TRI.Vm * Math.cos(th) - TRI.VD * (Math.PI - 2 * th)) / (2 * Math.PI);
+}
 
 function threePulse() {
   const { c, add, W } = table();
@@ -985,7 +988,7 @@ const CHG_REPORT = {
     '2. CH2’de akım darbelerinin her alternansta yalnız tepe çevresinde aktığını gözle; darbe genişliğini ölç ve 180°’ye oranla.',
     '3. CH2’nin tepe değerinden I_tepe’yi, “V_Rs (ortalama)” multimetresinden I_ort’u, “V_Rs (RMS)”den I_rms’yi hesapla.',
     '4. Akü gerilimini 11 V ve 13 V yaparak (boş ve dolu akü) I_ort ve iletim açısının nasıl değiştiğini tabloya yaz.',
-    '5. R_s’yi 4,7 Ω yap: I_tepe ve I_rms’nin I_ort’tan hızlı arttığını göster; direnç ve diyot ısınmasını yorumla.',
+    '5. R_s’yi 4,7 Ω yap: üç akımın da yaklaşık aynı oranda büyüdüğünü, R_s gücünün (I_rms²·R) ve diyot tepe akımının ne kadar arttığını göster.',
     '6. 2 Ah’lik akünün %20’den %80’e dolma süresini ölçtüğün I_ort ile tahmin et.',
   ],
   expected: [
@@ -1167,7 +1170,7 @@ const SRV_REPORT = {
     'Gerçek bir DC motorda takometre yerine enkoder kullanılırsa hız bilgisi nasıl elde edilir?',
     'g_p’yi artırınca hem ω_n hem ζ değişiyor; ζ’yi sabit tutmak için g_v nasıl ayarlanmalı?',
     'Tesise sürtünme (p″ = a/τ² − b·ṗ) eklenirse sönüm nasıl değişir?',
-    'Bu sistem neden rampa referansını da sıfır kalıcı hatayla izler (tip 2)?',
+    'Tesiste iki integratör var; sistem rampa referansını sıfır hatayla izler mi? Takometre çevriminin sistem tipine etkisini göster ve rampa hatasını hesapla.',
   ],
 };
 
@@ -1371,7 +1374,7 @@ const TRI_REPORT = {
   aim: 'Üç fazlı yıldız kaynağın fazlarını diyotlarla ortak bir yüke bağlayarak üç darbeli (yarım dalga) doğrultucu kurmak; ortalama çıkışı, en küçük değeri ve 3f dalgalanma frekansını hesaplayıp tek fazlı doğrultucuyla karşılaştırmak.',
   theory: [
     'Her an en yüksek gerilimli fazın diyotu iletir; diğerleri ters kutuplanır: çıkış fazların üst zarfıdır',
-    'Bir faz 120° boyunca (30° … 150°) iletir: V_ort = (3√3/2π)·V_p ≈ 0,827·V_p',
+    'Bir faz 120° boyunca (30° … 150°) iletir ve akım hiç kesilmez: V_ort = (3√3/2π)·V_m − V_D ≈ 0,827·V_m − V_D',
     'Geçiş anında iki faz eşit: V_min = V_m·sin 30° − V_D = V_m/2 − V_D',
     'Dalgalanma frekansı 3f (150 Hz): süzgeç tek fazlı yarım dalgaya göre çok daha küçük olabilir',
     'Yük akımının dönüşü nötrdür: nötr iletkeni DC bileşeni taşır',
@@ -1382,11 +1385,11 @@ const TRI_REPORT = {
     ['R_φ ; C_φ', `${fmt(TRI.Rph, 0)} Ω ; ${fmt(TRI.C * 1e6, 0)} µF`, '√3/(ωC): her kat −120°'],
     ['Diyot ; V_D', `1N4148 ; ${fmt(TRI.VD, 1)} V`, 'Birkaç mA’de ileri gerilim'],
     ['R_yük', `${fmt(TRI.RL, 0)} Ω`, `I_ort ≈ ${fmt(TRI.avg, 1)} mA: LM358 çıkışı rahat sürer`],
-    ['V_ort (kuram)', `${fmt(TRI.avg, 2)} V`, `0,827·(V_m − V_D); tek fazlı yarım dalga ${fmt(TRI.avg1, 2)} V`],
+    ['V_ort (kuram)', `${fmt(TRI.avg, 2)} V`, `0,827·V_m − V_D; tek fazlı yarım dalga ${fmt(TRI.avg1, 2)} V`],
   ],
   procedure: [
     '1. CH1 = A fazı, CH2 = yük gerilimi; çıkışın üç fazın üst zarfı olduğunu ve her 20 ms’de üç tepe bulunduğunu göster.',
-    '2. “V_ort (DC)” multimetresini oku ve 0,827·(V_m − V_D) ile karşılaştır.',
+    '2. “V_ort (DC)” multimetresini oku ve 0,827·V_m − V_D ile karşılaştır.',
     '3. CH2’nin en küçük ve en büyük değerini ölç; tepe-tepe dalgalanmayı hesapla.',
     '4. D_B ve D_C’yi sök (tek faz yarım dalga): ortalamanın ve dalgalanmanın nasıl değiştiğini tabloya yaz.',
     '5. Yüke 100 µF paralel bağla; dalgalanmayı ΔV ≈ I/(3f·C) ile karşılaştır.',
@@ -1400,7 +1403,7 @@ const TRI_REPORT = {
     ['Dalgalanma frekansı', `${fmt(TRI.fr, 0)} Hz`, '150 Hz (40 ms’de 6 tepe)'],
   ],
   questions: [
-    'Ortalama değerin kuramdan biraz düşük çıkmasını diyot düşümünün akımla değişmesi ve faz kaydırıcıların hatasıyla açıkla.',
+    'V_ort neden 0,827·(V_m − V_D) değil de 0,827·V_m − V_D ile hesaplanır? Ölçülen değerin bundan biraz yüksek çıkmasını diyot düşümünün akımla değişmesiyle açıkla.',
     'Bu doğrultucunun beslediği trafonun sekonderinde DC akım bileşeni neden sorun yaratır?',
     'Altı darbeli köprü doğrultucuda dalgalanma frekansı ve V_ort nedir? Nötr gerekli midir?',
     'Bir fazın diyotu açık devre olursa çıkış dalga biçimi nasıl değişir? Osiloskopta nasıl tanırsın?',
@@ -1504,7 +1507,7 @@ export const UNI_META = {
   ),
   'Üç fazlı yarım dalga (3 darbeli) doğrultucu': M7(
     'l29-ucfaz',
-    `Op-amp’lı üç faz kaynağı (5 V tepe, 50 Hz) üç 1N4148 ile 1 kΩ yükü besler: çıkış fazların üst zarfı, V_ort ≈ 0,827·(V_m − V_D) ≈ ${fmt(TRI.avg, 2)} V, dalgalanma ${fmt(TRI.fr, 0)} Hz.`,
+    `Op-amp’lı üç faz kaynağı (5 V tepe, 50 Hz) üç 1N4148 ile 1 kΩ yükü besler: çıkış fazların üst zarfı, V_ort ≈ 0,827·V_m − V_D ≈ ${fmt(TRI.avg, 2)} V, dalgalanma ${fmt(TRI.fr, 0)} Hz.`,
     TRI_REPORT,
   ),
   'Nokta kuralı: iki sekonderle orta uçlu tam dalga doğrultucu': M7(
@@ -1561,7 +1564,7 @@ const EN_TEXT = {
   ],
   'Üç fazlı yarım dalga (3 darbeli) doğrultucu': [
     'Three-phase half-wave (3-pulse) rectifier',
-    `An op-amp three-phase source (5 V peak, 50 Hz) feeds a 1 kΩ load through three 1N4148s: the output is the upper envelope of the phases, V_avg ≈ 0.827·(V_m − V_D) ≈ ${fe(TRI.avg, 2)} V, ripple at ${fe(TRI.fr, 0)} Hz.`,
+    `An op-amp three-phase source (5 V peak, 50 Hz) feeds a 1 kΩ load through three 1N4148s: the output is the upper envelope of the phases, V_avg ≈ 0.827·V_m − V_D ≈ ${fe(TRI.avg, 2)} V, ripple at ${fe(TRI.fr, 0)} Hz.`,
   ],
   'Nokta kuralı: iki sekonderle orta uçlu tam dalga doğrultucu': [
     'Dot convention: centre-tapped full-wave rectifier from two secondaries',

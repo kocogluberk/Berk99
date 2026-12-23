@@ -14,6 +14,7 @@ export const LED_COLORS = {
   green: { name: 'Yeşil', vf: 2.2, hex: 0x22ff44 },
   blue: { name: 'Mavi', vf: 3.0, hex: 0x2a6bff },
   white: { name: 'Beyaz', vf: 3.1, hex: 0xf4f7ff },
+  purple: { name: 'Mor', vf: 3.1, hex: 0xa04bff },
 };
 
 const ledParamCache = new Map();

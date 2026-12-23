@@ -1738,7 +1738,7 @@ const UART_REPORT = {
     '2. Programları çalıştır; alıcının seri monitöründe “MERHABA” satırlarını ve eşlik hatası sayısını izle.',
     '3. Analizörde bir çerçeveyi yakala; başlangıç, veri, eşlik ve bitiş bitlerini işaretle ve bit süresini ölç.',
     '4. Vericide BIT_US’yi 833 yap (döngü süresi düzeltmesi yok): hız hatasını hesapla, alıcı hâlâ doğru okuyor mu?',
-    '5. BIT_US’yi 760 yap (%9 hızlı): alıcıda eşlik hataları ve bozuk karakterler görünür; nedenini çerçeve diyagramıyla açıkla.',
+    '5. BIT_US’yi 760 yap (bit 772 µs, yani ≈ %7,4 kısa): alıcıda eşlik hataları ve bozuk karakterler görünür; nedenini çerçeve diyagramıyla açıkla.',
     '6. Vericide eşlik bitini bilerek ters çevir; alıcının her karakteri hatalı saydığını doğrula.',
   ],
   expected: [
@@ -1885,7 +1885,7 @@ const FSK_REPORT = {
     'FSK: “1” ve “0” iki ayrı frekansla gönderilir; genlik sabit olduğundan genlik gürültüsünden ve kazanç değişiminden etkilenmez',
     'Frekans sapması Δf = (f_S − f_M)/2, modülasyon indeksi h = (f_S − f_M)/R_b; Carson bant genişliği ≈ 2(Δf + R_b/2)',
     'Periyot (sıfır geçiş) demodülatörü: her yükselen kenarda son periyot ölçülür, T > (T_M + T_S)/2 ise mark, değilse space',
-    'Karar ancak yeni tonun ilk tam periyodu bitince değişir: çıkış veriden en çok bir periyot kadar gecikir',
+    'Karar ancak yeni tonun ilk tam periyodu ölçülünce değişir: çıkış veriden bir–iki ton periyodu kadar gecikir',
   ],
   design: [
     HDR,
