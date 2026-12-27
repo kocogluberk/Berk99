@@ -68,12 +68,14 @@ export class LiveMeter {
     const ch = this.list?.find((c) => c.id === this.channel);
     const res = sim.result;
     if (!ch || !res) return;
+    const comp = sim.circuit.getComponent(ch.compId);
+    if (!comp) return; // yeni devre açıldı, kanal listesi daha yenilenmedi
     const r = res.comp.get(ch.compId);
     let v = null;
     let i = null;
     if (ch.kind === 'pin') {
       const p = r?.pins?.get(ch.gpio);
-      v = pinVoltage(p, this.getPart(sim.circuit.getComponent(ch.compId)?.type)?.spec?.vcc ?? 5);
+      v = pinVoltage(p, this.getPart(comp.type).spec?.vcc ?? 5);
       i = p?.i ?? null;
     } else if (r) {
       v = r.V ?? null;

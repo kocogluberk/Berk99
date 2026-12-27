@@ -25,6 +25,7 @@ Bütün ekranlar aynı tasarım diline geçti; masaüstü, tablet ve telefonda, 
 - Raspberry Pi ve Pico'nun Python kodu, kod kartında `main.ino` diye adlandırılıyordu; artık `main.py`.
 - Android'de proje açınca panel sahnenin üstünde açık kalıyordu.
 - Tesisat'taki mekân önizlemesinde odanın üst kısmı kesiliyordu; kamera artık odayı bütünüyle gösterir.
+- Başka bir devre açılırken Canlı Ölçümler eski devrenin kanalını okuyup hata verebiliyordu; düzeltildi.
 - Telefonda geniş devrelerin sağ kenarı ekrana değiyordu; kadraj artık devreyi araç çubuğu ile alttaki düğme arasına sığdırır.
 - Cihaz ayrıntısı açılınca sayfa listenin ortasında kalıyordu; Tamir kartları hizasız duruyordu.
 - "Pi mesafe uyarısı" projesinde HC-SR04'ün 5 V'luk ECHO çıkışı 3,3 V'luk pine doğrudan bağlıydı; araya 1 kΩ / 2 kΩ bölücü kondu.
