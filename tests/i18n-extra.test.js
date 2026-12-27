@@ -13,6 +13,7 @@ await i18n.ready();
 test('sayı + kelime ve kalıplı hesap satırları çevrilir', () => {
   assert.equal(i18n.t('17 bölüm'), '17 chapters');
   assert.equal(i18n.t('3 parça ·'), '3 parts ·');
+  assert.equal(i18n.t('32 bölüm · 199 ders'), '32 chapters · 199 lessons');
   const multi = i18n.t('Gerçek akım = (5 − 1.9) / 220 Ω = 14,1 mA\nDirençteki güç = 43,7 mW → 0.125 W direnç yeterli');
   assert.match(multi, /^Actual current = \(5 − 1\.9\) \/ 220 Ω = 14,1 mA\nPower in the resistor = 43,7 mW/);
 });
