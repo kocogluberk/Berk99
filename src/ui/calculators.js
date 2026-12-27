@@ -365,16 +365,8 @@ export class ToolsPanel {
     this.root = root;
     this.opts = opts;
     this.vals = {};
-    this.calcs = opts.calcs || CALCS;
-    if (opts.storageKey) {
-      try {
-        this.vals = JSON.parse(localStorage.getItem(opts.storageKey) || '{}') || {};
-      } catch {
-        this.vals = {};
-      }
-    }
-    this.open = new Set([opts.firstOpen || this.calcs[0].id]);
-    this.active = [...this.open][0];
+    this.calcs = CALCS;
+    this.open = new Set([this.calcs[0].id]);
     this.render();
   }
 
@@ -397,14 +389,14 @@ export class ToolsPanel {
       ['openGlossary', 'book', 'Sözlük', 'Elektronik terimlerin kısa anlamları'],
       ['openFormulas', 'sigma', 'Formül kartları', 'Sık kullanılan formüller, yazdırılabilir'],
     ].filter(([k]) => this.opts[k]);
-    const extra = !tiles.length ? '' : `<div class="tool-tiles">${tiles
+    const extra = `<div class="tool-tiles">${tiles
       .map(([k, ic, name, desc]) => `<button type="button" class="tool-tile" data-open="${k}"><span class="tt-ico">${ICON[ic]}</span><b>${name}</b><small>${desc}</small></button>`)
       .join('')}</div>
       <h3 class="tools-h">Hesaplayıcılar</h3>`;
     this.root.innerHTML = `<div class="tools">
-      <h2 class="pane-title">${esc(this.opts.title || 'Araçlar')}</h2>
+      <h2 class="pane-title">Araçlar</h2>
       ${extra}
-      <p class="hint">${this.opts.hint || 'Hesaplayıcılar formülü ve ara adımları gösterir. Bir parça seçiliyken sonucu tek tıkla ona uygulayabilirsin. Değerleri <code>4k7</code>, <code>100n</code>, <code>2,2M</code> gibi yazabilirsin.'}</p>
+      <p class="hint">Hesaplayıcılar formülü ve ara adımları gösterir. Bir parça seçiliyken sonucu tek tıkla ona uygulayabilirsin. Değerleri <code>4k7</code>, <code>100n</code>, <code>2,2M</code> gibi yazabilirsin.</p>
       ${this.calcs.map(
         (c) => `<details class="calc" data-id="${c.id}" ${this.open.has(c.id) ? 'open' : ''}>
         <summary><span class="calc-ico">${ICON[c.icon] || c.icon}</span>${esc(c.title)}</summary>
@@ -414,77 +406,26 @@ export class ToolsPanel {
           <div class="calc-out"></div>
         </div></details>`,
       ).join('')}
-      ${this.opts.footer || ''}
     </div>`;
     this.root.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => this.opts[b.dataset.open]()));
     for (const d of this.root.querySelectorAll('details.calc')) {
       const calc = this.calcs.find((c) => c.id === d.dataset.id);
-      // açık ama önizlemede gösterilmeyen bir kısmın başlığına tıklamak onu kapatmaz, öne alır
-      d.querySelector('summary').addEventListener('click', (e) => {
-        if (!d.open || this.active === calc.id || !this.opts.onUpdate) return;
-        e.preventDefault();
-        this.active = calc.id;
+      d.addEventListener('toggle', () => {
+        if (!d.open) return void this.open.delete(calc.id);
+        this.open.add(calc.id);
         this.update(calc, d);
       });
-      d.addEventListener('toggle', () => {
-        if (d.open) this.open.add(calc.id);
-        else this.open.delete(calc.id);
-        // açılan hesaplayıcı önizlemede gösterilir; kapanınca açık kalan son hesaplayıcıya dönülür
-        if (d.open) this.active = calc.id;
-        else if (this.active === calc.id) this.active = [...this.open].pop() || null;
-        const a = this.active && this.root.querySelector(`details.calc[data-id="${this.active}"]`);
-        if (a) this.update(this.calcs.find((c) => c.id === this.active), a);
-        else this.opts.onUpdate?.(null, null, null);
-      });
-      d.querySelectorAll('[data-k]').forEach((inp) => {
-        inp.addEventListener('input', () => {
-          this.active = calc.id;
-          // seçim başka alanları doldurabilir (ör. armatür modeli → ışık akısı ve güç)
-          const fill = calc.fields.find((f) => f.k === inp.dataset.k)?.fills?.(inp.value, (k) => d.querySelector(`[data-k="${k}"]`)?.value);
-          if (fill) for (const [k, val] of Object.entries(fill)) {
-            const t = d.querySelector(`[data-k="${k}"]`);
-            if (t) t.value = val;
-          }
-          this.update(calc, d);
-        });
-        inp.addEventListener('focus', () => {
-          if (this.active === calc.id) return;
-          this.active = calc.id;
-          this.update(calc, d);
-        });
-      });
-      // alan düğmesi (ör. oda planını çiz): değerleri okur, dönüşte alanları doldurup yeniden hesaplar
-      d.querySelectorAll('[data-act]').forEach((b) =>
-        b.addEventListener('click', (e) => {
-          e.preventDefault();
-          const f = calc.fields.find((x) => x.k === b.dataset.act);
-          const vals = {};
-          d.querySelectorAll('[data-k]').forEach((inp) => (vals[inp.dataset.k] = inp.value));
-          f?.action?.run(vals, (patch) => {
-            for (const [k, val] of Object.entries(patch)) {
-              const t = d.querySelector(`[data-k="${k}"]`);
-              if (t) t.value = val;
-            }
-            this.active = calc.id;
-            this.update(calc, d);
-          });
-        }),
-      );
+      d.querySelectorAll('[data-k]').forEach((inp) => inp.addEventListener('input', () => this.update(calc, d)));
       this.update(calc, d);
     }
   }
 
   fieldHTML(c, f) {
     const v = this.vals[c.id]?.[f.k] ?? f.def;
-    if (f.kind === 'hidden') return `<input type="hidden" data-k="${f.k}" value="${esc(v)}"/>`;
     if (f.kind === 'select')
-    {
-      // seçenekler düz [değer, ad] ya da gruplu { group, options: [[değer, ad], …] } olabilir
-      const opt = ([ov, on]) => `<option value="${ov}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(on)}</option>`;
-      const body = f.options.map((o) => (Array.isArray(o) ? opt(o) : `<optgroup label="${esc(o.group)}">${o.options.map(opt).join('')}</optgroup>`)).join('');
-      const act = f.action ? `<button type="button" class="small calc-act" data-act="${f.k}">${f.action.icon ? ICON[f.action.icon] : ''} ${esc(f.action.label)}</button>` : '';
-      return `<label class="pfield">${esc(f.label)}${act ? `<span class="calc-sel-act"><select data-k="${f.k}">${body}</select>${act}</span>` : `<select data-k="${f.k}">${body}</select>`}</label>`;
-    }
+      return `<label class="pfield">${esc(f.label)}<select data-k="${f.k}">${f.options
+        .map(([ov, on]) => `<option value="${ov}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(on)}</option>`)
+        .join('')}</select></label>`;
     return `<label class="pfield">${esc(f.label)}<span class="r-num"><input type="text" data-k="${f.k}" value="${esc(v)}" spellcheck="false" autocomplete="off"/><span>${esc(f.unit || '')}</span></span></label>`;
   }
 
@@ -492,13 +433,6 @@ export class ToolsPanel {
     const vals = {};
     d.querySelectorAll('[data-k]').forEach((inp) => (vals[inp.dataset.k] = inp.value));
     this.vals[calc.id] = vals;
-    if (this.opts.storageKey) {
-      try {
-        localStorage.setItem(this.opts.storageKey, JSON.stringify(this.vals));
-      } catch {
-        /* depolama yok */
-      }
-    }
     let res;
     try {
       res = calc.run(vals);
@@ -513,8 +447,6 @@ export class ToolsPanel {
       btn = `<button type="button" class="small ${ok ? 'primary' : ''}" data-apply="1" ${ok ? '' : 'disabled'} title="${ok ? `${esc(sel.label)} parçasına uygula` : `Önce sahnede bir ${res.apply.type === 'resistor' ? 'direnç' : 'kondansatör'} seç`}">↳ ${esc(res.apply.label)}${ok ? ` → ${esc(sel.label)}` : ''}</button>`;
     }
     out.innerHTML = res.html + btn;
-    if (this.opts.onUpdate) for (const x of this.root.querySelectorAll('details.calc')) x.classList.toggle('shown', x.dataset.id === this.active);
-    if (calc.id === this.active) this.opts.onUpdate?.(calc, vals, res);
     out.querySelector('[data-apply]')?.addEventListener('click', () => {
       const s = this.opts.selected?.();
       if (s && s.type === res.apply.type) this.opts.apply?.(s, res.apply.props);

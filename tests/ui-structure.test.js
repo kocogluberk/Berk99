@@ -18,7 +18,7 @@ test('çalışma alanı: okuma sekmeleri geniş, tezgâh sekmeleri bölünmüş 
   // tercih varsayılanı ezer; çekmece kapalıyken sahne hiç kapanmaz
   assert.equal(workspaceClasses('qbank', { full: { qbank: false } })['ws-split'], true);
   for (const tab of Object.keys(READING)) assert.equal(workspaceClasses(tab, { drawer: false })['ws-read'], false, tab);
-  for (const tab of ['lib', 'presets', 'form', 'tools', 'install']) {
+  for (const tab of ['lib', 'presets', 'form', 'tools']) {
     const c = workspaceClasses(tab, { full: { [tab]: true } });
     assert.equal(c['ws-read'] || c['ws-split'], false, tab);
   }

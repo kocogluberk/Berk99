@@ -43,8 +43,6 @@ import { openContextMenu } from './ui/context-menu.js';
 import { openDatasheet } from './ui/datasheet.js';
 import { explainHTML } from './ui/explain.js';
 import { ToolsPanel } from './ui/calculators.js';
-import { INSTALL_CALCS, INSTALL_HINT, INSTALL_SAFETY } from './ui/install-calcs.js';
-import { RoomSim } from './ui/room-sim.js';
 import { Guide } from './ui/guide.js';
 // Seyrek açılan pencereler ilk kullanımda yüklenir (başlangıç hızlanır; mobilde bellek azalır)
 const lazy = (load) => {
@@ -387,7 +385,7 @@ function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
 // ------------------------------------------------------------------ sol panel: sekmeler
 
 // raydaki sırayla: tezgâh | öğren | saha | araçlar
-const TABS = ['lib', 'presets', 'form', 'lessons', 'qbank', 'devices', 'install', 'handbook', 'repair', 'tools'];
+const TABS = ['lib', 'presets', 'form', 'lessons', 'qbank', 'devices', 'handbook', 'repair', 'tools'];
 // ana 3B sahne şu an görünmüyorsa çizilmesin (şema, mekân önizlemesi, okuma düzeni, robot/drone penceresi)
 const hiddenBy = new Set();
 function occlude(who, on) {
@@ -488,18 +486,6 @@ const lessons = new LessonPanel($('#pane-lessons'), {
     editCode(b);
   },
 });
-// Tesisat: iç aydınlatma ve elektrik tesisatı hesapları (değerler hatırlanır)
-// girilen değerlerle mekân önizlemesi (masaüstünde sahne alanında, Android yatayda panelin yanında, telefonda panelin içinde)
-const roomSim = new RoomSim({ pane: $('#pane-install'), stage: $('#stage'), setup: $('#setup'), app: $('#app'), isPhone: () => mobileUI.isPhone(), occlude: (on) => occlude('room', on), t });
-const installTools = new ToolsPanel($('#pane-install'), {
-  calcs: INSTALL_CALCS,
-  title: t('İç aydınlatma ve tesisat'),
-  hint: INSTALL_HINT,
-  footer: INSTALL_SAFETY,
-  storageKey: 'devre3b.install',
-  onUpdate: (calc, vals, res) => roomSim.update(calc, vals, res),
-});
-roomSim.sync();
 // Araçlar: hesaplayıcılar (seçili parçaya uygula)
 var tools = new ToolsPanel($('#pane-tools'), {
   openGlossary: () => openGlossary(),
@@ -3742,7 +3728,6 @@ const palette = initPalette({
     for (const d of DEVICES) find('Cihazlar', ICON.device, t(d.name), () => (openPanel('devices'), devices.open(d.id)), '', d.summary);
     for (const lv of QB_LEVELS) find('Sorular', ICON.quiz, `${t('Seviye')} ${lv.n}: ${t(lv.title)}`, () => (openPanel('qbank'), qbank.openLevel(lv.n)));
     for (const c of tools.calcs) find('Hesaplayıcılar', ICON[c.icon] || ICON.sigma, t(c.title), () => (openPanel('tools'), tools.show(c.id)));
-    for (const c of installTools.calcs) find('Tesisat hesapları', ICON[c.icon] || ICON.house, t(c.title), () => (openPanel('install'), installTools.show(c.id)));
     items.push({ group: t('Komutlar'), icon: ICON.sigma, label: t('Formül kartları'), run: () => tools.opts.openFormulas() });
     items.push({ group: t('Komutlar'), icon: ICON.book, label: t('Sözlük'), run: () => openGlossary() });
     if (workspace.canToggle) items.push({ group: t('Komutlar'), icon: ICON.layout, label: t(workspace.reading ? 'Tezgâhı yanda göster' : 'Okuma alanını genişlet'), run: () => workspace.toggle() });

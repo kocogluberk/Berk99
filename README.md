@@ -24,7 +24,6 @@ Bütün ekranlar aynı tasarım diline geçti; masaüstü, tablet ve telefonda, 
 - Google Drive bağlı değilken proje adının yanında yeşil "eşitlendi" noktası görünüyordu.
 - Raspberry Pi ve Pico'nun Python kodu, kod kartında `main.ino` diye adlandırılıyordu; artık `main.py`.
 - Android'de proje açınca panel sahnenin üstünde açık kalıyordu.
-- Tesisat'taki mekân önizlemesinde odanın üst kısmı kesiliyordu; kamera artık odayı bütünüyle gösterir.
 - Başka bir devre açılırken Canlı Ölçümler eski devrenin kanalını okuyup hata verebiliyordu; düzeltildi.
 - Telefonda geniş devrelerin sağ kenarı ekrana değiyordu; kadraj artık devreyi araç çubuğu ile alttaki düğme arasına sığdırır.
 - Cihaz ayrıntısı açılınca sayfa listenin ortasında kalıyordu; Tamir kartları hizasız duruyordu.
@@ -38,16 +37,16 @@ Bütün ekranlar aynı tasarım diline geçti; masaüstü, tablet ve telefonda, 
 
 ## İçerik paketi: proje videoları, çevrimdışı PDF'ler, HD dokular (yalnız masaüstü)
 
-Windows sürümü kurulumla birlikte yaklaşık **1 GB'lık bir içerik paketi** getirir (videolar hariç ~515 MB). Paket olmadan (web, Android) uygulama aynen çalışır; ilgili düğmeler ve videolar yalnız gizlenir. Ayarlar → **İçerik paketi** satırı yüklü içeriği ve boyutu gösterir.
+Windows sürümü kurulumla birlikte yaklaşık **570 MB'lık bir içerik paketi** getirir (videolar hariç ~310 MB). Paket olmadan (web, Android) uygulama aynen çalışır; ilgili düğmeler ve videolar yalnız gizlenir. Ayarlar → **İçerik paketi** satırı yüklü içeriği ve boyutu gösterir.
 
 | İçerik | Adet | Boyut | Nerede görünür |
 |---|---|---|---|
-| Proje videoları (960×540, 8 s) | 348 | ≈ 500 MB | Projeler → ⓘ ayrıntı |
+| Proje videoları (960×540, 8 s) | 348 | ≈ 260 MB | Projeler → ⓘ ayrıntı |
 | Parça bilgi kartı PDF'leri | 322 | ≈ 105 MB | Parça kartı başlığı → 📄 |
 | Ders PDF'leri | 199 | ≈ 66 MB | Ders → Konu → 📄 |
 | Laboratuvar föyü PDF'leri | 352 | sonraki derlemede kesinleşir | Projeler → ⓘ ayrıntı |
 | El Kitabı, Tamir ve Soru Bankası PDF'leri | 70 | | ilgili sayfanın üstü |
-| HD dokular (4096/2048 px, PBR) | 43 | ≈ 287 MB | Tezgâh, iç tesisat zemini/duvarı, drone ve robot dünyası |
+| HD dokular (4096/2048 px, PBR) | 25 | ≈ 110 MB | Tezgâh, drone ve robot dünyası |
 
 - **HD dokular** yalnız masaüstünde ve **Yüksek** görüntü kademesinde yüklenir. Telefon, dokunmatik ekran ve düşük kademelerde prosedürel dokular kullanılır.
 - **Üretim:** `npm run content` (vite build → `scripts/content/textures.py` → `scripts/content/gen.cjs`). Videolar ve PDF'ler uygulamanın kendisi tarafından deterministik olarak çizilir, ffmpeg ile kodlanır. Üretim artımlıdır: yalnız değişen proje/ders/parça yeniden üretilir.
@@ -542,27 +541,6 @@ Sol raydaki **Cihazlar** sekmesi (Android'de alt çubukta) günlük hayattaki 16
 ## Ad değişikliği: Pinova → Arcyra (v1.13.1)
 
 Uygulamanın adı **Arcyra** oldu (Pinova adı başka bir kuruluşça kullanıldığı için). Pencere başlığı, logo yazısı, Windows kurulum dosyaları (`Arcyra-<sürüm>-…exe`), Android uygulama adı, dışa aktarılan şema/PDF/SPICE başlıkları ve sertifika güncellendi. Uygulama kimliği ve kayıtlı veriler değişmedi: eski sürümün üzerine kurulur, projeler ve ilerleme korunur.
-
-## Tesisat sekmesi (v1.13.0)
-
-Sol raydaki **Tesisat** sekmesi (Android'de alt çubukta) ev ve küçük işyeri iç tesisatı için ön hesaplar yapar. Her hesap formülü ve ara adımları gösterir, girilen değerler bir sonraki açılışta hatırlanır.
-
-- **Mekân tasarımı (tek kısım):** oda ölçüleri ve şekli, mekân türü, armatür modeli ve prizler aynı yerde ayarlanır; önizlemedeki oda bunlarla birlikte güncellenir. Armatür sayısı lümen yöntemiyle önerilir (hedefin %90'ı kabul edilir; tam ızgara için fazladan armatür eklenmez, 5 armatür 3 + 2 gibi sıralara dağılır); avize dekoratif ana armatür sayılır ve odaya bir tane konur (≈ 25 m² başına bir), eksik ışık için ek armatür önerilir. Priz sayısı oda türü ve alana göre konutta yaygın asgari donanımla önerilir (ör. 20 m² salon 4, 11 m² yatak odası 3, banyo 1, koridor 1–2; mutfakta yalnız tezgâh prizleri). İkisi de elle girilebilir; hedefin altında ya da çok üstünde kalınca uyarı çıkar. Konut hedefleri: salon 150 lx, mutfak 200 lx, yatak odası 100 lx, çocuk odası 150 lx, çalışma odası 300 lx (masaya masa lambası). Önizlemedeki **🔍💡 / 🔍🔌** düğmeleri seçili armatürü ya da prizi odadan çıkmadan yakından gösterir; tekrar basınca oda bırakıldığı açıdan geri gelir.
-- **Linye planlayıcı:** aydınlatma, priz ya da özel hat için toplam güç, akım, sigorta (B10/B16…), kablo kesiti ve gerilim düşümü; linye başına lamba/priz sayısı uyarıları.
-- **Kablo kesiti ve gerilim düşümü:** tek/üç faz, bakır/alüminyum; Ib ≤ In ≤ Iz kuralı ve %e sınırına göre en küçük uygun kesit, tüm adayların tablosuyla.
-- **Daire talep gücü:** kurulu güç, eşzamanlılık (ilk 8 kW %60, kalanı %40), akım ve ana sigorta.
-- **Enerji tüketimi ve fatura:** günlük/aylık/yıllık kWh ve TL; akkor, halojen ya da tasarruflu lambadan LED'e geçince yıllık tasarruf.
-- **Armatür bilgisi:** 11 tür (gömme downlight, LED panel, plafonyer, spot, ray spot, sarkıt, etanj, LED şerit, avize, UFO, aplik) ve yaklaşık 30 model; güç, ışık akısı, renk sıcaklığı, CRI, IP, ışın açısı ve ölçü tablosu, artı/eksi yanlar, montaj notları Mekân tasarımında seçili modelin altındaki açılır kutuda. Model seçilince değerler forma dolar, ışın açısı hesaba katılır ve uygunsuz seçimlerde uyarı çıkar.
-- **Priz bilgisi (Mekân tasarımında açılır kutu):** topraklı, çocuk korumalı, ikili, USB'li, IP44, sıva üstü IP54, CEE 230 V / 400 V, tezgâh içi açılır, TV ve data prizi; standart, koruma, montaj yüksekliği ve kullanım ipuçları.
-- **3B mekân önizlemesi:** girilen değerlerle oda yanda canlandırılır: armatürün akısı ve ışın açısıyla hesaplanan ışık ve gölgeler, parke/seramik/beton zemin, kapı, pencere ve oda türüne göre mobilya. **🔌 Tesisat** düğmesi duvarları saydamlaştırır; aydınlatma, priz, klima, fırın ve TV/data hatları renkli olarak tesisat bölgelerinden (tavandan ve yerden 15–45 cm şeritler, köşe ve kapı kenarında dikey inişler) geçer, göstergede kesit, sigorta ve metraj yazar. Armatür ve priz katalogları da göz hizasından, priz kasa/mekanizma/çerçeve parçalarıyla gösterilir.
-- **Oda şekli ve plan çizimi:** Mekân tasarımında **Oda şekli** dikdörtgen, L, T, U ya da **Çizilmiş plan** seçilir. **✏️ Planı çiz** penceresinde duvarlar sürüklenerek taşınır (5 cm ızgara), seçili duvarın boyu yazılır, **＋ Girinti** ile duvara niş/girinti eklenir, **⇤ Düzle** girintiyi kaldırır; köşeler 90°'dir. Kaydedince uzunluk ve genişlik planın dış ölçüsü olur; bu ölçüler değiştirilince plan orantılı ölçeklenir. Hesap planın gerçek alanıyla yapılır (oda indeksi k = 2·A / (hm·P)); armatürler planın dikdörtgen bölümlerine alanlarıyla orantılı dağıtılır (1 m'den dar nişlere armatür konmaz), ısı haritası yalnız plan içinde çizilir. 3B önizlemede zemin, tavan ve her duvar plana göre kurulur; kapı en öndeki ön duvara, pencere en arkadaki arka duvara, tablo / antreden gelen hat kapının yanındaki duvara, klima en uzun sağ duvara gelir. Tesisat güzergâhları duvarları köşe köşe izler, tavandaki lamba hattı plan dışına çıkmaz; eşyalar plan içinde aynı kurallarla yerleşir. Eğik (90° olmayan) duvarlar henüz desteklenmez.
-- **Mekânda yürüme:** Önizlemedeki **🚶 Yürü** düğmesi kamerayı göz hizasına (1,62 m; 🧒 ile çocuk boyu 1,10 m) indirir ve odaya kapıdan girilmiş gibi başlatır. Masaüstünde W A S D / ok tuşlarıyla yürünür (Shift koşar, ←/→ döner), fareyle sürükleyerek etrafa bakılır, zemine tıklanınca oraya yürünür. Telefonda sol alttaki joystick ile yürünür, ekran sürüklenerek bakılır, dokunulan yere gidilir; yürüme kipi telefonda tam ekran açılır (⛶ ile masaüstünde de). Duvarlardan ve eşyalardan geçilmez (halıların üstünden geçilir), duvar ve eşya kenarı boyunca kayılır; L/T/U ve çizilmiş planlarda da plan dışına çıkılmaz. Yürürken **Tesisat** açılıp kabloların duvardan nereden geçtiğine içeriden bakılabilir. Esc ya da **Çık** önceki görünüme döner.
-- **Sigorta kutusunun yeri:** Elektrik İç Tesisleri Yönetmeliği md. 51'e göre dağıtım tablosu merdiven başı gibi ortak alana değil, ait olduğu bağımsız bölümün içine konur. Önizlemede daire tablosu yalnız **Antre / koridor** mekânında girişin yanında (ve tek mekânlı işyerlerinde: mağaza, atölye, depo) durur. Salon, yatak/çocuk/çalışma odası, mutfak, banyo ve sınıfta tablo yoktur; hatlar antredeki tablodan duvar içinden üst tesisat bölgesindeki geçiş buatına gelir.
-- **Eşya ekleme:** **🛋 Eşyalar → ＋ Eşya ekle** ile 74 modellik katalogdan odaya eşya konur: oturma (üçlü/ikili/köşe kanepe, berjer, sallanan sandalye, bank, puf, armut koltuk), masa ve sandalye (orta/yan sehpa, 4 ve 6 kişilik yemek takımı, yuvarlak masa, konsol, sandalye, çalışma masası, ofis ve oyun koltuğu), yatak odası (çift/tek kişilik yatak, ranza, makyaj masası, komodin, şifonyer, gardırop, boy aynası), çocuk (bebek beşiği, mama sandalyesi, oyuncak sandığı), depolama (kitaplık, küp raf, camlı vitrin, büfe, TV ünitesi, ayakkabılık, portmanto, yazıcı dolabı), mutfak (mutfak adası, bar taburesi), beyaz eşya ve elektrikli cihazlar (buzdolabı, ocaklı fırın, çamaşır/bulaşık/kurutma makinesi, derin dondurucu, salon tipi klima, vantilatör, hava temizleyici, şömine, robot süpürge, hoparlör), hobi ve dekor (piyano, gitar, akvaryum, koşu bandı, kondisyon bisikleti, spor matı, lambader, bitki, halılar, çamaşır sepeti, çöp kovası) ve duvar eşyaları (tablo, saat, raf, ayna, duvar dolabı, askılık, aplik, mantar pano, duvara monte TV). Eklenen eşya aynı kurallarla ilk uygun boş yere konur; **🗑 Kaldır** (ya da Del) seçili eşyayı odadan çıkarır.
-- **Eşya düzenleme:** seçili eşyanın ana rengi **🎨** ile değiştirilir, boyutu **−/＋** ile %60–160 arasında ölçeklenir (büyüyen eşya çakışırsa en yakın uygun yere kayar, yer yoksa büyümez), **⧉ Çoğalt** yanına aynı renk ve boyutta bir kopya koyar, **↺** rengi ve boyutu ilk haline döndürür. Renk ve boyut da yerleşimle birlikte saklanır.
-- **Zemin ve duvar rengi:** **🎨 Renkler** panelinden 14 zemin (meşe, ceviz, açık, beyaz ve koyu ahşap, gri laminat, açık/koyu/mavi seramik, mermer, terrakota, beton, bej ve gri halıfleks) ve 16 duvar boyası ya da serbest renk seçilir; duvar fayans da yapılabilir. Seçim oda türüne göre bu cihazda saklanır, **↺ Varsayılan** oda türünün kendi kaplamasına döndürür.
-- **Eşya yerleşimi ve taşıma:** mobilya kurallarla yerleşir: eşyalar birbirine girmez; kapının açılma alanı, pencerenin önü, sigorta kutusu, zayıf akım kutusu ve anahtarın önü boş kalır (pencere altına yalnız alçak eşya ve radyatör gelir). **🛋 Eşyalar** ile eşyalar sürüklenir (duvar eşyaları duvar boyunca kayar), **⟳ Döndür** (ya da R) 90° çevirir, **↺ Sıfırla** ilk yerleşime döndürür. Geçersiz yere bırakılan eşya nedenini yazarak (ör. "kapının önü") son uygun yerine döner; yerler oda türüne göre bu cihazda saklanır.
-- Altta güvenlik notları (kaçak akım rölesi, topraklama, banyo). Hesaplar öğrenme ve ön boyutlandırma içindir; gerçek tesisatı yetkili elektrikçi yapmalıdır.
 
 ## Marka (v1.12.0, ad v1.13.1, logo v1.14.0)
 

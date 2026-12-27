@@ -9,7 +9,6 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hdTexture, hdAllowed, releaseHD, applyHD, restoreProcedural, _resetHD } from '../src/content/textures.js';
 import { _resetContentCache } from '../src/content/index.js';
-import { FLOORS, FLOOR_SIZE } from '../src/ui/room-props.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -36,7 +35,7 @@ test('manifest var ama malzeme yoksa null (resim yüklenmeye çalışılmaz)', a
   await withFetch(
     async () => {
       assert.equal(await hdTexture('floor', 'walnut'), null);
-      assert.equal(await hdTexture('wall', 'plaster'), null);
+      assert.equal(await hdTexture('world', 'grass'), null);
       assert.equal(await hdTexture('floor', 'oak'), null, 'normal/rough eksik kayıt kullanılmaz');
     },
     async () => ({ ok: true, json: async () => manifest }),
@@ -70,7 +69,7 @@ test('applyHD / restoreProcedural malzemeyi geri döndürür', async () => {
   assert.equal(m.color.getHex(), 0x123456);
 });
 
-test('paket yokken drone dünyası ve tesisat zemin malzemeleri hatasız kurulur', async () => {
+test('paket yokken drone dünyası hatasız kurulur', async () => {
   await withFetch(async () => {
     const { setWorldTier } = await import('../src/models/real/textures.js');
     setWorldTier('high');
@@ -78,22 +77,22 @@ test('paket yokken drone dünyası ve tesisat zemin malzemeleri hatasız kurulur
     const w = buildFlyWorld([], [{ X: 0, Y: 0, r: 1, kind: 'home' }]);
     assert.ok(w.group.children.length > 0);
     await new Promise((r) => setTimeout(r, 20)); // bekleyen HD istekleri sessizce null'a düşer
-    for (const k of Object.keys(FLOORS)) assert.ok(FLOORS[k]().isMaterial, k);
   }, () => Promise.reject(new TypeError('yok')));
 });
 
-test('textures.py: index biçimi, bütün zemin anahtarları, artımlı üretim, dikişsizlik', { timeout: 180000 }, () => {
+test('textures.py: index biçimi, sahnelerin kullandığı dokular, artımlı üretim, dikişsizlik', { timeout: 180000 }, () => {
   const tmp = mkdtempSync(join(tmpdir(), 'hdtex-'));
   const out = join(tmp, 'textures');
   const py = join(ROOT, 'scripts/content/textures.py');
   try {
     const run = (...a) => execFileSync('python3', ['-I', py, '--out', out, '--size', '64', '--jobs', '1', ...a], { encoding: 'utf8' });
-    run('--only', 'floor', '--only', 'wall', '--only', 'bench/table', '--only', 'world/grass');
+    run('--only', 'floor', '--only', 'bench/table', '--only', 'bench/plywood', '--only', 'world');
     const idx = JSON.parse(readFileSync(join(out, 'index.json'), 'utf8'));
-    // tesisat zeminlerinin her biri birebir
-    assert.deepEqual(Object.keys(idx.floor).sort(), Object.keys(FLOOR_SIZE).sort());
-    for (const [k, e] of Object.entries(idx.floor)) assert.equal(e.tile_m, FLOOR_SIZE[k], `${k} tile_m = FLOOR_SIZE`);
-    assert.ok(idx.wall.plaster && idx.wall.tile);
+    // robot pistlerinin zeminleri (robot-world.js HD_FLOOR) pakette var
+    const hd = readFileSync(join(ROOT, 'src/ui/robot-world.js'), 'utf8').match(/const HD_FLOOR = \{(.+)\};/)[1];
+    const used = [...hd.matchAll(/\['(\w+)', '(\w+)'/g)];
+    assert.ok(used.length >= 4);
+    for (const [, g, n] of used) assert.ok(idx[g]?.[n], `${g}/${n}`);
     assert.ok(idx.bench.table_dark && idx.bench.table_light, 'masa: tema başına albedo');
     assert.equal(idx.bench.table_dark.normal, idx.bench.table_light.normal, 'ortak normal');
     for (const g of Object.values(idx))
@@ -127,7 +126,7 @@ for p in sys.argv[1:]:
     edge=np.mean(np.abs(a[:,0]-a[:,-1]))+np.mean(np.abs(a[0,:]-a[-1,:]))
     r.append(edge/max(inner,1e-6))
 print(json.dumps(r))`,
-        ...['floor/oak', 'floor/marble', 'floor/concrete', 'wall/plaster', 'world/grass'].map((k) => join(out, k, 'albedo.jpg')),
+        ...['floor/oak', 'bench/plywood', 'world/concrete', 'world/vinyl', 'world/grass'].map((k) => join(out, k, 'albedo.jpg')),
       ],
       { encoding: 'utf8' },
     );

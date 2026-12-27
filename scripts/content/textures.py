@@ -264,69 +264,6 @@ def grid_tiles(c, nx, ny, grout, bevel=0.002, jitter_px=0):
     return np.broadcast_to(tid, shape), np.broadcast_to(de, shape).astype(F), np.broadcast_to(fu, shape), np.broadcast_to(fv, shape), cw, ch
 
 
-def ceramic(c, p):
-    """Seramik / porselen / mermer / terrakota karo: derz, karo başına renk farkı, sır dalgası, damar."""
-    nx = p['n']
-    tid, de, fu, fv, cw, ch = grid_tiles(c, nx, p.get('ny', nx), p['grout'])
-    rr = c.rng
-    nT = nx * p.get('ny', nx)
-    tv = rr.normal(0, 1, nT).astype(F)
-    tilt_x = rr.normal(0, 1, nT).astype(F) * 0.0002
-    tilt_y = rr.normal(0, 1, nT).astype(F) * 0.0002
-    base = hexc(p['color'])
-    k = 1 + p.get('var', 0.03) * tv[tid]
-    mott = c.noise(0.004, 0.3, 1.2)
-    k = k + p.get('mott', 0.02) * mott
-    col = shade(np.broadcast_to(base, de.shape + (3,)), k)
-    kind = p.get('kind', 'glaze')
-    vein = np.zeros_like(de)
-    if p.get('veins', 0) > 0:
-        # karo başına kaydırılmış damar alanı (her karo ayrı damar)
-        n1 = c.noise(0.08, 2.0, 2.4)
-        wv = np.sin(2 * math.pi * (3 * c.x + c.y) / c.tile + 1.3 * n1)  # akan, çapraz damar (periyodik)
-        sh = rr.integers(0, c.N, (nT, 2))
-        yy = (np.arange(c.N)[:, None] + sh[tid, 0]) % c.N
-        xx = (np.arange(c.N)[None, :] + sh[tid, 1]) % c.N
-        f = np.broadcast_to(wv, n1.shape)[yy, xx]
-        vein = np.exp(-((f / p.get('vein_w', 0.06)) ** 2))
-        fine = np.sin(2 * math.pi * (-3 * c.x + 5 * c.y) / c.tile + 1.0 * c.noise(0.06, 1.5, 2.4))
-        vein = np.maximum(vein, 0.4 * np.exp(-((np.broadcast_to(fine, n1.shape)[yy, xx] / 0.025) ** 2)))
-        vein *= p['veins']
-        col = mix(col, hexc(p.get('vein_col', '#8b8a86')), vein)
-        cloud = c.noise(0.02, 0.6, 1.2)[yy, xx]
-        col = shade(col, 1 + 0.025 * cloud)
-    if p.get('speck', 0) > 0:
-        sp = c.noise(c.px, 0.002, 0.2)
-        col = mix(col, hexc(p.get('speck_col', '#ffffff')), sstep(1.6, 2.4, sp) * p['speck'])
-        col = mix(col, hexc(p.get('speck_col2', '#000000')), sstep(1.8, 2.6, -sp) * p['speck'])
-    pits = 0
-    if kind == 'clay':
-        cl = c.noise(0.002, 0.08, 1.0)
-        col = shade(col, 1 + 0.06 * cl)
-        pits = sstep(2.2, 2.8, c.noise(c.px, 0.0015, 0.2))
-        col = shade(col, 1 - 0.25 * pits)
-        edge = 1 - sstep(0.0, 0.03, de)
-        col = shade(col, 1 - 0.08 * edge)
-    g = p['grout'] / 2
-    bev = p.get('bevel', 0.0015)
-    gm = 1 - sstep(g - c.px * 0.5, g + c.px * 0.5, de)
-    edge = 1 - sstep(g, g + bev, de)
-    gn = c.noise(c.px, 0.003, 0.5)
-    gcol = shade(np.broadcast_to(hexc(p['grout_col']), de.shape + (3,)), 1 + 0.08 * gn)
-    col = mix(col, gcol, gm)
-    col = shade(col, 1 - 0.1 * edge * (1 - gm))
-    wave = c.noise(0.02, 0.4, 1.5)
-    h = (tilt_x[tid] * (fu - cw / 2) / cw + tilt_y[tid] * (fv - ch / 2) / ch + 0.00003 * wave).astype(F)
-    if kind == 'clay':
-        h = h + 0.0001 * c.noise(0.0008, 0.02, 0.8) - 0.0004 * pits
-    h = h - 0.0012 * np.sqrt(np.clip(edge, 0, 1)) - 0.002 * gm + 0.0001 * gn * gm
-    rough = p['rough'] + 0.03 * mott + (0.9 - p['rough']) * gm + 0.15 * vein * p.get('vein_rough', 0)
-    if kind == 'clay':
-        rough = rough + 0.1 * pits
-    ao = np.clip(1 - 0.45 * gm - 0.2 * edge, 0, 1) * cavity(c, h, 0.003, 300)
-    return dict(albedo=col, height=h, rough=rough, ao=ao)
-
-
 def concrete(c, p):
     """Beton: büyük ölçekli leke, kum taneleri, gözenek, kenarı yuvarlak derz kesiği (isteğe bağlı)."""
     base = hexc(p['color'])
@@ -359,84 +296,6 @@ def concrete(c, p):
         h = h + 0.00025 * br
         col = shade(col, 1 + 0.02 * br)
     ao = cavity(c, h, 0.002, 600)
-    return dict(albedo=col, height=h, rough=rough, ao=ao)
-
-
-def carpet(c, p):
-    """Halıfleks: ilmek sıraları (tufting), ilmek başına iplik tonu, ince lif."""
-    g = p.get('gauge', 0.0026)
-    nx = max(1, round(c.tile / g))
-    ny = max(1, round(c.tile / (g * 1.15)))
-    u = c.x / (c.tile / nx)
-    v = c.y / (c.tile / ny)
-    shift = (np.floor(v) % 2) * 0.5
-    uu = u + shift
-    iu = np.floor(uu).astype(np.int32) % nx
-    iv = np.floor(v).astype(np.int32) % ny
-    lid = iv * nx + iu
-    loop = (np.sin(math.pi * frac(uu)) * np.sin(math.pi * frac(v))) ** 0.7
-    rr = c.rng
-    tones = rr.normal(0, 1, nx * ny).astype(F)
-    pal = [hexc(x) for x in p['yarns']]
-    pick = rr.integers(0, len(pal), nx * ny)
-    pal_a = np.stack(pal)
-    col = pal_a[pick[lid]]
-    fib = c.noise(c.px * 0.8, 0.002, 0.4, ax=3, rot=0.6)
-    big = c.noise(0.05, 1.0, 1.2)
-    col = shade(col, (1 + 0.05 * tones[lid]) * (0.72 + 0.28 * loop) * (1 + 0.04 * fib + 0.025 * big))
-    h = (0.0018 * loop + 0.00015 * fib).astype(F)
-    rough = 0.93 + 0.04 * fib
-    ao = np.clip(0.55 + 0.45 * loop, 0, 1)
-    return dict(albedo=col, height=h, rough=rough, ao=ao, nstr=0.6)
-
-
-def plaster(c, p):
-    """Sıva / boya (boyanabilir: açık gri, renk uygulamada çarpılır): yumuşak dalga, serpme sıva tepecikleri."""
-    base = hexc(p['color'])
-    lo = c.noise(0.1, 1.5, 1.4)
-    blobs = c.noise(0.0015, 0.03, 0.9)
-    knock = sstep(0.4, 1.1, blobs)
-    sand = c.noise(c.px, 0.0012, 0.2)
-    col = shade(np.broadcast_to(base, lo.shape + (3,)), 1 + 0.012 * lo + 0.012 * knock + 0.01 * sand)
-    h = (0.0006 * knock + 0.00004 * sand + 0.0002 * lo).astype(F)
-    rough = p.get('rough', 0.9) - 0.06 * knock + 0.03 * sand
-    return dict(albedo=col, height=h, rough=rough, ao=None)
-
-
-def brick(c, p):
-    """Tuğla duvar: yarım kaydırmalı sıralar, harç, tuğla başına ton, kırık kenar."""
-    nx, ny = p['nx'], p['ny']
-    cw, ch = c.tile / nx, c.tile / ny
-    v = c.y / ch
-    row = np.floor(v).astype(np.int32)
-    shift = (row % 2) * 0.5
-    u = c.x / cw + shift
-    i = np.floor(u).astype(np.int32)
-    fu = (u - i) * cw
-    fv = (v - row) * ch
-    N = c.N
-    bid = np.broadcast_to((row % ny) * nx + (i % nx), (N, N))
-    rough_edge = c.noise(0.004, 0.05, 1.1) * 0.0008
-    de = np.minimum(np.minimum(fu, cw - fu), np.minimum(fv, ch - fv)) + rough_edge
-    m = p['mortar'] / 2
-    rr = c.rng
-    nb = nx * ny
-    pal = np.stack([hexc(x) for x in p['colors']])
-    bc = pal[rr.integers(0, len(pal), nb)]
-    bt = rr.normal(0, 1, nb).astype(F)
-    col = bc[bid] * (1 + 0.07 * bt[bid])[..., None]
-    sp = c.noise(0.001, 0.03, 0.9)
-    col = shade(col, 1 + 0.07 * sp)
-    burn = sstep(1.0, 2.0, c.noise(0.01, 0.12, 1.0))
-    col = shade(col, 1 - 0.18 * burn)
-    mm = 1 - sstep(m - c.px, m + c.px, de)
-    mcol = shade(np.broadcast_to(hexc(p['mortar_col']), mm.shape + (3,)), 1 + 0.08 * c.noise(c.px, 0.004, 0.4))
-    col = mix(col, mcol, mm)
-    edge = 1 - sstep(m, m + 0.004, de)
-    h = (0.0004 * sp - 0.006 * mm - 0.002 * edge * (1 - mm)).astype(F)
-    h = h + 0.0002 * c.noise(c.px, 0.003, 0.4)
-    rough = 0.85 + 0.05 * sp + 0.05 * mm
-    ao = np.clip(1 - 0.5 * mm - 0.2 * edge, 0, 1) * cavity(c, h, 0.004, 120)
     return dict(albedo=col, height=h, rough=rough, ao=ao)
 
 
@@ -756,27 +615,8 @@ def pcb(c, p):
 S2, S4 = 2048, 4096
 WOOD_P = dict(plen=0.7)
 SPECS = {
-    # ---- floor: room-props.js FLOORS anahtarları; tile_m = FLOOR_SIZE (UV ölçeği aynen kalır)
+    # ---- floor: robot süpürgenin ev odası (robot-world.js HD_FLOOR)
     'floor/oak': (wood, 2.0, S4, dict(WOOD_P, rows=10, early='#c99d6c', late='#97673f', pore_col='#6e4a2a', ringf=150, pores=0.8, knots=0.12)),
-    'floor/walnut': (wood, 2.0, S4, dict(WOOD_P, rows=10, early='#7f553a', late='#4c2f1f', pore_col='#3a2416', ringf=130, pores=0.6, hue=0.03, tone=0.1, rough=0.42)),
-    'floor/lightwood': (wood, 2.0, S4, dict(WOOD_P, rows=12, early='#e0c49a', late='#c9a274', ringf=170, pores=0.25, ringc=0.7, knots=0.08, rough=0.48)),
-    'floor/whitewood': (wood, 2.0, S4, dict(WOOD_P, rows=10, early='#e8dfd1', late='#cdbfa9', pore_col='#a3957f', ringf=150, pores=0.7, ringc=0.8, tone=0.04, rough=0.5)),
-    'floor/greywood': (wood, 2.0, S4, dict(rows=10, plen=1.0, early='#a7a39b', late='#878279', pore_col='#6c6860', ringf=150, pores=0.5, tone=0.05, hue=0.005, rough=0.5, bevel=0.001, bevel_d=0.0005)),
-    'floor/ebony': (wood, 2.0, S4, dict(WOOD_P, rows=10, early='#4d3f37', late='#2c231e', pore_col='#1f1814', ringf=150, pores=0.5, tone=0.08, rough=0.4, seam_col='#120c08')),
-    'floor/tile': (ceramic, 2.4, S4, dict(n=4, grout=0.003, color='#d4d1cb', var=0.025, grout_col='#aaa79f', rough=0.22, veins=0.25, vein_col='#9c9a95', vein_w=0.05)),
-    'floor/tiledark': (ceramic, 2.4, S4, dict(n=4, grout=0.003, color='#606268', var=0.03, grout_col='#323336', rough=0.28, speck=0.5, speck_col='#8a8c92', speck_col2='#3c3d42')),
-    'floor/tileblue': (ceramic, 2.4, S4, dict(n=4, grout=0.003, color='#79a1bf', var=0.04, mott=0.035, grout_col='#d8d8d2', rough=0.16)),
-    'floor/marble': (ceramic, 3.2, S4, dict(n=4, grout=0.0015, color='#efede8', var=0.015, grout_col='#d8d5cf', rough=0.1, veins=0.75, vein_col='#8a8984', vein_w=0.07, vein_rough=0.5, bevel=0.0008)),
-    'floor/terracotta': (ceramic, 1.6, S4, dict(n=4, grout=0.008, color='#b0623f', var=0.07, mott=0.05, grout_col='#9a9184', rough=0.72, kind='clay', bevel=0.004)),
-    'floor/concrete': (concrete, 3.0, S4, dict(color='#8f9297', rough=0.5, joint=True, stain=0.6, stain_gloss=1)),
-    'floor/carpet': (carpet, 1.5, S4, dict(yarns=['#cdb99b', '#c2ad8c', '#d6c5aa', '#b9a283'])),
-    'floor/carpetgrey': (carpet, 1.5, S4, dict(yarns=['#7d8087', '#6f7279', '#8b8e95', '#5f6268'])),
-    # ---- wall
-    'wall/plaster': (plaster, 1.5, S2, dict(color='#efeeeb')),
-    'wall/tile': (ceramic, 1.2, S2, dict(n=4, grout=0.002, color='#e2e7e9', var=0.012, grout_col='#c8ccce', rough=0.1, bevel=0.002)),
-    'wall/brick': (brick, 1.2, S2, dict(nx=5, ny=16, mortar=0.01, mortar_col='#b9b2a4', colors=['#9c4a32', '#a65638', '#8a3f2b', '#b0603f', '#7e3a28'])),
-    'wall/wood_panel': (wood, 1.0, S2, dict(rows=10, ends=False, early='#d9b88a', late='#b48552', ringf=120, pores=0.2, knots=0.25, rough=0.5, bevel=0.003, bevel_d=0.003, vertical=True)),
-    'wall/concrete': (concrete, 2.4, S2, dict(color='#a9aaa8', rough=0.75, pores=1.6, stain=0.4)),
     # ---- bench (tezgâh): masa (koyu/açık tema albedosu, ortak normal/pürüz), kesme matı, antistatik mat, deri altlık
     'bench/table': (table, 0.2032, S4, dict()),
     'bench/cutting_mat': (cutting_mat, 0.3, S2, dict()),

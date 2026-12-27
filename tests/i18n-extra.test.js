@@ -13,10 +13,19 @@ await i18n.ready();
 test('sayı + kelime ve kalıplı hesap satırları çevrilir', () => {
   assert.equal(i18n.t('17 bölüm'), '17 chapters');
   assert.equal(i18n.t('3 parça ·'), '3 parts ·');
-  assert.equal(i18n.t('aralık 1,67 × 2 m · kenara 0,83 / 1 m'), 'spacing 1,67 × 2 m · to wall 0,83 / 1 m');
-  assert.equal(i18n.t('Aylık (30 gün) = 72 kWh × 3 TL = 216 TL').includes('Monthly'), true);
-  const multi = i18n.t('P = 6 × 15 W = 90 W\nSigorta: I ≤ In → B10 A · kablo taşıma akımı 17,5 A ≥ 10 A');
-  assert.match(multi, /Breaker: I ≤ In → B10 A · cable ampacity 17,5 A ≥ 10 A/);
+  const multi = i18n.t('Gerçek akım = (5 − 1.9) / 220 Ω = 14,1 mA\nDirençteki güç = 43,7 mW → 0.125 W direnç yeterli');
+  assert.match(multi, /^Actual current = \(5 − 1\.9\) \/ 220 Ω = 14,1 mA\nPower in the resistor = 43,7 mW/);
+});
+
+test('Araçlar hesaplayıcılarının başlığı, alanları ve sonuç satırları çevrilir', async () => {
+  const { CALCS } = await import('../src/ui/calculators.js');
+  const out = [];
+  for (const c of CALCS) {
+    const html = c.run(Object.fromEntries(c.fields.map((f) => [f.k, f.def]))).html.replace(/<svg[\s\S]*?<\/svg>/g, '');
+    const lines = [c.title, c.hint || '', ...c.fields.map((f) => f.label), ...html.split(/<[^>]*>/)].map((s) => s.trim());
+    for (const s of lines) if (/[a-zçğıöşü]{3}/i.test(s) && i18n.t(s) === s) out.push(`${c.id}: ${s}`);
+  }
+  assert.deepEqual(out, []);
 });
 
 test('kalıp tablosunda iki taraftaki # sayısı eşit', () => {

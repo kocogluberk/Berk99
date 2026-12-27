@@ -176,7 +176,7 @@ const LABS = {};
       'Pilli aletlerin ve powerbank’lerin koruma devresi, kısa devrede çıkışı elektronik olarak keser.',
     ],
     extend: [
-      'Tesisat sekmesinde bir priz hattı için sigorta ve kablo kesiti seçimini incele; “sigorta kabloyu korur” sözünü açıkla.',
+      'El Kitabı’nın “Hızlı başvuru” bölümündeki araçla bir priz hattı için kablo kesiti ve sigorta seçimini incele; “sigorta kabloyu korur” sözünü açıkla.',
       'Kaçak akım rölesinin sigortadan farkını El Kitabı’ndan araştır: hangisi insanı, hangisi kabloyu korur?',
       'Ders 1.5’te pilin iç direncini ölçmeyi öğrendikten sonra buraya dön ve kısa devre akımını o ölçümden tahmin et.',
     ],
@@ -634,7 +634,7 @@ const LABS = {};
     extend: [
       'Evindeki bir çoklu prize takılı cihazların güçlerini toplayıp 230 V’ta çektikleri akımı hesapla; prizin üstünde yazan sınırla karşılaştır.',
       'Ders 2.5’te bu üç ampulün önüne bir seri direnç konduğunu düşün: kollar artık bağımsız kalır mı?',
-      'Tesisat sekmesindeki eş zamanlılık katsayısını oku; neden bütün cihazların akımı doğrudan toplanmaz?',
+      'El Kitabı’nın “Dağıtım panosu” bölümünde eşzamanlılık katsayısını oku; neden bütün cihazların akımı doğrudan toplanmaz?',
     ],
   };
 }
@@ -1405,7 +1405,7 @@ const LABS = {};
       'Çamaşır makinesinin kapak kilidi ve asansör kapıları “hepsi kapalıysa çalış” koşulunu seri anahtarlarla sağlar.',
     ],
     extend: [
-      'Tesisat sekmesindeki vavien ve ara anahtarlı tesisat şemalarını bu devreyle karşılaştır.',
+      'El Kitabı’nın “Anahtar, priz ve aydınlatma bağlantıları” bölümündeki vavien ve ara anahtar şemalarını bu devreyle karşılaştır.',
       'Ders 6.1’de aynı koşulları mantık kapılarıyla kurduğunda XNOR kapısının ampul tablosunu verdiğini göster.',
       'Reed anahtarı Ders 6.5’teki gibi Arduino’ya bağlayıp kapının kaç kez açıldığını saydır.',
     ],

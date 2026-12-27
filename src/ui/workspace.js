@@ -2,7 +2,6 @@
 //  - Tezgâh:  Parçalar, Projeler, Oluştur, Araçlar → panel + sahne + şerit + bilgi sütunu
 //  - Okuma:   El Kitabı, Sorular, Cihazlar, Tamir → panel bütün genişliği kaplar; "Tezgâhı yanda göster" ile bölünür
 //  - Dersler: bölünmüş başlar (uygulama sahnede yapılır), istenirse bütün genişliğe açılır
-//  - Tesisat: panel + mekân önizlemesi (devre şeridi ve bilgi sütunu gizli)
 import { ICON } from './icons.js';
 
 const KEY = 'devre3b.workspace';
@@ -14,8 +13,7 @@ export function workspaceClasses(tab, { full = {}, drawer = true, empty = false 
   const readable = tab in READING;
   const isFull = readable && drawer && (full[tab] ?? READING[tab]);
   return {
-    'wide-left': readable || tab === 'install',
-    'install-open': tab === 'install',
+    'wide-left': readable,
     'ws-read': isFull,
     'ws-split': readable && drawer && !isFull,
     'ws-lib': tab === 'lib' && drawer,
