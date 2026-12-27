@@ -2,7 +2,7 @@
 // BME280, SHT31, AHT20, BMP180, MAX30102, MPU9250, AS5600, APDS9960, GP2Y1010, MQ-3, JSN-SR04T, SEN0189, PH-4502C,
 // ZMPT101B, SCT-013, CCS811. I2C modüllerin Arduino kütüphane bağlamaları src/mcu/r5c-libs.js içinde.
 // Dışa aktarımlar kayıt dosyalarına bağlıdır (parts/index.js, datasheets.js, prices.js, i18n.js, ui/library.js).
-import { clamp, stampNumeric, softmax } from './util.js';
+import { clamp, stampNumeric, softmax, echoOut, echoDone } from './util.js';
 import { row, power, drive, digitalOut, analogSensor, inputOf } from './v9.js';
 import { gearCoef, gearCommit } from './basic.js';
 
@@ -362,12 +362,14 @@ export const PARTS = [
     desc: 'Kablolu, su geçirmez tek dönüştürücülü (verici + alıcı aynı) ultrasonik mesafe sensörü: 25 – 450 cm, ≈ 40 kHz. HC-SR04 ile aynı TRIG/ECHO zamanlaması (cm = µs / 58), fakat tek dönüştürücünün çınlaması yüzünden ≈ 25 cm kör bölgesi var. Su deposu seviyesi, otopark ve dış ortam için. NewPing ya da pulseIn ile okunur.',
     terminals: row(['5V', 'TRIG', 'ECHO', 'GND'], -1),
     prunable: true,
+    drives: [[2, 0]], // ECHO, HIGH iken besleme gerilimindedir
     defaults: () => ({ distance: 100 }),
     schema: [{ key: 'distance', label: 'Hedef mesafesi', kind: 'range', unit: 'cm', min: 5, max: 600, step: 1 }],
     stamp(ctx, c, st, e) {
       load(ctx, e.nodes[0], e.nodes[3], 0.008, 5);
-      ctx.g(e.nodes[2], e.nodes[3], 1 / 10000); // ECHO boşta LOW
+      echoOut(ctx, st, e.nodes[2], e.nodes[0], e.nodes[3]);
     },
+    commit: echoDone,
     report(c, st, S) {
       return { V: power(S, 0, 3), I: 0, P: 0, distance: c.props.distance };
     },

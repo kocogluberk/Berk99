@@ -6,6 +6,35 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Arayüz yenilemesi
+
+Bütün ekranlar aynı tasarım diline geçti; masaüstü, tablet ve telefonda, koyu ve açık temada aynı kurallar geçerli.
+
+- **Çalışma alanı sekmeye göre değişir (masaüstü):** *Parçalar*, *Projeler*, *Oluştur* ve *Araçlar* açıkken sahne geniş kalır. *Dersler*'de anlatım ve sahne yan yanadır. *Sorular*, *Cihazlar*, *El Kitabı* ve *Tamir* tam genişlikte okuma düzeninde açılır; metin satırları okunabilir uzunlukta kalır. Panelin kenarındaki ince tutamak düzeni değiştirir, seçim sekme başına hatırlanır.
+- **İçindekiler** okuma düzeninde solda sabit durur ve okuduğun bölümü işaretler. Her sekme kaldığın yerden açılır; içindeki bir sayfayı açınca baştan başlar.
+- **Simgeler:** düğmelerde emoji yerine tek kalemden çıkmış çizgi simgeler var (`src/ui/icons.js`). Cihaz, eşya ve rozet kataloglarındaki resimler bilerek duruyor.
+- **Boş tezgâh** ne yapılacağını söyler: hazır proje aç, parça ekle; bir ders açıksa o dersin başlangıç devresini kur.
+- **Komut paleti (`Ctrl+K`)** parça, proje, ders, cihaz, El Kitabı bölümü ve aracı birlikte arar; son kullandıkların başta çıkar.
+- **Yardım (`?`)** masaüstünde klavye kısayollarını, telefonda dokunma hareketlerini gösterir.
+- **Sahne:** masanın kenarı ufukta yumuşakça kaybolur; açık temada sert kenar görünmez.
+- **Telefon:** alt çubukta beş düğme var; öteki sekmeler *Daha fazla* menüsünde.
+
+**Aynı işte düzelen hatalar**
+
+- Google Drive bağlı değilken proje adının yanında yeşil "eşitlendi" noktası görünüyordu.
+- Raspberry Pi ve Pico'nun Python kodu, kod kartında `main.ino` diye adlandırılıyordu; artık `main.py`.
+- Android'de proje açınca panel sahnenin üstünde açık kalıyordu.
+- Tesisat'taki mekân önizlemesinde odanın üst kısmı kesiliyordu; kamera artık odayı bütünüyle gösterir.
+- Telefonda geniş devrelerin sağ kenarı ekrana değiyordu; kadraj artık devreyi araç çubuğu ile alttaki düğme arasına sığdırır.
+- Cihaz ayrıntısı açılınca sayfa listenin ortasında kalıyordu; Tamir kartları hizasız duruyordu.
+- "Pi mesafe uyarısı" projesinde HC-SR04'ün 5 V'luk ECHO çıkışı 3,3 V'luk pine doğrudan bağlıydı; araya 1 kΩ / 2 kΩ bölücü kondu.
+
+**Simülatör**
+
+- **5 V → 3,3 V uyarısı:** ESP32, Pico, Raspberry Pi gibi 3,3 V'luk bir kartın pinine fazla gerilim gelince güvenlik modu uyarır ve nasıl düzeltileceğini yazar. Kısa darbeler ve PWM de yakalanır. Mühendislik analizindeki kural denetimi aynı hatayı devreyi çalıştırmadan bulur.
+- **SPICE dışa aktarma:** toprağı 0 V'ta olmayan 78xx regülatör ve 555, ngspice'ta yanlış çözülüyordu; düzeltildi.
+- **TCA9548A arkasındaki ekranlar:** I2C çoklayıcının kanallarına bağlı LCD ve OLED ekranlar çalışır; aynı adresli iki ekran ayrı içerik gösterir.
+
 ## İçerik paketi: proje videoları, çevrimdışı PDF'ler, HD dokular (yalnız masaüstü)
 
 Windows sürümü kurulumla birlikte yaklaşık **1 GB'lık bir içerik paketi** getirir (videolar hariç ~515 MB). Paket olmadan (web, Android) uygulama aynen çalışır; ilgili düğmeler ve videolar yalnız gizlenir. Ayarlar → **İçerik paketi** satırı yüklü içeriği ve boyutu gösterir.
@@ -39,6 +68,7 @@ Windows sürümü kurulumla birlikte yaklaşık **1 GB'lık bir içerik paketi**
 - **Değişken adımlı çözücü:** bu parçalar bir sonraki anahtarlama anını çözücüye bildirir (`nextStep`); adım tam o ana kilitlenir. Böylece görev oranı ve tepe akımı adım boyundan bağımsız hesaplanır. Devre gerçek zamandan yavaş akar (durum çubuğunda *Yavaşlatıldı* ve ms olarak zaman).
 - **Ölçü aletleri** ekranda gerçekteki gibi ortalamayı gösterir; darbeleri osiloskop (µs/bölme) ve **Mühendislik analizi → Geçici hal** gösterir. **Zorlanma** analizi diyot akımını ortalama değerle (I_F(AV)) karşılaştırır.
 - **Projeler:** LM2575 ile 12 → 5 V, MC34063A ile 5 → −12 V, UC3843 ile 12 → 18 V yükseltici, TL494 ile 24 → 5…15 V ayarlı düşürücü. Hepsinin tam laboratuvar föyü var; föydeki simülasyon değerleri testte yeniden ölçülür (`tests/presets-smps.test.js`).
+- **SPICE karşılığı:** dört entegrenin de davranış modeli netlist'e yazılır (`src/export/spice-smps.js`), yani ngspice karşılaştırması bu devrelerde de çalışır. Hazır dört projede ortalama çıkış gerilimi farkı %0,2'nin altında; LM2575 sınırının üstünde yüklenince (1,5 Ω) fark %5,5'e çıkar.
 - **Sınır:** transformatörlü (flyback, yarım köprü) kaynak kurulmadı; bobin doyumu, çekirdek kaybı ve hat endüktansı hesaplanmaz.
 
 ## Laboratuvar raporu (🧪) ve sınav modu (📝)
@@ -64,7 +94,7 @@ Dosyalar: `src/labs/` (föyler; biçim `index.js` başında), `src/ui/lab-report
 Uygulamadaki ölçüm ve analiz grafikleri aynı pencereden yazdırılır: osiloskop, Bode, mantık analizörü, seri çizici, Canlı Ölçümler, Veri laboratuvarı, Mühendislik analizi, robot telemetrisi, drone tasarım/PID/uçuş kaydı grafikleri ve ders, El Kitabı, Soru Bankası şekilleri (şeklin köşesindeki 🖨).
 
 - **Sayfa:** A4, A3, Letter; yatay/dikey; sayfa başına 1, 2, 3, 4 ya da 6 grafik; canlı önizleme.
-- **Görünüm:** renkli ya da siyah-beyaz (seriler çizgi biçimiyle ayrılır), çizgi kalınlığı, ızgara.
+- **Görünüm:** renkli ya da siyah-beyaz (seriler çizgi biçimiyle ayrılır; ders şekillerindeki eğriler de), çizgi kalınlığı, ızgara.
 - **Tablolar:** en küçük, en büyük, tepeden tepeye, ortalama, RMS; istenirse 20 ya da 50 noktalı değer tablosu.
 - **Antet:** başlık, hazırlayan, kurum/ders, not. 📌 ile tutulan grafik sonraki baskılara da girer.
 - **Çıktı:** yazıcı, PDF, Word, PNG, SVG. Android'de sistemin yazdırma penceresi açılır (`HtmlPrintPlugin.java`).
@@ -759,7 +789,7 @@ Araçlar sekmesinde tüm kaynaklar canlı değerleriyle görünür. Kamera gör�
 
 ## Arayüz (v1.4 stüdyo tasarımı)
 
-Koyu kömür tonları ve turuncu vurgu; her bölüm ayrı, yuvarlak köşeli bir kart.
+Koyu kömür tonları ve turuncu vurgu; her bölüm ayrı, yuvarlak köşeli bir kart. *(Bu bölüm ilk stüdyo tasarımını anlatır; bugünkü düzen için bkz. [Arayüz yenilemesi](#arayüz-yenilemesi).)*
 
 - **Üst çubuk:** proje menüsü (Yeni, Aç, Kaydet, Yeniden adlandır, Hazır projeler, Fotoğraftan kur), geri al/yinele, **Düzenle | Simüle Et** kipi, turuncu **▶ Çalıştır** + hız + sıfırla, komut paleti, kaydet, ⚙ ayarlar (tema, dil, görüntü kalitesi, akım/etiket/gerilim/ses, güvenlik modu, dışa aktarma, ekran görüntüsü) ve ? yardım.
 - **Sol ray (isimli):** paneller (Parçalar, Projeler, Dersler, Araçlar, Oluştur; dokununca yandan çekmece açılır) ve çizim araçları (Seç, Alan, Kablo, Ölç, Döndür, Not, Sil).

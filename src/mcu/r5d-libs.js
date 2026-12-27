@@ -41,7 +41,9 @@ export function rgb565(c) {
 
 /**
  * Adafruit_GFX benzeri çizim aygıtı. Çizimler işlem listesi (ops) olarak tutulur; modülün durumuna (st.gfx) yazılır.
- * o: { W, H, buffered, color(c) → kanonik renk, locate() → modül | null, check(m) → uyarı metni | null, label }
+ * o: { W, H, buffered, color(c) → kanonik renk, locate() → modül | null, check(m) → uyarı metni | null, label,
+ *      muxed() → çoklayıcı (TCA9548A) arkasında olup kanalı seçili modüller, hint(metin) → bulunamadı ipucu }
+ * Çoklayıcı arkasındaki her ekranın kendi belleği vardır: görüntü yalnız o an seçili olana kopyalanır.
  */
 function gfxDevice(rt, M, o) {
   const dev = { shown: [], ver: 0, rot: 0, invert: false, contrast: 50, W: o.W, H: o.H };
@@ -56,7 +58,12 @@ function gfxDevice(rt, M, o) {
   let begun = false;
   const W = () => (dev.rot & 1 ? o.H : o.W);
   const H = () => (dev.rot & 1 ? o.W : o.H);
+  const muxed = () => o.muxed?.() || [];
   const attach = () => {
+    for (const m of muxed()) {
+      const st = M.stateOf(m);
+      if (st.gfx) st.gfx = { ...dev }; // begin() görmemiş ekran kapalı kalır
+    }
     if (!mod) return;
     const st = M.stateOf(mod);
     if (st.gfx !== dev) st.gfx = dev;
@@ -96,9 +103,13 @@ function gfxDevice(rt, M, o) {
   };
   const begin = () => {
     begun = true;
+    const behind = muxed();
+    for (const m of behind) M.stateOf(m).gfx = { ...dev, shown: [] };
     mod = o.locate();
+    if (!mod && behind.length) return 1;
     if (!mod) {
-      rt.serialWrite(`⚠ ${o.label} bulunamadı: besleme ve ${o.wires} bağlı mı?\n`);
+      const w = `besleme ve ${o.wires} bağlı mı?`;
+      rt.serialWrite(`⚠ ${o.label} bulunamadı: ${o.hint ? o.hint(w) : w}\n`);
       return 0;
     }
     const w = o.check?.(mod);
@@ -170,6 +181,7 @@ function gfxDevice(rt, M, o) {
     invertDisplay: ([v]) => {
       dev.invert = !!v;
       dev.ver++;
+      if (o.muxed) attach();
     },
     color565: ([r, g, b]) => ((r & 0xf8) << 8) | ((g & 0xfc) << 3) | (b >> 3),
     startWrite: () => {},
@@ -189,6 +201,7 @@ function gfxDevice(rt, M, o) {
       setContrast: ([v]) => {
         dev.contrast = clamp(v, 0, 127);
         dev.ver++;
+        if (o.muxed) attach();
       },
     });
   }
@@ -269,6 +282,7 @@ export function classes(rt, M, L) {
     // ---- Adafruit_SH1106G (1,3" OLED, I2C)
     Adafruit_SH1106G: ([w = 128, h = 64]) => {
       let addr = 0x3c;
+      const mine = (c) => Number(c.props.addr) === addr;
       const g = gfxDevice(rt, M, {
         W: w,
         H: h,
@@ -276,7 +290,9 @@ export function classes(rt, M, L) {
         color: monoColor,
         label: 'SH1106 OLED',
         wires: 'SDA / SCL',
-        locate: () => M.i2cFind('sh1106', 3, 2, (c) => c.props.addr === addr),
+        locate: () => M.i2cFind('sh1106', 3, 2, (c) => mine(c) && !M.i2cMuxed('sh1106', 3, 2, true, mine).includes(c)),
+        muxed: () => M.i2cMuxed('sh1106', 3, 2, true, mine),
+        hint: (w) => M.i2cHint('sh1106', 3, 2, mine, w),
       });
       return {
         ...g,

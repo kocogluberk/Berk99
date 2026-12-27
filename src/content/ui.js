@@ -2,23 +2,24 @@
 // Paket yoksa hiçbir şey eklenmez (web ve Android sürümü eskisi gibi görünür).
 import { contentManifest, contentURL, openContentPDF, contentKey } from './index.js';
 import { t as T } from '../i18n.js';
+import { ICON } from '../ui/icons.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 /** Belge için PDF düğmesi (paket varsa ve belge üretilmişse). */
-export async function pdfButtonHTML(kind, key, { label = '📄 PDF', cls = 'small ghost' } = {}) {
+export async function pdfButtonHTML(kind, key, { label = 'PDF', cls = 'small ghost' } = {}) {
   const m = await contentManifest();
   const it = m?.pdf?.[kind]?.[key];
   if (!it) return '';
   const pages = it.pages ? ` · ${it.pages} ${T('sayfa')}` : '';
-  return `<button type="button" class="${cls} cp-pdf" data-cpdf="${esc(it.file)}" title="${esc(T('Çevrimdışı PDF olarak aç'))}${esc(pages)}">${esc(T(label))}</button>`;
+  return `<button type="button" class="${cls} cp-pdf" data-cpdf="${esc(it.file)}" title="${esc(T('Çevrimdışı PDF olarak aç'))}${esc(pages)}">${ICON.file} ${esc(T(label))}</button>`;
 }
 
 /** Bir kapsayıcıya PDF düğmesi ekle (yer tutucu: [data-cp-kind][data-cp-key]). */
 export async function fillPdfSlots(root) {
   for (const el of root.querySelectorAll('[data-cp-kind]:not([data-cp-done])')) {
     el.dataset.cpDone = '1';
-    el.innerHTML = await pdfButtonHTML(el.dataset.cpKind, el.dataset.cpKey, { label: el.dataset.cpLabel || '📄 PDF' });
+    el.innerHTML = await pdfButtonHTML(el.dataset.cpKind, el.dataset.cpKey, { label: el.dataset.cpLabel || 'PDF' });
   }
 }
 
@@ -33,7 +34,7 @@ export async function fillProjectMedia(root) {
     let html = '';
     if (v) html += `<video class="cp-video" controls playsinline preload="none" poster="${esc(contentURL(v.poster))}" src="${esc(contentURL(v.file))}" aria-label="${esc(T('Proje önizleme videosu'))}"></video>`;
     const lab = m.pdf?.labs?.[k];
-    if (lab) html += `<button type="button" class="small ghost cp-pdf" data-cpdf="${esc(lab.file)}">📄 ${esc(T('Föyü PDF olarak aç'))}${lab.pages ? ` · ${lab.pages} ${esc(T('sayfa'))}` : ''}</button>`;
+    if (lab) html += `<button type="button" class="small ghost cp-pdf" data-cpdf="${esc(lab.file)}">${ICON.file} ${esc(T('Föyü PDF olarak aç'))}${lab.pages ? ` · ${lab.pages} ${esc(T('sayfa'))}` : ''}</button>`;
     el.innerHTML = html;
     el.hidden = !html;
   }

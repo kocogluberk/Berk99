@@ -6,6 +6,7 @@ import { whenVisible } from './part-thumbs.js';
 import { projectMediaSlot, fillProjectMedia } from '../content/ui.js';
 import { loadProjectLab } from '../labs/index.js';
 import { steps } from '../labs/num.js';
+import { ICON } from './icons.js';
 
 const FAV_KEY = 'devre3b.favProjects';
 const RECENT_KEY = 'devre3b.recentProjects';
@@ -52,7 +53,7 @@ export function reportHTML(r) {
           .join('')}</tbody></table></div>`
       : '';
   const ol = (xs) => (xs?.length ? `<ol>${steps(xs).map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '');
-  return `<details class="pj-report" open><summary>🧪 Laboratuvar föyü</summary>
+  return `<details class="pj-report" open><summary>${ICON.flask} Laboratuvar föyü</summary>
     ${r.aim ? `<h5>Amaç</h5><p>${esc(r.aim)}</p>` : ''}
     ${ul('Güvenlik', r.safety)}
     ${r.theory?.length ? `<h5>Kuram</h5><ul>${r.theory.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -84,12 +85,12 @@ export function initProjectsPanel(root, o) {
 
   root.innerHTML = `
     <div class="pj-hero">
-      <div class="pj-title"><h2>📁 Projeler</h2><span class="pj-count"></span></div>
-      <label class="pj-search"><span aria-hidden="true">⌕</span><input type="search" id="pj-q" placeholder="Proje ara… (ör. servo, sensör, motor)" autocomplete="off" /></label>
+      <div class="pj-title"><h2>Projeler</h2><span class="pj-count"></span></div>
+      <label class="pj-search"><span aria-hidden="true">${ICON.search}</span><input type="search" id="pj-q" placeholder="Proje ara… (ör. servo, sensör, motor)" autocomplete="off" /></label>
       <div class="pj-filters">
         <div class="pj-seg" role="group" aria-label="Zorluk">${[0, 1, 2, 3, 4].map((l) => `<button type="button" data-lvl="${l}" class="${l === 0 ? 'on' : ''}">${l ? LEVEL_NAMES[l] : 'Tümü'}</button>`).join('')}</div>
         <select id="pj-board" aria-label="Kart"><option value="all">Tüm kartlar</option><option value="none">Kartsız</option><option value="Arduino">Arduino</option><option value="Raspberry Pi">Raspberry Pi</option><option value="Pico">Pico</option></select>
-        <button type="button" id="pj-fav" class="pj-favbtn" aria-pressed="false" title="Yalnızca favoriler">☆ Favoriler</button>
+        <button type="button" id="pj-fav" class="pj-favbtn" aria-pressed="false" title="Yalnızca favoriler">${ICON.star} Favoriler</button>
       </div>
     </div>
     <div class="pj-recent"></div>
@@ -114,20 +115,20 @@ export function initProjectsPanel(root, o) {
       </div>
       <div class="pj-actions">
         <button type="button" class="primary small pj-open">Aç</button>
-        ${p.build ? '<button type="button" class="small pj-guide" title="Adım adım kendin kur (rehberli)">🧭 Rehberli</button>' : ''}
-        <button type="button" class="small ib pj-star ${fav ? 'on' : ''}" title="${fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}" aria-pressed="${fav}">${fav ? '★' : '☆'}</button>
-        <button type="button" class="small ib pj-more" title="Ayrıntılar" aria-expanded="${open}">ⓘ</button>
+        ${p.build ? '<button type="button" class="small pj-guide" title="Adım adım kendin kur (rehberli)">' + ICON.compass + ' Rehberli</button>' : ''}
+        <button type="button" class="small ib pj-star ${fav ? 'on' : ''}" title="${fav ? 'Favorilerden çıkar' : 'Favorilere ekle'}" aria-pressed="${fav}">${fav ? ICON.starfill : ICON.star}</button>
+        <button type="button" class="small ib pj-more" title="Ayrıntılar" aria-expanded="${open}">${ICON.info}</button>
       </div>
       ${
         open
           ? `<div class="pj-detail">
         ${projectMediaSlot(p.name)}
         ${lesson?.goals?.length ? `<h4>Bu projede öğrenirsin</h4><ul>${lesson.goals.map((g) => `<li>${esc(g.replace(/\*\*|`/g, ''))}</li>`).join('')}</ul>` : ''}
-        <button type="button" class="small primary pj-rep">🧪 Laboratuvar raporu yaz</button>
+        <button type="button" class="small primary pj-rep">${ICON.flask} Laboratuvar raporu yaz</button>
         <div class="pj-lab" data-lab="${esc(p.name)}"><p class="hint">Föy yükleniyor…</p></div>
         <h4>Malzeme listesi</h4>
         <div class="pj-parts">${info.parts.map((x) => `<span><b>${x.n}×</b> ${esc(x.name)}</span>`).join('')}</div>
-        ${lesson ? `<button type="button" class="small pj-lesson" data-lesson="${lesson.id}">🎓 İlgili ders: ${esc(lesson.title)} →</button><button type="button" class="small pj-qs" data-lesson="${lesson.id}">📝 Bu konunun soruları →</button>` : ''}
+        ${lesson ? `<button type="button" class="small pj-lesson" data-lesson="${lesson.id}">${ICON.lessons} İlgili ders: ${esc(lesson.title)}</button><button type="button" class="small pj-qs" data-lesson="${lesson.id}">${ICON.exam} Bu konunun soruları</button>` : ''}
       </div>`
           : ''
       }
@@ -168,12 +169,12 @@ export function initProjectsPanel(root, o) {
 
   function renderMine() {
     const el = $('.pj-mine');
-    el.innerHTML = `<div class="pj-mine-head"><h3>⭐ Projelerim</h3><button type="button" class="small primary" id="pj-save">＋ Mevcut devreyi kaydet</button></div>
+    el.innerHTML = `<div class="pj-mine-head"><h3>Projelerim</h3><button type="button" class="small primary" id="pj-save">Bu devreyi kaydet</button></div>
       ${
         mine.length
           ? `<div class="pj-mine-list">${mine
               .map(
-                (e, i) => `<div class="pj-mrow"><button type="button" class="pj-mopen" data-i="${i}"><b>${esc(e.name)}</b><small>${new Date(e.date).toLocaleDateString('tr-TR')} · ${e.parts ?? '?'} parça</small></button><button type="button" class="small ib pj-mdel" data-i="${i}" title="Sil">🗑</button></div>`,
+                (e, i) => `<div class="pj-mrow"><button type="button" class="pj-mopen" data-i="${i}"><b>${esc(e.name)}</b><small>${new Date(e.date).toLocaleDateString('tr-TR')} · ${e.parts ?? '?'} parça</small></button><button type="button" class="small ib pj-mdel" data-i="${i}" title="Sil">${ICON.trash}</button></div>`,
               )
               .join('')}</div>`
           : '<p class="hint">Kurduğun devreleri buraya kaydet; tek tıkla geri aç. (Bu cihazda saklanır.)</p>'
@@ -231,7 +232,7 @@ export function initProjectsPanel(root, o) {
     st.fav = !st.fav;
     e.currentTarget.classList.toggle('on', st.fav);
     e.currentTarget.setAttribute('aria-pressed', String(st.fav));
-    e.currentTarget.textContent = st.fav ? '★ Favoriler' : '☆ Favoriler';
+    e.currentTarget.innerHTML = `${st.fav ? ICON.starfill : ICON.star} Favoriler`;
     renderGroups();
   });
   root.addEventListener('toggle', (e) => {

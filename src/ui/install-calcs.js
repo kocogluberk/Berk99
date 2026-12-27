@@ -388,8 +388,8 @@ export const INSTALL_CALCS = [
   {
     id: 'lux',
     title: 'Mekân tasarımı: oda, aydınlatma ve prizler',
-    icon: '🏠',
-    hint: 'Odayı, armatürü ve prizi tek yerden tasarla. Armatür sayısı lümen yöntemiyle (N = E·A / (Φ·UF·MF)), priz sayısı oda türü ve alanına göre önerilir; istersen ikisini de elle gir. Önizlemedeki 🔍 düğmeleriyle seçtiğin modelleri odadan çıkmadan yakından inceleyebilirsin.',
+    icon: 'house',
+    hint: 'Odayı, armatürü ve prizi tek yerden tasarla. Armatür sayısı lümen yöntemiyle (N = E·A / (Φ·UF·MF)), priz sayısı oda türü ve alanına göre önerilir; istersen ikisini de elle gir. Önizlemedeki Armatür ve Priz düğmeleriyle seçtiğin modelleri odadan çıkmadan yakından inceleyebilirsin.',
     fields: [
       { k: 'L', label: 'Oda uzunluğu', def: '5', unit: 'm' },
       { k: 'W', label: 'Oda genişliği', def: '4', unit: 'm' },
@@ -401,7 +401,7 @@ export const INSTALL_CALCS = [
         def: 'rect',
         // plan çizim penceresi (duvarları sürükle, girinti ekle); kaydedince uzunluk ve genişlik planın dış ölçüsü olur
         action: {
-          label: '✏️ Planı çiz',
+          label: 'Planı çiz', icon: 'edit',
           run: (v, set) => openPlanFor(v, set),
         },
       },
@@ -504,7 +504,7 @@ Güç yoğunluğu = ${nf(r.wpm2, 1)} W/m²${Number.isFinite(lpw) ? ` · armatür
       const sIn = num(v.sockets);
       if (String(v.sockets ?? '').trim() !== '' && !(sIn >= 0 && sIn <= 30)) return bad('Priz sayısını 0 ile 30 arasında gir ya da önerilen sayı için boş bırak.');
       const sN = String(v.sockets ?? '').trim() === '' ? sAuto : Math.round(sIn);
-      html += `<h4 class="calc-sub">🔌 Prizler</h4>
+      html += `<h4 class="calc-sub">Prizler</h4>
         <div class="ohm-grid">
           <div><span>Priz</span><b>${sN} adet${sN !== sAuto ? ' ✎' : ''}</b></div>
           <div><span>Önerilen</span><b>${sAuto} adet</b></div>
@@ -524,7 +524,7 @@ Güç yoğunluğu = ${nf(r.wpm2, 1)} W/m²${Number.isFinite(lpw) ? ` · armatür
   {
     id: 'line',
     title: 'Linye planlayıcı (lamba / priz devresi)',
-    icon: '🔌',
+    icon: 'plug',
     hint: 'Bir sigortadan beslenen tek devre: toplam güç, akım, sigorta, kablo kesiti ve gerilim düşümü.',
     fields: [
       {
@@ -608,7 +608,7 @@ Sigorta: I ≤ In → B${In} A · kablo taşıma akımı ${nf(ampacity(S), 1)} A
   {
     id: 'cable',
     title: 'Kablo kesiti ve gerilim düşümü',
-    icon: '〰',
+    icon: 'wire',
     hint: 'Herhangi bir yük için: önce sigorta (Ib ≤ In), sonra kablonun sigortayı taşıması (In ≤ Iz), en son gerilim düşümü sınırı kontrol edilir.',
     fields: [
       { k: 'P', label: 'Yük gücü', def: '3500', unit: 'W' },
@@ -679,7 +679,7 @@ Sigorta: I ≤ In → B${In} A · kablo taşıma akımı ${nf(ampacity(S), 1)} A
   {
     id: 'demand',
     title: 'Daire / konut talep gücü',
-    icon: '🏠',
+    icon: 'power',
     hint: 'Kurulu güç: tüm lamba, priz (nokta başı 300 W) ve sabit cihazların toplamı. Hepsi aynı anda çalışmayacağı için eşzamanlılık uygulanır.',
     fields: [
       { k: 'lamps', label: 'Lamba sayısı', def: '14', unit: '' },
@@ -734,7 +734,7 @@ I = P / (${phase === 3 ? '√3·400' : '230'} × 0,95) = ${nf(I, 1)} A</div>`;
   {
     id: 'energy',
     title: 'Enerji tüketimi ve fatura',
-    icon: '🧾',
+    icon: 'file',
     hint: 'Bir cihazın ya da lamba grubunun aylık tüketimi ve maliyeti; eski lambalar için LED’e geçince ne kadar tasarruf edeceğini de gösterir.',
     fields: [
       {
@@ -794,7 +794,7 @@ export function socketFor(id, room) {
 function fixtureInfo(f) {
   const t = FIXTURE_TYPES.find((q) => q.id === f.type);
   if (!t) return '';
-  return `<details class="calc-more"><summary>💡 <b>${esc(f.typeName)}</b> · <span>ne, nerede, nasıl takılır?</span></summary>
+  return `<details class="calc-more"><summary><b>${esc(f.typeName)}</b> · <span>ne, nerede, nasıl takılır?</span></summary>
     ${fixtureCard(f, true)}
     <p class="ex-t">${esc(t.desc)}</p>
     <p class="ex-t"><b>Nerede:</b> ${esc(t.use)}</p>
@@ -810,7 +810,7 @@ function fixtureInfo(f) {
 /** Seçili priz hakkında açılır bilgi */
 function socketInfo(sk) {
   const kind = { power: '230 V priz linyesi (3×2,5 mm², B16, 30 mA KAR)', '3p': '400 V trifaze hat (5×2,5 mm², C16 3 kutuplu)', weak: 'Zayıf akım (ayrı boru, ayrı kutu)' }[sk.circuit];
-  return `<details class="calc-more"><summary>🔌 <b>${esc(sk.name)}</b> · <span>standart, koruma, montaj</span></summary>
+  return `<details class="calc-more"><summary><b>${esc(sk.name)}</b> · <span>standart, koruma, montaj</span></summary>
     <div class="ohm-grid">
       <div><span>Standart</span><b>${esc(sk.std)}</b></div>
       <div><span>Koruma</span><b>${esc(sk.ip)}</b></div>
@@ -842,7 +842,7 @@ export const INSTALL_HINT =
   'Ev ve küçük işyeri iç tesisatı için ön hesaplar: oda aydınlatması, linye (devre) planı, kablo kesiti, sigorta ve fatura. Ondalık için virgül ya da nokta kullanabilirsin.';
 
 export const INSTALL_SAFETY = `<section class="install-safety">
-  <h3>⚠️ Güvenlik notları</h3>
+  <h3>Güvenlik notları</h3>
   <ul>
     <li><b>Sigorta kabloyu korur:</b> sigorta akımı, kablonun taşıma akımını geçmemeli (1,5 mm² → en çok 10–16 A, 2,5 mm² → 16–20 A).</li>
     <li><b>Kaçak akım rölesi:</b> priz, banyo ve dış mekân devreleri 30 mA KAR arkasında olmalı; ayda bir test düğmesine bas.</li>

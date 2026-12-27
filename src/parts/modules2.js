@@ -1,5 +1,5 @@
 // v4 modülleri: OLED, 4x4 tuş takımı, döner enkoder, IR alıcı, TM1637, MAX7219, MPU6050, HC-05.
-import { i2cBoard } from './modules.js';
+import { i2cLink } from './i2c.js';
 
 const row = (names, x0 = null) => {
   const start = x0 ?? -Math.floor(names.length / 2) * 0.5;
@@ -55,9 +55,10 @@ export const PARTS = [
     schema: [{ key: 'addr', label: 'I2C adresi', kind: 'select', options: [[0x3c, '0x3C'], [0x3d, '0x3D']] }],
     initState: () => ({ ops: [], on: false, pw: 0 }),
     tick(c, st, sim) {
-      const b = i2cBoard(sim, c, 3, 2);
+      const b = i2cLink(sim, c, 3, 2);
       st.linked = !!b;
-      const dev = b?.st?.oled?.get(c.props.addr);
+      // çoklayıcı (TCA9548A) arkasındaki ekranın kendi belleği var: aynı adresli ekranlar farklı içerik gösterir
+      const dev = b?.mux ? b.st?.oledAt?.get(c.id) : b?.st?.oled?.get(c.props.addr);
       st.ops = dev && st.pw >= 3 ? dev.shown : [];
       st.invert = !!dev?.invert;
       st.on = st.pw >= 3 && !!dev;

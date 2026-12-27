@@ -10,6 +10,7 @@ import { termKey } from './circuit.js';
 import { getPart, localTerminals } from './parts/index.js';
 import { buildModel, updateModel, modelBounds } from './models/index.js';
 import { fmt, componentValueText } from './format.js';
+import { frameBox } from './ui/frame-box.js';
 
 const escHtml = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
@@ -20,6 +21,24 @@ const GRID = 0.5;
 const LIGHT_POOL = 6;
 const TABLE_W = 80;
 const TABLE_D = 56;
+
+/** Ortada opak, kenarlara doğru saydam doku (alphaMap: yeşil kanal okunur) */
+function makeEdgeFade(n = 128, band = 0.3) {
+  const px = new Uint8Array(n * n * 4);
+  const f = (i) => {
+    const k = Math.min(1, Math.min(i, n - 1 - i) / (n * band));
+    return k * k * (3 - 2 * k);
+  };
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const a = Math.round(255 * f(x) * f(y));
+      px.set([a, a, a, 255], (y * n + x) * 4);
+    }
+  const tex = new THREE.DataTexture(px, n, n);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
 // isteğe bağlı çizim: son değişiklikten sonra modeller bu kadar süre daha canlandırılır (sönümleme, parlaklık geçişi)
 const IDLE_GRACE_MS = 1200;
 // simülasyon çalışırken gölge haritası en fazla bu aralıkla yenilenir (hareketli parçalar için)
@@ -208,6 +227,7 @@ export class CircuitView {
     this._resize = () => {
       const w = this.container.clientWidth;
       const h = this.container.clientHeight;
+      if (!w || !h) return; // sahne gizli (geniş okuma düzeni): son boyutu koru
       r.setSize(w, h);
       lr.setSize(w, h);
       this.post?.setSize(w, h);
@@ -223,7 +243,7 @@ export class CircuitView {
   _initScene() {
     const scene = new THREE.Scene();
     scene.background = makeBackground(false);
-    scene.fog = new THREE.Fog(0x12152e, 90, 200);
+    scene.fog = new THREE.Fog(0x1b1f3c, 90, 200); // uzaklıkları _syncFog ayarlar
     this.scene = scene;
 
     const w = this.container.clientWidth || 800;
@@ -276,7 +296,12 @@ export class CircuitView {
       surfStd({ color: 0xffffff, map: boardTex, roughness: 0.92, metalness: 0.0, surf: 'esd' }),
     );
     table.position.y = -0.2;
+    table.geometry.setDrawRange(12, 6); // yalnız üst yüz: yan yüzler saydam kenarda ince bir çizgi gibi görünüyordu
     table.receiveShadow = true;
+    // masa kenara doğru saydamlaşır: uzaklaşınca sert bir kenar yerine arka plana karışır
+    table.material.transparent = true;
+    table.material.alphaMap = makeEdgeFade();
+    table.renderOrder = -1;
     scene.add(table);
     this.table = table;
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -553,6 +578,24 @@ export class CircuitView {
     sh.bias = (-texel * 0.5) / (sh.camera.far - sh.camera.near);
   }
 
+  /** Sis: devre her zaman net, masanın uzak kenarı gökyüzüne karışır (sert ufuk çizgisi kalmasın). */
+  _syncFog() {
+    const cam = this.camera.position;
+    const to = this.controls.target;
+    const d = cam.distanceTo(to);
+    // bakış yönünde masanın bittiği yere uzaklık
+    const dx = to.x - cam.x;
+    const dz = to.z - cam.z;
+    const h = Math.hypot(dx, dz) || 1e-6;
+    const tx = dx ? (Math.sign(dx) * (TABLE_W / 2) - cam.x) / (dx / h) : Infinity;
+    const tz = dz ? (Math.sign(dz) * (TABLE_D / 2) - cam.z) / (dz / h) : Infinity;
+    // sis, kameranın bakış ekseni boyunca derinliğe göre hesaplanır
+    const edge = (Math.max(0, Math.min(tx, tz)) * h + cam.y * (cam.y - to.y)) / d;
+    const fog = this.scene.fog;
+    fog.far = Math.max(d * 1.8, Math.min(edge, 200));
+    fog.near = Math.max(d * 1.3, fog.far * 0.5);
+  }
+
   /** Açık / koyu tema: sahne arka planı ve masa tonu. */
   setTheme(theme) {
     const light = theme === 'light';
@@ -560,7 +603,7 @@ export class CircuitView {
     this._theme = theme;
     this.scene.background?.dispose?.();
     this.scene.background = makeBackground(light);
-    this.scene.fog.color.setHex(light ? 0xe4e5f3 : 0x12152e);
+    this.scene.fog.color.setHex(light ? 0xfafaff : 0x1b1f3c); // ufuktaki gökyüzü rengi: masa kenarı arka plana karışır
     this._applyEnv();
     const tm = this.table.material;
     const fresh = makeTableTexture(light);
@@ -616,6 +659,7 @@ export class CircuitView {
 
   /** Bir kare çizer: Yüksek kademede son işlemeyle (temas gölgesi + ışıma), diğerlerinde doğrudan */
   _renderFrame() {
+    this._syncFog();
     if (this.post) this.post.render(this.scene, this.camera);
     else this.renderer.render(this.scene, this.camera);
   }
@@ -1170,6 +1214,16 @@ export class CircuitView {
     const center = box.getCenter(new THREE.Vector3());
     center.y = 0;
     const size = box.getSize(new THREE.Vector3());
+    // dar ekran (telefon): devre genişliğe tam sığsın; üstteki araç çubuğu ve alttaki düğme için pay bırakılır
+    if (this.camera.aspect < 0.9) {
+      const dir = new THREE.Vector3(0, 0.78, 0.66).normalize();
+      const { target } = frameBox(this.camera, { L: Math.max(size.x, 5), W: Math.max(size.z, 5), H: Math.max(box.max.y, 0.5) }, dir, { left: -0.93, right: 0.93, top: 0.7, bottom: -0.76 });
+      target.addScaledVector(dir, -target.y / dir.y); // yörünge merkezi masada kalsın (bakış değişmez)
+      this.controls.target.copy(target).add(center);
+      this.camera.position.add(center);
+      this.controls.update();
+      return;
+    }
     // eğik bakışta derinlik ekranda kısalır: z boyutu daha az ağırlıkla
     const span = Math.max(size.x / Math.max(this.camera.aspect, 0.6), size.z * 1.05, 7);
     // 1,15: perspektifte öndeki iri parçalar ve etiketler kenara taşmasın

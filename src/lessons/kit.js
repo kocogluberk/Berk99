@@ -125,7 +125,12 @@ export function plot({ series, x0, x1, y0, y1, xlabel = '', ylabel = '', marks =
     out += `<line x1="${L}" y1="${py(v.y)}" x2="${w - R}" y2="${py(v.y)}" class="fig-ref"/>${v.label ? `<text x="${left ? L + 4 : w - R - 2}" y="${ly}" text-anchor="${left ? 'start' : 'end'}" class="fig-reflbl">${esc(v.label)}</text>` : ''}`;
   }
   for (const v of vlines) out += `<line x1="${px(v.x)}" y1="${Tp}" x2="${px(v.x)}" y2="${h - B}" class="fig-ref"/>${v.label ? `<text x="${px(v.x) + 3}" y="${Tp + 10}" class="fig-reflbl">${esc(v.label)}</text>` : ''}`;
+  // data-s: eğri numarası; siyah-beyaz baskı çizgi desenini buna göre seçer (ui/chart-print.js). Etiketsiz ve aynı renkli
+  // eğriler (zarfın iki yanı gibi) tek eğrinin parçasıdır, aynı numarayı alır.
+  const ids = [];
   series.forEach((s, k) => {
+    const twin = s.label || !s.color ? -1 : series.findIndex((q, i) => i < k && q.color === s.color && !q.dash === !s.dash);
+    ids.push(twin < 0 ? k : ids[twin]);
     let pts = s.pts;
     if (!pts) {
       pts = [];
@@ -138,8 +143,8 @@ export function plot({ series, x0, x1, y0, y1, xlabel = '', ylabel = '', marks =
     const d = pts
       .map(([x, y], i) => `${i ? 'L' : 'M'}${px(x).toFixed(1)} ${py(Math.max(y0 - (y1 - y0) * 0.05, Math.min(y1 + (y1 - y0) * 0.05, y))).toFixed(1)}`)
       .join(' ');
-    out += `<path d="${d}" class="fig-line" style="stroke:${s.color || ['#38bdf8', '#f59e0b', '#22c55e', '#f472b6'][k % 4]}${s.dash ? ';stroke-dasharray:5 4' : ''}"/>`;
-    if (s.label) out += `<text x="${w - R - 4}" y="${Tp + 14 + k * 13}" text-anchor="end" class="fig-leg" style="fill:${s.color || ['#38bdf8', '#f59e0b', '#22c55e', '#f472b6'][k % 4]}">${esc(s.label)}</text>`;
+    out += `<path d="${d}" class="fig-line" data-s="${ids[k]}" style="stroke:${s.color || ['#38bdf8', '#f59e0b', '#22c55e', '#f472b6'][k % 4]}${s.dash ? ';stroke-dasharray:5 4' : ''}"/>`;
+    if (s.label) out += `<text x="${w - R - 4}" y="${Tp + 14 + k * 13}" text-anchor="end" class="fig-leg" data-s="${ids[k]}" style="fill:${s.color || ['#38bdf8', '#f59e0b', '#22c55e', '#f472b6'][k % 4]}">${esc(s.label)}</text>`;
   });
   for (const m of marks) out += `<circle cx="${px(m.x)}" cy="${py(m.y)}" r="3.5" class="fig-mark"/>${m.label ? `<text x="${px(m.x) + 6}" y="${py(m.y) - 5}" class="fig-mlbl">${esc(m.label)}</text>` : ''}`;
   out += `<text x="${(L + w - R) / 2}" y="${h - 3}" text-anchor="middle" class="fig-axis">${esc(xlabel)}</text>`;

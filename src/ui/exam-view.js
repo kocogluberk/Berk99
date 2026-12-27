@@ -3,6 +3,7 @@ import { LESSONS, LEVELS } from '../lessons/index.js';
 import { TYPES, buildPool, drawExam, withPoints, bookletB, grade, suggestMinutes, PASS } from '../exam/core.js';
 import { DIFF } from '../qbank/index.js';
 import { esc, md } from './blocks.js';
+import { ICON } from './icons.js';
 
 const KEY = 'devre3b.exam';
 const HIST_MAX = 40;
@@ -50,7 +51,7 @@ export function initExamView(host, o) {
   };
   const $ = (s) => host.querySelector(s);
   const stop = () => clearInterval(timer);
-  const top = (label) => `<div class="hb-top"><button type="button" class="small ghost ex-exit">← ${esc(t('Soru Bankası'))}</button><span class="hint">${esc(label)}</span></div>`;
+  const top = (label) => `<div class="hb-top"><button type="button" class="small ghost ex-exit">${ICON.back} ${esc(t('Soru Bankası'))}</button><span class="hint">${esc(label)}</span></div>`;
   const bindTop = () => {
     $('.ex-exit').onclick = () => {
       stop();
@@ -77,7 +78,7 @@ export function initExamView(host, o) {
         .join('')}`;
     };
     host.innerHTML = `${top(t('Sınav hazırla'))}
-      <h2 class="ls-title">📝 ${esc(t('Sınav hazırla'))}</h2>
+      <h2 class="ls-title">${ICON.exam} ${esc(t('Sınav hazırla'))}</h2>
       ${run ? `<div class="xm-resume"><span>${esc(t('Yarım kalan bir sınavın var.'))}</span><button type="button" class="small primary xm-cont">${esc(t('Devam et'))}</button><button type="button" class="small ghost xm-drop">${esc(t('Sil'))}</button></div>` : ''}
       <section class="xm-box"><h3>1. ${esc(t('Dersler'))} <span class="hint xm-n"></span></h3><div class="xm-tree">${group(false, 'Temel, orta ve atölye')}${group(true, 'Üniversite')}</div></section>
       <section class="xm-box"><h3>2. ${esc(t('Sorular'))}</h3>
@@ -87,12 +88,12 @@ export function initExamView(host, o) {
         <label>${esc(t('Yanlış cevap (test)'))}<select class="xm-pen">${[[0, 'Puan götürmez'], [4, '4 yanlış 1 doğruyu götürür'], [3, '3 yanlış 1 doğruyu götürür']].map(([v, n]) => `<option value="${v}" ${cfg.penalty === v ? 'selected' : ''}>${esc(t(n))}</option>`).join('')}</select></label></div>
         <p class="hint">${esc(t('Test ve sayısal sorular kendiliğinden puanlanır. Açık uçluları sınav bitince çözümle karşılaştırıp sen puanlarsın.'))}</p>
       </section>
-      <div class="xm-go"><button type="button" class="primary xm-start">▶ ${esc(t('Sınavı başlat'))}</button></div>
-      <section class="xm-box"><h3>🖨 ${esc(t('Kâğıda bas'))}</h3>
+      <div class="xm-go"><button type="button" class="primary xm-start">${ICON.play} ${esc(t('Sınavı başlat'))}</button></div>
+      <section class="xm-box"><h3>${ICON.print} ${esc(t('Kâğıda bas'))}</h3>
         <div class="xm-row"><label class="xm-wide">${esc(t('Sınav başlığı'))}<input type="text" data-p="title" maxlength="80" value="${esc(cfg.paper.title)}" placeholder="${esc(t('ör. Devre Analizi — 1. Vize'))}"/></label>
         <label>${esc(t('Kurum / ders'))}<input type="text" data-p="org" maxlength="60" value="${esc(cfg.paper.org)}"/></label><label>${esc(t('Öğretmen'))}<input type="text" data-p="teacher" maxlength="60" value="${esc(cfg.paper.teacher)}"/></label></div>
         <label class="xm-chk"><input type="checkbox" class="xm-ab" ${cfg.booklets ? 'checked' : ''}/> ${esc(t('A ve B kitapçığı (soru ve şık sırası farklı)'))}</label>
-        <div class="xm-row"><button type="button" class="small xm-sheet">📄 ${esc(t('Soru kâğıdı'))}</button><button type="button" class="small xm-key">🔑 ${esc(t('Cevap anahtarı'))}</button><button type="button" class="small ghost xm-new">🔁 ${esc(t('Başka sorular seç'))}</button></div>
+        <div class="xm-row"><button type="button" class="small xm-sheet">${ICON.file} ${esc(t('Soru kâğıdı'))}</button><button type="button" class="small xm-key">${ICON.key} ${esc(t('Cevap anahtarı'))}</button><button type="button" class="small ghost xm-new">${ICON.reset} ${esc(t('Başka sorular seç'))}</button></div>
         <p class="hint">${esc(t('Soru kâğıdı ile anahtar aynı sorulardan oluşur; “Başka sorular seç” yeni bir sınav üretir.'))}</p></section>
       ${histHTML()}`;
     bindTop();
@@ -247,7 +248,7 @@ export function initExamView(host, o) {
   function exam() {
     stop();
     const left = () => run.minutes * 60 - (Date.now() - run.start) / 1000;
-    host.innerHTML = `<div class="xm-bar"><button type="button" class="small ghost ex-exit" title="${esc(t('Süre işlemeye devam eder'))}">← ${esc(t('Çık'))}</button><span class="xm-clock" role="timer">⏱ <b></b></span><span class="xm-cnt"></span><button type="button" class="small primary xm-end">${esc(t('Sınavı bitir'))}</button></div>
+    host.innerHTML = `<div class="xm-bar"><button type="button" class="small ghost ex-exit" title="${esc(t('Süre işlemeye devam eder'))}">${ICON.back} ${esc(t('Çık'))}</button><span class="xm-clock" role="timer">${ICON.clock} <b></b></span><span class="xm-cnt"></span><button type="button" class="small primary xm-end">${esc(t('Sınavı bitir'))}</button></div>
       <nav class="xm-nav" aria-label="${esc(t('Sorular'))}">${qs.map((_, i) => `<button type="button" data-go="${i}">${i + 1}</button>`).join('')}</nav>
       <ol class="xm-list">${qs
         .map((q, i) => {
@@ -367,7 +368,7 @@ export function initExamView(host, o) {
         })
         .join('')}</div>
       <p class="hint">${esc(t(r.weak.length ? 'Zayıf konular üstte. Önce o dersleri tekrar et, sonra aynı derslerden yeni bir sınav çöz.' : 'Zayıf konun yok. Zorluğu artırıp yeniden deneyebilirsin.'))}</p>
-      <div class="xm-row">${r.weak.some((w) => w.lesson) ? `<button type="button" class="small primary xm-weak">🎯 ${esc(t('Yalnız zayıf konulardan sınav'))}</button>` : ''}<button type="button" class="small xm-again">🔁 ${esc(t('Yeni sınav'))}</button></div>
+      <div class="xm-row">${r.weak.some((w) => w.lesson) ? `<button type="button" class="small primary xm-weak">${ICON.target} ${esc(t('Yalnız zayıf konulardan sınav'))}</button>` : ''}<button type="button" class="small xm-again">${ICON.reset} ${esc(t('Yeni sınav'))}</button></div>
       <h3>${esc(t('Sorular ve çözümler'))}</h3>
       <ol class="xm-list">${qs
         .map((q, i) => {
@@ -400,7 +401,7 @@ export function initExamView(host, o) {
       .filter(([id, n]) => n > 1 && lessonOf(id))
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5);
-    return `<section class="xm-box"><h3>📈 ${esc(t('Geçmiş sınavlar'))}</h3><div class="xm-hist">${db.hist
+    return `<section class="xm-box"><h3>${ICON.chart} ${esc(t('Geçmiş sınavlar'))}</h3><div class="xm-hist">${db.hist
       .slice(0, 12)
       .map((h) => `<div><span>${new Date(h.d).toLocaleString(loc, { dateStyle: 'short', timeStyle: 'short' })}</span><i><u style="width:${Math.max(0, Math.min(100, Number(h.score) || 0))}%"></u></i><b>${esc(String(h.score).replace('.', ','))}</b><em>${Number(h.n) || 0} ${esc(t('soru'))} · ${Number(h.min) || 0} ${esc(t('dk'))}</em></div>`)
       .join('')}</div>${often.length ? `<p class="hint">${esc(t('Sık zorlandığın dersler'))}:</p><div class="xm-row">${often.map(([id]) => `<button type="button" class="small" data-les-go="${esc(id)}">${esc(t(lessonOf(id).title))}</button>`).join('')}</div>` : ''}

@@ -242,6 +242,18 @@ export class Simulation {
     return out;
   }
 
+  /**
+   * "Şu an böyle olsaydı": parça durumları geçici değiştirilmişken devreyi bir kez çözer ve terminalin toprağa göre
+   * gerilimini verir. Süren çözüme, zamana ve sonuca dokunmaz.
+   */
+  probe(comp, t) {
+    const net = this.ensureNet();
+    const n = net.nodeOfKey(termKey(comp.id, t));
+    if (n === FLOAT) return null;
+    const sol = solveNet(net, this.states, { dt: net.dynamic ? this._dt0 : null, time: this.time, x0: this.x, sim: this });
+    return sol.ok ? (n >= 0 ? sol.x[n] : 0) : null;
+  }
+
   /** Bir düğümün dijital seviyesi: kod tarafından sürülüyorsa o seviye, değilse gerilim eşikleri. */
   nodeLevel(n, vcc) {
     if (n === FLOAT || n == null) return null;
@@ -354,7 +366,7 @@ export class Simulation {
 
     if (commit) {
       for (const e of net.compNodes.values()) {
-        if (e.def.commit) e.def.commit(e.comp, stateOf(this.states, e.comp), view(e, x, dt), dt);
+        if (e.def.commit) e.def.commit(e.comp, stateOf(this.states, e.comp), view(e, x, dt, this), dt, reports.get(e.comp.id));
       }
     }
     this.x = x;
@@ -493,7 +505,7 @@ function view(e, x, dt, sim) {
   };
 }
 
-/** Faz sonuçlarını ağırlıklı ortalama ile birleştirir. */
+/** Faz sonuçlarını ağırlıklı ortalama ile birleştirir (vmax: tepe değer, fazların en büyüğü). */
 function blend(vals, ws) {
   const v0 = vals[0];
   const n = vals.length;
@@ -521,6 +533,7 @@ function blend(vals, ws) {
       let s = 0;
       for (let i = 0; i < n; i++) s += (vals[i][key] ?? 0) * ws[i];
       o[key] = s;
+      if (key === 'vmax') o[key] = Math.max(...vals.map((v) => v[key]));
     } else o[key] = blend(vals.map((v) => v[key]), ws);
   }
   return o;

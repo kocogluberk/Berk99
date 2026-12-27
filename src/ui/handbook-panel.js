@@ -3,6 +3,8 @@
 import { CHAPTERS, loadChapter, loadAll, sectionText } from '../handbook/index.js';
 import { esc, md, blocksHTML, bindCalcs, theoryWords } from './blocks.js';
 import { pdfSlot, fillPdfSlots } from '../content/ui.js';
+import { ICON } from './icons.js';
+import { spyToc } from './toc.js';
 
 const KEY = 'devre3b.handbook';
 // arama: Türkçe küçük harf + aksan katlama ("sigorta" = "SİGORTA", "kacak" = "kaçak")
@@ -40,15 +42,15 @@ export function initHandbookPanel(root, o = {}) {
   function home() {
     host.innerHTML = `
       <div class="dv-hero hb-hero">
-        <div class="pj-title"><h2>📘 ${esc(t('Elektrikçinin El Kitabı'))}</h2><span class="pj-count">${CHAPTERS.length} ${esc(t('bölüm'))}</span></div>
+        <div class="pj-title"><h2>${esc(t('Elektrikçinin El Kitabı'))}</h2><span class="pj-count">${CHAPTERS.length} ${esc(t('bölüm'))}</span></div>
         <p class="hint">${esc(t('Sahada elektrik işleri: güvenlik, kablo ve sigorta seçimi, topraklama, tesisat, pano, motorlar, test ve arıza bulma. Uygulamada ne yapılır, nasıl yapılır, nelere dikkat edilir?'))}</p>
-        <label class="pj-search"><span aria-hidden="true">⌕</span><input type="search" class="hb-q" placeholder="${esc(t('Kitapta ara… (ör. vavien, kaçak akım, 2,5 mm²)'))}" autocomplete="off" value="${esc(st.q)}"/></label>
+        <label class="pj-search"><span aria-hidden="true">${ICON.search}</span><input type="search" class="hb-q" placeholder="${esc(t('Kitapta ara… (ör. vavien, kaçak akım, 2,5 mm²)'))}" autocomplete="off" value="${esc(st.q)}"/></label>
       </div>
-      <div class="ls-box warn hb-legal"><b>⚠️ ${esc(t('Önce güvenlik'))}</b><div>${esc(t('Şebekeye bağlı tesisatta çalışmak hayati tehlike taşır. Bina tesisatında iş yapmak, ilgili mevzuata göre yetki belgesi gerektirir. Bu kitap bilgi ve eğitim içindir; uygulamada yürürlükteki yönetmelik ve standartlar esas alınır.'))}</div></div>
+      <div class="ls-box warn hb-legal"><b>${ICON.warn} ${esc(t('Önce güvenlik'))}</b><div>${esc(t('Şebekeye bağlı tesisatta çalışmak hayati tehlike taşır. Bina tesisatında iş yapmak, ilgili mevzuata göre yetki belgesi gerektirir. Bu kitap bilgi ve eğitim içindir; uygulamada yürürlükteki yönetmelik ve standartlar esas alınır.'))}</div></div>
       <div class="hb-results" hidden></div>
-      <div class="hb-grid">${CHAPTERS.map(
+      <div class="hb-grid hb-index">${CHAPTERS.map(
         (c, i) => `<button type="button" class="dv-card hb-card" data-id="${c.id}">
-          <span class="dv-icon">${c.icon}</span><span class="dv-name"><small class="hb-n">${i + 1}.</small> ${esc(t(c.title))}</span>
+          <span class="hb-num">${i + 1}</span><span class="dv-name">${esc(t(c.title))}</span>
           <span class="dv-sum">${esc(t(c.summary))}</span></button>`,
       ).join('')}</div>`;
     host.querySelectorAll('.hb-card').forEach((b) => b.addEventListener('click', () => openChapter(b.dataset.id)));
@@ -121,7 +123,7 @@ export function initHandbookPanel(root, o = {}) {
     res.innerHTML = hits.length
       ? `<p class="hint">${hits.length} ${esc(t('sonuç'))}</p>${hits
           .slice(0, 40)
-          .map((h) => `<button type="button" class="hb-hit" data-c="${h.c.id}" data-s="${h.s.id}"><span class="hb-hit-t">${h.c.icon} ${esc(t(h.c.title))} › <b>${esc(h.s.title)}</b></span><span class="hb-hit-s">${mark(h.snip)}</span></button>`)
+          .map((h) => `<button type="button" class="hb-hit" data-c="${h.c.id}" data-s="${h.s.id}"><span class="hb-hit-t">${esc(t(h.c.title))} › <b>${esc(h.s.title)}</b></span><span class="hb-hit-s">${mark(h.snip)}</span></button>`)
           .join('')}`
       : `<p class="hint dv-empty">${esc(t('Sonuç bulunamadı. Başka bir kelime dene.'))}</p>`;
     res.querySelectorAll('.hb-hit').forEach((b) => b.addEventListener('click', () => openChapter(b.dataset.c, b.dataset.s)));
@@ -133,7 +135,7 @@ export function initHandbookPanel(root, o = {}) {
     if (!c) return home();
     st.open = id;
     save();
-    host.innerHTML = `<div class="hb-top"><button type="button" class="small ghost hb-back">← ${esc(t('Tüm bölümler'))}</button></div><p class="hint">${esc(t('Bölüm yükleniyor…'))}</p>`;
+    host.innerHTML = `<div class="hb-top"><button type="button" class="small ghost hb-back">${ICON.back} ${esc(t('Tüm bölümler'))}</button></div><p class="hint">${esc(t('Bölüm yükleniyor…'))}</p>`;
     host.querySelector('.hb-back').addEventListener('click', back);
     let d;
     try {
@@ -148,17 +150,17 @@ export function initHandbookPanel(root, o = {}) {
     const prev = CHAPTERS[idx - 1];
     const next = CHAPTERS[idx + 1];
     host.innerHTML = `
-      <div class="hb-top"><button type="button" class="small ghost hb-back">← ${esc(t('Tüm bölümler'))}</button><span class="hint">${idx + 1} / ${CHAPTERS.length}</span></div>
-      <div class="hb-head"><span class="dv-icon big">${c.icon}</span><div><h2 class="ls-title">${esc(t(c.title))}</h2><p class="hint">${esc(t(c.summary))}</p></div></div>
-      <div class="cp-bar">${pdfSlot('handbook', c.id, '📄 Bölümü PDF olarak aç')}</div>
-      <nav class="ls-toc hb-toc" lang="tr"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} ${esc(t('dk okuma'))}</span>${d.sections
+      <div class="hb-top"><button type="button" class="small ghost hb-back">${ICON.back} ${esc(t('Tüm bölümler'))}</button><span class="hint">${idx + 1} / ${CHAPTERS.length}</span></div>
+      <div class="hb-head"><div><h2 class="ls-title">${idx + 1}. ${esc(t(c.title))}</h2><p class="hint">${esc(t(c.summary))}</p></div></div>
+      <div class="cp-bar">${pdfSlot('handbook', c.id, 'Bölümü PDF olarak aç')}</div>
+      <nav class="ls-toc hb-toc" lang="tr"><span class="t">${ICON.clock} ≈ ${Math.max(1, Math.round(words / 160))} ${esc(t('dk okuma'))}</span>${d.sections
         .map((s) => `<button type="button" data-s="${s.id}">${esc(s.title)}</button>`)
         .join('')}</nav>
       <div class="ls-theory hb-body">${d.sections
         .map((s, k) => `<section class="hb-sec" id="hb-${c.id}-${s.id}"><h2 class="hb-h"><span>${idx + 1}.${k + 1}</span> ${md(s.title)}</h2>${blocksHTML(s.blocks, seen, `hb-${c.id}-${s.id}-`)}</section>`)
         .join('')}</div>
-      <div class="hb-nav">${prev ? `<button type="button" class="small hb-go" data-id="${prev.id}">← ${prev.icon} ${esc(t(prev.title))}</button>` : '<span></span>'}${
-        next ? `<button type="button" class="small primary hb-go" data-id="${next.id}">${next.icon} ${esc(t(next.title))} →</button>` : ''
+      <div class="hb-nav">${prev ? `<button type="button" class="small hb-go" data-id="${prev.id}">${ICON.back} ${esc(t(prev.title))}</button>` : '<span></span>'}${
+        next ? `<button type="button" class="small primary hb-go" data-id="${next.id}">${esc(t(next.title))}</button>` : ''
       }</div>`;
     host.querySelector('.hb-back').addEventListener('click', back);
     fillPdfSlots(host);
@@ -170,6 +172,7 @@ export function initHandbookPanel(root, o = {}) {
       const el = host.querySelector(`#hb-${c.id}-${s.id}`);
       if (el) bindCalcs(el, s.blocks);
     });
+    spyToc(host.querySelector('.hb-toc'), d.sections.map((s) => host.querySelector(`#hb-${c.id}-${s.id}`)));
     if (sectionId) host.querySelector(`#hb-${c.id}-${sectionId}`)?.scrollIntoView({ block: 'start' });
     else root.scrollTop = 0;
   }

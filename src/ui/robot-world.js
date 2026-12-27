@@ -17,6 +17,7 @@ import { buildLab } from './robot-lab.js';
 import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { loadTracks, addResult, leaderboard, codeSummary, GhostRecorder, ghostAt, saveGhost, loadGhost } from '../robot/tracks.js';
+import { ICON } from './icons.js';
 
 /** Tarayıcı depolaması (kapalıysa null: kayıtlar yalnızca oturumda kalmaz). */
 function store() {
@@ -682,16 +683,16 @@ export class RobotWindow {
     this.world = createWorld(this.trackId);
     modal.innerHTML = `
       <div class="modal-card rw-card" role="dialog" aria-modal="true" aria-label="Robot dünyası">
-        <div class="modal-head"><div><h2>🤖 Robot dünyası</h2><p class="muted">Devrendeki motorlar tekerlekleri, sensörler gerçek pisti görür. Kodu değiştir, robotun nasıl davrandığını izle.</p></div><button type="button" class="ds-close" title="Kapat (Esc)">✕</button></div>
+        <div class="modal-head"><div><h2>${ICON.robot} Robot dünyası</h2><p class="muted">Devrendeki motorlar tekerlekleri, sensörler gerçek pisti görür. Kodu değiştir, robotun nasıl davrandığını izle.</p></div><button type="button" class="ds-close" title="Kapat (Esc)">${ICON.close}</button></div>
         <div class="rw-body">
           <div class="rw-view"><div class="rw-canvas"></div><div class="rw-hud no-i18n"></div><div class="rw-done" hidden>🏁 Görev tamamlandı!</div><canvas class="rw-tele" hidden></canvas></div>
           <aside class="rw-side">
             <label class="rw-field">Pist <select class="rw-track"></select></label>
-            <button type="button" class="rw-edit" title="Kendi pistini çiz: çizgi, duvar, engel, rampa, renkli bölge, kontrol noktası">✏️ Pist editörü</button>
+            <button type="button" class="rw-edit" title="Kendi pistini çiz: çizgi, duvar, engel, rampa, renkli bölge, kontrol noktası">${ICON.edit} Pist editörü</button>
             <p class="rw-goal muted"></p>
             <div class="rw-actions">
               <button type="button" class="primary rw-run"></button>
-              <button type="button" class="rw-reset" title="Robotu başa al, programı yeniden başlat">↺ Baştan</button>
+              <button type="button" class="rw-reset" title="Robotu başa al, programı yeniden başlat">${ICON.reset} Baştan</button>
             </div>
             <div class="rw-seg seg2" role="group" aria-label="Kamera">
               <button type="button" data-cam="follow">Takip</button>
@@ -699,8 +700,8 @@ export class RobotWindow {
               <button type="button" data-cam="free">Serbest</button>
             </div>
             <label class="rw-check"><input type="checkbox" class="rw-trail" checked> İzi göster</label>
-            <label class="rw-check" title="Sonar ölçümlerinden doluluk ızgarası: ışın boyunca boş (mavi), uçta engel (kırmızı)"><input type="checkbox" class="rw-occ"> 🗺 Harita (sonar)</label>
-            <div class="rw-telebox"><label class="rw-check" title="Son 10 saniye: sol/sağ motor gerilimi, hız ve ana sensör — PID ayarı için"><input type="checkbox" class="rw-teleon"> 📈 Telemetri</label><button type="button" class="rw-telecsv" title="Telemetriyi CSV olarak kaydet" hidden>⬇ CSV</button><button type="button" class="rw-teleprint" title="Grafiği yazdır" aria-label="Grafiği yazdır" hidden>🖨</button></div>
+            <label class="rw-check" title="Sonar ölçümlerinden doluluk ızgarası: ışın boyunca boş (mavi), uçta engel (kırmızı)"><input type="checkbox" class="rw-occ"> ${ICON.compass} Harita (sonar)</label>
+            <div class="rw-telebox"><label class="rw-check" title="Son 10 saniye: sol/sağ motor gerilimi, hız ve ana sensör — PID ayarı için"><input type="checkbox" class="rw-teleon"> ${ICON.chart} Telemetri</label><button type="button" class="rw-telecsv" title="Telemetriyi CSV olarak kaydet" hidden>${ICON.download} CSV</button><button type="button" class="rw-teleprint" title="Grafiği yazdır" aria-label="Grafiği yazdır" hidden>${ICON.print}</button></div>
             <p class="muted rw-telestat" hidden></p>
             <div class="rw-ctl"></div>
             <div class="rw-race"></div>
@@ -840,7 +841,7 @@ export class RobotWindow {
     const { rank } = addResult(store(), this.trackId, { time: t, robot: c.name || '', code: codeSummary(board?.props.code), energy: st.energy, collisions: st.collisions });
     const better = saveGhost(store(), this.trackId, t, this.rec.samples.filter((s) => s[0] <= t + 0.05));
     this._lastRank = rank;
-    if (rank) this.o.toast?.(`🏆 ${fmtT(t)} — skor tablosunda ${rank}. sıra${better ? ' · yeni hayalet tur' : ''}`, 'ok');
+    if (rank) this.o.toast?.(`${fmtT(t)} — skor tablosunda ${rank}. sıra${better ? ' · yeni hayalet tur' : ''}`, 'ok');
     this._renderRace();
     if (better) this._buildGhost();
   }
@@ -872,7 +873,7 @@ export class RobotWindow {
   _bt(ch) {
     const ok = btSend(this.o.getSim?.(), this.map, ch);
     const out = this.$('.rw-bt-last');
-    if (out) out.textContent = ok ? `Son komut: ${ch}` : 'Simülasyon çalışmıyor — ▶ Başlat';
+    if (out) out.textContent = ok ? `Son komut: ${ch}` : 'Simülasyon çalışmıyor: Başlat’a bas';
   }
 
   get isOpen() {
@@ -1026,7 +1027,7 @@ export class RobotWindow {
     if (this.world.isArm) {
       const roles = ['taban', 'omuz', 'dirsek', 'kıskaç'];
       host.innerHTML = this.map.arm.length
-        ? `<ul class="rw-list">${this.map.arm.map((id, i) => `<li>🦾 ${lab(id)} → ${roles[i] || '—'} servosu</li>`).join('')}</ul>
+        ? `<ul class="rw-list">${this.map.arm.map((id, i) => `<li>${lab(id)} → ${roles[i] || '—'} servosu</li>`).join('')}</ul>
            <p class="muted rw-note">Servolar etiket sırasıyla eklemlere bağlanır (SV1 taban … SV4 kıskaç). Kıskaç 90° açık, 30° ve altı kapalı.</p>`
         : `<p class="muted">Devrede servo yok. <b>Projeler → Robotlar → Robot kol</b> projelerinden birini aç ya da dört servo ekle.</p>`;
       return;
@@ -1042,14 +1043,14 @@ export class RobotWindow {
       <label class="rw-field">Sağ tekerlek ${sel('right')}</label>
       <ul class="rw-list">
         ${this.map.lines.map((id, i, a) => `<li>〰 ${lab(id)} → çizgi sensörü (${a.length === 1 ? 'orta' : i === 0 ? 'sol' : i === a.length - 1 ? 'sağ' : 'orta'})</li>`).join('')}
-        ${this.map.sonars.map((id, i) => `<li>📡 ${lab(id)} → ultrason (${sonarDir[i]}${i === 0 && this.map.scan ? `, ${lab(this.map.scan)} servosunun üstünde` : ''})</li>`).join('')}
+        ${this.map.sonars.map((id, i) => `<li>${lab(id)} → ultrason (${sonarDir[i]}${i === 0 && this.map.scan ? `, ${lab(this.map.scan)} servosunun üstünde` : ''})</li>`).join('')}
         ${this.map.arrays.map((id) => `<li>〰 ${lab(id)} → 5'li çizgi dizisi (analog)</li>`).join('')}
-        ${this.map.encoders.map((id, i) => `<li>⚙ ${lab(id)} → ${i === 0 ? 'sol' : 'sağ'} tekerlek enkoderi</li>`).join('')}
-        ${this.map.irs.map((id) => `<li>📏 ${lab(id)} → Sharp IR (ön)</li>`).join('')}
-        ${this.map.colors.map((id) => `<li>🎨 ${lab(id)} → renk sensörü (alt)</li>`).join('')}
-        ${this.map.bumpers.map((id, i, a) => `<li>🛡 ${lab(id)} → tampon (${a.length === 1 ? 'ön' : i === 0 ? 'sol' : 'sağ'})</li>`).join('')}
-        ${this.map.imus.map((id) => `<li>📐 ${lab(id)} → eğim/jiroskop (gövde)</li>`).join('')}
-        ${(this.map.ldrs || []).map((id, i, a) => `<li>💡 ${lab(id)} → ışık gözü (${a.length === 1 ? 'ön' : i === 0 ? 'sol' : 'sağ'})</li>`).join('')}
+        ${this.map.encoders.map((id, i) => `<li>${ICON.gear} ${lab(id)} → ${i === 0 ? 'sol' : 'sağ'} tekerlek enkoderi</li>`).join('')}
+        ${this.map.irs.map((id) => `<li>${lab(id)} → Sharp IR (ön)</li>`).join('')}
+        ${this.map.colors.map((id) => `<li>${ICON.palette} ${lab(id)} → renk sensörü (alt)</li>`).join('')}
+        ${this.map.bumpers.map((id, i, a) => `<li>${ICON.shield} ${lab(id)} → tampon (${a.length === 1 ? 'ön' : i === 0 ? 'sol' : 'sağ'})</li>`).join('')}
+        ${this.map.imus.map((id) => `<li>${ICON.ruler} ${lab(id)} → eğim/jiroskop (gövde)</li>`).join('')}
+        ${(this.map.ldrs || []).map((id, i, a) => `<li>${ICON.bulb} ${lab(id)} → ışık gözü (${a.length === 1 ? 'ön' : i === 0 ? 'sol' : 'sağ'})</li>`).join('')}
         ${Object.entries(worldOpts(this.map)).every(([, v]) => !v) ? '<li class="muted">Sensör yok: robot yalnızca kodla sürülür.</li>' : ''}
       </ul>
       <p class="muted rw-note">Motor ilk ucu (+) daha yüksek gerilimdeyse tekerlek ileri döner. Sensörler etiket sırasıyla yerleşir.</p>`;
@@ -1074,9 +1075,9 @@ export class RobotWindow {
     if (this.map.bt) {
       html += `<h4>Bluetooth kumanda</h4>
         <div class="rw-pad" aria-label="Bluetooth kumanda">
-          <span></span><button type="button" data-bt="F" title="İleri (↑)">▲</button><span></span>
-          <button type="button" data-bt="L" title="Sola (←)">◀</button><button type="button" data-bt="S" class="stop" title="Dur">■</button><button type="button" data-bt="R" title="Sağa (→)">▶</button>
-          <span></span><button type="button" data-bt="B" title="Geri (↓)">▼</button><span></span>
+          <span></span><button type="button" data-bt="F" title="İleri (↑)">${ICON.up}</button><span></span>
+          <button type="button" data-bt="L" title="Sola (←)">${ICON.chevl}</button><button type="button" data-bt="S" class="stop" title="Dur">${ICON.stop}</button><button type="button" data-bt="R" title="Sağa (→)">${ICON.chevr}</button>
+          <span></span><button type="button" data-bt="B" title="Geri (↓)">${ICON.down}</button><span></span>
         </div>
         <div class="rw-speed">${[3, 6, 9].map((n) => `<button type="button" data-bt="${n}">Hız ${n}</button>`).join('')}</div>
         <p class="muted rw-note rw-bt-last">Basılı tut: komut gider, bırakınca S (dur). Klavyede ok tuşları.</p>`;
@@ -1140,7 +1141,7 @@ export class RobotWindow {
   _syncRun() {
     const on = this.o.isRunning();
     const b = this.$('.rw-run');
-    b.textContent = on ? '⏸ Duraklat' : '▶ Başlat';
+    b.innerHTML = on ? `${ICON.pause} Duraklat` : `${ICON.play} Başlat`;
     b.classList.toggle('on', on);
   }
 
@@ -1650,7 +1651,7 @@ export class RobotWindow {
     if (this.world.events.length) {
       for (const e of this.world.events.splice(0)) {
         if (e.type === 'hit') this._spark(e);
-        if (e.type === 'run') this.o.toast?.(`🔂 1. tur bitti (${fmtT(e.run1)}): robot başa taşındı — 2. tur başlıyor`, 'ok');
+        if (e.type === 'run') this.o.toast?.(`1. tur bitti (${fmtT(e.run1)}): robot başa taşındı — 2. tur başlıyor`, 'ok');
         if (e.type === 'round') this.o.toast?.(e.result === 'W' ? '🥋 Raunt senin! Rakip ringden çıktı.' : e.result === 'L' ? '😵 Raundu kaybettin: robot ringden düştü.' : '🤝 Berabere (süre doldu).', e.result === 'W' ? 'ok' : e.result === 'L' ? 'warn' : '');
       }
     }
@@ -1781,13 +1782,13 @@ export class RobotWindow {
       const A = this.world.angles;
       const t = this.world.fk.tip;
       const rows = [
-        ['⏱', fmtT(st.time)],
-        ['🦾', ARM_KEYS.map((k) => `${Math.round(A[k])}°`).join(' · ')],
-        ['📍', `uç ${t.map((v) => v.toFixed(1).replace('.', ',')).join(' / ')} cm`],
-        ['✋', this.world.held ? `tutuyor: ${this.world.held.id}` : `çene ${(this.world.gap ?? 0).toFixed(1).replace('.', ',')} cm`],
-        ['📦', `${st.placed} / ${tr.feed ? tr.feed.seq.length : tr.tower ? tr.tower.order.length : tr.boxes.length} yerinde${st.wrong ? ` · ${st.wrong} ${tr.tower ? 'yanlış katta' : 'yanlış kutuda'}` : ''}`],
+        ['Süre', fmtT(st.time)],
+        ['Eklem', ARM_KEYS.map((k) => `${Math.round(A[k])}°`).join(' · ')],
+        ['Uç', `${t.map((v) => v.toFixed(1).replace('.', ',')).join(' / ')} cm`],
+        ['Tutucu', this.world.held ? `tutuyor: ${this.world.held.id}` : `çene ${(this.world.gap ?? 0).toFixed(1).replace('.', ',')} cm`],
+        ['Kutu', `${st.placed} / ${tr.feed ? tr.feed.seq.length : tr.tower ? tr.tower.order.length : tr.boxes.length} yerinde${st.wrong ? ` · ${st.wrong} ${tr.tower ? 'yanlış katta' : 'yanlış kutuda'}` : ''}`],
       ];
-      const html = rows.map(([k, v]) => `<span><b>${k}</b> ${esc(v)}</span>`).join('');
+      const html = rows.map(([k, v]) => `<span><b>${esc(this._t ? this._t(k) : k)}</b> ${esc(v)}</span>`).join('');
       const hud = this.$('.rw-hud');
       if (hud.innerHTML !== html) hud.innerHTML = html;
       this._syncRun();
@@ -1795,54 +1796,54 @@ export class RobotWindow {
     }
     const ls = this.map?.lines.length ? this.world.lineSensors(this.map.lines.length) : [];
     const rows = [
-      ['⏱', fmtT(st.time)],
-      ['📏', `${(st.distance / 100).toFixed(1).replace('.', ',')} m`],
-      ['💥', String(st.collisions)],
+      ['Süre', fmtT(st.time)],
+      ['Yol', `${(st.distance / 100).toFixed(1).replace('.', ',')} m`],
+      ['Çarpma', String(st.collisions)],
     ];
     const R = this.world.robot;
-    rows.push(['🚀', `${Math.round(Math.abs(R.v))} cm/s`]);
-    rows.push(['⚡', `${(Math.abs(R.wl.I) * 1000).toFixed(0)} / ${(Math.abs(R.wr.I) * 1000).toFixed(0)} mA`]);
+    rows.push(['Hız', `${Math.round(Math.abs(R.v))} cm/s`]);
+    rows.push(['Akım', `${(Math.abs(R.wl.I) * 1000).toFixed(0)} / ${(Math.abs(R.wr.I) * 1000).toFixed(0)} mA`]);
     const bat = this.o.getCircuit().components.find((x) => x.props?.realistic && x.props.soc != null);
-    if (bat) rows.push(['🔋', `%${Math.round(bat.props.soc * 100)}`]);
-    rows.push(['∑', `${st.energy.toFixed(1).replace('.', ',')} J`]);
+    if (bat) rows.push(['Pil', `%${Math.round(bat.props.soc * 100)}`]);
+    rows.push(['Enerji', `${st.energy.toFixed(1).replace('.', ',')} J`]);
     if (st.sumo) {
       const sm = st.sumo;
-      rows.push(['🥋', `raunt ${Math.min(sm.round, 3)}/3 · ${sm.wins}–${sm.losses}${sm.state === 'over' ? (sm.wins >= 2 ? ' · KAZANDIN' : sm.losses >= 2 ? ' · kaybettin' : ' · bitti') : ''}`]);
-      rows.push(['🤖', { ara: 'rakip arıyor', saldir: 'rakip saldırıyor', kac: 'rakip kenardan kaçıyor' }[this.world.opp?.mode] || '']);
+      rows.push(['Sumo', `raunt ${Math.min(sm.round, 3)}/3 · ${sm.wins}–${sm.losses}${sm.state === 'over' ? (sm.wins >= 2 ? ' · KAZANDIN' : sm.losses >= 2 ? ' · kaybettin' : ' · bitti') : ''}`]);
+      rows.push(['Rakip', { ara: 'rakip arıyor', saldir: 'rakip saldırıyor', kac: 'rakip kenardan kaçıyor' }[this.world.opp?.mode] || '']);
     }
     if (this.world.bal) {
-      rows.push(['📐', `${((R.tilt * 180) / Math.PI).toFixed(1).replace('.', ',')}°`]);
-      rows.push(['🧍', st.fallen ? 'DÜŞTÜ' : `ayakta ${fmtT(st.upright)}`]);
+      rows.push(['Eğim', `${((R.tilt * 180) / Math.PI).toFixed(1).replace('.', ',')}°`]);
+      rows.push(['Denge', st.fallen ? 'DÜŞTÜ' : `ayakta ${fmtT(st.upright)}`]);
     }
-    if (tr.kind === 'line') rows.push(['🔁', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
-    if (tr.checks?.length) rows.push(['⚑', `${st.checkpoints}/${tr.checks.length}`]);
-    if (tr.speed) rows.push(['🎯', `hedef ${tr.speed.target} cm/s · sapma ${st.speedRms != null ? st.speedRms.toFixed(1).replace('.', ',') : '—'} cm/s`]);
-    if (tr.clean) rows.push(['🧹', `%${((st.cleaned || 0) * 100).toFixed(1).replace('.', ',')} süpürüldü`]);
-    if (tr.lamp && this.world.opts?.ldrs) rows.push(['💡', this.world.ldrLux(this.world.opts.ldrs).map((v) => `${v} lx`).join(' · ')]);
-    if (tr.goal) rows.push(['🏁', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
-    if (this.showOcc && this._occStats) rows.push(['🗺', `keşif %${Math.round(this._occStats.known * 100)} · engel ${this._occStats.occupied} hücre · isabet %${Math.round(this._occStats.precision * 100)}`]);
-    if (st.parkErr != null) rows.push(['🅿', `${st.parkIn ? 'park yerinde' : 'dışarıda'} · açı ${st.parkAng.toFixed(0)}°`]);
-    if (st.homeErr != null) rows.push(['🧭', `başlangıca ${st.homeErr.toFixed(1).replace('.', ',')} cm`]);
+    if (tr.kind === 'line') rows.push(['Tur', `${st.laps}${st.bestLap != null ? ` · en iyi ${fmtT(st.bestLap)}` : ''}`]);
+    if (tr.checks?.length) rows.push(['Nokta', `${st.checkpoints}/${tr.checks.length}`]);
+    if (tr.speed) rows.push(['Hız hedefi', `hedef ${tr.speed.target} cm/s · sapma ${st.speedRms != null ? st.speedRms.toFixed(1).replace('.', ',') : '—'} cm/s`]);
+    if (tr.clean) rows.push(['Temizlik', `%${((st.cleaned || 0) * 100).toFixed(1).replace('.', ',')} süpürüldü`]);
+    if (tr.lamp && this.world.opts?.ldrs) rows.push(['Işık', this.world.ldrLux(this.world.opts.ldrs).map((v) => `${v} lx`).join(' · ')]);
+    if (tr.goal) rows.push(['Varış', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
+    if (this.showOcc && this._occStats) rows.push(['Harita', `keşif %${Math.round(this._occStats.known * 100)} · engel ${this._occStats.occupied} hücre · isabet %${Math.round(this._occStats.precision * 100)}`]);
+    if (st.parkErr != null) rows.push(['Park', `${st.parkIn ? 'park yerinde' : 'dışarıda'} · açı ${st.parkAng.toFixed(0)}°`]);
+    if (st.homeErr != null) rows.push(['Dönüş', `başlangıca ${st.homeErr.toFixed(1).replace('.', ',')} cm`]);
     if (st.follow) {
       const f = st.follow;
-      rows.push(['🚙', `lider ${Math.round(this.world.lead?.v || 0)} cm/s · aralık ${Math.round(f.gap)} cm (hedef ${tr.leader.target})${f.rms != null ? ` · hata ${f.rms.toFixed(1).replace('.', ',')} cm · en yakın ${Math.round(f.min)} cm` : ''}`]);
+      rows.push(['Takip', `lider ${Math.round(this.world.lead?.v || 0)} cm/s · aralık ${Math.round(f.gap)} cm (hedef ${tr.leader.target})${f.rms != null ? ` · hata ${f.rms.toFixed(1).replace('.', ',')} cm · en yakın ${Math.round(f.min)} cm` : ''}`]);
     }
-    if (tr.center && st.centerErr != null) rows.push(['↔', `ortadan sapma ${st.centerErr.toFixed(1).replace('.', ',')} cm · en çok ${Math.round(st.centerMax)} cm`]);
-    if (tr.runs === 2) rows.push(['🔂', `1. tur ${st.run1 != null ? fmtT(st.run1) : '…'} · 2. tur ${st.run2 != null ? fmtT(st.run2) : st.run1 != null ? 'sürüyor' : '—'}`]);
-    if (ls.length) rows.push(['〰', ls.map((b) => (b ? '■' : '□')).join(' ')]);
+    if (tr.center && st.centerErr != null) rows.push(['Sapma', `ortadan sapma ${st.centerErr.toFixed(1).replace('.', ',')} cm · en çok ${Math.round(st.centerMax)} cm`]);
+    if (tr.runs === 2) rows.push(['Turlar', `1. tur ${st.run1 != null ? fmtT(st.run1) : '…'} · 2. tur ${st.run2 != null ? fmtT(st.run2) : st.run1 != null ? 'sürüyor' : '—'}`]);
+    if (ls.length) rows.push(['Çizgi', ls.map((b) => (b ? '■' : '□')).join(' ')]);
     const scan = this.map?.scan ? scanAngle(this.o.getSim?.(), this.map) : 0;
-    (this.map?.sonars || []).forEach((_, i) => rows.push(['📡', `${['ön', 'sağ', 'sol'][i]} ${Math.round(this.world.sonar(i, i === 0 ? scan : 0))} cm`]));
-    if (this.map?.arrays.length) rows.push(['〰', this.world.lineArray(5).map((v) => Math.round(v * 9)).join('')]);
-    if (this.map?.irs.length) rows.push(['📏', `${Math.round(this.world.irDistance())} cm`]);
+    (this.map?.sonars || []).forEach((_, i) => rows.push(['Sonar', `${['ön', 'sağ', 'sol'][i]} ${Math.round(this.world.sonar(i, i === 0 ? scan : 0))} cm`]));
+    if (this.map?.arrays.length) rows.push(['Çizgi dizisi', this.world.lineArray(5).map((v) => Math.round(v * 9)).join('')]);
+    if (this.map?.irs.length) rows.push(['IR', `${Math.round(this.world.irDistance())} cm`]);
     if (this.map?.colors.length) {
       const [r, g2, b2] = this.world.color();
-      rows.push(['🎨', `${r},${g2},${b2}`]);
+      rows.push(['Renk', `${r},${g2},${b2}`]);
     }
     if (this.map?.encoders.length) {
       const c = this.o.getCircuit();
-      rows.push(['⚙', this.map.encoders.map((id) => Math.floor((c.components.find((x) => x.id === id)?.encEdges || 0) / 2)).join(' / ')]);
+      rows.push(['Enkoder', this.map.encoders.map((id) => Math.floor((c.components.find((x) => x.id === id)?.encEdges || 0) / 2)).join(' / ')]);
     }
-    const html = rows.map(([k, v]) => `<span><b>${k}</b> ${esc(v)}</span>`).join('');
+    const html = rows.map(([k, v]) => `<span><b>${esc(this._t ? this._t(k) : k)}</b> ${esc(v)}</span>`).join('');
     const hud = this.$('.rw-hud');
     if (hud.innerHTML !== html) hud.innerHTML = html;
     this._syncRun();

@@ -1,5 +1,6 @@
 // Malzeme kütüphanesi: kategorili, aranabilir parça listesi (tıkla veya sahneye sürükle).
 import { allParts, CATEGORIES } from '../parts/index.js';
+import { ICON } from './icons.js';
 import { GLYPHS as R4A_GLYPHS } from '../parts/r4a.js';
 import { GLYPHS as R4B_GLYPHS } from '../parts/r4b.js';
 import { GLYPHS as R4C_GLYPHS } from '../parts/r4c.js';
@@ -105,7 +106,7 @@ export function renderLibrary(root, { onAdd }) {
     only = types ? new Set([...types, 'breadboard', 'multimeter']) : null;
     onlyLabel = label;
     banner.hidden = !only;
-    banner.innerHTML = only ? `🎯 <b>${onlyLabel || 'Görev'}</b>: yalnızca izin verilen parçalar gösteriliyor. <button type="button" class="link">Tümünü göster</button>` : '';
+    banner.innerHTML = only ? `${ICON.target} <b>${onlyLabel || 'Görev'}</b>: yalnızca izin verilen parçalar gösteriliyor. <button type="button" class="link">Tümünü göster</button>` : '';
     banner.querySelector('button')?.addEventListener('click', () => setFilter(null));
     draw();
   };

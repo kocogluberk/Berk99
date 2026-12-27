@@ -49,6 +49,8 @@ import {
   parquetTex,
 } from './room-props.js';
 import { hdAllowed, hdTexture, applyHD, disposeHDSet, dropHD } from '../content/textures.js';
+import { ICON } from './icons.js';
+import { frameBox } from './frame-box.js';
 
 const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -198,7 +200,7 @@ function catalogHTML(t) {
   const ORDER = ['Oturma', 'Masa ve sandalye', 'Yatak odası', 'Çocuk', 'Depolama', 'Mutfak', 'Beyaz eşya', 'Elektrikli cihazlar', 'Hobi ve dekor', 'Duvar'];
   const rank = (c) => (ORDER.includes(c) ? ORDER.indexOf(c) : c === 'Duvar' ? 99 : 50);
   const cats = [...new Set(FURNITURE_CATALOG.map((c) => c.cat))].sort((a, b) => rank(a) - rank(b));
-  return `<div class="rs-cat-head"><b>${e(t('Eşya ekle'))}</b><button type="button" class="small ghost rs-cat-x" title="${e(t('Kapat'))}">✕</button></div>${cats
+  return `<div class="rs-cat-head"><b>${e(t('Eşya ekle'))}</b><button type="button" class="small ghost rs-cat-x" title="${e(t('Kapat'))}">${ICON.close}</button></div>${cats
     .map((cat) => `<div class="rs-cat-group"><span>${e(t(cat))}</span><div>${FURNITURE_CATALOG.filter((c) => c.cat === cat)
       .map((c) => `<button type="button" class="rs-cat-item" data-kind="${c.kind}"><i>${c.icon}</i>${e(t(c.label))}</button>`)
       .join('')}</div></div>`)
@@ -219,39 +221,39 @@ export class RoomSim {
     this.el.setAttribute('aria-label', this.t('Mekân önizlemesi'));
     this.el.innerHTML = `
       <header class="rs-head">
-        <b class="rs-title">🏠 ${esc(this.t('Mekân önizlemesi'))}</b>
+        <b class="rs-title">${esc(this.t('Mekân önizlemesi'))}</b>
         <span class="rs-sub"></span>
         <span class="rs-tools">
-          <button type="button" class="small ghost rs-heat" aria-pressed="false" title="${esc(this.t('Zeminde aydınlık haritasını göster / gizle'))}">🌡 <span>${esc(this.t('Isı haritası'))}</span></button>
-          <button type="button" class="small ghost rs-wire" aria-pressed="false" title="${esc(this.t('Duvarları saydamlaştır: kablolar nereden geçiyor?'))}">🔌 <span>${esc(this.t('Tesisat'))}</span></button>
-          <button type="button" class="small ghost rs-insp" data-insp="fixture" aria-pressed="false" hidden title="${esc(this.t('Seçili armatürü yakından incele; tekrar basınca odaya döner'))}">🔍💡 <span>${esc(this.t('Armatür'))}</span></button>
-          <button type="button" class="small ghost rs-insp" data-insp="socket" aria-pressed="false" hidden title="${esc(this.t('Seçili prizi yakından incele; tekrar basınca odaya döner'))}">🔍🔌 <span>${esc(this.t('Priz'))}</span></button>
-          <button type="button" class="small ghost rs-paint" aria-expanded="false" title="${esc(this.t('Zemin ve duvar rengi'))}">🎨 <span>${esc(this.t('Renkler'))}</span></button>
-          <button type="button" class="small ghost rs-move" aria-pressed="false" hidden title="${esc(this.t('Eşya ekle, taşı, döndür, kaldır'))}">🛋 <span>${esc(this.t('Eşyalar'))}</span></button>
-          <button type="button" class="small ghost rs-walk" aria-pressed="false" hidden title="${esc(this.t('Odanın içinde bir insan gibi yürü'))}">🚶 <span>${esc(this.t('Yürü'))}</span></button>
-          <button type="button" class="small ghost rs-fit" title="${esc(this.t('Görünümü sığdır'))}">⤢</button>
-          <button type="button" class="small ghost rs-close" title="${esc(this.t('Önizlemeyi kapat'))}">✕</button>
+          <button type="button" class="small ghost rs-heat" aria-pressed="false" title="${esc(this.t('Zeminde aydınlık haritasını göster / gizle'))}">${ICON.heat} <span>${esc(this.t('Isı haritası'))}</span></button>
+          <button type="button" class="small ghost rs-wire" aria-pressed="false" title="${esc(this.t('Duvarları saydamlaştır: kablolar nereden geçiyor?'))}">${ICON.wire} <span>${esc(this.t('Tesisat'))}</span></button>
+          <button type="button" class="small ghost rs-insp" data-insp="fixture" aria-pressed="false" hidden title="${esc(this.t('Seçili armatürü yakından incele; tekrar basınca odaya döner'))}">${ICON.lamp} <span>${esc(this.t('Armatür'))}</span></button>
+          <button type="button" class="small ghost rs-insp" data-insp="socket" aria-pressed="false" hidden title="${esc(this.t('Seçili prizi yakından incele; tekrar basınca odaya döner'))}">${ICON.plug} <span>${esc(this.t('Priz'))}</span></button>
+          <button type="button" class="small ghost rs-paint" aria-expanded="false" title="${esc(this.t('Zemin ve duvar rengi'))}">${ICON.palette} <span>${esc(this.t('Renkler'))}</span></button>
+          <button type="button" class="small ghost rs-move" aria-pressed="false" hidden title="${esc(this.t('Eşya ekle, taşı, döndür, kaldır'))}">${ICON.sofa} <span>${esc(this.t('Eşyalar'))}</span></button>
+          <button type="button" class="small ghost rs-walk" aria-pressed="false" hidden title="${esc(this.t('Odanın içinde bir insan gibi yürü'))}">${ICON.walk} <span>${esc(this.t('Yürü'))}</span></button>
+          <button type="button" class="small ghost rs-fit" title="${esc(this.t('Görünümü sığdır'))}" aria-label="${esc(this.t('Görünümü sığdır'))}">${ICON.fit}</button>
+          <button type="button" class="small ghost rs-close" title="${esc(this.t('Önizlemeyi kapat'))}">${ICON.close}</button>
         </span>
       </header>
       <div class="rs-view"><canvas></canvas><div class="rs-legend"></div><p class="rs-empty" hidden></p>
         <div class="rs-movebar" hidden>
           <span class="rs-mv-info">${esc(this.t('Bir eşyayı sürükle'))}</span>
-          <button type="button" class="small rs-add" aria-expanded="false" title="${esc(this.t('Katalogdan odaya eşya ekle'))}">＋ <span>${esc(this.t('Eşya ekle'))}</span></button>
-          <button type="button" class="small rs-del" disabled title="${esc(this.t('Seçili eşyayı odadan kaldır (Del)'))}">🗑 <span>${esc(this.t('Kaldır'))}</span></button>
-          <button type="button" class="small rs-rot" disabled title="${esc(this.t('Seçili eşyayı 90° döndür (R)'))}">⟳ <span>${esc(this.t('Döndür'))}</span></button>
+          <button type="button" class="small rs-add" aria-expanded="false" title="${esc(this.t('Katalogdan odaya eşya ekle'))}">${ICON.plus} <span>${esc(this.t('Eşya ekle'))}</span></button>
+          <button type="button" class="small rs-del" disabled title="${esc(this.t('Seçili eşyayı odadan kaldır (Del)'))}">${ICON.trash} <span>${esc(this.t('Kaldır'))}</span></button>
+          <button type="button" class="small rs-rot" disabled title="${esc(this.t('Seçili eşyayı 90° döndür (R)'))}">${ICON.rotate} <span>${esc(this.t('Döndür'))}</span></button>
           <span class="rs-edit" hidden>
-            <label class="rs-ed-color" title="${esc(this.t('Seçili eşyanın rengi'))}">🎨<input type="color" class="rs-color" value="#888888" aria-label="${esc(this.t('Eşya rengi'))}"></label>
+            <label class="rs-ed-color" title="${esc(this.t('Seçili eşyanın rengi'))}">${ICON.palette}<input type="color" class="rs-color" value="#888888" aria-label="${esc(this.t('Eşya rengi'))}"></label>
             <button type="button" class="small rs-sz" data-d="-1" title="${esc(this.t('Küçült'))}">−</button><b class="rs-szv">100%</b><button type="button" class="small rs-sz" data-d="1" title="${esc(this.t('Büyüt'))}">＋</button>
-            <button type="button" class="small rs-dup" title="${esc(this.t('Seçili eşyanın bir kopyasını ekle'))}">⧉ <span>${esc(this.t('Çoğalt'))}</span></button>
-            <button type="button" class="small ghost rs-ed-reset" title="${esc(this.t('Rengi ve boyutu ilk haline döndür'))}">↺</button>
+            <button type="button" class="small rs-dup" title="${esc(this.t('Seçili eşyanın bir kopyasını ekle'))}">${ICON.copy} <span>${esc(this.t('Çoğalt'))}</span></button>
+            <button type="button" class="small ghost rs-ed-reset" title="${esc(this.t('Rengi ve boyutu ilk haline döndür'))}">${ICON.reset}</button>
           </span>
-          <button type="button" class="small rs-reset" title="${esc(this.t('Bu oda türünde eşyaları ilk yerlerine döndür'))}">↺ <span>${esc(this.t('Sıfırla'))}</span></button>
+          <button type="button" class="small rs-reset" title="${esc(this.t('Bu oda türünde eşyaları ilk yerlerine döndür'))}">${ICON.reset} <span>${esc(this.t('Sıfırla'))}</span></button>
           <button type="button" class="small primary rs-done">${esc(this.t('Bitti'))}</button>
         </div>
         <div class="rs-walkbar" hidden>
           <span class="rs-wk-info"></span>
-          <button type="button" class="small rs-eye" title="${esc(this.t('Göz yüksekliği: yetişkin / çocuk'))}">🧍 <span>1,62 m</span></button>
-          <button type="button" class="small rs-full" aria-pressed="false" title="${esc(this.t('Tam ekran'))}">⛶</button>
+          <button type="button" class="small rs-eye" title="${esc(this.t('Göz yüksekliği: yetişkin / çocuk'))}">${ICON.walk} <span>1,62 m</span></button>
+          <button type="button" class="small rs-full" aria-pressed="false" title="${esc(this.t('Tam ekran'))}">${ICON.full}</button>
           <button type="button" class="small primary rs-wk-done">${esc(this.t('Çık'))}</button>
         </div>
         <div class="rs-stick" hidden aria-hidden="true"><i></i></div>
@@ -260,7 +262,7 @@ export class RoomSim {
     this.reopen = document.createElement('button');
     this.reopen.type = 'button';
     this.reopen.className = 'small rs-reopen';
-    this.reopen.textContent = `🏠 ${this.t('Mekân önizlemesini göster')}`;
+    this.reopen.innerHTML = `${ICON.house} ${esc(this.t('Mekân önizlemesini göster'))}`;
     this.reopen.hidden = true;
     this.canvas = this.el.querySelector('canvas');
     this.legend = this.el.querySelector('.rs-legend');
@@ -749,13 +751,14 @@ export class RoomSim {
       this.controls.maxDistance = maxDist ?? dist * 3;
     } else {
       const span = Math.max(b.L, b.W, 3);
-      // odanın sınır küresi görüş açısına sığsın (dar / dikey pencerede yatay açı belirler)
-      const r = 0.5 * Math.hypot(b.L, b.W, b.H);
-      const dist = (r / Math.sin(Math.min(v, hfov) / 2)) * 1.06;
+      // oda boş alana tam sığar: altta bilgi kutusu, çevrede ölçü etiketleri için pay bırakılır
+      const vh = this.canvas.clientHeight || 1;
+      const lg = this.legend.hidden || !this.legend.innerHTML ? 0 : this.legend.offsetHeight + 12;
+      const wide = this.camera.aspect > 1.05;
+      const bottom = Math.min(-0.82 + (2 * lg * (wide ? 0.4 : 0.9)) / vh, 0);
       const dir = new THREE.Vector3(0.38, 0.78, 0.82).normalize();
-      // hedef biraz aşağıda: oda ekranın üst kısmına çıkar, alttaki bilgi kutusuyla çakışmaz
-      this.controls.target.set(0, b.H / 2 - 0.65 * r, b.W * 0.08);
-      this.camera.position.copy(this.controls.target).addScaledVector(dir, dist);
+      const { target } = frameBox(this.camera, b, dir, { left: -0.9, right: 0.9, top: 0.93, bottom });
+      this.controls.target.copy(target);
       this.controls.minPolarAngle = 0;
       this.controls.maxPolarAngle = Math.PI * 0.47;
       this.controls.minDistance = 1;
@@ -1445,7 +1448,7 @@ export class RoomSim {
     const custom = loadFinish(room) || {};
     const e = esc;
     const wallHex = `#${(cur.wall ?? 0xe8e1d6).toString(16).padStart(6, '0')}`;
-    this.finEl.innerHTML = `<div class="rs-cat-head"><b>${e(this.t('Zemin ve duvar'))}</b><button type="button" class="small ghost rs-fin-x" title="${e(this.t('Kapat'))}">✕</button></div>
+    this.finEl.innerHTML = `<div class="rs-cat-head"><b>${e(this.t('Zemin ve duvar'))}</b><button type="button" class="small ghost rs-fin-x" title="${e(this.t('Kapat'))}">${ICON.close}</button></div>
       <div class="rs-cat-group"><span>${e(this.t('Zemin'))}</span><div class="rs-fsw">${FLOOR_OPTIONS.map(
         ([k, lbl, c]) => `<button type="button" class="rs-swatch${cur.floor === k ? ' on' : ''}" data-floor="${k}" title="${e(this.t(lbl))}" aria-label="${e(this.t(lbl))}" style="--c:${c}"><i></i><span>${e(this.t(lbl))}</span></button>`,
       ).join('')}</div></div>
@@ -1453,7 +1456,7 @@ export class RoomSim {
         (c) => `<button type="button" class="rs-dot${!cur.wallTile && wallHex === c ? ' on' : ''}" data-wall="${c}" title="${c}" aria-label="${c}" style="--c:${c}"></button>`,
       ).join('')}<label class="rs-dot rs-dot-pick" title="${e(this.t('Başka renk seç'))}">＋<input type="color" class="rs-fin-wallc" value="${wallHex}" aria-label="${e(this.t('Duvar rengi'))}"></label>
         <button type="button" class="small rs-fin-tile${cur.wallTile ? ' on' : ''}" data-wall="tile">▦ ${e(this.t('Fayans'))}</button></div></div>
-      <div class="rs-fin-foot"><button type="button" class="small ghost rs-fin-def"${custom.floor || custom.wall ? '' : ' disabled'}>↺ ${e(this.t('Varsayılan'))}</button></div>`;
+      <div class="rs-fin-foot"><button type="button" class="small ghost rs-fin-def"${custom.floor || custom.wall ? '' : ' disabled'}>${ICON.reset} ${e(this.t('Varsayılan'))}</button></div>`;
   }
 
   finishClick(e) {
@@ -1578,7 +1581,7 @@ export class RoomSim {
   eyeLabel() {
     const b = this.el.querySelector('.rs-eye');
     const e = this.walk?.eye ?? EYE;
-    b.innerHTML = `${e > 1.3 ? '🧍' : '🧒'} <span>${String(e.toFixed(2)).replace('.', ',')} m</span>`;
+    b.innerHTML = `${ICON.walk} <span>${String(e.toFixed(2)).replace('.', ',')} m</span>`;
   }
 
   initWalk() {

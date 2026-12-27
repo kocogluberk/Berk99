@@ -8,7 +8,7 @@ import { clamp, stampNumeric, softmin, stampDiode, diodeIV } from './util.js';
 import { row, power, digitalOut, inputOf } from './v9.js';
 import { dip } from './digital.js';
 import { ledParams } from './semi.js';
-import { i2cBoard } from './modules.js';
+import { i2cLink } from './i2c.js';
 
 const MOD = 'Modüller';
 const OUT = 'Çıkış';
@@ -368,7 +368,7 @@ export const PARTS = [
     minV: 3,
     maxV: 5.5,
     iq: 0.02,
-    link: (sim, c) => !!i2cBoard(sim, c, 3, 2),
+    link: (sim, c) => !!i2cLink(sim, c, 3, 2),
   }),
   {
     type: 'matrix1088',

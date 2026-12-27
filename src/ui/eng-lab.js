@@ -17,6 +17,7 @@ import { siFmt } from './data-core.js';
 import { parseSI } from './calculators.js';
 import { toBase64 } from '../pcb/zip.js';
 import { fileBase } from '../pcb/gerber.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 /** Birimli değer; 0,5 pikonun altı çözücü artığıdır, 0 yazılır */
@@ -33,15 +34,15 @@ const dec = (v, d = 2) => (v == null || !Number.isFinite(v) ? '—' : v.toFixed(
 const KEY = 'devre3b.eng.report';
 
 const TABS = [
-  ['op', '⎓', 'Çalışma noktası'],
-  ['ac', '∿', 'AC ve gürültü'],
-  ['tran', '⏱', 'Geçici hal ve FFT'],
-  ['mc', '🎲', 'Monte Carlo'],
-  ['wc', '⇅', 'En kötü durum'],
-  ['stress', '🌡', 'Zorlanma'],
-  ['erc', '✔', 'Kural denetimi'],
-  ['spice', '⚖', 'SPICE doğrulama'],
-  ['report', '📄', 'Rapor'],
+  ['op', 'volt', 'Çalışma noktası'],
+  ['ac', 'sine', 'AC ve gürültü'],
+  ['tran', 'pulse', 'Geçici hal ve FFT'],
+  ['mc', 'dice', 'Monte Carlo'],
+  ['wc', 'sliders', 'En kötü durum'],
+  ['stress', 'heat', 'Zorlanma'],
+  ['erc', 'checkbox', 'Kural denetimi'],
+  ['spice', 'scale', 'SPICE doğrulama'],
+  ['report', 'file', 'Rapor'],
 ];
 const HINT = {
   op: 'Kondansatörler açık, bobinler kısa devre sayılır; AC kaynaklar yalnız DC bileşenleriyle hesaba girer.',
@@ -70,9 +71,9 @@ export class EngLab {
     const T = this.t;
     modal.innerHTML = `
       <div class="modal-card en-card" role="dialog" aria-modal="true" aria-label="${esc(T('Mühendislik analizi'))}">
-        <div class="modal-head"><div><h2>📐 ${esc(T('Mühendislik analizi'))}</h2><p class="muted">${esc(T('Tasarımını hesapla, doğrula ve raporla.'))}</p></div><button type="button" class="ds-close" title="${esc(T('Kapat (Esc)'))}">✕</button></div>
+        <div class="modal-head"><div><h2>${ICON.ruler} ${esc(T('Mühendislik analizi'))}</h2><p class="muted">${esc(T('Tasarımını hesapla, doğrula ve raporla.'))}</p></div><button type="button" class="ds-close" title="${esc(T('Kapat (Esc)'))}">${ICON.close}</button></div>
         <div class="en-body">
-          <nav class="en-tabs" role="tablist">${TABS.map(([k, i, n]) => `<button type="button" role="tab" data-tab="${k}"><span>${i}</span>${esc(T(n))}</button>`).join('')}</nav>
+          <nav class="en-tabs" role="tablist">${TABS.map(([k, i, n]) => `<button type="button" role="tab" data-tab="${k}"><span>${ICON[i]}</span>${esc(T(n))}</button>`).join('')}</nav>
           <main class="en-main"><p class="hint en-hint"></p><form class="en-form"></form><div class="en-prog" hidden><i></i></div><div class="en-out" aria-live="polite"></div></main>
         </div>
       </div>`;
@@ -218,11 +219,11 @@ export class EngLab {
         (v.mode === 'tran' ? inp('tStop', 'Süre', 's') : '') +
         (v.mode !== 'op' ? sel('out', 'Çıkış', outOpts(['N'])) : '') +
         go('ngspice ile karşılaştır') +
-        `<button type="button" class="small" data-act="cir">⬇ ${esc(T('SPICE netlist (.cir)'))}</button>`,
+        `<button type="button" class="small" data-act="cir">${ICON.download} ${esc(T('SPICE netlist (.cir)'))}</button>`,
       report: () =>
         inp('title', 'Proje adı', ' ', 240) + inp('author', 'Hazırlayan', ' ', 180) + inp('org', 'Kurum / ders', ' ', 180) + inp('no', 'Belge no', ' ') + inp('rev', 'Revizyon', ' ', 50) +
         `<label class="en-wide">${esc(T('Amaç ve notlar'))}<textarea name="notes" rows="3">${esc(v.notes || '')}</textarea></label>` +
-        `<button type="button" class="primary" data-act="pdf">⬇ PDF</button><button type="button" class="primary" data-act="docx">⬇ Word (.docx)</button>`,
+        `<button type="button" class="primary" data-act="pdf">${ICON.download} PDF</button><button type="button" class="primary" data-act="docx">${ICON.download} Word (.docx)</button>`,
     };
     if (this.tab === 'tran') [0, 1, 2].forEach((k) => (v[`out${k}`] = v.outs[k] ?? ''));
     const F = this.$('.en-form');
@@ -580,13 +581,13 @@ export class EngLab {
         .map((b, i) => {
           let h = b.sub ? `<h4>${esc(b.sub)}</h4>` : '';
           if (b.stats) h += `<dl class="en-stats">${b.stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
-          if (b.chart) h += `<div class="en-chart" data-ch="${i}">${this.chart(b.chart)}<button type="button" class="fig-print" data-pr="${i}" title="${esc(T('Grafiği yazdır'))}" aria-label="${esc(T('Grafiği yazdır'))}">🖨</button></div>`;
+          if (b.chart) h += `<div class="en-chart" data-ch="${i}">${this.chart(b.chart)}<button type="button" class="fig-print" data-pr="${i}" title="${esc(T('Grafiği yazdır'))}" aria-label="${esc(T('Grafiği yazdır'))}">${ICON.print}</button></div>`;
           if (b.table) h += `<div class="en-tw"><table class="en-table"><thead><tr>${b.table.head.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${b.table.rows.map((q, k) => `<tr class="${b.table.cls?.[k] || ''}" ${b.table.ids?.[k] ? `data-id="${esc(b.table.ids[k])}"` : ''}>${q.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
           if (b.ul) h += `<ul class="${b.cls || ''}">${b.ul.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
           if (b.p) h += `<p class="hint">${esc(b.p)}</p>`;
           return h;
         })
-        .join('') + (r.data ? `<div class="en-exp"><span>${esc(T('Veriyi indir'))}:</span><button type="button" class="small" data-x="csv">CSV</button><button type="button" class="small" data-x="m">MATLAB / Octave (.m)</button><button type="button" class="small" data-x="py">Python (.py)</button>${r.blocks.some((b) => b.chart) ? `<button type="button" class="small" data-pr="all">🖨 ${esc(T('Grafikleri yazdır'))}</button>` : ''}</div>` : '');
+        .join('') + (r.data ? `<div class="en-exp"><span>${esc(T('Veriyi indir'))}:</span><button type="button" class="small" data-x="csv">CSV</button><button type="button" class="small" data-x="m">MATLAB / Octave (.m)</button><button type="button" class="small" data-x="py">Python (.py)</button>${r.blocks.some((b) => b.chart) ? `<button type="button" class="small" data-pr="all">${ICON.print} ${esc(T('Grafikleri yazdır'))}</button>` : ''}</div>` : '');
     O.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => this.printCharts(b.dataset.pr)));
     O.querySelectorAll('[data-ch]').forEach((e) => {
       const c = r.blocks[e.dataset.ch].chart;

@@ -33,6 +33,7 @@
   --accent: var(--md-primary);
   --accent-2: #9c9dff;
   --accent-ink: var(--md-on-primary);
+  --accent-text: #b3b5ff;
   --accent-soft: var(--md-secondary-container);
   --input-bg: var(--md-surface-low);
   --hover: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
@@ -43,6 +44,7 @@
 }
 :root.md3[data-theme='light'] {
   --md-primary: #4f46e5;
+  --accent-text: #4338ca;
   --md-on-primary: #ffffff;
   --md-primary-container: #5b5cf0;
   --md-on-primary-container: #ffffff;
@@ -247,7 +249,7 @@
 /* sahne kartı */
 :root.aland #stage { grid-area: stage; margin: 0 !important; height: auto !important; border-radius: 22px !important; border: 1px solid var(--md-outline-variant) !important; background: var(--md-surface-low) !important; overflow: hidden; }
 :root.aland .stage-tb { display: none !important; }
-:root.aland #stage .guide-card, :root.aland #restore-banner { top: 14px; }
+:root.aland #stage .guide-card { top: 14px; }
 :root.aland .stage-zoom { position: absolute; right: 14px; bottom: 14px; z-index: 6; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--md-surface-container) 94%, transparent); border: 1px solid var(--md-outline-variant); }
 :root.aland .stage-zoom button { width: 52px !important; height: 52px !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; color: var(--md-on-surface) !important; padding: 0 !important; }
 :root.aland .stage-zoom button + button { border-top: 1px solid var(--md-outline-variant) !important; }
@@ -290,6 +292,7 @@
 :root.aland .side-pane[data-pane='meas'] { overflow-y: auto; }
 :root.aland #side #info { position: static !important; display: flex !important; flex-direction: column; gap: 10px; padding: 0 !important; margin: 0; width: auto !important; height: auto !important; max-height: none !important; transform: none !important; overflow: visible; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 :root.aland #side #info section { background: var(--md-surface-high) !important; border-radius: 16px; }
+:root.aland #side #code-empty:not([hidden]):not(.tab-hidden) { display: flex !important; }
 :root.aland #side #info-tabs { display: flex !important; position: sticky; top: 0; z-index: 4; background: var(--md-surface-low); border-radius: 14px; padding: 4px; gap: 2px; }
 :root.aland #side #info-tabs button { flex: 1; height: 38px; border-radius: 11px; font-size: 13.5px; }
 :root.aland #side #info .tab-hidden { display: none !important; }
@@ -572,3 +575,10 @@
 /* Tesisat sekmesi açıkken panel daralır; sağda mekân önizlemesi görünür */
 :root.aland #app.drawer-open.wide-left.install-open #setup { width: min(430px, 47vw); }
 :root.aland .room-sim { border-radius: 16px; border: 0; }
+
+/* parça şeridi yatay düzende iki sütunlu kart: ad üstte tek satır, görsel solda, + düğmesi sağda */
+:root.aland #strip-list .strip-card { flex-direction: column; }
+:root.aland #strip-list .strip-card .sc-name { position: absolute; left: 10px; right: 10px; bottom: 8px; max-width: calc(100% - 46px); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 1.3; }
+:root.aland #strip-list .strip-card .sc-img { display: flex; align-items: center; justify-content: flex-start; height: auto; inset: 6px 36px 28px 8px; }
+:root.aland #strip-list .strip-card .sc-img img { height: 100%; width: auto; object-fit: contain; }
+.md3 .pj-hero { background: transparent; border-radius: 0; }

@@ -77,7 +77,7 @@
               <summary>Simülasyon</summary>
               <div class="set-row"><span>Simülasyon hızı</span><select id="p-speed" aria-label="Simülasyon hızı" title="Simülasyon hızı"></select></div>
               <div class="set-toggles">
-                <label class="sw"><input type="checkbox" id="t-safety" checked /><span>🛡 Güvenlik modu</span></label>
+                <label class="sw"><input type="checkbox" id="t-safety" checked /><span>Güvenlik modu</span></label>
                 <label class="sw"><input type="checkbox" id="t-tol" /><span>Parça toleransları (gerçekçi sapma)</span></label>
               </div>
               <p class="set-hint">Güvenlik modu gerçekte tehlikeli olacak durumları (aşırı akım, ısınma, yüksek gerilim) uyarır.</p>
@@ -116,16 +116,16 @@
 
       <nav id="rail" aria-label="Paneller ve araçlar">
         <div class="rail-group tabs" role="tablist" aria-label="Paneller">
-          <button role="tab" id="tab-lib" aria-controls="pane-lib" aria-selected="true" class="active" data-icon="parts" data-text="Parçalar" title="Malzemeler"></button>
-          <button role="tab" id="tab-presets" aria-controls="pane-presets" aria-selected="false" data-icon="projects" data-text="Projeler" title="Projeler"></button>
-          <button role="tab" id="tab-lessons" aria-controls="pane-lessons" aria-selected="false" data-icon="lessons" data-text="Dersler" title="Dersler"></button>
-          <button role="tab" id="tab-tools" aria-controls="pane-tools" aria-selected="false" data-icon="tools" data-text="Araçlar" title="Hesaplayıcılar, sözlük, formül kartları, telefon sensörleri"></button>
-          <button role="tab" id="tab-install" aria-controls="pane-install" aria-selected="false" data-icon="house" data-text="Tesisat" title="İç aydınlatma ve elektrik tesisatı hesapları"></button>
-          <button role="tab" id="tab-devices" aria-controls="pane-devices" aria-selected="false" data-icon="device" data-text="Cihazlar" title="Cihazlar nasıl çalışır? İçlerindeki elektronik parçalar"></button>
-          <button role="tab" id="tab-handbook" aria-controls="pane-handbook" aria-selected="false" data-icon="book" data-text="El Kitabı" title="Elektrikçinin El Kitabı: sahada elektrik işleri"></button>
+          <button role="tab" id="tab-lib" aria-controls="pane-lib" aria-selected="true" class="active" data-icon="parts" data-text="Parçalar" title="Parça kütüphanesi"></button>
+          <button role="tab" id="tab-presets" aria-controls="pane-presets" aria-selected="false" data-icon="projects" data-text="Projeler" title="Hazır projeler ve kendi projelerin"></button>
+          <button role="tab" id="tab-form" aria-controls="pane-form" aria-selected="false" data-icon="build" data-text="Oluştur" title="Değerleri yazarak devre oluştur"></button>
+          <button role="tab" id="tab-lessons" class="grp" aria-controls="pane-lessons" aria-selected="false" data-icon="lessons" data-text="Dersler" title="Dersler"></button>
           <button role="tab" id="tab-qbank" aria-controls="pane-qbank" aria-selected="false" data-icon="quiz" data-text="Sorular" title="Soru Bankası: derslere göre çözümlü sorular"></button>
+          <button role="tab" id="tab-devices" aria-controls="pane-devices" aria-selected="false" data-icon="device" data-text="Cihazlar" title="Cihazlar nasıl çalışır? İçlerindeki elektronik parçalar"></button>
+          <button role="tab" id="tab-install" class="grp" aria-controls="pane-install" aria-selected="false" data-icon="house" data-text="Tesisat" title="İç aydınlatma ve elektrik tesisatı hesapları"></button>
+          <button role="tab" id="tab-handbook" aria-controls="pane-handbook" aria-selected="false" data-icon="book" data-text="El Kitabı" title="Elektrikçinin El Kitabı: sahada elektrik işleri"></button>
           <button role="tab" id="tab-repair" aria-controls="pane-repair" aria-selected="false" data-icon="wrench" data-text="Tamir" title="Tamir Atölyesi: arıza türleri ve 3B tamir canlandırması"></button>
-          <button role="tab" id="tab-form" aria-controls="pane-form" aria-selected="false" data-icon="build" data-text="Oluştur" title="Devre oluştur"></button>
+          <button role="tab" id="tab-tools" class="grp" aria-controls="pane-tools" aria-selected="false" data-icon="tools" data-text="Araçlar" title="Hesaplayıcılar, sözlük, formül kartları, telefon sensörleri"></button>
         </div>
         <div class="rail-sep" role="separator"></div>
         <div class="rail-group tools" id="modes" aria-label="Çizim araçları">
@@ -192,10 +192,9 @@
         <div id="pane-repair" role="tabpanel" aria-labelledby="tab-repair" hidden></div>
 
         <div id="pane-presets" role="tabpanel" aria-labelledby="tab-presets" hidden>
-          
           <div id="preset-list"></div>
-          <button type="button" id="btn-photo" class="small wide pj-photo">📷 Kendi devreni fotoğraftan kur</button>
-          <p class="hint">Kartlı projelerde kod hazırdır; kartı seçip <b>Kodu düzenle</b> ile değiştirebilirsin. 🧭 <b>Rehberli</b> ile projeyi adım adım kendin kurarsın.</p>
+          <button type="button" id="btn-photo" class="small wide pj-photo" data-icon="camera" data-text="Kendi devreni fotoğraftan kur"></button>
+          <p class="hint">Kartlı projelerde kod hazırdır; kartı seçip <b>Kodu düzenle</b> ile değiştirebilirsin. <b>Rehberli</b> ile projeyi adım adım kendin kurarsın.</p>
           <section id="fault-game" class="preset-group"></section>
         </div>
       </aside>
@@ -207,7 +206,8 @@
             <button id="btn-3d" class="on" data-icon="cube" data-text="3B" title="3B görünüm"></button>
             <button id="btn-2d" data-icon="schematic" data-text="Şema" title="2B şema görünümü (Tab)"></button>
           </div>
-          <div class="seg2 small" id="stage-modes" role="group" aria-label="Seç, kablo ve alan araçları"></div>
+          <div class="seg2 small" id="stage-modes" role="group" aria-label="Çizim araçları"></div>
+          <div class="seg2 small" id="stage-acts" role="group" aria-label="Seçili parça işlemleri"></div>
         </div>
         <div class="stage-tb stage-right">
           <button id="btn-labels" class="ib on" data-icon="label" title="Parça etiketlerini gizle (L)" aria-pressed="true"></button>
@@ -228,11 +228,6 @@
         <div id="probe-readout" hidden></div>
         <div id="toasts" aria-live="assertive"></div>
         <div id="guide-card" class="guide-card" hidden></div>
-        <div id="restore-banner" class="banner" hidden>
-          <span>Son çalışman otomatik kaydedildi. Geri yüklensin mi?</span>
-          <button id="restore-yes" class="primary small">Geri yükle</button>
-          <button id="restore-no" class="small">Yoksay</button>
-        </div>
         <footer id="statusbar">
           <span class="sb-item" title="Simülasyon zamanı"><span class="sb-k">t</span> <span id="sim-time" class="mono">0,0 s</span></span>
           <span class="sb-item" id="sb-solver" title="Çözücü durumu">—</span>
@@ -242,8 +237,14 @@
           <span class="sb-item mono" id="sb-sel"></span>
         </footer>
         <div id="empty" class="empty" hidden>
-          <h2>Boş tezgâh</h2>
-          <p>Soldan <b>Malzemeler</b>’i sahneye sürükle, <b>Projeler</b>’den hazır bir devre aç ya da <b>Devre oluştur</b> formunu kullan.</p>
+          <h2>Tezgâh boş</h2>
+          <p>Hazır bir devreyle başla ya da parçaları kendin yerleştir.</p>
+          <div class="empty-acts">
+            <button type="button" id="empty-restore" class="primary" hidden></button>
+            <button type="button" id="empty-projects" class="primary" data-icon="projects" data-text="Hazır proje aç"></button>
+            <button type="button" id="empty-parts" data-icon="parts" data-text="Parça ekle"></button>
+            <button type="button" id="empty-lesson" data-icon="lessons" data-text="Derse başla"></button>
+          </div>
         </div>
       </main>
 
@@ -258,7 +259,7 @@
         <section id="code-empty" class="card-empty" hidden><span data-icon="code"></span><p>Bu devrede programlanabilir kart yok.</p><small>Arduino, ESP32 ya da Pico eklersen kodu burada görür ve düzenlersin. Ölçümler için Ölçüm sekmesine geç.</small></section>
         <section id="meter-card" class="card-meter" hidden></section>
         <section id="safety-panel" hidden>
-          <h2>🛡 Güvenlik</h2>
+          <h2>Güvenlik</h2>
           <div id="safety-body"></div>
         </section>
         <section id="props">
@@ -266,19 +267,19 @@
           <div id="props-body" class="muted">Bir parçaya ya da kabloya tıklayın.</div>
         </section>
         <section id="debug-panel" hidden>
-          <h2>🐞 Hata ayıklayıcı</h2>
-          <div id="debug-info" class="big-reading">⏸ Durdu</div>
+          <h2>Hata ayıklayıcı</h2>
+          <div id="debug-info" class="big-reading">Durdu</div>
           <div class="actions">
-            <button id="dbg-continue" class="primary small" title="F8">▶ Devam (F8)</button>
-            <button id="dbg-step" title="F10">⤼ Adım (F10)</button>
-            <button id="dbg-code">Kodu göster</button>
+            <button id="dbg-continue" class="primary small" title="F8" data-icon="play" data-text="Devam (F8)"></button>
+            <button id="dbg-step" class="small" title="F10" data-icon="next" data-text="Adım (F10)"></button>
+            <button id="dbg-code" class="small">Kodu göster</button>
             <button id="dbg-clear" class="small">Kesme noktalarını sil</button>
           </div>
           <div id="debug-vars"></div>
         </section>
         <section id="la-panel" hidden>
           <h2>Mantık analizörü</h2>
-          <div class="actions"><button id="la-print" class="small">🖨 Yazdır</button></div>
+          <div class="actions"><button id="la-print" class="small" data-icon="print" data-text="Yazdır"></button></div>
           <canvas id="la-canvas" width="620" height="330" aria-label="Zamanlama diyagramı"></canvas>
           <p class="hint">Sarı: HIGH, gri: LOW. Kod ile üretilen hızlı darbeler (ör. shiftOut) zaman ekseninde ayrı ayrı görünür.</p>
         </section>
@@ -286,7 +287,7 @@
           <h2>Osiloskop ekranı</h2>
           <canvas id="scope-canvas" width="620" height="400" aria-label="Osiloskop ekranı"></canvas>
           <div id="scope-stats" class="stats"></div>
-          <div class="actions"><button id="bode-run" class="small">📈 Frekans taraması (Bode)</button><button id="scope-print" class="small">🖨 Yazdır</button><span id="bode-prog" class="muted"></span></div>
+          <div class="actions"><button id="bode-run" class="small" data-icon="chart" data-text="Frekans taraması (Bode)"></button><button id="scope-print" class="small" data-icon="print" data-text="Yazdır"></button><span id="bode-prog" class="muted"></span></div>
           <canvas id="bode-canvas" width="620" height="320" hidden aria-label="Bode grafiği"></canvas>
         </section>
         <section id="board-panel" hidden>
@@ -294,7 +295,7 @@
             <h2>Seri port</h2>
             <button id="st-text" class="active">Metin</button>
             <button id="st-plot">Grafik</button>
-            <button id="plot-print" class="ic-print" title="Grafiği yazdır" aria-label="Grafiği yazdır" hidden>🖨</button>
+            <button id="plot-print" class="ic-print" title="Grafiği yazdır" aria-label="Grafiği yazdır" data-icon="print" hidden></button>
           </div>
           <pre id="serial" class="serial" aria-live="polite"></pre>
           <canvas id="plotter" width="620" height="260" hidden aria-label="Seri çizici"></canvas>
@@ -319,7 +320,7 @@
           <div id="net-web">
             <div class="browser-bar">
               <button id="nb-back" class="small" title="Geri" aria-label="Geri">←</button>
-              <button id="nb-reload" class="small" title="Yenile" aria-label="Yenile">⟳</button>
+              <button id="nb-reload" class="small" title="Yenile" aria-label="Yenile" data-icon="reset"></button>
               <input id="nb-url" placeholder="http://192.168.4.10/" aria-label="Adres" spellcheck="false" />
               <button id="nb-go" class="small">Git</button>
             </div>
@@ -347,25 +348,11 @@
             <button id="bom-csv" class="small" data-icon="download" data-text="CSV"></button>
           </div>
         </section>
-        <section id="help" class="collapsed">
-          <h2>Nasıl oynanır?</h2>
-          <ul>
-            <li><b>Boş alanda sürükle</b>: kamerayı döndür. <b>Sağ tık</b>: kaydır. <b>Tekerlek</b>: yakınlaş.</li>
-            <li><b>Parçayı sürükle</b>: taşı. Breadboard deliklerine bırakınca bacaklar otomatik takılır.</li>
-            <li><b>Kablo</b>: iki uca (metal uç, delik veya pin) tıkla. Boş yere tıklarsan köşe noktası oluşur.</li>
-            <li><b>Butona basılı tut</b>, <b>anahtara iki kez tıkla</b>.</li>
-            <li><b>Kartlar</b>: kartı seç → <b>Kodu düzenle</b>. Arduino C, Raspberry Pi/Pico Python.</li>
-            <li><b>Ölçüm</b>: osiloskop, multimetre ve sinyal jeneratörü Malzemeler › Ölçü’de. Osiloskobu seçince büyük ekran açılır.</li>
-            <li>Kısayollar: <kbd>R</kbd> döndür, <kbd>Del</kbd> sil, <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> geri al/yinele, <kbd>Ctrl+C</kbd>/<kbd>Ctrl+V</kbd>/<kbd>Ctrl+D</kbd> kopyala/yapıştır/çoğalt, <kbd>Tab</kbd> 2B şema, <kbd>Esc</kbd> iptal, <kbd>1</kbd>–<kbd>3</kbd> araçlar, <kbd>Boşluk</kbd> duraklat.</li>
-            <li><b>Çoklu seçim</b>: <kbd>Shift</kbd>+tık ekle/çıkar, <kbd>Shift</kbd>+boş alanda sürükle kutu seçimi. <b>Kablo bükümü</b>: kabloya çift tıkla, sarı tutamağı sürükle.</li>
-            <li><b>Hata ayıklama</b>: kod düzenleyicide satır numarasına tıkla (kesme noktası), <kbd>F10</kbd> adım, <kbd>F8</kbd> devam.</li>
-          </ul>
-        </section>
       </aside>
       <section id="strip" aria-label="Parça ekle">
         <div class="strip-head">
           <h2><span data-icon="cube"></span> Parça ekle</h2>
-          <label class="strip-search"><span data-icon="search"></span><input id="strip-q" type="search" placeholder="Parça ara (örn. LED, direnç, Arduino…)" autocomplete="off" /></label>
+          <label class="strip-search"><span data-icon="search"></span><input id="strip-q" type="search" placeholder="Parça ara (ör. LED, direnç, Arduino…)" autocomplete="off" /></label>
         </div>
         <button id="strip-prev" class="strip-nav" data-icon="chev" aria-label="Geri kaydır"></button>
         <div id="strip-list" class="strip-list" role="list"></div>

@@ -82,7 +82,23 @@ function highlight(label, hits) {
  * Paleti kurar. getItems(): [{ group, icon, label, hint, keywords, run, hiddenUntilSearch, boost }]
  * Dönüş: { open, close, isOpen }
  */
-export function initPalette({ getItems, placeholder = 'Komut, parça veya proje ara…' }) {
+export function initPalette({ getItems, placeholder = 'Komut, parça, proje veya ders ara…', recentLabel = 'Son kullanılanlar', recentKey = 'devre3b.palette' }) {
+  const keyOf = (it) => `${it.group}|${it.label}`;
+  const recents = () => {
+    try {
+      const a = JSON.parse(localStorage.getItem(recentKey) || '[]');
+      return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
+  const remember = (it) => {
+    try {
+      localStorage.setItem(recentKey, JSON.stringify([keyOf(it), ...recents().filter((k) => k !== keyOf(it))].slice(0, 6)));
+    } catch {
+      /* depolama yok */
+    }
+  };
   const root = document.createElement('div');
   root.className = 'cmdk';
   root.hidden = true;
@@ -99,9 +115,11 @@ export function initPalette({ getItems, placeholder = 'Komut, parça veya proje 
   let shown = [];
   let sel = 0;
   let lastFocus = null;
+  let recentItems = [];
 
   function render() {
     shown = rankItems(items, input.value);
+    if (!input.value.trim()) shown = [...recentItems, ...shown];
     sel = Math.min(sel, Math.max(0, shown.length - 1));
     if (!shown.length) {
       list.innerHTML = `<li class="cmdk-empty">Sonuç yok</li>`;
@@ -138,6 +156,7 @@ export function initPalette({ getItems, placeholder = 'Komut, parça veya proje 
     const r = shown[i];
     if (!r) return;
     close();
+    remember(r.orig || r.it);
     // paleti kapattıktan sonra çalıştır (odak ve kısayollar normale dönsün)
     setTimeout(() => r.it.run(), 0);
   }
@@ -145,7 +164,12 @@ export function initPalette({ getItems, placeholder = 'Komut, parça veya proje 
   function open() {
     if (!root.hidden) return;
     lastFocus = document.activeElement;
-    items = getItems();
+    const all = getItems();
+    // boş sorguda önce son kullanılanlar (aynı öğe altta kendi grubunda da durur)
+    const byKey = new Map(all.map((it) => [keyOf(it), it]));
+    const last = recents().map((k) => byKey.get(k)).filter(Boolean).slice(0, 5);
+    recentItems = last.map((it) => ({ it: { ...it, group: recentLabel, hiddenUntilSearch: false }, orig: it, hits: [] }));
+    items = all;
     input.value = '';
     sel = 0;
     root.hidden = false;

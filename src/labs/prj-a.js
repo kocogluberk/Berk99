@@ -1087,7 +1087,7 @@ LABS['Pico servo'] = {
 
 LABS['Pi mesafe uyarısı'] = {
   aim: 'HC-SR04 ultrasonik sensörle mesafeyi santimetre olarak okuyup 30 cm’den yakın engelde LED yakan bir uyarı sistemi kurmak; ses hızından mesafe hesabını ve eşik davranışını sınamak.',
-  safety: ['HC-SR04’ün ECHO çıkışı 5 V’tur, Raspberry Pi girişi ise en çok 3,3 V kaldırır. Gerçek devrede ECHO ile GPIO24 arasına 1 kΩ / 2 kΩ gerilim bölücü koy.'],
+  safety: ['HC-SR04’ün ECHO çıkışı 5 V’tur, Raspberry Pi girişi ise en çok 3,3 V kaldırır. Bu yüzden ECHO, GPIO24’e R2 (1 kΩ) ve R3 (2 kΩ) gerilim bölücüsü üzerinden gider; gerçek devrede de bu iki direnci atlama.'],
   theory: [
     'Sensör TRIG’e gelen kısa darbeyle insan kulağının duymadığı 40 kHz’lik bir ses yollar; ECHO pini, yankı dönene kadar HIGH kalır.',
     'Ses havada ≈ 343 m/s yol alır ve engele gidip döner: mesafe = süre · 343 / 2. 50 cm için ECHO ≈ 2,9 ms HIGH kalır.',
@@ -1114,7 +1114,7 @@ LABS['Pi mesafe uyarısı'] = {
   errors: [
     'TRIG ile ECHO kablolarını karıştırmak → ölçüm yapılamaz, mesafe hep en büyük değerde kalır → TRIG GPIO23’e, ECHO GPIO24’e gitsin.',
     'Sensörü 3,3 V’tan beslemek → HC-SR04’ün çoğu türü kararsız okur ya da hiç okumaz → VCC’yi 5 V pinine bağla.',
-    'ECHO’yu bölücüsüz bağlamak → simülatörde çalışır ama gerçekte GPIO24 zamanla bozulur → 1 kΩ seri, 2 kΩ GND’ye bölücü kur.',
+    'ECHO’yu bölücüsüz bağlamak → ölçüm yine çalışır ama GPIO24’e 5 V gelir; simülatör uyarır, gerçekte pin bozulabilir → 1 kΩ seri, 2 kΩ GND’ye bölücüyü kullan.',
     'Yumuşak ya da eğik yüzeye ölçüm yapmak → yankı dönmez, mesafe olduğundan büyük çıkar → düz ve sert bir yüzeyi sensöre dik tut.',
   ],
   questions: [

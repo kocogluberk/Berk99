@@ -18,6 +18,9 @@ import { EN as ENG_EN, TPL as ENG_TPL } from './ui/eng-en.js';
 export const EXTRA_EN = {
 ...ENG_EN,
 ...P6A_EN, ...P6B_EN, ...P6C_EN, ...P6D_EN, ...P6E_EN, ...P6F_EN, ...P7A_EN, ...P7B_EN, ...P7C_EN, ...P7D_EN, ...P7E_EN, ...P7F_EN, ...SMPS_EN,
+// Güvenlik modu: 3,3 V'luk kart pininde aşırı gerilim
+'Bu kartın giriş çıkış pinleri 3,3 V’tur. Fazla gerilim pinin koruma diyotlarından akım geçirir; pin, çoğu zaman da işlemci kalıcı olarak bozulur.': 'The I/O pins of this board are 3.3 V. A higher voltage drives current through the pin’s protection diodes and permanently damages the pin, often the processor too.',
+'Araya gerilim bölücü koy: sinyal → 1 kΩ → pin, pin → 2 kΩ → GND (5 V, 3,3 V’a iner). I2C gibi çift yönlü hatlarda lojik seviye dönüştürücü kullan ya da modülü 3,3 V’tan besle.': 'Add a voltage divider: signal → 1 kΩ → pin, pin → 2 kΩ → GND (5 V drops to 3.3 V). For two-way lines such as I2C, use a logic level converter or power the module from 3.3 V.',
 // Google hesabı: kurulum ekranı ve hata iletileri
 "Google ile giriş için bir kez Google’dan ücretsiz bir uygulama kimliği alman gerekiyor. Bunu yalnız hesabın sahibi yapabilir.": "Signing in with Google needs a free app ID from Google, once. Only the account owner can create it.",
 "Benzetim": "Simulation",
@@ -1287,7 +1290,7 @@ export const EXTRA_EN = {
 "Şönt direnç (100 Ω)": "Shunt resistor (100 Ω)",
 "▶ Yeni arıza": "▶ New fault",
 "⚠️ Güvenlik notları": "⚠️ Safety notes",
-"✏️ Planı çiz": "✏️ Draw the plan",
+"Planı çiz": "Draw the plan",
 "✓ uygun": "✓ OK",
 "🎯 Görevler": "🎯 Challenges",
 "🏅 Başarılar, beceri haritası ve sertifika (0/43)": "🏅 Achievements, skill map and certificate (0/43)",

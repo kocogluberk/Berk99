@@ -3,8 +3,8 @@
 // LoRa (sandeepmistry), MCP_CAN (coryjfowler mcp_can), PCF8574 (RobTillaart + xreef API'leri),
 // TCA9548A (Dempsey) / TCA9548 (RobTillaart), TwoWire (beginTransmission / write / requestFrom).
 import { gpioTerminals } from './boards.js';
-import { i2cBoard } from '../parts/modules.js';
-import { stOf, uartToModules, uartToNet, i2cRoute, tcaAddr, loraAirtime, loraLink, garble } from '../parts/r5e.js';
+import { tcaAwake } from '../parts/i2c.js';
+import { stOf, uartToModules, uartToNet, tcaAddr, loraAirtime, loraLink, garble } from '../parts/r5e.js';
 
 let currentLoRa = null; // CONSTS içindeki LoRa nesnesi, classes() çağrısında bu çalışma zamanı için kurulur
 
@@ -31,6 +31,66 @@ function fmt(args, node) {
   if (base === 2) return (v >>> 0).toString(2);
   if (base === 8) return (v >>> 0).toString(8);
   return String(Math.trunc(v));
+}
+
+/**
+ * Ham I2C: PCF8574 ve TCA9548A'ya bayt yazar/okur, öteki modüllerde yalnız adres yanıtını (ACK) verir.
+ * Arduino TwoWire ile MicroPython machine.I2C ve Raspberry Pi smbus aynı işlevleri kullanır.
+ */
+export function rawI2C(rt, M) {
+  const sim = () => rt.sim;
+  const powered = (c, v) => (sim()?.result?.comp.get(c.id)?.V ?? 0) >= v;
+  const resolveSoon = () => {
+    if (typeof rt.limit === 'number') rt.limit = Math.min(rt.limit, rt.time);
+  };
+  const find = (pred) => sim()?.circuit.components.find(pred) || null;
+  const findPcf = (addr) => find((c) => c.type === 'pcf8574' && Number(c.props.addr) === addr && powered(c, 2.3) && M.i2cReach(c, 2, 3));
+  const findTca = (addr) => find((c) => c.type === 'tca9548a' && tcaAwake(sim(), c) && tcaAddr(sim(), c) === addr && M.i2cReach(c, 2, 3));
+  const pcfWrite = (m, byte) => {
+    stOf(sim(), m).out = byte & 0xff;
+    resolveSoon();
+  };
+  const pcfRead = (m) => {
+    const st = stOf(sim(), m);
+    const v = st.inByte ?? 0xff;
+    st.lastRead = v;
+    if (st.int) {
+      st.int = false;
+      resolveSoon();
+    }
+    return v;
+  };
+  const tcaSet = (m, mask) => {
+    stOf(sim(), m).mask = mask & 0xff;
+    resolveSoon();
+  };
+  return {
+    findPcf,
+    findTca,
+    pcfWrite,
+    pcfRead,
+    tcaSet,
+    /** @returns {boolean} adres yanıt verdi mi (ACK) */
+    write(addr, bytes) {
+      rt.time += (bytes.length + 1) * 9e-5; // 100 kHz
+      const pcf = findPcf(addr);
+      const tca = findTca(addr);
+      if (bytes.length) {
+        const last = bytes[bytes.length - 1];
+        if (pcf) pcfWrite(pcf, last);
+        if (tca) tcaSet(tca, last);
+      }
+      return !!(pcf || tca) || M.i2cAddresses().includes(addr);
+    },
+    /** @returns {number[] | null} okunan baytlar; veri okunabilen bir modül yoksa null */
+    read(addr, n) {
+      rt.time += (n + 1) * 9e-5;
+      const pcf = findPcf(addr);
+      if (pcf) return new Array(n).fill(pcfRead(pcf));
+      const tca = findTca(addr);
+      return tca ? new Array(n).fill(stOf(sim(), tca).mask || 0) : null;
+    },
+  };
 }
 
 export function classes(rt, M, L) {
@@ -100,50 +160,13 @@ export function classes(rt, M, L) {
     }
   }
 
-  // ------------------------------------------------------------ I2C yardımcıları (TCA9548A üzerinden yönlendirme)
-  const route = (c, sdaT, sclT) => {
-    const s = sim();
-    if (!s) return null;
-    const r = i2cRoute(s, c, sdaT, sclT, i2cBoard, rt.comp?.id);
-    return r?.board ? r : null;
-  };
-  const findPcf = (addr) => {
-    const s = sim();
-    if (!s) return null;
-    return s.circuit.components.find((c) => c.type === 'pcf8574' && Number(c.props.addr) === addr && powered(c, 2.3) && route(c, 2, 3)) || null;
-  };
-  const findTca = (addr) => {
-    const s = sim();
-    if (!s) return null;
-    return s.circuit.components.find((c) => c.type === 'tca9548a' && powered(c, 1.65) && tcaAddr(s, c) === addr && i2cBoard(s, c, 2, 3)?.board.id === rt.comp?.id) || null;
-  };
-  const pcfWrite = (m, byte) => {
-    const st = stOf(sim(), m);
-    st.out = byte & 0xff;
-    resolveSoon();
-  };
-  const pcfRead = (m) => {
-    const st = stOf(sim(), m);
-    const v = st.inByte ?? 0xff;
-    st.lastRead = v;
-    if (st.int) {
-      st.int = false;
-      resolveSoon();
-    }
-    return v;
-  };
-  const tcaSet = (m, mask) => {
-    stOf(sim(), m).mask = mask & 0xff;
-    resolveSoon();
-  };
-  const r5eAck = (addr) => !!(findPcf(addr) || findTca(addr));
+  const { findPcf, findTca, pcfWrite, pcfRead, tcaSet, write: i2cWrite, read: i2cRead } = rawI2C(rt, M);
 
   // TwoWire: temel begin/setClock + ham I2C (beginTransmission / write / endTransmission / requestFrom / read)
   const TwoWire = () => {
     let txAddr = null;
     let txBuf = [];
     let rxBuf = [];
-    const known = (addr) => r5eAck(addr) || (M.i2cAddresses?.() || []).includes(addr);
     return {
       begin: () => undefined,
       setClock: () => undefined,
@@ -163,30 +186,11 @@ export function classes(rt, M, L) {
         const a = txAddr;
         txAddr = null;
         if (a == null) return 4;
-        rt.time += (txBuf.length + 1) * 9e-5; // 100 kHz
-        if (!known(a)) return 2; // adres NACK
-        const pcf = findPcf(a);
-        if (pcf && txBuf.length) pcfWrite(pcf, txBuf[txBuf.length - 1]);
-        const tca = findTca(a);
-        if (tca && txBuf.length) tcaSet(tca, txBuf[txBuf.length - 1]);
-        return 0;
+        return i2cWrite(a, txBuf) ? 0 : 2; // 2: adres NACK
       },
       requestFrom: ([a, n = 1]) => {
-        const addr = Number(a);
-        rxBuf = [];
-        rt.time += (Number(n) + 1) * 9e-5;
-        const pcf = findPcf(addr);
-        if (pcf) {
-          const v = pcfRead(pcf);
-          for (let i = 0; i < n; i++) rxBuf.push(v);
-          return n;
-        }
-        const tca = findTca(addr);
-        if (tca) {
-          for (let i = 0; i < n; i++) rxBuf.push(stOf(sim(), tca).mask || 0);
-          return n;
-        }
-        return 0;
+        rxBuf = i2cRead(Number(a), Number(n)) || [];
+        return rxBuf.length;
       },
       available: () => rxBuf.length,
       read: () => (rxBuf.length ? rxBuf.shift() : -1),
@@ -755,7 +759,7 @@ export const CONSTS = {
   P7: 7,
 };
 
-/** I2C taramasında görünen r5e modülleri (TCA9548A arkasındaki PCF8574'ler TwoWire yolundan ayrıca yanıt verir). */
+/** I2C taramasında görünen r5e modülleri */
 export const I2C_DEVICES = [
   { type: 'pcf8574', sda: 2, scl: 3, minV: 2.3, addr: (c) => Number(c.props.addr) },
   { type: 'tca9548a', sda: 2, scl: 3, minV: 1.65, addr: (c, r, sim) => tcaAddr(sim, c) },

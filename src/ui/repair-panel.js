@@ -4,6 +4,8 @@ import { FAULTS, GROUPS, loadFault, loadAllFaults } from '../repair/index.js';
 import { sectionText } from '../handbook/index.js';
 import { esc, md, blocksHTML, bindCalcs, theoryWords } from './blocks.js';
 import { pdfSlot, fillPdfSlots } from '../content/ui.js';
+import { ICON } from './icons.js';
+import { spyToc } from './toc.js';
 
 const KEY = 'devre3b.repair';
 const fold = (s) =>
@@ -42,18 +44,18 @@ export function initRepairPanel(root, o = {}) {
     if (sim) sim.stop();
     host.innerHTML = `
       <div class="dv-hero hb-hero">
-        <div class="pj-title"><h2>🔧 ${esc(t('Tamir Atölyesi'))}</h2><span class="pj-count">${FAULTS.length} ${esc(t('arıza türü'))}</span></div>
+        <div class="pj-title"><h2>${esc(t('Tamir Atölyesi'))}</h2><span class="pj-count">${FAULTS.length} ${esc(t('arıza türü'))}</span></div>
         <p class="hint">${esc(t('Elektronik cihazlar nasıl bozulur, arıza nasıl bulunur ve nasıl tamir edilir? Her arıza türünde 3B tezgâhta adım adım ölçüm ve tamir canlandırması, ardından ayrıntılı anlatım.'))}</p>
-        <label class="pj-search"><span aria-hidden="true">⌕</span><input type="search" class="hb-q" placeholder="${esc(t('Arızalarda ara… (ör. şişmiş kondansatör, ESR, soğuk lehim)'))}" autocomplete="off" value="${esc(st.q)}"/></label>
+        <label class="pj-search"><span aria-hidden="true">${ICON.search}</span><input type="search" class="hb-q" placeholder="${esc(t('Arızalarda ara… (ör. şişmiş kondansatör, ESR, soğuk lehim)'))}" autocomplete="off" value="${esc(st.q)}"/></label>
       </div>
-      <div class="ls-box warn hb-legal"><b>⚠️ ${esc(t('Önce güvenlik'))}</b><div>${esc(t('Şebekeye bağlı cihazların içinde fiş çekildikten sonra bile ölümcül gerilim kalabilir (yüklü kondansatörler). Lityum piller delinince ya da kısa devre olunca yanar. Emin olmadığın işi yapma; bu bölüm bilgi ve eğitim içindir.'))}</div></div>
+      <div class="ls-box warn hb-legal"><b>${ICON.warn} ${esc(t('Önce güvenlik'))}</b><div>${esc(t('Şebekeye bağlı cihazların içinde fiş çekildikten sonra bile ölümcül gerilim kalabilir (yüklü kondansatörler). Lityum piller delinince ya da kısa devre olunca yanar. Emin olmadığın işi yapma; bu bölüm bilgi ve eğitim içindir.'))}</div></div>
       <div class="hb-results" hidden></div>
       <div class="rp-groups">${GROUPS.map(
         ([g, name]) => `<h3 class="rp-gh">${esc(t(name))}</h3><div class="hb-grid">${FAULTS.filter((f) => f.group === g)
           .map(
             (c) => `<button type="button" class="dv-card hb-card" data-id="${c.id}">
-          <span class="dv-icon">${c.icon}</span><span class="dv-name">${esc(t(c.title))}</span>
-          <span class="dv-sum">${esc(t(c.summary))}</span><span class="rp-tags"><span>🧊 3B</span>${c.sim ? `<span>🔬 ${esc(t('Simülatör'))}</span>` : ''}</span></button>`,
+          <span class="dv-icon">${ICON[c.icon]}</span><span class="dv-name">${esc(t(c.title))}</span>
+          <span class="dv-sum">${esc(t(c.summary))}</span><span class="rp-tags"><span>${ICON.cube} 3B</span>${c.sim ? `<span>${ICON.play} ${esc(t('Simülatör'))}</span>` : ''}</span></button>`,
           )
           .join('')}</div>`,
       ).join('')}</div>`;
@@ -102,7 +104,7 @@ export function initRepairPanel(root, o = {}) {
     res.innerHTML = hits.length
       ? `<p class="hint">${hits.length} ${esc(t('sonuç'))}</p>${hits
           .slice(0, 40)
-          .map((h) => `<button type="button" class="hb-hit" data-c="${h.f.id}" data-s="${h.s.id}"><span class="hb-hit-t">${h.f.icon} ${esc(t(h.f.title))} › <b>${esc(h.s.title)}</b></span><span class="hb-hit-s">${esc(h.snip)}</span></button>`)
+          .map((h) => `<button type="button" class="hb-hit" data-c="${h.f.id}" data-s="${h.s.id}"><span class="hb-hit-t">${ICON[h.f.icon]} ${esc(t(h.f.title))} › <b>${esc(h.s.title)}</b></span><span class="hb-hit-s">${esc(h.snip)}</span></button>`)
           .join('')}`
       : `<p class="hint dv-empty">${esc(t('Sonuç bulunamadı. Başka bir kelime dene.'))}</p>`;
     res.querySelectorAll('.hb-hit').forEach((b) => b.addEventListener('click', () => openFault(b.dataset.c, b.dataset.s)));
@@ -117,13 +119,13 @@ export function initRepairPanel(root, o = {}) {
     const prev = FAULTS[idx - 1];
     const next = FAULTS[idx + 1];
     host.innerHTML = `
-      <div class="hb-top"><button type="button" class="small ghost hb-back">← ${esc(t('Tüm arızalar'))}</button><span class="hint">${idx + 1} / ${FAULTS.length}</span></div>
-      <div class="hb-head"><span class="dv-icon big">${f.icon}</span><div><h2 class="ls-title">${esc(t(f.title))}</h2><p class="hint">${esc(t(f.summary))}</p></div></div>
+      <div class="hb-top"><button type="button" class="small ghost hb-back">${ICON.back} ${esc(t('Tüm arızalar'))}</button><span class="hint">${idx + 1} / ${FAULTS.length}</span></div>
+      <div class="hb-head"><span class="dv-icon big">${ICON[f.icon]}</span><div><h2 class="ls-title">${esc(t(f.title))}</h2><p class="hint">${esc(t(f.summary))}</p></div></div>
       <div class="rp-simhost"><p class="hint">${esc(t('3B tezgâh hazırlanıyor…'))}</p></div>
-      ${f.sim ? `<div class="rp-try"><button type="button" class="small rp-trysim">🔬 ${esc(t('Simülatörde dene'))}</button><span class="hint">${esc(t('Bu arızayı devrede gizli olarak oluşturur; multimetreyle ölçerek bulmaya çalış.'))}</span></div>` : ''}
+      ${f.sim ? `<div class="rp-try"><button type="button" class="small rp-trysim">${ICON.play} ${esc(t('Simülatörde dene'))}</button><span class="hint">${esc(t('Bu arızayı devrede gizli olarak oluşturur; multimetreyle ölçerek bulmaya çalış.'))}</span></div>` : ''}
       <div class="rp-text"><p class="hint">${esc(t('Anlatım yükleniyor…'))}</p></div>
-      <div class="hb-nav">${prev ? `<button type="button" class="small hb-go" data-id="${prev.id}">← ${prev.icon} ${esc(t(prev.title))}</button>` : '<span></span>'}${
-        next ? `<button type="button" class="small primary hb-go" data-id="${next.id}">${next.icon} ${esc(t(next.title))} →</button>` : ''
+      <div class="hb-nav">${prev ? `<button type="button" class="small hb-go" data-id="${prev.id}">${ICON.back} ${esc(t(prev.title))}</button>` : '<span></span>'}${
+        next ? `<button type="button" class="small primary hb-go" data-id="${next.id}">${esc(t(next.title))} ${ICON.chevr}</button>` : ''
       }</div>`;
     host.querySelector('.hb-back').addEventListener('click', back);
     host.querySelectorAll('.hb-go').forEach((b) => b.addEventListener('click', () => openFault(b.dataset.id)));
@@ -157,8 +159,8 @@ export function initRepairPanel(root, o = {}) {
     const seen = new Set();
     const words = d.sections.reduce((a, s) => a + theoryWords(s.blocks), 0);
     box.innerHTML = `
-      <div class="cp-bar">${pdfSlot('repair', f.id, '📄 Anlatımı PDF olarak aç')}</div>
-      <nav class="ls-toc hb-toc" lang="tr"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} ${esc(t('dk okuma'))}</span>${d.sections
+      <div class="cp-bar">${pdfSlot('repair', f.id, 'Anlatımı PDF olarak aç')}</div>
+      <nav class="ls-toc hb-toc" lang="tr"><span class="t">${ICON.clock} ≈ ${Math.max(1, Math.round(words / 160))} ${esc(t('dk okuma'))}</span>${d.sections
         .map((s) => `<button type="button" data-s="${s.id}">${esc(s.title)}</button>`)
         .join('')}</nav>
       <div class="ls-theory hb-body">${d.sections
@@ -172,6 +174,7 @@ export function initRepairPanel(root, o = {}) {
       const el = box.querySelector(`#rp-${f.id}-${s.id}`);
       if (el) bindCalcs(el, s.blocks);
     });
+    spyToc(box.querySelector('.hb-toc'), d.sections.map((s) => box.querySelector(`#rp-${f.id}-${s.id}`)));
     if (sectionId) box.querySelector(`#rp-${f.id}-${sectionId}`)?.scrollIntoView({ block: 'start' });
   }
 

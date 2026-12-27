@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { lineChart, logicChart, PRINT, MONO } from '../src/ui/plot-xy.js';
 import { printHtml, waveMeasure, valueTable, monoSvg, measureTable, layout } from '../src/ui/chart-print.js';
 import * as src from '../src/ui/chart-sources.js';
+import { plot } from '../src/lessons/kit.js';
 
 const T = Array.from({ length: 401 }, (_, i) => i * 1e-4); // 40 ms
 const sine = (a, f = 50) => T.map((t) => a * Math.sin(2 * Math.PI * f * t));
@@ -88,4 +89,61 @@ test('diğer kaynaklar: seri port, canlı ölçüm, Bode, telemetri, uçuş kayd
   const cv = src.canvasCharts([{ x: [0, 1], y: [1, 2], label: 'akım (A)' }, { x: [0, 1], y: [16, 15], label: 'gerilim (V)' }], { title: 'G' });
   assert.equal(cv.length, 2); // iki birim, iki ayrı eksen
   clean(printHtml([...ser, ...met, ...bode, ...tele, ...fl, ...cv], { ...OPT, per: 4, values: 20 }));
+});
+
+// ---------------------------------------------------------------- ders şekilleri siyah-beyaz baskıda
+const CURVE = /<path\b[^>]*\sdata-s="(\d+)"[^>]*>/g;
+const styleOf = (tag, k) => tag.match(new RegExp(`(?:^|[";\\s])${k}:\\s*([^;"]+)`))?.[1].trim() ?? '';
+const curves = (svg) => [...svg.matchAll(CURVE)].map(([tag, id]) => ({ id, stroke: styleOf(tag, 'stroke'), dash: styleOf(tag, 'stroke-dasharray') }));
+const FIG = { x0: 0, x1: 10, y0: -6, y1: 6, xlabel: 't (s)', ylabel: 'V', hlines: [{ y: 5, label: 'sınır' }], vlines: [{ x: 3, label: 'T/3' }], marks: [{ x: 2, y: 4, label: 'A' }] };
+const fig = (series) => plot({ ...FIG, series });
+const line = (k, o = {}) => ({ fn: (x) => Math.sin(x) * (k + 1), label: `eğri_${k}`, ...o });
+const rest = (svg) => svg.replace(CURVE, '').replace(/<text\b[^>]*\sdata-s="[\s\S]*?<\/text>/g, '');
+
+test('ders şekli: siyah-beyazda her eğri siyah ve ayrı desenli; göstergede aynı desende örnek çizgi', () => {
+  const src0 = fig([0, 1, 2, 3, 4, 5].map((k) => line(k)));
+  const h = monoSvg(src0);
+  clean(h);
+  const c = curves(h);
+  assert.equal(c.length, 6);
+  assert.equal(new Set(c.map((q) => q.dash)).size, 6, c.map((q) => q.dash).join(' | '));
+  assert.equal(c[0].dash, 'none', 'ilk eğri düz');
+  assert.ok(c.every((q) => q.stroke === 'rgb(0,0,0)'), JSON.stringify(c));
+  // gösterge: yazıların önünde, eğrilerle aynı sırada ve desende örnek çizgiler
+  const keys = [...h.matchAll(/<line [^>]*stroke:rgb\(0,0,0\);stroke-width:2;stroke-dasharray:([^"]+)"\/><text\b[^>]*data-s="(\d+)"[^>]*fill:rgb\(0,0,0\)[^>]*>/g)];
+  assert.deepEqual(keys.map((m) => [m[2], m[1]]), c.map((q) => [q.id, q.dash]));
+  assert.ok(h.lastIndexOf('<path') < h.indexOf('stroke-width:2;stroke-dasharray'), 'gösterge eğrilerin üstünde');
+});
+
+test('ders şekli: eksen, ızgara, işaret ve sınır çizgilerine dokunulmaz; tek eğri düz kalır', () => {
+  const s = fig([line(0), line(1)]);
+  const strip = (h) => h.replace(/<line [^>]*style="stroke:rgb\([^"]*"\/>/g, '');
+  assert.equal(strip(rest(monoSvg(s))), strip(rest(s)));
+  const one = monoSvg(fig([line(0)]));
+  assert.deepEqual(curves(one).map((q) => q.dash), ['none']);
+  assert.equal((one.match(/<line/g) || []).length, (fig([line(0)]).match(/<line/g) || []).length, 'tek eğride örnek çizgi yok');
+});
+
+test('ders şekli: kesikli çizilen eğri kesikli kalır, zarfın iki yanı aynı desendedir', () => {
+  const env = { color: '#94a3b8', dash: true };
+  const c = curves(monoSvg(fig([line(0), line(1, env), line(2, { ...env, label: '' }), line(3), line(4, { dash: true })])));
+  assert.equal(c[1].dash, '5 4');
+  assert.equal(c[2].dash, '5 4', 'zarfın öbür yanı');
+  assert.equal(c[0].dash, 'none');
+  assert.ok(c[4].dash !== 'none', 'ikinci kesikli eğri de kesikli');
+  assert.equal(new Set([0, 1, 3, 4].map((i) => c[i].dash)).size, 4, c.map((q) => q.dash).join(' | '));
+  // iki eğri de kesikliyse hiçbiri düz çizilmez
+  assert.ok(curves(monoSvg(fig([line(0, { dash: true }), line(1, { dash: true })]))).every((q) => q.dash !== 'none'));
+});
+
+test('ders şekli: baskı belgesinde yalnız siyah-beyaz seçilince değişir; hesaplanmış biçemli SVG de tanınır', () => {
+  const s = fig([line(0), line(1, { dash: true })]);
+  const chart = { kind: 'svg', title: 'Şekil', svg: s };
+  assert.ok(printHtml([chart], OPT).includes(s), 'renkli baskı aynı');
+  const h = printHtml([chart], { ...OPT, mono: true });
+  clean(h);
+  assert.ok(!h.includes('#38bdf8') && !h.includes('#f59e0b'));
+  // figureSvg çıktısı: renk rgb(), desen px birimli
+  const q = '<svg viewBox="0 0 9 9"><path d="M0 0" data-s="0" style="stroke:rgb(56, 189, 248);stroke-dasharray:none"/><path d="M0 1" data-s="1" style="stroke:rgb(1, 2, 3);stroke-dasharray:5px, 4px"/></svg>';
+  assert.deepEqual(curves(monoSvg(q)).map((x) => x.dash), ['none', '5 4']);
 });

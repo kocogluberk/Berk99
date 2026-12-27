@@ -15,6 +15,7 @@ import { buildDroneModel, buildFlyWorld, buildFieldTable, addSky, buildRover, bu
 import { highlight } from './editor.js';
 import { t } from '../i18n.js';
 import { smoothDampAngle } from './follow-cam.js';
+import { ICON } from './icons.js';
 
 /** Paylaşılan (önbellekli) doku malzemelerine dokunmadan malzeme ve dokularını serbest bırakır */
 function disposeMat(m) {
@@ -453,14 +454,14 @@ export class DroneWorkshop {
     modal.innerHTML = `
       <div class="modal-card dw-card" role="dialog" aria-modal="true" aria-label="Drone atölyesi">
         <div class="modal-head dw-head">
-          <div><h2>🛩 Drone atölyesi</h2><p class="muted">Parçaları seç, itkiyi ve uçuş süresini hesapla, 3B uç, PID'i ayarla, kodla otonom görev yaz.</p></div>
+          <div><h2>${ICON.drone} Drone atölyesi</h2><p class="muted">Parçaları seç, itkiyi ve uçuş süresini hesapla, 3B uç, PID'i ayarla, kodla otonom görev yaz.</p></div>
           <div class="dw-tabs" role="tablist">
-            <button type="button" role="tab" data-tab="design">🧩 Tasarla</button>
-            <button type="button" role="tab" data-tab="fly">🕹 Uç</button>
-            <button type="button" role="tab" data-tab="pid">📈 PID ayarı</button>
-            <button type="button" role="tab" data-tab="mission">💻 Görev</button>
+            <button type="button" role="tab" data-tab="design">${ICON.parts} Tasarla</button>
+            <button type="button" role="tab" data-tab="fly">${ICON.sliders} Uç</button>
+            <button type="button" role="tab" data-tab="pid">${ICON.chart} PID ayarı</button>
+            <button type="button" role="tab" data-tab="mission">${ICON.code} Görev</button>
           </div>
-          <button type="button" class="ds-close" title="Kapat (Esc)">✕</button>
+          <button type="button" class="ds-close" title="Kapat (Esc)">${ICON.close}</button>
         </div>
         <div class="dw-body">
           <div class="dw-main">
@@ -697,7 +698,7 @@ export class DroneWorkshop {
     };
     // ana alan: 3B önizleme + kartlar + grafikler
     const ch = this.$('.dw-charts');
-    const lvl = { err: '⛔', warn: '⚠️', info: 'ℹ️', ok: '✅' };
+    const lvl = { err: ICON.warn, warn: ICON.warn, info: ICON.info, ok: ICON.check };
     const card = (k, v, sub = '', cls = '') => `<div class="dw-stat ${cls}"><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
     const twCls = A.tw < 2 ? 'bad' : A.tw < 3 ? 'warn' : 'good';
     ch.innerHTML = `
@@ -722,7 +723,7 @@ export class DroneWorkshop {
         <canvas class="dw-plot" data-k="amps"></canvas>
         <canvas class="dw-plot" data-k="eff"></canvas>
       </div>
-      <button type="button" class="small dw-plotprint">🖨 Grafikleri yazdır</button>`;
+      <button type="button" class="small dw-plotprint">${ICON.print} Grafikleri yazdır</button>`;
     ch.querySelector('.dw-plotprint').onclick = () => this._printPlots('Drone tasarım grafikleri');
     const cv = curves(sel, 24);
     const xs = cv.map((c) => c.throttle * 100);
@@ -815,12 +816,12 @@ export class DroneWorkshop {
     side.innerHTML = `
       <div class="dw-flyacts">
         <button type="button" class="primary dw-arm"></button>
-        <button type="button" class="dw-to" title="Otomatik kalkış (T)">🛫 Kalkış</button>
-        <button type="button" class="dw-land" title="Bulunduğun yere in (L)">🛬 İn</button>
-        <button type="button" class="dw-rth" title="Eve dön (H)" ${hasGps ? '' : 'disabled'}>🏠 Eve dön</button>
+        <button type="button" class="dw-to" title="Otomatik kalkış (T)">${ICON.up} Kalkış</button>
+        <button type="button" class="dw-land" title="Bulunduğun yere in (L)">${ICON.down} İn</button>
+        <button type="button" class="dw-rth" title="Eve dön (H)" ${hasGps ? '' : 'disabled'}>${ICON.home} Eve dön</button>
       </div>
-      <div class="dw-flyacts2"><button type="button" class="dw-reset" title="Kalkış pistine al (R)">↺ Baştan</button>
-      <button type="button" class="dw-flycsv" title="Son 30 saniyenin kara kutu kaydı: hedef/ölçülen açısal hız, PID terimleri, motorlar, pil">⬇ Uçuş kaydı (CSV)</button><button type="button" class="dw-flyprint" title="Uçuş kaydının grafiklerini yazdır">🖨 Yazdır</button></div>
+      <div class="dw-flyacts2"><button type="button" class="dw-reset" title="Kalkış pistine al (R)">${ICON.reset} Baştan</button>
+      <button type="button" class="dw-flycsv" title="Son 30 saniyenin kara kutu kaydı: hedef/ölçülen açısal hız, PID terimleri, motorlar, pil">${ICON.download} Uçuş kaydı (CSV)</button><button type="button" class="dw-flyprint" title="Uçuş kaydının grafiklerini yazdır">${ICON.print} Yazdır</button></div>
       <h4>Uçuş modu</h4>
       <div class="rw-seg dw-modes">${['acro', 'angle', 'alt', 'pos']
         .map((m, i) => `<button type="button" data-mode="${m}" title="${esc(MODES[m].name)} (${i + 1})" ${m === 'pos' && !hasGps ? 'disabled' : ''}>${MODES[m].short}</button>`)
@@ -844,9 +845,9 @@ export class DroneWorkshop {
       <h4>Arıza testi</h4>
       <label class="rw-field">Motor <select class="dw-fm"></select></label>
       <div class="dw-flyacts2 dw-faults">
-        <button type="button" data-fault="motor" title="Motor ya da ESC yanar: o kolun itkisi tamamen kesilir">⚡ Motoru kes</button>
-        <button type="button" data-fault="prop" title="Pervane ucu kırılır: o motorun itkisi %40 düşer">🪓 Pervaneyi kır</button>
-        <button type="button" data-fault="fix" title="Bütün arızaları onar">🔧 Onar</button>
+        <button type="button" data-fault="motor" title="Motor ya da ESC yanar: o kolun itkisi tamamen kesilir">${ICON.bolt} Motoru kes</button>
+        <button type="button" data-fault="prop" title="Pervane ucu kırılır: o motorun itkisi %40 düşer">${ICON.warn} Pervaneyi kır</button>
+        <button type="button" data-fault="fix" title="Bütün arızaları onar">${ICON.wrench} Onar</button>
       </div>
       <p class="muted dw-note">Quad tek motorla dengesini kaybeder; heksa bir motoru giderse uçuş kartı ESC devrinden arızayı anlar ve kalan beş motorla uçmaya devam eder. Havada dene!</p>
       <h4>Kumanda (Mode 2)</h4>
@@ -902,7 +903,7 @@ export class DroneWorkshop {
               for (const w of [...this.fc.warnings]) if (/^Motor \d+ arızalı/.test(w)) this.fc.warnings.delete(w);
             }
           }
-          this._flash(k === 'motor' ? `⚡ M${i + 1} kesildi` : k === 'prop' ? `🪓 M${i + 1} pervanesi kırıldı (itki −%40)` : '🔧 Arızalar onarıldı');
+          this._flash(k === 'motor' ? `M${i + 1} kesildi` : k === 'prop' ? `M${i + 1} pervanesi kırıldı (itki −%40)` : 'Arızalar onarıldı');
           this._dirty = Math.max(this._dirty || 0, 2);
         }),
     );
@@ -1000,7 +1001,7 @@ export class DroneWorkshop {
     const side = this.$('.dw-side');
     const arm = side.querySelector('.dw-arm');
     if (!arm) return;
-    arm.textContent = this.fc.armed ? '⏹ Motorları kapat' : '⚡ Silahla';
+    arm.textContent = this.fc.armed ? 'Motorları kapat' : 'Silahla';
     arm.classList.toggle('danger', this.fc.armed);
     side.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === this.fc.mode));
     side.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === this.cam));
@@ -1101,13 +1102,13 @@ export class DroneWorkshop {
         this.flight.rings.add(ev.id);
         if (ev.id !== 1 && ev.id !== 4) this._flash(`⭕ ${ev.id}. halkadan geçtin`);
       }
-      if (ev.type === 'crash') this._banner(`💥 ${ev.reason} — <b>R</b> ya da ↺ Baştan`, 'bad');
+      if (ev.type === 'crash') this._banner(`${ev.reason} — <b>R</b> ya da Baştan`, 'bad');
     }
     let ui = false;
     for (let i = f0; i < fc.events.length; i++) {
       const ev = fc.events[i];
-      if (ev.type === 'failsafe' || ev.type === 'warn') this._flash(`⚠ ${ev.reason || ev.text || ev.kind}`);
-      if (ev.type === 'motorLost') this._flash(`⚠ Uçuş kartı: M${ev.motor + 1} devri yok, mikser kalan motorlara geçti`);
+      if (ev.type === 'failsafe' || ev.type === 'warn') this._flash(`${ev.reason || ev.text || ev.kind}`);
+      if (ev.type === 'motorLost') this._flash(`Uçuş kartı: M${ev.motor + 1} devri yok, mikser kalan motorlara geçti`);
       if (ev.type === 'arm-fail') this._flash(`Silahlanamadı: ${ev.reason}`);
       if (ev.type === 'disarm' && ev.reason !== 'Elle') this._flash(`Motorlar kapandı: ${ev.reason}`);
       if (/arm|disarm|mode/.test(ev.type)) ui = true;
@@ -1128,7 +1129,7 @@ export class DroneWorkshop {
     if (id === 1) {
       F.nextRing = 2;
       F.lapStart = F.t;
-      this._flash('⏱ Halka turu başladı: 2 → 3 → 4');
+      this._flash('Halka turu başladı: 2 → 3 → 4');
       return;
     }
     if (id !== F.nextRing || F.lapStart == null) return;
@@ -1173,17 +1174,17 @@ export class DroneWorkshop {
       `<span class="${fc.armed ? 'arm' : ''}">${fc.armed ? '● SİLAHLI' : '○ güvende'}</span>`,
       `<span>${MODES[fc.mode]?.short || fc.mode}</span>`,
       `<span>↕ ${nf(b.pos[1], 1)} m</span>`,
-      `<span>➜ ${nf(hs, 1)} m/s</span>`,
+      `<span>${ICON.next} ${nf(hs, 1)} m/s</span>`,
       `<span>⇡ ${nf(b.vel[1], 1)} m/s</span>`,
-      `<span class="${pct < 25 ? 'bad' : ''}">🔋 ${nf(b.vbat, 2)} V (${nf(b.vbat / cells, 2)}/h) · %${pct}</span>`,
+      `<span class="${pct < 25 ? 'bad' : ''}">${ICON.bolt} ${nf(b.vbat, 2)} V (${nf(b.vbat / cells, 2)}/h) · %${pct}</span>`,
       `<span>${nf(b.Ibat, 1)} A · ${Math.round(b.mah)} mAh</span>`,
       `<span>gaz %${Math.round(thr * 100)}</span>`,
-      `<span>⏱ ${mm}:${String(ss).padStart(2, '0')}</span>`,
-      this.wind.speed ? `<span>🌬 ${nf(this.wind.speed, 1)} m/s</span>` : '',
+      `<span>${ICON.clock} ${mm}:${String(ss).padStart(2, '0')}</span>`,
+      this.wind.speed ? `<span>${ICON.wind} ${nf(this.wind.speed, 1)} m/s</span>` : '',
       this.flight.rings.size ? `<span>⭕ ${this.flight.rings.size}/4</span>` : '',
-      this.flight.lapStart != null ? `<span class="warn">⏱ ${nf(this.flight.t - this.flight.lapStart, 1)} s → ${this.flight.nextRing}</span>` : this.flight.lastLap != null ? `<span>🏁 ${nf(this.flight.lastLap, 1)} s</span>` : '',
+      this.flight.lapStart != null ? `<span class="warn">${ICON.clock} ${nf(this.flight.t - this.flight.lapStart, 1)} s → ${this.flight.nextRing}</span>` : this.flight.lastLap != null ? `<span>🏁 ${nf(this.flight.lastLap, 1)} s</span>` : '',
       fc.failsafe ? `<span class="bad">FAILSAFE: ${esc(fc.failsafe)}</span>` : '',
-      ...warn.map((w) => `<span class="warn">⚠ ${esc(w)}</span>`),
+      ...warn.map((w) => `<span class="warn">${ICON.warn} ${esc(w)}</span>`),
     ].join('');
     // motor çubukları
     this.$('.dw-motors').innerHTML = fc.out
@@ -1322,7 +1323,7 @@ export class DroneWorkshop {
       <label class="rw-check"><input type="checkbox" class="dw-cmp" checked> Önceki denemeyi kesikli göster</label>
       <div class="dw-metrics"></div>
       <ul class="dw-tips"></ul>
-      <div class="dw-pidacts"><button type="button" class="dw-csv" disabled>⬇ Kara kutu (CSV)</button><button type="button" class="dw-plotprint" disabled>🖨 Yazdır</button><button type="button" class="dw-pidreset">↺ Profile dön</button></div>
+      <div class="dw-pidacts"><button type="button" class="dw-csv" disabled>${ICON.download} Kara kutu (CSV)</button><button type="button" class="dw-plotprint" disabled>${ICON.print} Yazdır</button><button type="button" class="dw-pidreset">${ICON.reset} Profile dön</button></div>
       <p class="muted dw-note">Değerler Betaflight ölçeğindedir; uçuş kartı tasarımın motor zaman sabitine göre fiziksel kazanca çevirir. Uç sekmesindeki uçuş da bu ayarı kullanır.</p>`;
     const $ = (s) => side.querySelector(s);
     const persist = () => {
@@ -1477,7 +1478,7 @@ export class DroneWorkshop {
       return `<tr><th>${k}</th><td>${v == null ? '—' : nf(v, unit === 'ms' ? 0 : 1)} ${v == null ? '' : unit} ${delta}</td></tr>`;
     };
     side.querySelector('.dw-metrics').innerHTML = R.crashed
-      ? '<p class="bad">💥 Drone manevrada düştü.</p>'
+      ? '<p class="bad">Drone manevrada düştü.</p>'
       : m
         ? `<table class="dw-mtab">
             ${row('Yükselme (10→90%)', m.rise == null ? null : m.rise * 1000, pm?.rise == null ? null : pm.rise * 1000, 'ms')}
@@ -1487,7 +1488,7 @@ export class DroneWorkshop {
             ${row('Salınım', m.freq || 0, pm ? pm.freq || 0 : null, 'Hz')}
           </table>`
         : '';
-    const lvl = { err: '⛔', warn: '⚠️', info: 'ℹ️', ok: '✅' };
+    const lvl = { err: ICON.warn, warn: ICON.warn, info: ICON.info, ok: ICON.check };
     side.querySelector('.dw-tips').innerHTML = R.tips.map((t) => `<li class="${t.level}">${lvl[t.level]} ${esc(t.text)}</li>`).join('');
   }
 
@@ -1508,8 +1509,8 @@ export class DroneWorkshop {
       <p class="dw-goal">${esc(M.desc)}</p>
       <p class="muted dw-note dw-best">En iyi: ${best ? `${'★'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)} ${best.score} puan · ${nf(best.t, 1)} s` : 'henüz yok'}</p>
       <div class="dw-misacts">
-        <button type="button" class="primary dw-go">▶ Çalıştır</button>
-        <button type="button" class="dw-stop" disabled>⏹ Durdur</button>
+        <button type="button" class="primary dw-go">${ICON.play} Çalıştır</button>
+        <button type="button" class="dw-stop" disabled>${ICON.close} Durdur</button>
       </div>
       <div class="rw-seg dw-speeds">${[1, 2, 4, 8].map((s) => `<button type="button" data-sp="${s}" class="${s === this.misSpeed ? 'on' : ''}">${s}×</button>`).join('')}</div>
       <div class="rw-seg dw-cams">${[
@@ -1520,14 +1521,14 @@ export class DroneWorkshop {
         .map(([k, n]) => `<button type="button" data-cam="${k}" class="${k === this.cam ? 'on' : ''}">${n}</button>`)
         .join('')}</div>
       <div class="dw-result" hidden></div>
-      <details class="dw-board"${(load(KEY.board, {})[id] || []).length ? '' : ' hidden'}><summary>🏆 Skor tablosu (ilk 10)</summary><div class="dw-boardlist">${this._boardHtml(id)}</div></details>
+      <details class="dw-board"${(load(KEY.board, {})[id] || []).length ? '' : ' hidden'}><summary>${ICON.medal} Skor tablosu (ilk 10)</summary><div class="dw-boardlist">${this._boardHtml(id)}</div></details>
       <details class="dw-api"><summary>Drone komutları</summary><table>${MISSION_API.map(
         ([tr, en, d]) => `<tr><td><code>${esc(tr)}</code><br><small class="muted">${esc(en)}</small></td><td>${esc(d)}</td></tr>`,
       ).join('')}<tr><td><code>Serial.println(x)</code></td><td>Seri ekrana yaz.</td></tr></table></details>`;
     const ch = this.$('.dw-charts');
     ch.innerHTML = `
       <div class="dw-editor">
-        <div class="dw-edhead"><b>Görev kodu (C)</b><span class="muted dw-edmsg"></span><button type="button" class="dw-edreset" title="Örnek koda dön">↺ Örnek kod</button></div>
+        <div class="dw-edhead"><b>Görev kodu (C)</b><span class="muted dw-edmsg"></span><button type="button" class="dw-edreset" title="Örnek koda dön">${ICON.reset} Örnek kod</button></div>
         <div class="ed-wrap dw-edwrap"><div class="ed-hl dw-hl" aria-hidden="true"></div><pre class="ed-code dw-code" aria-hidden="true"></pre><textarea class="ed-text dw-text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Görev kodu"></textarea></div>
       </div>`;
     const ta = ch.querySelector('.dw-text');
@@ -1665,7 +1666,7 @@ export class DroneWorkshop {
       const { list, rank } = rankScore(boards[this.misId], entry);
       boards[this.misId] = list;
       save(KEY.board, boards);
-      if (rank) rec += `<br>📋 Skor tablosunda ${rank}. sıra`;
+      if (rank) rec += `<br>${ICON.list} Skor tablosunda ${rank}. sıra`;
       const bd = side.querySelector('.dw-board');
       if (bd) {
         bd.hidden = false;
@@ -1676,7 +1677,7 @@ export class DroneWorkshop {
       if (!prev || r.score > prev.score || (r.score === prev.score && r.t < prev.t)) {
         best[this.misId] = { score: r.score, stars: r.stars, t: r.t, date: Date.now() };
         save(KEY.best, best);
-        rec = '<br>🏆 Yeni rekor!' + rec;
+        rec = '<br>' + ICON.medal + ' Yeni rekor!' + rec;
         side.querySelector('.dw-best').textContent = `En iyi: ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ${r.score} puan · ${nf(r.t, 1)} s`;
         this.o.onMission?.(this.misId, r);
       }

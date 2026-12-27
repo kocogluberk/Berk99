@@ -1,6 +1,7 @@
 // Arıza bulma oyunu: hazır bir devreye gizli bir arıza yerleştirir; ölçerek bulmaya çalışırsın.
 import { getPart } from '../parts/index.js';
 import { Simulation } from '../sim/simulation.js';
+import { ICON } from './icons.js';
 
 const CANDIDATES = ['LED + direnç', 'Transistörle motor', 'Zener regülatör', '555 yanıp sönen LED', 'Gece lambası (LDR + LM358)', 'AND kapısı', '7805 regülatör', 'RC şarj / deşarj'];
 
@@ -123,7 +124,7 @@ export class FaultGame {
       this.state = { fault: f, name, start: performance.now(), tries: 0, solved: false };
       this.load(c);
       this.render();
-      this.toast(`🔍 “${name}” devresinde gizli bir arıza var. Multimetre/ölç aracıyla bul, sonra parçayı seçip “Bu bozuk!” de.`);
+      this.toast(`“${name}” devresinde gizli bir arıza var. Multimetre/ölç aracıyla bul, sonra parçayı seçip “Bu bozuk!” de.`);
       return;
     }
     this.toast('Arıza oluşturulamadı, tekrar dene.', 'bad');
@@ -139,7 +140,7 @@ export class FaultGame {
     if (ok) {
       st.solved = true;
       const secs = Math.round((performance.now() - st.start) / 1000);
-      this.toast(`🎉 Buldun! Arıza: ${describeFault(this.circuit, st.fault)}. ${secs} sn, ${st.tries} deneme.`);
+      this.toast(`Buldun! Arıza: ${describeFault(this.circuit, st.fault)}. ${secs} sn, ${st.tries} deneme.`);
       window.dispatchEvent(new CustomEvent('devre3b:achievement', { detail: { kind: 'fault' } }));
       this.best = this.best == null ? secs : Math.min(this.best, secs);
       this.repair();
@@ -180,13 +181,13 @@ export class FaultGame {
   render() {
     const st = this.state;
     this.root.innerHTML = `
-      <h3>🔍 Arıza bulma oyunu</h3>
+      <h3>${ICON.search} Arıza bulma oyunu</h3>
       <p class="hint">Rastgele bir devrede gizli bir arıza (kopuk/kısa devre parça, kopuk kablo, bitmiş pil) oluşur. Ölçerek bul!</p>
       ${st && !st.solved ? `<p class="hint"><b>${st.name}</b> · deneme: ${st.tries}</p>` : ''}
       ${this.best != null ? `<p class="hint">En iyi süre: ${this.best} sn</p>` : ''}
       <div class="chips">
-        <button type="button" class="chip fg-new">${st && !st.solved ? '↻ Başka arıza' : '▶ Yeni arıza'}</button>
-        ${st && !st.solved ? '<button type="button" class="chip fg-guess">🎯 Seçili parça bozuk!</button><button type="button" class="chip fg-give">🏳 Pes et</button>' : ''}
+        <button type="button" class="chip fg-new">${st && !st.solved ? `${ICON.reset} Başka arıza` : `${ICON.play} Yeni arıza`}</button>
+        ${st && !st.solved ? '<button type="button" class="chip fg-guess">' + ICON.target + ' Seçili parça bozuk!</button><button type="button" class="chip fg-give">Pes et</button>' : ''}
       </div>`;
     this.root.querySelector('.fg-new').onclick = () => this.start();
     this.root.querySelector('.fg-guess')?.addEventListener('click', () => this.guess());

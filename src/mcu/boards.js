@@ -185,6 +185,11 @@ function piHeader() {
   return pins;
 }
 
+/** 3,3 V mantıklı kart mı? (5 V'luk sinyale dayanmaz) */
+export const isLowVolt = (spec) => spec.vcc < 4;
+/** Pinin dayandığı en yüksek gerilim: mutlak sınır VDD + 0,3 V */
+export const pinLimit = (spec) => spec.vcc + 0.3;
+
 /** Bir kartın GPIO numarası → terminal indeksi (aynı GPIO'nun ilk terminali). */
 export function gpioTerminals(spec) {
   const m = new Map();

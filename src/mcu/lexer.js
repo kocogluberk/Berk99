@@ -250,7 +250,11 @@ export function lexPy(src) {
             j += q.length;
             break;
           }
-          if (s[j] === '\\' && !prefix.includes('r')) {
+          const hex = s[j] === '\\' && !prefix.includes('r') && /^\\x([0-9a-fA-F]{2})/.exec(s.slice(j, j + 4));
+          if (hex) {
+            str += String.fromCharCode(parseInt(hex[1], 16));
+            j += 4;
+          } else if (s[j] === '\\' && !prefix.includes('r')) {
             str += ESC[s[j + 1]] ?? s[j + 1];
             j += 2;
           } else str += s[j++];

@@ -491,18 +491,18 @@ export function classes(rt, M, L) {
       if (echo !== trig) rt.checkPin(echo, L(n));
       const limit = Math.min(Number(maxCm) || 500, 500);
       const find = () => {
-        const j = M.find('jsnsr04t', 2, echo, 3);
-        if (j) return { m: j, min: 25, max: 450 };
-        const h = M.find('hcsr04', 2, echo, 4);
-        return h ? { m: h, min: 2, max: 400 } : null;
+        const m = M.sonar(echo);
+        return m && { m, ...(m.type === 'jsnsr04t' ? { min: 25, max: 450 } : { min: 2, max: 400 }) };
       };
       const ping = (maxArg) => {
         const lim = Math.min(Number(maxArg) || limit, limit);
         const f = find();
         let us = 0;
-        if (f && M.sameNet(f.m, 1, trig)) {
+        if (f && M.sonarTrig(f.m, trig)) {
           const d = Number(f.m.props.distance);
-          if (d >= f.min && d <= f.max && d <= lim) us = Math.round(d * 58.2);
+          const echoUs = d >= f.min && d <= f.max ? Math.round(d * 58.2) : 0;
+          M.sonarPulse(f.m, echoUs);
+          if (d <= lim) us = echoUs;
         }
         rt.time += (us || lim * 57 + 200) / 1e6;
         return us;

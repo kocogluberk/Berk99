@@ -1,10 +1,11 @@
 // Grafik yazdırma penceresi: uygulamadaki her grafiği beyaz zeminde, veriden yeniden çizer; yazıcı, PDF, PNG, SVG ve Word çıktısı verir.
 // Grafik türleri: { title, kind: 'line' | 'hist' | 'logic' | 'svg', ...çizim alanları, wave?, table?, note? }
 //   wave: true → seri başına en küçük / en büyük / ortalama / RMS tablosu eklenir · table: { head, rows } → hazır ölçüm tablosu
-import { lineChart, histChart, logicChart, svgToPng, PRINT, MONO } from './plot-xy.js';
+import { lineChart, histChart, logicChart, svgToPng, PRINT, MONO, DASH } from './plot-xy.js';
 import { siFmt } from './data-core.js';
 import { reportDocx } from '../export/report.js';
 import { makeZip, toBase64 } from '../pcb/zip.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const PAPER = { A4: [210, 297], A3: [297, 420], Letter: [216, 279] };
@@ -77,14 +78,55 @@ export function valueTable(c, n) {
   return { head: [c.xLabel || 'x', ...cols.map((s) => s.name || c.yLabel || 'y')], rows: pick.map((i) => [cell(base[i]), ...cols.map((s) => cell(s.y[i]))]) };
 }
 
-/** Hazır SVG'deki renkleri griye çevirir (açık tonlar açık kalır, çizgi ve yazılar koyulaşır) */
+/**
+ * Ders şekillerindeki eğriler (data-s: eğri numarası, bkz. lessons/kit.js plot): renk yerine çizgi deseniyle ayrılır.
+ * Zaten kesikli çizilen ilk eğri kendi desenini korur; göstergenin soluna aynı desende örnek çizgi konur.
+ */
+function monoCurves(svg) {
+  const dashOf = (tag) => (tag.match(/stroke-dasharray\s*[:=]\s*"?\s*([\d.][^;"]*)/)?.[1] ?? '').replace(/px|,/g, ' ').trim().replace(/\s+/g, ' ');
+  const own = new Map(); // eğri → özgün desen
+  for (const [tag, id] of svg.matchAll(/<path\b[^>]*?\sdata-s="(\d+)"[^>]*>/g)) if (!own.has(id)) own.set(id, dashOf(tag));
+  if (!own.size) return svg;
+  const look = new Map();
+  for (const [id, d] of own) if (d && ![...look.values()].includes(d)) look.set(id, d);
+  // özgün kesikli çizgi varsa ona çok benzeyen "7 4" atlanır
+  const free = DASH.filter((d) => !look.size || d !== DASH[1]);
+  // önce düz çizilenler (ilki düz kalır), sonra deseni başka eğriyle çakışan kesikliler
+  const rest = [...own.keys()].filter((id) => !look.has(id)).sort((a, b) => !!own.get(a) - !!own.get(b));
+  if (own.get(rest[0])) free.shift();
+  rest.forEach((id, i) => look.set(id, free[i % free.length]));
+  const restyle = (tag, css) => {
+    const drop = Object.keys(css).join('|');
+    const keep = (tag.match(/\sstyle="([^"]*)"/)?.[1] ?? '').split(';').filter((q) => q.trim() && !new RegExp(`^\\s*(${drop})\\s*:`).test(q));
+    const style = [...keep, ...Object.entries(css).map(([k, v]) => `${k}:${v}`)].join(';');
+    return tag.replace(/\sstyle="[^"]*"/, '').replace(/\s*(\/?)>$/, ` style="${style}"$1>`);
+  };
+  const under = [];
+  const legend = [];
+  const body = svg
+    .replace(/<path\b[^>]*?\sdata-s="(\d+)"[^>]*>/g, (tag, id) => restyle(tag, { stroke: '#000000', 'stroke-dasharray': look.get(id) || 'none' }))
+    .replace(/(<text\b[^>]*?\sdata-s="(\d+)"[^>]*>)([\s\S]*?)<\/text>/g, (all, tag, id, inner) => {
+      const x = Number(tag.match(/\sx="([-\d.]+)"/)?.[1]);
+      const y = Number(tag.match(/\sy="([-\d.]+)"/)?.[1]);
+      if (own.size < 2 || !Number.isFinite(x + y)) return `${restyle(tag, { fill: '#000000' })}${inner}</text>`;
+      // gösterge en üste taşınır, altına beyaz gölgesi çizilir: siyah eğriler yazının ve örnek çizginin içinden geçmesin
+      const write = (css) => `${restyle(tag.replace(/\sx="[-\d.]+"/, ` x="${x - 28}"`), css)}${inner.replace(/<tspan\b[^>]*>/g, (q) => restyle(q, css))}</text>`;
+      const line = (w, c, d) => `<line x1="${x - 24}" x2="${x}" y1="${y - 3.5}" y2="${y - 3.5}" style="stroke:${c};stroke-width:${w};stroke-dasharray:${d}"/>`;
+      under.push(line(10, '#ffffff', 'none') + write({ fill: '#ffffff', stroke: '#ffffff', 'stroke-width': 8, 'stroke-linejoin': 'round' }));
+      legend.push(line(2, '#000000', look.get(id) || 'none') + write({ fill: '#000000' }));
+      return '';
+    });
+  return body.replace(/<\/svg>\s*$/, `${under.join('')}${legend.join('')}</svg>`);
+}
+
+/** Hazır SVG'deki renkleri griye çevirir (açık tonlar açık kalır, çizgi ve yazılar koyulaşır); şekil eğrileri desenle ayrılır */
 export function monoSvg(svg) {
   const grey = (r, g, b, a) => {
     const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     const v = Math.round(L > 215 ? L : L * 0.55);
     return a == null ? `rgb(${v},${v},${v})` : `rgba(${v},${v},${v},${a})`;
   };
-  return svg
+  return monoCurves(svg)
     .replace(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)/g, (_, r, g, b, a) => grey(+r, +g, +b, a))
     .replace(/(["':\s])#([0-9a-f]{6})\b/gi, (_, p, h) => p + grey(...[0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16))));
 }
@@ -285,12 +327,12 @@ export class ChartPrint {
     const chk = (k, label) => `<label class="pr-c"><input type="checkbox" name="${k}" ${v[k] ? 'checked' : ''}/>${esc(t(label))}</label>`;
     const pdf = !!window.devre?.htmlToPdf;
     this.m.innerHTML = `<div class="modal-card pr-card" role="dialog" aria-modal="true" aria-label="${esc(t('Grafik yazdır'))}">
-      <div class="modal-head"><h2>🖨 ${esc(t('Grafik yazdır'))}</h2><button type="button" class="ds-close" title="${esc(t('Kapat (Esc)'))}">✕</button></div>
+      <div class="modal-head"><h2>${ICON.print} ${esc(t('Grafik yazdır'))}</h2><button type="button" class="ds-close" title="${esc(t('Kapat (Esc)'))}">${ICON.close}</button></div>
       <div class="pr-body">
         <form class="pr-form">
           <h4>${esc(t('Grafikler'))}</h4>
           <ul class="pr-list">${this.charts
-            .map((q, i) => `<li><input type="checkbox" data-on="${i}" ${q.on ? 'checked' : ''} aria-label="${esc(t('Baskıya al'))}"/><input data-title="${i}" value="${esc(q.title)}" aria-label="${esc(t('Grafik başlığı'))}"/><button type="button" data-keep="${i}" aria-pressed="${this.kept.includes(q.c)}" title="${esc(t('Listede tut: sonraki grafiklerle aynı baskıya girer'))}">📌</button></li>`)
+            .map((q, i) => `<li><input type="checkbox" data-on="${i}" ${q.on ? 'checked' : ''} aria-label="${esc(t('Baskıya al'))}"/><input data-title="${i}" value="${esc(q.title)}" aria-label="${esc(t('Grafik başlığı'))}"/><button type="button" data-keep="${i}" aria-pressed="${this.kept.includes(q.c)}" title="${esc(t('Listede tut: sonraki grafiklerle aynı baskıya girer'))}">${ICON.pin}</button></li>`)
             .join('')}</ul>
           <h4>${esc(t('Sayfa'))}</h4>
           <div class="pr-row">${sel('paper', 'Kâğıt', [['A4', 'A4'], ['A3', 'A3'], ['Letter', 'Letter']])}${sel('landscape', 'Yön', [['true', t('Yatay')], ['false', t('Dikey')]])}${sel('per', 'Sayfa başına grafik', PER.map((n) => [n, n]))}</div>
@@ -304,7 +346,7 @@ export class ChartPrint {
       </div>
       <div class="modal-foot pr-foot"><span class="muted" aria-live="polite"></span><div class="actions">
         <button type="button" data-out="svg">SVG</button><button type="button" data-out="png">PNG</button><button type="button" data-out="docx">Word</button>
-        ${pdf ? `<button type="button" data-out="pdf">⬇ PDF</button>` : ''}<button type="button" class="primary" data-out="print">🖨 ${esc(t(pdf ? 'Yazdır' : 'Yazdır / PDF'))}</button></div></div>
+        ${pdf ? `<button type="button" data-out="pdf">${ICON.download} PDF</button>` : ''}<button type="button" class="primary" data-out="print">${ICON.print} ${esc(t(pdf ? 'Yazdır' : 'Yazdır / PDF'))}</button></div></div>
     </div>`;
     const F = this.m.querySelector('.pr-form');
     this.m.querySelector('.ds-close').onclick = () => this.close();

@@ -14,6 +14,10 @@ import { initDevicesPanel } from './ui/devices-panel.js';
 import { initHandbookPanel } from './ui/handbook-panel.js';
 import { initQbankPanel } from './ui/qbank-panel.js';
 import { LESSONS } from './lessons/index.js';
+import { CHAPTERS } from './handbook/index.js';
+import { FAULTS } from './repair/index.js';
+import { DEVICES } from './devices/catalog.js';
+import { QB_LEVELS } from './qbank/index.js';
 import { initRepairPanel } from './ui/repair-panel.js';
 import { updateBuzzers, setMuted, setVolume, installUnlock, suspendAudio, click as clickSound } from './ui/audio.js';
 installUnlock();
@@ -33,7 +37,8 @@ import { KEYPAD_KEYS, NEC_KEYS } from './parts/modules2.js';
 import { FaultGame, applyFault } from './ui/faults.js';
 import { runBode, cutoff, drawBode } from './ui/bode.js';
 import { t, setLang, savedLang, lang, partName } from './i18n.js';
-import { setIcon } from './ui/icons.js';
+import { setIcon, ICON } from './ui/icons.js';
+import { helpHTML } from './ui/help.js';
 import { openContextMenu } from './ui/context-menu.js';
 import { openDatasheet } from './ui/datasheet.js';
 import { explainHTML } from './ui/explain.js';
@@ -57,6 +62,7 @@ const openUpload = (...a) => loadUpload().then((m) => m.openUpload(...a));
 const openPhoto = (...a) => loadPhoto().then((m) => m.openPhoto(...a));
 import { PRICES } from './prices.js';
 import { initPalette } from './ui/palette.js';
+import { initWorkspace } from './ui/workspace.js';
 import { analyzeSafety, hazardLevels } from './safety.js';
 import { QUALITY, QUALITY_KEYS, AUTO, saveQuality, defaultQuality, AUTO_STEPS } from './render-quality.js';
 import { initMobileLayout } from './ui/mobile-layout.js';
@@ -117,6 +123,7 @@ const view = new CircuitView($('#viewport'), {
       else sb.textContent = '';
     }
     updateSelbar(sel);
+    syncActs(sel);
     // alan seçiminde dokunulan parça için özellik sayfası kendiliğinden açılmasın
     if (!(sel && view.mode === 'area')) mobileUI.onSelect(sel);
     if (!(sel && view.mode === 'area')) androidUI?.onSelect(sel);
@@ -296,8 +303,15 @@ function shown(el) {
   return el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null;
 }
 
+/** Boş tezgâh kartı ve düzeni (bilgi sütunu yalnız devre varken) */
+function syncEmpty(empty = circuit.components.length === 0) {
+  $('#empty').hidden = !empty;
+  if (empty) syncEmptyLesson();
+  workspace.setEmpty(empty);
+}
+
 function refreshUI() {
-  $('#empty').hidden = circuit.components.length > 0;
+  syncEmpty();
   renderSafety();
   renderCodeCard();
   // kart `hidden` iken de güncellenir: kanal bulununca görünür yapan renderMeter'ın kendisi
@@ -359,9 +373,12 @@ function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
   // kare başına simülasyon süresi: masaüstünde 14 ms, dokunmatikte 8 ms (çizime ve pile pay kalsın)
   sim.timeBudget = simBudget();
   $('#proj-name').textContent = c.name || t('Adsız devre');
-  mobileUI.revealStage();
+  revealStage();
+  // önce düzen: bilgi sütunu açılıp sahne daralıyorsa kamera yeni boyuta göre kadrajlansın
+  syncEmpty(c.components.length === 0);
+  view._resize();
   view.setCircuit(c, { keepCamera });
-  $('#empty').hidden = c.components.length > 0;
+  if (!infoPicked) setInfoTab(codeBoard() ? 'code' : 'meter'); // kart yoksa boş kod sekmesi yerine ölçümler
   $('#t-tol').checked = !!c.settings?.tolerances;
   changed();
   view.select(null);
@@ -369,16 +386,34 @@ function loadCircuit(c, { keepCamera = false, tidy = false } = {}) {
 
 // ------------------------------------------------------------------ sol panel: sekmeler
 
-const TABS = ['lib', 'form', 'presets', 'lessons', 'tools', 'install', 'devices', 'handbook', 'qbank', 'repair'];
+// raydaki sırayla: tezgâh | öğren | saha | araçlar
+const TABS = ['lib', 'presets', 'form', 'lessons', 'qbank', 'devices', 'install', 'handbook', 'repair', 'tools'];
+// ana 3B sahne şu an görünmüyorsa çizilmesin (şema, mekân önizlemesi, okuma düzeni, robot/drone penceresi)
+const hiddenBy = new Set();
+function occlude(who, on) {
+  on ? hiddenBy.add(who) : hiddenBy.delete(who);
+  view.setOccluded(hiddenBy.size > 0);
+}
+const workspace = initWorkspace({ app: $('#app'), isDrawerOpen: () => drawerOpen(), onOcclude: (on) => occlude('read', on), t });
+/** Sahneye bir şey eklendi / devre yüklendi: telefonda alt sayfayı kapat, okuma düzeninde tezgâhı yanda aç. */
+function revealStage() {
+  mobileUI?.revealStage?.();
+  // Android yatay düzen: panel sahnenin üstünde açılır, devre açılınca kapanmalı
+  if (document.documentElement.classList.contains('aland') && drawerOpen()) setDrawer(false);
+  if (workspace.revealBench()) view._resize(); // kamera, tezgâhın yeni boyutuna göre kadrajlansın
+}
+const tabScroll = {}; // sekme → panelin kaydırma konumu (her sekme kaldığı yerden açılır)
 function selectTab(id) {
+  const from = TABS.find((t) => !$(`#pane-${t}`).hidden);
+  if (from && from !== id) tabScroll[from] = $('#setup').scrollTop;
   for (const t of TABS) {
     const on = t === id;
     $(`#tab-${t}`).classList.toggle('active', on);
     $(`#tab-${t}`).setAttribute('aria-selected', on);
     $(`#pane-${t}`).hidden = !on;
   }
-  $('#app').classList.toggle('wide-left', id === 'lessons' || id === 'install' || id === 'devices' || id === 'handbook' || id === 'qbank' || id === 'repair');
-  $('#app').classList.toggle('install-open', id === 'install');
+  workspace.setTab(id);
+  if (from !== id) $('#setup').scrollTop = tabScroll[id] || 0;
 }
 // masaüstü/tablet: panel çekmecesi (aynı sekmeye yeniden tıklayınca kapanır); telefonda alttan kayan sayfa (mobile-layout)
 const DRAWER_KEY = 'devre3b.drawer';
@@ -387,6 +422,7 @@ function drawerOpen() {
 }
 function setDrawer(open) {
   $('#app').classList.toggle('drawer-open', open);
+  workspace.apply();
   try {
     localStorage.setItem(DRAWER_KEY, open ? '1' : '0');
   } catch {
@@ -430,7 +466,7 @@ const lessons = new LessonPanel($('#pane-lessons'), {
   openProject: (name) => {
     const p = PROJECTS.find((q) => q.name === name);
     if (p) loadProject(p);
-    mobileUI?.revealStage?.();
+    revealStage();
   },
   openQuestions: (l) => openQuestions(l.id),
   openExam: (ids) => {
@@ -454,14 +490,8 @@ const lessons = new LessonPanel($('#pane-lessons'), {
 });
 // Tesisat: iç aydınlatma ve elektrik tesisatı hesapları (değerler hatırlanır)
 // girilen değerlerle mekân önizlemesi (masaüstünde sahne alanında, Android yatayda panelin yanında, telefonda panelin içinde)
-const roomSim = new RoomSim({ pane: $('#pane-install'), stage: $('#stage'), setup: $('#setup'), app: $('#app'), isPhone: () => mobileUI.isPhone(), occlude: (on) => {
-    let s2d = false;
-    try {
-      s2d = schematic.visible; // şema henüz kurulmamış olabilir (açılışta)
-    } catch {}
-    view.setOccluded(on || s2d);
-  }, t });
-new ToolsPanel($('#pane-install'), {
+const roomSim = new RoomSim({ pane: $('#pane-install'), stage: $('#stage'), setup: $('#setup'), app: $('#app'), isPhone: () => mobileUI.isPhone(), occlude: (on) => occlude('room', on), t });
+const installTools = new ToolsPanel($('#pane-install'), {
   calcs: INSTALL_CALCS,
   title: t('İç aydınlatma ve tesisat'),
   hint: INSTALL_HINT,
@@ -519,10 +549,10 @@ function renderGuideCard(st) {
   }
   el.hidden = false;
   const pct = Math.round((st.i / Math.max(1, st.n)) * 100);
-  el.innerHTML = `<div class="gc-head"><b>🧭 ${esc(st.name)}</b><span class="muted">${st.done ? 'Bitti' : `Adım ${st.i + 1} / ${st.n}`}</span></div>
+  el.innerHTML = `<div class="gc-head"><b>${ICON.compass} ${esc(st.name)}</b><span class="muted">${st.done ? 'Bitti' : `Adım ${st.i + 1} / ${st.n}`}</span></div>
     <div class="gc-bar"><div style="width:${pct}%"></div></div>
-    ${st.done ? '<p>🎉 Devreyi baştan sona kendin kurdun! Simülasyonu izleyebilir, Neden? panelinden parçaları inceleyebilirsin.</p>' : `<p class="gc-title">${esc(st.title)}</p><p>${mdInline(st.text)}</p>${st.why ? `<p class="gc-why">💡 ${esc(st.why)}</p>` : ''}`}
-    <div class="gc-actions">${st.done ? '' : '<button type="button" class="small" data-gc="do" title="Bu adımı benim yerime yap">👁 Göster / yap</button>'}<button type="button" class="small" data-gc="stop">${st.done ? 'Kapat' : 'Rehberi bitir'}</button></div>`;
+    ${st.done ? '<p>Devreyi baştan sona kendin kurdun! Simülasyonu izleyebilir, Neden? panelinden parçaları inceleyebilirsin.</p>' : `<p class="gc-title">${esc(st.title)}</p><p>${mdInline(st.text)}</p>${st.why ? `<p class="gc-why">${ICON.bulb} ${esc(st.why)}</p>` : ''}`}
+    <div class="gc-actions">${st.done ? '' : '<button type="button" class="small" data-gc="do" title="Bu adımı benim yerime yap">' + ICON.eye + ' Göster / yap</button>'}<button type="button" class="small" data-gc="stop">${st.done ? 'Kapat' : 'Rehberi bitir'}</button></div>`;
   el.querySelector('[data-gc="do"]')?.addEventListener('click', () => guide.doStep());
   el.querySelector('[data-gc="stop"]').addEventListener('click', () => guide.stop());
 }
@@ -559,7 +589,7 @@ const schematic = new SchematicView($('#viewport'), { onSelect: (sel) => view.se
 const library = renderLibrary($('#pane-lib'), {
   onAdd: (type) => {
     addPart(type);
-    mobileUI.revealStage();
+    revealStage();
   },
 });
 
@@ -603,7 +633,7 @@ function addRow(row = { type: 'resistor', value: 220, power: 0.25, branch: 0 }) 
         <option value="0">Ana hat (seri)</option>
         ${[1, 2, 3, 4, 5].map((i) => `<option value="${i}" ${row.branch === i ? 'selected' : ''}>Paralel kol ${i}</option>`).join('')}
       </select>
-      <button type="button" class="r-del icon" title="Satırı sil" aria-label="Satırı sil">✕</button>`;
+      <button type="button" class="r-del icon" title="Satırı sil" aria-label="Satırı sil">${ICON.close}</button>`;
     div.querySelector('.r-type').addEventListener('change', (e) => {
       row.branch = parseInt(div.querySelector('.r-branch').value, 10);
       draw(e.target.value);
@@ -658,7 +688,7 @@ function readSpec() {
   return { voltage, internalR, hasSwitch: $('#f-switch').checked, components };
 }
 
-function generate() {
+function generate(name) {
   $('#form-error').textContent = '';
   let spec;
   try {
@@ -668,7 +698,9 @@ function generate() {
     return;
   }
   record();
-  loadCircuit(buildCircuit(spec));
+  const built = buildCircuit(spec);
+  if (name) built.name = name;
+  loadCircuit(built);
   setStatus('Devre oluşturuldu. Parçaları sürükleyebilir, anahtara iki kez tıklayabilirsiniz.');
 }
 
@@ -693,7 +725,8 @@ document.querySelectorAll('input[name="topology"]').forEach((r) => r.addEventLis
 function loadProject(p) {
   if (p.form) {
     fillForm(p.form);
-    generate();
+    generate(p.name);
+    setStatus(`“${p.name}” projesi yüklendi.`);
     return;
   }
   record();
@@ -708,7 +741,7 @@ const projectsPanel = initProjectsPanel($('#preset-list'), {
   projects: PROJECTS,
   onOpen: (p) => {
     loadProject(p);
-    mobileUI?.revealStage?.();
+    revealStage();
   },
   onGuide: (p) => {
     record();
@@ -718,7 +751,7 @@ const projectsPanel = initProjectsPanel($('#preset-list'), {
       return c;
     });
     setStatus(`Rehberli kurulum: “${p.name}”. Sahnedeki işaretleri takip et.`);
-    mobileUI?.revealStage?.();
+    revealStage();
   },
   onLesson: (id) => {
     openPanel('lessons');
@@ -740,7 +773,7 @@ const projectsPanel = initProjectsPanel($('#preset-list'), {
     c.name = name;
     loadCircuit(c);
     setStatus(`“${name}” açıldı.`);
-    mobileUI?.revealStage?.();
+    revealStage();
   },
   toast: (m, k) => toast(m, k),
 });
@@ -751,7 +784,7 @@ wireContentButtons((m, k) => toast(m, k));
 fillContentInfo(document.getElementById('content-info'));
 
 // Elektrikçinin El Kitabı: sahada elektrik işleri (bölümler açılınca yüklenir)
-initHandbookPanel($('#pane-handbook'), { t, toast: (m, k) => toast(m, k) });
+const handbook = initHandbookPanel($('#pane-handbook'), { t, toast: (m, k) => toast(m, k) });
 const qbank = initQbankPanel($('#pane-qbank'), {
   t,
   toast: (m, k) => toast(m, k),
@@ -772,7 +805,7 @@ function openQuestions(id) {
 
 
 // Tamir Atölyesi: arıza türleri, 3B tezgâhta tamir canlandırması; "Simülatörde dene" arızayı devrede gizler
-initRepairPanel($('#pane-repair'), {
+const repair = initRepairPanel($('#pane-repair'), {
   t,
   toast: (m, k) => toast(m, k),
   trySim: (spec, f) => {
@@ -783,14 +816,14 @@ initRepairPanel($('#pane-repair'), {
     c.name = `${p.name} — ${t('arızalı')}`;
     if (!applyFault(c, spec)) return toast(t('Arıza oluşturulamadı.'), 'bad');
     loadCircuit(c, { tidy: true });
-    setStatus(`🔬 ${t(f.title)}: “${p.name}” ${t('devresinde gizli bir arıza var. Multimetreyle ölçerek bul.')}`);
-    toast(`🔬 ${t('Devrede gizli bir arıza var: ölçerek bul. İpucu:')} ${t(f.title)}`);
-    mobileUI?.revealStage?.();
+    setStatus(`${t(f.title)}: “${p.name}” ${t('devresinde gizli bir arıza var. Multimetreyle ölçerek bul.')}`);
+    toast(`${t('Devrede gizli bir arıza var: ölçerek bul. İpucu:')} ${t(f.title)}`);
+    revealStage();
   },
 });
 
 // Cihazlar nasıl çalışır?: günlük cihazların içindeki parçalar ve sadeleştirilmiş devreleri
-initDevicesPanel($('#pane-devices'), {
+const devices = initDevicesPanel($('#pane-devices'), {
   t,
   thumb: (type) => partThumb(type),
   onDatasheet: (type) => openDatasheet(type),
@@ -800,13 +833,13 @@ initDevicesPanel($('#pane-devices'), {
     c.name = d.name;
     loadCircuit(c, { tidy: true });
     setStatus(`“${d.name}” devresi yüklendi: ${d.summary}`);
-    mobileUI?.revealStage?.();
+    revealStage();
   },
   onProject: (name) => {
     const p = PROJECTS.find((q) => q.name === name);
     if (!p) return;
     loadProject(p);
-    mobileUI?.revealStage?.();
+    revealStage();
   },
   toast: (m, k) => toast(m, k),
 });
@@ -859,7 +892,7 @@ function addPart(type, pos, props = {}, rot = 0, { avoid = false } = {}) {
     pos = { x: Math.round(t.x * 2) / 2, z: Math.round(t.z * 2) / 2 };
   }
   const comp = circuit.addComponent(type, structuredClone(props), pos, rot);
-  $('#empty').hidden = true;
+  syncEmpty(false);
   view.rebuild();
   if (auto && pref('avoidOverlap')) placeFree(comp);
   changed();
@@ -889,7 +922,7 @@ function renderCodeCard() {
   $('#code-empty').hidden = !!b;
   if (!b) return;
   const spec = getPart(b.type).spec;
-  const py = spec.lang === 'python';
+  const py = spec.lang === 'py';
   $('#code-file').textContent = py ? 'main.py' : 'main.ino';
   const st = sim.states.get(b.id);
   const errLine = st?.error?.line || 0;
@@ -954,20 +987,20 @@ const loadLab = lazy(() =>
       ctx: () => ({ circuit, sim }),
       openProject: (p) => {
         loadProject(p);
-        mobileUI?.revealStage?.();
+        revealStage();
       },
       openLesson: (id) => {
         const l = LESSONS.find((q) => q.id === id);
         record();
         loadCircuit(l.setup(), { tidy: true });
-        mobileUI?.revealStage?.();
+        revealStage();
       },
       figures: () => [
-        { icon: '📐', name: 'Şema', get: () => (circuit.components.length ? [{ svg: schematicSVG(), caption: `${circuit.name || ''} ${t('devre şeması')}`.trim() }] : []) },
-        { icon: '📈', name: 'Osiloskop', get: () => { const sc = first('scope'); return sc ? draw(src.scopeCharts(sc, sim.states.get(sc.id), t)) : []; } },
-        { icon: '📉', name: 'Canlı Ölçümler', get: () => draw(src.meterCharts([...meter.buf], meter.list?.find((c) => c.id === meter.channel)?.label || t('Canlı Ölçümler'), t)) },
+        { icon: ICON.schematic, name: 'Şema', get: () => (circuit.components.length ? [{ svg: schematicSVG(), caption: `${circuit.name || ''} ${t('devre şeması')}`.trim() }] : []) },
+        { icon: ICON.sine, name: 'Osiloskop', get: () => { const sc = first('scope'); return sc ? draw(src.scopeCharts(sc, sim.states.get(sc.id), t)) : []; } },
+        { icon: ICON.pulse, name: 'Canlı Ölçümler', get: () => draw(src.meterCharts([...meter.buf], meter.list?.find((c) => c.id === meter.channel)?.label || t('Canlı Ölçümler'), t)) },
         { icon: '💬', name: 'Seri grafik', get: () => draw(src.serialCharts(sim.states.get(selectedBoard()?.id)?.serial || [], t)) },
-        { icon: '📷', name: '3B görüntü', get: () => (circuit.components.length ? [scenePhoto()] : []) },
+        { icon: ICON.camera, name: '3B görüntü', get: () => (circuit.components.length ? [scenePhoto()] : []) },
       ],
       print: (html, name) => printPaper(html, name),
       save: (o) => saveBlob(o),
@@ -1045,7 +1078,7 @@ const loadRobot = lazy(() =>
       isRunning: () => running,
       toggleRun: () => $('#btn-run').click(),
       resetSim: () => $('#btn-reset').click(),
-      occlude: (on) => view.setOccluded(on || schematic.visible),
+      occlude: (on) => occlude('robot', on),
       toast: (m, k) => toast(m, k),
       save: (o) => saveBlob(o),
       print: (job) => printCharts(job),
@@ -1059,7 +1092,7 @@ const loadDrone = lazy(() =>
   import('./ui/drone-workshop.js').then(
     ({ DroneWorkshop }) =>
       new DroneWorkshop($('#drone-modal'), {
-        occlude: (on) => view.setOccluded(on || schematic.visible),
+        occlude: (on) => occlude('drone', on),
         toast: (m, k) => toast(m, k),
         save: (o) => saveBlob(o),
         print: (job) => printCharts(job),
@@ -1144,6 +1177,7 @@ const INFO_TABS = [
   ['ai', 'Asistan', ['ai-panel']],
 ];
 let infoTab = 'code';
+let infoPicked = false; // kullanıcı sekmeyi kendisi seçti
 {
   const nav = document.createElement('nav');
   nav.id = 'info-tabs';
@@ -1153,7 +1187,10 @@ let infoTab = 'code';
   nav.addEventListener('click', (e) => {
     const b = e.target.closest('[data-itab]');
     if (b?.dataset.itab === 'ai') assistant.open();
-    else if (b) setInfoTab(b.dataset.itab);
+    else if (b) {
+      infoPicked = true;
+      setInfoTab(b.dataset.itab);
+    }
   });
 }
 function setInfoTab(id) {
@@ -1170,7 +1207,7 @@ const strip = initPartsStrip($('#strip'), {
   nameOf: (p) => partName(p).replace(/\s*\([^)]*\)\s*$/, ''),
   onAdd: (type) => {
     addPart(type);
-    mobileUI.revealStage();
+    revealStage();
   },
   thumb: partThumb,
 });
@@ -1273,11 +1310,9 @@ $('#btn-full').addEventListener('click', () => {
   else st.requestFullscreen?.().catch(() => {});
 });
 
-// yardım penceresi: "Nasıl oynanır?" içeriği
+// yardım penceresi: fare, dokunma ve klavye kısayolları
 {
-  const help = $('#help');
-  $('#help-body').append(...help.querySelectorAll('ul'));
-  help.remove();
+  $('#help-body').innerHTML = helpHTML(t, matchMedia('(pointer: coarse)').matches || document.documentElement.classList.contains('md3'));
   const m = $('#help-modal');
   $('#btn-help').addEventListener('click', () => (m.hidden = false));
   m.querySelector('.ds-close').addEventListener('click', () => (m.hidden = true));
@@ -1301,7 +1336,7 @@ const sensors = new PhoneSensors({
     for (const c of comps) if (c.id === sel) syncFields(c);
   },
   onStatus(src, state, msg) {
-    if (state === 'denied' || state === 'error') toast(`📱 ${t(SOURCE_INFO[src].name)}: ${t(msg || SENSOR_STATE_TEXT[state])}`, 'bad');
+    if (state === 'denied' || state === 'error') toast(`${t(SOURCE_INFO[src].name)}: ${t(msg || SENSOR_STATE_TEXT[state])}`, 'bad');
     const c = view.selected?.kind === 'comp' ? circuit.getComponent(view.selected.id) : null;
     if (c && SENSOR_BINDINGS[c.type]?.source === src) renderProps();
     renderSensorTools();
@@ -1336,7 +1371,7 @@ function sensorHTML(c) {
   const st = sensors.state[b.source];
   const avail = sourceAvailable(b.source);
   const note = on ? `<span class="muted">${t(SENSOR_STATE_TEXT[st] || '')}</span>` : avail ? '' : `<span class="muted">${t('bu cihazda olmayabilir')}</span>`;
-  return `<div class="sensor-bind ${on ? 'on' : ''}"><button type="button" class="small wide sensor-btn">${on ? '⏹' : '📱'} ${on ? t('Telefon sensörünü bırak') : `${t('Telefonun sensörünü kullan')}: ${t(b.label)}`}</button>${note}</div>`;
+  return `<div class="sensor-bind ${on ? 'on' : ''}"><button type="button" class="small wide sensor-btn">${on ? ICON.close : ICON.phone} ${on ? t('Telefon sensörünü bırak') : `${t('Telefonun sensörünü kullan')}: ${t(b.label)}`}</button>${note}</div>`;
 }
 
 function bindSensor(body, c) {
@@ -1356,7 +1391,7 @@ function bindSensor(body, c) {
 // Araçlar sekmesi: tüm kaynaklar, canlı değerler
 const sensorBox = document.createElement('section');
 sensorBox.className = 'sensor-tools';
-$('#pane-tools').prepend(sensorBox);
+$('#pane-tools').append(sensorBox);
 function renderSensorTools() {
   const bound = [...sensors.bound.entries()];
   const rows = Object.entries(SOURCE_INFO)
@@ -1364,10 +1399,10 @@ function renderSensorTools() {
       const parts = bound.filter(([, ty]) => SENSOR_BINDINGS[ty].source === src).map(([id]) => circuit.getComponent(id)?.label).filter(Boolean);
       const st = sensors.state[src] || 'off';
       const avail = sourceAvailable(src);
-      return `<div class="st-row ${st}"><span class="st-ico">${info.icon}</span><span class="st-name">${t(info.name)}${avail ? '' : ` <span class="muted">· ${t('yok')}</span>`}</span><span class="st-val mono">${st === 'on' ? esc(formatSourceValue(src, sensors.values[src])) : t(SENSOR_STATE_TEXT[st])}</span><span class="st-parts muted">${parts.join(', ')}</span></div>`;
+      return `<div class="st-row ${st}"><span class="st-ico">${ICON[info.icon] || ''}</span><span class="st-name">${t(info.name)}${avail ? '' : ` <span class="muted">· ${t('yok')}</span>`}</span><span class="st-val mono">${st === 'on' ? esc(formatSourceValue(src, sensors.values[src])) : t(SENSOR_STATE_TEXT[st])}</span><span class="st-parts muted">${parts.join(', ')}</span></div>`;
     })
     .join('');
-  const html = `<h3>📱 ${t('Telefon sensörleri')}</h3><p class="hint">${t('Bir sensör parçasını seç (MPU6050, LDR, ses sensörü, joystick, eğim, dokunmatik, SW-420, pusula, GPS) ve “Telefonun sensörünü kullan”a bas. Kamera görüntüsü ve ses kaydedilmez, yalnız ortalama parlaklık ve ses düzeyi okunur; konum cihazdan çıkmaz.')}</p><div class="st-list">${rows}</div>`;
+  const html = `<h3>${ICON.phone} ${t('Telefon sensörleri')}</h3><p class="hint">${t('Bir sensör parçasını seç (MPU6050, LDR, ses sensörü, joystick, eğim, dokunmatik, SW-420, pusula, GPS) ve “Telefonun sensörünü kullan”a bas. Kamera görüntüsü ve ses kaydedilmez, yalnız ortalama parlaklık ve ses düzeyi okunur; konum cihazdan çıkmaz.')}</p><div class="st-list">${rows}</div>`;
   if (sensorBox.dataset.html !== html) {
     sensorBox.innerHTML = html;
     sensorBox.dataset.html = html;
@@ -1423,7 +1458,7 @@ $('#t-tol').addEventListener('change', (e) => {
   setStatus(e.target.checked ? t('Parça toleransları açık: direnç ve kondansatörler tolerans içinde sapıyor.') : t('Parça toleransları kapalı: ideal değerler.'));
 });
 const seenDanger = new Set();
-const SAFETY_ICON = { danger: '⛔', warn: '⚠', info: 'ℹ' };
+const SAFETY_ICON = { danger: ICON.warn, warn: ICON.warn, info: ICON.info };
 const SAFETY_LEVEL = { danger: 'Tehlike', warn: 'Dikkat', info: 'Bilgi' };
 
 function renderSafety() {
@@ -1445,7 +1480,7 @@ function renderSafety() {
     .map(
       (h) => `<div class="haz ${h.level}" data-id="${esc(h.compId || '')}" role="button" tabindex="0">
       <div class="haz-head"><span class="haz-ico">${SAFETY_ICON[h.level]}</span><span class="haz-lv">${t(SAFETY_LEVEL[h.level])}</span><b>${esc(h.title)}</b></div>${
-        isDamaged(circuit.getComponent(h.compId)) ? `<button type="button" class="primary small wide haz-fix" data-repair="${esc(h.compId)}">🔧 ${esc(t(repairLabel(circuit.getComponent(h.compId))))}</button>` : ''
+        isDamaged(circuit.getComponent(h.compId)) ? `<button type="button" class="primary small wide haz-fix" data-repair="${esc(h.compId)}">${ICON.wrench} ${esc(t(repairLabel(circuit.getComponent(h.compId))))}</button>` : ''
       }
       <p><span class="muted">${t('Gerçekte')}:</span> ${esc(h.risk)}</p>
       <p><span class="muted">${t('Önlem')}:</span> ${esc(h.fix)}</p></div>`,
@@ -1474,7 +1509,7 @@ function renderAnalysis() {
   }
   body.className = '';
   const s = res.summary;
-  const warn = [...new Set(res.warnings)].map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('');
+  const warn = [...new Set(res.warnings)].map((w) => `<div class="warn">${ICON.warn} ${esc(w)}</div>`).join('');
   const rows = circuit.components
     .filter((c) => c.type !== 'junction' && !getPart(c.type).breadboard && c.type !== 'ground')
     .map((c) => {
@@ -1577,9 +1612,9 @@ function renderProps() {
   const showReadings = !def.breadboard && c.type !== 'junction' && c.type !== 'ground' && c.type !== 'note';
   body.innerHTML = `
     <div class="ptitle"><span class="pico lib-ico">${partGlyph(def)}</span><b>${c.label}</b><span>${esc(def.name)}</span></div>
-    ${isDamaged(c) ? `<button type="button" class="primary small wide" data-generic-repair="1">🔧 ${esc(repairLabel(c))}</button>` : ''}
+    ${isDamaged(c) ? `<button type="button" class="primary small wide" data-generic-repair="1">${ICON.wrench} ${esc(repairLabel(c))}</button>` : ''}
     ${def.desc ? `<p class="hint desc">${esc(def.desc)}</p>` : ''}
-    ${c.type !== 'junction' ? '<button type="button" class="small ds-open" data-ds="1">📄 Teknik bilgi kartı</button>' : ''}
+    ${c.type !== 'junction' ? '<button type="button" class="small ds-open" data-ds="1">' + ICON.file + ' Teknik bilgi kartı</button>' : ''}
     ${
       showReadings
         ? `<div class="readings">
@@ -1588,14 +1623,14 @@ function renderProps() {
       <div><span>Güç</span><b>${fmt(Math.abs(r.P), 'W')}</b></div></div>`
         : ''
     }
-    ${c.type !== 'ground' && c.type !== 'note' && !def.breadboard ? `<details class="why" ${whyOpen ? 'open' : ''}><summary>🔎 Neden? <span class="muted">— canlı formüller</span></summary><div id="why-body">${explainHTML(c, { circuit, sim }, wireEndLabel)}</div></details>` : ''}
+    ${c.type !== 'ground' && c.type !== 'note' && !def.breadboard ? `<details class="why" ${whyOpen ? 'open' : ''}><summary>Neden? <span class="muted">— canlı formüller</span></summary><div id="why-body">${explainHTML(c, { circuit, sim }, wireEndLabel)}</div></details>` : ''}
     ${c.type === 'multimeter' || c.type === 'logicprobe' ? '<div class="big-reading" id="big-read">—</div>' : ''}
-    ${c.type === 'battery' && c.props.realistic ? `<div class="big-reading" id="soc-read">🔋 %${Math.round((c.props.soc ?? 1) * 100)}</div>` : ''}
+    ${c.type === 'battery' && c.props.realistic ? `<div class="big-reading" id="soc-read">${ICON.bolt} %${Math.round((c.props.soc ?? 1) * 100)}</div>` : ''}
     <div class="pfields">${fields}</div>
     ${sensorHTML(c)}
     ${modulePanelHTML(c)}
     <div class="actions">
-      ${c.type !== 'junction' ? '<button id="p-rot" title="R">⟳ Döndür</button>' : ''}
+      ${c.type !== 'junction' ? '<button id="p-rot" title="R">' + ICON.rotate + ' Döndür</button>' : ''}
       <button id="p-del" class="danger" title="Del">Sil</button>
     </div>`;
   bindFields(body, c, def);
@@ -1642,8 +1677,8 @@ function renderMultiProps(body, ids) {
     <p class="hint desc">${comps.map((c) => esc(c.label)).join(', ')}</p>
     <p class="hint">Seçili parçalardan birini sürükleyerek grubu taşı. Shift+tık ile seçime ekle/çıkar, Shift+sürükle ile kutu seç.</p>
     <div class="actions">
-      <button id="p-rot" title="R">⟳ Döndür</button>
-      <button id="p-dup" title="Ctrl+D">⧉ Çoğalt</button>
+      <button id="p-rot" title="R">${ICON.rotate} Döndür</button>
+      <button id="p-dup" title="Ctrl+D">${ICON.copy} Çoğalt</button>
       <button id="p-del" class="danger" title="Del">Sil</button>
     </div>`;
   $('#p-rot').addEventListener('click', rotateSelected);
@@ -1837,10 +1872,10 @@ function modulePanelHTML(c) {
     return `<div class="remote" aria-label="IR kumanda">${NEC_KEYS.map(([n, code]) => `<button type="button" data-ir="${code}" title="0x${code.toString(16).toUpperCase().padStart(2, '0')}">${n}</button>`).join('')}</div><p class="hint" id="ir-last">Son tuş: —</p>`;
   }
   if (c.type === 'hc05') {
-    return `<div class="phone"><div class="phone-head">📱 Telefon (Bluetooth terminal)</div><div class="phone-log" id="phone-log"></div><div class="phone-in"><input id="phone-text" placeholder="Mesaj yaz… (ör. 1 veya 0)" /><button type="button" id="phone-send" class="primary small">Gönder</button></div></div>`;
+    return `<div class="phone"><div class="phone-head">${ICON.phone} Telefon (Bluetooth terminal)</div><div class="phone-log" id="phone-log"></div><div class="phone-in"><input id="phone-text" placeholder="Mesaj yaz… (ör. 1 veya 0)" /><button type="button" id="phone-send" class="primary small">Gönder</button></div></div>`;
   }
   if (c.type === 'sdcard') {
-    return `<div class="sdpanel"><div class="sd-head">💾 Kartın içeriği</div><div id="sd-files" class="sd-files"></div><pre id="sd-view" class="sd-view" hidden></pre></div>`;
+    return `<div class="sdpanel"><div class="sd-head">${ICON.save} Kartın içeriği</div><div id="sd-files" class="sd-files"></div><pre id="sd-view" class="sd-view" hidden></pre></div>`;
   }
   return '';
 }
@@ -1924,7 +1959,7 @@ function renderSd(c) {
         ? files
             .map(
               ([n, t]) =>
-                `<div class="sd-row"><span class="sd-name">📄 ${esc(n)}</span><span class="muted">${String(t).length} B</span><button type="button" class="ghost small" data-f="${esc(n)}" data-act="view">Gör</button><button type="button" class="ghost small" data-f="${esc(n)}" data-act="dl">İndir</button><button type="button" class="ghost small" data-f="${esc(n)}" data-act="del" title="Sil">✕</button></div>`,
+                `<div class="sd-row"><span class="sd-name">${ICON.file} ${esc(n)}</span><span class="muted">${String(t).length} B</span><button type="button" class="ghost small" data-f="${esc(n)}" data-act="view">Gör</button><button type="button" class="ghost small" data-f="${esc(n)}" data-act="dl">İndir</button><button type="button" class="ghost small" data-f="${esc(n)}" data-act="del" title="Sil">${ICON.close}</button></div>`,
             )
             .join('')
         : '<div class="muted">Kart boş. Kodunla SD.open("log.txt", FILE_WRITE) ile dosya yaz.</div>';
@@ -2025,7 +2060,7 @@ function refreshReadings() {
   const soc = document.getElementById('soc-read');
   if (soc && c?.type === 'battery') {
     const h = r?.hoursLeft;
-    soc.textContent = `🔋 %${Math.round((c.props.soc ?? 1) * 100)}${Number.isFinite(h) ? ` · ~${h >= 1 ? `${h.toFixed(1)} saat` : `${Math.round(h * 60)} dk`} kaldı` : ''}`;
+    soc.textContent = `%${Math.round((c.props.soc ?? 1) * 100)}${Number.isFinite(h) ? ` · ~${h >= 1 ? `${h.toFixed(1)} saat` : `${Math.round(h * 60)} dk`} kaldı` : ''}`;
   }
   if (c?.type === 'hc05') renderPhone(c);
   if (c?.type === 'sdcard') renderSd(c);
@@ -2286,7 +2321,7 @@ function deleteSelected() {
   view.rebuild();
   changed();
   view.select(null);
-  $('#empty').hidden = circuit.components.length > 0;
+  syncEmpty();
 }
 
 // ------------------------------------------------------------------ sağ tık menüsü
@@ -2515,6 +2550,12 @@ function setMode(mode) {
   showProbe(null);
 }
 
+/** Döndür / Sil yalnız bir şey seçiliyken etkin */
+function syncActs(sel = view.selected) {
+  $('#tool-delete').disabled = !sel;
+  $('#tool-rotate').disabled = !(sel?.kind === 'comp' || sel?.kind === 'multi');
+}
+
 /** Çoklu seçim çubuğu: kaç parça seçili, tümünü seç, döndür, sil */
 function updateSelbar(sel) {
   const bar = document.getElementById('selbar');
@@ -2653,7 +2694,6 @@ $('#btn-new').addEventListener('click', () => {
   if (circuit.components.length && !confirm('Mevcut devre silinsin ve boş tezgâh açılsın mı? (Ctrl+Z ile geri alabilirsin)')) return;
   record();
   loadCircuit(new Circuit());
-  $('#empty').hidden = false;
   selectTab('lib');
 });
 
@@ -2696,6 +2736,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'r' || e.key === 'R') rotateSelected();
   else if (e.key === 'f' || e.key === 'F') view.fitView();
   else if (e.key === 'l' || e.key === 'L') setLabels(!labelsOn());
+  else if (e.key === '?') $('#btn-help').click();
   else if (e.key === '1') setMode('select');
   else if (e.key === '2') setMode('wire');
   else if (e.key === '3') setMode('probe');
@@ -2793,7 +2834,7 @@ function paste() {
       const nw = circuit.addWire({ id: map.get(w.a.id), t: w.a.t }, { id: map.get(w.b.id), t: w.b.t }, w.color);
       if (nw && w.via) nw.via = w.via.map((p) => ({ x: p.x + d, z: p.z }));
     }
-    $('#empty').hidden = true;
+    syncEmpty(false);
     view.rebuild();
     changed();
     view.select({ kind: 'multi', ids: [...map.values()] });
@@ -2820,7 +2861,7 @@ function toggleSchematic() {
   $('#btn-3d').classList.toggle('on', !on);
   $('#stage').classList.toggle('s2d', on);
   view.labelRenderer.domElement.style.visibility = on ? 'hidden' : '';
-  view.setOccluded(on);
+  occlude('schematic', on);
   if (on) schematic.render(circuit, sim, view.selected);
   setStatus(on ? '2B şema görünümü. Parçaya tıklayarak seçebilirsin; 3B’ye dönmek için Tab.' : '3B görünüm.');
 }
@@ -3151,7 +3192,7 @@ function checkDebugger() {
   const key = `${p.c.id}:${p.rt.pauseLine}:${p.rt.time}`;
   if (panel.dataset.key === key) return;
   panel.dataset.key = key;
-  $('#debug-info').textContent = `⏸ ${p.c.label} · satır ${p.rt.pauseLine} · ${(p.rt.millis() / 1000).toFixed(3).replace('.', ',')} s`;
+  $('#debug-info').textContent = `${p.c.label} · satır ${p.rt.pauseLine} · ${(p.rt.millis() / 1000).toFixed(3).replace('.', ',')} s`;
   const vars = p.rt.snapshotVars();
   $('#debug-vars').innerHTML = vars.length
     ? `<table class="tbl"><thead><tr><th>Değişken</th><th>Tür</th><th>Değer</th><th></th></tr></thead><tbody>${vars
@@ -3374,10 +3415,15 @@ function offerRestore() {
     return;
   }
   if (!loaded.components.length) return;
-  const banner = $('#restore-banner');
-  banner.hidden = false;
-  $('#restore-yes').onclick = () => {
-    banner.hidden = true;
+  // boş tezgâh kartındaki ilk seçenek: kaldığın yerden devam et
+  const btn = $('#empty-restore');
+  btn.hidden = false;
+  $('#empty-projects').classList.remove('primary');
+  setIcon(btn, 'undo', t('Son çalışmaya dön'));
+  btn.title = loaded.name || t('Adsız devre');
+  btn.onclick = () => {
+    btn.hidden = true;
+    $('#empty-projects').classList.add('primary');
     record();
     loadCircuit(loaded);
     try {
@@ -3387,10 +3433,28 @@ function offerRestore() {
     }
     setStatus('Son çalışman geri yüklendi.');
   };
-  $('#restore-no').onclick = () => {
-    banner.hidden = true;
-  };
-  setTimeout(() => (banner.hidden = true), 20000);
+}
+$('#empty-projects').addEventListener('click', () => openPanel('presets'));
+$('#empty-parts').addEventListener('click', () => openPanel('lib'));
+$('#empty-lesson').addEventListener('click', () => {
+  if (openLesson()) lessons.loadSetup();
+  else openPanel('lessons');
+});
+/** Yanda açık olan, hazır devresi bulunan ders */
+function openLesson() {
+  const l = lessons.view === 'lesson' && !$('#pane-lessons').hidden ? lessons.lesson : null;
+  return l?.setup ? l : null;
+}
+/** Bir ders açıkken boş tezgâhın ilk seçeneği o dersin devresi olur. */
+function syncEmptyLesson() {
+  const l = openLesson();
+  const b = $('#empty-lesson');
+  const key = l?.id || '';
+  if (b.dataset.for === key) return;
+  b.dataset.for = key;
+  setIcon(b, l ? 'bolt' : 'lessons', t(l ? 'Başlangıç devresini kur' : 'Derse başla'));
+  b.classList.toggle('primary', !!l);
+  $('#empty').classList.toggle('for-lesson', !!l);
 }
 
 // ------------------------------------------------------------------ masaüstü (Electron): kaydet / aç
@@ -3542,7 +3606,7 @@ updateRunButton();
 // ilk açılış boş tezgâhla: parça sürükle, proje aç ya da formu kullan
 loadCircuit(new Circuit());
 selectTab('lib');
-setStatus('Hoş geldin! Projeler’den birini aç, Malzemeler’den parça sürükle ya da Dersler ile adım adım öğren.');
+setStatus('Hoş geldin! Projeler’den birini aç, Parçalar’dan parça sürükle ya da Dersler ile adım adım öğren.');
 hist.clear();
 updateUndoButtons();
 offerRestore();
@@ -3553,7 +3617,8 @@ if (savedLang() === 'en') {
 // ------------------------------------------------------------------ komut paleti (Ctrl+K)
 
 const palette = initPalette({
-  placeholder: t('Komut, parça veya proje ara…'),
+  placeholder: t('Komut, parça, proje veya ders ara…'),
+  recentLabel: t('Son kullanılanlar'),
   getItems() {
     const items = [];
     const visible = (el) => el && !el.hidden && !el.disabled && el.offsetParent !== null;
@@ -3562,13 +3627,13 @@ const palette = initPalette({
     // üst çubuktaki komutlar
     for (const b of document.querySelectorAll('#appbar button[title]')) {
       if (!visible(b) || b.id === 'btn-palette' || b.id === 'btn-ai') continue;
-      items.push({ group: t('Komutlar'), icon: '⌘', label: strip(b.title), hint: keyOf(b.title), run: () => b.click() });
+      items.push({ group: t('Komutlar'), icon: ICON[b.dataset.icon] || ICON.play, label: strip(b.title), hint: keyOf(b.title), run: () => b.click() });
     }
     for (const l of document.querySelectorAll('#appbar label.tgl')) {
       const inp = l.querySelector('input');
       items.push({
         group: t('Komutlar'),
-        icon: inp.checked ? '◉' : '○',
+        icon: inp.checked ? ICON.checkbox : ICON.box,
         label: `${l.title}: ${inp.checked ? t('kapat') : t('aç')}`,
         run: () => {
           inp.checked = !inp.checked;
@@ -3581,7 +3646,7 @@ const palette = initPalette({
       if (!o.value) continue;
       items.push({
         group: t('Komutlar'),
-        icon: '↗',
+        icon: ICON.export,
         label: `${exp.options[0].textContent.replace('…', '')}: ${o.textContent}`,
         run: () => {
           exp.value = o.value;
@@ -3589,16 +3654,16 @@ const palette = initPalette({
         },
       });
     }
-    items.push({ group: t('Komutlar'), icon: '📈', label: t('Veri analizi ve grafik çizici'), run: () => dataLab.open() });
-    items.push({ group: t('Komutlar'), icon: '📐', label: t('Mühendislik analizi'), run: () => engLab.open() });
-    items.push({ group: t('Komutlar'), icon: '🟩', label: t('PCB tasarla (Gerber)'), run: () => pcbEditor.open() });
-    items.push({ group: t('Komutlar'), icon: '🤖', label: t('Robot dünyası'), run: () => robotWorld.open() });
-    items.push({ group: t('Komutlar'), icon: '🛩', label: t('Drone atölyesi'), run: () => droneShop.open() });
-    items.push({ group: t('Komutlar'), icon: '✦', label: t('Yapay zekâ asistanı'), hint: 'Ctrl+I', run: () => assistant.open() });
+    items.push({ group: t('Komutlar'), icon: ICON.chart, label: t('Veri analizi ve grafik çizici'), run: () => dataLab.open() });
+    items.push({ group: t('Komutlar'), icon: ICON.ruler, label: t('Mühendislik analizi'), run: () => engLab.open() });
+    items.push({ group: t('Komutlar'), icon: ICON.pcb, label: t('PCB tasarla (Gerber)'), run: () => pcbEditor.open() });
+    items.push({ group: t('Komutlar'), icon: ICON.robot, label: t('Robot dünyası'), run: () => robotWorld.open() });
+    items.push({ group: t('Komutlar'), icon: ICON.drone, label: t('Drone atölyesi'), run: () => droneShop.open() });
+    items.push({ group: t('Komutlar'), icon: ICON.spark, label: t('Yapay zekâ asistanı'), hint: 'Ctrl+I', run: () => assistant.open() });
     const lng = $('#lang');
     items.push({
       group: t('Komutlar'),
-      icon: '🌐',
+      icon: ICON.globe,
       label: lng.value === 'tr' ? 'Language: English' : 'Dil: Türkçe',
       run: () => {
         lng.value = lng.value === 'tr' ? 'en' : 'tr';
@@ -3608,7 +3673,7 @@ const palette = initPalette({
     if (window.devre?.update) {
       items.push({
         group: t('Komutlar'),
-        icon: '↻',
+        icon: ICON.reset,
         label: updateState?.state === 'ready' ? t('Yeniden başlat ve güncelle') : t('Güncellemeleri denetle'),
         run: () => {
           if (updateState?.state === 'ready' || updateState?.state === 'available-portable') window.devre.update.install();
@@ -3621,18 +3686,18 @@ const palette = initPalette({
       });
     }
     for (const q of [AUTO, ...QUALITY_KEYS]) {
-      items.push({ group: t('Komutlar'), icon: q === view.qualityMode ? '◉' : '○', label: `${t('Görüntü kalitesi')}: ${t(q === AUTO ? 'Otomatik' : QUALITY[q].label)}`, run: () => setQuality(q) });
+      items.push({ group: t('Komutlar'), icon: q === view.qualityMode ? ICON.checkbox : ICON.box, label: `${t('Görüntü kalitesi')}: ${t(q === AUTO ? 'Otomatik' : QUALITY[q].label)}`, run: () => setQuality(q) });
     }
     // paneller
     for (const id of TABS) {
       const b = $(`#tab-${id}`);
-      items.push({ group: t('Paneller'), icon: '▢', label: b.title || b.textContent, run: () => b.click() });
+      items.push({ group: t('Paneller'), icon: ICON[b.dataset.icon] || ICON.layout, label: b.dataset.text ? t(b.dataset.text) : b.title || b.textContent, run: () => b.click() });
     }
     // projeler
     for (const p of PROJECTS) {
       items.push({
         group: t('Projeler'),
-        icon: '◆',
+        icon: ICON.projects,
         label: p.name,
         hint: p.group,
         keywords: p.group,
@@ -3656,7 +3721,7 @@ const palette = initPalette({
       if (p.hidden || p.type === 'junction') continue;
       items.push({
         group: t('Parça ekle'),
-        icon: '+',
+        icon: ICON.plus,
         label: partName(p),
         hint: p.category,
         keywords: `${p.type} ${p.prefix || ''} ${p.name}`,
@@ -3664,6 +3729,23 @@ const palette = initPalette({
         run: () => addPart(p.type),
       });
     }
+    // öğrenme içerikleri: adı yazınca doğrudan açılır
+    const find = (group, icon, label, run, hint = '', keywords = '') => items.push({ group: t(group), icon, label, hint, keywords, hiddenUntilSearch: true, boost: -20, run });
+    for (const l of LESSONS) {
+      find('Dersler', ICON.lessons, t(l.title), () => {
+        openPanel('lessons');
+        lessons.open(l.id);
+      }, `${t('Seviye')} ${l.level}`, l.tagline || '');
+    }
+    for (const c of CHAPTERS) find('El Kitabı', ICON.book, t(c.title), () => (openPanel('handbook'), handbook.openChapter(c.id)), '', c.summary);
+    for (const f of FAULTS) find('Tamir', ICON.wrench, t(f.title), () => (openPanel('repair'), repair.openFault(f.id)), '', f.summary);
+    for (const d of DEVICES) find('Cihazlar', ICON.device, t(d.name), () => (openPanel('devices'), devices.open(d.id)), '', d.summary);
+    for (const lv of QB_LEVELS) find('Sorular', ICON.quiz, `${t('Seviye')} ${lv.n}: ${t(lv.title)}`, () => (openPanel('qbank'), qbank.openLevel(lv.n)));
+    for (const c of tools.calcs) find('Hesaplayıcılar', ICON[c.icon] || ICON.sigma, t(c.title), () => (openPanel('tools'), tools.show(c.id)));
+    for (const c of installTools.calcs) find('Tesisat hesapları', ICON[c.icon] || ICON.house, t(c.title), () => (openPanel('install'), installTools.show(c.id)));
+    items.push({ group: t('Komutlar'), icon: ICON.sigma, label: t('Formül kartları'), run: () => tools.opts.openFormulas() });
+    items.push({ group: t('Komutlar'), icon: ICON.book, label: t('Sözlük'), run: () => openGlossary() });
+    if (workspace.canToggle) items.push({ group: t('Komutlar'), icon: ICON.layout, label: t(workspace.reading ? 'Tezgâhı yanda göster' : 'Okuma alanını genişlet'), run: () => workspace.toggle() });
     return items;
   },
 });
@@ -3688,25 +3770,28 @@ var androidUI = document.documentElement.classList.contains('md3')
   : null;
 updateStatusBar();
 
-// Masaüstü / tablet: Seç, Kablo ve Alan sahnenin üst araç çubuğunda (etiket düğmesiyle aynı sırada) durur.
+// Masaüstü / tablet: çizim araçları ve seçili parça işlemleri sahnenin üst araç çubuğunda durur.
 // Telefonda sahnenin üstündeki çip satırında (#modes) kalır; Android yatay düzeni bunları kendi rayına yerleştirir.
 if (!androidUI) {
-  const stageModes = $('#stage-modes');
-  const modeBtns = ['select', 'wire', 'area'].map((m) => $(`#modes [data-mode="${m}"]`));
+  const modes = $('#modes');
+  const bars = [
+    [$('#stage-modes'), ['select', 'wire', 'area', 'probe', 'solder'].map((m) => modes.querySelector(`[data-mode="${m}"]`))],
+    [$('#stage-acts'), ['#tool-rotate', '#tool-delete', '#tool-note'].map((q) => $(q))],
+  ];
   const phoneMq = matchMedia('(max-width: 700px)');
   const placeModes = () => {
-    if (phoneMq.matches) {
-      const rail = $('#modes');
-      [...modeBtns].reverse().forEach((b) => rail.prepend(b));
-      stageModes.hidden = true;
-    } else {
-      modeBtns.forEach((b) => stageModes.appendChild(b));
-      stageModes.hidden = false;
+    for (const [bar, btns] of bars) {
+      bar.hidden = phoneMq.matches;
+      (phoneMq.matches ? modes : bar).append(...btns);
     }
   };
   placeModes();
   phoneMq.addEventListener('change', placeModes);
-} else $('#stage-modes').remove();
+} else {
+  $('#stage-modes').remove();
+  $('#stage-acts').remove();
+}
+syncActs();
 
 window.__app = {
   get circuit() {

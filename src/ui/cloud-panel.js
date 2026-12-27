@@ -3,6 +3,7 @@
 // başka bir devre yüklenince bağlantı kopar. Böylece yeni bir devre yanlışlıkla eski dosyanın üzerine yazılmaz.
 import { displayName, DriveError } from '../cloud/drive.js';
 import { parseClientFile } from '../cloud/oauth.js';
+import { ICON } from './icons.js';
 
 /** Kurulum adımları: Google Cloud sayfaları ve platforma göre istemci türü */
 const CONSOLE = 'https://console.cloud.google.com';
@@ -195,7 +196,7 @@ export class CloudPanel {
         <li>${esc(t('“Create client” ile istemci oluştur. Tür:'))} <b>${esc(kind)}</b>. ${esc(t('Çıkan pencerede “Download JSON” ile dosyayı indir; gizli anahtar sonradan bir daha gösterilmez.'))} ${link('/auth/clients', 'Clients')}</li>
         <li>${esc(t('İndirdiğin dosyayı burada seç:'))}</li>
       </ol>
-      <div class="cl-row"><button type="button" class="primary" data-act="client-file">📄 ${esc(t('Kimlik dosyasını seç (.json)'))}</button><input type="file" accept=".json,application/json" data-clientfile hidden></div>
+      <div class="cl-row"><button type="button" class="primary" data-act="client-file">${ICON.file} ${esc(t('Kimlik dosyasını seç (.json)'))}</button><input type="file" accept=".json,application/json" data-clientfile hidden></div>
       <details ${this.manual ? 'open' : ''}><summary>${esc(t('Dosya yerine elle yaz'))}</summary>
         <label>${esc(t('İstemci kimliği (Client ID)'))}<input type="text" data-client="id" autocomplete="off" spellcheck="false" placeholder="1234-abc.apps.googleusercontent.com"></label>
         ${p === 'web' ? '' : `<label>${esc(t('Gizli anahtar (Client secret)'))}<input type="password" data-client="secret" autocomplete="off"></label>`}
@@ -392,7 +393,7 @@ export class CloudPanel {
             ? `<ul class="cl-files">${this.files
                 .map(
                   (f) => `<li class="${l?.id === f.id ? 'on' : ''}"><button class="cl-f" data-act="open" data-id="${esc(f.id)}" ${this.busy ? 'disabled' : ''}><b>${esc(displayName(f.name))}</b><span class="muted">${esc(when(f.modifiedTime))}${f.size ? ' · ' + Math.max(1, Math.round(f.size / 1024)) + ' KB' : ''}</span></button>
-                  <button class="ib" data-act="rename" data-id="${esc(f.id)}" title="${esc(t('Yeniden adlandır'))}">✎</button><button class="ib" data-act="trash" data-id="${esc(f.id)}" title="${esc(t('Çöp kutusuna taşı'))}">🗑</button></li>`,
+                  <button class="ib" data-act="rename" data-id="${esc(f.id)}" title="${esc(t('Yeniden adlandır'))}">${ICON.edit}</button><button class="ib" data-act="trash" data-id="${esc(f.id)}" title="${esc(t('Çöp kutusuna taşı'))}">${ICON.trash}</button></li>`,
                 )
                 .join('')}</ul>`
             : `<p class="muted">${esc(t('Drive’da henüz devre yok. Açık devreyi “Drive’a kaydet” ile ekle.'))}</p>`;
@@ -402,7 +403,7 @@ export class CloudPanel {
     }
     const err = this.lastError ? `<p class="cl-err">${esc(this.lastError)}</p>` : '';
     this.modal.innerHTML = `<div class="modal-card cloud-card" role="dialog" aria-modal="true" aria-label="Google Drive">
-      <div class="modal-head"><h2>☁ Google Drive</h2><button class="ds-close" data-act="close" title="${esc(t('Kapat (Esc)'))}">✕</button></div>
+      <div class="modal-head"><h2>${ICON.cloud} Google Drive</h2><button class="ds-close" data-act="close" title="${esc(t('Kapat (Esc)'))}">${ICON.close}</button></div>
       <div class="cloud-body">${err}${body}</div></div>`;
     this.modal.querySelector('.ds-close').onclick = () => this.close();
   }

@@ -9,7 +9,7 @@ import * as L_R5D from './r5d-libs.js';
 import * as L_R5E from './r5e-libs.js';
 import * as L_R5F from './r5f-libs.js';
 import { gpioTerminals } from './boards.js';
-import { i2cBoard } from '../parts/modules.js';
+import { i2cLinks, i2cForget, shiftOn, shiftPeers } from '../parts/i2c.js';
 import { colorOf } from '../parts/robot.js';
 import { pyObj, truthy as pyTruthy } from './pyinterp.js';
 import { wifiNet, hostOf, allocIp, DEFAULT_AP, CONNECT_TIME, WL, HTTP } from './wifi.js';
@@ -22,6 +22,24 @@ export function moduleHelpers(rt) {
   const gt = gpioTerminals(rt.spec);
   const netOfGpio = (g) => (sim && rt.comp && gt.has(g) ? sim.netOfTerm(rt.comp, gt.get(g)) : null);
   const powered = (comp, minV) => (sim?.result?.comp.get(comp.id)?.V ?? 0) >= minV;
+  const links = (c, sdaT, sclT) => i2cLinks(sim, c, sdaT, sclT).filter((l) => l.board.id === rt.comp.id);
+  /** Modüle bu kartın I2C hattından ulaşılıyor mu? (çoklayıcı arkasındaysa kanalı seçiliyken) */
+  const reach = (c, sdaT, sclT) => links(c, sdaT, sclT).some((l) => l.open);
+  /** `net` ağından seri direnç ya da seviye dönüştürücüyle ulaşılan sinyal ağları (toprak hariç) */
+  const signalNets = (net) => {
+    const seen = new Set([net]);
+    for (const n of seen) {
+      for (const c of sim.circuit.components) {
+        let next = [];
+        if (c.type === 'resistor') {
+          const [a, b] = [sim.netOfTerm(c, 0), sim.netOfTerm(c, 1)];
+          next = a === n ? [b] : b === n ? [a] : [];
+        } else if (c.type === 'levelshift' && shiftOn(sim, c)) next = shiftPeers(sim, c, n);
+        for (const m of next) if (m != null && m >= 0) seen.add(m);
+      }
+    }
+    return seen;
+  };
   return {
     /** Kart pini g ile aynı ağda, modülün t numaralı terminali olan ilk modül. */
     find(type, t, g, minV = 3) {
@@ -33,11 +51,6 @@ export function moduleHelpers(rt) {
         if (sim.netOfTerm(c, t) === n && powered(c, minV)) return c;
       }
       return null;
-    },
-    /** Kartın I2C hattına bağlı, beslenen ve adresi uyan LCD var mı? */
-    lcdPresent(addr) {
-      if (!sim) return true;
-      return sim.circuit.components.some((c) => c.type === 'lcd' && c.props.addr === addr && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 3));
     },
     /** Kart pini g ile aynı ağda, t numaralı terminali olan bütün beslenen modüller (1-Wire hattı gibi) */
     findAll(type, t, g, minV = 3) {
@@ -57,10 +70,56 @@ export function moduleHelpers(rt) {
       const p = rt.spec.family === 'esp32' ? [18, 23, 19] : [13, 11, 12];
       return this.sameNet(c, sck, p[0]) && this.sameNet(c, mosi, p[1]) && this.sameNet(c, miso, p[2]);
     },
-    /** Modülün i2c hattı bu karta bağlı mı? */
+    i2cReach: (c, sdaT, sclT) => !!sim && reach(c, sdaT, sclT),
+    /** Kartın I2C hattından (doğrudan ya da seçili çoklayıcı kanalından) ulaşılan ilk modül */
     i2cFind(type, sdaT, sclT, pred = () => true) {
       if (!sim) return null;
-      return sim.circuit.components.find((c) => c.type === type && pred(c) && i2cBoard(sim, c, sdaT, sclT)?.board.id === rt.comp.id && powered(c, 3)) || null;
+      return sim.circuit.components.find((c) => c.type === type && pred(c) && reach(c, sdaT, sclT) && powered(c, 3)) || null;
+    },
+    /** Yalnız çoklayıcı arkasındaki modüller; open = true: kanalı şu an seçili olanlar, false: seçili olmayanlar */
+    i2cMuxed(type, sdaT, sclT, open, pred = () => true) {
+      if (!sim) return [];
+      return sim.circuit.components.filter((c) => {
+        if (c.type !== type || !pred(c) || !powered(c, 3)) return false;
+        const ls = links(c, sdaT, sclT);
+        return ls.length > 0 && ls.every((l) => l.mux) && ls.some((l) => l.open) === open;
+      });
+    },
+    /** Ekran bulunamadığında yazılacak ipucu: çoklayıcının arkasında ama kanalı kapalıysa onu söyler */
+    i2cHint(type, sdaT, sclT, pred, wiring) {
+      return this.i2cMuxed(type, sdaT, sclT, false, pred).length ? 'ekran I2C çoklayıcının (TCA9548A) arkasında, önce kanalını seç.' : wiring;
+    },
+    /**
+     * ECHO çıkışı g pinine ulaşan ultrasonik sensör. Doğrudan bağlantının yanında gerilim bölücü ve seviye
+     * dönüştürücü de geçerlidir: ECHO HIGH olsaydı pin HIGH okur muydu diye devre bir kez çözülür.
+     */
+    sonar(g) {
+      const near = this.find('hcsr04', 2, g, 4) || this.find('jsnsr04t', 2, g, 3);
+      if (near || !sim) return near;
+      const n = netOfGpio(g);
+      if (n == null || n < 0) return null;
+      const nets = signalNets(n);
+      for (const c of sim.circuit.components) {
+        if ((c.type !== 'hcsr04' && c.type !== 'jsnsr04t') || !nets.has(sim.netOfTerm(c, 2)) || !powered(c, c.type === 'hcsr04' ? 4 : 3)) continue;
+        const st = this.stateOf(c);
+        const old = st.echo;
+        st.echo = { t0: -Infinity, t1: Infinity };
+        const v = sim.probe(rt.comp, gt.get(g));
+        st.echo = old;
+        if (v != null && v > 0.6 * rt.spec.vcc) return c;
+      }
+      return null;
+    },
+    /** Ölçümde ECHO ucunu us mikrosaniye HIGH yapar; yankı yoksa (0) sensör ≈ 38 ms sonra vazgeçer */
+    sonarPulse(c, us) {
+      this.stateOf(c).echo = { t0: rt.time, t1: rt.time + (us || 38000) / 1e6 };
+    },
+    /** Sensörün TRIG ucu bir kart pinine (doğrudan, direnç ya da seviye dönüştürücü üzerinden) bağlı mı? */
+    sonarTrig(c, g = null) {
+      const n = sim.netOfTerm(c, 1);
+      if (n == null || n < -1) return false;
+      const ok = (m) => (g == null ? sim.boardPinsOnNet(m).length > 0 : netOfGpio(g) === m);
+      return ok(n) || (n >= 0 && [...signalNets(n)].some(ok));
     },
     stateOf(c) {
       let st = sim.states.get(c.id);
@@ -71,22 +130,22 @@ export function moduleHelpers(rt) {
       if (!sim) return [];
       const out = [];
       for (const c of sim.circuit.components) {
-        if (c.type === 'lcd' && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 3)) out.push(c.props.addr);
-        if (c.type === 'oled' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 3)) out.push(c.props.addr);
-        if (c.type === 'mpu6050' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 3)) out.push(0x68);
-        if (c.type === 'ds3231' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.3)) out.push(0x68, 0x57);
-        if (c.type === 'qmc5883' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.2)) out.push(0x0d);
-        if (c.type === 'bmp280' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 1.7)) out.push(c.props.addr);
-        if (c.type === 'bh1750' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.4)) out.push(0x23);
-        if (c.type === 'tcs34725' && i2cBoard(sim, c, 2, 3)?.board.id === rt.comp.id && powered(c, 2.7)) out.push(0x29);
-        if (c.type === 'ina219' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 3)) out.push(c.props.addr);
-        if (c.type === 'ads1115' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2)) out.push(adsAddr(sim, c));
-        if (c.type === 'mcp4725' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.7)) out.push(mcpAddr(sim, c));
-        if (c.type === 'vl53l0x' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.6) && sim.result?.comp.get(c.id)?.on) out.push(vlAddr(sim, c));
-        if (c.type === 'mlx90614' && i2cBoard(sim, c, 3, 2)?.board.id === rt.comp.id && powered(c, 2.6)) out.push(0x5a);
+        if (c.type === 'lcd' && reach(c, 2, 3) && powered(c, 3)) out.push(c.props.addr);
+        if (c.type === 'oled' && reach(c, 3, 2) && powered(c, 3)) out.push(c.props.addr);
+        if (c.type === 'mpu6050' && reach(c, 3, 2) && powered(c, 3)) out.push(0x68);
+        if (c.type === 'ds3231' && reach(c, 3, 2) && powered(c, 2.3)) out.push(0x68, 0x57);
+        if (c.type === 'qmc5883' && reach(c, 3, 2) && powered(c, 2.2)) out.push(0x0d);
+        if (c.type === 'bmp280' && reach(c, 3, 2) && powered(c, 1.7)) out.push(c.props.addr);
+        if (c.type === 'bh1750' && reach(c, 3, 2) && powered(c, 2.4)) out.push(0x23);
+        if (c.type === 'tcs34725' && reach(c, 2, 3) && powered(c, 2.7)) out.push(0x29);
+        if (c.type === 'ina219' && reach(c, 3, 2) && powered(c, 3)) out.push(c.props.addr);
+        if (c.type === 'ads1115' && reach(c, 3, 2) && powered(c, 2)) out.push(adsAddr(sim, c));
+        if (c.type === 'mcp4725' && reach(c, 3, 2) && powered(c, 2.7)) out.push(mcpAddr(sim, c));
+        if (c.type === 'vl53l0x' && reach(c, 3, 2) && powered(c, 2.6) && sim.result?.comp.get(c.id)?.on) out.push(vlAddr(sim, c));
+        if (c.type === 'mlx90614' && reach(c, 3, 2) && powered(c, 2.6)) out.push(0x5a);
         for (const lib of [L_R5A, L_R5B, L_R5C, L_R5D, L_R5E, L_R5F]) {
           for (const d of lib.I2C_DEVICES || []) {
-            if (c.type !== d.type || i2cBoard(sim, c, d.sda, d.scl)?.board.id !== rt.comp.id || !powered(c, d.minV ?? 3)) continue;
+            if (c.type !== d.type || !reach(c, d.sda, d.scl) || !powered(c, d.minV ?? 3)) continue;
             const a = d.addr(c, sim.result?.comp.get(c.id) || {}, sim);
             if (a != null) out.push(...[].concat(a));
           }
@@ -99,38 +158,61 @@ export function moduleHelpers(rt) {
 
 // ---------------------------------------------------------------- ortak cihaz mantığı
 
-function lcdDevice(rt, addr, cols, rows) {
+/**
+ * HD44780 + PCF8574 karakter LCD. Doğrudan hattaki ekran kartın belleğini (st.lcd, adrese göre) gösterir. Çoklayıcı
+ * (TCA9548A) arkasındaki her ekranın kendi belleği ve imleci vardır (st.lcdAt, parçaya göre): komut yalnız o an kanalı
+ * seçili olanlara gider ve ekran, kanalı seçiliyken init() görmedikçe boş kalır.
+ */
+function lcdDevice(rt, M, addr, cols, rows) {
   if (!rt.st.lcd) rt.st.lcd = new Map();
-  const blank = () => ' '.repeat(cols);
-  const dev = { rows: Array.from({ length: rows }, blank), bl: false, cx: 0, cy: 0, cols };
-  rt.st.lcd.set(addr, dev);
+  if (!rt.st.lcdAt) rt.st.lcdAt = new Map();
+  const { lcd: main, lcdAt } = rt.st;
+  const blank = () => Array.from({ length: rows }, () => ' '.repeat(cols));
+  const fresh = () => ({ rows: blank(), bl: false, cx: 0, cy: 0, cols });
+  const dev = fresh();
+  main.set(addr, dev);
+  const mine = (c) => Number(c.props.addr) === addr;
+  const each = (f) => {
+    f(dev);
+    for (const c of M.i2cMuxed('lcd', 2, 3, true, mine)) if (lcdAt.has(c.id)) f(lcdAt.get(c.id));
+  };
+  const put = (d, text) => {
+    for (const ch of text) {
+      if (ch === '\n') {
+        d.cx = 0;
+        d.cy = (d.cy + 1) % rows;
+        continue;
+      }
+      if (d.cx < cols && d.cy < rows) {
+        const r = d.rows[d.cy];
+        d.rows[d.cy] = r.slice(0, d.cx) + ch + r.slice(d.cx + 1);
+      }
+      d.cx++;
+    }
+  };
   return {
     dev,
+    /** init() / begin(): ekrana ulaşıldıysa null, yoksa uyarı metni */
+    init(wiring) {
+      for (const c of M.i2cMuxed('lcd', 2, 3, true, mine)) lcdAt.set(c.id, fresh());
+      if (!rt.sim || M.i2cFind('lcd', 2, 3, mine)) return null;
+      return `⚠ LCD (0x${addr.toString(16).toUpperCase()}) bulunamadı: ${M.i2cHint('lcd', 2, 3, mine, wiring)}\n`;
+    },
     write(text) {
-      for (const ch of String(text)) {
-        if (ch === '\n') {
-          dev.cx = 0;
-          dev.cy = (dev.cy + 1) % rows;
-          continue;
-        }
-        if (dev.cx < cols && dev.cy < rows) {
-          const r = dev.rows[dev.cy];
-          dev.rows[dev.cy] = r.slice(0, dev.cx) + ch + r.slice(dev.cx + 1);
-        }
-        dev.cx++;
-      }
+      const s = String(text);
+      each((d) => put(d, s));
     },
     clear() {
-      dev.rows = Array.from({ length: rows }, blank);
-      dev.cx = 0;
-      dev.cy = 0;
+      each((d) => Object.assign(d, { rows: blank(), cx: 0, cy: 0 }));
     },
     move(c, r) {
-      dev.cx = clamp(Math.trunc(c), 0, cols - 1);
-      dev.cy = clamp(Math.trunc(r), 0, rows - 1);
+      const pos = { cx: clamp(Math.trunc(c), 0, cols - 1), cy: clamp(Math.trunc(r), 0, rows - 1) };
+      each((d) => Object.assign(d, pos));
     },
     backlight(on) {
-      dev.bl = !!on;
+      each((d) => {
+        d.bl = !!on;
+      });
     },
   };
 }
@@ -185,17 +267,15 @@ function readDht(rt, M, g, what, line) {
   return m.props.model === 'DHT11' ? Math.round(v) : Math.round(v * 10) / 10;
 }
 
+/** ECHO darbesi: HC-SR04 2–400 cm, JSN-SR04T (su geçirmez) 25–450 cm. Darbe devrede de görünür (parts/util.js echoOut). */
 function echoDuration(rt, M, g) {
-  const hc = M.find('hcsr04', 2, g, 4);
-  const js = hc ? null : M.find('jsnsr04t', 2, g, 3); // JSN-SR04T: su geçirmez, 25–450 cm
-  const m = hc || js;
-  if (!m) return 0;
-  const sim = rt.sim;
-  // TRIG bir kart pinine bağlı mı?
-  const trigOk = sim.boardPinsOnNet(sim.netOfTerm(m, 1)).length > 0;
+  const m = M.sonar(g);
+  if (!m || !M.sonarTrig(m)) return 0;
+  const js = m.type === 'jsnsr04t';
   const d = m.props.distance;
-  if (!trigOk || d > (js ? 450 : 400) || (js && d < 25)) return 0;
-  return Math.round(d * 58.2);
+  const us = d > (js ? 450 : 400) || (js && d < 25) ? 0 : Math.round(d * 58.2);
+  M.sonarPulse(m, us);
+  return us;
 }
 
 // ---------------------------------------------------------------- Arduino C sınıfları
@@ -244,12 +324,13 @@ export function cLibraries(rt, fmtPrint) {
       };
     },
     LiquidCrystal_I2C: ([addr = 0x27, cols = 16, rows = 2]) => {
-      const lcd = lcdDevice(rt, addr, cols, rows);
+      const lcd = lcdDevice(rt, M, addr, cols, rows);
       let warned = false;
       const check = () => {
-        if (!warned && !M.lcdPresent(addr)) {
+        const w = lcd.init('VCC/GND ve SDA/SCL (Uno: A4/A5) bağlı mı?');
+        if (w && !warned) {
           warned = true;
-          rt.serialWrite(`⚠ LCD (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL (Uno: A4/A5) bağlı mı?\n`);
+          rt.serialWrite(w);
         }
       };
       return {
@@ -661,10 +742,11 @@ export function pyLibraries(rt, fn) {
     throw new CodeError(`Geçersiz pin: ${p}`, line);
   };
 
-  const lcdObj = (type, addr, cols, rows, line) => {
-    const lcd = lcdDevice(rt, addr, cols, rows);
+  const lcdObj = (addr, cols, rows) => {
+    const lcd = lcdDevice(rt, M, addr, cols, rows);
+    const w = lcd.init('VCC/GND ve SDA/SCL bağlı mı?');
     lcd.backlight(true);
-    if (!M.lcdPresent(addr)) rt.serialWrite(`⚠ LCD (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL bağlı mı?\n`);
+    if (w) rt.serialWrite(w);
     return lcd;
   };
 
@@ -742,7 +824,7 @@ export function pyLibraries(rt, fn) {
     // RPLCD
     const CharLCD = fn((a, kw, n) => {
       const addr = kw.address ?? a[1] ?? 0x27; // CharLCD('PCF8574', 0x3F)
-      const lcd = lcdObj('CharLCD', addr, kw.cols ?? 16, kw.rows ?? 2, n.line);
+      const lcd = lcdObj(addr, kw.cols ?? 16, kw.rows ?? 2);
       const obj = pyObj('CharLCD', {
         write_string: fn(([s]) => (lcd.write(String(s)), null)),
         clear: fn(() => (lcd.clear(), null)),
@@ -757,6 +839,19 @@ export function pyLibraries(rt, fn) {
     });
     mods['RPLCD.i2c'] = pyObj('module', { CharLCD });
     mods.RPLCD = pyObj('module', { i2c: mods['RPLCD.i2c'] });
+    // smbus / smbus2: ham I2C (TCA9548A kanal seçimi, PCF8574)
+    const SMBus = fn(() => {
+      const { write, read } = pyI2C(rt, M, 'OSError: [Errno 121] Remote I/O error');
+      return pyObj('SMBus', {
+        write_byte: fn(([addr, v]) => (write(addr, [v]), null)),
+        write_byte_data: fn(([addr, reg, v]) => (write(addr, [reg, v]), null)),
+        write_quick: fn(([addr]) => (write(addr, []), null)),
+        read_byte: fn(([addr]) => read(addr, 1)[0]),
+        close: fn(() => null),
+      });
+    });
+    mods.smbus = pyObj('module', { SMBus });
+    mods.smbus2 = pyObj('module', { SMBus });
     // adafruit_dht + board
     const board = pyObj('module', {});
     for (let i = 0; i <= 27; i++) board[`D${i}`] = i;
@@ -823,7 +918,7 @@ export function pyLibraries(rt, fn) {
     });
     mods.i2c_lcd = pyObj('module', {
       I2cLcd: fn(([i2c, addr, rows, cols], kw, n) => {
-        const lcd = lcdObj('I2cLcd', addr, cols ?? 16, rows ?? 2, n.line);
+        const lcd = lcdObj(addr, cols ?? 16, rows ?? 2);
         return pyObj('I2cLcd', {
           putstr: fn(([s]) => (lcd.write(String(s)), null)),
           clear: fn(() => (lcd.clear(), null)),
@@ -839,6 +934,28 @@ export function pyLibraries(rt, fn) {
   return { mods, M, gpioOf };
 }
 
+/** Python tarafının ham I2C yazma/okuması; adres yanıt vermezse `error` iletisiyle hata verir. */
+function pyI2C(rt, M, error) {
+  const raw = L_R5E.rawI2C(rt, M);
+  const fail = (addr) => {
+    throw new CodeError(`${error} — 0x${Number(addr).toString(16).toUpperCase()} adresi yanıt vermiyor (bağlantı, besleme ya da çoklayıcı kanalı).`, rt.line);
+  };
+  const bytesOf = (b) => (typeof b === 'string' ? [...b].map((ch) => ch.charCodeAt(0) & 255) : [].concat(b).map((x) => Number(x) & 255));
+  return {
+    write(addr, data) {
+      const b = bytesOf(data);
+      if (!raw.write(Number(addr), b)) fail(addr);
+      return b.length;
+    },
+    read(addr, n) {
+      const b = raw.read(Number(addr), Number(n));
+      if (b) return b;
+      if (M.i2cAddresses().includes(Number(addr))) throw new CodeError('Bu modülün ham I2C okuması simüle edilmiyor; modülün kütüphanesini kullan.', rt.line);
+      return fail(addr);
+    },
+  };
+}
+
 /** MicroPython machine.I2C sınıfı (Pico). */
 export function machineI2C(rt, fn, gpioOf) {
   const M = moduleHelpers(rt);
@@ -846,9 +963,12 @@ export function machineI2C(rt, fn, gpioOf) {
     const sda = gpioOf(kw.sda ?? 4, n.line);
     const scl = gpioOf(kw.scl ?? 5, n.line);
     rt.st.i2cPins = { sda, scl };
+    i2cForget(rt.sim);
+    const { write, read } = pyI2C(rt, M, 'OSError: [Errno 5] EIO');
     return pyObj('I2C', {
-      scan: fn(() => M.i2cAddresses()),
-      writeto: fn(() => 1),
+      scan: fn(() => M.i2cAddresses().sort((x, y) => x - y)),
+      writeto: fn(([addr, buf]) => write(addr, buf)),
+      readfrom: fn(([addr, len]) => read(addr, len)),
     });
   });
 }
@@ -890,11 +1010,28 @@ function oledDevice(rt, M, w, h, fmtPrint) {
   let size = 1;
   let color = 1;
   let invert = false;
+  let warned = false;
+  // Doğrudan hattaki ekran: kartın belleği, adrese göre
   const dev = () => {
     if (!rt.st.oled) rt.st.oled = new Map();
     let d = rt.st.oled.get(addr);
     if (!d) rt.st.oled.set(addr, (d = { shown: [], invert: false }));
     return d;
+  };
+  // Çoklayıcı (TCA9548A) arkasındaki ekranlar: her birinin kendi belleği var, veri yalnız kanalı seçili olana gider
+  if (!rt.st.oledAt) rt.st.oledAt = new Map();
+  const { oledAt } = rt.st;
+  const mine = (c) => Number(c.props.addr) === addr;
+  const panels = () => M.i2cMuxed('oled', 3, 2, true, mine);
+  const each = (f) => {
+    f(dev());
+    for (const c of panels()) {
+      if (oledAt.has(c.id)) f(oledAt.get(c.id));
+      else if (!warned) {
+        warned = true;
+        rt.serialWrite(`⚠ ${c.label}: bu kanal seçiliyken begin() çağrılmadı; ekran açılmadığı için boş kalır.\n`);
+      }
+    }
   };
   const text = (s) => {
     for (const line of String(s).split(/(\n)/)) {
@@ -912,8 +1049,9 @@ function oledDevice(rt, M, w, h, fmtPrint) {
     begin: ([vcc, a = 0x3c]) => {
       addr = a;
       dev();
-      if (!M.i2cFind('oled', 3, 2, (c) => c.props.addr === addr)) {
-        rt.serialWrite(`⚠ OLED (0x${addr.toString(16).toUpperCase()}) bulunamadı: VCC/GND ve SDA/SCL bağlı mı?\n`);
+      for (const c of panels()) oledAt.set(c.id, { shown: [], invert: false });
+      if (!M.i2cFind('oled', 3, 2, mine)) {
+        rt.serialWrite(`⚠ OLED (0x${addr.toString(16).toUpperCase()}) bulunamadı: ${M.i2cHint('oled', 3, 2, mine, 'VCC/GND ve SDA/SCL bağlı mı?')}\n`);
         return 0;
       }
       return 1;
@@ -922,11 +1060,15 @@ function oledDevice(rt, M, w, h, fmtPrint) {
       ops = [];
     },
     display: () => {
-      dev().shown = ops.slice();
+      each((d) => {
+        d.shown = ops.slice();
+      });
     },
     invertDisplay: ([v]) => {
       invert = !!v;
-      dev().invert = invert;
+      each((d) => {
+        d.invert = invert;
+      });
     },
     setTextSize: ([s]) => {
       size = Math.max(1, Math.trunc(s));

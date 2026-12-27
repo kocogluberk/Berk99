@@ -6,6 +6,7 @@ import { getPart } from '../parts/index.js';
 import { LED_COLORS, NMOS_MODELS, bjtModel, DIODE_MODELS } from '../parts/semi.js';
 import { MM_SHUNT_MA, MM_SHUNT_10A, scopeRin } from '../parts/instruments.js';
 import { GBW, BJT_HF, MOS_C } from '../analysis/ac.js';
+import { smpsSub } from './spice-smps.js';
 
 const GROUND = -1;
 const FLOAT = -2;
@@ -60,15 +61,16 @@ function ampSub(type, a) {
   return L.join('\n');
 }
 
+// Alt devrelerde toprak ucu "com" adını taşır: ngspice "gnd" adını alt devre içinde bile 0 düğümü sayar.
 const regSub = (type, r) =>
   [
-    `.subckt X_${type.toUpperCase()} in gnd out`,
-    `Bt t gnd V=max(0,min(${r.vnom},V(in,gnd)-${r.drop}))`,
+    `.subckt X_${type.toUpperCase()} in com out`,
+    `Bt t com V=max(0,min(${r.vnom},V(in,com)-${r.drop}))`,
     'Vs t s 0',
     'Ro s out 0.05',
-    'Bi in gnd I=max(I(Vs),0)',
-    'Bg gnd 0 I=0',
-    `Bq in gnd I=${r.iq}*tanh(max(V(in,gnd),0)/0.5)`,
+    'Bi in com I=max(I(Vs),0)',
+    'Bg com 0 I=0',
+    `Bq in com I=${r.iq}*tanh(max(V(in,com),0)/0.5)`,
     `.ends X_${type.toUpperCase()}`,
   ].filter((l) => !l.startsWith('Bg')).join('\n');
 
@@ -80,20 +82,20 @@ Bi in 0 I=max(I(Vs),0)
 Ba in adj I=5e-5*tanh(max(V(in,out),0)/0.3)
 .ends X_LM317`;
 
-const NE555_SUB = `.subckt X_NE555 gnd trig out rst ctl thr dis vcc
+const NE555_SUB = `.subckt X_NE555 com trig out rst ctl thr dis vcc
 R1 vcc ctl 5k
 R2 ctl m 5k
-R3 m gnd 5k
-Rq vcc gnd 1.5k
-Rt trig gnd 1G
-Rh thr gnd 1G
+R3 m com 5k
+Rq vcc com 1.5k
+Rt trig com 1G
+Rh thr com 1G
 Rr rst vcc 1G
-Bq x 0 V=(V(rst,gnd)<0.7) ? 0 : ((V(trig,gnd)<V(m,gnd)) ? 1 : ((V(thr,gnd)>V(ctl,gnd)) ? 0 : ((V(q)>0.5) ? 1 : 0)))
+Bq x 0 V=(V(rst,com)<0.7) ? 0 : ((V(trig,com)<V(m,com)) ? 1 : ((V(thr,com)>V(ctl,com)) ? 0 : ((V(q)>0.5) ? 1 : 0)))
 Rx x q 1k
 Cx q 0 100p
 Bh vcc out I=V(vcc,out)*(V(q)>0.5 ? 0.125 : 1e-9)
-Bl out gnd I=V(out,gnd)*(V(q)>0.5 ? 1e-9 : 0.125)
-Bd dis gnd I=V(dis,gnd)*(V(q)>0.5 ? 1e-9 : 0.125)
+Bl out com I=V(out,com)*(V(q)>0.5 ? 1e-9 : 0.125)
+Bd dis com I=V(dis,com)*(V(q)>0.5 ? 1e-9 : 0.125)
 .ends X_NE555`;
 
 /**
@@ -167,6 +169,12 @@ export function spiceNetlist(circuit, { title = 'Arcyra', tran, step, analysis =
     if (def.reg) {
       models.set(c.type, regSub(c.type, def.reg));
       lines.push(`X${id('U', c)} ${def.reg.pins.map(nn).join(' ')} X_${c.type.toUpperCase()}`);
+      continue;
+    }
+    const smps = smpsSub(c, (t) => net.nodeUse.get(e.nodes[t]) > 1, (a, b) => !!ns[a] && ns[a] === ns[b]);
+    if (smps) {
+      models.set(smps.name, smps.text);
+      lines.push(`X${id('U', c)} ${ns.map((_, t) => nn(t)).join(' ')} ${smps.name}`);
       continue;
     }
     if (CAPS.has(c.type)) {

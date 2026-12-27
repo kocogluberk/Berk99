@@ -4,6 +4,10 @@
 
 import { makeShape, normalize, presetPoints, validate } from './room-shape.js';
 import { t } from '../i18n.js';
+import { ICON } from './icons.js';
+
+/** Düğmelerdeki küçük plan çizimleri (ortak simge ölçüsünde) */
+const shapeIcon = (d) => `<svg class="ico" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
 const SNAP = 0.05;
 // SVG koordinatları cm (çok küçük yazı boyutlarında tarayıcılar harfleri bozuk çizer)
@@ -86,20 +90,20 @@ export function openPlanEditor(o) {
   const wrap = document.createElement('div');
   wrap.className = 'pe-modal';
   wrap.innerHTML = `<div class="pe-dlg" role="dialog" aria-modal="true" aria-label="${esc(t('Oda planı'))}">
-    <div class="pe-head"><b>${esc(t('Oda planı'))}</b><span class="pe-sub">${esc(t('Duvarı sürükle, girinti ekle; köşeler 90°'))}</span><button type="button" class="pe-x" aria-label="${esc(t('Kapat'))}">✕</button></div>
+    <div class="pe-head"><b>${esc(t('Oda planı'))}</b><span class="pe-sub">${esc(t('Duvarı sürükle, girinti ekle; köşeler 90°'))}</span><button type="button" class="pe-x" aria-label="${esc(t('Kapat'))}">${ICON.close}</button></div>
     <div class="pe-bar">
       <span class="pe-group">${[
-        ['rect', '▭', 'Dikdörtgen'],
-        ['L', 'L', 'L biçimli'],
-        ['T', 'T', 'T biçimli'],
-        ['U', 'U', 'U biçimli'],
+        ['rect', shapeIcon('M2.5 4h11v8h-11z'), 'Dikdörtgen'],
+        ['L', shapeIcon('M2.5 2.5h5v6h6v5h-11z'), 'L biçimli'],
+        ['T', shapeIcon('M2 3h12v5H10.5v5.5h-5V8H2z'), 'T biçimli'],
+        ['U', shapeIcon('M2.5 2.5h4v6h3v-6h4v11h-11z'), 'U biçimli'],
       ]
-        .map(([k, ic, tip]) => `<button type="button" class="small pe-pre" data-pre="${k}" title="${esc(t(tip))}">${ic}</button>`)
+        .map(([k, ic, tip]) => `<button type="button" class="small pe-pre" data-pre="${k}" title="${esc(t(tip))}" aria-label="${esc(t(tip))}">${ic}</button>`)
         .join('')}</span>
-      <button type="button" class="small pe-notch" disabled title="${esc(t('Seçili duvarın ortasına içeri doğru girinti ekler'))}">＋ ${esc(t('Girinti'))}</button>
-      <button type="button" class="small pe-flat" disabled title="${esc(t('Seçili duvarı komşu duvarın hizasına getirir'))}">⇤ ${esc(t('Düzle'))}</button>
+      <button type="button" class="small pe-notch" disabled title="${esc(t('Seçili duvarın ortasına içeri doğru girinti ekler'))}">${shapeIcon('M2 4h4v4h4V4h4')} ${esc(t('Girinti'))}</button>
+      <button type="button" class="small pe-flat" disabled title="${esc(t('Seçili duvarı komşu duvarın hizasına getirir'))}">${shapeIcon('M2 11.5h12M8 3v5M5.8 5.8 8 8l2.2-2.2')} ${esc(t('Düzle'))}</button>
       <label class="pe-len" hidden>${esc(t('Duvar boyu'))}<input type="text" inputmode="decimal" spellcheck="false"/><span>m</span></label>
-      <button type="button" class="small pe-undo" disabled title="${esc(t('Geri al'))}">↶</button>
+      <button type="button" class="small pe-undo" disabled title="${esc(t('Geri al'))}" aria-label="${esc(t('Geri al'))}">${ICON.undo}</button>
     </div>
     <svg class="pe-svg" tabindex="0"></svg>
     <div class="pe-foot"><span class="pe-info"></span><span class="pe-err" role="status"></span>

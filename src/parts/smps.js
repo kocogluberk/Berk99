@@ -74,7 +74,7 @@ const refI = (vcc, vref, V, imax) => slim((Math.min(V, vcc - 1) - vref) / 0.5, -
 
 export const LM2575_V = { ADJ: 1.23, 3.3: 3.3, 5: 5, 12: 12, 15: 15 };
 export const LM = { f: 52e3, fmin: 18e3, vsat0: 0.65, rsat: 0.25, ilim: 2.2, dmax: 0.98, iq: 5e-3, istby: 50e-6, vinMin: 4.75, vinMax: 40 };
-const LM_PID = { kp: 1.6, ki: 2600, kd: 4e-4 };
+export const LM_PID = { kp: 1.6, ki: 2600, kd: 4e-4 };
 const lmRef = (c) => LM2575_V[c.props.vout] ?? 5;
 const lmFast = (c) => c.props.model !== 'sw';
 

@@ -2,19 +2,20 @@
 // kontrol noktası ve hedef çizilir; kendi pistlerim olarak saklanır, JSON ile paylaşılır.
 import { sanitizeTrack, saveTrack, loadTracks, deleteTrack, exportTrack, importTrack, newTrackId, TRACK_LIMITS } from '../robot/tracks.js';
 import { LINE_WIDTH } from '../robot/world.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export const TOOLS = [
-  ['line', '〰', 'Çizgi', 'Tıkla: köşe ekle · sürükle: serbest çiz · ilk noktaya tıkla: kapat · Enter/çift tık: bitir'],
-  ['wall', '▬', 'Duvar', 'Sürükle: düz duvar'],
-  ['box', '■', 'Engel', 'Sürükle: dikdörtgen engel kutusu'],
-  ['zone', '▦', 'Bölge', 'Sürükle: renkli işaret ya da kaygan zemin'],
-  ['ramp', '◭', 'Rampa', 'Sürükle: rampa (uzun kenar yön)'],
-  ['start', '➤', 'Başlangıç', 'Tıkla ve sürükle: konum + bakış yönü'],
-  ['check', '⚑', 'Kontrol', 'Tıkla: sıradaki kontrol noktası'],
-  ['goal', '🏁', 'Hedef', 'Tıkla: bitiş noktası'],
-  ['erase', '⌫', 'Sil', 'Tıkla: en yakın nesneyi sil'],
+  ['line', ICON.edit, 'Çizgi', 'Tıkla: köşe ekle · sürükle: serbest çiz · ilk noktaya tıkla: kapat · Enter/çift tık: bitir'],
+  ['wall', ICON.minus, 'Duvar', 'Sürükle: düz duvar'],
+  ['box', ICON.box, 'Engel', 'Sürükle: dikdörtgen engel kutusu'],
+  ['zone', ICON.palette, 'Bölge', 'Sürükle: renkli işaret ya da kaygan zemin'],
+  ['ramp', ICON.scale, 'Rampa', 'Sürükle: rampa (uzun kenar yön)'],
+  ['start', ICON.pin, 'Başlangıç', 'Tıkla ve sürükle: konum + bakış yönü'],
+  ['check', ICON.check, 'Kontrol', 'Tıkla: sıradaki kontrol noktası'],
+  ['goal', ICON.target, 'Hedef', 'Tıkla: bitiş noktası'],
+  ['erase', ICON.trash, 'Sil', 'Tıkla: en yakın nesneyi sil'],
 ];
 
 const ZONES = {
@@ -52,7 +53,7 @@ export class TrackEditor {
     m.hidden = true;
     m.innerHTML = `
       <div class="modal-card te-card" role="dialog" aria-modal="true" aria-label="Pist editörü">
-        <div class="modal-head"><div><h2>✏️ Pist editörü</h2><p class="muted te-hint"></p></div><button type="button" class="ds-close" title="Kapat (Esc)">✕</button></div>
+        <div class="modal-head"><div><h2>${ICON.edit} Pist editörü</h2><p class="muted te-hint"></p></div><button type="button" class="ds-close" title="Kapat (Esc)">${ICON.close}</button></div>
         <div class="te-body">
           <div class="te-tools" role="toolbar" aria-label="Araçlar">${TOOLS.map(([id, ic, name, tip]) => `<button type="button" data-tool="${id}" title="${esc(tip)}"><span>${ic}</span>${esc(name)}</button>`).join('')}</div>
           <div class="te-stage"><canvas class="te-canvas"></canvas><div class="te-pos no-i18n"></div></div>
@@ -74,15 +75,15 @@ export class TrackEditor {
         </div>
         <div class="modal-foot">
           <div class="actions">
-            <button type="button" class="te-undo" title="Geri al (Ctrl+Z)">↶ Geri al</button>
+            <button type="button" class="te-undo" title="Geri al (Ctrl+Z)">${ICON.undo} Geri al</button>
             <button type="button" class="te-new">＋ Yeni</button>
-            <button type="button" class="te-export">⇩ Dışa aktar</button>
-            <button type="button" class="te-import">⇧ İçe aktar</button>
+            <button type="button" class="te-export">${ICON.download} Dışa aktar</button>
+            <button type="button" class="te-import">${ICON.export} İçe aktar</button>
             <input type="file" class="te-file" accept=".json,application/json" hidden>
           </div>
           <div class="actions">
-            <button type="button" class="te-save">💾 Kaydet</button>
-            <button type="button" class="primary te-test">▶ Kaydet ve dene</button>
+            <button type="button" class="te-save">${ICON.save} Kaydet</button>
+            <button type="button" class="primary te-test">${ICON.play} Kaydet ve dene</button>
           </div>
         </div>
       </div>`;
@@ -219,7 +220,7 @@ export class TrackEditor {
     const list = loadTracks(this.o.store);
     const ul = this.$('.te-list');
     ul.innerHTML = list.length
-      ? list.map((t) => `<li class="${t.id === this.t.id ? 'on' : ''}"><button type="button" data-open="${esc(t.id)}">${esc(t.name)}</button><span class="muted">${t.size.w}×${t.size.h}</span><button type="button" class="te-del" data-del="${esc(t.id)}" title="Sil">✕</button></li>`).join('')
+      ? list.map((t) => `<li class="${t.id === this.t.id ? 'on' : ''}"><button type="button" data-open="${esc(t.id)}">${esc(t.name)}</button><span class="muted">${t.size.w}×${t.size.h}</span><button type="button" class="te-del" data-del="${esc(t.id)}" title="Sil">${ICON.close}</button></li>`).join('')
       : '<li class="muted">Henüz kayıtlı pist yok.</li>';
     ul.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => this.load(list.find((t) => t.id === b.dataset.open))));
     ul.querySelectorAll('[data-del]').forEach(

@@ -1,6 +1,7 @@
 // "Gerçek karta yükle" penceresi: simülatördeki kodu arduino-cli ile derleyip USB'deki karta yükler,
 // ardından gerçek kartın seri çıkışını gösterir. Masaüstü sürümü dışında .ino olarak indirme sunar.
 import { prepareSketch, sketchName, BOARD_FQBN } from '../mcu/arduinoExport.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 let modal = null;
@@ -53,22 +54,22 @@ export function openUpload(c, opts = {}) {
   const headerLines = () => P.ino.split('\n').length - String(c.props.code).replace(/\r\n?/g, '\n').split('\n').length;
 
   m.innerHTML = `<div class="modal-card up-card" role="dialog" aria-modal="true" aria-label="Gerçek karta yükle">
-    <div class="modal-head"><h2>🔌 Gerçek ${esc(info?.name || 'karta')} yükle <span class="muted">${esc(c.label)}</span></h2><button class="ds-close" title="Kapat (Esc)">✕</button></div>
+    <div class="modal-head"><h2>${ICON.plug} Gerçek ${esc(info?.name || 'karta')} yükle <span class="muted">${esc(c.label)}</span></h2><button class="ds-close" title="Kapat (Esc)">${ICON.close}</button></div>
     <div class="up-body">
       <div class="up-col">
         <div class="up-checks"></div>
         ${
           api
-            ? `<div class="up-row"><label class="pfield">Port<select class="up-port"><option value="">— kart aranıyor —</option></select></label><button type="button" class="small up-refresh" title="Portları yenile">⟳</button></div>
+            ? `<div class="up-row"><label class="pfield">Port<select class="up-port"><option value="">— kart aranıyor —</option></select></label><button type="button" class="small up-refresh" title="Portları yenile" aria-label="Portları yenile">${ICON.reset}</button></div>
                ${info?.cpuOptions ? `<label class="pfield">İşlemci / bootloader<select class="up-cpu">${info.cpuOptions.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>` : ''}
-               <div class="up-actions"><button type="button" class="small up-compile">🧪 Yalnızca derle</button><button type="button" class="primary small up-go">⬆ Derle ve yükle</button><button type="button" class="small up-ino">💾 .ino kaydet</button></div>
+               <div class="up-actions"><button type="button" class="small up-compile">${ICON.flask} Yalnızca derle</button><button type="button" class="primary small up-go">Derle ve yükle</button><button type="button" class="small up-ino">${ICON.save} .ino kaydet</button></div>
                <div class="up-setup hint"></div>`
             : `<p class="hint">Gerçek karta yükleme <b>masaüstü (Windows) sürümünde</b> çalışır. Burada kodu <b>.ino</b> dosyası olarak indirip Arduino IDE ile yükleyebilirsin.</p>
-               <div class="up-actions"><button type="button" class="primary small up-ino">💾 .ino indir</button></div>`
+               <div class="up-actions"><button type="button" class="primary small up-ino">${ICON.save} .ino indir</button></div>`
         }
         <details class="up-steps"><summary>Nasıl bağlarım?</summary><ol>
           <li>Kartı USB kablosuyla bilgisayara tak (veri aktaran kablo olmalı).</li>
-          <li>Port listesinde kart görünmezse ⟳ ile yenile. Klon Nano’larda CH340 sürücüsü gerekebilir.</li>
+          <li>Port listesinde kart görünmezse Yenile düğmesine bas. Klon Nano’larda CH340 sürücüsü gerekebilir.</li>
           <li>Simülasyondaki devreyi gerçek breadboard’da aynı pinlerle kur — LED’lere seri direnci unutma!</li>
           <li><b>Derle ve yükle</b>: ilk kullanımda derleyici (~100 MB) bir kez indirilir.</li>
         </ol></details>
@@ -79,7 +80,7 @@ export function openUpload(c, opts = {}) {
         ${
           api
             ? `<div class="up-mon" hidden><h3>Gerçek kartın seri monitörü</h3>
-            <div class="up-row"><select class="up-baud">${[9600, 19200, 57600, 115200].map((b) => `<option ${b === 9600 ? 'selected' : ''}>${b}</option>`).join('')}</select><button type="button" class="small up-mstart">▶ Başlat</button><button type="button" class="small up-mstop">■ Durdur</button></div>
+            <div class="up-row"><select class="up-baud">${[9600, 19200, 57600, 115200].map((b) => `<option ${b === 9600 ? 'selected' : ''}>${b}</option>`).join('')}</select><button type="button" class="small up-mstart">${ICON.play} Başlat</button><button type="button" class="small up-mstop">${ICON.stop} Durdur</button></div>
             <pre class="up-serial"></pre>
             <div class="up-row"><input type="text" class="up-sin" placeholder="Karta gönder…" /><button type="button" class="small up-send">Gönder</button></div></div>`
             : ''
@@ -98,8 +99,8 @@ export function openUpload(c, opts = {}) {
     P = prep();
     const items = [
       ...P.errors.map((t) => `<li class="no">✗ ${esc(t)}</li>`),
-      ...P.warnings.map((t) => `<li class="warn">⚠ ${esc(t)}</li>`),
-      P.libs.length ? `<li>📚 Kurulacak kütüphaneler: ${P.libs.map(esc).join(', ')}</li>` : '<li class="ok">✓ Ek kütüphane gerekmiyor.</li>',
+      ...P.warnings.map((t) => `<li class="warn">${ICON.warn} ${esc(t)}</li>`),
+      P.libs.length ? `<li>${ICON.book} Kurulacak kütüphaneler: ${P.libs.map(esc).join(', ')}</li>` : '<li class="ok">✓ Ek kütüphane gerekmiyor.</li>',
       P.ino !== c.props.code ? '<li class="ok">✓ Gerekli <code>#include</code> satırları eklenecek.</li>' : '',
     ];
     $('.up-checks').innerHTML = `<ul class="ch-checks">${items.join('')}</ul>`;
@@ -120,7 +121,7 @@ export function openUpload(c, opts = {}) {
     portSel.innerHTML = '<option value="">— aranıyor… —</option>';
     const ports = await api.ports();
     if (!ports.length) {
-      portSel.innerHTML = '<option value="">Kart bulunamadı — USB’ye tak ve ⟳</option>';
+      portSel.innerHTML = '<option value="">Kart bulunamadı — USB’ye tak ve yenile</option>';
       return;
     }
     portSel.innerHTML = ports.map((p) => `<option value="${esc(p.address)}">${esc(p.label)}${p.board ? ` — ${esc(p.board)}` : ''}</option>`).join('');
@@ -153,7 +154,7 @@ export function openUpload(c, opts = {}) {
         if (!r.ok) return opts.toast?.(`Kurulum başarısız: ${r.message}`, 'bad');
         await refresh();
       }
-      if (!portSel.value) return opts.toast?.('Kart bulunamadı: USB’ye tak, ⟳ ile yenile ve portu seç.', 'bad');
+      if (!portSel.value) return opts.toast?.('Kart bulunamadı: USB’ye tak, listeyi yenile ve portu seç.', 'bad');
     }
     m.querySelectorAll('.up-go, .up-compile').forEach((b) => (b.disabled = true));
     logEl.textContent = '';
@@ -162,7 +163,7 @@ export function openUpload(c, opts = {}) {
     if (r.ok) {
       const sz = r.size ? ` (${r.size.bytes} bayt, belleğin %${r.size.pct}’i)` : '';
       addLog(compileOnly ? `✓ Derleme başarılı${sz}.` : `✓ Kart programlandı${sz}.`);
-      opts.toast?.(compileOnly ? '✓ Kod gerçek derleyiciden geçti.' : '🎉 Program gerçek karta yüklendi!', 'ok');
+      opts.toast?.(compileOnly ? '✓ Kod gerçek derleyiciden geçti.' : 'Program gerçek karta yüklendi!', 'ok');
       if (!compileOnly) {
         $('.up-mon').hidden = false;
         startMon();

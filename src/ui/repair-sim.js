@@ -8,6 +8,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BOARDS, TOP, pinMap, pointOf, heightOf } from '../repair/boards.js';
 import { SCENES, stateAt } from '../repair/scenes.js';
 import { buildIron, setIronHeat, buildPump, buildWick } from '../solder/iron-model.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -1282,7 +1283,7 @@ export class RepairSim {
           <span class="rp-meter" hidden></span>
           <span class="rp-therm" hidden></span>
         </div>
-        <button type="button" class="small ghost rp-fit" title="${esc(t('Görünümü sığdır'))}">⤢</button>
+        <button type="button" class="small ghost rp-fit" title="${esc(t('Görünümü sığdır'))}" aria-label="${esc(t('Görünümü sığdır'))}">${ICON.fit}</button>
         <p class="rp-empty" hidden></p>
       </div>
       <div class="rp-step" aria-live="polite">
@@ -1290,9 +1291,9 @@ export class RepairSim {
         <h4 class="rp-st" lang="tr"></h4>
         <p class="rp-sd" lang="tr"></p>
         <div class="rp-ctl">
-          <button type="button" class="small ghost rp-prev">◀ ${esc(t('Geri'))}</button>
-          <button type="button" class="small rp-play">▶ ${esc(t('Oynat'))}</button>
-          <button type="button" class="small primary rp-next">${esc(t('İleri'))} ▶</button>
+          <button type="button" class="small ghost rp-prev">${ICON.chevl} ${esc(t('Geri'))}</button>
+          <button type="button" class="small rp-play">${ICON.play} ${esc(t('Oynat'))}</button>
+          <button type="button" class="small primary rp-next">${esc(t('İleri'))} ${ICON.chevr}</button>
         </div>
       </div>`;
     host.appendChild(this.el);
@@ -1678,7 +1679,7 @@ export class RepairSim {
     this.meterChip.hidden = !s.meter;
     this.meterChip.textContent = meterTxt;
     this.thermChip.hidden = !s.thermal;
-    this.thermChip.textContent = s.thermal ? `🌡 ${this.t('Termal kamera')} · ${s.thermal.temp}` : '';
+    this.thermChip.textContent = s.thermal ? `${this.t('Termal kamera')} · ${s.thermal.temp}` : '';
     this.canvas.classList.toggle('thermal', !!s.thermal);
     if (!this.renderer) return;
     this.applyStates(env);
@@ -1898,7 +1899,7 @@ export class RepairSim {
   togglePlay() {
     if (this.playing) return this.stop();
     this.playing = true;
-    this.playBtn.textContent = `⏸ ${this.t('Durdur')}`;
+    this.playBtn.innerHTML = `${ICON.pause} ${esc(this.t('Durdur'))}`;
     if (this.i >= this.sc.steps.length - 1) this.go(0);
     const next = () => {
       if (!this.playing) return;
@@ -1912,7 +1913,7 @@ export class RepairSim {
   stop() {
     this.playing = false;
     clearTimeout(this.timer);
-    if (this.playBtn) this.playBtn.textContent = `▶ ${this.t('Oynat')}`;
+    if (this.playBtn) this.playBtn.innerHTML = `${ICON.play} ${esc(this.t('Oynat'))}`;
   }
 
   resize() {

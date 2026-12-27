@@ -160,7 +160,7 @@ export class Guide {
     if (advanced) {
       this.opts.changed?.();
       if (!this.step) {
-        this.opts.toast('🎉 Tebrikler! Devreyi baştan sona kendin kurdun.', 'ok');
+        this.opts.toast('Tebrikler! Devreyi baştan sona kendin kurdun.', 'ok');
         this.opts.onDone?.(this.name, this.helped);
       }
       this.show();

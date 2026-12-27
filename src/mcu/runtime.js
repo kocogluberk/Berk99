@@ -917,6 +917,14 @@ export function pySort(arr, kw = {}, call) {
   return keyed.map((x) => x.v);
 }
 
+/** bytes() / bytearray(): bayt listesi olarak tutulur */
+function pyBytes(v) {
+  if (v === undefined) return [];
+  if (typeof v === 'number') return new Array(v).fill(0);
+  if (typeof v === 'string') return [...v].map((ch) => ch.charCodeAt(0) & 255);
+  return (Array.isArray(v) ? v : rangeIter(v)).map((x) => Number(x) & 255);
+}
+
 function pyBuiltins(rt) {
   const fn = (f) => (args, kw, node) => f(args, kw || {}, node || { line: rt.line });
   const toNum = (v, line) => {
@@ -962,6 +970,8 @@ function pyBuiltins(rt) {
     sum: fn(([l]) => (Array.isArray(l) ? l : rangeIter(l)).reduce((s, x) => s + x, 0)),
     round: fn(([v, d]) => (d === undefined ? Math.round(v) : Math.round(v * 10 ** d) / 10 ** d)),
     list: fn(([v]) => (v === undefined ? [] : Array.isArray(v) ? [...v] : v.__type === 'range' ? rangeIter(v) : [...v])),
+    bytes: fn(([v]) => pyBytes(v)),
+    bytearray: fn(([v]) => pyBytes(v)),
     enumerate: fn(([l, s]) => (Array.isArray(l) ? l : rangeIter(l)).map((x, i) => [i + (s || 0), x])),
     zip: fn((ls) => {
       const n = Math.min(...ls.map((l) => l.length));

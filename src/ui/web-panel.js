@@ -2,6 +2,7 @@
 // mesaj günlüğü. Sayfa korumalı (sandbox) iframe'de çalışır; bağlantı, form ve fetch/XHR istekleri postMessage
 // köprüsüyle simülasyondaki karta yönlendirilir. Dış ağa hiçbir istek çıkmaz.
 import { request, parseUrl, listServers, panelPublish, DEFAULT_AP, WL } from '../mcu/wifi.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -155,7 +156,7 @@ export class WebPanel {
     const frame = this.$('#nb-frame');
     const st = this.$('#nb-status');
     if (!r.code) {
-      st.textContent = `✕ ${r.error}`;
+      st.textContent = `${ICON.close} ${r.error}`;
       frame.srcdoc = `<body style="font:13px system-ui;color:#b91c1c;padding:12px">${esc(r.error)}</body>`;
       return;
     }

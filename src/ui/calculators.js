@@ -2,6 +2,7 @@
 import { fmt } from '../format.js';
 import { plot } from '../lessons/kit.js';
 import { FIG_PRINT } from './blocks.js';
+import { ICON } from './icons.js';
 
 // ---------------------------------------------------------------- saf hesaplar
 
@@ -146,7 +147,7 @@ export const CALCS = [
   {
     id: 'color',
     title: 'Direnç renk kodu',
-    icon: '🎨',
+    icon: 'palette',
     fields: [
       { k: 'R', label: 'Direnç', def: '4k7', unit: 'Ω' },
       { k: 'bands', label: 'Bant', kind: 'select', options: [['4', '4 bant (karbon)'], ['5', '5 bant (metal film)']], def: '4' },
@@ -168,7 +169,7 @@ export const CALCS = [
   {
     id: 'led',
     title: 'LED seri direnci',
-    icon: '💡',
+    icon: 'bulb',
     fields: [
       { k: 'Vs', label: 'Besleme', def: '5', unit: 'V' },
       { k: 'Vf', label: 'LED eşiği (Vf)', kind: 'select', options: [['1.9', 'Kırmızı 1,9 V'], ['2.05', 'Sarı 2,05 V'], ['2.2', 'Yeşil 2,2 V'], ['3.1', 'Mavi/Beyaz 3,1 V']], def: '1.9' },
@@ -191,7 +192,7 @@ export const CALCS = [
   {
     id: 'div',
     title: 'Gerilim bölücü',
-    icon: '➗',
+    icon: 'scale',
     fields: [
       { k: 'Vin', label: 'Giriş', def: '9', unit: 'V' },
       { k: 'R1', label: 'R1 (üst)', def: '10k', unit: 'Ω' },
@@ -220,7 +221,7 @@ export const CALCS = [
   {
     id: 'ohm',
     title: 'Ohm ve güç çarkı',
-    icon: '⚡',
+    icon: 'bolt',
     hint: 'Herhangi iki değeri gir, diğerleri hesaplansın (boş bırakılanlar bilinmeyen).',
     fields: [
       { k: 'V', label: 'Gerilim V', def: '9', unit: 'V' },
@@ -242,7 +243,7 @@ export const CALCS = [
   {
     id: 'rc',
     title: 'RC zaman sabiti',
-    icon: '⏱',
+    icon: 'clock',
     fields: [
       { k: 'R', label: 'Direnç', def: '10k', unit: 'Ω' },
       { k: 'C', label: 'Kapasite', def: '100u', unit: 'F' },
@@ -268,7 +269,7 @@ export const CALCS = [
   {
     id: '555',
     title: '555 kararsız (astable)',
-    icon: '〰',
+    icon: 'sine',
     fields: [
       { k: 'R1', label: 'R1', def: '1k', unit: 'Ω' },
       { k: 'R2', label: 'R2', def: '47k', unit: 'Ω' },
@@ -298,7 +299,7 @@ export const CALCS = [
   {
     id: 'sp',
     title: 'Seri / paralel direnç',
-    icon: '⫴',
+    icon: 'layers',
     fields: [{ k: 'list', label: 'Dirençler (virgül/boşluk ile)', def: '220 330 470', unit: '' }],
     run: (v) => {
       const list = String(v.list)
@@ -317,7 +318,7 @@ export const CALCS = [
   {
     id: 'bat',
     title: 'Pil ömrü',
-    icon: '🔋',
+    icon: 'power',
     fields: [
       { k: 'cap', label: 'Pil kapasitesi', def: '2000', unit: 'mAh' },
       { k: 'I', label: 'Ortalama akım', def: '25', unit: 'mA' },
@@ -337,7 +338,7 @@ export const CALCS = [
   {
     id: 'adc',
     title: 'ADC ↔ gerilim',
-    icon: '📶',
+    icon: 'sliders',
     fields: [
       { k: 'bits', label: 'Çözünürlük', kind: 'select', options: [['10', '10 bit (Uno: 0–1023)'], ['12', '12 bit (ESP32: 0–4095)'], ['16', '16 bit (Pico read_u16)']], def: '10' },
       { k: 'vref', label: 'Referans', def: '5', unit: 'V' },
@@ -377,25 +378,36 @@ export class ToolsPanel {
     this.render();
   }
 
+  /** Bir hesaplayıcıyı açıp görünür yere getirir (komut paleti) */
+  show(id) {
+    const d = this.root.querySelector(`details.calc[data-id="${id}"]`);
+    if (!d) return;
+    d.open = true;
+    requestAnimationFrame(() => d.scrollIntoView({ block: 'start' }));
+  }
+
   render() {
-    const anyExtra = this.opts.openGlossary || this.opts.openFormulas || this.opts.openData || this.opts.openPhoto || this.opts.openPcb || this.opts.openEng || this.opts.openRobot || this.opts.openDrone;
-    const extra = !anyExtra ? '' : `<div class="tools-top">
-        ${this.opts.openGlossary ? '<button type="button" class="small" data-gl="1">📖 Sözlük</button>' : ''}
-        ${this.opts.openFormulas ? '<button type="button" class="small" data-fm="1">🧾 Formül kartları</button>' : ''}
-        ${this.opts.openData ? '<button type="button" class="small" data-dl="1">📈 Veri analizi</button>' : ''}
-        ${this.opts.openEng ? '<button type="button" class="small" data-eng="1">📐 Mühendislik analizi</button>' : ''}
-        ${this.opts.openPhoto ? '<button type="button" class="small" data-ph="1">📷 Fotoğraftan kur</button>' : ''}
-        ${this.opts.openPcb ? '<button type="button" class="small" data-pcb="1">🟩 PCB tasarla</button>' : ''}
-        ${this.opts.openRobot ? '<button type="button" class="small" data-robot="1">🤖 Robot dünyası</button>' : ''}
-        ${this.opts.openDrone ? '<button type="button" class="small" data-drone="1">🛩 Drone atölyesi</button>' : ''}
-      </div>`;
+    const tiles = [
+      ['openPcb', 'pcb', 'PCB tasarla', 'Devreni karta yerleştir, yönlendir, Gerber indir'],
+      ['openEng', 'ruler', 'Mühendislik analizi', 'AC, FFT, Monte Carlo, zorlanma, SPICE'],
+      ['openData', 'chart', 'Veri analizi', 'Ölç, kaydet, grafiğini çiz, formülünü bul'],
+      ['openRobot', 'robot', 'Robot dünyası', 'Devrendeki robotu pistte sür'],
+      ['openDrone', 'drone', 'Drone atölyesi', 'Tasarla, uçur, PID ayarla'],
+      ['openPhoto', 'camera', 'Fotoğraftan kur', 'Gerçek devrenin fotoğrafından başla'],
+      ['openGlossary', 'book', 'Sözlük', 'Elektronik terimlerin kısa anlamları'],
+      ['openFormulas', 'sigma', 'Formül kartları', 'Sık kullanılan formüller, yazdırılabilir'],
+    ].filter(([k]) => this.opts[k]);
+    const extra = !tiles.length ? '' : `<div class="tool-tiles">${tiles
+      .map(([k, ic, name, desc]) => `<button type="button" class="tool-tile" data-open="${k}"><span class="tt-ico">${ICON[ic]}</span><b>${name}</b><small>${desc}</small></button>`)
+      .join('')}</div>
+      <h3 class="tools-h">Hesaplayıcılar</h3>`;
     this.root.innerHTML = `<div class="tools">
       <h2 class="pane-title">${esc(this.opts.title || 'Araçlar')}</h2>
-      <p class="hint">${this.opts.hint || 'Hesaplayıcılar formülü ve ara adımları gösterir. Bir parça seçiliyken sonucu tek tıkla ona uygulayabilirsin. Değerleri <code>4k7</code>, <code>100n</code>, <code>2,2M</code> gibi yazabilirsin.'}</p>
       ${extra}
+      <p class="hint">${this.opts.hint || 'Hesaplayıcılar formülü ve ara adımları gösterir. Bir parça seçiliyken sonucu tek tıkla ona uygulayabilirsin. Değerleri <code>4k7</code>, <code>100n</code>, <code>2,2M</code> gibi yazabilirsin.'}</p>
       ${this.calcs.map(
         (c) => `<details class="calc" data-id="${c.id}" ${this.open.has(c.id) ? 'open' : ''}>
-        <summary><span class="calc-ico">${c.icon}</span>${esc(c.title)}</summary>
+        <summary><span class="calc-ico">${ICON[c.icon] || c.icon}</span>${esc(c.title)}</summary>
         <div class="calc-body">
           ${c.hint ? `<p class="hint">${esc(c.hint)}</p>` : ''}
           <div class="calc-fields">${c.fields.map((f) => this.fieldHTML(c, f)).join('')}</div>
@@ -404,14 +416,7 @@ export class ToolsPanel {
       ).join('')}
       ${this.opts.footer || ''}
     </div>`;
-    this.root.querySelector('[data-gl]')?.addEventListener('click', () => this.opts.openGlossary());
-    this.root.querySelector('[data-fm]')?.addEventListener('click', () => this.opts.openFormulas());
-    this.root.querySelector('[data-dl]')?.addEventListener('click', () => this.opts.openData());
-    this.root.querySelector('[data-eng]')?.addEventListener('click', () => this.opts.openEng());
-    this.root.querySelector('[data-pcb]')?.addEventListener('click', () => this.opts.openPcb());
-    this.root.querySelector('[data-robot]')?.addEventListener('click', () => this.opts.openRobot());
-    this.root.querySelector('[data-drone]')?.addEventListener('click', () => this.opts.openDrone());
-    this.root.querySelector('[data-ph]')?.addEventListener('click', () => this.opts.openPhoto());
+    this.root.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => this.opts[b.dataset.open]()));
     for (const d of this.root.querySelectorAll('details.calc')) {
       const calc = this.calcs.find((c) => c.id === d.dataset.id);
       // açık ama önizlemede gösterilmeyen bir kısmın başlığına tıklamak onu kapatmaz, öne alır
@@ -477,7 +482,7 @@ export class ToolsPanel {
       // seçenekler düz [değer, ad] ya da gruplu { group, options: [[değer, ad], …] } olabilir
       const opt = ([ov, on]) => `<option value="${ov}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(on)}</option>`;
       const body = f.options.map((o) => (Array.isArray(o) ? opt(o) : `<optgroup label="${esc(o.group)}">${o.options.map(opt).join('')}</optgroup>`)).join('');
-      const act = f.action ? `<button type="button" class="small calc-act" data-act="${f.k}">${esc(f.action.label)}</button>` : '';
+      const act = f.action ? `<button type="button" class="small calc-act" data-act="${f.k}">${f.action.icon ? ICON[f.action.icon] : ''} ${esc(f.action.label)}</button>` : '';
       return `<label class="pfield">${esc(f.label)}${act ? `<span class="calc-sel-act"><select data-k="${f.k}">${body}</select>${act}</span>` : `<select data-k="${f.k}">${body}</select>`}</label>`;
     }
     return `<label class="pfield">${esc(f.label)}<span class="r-num"><input type="text" data-k="${f.k}" value="${esc(v)}" spellcheck="false" autocomplete="off"/><span>${esc(f.unit || '')}</span></span></label>`;

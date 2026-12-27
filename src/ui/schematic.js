@@ -6,6 +6,7 @@ import { layoutSchematic } from '../schematic/layout.js';
 import { renderSchematic, sheetFor, SCH_STYLE, G } from '../schematic/render.js';
 import { termKey } from '../sim/solver.js';
 import { t, lang } from '../i18n.js';
+import { ICON } from './icons.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
@@ -88,13 +89,13 @@ export class SchematicView {
     this.root.className = 'schematic';
     this.root.innerHTML = `
       <div class="sch-bar" role="toolbar">
-        <button type="button" class="small sch-fit" title="${t('Şemayı ekrana sığdır (çift tıklama)')}">⤢ ${t('Sığdır')}</button>
+        <button type="button" class="small sch-fit" title="${t('Şemayı ekrana sığdır (çift tıklama)')}">${ICON.fit} ${t('Sığdır')}</button>
         <div class="sch-seg" role="group" aria-label="${t('Sembol standardı')}">
           <button type="button" class="small" data-std="iec" title="IEC 60617">IEC</button>
           <button type="button" class="small" data-std="ansi" title="ANSI/IEEE 315">ANSI</button>
         </div>
-        <button type="button" class="small sch-volt" title="${t('Düğüm gerilimlerini şemada göster')}">⚡ ${t('Gerilimler')}</button>
-        <button type="button" class="small sch-sheet" title="${t('Çizim çerçevesi ve antet')}">▭ ${t('Antet')}</button>
+        <button type="button" class="small sch-volt" title="${t('Düğüm gerilimlerini şemada göster')}">${ICON.bolt} ${t('Gerilimler')}</button>
+        <button type="button" class="small sch-sheet" title="${t('Çizim çerçevesi ve antet')}">${ICON.layout} ${t('Antet')}</button>
         <span class="sch-info muted"></span>
       </div>
       <svg class="sch-svg" xmlns="${NS}"><style>${SCH_STYLE}</style><g class="sch-root"></g></svg>

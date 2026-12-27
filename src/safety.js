@@ -2,6 +2,8 @@
 // Her tehlike: { key, level: 'danger' | 'warn' | 'info', compId, title, risk (gerçekte ne olur), fix (nasıl önlenir) }
 // Saf fonksiyon (test edilir); arayüz src/main.js'te.
 import { getPart } from './parts/index.js';
+import { overVolts } from './parts/boards.js';
+import { pinLimit } from './mcu/boards.js';
 
 const LEVEL_ORDER = { danger: 0, warn: 1, info: 2 };
 const fmtV = (v) => `${Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 10) / 10} V`.replace('.', ',');
@@ -170,6 +172,21 @@ export function analyzeSafety(circuit, sim) {
           fix: 'Bobinin uçlarına ters yönde bir diyot (1N4007) bağla: katot (+) besleme tarafına, anot transistör tarafına.',
         });
       }
+    }
+
+    // --- 3,3 V'luk kartın pininde aşırı gerilim (5 V'luk sinyal); darbeli sinyalde tepe değer
+    const over = def.board ? overVolts(c, sim) : [];
+    if (over.length) {
+      const top = Math.max(...over.map((p) => p.v));
+      const names = over.slice(0, 4).map((p) => p.name).join(', ') + (over.length > 4 ? ` +${over.length - 4}` : '');
+      add({
+        key: `level:${c.id}`,
+        level: 'warn',
+        compId: c.id,
+        title: `${c.label} ${names}: pinde ${fmtV(top)} ölçüldü, en çok ${fmtV(pinLimit(def.spec))} olmalı`,
+        risk: 'Bu kartın giriş çıkış pinleri 3,3 V’tur. Fazla gerilim pinin koruma diyotlarından akım geçirir; pin, çoğu zaman da işlemci kalıcı olarak bozulur.',
+        fix: 'Araya gerilim bölücü koy: sinyal → 1 kΩ → pin, pin → 2 kΩ → GND (5 V, 3,3 V’a iner). I2C gibi çift yönlü hatlarda lojik seviye dönüştürücü kullan ya da modülü 3,3 V’tan besle.',
+      });
     }
 
     // --- kısa devre (kaynak)

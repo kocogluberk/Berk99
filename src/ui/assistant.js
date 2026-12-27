@@ -3,6 +3,7 @@
 import { runAgent, userMessage } from '../assistant/agent.js';
 import { applyTool } from '../assistant/tools.js';
 import { mdToHtml } from '../assistant/markdown.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
@@ -79,7 +80,7 @@ export class AssistantPanel {
     this.el.innerHTML = `
       <div class="ai-head">
         <div class="ai-title"><span class="ai-spark" aria-hidden="true">✦</span><div><h2>${T.title}</h2><small>${T.sub}</small></div></div>
-        <div class="ai-actions"><button type="button" class="ib ai-reset" title="${T.reset}" aria-label="${T.reset}">⟲</button><button type="button" class="ib ai-close" title="${T.close}" aria-label="${T.close}">✕</button></div>
+        <div class="ai-actions"><button type="button" class="ib ai-reset" title="${T.reset}" aria-label="${T.reset}">⟲</button><button type="button" class="ib ai-close" title="${T.close}" aria-label="${T.close}">${ICON.close}</button></div>
       </div>
       <div class="ai-log no-i18n" aria-live="polite"></div>
       <div class="ai-key"></div>
@@ -123,7 +124,7 @@ export class AssistantPanel {
     const box = this.el.querySelector('.ai-key');
     const T = this.tx;
     if (!this.bridge) {
-      box.innerHTML = `<p class="hint">🤖 ${T.noBridge}</p>`;
+      box.innerHTML = `<p class="hint">${ICON.robot} ${T.noBridge}</p>`;
       this.setEnabled(false);
       return;
     }
@@ -134,7 +135,7 @@ export class AssistantPanel {
       box.innerHTML = '';
       return;
     }
-    box.innerHTML = `<p class="hint">🔑 ${T.keyHint}</p>
+    box.innerHTML = `<p class="hint">${ICON.key} ${T.keyHint}</p>
       <div class="ai-keyrow"><input type="password" class="ai-keyin" placeholder="sk-ant-…" autocomplete="off" aria-label="API key"/><button type="button" class="small ai-savekey">${T.save}</button></div>`;
     const inp = box.querySelector('.ai-keyin');
     inp.addEventListener('keydown', (e) => e.stopPropagation());
@@ -261,14 +262,14 @@ export class AssistantPanel {
       if (!changes) this.messages.length = keep;
       if (r.stop === 'nokey' || r.stop === 'auth') this.renderKey();
       if (!buf) textBox.innerHTML = '';
-      this.bubble('err', `⚠ ${esc(r.message)}`);
+      this.bubble('err', `${ICON.warn} ${esc(r.message)}`);
     } else if (r.stop === 'max_turns') textBox.insertAdjacentHTML('beforeend', `<p class="hint">${T.capped}</p>`);
     else if (r.stop === 'max_tokens') textBox.insertAdjacentHTML('beforeend', `<p class="hint">${T.cut}</p>`);
     if (!buf && r.ok) textBox.innerHTML = '';
     if (changes) {
       const row = document.createElement('div');
       row.className = 'ai-undo';
-      row.innerHTML = `<span>${T.changes(changes)}</span><button type="button" class="small link">↶ ${T.undo}</button>`;
+      row.innerHTML = `<span>${T.changes(changes)}</span><button type="button" class="small link">${ICON.undo} ${T.undo}</button>`;
       row.querySelector('button').addEventListener('click', (e) => {
         for (let i = 0; i < changes; i++) this.o.undo();
         e.currentTarget.disabled = true;

@@ -1,6 +1,7 @@
 // Canlı Ölçümler kartı: seçili kanalın gerilimini zaman içinde çizer; gerilim / akım / frekans kutucukları.
 import { lang } from '../i18n.js';
 import { frequency, niceMax, trimWindow, fmtFreq, meterChannels, pinVoltage } from './meter-math.js';
+import { ICON } from './icons.js';
 
 const SPAN = 2; // saniye
 const SPAN_FAST = 0.02; // anahtarlamalı devrede (yavaş çekim)
@@ -17,7 +18,7 @@ export class LiveMeter {
     this.channel = null;
     this.userPicked = false;
     root.innerHTML = `<div class="card-head"><h2 class="card-title"><span class="ci-pulse"></span>${t('Canlı Ölçümler')}</h2>
-      <label class="meter-ch"><span>${t('Kanal')}:</span><select id="meter-ch" aria-label="${t('Ölçüm kanalı')}"></select></label><button type="button" class="small ghost ic-print" id="meter-print" title="${t('Grafiği yazdır')}" aria-label="${t('Grafiği yazdır')}">🖨</button></div>
+      <label class="meter-ch"><select id="meter-ch" aria-label="${t('Ölçüm kanalı')}"></select></label><button type="button" class="small ghost ic-print" id="meter-print" title="${t('Grafiği yazdır')}" aria-label="${t('Grafiği yazdır')}">${ICON.print}</button></div>
       <canvas id="meter-canvas" width="720" height="300" aria-label="${t('Gerilim grafiği')}"></canvas>
       <div class="meter-tiles">
         <div class="mt"><span class="mt-k"><i class="mt-ico v"></i>${t('Gerilim')}</span><b id="mt-v">—</b></div>
@@ -111,7 +112,7 @@ export class LiveMeter {
     g.clearRect(0, 0, W, H);
     const R = 10;
     const T = 12;
-    const B = 34;
+    const B = 40;
     const buf = this.buf;
     const vmax = niceMax(Math.max(1, ...buf.map((s) => Math.abs(s.v))));
     const vmin = buf.some((s) => s.v < -0.05) ? -vmax : 0;
@@ -142,7 +143,8 @@ export class LiveMeter {
     for (let k = 0; k <= 4; k++) {
       const xx = L + ((W - L - R) * k) / 4;
       const s = `${Math.round((this.span * 1000 * k) / 4).toLocaleString(loc)} ms`;
-      g.fillText(s, Math.min(W - 2 - g.measureText(s).width / 2, xx), H - B + 8);
+      const half = g.measureText(s).width / 2;
+      g.fillText(s, Math.max(L + half, Math.min(W - 2 - half, xx)), H - B + 14); // ilk yazı "0,0 V"un altına girmesin
     }
     if (buf.length > 1) {
       g.strokeStyle = accent;

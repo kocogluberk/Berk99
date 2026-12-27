@@ -2,6 +2,7 @@
 import { examplesFor } from '../mcu/examples.js';
 import { parseC } from '../mcu/cparser.js';
 import { parsePy } from '../mcu/pyparser.js';
+import { ICON } from './icons.js';
 
 let modal = null;
 let current = null; // açık düzenleyicinin durumu (dışarıdan çalışan satırı güncellemek için)
@@ -75,7 +76,7 @@ function ensureModal() {
           <h2 id="ed-title">Kod düzenleyici</h2>
           <p class="muted" id="ed-sub"></p>
         </div>
-        <button type="button" class="icon ed-close" aria-label="Kapat">✕</button>
+        <button type="button" class="icon ed-close" aria-label="Kapat">${ICON.close}</button>
       </header>
       <div class="ed-toolbar">
         <label>Örnek program

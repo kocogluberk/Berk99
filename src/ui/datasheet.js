@@ -3,6 +3,7 @@ import { getPart, localTerminals } from '../parts/index.js';
 import { datasheetOf } from '../parts/datasheets.js';
 import { partGlyph } from './library.js';
 import { pdfSlot, fillPdfSlots } from '../content/ui.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
@@ -194,8 +195,8 @@ export function openDatasheet(type, comp) {
     <div class="modal-card ds-card" role="dialog" aria-modal="true" aria-label="Teknik bilgi">
       <div class="modal-head">
         <div class="ds-title"><span class="lib-ico">${partGlyph(def)}</span><div><h2>${esc(def.name)}</h2><p class="muted">${esc(def.category)} · teknik bilgi kartı${comp ? ` · ${esc(comp.label)}` : ''}</p></div></div>
-        ${pdfSlot('parts', type, '📄 PDF')}
-        <button class="ds-close" title="Kapat (Esc)">✕</button>
+        ${pdfSlot('parts', type, 'PDF')}
+        <button class="ds-close" title="Kapat (Esc)">${ICON.close}</button>
       </div>
       <div class="ds-content">${render(null)}</div>
     </div>`;

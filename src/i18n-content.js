@@ -86,7 +86,7 @@ export const CONTENT_EN = {
   'Kesit-akım-sigorta tablosu, güç-akım dönüşümü, gerilim düşümü, motor akımları, boru doluluk, yükseklikler; canlı hesap araçları.': 'Size-current-breaker table, power-current conversion, voltage drop, motor currents, conduit fill, heights; live calculators.',
 
   // Genel durum ve form metinleri
-  'Hoş geldin! Projeler’den birini aç, Malzemeler’den parça sürükle ya da Dersler ile adım adım öğren.': 'Welcome! Open one of the Projects, drag parts from Components, or learn step by step with Lessons.',
+  'Hoş geldin! Projeler’den birini aç, Parçalar’dan parça sürükle ya da Dersler ile adım adım öğren.': 'Welcome! Open one of the Projects, drag parts from Components, or learn step by step with Lessons.',
   'Her bileşen için konum seçin: ana hat (seri) ya da bir paralel kol. Aynı kol numarası o kolda seri demektir.': 'Choose a position for each component: the main line (series) or a parallel branch. The same branch number means series within that branch.',
   'Tüm bileşenler tek bir yol üzerinde art arda bağlanır; aynı akım hepsinden geçer.': 'All components are connected one after another on a single path; the same current flows through all of them.',
   'Her bileşen ayrı bir kolda; hepsinin uçlarındaki gerilim aynıdır.': 'Each component is on its own branch; the voltage across all of them is the same.',
@@ -159,7 +159,7 @@ export const CONTENT_EN = {
   'Varsayılan': 'Default',
   'büyütmeye yer yok': 'no room to enlarge',
   "Mekân tasarımı: oda, aydınlatma ve prizler": "Room design: room, lighting and sockets",
-  "Odayı, armatürü ve prizi tek yerden tasarla. Armatür sayısı lümen yöntemiyle (N = E·A / (Φ·UF·MF)), priz sayısı oda türü ve alanına göre önerilir; istersen ikisini de elle gir. Önizlemedeki 🔍 düğmeleriyle seçtiğin modelleri odadan çıkmadan yakından inceleyebilirsin.": "Design the room, luminaires and sockets in one place. The luminaire count is suggested by the lumen method (N = E·A / (Φ·UF·MF)) and the socket count by room type and area; you can enter both yourself. Use the 🔍 buttons in the preview to inspect the chosen models up close without leaving the room.",
+  "Odayı, armatürü ve prizi tek yerden tasarla. Armatür sayısı lümen yöntemiyle (N = E·A / (Φ·UF·MF)), priz sayısı oda türü ve alanına göre önerilir; istersen ikisini de elle gir. Önizlemedeki Armatür ve Priz düğmeleriyle seçtiğin modelleri odadan çıkmadan yakından inceleyebilirsin.": "Design the room, luminaires and sockets in one place. The luminaire count is suggested by the lumen method (N = E·A / (Φ·UF·MF)) and the socket count by room type and area; you can enter both yourself. Use the Luminaire and Socket buttons in the preview to inspect the chosen models up close without leaving the room.",
   "Mutfak (genel; tezgâha dolap altı ışık) — 200 lx": "Kitchen (general; under-cabinet light for the worktop) — 200 lx",
   "Çocuk odası (genel; ders için masa lambası) — 150 lx": "Child's room (general; desk lamp for homework) — 150 lx",
   "Çalışma odası / ev ofisi (genel; masaya masa lambası) — 300 lx": "Study / home office (general; desk lamp on the desk) — 300 lx",

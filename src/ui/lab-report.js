@@ -6,6 +6,7 @@ import { PROJECTS, projectInfo } from '../projects.js';
 import { LESSONS } from '../lessons/index.js';
 import { svgToPng } from './plot-xy.js';
 import { toBase64 } from '../pcb/zip.js';
+import { ICON } from './icons.js';
 
 const KEY = 'devre3b.labs';
 const FIGS = 'devre3b.labfigs';
@@ -146,14 +147,14 @@ export class LabReport {
     const list = (h, xs, open) => (xs?.length ? `<details ${open ? 'open' : ''}><summary>${esc(t(h))}</summary><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '');
     const rows = lab.expected.slice(1);
     this.m.innerHTML = `<div class="modal-card lr-card" role="dialog" aria-modal="true" aria-label="${esc(t('Laboratuvar raporu'))}">
-      <div class="modal-head"><div><h2>🧪 ${esc(t('Laboratuvar raporu'))}</h2><p class="muted">${esc(t(title))}</p></div><button type="button" class="ds-close" title="${esc(t('Kapat (Esc)'))}">✕</button></div>
+      <div class="modal-head"><div><h2>${ICON.flask} ${esc(t('Laboratuvar raporu'))}</h2><p class="muted">${esc(t(title))}</p></div><button type="button" class="ds-close" title="${esc(t('Kapat (Esc)'))}">${ICON.close}</button></div>
       <div class="lr-body">
         <section><h3>${esc(t('Bilgiler'))}</h3><div class="lr-me">${[['name', 'Ad soyad'], ['no', 'Numara'], ['course', 'Ders'], ['group', 'Grup'], ['teacher', 'Öğretim elemanı'], ['org', 'Kurum']].map(([k, n]) => `<label>${esc(t(n))}<input type="text" maxlength="80" data-me="${k}" value="${esc(me[k])}"/></label>`).join('')}</div></section>
-        <section><h3>${esc(t('Föy'))}</h3><p>${esc(lab.aim)}</p>${lab.safety?.length ? `<div class="lr-safe"><b>⚠ ${esc(t('Güvenlik'))}</b><ul>${lab.safety.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        <section><h3>${esc(t('Föy'))}</h3><p>${esc(lab.aim)}</p>${lab.safety?.length ? `<div class="lr-safe"><b>${ICON.warn} ${esc(t('Güvenlik'))}</b><ul>${lab.safety.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
           ${list('Kuram', lab.theory)}
           ${lab.design?.length > 1 ? `<details><summary>${esc(t('Tasarım hesabı'))}</summary><div class="lr-tbl"><table><thead><tr>${lab.design[0].map((h) => `<th>${esc(t(h))}</th>`).join('')}</tr></thead><tbody>${lab.design.slice(1).map((r) => `<tr>${r.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>` : ''}
           ${list('Sık yapılan hatalar', lab.errors)}</section>
-        <section><h3>${esc(t('Deneyin yapılışı'))}</h3>${circuit ? `<button type="button" class="small lr-circ">⚡ ${esc(t('Devreyi kur'))}</button>` : ''}<ol class="lr-steps">${steps(lab.procedure).map((x, i) => `<li><label><input type="checkbox" data-c="${i}" ${st.c[i] ? 'checked' : ''}/> <span>${esc(x)}</span></label></li>`).join('')}</ol></section>
+        <section><h3>${esc(t('Deneyin yapılışı'))}</h3>${circuit ? `<button type="button" class="small lr-circ">${ICON.bolt} ${esc(t('Devreyi kur'))}</button>` : ''}<ol class="lr-steps">${steps(lab.procedure).map((x, i) => `<li><label><input type="checkbox" data-c="${i}" ${st.c[i] ? 'checked' : ''}/> <span>${esc(x)}</span></label></li>`).join('')}</ol></section>
         <section><h3>${esc(t('Ölçümler'))}</h3><div class="lr-inst" aria-live="off"></div>
           <div class="lr-tbl"><table class="lr-meas"><thead><tr><th>${esc(t('Ölçüm'))}</th><th>${esc(t('Kuram'))}</th><th>${esc(t('Ölçtüğün'))}</th><th>${esc(t('Hata'))}</th></tr></thead><tbody>
           ${rows.map((r, i) => `<tr data-m="${i}"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td><input type="text" value="${esc(st.m[i])}" aria-label="${esc(r[0])}"/></td><td class="e"></td></tr>`).join('')}</tbody><tbody class="lr-x"></tbody></table></div>
@@ -166,7 +167,7 @@ export class LabReport {
         <section><h3>${esc(t('Sonuç ve yorum'))}</h3><textarea rows="5" class="lr-end" placeholder="${esc(t('Ölçümler kuramla uyuştu mu? Farkın nedeni ne olabilir? Bu deneyden ne öğrendin?'))}">${esc(st.end)}</textarea></section>
         ${lab.extend?.length ? `<section>${list('Projeyi geliştir', lab.extend)}</section>` : ''}
       </div>
-      <div class="lr-foot"><span class="hint lr-prog"></span><button type="button" class="small ghost lr-clear">${esc(t('Temizle'))}</button><button type="button" class="small lr-word">📝 Word</button><button type="button" class="small primary lr-pdf">🖨 ${esc(t('Yazdır / PDF'))}</button></div></div>`;
+      <div class="lr-foot"><span class="hint lr-prog"></span><button type="button" class="small ghost lr-clear">${esc(t('Temizle'))}</button><button type="button" class="small lr-word">${ICON.file} Word</button><button type="button" class="small primary lr-pdf">${ICON.print} ${esc(t('Yazdır / PDF'))}</button></div></div>`;
     this.m.hidden = false;
     const $ = (s) => this.m.querySelector(s);
     const $$ = (s) => this.m.querySelectorAll(s);
@@ -205,7 +206,7 @@ export class LabReport {
       errCell(tr, rows[i][1], st.m[i]);
     });
     const drawX = () => {
-      $('.lr-x').innerHTML = st.x.map((r, i) => `<tr data-x="${i}">${[0, 1, 2].map((k) => `<td><input type="text" data-k="${k}" value="${esc(r[k])}" aria-label="${esc(t(['Ölçüm', 'Kuram', 'Ölçtüğün'][k]))}"/></td>`).join('')}<td class="e"></td><td class="d"><button type="button" class="small ghost ib" title="${esc(t('Sil'))}">✕</button></td></tr>`).join('');
+      $('.lr-x').innerHTML = st.x.map((r, i) => `<tr data-x="${i}">${[0, 1, 2].map((k) => `<td><input type="text" data-k="${k}" value="${esc(r[k])}" aria-label="${esc(t(['Ölçüm', 'Kuram', 'Ölçtüğün'][k]))}"/></td>`).join('')}<td class="e"></td><td class="d"><button type="button" class="small ghost ib" title="${esc(t('Sil'))}">${ICON.close}</button></td></tr>`).join('');
       $$('[data-x]').forEach((tr) => {
         const r = st.x[tr.dataset.x];
         errCell(tr, r[1], r[2]);
@@ -301,7 +302,7 @@ export class LabReport {
     const t = this.o.t;
     const F = this.figs[this.cur.id] || [];
     const box = this.m.querySelector('.lr-figs');
-    box.innerHTML = F.map((f, i) => `<figure data-i="${i}"><img alt=""/><figcaption><input type="text" maxlength="140" value="${esc(f.caption)}" aria-label="${esc(t('Şekil açıklaması'))}"/><button type="button" class="small ghost ib" title="${esc(t('Sil'))}">✕</button></figcaption></figure>`).join('');
+    box.innerHTML = F.map((f, i) => `<figure data-i="${i}"><img alt=""/><figcaption><input type="text" maxlength="140" value="${esc(f.caption)}" aria-label="${esc(t('Şekil açıklaması'))}"/><button type="button" class="small ghost ib" title="${esc(t('Sil'))}">${ICON.close}</button></figcaption></figure>`).join('');
     box.querySelectorAll('figure').forEach((el) => {
       const i = Number(el.dataset.i);
       el.querySelector('img').src = F[i].svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(F[i].svg)}` : `data:image/png;base64,${F[i].png}`;

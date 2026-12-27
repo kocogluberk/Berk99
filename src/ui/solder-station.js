@@ -2,14 +2,15 @@
 // son eklemin incelemesi ve kart özeti. Yalnız havya kipinde, sahnenin üstünde görünür.
 import { ALLOYS } from '../solder/joint.js';
 import { summaryText } from '../solder/board.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const TOOL_LABELS = [
-  ['iron', '🔥', 'Havya'],
-  ['pump', '⤒', 'Pompa'],
-  ['wick', '≋', 'Fitil'],
-  ['flux', '💧', 'Flux'],
-  ['cutter', '✂', 'Şerit kes'],
+  ['iron', ICON.iron, 'Havya'],
+  ['pump', ICON.pump, 'Pompa'],
+  ['wick', ICON.wick, 'Fitil'],
+  ['flux', ICON.drop, 'Flux'],
+  ['cutter', ICON.cut, 'Şerit kes'],
 ];
 /** Araç yardımı: masaüstü (fare/klavye) ve dokunmatik (parmak) sürümleri */
 const TOOL_HELP = {
@@ -72,8 +73,8 @@ export class SolderStation {
     el.className = 'solder-card';
     el.hidden = true;
     el.innerHTML = `
-      <header><b>🔥 ${t('Lehim istasyonu')}</b><span class="ss-temp" title="${t('Uç sıcaklığı / ayar')}"><span class="ss-act">25</span> °C</span>
-        <button type="button" class="ss-min ib" title="${t('Küçült')}">▾</button></header>
+      <header><b>${ICON.iron} ${t('Lehim istasyonu')}</b><span class="ss-temp" title="${t('Uç sıcaklığı / ayar')}"><span class="ss-act">25</span> °C</span>
+        <button type="button" class="ss-min ib" title="${t('Küçült')}">${ICON.chev}</button></header>
       <div class="ss-body">
         <label class="ss-set">${t('Ayar')} <input type="range" min="200" max="450" step="10" value="330" aria-label="${t('Uç sıcaklığı')}"><output>330 °C</output></label>
         <div class="ss-tools" role="radiogroup" aria-label="${t('Araç')}">${TOOL_LABELS.map(([id, ic, l]) => `<button type="button" data-tool="${id}" role="radio"><span>${ic}</span>${t(l)}</button>`).join('')}</div>
@@ -124,7 +125,6 @@ export class SolderStation {
     this.stage = stage;
     q('.ss-min').addEventListener('click', () => {
       el.classList.toggle('min');
-      q('.ss-min').textContent = el.classList.contains('min') ? '▴' : '▾';
     });
     // kart üzerindeki dokunuşlar sahneye geçmesin
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -143,7 +143,7 @@ export class SolderStation {
     const box = this.$('.ss-inspect');
     box.hidden = false;
     box.className = 'ss-inspect warn';
-    box.innerHTML = `<b>⚠ ${this.t('Gerçek havyada güvenlik')}</b><ul>
+    box.innerHTML = `<b>${ICON.warn} ${this.t('Gerçek havyada güvenlik')}</b><ul>
       <li>${this.t('Uç 300 °C’nin üstündedir: yalnız sapından tut, kullanmadığında standına koy.')}</li>
       <li>${this.t('Flux dumanını soluma: havalandırma ya da duman emici kullan.')}</li>
       <li>${this.t('Gözlük tak: kesilen bacaklar ve sıçrayan lehim göze gelebilir.')}</li>
@@ -158,8 +158,8 @@ export class SolderStation {
     box.className = `ss-inspect ${cls}`;
     const harmless = g.q === 'bridge' && g.harmless ? ` <small>(${this.t('aynı bakır yolda: zararsız ama gereksiz')})</small>` : '';
     const vol = j ? ` · ${this.t('lehim')} ${Math.round(j.v * 100)}%` : '';
-    box.innerHTML = `<div class="ss-q"><span class="ss-ico">🔍 ${g.icon}</span><b>${esc(name)}: ${this.t(g.label)}</b>${harmless}<small>${vol}</small></div>
-      <p>${this.t(g.msg)}</p>${g.q === 'good' ? '' : `<p class="ss-tip">💡 ${this.t(g.tip)}</p>`}`;
+    box.innerHTML = `<div class="ss-q"><span class="ss-ico">${ICON.search} ${g.icon}</span><b>${esc(name)}: ${this.t(g.label)}</b>${harmless}<small>${vol}</small></div>
+      <p>${this.t(g.msg)}</p>${g.q === 'good' ? '' : `<p class="ss-tip">${ICON.bulb} ${this.t(g.tip)}</p>`}`;
   }
 
   render(full = false) {

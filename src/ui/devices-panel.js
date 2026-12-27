@@ -3,6 +3,7 @@
 import { DEVICES, DEVICE_CATS, filterDevices } from '../devices/catalog.js';
 import { getPart, hasPart } from '../parts/index.js';
 import { whenVisible } from './part-thumbs.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KEY = 'devre3b.devicesOpen';
@@ -23,9 +24,9 @@ export function initDevicesPanel(root, o) {
 
   root.innerHTML = `
     <div class="dv-hero">
-      <div class="pj-title"><h2>🔍 ${esc(t('Cihazlar nasıl çalışır?'))}</h2><span class="pj-count"></span></div>
+      <div class="pj-title"><h2>${esc(t('Cihazlar nasıl çalışır?'))}</h2><span class="pj-count"></span></div>
       <p class="hint">${esc(t('Evdeki ve cebindeki cihazların içinde hangi elektronik parçalar var, nasıl birlikte çalışıyorlar? Bir cihaz seç; çoğunun sadeleştirilmiş devresini simülatörde açıp deneyebilirsin.'))}</p>
-      <label class="pj-search"><span aria-hidden="true">⌕</span><input type="search" id="dv-q" placeholder="${esc(t('Cihaz ya da parça ara… (ör. buzdolabı, röle)'))}" autocomplete="off" /></label>
+      <label class="pj-search"><span aria-hidden="true">${ICON.search}</span><input type="search" id="dv-q" placeholder="${esc(t('Cihaz ya da parça ara… (ör. buzdolabı, röle)'))}" autocomplete="off" /></label>
       <div class="dv-cats" role="group" aria-label="${esc(t('Kategori'))}"></div>
     </div>
     <div class="dv-body"></div>`;
@@ -33,6 +34,8 @@ export function initDevicesPanel(root, o) {
   const cats = root.querySelector('.dv-cats');
   const body = root.querySelector('.dv-body');
   const input = root.querySelector('#dv-q');
+  const scroller = root.closest('#setup') || root;
+  let listTop = 0; // listeye dönünce kaldığı yer
 
   for (const [id, label] of [['all', 'Tümü'], ...DEVICE_CATS]) {
     const b = document.createElement('button');
@@ -88,7 +91,7 @@ export function initDevicesPanel(root, o) {
           <span class="dv-icon" aria-hidden="true">${d.icon}</span>
           <span class="dv-name">${esc(t(d.name))}</span>
           <span class="dv-sum">${esc(t(d.summary))}</span>
-          <span class="dv-meta">${d.parts.length} ${esc(t('parça'))}${d.build || d.project ? ` · <b>▶ ${esc(t('simülasyon'))}</b>` : ''}</span>
+          <span class="dv-meta">${d.parts.length} ${esc(t('parça'))}${d.build || d.project ? `<b>${ICON.play} ${esc(t('simülasyon'))}</b>` : ''}</span>
         </button>`,
       )
       .join('')}</div>`;
@@ -106,32 +109,35 @@ export function initDevicesPanel(root, o) {
   function detailView(d) {
     count.textContent = '';
     const sim = d.build
-      ? `<button type="button" class="primary dv-open">▶ ${esc(t('Simülatörde aç'))}</button>`
+      ? `<button type="button" class="primary dv-open">${ICON.play} ${esc(t('Simülatörde aç'))}</button>`
       : d.project
-        ? `<button type="button" class="primary dv-open">▶ ${esc(t('Benzer devreyi aç'))}</button>`
+        ? `<button type="button" class="primary dv-open">${ICON.play} ${esc(t('Benzer devreyi aç'))}</button>`
         : '';
     return `<article class="dv-detail">
-      <button type="button" class="ghost dv-back">← ${esc(t('Tüm cihazlar'))}</button>
+      <button type="button" class="ghost dv-back">${ICON.back} ${esc(t('Tüm cihazlar'))}</button>
       <header class="dv-head"><span class="dv-icon big" aria-hidden="true">${d.icon}</span><div><h3>${esc(t(d.name))}</h3><p>${esc(t(d.summary))}</p></div></header>
       <div class="dv-actions">${sim}${d.simNote ? `<span class="hint">${esc(t(d.simNote))}</span>` : ''}</div>
+      <div class="dv-cols"><div class="dv-main">
       <section><h4>${esc(t('Nasıl çalışır?'))}</h4><ol class="dv-steps">${d.steps.map((s) => `<li>${esc(t(s))}</li>`).join('')}</ol></section>
       ${d.detail?.length ? `<section class="dv-more"><h4>${esc(t('Ayrıntılı anlatım'))}</h4>${d.detail.map((x) => `<p>${esc(t(x))}</p>`).join('')}</section>` : ''}
       <section><h4>${esc(t('Blok şeması'))}</h4>${blockDiagram(d)}</section>
-      <section><h4>${esc(t('İçindeki elektronik parçalar'))}</h4><div class="dv-parts">${d.parts
+      ${d.faults?.length ? `<section class="dv-s2"><h4>${esc(t('Sık arızalar'))}</h4><div class="dv-faults">${d.faults.map(([sym, why]) => `<div class="dv-fault"><b>${esc(t(sym))}</b><span>${esc(t(why))}</span></div>`).join('')}</div></section>` : ''}
+      ${d.tips?.length ? `<section class="dv-s2"><h4>${esc(t('Bilinçli kullanım'))}</h4><ul class="dv-tips">${d.tips.map((x) => `<li>${esc(t(x))}</li>`).join('')}</ul></section>` : ''}
+      </div><div class="dv-side">
+      <section class="dv-s1"><h4>${esc(t('İçindeki elektronik parçalar'))}</h4><div class="dv-parts">${d.parts
         .map((p) => {
           const known = p.type && hasPart(p.type);
           return `<div class="dv-part${known ? '' : ' other'}"${known ? ` data-type="${esc(p.type)}"` : ''}>
-            <div class="dv-thumb">${known ? `<img alt="" data-thumb="${esc(p.type)}" />` : '<span aria-hidden="true">⚙</span>'}</div>
+            <div class="dv-thumb">${known ? `<img alt="" data-thumb="${esc(p.type)}" />` : '<span aria-hidden="true">' + ICON.gear + '</span>'}</div>
             <div class="dv-ptext"><b>${esc(t(p.name))}</b><span>${esc(t(p.role))}</span>${known ? `<small>${esc(getPart(p.type).name)}</small>` : ''}</div>
-            ${known ? `<button type="button" class="ghost dv-ds" data-ds="${esc(p.type)}" title="${esc(t('Teknik bilgi kartı'))}">ⓘ</button>` : ''}
+            ${known ? `<button type="button" class="ghost dv-ds" data-ds="${esc(p.type)}" title="${esc(t('Teknik bilgi kartı'))}">${ICON.info}</button>` : ''}
           </div>`;
         })
         .join('')}</div></section>
-      ${d.specs?.length ? `<section><h4>${esc(t('Tipik değerler'))}</h4><table class="dv-specs"><tbody>${d.specs.map(([k, v]) => `<tr><th>${esc(t(k))}</th><td>${esc(t(v))}</td></tr>`).join('')}</tbody></table></section>` : ''}
-      ${d.faults?.length ? `<section><h4>${esc(t('Sık arızalar'))}</h4><div class="dv-faults">${d.faults.map(([sym, why]) => `<div class="dv-fault"><b>${esc(t(sym))}</b><span>${esc(t(why))}</span></div>`).join('')}</div></section>` : ''}
-      ${d.tips?.length ? `<section><h4>${esc(t('Bilinçli kullanım'))}</h4><ul class="dv-tips">${d.tips.map((x) => `<li>${esc(t(x))}</li>`).join('')}</ul></section>` : ''}
-      <aside class="dv-safety"><b>⚠ ${esc(t('Güvenlik'))}</b><span>${esc(t(d.safety))}</span></aside>
-      <aside class="dv-fact"><b>💡 ${esc(t('Biliyor muydun?'))}</b><span>${esc(t(d.fact))}</span></aside>
+      ${d.specs?.length ? `<section class="dv-s1"><h4>${esc(t('Tipik değerler'))}</h4><table class="dv-specs"><tbody>${d.specs.map(([k, v]) => `<tr><th>${esc(t(k))}</th><td>${esc(t(v))}</td></tr>`).join('')}</tbody></table></section>` : ''}
+      <aside class="dv-safety dv-s2"><b>${ICON.warn} ${esc(t('Güvenlik'))}</b><span>${esc(t(d.safety))}</span></aside>
+      <aside class="dv-fact dv-s2"><b>${ICON.bulb} ${esc(t('Biliyor muydun?'))}</b><span>${esc(t(d.fact))}</span></aside>
+      </div></div>
     </article>`;
   }
 
@@ -142,13 +148,17 @@ export function initDevicesPanel(root, o) {
       b.setAttribute('aria-pressed', on);
     });
     const d = st.open && DEVICES.find((x) => x.id === st.open);
+    root.classList.toggle('open', !!d);
     body.innerHTML = d ? detailView(d) : listView();
     remember();
     if (d) {
       fillThumbs(body);
       body.querySelector('.dv-back').addEventListener('click', () => {
+        const id = st.open;
         st.open = null;
         render();
+        scroller.scrollTop = listTop;
+        body.querySelector(`[data-dev="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       });
       body.querySelector('.dv-open')?.addEventListener('click', () => (d.build ? o.onOpen?.(d) : o.onProject?.(d.project)));
       body.querySelectorAll('[data-ds]').forEach((b) => b.addEventListener('click', () => o.onDatasheet?.(b.dataset.ds)));
@@ -165,10 +175,11 @@ export function initDevicesPanel(root, o) {
           }
         });
       });
-      root.scrollTop = 0;
+      scroller.scrollTop = 0;
     } else {
       body.querySelectorAll('[data-dev]').forEach((b) =>
         b.addEventListener('click', () => {
+          listTop = scroller.scrollTop;
           st.open = b.dataset.dev;
           render();
         }),

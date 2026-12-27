@@ -630,7 +630,7 @@ void loop() {
       ['VL53L0X (ToF lazer)', 'Işıkla uçuş süresi ölçer: ≈ 2 m’ye kadar, dar ışın, I2C; yumuşak yüzeylerde daha güvenilir.'],
       ['Sharp GP2Y0A21 (IR)', '10 – 80 cm analog çıkış; hızlı ama doğrusal olmayan eğri.'],
     ],
-    sim: 'Simülatör HC-SR04’ü VCC–GND arasında 15 mA’lik bir yük olarak çözer. pulseIn() (ya da gpiozero DistanceSensor) ECHO pinini okuduğunda, modül en az 4 V ile besleniyor ve TRIG bir kart pinine bağlıysa “Engel mesafesi” ayarından süre = mesafe · 58,2 µs döndürülür; 400 cm’nin ötesi ya da eksik bağlantı 0 verir. TRIG darbesinin süresi, ses hızının sıcaklığa bağlılığı, ölçüm konisi, yankı kaybı, ölçümler arası bekleme gereği ve ECHO’nun 5 V seviyesi modellenmez.',
+    sim: 'Simülatör HC-SR04’ü VCC–GND arasında 15 mA’lik bir yük olarak çözer. pulseIn() (ya da gpiozero DistanceSensor) ECHO pinini okuduğunda, modül en az 4 V ile besleniyor ve TRIG bir kart pinine bağlıysa “Engel mesafesi” ayarından süre = mesafe · 58,2 µs döndürülür; 400 cm’nin ötesi ya da eksik bağlantı 0 verir. ECHO darbesi devrede besleme gerilimiyle (5 V) görünür: 3,3 V’luk karta doğrudan bağlanırsa güvenlik modu uyarır, 1 kΩ / 2 kΩ bölücü ya da seviye dönüştürücü üzerinden de okunur. TRIG darbesinin süresi, ses hızının sıcaklığa bağlılığı, ölçüm konisi, yankı kaybı ve ölçümler arası bekleme gereği modellenmez.',
   },
   dht11: {
     overview: [

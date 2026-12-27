@@ -7,7 +7,8 @@ export const SCREEN = { s: ['var(--en-s1)', 'var(--en-s2)', 'var(--en-s3)'], ink
 export const PRINT = { s: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'], ink: '#191919', dim: '#555555', grid: '#dddddd', bg: '#ffffff', bad: '#dc3c3d' };
 /** Siyah-beyaz baskı: seriler yalnız çizgi biçimiyle ayrılır */
 export const MONO = { s: ['#000000'], ink: '#000000', dim: '#444444', grid: '#d4d4d4', bg: '#ffffff', bad: '#9a9a9a' };
-const DASH = ['', '7 4', '2 3', '10 3 2 3', '14 4', '5 2 1 2 1 2', '1 5', '12 3 4 3'];
+/** Seri desenleri: düz, kesikli, noktalı, çizgi-nokta, uzun kesikli… */
+export const DASH = ['', '7 4', '2 3', '10 3 2 3', '14 4', '5 2 1 2 1 2', '1 5', '12 3 4 3'];
 const FONT = 'font-family="system-ui, sans-serif"';
 
 function frame({ w, h, m, x0, x1, y0, y1, logX, xTicks, yTicks, xLabel, yLabel, c, fy = (v) => siFmt(v) }) {

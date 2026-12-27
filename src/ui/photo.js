@@ -5,6 +5,7 @@
 // Her iki durumda da liste tabloda düzeltilir, sonra "Devreyi kur" ile simülasyona aktarılır.
 import { PHOTO_TYPES, TYPE_OF, computeHomography, applyH, invertH, calibrationHoles, holeAt, holePos, buildFromSpec, recognitionPrompt, RECOGNITION_SCHEMA, emptySpec } from '../photo/spec.js';
 import { breadboardLayout } from '../parts/breadboard.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 const MAX_SIDE = 1568;
@@ -84,8 +85,8 @@ function hint(text) {
   else if (!S.img) el.textContent = 'Önce devrenin fotoğrafını seç (breadboard’u yukarıdan, iyi ışıkta çek).';
   else if (S.calibrating) el.textContent = `Kalibrasyon: fotoğrafta ${calibrationHoles(size())[S.cal.length].name.toUpperCase()} deliğine tıkla (${S.cal.length + 1}/4). Esc: iptal.`;
   else if (S.pick) el.textContent = 'Şimdi fotoğrafta o bacağın/kablonun takıldığı deliğe tıkla. Esc: iptal.';
-  else if (!S.H) el.textContent = 'İsteğe bağlı: “📐 Köşeleri işaretle” ile breadboard’u hizala; sonra tablodaki 📍 düğmeleriyle delikleri fotoğraftan seçebilirsin.';
-  else el.textContent = 'Hizalandı. 📍 ile bacakları fotoğraftan seç; işaretler fotoğrafın üstünde görünür.';
+  else if (!S.H) el.textContent = 'İsteğe bağlı: “Köşeleri işaretle” ile breadboard’u hizala; sonra tablodaki işaret düğmeleriyle delikleri fotoğraftan seçebilirsin.';
+  else el.textContent = 'Hizalandı. İşaret düğmesiyle bacakları fotoğraftan seç; işaretler fotoğrafın üstünde görünür.';
 }
 
 function draw() {
@@ -167,13 +168,13 @@ function tablesHTML() {
       const legs = T.legs
         .map((ln, i) => {
           const active = S.pick?.kind === 'leg' && S.pick.p === k && S.pick.l === i;
-          return `<span class="ph-leg"><small>${esc(ln)}</small><input type="text" data-p="${k}" data-l="${i}" value="${esc(p.legs?.[i] || '')}" placeholder="ör. c12" spellcheck="false"/><button type="button" class="small ph-pick ${active ? 'on' : ''}" data-p="${k}" data-l="${i}" title="Fotoğraftan seç" ${S.H ? '' : 'disabled'}>📍</button></span>`;
+          return `<span class="ph-leg"><small>${esc(ln)}</small><input type="text" data-p="${k}" data-l="${i}" value="${esc(p.legs?.[i] || '')}" placeholder="ör. c12" spellcheck="false"/><button type="button" class="small ph-pick ${active ? 'on' : ''}" data-p="${k}" data-l="${i}" title="Fotoğraftan seç" ${S.H ? '' : 'disabled'}>${ICON.pin}</button></span>`;
         })
         .join('');
       return `<div class="ph-part"><div class="ph-prow"><b>${esc(p.id)}</b><select data-pt="${k}">${typeOpts(p.type)}</select>
         <input type="text" class="ph-val" data-pv="${k}" value="${esc(p.value || '')}" placeholder="değer (220, 10k, 100u)"/>
         ${p.type === 'led' ? `<input type="text" class="ph-col" data-pc="${k}" value="${esc(p.color || '')}" placeholder="renk"/>` : ''}
-        <button type="button" class="small danger" data-pdel="${k}" title="Sil">✕</button></div><div class="ph-legs">${legs}</div></div>`;
+        <button type="button" class="small danger" data-pdel="${k}" title="Sil">${ICON.close}</button></div><div class="ph-legs">${legs}</div></div>`;
     })
     .join('');
   const wires = S.spec.wires
@@ -181,9 +182,9 @@ function tablesHTML() {
       (w, k) => `<div class="ph-wire"><b>K${k + 1}</b>${['a', 'b']
         .map((end) => {
           const active = S.pick?.kind === 'wire' && S.pick.w === k && S.pick.end === end;
-          return `<input type="text" data-w="${k}" data-e="${end}" value="${esc(w[end] || '')}" placeholder="${end === 'a' ? 'uç 1' : 'uç 2'}" spellcheck="false"/><button type="button" class="small ph-pick ${active ? 'on' : ''}" data-w="${k}" data-e="${end}" title="Fotoğraftan seç" ${S.H ? '' : 'disabled'}>📍</button>`;
+          return `<input type="text" data-w="${k}" data-e="${end}" value="${esc(w[end] || '')}" placeholder="${end === 'a' ? 'uç 1' : 'uç 2'}" spellcheck="false"/><button type="button" class="small ph-pick ${active ? 'on' : ''}" data-w="${k}" data-e="${end}" title="Fotoğraftan seç" ${S.H ? '' : 'disabled'}>${ICON.pin}</button>`;
         })
-        .join('')}<input type="text" class="ph-col" data-wc="${k}" value="${esc(w.color || '')}" placeholder="renk"/><button type="button" class="small danger" data-wdel="${k}">✕</button></div>`,
+        .join('')}<input type="text" class="ph-col" data-wc="${k}" value="${esc(w.color || '')}" placeholder="renk"/><button type="button" class="small danger" data-wdel="${k}">${ICON.close}</button></div>`,
     )
     .join('');
   return `<h3>Parçalar (${S.spec.parts.length})</h3>${parts || '<p class="muted">Henüz parça yok.</p>'}<button type="button" class="small ph-addp">+ Parça</button>
@@ -314,14 +315,14 @@ export function openPhoto(opts = {}) {
   const m = ensureModal();
   const vision = window.devre?.vision;
   m.innerHTML = `<div class="modal-card ph-card" role="dialog" aria-modal="true" aria-label="Fotoğraftan devre kur">
-    <div class="modal-head"><h2>📷 Fotoğraftan devre kur</h2><button class="ds-close" title="Kapat (Esc)">✕</button></div>
+    <div class="modal-head"><h2>${ICON.camera} Fotoğraftan devre kur</h2><button class="ds-close" title="Kapat (Esc)">${ICON.close}</button></div>
     <div class="ph-body">
       <div class="ph-left">
         <div class="ph-toolbar">
-          <label class="small btn-file">🖼 Fotoğraf seç<input type="file" accept="image/*" class="ph-file" hidden/></label>
+          <label class="small btn-file">${ICON.camera} Fotoğraf seç<input type="file" accept="image/*" class="ph-file" hidden/></label>
           <label class="pfield">Breadboard<select class="ph-bb"><option value="half">Yarım (30 sütun)</option><option value="full">Tam (63 sütun)</option><option value="none">Yok</option></select></label>
           <label class="pfield">Kart<select class="ph-board"><option value="none">Yok</option><option value="uno">Arduino Uno</option><option value="nano">Arduino Nano</option></select></label>
-          <button type="button" class="small ph-cal">📐 Köşeleri işaretle</button>
+          <button type="button" class="small ph-cal">${ICON.ruler} Köşeleri işaretle</button>
         </div>
         <p class="ph-hint hint"></p>
         <div class="ph-stage">${S.img ? '' : '<div class="ph-empty">Fotoğraf yok</div>'}<canvas class="ph-canvas"></canvas></div>
@@ -330,7 +331,7 @@ export function openPhoto(opts = {}) {
         <div class="ph-auto"></div>
         <div class="ph-notes"></div>
         <div class="ph-tables"></div>
-        <div class="ph-build"><button type="button" class="primary ph-go">⚡ Devreyi kur</button><span class="muted">Mevcut devre değişir; Ctrl+Z ile geri alınabilir.</span></div>
+        <div class="ph-build"><button type="button" class="primary ph-go">${ICON.bolt} Devreyi kur</button><span class="muted">Mevcut devre değişir; Ctrl+Z ile geri alınabilir.</span></div>
         <ul class="ph-warn"></ul>
       </div>
     </div></div>`;
@@ -385,14 +386,14 @@ export function openPhoto(opts = {}) {
   const auto = $('.ph-auto');
   const renderAuto = async () => {
     if (!vision) {
-      auto.innerHTML = '<p class="hint">🤖 Otomatik tanıma (Claude) <b>masaüstü sürümünde</b> çalışır. Burada yarı otomatik modu kullanabilirsin.</p>';
+      auto.innerHTML = '<p class="hint">' + ICON.robot + ' Otomatik tanıma (Claude) <b>masaüstü sürümünde</b> çalışır. Burada yarı otomatik modu kullanabilirsin.</p>';
       return;
     }
     const has = await vision.hasKey();
     auto.innerHTML = has
-      ? `<div class="ph-autorow"><button type="button" class="primary small ph-rec">🤖 Claude ile tanı</button><button type="button" class="small link ph-forget">anahtarı sil</button></div>
+      ? `<div class="ph-autorow"><button type="button" class="primary small ph-rec">Claude ile tanı</button><button type="button" class="small link ph-forget">anahtarı sil</button></div>
          <p class="hint">Fotoğraf, senin Anthropic hesabına gönderilir (fotoğraf başına birkaç kuruşluk kullanım ücreti). Sonucu aşağıda kontrol edip düzelt.</p>`
-      : `<p class="hint">🤖 <b>Otomatik tanıma</b> için kendi Anthropic API anahtarın gerekir (console.anthropic.com → API Keys). Anahtar bu bilgisayarda şifreli saklanır, başka yere gönderilmez. Kullanım fotoğraf başına birkaç kuruştur.</p>
+      : `<p class="hint">${ICON.robot} <b>Otomatik tanıma</b> için kendi Anthropic API anahtarın gerekir (console.anthropic.com → API Keys). Anahtar bu bilgisayarda şifreli saklanır, başka yere gönderilmez. Kullanım fotoğraf başına birkaç kuruştur.</p>
          <div class="ph-autorow"><input type="password" class="ph-key" placeholder="sk-ant-…" autocomplete="off"/><button type="button" class="small ph-savekey">Kaydet</button></div>`;
     auto.querySelector('.ph-savekey')?.addEventListener('click', async () => {
       const r = await vision.setKey(auto.querySelector('.ph-key').value);
@@ -411,14 +412,14 @@ export function openPhoto(opts = {}) {
       btn.textContent = '⏳ Tanınıyor… (30–90 sn)';
       const r = await vision.recognize({ imageB64: S.img.b64, mediaType: S.img.type, prompt: recognitionPrompt(), schema: RECOGNITION_SCHEMA });
       btn.disabled = false;
-      btn.textContent = '🤖 Claude ile tanı';
+      btn.textContent = 'Claude ile tanı';
       if (!r.ok) return opts.toast?.(r.message, 'bad');
       S.spec = { ...emptySpec(), ...r.spec };
       S.spec.parts = (S.spec.parts || []).map((p) => ({ ...p, legs: (p.legs || []).slice(0, TYPE_OF[p.type]?.legs.length || 0) }));
       $('.ph-bb').value = S.spec.breadboard;
       $('.ph-board').value = S.spec.board;
       if (S.spec.breadboard === 'none') S.H = S.Hi = null;
-      $('.ph-notes').innerHTML = S.spec.notes ? `<div class="ls-box note"><b>📌 Tanıma notları</b><div>${esc(S.spec.notes)}</div></div>` : '';
+      $('.ph-notes').innerHTML = S.spec.notes ? `<div class="ls-box note"><b>${ICON.pin} Tanıma notları</b><div>${esc(S.spec.notes)}</div></div>` : '';
       opts.toast?.(`${S.spec.parts.length} parça, ${S.spec.wires.length} kablo tanındı. Kontrol edip “Devreyi kur”.`, 'ok');
       renderTables();
       draw();
@@ -429,7 +430,7 @@ export function openPhoto(opts = {}) {
   $('.ph-go').addEventListener('click', () => {
     const { circuit, warnings, placed, offboard } = buildFromSpec(S.spec);
     S.warnings = warnings;
-    $('.ph-warn').innerHTML = warnings.map((w) => `<li>⚠ ${esc(w)}</li>`).join('');
+    $('.ph-warn').innerHTML = warnings.map((w) => `<li>${ICON.warn} ${esc(w)}</li>`).join('');
     if (!circuit.components.length) return opts.toast?.('Kurulacak bir şey yok: parça ya da kart ekle.', 'bad');
     opts.load?.(circuit);
     opts.toast?.(`Devre kuruldu: ${placed} parça breadboard’a takıldı${offboard ? `, ${offboard} parça kenara kondu ve kablolandı` : ''}.${warnings.length ? ` ${warnings.length} uyarı var.` : ''}`, warnings.length ? 'bad' : 'ok');

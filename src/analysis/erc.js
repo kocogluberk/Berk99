@@ -3,6 +3,7 @@ import { getPart } from '../parts/index.js';
 import { pcbNetlist } from '../pcb/netlist.js';
 import { compile } from '../sim/solver.js';
 import { realParts } from './core.js';
+import { isLowVolt, pinLimit } from '../mcu/boards.js';
 
 const VCC = /^(VCC|VDD|V\+|VS|\+VS|VIN|GİRİŞ|IN|VM|VBAT)$/;
 const GND = /^(GND|VSS|V−|V-|−VS|VEE)$/;
@@ -12,6 +13,63 @@ const SOURCES = new Set(['battery', 'dcsupply', 'lipo', 'lipo4s', 'solar', 'barr
 
 /** {0}, {1} … yer tutucularını doldurur (arayüz önce kalıbı çevirir) */
 export const fill = (tpl, args = []) => tpl.replace(/\{(\d)\}/g, (_, i) => String(args[i] ?? ''));
+
+const num = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+
+/**
+ * 3,3 V'luk kart pininin doğrudan 5 V gördüğü bağlantılar: besleme hattı, 5 V'luk kartın pini ya da 5 V'la beslenen
+ * modülün çıkışı (def.drives). Arada direnç, bölücü ya da seviye dönüştürücü varsa ağlar ayrıdır ve kural çalışmaz.
+ */
+function levelRule(parts, by, nets, add) {
+  const low = parts.filter((c) => getPart(c.type).board && isLowVolt(getPart(c.type).spec)).map((c) => ({ c, p: by.get(c.id), spec: getPart(c.type).spec }));
+  if (!low.length) return;
+  const kindNet = (p, spec, kind) => p.pins.find((q) => spec.pins[q.t].kind === kind && q.net && !/^nc/.test(q.net))?.net;
+  // sabit gerilimli hatlar: ağ → { v, gnd }
+  const rails = new Map();
+  const rail = (net, v, gnd) => {
+    if (net && !/^nc/.test(net) && net !== gnd && v > (rails.get(net)?.v ?? 0)) rails.set(net, { v, gnd });
+  };
+  for (const c of parts) {
+    const def = getPart(c.type);
+    const p = by.get(c.id);
+    if (!p) continue;
+    if (def.board) {
+      const gnd = kindNet(p, def.spec, 'gnd');
+      rail(kindNet(p, def.spec, '5v'), 5, gnd);
+      rail(kindNet(p, def.spec, 'vsys'), 4.7, gnd);
+    } else if (SOURCES.has(c.type) && def.source) rail(p.pins[0].net, Number(def.source(c)), p.pins[1].net);
+    else if (def.reg) rail(p.pins[def.reg.pins[2]].net, def.reg.vnom, p.pins[def.reg.pins[1]].net);
+  }
+  for (const { c, p, spec } of low) {
+    const L = c.label || c.id;
+    const gnd = kindNet(p, spec, 'gnd');
+    const max = num(pinLimit(spec));
+    const seen = new Set();
+    for (const q of p.pins) {
+      const def0 = spec.pins[q.t];
+      if (def0.kind !== 'gpio' || !q.net || q.net === gnd || seen.has(def0.gpio)) continue;
+      seen.add(def0.gpio);
+      const r = rails.get(q.net);
+      if (r && r.v > pinLimit(spec) && r.gnd === gnd) {
+        add('error', 'level', '{0}: {1} pini doğrudan {2} V besleme hattına bağlı; bu pin en çok {3} V kaldırır. 3,3 V hattını kullan ya da araya gerilim bölücü (1 kΩ + 2 kΩ) koy.', [L, q.name, num(r.v), max], c.id);
+        continue;
+      }
+      const told = new Set();
+      for (const { p: o, pin } of nets.get(q.net) || []) {
+        const d = getPart(o.type);
+        const oL = o.comp.label || o.id;
+        if (d.board && !isLowVolt(d.spec) && d.spec.pins[pin.t].kind === 'gpio' && !told.has(o.id)) {
+          told.add(o.id);
+          add('warn', 'level', '{0}: {1} pini {2} kartının {3} pinine doğrudan bağlı. {2} {4} V mantıkla çalışır; {3} HIGH olunca {1} zarar görür (en çok {5} V). Araya gerilim bölücü (1 kΩ + 2 kΩ) ya da seviye dönüştürücü koy.', [L, q.name, oL, pin.name, num(d.spec.vcc), max], c.id, o.id);
+        }
+        for (const [out, sup] of d.drives || []) {
+          const v = rails.get(o.pins[sup]?.net);
+          if (pin.t === out && v && v.v > pinLimit(spec)) add('error', 'level', '{0}: {1} pini {2} modülünün {3} çıkışına doğrudan bağlı; bu çıkış {4} V verir, pin en çok {5} V kaldırır. Araya gerilim bölücü koy: {3} → 1 kΩ → {1} → 2 kΩ → GND.', [L, q.name, oL, pin.name, num(v.v), max], c.id, o.id);
+        }
+      }
+    }
+  }
+}
 
 /** @returns {{ level: 'error'|'warn'|'info', code, tpl, args, msg, ids: string[] }[]} */
 export function runErc(circuit) {
@@ -105,6 +163,7 @@ export function runErc(circuit) {
     const has = diodes.some((d) => coil.every((q) => d.pins.some((x) => x.net === q.net)));
     if (driven && !has) add('warn', 'flyback', '{0}: transistörle sürülen endüktif yükte serbest geçiş diyotu yok; kesimde oluşan gerilim transistörü bozar.', [c.label], c.id);
   }
+  levelRule(parts, by, nets, add);
   const rank = { error: 0, warn: 1, info: 2 };
   return out.sort((a, b) => rank[a.level] - rank[b.level]);
 }

@@ -1,5 +1,6 @@
 // Sensör ve modüller: servo, LCD (I2C), HC-SR04, DHT11/22, PIR, NeoPixel, joystick, step motor, toprak nemi.
-import { clamp } from './util.js';
+import { clamp, echoOut, echoDone } from './util.js';
+import { i2cLink } from './i2c.js';
 
 const row = (names, x0 = null) => {
   const start = x0 ?? -Math.floor(names.length / 2) * 0.5;
@@ -18,18 +19,6 @@ function snapI(I) {
 /** Yük akımını VCC–GND arasında direnç olarak modeller. */
 function load(ctx, vcc, gnd, amps, volts = 5) {
   if (amps > 0) ctx.g(vcc, gnd, amps / volts);
-}
-
-/** Bir ağa bağlı kartın I2C hattı (SDA/SCL) ile eşleşiyor mu? */
-export function i2cBoard(sim, comp, sdaT, sclT) {
-  const sda = sim.boardPinsOnNet(sim.netOfTerm(comp, sdaT));
-  const scl = sim.boardPinsOnNet(sim.netOfTerm(comp, sclT));
-  for (const a of sda) {
-    const pins = a.st?.i2cPins || a.spec.i2c;
-    if (!pins || a.g !== pins.sda) continue;
-    if (scl.some((b) => b.board.id === a.board.id && b.g === pins.scl)) return a;
-  }
-  return null;
 }
 
 /** Sinyal pinine bağlı kart pin durumları. */
@@ -97,9 +86,10 @@ export const PARTS = [
     ],
     initState: () => ({ rows: [], bl: false, pw: 0, linked: false }),
     tick(c, st, sim) {
-      const b = i2cBoard(sim, c, 2, 3);
+      const b = i2cLink(sim, c, 2, 3);
       st.linked = !!b;
-      const dev = b?.st?.lcd?.get(c.props.addr);
+      // çoklayıcı (TCA9548A) arkasındaki ekranın kendi belleği var: aynı adresli ekranlar farklı içerik gösterir
+      const dev = b?.mux ? b.st?.lcdAt?.get(c.id) : b?.st?.lcd?.get(c.props.addr);
       if (dev && st.pw >= 3) {
         st.rows = dev.rows.slice();
         st.bl = dev.bl;
@@ -127,11 +117,14 @@ export const PARTS = [
     desc: 'Ultrasonik mesafe sensörü (2–400 cm). TRIG’e 10 µs darbe gönderilir, ECHO darbesinin süresi mesafeyi verir: cm = µs / 58. Arduino’da pulseIn(), gpiozero’da DistanceSensor.',
     terminals: row(['VCC', 'TRIG', 'ECHO', 'GND'], -1),
     prunable: true,
+    drives: [[2, 0]], // ECHO, HIGH iken VCC gerilimindedir (5 V)
     defaults: () => ({ distance: 50 }),
     schema: [{ key: 'distance', label: 'Engel mesafesi', kind: 'range', unit: 'cm', min: 2, max: 400, step: 1 }],
     stamp(ctx, c, st, e) {
       load(ctx, e.nodes[0], e.nodes[3], 0.015);
+      echoOut(ctx, st, e.nodes[2], e.nodes[0], e.nodes[3]);
     },
+    commit: echoDone,
     report(c, st, S) {
       const pw = power(S, 0, 3);
       return { V: pw, I: pw > 0 ? 0.015 : 0, P: 0, distance: c.props.distance };

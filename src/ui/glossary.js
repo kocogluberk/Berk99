@@ -2,6 +2,7 @@
 import { TERMS, FORMULAS, findTerm, searchTerms } from '../lessons/glossary.js';
 import { formulaHTML, inline } from './formula.js';
 import { LESSONS } from '../lessons/index.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 const lessonTitle = (id) => LESSONS.find((l) => l.id === id)?.title || '';
@@ -40,8 +41,8 @@ function termCard(t, { full = true } = {}) {
   return `<div class="gl-card">
     <div class="gl-head"><b>${esc(t.tr)}</b><span class="muted">${esc(t.en)}${t.unit ? ` · ${esc(t.unit)}` : ''}</span></div>
     <p>${esc(t.def)}</p>
-    ${t.formula ? `<div class="ex-f">${esc(t.formula)}</div>` : ''}
-    ${t.example ? `<p class="gl-ex">✏️ ${esc(t.example)}</p>` : ''}
+    ${t.formula ? `<div class="fm-f">${formulaHTML(esc(t.formula))}</div>` : ''}
+    ${t.example ? `<p class="gl-ex">${ICON.edit} ${esc(t.example)}</p>` : ''}
     ${
       full && t.see?.length
         ? `<p class="gl-see">İlgili: ${t.see
@@ -51,7 +52,7 @@ function termCard(t, { full = true } = {}) {
             .join(', ')}</p>`
         : ''
     }
-    ${t.lesson && lessonTitle(t.lesson) ? `<button type="button" class="small" data-open-lesson="${t.lesson}">📘 ${esc(lessonTitle(t.lesson))}</button>` : ''}
+    ${t.lesson && lessonTitle(t.lesson) ? `<button type="button" class="small" data-open-lesson="${t.lesson}">${ICON.book} ${esc(lessonTitle(t.lesson))}</button>` : ''}
   </div>`;
 }
 
@@ -67,7 +68,7 @@ function showTermIn(id) {
 export function openGlossary(id) {
   const m = ensureModal();
   m.innerHTML = `<div class="modal-card gl-modal" role="dialog" aria-modal="true" aria-label="Sözlük">
-    <div class="modal-head"><h2>📖 Elektronik sözlüğü <span class="muted">${TERMS.length} terim</span></h2><button class="ds-close" title="Kapat (Esc)">✕</button></div>
+    <div class="modal-head"><h2>${ICON.book} Elektronik sözlüğü <span class="muted">${TERMS.length} terim</span></h2><button class="ds-close" title="Kapat (Esc)">${ICON.close}</button></div>
     <div class="gl-wrap">
       <div class="gl-side"><input type="search" class="gl-search" placeholder="Ara: direnç, PWM, kirchhoff…" aria-label="Sözlükte ara"/><div class="gl-list"></div></div>
       <div class="gl-detail"></div>
@@ -105,8 +106,8 @@ export function formulasHTML() {
 export function openFormulas({ print } = {}) {
   const m = ensureModal();
   m.innerHTML = `<div class="modal-card gl-modal fm-modal" role="dialog" aria-modal="true" aria-label="Formül kartları">
-    <div class="modal-head"><h2>🧾 Formül kartları <span class="muted">${FORMULAS.length} formül</span></h2>
-      <div><button type="button" class="small" data-print="1">🖨 Yazdır / PDF</button> <button class="ds-close" title="Kapat (Esc)">✕</button></div></div>
+    <div class="modal-head"><h2>${ICON.file} Formül kartları <span class="muted">${FORMULAS.length} formül</span></h2>
+      <div><button type="button" class="small" data-print="1">${ICON.print} Yazdır / PDF</button> <button class="ds-close" title="Kapat (Esc)">${ICON.close}</button></div></div>
     <div class="fm-body">${formulasHTML()}</div></div>`;
   m.querySelector('[data-print]').addEventListener('click', () => print?.(formulasHTML()));
   m.hidden = false;
@@ -145,7 +146,7 @@ export function installTermPopovers(root = document) {
       });
       window.addEventListener('keydown', (ev) => ev.key === 'Escape' && hidePop());
     }
-    pop.innerHTML = `${termCard(t, { full: false })}<button type="button" class="small link" data-more="1">Sözlükte aç →</button>`;
+    pop.innerHTML = `${termCard(t, { full: false })}<button type="button" class="small link" data-more="1">Sözlükte aç</button>`;
     pop.querySelector('[data-more]').onclick = () => {
       hidePop();
       openGlossary(t.id);

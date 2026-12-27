@@ -1,6 +1,7 @@
 // Anlatım blokları: dersler ve Elektrikçinin El Kitabı aynı içerik biçimini kullanır.
 // Blok türleri: h, p, list, steps, code, formula(+where), fig(+caption), box(+title,text), table{head,rows},
 // example{title,q,given,steps,result}, recap[], check[{q,a}], calc{title,inputs[{k,label,v,unit}],out(vals)}
+import { ICON } from './icons.js';
 import { autoLink } from '../lessons/glossary.js';
 import { formulaHTML, inline, whereList } from './formula.js';
 
@@ -24,7 +25,7 @@ export function md(s) {
 /** Çözümlü örnek: soru ve verilenler açık, çözüm "Çözümü göster" ile açılır */
 function exampleHTML(e, seen) {
   const given = e.given ? `<div class="g"><b>Verilenler:</b> ${md(Array.isArray(e.given) ? e.given.join(' · ') : e.given)}</div>` : '';
-  return `<div class="ls-ex"><b>✏️ ${esc(e.title || 'Çözümlü örnek')}</b><div class="q">${autoLink(md(e.q || ''), seen)}</div>${given}<details><summary>Çözümü göster</summary><ol>${(e.steps || []).map((x) => `<li>${md(x)}</li>`).join('')}</ol>${e.result ? `<div class="r"><b>Sonuç:</b> ${md(e.result)}</div>` : ''}</details></div>`;
+  return `<div class="ls-ex"><b>${ICON.edit} ${esc(e.title || 'Çözümlü örnek')}</b><div class="q">${autoLink(md(e.q || ''), seen)}</div>${given}<details><summary>Çözümü göster</summary><ol>${(e.steps || []).map((x) => `<li>${md(x)}</li>`).join('')}</ol>${e.result ? `<div class="r"><b>Sonuç:</b> ${md(e.result)}</div>` : ''}</details></div>`;
 }
 
 /** Anlatımın kelime sayısı (okuma süresi tahmini için) */
@@ -40,28 +41,28 @@ export function theoryWords(theory) {
 }
 
 export const BOX = {
-  tip: ['💡', 'İpucu'],
-  warn: ['⚠️', 'Dikkat'],
-  life: ['🌍', 'Günlük hayatta'],
-  note: ['📌', 'Not'],
-  example: ['✏️', 'Çözümlü örnek'],
-  history: ['📜', 'Biraz tarih'],
-  mistake: ['🚫', 'Sık yapılan hata'],
-  design: ['🛠️', 'Tasarım problemi'],
-  read: ['📚', 'İleri okuma'],
+  tip: [ICON.bulb, 'İpucu'],
+  warn: [ICON.warn, 'Dikkat'],
+  life: [ICON.home, 'Günlük hayatta'],
+  note: [ICON.note, 'Not'],
+  example: [ICON.edit, 'Çözümlü örnek'],
+  history: [ICON.clock, 'Biraz tarih'],
+  mistake: [ICON.close, 'Sık yapılan hata'],
+  design: [ICON.ruler, 'Tasarım problemi'],
+  read: [ICON.book, 'İleri okuma'],
 };
 
 /** Blok dizisini HTML'e çevirir. idp: başlık kimliği öneki (içindekiler bağlantıları için). */
 /** Şeklin köşesindeki yazdır düğmesi (tıklamayı main.js dinler; baskı ve PDF'te gizli) */
-export const FIG_PRINT = '<button type="button" class="fig-print" title="Grafiği yazdır" aria-label="Grafiği yazdır">🖨</button>';
+export const FIG_PRINT = '<button type="button" class="fig-print" title="Grafiği yazdır" aria-label="Grafiği yazdır">' + ICON.print + '</button>';
 
 export function blocksHTML(blocks, seen = new Set(), idp = 'ls-h') {
   return blocks
     .map((b, i) => {
       if (b.h) return `<h3 id="${idp}${i}">${md(b.h)}</h3>`;
       if (b.example) return exampleHTML(b.example, seen);
-      if (b.recap) return `<div class="ls-recap"><b>📌 Özet</b><ul>${b.recap.map((x) => `<li>${autoLink(md(x), seen)}</li>`).join('')}</ul></div>`;
-      if (b.check) return `<div class="ls-self"><b>🧠 Kendini sına</b><div class="hint">Önce kendin cevapla, sonra aç. Puanlanmaz.</div>${b.check.map((c, k) => `<details><summary><span class="n">${k + 1}</span>${md(c.q)}</summary><div class="a">${md(c.a)}</div></details>`).join('')}</div>`;
+      if (b.recap) return `<div class="ls-recap"><b>${ICON.list} Özet</b><ul>${b.recap.map((x) => `<li>${autoLink(md(x), seen)}</li>`).join('')}</ul></div>`;
+      if (b.check) return `<div class="ls-self"><b>${ICON.help} Kendini sına</b><div class="hint">Önce kendin cevapla, sonra aç. Puanlanmaz.</div>${b.check.map((c, k) => `<details><summary><span class="n">${k + 1}</span>${md(c.q)}</summary><div class="a">${md(c.a)}</div></details>`).join('')}</div>`;
       if (b.p) return `<p>${autoLink(md(b.p), seen)}</p>`;
       if (b.list) return `<ul>${b.list.map((x) => `<li>${autoLink(md(x), seen)}</li>`).join('')}</ul>`;
       if (b.steps) return `<ol>${b.steps.map((x) => `<li>${md(x)}</li>`).join('')}</ol>`;
@@ -78,7 +79,7 @@ export function blocksHTML(blocks, seen = new Set(), idp = 'ls-h') {
           .map((r) => `<tr>${r.map((c) => `<td>${md(String(c))}</td>`).join('')}</tr>`)
           .join('')}</tbody></table></div>`;
       if (b.calc)
-        return `<div class="ls-calc" data-calc="${i}"><b>🧮 ${esc(b.calc.title || 'Hesap aracı')}</b><div class="ls-calc-in">${b.calc.inputs
+        return `<div class="ls-calc" data-calc="${i}"><b>${ICON.build} ${esc(b.calc.title || 'Hesap aracı')}</b><div class="ls-calc-in">${b.calc.inputs
           .map((p) =>
             p.options
               ? `<label>${esc(p.label)}<span><select data-k="${p.k}">${p.options.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(p.v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></span></label>`

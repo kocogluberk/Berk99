@@ -592,7 +592,13 @@ function piDistance() {
   W(P(b, '5V'), P(us, 'VCC'), 'red');
   W(P(b, 'GND'), P(us, 'GND'), 'black');
   W(P(b, 'GPIO23'), P(us, 'TRIG'), 'yellow');
-  W(P(b, 'GPIO24'), P(us, 'ECHO'), 'green');
+  // ECHO 5 V verir, GPIO en çok 3,3 V kaldırır: 1 kΩ / 2 kΩ bölücü ile ≈ 3,3 V'a iner
+  const top = c.addComponent('resistor', { resistance: 1000 }, { x: -11, z: -8 });
+  const low = c.addComponent('resistor', { resistance: 2000 }, { x: -11, z: -4 });
+  W(P(us, 'ECHO'), { id: top.id, t: 0 }, 'green');
+  W({ id: top.id, t: 1 }, P(b, 'GPIO24'), 'green');
+  W({ id: top.id, t: 1 }, { id: low.id, t: 1 }, 'green');
+  W({ id: low.id, t: 0 }, P(b, 'GND'), 'black');
   W(P(b, 'GPIO17'), { id: r.id, t: 0 }, 'orange');
   W({ id: r.id, t: 1 }, { id: led.id, t: 0 }, 'orange');
   W({ id: led.id, t: 1 }, P(b, 'GND'), 'black');

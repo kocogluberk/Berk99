@@ -10,6 +10,7 @@ import { mountPcb3d } from './pcb-3d.js';
 import { pcbToJSON } from '../pcb/store.js';
 import { courtOf } from '../pcb/footprints.js';
 import { isPowerNet } from '../pcb/netlist.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const f2 = (v) => (Math.round(v * 100) / 100).toString().replace('.', ',');
@@ -83,39 +84,39 @@ export class PcbEditor {
     const t = this.t;
     modal.innerHTML = `
       <div class="modal-card pcb-card" role="dialog" aria-modal="true" aria-label="${t('PCB tasarımı')}">
-        <div class="modal-head"><div><h2>🟩 ${t('PCB tasarımı')}</h2><p class="muted">${t('Devreni üretilebilir baskı devre kartına dönüştür: yerleştir, yönlendir, denetle, Gerber indir.')}</p></div><button type="button" class="ds-close" title="${t('Kapat (Esc)')}">✕</button></div>
+        <div class="modal-head"><div><h2>${ICON.pcb} ${t('PCB tasarımı')}</h2><p class="muted">${t('Devreni üretilebilir baskı devre kartına dönüştür: yerleştir, yönlendir, denetle, Gerber indir.')}</p></div><button type="button" class="ds-close" title="${t('Kapat (Esc)')}">${ICON.close}</button></div>
         <div class="pcb-bar">
-          <button type="button" class="small pcb-place" title="${t('Parçaları bağlantılarına göre yeniden yerleştir')}">▦ ${t('Otomatik yerleştir')}</button>
-          <button type="button" class="small primary pcb-route" title="${t('İki katmanlı otomatik yönlendirme')}">⤳ ${t('Otomatik yönlendir')}</button>
-          <button type="button" class="small pcb-clear" title="${t('Bütün yolları ve via’ları sil')}">✕ ${t('Yolları sil')}</button>
+          <button type="button" class="small pcb-place" title="${t('Parçaları bağlantılarına göre yeniden yerleştir')}">${ICON.layout} ${t('Otomatik yerleştir')}</button>
+          <button type="button" class="small primary pcb-route" title="${t('İki katmanlı otomatik yönlendirme')}">${ICON.wire} ${t('Otomatik yönlendir')}</button>
+          <button type="button" class="small pcb-clear" title="${t('Bütün yolları ve via’ları sil')}">${ICON.close} ${t('Yolları sil')}</button>
           <span class="pcb-sep"></span>
           <div class="pcb-seg" role="group" aria-label="${t('Araç')}">
-            <button type="button" data-tool="select" title="${t('Seç / taşı (parçayı sürükle, R ile döndür)')}">↖ ${t('Seç')}</button>
-            <button type="button" data-tool="track" title="${t('Elle yol çiz: pedden başla, tıklayarak ilerle; V katman değiştirir, Esc bitirir')}">✎ ${t('Yol çiz')}</button>
+            <button type="button" data-tool="select" title="${t('Seç / taşı (parçayı sürükle, R ile döndür)')}">${ICON.select} ${t('Seç')}</button>
+            <button type="button" data-tool="track" title="${t('Elle yol çiz: pedden başla, tıklayarak ilerle; V katman değiştirir, Esc bitirir')}">${ICON.edit} ${t('Yol çiz')}</button>
           </div>
           <div class="pcb-seg" role="group" aria-label="${t('Katman')}">
             <button type="button" data-layer="both">${t('İkisi')}</button>
             <button type="button" data-layer="F" title="${t('Üst bakır (kırmızı)')}">${t('Üst')}</button>
             <button type="button" data-layer="B" title="${t('Alt bakır (mavi)')}">${t('Alt')}</button>
           </div>
-          <button type="button" class="small pcb-rot" title="${t('Seçili parçayı döndür (R)')}">⟳</button>
-          <button type="button" class="small pcb-fit" title="${t('Kartı sığdır')}">⤢</button>
+          <button type="button" class="small pcb-rot" title="${t('Seçili parçayı döndür (R)')}">${ICON.rotate}</button>
+          <button type="button" class="small pcb-fit" title="${t('Kartı sığdır')}">${ICON.fit}</button>
         </div>
         <div class="pcb-body">
           <div class="pcb-canvas">
             <svg class="pcb-svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
             <div class="pcb-stale" hidden></div>
             <div class="pcb-hint muted"></div>
-            <div class="pcb-3d" hidden><div class="pcb-3d-view"></div><button type="button" class="small pcb-3d-close">✕ ${t('2B’ye dön')}</button></div>
+            <div class="pcb-3d" hidden><div class="pcb-3d-view"></div><button type="button" class="small pcb-3d-close">${ICON.close} ${t('2B’ye dön')}</button></div>
           </div>
           <aside class="pcb-side">
             <div class="pcb-stats"></div>
             <div class="pcb-out">
-              <button type="button" class="small primary pcb-gerber" title="${t('Üreticiye (JLCPCB, PCBWay …) yüklenebilir Gerber + delik dosyaları')}">⬇ ${t('Gerber indir (.zip)')}</button>
-              <button type="button" class="small pcb-svgout">⬇ ${t('PCB SVG')}</button>
-              <button type="button" class="small pcb-kicad" title="${t('Şema ve kart KiCad 7 ve üstünde açılır')}">⬇ ${t('KiCad projesi (.zip)')}</button>
-              <button type="button" class="small pcb-pnp" title="${t('Dizgi makinesi için parça konumları')}">⬇ ${t('Dizgi dosyası (CSV)')}</button>
-              <button type="button" class="small pcb-3dbtn">🧊 ${t('3B önizleme')}</button>
+              <button type="button" class="small primary pcb-gerber" title="${t('Üreticiye (JLCPCB, PCBWay …) yüklenebilir Gerber + delik dosyaları')}">${ICON.download} ${t('Gerber indir (.zip)')}</button>
+              <button type="button" class="small pcb-svgout">${ICON.download} ${t('PCB SVG')}</button>
+              <button type="button" class="small pcb-kicad" title="${t('Şema ve kart KiCad 7 ve üstünde açılır')}">${ICON.download} ${t('KiCad projesi (.zip)')}</button>
+              <button type="button" class="small pcb-pnp" title="${t('Dizgi makinesi için parça konumları')}">${ICON.download} ${t('Dizgi dosyası (CSV)')}</button>
+              <button type="button" class="small pcb-3dbtn">${ICON.cube} ${t('3B önizleme')}</button>
             </div>
             <label class="pcb-color">${t('Lehim maskesi')} <select class="pcb-mask">${Object.keys(MASK)
               .map((k) => `<option value="${k}">${t(COLOR_NAMES[k])}</option>`)
@@ -327,7 +328,7 @@ export class PcbEditor {
     this.svg.innerHTML = `${pcbSvg(d, { layer: this.layer, ratsnest: this.ratsnest || [], drc: this.drc || [], hiNet: this.hiNet, selTrack })}<g class="pcb-hits">${parts}</g>${draft}`;
     const st = this.$('.pcb-stale');
     st.hidden = !d.stale;
-    if (d.stale) st.innerHTML = `⚠ ${esc(this.t('Devre değişti: yerleşimi koru ve yeniden yönlendir.'))} <button type="button" class="small">${esc(this.t('Yeniden yönlendir'))}</button>`;
+    if (d.stale) st.innerHTML = `${ICON.warn} ${esc(this.t('Devre değişti: yerleşimi koru ve yeniden yönlendir.'))} <button type="button" class="small">${esc(this.t('Yeniden yönlendir'))}</button>`;
     st.querySelector('button')?.addEventListener('click', () => this.route());
   }
 
@@ -354,7 +355,7 @@ export class PcbEditor {
       .join('');
     this.$('.pcb-drc').innerHTML = drcList || `<li class="ok">✓ ${esc(t('Sorun yok: kart üretime hazır.'))}</li>`;
     this.$('.pcb-nets').innerHTML = nets
-      .map((n) => `<li data-net="${esc(n.name)}" class="${this.hiNet === n.name ? 'on' : ''}"><b>${esc(n.name)}</b> <span class="muted">${n.pins.length} ${t('pin')}</span>${bad.has(n.name) ? ' <span class="warn">⚠</span>' : ' <span class="ok">✓</span>'}</li>`)
+      .map((n) => `<li data-net="${esc(n.name)}" class="${this.hiNet === n.name ? 'on' : ''}"><b>${esc(n.name)}</b> <span class="muted">${n.pins.length} ${t('pin')}</span>${bad.has(n.name) ? ' <span class="warn">' + ICON.warn + '</span>' : ' <span class="ok">✓</span>'}</li>`)
       .join('');
   }
 

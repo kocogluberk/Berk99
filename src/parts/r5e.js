@@ -7,6 +7,7 @@
 // Dışa aktarımlar kayıt dosyalarına bağlıdır (parts/index.js, datasheets.js, prices.js, i18n.js, ui/library.js).
 import { clamp, stampNumeric, softmin, softmax } from './util.js';
 import { row, power, inputOf, drive } from './v9.js';
+import { TCA, LS } from './i2c.js';
 import { wifiNet, hostOf, hostByIp, allocIp, WL, request } from '../mcu/wifi.js';
 
 const CAT = 'Modüller';
@@ -1293,8 +1294,6 @@ const SIM800 = uartPart({
 
 // ---------------------------------------------------------------- BSS138 çift yönlü seviye dönüştürücü (4 kanal)
 
-const LS = { LV: 2, GND: 3, HV: 8, GND2: 9 };
-const LS_CH = [[0, 6], [1, 7], [4, 10], [5, 11]]; // [LVx, HVx]
 const BSS = { vt: 1.3, k: 0.33 }; // BSS138: Vth ≈ 1,3 V, Rds(on) ≈ 1,5 Ω @ Vgs 3,3 V
 /** Simetrik MOSFET kanal akımı (savak → kaynak) + gövde diyotu (kaynak → savak) */
 export function bssCurrent(vg, vs, vd) {
@@ -1317,7 +1316,7 @@ const LEVELSHIFT = {
   stamp(ctx, c, st, e) {
     const n = e.nodes;
     ctx.g(n[LS.GND], n[LS.GND2], 1 / 0.01);
-    for (const [l, h] of LS_CH) {
+    for (const [l, h] of LS.CH) {
       ctx.g(n[LS.LV], n[l], 1 / 10000);
       ctx.g(n[LS.HV], n[h], 1 / 10000);
       if (n[l] < -1 || n[h] < -1 || n[LS.LV] < -1) continue; // boştaki uç: kanal akımı yok
@@ -1331,7 +1330,7 @@ const LEVELSHIFT = {
     const g = S.v(LS.GND);
     const lv = S.floating(LS.LV) ? 0 : S.v(LS.LV) - g;
     const hv = S.floating(LS.HV) ? 0 : S.v(LS.HV) - g;
-    const ch = LS_CH.map(([l, h]) => [S.floating(l) ? null : S.v(l) - g, S.floating(h) ? null : S.v(h) - g]);
+    const ch = LS.CH.map(([l, h]) => [S.floating(l) ? null : S.v(l) - g, S.floating(h) ? null : S.v(h) - g]);
     return { V: hv, I: 0, P: 0, lv, hv, ch };
   },
   warn(c, st, r) {
@@ -1345,7 +1344,6 @@ const LEVELSHIFT = {
 
 // ---------------------------------------------------------------- TCA9548A I2C çoklayıcı
 
-export const TCA = { VIN: 0, GND: 1, SDA: 2, SCL: 3, RST: 4, A0: 5, A1: 6, A2: 7, sd: (ch) => 8 + 2 * ch, sc: (ch) => 9 + 2 * ch };
 /** A0–A2 uçlarının seviyesine göre adres (kartta 10 kΩ çekme dirençleri: boşta 0) */
 export function tcaAddr(sim, c) {
   let a = 0x70;
@@ -1385,36 +1383,17 @@ const TCA9548 = {
     const V = power(S, TCA.VIN, TCA.GND);
     return { V, I: 0, P: 0, mask: st.mask || 0 };
   },
+  // RST LOW ya da besleme kesildi: kontrol kaydı sıfırlanır, bütün kanallar kapanır
+  commit(c, st, S) {
+    if (!st.mask) return;
+    const V = power(S, TCA.VIN, TCA.GND);
+    if (V < 1.65 || (!S.floating(TCA.RST) && S.v(TCA.RST) - S.v(TCA.GND) < 0.3 * V)) st.mask = 0;
+  },
   warn(c, st, r) {
     if (r.V > 5.5) return `${c.label}: besleme ${F(r.V, 1)} V — TCA9548A en çok 5,5 V.`;
     return null;
   },
 };
-
-/**
- * Modülün (sdaT/sclT uçları) I2C hattı bu karta doğrudan ya da açık bir TCA9548A kanalı üzerinden bağlı mı?
- * i2cBoard: parts/modules.js'teki doğrudan bulucu. Dönüş: { board, via: mux|null, ch }
- */
-export function i2cRoute(sim, comp, sdaT, sclT, i2cBoard, boardId) {
-  const direct = i2cBoard(sim, comp, sdaT, sclT);
-  if (direct && direct.board.id === boardId) return { board: direct.board, via: null, ch: null };
-  const sda = netOf(sim, comp, sdaT);
-  const scl = netOf(sim, comp, sclT);
-  if (sda == null || scl == null) return null;
-  for (const m of sim.circuit.components) {
-    if (m.type !== 'tca9548a' || supplyOf(sim, m) < 1.65) continue;
-    const up = i2cBoard(sim, m, TCA.SDA, TCA.SCL);
-    if (!up || up.board.id !== boardId) continue;
-    const mask = stOf(sim, m).mask || 0;
-    for (let ch = 0; ch < 8; ch++) {
-      if (netOf(sim, m, TCA.sd(ch)) === sda && netOf(sim, m, TCA.sc(ch)) === scl) {
-        if (mask & (1 << ch)) return { board: up.board, via: m, ch };
-        return { board: null, via: m, ch, closed: true };
-      }
-    }
-  }
-  return null;
-}
 
 // ---------------------------------------------------------------- PCF8574 8 bit I2C G/Ç genişletici
 

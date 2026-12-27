@@ -100,6 +100,22 @@ export function clamp(v, a, b) {
 }
 
 /**
+ * Ultrasonik sensörün ECHO çıkışı (≈ 100 Ω): boşta LOW, yankı darbesi boyunca besleme gerilimi.
+ * st.echo = { t0, t1 }: ölçüm yapan kütüphane yazar (mcu/libs.js). Darbe, bittiği anı gören ilk adım işlenince
+ * (echoDone) silinir; böylece adımdan kısa darbe de devrede en az bir adım HIGH görünür.
+ */
+export function echoOut(ctx, st, echo, vcc, gnd) {
+  const e = st.echo;
+  if (e) e.at = ctx.time;
+  ctx.g(echo, e && e.at > e.t0 ? vcc : gnd, 1 / 100);
+}
+
+/** ECHO veren parçanın commit'i: bitmiş ve çözüme girmiş darbeyi sil. */
+export function echoDone(c, st) {
+  if (st.echo && st.echo.at >= st.echo.t1) st.echo = null;
+}
+
+/**
  * Sayısal türevli genel doğrusal olmayan eleman damgası.
  * fn(v[]) → I[]: her düğümden elemana giren akımlar (toplamı 0 olmalı).
  */

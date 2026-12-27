@@ -8,12 +8,15 @@ import { loadLessonExtra } from '../labs/index.js';
 import { reportHTML } from './projects-panel.js';
 import { drawExam, gradeExam, examPool, PASS } from '../lessons/exams.js';
 import { BADGES, summarize, earnedBadges, skillMap, certificateHTML } from './progress.js';
+import { ICON } from './icons.js';
 
 export { LESSONS, md, theoryWords };
 
 const KEY = 'devre3b.lessons.v5';
 const OPEN_KEY = 'devre3b.lessons.openLevels';
-export const LEVEL_ICONS = ['', '🔌', '⚖️', '🧩', '🔺', '〰️', '🔢', '💻', '📡', '🌐', '🔋', '📐', '🚀', '🔥', '🧮', '⏱️', '🌀', '🔬', '📶', '🎛️', '🤖', '🛩️', '📏', '📈', '🧲', '⚙️', '⚡', '🎚️', '🔣', '🕸️', '🧠', '🖥️', '📻'];
+// Seviye simgeleri (seviye numarasına göre)
+const LEVEL_ICON_NAMES = ' bolt scale resistor diode sine chart code gauge globe battery ruler tools iron opamp decay sine diode opamp gate robot drone probe pulse magnet motor bolt sliders gate schematic sigma parts antenna'.split(' ');
+export const levelIcon = (n) => ICON[LEVEL_ICON_NAMES[n]] || ICON.lessons;
 
 function load() {
   try {
@@ -35,7 +38,7 @@ export function parseNum(s) {
   return Number(t);
 }
 
-const KIND_TAG = { do: '🔧 Kur / yap', measure: '📏 Ölç', calc: '🧮 Hesapla', observe: '👀 Gözlemle', predict: '🤔 Tahmin et' };
+const KIND_TAG = { do: 'Kur / yap', measure: 'Ölç', calc: 'Hesapla', observe: 'Gözlemle', predict: 'Tahmin et' };
 export class LessonPanel {
   /**
    * @param root kök eleman
@@ -61,7 +64,7 @@ export class LessonPanel {
         this.progress.__badges = now;
         for (const id of fresh) {
           const b = BADGES.find((x) => x.id === id);
-          this.opts.toast?.(`🏅 Yeni rozet: ${b.icon} ${b.title}`, 'ok');
+          this.opts.toast?.(`Yeni rozet: ${b.icon} ${b.title}`, 'ok');
         }
       }
     } catch {
@@ -135,6 +138,15 @@ export class LessonPanel {
     this.root.scrollTop = 0;
   }
 
+  /** Boş tezgâh kartından: uygulama sekmesine geçip dersin başlangıç devresini kurar */
+  loadSetup() {
+    if (this.tab !== 'practice') {
+      this.tab = 'practice';
+      this.render();
+    }
+    this.root.querySelector('.ls-load')?.click();
+  }
+
   // ---------------------------------------------------------------- görünümler
 
   render() {
@@ -166,7 +178,7 @@ export class LessonPanel {
   challengesHTML() {
     const stars = CHALLENGES.reduce((a, c) => a + this.chStars(c.id), 0);
     return `<section class="ls-level ch-sec">
-      <div class="ls-lvtitle"><span class="ls-badge ch">🎯 Görevler</span><b>Tasarım görevleri</b><span class="ls-count">★ ${stars}/${CHALLENGES.length * 3}</span></div>
+      <div class="ls-lvtitle"><span class="ls-badge ch">${ICON.target} Görevler</span><b>Tasarım görevleri</b><span class="ls-count">★ ${stars}/${CHALLENGES.length * 3}</span></div>
       <p class="hint">Hazır adım yok: problemi oku, devreyi <b>kendin tasarla</b>. Program devrenin bir kopyası üzerinde test tezgâhı kurar (ışığı değiştirir, anahtarlara basar, potu çevirir) ve 1–3 yıldız verir.</p>
       <div class="ls-cards">${CHALLENGES.map((c) => {
         const st = this.chStars(c.id);
@@ -181,14 +193,14 @@ export class LessonPanel {
 
   badgeStripHTML() {
     const got = new Set(earnedBadges(this.summary()).map((b) => b.id));
-    return `<div class="bd-strip"><div class="bd-icons">${BADGES.map((b) => `<span class="bd ${got.has(b.id) ? 'on' : ''}" title="${esc(b.title)} — ${esc(b.desc)}">${b.icon}</span>`).join('')}</div>
-      <button type="button" class="small ls-awards">🏅 Başarılar, beceri haritası ve sertifika (${got.size}/${BADGES.length})</button></div>`;
+    return `<div class="bd-strip">${got.size ? `<div class="bd-icons">${BADGES.filter((b) => got.has(b.id)).map((b) => `<span class="bd on" title="${esc(b.title)} — ${esc(b.desc)}">${b.icon}</span>`).join('')}</div>` : ''}
+      <button type="button" class="small ls-awards">${ICON.medal} Başarılar ve sertifika <span class="muted">${got.size}/${BADGES.length}</span></button></div>`;
   }
 
   examButtonHTML(n) {
     const e = this.progress.__exam?.[n];
     const label = e ? `${e.passed ? '✓' : '✗'} %${Math.round(e.best * 100)}` : 'Sınav';
-    return `<button type="button" class="small ls-exam ${e?.passed ? 'ok' : ''}" data-exam="${n}" title="Seviye ${n} sınavı: ${examPool(n).length} soruluk havuzdan 10 soru, geçme notu %${PASS * 100}">📝 ${label}</button>`;
+    return `<button type="button" class="small ls-exam ${e?.passed ? 'ok' : ''}" data-exam="${n}" title="Seviye ${n} sınavı: ${examPool(n).length} soruluk havuzdan 10 soru, geçme notu %${PASS * 100}">${ICON.exam} ${label}</button>`;
   }
 
   startExam(n) {
@@ -203,10 +215,10 @@ export class LessonPanel {
     const lv = LEVELS.find((v) => v.n === ex.level);
     const r = ex.result;
     this.root.innerHTML = `
-      <div class="ls-top"><button type="button" class="small ls-back">← Dersler</button><span class="ls-badge lv${ex.level}">Seviye ${ex.level} sınavı</span></div>
-      <h2 class="ls-title">📝 ${esc(lv?.title || '')}</h2>
+      <div class="ls-top"><button type="button" class="small ls-back">${ICON.back} Dersler</button><span class="ls-badge lv${ex.level}">Seviye ${ex.level} sınavı</span></div>
+      <h2 class="ls-title">${ICON.exam} ${esc(lv?.title || '')}</h2>
       <p class="hint">${ex.qs.length} soru · geçme notu %${PASS * 100}. Bütün soruları cevapla, sonra “Bitir”e bas.</p>
-      ${r ? `<div class="ch-result ${r.passed ? 'ok' : 'bad'}"><div class="ch-rstars">${r.passed ? '🏅' : '📚'} %${Math.round(r.pct * 100)}</div><b>${r.right}/${r.total} doğru — ${r.passed ? 'Tebrikler, seviyeyi geçtin!' : 'Geçme notu %70. Yanlışlarını incele, dersleri tekrar et ve yeniden dene.'}</b></div>` : ''}
+      ${r ? `<div class="ch-result ${r.passed ? 'ok' : 'bad'}"><div class="ch-rstars">%${Math.round(r.pct * 100)}</div><b>${r.right}/${r.total} doğru — ${r.passed ? 'Tebrikler, seviyeyi geçtin!' : 'Geçme notu %70. Yanlışlarını incele, dersleri tekrar et ve yeniden dene.'}</b></div>` : ''}
       <ol class="ex-list">${ex.qs
         .map((q, i) => {
           const a = ex.answers[i];
@@ -219,7 +231,7 @@ export class LessonPanel {
             .join('')}</div>${r ? `<div class="ls-why"><b>${a === q.answer ? '✓' : '✗'}</b> ${md(q.explain || '')}${q.from ? ` <span class="muted">(${esc(q.from)})</span>` : ''}</div>` : ''}</li>`;
         })
         .join('')}</ol>
-      <div class="ch-actions">${r ? '<button type="button" class="primary small ex-again">🔁 Yeni sorularla tekrar</button>' : `<button type="button" class="primary small ex-finish" ${Object.keys(ex.answers).length < ex.qs.length ? 'disabled' : ''}>Bitir (${Object.keys(ex.answers).length}/${ex.qs.length})</button>`}</div>`;
+      <div class="ch-actions">${r ? '<button type="button" class="primary small ex-again">' + ICON.reset + ' Yeni sorularla tekrar</button>' : `<button type="button" class="primary small ex-finish" ${Object.keys(ex.answers).length < ex.qs.length ? 'disabled' : ''}>Bitir (${Object.keys(ex.answers).length}/${ex.qs.length})</button>`}</div>`;
     this.root.querySelector('.ls-back').onclick = () => {
       this.view = 'home';
       this.render();
@@ -250,8 +262,8 @@ export class LessonPanel {
     const rows = skillMap(S);
     const stars = Object.values(S.ch).reduce((a, b) => a + b, 0);
     this.root.innerHTML = `
-      <div class="ls-top"><button type="button" class="small ls-back">← Dersler</button><span class="ls-badge ch">🏅 Başarılar</span></div>
-      <h2 class="ls-title">🏅 Başarılar ve beceri haritası</h2>
+      <div class="ls-top"><button type="button" class="small ls-back">${ICON.back} Dersler</button><span class="ls-badge ch">${ICON.medal} Başarılar</span></div>
+      <h2 class="ls-title">${ICON.medal} Başarılar ve beceri haritası</h2>
       <h3 class="aw-h">Beceri haritası</h3>
       <div class="sk-map">${rows
         .map(
@@ -260,13 +272,13 @@ export class LessonPanel {
           <span class="sk-ex ${r.exam?.passed ? 'ok' : ''}">${r.exam ? `${r.exam.passed ? '✓' : '✗'} %${Math.round(r.exam.best * 100)}` : 'sınav —'}</span></div>`,
         )
         .join('')}
-        <div class="sk-row"><span class="ls-badge ch">🎯</span><span class="sk-t">Tasarım görevleri</span><span class="sk-bar"><span style="width:${(stars / (CHALLENGES.length * 3)) * 100}%"></span></span><span class="sk-n">★ ${stars}/${CHALLENGES.length * 3}</span><span></span></div>
+        <div class="sk-row"><span class="ls-badge ch">${ICON.target}</span><span class="sk-t">Tasarım görevleri</span><span class="sk-bar"><span style="width:${(stars / (CHALLENGES.length * 3)) * 100}%"></span></span><span class="sk-n">★ ${stars}/${CHALLENGES.length * 3}</span><span></span></div>
       </div>
       <h3 class="aw-h">Rozetler (${got.size}/${BADGES.length})</h3>
       <div class="bd-grid">${BADGES.map((b) => `<div class="bd-card ${got.has(b.id) ? 'on' : ''}"><span class="bd-ico">${b.icon}</span><b>${esc(b.title)}</b><small>${esc(b.desc)}</small></div>`).join('')}</div>
-      <h3 class="aw-h">📜 Başarı sertifikası</h3>
+      <h3 class="aw-h">${ICON.file} Başarı sertifikası</h3>
       <p class="hint">Tamamladığın dersleri, sınav notlarını ve rozetlerini içeren yazdırılabilir bir sertifika oluştur (PDF olarak kaydedebilirsin).</p>
-      <div class="cert-row"><input type="text" class="cert-name" maxlength="60" placeholder="Adın ve soyadın" value="${esc(this.progress.__name || '')}" aria-label="Sertifikadaki ad"/><button type="button" class="primary small cert-go" ${S.done.size ? '' : 'disabled title="Önce en az bir ders tamamla"'}>📜 Sertifika oluştur</button></div>`;
+      <div class="cert-row"><input type="text" class="cert-name" maxlength="60" placeholder="Adın ve soyadın" value="${esc(this.progress.__name || '')}" aria-label="Sertifikadaki ad"/><button type="button" class="primary small cert-go" ${S.done.size ? '' : 'disabled title="Önce en az bir ders tamamla"'}>${ICON.file} Sertifika oluştur</button></div>`;
     this.root.querySelector('.ls-back').onclick = () => {
       this.view = 'home';
       this.render();
@@ -285,13 +297,13 @@ export class LessonPanel {
     const r = this.chResult;
     const PART = { battery: 'Pil', dcsupply: 'Güç kaynağı', resistor: 'Direnç', led: 'LED', switch: 'Anahtar', potentiometer: 'Potansiyometre', zener: 'Zener', ams1117: 'AMS1117', capacitor: 'Kondansatör', electrolytic: 'Elektrolitik', ne555: 'NE555', ldr: 'LDR', npn: 'NPN', lm358: 'LM358', uno: 'Arduino Uno', motor: 'Motor', nmos: 'N-MOSFET', tip120: 'TIP120', diode: 'Diyot', schottky: 'Schottky', hc00: '74HC00 (NAND)', breadboard: 'Breadboard' };
     this.root.innerHTML = `
-      <div class="ls-top"><button type="button" class="small ls-back">← Dersler</button><span class="ls-badge ch">🎯 Tasarım görevi · ${'●'.repeat(c.difficulty)}${'○'.repeat(3 - c.difficulty)}</span></div>
+      <div class="ls-top"><button type="button" class="small ls-back">${ICON.back} Dersler</button><span class="ls-badge ch">${ICON.target} Tasarım görevi · ${'●'.repeat(c.difficulty)}${'○'.repeat(3 - c.difficulty)}</span></div>
       <h2 class="ls-title">${esc(c.title)} <span class="ch-best">${'★'.repeat(best)}${'☆'.repeat(3 - best)}</span></h2>
-      <div class="ls-box note"><b>📋 Problem</b><div>${md(c.brief)}</div></div>
-      ${c.drone ? '' : `<p class="ls-meta">🧰 İzin verilen parçalar: ${c.allowed.map((t) => `<span class="chip-s">${esc(PART[t] || t)}</span>`).join(' ')}</p>`}
+      <div class="ls-box note"><b>${ICON.list} Problem</b><div>${md(c.brief)}</div></div>
+      ${c.drone ? '' : `<p class="ls-meta">${ICON.wrench} İzin verilen parçalar: ${c.allowed.map((t) => `<span class="chip-s">${esc(PART[t] || t)}</span>`).join(' ')}</p>`}
       <div class="ch-actions">
-        <button type="button" class="primary small ch-start">⚡ Görevi başlat</button>
-        <button type="button" class="small ch-eval">✔ Değerlendir</button>
+        <button type="button" class="primary small ch-start">${ICON.bolt} Görevi başlat</button>
+        <button type="button" class="small ch-eval">${ICON.check} Değerlendir</button>
       </div>
       <p class="hint">${
         c.drone
@@ -309,7 +321,7 @@ export class LessonPanel {
           : ''
       }
       <details class="ls-hint"><summary>İpucu</summary>${md(c.hint)}</details>
-      ${c.lesson && LESSONS.some((l) => l.id === c.lesson) ? `<p><button type="button" class="small ch-lesson">📘 İlgili ders: ${esc(LESSONS.find((l) => l.id === c.lesson).title)}</button></p>` : ''}`;
+      ${c.lesson && LESSONS.some((l) => l.id === c.lesson) ? `<p><button type="button" class="small ch-lesson">${ICON.book} İlgili ders: ${esc(LESSONS.find((l) => l.id === c.lesson).title)}</button></p>` : ''}`;
     this.root.querySelector('.ls-back').onclick = () => {
       this.view = 'home';
       this.opts.setLibraryFilter?.(null);
@@ -329,7 +341,7 @@ export class LessonPanel {
       if ((c.robot || c.drone) && !this._robotWait) {
         // pistte başsız deneme birkaç saniye sürer: önce bildirimi göster
         this._robotWait = true;
-        this.opts.toast?.(c.drone ? '🛩 Drone başsız uçuşta deneniyor…' : '🤖 Robot pistte deneniyor…');
+        this.opts.toast?.(c.drone ? 'Drone başsız uçuşta deneniyor…' : 'Robot pistte deneniyor…');
         setTimeout(() => {
           this.root.querySelector('.ch-eval')?.click();
           this._robotWait = false;
@@ -342,7 +354,7 @@ export class LessonPanel {
         this.save();
         this.opts.onProgress?.();
       }
-      this.opts.toast?.(this.chResult.ok ? `🎯 ${'★'.repeat(this.chResult.stars)} Görev başarılı!` : 'Henüz olmadı; kontrol listesine bak.', this.chResult.ok ? 'ok' : 'bad');
+      this.opts.toast?.(this.chResult.ok ? `${'★'.repeat(this.chResult.stars)} Görev başarılı!` : 'Henüz olmadı; kontrol listesine bak.', this.chResult.ok ? 'ok' : 'bad');
       this.render();
     };
     const ll = this.root.querySelector('.ch-lesson');
@@ -369,13 +381,13 @@ export class LessonPanel {
         <div class="ls-hero-top">
           <svg class="ls-ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" class="ls-ring-bg"/><circle cx="36" cy="36" r="30" class="ls-ring-fg" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 36 36)"/><text x="36" y="40" text-anchor="middle">%${Math.round(pct * 100)}</text></svg>
           <div class="ls-hero-txt">
-            <h2>🎓 Öğretici simülasyon</h2>
+            <h2>Dersler</h2>
             <div class="ls-progtext">${done} / ${total} ders tamamlandı · ${LEVELS.length} seviye</div>
             <div class="ls-prog"><div style="width:${pct * 100}%"></div></div>
           </div>
         </div>
-        ${next ? `<button type="button" class="primary ls-continue" data-id="${next.id}"><span>${done ? 'Devam et' : 'Başla'}</span><b>${esc(next.title)}</b><i aria-hidden="true">→</i></button>` : '<div class="lesson-done">🏆 Tüm dersler bitti!</div>'}
-        <p class="hint">Her ders: <b>📖 Konu</b> → <b>🔧 Uygulama</b> (simülasyon kontrol eder) → <b>❓ Sınav</b> → <b>📝 Özet</b>.</p>
+        ${next ? `<button type="button" class="primary ls-continue" data-id="${next.id}"><span>${done ? 'Devam et' : 'Başla'}</span><b>${esc(next.title)}</b>${ICON.next}</button>` : '<div class="lesson-done">' + ICON.medal + ' Tüm dersler bitti!</div>'}
+        <p class="hint">Her derste konu anlatımı, simülasyonun kontrol ettiği uygulama, laboratuvar föyü, sınav ve özet var.</p>
         ${this.badgeStripHTML()}
       </div>
       ${TRACKS.map((tr) => {
@@ -384,14 +396,14 @@ export class LessonPanel {
         const tl = LESSONS.filter((l) => lvs.some((v) => v.n === l.level));
         const td = tl.filter((l) => this.isDone(l)).length;
         return `<section class="ls-track ls-track-${tr.id}" data-track="${tr.id}">
-          <h3 class="ls-track-h"><span aria-hidden="true">${tr.id === 'uni' ? '🎓' : '📘'}</span><b>${esc(tr.title)}</b><small>Seviye ${lvs[0].n}–${lvs[lvs.length - 1].n} · ${td}/${tl.length} ders</small></h3>
+          <h3 class="ls-track-h"><b>${esc(tr.title)}</b><small>Seviye ${lvs[0].n}–${lvs[lvs.length - 1].n} · ${td}/${tl.length} ders</small></h3>
           <p class="hint">${esc(tr.desc)}</p>
           ${lvs.map((lv) => {
         const ls = LESSONS.filter((l) => l.level === lv.n);
         const d = ls.filter((l) => this.isDone(l)).length;
         const isOpen = openLv.includes(lv.n);
         return `<details class="ls-level lv${lv.n}" data-lv="${lv.n}" ${isOpen ? 'open' : ''}>
-          <summary class="ls-lvtitle"><span class="ls-lvico" aria-hidden="true">${LEVEL_ICONS[lv.n] || '🎓'}</span><span class="ls-lvname"><small>Seviye ${lv.n}</small><b>${esc(lv.title)}</b><span class="ls-lvbar"><i style="width:${ls.length ? (d / ls.length) * 100 : 0}%"></i></span></span><span class="ls-count">${d}/${ls.length}</span>${this.examButtonHTML(lv.n)}<span class="ls-chev" aria-hidden="true">›</span></summary>
+          <summary class="ls-lvtitle"><span class="ls-lvico" aria-hidden="true">${levelIcon(lv.n)}</span><span class="ls-lvname"><small>Seviye ${lv.n}</small><b>${esc(lv.title)}</b><span class="ls-lvbar"><i style="width:${ls.length ? (d / ls.length) * 100 : 0}%"></i></span></span><span class="ls-count">${d}/${ls.length}</span>${this.examButtonHTML(lv.n)}<span class="ls-chev" aria-hidden="true">›</span></summary>
           <p class="hint">${md(lv.desc)}</p>
           <div class="ls-cards">${ls
             .map((l) => {
@@ -449,30 +461,30 @@ export class LessonPanel {
     const done = this.stepsDone(l);
     const q = this.quizScore(l);
     const tabs = [
-      ['theory', '📖 Konu'],
-      ['practice', `🔧 Uygulama ${done.size}/${l.steps.length}`],
-      ['lab', '🧪 Föy'],
-      ['quiz', `❓ Sınav${q.answered ? ` ${q.right}/${q.total}` : ''}`],
-      ['summary', '📝 Özet'],
+      ['theory', `${ICON.book} Konu`],
+      ['practice', `${ICON.wrench} Uygulama ${done.size}/${l.steps.length}`],
+      ['lab', `${ICON.flask} Föy`],
+      ['quiz', `${ICON.exam} Sınav${q.answered ? ` ${q.right}/${q.total}` : ''}`],
+      ['summary', `${ICON.list} Özet`],
     ];
     const prog = (done.size + q.answered) / Math.max(1, l.steps.length + q.total);
     this.root.innerHTML = `
       <div class="ls-top">
-        <button type="button" class="small ls-back">← Dersler</button>
+        <button type="button" class="small ls-back">${ICON.back} Dersler</button>
         <span class="ls-badge lv${l.level}">Seviye ${l.level} · ${esc(lv?.title || '')}</span>
       </div>
       <div class="ls-band lv${l.level}">
-        <span class="ls-lvico" aria-hidden="true">${LEVEL_ICONS[l.level] || '🎓'}</span>
+        <span class="ls-lvico" aria-hidden="true">${levelIcon(l.level)}</span>
         <div><h2 class="ls-title">${this.isDone(l) ? '✓ ' : ''}${esc(l.title)}</h2>
-        <div class="ls-meta">⏱ ${esc(l.duration || '')}${l.parts?.length ? ` · 🧰 ${l.parts.map(esc).join(', ')}` : ''}</div></div>
+        <div class="ls-meta">${ICON.clock} ${esc(l.duration || '')}${l.parts?.length ? ` · ${l.parts.map(esc).join(', ')}` : ''}</div></div>
       </div>
       <div class="ls-lprog" title="İlerleme"><i style="width:${(prog * 100).toFixed(0)}%"></i></div>
       ${l.goals?.length ? `<div class="ls-goals"><b>Bu derste öğreneceklerin</b><ul>${l.goals.map((g) => `<li>${md(g)}</li>`).join('')}</ul></div>` : ''}
       <div class="ls-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" aria-selected="${this.tab === k}" class="${this.tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
       <div class="ls-body">${this.tabHTML(l)}</div>
       <div class="ls-nav">
-        ${idx > 0 ? `<button type="button" class="small ls-prev">← ${esc(LESSONS[idx - 1].title)}</button>` : '<span></span>'}
-        ${idx < LESSONS.length - 1 ? `<button type="button" class="small ${this.isDone(l) ? 'primary' : ''} ls-next">${esc(LESSONS[idx + 1].title)} →</button>` : ''}
+        ${idx > 0 ? `<button type="button" class="small ls-prev">${ICON.back} ${esc(LESSONS[idx - 1].title)}</button>` : '<span></span>'}
+        ${idx < LESSONS.length - 1 ? `<button type="button" class="small ${this.isDone(l) ? 'primary' : ''} ls-next">${esc(LESSONS[idx + 1].title)}</button>` : ''}
       </div>`;
     this.root.querySelector('.ls-back').onclick = () => {
       this.view = 'home';
@@ -520,19 +532,19 @@ export class LessonPanel {
     // uzun anlatımlarda içindekiler şeridi ve tahmini okuma süresi
     const heads = (l.theory || []).map((b, i) => (b.h ? [i, b.h] : null)).filter(Boolean);
     const words = theoryWords(l.theory || []);
-    const toc = heads.length >= 4 ? `<nav class="ls-toc"><span class="t">⏱ ≈ ${Math.max(1, Math.round(words / 160))} dk okuma</span>${heads.map(([i, h]) => `<button type="button" data-h="ls-h${i}">${md(h)}</button>`).join('')}</nav>` : '';
-    return `<div class="cp-bar">${pdfSlot('lessons', l.id, '📄 Dersi PDF olarak aç')}</div>${toc}<div class="ls-theory">${blocks}</div>
-      <div class="ls-cta"><button type="button" class="primary ls-go">🔧 Uygulamaya geç →</button></div>`;
+    const toc = heads.length >= 4 ? `<nav class="ls-toc"><span class="t">${ICON.clock} ≈ ${Math.max(1, Math.round(words / 160))} dk okuma</span>${heads.map(([i, h]) => `<button type="button" data-h="ls-h${i}">${md(h)}</button>`).join('')}</nav>` : '';
+    return `<div class="cp-bar">${pdfSlot('lessons', l.id, 'Dersi PDF olarak aç')}</div>${toc}<div class="ls-theory">${blocks}</div>
+      <div class="ls-cta"><button type="button" class="primary ls-go">Uygulamaya geç</button></div>`;
   }
 
   practiceHTML(l) {
     const done = this.stepsDone(l);
     const cur = l.steps.findIndex((_, i) => !done.has(i));
     const inputs = this.progress[l.id]?.inputs || {};
-    const wbtn = l.world?.drone ? '<button type="button" class="small ls-world">🛩 Drone atölyesini aç</button>' : l.world?.robot ? '<button type="button" class="small ls-world">🤖 Robot dünyasını aç</button>' : '';
+    const wbtn = l.world?.drone ? '<button type="button" class="small ls-world">' + ICON.drone + ' Drone atölyesini aç</button>' : l.world?.robot ? '<button type="button" class="small ls-world">' + ICON.robot + ' Robot dünyasını aç</button>' : '';
     const setup = l.setup
-      ? `<div class="ls-setup"><div>${md(l.setupText || 'Bu dersin başlangıç devresini tezgâha kur.')}</div><button type="button" class="primary small ls-load">⚡ Başlangıç devresini kur</button> ${wbtn}<div class="hint">Mevcut devren silinir; Ctrl+Z ile geri alabilirsin.</div></div>`
-      : `<div class="ls-setup"><div>${md(l.setupText || 'Bu derste devreyi kendin kuracaksın. Boş tezgâh için araç çubuğunda **🗋 Yeni**, parçalar için **Malzemeler** sekmesi.')}</div>${wbtn}</div>`;
+      ? `<div class="ls-setup"><div>${md(l.setupText || 'Bu dersin başlangıç devresini tezgâha kur.')}</div><button type="button" class="primary small ls-load">${ICON.bolt} Başlangıç devresini kur</button> ${wbtn}<div class="hint">Mevcut devren silinir; Ctrl+Z ile geri alabilirsin.</div></div>`
+      : `<div class="ls-setup"><div>${md(l.setupText || 'Bu derste devreyi kendin kuracaksın. Boş tezgâh için araç çubuğunda **Yeni**, parçalar için **Parçalar** sekmesi.')}</div>${wbtn}</div>`;
     const steps = l.steps
       .map((s, i) => {
         const ok = done.has(i);
@@ -540,9 +552,9 @@ export class LessonPanel {
         const kind = s.kind || 'do';
         let body = `<div class="ls-stext">${md(s.text)}</div>`;
         if (active && s.hint) body += `<details class="ls-hint"><summary>İpucu</summary>${md(s.hint)}</details>`;
-        if (active && (s.code || s.solution)) body += `<div class="ls-codebar"><button type="button" class="small primary ls-edit" data-i="${i}">✎ Kod düzenleyiciyi aç</button></div>`;
+        if (active && (s.code || s.solution)) body += `<div class="ls-codebar"><button type="button" class="small primary ls-edit" data-i="${i}">${ICON.edit} Kod düzenleyiciyi aç</button></div>`;
         if (active && s.solution)
-          body += `<details class="ls-hint ls-sol"><summary>💡 Çözümü göster</summary><pre class="ls-code">${esc(s.solution)}</pre><button type="button" class="small ls-solload" data-i="${i}">Bu kodu karta yükle</button><div class="hint">Önce kendin dene — çözümü okuyup anlamak da öğrenmektir.</div></details>`;
+          body += `<details class="ls-hint ls-sol"><summary>${ICON.bulb} Çözümü göster</summary><pre class="ls-code">${esc(s.solution)}</pre><button type="button" class="small ls-solload" data-i="${i}">Bu kodu karta yükle</button><div class="hint">Önce kendin dene — çözümü okuyup anlamak da öğrenmektir.</div></details>`;
         if (active && (kind === 'measure' || kind === 'calc')) {
           body += `<div class="ls-ans"><input type="text" inputmode="decimal" class="ls-in" data-i="${i}" placeholder="Değer" value="${esc(inputs[i] ?? '')}" aria-label="Cevap"/><span>${esc(s.unit || '')}</span><button type="button" class="small primary ls-check" data-i="${i}">Kontrol et</button></div><div class="ls-fb" data-fb="${i}"></div>`;
         }
@@ -552,7 +564,7 @@ export class LessonPanel {
         if (active && kind === 'observe') body += `<button type="button" class="small primary ls-obs" data-i="${i}">✓ Gözlemledim</button>`;
         if (ok && (kind === 'measure' || kind === 'calc') && inputs[i] != null) body += `<div class="ls-given">Cevabın: <b>${esc(inputs[i])} ${esc(s.unit || '')}</b></div>`;
         if (ok && kind === 'predict') body += `<div class="ls-given">Doğru tahmin: <b>${md(s.options[s.answer])}</b></div>`;
-        if (ok && s.why) body += `<div class="ls-why"><b>🔎 Neden?</b> ${md(s.why)}</div>`;
+        if (ok && s.why) body += `<div class="ls-why"><b>Neden?</b> ${md(s.why)}</div>`;
         return `<li class="${ok ? 'ok' : ''} ${active ? 'cur' : ''}"><span class="mark">${ok ? '✓' : i + 1}</span><div><div class="ls-kind">${KIND_TAG[kind]}</div>${body}</div></li>`;
       })
       .join('');
@@ -560,8 +572,8 @@ export class LessonPanel {
     return `${setup}<ol class="lesson-steps">${steps}</ol>
       ${
         all
-          ? `<div class="lesson-done">🎉 Uygulama tamam! <button type="button" class="primary small ls-toquiz">❓ Sınava geç →</button></div>`
-          : '<p class="hint">🔧 adımları devre üzerinde otomatik kontrol edilir. 📏 ölçüm adımlarında değeri aletten okuyup yazarsın; simülasyondaki gerçek değerle karşılaştırılır (±%5).</p>'
+          ? `<div class="lesson-done">Uygulama tamam! <button type="button" class="primary small ls-toquiz">Sınava geç</button></div>`
+          : '<p class="hint">Kurma adımları devre üzerinde otomatik kontrol edilir. Ölçüm adımlarında değeri aletten okuyup yazarsın; simülasyondaki gerçek değerle karşılaştırılır (±%5).</p>'
       }`;
   }
 
@@ -587,7 +599,7 @@ export class LessonPanel {
     return `<div class="ls-quiz">${items}</div>
       ${
         s.answered >= s.total
-          ? `<div class="lesson-done">Puan: <b>${s.right} / ${s.total}</b> ${s.right === s.total ? '🏆 Mükemmel!' : s.right >= s.total * 0.6 ? '👍 İyi!' : '— konuyu tekrar okuyup yeniden dene.'} <button type="button" class="small ls-retry">Sınavı tekrarla</button> <button type="button" class="small primary ls-tosum">📝 Özet →</button></div>`
+          ? `<div class="lesson-done">Puan: <b>${s.right} / ${s.total}</b> ${s.right === s.total ? 'Mükemmel!' : s.right >= s.total * 0.6 ? 'İyi!' : '— konuyu tekrar okuyup yeniden dene.'} <button type="button" class="small ls-retry">Sınavı tekrarla</button> <button type="button" class="small primary ls-tosum">Özete geç</button></div>`
           : ''
       }`;
   }
@@ -597,18 +609,18 @@ export class LessonPanel {
     return `<div class="ls-sum">
       <h3>Akılda kalsın</h3>
       <ul>${(l.summary || []).map((x) => `<li>${md(x)}</li>`).join('')}</ul>
-      ${l.further ? `<div class="ls-box tip"><b>🚀 Kendin dene</b><div>${md(l.further)}</div></div>` : ''}
+      ${l.further ? `<div class="ls-box tip"><b>${ICON.flask} Kendin dene</b><div>${md(l.further)}</div></div>` : ''}
       <div class="ls-more"></div>
       ${this.linksHTML(l)}
-      ${done ? `<div class="ls-celebrate"><div class="ls-confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div><div class="ls-cel-ico">🎉</div><b>Tebrikler! Bu ders tamamlandı.</b><span>${this.quizScore(l).right}/${this.quizScore(l).total} sınav sorusu doğru</span>${LESSONS[LESSONS.indexOf(l) + 1] ? `<button type="button" class="primary ls-next2">Sonraki ders: ${esc(LESSONS[LESSONS.indexOf(l) + 1].title)} →</button>` : ''}</div>` : '<p class="hint">Dersi tamamlamak için tüm uygulama adımlarını bitir ve sınavı cevapla.</p>'}
+      ${done ? `<div class="ls-celebrate"><div class="ls-confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div><div class="ls-cel-ico">${ICON.medal}</div><b>Tebrikler! Bu ders tamamlandı.</b><span>${this.quizScore(l).right}/${this.quizScore(l).total} sınav sorusu doğru</span>${LESSONS[LESSONS.indexOf(l) + 1] ? `<button type="button" class="primary ls-next2">Sonraki ders: ${esc(LESSONS[LESSONS.indexOf(l) + 1].title)}</button>` : ''}</div>` : '<p class="hint">Dersi tamamlamak için tüm uygulama adımlarını bitir ve sınavı cevapla.</p>'}
     </div>`;
   }
 
   /** Dersten sonra: ilgili projeler, soru bankası, deneme sınavı */
   linksHTML(l) {
     const ps = PROJECTS.filter((p) => META[p.name]?.lesson === l.id);
-    return `<div class="ls-links">${ps.length ? `<h3>Bu dersin projeleri</h3><div>${ps.map((p) => `<button type="button" class="small ls-prj" data-name="${esc(p.name)}">📁 ${esc(p.name)}</button>`).join('')}</div>` : ''}
-      <h3>Kendini dene</h3><div><button type="button" class="small ls-qb">📝 Bu dersin soruları</button><button type="button" class="small ls-exm">⏱ Bu dersten sınav</button></div></div>`;
+    return `<div class="ls-links">${ps.length ? `<h3>Bu dersin projeleri</h3><div>${ps.map((p) => `<button type="button" class="small ls-prj" data-name="${esc(p.name)}">${ICON.folder} ${esc(p.name)}</button>`).join('')}</div>` : ''}
+      <h3>Kendini dene</h3><div><button type="button" class="small ls-qb">${ICON.exam} Bu dersin soruları</button><button type="button" class="small ls-exm">${ICON.clock} Bu dersten sınav</button></div></div>`;
   }
 
   /** Föy ve özet eklerini (nerede kullanılır, daha ileri) yükler */
@@ -618,7 +630,7 @@ export class LessonPanel {
     if (!lab && !more) return;
     const e = await loadLessonExtra(l.id).catch(() => null);
     if (lab?.isConnected) {
-      lab.innerHTML = e?.lab ? `<button type="button" class="primary small ls-rep">🧪 Laboratuvar raporu yaz</button>${reportHTML(e.lab)}` : '<p class="hint">Föy yüklenemedi. Sekmeyi yeniden açmayı dene.</p>';
+      lab.innerHTML = e?.lab ? `<button type="button" class="primary small ls-rep">${ICON.flask} Laboratuvar raporu yaz</button>${reportHTML(e.lab)}` : '<p class="hint">Föy yüklenemedi. Sekmeyi yeniden açmayı dene.</p>';
       lab.querySelector('.ls-rep')?.addEventListener('click', () => this.opts.openReport?.(l.id));
     }
     const ul = (h, xs) => (xs?.length ? `<h3>${h}</h3><ul>${xs.map((x) => `<li>${md(x)}</li>`).join('')}</ul>` : '');

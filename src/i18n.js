@@ -78,6 +78,114 @@ const CAT_EN = {
 };
 
 const DICT = {
+  // yardım penceresi, araç kutucukları, palet, arıza ve lehim metinleri
+  'Tezgâh': 'Bench',
+  'Yakınlaştır ve kaydır': 'Zoom and pan',
+  'İki parmak': 'Two fingers', 'sürükle': 'drag',
+  'iki uca dokun': 'tap two ends',
+  'Aradaki boşluğa dokunursan köşe eklenir.': 'Tap empty space on the way to add a corner.',
+  'İki kez dokun': 'Double-tap',
+  'Parça menüsü': 'Part menu',
+  'Yarım saniye basılı tut': 'Hold for half a second',
+  'Döndür, çoğalt, bilgi kartı, sil.': 'Rotate, duplicate, datasheet, delete.',
+  'Parçalara dokunarak seçime ekle ya da çıkar.': 'Tap parts to add or remove them.',
+  'Döndür, sil, geri al': 'Rotate, delete, undo',
+  'Araç düğmeleri': 'Tool buttons',
+  'uca dokun': 'tap a terminal',
+  'O noktadaki gerilimi gösterir.': 'Shows the voltage at that point.',
+  'Paneli kapat': 'Close the panel',
+  'Android geri tuşu': 'Android back button',
+  'Tarama': 'Sweep',
+  'Kamerayı döndür': 'Rotate the camera',
+  'Kaydır': 'Pan',
+  'Sağ tıkla sürükle': 'Right-drag',
+  'Yakınlaştır': 'Zoom',
+  'Parçayı taşı': 'Move a part',
+  'Breadboard üstüne bırakınca bacaklar deliklere takılır.': 'Dropped on a breadboard, its legs plug into the holes.',
+  'Kablo bağla': 'Add a wire',
+  'Aradaki boşluğa tıklarsan köşe eklenir.': 'Click empty space on the way to add a corner.',
+  'iki uca tıkla': 'click two ends',
+  'Kabloyu bük': 'Bend a wire',
+  'Sonra sarı tutamağı sürükle.': 'Then drag the yellow handle.',
+  'Kabloya çift tıkla': 'Double-click the wire',
+  'Anahtarı aç / kapat': 'Toggle a switch',
+  'Butonlara basılı tutulur.': 'Hold buttons down.',
+  'İki kez tıkla': 'Double-click',
+  'Seçim ve düzenleme': 'Selecting and editing',
+  'Seçime ekle / çıkar': 'Add to / remove from selection',
+  'tık': 'click',
+  'Kutuyla seç': 'Box select',
+  'boş alanda sürükle': 'drag on empty space',
+  'Geri al / yinele': 'Undo / redo',
+  'Kopyala / yapıştır': 'Copy / paste',
+  'Görünüm ve simülasyon': 'View and simulation',
+  'Her şeyi ara': 'Search everything',
+  'Parça, proje, ders, hesaplayıcı ve komutlar.': 'Parts, projects, lessons, calculators and commands.',
+  'Duraklat / sürdür': 'Pause / resume',
+  '3B / şema': '3D / schematic',
+  'Etiketleri gizle': 'Hide labels',
+  'Seç, kablo, ölç, alan, havya': 'Select, wire, probe, area, iron',
+  'Bu pencere': 'This window',
+  'Kod ve ölçüm': 'Code and measurement',
+  'Kod yaz': 'Write code',
+  'Arduino C, Raspberry Pi ve Pico için Python.': 'Arduino C; Python for Raspberry Pi and Pico.',
+  'Kartı seç': 'Select the board',
+  'Kesme noktası': 'Breakpoint',
+  'Satır numarasına tıkla': 'Click a line number',
+  'Adım / devam': 'Step / continue',
+  'Osiloskop, multimetre, jeneratör': 'Oscilloscope, multimeter, generator',
+  'Parçalar › Ölçü': 'Parts › Measurement',
+  'Devreni karta yerleştir, yönlendir, Gerber indir': 'Place and route your circuit, download Gerbers',
+  'AC, FFT, Monte Carlo, zorlanma, SPICE': 'AC, FFT, Monte Carlo, stress, SPICE',
+  'Ölç, kaydet, grafiğini çiz, formülünü bul': 'Measure, record, plot and fit a formula',
+  'Devrendeki robotu pistte sür': 'Drive the robot in your circuit on a track',
+  'Tasarla, uçur, PID ayarla': 'Design, fly and tune PID',
+  'Gerçek devrenin fotoğrafından başla': 'Start from a photo of a real circuit',
+  'Elektronik terimlerin kısa anlamları': 'Short definitions of electronics terms',
+  'Sık kullanılan formüller, yazdırılabilir': 'Common formulas, printable',
+  'Hesaplayıcılar': 'Calculators',
+  'Tesisat hesapları': 'Installation calculations',
+  'Son kullanılanlar': 'Recent',
+  'Komut, parça, proje veya ders ara…': 'Search commands, parts, projects or lessons…',
+  'Bu devreyi kaydet': 'Save this circuit',
+  'Başarılar ve sertifika': 'Achievements and certificate',
+  'Parça kütüphanesi': 'Part library',
+  'Yol': 'Distance',
+  'Çarpma': 'Crashes',
+  'Hız': 'Speed',
+  'Enerji': 'Energy',
+  'Tur': 'Lap',
+  'Sonar': 'Sonar',
+  'Özete geç': 'Go to summary',
+  'İçindekiler': 'Contents',
+  'Her derste konu anlatımı, simülasyonun kontrol ettiği uygulama, laboratuvar föyü, sınav ve özet var.': 'Every lesson has an explanation, a hands-on task checked by the simulation, a lab sheet, a quiz and a summary.',
+  'Hazır projeler ve kendi projelerin': 'Ready-made projects and your own',
+  'Değerleri yazarak devre oluştur': 'Build a circuit by typing values',
+  'Cihazlar nasıl çalışır? İçlerindeki elektronik parçalar': 'How do devices work? The electronics inside them',
+  'Tamir Atölyesi: arıza türleri ve 3B tamir canlandırması': 'Repair workshop: fault types and 3D repair walkthroughs',
+  'Havya: pertinaks / PCB üzerinde lehim yap (5)': 'Iron: solder on perfboard / PCB (5)',
+  'Parça etiketlerini gizle (L)': 'Hide part labels (L)',
+  'Parça ara (ör. LED, direnç, Arduino…)': 'Search parts (e.g. LED, resistor, Arduino…)',
+  'Kaydet… (Ctrl+S)': 'Save… (Ctrl+S)',
+  'Kaydet (Ctrl+S)': 'Save (Ctrl+S)',
+  'Sahnedeki parça etiketlerinin yazı boyutu': 'Text size of part labels on the bench',
+  'Bu arızanın devresi bulunamadı.': 'No circuit found for this fault.',
+  'arızalı': 'faulty',
+  'Arıza oluşturulamadı.': 'Could not create a fault.',
+  'devresinde gizli bir arıza var. Multimetreyle ölçerek bul.': 'has a hidden fault. Find it with the multimeter.',
+  'Devrede gizli bir arıza var: ölçerek bul. İpucu:': 'The circuit has a hidden fault: find it by measuring. Hint:',
+  'Simülasyon çalışıyor: butonlara bas, anahtarları değiştir, ölç.': 'Simulation running: press buttons, flip switches, measure.',
+  'Düzenleme: simülasyon durdu; parçaları rahatça yerleştir ve bağla.': 'Editing: the simulation is stopped; place and wire parts freely.',
+  'Sekmeler': 'Tabs',
+  'Kaydedilecek bir devre yok.': 'There is no circuit to save.',
+  'ağ': 'net',
+  'Uç sıcaklığı / ayar': 'Tip temperature / setting',
+  'Uç 300 °C’nin üstündedir: yalnız sapından tut, kullanmadığında standına koy.': 'The tip is above 300 °C: hold only the handle and return it to the stand when idle.',
+  'Flux dumanını soluma: havalandırma ya da duman emici kullan.': 'Do not breathe flux fumes: ventilate or use a fume extractor.',
+  'Gözlük tak: kesilen bacaklar ve sıçrayan lehim göze gelebilir.': 'Wear glasses: clipped leads and splashing solder can hit your eyes.',
+  'Kurşunlu lehimden sonra ellerini yıka; yiyecek-içeceği masadan uzak tut.': 'Wash your hands after leaded solder; keep food and drinks off the bench.',
+  'aynı bakır yolda: zararsız ama gereksiz': 'on the same copper track: harmless but unnecessary',
+  'lehim': 'solder',
   // içerik paketi
   sayfa: 'pages',
   'Çevrimdışı PDF olarak aç': 'Open as offline PDF',
@@ -89,9 +197,19 @@ const DICT = {
   'Yüklü değil. Proje videoları, çevrimdışı PDF’ler ve yüksek çözünürlüklü dokular yalnız masaüstü (Windows) sürümüyle gelir.': 'Not installed. Project videos, offline PDFs and high-resolution textures come only with the desktop (Windows) version.',
   video: 'videos',
   doku: 'textures',
-  '📄 Dersi PDF olarak aç': '📄 Open lesson as PDF',
-  '📄 Bölümü PDF olarak aç': '📄 Open chapter as PDF',
-  '📄 Anlatımı PDF olarak aç': '📄 Open guide as PDF',
+  'Dersi PDF olarak aç': 'Open lesson as PDF',
+  'Bölümü PDF olarak aç': 'Open chapter as PDF',
+  'Anlatımı PDF olarak aç': 'Open guide as PDF',
+  'Tezgâhı yanda göster': 'Show the bench alongside',
+  'Okuma alanını genişlet': 'Widen the reading area',
+  'Tezgâh boş': 'The bench is empty',
+  'Hazır bir devreyle başla ya da parçaları kendin yerleştir.': 'Start from a ready-made circuit or place the parts yourself.',
+  'Hazır proje aç': 'Open a project',
+  'Derse başla': 'Start a lesson',
+  'Son çalışmaya dön': 'Back to my last work',
+  'Çizim araçları': 'Drawing tools',
+  'Seçili parça işlemleri': 'Selected part actions',
+  'Kendi devreni fotoğraftan kur': 'Build your circuit from a photo',
   // v1.19 robot dünyası
   'Serbest sürüş': 'Free driving',
   'Labirentin çıkışına ulaş': 'Reach the exit of the maze',
@@ -443,7 +561,7 @@ const DICT = {
   'araçlar,': 'tools,', '2B şema,': '2D schematic,', ': kartı seç →': ': select the board →',
   ': taşı. Breadboard deliklerine bırakınca bacaklar otomatik takılır.': ': move. Dropping onto breadboard holes inserts the legs automatically.',
   ': iki uca (metal uç, delik veya pin) tıkla. Boş yere tıklarsan köşe noktası oluşur.': ': click two ends (metal tip, hole or pin). Clicking empty space creates a corner point.',
-  ': osiloskop, multimetre ve sinyal jeneratörü Malzemeler › Ölçü’de. Osiloskobu seçince büyük ekran açılır.': ': the oscilloscope, multimeter and function generator are under Parts › Instruments. Selecting the scope opens a large screen.',
+  ': osiloskop, multimetre ve sinyal jeneratörü Parçalar › Ölçü’de. Osiloskobu seçince büyük ekran açılır.': ': the oscilloscope, multimeter and function generator are under Parts › Instruments. Selecting the scope opens a large screen.',
   '. Arduino C, Raspberry Pi/Pico Python.': '. Arduino C, Raspberry Pi/Pico Python.',
   // oluştur formu
   'Güç kaynağı': 'Power supply', 'Gerilim (V)': 'Voltage (V)', 'İç direnç (Ω)': 'Internal resistance (Ω)', 'Devreye anahtar ekle': 'Add a switch to the circuit',
@@ -940,6 +1058,7 @@ const PATTERNS = [
   [/^(\d+) parça seçili$/, (m) => `${m[1]} parts selected`],
   [/^(.+) kopyalandı\. Ctrl\+V ile yapıştır\.$/, (m) => `${m[1]} copied. Paste with Ctrl+V.`],
   [/^Kaydedildi: (.+)$/, (m) => `Saved: ${m[1]}`],
+  [/^(.+): pinde ([\d,]+) V ölçüldü, en çok ([\d,]+) V olmalı$/, (m) => `${m[1]}: ${m[2].replace(',', '.')} V measured at the pin, the limit is ${m[3].replace(',', '.')} V`],
 ];
 
 let current = 'tr';
@@ -954,7 +1073,14 @@ function dict() {
   for (const p of allParts()) if (PART_EN[p.type]) full.set(p.name, PART_EN[p.type]);
   for (const c of CATEGORIES) if (CAT_EN[c]) full.set(c, CAT_EN[c]);
   full.set('Diğer', 'Other');
+  // simgeli anahtarların ("📐 Köşeleri işaretle") simgesiz karşılığı: arayüzde simge artık ayrı öğe
+  for (const [k, v] of [...full]) addCore(full, k, v);
   return full;
+}
+const SYMBOLS = /^[^\p{L}\p{N}+’:.(“"]+/u;
+function addCore(map, k, v) {
+  const core = k.replace(SYMBOLS, '');
+  if (core && core !== k && !map.has(core)) map.set(core, String(v).replace(SYMBOLS, ''));
 }
 
 /** Türkçe metni geçerli dile çevirir (bulunamazsa aynen döner). */
@@ -1013,7 +1139,10 @@ function loadExtra() {
   extraLoading = import('./i18n-extra.js')
     .then(({ EXTRA_EN, TPL_EN }) => {
       const d = dict();
-      for (const [k, v] of Object.entries(EXTRA_EN)) if (!d.has(k)) d.set(k, v);
+      for (const [k, v] of Object.entries(EXTRA_EN)) {
+        if (!d.has(k)) d.set(k, v);
+        addCore(d, k, v);
+      }
       for (const [k, v] of Object.entries(TPL_EN)) tplMap.set(k, v);
       if (current === 'en' && typeof document !== 'undefined' && document.body) translateNode(document.body);
     })

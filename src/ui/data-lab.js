@@ -1,6 +1,7 @@
 // Veri analizi penceresi: ölçümleri kaydet (zamanla / değer taraması / elle), grafikte çiz, eğri uydur,
 // tabloyu ve istatistiği göster, CSV ve PNG olarak dışa aktar. Hesaplar: ./data-core.js
 import { quantities, readQuantity, sweepProps, sweepValues, runSweep, stats, linearFit, expFit, quadFit, niceTicks, siFmt, toCSV } from './data-core.js';
+import { ICON } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const COLORS = ['#8b8cff', '#38bdf8', '#22c55e', '#f472b6', '#a78bfa', '#f87171'];
@@ -29,13 +30,13 @@ export class DataLab {
     this.rec = null;
     modal.innerHTML = `
       <div class="modal-card data-card" role="dialog" aria-modal="true" aria-label="Veri analizi">
-        <div class="modal-head"><div><h2>📈 Veri analizi</h2><p class="muted">Ölç, kaydet, grafiğini çiz ve formülünü bul.</p></div><button type="button" class="ds-close" title="Kapat (Esc)">✕</button></div>
+        <div class="modal-head"><div><h2>${ICON.chart} Veri analizi</h2><p class="muted">Ölç, kaydet, grafiğini çiz ve formülünü bul.</p></div><button type="button" class="ds-close" title="Kapat (Esc)">${ICON.close}</button></div>
         <div class="dl-body">
           <aside class="dl-side">
             <div class="dl-seg" role="tablist">
-              <button type="button" data-mode="sweep" title="Bir parçanın değerini adım adım değiştirip ölç">↔ Değer taraması</button>
-              <button type="button" data-mode="time" title="Simülasyon çalışırken belirli aralıklarla kaydet">⏱ Zamanla</button>
-              <button type="button" data-mode="manual" title="Düğmeye her bastığında bir satır ekle">✋ Elle</button>
+              <button type="button" data-mode="sweep" title="Bir parçanın değerini adım adım değiştirip ölç">${ICON.sliders} Tarama</button>
+              <button type="button" data-mode="time" title="Simülasyon çalışırken belirli aralıklarla kaydet">${ICON.clock} Zamanla</button>
+              <button type="button" data-mode="manual" title="Düğmeye her bastığında bir satır ekle">${ICON.hand} Elle</button>
             </div>
             <div class="dl-mode"></div>
             <h4>Ölçülecek büyüklükler</h4>
@@ -50,11 +51,11 @@ export class DataLab {
             <div class="dl-chart"></div>
             <div class="dl-fitout"></div>
             <div class="dl-actions">
-              <button type="button" class="small dl-csv">⬇ CSV</button>
-              <button type="button" class="small dl-copy">⧉ Tabloyu kopyala</button>
-              <button type="button" class="small dl-png">🖼 Grafiği kaydet</button>
-              <button type="button" class="small dl-print">🖨 Yazdır</button>
-              <button type="button" class="small danger dl-clear">🗑 Temizle</button>
+              <button type="button" class="small dl-csv">${ICON.download} CSV</button>
+              <button type="button" class="small dl-copy">${ICON.copy} Tabloyu kopyala</button>
+              <button type="button" class="small dl-png">${ICON.camera} Grafiği kaydet</button>
+              <button type="button" class="small dl-print">${ICON.print} Yazdır</button>
+              <button type="button" class="small danger dl-clear">${ICON.trash} Temizle</button>
               <span class="dl-count muted"></span>
             </div>
             <div class="dl-tablewrap"></div>
@@ -151,7 +152,7 @@ export class DataLab {
           <div class="dl-row"><label class="pfield">Başlangıç<input type="text" class="dl-from" value="${fmtN(p0?.min ?? 0)}"/></label><label class="pfield">Bitiş<input type="text" class="dl-to" value="${fmtN(p0 ? Math.max(p0.value * 2, (p0.min ?? 0) + 1) : 1)}"/></label></div>
           <div class="dl-row"><label class="pfield">Adım sayısı<input type="number" class="dl-steps" value="11" min="2" max="200"/></label><label class="pfield">Oturma süresi (s)<input type="text" class="dl-settle" value="0,3"/></label></div>
           <label class="dl-chk"><input type="checkbox" class="dl-log"/> Logaritmik adımlar</label>
-          <button type="button" class="primary dl-run">▶ Taramayı çalıştır</button>
+          <button type="button" class="primary dl-run">${ICON.play} Taramayı çalıştır</button>
           <p class="hint">Örnek: pil gerilimini 0 → 9 V tarayıp LED’in akımını ölç: diyot eğrisi çıkar.</p>`
         : '<p class="hint">Devrede değiştirilebilir sayısal değer yok (ör. pil gerilimi, direnç, potansiyometre konumu).</p>';
       const spSel = box.querySelector('.dl-sp');
@@ -164,7 +165,7 @@ export class DataLab {
     } else if (mode === 'time') {
       box.innerHTML = `<div class="dl-row"><label class="pfield">Aralık<select class="dl-int"><option value="0.05">0,05 s</option><option value="0.1" selected>0,1 s</option><option value="0.25">0,25 s</option><option value="0.5">0,5 s</option><option value="1">1 s</option></select></label>
         <label class="pfield">En fazla süre<select class="dl-dur"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="300">5 dk</option></select></label></div>
-        <button type="button" class="primary dl-rec">${this.rec ? '■ Kaydı durdur' : '● Kaydı başlat'}</button>
+        <button type="button" class="primary dl-rec">${this.rec ? `${ICON.stop} Kaydı durdur` : `${ICON.rec} Kaydı başlat`}</button>
         <p class="hint">Simülasyon çalışırken seçili büyüklükler simülasyon zamanına göre kaydedilir. Örnek: RC devresinde kondansatörün dolma eğrisi → üstel uydurma τ’yu verir.</p>`;
       box.querySelector('.dl-rec').onclick = () => (this.rec ? this.stopRec() : this.startRec());
     } else {
@@ -218,8 +219,8 @@ export class DataLab {
     const { sim } = this.o.ctx();
     // t: kayıt saati. Dinamik devrede simülasyon zamanını izler; durağan (DC) devrede sim.time ilerlemez, kare süresiyle sayılır.
     this.rec = { qs, t: 0, next: 0, last: sim.time || 0, dt: Number(box.querySelector('.dl-int').value), dur: Number(box.querySelector('.dl-dur').value) };
-    box.querySelector('.dl-rec').textContent = '■ Kaydı durdur';
-    if (!this.o.isRunning?.()) this.o.toast?.('Simülasyon duraklatılmış: kayıt için ▶ Başlat’a bas.');
+    box.querySelector('.dl-rec').innerHTML = `${ICON.stop} Kaydı durdur`;
+    if (!this.o.isRunning?.()) this.o.toast?.('Simülasyon duraklatılmış: kayıt için Başlat’a bas.');
     this.renderResults();
   }
   stopRec() {
@@ -287,7 +288,7 @@ export class DataLab {
       );
     this.$('.dl-fit').value = this.fit;
     this.$('.dl-count').textContent = has ? `${this.rows.length} satır${this.rec ? ' · kaydediliyor…' : ''}` : '';
-    this.$('.dl-chart').innerHTML = has ? this.chartSVG() : `<div class="dl-empty">📈<b>Henüz veri yok</b><span>Soldan bir kip seç ve ölçüme başla.</span></div>`;
+    this.$('.dl-chart').innerHTML = has ? this.chartSVG() : `<div class="dl-empty">${ICON.chart}<b>Henüz veri yok</b><span>Soldan bir kip seç ve ölçüme başla.</span></div>`;
     this.$('.dl-fitout').innerHTML = has ? this.fitHTML() : '';
     this.$('.dl-tablewrap').innerHTML = has ? this.tableHTML() : '';
     for (const b of this.m.querySelectorAll('.dl-csv, .dl-copy, .dl-png, .dl-print, .dl-clear')) b.disabled = !has;

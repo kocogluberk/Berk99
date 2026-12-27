@@ -854,7 +854,7 @@ void loop() {}`,
       ['İki modül birbirini bozuyor', 'Aynı adresli modüllerin kanalları aynı anda açık.'],
     ],
     equiv: [['PCA9548A', 'NXP eşdeğeri'], ['TCA9546A', '4 kanallı sürüm']],
-    sim: 'Simülatör kontrol kaydına yazılan maskenin her biti için SDx/SCx ile SDA/SCL arasına ≈ 20 Ω geçiş direnci koyar. Kütüphane (TCA9548A / TCA9548 ve ham Wire yazımı) maskeyi günceller; PCF8574 gibi modüller açık kanal üzerinden bulunur.',
+    sim: 'Simülatör kontrol kaydına yazılan maskenin her biti için SDx/SCx ile SDA/SCL arasına ≈ 20 Ω geçiş direnci koyar. Kütüphane (TCA9548A / TCA9548 ve ham Wire yazımı) maskeyi günceller; sensörler, PCF8574, LCD ve OLED ekranlar yalnız açık kanal üzerinden bulunur. Aynı adresli iki ekran ayrı kanallarda farklı içerik gösterir; her ekran için kendi kanalı seçiliyken init() / begin() çağrılmalıdır. RST LOW olunca maske sıfırlanır.',
   },
 
   pcf8574: {

@@ -4,6 +4,7 @@ import { termKey } from '../circuit.js';
 import { getPart, localTerminals } from '../parts/index.js';
 import { LED_COLORS } from '../parts/semi.js';
 import { fmt } from '../format.js';
+import { ICON } from './icons.js';
 
 /** Parça türü → ilgili ders (📘 Konuyu öğren) */
 export const LESSON_OF = {
@@ -347,6 +348,6 @@ export function explainHTML(c, ctx, termLabel = (w) => w.id) {
       .join('  ')}<br>Σ = ${fmt(Math.abs(k.sum) < 1e-9 ? 0 : k.sum, 'A')} ✓</div>`;
   }
   if (!html) html = '<p class="ex-t muted">Bu parça için ayrıntılı açıklama yok; teknik bilgi kartına bak.</p>';
-  if (lesson) html += `<button type="button" class="small ex-lesson" data-lesson="${lesson}">📘 Konuyu öğren</button>`;
+  if (lesson) html += `<button type="button" class="small ex-lesson" data-lesson="${lesson}">${ICON.book} Konuyu öğren</button>`;
   return html;
 }

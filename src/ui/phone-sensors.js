@@ -19,13 +19,13 @@ export const SENSOR_BINDINGS = {
 };
 
 export const SOURCE_INFO = {
-  motion: { icon: '📐', name: 'Eğim', unit: '°' },
-  shake: { icon: '〰', name: 'Sallama' },
-  compass: { icon: '🧭', name: 'Pusula', unit: '°' },
-  mic: { icon: '🎤', name: 'Mikrofon', unit: 'dB' },
-  light: { icon: '💡', name: 'Işık (kamera)', unit: 'lx' },
-  location: { icon: '📍', name: 'Konum (GPS)' },
-  touch: { icon: '👆', name: 'Dokunma' },
+  motion: { icon: 'ruler', name: 'Eğim', unit: '°' },
+  shake: { icon: 'pulse', name: 'Sallama' },
+  compass: { icon: 'compass', name: 'Pusula', unit: '°' },
+  mic: { icon: 'sound', name: 'Mikrofon', unit: 'dB' },
+  light: { icon: 'sun', name: 'Işık (kamera)', unit: 'lx' },
+  location: { icon: 'pin', name: 'Konum (GPS)' },
+  touch: { icon: 'hand', name: 'Dokunma' },
 };
 
 /** Değişen özellikleri yazar; değişiklik olduysa true */

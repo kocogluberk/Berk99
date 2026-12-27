@@ -1,5 +1,5 @@
 // Mikrodenetleyici kartları: pin elektriksel modeli ve programın simülasyona bağlanması.
-import { BOARDS, gpioTerminals } from '../mcu/boards.js';
+import { BOARDS, gpioTerminals, isLowVolt, pinLimit } from '../mcu/boards.js';
 import { Runtime } from '../mcu/runtime.js';
 import { expireRequests } from '../mcu/wifi.js';
 import { defaultExample } from '../mcu/examples.js';
@@ -22,6 +22,69 @@ const VIN_SPEC = {
 };
 /** VIN'den çekilen akımın yumuşak açılışı (Newton için türevlenebilir): eşiğin ~0,3 V altından başlar. */
 const vinOn = (V, min) => 0.5 * (1 + Math.tanh((V - min + 0.15) / 0.06));
+
+// ---------------------------------------------------------------- 3,3 V'luk pinde aşırı gerilim
+
+const PEAK_HOLD = 2; // s: değer değişikliğinden (düğme, sürgü) sonra eski ölçümün saklandığı süre
+const PEAK_MARGIN = 0.02; // V: çözüm gürültüsü sınırı aşmış sayılmasın
+
+/**
+ * Pinlerin sınırı aşan tepe gerilimleri (st.peaks: gpio → { v, t, net }). Kısa bir darbe (ECHO, PWM) da ölçüldüğü an
+ * yazılır ve kablolama değişene dek kalır: uyarı titremez. Yalnız bir değer değiştiyse PEAK_HOLD sonra düşer.
+ */
+function peaksOf(st, sim) {
+  const net = sim.net;
+  if (!st.peaks) st.peaks = new Map();
+  if (st.peakNet !== net) {
+    const wiring = net ? `${net.wires.length}:${net.compNodes.size}` : '';
+    if (st.peakWiring !== wiring) st.peaks.clear();
+    st.peakWiring = wiring;
+    st.peakNet = net;
+  }
+  for (const [g, p] of st.peaks) if (p.net !== net && sim.time - p.t > PEAK_HOLD) st.peaks.delete(g);
+  return st.peaks;
+}
+
+function notePeak(st, sim, g, v) {
+  const peaks = peaksOf(st, sim);
+  const old = peaks.get(g);
+  peaks.set(g, { v: old && old.net === sim.net ? Math.max(old.v, v) : v, t: sim.time, net: sim.net });
+}
+
+/** 3,3 V'luk kartın sınırı aşan pinleri: [{ g, name, v }] (v: tepe gerilim). Güvenlik modu kullanır. */
+export function overVolts(c, sim) {
+  const spec = BOARDS[c.type];
+  const st = sim?.states?.get(c.id);
+  if (!spec || !isLowVolt(spec) || !st) return [];
+  const out = new Map([...peaksOf(st, sim)].map(([g, p]) => [g, p.v]));
+  for (const [g, p] of sim.result?.comp.get(c.id)?.pins || []) if (p.vmax > pinLimit(spec) + PEAK_MARGIN) out.set(g, Math.max(p.vmax, out.get(g) ?? 0));
+  const T = gpioTerminals(spec);
+  return [...out].sort((a, b) => a[0] - b[0]).map(([g, v]) => ({ g, name: spec.pins[T.get(g)].name, v }));
+}
+
+/** 5 V'luk kartın pini HIGH oldu: aynı ağdaki 3,3 V'luk kart pinlerine not düş (simülasyon adımından kısa darbe de yakalanır). */
+function noteEdge(sim, c, t, vcc) {
+  const net = sim.net;
+  if (!net) return;
+  if (!net.lowPins) {
+    net.lowPins = new Map();
+    for (const b of sim.circuit.components) {
+      const spec = BOARDS[b.type];
+      if (!spec || !isLowVolt(spec)) continue;
+      for (const [g, bt] of gpioTerminals(spec)) {
+        const n = sim.netOfTerm(b, bt);
+        if (n < 0) continue;
+        if (!net.lowPins.has(n)) net.lowPins.set(n, []);
+        net.lowPins.get(n).push({ b, g });
+      }
+    }
+  }
+  if (!net.lowPins.size) return;
+  for (const { b, g } of net.lowPins.get(sim.netOfTerm(c, t)) || []) {
+    const st = sim.states.get(b.id);
+    if (st) notePeak(st, sim, g, vcc);
+  }
+}
 
 function boardPart(key, spec) {
   const gnd = [];
@@ -85,7 +148,9 @@ function boardPart(key, spec) {
         st.rt = new Runtime({ code: c.props.code, lang, spec, st, startTime: sim.time, read: (g) => readGpio(sim, c, gpioT, g), sim, comp: c });
         st.rt.onWrite = (g, lv) => {
           const t = gpioT.get(g);
-          if (t != null) sim.notifyDigital(c, t, lv, st.rt.time);
+          if (t == null) return;
+          sim.notifyDigital(c, t, lv, st.rt.time);
+          if (lv && !isLowVolt(spec)) noteEdge(sim, c, t, spec.vcc);
         };
       }
       if (powered) {
@@ -157,7 +222,7 @@ function boardPart(key, spec) {
           const V = level(ps, S.sim) * spec.vcc;
           i = (V - v) / spec.rout;
         }
-        pins.set(g, { v, i: Math.abs(i) < 1e-9 ? 0 : i, mode: ps?.mode || 'in', value: ps?.value ?? 0, duty: ps?.duty ?? null, tone: ps?.tone || 0 });
+        pins.set(g, { v, vmax: v, i: Math.abs(i) < 1e-9 ? 0 : i, mode: ps?.mode || 'in', value: ps?.value ?? 0, duty: ps?.duty ?? null, tone: ps?.tone || 0 });
         supplyI += Math.max(0, i);
       }
       const I = Math.abs(supplyI) < 1e-9 ? 0 : supplyI;
@@ -169,7 +234,8 @@ function boardPart(key, spec) {
       }
       return { V: supply ? spec.vcc : 0, I, P: 5 * I, pins, supply, vin };
     },
-    commit(c, st, S) {
+    commit(c, st, S, dt, rep) {
+      if (isLowVolt(spec)) for (const [g, p] of rep?.pins || []) if (p.vmax > pinLimit(spec) + PEAK_MARGIN) notePeak(st, S.sim, g, p.vmax);
       if (!VS) return;
       const vg = S.v(gnd[0]);
       st.vin = S.floating(vinT) ? 0 : S.v(vinT) - vg;
