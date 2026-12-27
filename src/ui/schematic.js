@@ -232,12 +232,26 @@ export class SchematicView {
     const [x, y, w, h] = this.contentBox();
     const r = this.svg.getBoundingClientRect();
     const ar = r.width > 0 && r.height > 0 ? r.width / r.height : w / h;
+    // araç çubukları şemanın üstünde (telefonda altında) durur: çizim onların kapattığı şeride girmesin
+    const k = r.height > 0 ? this.barInset(r) : { top: 0, bottom: 0 };
+    const H0 = h / (1 - k.top - k.bottom);
     let W = w;
-    let H = h;
+    let H = H0;
     if (W / H < ar) W = H * ar;
     else H = W / ar;
-    this.vb = [x - (W - w) / 2, y - (H - h) / 2, W, H];
+    const free = H * (1 - k.top - k.bottom);
+    this.vb = [x - (W - w) / 2, y - (free - h) / 2 - H * k.top, W, H];
     this.applyVB();
+  }
+
+  /** Araç çubuğunun kapattığı üst / alt pay (yüksekliğe oran, en çok 0,3) */
+  barInset(r) {
+    const b = this.root.querySelector('.sch-bar')?.getBoundingClientRect();
+    if (!b?.height) return { top: 0, bottom: 0 };
+    const up = (b.top + b.bottom) / 2 < (r.top + r.bottom) / 2;
+    const px = up ? b.bottom - r.top : r.bottom - b.top;
+    const f = Math.min(0.3, Math.max(0, px / r.height));
+    return up ? { top: f, bottom: 0 } : { top: 0, bottom: f };
   }
 
   applyVB() {

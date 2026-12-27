@@ -14,11 +14,14 @@ const SCOPES = 'openid email profile https://www.googleapis.com/auth/drive.file'
 const CLIENT_ID_RE = /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
 const LOGIN_TIMEOUT = 5 * 60 * 1000;
 
-let cfg = null; // { clientId, clientSecret } (derlemede gömülür, arayüzden bir kez gelir)
+let cfg = null; // { clientId, clientSecret } kullanılan kimlik: yüklenen dosya varsa o, yoksa derlemede gömülen
+let built = null; // derlemede gömülen (arayüzden bir kez gelir)
+let own; // kullanıcının yüklediği (undefined: henüz okunmadı, null: yok)
 let tok = null; // { access, expires, refresh }
 let pending = null; // süren giriş (iptal için)
 
 const tokenFile = () => path.join(app.getPath('userData'), 'google.token');
+const clientFile = () => path.join(app.getPath('userData'), 'google.client');
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 /** PKCE doğrulayıcı ve meydan okuma (S256) */
@@ -39,7 +42,6 @@ function authUrl({ clientId, redirect, challenge, state, hint }) {
     state,
     access_type: 'offline',
     prompt: 'consent',
-    include_granted_scopes: 'true',
   });
   if (hint) p.set('login_hint', hint);
   return `${AUTH_URL}?${p}`;
@@ -82,9 +84,26 @@ async function readRefresh() {
   }
 }
 
+const validClient = (c) => !!c && CLIENT_ID_RE.test(String(c.clientId || '')) && typeof c.clientSecret === 'string' && c.clientSecret.length >= 8 && c.clientSecret.length < 200;
+
+/** Yüklenen istemci kimliği (şifreli dosyadan, bir kez) */
+async function loadClient() {
+  if (own === undefined) {
+    own = null;
+    try {
+      const c = JSON.parse(safeStorage.decryptString(await fs.readFile(clientFile())));
+      if (validClient(c)) own = c;
+    } catch {
+      /* dosya yok ya da başka bir Windows kullanıcısına ait */
+    }
+  }
+  cfg = own || built;
+}
+
 /** Geçerli erişim anahtarı (gerekirse yenilenir) */
 async function access(force = false) {
   if (!force && tok?.access && Date.now() < tok.expires) return tok.access;
+  await loadClient();
   const refresh = tok?.refresh || (await readRefresh());
   if (!refresh || !cfg) return null;
   const r = await post(TOKEN_URL, { client_id: cfg.clientId, client_secret: cfg.clientSecret, refresh_token: refresh, grant_type: 'refresh_token' });
@@ -94,8 +113,7 @@ async function access(force = false) {
   }
   if (r.json?.error === 'invalid_grant') {
     // izin geri alınmış ya da oturum sona ermiş
-    tok = null;
-    await fs.rm(tokenFile(), { force: true });
+    await forgetSession();
     const e = new Error('Google oturumu sona ermiş; yeniden bağlan.');
     e.code = 'revoked';
     throw e;
@@ -162,16 +180,45 @@ function login() {
   });
 }
 
+/** Kayıtlı oturumu sil (oturum anahtarı, alındığı istemci kimliğine bağlıdır) */
+async function forgetSession() {
+  tok = null;
+  await fs.rm(tokenFile(), { force: true });
+}
+
 function register() {
   ipcMain.handle('google:configure', (_e, c) => {
-    if (!c || !CLIENT_ID_RE.test(String(c.clientId || '')) || typeof c.clientSecret !== 'string' || c.clientSecret.length < 8) return false;
-    cfg = { clientId: c.clientId, clientSecret: c.clientSecret };
+    if (!validClient(c)) return false;
+    built = { clientId: c.clientId, clientSecret: c.clientSecret };
     return true;
   });
 
-  ipcMain.handle('google:status', async () => ({ configured: !!cfg, signedIn: !!(tok?.refresh || (await readRefresh())) }));
+  // Google Cloud'dan indirilen kimlik: Windows'un şifreli deposuyla saklanır, arayüze geri verilmez
+  ipcMain.handle('google:saveClient', async (_e, c) => {
+    if (!validClient(c)) return { ok: false, message: 'Google istemci kimliği geçersiz.' };
+    if (!safeStorage.isEncryptionAvailable()) return { ok: false, message: 'Bu bilgisayarda şifreli saklama kullanılamıyor; kimlik kaydedilemedi.' };
+    await fs.writeFile(clientFile(), safeStorage.encryptString(JSON.stringify({ clientId: c.clientId, clientSecret: c.clientSecret })));
+    own = undefined;
+    await loadClient();
+    await forgetSession();
+    return { ok: true };
+  });
+
+  ipcMain.handle('google:forgetClient', async () => {
+    await fs.rm(clientFile(), { force: true });
+    own = null;
+    cfg = built;
+    await forgetSession();
+    return true;
+  });
+
+  ipcMain.handle('google:status', async () => {
+    await loadClient();
+    return { configured: !!cfg, custom: !!own, signedIn: !!cfg && !!(tok?.refresh || (await readRefresh())) };
+  });
 
   ipcMain.handle('google:signIn', async () => {
+    await loadClient();
     if (!cfg) return { ok: false, message: 'Google bağlantısı bu sürümde yapılandırılmamış.' };
     if (pending) pending.cancel();
     try {
@@ -189,8 +236,7 @@ function register() {
 
   ipcMain.handle('google:signOut', async () => {
     const t = tok?.refresh || (await readRefresh());
-    tok = null;
-    await fs.rm(tokenFile(), { force: true });
+    await forgetSession();
     if (t) post(REVOKE_URL, { token: t }).catch(() => {});
     return true;
   });

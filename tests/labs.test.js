@@ -16,6 +16,7 @@ function check(name, r, uni) {
   assert.ok(r.procedure?.length >= 5, `adımlar: ${name}`);
   assert.ok(r.expected?.length >= 3, `beklenen sonuçlar (başlık + ≥2 satır): ${name}`);
   for (const k of ['expected', 'design']) for (const row of r[k] || []) assert.equal(row.length, 3, `${k} 3 sütun: ${name}`);
+  if (r.design) assert.doesNotMatch(r.design[0][1], /^[≈%]?\s*\d/, `tasarım tablosunun ilk satırı başlık olmalı: ${name}: ${r.design[0].join(' | ')}`);
   if (!uni) assert.deepEqual(r.expected[0], ['Ölçüm', 'Kuram', 'Simülasyon'], name);
   if (!uni) assert.equal(new Set(r.expected.map((x) => x[0])).size, r.expected.length, `yinelenen ölçüm adı: ${name}`);
   for (const k of ['safety', 'theory', 'procedure', 'errors', 'questions', 'answers', 'extend']) if (r[k] !== undefined) assert.ok(Array.isArray(r[k]), `${k} liste olmalı: ${name}`);

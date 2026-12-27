@@ -251,6 +251,7 @@ export function compile(circuit) {
       }
       return use;
     })(),
+    switching: [...compNodes.values()].filter((e) => e.def.nextStep && (!e.def.switching || e.def.switching(e.comp))),
     nonlinear: [...compNodes.values()].some((e) => e.def.nonlinear),
     dynamic: [...compNodes.values()].some((e) => (typeof e.def.dynamic === 'function' ? e.def.dynamic(e.comp) : e.def.dynamic)),
   };

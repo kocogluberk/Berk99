@@ -2,9 +2,10 @@
 //  - Windows (Electron): window.devre.google (giriş tarayıcıda, anahtar ana süreçte)
 //  - Android (Capacitor): cihaz kodu akışı; yenileme anahtarı uygulamanın kendi deposunda (Preferences)
 //  - Tarayıcı: Google Identity Services (erişim anahtarı yalnız bellekte, ~1 saat)
-// İstemci kimlikleri derlemede ortam değişkenlerinden gelir (bkz. README "Google hesabı ve Drive").
+// İstemci kimlikleri derlemede ortam değişkenlerinden gelir ya da uygulamada dosyadan yüklenir
+// (bkz. README "Google hesabı ve Drive").
 import { DriveClient } from './drive.js';
-import { SCOPES, AuthError, startDevice, pollDevice, refreshAccess, hasDriveScope, CLIENT_ID_RE } from './oauth.js';
+import { SCOPES, AuthError, startDevice, pollDevice, refreshAccess, hasDriveScope, checkClient, CLIENT_ID_RE } from './oauth.js';
 
 const env = (typeof import.meta !== 'undefined' && import.meta.env) || {};
 export const GOOGLE_CONFIG = {
@@ -15,6 +16,7 @@ export const GOOGLE_CONFIG = {
 
 const USER_KEY = 'devre3b.google.user';
 const TOKEN_KEY = 'devre3b.google.token';
+const CLIENT_KEY = 'devre3b.google.client'; // uygulamada yüklenen istemci kimliği (Android / tarayıcı)
 
 /** Platform için yapılandırma tam mı */
 export function configuredFor(platform, cfg = GOOGLE_CONFIG) {
@@ -33,9 +35,10 @@ export function configuredFor(platform, cfg = GOOGLE_CONFIG) {
  */
 export function createAccount(o) {
   const platform = o.platform;
-  const cfg = o.config || GOOGLE_CONFIG;
+  const built = o.config || GOOGLE_CONFIG;
+  let cfg = built;
   const listeners = new Set();
-  const state = { platform, configured: configuredFor(platform, cfg), signedIn: false, user: null, busy: false, code: null };
+  const state = { platform, configured: configuredFor(platform, cfg), custom: false, signedIn: false, user: null, busy: false, code: null };
   let token = null; // Android / tarayıcı: { access, expires, refresh }
   let abort = null;
   let gis = null;
@@ -138,8 +141,52 @@ export function createAccount(o) {
     set({ signedIn: false, user: null, code: null });
   }
 
+  // ---------------------------------------------------------- uygulamada yüklenen istemci kimliği
+  const withClient = (c) => (platform === 'web' ? { ...built, web: c.id } : { ...built, tv: { id: c.id, secret: c.secret } });
+
+  /** Google Cloud'dan alınan kimliği bu cihaza kaydet (derlemede kimlik yoksa ya da başkası kullanılacaksa) */
+  async function setClient(client) {
+    const c = checkClient(client, platform);
+    if (state.signedIn) await signOut(); // eski oturum anahtarı eski istemciye bağlıdır
+    if (platform === 'electron') {
+      const r = await window.devre.google.saveClient({ clientId: c.id, clientSecret: c.secret });
+      if (!r.ok) throw new AuthError(r.message, 'client');
+    } else {
+      await o.prefs.set(CLIENT_KEY, JSON.stringify(c));
+      cfg = withClient(c);
+    }
+    set({ configured: true, custom: true });
+  }
+
+  /** Yüklenen kimliği sil; derlemede kimlik varsa ona dönülür */
+  async function clearClient() {
+    if (state.signedIn) await signOut();
+    if (platform === 'electron') await window.devre.google.forgetClient();
+    else await o.prefs.remove(CLIENT_KEY);
+    cfg = built;
+    set({ configured: configuredFor(platform, built), custom: false });
+  }
+
+  async function loadClient() {
+    if (platform === 'electron') {
+      if (configuredFor(platform, built)) await window.devre.google.configure({ clientId: built.desktop.id, clientSecret: built.desktop.secret });
+      const st = await window.devre.google.status();
+      Object.assign(state, { configured: st.configured, custom: !!st.custom });
+      return st;
+    }
+    try {
+      const c = checkClient(JSON.parse((await o.prefs.get(CLIENT_KEY)) || 'null') || {}, platform);
+      cfg = withClient(c);
+      Object.assign(state, { configured: true, custom: true });
+    } catch {
+      /* kayıtlı kimlik yok */
+    }
+    return null;
+  }
+
   /** Açılışta: önceki oturumu geri getir (ağ gerekmez; kullanıcı bilgisi önbellekten) */
   async function init() {
+    const st = await loadClient();
     if (!state.configured) return emit();
     let cached = null;
     try {
@@ -148,8 +195,6 @@ export function createAccount(o) {
       /* bozuk */
     }
     if (platform === 'electron') {
-      await window.devre.google.configure({ clientId: cfg.desktop.id, clientSecret: cfg.desktop.secret });
-      const st = await window.devre.google.status();
       set({ signedIn: st.signedIn, user: st.signedIn ? cached : null });
     } else if (platform === 'web') {
       // tarayıcıda yenileme anahtarı yok: hesap adı hatırlanır, ilk Drive işleminde sessizce yeniden izin istenir
@@ -226,6 +271,8 @@ export function createAccount(o) {
     signIn,
     cancel,
     signOut,
+    setClient,
+    clearClient,
     ensure,
     request,
     on: (f) => {

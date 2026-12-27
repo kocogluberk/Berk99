@@ -118,15 +118,17 @@ export async function videoStart(name, { w = 1280, h = 720, fps = 30, seconds = 
   const btn = A().circuit.components.find((x) => x.type === 'button');
   sim.timeBudget = 1e9; // kayıt gerçek zamanda değil: her kare tam hesaplansın
   sim.refresh();
+  // anahtarlamalı güç kaynağı gerçek zamanda çözülemez (kare başına binlerce adım): yavaş çekim, kare başına 1 ms
+  const dt = sim.net?.switching?.length ? 1e-3 : 1 / fps;
   const target = view.controls.target.clone();
   const off = view.camera.position.clone().sub(target);
-  vid = { btn, view, sim, fps, frames: Math.round(fps * seconds), target, r: Math.hypot(off.x, off.z), y: off.y, a0: Math.atan2(off.x, off.z) };
+  vid = { btn, view, sim, dt, fps, frames: Math.round(fps * seconds), target, r: Math.hypot(off.x, off.z), y: off.y, a0: Math.atan2(off.x, off.z) };
   return { frames: vid.frames };
 }
 
 /** i. kareyi ilerlet, çiz ve JPEG (base64) döndür. */
 export function videoFrame(i) {
-  const { btn, view, sim, fps, frames, target, r, y, a0 } = vid;
+  const { btn, view, sim, dt, fps, frames, target, r, y, a0 } = vid;
   if (btn) {
     const t = i / fps;
     const want = t >= 1 && t < 1.25;
@@ -137,7 +139,7 @@ export function videoFrame(i) {
   }
   if (i > 0) {
     try {
-      sim.advance(1 / fps);
+      sim.advance(dt);
     } catch {
       /* çözülemeyen adım: görüntü yine de kaydedilir */
     }

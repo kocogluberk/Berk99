@@ -3,6 +3,7 @@ import { lang } from '../i18n.js';
 import { frequency, niceMax, trimWindow, fmtFreq, meterChannels, pinVoltage } from './meter-math.js';
 
 const SPAN = 2; // saniye
+const SPAN_FAST = 0.02; // anahtarlamalı devrede (yavaş çekim)
 
 export class LiveMeter {
   constructor(root, { getPart, gpioTerminals, fmt, t = (s) => s }) {
@@ -12,6 +13,7 @@ export class LiveMeter {
     this.fmt = fmt;
     this.t = t;
     this.buf = [];
+    this.span = SPAN;
     this.channel = null;
     this.userPicked = false;
     root.innerHTML = `<div class="card-head"><h2 class="card-title"><span class="ci-pulse"></span>${t('Canlı Ölçümler')}</h2>
@@ -78,10 +80,17 @@ export class LiveMeter {
     }
     if (v == null) return;
     const t = sim.time;
+    this.fast = sim.net?.switching?.length > 0;
+    const span = this.fast ? SPAN_FAST : SPAN;
+    if (span !== this.span) {
+      this.span = span;
+      this.buf = [];
+    }
+    this.fsw = this.fast ? r?.fsw || null : null;
     if (this.buf.length && t < this.buf[this.buf.length - 1].t) this.buf = []; // sıfırlandı
-    if (this.buf.length && t - this.buf[this.buf.length - 1].t < 1 / 240) return;
+    if (this.buf.length && t - this.buf[this.buf.length - 1].t < span / 480) return;
     this.buf.push({ t, v, i });
-    trimWindow(this.buf, t, SPAN);
+    trimWindow(this.buf, t, span);
   }
 
   draw() {
@@ -111,7 +120,7 @@ export class LiveMeter {
     const tick = (v) => `${v.toLocaleString(loc, { minimumFractionDigits: vmax < 100 ? 1 : 0, maximumFractionDigits: vmax < 100 ? 1 : 0 })} V`;
     g.font = '22px Inter Variable, Inter, sans-serif';
     const L = Math.ceil(Math.max(g.measureText(tick(vmax)).width, g.measureText(tick(vmin)).width)) + 14;
-    const x = (t) => L + ((t - (buf.length ? buf[buf.length - 1].t - SPAN : 0)) / SPAN) * (W - L - R);
+    const x = (t) => L + ((t - (buf.length ? buf[buf.length - 1].t - this.span : 0)) / this.span) * (W - L - R);
     const y = (v) => T + (1 - (v - vmin) / (vmax - vmin)) * (H - T - B);
     g.fillStyle = muted;
     g.strokeStyle = grid;
@@ -132,7 +141,7 @@ export class LiveMeter {
     g.textBaseline = 'top';
     for (let k = 0; k <= 4; k++) {
       const xx = L + ((W - L - R) * k) / 4;
-      const s = `${Math.round((SPAN * 1000 * k) / 4).toLocaleString(loc)} ms`;
+      const s = `${Math.round((this.span * 1000 * k) / 4).toLocaleString(loc)} ms`;
       g.fillText(s, Math.min(W - 2 - g.measureText(s).width / 2, xx), H - B + 8);
     }
     if (buf.length > 1) {
@@ -154,6 +163,6 @@ export class LiveMeter {
     const last = buf[buf.length - 1];
     this.root.querySelector('#mt-v').textContent = last ? this.fmt(last.v, 'V') : '—';
     this.root.querySelector('#mt-i').textContent = last?.i != null ? this.fmt(Math.abs(last.i), 'A') : '—';
-    this.root.querySelector('#mt-f').textContent = fmtFreq(frequency(buf));
+    this.root.querySelector('#mt-f').textContent = fmtFreq(this.fast ? this.fsw : frequency(buf));
   }
 }

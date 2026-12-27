@@ -35,6 +35,18 @@ jobs:
           path: ~/.android/debug.keystore
           key: devre3b-android-debug-keystore-v1
       - run: npm ci
+      - name: Google girişi kimlikleri tanımlı mı
+        shell: bash
+        env:
+          ID: ${{ vars.GOOGLE_TV_CLIENT_ID }}
+          SECRET: ${{ secrets.GOOGLE_TV_CLIENT_SECRET }}
+        run: |
+          # yalnız var / yok bilgisi yazılır, değerler asla
+          if [[ "$ID" =~ ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$ && ${#SECRET} -ge 8 ]]; then
+            echo "::notice title=Google girişi::Kimlikler tanımlı; bu derlemede Google ile bağlan düğmesi çalışır."
+          else
+            echo "::warning title=Google girişi::GOOGLE_TV_CLIENT_ID ya da GOOGLE_TV_CLIENT_SECRET tanımlı değil (ya da biçimi hatalı). Kullanıcı kimliği uygulamanın içinden yüklemeli (README, Google hesabı ve Drive)."
+          fi
       - name: Web uygulamasını derle ve Android projesine aktar
         env:
           # Google hesabı / Drive (README → "Google hesabı ve Drive"); tanımlı değilse özellik kapalı kalır

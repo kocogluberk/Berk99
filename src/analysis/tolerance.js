@@ -1,7 +1,7 @@
 // Tolerans analizi: Monte Carlo (dağılım, verim, Cpk), duyarlılık ve en kötü durum (köşe) hesabı.
 import { Simulation } from '../sim/simulation.js';
 import { getPart } from '../parts/index.js';
-import { cloneCircuit, realParts, operatingPoint, readOut, stepper, AnalysisError, tick } from './core.js';
+import { isSwitching, cloneCircuit, realParts, operatingPoint, readOut, stepper, AnalysisError, tick } from './core.js';
 import { waveStats } from './tran.js';
 
 // tür → [özellik, varsayılan tolerans %, birim çarpanı, birim]
@@ -54,7 +54,7 @@ export function evaluate(json, vars, dev, out, measure) {
   });
   if (measure.mode !== 'tran') return readOut(out, operatingPoint(c).sim);
   const sim = new Simulation(c);
-  const N = 400;
+  const N = c.components.some(isSwitching) ? 4000 : 400;
   const h = measure.tStop / N;
   const step = stepper(sim, h, 1);
   const y = [];

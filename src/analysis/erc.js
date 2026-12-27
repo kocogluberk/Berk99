@@ -86,7 +86,7 @@ export function runErc(circuit) {
   const need = new Map();
   for (const c of parts) {
     const def = getPart(c.type);
-    if (def.category !== 'Entegre' || def.reg || c.type === 'lm317') continue;
+    if (def.category !== 'Entegre' || def.reg || c.type === 'lm317' || c.type === 'lm2575') continue;
     const p = by.get(c.id);
     const v = p.pins.find((q) => VCC.test(q.name) && deg(q) > 1);
     if (v) need.set(v.net, [...(need.get(v.net) || []), c]);

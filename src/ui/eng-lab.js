@@ -1,7 +1,7 @@
 // Mühendislik analizi penceresi: çalışma noktası, AC/Bode + gürültü, geçici hal + FFT/THD, Monte Carlo, en kötü durum,
 // zorlanma, elektriksel kural denetimi, SPICE karşılaştırması ve rapor. Hesaplar src/analysis/ altında; devrenin KOPYASI
 // üzerinde çalışır, açık devre ve çalışan simülasyon değişmez.
-import { outputs, isSource, opTable, AnalysisError, operatingPoint, readOut } from '../analysis/core.js';
+import { outputs, isSource, isSwitching, opTable, AnalysisError, operatingPoint, readOut } from '../analysis/core.js';
 import { acSweep, acMetrics, noiseSweep } from '../analysis/ac.js';
 import { transient, waveStats, harmonics, spectrum, MAX_POINTS } from '../analysis/tran.js';
 import { toleranceVars, monteCarlo, worstCase, histogram } from '../analysis/tolerance.js';
@@ -150,13 +150,14 @@ export class EngLab {
 
   defaults(tab) {
     const f = this.freq;
+    const sw = !f && this.circuit.components.some(isSwitching); // anahtarlamalı kaynak: 20 ms, 1 µs
     return {
       op: {},
       ac: { source: this.srcs.find((c) => ['funcgen', 'acsource'].includes(c.type))?.id || this.srcs[0]?.id, out: this.defOut, f1: '1', f2: '1M', noise: false },
-      tran: { outs: [this.defOut], tStop: siFmt(f ? 10 / f : 0.1).replace(/\s/g, ''), tStep: siFmt((f ? 10 / f : 0.1) / 2000).replace(/\s/g, ''), f0: f ? siFmt(f).replace(/\s/g, '') : '' },
-      mc: { out: this.defOut, mode: 'op', tStop: '100m', runs: '500', dist: 'normal', lo: '', hi: '', seed: '1' },
-      wc: { out: this.defOut, mode: 'op', tStop: '100m' },
-      stress: { mode: f ? 'tran' : 'op', tStop: siFmt(f ? 10 / f : 0.1).replace(/\s/g, '') },
+      tran: { outs: [this.defOut], tStop: siFmt(sw ? 0.02 : f ? 10 / f : 0.1).replace(/\s/g, ''), tStep: siFmt(sw ? 1e-6 : (f ? 10 / f : 0.1) / 2000).replace(/\s/g, ''), f0: f ? siFmt(f).replace(/\s/g, '') : '' },
+      mc: { out: this.defOut, mode: sw ? 'mean' : 'op', tStop: sw ? '10m' : '100m', runs: sw ? '30' : '500', dist: 'normal', lo: '', hi: '', seed: '1' },
+      wc: { out: this.defOut, mode: sw ? 'mean' : 'op', tStop: sw ? '10m' : '100m' },
+      stress: { mode: f || sw ? 'tran' : 'op', tStop: siFmt(sw ? 0.02 : f ? 10 / f : 0.1).replace(/\s/g, '') },
       erc: {},
       spice: { mode: 'op', out: this.defOut, source: this.srcs.find((c) => ['funcgen', 'acsource'].includes(c.type))?.id || this.srcs[0]?.id, f1: '1', f2: '1M', tStop: siFmt(f ? 6 / f : 0.05).replace(/\s/g, '') },
       report: { title: this.circuit.name || '', ...savedMeta() },
@@ -470,7 +471,7 @@ export class EngLab {
       blocks: [
         ...this.warn(r.warnings),
         { stats: [[T(S.over), String(n('over'))], [T(S.warn), String(n('warn'))], [T(S.ok), String(n('ok'))]] },
-        { table: { head: [T('Ref.'), T('Büyüklük'), T('Çalışma'), T('Anma'), T('Kullanım'), T('Önerilen'), T('Durum')], rows: r.rows.map((q) => [q.ref, T(Q[q.q][0]), u(q.value, Q[q.q][1]), u(q.max, Q[q.q][1]), pct(q.ratio, 0), `≤ ${pct(q.limit, 0)}`, T(S[q.status])]), cls: r.rows.map((q) => `en-${q.status}`) } },
+        { table: { head: [T('Ref.'), T('Büyüklük'), T('Çalışma'), T('Anma'), T('Kullanım'), T('Önerilen'), T('Durum')], rows: r.rows.map((q) => [q.ref, T(q.avg ? 'Ortalama akım' : Q[q.q][0]), u(q.value, Q[q.q][1]), u(q.max, Q[q.q][1]), pct(q.ratio, 0), `≤ ${pct(q.limit, 0)}`, T(S[q.status])]), cls: r.rows.map((q) => `en-${q.status}`) } },
         ...(r.unrated.length ? [{ p: `${T('Anma değeri tanımlı olmayan, denetlenmeyen parçalar')}: ${r.unrated.join(', ')}` }] : []),
       ],
     };

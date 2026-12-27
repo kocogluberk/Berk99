@@ -41,6 +41,10 @@ export const LESSON_OF = {
   esp32: 'l6-blink',
   pico: 'l6-blink',
   rpi4: 'l6-rpi',
+  lm2575: 'l19-buck',
+  tl494: 'l19-buck',
+  uc3843: 'l19-boost',
+  mc34063: 'l10-regulator',
   hc08: 'l6-kapilar',
   hc00: 'l6-kapilar',
   hc32: 'l6-kapilar',
@@ -66,6 +70,54 @@ export function neighbors(sim, c, t) {
 }
 
 const pinIdx = (c, name) => localTerminals(c).findIndex((p) => p.name === name);
+
+const TR = (v, d = 2) => Number(v).toFixed(d).replace('.', ',');
+/** Bir uca bağlı ilk direnç / kondansatör */
+const partAt = (sim, c, name, types) => neighbors(sim, c, pinIdx(c, name)).map((n) => n.comp).find((q) => types.includes(q.type));
+
+/** Anahtarlamalı güç kaynağı entegreleri: osilatör, doluluk ve o anki sınırlayan etken */
+function smpsLines(c, r, lines, ctx) {
+  const sim = ctx.sim;
+  const run = c.type === 'lm2575' ? r.fsw > 0 : r.run;
+  const meas = (extra = '') => {
+    if (r.fsw > 0) lines.push({ f: `Anahtarlama: f = ${n3(r.fsw, 'Hz')},  doluluk D = %${TR((r.duty || 0) * 100, 1)}${extra}` });
+  };
+  if (c.type === 'lm2575') {
+    lines.push({ t: 'İçteki transistör girişi 52 kHz ile açıp kapatır; bobin ve yakalama diyodu bu darbeleri düz bir gerilime çevirir. Çıkış, açık kalma oranı D ile ayarlanır.' });
+    lines.push({ f: 'V_çıkış ≈ D · V_giriş (kayıplar dahil D biraz büyür)' });
+    if (!run) lines.push({ t: 'Şu an kapalı: giriş çok düşük ya da ON/OFF ucu GND’de değil.', kind: 'warn' });
+    meas();
+    lines.push({ f: `Giriş ${n3(r.vin || 0, 'V')},  geri besleme (FB) ${n3(r.vfb || 0, 'V')}` });
+    lines.push(c.props.model === 'sw' ? { t: 'Ayrıntılı benzetim: her darbe hesaplanır, bu yüzden zaman yavaş akar.', kind: 'note' } : { t: 'Hızlı benzetim: darbelerin ortalaması hesaplanır. Dalga biçimini görmek için Benzetim ayarını “Ayrıntılı” yap.', kind: 'note' });
+    return;
+  }
+  const cap = ['capacitor', 'filmcap'];
+  if (c.type === 'uc3843') {
+    const RT = partAt(sim, c, 'RT/CT', ['resistor']);
+    const CT = partAt(sim, c, 'RT/CT', cap);
+    lines.push({ t: 'Her periyotta çıkış açılır; ISENSE gerilimi hata yükseltecinin belirlediği tepe değere varınca kapanır (akım kipi).' });
+    if (RT && CT) lines.push({ f: `f_osilatör ≈ 1,72 / (RT · CT) = 1,72 / (${n3(RT.props.resistance, 'Ω')} × ${n3(CT.props.capacitance * 1e-6, 'F')}) = ${n3(1.72 / (RT.props.resistance * CT.props.capacitance * 1e-6), 'Hz')}` });
+    if (!run) lines.push({ t: `Düşük gerilim kilidi: VCC = ${n3(r.vcc || 0, 'V')}; entegre henüz kalkmadı.`, kind: 'warn' });
+    meas();
+    const th = Math.min(1, Math.max(0, ((r.vcomp || 0) - 1.4) / 3));
+    if (run) lines.push({ f: `ISENSE eşiği = (V_COMP − 1,4 V) / 3 = (${TR(r.vcomp || 0)} − 1,4) / 3 → ${TR(th)} V (en çok 1 V)` });
+  } else if (c.type === 'tl494') {
+    const RT = partAt(sim, c, 'RT', ['resistor']);
+    const CT = partAt(sim, c, 'CT', cap);
+    lines.push({ t: 'CT’deki testere dalga, hata yükseltecinin çıkışı (FEEDBACK) ile karşılaştırılır: testere daha yüksekken çıkış transistörleri iletir.' });
+    if (RT && CT) lines.push({ f: `f_osilatör ≈ 1,1 / (RT · CT) = 1,1 / (${n3(RT.props.resistance, 'Ω')} × ${n3(CT.props.capacitance * 1e-6, 'F')}) = ${n3(1.1 / (RT.props.resistance * CT.props.capacitance * 1e-6), 'Hz')}` });
+    if (!run) lines.push({ t: `VCC = ${n3(r.vcc || 0, 'V')}: entegre çalışmıyor (en az 7 V ister).`, kind: 'warn' });
+    meas();
+    if (run) lines.push({ f: `FEEDBACK = ${TR(r.vcomp || 0)} V: yükselince doluluk azalır (≈ 0,5 V’ta en çok, ≈ 3,5 V’ta sıfır)` });
+  } else {
+    const CT = partAt(sim, c, 'CT', cap);
+    lines.push({ t: 'Geri besleme 1,25 V’un altındaysa anahtar her osilatör darbesinde açılır; üstündeyse darbe atlanır.' });
+    if (CT) lines.push({ f: `t_açık ≈ CT / 4·10⁻⁵ = ${n3((CT.props.capacitance * 1e-6) / 4e-5, 's')}` });
+    if (!run) lines.push({ t: `VCC = ${n3(r.vcc || 0, 'V')}: entegre çalışmıyor (en az 3 V ister).`, kind: 'warn' });
+    meas(' (atlanan darbelerle ortalama)');
+    if (run) lines.push({ f: `FB = ${TR(r.vfb || 0)} V ${r.vfb < 1.25 ? '<' : '≥'} 1,25 V → ${r.vfb < 1.25 ? 'darbe verilir' : 'darbe atlanır'}` });
+  }
+}
 
 /** 555 kararsız devresinde R1 (VCC–DIS), R2 (DIS–THR) ve C (THR–GND) bul. */
 export function find555(sim, c) {
@@ -225,6 +277,12 @@ export function explain(c, ctx) {
       lines.push({ f: `Çıkış (pin 3) = ${n3(r.V || 0, 'V')}` });
       break;
     }
+    case 'lm2575':
+    case 'uc3843':
+    case 'tl494':
+    case 'mc34063':
+      smpsLines(c, r, lines, ctx);
+      break;
     case 'ldr': {
       lines.push({ t: `Işığa bağımlı direnç: ışık arttıkça direnci düşer. Şu an ${p.lux} lüks.` });
       if (r.R) lines.push({ f: `R_LDR ≈ ${n3(r.R, 'Ω')}  (karanlıkta MΩ, güneşte ~100 Ω)` });

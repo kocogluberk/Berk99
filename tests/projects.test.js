@@ -54,3 +54,16 @@ test('son açılanlar ve projelerim listeleri', () => {
   assert.deepEqual(l.map((e) => e.name), ['X', 'Y']);
   assert.equal(l[0].v, 2);
 });
+
+test('hazır projelerde iki parça aynı adı taşımaz (malzeme listesi, şema ve PCB karışmasın)', () => {
+  const bad = [];
+  for (const p of PROJECTS) {
+    if (!p.build) continue;
+    const seen = new Set();
+    for (const c of p.build().components) {
+      if (c.label && seen.has(c.label)) bad.push(`${p.name}: ${c.label}`);
+      seen.add(c.label);
+    }
+  }
+  assert.deepEqual(bad, []);
+});

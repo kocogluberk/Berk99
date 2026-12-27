@@ -18,6 +18,36 @@ export class AuthError extends Error {
   }
 }
 
+/**
+ * Google Cloud'dan indirilen istemci dosyası (client_secret_….json) → { id, secret }.
+ * Masaüstü ve TV istemcileri "installed", web istemcisi "web" başlığıyla gelir.
+ */
+export function parseClientFile(text, platform) {
+  let j;
+  try {
+    j = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+  } catch {
+    throw new AuthError('Bu dosya okunamadı. Google Cloud’dan indirdiğin client_secret….json dosyasını seç.', 'file');
+  }
+  if (j?.type === 'service_account') throw new AuthError('Bu bir hizmet hesabı anahtarı. OAuth istemcisi gerekir (Clients → Create client).', 'file');
+  const web = platform === 'web';
+  const c = web ? j?.web : j?.installed;
+  if (!c) {
+    if (!web && j?.web) throw new AuthError('Bu dosya “Web application” türünde. Bu cihaz için doğru türde yeni bir istemci oluştur.', 'file');
+    if (web && j?.installed) throw new AuthError('Tarayıcı sürümü “Web application” türünde bir istemci ister.', 'file');
+    throw new AuthError('Bu dosyada Google istemci kimliği yok.', 'file');
+  }
+  return checkClient({ id: c.client_id, secret: c.client_secret }, platform);
+}
+
+/** Elle yazılan ya da dosyadan gelen kimlik çifti geçerli mi */
+export function checkClient({ id, secret } = {}, platform) {
+  const c = { id: String(id || '').trim(), secret: String(secret || '').trim() };
+  if (!CLIENT_ID_RE.test(c.id)) throw new AuthError('İstemci kimliği geçersiz; “….apps.googleusercontent.com” ile bitmeli.', 'client');
+  if (platform !== 'web' && (c.secret.length < 8 || /\s/.test(c.secret))) throw new AuthError('İstemci gizli anahtarı (client secret) eksik ya da hatalı.', 'client');
+  return c;
+}
+
 export const formBody = (o) =>
   Object.entries(o)
     .filter(([, v]) => v != null)

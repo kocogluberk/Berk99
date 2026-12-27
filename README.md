@@ -12,10 +12,10 @@ Windows sürümü kurulumla birlikte yaklaşık **1 GB'lık bir içerik paketi**
 
 | İçerik | Adet | Boyut | Nerede görünür |
 |---|---|---|---|
-| Proje videoları (960×540, 8 s) | 344 | ≈ 500 MB | Projeler → ⓘ ayrıntı |
-| Parça bilgi kartı PDF'leri | 318 | ≈ 105 MB | Parça kartı başlığı → 📄 |
+| Proje videoları (960×540, 8 s) | 348 | ≈ 500 MB | Projeler → ⓘ ayrıntı |
+| Parça bilgi kartı PDF'leri | 322 | ≈ 105 MB | Parça kartı başlığı → 📄 |
 | Ders PDF'leri | 199 | ≈ 66 MB | Ders → Konu → 📄 |
-| Laboratuvar föyü PDF'leri | 348 | sonraki derlemede kesinleşir | Projeler → ⓘ ayrıntı |
+| Laboratuvar föyü PDF'leri | 352 | sonraki derlemede kesinleşir | Projeler → ⓘ ayrıntı |
 | El Kitabı, Tamir ve Soru Bankası PDF'leri | 70 | | ilgili sayfanın üstü |
 | HD dokular (4096/2048 px, PBR) | 43 | ≈ 287 MB | Tezgâh, iç tesisat zemini/duvarı, drone ve robot dünyası |
 
@@ -27,9 +27,23 @@ Windows sürümü kurulumla birlikte yaklaşık **1 GB'lık bir içerik paketi**
 - Electron paketi `arcyra-content://` protokolüyle okur (klasör dışına çıkılamaz); PDF'ler sistemin PDF görüntüleyicisinde açılır.
 - **Not:** taşınabilir (portable) .exe her açılışta kendini geçici klasöre açtığı için içerik paketiyle büyür ve geç açılır; düzenli kullanım için kurulum (NSIS) sürümü önerilir.
 
+## Anahtarlamalı güç kaynağı entegreleri (LM2575, MC34063A, UC3843, TL494)
+
+| Parça | Ne yapar | Simülasyon |
+|---|---|---|
+| **LM2575** (3,3 / 5 / 12 / 15 V / ADJ) | 52 kHz tümleşik düşürücü, 1 A | *Hızlı* (ortalama, gerçek zamanlı) ya da *Ayrıntılı* (her darbe) |
+| **MC34063A** | Düşürücü, yükseltici, ters çevirici; C_T ile frekans, R_SC ile tepe akım sınırı | Her darbe |
+| **UC3843** (3842 / 3844 / 3845) | Akım kipli denetleyici; UVLO, 1 V akım sınırı, %50 / %100 görev oranı | Her darbe |
+| **TL494** | Gerilim kipli denetleyici; iki hata yükselteci, ölü zaman, tek ya da itme-çekme çıkış | Her darbe |
+
+- **Değişken adımlı çözücü:** bu parçalar bir sonraki anahtarlama anını çözücüye bildirir (`nextStep`); adım tam o ana kilitlenir. Böylece görev oranı ve tepe akımı adım boyundan bağımsız hesaplanır. Devre gerçek zamandan yavaş akar (durum çubuğunda *Yavaşlatıldı* ve ms olarak zaman).
+- **Ölçü aletleri** ekranda gerçekteki gibi ortalamayı gösterir; darbeleri osiloskop (µs/bölme) ve **Mühendislik analizi → Geçici hal** gösterir. **Zorlanma** analizi diyot akımını ortalama değerle (I_F(AV)) karşılaştırır.
+- **Projeler:** LM2575 ile 12 → 5 V, MC34063A ile 5 → −12 V, UC3843 ile 12 → 18 V yükseltici, TL494 ile 24 → 5…15 V ayarlı düşürücü. Hepsinin tam laboratuvar föyü var; föydeki simülasyon değerleri testte yeniden ölçülür (`tests/presets-smps.test.js`).
+- **Sınır:** transformatörlü (flyback, yarım köprü) kaynak kurulmadı; bobin doyumu, çekirdek kaybı ve hat endüktansı hesaplanmaz.
+
 ## Laboratuvar raporu (🧪) ve sınav modu (📝)
 
-Her projenin (348) ve her dersin (199) bir **laboratuvar föyü** var: amaç, güvenlik, kuram, tasarım hesabı, deneyin yapılışı, beklenen sonuçlar (kuram ve simülasyon), sık yapılan hatalar, rapor soruları, örnek cevaplar ve geliştirme önerileri. Föy derslerde **🧪 Föy** sekmesinde, projelerde kartın ayrıntısında açılır. Derslerin **Özet** sekmesinde ayrıca "Nerede kullanılır?", "Daha ileri" ve dersin projeleri bulunur.
+Her projenin (352) ve her dersin (199) bir **laboratuvar föyü** var: amaç, güvenlik, kuram, tasarım hesabı, deneyin yapılışı, beklenen sonuçlar (kuram ve simülasyon), sık yapılan hatalar, rapor soruları, örnek cevaplar ve geliştirme önerileri. Föy derslerde **🧪 Föy** sekmesinde, projelerde kartın ayrıntısında açılır. Derslerin **Özet** sekmesinde ayrıca "Nerede kullanılır?", "Daha ileri" ve dersin projeleri bulunur.
 
 **Laboratuvar raporu yaz** düğmesi föyü doldurulabilir bir rapora çevirir:
 
@@ -173,27 +187,37 @@ Proje menüsündeki **Google Drive…** ile Google hesabı bağlanır; devreler 
 - **Çakışma:** dosya başka bir cihazda değiştiyse üzerine yazılmaz; *Drive'daki sürümü aç*, *benimkini yaz* ya da *ayrı kopya kaydet* seçilir.
 - **Giriş yöntemi:** Windows'ta sistem tarayıcısı açılır (PKCE, yerel dönüş adresi); oturum anahtarı Windows'un şifreli deposunda (`safeStorage`) tutulur. Android'de ekranda bir **cihaz kodu** gösterilir, kod `google.com/device` adresine girilir (uygulama imzası hazır olunca yerel Google girişine geçilebilir). Tarayıcı sürümünde Google'ın açılır penceresi kullanılır, anahtar yalnız bellekte tutulur.
 
-### Kurulum (geliştirici, bir kez)
+### Kurulum (bir kez)
 
-1. [Google Cloud Console](https://console.cloud.google.com/)'da bir proje oluştur, **Google Drive API**'yi etkinleştir.
-2. **OAuth izin ekranı:** *External*. Kapsam olarak `drive.file`, `openid`, `email`, `profile` ekle. *Testing* durumunda yalnız eklenen test kullanıcıları girebilir ve oturumlar 7 günde düşer; herkese açmak için uygulamayı yayınla (`drive.file` hassas olmayan kapsam olduğundan ek inceleme gerekmez).
-3. **Aynı projede** OAuth istemcileri oluştur:
+Google girişi için Google Cloud'dan ücretsiz bir **istemci kimliği** gerekir; bunu yalnız Google hesabının sahibi oluşturabilir. Aynı adımlar uygulamada **Google Drive…** penceresinde bağlantılarıyla gösterilir.
+
+1. [Google Cloud Console](https://console.cloud.google.com/)'da bir proje oluştur, [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) sayfasında **Enable**'a bas.
+2. [Google Auth Platform](https://console.cloud.google.com/auth/overview) sayfasında uygulama adını (**Arcyra**) ve e-postanı yaz, kitle olarak **External** seç. **Audience → Test users** listesine kendi Gmail adresini ekle.
+3. [Clients](https://console.cloud.google.com/auth/clients) → **Create client**. Aynı projede her sürüm için ayrı istemci gerekir:
    - *Desktop app* → Windows sürümü
    - *TVs and Limited Input devices* → Android sürümü
    - *Web application* (isteğe bağlı) → tarayıcı sürümü; *Authorized JavaScript origins* alanına sitenin adresini ekle
-4. GitHub deposunda **Settings → Secrets and variables → Actions**:
-   - *Variables:* `GOOGLE_DESKTOP_CLIENT_ID`, `GOOGLE_TV_CLIENT_ID`
-   - *Secrets:* `GOOGLE_DESKTOP_CLIENT_SECRET`, `GOOGLE_TV_CLIENT_SECRET`
-5. Yerel derleme için proje kökünde `.env.local` (depoya girmez):
-   ```
-   VITE_GOOGLE_WEB_CLIENT_ID=...
-   VITE_GOOGLE_DESKTOP_CLIENT_ID=...
-   VITE_GOOGLE_DESKTOP_CLIENT_SECRET=...
-   VITE_GOOGLE_TV_CLIENT_ID=...
-   VITE_GOOGLE_TV_CLIENT_SECRET=...
-   ```
 
-Kurulu uygulamalara gömülen istemci "secret"ı Google'ın belgelerine göre gizli sayılmaz; asıl koruma PKCE ve kullanıcının onayıdır. Kimlikler tanımlı değilse panel "henüz yapılandırılmadı" der, uygulamanın geri kalanı etkilenmez.
+   Çıkan pencerede **Download JSON** ile dosyayı indir; gizli anahtar sonradan bir daha gösterilmez.
+4. Kimliği uygulamaya ver (biri yeter):
+   - **Uygulamadan:** Google Drive… → **Kimlik dosyasını seç (.json)**. Yeniden derleme gerekmez; kimlik yalnız o cihazda saklanır (Windows'ta şifreli).
+   - **Derlemeye göm (herkes için):** GitHub'da **Settings → Secrets and variables → Actions**
+     - *Variables:* `GOOGLE_DESKTOP_CLIENT_ID`, `GOOGLE_TV_CLIENT_ID`
+     - *Secrets:* `GOOGLE_DESKTOP_CLIENT_SECRET`, `GOOGLE_TV_CLIENT_SECRET`
+
+     Derleme sayfasındaki "Google girişi" notu kimliklerin tanımlı olup olmadığını yazar (değerleri göstermez).
+   - **Yerel derleme:** proje kökünde `.env.local` (depoya girmez):
+     ```
+     VITE_GOOGLE_WEB_CLIENT_ID=...
+     VITE_GOOGLE_DESKTOP_CLIENT_ID=...
+     VITE_GOOGLE_DESKTOP_CLIENT_SECRET=...
+     VITE_GOOGLE_TV_CLIENT_ID=...
+     VITE_GOOGLE_TV_CLIENT_SECRET=...
+     ```
+
+*Testing* durumunda yalnız listedeki test kullanıcıları girebilir ve oturum 7 günde bir yenilenir. Program herkese açılırken **Audience → Publish app** ile bu sınır kalkar (`drive.file` hassas kapsam sayılmaz).
+
+Kurulu uygulamalara gömülen istemci "secret"ı Google'ın belgelerine göre gizli sayılmaz; asıl koruma PKCE ve kullanıcının onayıdır. Kimlik yoksa panel kurulum adımlarını gösterir, uygulamanın geri kalanı etkilenmez.
 
 ## Robot dünyası 2.0 ve Drone atölyesi (v1.20.0)
 

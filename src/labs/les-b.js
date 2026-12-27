@@ -1149,6 +1149,7 @@ const L9 = {
         'Simülatör karakterleri bit bit üretmez ve baud uyuşmazlığını modellemez; mesaj gecikmesiz ulaşır. RXD kablosunun pine doğrudan gitmesini ister, bu yüzden bölücü burada ayrı ölçülür.',
       ],
       design: [
+        ['Büyüklük', 'Değer', 'Nasıl seçildi'],
         ['R₁ (üst)', '1 kΩ', 'Pin 11 ile bölücünün orta ucu arasında'],
         ['R₂ (alt)', '2 kΩ', 'Orta uç ile GND arasında; çıkış gerilimi R₂ üstünde'],
         ['Bölücü akımı', mA(5 / 3000, 2), 'Hat HIGH iken sürekli akar; pin için çok küçüktür'],
@@ -1610,6 +1611,7 @@ const L10 = {
         'Soğutucusuz 7805’in (TO-220) sıcaklığı watt başına yaklaşık 50–65 °C artar; 2,5 W’ta soğutucusuz çalıştırılamaz.',
       ],
       design: [
+        ['Büyüklük', 'Değer', 'Nasıl seçildi'],
         ['Yük akımı', mA(5 / 20, 0), '5 V / 20 Ω'],
         ['7805 ısısı, 15 V girişte', B((15 - 5) * 0.25, 2, 'W'), '(15 − 5) · 0,25'],
         ['LM2596 ısısı, 15 V girişte', B((5 * 0.25) / 0.85 - 5 * 0.25, 2, 'W'), '1,25 / 0,85 − 1,25; kendi tüketimi hariç'],
@@ -1878,6 +1880,7 @@ const L11 = {
         'Gerçek 9 V’luk pil boşaldıkça 7 V’un altına iner. Tasarım yalnız dolu pille değil, bitmeye yakın pille de sınanmalıdır.',
       ],
       design: [
+        ['Büyüklük', 'Değer', 'Nasıl seçildi'],
         ['Akım', '8–12 mA', 'Alt sınır parlaklık, üst sınır pil ömrü için'],
         ['Ömür', 'en az 40 saat', '500 mAh pil: akım en çok 500 / 40 = 12,5 mA'],
         ['Direnç gücü', B(seri(9, 'red', 820) ** 2 * 820 * 1000, 0, 'mW'), '820 Ω için; 0,25 W’lık direnç yeterli'],
@@ -2012,6 +2015,7 @@ const L11 = {
         'Pil ömrü hesabında kapasitenin tamamı değil, yaklaşık %80’i kullanılabilir sayılır.',
       ],
       design: [
+        ['Büyüklük', 'Değer', 'Nasıl seçildi'],
         ['MCU (200 Ω)', mA(5 / 200, 0), 'Uyku kipi olmayan, düşük frekanslı çalışma'],
         ['SENSOR (500 Ω)', mA(5 / 500, 0), 'Sürekli açık'],
         ['EKRAN (250 Ω)', mA(5 / 250, 0), 'Anahtarla kapatılabilir'],
@@ -2144,6 +2148,7 @@ const L11 = {
         'İz direnci R = ρ · L / (w · t)’dir. 10 mA’lik gösterge devresinde önemsizdir, amper taşıyan izlerde genişlik hesapla seçilir.',
       ],
       design: [
+        ['Büyüklük', 'Değer', 'Nasıl seçildi'],
         ['R1', '680 Ω, 0,25 W, %5', 'Güç payı: 69 mW / 250 mW'],
         ['LED1', 'Yeşil, 5 mm', 'V_F ≈ 2,2 V'],
         ['V1', '9 V pil + klips', 'Klips BOM’a ayrı satır olarak yazılır'],
@@ -2223,6 +2228,7 @@ const L12 = {
         'Buzzer’a kare dalga gider; akım yalnız HIGH yarısında akar: ortalama I = 5 / (200 + 25) / 2.',
       ],
       design: [
+        ['Büyüklük', 'Değer', 'Nasıl seçildi'],
         ['DUR', '20 cm’den yakın', 'Sürekli 2000 Hz, pin 13 HIGH'],
         ['YAVAS', '20 cm ile 60 cm arası (20 dahil)', '60 ms’lik 1500 Hz bip, her turda bir'],
         ['OK', '60 cm ve ötesi', 'Sessiz, pin 13 LOW'],
@@ -2648,6 +2654,7 @@ const L13 = {
         'İnce (konik) uç daha az ısı taşır: simülatörde ısınma zaman sabiti 1,35 katına çıkar.',
       ],
       design: [
+        ['Büyüklük', 'Değer', 'Nasıl seçildi'],
         ['Isıtma', '2 s', 'Ped 1,6 s’de çizgiyi geçer; pay bırakılır'],
         ['Tel verme', '0,9 s', `Miktar ${yz(TEL * 0.9, 0)}`],
         ['Tel sonrası ısıtma', '0,5 s', 'Lehim yayılır; sonra havya çekilir'],
@@ -2906,6 +2913,7 @@ const L13 = {
         'Yol direnci R = ρ · L / (w · t)’dir. 21 mA’lik LED yolunda düşüm mikrovolt–milivolt düzeyindedir; besleme yolu yine de kalın çizilir.',
       ],
       design: [
+        ['Büyüklük', 'Değer', 'Nasıl seçildi'],
         ['Yanık süresi', B(T_YANIK * 1000, 0, 'ms'), '0,693 · 48 kΩ · 10 µF'],
         ['Sönük süresi', B(T_SONUK * 1000, 0, 'ms'), '0,693 · 47 kΩ · 10 µF'],
         ['LED direnci', '330 Ω', 'Yaklaşık 21 mA; gerçek NE555 çıkışında 1,5 V kadar düşüm olduğundan akım daha küçük olur'],

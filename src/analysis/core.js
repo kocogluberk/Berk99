@@ -18,6 +18,12 @@ export function cloneCircuit(src) {
 /** Analizde anlamlı parçalar */
 export const realParts = (circuit) => circuit.components.filter((c) => !SKIP.has(c.type) && !getPart(c.type).breadboard);
 
+/** Adımı anahtarlama anına kilitleyen parça (anahtarlamalı güç kaynağı denetleyicisi, ayrıntılı benzetim) */
+export const isSwitching = (c) => {
+  const def = getPart(c.type);
+  return !!def.nextStep && (!def.switching || def.switching(c));
+};
+
 /** Küçük sinyal kaynağı olabilecek parçalar */
 export const isSource = (c) => AC_TYPES.has(c.type) || !!getPart(c.type).source;
 
@@ -71,6 +77,7 @@ export function operatingPoint(src) {
       c.props.amplitude = 0;
       c.props.waveform = 'sine';
     } else if (c.type === 'acsource') c.props.vrms = 0;
+    if (isSwitching(c)) warnings.push(`${c.label}: anahtarlamalı denetleyici; DC çalışma noktasında anahtarlama başlamaz. Çıkış gerilimi için Geçici hal analizini kullan.`);
     if (getPart(c.type).board && c.props.running) warnings.push(`${c.label}: kart programı çalıştırılmaz; pinler kart enerjilendiği andaki durumdadır.`);
   }
   const sim = new Simulation(circuit);
@@ -111,6 +118,7 @@ export function opTable(src) {
  */
 export function stepper(sim, dt, div = 4) {
   sim.timeBudget = Infinity;
+  if (sim.circuit.components.some(isSwitching)) div = 1; // iç adımı entegreler belirler
   const fmax = Math.max(0, ...sim.circuit.components.map((p) => getPart(p.type).maxFreq?.(p) || 0));
   const m = Math.max(1, Math.ceil(dt / Math.min(dt / div, 0.5e-3, fmax ? 1 / (80 * fmax) : Infinity) - 1e-9));
   sim.h = dt / m;

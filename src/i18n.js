@@ -10,6 +10,7 @@ import { EN as R4B_EN } from './parts/r4b.js';
 import { EN as R4C_EN } from './parts/r4c.js';
 import { EN as R5A_EN } from './parts/r5a.js';
 import { EN as R5B_EN } from './parts/r5b.js';
+import { EN as SMPS_EN } from './parts/smps.js';
 import { EN as R5C_EN } from './parts/r5c.js';
 import { EN as R5D_EN } from './parts/r5d.js';
 import { EN as R5E_EN } from './parts/r5e.js';
@@ -23,6 +24,7 @@ const PART_EN = {
   ...R4C_EN,
   ...R5A_EN,
   ...R5B_EN,
+  ...SMPS_EN,
   ...R5C_EN,
   ...R5D_EN,
   ...R5E_EN,

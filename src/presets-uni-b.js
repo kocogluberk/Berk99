@@ -439,6 +439,7 @@ export const SIM = {
   cnt: { f: 2.1, seq: '0→1→2→3→4→5→6→7→0' },
 };
 
+const HEAD = ['Büyüklük', 'Değer', 'Nasıl seçildi'];
 const BUCK_DESIGN = [
   ['Anahtarlama frekansı f_s', '5 kHz', 'Jeneratörün üst sınırına yakın; LC süzgecin rezonansından (≈ ' + fmt(BUCK_F0, 0) + ' Hz) ≥ 20 kat yukarıda'],
   ['Görev oranı D', fmt(BUCK.D, 2), `V_o = D·V_g = ${fmt(BUCK.D * BUCK.Vg, 1)} V hedefi`],
@@ -509,7 +510,7 @@ export const UNI_B_META = {
         'Çıkış gerilimi dalgalanması (dalgalı akım yalnızca C’den geçer): ΔV_o = ΔI_L/(8·f_s·C).',
         'Sürekli iletim koşulu: ΔI_L/2 < I_o ⇔ R < R_kr = 2L·f_s/(1 − D).',
       ],
-      design: BUCK_DESIGN,
+      design: [HEAD, ...BUCK_DESIGN],
       procedure: [
         '1. Güç kaynağını 12 V’a, PWM sürücüyü kare dalga, 5 kHz, 0–10 V (genlik 5 V, kayma 5 V), %50 görev oranına ayarla.',
         '2. Osiloskopta CH1 (anahtarlama düğümü, 5 V/bölme) ile CH2’yi (çıkış) 0,5 ms/bölmede gözle; CH1’de 12 V’luk kare dalga, CH2’de düz DC görülmeli.',
@@ -547,7 +548,7 @@ export const UNI_B_META = {
         'Çıkış dalgalanması: anahtar iletimdeyken yükü yalnızca C besler → ΔV_o = I_o·D/(f_s·C).',
         'CCM koşulu: R < R_kr = 2L·f_s/(D(1 − D)²).',
       ],
-      design: BOOST_DESIGN,
+      design: [HEAD, ...BOOST_DESIGN],
       procedure: [
         '1. Kaynağı 12 V’a, PWM’i 5 kHz, 0–5 V kare dalga ve %50 görev oranına ayarla.',
         '2. Osiloskop CH1’de drain düğümünü gözle: anahtar kesimde iken V_o + V_F seviyesine çıkan kare dalga görülmeli.',
@@ -582,7 +583,7 @@ export const UNI_B_META = {
         'Yük regülasyonu = (V_o,yarım − V_o,tam)/V_o,tam · %100; regülatörün çıkış direnci r_o = ΔV_o/ΔI_o.',
         'Regülatör kaybı P = (V_giriş − V_o)·I_o ısıya dönüşür; verim ≈ V_o/V_giriş,ort.',
       ],
-      design: RECT_DESIGN,
+      design: [HEAD, ...RECT_DESIGN],
       procedure: [
         '1. AC kaynağı 12 V_rms, 50 Hz’e ayarla; “Tam yük” anahtarı kapalı (I_o = 100 mA).',
         '2. Osiloskop CH1’de (5 V/bölme, 5 ms/bölme) C_f gerilimini gözle: 100 Hz testere dişi dalgalanma görülmeli.',
@@ -620,7 +621,7 @@ export const UNI_B_META = {
         'PI’nın sıfırı (s = −Ki/Kp) aşımı aynı ζ’li saf ikinci derece sistemden biraz büyütür.',
         'Doyma (u = 0…255) sırasında integrali dondurmak (anti-windup) uzun basamaklardaki fazla aşımı önler.',
       ],
-      design: PI_DESIGN,
+      design: [HEAD, ...PI_DESIGN],
       procedure: [
         '1. Kodu yükle, Seri Çizici’yi (115200 baud) aç: r, y ve u eğrileri görünür.',
         `2. İlk ${PIP.tStep} s’de y’nin ${PIP.r1}’e oturduğunu doğrula; osiloskop CH1’de (1 V/bölme, 0,5 s/bölme) karşılığı ≈ ${fmt((PIP.r1 * 5) / 1023, 2)} V.`,
@@ -659,7 +660,7 @@ export const UNI_B_META = {
         'Örneklenmiş sinüs: f_o = f_s/N (N = periyot başına örnek); basamaklar f_s ve katlarında görüntü bileşenleri üretir, ardından alçak geçiren süzgeç (yeniden yapılandırma) gerekir.',
         'Kuantalama gürültüsü: SNR ≈ 6,02·n + 1,76 dB (6 bit için ≈ 37,9 dB).',
       ],
-      design: DAC_DESIGN,
+      design: [HEAD, ...DAC_DESIGN],
       procedure: [
         '1. Kodu yükle (dalga = 0, testere). Osiloskop CH1’i 1 V/bölme, 20 ms/bölmeye ayarla.',
         '2. CH1’de 0 V’tan ≈ 4,9 V’a çıkan 64 basamaklı testere dalgasını gözle; periyodu ölç.',
@@ -696,7 +697,7 @@ export const UNI_B_META = {
         'Bu nedenle D₀ = Q̅₀, D₁ = Q₁ ⊕ Q₀, D₂ = Q₂ ⊕ (Q₁·Q₀).',
         'En büyük saat frekansı: f_max = 1/(t_pd,FF + t_pd,VE + t_pd,XOR + t_kurulum).',
       ],
-      design: CNT_DESIGN,
+      design: [HEAD, ...CNT_DESIGN],
       procedure: [
         '1. 5 V kaynağı aç; 555 saatinin frekansını osiloskop CH1’den (0,5 s/bölme, 5 V/bölme) ölç.',
         '2. LED’leri (Q₂ Q₁ Q₀) her saat kenarında kaydet; durum dizisini tabloya yaz.',

@@ -1,6 +1,6 @@
 // Geçici hal analizi (seçilen adım ve süreyle) ve dalga biçimi ölçümleri: ortalama, RMS, tepe, FFT, THD.
 import { Simulation } from '../sim/simulation.js';
-import { cloneCircuit, readOut, stepper, AnalysisError, tick } from './core.js';
+import { cloneCircuit, readOut, stepper, isSwitching, AnalysisError, tick } from './core.js';
 import { getPart } from '../parts/index.js';
 
 export const MAX_POINTS = 20000;
@@ -44,6 +44,11 @@ export async function transient(src, spec, { onProgress, cancelled } = {}) {
   const warnings = [];
   if (bad) warnings.push(`${bad} adım tam yakınsamadı.`);
   const fmax = Math.max(0, ...c.components.map((p) => getPart(p.type).maxFreq?.(p) || 0));
+  for (const p of c.components) {
+    const f = isSwitching(p) ? sim.result?.comp.get(p.id)?.fsw : 0;
+    if (f && tStep > 1 / (10 * f)) warnings.push(`${p.label} ≈ ${Math.round(f / 1000)} kHz’te anahtarlıyor: dalga biçimini görmek için kayıt adımını ${String(Number((5e4 / f).toPrecision(1))).replace('.', ',')} µs ya da daha küçük seç (ortalama değerler doğrudur).`);
+    if (getPart(p.type).nextStep && !isSwitching(p)) warnings.push(`${p.label} ortalama modelde çözüldü: anahtarlama dalgası için parçanın Benzetim ayarını “Ayrıntılı” yap.`);
+  }
   if (fmax && tStep > 1 / (20 * fmax)) warnings.push('Kayıt adımı, kaynağın periyoduna göre kaba: periyot başına en az 20 nokta seç.');
   return { t, y, events: [...new Set(events)], warnings };
 }

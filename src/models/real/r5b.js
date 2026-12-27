@@ -28,7 +28,7 @@ const dipR5b = dipWith(DIP_MARKS);
  * (−VS’ye bağlı) üstte 6,6 mm uzar ve Ø 3,75 mm delik taşır. Bacaklar 0,8 × 0,5 mm, 1,7 mm aralıkla çıkar;
  * 1-3-5 önde, 2-4 arkada iki sıraya bükülür (terminal konumları).
  */
-function pentawatt(c) {
+export function pentawatt(c, marks = { logo: 'ST', lines: ['TDA2030A'], sub: 'GK 323  CHN' }) {
   const g = new THREE.Group();
   const pins = localTerminals(c).map((p) => [p.x, p.z]);
   const cx = pins.reduce((s, p) => s + p[0], 0) / pins.length;
@@ -57,11 +57,11 @@ function pentawatt(c) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `italic 800 ${h * 0.26}px Arial, sans-serif`;
-    ctx.fillText('ST', w / 2, h * 0.17);
+    ctx.fillText(marks.logo, w / 2, h * 0.17);
     ctx.font = `600 ${h * 0.2}px Arial, sans-serif`;
-    ctx.fillText('TDA2030A', w / 2, h * 0.5, w * 0.96);
+    marks.lines.forEach((s, i) => ctx.fillText(s, w / 2, h * (marks.lines.length > 1 ? 0.42 + i * 0.2 : 0.5), w * 0.96));
     ctx.font = `600 ${h * 0.15}px Arial, sans-serif`;
-    ctx.fillText('GK 323  CHN', w / 2, h * 0.8, w * 0.96);
+    ctx.fillText(marks.sub, w / 2, h * 0.84, w * 0.96);
   }, { opacity: 0.85 });
   t.position.set(cx, y0 + H * 0.52, cz + Tk / 2 + mm(0.02));
   g.add(t);
@@ -81,5 +81,5 @@ export const MODELS = {
   ...Object.fromEntries(Object.keys(DIP_MARKS).map((k) => [k, { build: dipR5b }])),
   lm334: { build: pkg92(['LM334Z', '3J']) },
   lm385: { build: pkg92(['LM385', 'Z-1.2']) },
-  tda2030: { build: pentawatt },
+  tda2030: { build: (c) => pentawatt(c) },
 };

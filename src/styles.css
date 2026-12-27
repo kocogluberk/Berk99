@@ -2425,7 +2425,14 @@ details.dw-api code { font-size: 11px; }
 @keyframes cl-rot { to { transform: rotate(360deg); } }
 .cl-conflict { margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: rgba(248, 113, 113, 0.1); border: 1px solid rgba(248, 113, 113, 0.45); }
 .cl-err { color: #fca5a5; font-size: 12px; }
-.cl-empty p { line-height: 1.5; }
+.cl-link.in { margin: 0; padding: 0; white-space: nowrap; }
+.cl-setup ol { margin: 6px 0 10px; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; line-height: 1.5; }
+.cl-setup details { margin: 10px 0; }
+.cl-setup summary { cursor: pointer; padding: 4px 0; }
+.cl-setup label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 12px; }
+.cl-setup input { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--panel-2, rgba(255, 255, 255, 0.04)); color: inherit; font: inherit; }
+.cloud-body .cl-own { margin-top: 12px; }
+.cloud-body ul.cl-files { padding-left: 0; }
 
 /* Teknik bilgi kartı: sekmeler ve ayrıntılı bölümler */
 .ds-card { display: flex; flex-direction: column; max-height: min(88vh, 900px); }

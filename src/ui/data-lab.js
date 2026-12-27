@@ -197,6 +197,7 @@ export class DataLab {
     const steps = Number(box.querySelector('.dl-steps').value) || 11;
     const settle = Math.min(5, Math.max(0.05, num(box.querySelector('.dl-settle').value) ?? 0.3));
     if (from == null || to == null || from === to) return this.o.toast?.('Başlangıç ve bitiş değerlerini kontrol et.', 'bad');
+    if (this.o.ctx().sim.ensureNet().switching.length) return this.o.toast?.('Bu devre darbe darbe hesaplanıyor; tarama çıkışın oturmasını bekleyemez. LM2575 kullanıyorsan Benzetim ayarını “Hızlı” yap ya da Araçlar → Mühendislik analizi → Geçici hal kullan.', 'bad');
     const qs = this.begin(p.label, p.unit);
     if (!qs) return;
     const values = sweepValues(from, to, steps, box.querySelector('.dl-log').checked);

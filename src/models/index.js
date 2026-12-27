@@ -26,12 +26,13 @@ import { MODELS as REAL_R5C } from './real/r5c.js';
 import { MODELS as REAL_R5D } from './real/r5d.js';
 import { MODELS as REAL_R5E } from './real/r5e.js';
 import { MODELS as REAL_R5F } from './real/r5f.js';
+import { MODELS as REAL_SMPS } from './real/smps.js';
 import { getPart, localTerminals } from '../parts/index.js';
 import { WIRE_Y, mergeStatic } from './common.js';
 import { surfStd } from './real/surface.js';
 import { addStations } from './real/stations.js';
 
-const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE, ...REAL_POWER, ...REAL_OUTPUT, ...REAL_MOD_A, ...REAL_MOD_B, ...REAL_NEW, ...REAL_ROBOT, ...REAL_DRONE, ...REAL_R4A, ...REAL_R4B, ...REAL_R4C, ...REAL_R5A, ...REAL_R5B, ...REAL_R5C, ...REAL_R5D, ...REAL_R5E, ...REAL_R5F };
+const MODELS = { ...PART_MODELS, ...BOARD_MODELS, ...EXTRA_MODELS, ...MOD2_MODELS, ...NOTE_MODELS, ...V5_MODELS, ...DETAIL_MODELS, ...V9_MODELS, ...PROTO_MODELS, ...REAL_PASSIVE, ...REAL_POWER, ...REAL_OUTPUT, ...REAL_MOD_A, ...REAL_MOD_B, ...REAL_NEW, ...REAL_ROBOT, ...REAL_DRONE, ...REAL_R4A, ...REAL_R4B, ...REAL_R4C, ...REAL_R5A, ...REAL_R5B, ...REAL_R5C, ...REAL_R5D, ...REAL_R5E, ...REAL_R5F, ...REAL_SMPS };
 
 // paylaşılan geometriler: sahne yeniden kurulurken dispose edilip GPU'ya yeniden yüklenmesinler
 const markerGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.06, 18);

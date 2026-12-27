@@ -5,6 +5,7 @@ import { GLYPHS as R4B_GLYPHS } from '../parts/r4b.js';
 import { GLYPHS as R4C_GLYPHS } from '../parts/r4c.js';
 import { GLYPHS as R5A_GLYPHS } from '../parts/r5a.js';
 import { GLYPHS as R5B_GLYPHS } from '../parts/r5b.js';
+import { GLYPHS as SMPS_GLYPHS } from '../parts/smps.js';
 import { GLYPHS as R5C_GLYPHS } from '../parts/r5c.js';
 import { GLYPHS as R5D_GLYPHS } from '../parts/r5d.js';
 import { GLYPHS as R5E_GLYPHS } from '../parts/r5e.js';
@@ -32,6 +33,7 @@ export const ICONS = {
   ...R4C_GLYPHS,
   ...R5A_GLYPHS,
   ...R5B_GLYPHS,
+  ...SMPS_GLYPHS,
   ...R5C_GLYPHS,
   ...R5D_GLYPHS,
   ...R5E_GLYPHS,

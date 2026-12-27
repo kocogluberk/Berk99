@@ -2,6 +2,11 @@
 // Bağlantı (açık devrenin Drive'daki dosyası) bellekte tutulur ve otomatik kayıtla birlikte saklanır;
 // başka bir devre yüklenince bağlantı kopar. Böylece yeni bir devre yanlışlıkla eski dosyanın üzerine yazılmaz.
 import { displayName, DriveError } from '../cloud/drive.js';
+import { parseClientFile } from '../cloud/oauth.js';
+
+/** Kurulum adımları: Google Cloud sayfaları ve platforma göre istemci türü */
+const CONSOLE = 'https://console.cloud.google.com';
+const CLIENT_KIND = { electron: 'Desktop app', android: 'TVs and Limited Input devices', ios: 'TVs and Limited Input devices', web: 'Web application' };
 
 const AUTO_KEY = 'devre3b.cloud.auto';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -57,6 +62,12 @@ export class CloudPanel {
       if (b && !b.disabled) this.act(b.dataset.act, b.dataset.id);
     });
     this.modal.addEventListener('change', (e) => {
+      if (e.target.matches('[data-clientfile]')) {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (f) this.loadClientFile(f);
+        return;
+      }
       if (e.target.matches('[data-auto]')) {
         this.auto = e.target.checked;
         try {
@@ -135,7 +146,18 @@ export class CloudPanel {
       else if (a === 'open') await this.openFile(id);
       else if (a === 'rename') await this.rename(id);
       else if (a === 'trash') await this.trash(id);
-      else if (a === 'c-overwrite') await this.save({ force: true });
+      else if (a === 'link') this.o.openUrl(CONSOLE + id);
+      else if (a === 'client-file') this.modal.querySelector('[data-clientfile]')?.click();
+      else if (a === 'client-save') {
+        const v = (k) => this.modal.querySelector(`[data-client="${k}"]`)?.value;
+        await this.saveClient({ id: v('id'), secret: v('secret') });
+      } else if (a === 'client-clear') {
+        if (!confirm(t('Yüklenen Google kimliği bu cihazdan silinsin mi? Hesabın bağlantısı da kesilir; Drive’daki dosyaların silinmez.'))) return;
+        await this.acc.clearClient();
+        this.files = null;
+        this.unlink();
+        this.render();
+      } else if (a === 'c-overwrite') await this.save({ force: true });
       else if (a === 'c-copy') await this.save({ asNew: true });
       else if (a === 'c-theirs') await this.openFile(this.link?.id, { skipAsk: true });
     } catch (e) {
@@ -143,10 +165,50 @@ export class CloudPanel {
     }
   }
 
+  async loadClientFile(file) {
+    try {
+      if (file.size > 20000) throw new Error('Bu dosya okunamadı. Google Cloud’dan indirdiğin client_secret….json dosyasını seç.');
+      await this.saveClient(parseClientFile(await file.text(), this.acc.state.platform));
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  async saveClient(c) {
+    await this.acc.setClient(c);
+    this.lastError = '';
+    this.o.toast(this.t('Google kimliği kaydedildi. Şimdi hesabını bağlayabilirsin.'));
+    this.render();
+  }
+
+  /** Kimlik yokken gösterilen kurulum adımları */
+  setupHtml() {
+    const t = this.t;
+    const p = this.acc.state.platform;
+    const link = (path, label) => `<button type="button" class="cl-link in" data-act="link" data-id="${path}">${esc(label)} ↗</button>`;
+    const kind = CLIENT_KIND[p] || CLIENT_KIND.web;
+    return `<div class="cl-setup">
+      <p>${esc(t('Google ile giriş için bir kez Google’dan ücretsiz bir uygulama kimliği alman gerekiyor. Bunu yalnız hesabın sahibi yapabilir.'))}</p>
+      <ol>
+        <li>${esc(t('Google Cloud’da bir proje oluştur ve Drive API’yi aç (Enable).'))} ${link('/apis/library/drive.googleapis.com', 'Google Drive API')}</li>
+        <li>${esc(t('Uygulama bilgilerini doldur: ad “Arcyra”, kitle “External”. “Audience → Test users” listesine kendi Gmail adresini ekle.'))} ${link('/auth/overview', 'Google Auth Platform')}</li>
+        <li>${esc(t('“Create client” ile istemci oluştur. Tür:'))} <b>${esc(kind)}</b>. ${esc(t('Çıkan pencerede “Download JSON” ile dosyayı indir; gizli anahtar sonradan bir daha gösterilmez.'))} ${link('/auth/clients', 'Clients')}</li>
+        <li>${esc(t('İndirdiğin dosyayı burada seç:'))}</li>
+      </ol>
+      <div class="cl-row"><button type="button" class="primary" data-act="client-file">📄 ${esc(t('Kimlik dosyasını seç (.json)'))}</button><input type="file" accept=".json,application/json" data-clientfile hidden></div>
+      <details ${this.manual ? 'open' : ''}><summary>${esc(t('Dosya yerine elle yaz'))}</summary>
+        <label>${esc(t('İstemci kimliği (Client ID)'))}<input type="text" data-client="id" autocomplete="off" spellcheck="false" placeholder="1234-abc.apps.googleusercontent.com"></label>
+        ${p === 'web' ? '' : `<label>${esc(t('Gizli anahtar (Client secret)'))}<input type="password" data-client="secret" autocomplete="off"></label>`}
+        <div class="cl-row"><button type="button" data-act="client-save">${esc(t('Kaydet'))}</button></div>
+      </details>
+      <p class="muted">${esc(p === 'electron' ? t('Kimlik bu bilgisayarda şifreli saklanır; yalnız giriş sırasında Google’a gönderilir.') : t('Kimlik yalnız bu cihazda saklanır.'))} ${esc(t('Google Cloud’daki uygulama “Testing” durumundayken Google 7 günde bir yeniden giriş ister; “Publish app” deyince bu kalkar.'))}</p>
+    </div>`;
+  }
+
   fail(e) {
     if (e?.code === 'aborted') return this.render();
     if (e?.code === 'auth' || e?.code === 'revoked') this.acc.signOut().catch(() => {});
-    this.lastError = e?.message || String(e);
+    this.lastError = this.t(e?.message || String(e));
     this.o.toast(this.lastError, 'bad');
     this.render();
   }
@@ -272,6 +334,7 @@ export class CloudPanel {
 
   render() {
     if (this.modal.hidden) return;
+    this.manual = !!this.modal.querySelector('.cl-setup details[open]');
     const t = this.t;
     const s = this.acc.state;
     const loc = document.documentElement.lang || undefined;
@@ -281,7 +344,7 @@ export class CloudPanel {
     };
     let body = '';
     if (!s.configured) {
-      body = `<div class="cl-empty"><p>${esc(t('Google hesabı bağlama bu sürümde yapılandırılmamış.'))}</p><p class="muted">${esc(t('Geliştirici Google Cloud istemci kimliklerini derlemeye eklediğinde burada “Google ile bağlan” düğmesi görünür (ayrıntı: README → Google hesabı ve Drive).'))}</p></div>`;
+      body = this.setupHtml();
     } else if (!s.signedIn) {
       if (s.code) {
         body = `<div class="cl-code">
@@ -303,6 +366,7 @@ export class CloudPanel {
           ${s.user ? `<p class="muted">${esc(t('Son kullanılan hesap:'))} ${esc(s.user.email)}</p>` : ''}
           <button class="cl-google" data-act="signin" ${s.busy ? 'disabled' : ''}><span class="g-logo">G</span>${esc(s.busy ? t('Tarayıcıda onay bekleniyor…') : t('Google ile bağlan'))}</button>
           ${s.busy && s.platform === 'electron' ? `<button class="cl-link" data-act="cancel">${esc(t('Vazgeç'))}</button>` : ''}
+          ${s.custom && !s.busy ? `<p class="muted cl-own">${esc(t('Yüklediğin Google kimliği kullanılıyor.'))} <button class="cl-link in" data-act="client-clear">${esc(t('Kimliği sil'))}</button></p>` : ''}
         </div>`;
       }
     } else {

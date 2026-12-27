@@ -306,7 +306,9 @@ function refreshUI() {
   if (shown($('#analysis'))) renderAnalysis();
   refreshReadings();
   renderBoardPanel(false);
-  $('#sim-time').textContent = `${(sim.time || 0).toFixed(1).replace('.', ',')} s`;
+  // anahtarlamalı devrede zaman yavaş akar: saniyenin onda biri yerine ms
+  const ms = sim.net?.switching?.length && sim.time < 1;
+  $('#sim-time').textContent = ms ? `${(sim.time * 1000).toFixed(2).replace('.', ',')} ms` : `${(sim.time || 0).toFixed(1).replace('.', ',')} s`;
   updateStatusBar();
   $('#sim-time').title = sim.result?.slowed ? 'Devre çok hızlı değişiyor; simülasyon gerçek zamandan yavaş çalışıyor.' : 'Simülasyon zamanı';
   updateAudio();
@@ -3088,6 +3090,7 @@ $('#bode-run').addEventListener('click', async () => {
   const sc = selectedOf('scope');
   const fg = circuit.components.find((x) => x.type === 'funcgen');
   if (!sc || !fg) return toast('Bode taraması için devrede bir sinyal jeneratörü ve osiloskop gerekir (CH1: giriş, CH2: çıkış).', 'bad');
+  if (sim.ensureNet().switching.length) return toast('Bu devre darbe darbe hesaplanıyor; tarama çıkışın oturmasını bekleyemez. LM2575 kullanıyorsan Benzetim ayarını “Hızlı” yap ya da Araçlar → Mühendislik analizi → Geçici hal kullan.', 'bad');
   const btn = $('#bode-run');
   btn.disabled = true;
   const cv = $('#bode-canvas');

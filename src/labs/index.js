@@ -17,6 +17,7 @@
 // Üniversite projelerinin föyü META[ad].report içindedir; prj-u.js onlara errors/answers/extend ekler.
 import { META, PROJECTS } from '../projects.js';
 import { LESSONS } from '../lessons/index.js';
+import { PROJECTS as SMPS } from '../presets-smps.js';
 
 const G = {
   a: ['Temel', 'Breadboard', 'Arduino', 'Raspberry Pi'],
@@ -34,6 +35,7 @@ const FILES = {
   'prj-d': () => import('./prj-d.js'),
   'prj-e': () => import('./prj-e.js'),
   'prj-u': () => import('./prj-u.js'),
+  'prj-s': () => import('./prj-s.js'),
   'les-a': () => import('./les-a.js'),
   'les-b': () => import('./les-b.js'),
   'les-c': () => import('./les-c.js'),
@@ -41,7 +43,8 @@ const FILES = {
   'les-e': () => import('./les-e.js'),
 };
 /** Projenin / dersin föy dosyası */
-export const projectBatch = (p) => `prj-${Object.keys(G).find((k) => G[k].includes(p.group)) || 'u'}`;
+const IN_S = new Set(SMPS.map((p) => p.name)); // anahtarlamalı kaynak entegreleri: iki gruba dağılır, föyleri bir dosyada
+export const projectBatch = (p) => IN_S.has(p.name) ? 'prj-s' : `prj-${Object.keys(G).find((k) => G[k].includes(p.group)) || 'u'}`;
 export const lessonBatch = (l) => `les-${Object.keys(L).find((k) => L[k].includes(l.level))}`;
 
 const load = (k) => FILES[k]().then((m) => m.default);

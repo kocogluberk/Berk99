@@ -262,7 +262,7 @@ export function drawScopeCanvas(ctx, w, h, c, st, big) {
     ctx.fillStyle = '#22d3ee';
     ctx.fillText(`CH2 ${c.props.vDiv2} V/b`, 110, 16);
     ctx.fillStyle = '#a7f3d0';
-    ctx.fillText(`${c.props.timeDiv * 1000} ms/b`, w - 90, 16);
+    ctx.fillText(c.props.timeDiv < 5e-4 ? `${+(c.props.timeDiv * 1e6).toPrecision(3)} µs/b` : `${c.props.timeDiv * 1000} ms/b`, w - 90, 16);
   }
 }
 

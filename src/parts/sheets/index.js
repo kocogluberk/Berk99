@@ -25,12 +25,13 @@ import { MORE as R4B } from './r4b.js';
 import { MORE as R4C } from './r4c.js';
 import { MORE as R5A } from './r5a.js';
 import { MORE as R5B } from './r5b.js';
+import { MORE as SMPS } from './smps.js';
 import { MORE as R5C } from './r5c.js';
 import { MORE as R5D } from './r5d.js';
 import { MORE as R5E } from './r5e.js';
 import { MORE as R5F } from './r5f.js';
 
-export const MORE = { ...BASIC, ...SEMI, ...ICS, ...OUT, ...MOD1, ...MOD2, ...R4A, ...R4B, ...R4C, ...R5A, ...R5B, ...R5C, ...R5D, ...R5E, ...R5F };
+export const MORE = { ...BASIC, ...SEMI, ...ICS, ...OUT, ...MOD1, ...MOD2, ...R4A, ...R4B, ...R4C, ...R5A, ...R5B, ...R5C, ...R5D, ...R5E, ...R5F, ...SMPS };
 
 export function moreOf(type) {
   return MORE[type] || null;

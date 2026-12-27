@@ -111,6 +111,18 @@ jobs:
         with:
           name: content
           path: content
+      - name: Google girişi kimlikleri tanımlı mı
+        shell: bash
+        env:
+          ID: ${{ vars.GOOGLE_DESKTOP_CLIENT_ID }}
+          SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          # yalnız var / yok bilgisi yazılır, değerler asla
+          if [[ "$ID" =~ ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$ && ${#SECRET} -ge 8 ]]; then
+            echo "::notice title=Google girişi::Kimlikler tanımlı; bu derlemede Google ile bağlan düğmesi çalışır."
+          else
+            echo "::warning title=Google girişi::GOOGLE_DESKTOP_CLIENT_ID ya da GOOGLE_DESKTOP_CLIENT_SECRET tanımlı değil (ya da biçimi hatalı). Kullanıcı kimliği uygulamanın içinden yüklemeli (README, Google hesabı ve Drive)."
+          fi
       - run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

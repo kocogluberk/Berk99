@@ -410,8 +410,10 @@ export function dip(pins, { marking = [], logo, color = 0x18191c, width = mm(7.6
     g.add(at(new THREE.Mesh(new THREE.BoxGeometry(mm(0.46), mm(3.6), mm(0.25)), lm), p.x, y0 + mm(1.2) - mm(1.8), zLeg));
   }
   if (marking.length) {
-    const t = printText(marking, L * 0.78, bodyW * 0.62, { color: '#c9cbd0', weight: 600, opacity: 0.85 });
-    g.add(at(t, cx + mm(0.6), topY + mm(0.01), cz));
+    // kısa kılıfta (DIP-8) logo yazının üstüne düşer: yazı alanı logonun altından başlar
+    const low = logo && n <= 8;
+    const t = printText(marking, L * 0.78, bodyW * (low ? 0.54 : 0.62), { color: '#c9cbd0', weight: 600, opacity: 0.85 });
+    g.add(at(t, cx + mm(0.6), topY + mm(0.01), cz + (low ? mm(0.75) : 0)));
   }
   if (logo) {
     const t = printText([logo], mm(3), mm(1.6), { color: '#bfc1c6', weight: 800, opacity: 0.8 });

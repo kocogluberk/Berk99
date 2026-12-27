@@ -326,7 +326,7 @@ export const PARTS = [
     prunable: true,
     defaults: () => ({ timeDiv: 0.01, vDiv1: 2, vDiv2: 2, probe1: 1, probe2: 1 }),
     schema: [
-      { key: 'timeDiv', label: 'Zaman / bölme', kind: 'select', options: [[0.0005, '0,5 ms'], [0.001, '1 ms'], [0.002, '2 ms'], [0.005, '5 ms'], [0.01, '10 ms'], [0.02, '20 ms'], [0.05, '50 ms'], [0.1, '100 ms'], [0.2, '200 ms'], [0.5, '0,5 s']] },
+      { key: 'timeDiv', label: 'Zaman / bölme', kind: 'select', options: [[5e-6, '5 µs'], [1e-5, '10 µs'], [2e-5, '20 µs'], [5e-5, '50 µs'], [1e-4, '100 µs'], [2e-4, '200 µs'], [0.0005, '0,5 ms'], [0.001, '1 ms'], [0.002, '2 ms'], [0.005, '5 ms'], [0.01, '10 ms'], [0.02, '20 ms'], [0.05, '50 ms'], [0.1, '100 ms'], [0.2, '200 ms'], [0.5, '0,5 s']] },
       { key: 'vDiv1', label: 'CH1 V / bölme', kind: 'select', options: [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].map((v) => [v, `${String(v).replace('.', ',')} V`]) },
       { key: 'vDiv2', label: 'CH2 V / bölme', kind: 'select', options: [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].map((v) => [v, `${String(v).replace('.', ',')} V`]) },
       { key: 'probe1', label: 'CH1 probu', kind: 'select', options: [[1, '×1 (1 MΩ)'], [10, '×10 (10 MΩ)']] },

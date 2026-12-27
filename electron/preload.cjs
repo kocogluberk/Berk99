@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('devre', {
   // Google hesabı ve Drive (yetki anahtarı ana süreçte kalır)
   google: {
     configure: (cfg) => ipcRenderer.invoke('google:configure', cfg),
+    saveClient: (c) => ipcRenderer.invoke('google:saveClient', c),
+    forgetClient: () => ipcRenderer.invoke('google:forgetClient'),
     status: () => ipcRenderer.invoke('google:status'),
     signIn: () => ipcRenderer.invoke('google:signIn'),
     cancel: () => ipcRenderer.invoke('google:cancel'),

@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import Module, { createRequire } from 'node:module';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { DriveClient, driveFileName, displayName, multipartBody, errorFrom, q, FOLDER_MIME, UPLOAD, DRIVE } from '../src/cloud/drive.js';
-import { startDevice, pollDevice, refreshAccess, tokenFrom, hasDriveScope, formBody, SCOPES } from '../src/cloud/oauth.js';
-import { configuredFor } from '../src/cloud/account.js';
+import { startDevice, pollDevice, refreshAccess, tokenFrom, hasDriveScope, formBody, SCOPES, parseClientFile } from '../src/cloud/oauth.js';
+import { configuredFor, createAccount } from '../src/cloud/account.js';
 import { hashText, validLink } from '../src/ui/cloud-panel.js';
 
 const require = createRequire(import.meta.url);
@@ -225,4 +228,250 @@ test('Drive bağlantısı: içerik özeti ve geri yüklenen kaydın denetimi', (
   assert.ok(!validLink({ id: '../../etc', name: 'x', version: 3 }));
   assert.ok(!validLink({ id: '1AbCdEfghIJ', name: 'x', version: 'abc' }));
   assert.ok(!validLink(null));
+});
+
+// ---------------------------------------------------------------- baştan sona giriş (sahte Google ile)
+
+const CID = '1234567890-abcdef.apps.googleusercontent.com';
+const SECRET = 'GOCSPX-deneme-anahtari';
+const installed = JSON.stringify({ installed: { client_id: CID, project_id: 'arcyra', auth_uri: 'https://accounts.google.com/o/oauth2/auth', token_uri: 'https://oauth2.googleapis.com/token', client_secret: SECRET, redirect_uris: ['http://localhost'] } });
+const NONE = { web: '', desktop: { id: '', secret: '' }, tv: { id: '', secret: '' } };
+const memPrefs = (m = new Map()) => ({ m, get: async (k) => m.get(k) ?? null, set: async (k, v) => void m.set(k, v), remove: async (k) => void m.delete(k) });
+
+/** Sahte Google: kod/anahtar uçları (PKCE, istemci ve yenileme denetimiyle) + sahte Drive */
+function fakeGoogle({ scope = SCOPES.join(' ') } = {}) {
+  const drive = fakeDrive();
+  const g = { drive, codes: new Map(), access: new Set(), refresh: new Set(), polls: 0, n: 0, revoked: [], tokenCalls: [] };
+  g.token = (f) => {
+    g.tokenCalls.push(f.grant_type);
+    if (f.client_id !== CID || f.client_secret !== SECRET) return { status: 401, json: { error: 'invalid_client' } };
+    const grant = (withRefresh) => {
+      const a = `acc-${++g.n}`;
+      g.access.add(a);
+      const json = { access_token: a, expires_in: 3599, scope, token_type: 'Bearer' };
+      if (withRefresh) g.refresh.add((json.refresh_token = `ref-${g.n}`));
+      return { status: 200, json };
+    };
+    if (f.grant_type === 'authorization_code') {
+      const c = g.codes.get(f.code);
+      const challenge = crypto.createHash('sha256').update(f.code_verifier || '').digest('base64url');
+      if (!c || c.challenge !== challenge || c.redirect !== f.redirect_uri) return { status: 400, json: { error: 'invalid_grant' } };
+      g.codes.delete(f.code); // kod bir kez kullanılır
+      return grant(true);
+    }
+    if (f.grant_type === 'refresh_token') return g.refresh.has(f.refresh_token) ? grant(false) : { status: 400, json: { error: 'invalid_grant' } };
+    if (g.polls++ < 2) return { status: 428, json: { error: 'authorization_pending' } };
+    return grant(true);
+  };
+  g.api = async (url, { method = 'GET', headers = {}, body }) => {
+    const a = /^Bearer (.+)$/.exec(headers.Authorization || '')?.[1];
+    if (!g.access.has(a)) return { status: 401, text: '{"error":{"message":"Invalid Credentials"}}' };
+    return drive.request({ method, url, headers, body });
+  };
+  return g;
+}
+
+/** electron/google.cjs'i sahte electron ile yükler → window.devre.google benzeri köprü */
+function loadMain(dir, openExternal) {
+  const h = new Map();
+  const electron = {
+    app: { getPath: () => dir },
+    ipcMain: { handle: (n, f) => h.set(n, f) },
+    safeStorage: { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('ENC' + Buffer.from(s).toString('hex')), decryptString: (b) => Buffer.from(b.toString().slice(3), 'hex').toString() },
+    shell: { openExternal },
+  };
+  const file = require.resolve('../electron/google.cjs');
+  delete require.cache[file];
+  const orig = Module._load;
+  Module._load = (r, ...a) => (r === 'electron' ? electron : orig(r, ...a));
+  try {
+    require(file).register();
+  } finally {
+    Module._load = orig;
+    delete require.cache[file];
+  }
+  return Object.fromEntries(['configure', 'saveClient', 'forgetClient', 'status', 'signIn', 'cancel', 'signOut', 'request'].map((k) => [k, (x) => h.get(`google:${k}`)({}, x)]));
+}
+
+async function saveAndReopen(acc) {
+  const text = '{"app":"devre-3b","circuit":{}}';
+  const f = await acc.drive.save({ id: null, name: 'Gece lambası', text });
+  const list = await acc.drive.list();
+  assert.deepEqual(list.map((x) => displayName(x.name)), ['Gece lambası']);
+  assert.equal((await acc.drive.download(f.id)).text, text);
+}
+
+test('Windows baştan sona: kimlik dosyası → tarayıcıda giriş (PKCE) → Drive → yeniden açılış → yenileme → çıkış', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arcyra-g-'));
+  const g = fakeGoogle();
+  const realFetch = globalThis.fetch;
+  const json = (r) => new Response(typeof r.text === 'string' ? r.text : JSON.stringify(r.json), { status: r.status });
+  globalThis.fetch = async (url, o = {}) => {
+    const u = String(url);
+    if (u === 'https://oauth2.googleapis.com/token') return json(g.token(Object.fromEntries(new URLSearchParams(o.body))));
+    if (u === 'https://oauth2.googleapis.com/revoke') return g.revoked.push(o.body), json({ status: 200, json: {} });
+    if (u.startsWith('https://www.googleapis.com/')) return json(await g.api(u, o));
+    return realFetch(url, o);
+  };
+  let mode = 'ok';
+  const page = {};
+  let tab; // süren tarayıcı işlemi
+  // kullanıcının tarayıcısı: giriş sayfasını açar, onaylar ve yerel adrese yönlendirilir
+  const browser = async (url) => {
+    const p = new URL(url).searchParams;
+    const back = new URL(p.get('redirect_uri'));
+    assert.equal(back.hostname, '127.0.0.1');
+    assert.equal((await realFetch(`${back.origin}/favicon.ico`)).status, 404);
+    // başka bir sayfanın uydurduğu istek girişi bozamaz
+    assert.equal((await realFetch(`${back.origin}/?code=sahte&state=yanlis`)).status, 400);
+    back.searchParams.set('state', p.get('state'));
+    if (mode === 'deny') back.searchParams.set('error', 'access_denied');
+    else {
+      g.codes.set('kod-1', { challenge: p.get('code_challenge'), redirect: p.get('redirect_uri') });
+      back.searchParams.set('code', 'kod-1');
+    }
+    const r = await realFetch(back);
+    page[mode] = await r.text();
+  };
+  const prefs = memPrefs();
+  const make = () => {
+    globalThis.window = { devre: { google: loadMain(dir, (u) => void (tab = browser(u))) } };
+    return createAccount({ platform: 'electron', prefs, config: NONE });
+  };
+  try {
+    let acc = make();
+    await acc.init();
+    assert.equal(acc.state.configured, false);
+    await assert.rejects(acc.signIn(), /yapılandırılmamış/);
+    await acc.setClient(parseClientFile(installed, 'electron'));
+    assert.deepEqual([acc.state.configured, acc.state.custom, acc.state.signedIn], [true, true, false]);
+
+    mode = 'deny';
+    await assert.rejects(acc.signIn(), /izin verilmedi/);
+    await tab;
+    assert.match(page.deny, /İzin verilmedi/);
+    assert.equal(acc.state.busy, false);
+
+    mode = 'ok';
+    await acc.signIn();
+    await tab;
+    assert.match(page.ok, /Google hesabın bağlandı/);
+    assert.equal(acc.state.user.email, 'a@b.c');
+    await saveAndReopen(acc);
+
+    // diskte hiçbir şey açık yazmaz, arayüz deposuna anahtar düşmez
+    for (const f of fs.readdirSync(dir)) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), 'utf8'), /GOCSPX|ref-|acc-/);
+    assert.doesNotMatch(JSON.stringify([...prefs.m]), /GOCSPX|ref-|acc-/);
+
+    // program kapanıp açılınca oturum ve kimlik yerinde; erişim anahtarı yenilenir
+    acc = make();
+    await acc.init();
+    assert.deepEqual([acc.state.configured, acc.state.custom, acc.state.signedIn, acc.state.user.email], [true, true, true, 'a@b.c']);
+    g.access.clear();
+    assert.equal((await acc.drive.list()).length, 1);
+    assert.equal(g.tokenCalls.at(-1), 'refresh_token');
+    // anahtar sunucuda geçersizse bir kez yenileyip yeniden dener
+    g.access.clear();
+    assert.equal((await acc.drive.list()).length, 1);
+
+    // izin Google'dan geri alınırsa oturum düşer, kimlik kalır
+    g.access.clear();
+    g.refresh.clear();
+    await assert.rejects(acc.drive.list(), /oturum/i);
+    assert.equal(fs.existsSync(path.join(dir, 'google.token')), false);
+    await acc.signOut();
+    await acc.signIn();
+    await acc.clearClient();
+    assert.deepEqual([acc.state.configured, acc.state.custom, acc.state.signedIn], [false, false, false]);
+    assert.deepEqual(fs.readdirSync(dir), []);
+    assert.ok(g.revoked.length >= 1);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete globalThis.window;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Windows: derlemede gömülü kimlik çalışır; yüklenen dosya ona üstün gelir, silinince geri döner', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arcyra-g-'));
+  const seen = [];
+  globalThis.window = { devre: { google: loadMain(dir, (u) => seen.push(new URL(u).searchParams.get('client_id'))) } };
+  try {
+    const acc = createAccount({ platform: 'electron', prefs: memPrefs(), config: { ...NONE, desktop: { id: '1-gomulu.apps.googleusercontent.com', secret: 'GOCSPX-gomulu' } } });
+    await acc.init();
+    assert.deepEqual([acc.state.configured, acc.state.custom], [true, false]);
+    const login = async () => {
+      const p = acc.signIn();
+      while (seen.length < login.n + 1) await new Promise((r) => setTimeout(r, 5));
+      login.n++;
+      acc.cancel();
+      await assert.rejects(p, /iptal/);
+    };
+    login.n = 0;
+    await login();
+    await acc.setClient({ id: CID, secret: SECRET });
+    await login();
+    await acc.clearClient();
+    assert.equal(acc.state.configured, true);
+    await login();
+    assert.deepEqual(seen, ['1-gomulu.apps.googleusercontent.com', CID, '1-gomulu.apps.googleusercontent.com']);
+  } finally {
+    delete globalThis.window;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Android baştan sona: kimlik → cihaz kodu → Drive → yeniden açılış → yenileme', async () => {
+  const g = fakeGoogle();
+  const prefs = memPrefs();
+  const post = async (url, f) => {
+    if (url.endsWith('/device/code')) return f.client_id === CID ? { status: 200, json: { device_code: 'D', user_code: 'ABCD-EFGH', verification_url: 'https://www.google.com/device', interval: 5, expires_in: 1800 } } : { status: 401, json: { error: 'invalid_client' } };
+    if (url.endsWith('/revoke')) return { status: 200, json: {} };
+    return g.token(f);
+  };
+  const fetch = async (url, o) => {
+    const r = await g.api(url, o);
+    return { status: r.status, text: async () => r.text };
+  };
+  const make = (config = NONE) => createAccount({ platform: 'android', prefs, config, post, fetch, sleep: async () => {} });
+  let acc = make();
+  await acc.init();
+  assert.equal(acc.state.configured, false);
+  await acc.setClient(parseClientFile(installed, 'android'));
+  const codes = [];
+  acc.on((s) => s.code && codes.push(s.code.userCode));
+  await acc.signIn();
+  assert.ok(codes.includes('ABCD-EFGH'));
+  assert.equal(acc.state.code, null);
+  await saveAndReopen(acc);
+  acc = make();
+  await acc.init();
+  assert.deepEqual([acc.state.configured, acc.state.signedIn, acc.state.user.email], [true, true, 'a@b.c']);
+  assert.equal((await acc.drive.list()).length, 1);
+  await acc.clearClient();
+  assert.equal(prefs.m.size, 0);
+  assert.equal(acc.state.configured, false);
+});
+
+test('Drive kutusu işaretsiz bırakılırsa oturum açılmaz', async () => {
+  const g = fakeGoogle({ scope: 'openid email profile' });
+  const prefs = memPrefs();
+  const acc = createAccount({ platform: 'android', prefs, config: { ...NONE, tv: { id: CID, secret: SECRET } }, post: async (url, f) => (url.endsWith('/device/code') ? { status: 200, json: { device_code: 'D', user_code: 'X', interval: 1 } } : g.token(f)), sleep: async () => {} });
+  await acc.init();
+  await assert.rejects(acc.signIn(), /Drive izni verilmedi/);
+  assert.equal(acc.state.signedIn, false);
+  assert.equal(prefs.m.size, 0);
+});
+
+test('kimlik dosyası: yanlış tür ve bozuk dosya anlaşılır iletiyle reddedilir', () => {
+  assert.deepEqual(parseClientFile('\uFEFF' + installed, 'electron'), { id: CID, secret: SECRET });
+  const web = JSON.stringify({ web: { client_id: CID, client_secret: SECRET } });
+  assert.equal(parseClientFile(web, 'web').id, CID);
+  assert.throws(() => parseClientFile(web, 'electron'), /Web application/);
+  assert.throws(() => parseClientFile(installed, 'web'), /Web application/);
+  assert.throws(() => parseClientFile('{"type":"service_account"}', 'electron'), /hizmet hesabı/);
+  assert.throws(() => parseClientFile('merhaba', 'electron'), /okunamadı/);
+  assert.throws(() => parseClientFile('{}', 'android'), /kimliği yok/);
+  assert.throws(() => parseClientFile(JSON.stringify({ installed: { client_id: 'x', client_secret: SECRET } }), 'electron'), /geçersiz/);
+  assert.throws(() => parseClientFile(JSON.stringify({ installed: { client_id: CID } }), 'android'), /gizli anahtar/);
 });

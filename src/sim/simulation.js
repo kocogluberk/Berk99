@@ -4,12 +4,19 @@ import { tolerance } from '../parts/util.js';
 import { thermalStep } from './thermal.js';
 import { getPart } from '../parts/index.js';
 
+/** Anahtarlamalı devrede anlık değil ortalama değer gösteren aletler (gerçekteki gibi) ve zaman sabiti (s) */
+const AVG_METERS = new Set(['ammeter', 'voltmeter', 'multimeter', 'dcsupply']);
+const AVG_TAU = 5e-4;
 const SHORT_CIRCUIT_CURRENT = 20; // A (yüksek akımlı kaynak kendi sınırını verir: def.maxCurrent)
 const MAX_STEPS_PER_ADVANCE = 80;
 const MAX_FINE_STEPS = 4000;
 // Newton bir zaman adımında yakınsamazsa adım ikiye bölünüp yeniden denenir (en çok 2^MAX_SPLIT parça).
 // Yakınsamamış bir çözüm kabul edilirse ara akımlar fiziksel olmayan değerlere (MW) çıkabilir ve parçaları yakar.
 const MAX_SPLIT = 6;
+// Anahtarlamalı güç kaynağı entegreleri (def.nextStep) adımı bir sonraki anahtarlama anına kilitler: darbe genişliği
+// adım uzunluğuna yuvarlanmaz. En kısa adım:
+const MIN_EVENT_STEP = 2e-9;
+const EVENT_DT0 = 1e-7; // ilk çalışma noktası / anlık görünüm için adım (bobin akımı sıçramasın)
 
 export class Simulation {
   constructor(circuit) {
@@ -22,6 +29,9 @@ export class Simulation {
   setCircuit(circuit) {
     this.circuit = circuit;
     this.states = new Map();
+    this.pAvg = new Map(); // anahtarlamalı devrede parça gücünün kısa süreli ortalaması (ısınma uyarıları için)
+    this.pAvgT = 0;
+    this.meterAvg = new Map(); // aletlerin süzülmüş okuması (V, I)
     this.time = 0;
     this.net = null;
     this.x = null;
@@ -43,6 +53,9 @@ export class Simulation {
       if (def.onReset) def.onReset(c, this.states.get(c.id));
     }
     this.states = new Map();
+    this.pAvg = new Map(); // anahtarlamalı devrede parça gücünün kısa süreli ortalaması (ısınma uyarıları için)
+    this.pAvgT = 0;
+    this.meterAvg = new Map(); // aletlerin süzülmüş okuması (V, I)
     this.time = 0;
     this.x = null;
     this.dirty = true;
@@ -62,6 +75,11 @@ export class Simulation {
     return this.net;
   }
 
+  /** Süre ilerletmeyen çözümlerin (ilk nokta, anlık görünüm) sanal adımı */
+  get _dt0() {
+    return this.net.switching.length ? Math.min(this.h, EVENT_DT0) : this.h;
+  }
+
   get dynamic() {
     return this.ensureNet().dynamic;
   }
@@ -71,7 +89,7 @@ export class Simulation {
     tolerance.on = !!this.circuit.settings?.tolerances;
     const net = this.ensureNet();
     this.needSolve = false;
-    return this._solve(net.dynamic ? this.h : null, false);
+    return this._solve(net.dynamic ? this._dt0 : null, false);
   }
 
   /** Simülasyonu simDt saniye ilerletir. */
@@ -87,7 +105,7 @@ export class Simulation {
       return this.result;
     }
     // İlk adımdan önce başlangıç çalışma noktası (programlar modüllerin beslemesini görebilsin)
-    const initEvents = !this.x ? this._solve(this.h, false).events : [];
+    const initEvents = !this.x ? this._solve(this._dt0, false).events : [];
     const fine = net.maxFreq > 0;
     const base = fine ? Math.min(this.h, Math.max(1e-5, 1 / (40 * net.maxFreq))) : this.h;
     let steps = Math.ceil(simDt / base - 1e-9);
@@ -99,6 +117,7 @@ export class Simulation {
     if (fine) steps = Math.min(steps, MAX_FINE_STEPS);
     const allEvents = [...initEvents];
     const t0 = performance.now();
+    if (net.switching.length) return this._advanceEvents(net, simDt, base, allEvents, t0);
     this.slowed = fine && Math.ceil(simDt / base - 1e-9) > MAX_FINE_STEPS;
     for (let k = 0; k < Math.max(1, steps); k++) {
       const r = this._step(h);
@@ -111,6 +130,79 @@ export class Simulation {
     this.result.events = allEvents;
     this.result.slowed = this.slowed;
     return this.result;
+  }
+
+  /** Anahtarlamalı devre: adımlar anahtarlama anlarında biter; sığmayan süre sonraki çağrıya kalır (yavaş çekim). */
+  _advanceEvents(net, simDt, base, allEvents, t0) {
+    const end = this.time + simDt;
+    this.slowed = false;
+    // ekran karesi gibi uzun ilerlemede aletler ortalamayı gösterir; çözümlemelerin küçük adımlarında anlık değer kalır
+    const avg = simDt >= 1e-3 ? this._meterStart() : null;
+    for (let k = 0; end - this.time > 1e-3 * MIN_EVENT_STEP + 1e-12 * end; k++) {
+      let h = Math.min(base, end - this.time);
+      for (const e of net.switching) h = Math.min(h, Math.max(MIN_EVENT_STEP, e.def.nextStep(e.comp, stateOf(this.states, e.comp), this)));
+      const t1 = this.time;
+      const r = this._step(Math.min(h, end - this.time));
+      if (avg) this._meterAdd(avg, r, this.time - t1);
+      if (r.events.length) allEvents.push(...r.events);
+      if (r.ok === false) {
+        this.time = end;
+        break;
+      }
+      if (this.dirty) net = this.ensureNet(); // yanan parça vb. ağı değiştirdi
+      if (k > 0 && performance.now() - t0 > this.timeBudget) {
+        this.slowed = end - this.time > 1e-12;
+        break;
+      }
+    }
+    if (avg) this._meterShow(avg);
+    this.result.events = allEvents;
+    this.result.slowed = this.slowed;
+    return this.result;
+  }
+
+  _meterStart() {
+    const list = this.circuit.components.filter((c) => AVG_METERS.has(c.type));
+    return { T: 0, power: 0, m: list.map((c) => ({ id: c.id, V: 0, I: 0 })) };
+  }
+
+  _meterAdd(a, r, h) {
+    a.T += h;
+    // bobin ve kondansatör enerjiyi geri verdiğinden toplam, parçalardan değil kaynağın V·I'sından alınır
+    if (r.summary) a.power += r.summary.voltage * Math.abs(r.summary.current) * h;
+    for (const m of a.m) {
+      const q = r.comp.get(m.id);
+      m.V += (q?.V || 0) * h;
+      m.I += (q?.I || 0) * h;
+    }
+  }
+
+  /** Ortalamaları üstel süzgeçten geçirip son sonuca yazar */
+  _meterShow(a) {
+    if (!(a.T > 0)) return;
+    const res = this.result;
+    const w = 1 - Math.exp(-a.T / AVG_TAU);
+    const filt = (id, now) => {
+      const old = this.meterAvg.get(id) ?? now;
+      const out = Object.fromEntries(Object.keys(now).map((k) => [k, old[k] + (now[k] - old[k]) * w]));
+      this.meterAvg.set(id, out);
+      return out;
+    };
+    for (const m of a.m) {
+      const q = res.comp.get(m.id);
+      if (!q) continue;
+      const { V, I } = filt(m.id, { V: m.V / a.T, I: m.I / a.T });
+      const out = { ...q, V, I };
+      if (q.reading?.value != null && ['V', 'A'].includes(q.reading.unit)) out.reading = { ...q.reading, value: q.reading.unit === 'V' ? V : I };
+      res.comp.set(m.id, out);
+    }
+    if (res.summary) {
+      const src = this.circuit.components.find((c) => getPart(c.type).source);
+      const { power } = filt('Σ', { power: a.power / a.T });
+      const I = AVG_METERS.has(src?.type) ? res.comp.get(src.id).I : res.summary.current;
+      const cur = Math.sign(res.summary.current || 1) * Math.abs(I);
+      res.summary = { ...res.summary, power, current: cur, Req: cur ? res.summary.voltage / cur - (src.props.internalR || 0) : Infinity };
+    }
   }
 
   /** Bir programın pine yazdığı anda (adım beklemeden) aynı ağdaki dijital entegrelere kenar bildirir. */
@@ -330,6 +422,8 @@ export class Simulation {
 
     if (!sol.converged) res.warnings.push('Çözüm tam yakınsamadı; gösterilen değerler yaklaşık olabilir.');
 
+    // Anahtarlamalı devrede ilk 1 ms: boş giriş/çıkış kondansatörleri dolarken akan sivri akım kısa devre değildir
+    const inrush = net.switching.length > 0 && this.time < 1e-3;
     // Özet: ilk güç kaynağına göre
     const src = circuit.components.find((c) => getPart(c.type).source);
     if (src) {
@@ -345,7 +439,7 @@ export class Simulation {
         power += reports.get(c.id)?.P || 0;
       }
       res.summary = { voltage: V, current: Iout, Req, power, source: src.label };
-      if (Math.abs(Iout) > (def.maxCurrent ?? SHORT_CIRCUIT_CURRENT)) {
+      if (!inrush && Math.abs(Iout) > (def.maxCurrent ?? SHORT_CIRCUIT_CURRENT)) {
         res.warnings.push(`Kısa devre! ${src.label} kaynağından ${Math.abs(Iout).toFixed(1)} A çekiliyor. Bir direnç veya yük ekleyin.`);
         res.shortCircuit = true;
       } else if (Iout === 0 && !net.dynamic) {
@@ -357,9 +451,18 @@ export class Simulation {
       res.warnings.push('Devrede güç kaynağı (pil, güç kaynağı veya kart) yok.');
     }
 
+    // Darbeli akımda anlık güç yerine ≈ 0,5 ms'lik ortalaması ısıtır
+    const kAvg = net.switching.length ? 1 - Math.exp(-Math.max(0, this.time - this.pAvgT) / 5e-4) : 0;
+    this.pAvgT = this.time;
     for (const e of net.compNodes.values()) {
-      if (!e.def.warn) continue;
-      const w = e.def.warn(e.comp, stateOf(this.states, e.comp), reports.get(e.comp.id));
+      if (!e.def.warn || (inrush && e.def.type === 'ammeter')) continue;
+      let rep = reports.get(e.comp.id);
+      if (net.switching.length && rep?.P) {
+        const P = (this.pAvg.get(e.comp.id) ?? 0) * (1 - kAvg) + rep.P * kAvg;
+        this.pAvg.set(e.comp.id, P);
+        rep = { ...rep, P };
+      }
+      const w = e.def.warn(e.comp, stateOf(this.states, e.comp), rep);
       if (w) {
         res.warnings.push(w);
         res.compWarnings.push({ id: e.comp.id, msg: w });
