@@ -5,6 +5,7 @@
   "description": "Girilen bilgilere göre elektrik devresi oluşturan ve 3B olarak etkileşime izin veren masaüstü programı",
   "type": "module",
   "scripts": {
+    "menu-art": "node scripts/menu-art/render.cjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",

@@ -5,6 +5,7 @@ import { esc, md, blocksHTML, bindCalcs, theoryWords } from './blocks.js';
 import { pdfSlot, fillPdfSlots } from '../content/ui.js';
 import { ICON } from './icons.js';
 import { spyToc } from './toc.js';
+import { art } from './menu-art.js';
 
 const KEY = 'devre3b.handbook';
 // arama: Türkçe küçük harf + aksan katlama ("sigorta" = "SİGORTA", "kacak" = "kaçak")
@@ -50,7 +51,7 @@ export function initHandbookPanel(root, o = {}) {
       <div class="hb-results" hidden></div>
       <div class="hb-grid hb-index">${CHAPTERS.map(
         (c, i) => `<button type="button" class="dv-card hb-card" data-id="${c.id}">
-          <span class="hb-num">${i + 1}</span><span class="dv-name">${esc(t(c.title))}</span>
+          ${art(`hb-${c.id}`)}<span class="hb-num">${i + 1}</span><span class="dv-name">${esc(t(c.title))}</span>
           <span class="dv-sum">${esc(t(c.summary))}</span></button>`,
       ).join('')}</div>`;
     host.querySelectorAll('.hb-card').forEach((b) => b.addEventListener('click', () => openChapter(b.dataset.id)));

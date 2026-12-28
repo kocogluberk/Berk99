@@ -6,6 +6,7 @@ import { esc, md, blocksHTML, bindCalcs, theoryWords } from './blocks.js';
 import { pdfSlot, fillPdfSlots } from '../content/ui.js';
 import { ICON } from './icons.js';
 import { spyToc } from './toc.js';
+import { art } from './menu-art.js';
 
 const KEY = 'devre3b.repair';
 const fold = (s) =>
@@ -54,7 +55,7 @@ export function initRepairPanel(root, o = {}) {
         ([g, name]) => `<h3 class="rp-gh">${esc(t(name))}</h3><div class="hb-grid">${FAULTS.filter((f) => f.group === g)
           .map(
             (c) => `<button type="button" class="dv-card hb-card" data-id="${c.id}">
-          <span class="dv-icon">${ICON[c.icon]}</span><span class="dv-name">${esc(t(c.title))}</span>
+          ${art(`rp-${c.id}`, 'art-photo')}<span class="dv-name">${esc(t(c.title))}</span>
           <span class="dv-sum">${esc(t(c.summary))}</span><span class="rp-tags"><span>${ICON.cube} 3B</span>${c.sim ? `<span>${ICON.play} ${esc(t('Simülatör'))}</span>` : ''}</span></button>`,
           )
           .join('')}</div>`,

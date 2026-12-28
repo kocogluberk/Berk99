@@ -13,6 +13,7 @@ import { GLYPHS as R5E_GLYPHS } from '../parts/r5e.js';
 import { GLYPHS as R5F_GLYPHS } from '../parts/r5f.js';
 import { SYMBOLS } from './schematic.js';
 import { openDatasheet } from './datasheet.js';
+import { art } from './menu-art.js';
 
 const SYM_ALIAS = { irled: 'led', reed: 'switch', tilt: 'switch', spdt: 'switch', supercap: 'electrolytic', phototr: 'ldr', speaker: 'buzzer', dcsupply: 'battery', solar: 'battery', toggle: 'switch', rocker: 'switch', microswitch: 'switch', bigbutton: 'button', tantalum: 'electrolytic', crystal: 'capacitor', ferrite: 'inductor', polyfuse: 'fuse', photodiode: 'diode', tvs: 'zener', piezo: 'buzzer', pump: 'motor', ttmotor: 'motor', barreljack: 'battery', usbc: 'battery', lipo: 'battery', flex: 'resistor', fsr: 'resistor', trimpot: 'resistor', ptc: 'ntc', filmcap: 'capacitor', shunt: 'resistor', diac: 'diode', bicolorled: 'led', flashled: 'led', keyswitch: 'button', rotswitch: 'switch', slotopto: 'ldr', varicap: 'diode', resonator: 'capacitor', toroid: 'inductor', trimcap: 'capacitor', x2cap: 'capacitor', inrushntc: 'ntc', thermalfuse: 'fuse', cmchoke: 'inductor', gdt: 'diode' };
 
@@ -81,7 +82,7 @@ export function renderLibrary(root, { onAdd }) {
         b.dataset.type = p.type;
         b.draggable = true;
         b.title = p.desc || p.name;
-        b.innerHTML = `<span class="lib-ico" aria-hidden="true">${partGlyph(p)}</span><span class="lib-name">${p.name}</span><span class="lib-info" role="button" tabindex="-1" title="Teknik bilgi kartı">ⓘ</span>`;
+        b.innerHTML = `${art(`part-${p.type}`, 'lib-pic')}<span class="lib-name">${p.name}</span><span class="lib-ico" aria-hidden="true">${partGlyph(p)}</span><span class="lib-info" role="button" tabindex="-1" title="Teknik bilgi kartı">ⓘ</span>`;
         b.addEventListener('click', (e) => {
           if (e.target.closest('.lib-info')) {
             e.stopPropagation();

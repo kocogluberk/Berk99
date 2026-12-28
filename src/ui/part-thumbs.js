@@ -1,51 +1,38 @@
-// Parça küçük resimleri: gerçek 3B modelden, paylaşılan tek bir gizli WebGL çiziciyle üretilir.
-// Sırayla (kuyrukta) çizilir; bellekte ve localStorage'da (sürüm anahtarlı, açılışlar arası) önbelleklenir.
-// Bir çizim hata verse bile kuyruk ilerler; kuyruk boşalınca gizli WebGL bağlamı bırakılır.
+// Parça küçük resimleri: `npm run menu-art` ile 3B modellerden önceden üretilir (src/assets/menu/part-*.webp).
+// Açılışta ikinci bir WebGL bağlamı açılmaz, yerel depolamada yer tutmaz. partImage yalnız içerik paketi içindir.
 import * as THREE from 'three';
-import { studioEnv, disposeEnvs, useStudioTone, KEY_DIR } from '../render-env.js';
+import { studioEnv, useStudioTone, KEY_DIR } from '../render-env.js';
 import { buildModel } from '../models/index.js';
 import { getPart } from '../parts/index.js';
+import { artUrl } from './menu-art.js';
 
-const W = 256;
-const H = 168;
-// modeller değişince VERSION artırılır: eski resimler okunmaz, ilk açılışta temizlenir
-const VERSION = 'v8';
-const PREFIX = 'devre3b.thumb.';
-const mem = new Map();
+const W = 960;
+const H = 630;
 let renderer = null;
 let scene = null;
 let camera = null;
-let queue = Promise.resolve();
-let pending = 0;
-let idleTimer = 0;
 
-/** Eski sürüm küçük resimlerini kalıcı depodan sil (bir kez). */
-function purgeOld() {
+/** Eski sürümlerin yerel depoda tuttuğu küçük resimleri sil: yer, projelere ve otomatik kayda kalsın. */
+export function purgeOldThumbs(ls = globalThis.localStorage) {
   try {
-    const ls = globalThis.localStorage;
     for (let i = ls.length - 1; i >= 0; i--) {
       const k = ls.key(i);
-      if (k && k.startsWith(PREFIX) && !k.startsWith(`${PREFIX}${VERSION}.`)) ls.removeItem(k);
+      if (k?.startsWith('devre3b.thumb.')) ls.removeItem(k);
     }
   } catch {
     /* depolama yok */
   }
 }
 // başlangıcı yavaşlatmasın: boş anda
-(globalThis.requestIdleCallback || ((f) => setTimeout(f, 3000)))(purgeOld);
+(globalThis.requestIdleCallback || ((f) => setTimeout(f, 3000).unref?.()))(() => purgeOldThumbs());
 
-/** Kuyruk boşalınca ikinci WebGL bağlamını bırak (telefonda bellek ve GPU). */
-function releaseSoon() {
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => {
-    if (pending || !renderer) return;
-    disposeEnvs(renderer);
-    renderer.dispose();
-    renderer.forceContextLoss?.();
-    renderer = null;
-    scene = null;
-    camera = null;
-  }, 4000);
+/** Türün küçük resmi (adres); listede olmayan tür için null */
+export async function partThumb(type) {
+  try {
+    return getPart(type).hidden ? null : artUrl(`part-${type}`);
+  } catch {
+    return null; // bilinmeyen tür
+  }
 }
 
 function setup() {
@@ -77,8 +64,7 @@ function setup() {
   return true;
 }
 
-function render(type, fmt = 'image/webp') {
-  if (!setup()) return null;
+function render(type, fmt) {
   const def = getPart(type);
   const comp = { id: 'thumb', type, label: def.prefix || '', props: structuredClone(def.defaults()), pos: { x: 0, z: 0 }, rot: 0 };
   let obj;
@@ -87,7 +73,7 @@ function render(type, fmt = 'image/webp') {
   } catch {
     return null;
   }
-  // uç işaretleri (bağlantı diskleri) küçük resimde görünmesin
+  // uç işaretleri (bağlantı diskleri) görünmesin
   obj.traverse((o) => {
     if (o.name === 'terminal') o.visible = false;
   });
@@ -110,59 +96,12 @@ function render(type, fmt = 'image/webp') {
 }
 
 /** Türün büyük görüntüsü (içerik paketi PDF'leri için; önbelleğe alınmaz). */
-export function partImage(type, w = 960, h = 630) {
+export function partImage(type, w = W, h = H) {
   if (!setup()) return null;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  try {
-    return render(type, 'image/jpeg');
-  } finally {
-    renderer.setSize(W, H, false);
-    camera.aspect = W / H;
-    camera.updateProjectionMatrix();
-  }
-}
-
-/** Türün küçük resmi (data URL); çizilemezse null */
-export function partThumb(type) {
-  if (mem.has(type)) return Promise.resolve(mem.get(type));
-  const key = `${PREFIX}${VERSION}.${type}`;
-  try {
-    const c = localStorage.getItem(key);
-    if (c) {
-      mem.set(type, c);
-      return Promise.resolve(c);
-    }
-  } catch {
-    /* depolama yok */
-  }
-  pending++;
-  queue = queue.then(
-    () =>
-      new Promise((res) => {
-        const run = () => {
-          let url = null;
-          try {
-            url = mem.get(type) ?? render(type);
-          } catch {
-            url = null;
-          }
-          mem.set(type, url);
-          try {
-            if (url) localStorage.setItem(key, url);
-          } catch {
-            /* kota dolu: yalnız bellekte kalsın */
-          }
-          pending--;
-          if (!pending) releaseSoon();
-          res(url);
-        };
-        if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 120 });
-        else setTimeout(run, 16);
-      }),
-  );
-  return queue;
+  return render(type, 'image/jpeg');
 }
 
 /**

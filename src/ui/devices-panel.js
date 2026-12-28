@@ -4,6 +4,7 @@ import { DEVICES, DEVICE_CATS, filterDevices } from '../devices/catalog.js';
 import { getPart, hasPart } from '../parts/index.js';
 import { whenVisible } from './part-thumbs.js';
 import { ICON } from './icons.js';
+import { art } from './menu-art.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KEY = 'devre3b.devicesOpen';
@@ -88,7 +89,7 @@ export function initDevicesPanel(root, o) {
     return `<div class="dv-grid">${list
       .map(
         (d) => `<button type="button" class="dv-card" data-dev="${esc(d.id)}">
-          <span class="dv-icon" aria-hidden="true">${d.icon}</span>
+          ${art(`dev-${d.id}`)}
           <span class="dv-name">${esc(t(d.name))}</span>
           <span class="dv-sum">${esc(t(d.summary))}</span>
           <span class="dv-meta">${d.parts.length} ${esc(t('parça'))}${d.build || d.project ? `<b>${ICON.play} ${esc(t('simülasyon'))}</b>` : ''}</span>
@@ -115,7 +116,7 @@ export function initDevicesPanel(root, o) {
         : '';
     return `<article class="dv-detail">
       <button type="button" class="ghost dv-back">${ICON.back} ${esc(t('Tüm cihazlar'))}</button>
-      <header class="dv-head"><span class="dv-icon big" aria-hidden="true">${d.icon}</span><div><h3>${esc(t(d.name))}</h3><p>${esc(t(d.summary))}</p></div></header>
+      <header class="dv-head">${art(`dev-${d.id}`, 'art-head')}<div><h3>${esc(t(d.name))}</h3><p>${esc(t(d.summary))}</p></div></header>
       <div class="dv-actions">${sim}${d.simNote ? `<span class="hint">${esc(t(d.simNote))}</span>` : ''}</div>
       <div class="dv-cols"><div class="dv-main">
       <section><h4>${esc(t('Nasıl çalışır?'))}</h4><ol class="dv-steps">${d.steps.map((s) => `<li>${esc(t(s))}</li>`).join('')}</ol></section>

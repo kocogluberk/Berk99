@@ -38,3 +38,14 @@ test('cihaz ve el kitabı özetlerinin İngilizcesi var', async () => {
   const list = Object.values(D).find(Array.isArray);
   for (const d of list) for (const s of [d.name, d.summary]) assert.notEqual(i18n.t(s), s, s);
 });
+
+test('yalın sayılar değişmez; ders listesindeki alt başlık ve parça etiketleri İngilizceye çevrilir', async () => {
+  for (const n of ['1', '2', '5', '10']) assert.equal(i18n.t(n), n);
+  assert.equal(i18n.t('±%1'), '±1%');
+  assert.equal(i18n.t('%5'), '5%');
+  const { LESSONS } = await import('../src/lessons/index.js');
+  const tr = /[çğışöüÇĞİŞÖÜ]|\b(ve|ile|pil|kaynak|bobin|diyot|anahtar|direnci?|trafo|buton|ampermetre|voltmetre|multimetre|sigorta|besleme)\b/i;
+  const out = [];
+  for (const l of LESSONS) for (const s of [l.tagline, ...(l.parts || []).slice(0, 3)]) if (s && tr.test(s) && i18n.t(s) === s) out.push(`${l.id}: ${s}`);
+  assert.deepEqual(out, []);
+});

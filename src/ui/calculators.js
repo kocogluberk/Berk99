@@ -3,6 +3,7 @@ import { fmt } from '../format.js';
 import { plot } from '../lessons/kit.js';
 import { FIG_PRINT } from './blocks.js';
 import { ICON } from './icons.js';
+import { art } from './menu-art.js';
 
 // ---------------------------------------------------------------- saf hesaplar
 
@@ -381,16 +382,16 @@ export class ToolsPanel {
   render() {
     const tiles = [
       ['openPcb', 'pcb', 'PCB tasarla', 'Devreni karta yerleştir, yönlendir, Gerber indir'],
-      ['openEng', 'ruler', 'Mühendislik analizi', 'AC, FFT, Monte Carlo, zorlanma, SPICE'],
-      ['openData', 'chart', 'Veri analizi', 'Ölç, kaydet, grafiğini çiz, formülünü bul'],
+      ['openEng', 'eng', 'Mühendislik analizi', 'AC, FFT, Monte Carlo, zorlanma, SPICE'],
+      ['openData', 'data', 'Veri analizi', 'Ölç, kaydet, grafiğini çiz, formülünü bul'],
       ['openRobot', 'robot', 'Robot dünyası', 'Devrendeki robotu pistte sür'],
       ['openDrone', 'drone', 'Drone atölyesi', 'Tasarla, uçur, PID ayarla'],
-      ['openPhoto', 'camera', 'Fotoğraftan kur', 'Gerçek devrenin fotoğrafından başla'],
-      ['openGlossary', 'book', 'Sözlük', 'Elektronik terimlerin kısa anlamları'],
-      ['openFormulas', 'sigma', 'Formül kartları', 'Sık kullanılan formüller, yazdırılabilir'],
+      ['openPhoto', 'photo', 'Fotoğraftan kur', 'Gerçek devrenin fotoğrafından başla'],
+      ['openGlossary', 'glossary', 'Sözlük', 'Elektronik terimlerin kısa anlamları'],
+      ['openFormulas', 'formulas', 'Formül kartları', 'Sık kullanılan formüller, yazdırılabilir'],
     ].filter(([k]) => this.opts[k]);
     const extra = `<div class="tool-tiles">${tiles
-      .map(([k, ic, name, desc]) => `<button type="button" class="tool-tile" data-open="${k}"><span class="tt-ico">${ICON[ic]}</span><b>${name}</b><small>${desc}</small></button>`)
+      .map(([k, pic, name, desc]) => `<button type="button" class="tool-tile" data-open="${k}">${art(`tool-${pic}`)}<b>${name}</b><small>${desc}</small></button>`)
       .join('')}</div>
       <h3 class="tools-h">Hesaplayıcılar</h3>`;
     this.root.innerHTML = `<div class="tools">

@@ -6,6 +6,7 @@ import { pdfSlot, fillPdfSlots } from '../content/ui.js';
 import { initExamView } from './exam-view.js';
 import { ICON } from './icons.js';
 import { spyToc } from './toc.js';
+import { art } from './menu-art.js';
 
 const KEY = 'devre3b.qbank';
 const fold = (s) =>
@@ -78,7 +79,7 @@ export function initQbankPanel(root, o = {}) {
   function card(lv) {
     const n = doneIn(lv);
     return `<button type="button" class="dv-card hb-card qb-card" data-n="${lv.n}">
-      <span class="hb-num">${lv.n}</span><span class="dv-name">${esc(t(lv.title))}</span>
+      ${art(`lvl-${lv.n}`)}<span class="hb-num">${lv.n}</span><span class="dv-name">${esc(t(lv.title))}</span>
       <span class="dv-sum">${lv.lessons.length} ${esc(t('ders'))}${n ? ` · ${ICON.checkbox} ${n} ${esc(t('çözüldü'))}` : ''}</span></button>`;
   }
 

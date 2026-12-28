@@ -9,14 +9,13 @@ import { reportHTML } from './projects-panel.js';
 import { drawExam, gradeExam, examPool, PASS } from '../lessons/exams.js';
 import { BADGES, summarize, earnedBadges, skillMap, certificateHTML } from './progress.js';
 import { ICON } from './icons.js';
+import { art } from './menu-art.js';
+import { t } from '../i18n.js';
 
 export { LESSONS, md, theoryWords };
 
 const KEY = 'devre3b.lessons.v5';
 const OPEN_KEY = 'devre3b.lessons.openLevels';
-// Seviye simgeleri (seviye numarasına göre)
-const LEVEL_ICON_NAMES = ' bolt scale resistor diode sine chart code gauge globe battery ruler tools iron opamp decay sine diode opamp gate robot drone probe pulse magnet motor bolt sliders gate schematic sigma parts antenna'.split(' ');
-export const levelIcon = (n) => ICON[LEVEL_ICON_NAMES[n]] || ICON.lessons;
 
 function load() {
   try {
@@ -379,7 +378,7 @@ export class LessonPanel {
     this.root.innerHTML = `
       <div class="ls-head ls-hero">
         <div class="ls-hero-top">
-          <svg class="ls-ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" class="ls-ring-bg"/><circle cx="36" cy="36" r="30" class="ls-ring-fg" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 36 36)"/><text x="36" y="40" text-anchor="middle">%${Math.round(pct * 100)}</text></svg>
+          <svg class="ls-ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" class="ls-ring-bg"/><circle cx="36" cy="36" r="30" class="ls-ring-fg" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 36 36)"/><text x="36" y="40" text-anchor="middle">${t(`%${Math.round(pct * 100)}`)}</text></svg>
           <div class="ls-hero-txt">
             <h2>Dersler</h2>
             <div class="ls-progtext">${done} / ${total} ders tamamlandı · ${LEVELS.length} seviye</div>
@@ -403,7 +402,7 @@ export class LessonPanel {
         const d = ls.filter((l) => this.isDone(l)).length;
         const isOpen = openLv.includes(lv.n);
         return `<details class="ls-level lv${lv.n}" data-lv="${lv.n}" ${isOpen ? 'open' : ''}>
-          <summary class="ls-lvtitle"><span class="ls-lvico" aria-hidden="true">${levelIcon(lv.n)}</span><span class="ls-lvname"><small>Seviye ${lv.n}</small><b>${esc(lv.title)}</b><span class="ls-lvbar"><i style="width:${ls.length ? (d / ls.length) * 100 : 0}%"></i></span></span><span class="ls-count">${d}/${ls.length}</span>${this.examButtonHTML(lv.n)}<span class="ls-chev" aria-hidden="true">›</span></summary>
+          <summary class="ls-lvtitle">${art(`lvl-${lv.n}`, 'ls-lvart')}<span class="ls-lvname"><small>Seviye ${lv.n}</small><b>${esc(lv.title)}</b><span class="ls-lvbar"><i style="width:${ls.length ? (d / ls.length) * 100 : 0}%"></i></span></span><span class="ls-count">${d}/${ls.length}</span>${this.examButtonHTML(lv.n)}<span class="ls-chev" aria-hidden="true">›</span></summary>
           <p class="hint">${md(lv.desc)}</p>
           <div class="ls-cards">${ls
             .map((l) => {
@@ -474,7 +473,7 @@ export class LessonPanel {
         <span class="ls-badge lv${l.level}">Seviye ${l.level} · ${esc(lv?.title || '')}</span>
       </div>
       <div class="ls-band lv${l.level}">
-        <span class="ls-lvico" aria-hidden="true">${levelIcon(l.level)}</span>
+        ${art(`lvl-${l.level}`, 'ls-lvart')}
         <div><h2 class="ls-title">${this.isDone(l) ? '✓ ' : ''}${esc(l.title)}</h2>
         <div class="ls-meta">${ICON.clock} ${esc(l.duration || '')}${l.parts?.length ? ` · ${l.parts.map(esc).join(', ')}` : ''}</div></div>
       </div>

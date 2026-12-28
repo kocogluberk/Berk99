@@ -8,7 +8,8 @@ export default defineConfig({
   // INLINE=1: tek dosyalık önizleme için tembel parçalar ana dosyaya gömülür
   build: {
     chunkSizeWarningLimit: 1000,
-    assetsInlineLimit: 90 * 1024,
+    // menü görselleri ayrı dosya kalır (JS'e gömülürse açılış yavaşlar)
+    assetsInlineLimit: (file, content) => (process.env.INLINE || !file.includes('/assets/menu/')) && content.length < 90 * 1024,
     rollupOptions: process.env.INLINE ? { output: { inlineDynamicImports: true } } : {},
   },
 });

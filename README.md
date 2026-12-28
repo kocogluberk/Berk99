@@ -35,6 +35,23 @@ Bütün ekranlar aynı tasarım diline geçti; masaüstü, tablet ve telefonda, 
 - **SPICE dışa aktarma:** toprağı 0 V'ta olmayan 78xx regülatör ve 555, ngspice'ta yanlış çözülüyordu; düzeltildi.
 - **TCA9548A arkasındaki ekranlar:** I2C çoklayıcının kanallarına bağlı LCD ve OLED ekranlar çalışır; aynı adresli iki ekran ayrı içerik gösterir.
 
+## Menü görselleri
+
+Listelerdeki her satır ve kartın görseli, uygulamanın kendi 3B modellerinden önceden çizilmiş bir resimdir.
+
+| Menü | Görsel |
+|---|---|
+| Parçalar ve alttaki “Parça ekle” şeridi | her parçanın 3B modeli |
+| Cihazlar | 32 cihazın her biri için ayrı 3B model |
+| Tamir | 3B tamir tezgâhından, arızayı gösteren kare |
+| Dersler ve Sorular | 32 seviyenin kapağı |
+| El Kitabı | 17 bölümün kapağı |
+| Araçlar | 8 aracın kapağı |
+
+- **Dosyalar:** `src/assets/menu/*.webp` (≈ 4 MB). Saydam zeminlidir, koyu ve açık temada aynı dosya kullanılır; yalnız ekranda görününce yüklenir.
+- **Yeniden üretim:** `npm run menu-art` hepsini, `npm run menu-art -- dev- part-led` yalnız adı böyle başlayanları çizer. Sahneler `scripts/menu-art/` klasöründedir.
+- **Yeni içerik eklerken:** parça, cihaz, arıza, seviye ya da bölüm eklenince görselini de üretmek gerekir; `tests/menu-art.test.js` eksik ve fazla dosyaları yakalar.
+
 ## İçerik paketi: proje videoları, çevrimdışı PDF'ler, HD dokular (yalnız masaüstü)
 
 Windows sürümü kurulumla birlikte yaklaşık **570 MB'lık bir içerik paketi** getirir (videolar hariç ~310 MB). Paket olmadan (web, Android) uygulama aynen çalışır; ilgili düğmeler ve videolar yalnız gizlenir. Ayarlar → **İçerik paketi** satırı yüklü içeriği ve boyutu gösterir.
@@ -497,7 +514,7 @@ Uygulama baştan sona tarandı: 101 proje, tüm ders devreleri, cihazlar ve tasa
 - Kablolar renk başına ortak malzeme kullanır, metal uçlar ve pin halkaları tek örneklenmiş mesh'te çizilir; tüp geometrisi ~%45 daha az üçgen.
 - Çözücü: matris tamponu yeniden kullanılır, seyrek satırlarda eleme kısalır (74HC595 projesinde adım süresi ~%30 kısaldı).
 - Sahne üstü bulanıklık (backdrop-filter) efektleri kaldırıldı; dokunmatik cihazlarda tüm bulanıklıklar kapalı.
-- Yazı dokuları önbellekte; parça küçük resimleri kalıcı önbellekte ve yalnızca ekranda görününce çizilir.
+- Yazı dokuları önbellekte; parça küçük resimleri önceden çizilmiş dosyalardır, çalışma anında 3B çizim gerekmez.
 
 ## Gerçek ölçülü 3B modeller ve 60 yeni parça (v1.16.0)
 
@@ -864,7 +881,8 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, komut paleti, ses, 2B şema, osiloskop/seri çizici, dersler, geri al, Bode, arıza oyunu |
 | `src/styles.css`, `src/styles-md3.css`, `src/fonts.css` | Stüdyo tasarım tokenları (açık/koyu, mor), masaüstü/tablet/telefon düzenleri, Android Material 3; gömülü Inter, Roboto Flex ve JetBrains Mono |
 | `src/ui/live-meter.js`, `src/ui/meter-math.js` | Canlı Ölçümler kartı (kanal, grafik, frekans) |
-| `src/ui/parts-strip.js`, `src/ui/part-thumbs.js` | Alt parça şeridi ve 3B küçük resimler |
+| `src/ui/parts-strip.js`, `src/ui/part-thumbs.js` | Alt parça şeridi ve parça küçük resimleri |
+| `src/ui/menu-art.js`, `src/assets/menu/`, `scripts/menu-art/` | Menü görselleri: yerleştirme, dosyalar, üretim sahneleri |
 | `src/export/spice.js` | SPICE netlist dışa aktarma |
 | `src/analysis/` | Çalışma noktası, AC/gürültü, geçici hal, Monte Carlo, en kötü durum, zorlanma, ERC, ngspice karşılaştırması |
 | `src/export/kicad.js`, `report.js`, `data-export.js` | KiCad projesi, PDF/Word raporu, CSV/MATLAB/Python verisi |

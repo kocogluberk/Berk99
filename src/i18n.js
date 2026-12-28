@@ -1073,7 +1073,8 @@ function dict() {
 const SYMBOLS = /^[^\p{L}\p{N}+’:.(“"]+/u;
 function addCore(map, k, v) {
   const core = k.replace(SYMBOLS, '');
-  if (core && core !== k && !map.has(core)) map.set(core, String(v).replace(SYMBOLS, ''));
+  // "±%5" → "5" gibi yalın sayılar anahtar olmasın: bölüm numaraları "5%" diye çevriliyordu
+  if (core && core !== k && !/^[\d.,\s]+$/.test(core) && !map.has(core)) map.set(core, String(v).replace(SYMBOLS, ''));
 }
 
 /** Türkçe metni geçerli dile çevirir (bulunamazsa aynen döner). */

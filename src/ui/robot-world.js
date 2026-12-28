@@ -422,7 +422,7 @@ function sidewallMat() {
 }
 
 /** Basit robot araba modeli (cm). Yerel +x ileri, +z sağ. */
-function buildRobot(o = {}) {
+export function buildRobot(o = {}) {
   const nLines = o.lines || 0;
   const nSonars = o.sonars || 0;
   const g = new THREE.Group();
