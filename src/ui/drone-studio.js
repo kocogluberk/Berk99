@@ -22,9 +22,10 @@ const WIDE = '(min-width: 1000px) and (min-height: 600px)';
 const nf = (v, d = 1) => v.toFixed(d).replace('.', ',');
 
 /** Kod bölmesinin donanım profili: tasarımda olmayan sensörün bloğu soluk görünür. */
+const id = (M) => Object.keys(MISSIONS).find((k) => MISSIONS[k] === M);
 export function droneProfile(sel, M) {
   const has = (k) => (sel.extras || []).includes(k) || (M.needs || []).includes(k);
-  return { ok: true, tof: has('tof'), lidar: has('lidar'), search: !!M.search, deck: !!M.deck };
+  return { ok: true, tof: has('tof'), lidar: has('lidar'), search: !!M.search, deck: !!M.deck, stops: !!M.stops, turbine: !!M.turbine, spray: id(M) === 'ilac', led: !!M.night };
 }
 
 // ------------------------------------------------------------------ ortak yerleşim
@@ -78,7 +79,7 @@ export function clearLayout(shop) {
   shop.$('.dw-charts').innerHTML = '';
 }
 
-const CAMS = [['follow', 'Takip'], ['top', 'Üstten'], ['free', 'Serbest']];
+const CAMS = [['follow', 'Takip'], ['site', 'Saha'], ['top', 'Üstten'], ['free', 'Serbest']];
 
 /** 3B görüntünün altındaki denetimler: kod koşusunda durdur + hız, elle uçuşta uçuş düğmeleri. */
 function bar(shop, manual) {
@@ -141,6 +142,7 @@ export function showMission(shop) {
       const $ = (s) => host.querySelector(s);
       $('.dw-mis').onchange = (e) => {
         shop.misId = e.target.value;
+        shop.setCam(MISSIONS[shop.misId].view ? 'site' : shop.cam === 'site' ? 'follow' : shop.cam);
         shop._renderMission();
       };
       $('.dw-tocode')?.addEventListener('click', () => lay.show('kod'));

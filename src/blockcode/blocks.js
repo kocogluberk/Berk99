@@ -88,6 +88,7 @@ export const DRONE_BLOCKS = {
   don: { cat: 'ucus', kind: 'stmt', label: '{d}° {y} dön', en: 'turn {d}° to the {y}', args: { d: n(90, { step: 15 }), y: { type: 'opt', def: 'sag', opts: [['sag', 'sağa', 'right'], ['sol', 'sola', 'left']] } }, c: (g, a) => [`don(${a.y === 'sol' ? g.neg(a.d) : g.num(a.d)});`] },
   bak: { cat: 'ucus', kind: 'stmt', label: 'burnu şu noktaya çevir: doğu {x} m, kuzey {y} m', en: 'face the point: east {x} m, north {y} m', args: { x: n(5), y: n(5) }, c: (g, a) => [`bak(${g.num(a.x)}, ${g.num(a.y)});`] },
   hiz: { cat: 'ucus', kind: 'stmt', label: 'uçuş hızı {v} m/s', en: 'flight speed {v} m/s', args: { v: n(3, { min: 0.5, max: 15, step: 0.5 }) }, c: (g, a) => [`hizAyarla(${g.num(a.v)});`] },
+  hizver: { cat: 'ucus', kind: 'stmt', label: 'hız ver: ileri {i}, sağa {s}, yukarı {u} m/s, dönüş {w}°/s', en: 'set velocity: forward {i}, right {s}, up {u} m/s, turn {w}°/s', args: { i: n(1, { step: 0.5 }), s: n(0, { step: 0.5 }), u: n(0, { step: 0.5 }), w: n(0, { step: 5 }) }, c: (g, a) => [`hizVer(${g.num(a.i)}, ${g.num(a.s)}, ${g.num(a.u)}, ${g.num(a.w)});`] },
   in: { cat: 'ucus', kind: 'stmt', label: 'olduğun yere in', en: 'land here', args: {}, c: () => ['in();'] },
   evedon: { cat: 'ucus', kind: 'stmt', label: 'eve dön ve in', en: 'return home and land', args: {}, c: () => ['eveDon();'] },
 
@@ -96,11 +97,19 @@ export const DRONE_BLOCKS = {
   konumy: { cat: 'sensor', kind: 'num', label: 'kuzey konumu (m)', en: 'north position (m)', args: {}, c: () => 'konumY()' },
   pil: { cat: 'sensor', kind: 'num', label: 'pil (%)', en: 'battery (%)', args: {}, c: () => 'pil()' },
   onmesafe: { cat: 'sensor', kind: 'num', needs: (p) => p?.tof !== false, label: 'öndeki engele uzaklık (m)', en: 'distance to obstacle ahead (m)', args: {}, c: () => 'onMesafe()' },
+  yonmesafe: { cat: 'sensor', kind: 'num', needs: (p) => p?.tof !== false, label: '{d}° {y} yandaki uzaklık (m)', en: 'distance {d}° to the {y} (m)', args: { d: n(90, { min: 0, max: 180, step: 5 }), y: { type: 'opt', def: 'sag', opts: [['sag', 'sağ', 'right'], ['sol', 'sol', 'left']] } }, c: (g, a) => `mesafeYon(${a.y === 'sol' ? g.neg(a.d) : g.num(a.d)})` },
   altmesafe: { cat: 'sensor', kind: 'num', needs: (p) => p?.lidar !== false, label: 'alttaki yüzeye uzaklık (m)', en: 'distance to surface below (m)', args: {}, c: () => 'mesafe()' },
   isi: { cat: 'sensor', kind: 'bool', needs: (p) => p?.search !== false, label: 'altta ısı kaynağı var', en: 'heat source below', args: {}, c: () => 'isiVar()' },
   isaretgor: { cat: 'sensor', kind: 'bool', needs: (p) => p?.deck !== false, label: 'iniş işareti görünüyor', en: 'landing marker visible', args: {}, c: () => 'isaretGor()' },
   sure: { cat: 'sensor', kind: 'num', label: 'geçen süre (s)', en: 'elapsed time (s)', args: {}, c: () => '(millis() / 1000.0)' },
 
+  durakx: { cat: 'sensor', kind: 'num', needs: (p) => p?.stops !== false, label: '{i}. durağın doğusu (m)', en: 'east of stop {i} (m)', args: { i: n(0, { min: 0, max: 20 }) }, c: (g, a) => `durakX(${g.num(a.i)})` },
+  duraky: { cat: 'sensor', kind: 'num', needs: (p) => p?.stops !== false, label: '{i}. durağın kuzeyi (m)', en: 'north of stop {i} (m)', args: { i: n(0, { min: 0, max: 20 }) }, c: (g, a) => `durakY(${g.num(a.i)})` },
+  rotoraci: { cat: 'sensor', kind: 'num', needs: (p) => p?.turbine !== false, label: 'türbin kanadının açısı (°)', en: 'turbine blade angle (°)', args: {}, c: () => 'rotorAci()' },
+
+  pompa: { cat: 'cikis', kind: 'stmt', needs: (p) => p?.spray !== false, label: 'ilaç pompasını {d}', en: 'turn the spray pump {d}', args: { d: DURUM }, c: (g, a) => [`pompa(${a.d === '1' ? 1 : 0});`] },
+  isikrgb: { cat: 'cikis', kind: 'stmt', needs: (p) => p?.led !== false, label: 'ışık rengi: kırmızı {r}, yeşil {g}, mavi {b}', en: 'light colour: red {r}, green {g}, blue {b}', args: { r: n(255, { min: 0, max: 255, step: 5 }), g: n(0, { min: 0, max: 255, step: 5 }), b: n(80, { min: 0, max: 255, step: 5 }) }, c: (g, a) => [`isik(${g.num(a.r)}, ${g.num(a.g)}, ${g.num(a.b)});`] },
+  teslim: { cat: 'cikis', kind: 'stmt', needs: (p) => p?.stops !== false, label: 'bu durağa paketi bırak', en: 'drop the parcel at this stop', args: {}, c: () => ['teslimEt();'] },
   foto: { cat: 'cikis', kind: 'stmt', label: 'fotoğraf çek', en: 'take a photo', args: {}, c: () => ['fotografCek();'] },
   birak: { cat: 'cikis', kind: 'stmt', label: 'yükü bırak', en: 'release the payload', args: {}, c: () => ['yukBirak();'] },
   isaretle: { cat: 'cikis', kind: 'stmt', label: 'bu noktayı işaretle', en: 'mark this spot', args: {}, c: () => ['isaretle();'] },

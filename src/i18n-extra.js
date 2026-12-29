@@ -15,6 +15,8 @@ import { EN as P7E_EN } from './presets-p7e.js';
 import { EN as P7F_EN } from './presets-p7f.js';
 import { EN as SMPS_EN } from './presets-smps.js';
 import { EN as ENG_EN, TPL as ENG_TPL } from './ui/eng-en.js';
+import { ROBOTICS_EN, ROBOTICS_RULES } from './i18n-robotics.js';
+export { ROBOTICS_RULES };
 export const EXTRA_EN = {
   // ders listesi: alt başlıklar ve parça etiketleri
   "LDR, NTC ve LM35": "LDR, NTC and LM35",
@@ -111,6 +113,7 @@ export const EXTRA_EN = {
   "Diferansiyel denklemler: Euler ve Runge–Kutta": "Differential equations: Euler and Runge–Kutta",
   "Schottky diyot": "Schottky diode",
 ...ENG_EN,
+...ROBOTICS_EN,
 ...P6A_EN, ...P6B_EN, ...P6C_EN, ...P6D_EN, ...P6E_EN, ...P6F_EN, ...P7A_EN, ...P7B_EN, ...P7C_EN, ...P7D_EN, ...P7E_EN, ...P7F_EN, ...SMPS_EN,
 // Güvenlik modu: 3,3 V'luk kart pininde aşırı gerilim
 'Bu kartın giriş çıkış pinleri 3,3 V’tur. Fazla gerilim pinin koruma diyotlarından akım geçirir; pin, çoğu zaman da işlemci kalıcı olarak bozulur.': 'The I/O pins of this board are 3.3 V. A higher voltage drives current through the pin’s protection diodes and permanently damages the pin, often the processor too.',

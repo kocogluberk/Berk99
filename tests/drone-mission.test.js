@@ -238,3 +238,56 @@ test('drone görevi: boru hattı — kamera API’si ve örnek kod hattı %90+ i
   const lazy = finish(new MissionRun({ ...PRESETS.fs5 }, 'hat', 'void setup(){ kalkis(8); git(0, 6, 8); git(-18, 20, 8); eveDon(); } void loop(){}'));
   assert.ok(!lazy.ok && /izlendi \(en az %90\)/.test(lazy.text), lazy.text);
 });
+
+test('hizVer: ileri/sağ/yukarı hız ve dönüş komutu yeni komuta dek sürer', () => {
+  const r = new MissionRun(PRESETS.fs5, 'kare', `void setup() {
+  kalkis(4);
+  hizVer(2, 0, 0, 0);
+  bekle(4000);
+  Serial.println(konumX());
+  Serial.println(hiz());
+  float y0 = konumY();
+  hizVer(0, 1, 0.5, 0);
+  bekle(4000);
+  Serial.println(konumY() - y0);
+  Serial.println(irtifa());
+  hizVer(0, 0, 0, 30);
+  bekle(3000);
+  Serial.println(yon());
+  in();
+}
+void loop() {}`);
+  finish(r, 90);
+  const [x, v, y, h, yaw] = r.serial.map((s) => Number(s.text));
+  assert.ok(x > 5 && x < 9, `4 s × 2 m/s: ${x}`);
+  assert.ok(Math.abs(v - 2) < 0.4, `hız ${v}`);
+  assert.ok(y < -2 && y > -4.6, `doğuya bakarken sağ = güney: ${y}`);
+  assert.ok(h > 5 && h < 6.8, `yükseklik ${h}`);
+  assert.ok(Math.abs(((yaw + 540) % 360) - 180 + 85) < 20, `sağa ~90°: ${yaw}`); // 3 s × 30°/s, rampa payı
+});
+
+test('yeni görevler: donanımı olmayan görevde komut anlaşılır hata verir, kanyonda GPS yoktur', () => {
+  const run = (id, body) => {
+    const r = new MissionRun(PRESETS.fs5, id, `void setup() { kalkis(2.5); ${body} }\nvoid loop() {}`);
+    finish(r, 60);
+    return JSON.stringify([r.error, r.result?.text, r.serial]);
+  };
+  assert.match(run('kare', 'pompa(1);'), /bu görevde bu donanım yok/);
+  assert.match(run('kare', 'teslimEt();'), /bu görevde bu donanım yok/);
+  assert.match(run('kanyon', 'git(5, 0, 2);'), /GPS sinyali yok/);
+});
+
+test('dağıtım: listedeki sıra en kısa turdan çok daha uzundur ve daha az puan alır', async () => {
+  const { shortestTour } = await import('../src/drone/missions2.js');
+  const M = MISSIONS.dagitim;
+  const S = [[0, 0], ...M.stops, [0, 0]];
+  const listed = S.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - S[i][0], p[1] - S[i][1]), 0);
+  assert.ok(listed > shortestTour() * 1.6, `${listed.toFixed(0)} m / ${shortestTour().toFixed(0)} m`);
+  const r = new MissionRun(PRESETS.fs5, 'dagitim', `void setup() { hizAyarla(4); kalkis(3);
+  for (int i = 0; i < durakSayisi(); i++) { git(durakX(i), durakY(i), 3); bekle(1200); teslimEt(); }
+  eveDon(); }
+void loop() {}`);
+  const res = finish(r, 300);
+  const best = finish(new MissionRun(PRESETS.fs5, 'dagitim', M.code), 300);
+  assert.ok(res.score < best.score - 10, `${res.score} / ${best.score}`);
+});

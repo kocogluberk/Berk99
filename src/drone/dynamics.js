@@ -78,6 +78,14 @@ export function motorLayout(n, arm) {
 /**
  * Drone gövdesi. sel: tasarım seçimi (catalog). opts: { wind:[x,y,z] m/s, gust (0..1), seed, noise (1 = gerçekçi) }.
  */
+/** (px, pz) noktasının (x1, z1)–(x2, z2) doğru parçasına uzaklığı. */
+function segDist(px, pz, x1, z1, x2, z2) {
+  const ex = x2 - x1;
+  const ez = z2 - z1;
+  const k = Math.max(0, Math.min(1, ((px - x1) * ex + (pz - z1) * ez) / (ex * ex + ez * ez || 1)));
+  return Math.hypot(px - x1 - k * ex, pz - z1 - k * ez);
+}
+
 export class DroneBody {
   constructor(sel, opts = {}) {
     this.sel = sel;
@@ -390,6 +398,12 @@ export class DroneBody {
         const side = Math.sign(dn) || 1;
         if (o._side != null && side !== o._side && rr < o.r) this.events.push({ type: 'ring', id: o.id, t: this.t });
         o._side = side;
+      } else if (o.type === 'wall') {
+        if (this.pos[1] < o.h && segDist(this.pos[0], this.pos[2], o.x1, o.z1, o.x2, o.z2) < 0.12 + this.m.arm * 0.7) this._crash(o.name);
+      } else if (o.type === 'capsule') {
+        const ab = V.sub(o.b, o.a);
+        const k = Math.max(0, Math.min(1, V.dot(V.sub(this.pos, o.a), ab) / V.dot(ab, ab)));
+        if (V.len(V.sub(this.pos, V.add(o.a, V.mul(ab, k)))) < o.r + this.m.arm * 0.7) this._crash(o.name || 'Engele çarptı');
       }
     }
   }
@@ -433,6 +447,16 @@ export class DroneBody {
           t1 = Math.min(t1, b);
         }
         if (t0 <= t1 && t0 < best) best = t0;
+      } else if (o.type === 'wall') {
+        // düşey duvar: ışın–doğru parçası kesişimi
+        if (y >= o.h) continue;
+        const ex = o.x2 - o.x1;
+        const ez = o.z2 - o.z1;
+        const den = dx * ez - dz * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const t = ((o.x1 - px) * ez - (o.z1 - pz) * ex) / den;
+        const u = ((o.x1 - px) * dz - (o.z1 - pz) * dx) / den;
+        if (t >= 0 && u >= 0 && u <= 1 && t < best) best = t;
       }
     }
     return best >= maxD ? maxD : Math.max(0, best + this.R.n() * 0.01 * this.opts.noise);
@@ -466,7 +490,7 @@ export class DroneBody {
     this._gpsT = (this._gpsT ?? 0) - dt;
     if (this._gpsT <= 0 || !this._gps) {
       this._gpsT = 0.2;
-      this._gpsErr = (this._gpsErr || [0, 0]).map((e) => e * 0.98 + R.n() * 0.12 * nz);
+      this._gpsErr = (this._gpsErr || [0, 0]).map((e) => e * 0.98 + R.n() * 0.12 * nz * (this.opts.gpsErr ?? 1)); // RTK: 0,05
       this._gps = { x: this.pos[0] + this._gpsErr[0], z: this.pos[2] + this._gpsErr[1], vx: this.vel[0] + R.n() * 0.05 * nz, vz: this.vel[2] + R.n() * 0.05 * nz, fresh: true };
     } else this._gps.fresh = false;
     // alt lidar: altındaki en yüksek yüzey (zemin, hareketli platform ya da bir binanın çatısı)

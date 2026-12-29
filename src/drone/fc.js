@@ -519,14 +519,39 @@ export class FlightController {
   }
 
   /** Hedefe doğru hız isteği (yaklaşırken yavaşlar). */
+  /** Hız komutu (gövde ekseninde m/s, dönüş rad/s): yeni hedef gelene dek sürer. */
+  setVel(f, r, u, w) {
+    if (this.mode !== 'auto') this.setMode('auto');
+    const e = this.est;
+    const alt = this.target?.vel ? this.target.alt : this.altSp ?? e.z;
+    this.target = { x: e.x, z: e.zz, alt, speed: 3, vel: { f, r, u, w } };
+    this.navDone = true;
+  }
+
+  stopVel() {
+    if (!this.target?.vel || this.mode !== 'auto') return;
+    const e = this.est;
+    this.target = { x: e.x, z: e.zz, alt: this.target.alt, yaw: this.yawSp, speed: 3, keepYaw: true };
+  }
+
   _navVel(t) {
     const e = this.est;
+    if (t.vel) {
+      const c = Math.cos(e.yaw);
+      const s = Math.sin(e.yaw);
+      return this._rampVel([t.vel.f * c + t.vel.r * s, -t.vel.f * s + t.vel.r * c]);
+    }
     const dx = t.x - e.x;
     const dz = t.z - e.zz;
     const d = Math.hypot(dx, dz);
     const sp = d < 1e-3 ? 0 : Math.min(t.speed || 3, Math.sqrt(2 * this.aNav * d), this.kVel * 0.9 * d);
     const want = d < 1e-3 ? [0, 0] : [(dx / d) * sp, (dz / d) * sp];
-    // ivme sınırlı rampa: hız isteği aniden sıçramaz (yumuşak kalkış/duruş)
+    return this._rampVel(want);
+  }
+
+  /** İvme sınırlı rampa: hız isteği aniden sıçramaz (yumuşak kalkış/duruş). */
+  _rampVel(want) {
+    const e = this.est;
     const v = this.vCmd || [e.vx, e.vzz];
     const ddx = want[0] - v[0];
     const ddz = want[1] - v[1];
@@ -616,6 +641,15 @@ export class FlightController {
       } else if (mode === 'auto' || mode === 'rth') {
         let t = this.target || { x: e.x, z: e.zz, alt: e.z, speed: 3 };
         if (mode === 'rth') t = this._rthTarget();
+        if (t.vel) {
+          // hız kipi: irtifa ve burun yönü komutla sürekli kayar, konum hedefi drone ile gider
+          t.x = e.x;
+          t.z = e.zz;
+          t.alt = Math.max(this.home.alt + 0.5, t.alt + t.vel.u * DT);
+          this.yawSp = wrap(this.yawSp + t.vel.w * DT);
+          t.yaw = this.yawSp;
+          t.keepYaw = true;
+        }
         // irtifa hedefe rampa ile yaklaşır
         const da = t.alt - this.altSp;
         this.altSp += clamp(da, -1.2 * DT, 1.5 * DT);

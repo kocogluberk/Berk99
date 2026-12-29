@@ -7,50 +7,14 @@ import { CodeError } from '../mcu/lexer.js';
 import { DroneBody, rng } from './dynamics.js';
 import { FlightController, stepFlight, DT } from './fc.js';
 import { G, analyze } from './design.js';
+import { ring, tree, box, zone, pipe, inZone, nearestOnPath, toW, SCENERY } from './field.js';
+import { MISSIONS2, MISSION_API2 } from './missions2.js';
+
+export { ring, tree, box, inZone, nearestOnPath, SCENERY };
 
 const STMT = 4e-6;
 const D2R = Math.PI / 180;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-
-/** Kullanıcı (X doğu, Y kuzey) → dünya (x, z güney). */
-const toW = (X, Y) => ({ x: X, z: -Y });
-
-// ---------------------------------------------------------------- görev haritaları
-export const ring = (id, X, Y, h, headingDeg, r = 1.5) => {
-  const a = headingDeg * D2R; // 0 = doğu, 90 = kuzey
-  return { type: 'ring', id, c: [X, h, -Y], n: [Math.cos(a), 0, -Math.sin(a)], r, tube: 0.07, X, Y, h };
-};
-export const tree = (X, Y, h = 6, r = 1.6) => ({ type: 'tree', x: X, z: -Y, h, r, trunk: h * 0.35 });
-export const box = (X, Y, w, d, h, name) => ({ type: 'box', x: X, z: -Y, w, d, h, name });
-
-/** Uçuşa yasak bölge (dikdörtgen, her yükseklikte): X1..X2 doğu, Y1..Y2 kuzey. */
-const zone = (name, X1, Y1, X2, Y2) => ({ type: 'zone', name, X1, Y1, X2, Y2, x: (X1 + X2) / 2, z: -(Y1 + Y2) / 2, w: X2 - X1, d: Y2 - Y1, h: 14 });
-export const inZone = (o, X, Y, pay = 0) => X > o.X1 - pay && X < o.X2 + pay && Y > o.Y1 - pay && Y < o.Y2 + pay;
-
-/** Yerdeki hat (boru hattı): kırık çizgi, X doğu / Y kuzey. */
-const pipe = (pts) => ({ type: 'pipe', pts });
-/** Kırık çizgide (X, Y)'ye en yakın nokta: uzaklık d, nokta (qx, qy), baştan yay uzunluğu s, yön (rad). */
-export function nearestOnPath(pts, X, Y) {
-  let best = { d: Infinity, qx: 0, qy: 0, s: 0, dir: 0 };
-  let acc = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const [ax, ay] = pts[i - 1];
-    const [bx, by] = pts[i];
-    const dx = bx - ax;
-    const dy = by - ay;
-    const L = Math.hypot(dx, dy);
-    const t = Math.max(0, Math.min(1, ((X - ax) * dx + (Y - ay) * dy) / (L * L)));
-    const qx = ax + dx * t;
-    const qy = ay + dy * t;
-    const d = Math.hypot(X - qx, Y - qy);
-    if (d < best.d) best = { d, qx, qy, s: acc + L * t, dir: Math.atan2(dy, dx) };
-    acc += L;
-  }
-  best.total = acc;
-  return best;
-}
-
-export const SCENERY = [tree(-14, 10), tree(-18, -6, 7), tree(22, 18, 8), tree(26, -14), tree(-6, -22, 5), tree(8, 26, 7)];
 
 /** Hareketli aracın güvertesindeki işaretin konumu (X doğu, Y kuzey). */
 export function deckMarker(m, t) {
@@ -1003,6 +967,8 @@ MISSIONS.halka.score = (run) => {
   return { ok: passed === 4 && landed, score: Math.max(0, Math.min(100, score)), text: `${passed}/4 halka sırayla, süre ${t.toFixed(1)} s` };
 };
 
+Object.assign(MISSIONS, MISSIONS2);
+
 export const MISSION_API = [
   ['kalkis(h)', 'takeoff', 'Silahlan ve h metreye yüksel (bekler).'],
   ['git(x, y, h)', 'goTo', 'Noktaya uç: X doğu, Y kuzey, h yükseklik (bekler).'],
@@ -1044,6 +1010,8 @@ export const MISSION_API = [
   ['yasakMi(x, y, pay)', 'isForbidden', '(x, y) noktası pay metre genişletilmiş bir yasak bölgedeyse 1.'],
   ['bak(x, y)', 'lookAt', 'Yerinde dönerek burnu (kamerayı) (x, y) noktasına çevir (bekler).'],
   ['fotografCek()', 'takePhoto', 'Konumu ve kamera yönünü kaydeden fotoğraf.'],
+  ['hizVer(ileri, sag, yukari, donus)', 'setVelocity', 'Hız komutu (m/s ve °/s, + sağa döner): yeni komut gelene dek sürer, program beklemez.'],
+  ...MISSION_API2,
 ];
 
 /**
@@ -1068,7 +1036,8 @@ export class MissionRun {
       if (k === 'lidar') this.notes.push('Görev için tasarıma alt lidar eklendi (+5 g).');
     }
     this.sel = s;
-    this.body = new DroneBody(s, { noise: opts.noise ?? 1, seed: opts.seed ?? 11, wind: m.wind || [0, 0, 0], gust: m.gust || 0 });
+    this.body = new DroneBody(s, { noise: opts.noise ?? 1, seed: opts.seed ?? 11, wind: m.wind || [0, 0, 0], gust: m.gust || 0, gpsErr: m.rtk ? 0.05 : 1 });
+    if (m.rtk) this.notes.push('Bu görevde GPS’e yerdeki sabit istasyon düzeltme yolluyor (RTK): konum hatası metre yerine birkaç santimetre.');
     this.body.obstacles = m.obstacles();
     if (m.capacity) {
       const P = this.body.m.P;
@@ -1121,6 +1090,7 @@ export class MissionRun {
     this.holdFrom = null;
     this.result = null;
     this.timeLimit = opts.limit ?? m.limit ?? 120;
+    m.init?.(this);
     try {
       const prog = parseC(code, { intBits: 32 });
       this.interp = new CInterp(prog, this._hw());
@@ -1344,9 +1314,16 @@ export class MissionRun {
       bolgeX2: ([i]) => run.mission.zones?.[num(i)]?.X2 ?? 0,
       bolgeY2: ([i]) => run.mission.zones?.[num(i)]?.Y2 ?? 0,
       yasakMi: ([x, y, pay]) => ((run.mission.zones || []).some((o) => inZone(o, num(x), num(y), num(pay))) ? 1 : 0),
+      hizVer: ([f, r, u, w]) => {
+        needArmed('hizVer');
+        const lim = (v, m) => Math.max(-m, Math.min(m, num(v)));
+        fc.setVel(lim(f, 8), lim(r, 8), lim(u, 1.5), -lim(w, 120) * D2R);
+        return 1;
+      },
       fotografCek: () => {
         const e = est();
-        run.photos.push({ X: e.x, Y: -e.zz, h: e.z - fc.home.alt, yaw: e.yaw, t: run.t });
+        run.photos.push({ X: e.x, Y: -e.zz, h: e.z - fc.home.alt, yaw: e.yaw, v: Math.hypot(e.vx, e.vzz), t: run.t });
+        run.mission.photo?.(run, run.photos.at(-1));
         run._print(`📷 Fotoğraf ${run.photos.length}: (${e.x.toFixed(1)}, ${(-e.zz).toFixed(1)}) h ${(e.z - fc.home.alt).toFixed(1)} m\n`);
         return run.photos.length;
       },
@@ -1376,8 +1353,16 @@ export class MissionRun {
       },
     };
     // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', lineSeen: 'hatGor', lineX: 'hatX', lineY: 'hatY', lineHeading: 'hatYon', lineEnd: 'hatSonu', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi', lookAt: 'bak', windX: 'ruzgarX', windY: 'ruzgarY' };
-    for (const [en, tr] of Object.entries(alias)) api[en] = api[tr];
+    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', lineSeen: 'hatGor', lineX: 'hatX', lineY: 'hatY', lineHeading: 'hatYon', lineEnd: 'hatSonu', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi', lookAt: 'bak', windX: 'ruzgarX', windY: 'ruzgarY', setVelocity: 'hizVer' };
+    Object.assign(api, this.mission.api?.(run, num));
+    for (const [, en, ] of MISSION_API2) if (en) alias[en] = MISSION_API2.find((q) => q[1] === en)[0].match(/^\w+/)[0];
+    for (const [en, tr] of Object.entries(alias)) if (api[tr]) api[en] = api[tr];
+    // görevin sağlamadığı donanım: çağrılırsa açık bir hata ver
+    for (const [sig, en] of MISSION_API2)
+      for (const name of [...sig.matchAll(/(\w+)\(/g)].map((q) => q[1]).concat(en || []))
+        api[name] ||= () => {
+          throw new CodeError(`${name}: bu görevde bu donanım yok.`, run.line);
+        };
     return {
       builtins: new Map(Object.entries(api)),
       objects: { Serial },
@@ -1435,7 +1420,10 @@ export class MissionRun {
     if (!this.done && !this.wait && this.time < this.limit) {
       try {
         const r = this.gen.next();
-        if (r.done) this.done = true;
+        if (r.done) {
+          this.done = true;
+          this.fc.stopVel(); // program bitti: hız komutu sürüp gitmesin, olduğu yerde kal
+        }
       } catch (e) {
         this._fail(e);
       }
@@ -1460,6 +1448,7 @@ export class MissionRun {
     const e = this.body.pos;
     if (Math.round(this.t / DT) % 25 === 0) {
       this.trail.push({ t: this.t, X: e[0], Y: -e[2], h: e[1] });
+      this.mission.tick?.(this, 25 * DT);
       if (this.mission.path && e[1] > 2 && e[1] < 16) {
         const n = nearestOnPath(this.mission.path, e[0], -e[2]);
         const H = (this.pipeT ||= { cells: new Set(), sq: 0, n: 0 });

@@ -7,6 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { wmat, boxUV, textureSet, worldTier, fbm, detailMaps } from '../models/real/textures.js';
 import { applyBackdrop, shadowSize } from './world-render.js';
 import { hdAllowed, hdTexture, applyHD, releaseWith } from '../content/textures.js';
+import { buildObstacle } from './drone-props3d.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, ...o });
 
@@ -820,6 +821,8 @@ export function buildFlyWorld(obstacles = [], pads = [{ X: 0, Y: 0, r: 1, kind: 
         ac.castShadow = true;
         g.add(ac);
       }
+    } else if (o.type === 'wall' || o.type === 'capsule') {
+      g.add(buildObstacle(o, obstacles));
     } else if (o.type === 'pipe') {
       // yerdeki boru hattı: sarı boru parçaları, eklem flanşları, başta vana
       const pm = wmat('anodized', 0xe0b020, { rough: 0.45, metal: 0.35 });

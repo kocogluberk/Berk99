@@ -49,3 +49,23 @@ test('yalın sayılar değişmez; ders listesindeki alt başlık ve parça etike
   for (const l of LESSONS) for (const s of [l.tagline, ...(l.parts || []).slice(0, 3)]) if (s && tr.test(s) && i18n.t(s) === s) out.push(`${l.id}: ${s}`);
   assert.deepEqual(out, []);
 });
+
+test('bütün proje, uçuş görevi ve robot pistlerinin adı ve açıklaması çevrili', async () => {
+  const { PROJECTS, META } = await import('../src/projects.js');
+  const { MISSIONS, MISSION_API } = await import('../src/drone/mission.js');
+  const { TRACKS } = await import('../src/robot/world.js');
+  const same = new Set(['Blink', 'Pico Blink', 'Pico servo', 'Pi LED (RPi.GPIO)']); // iki dilde aynı
+  const out = [];
+  const need = (where, s) => s && /[a-zçğıöşü]/i.test(s) && !same.has(s) && i18n.t(s) === s && out.push(`${where}: ${s}`);
+  for (const p of PROJECTS) for (const s of [p.name, META[p.name]?.desc || p.desc]) need('proje', s);
+  for (const [k, m] of Object.entries(MISSIONS)) for (const s of [m.name, m.desc]) need(k, s);
+  for (const r of MISSION_API) need(r[0], r[2]);
+  for (const [k, t] of Object.entries(TRACKS)) for (const s of [t.name, t.goalText]) need(k, s);
+  assert.deepEqual(out, []);
+});
+
+test('yeni uçuş görevlerinin sonuç satırları çevrilir', () => {
+  assert.equal(i18n.t('48 kare: alanın %100’i görüldü, %97’i en az üç karede; eve inilmedi'), '48 photos: 100% of the area seen, 97% in at least three photos; did not land at home');
+  assert.equal(i18n.t('7/7 teslimat, yol 126 m (en kısa tur 109 m)'), '7/7 deliveries, 126 m flown (shortest tour 109 m)');
+  assert.equal(i18n.t('Kanyon geçildi: duvara en yakın 1,2 m, piste 0,3 m'), 'Canyon passed: closest to the wall 1,2 m, 0,3 m from the pad');
+});

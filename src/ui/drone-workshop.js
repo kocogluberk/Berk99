@@ -12,6 +12,7 @@ import { makePost } from './world-post.js';
 import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js';
 import { wmat } from '../models/real/textures.js';
 import { buildDroneModel, buildFlyWorld, buildFieldTable, addSky, buildRover, buildVictim, buildSearchArea, buildSlung, buildParcel } from './drone-scene.js';
+import { buildMissionProps, makeNight, dronePin } from './drone-props3d.js';
 import { highlight } from './editor.js';
 import { showMission, showSchool, clearLayout, schoolScene } from './drone-studio.js';
 import { t } from '../i18n.js';
@@ -1815,6 +1816,16 @@ export class DroneWorkshop {
       s.add(this.slung.group);
       this.slung.set([0, 0, 0], [0.5, 0.1, 0], false);
     }
+    this.pin = dronePin();
+    s.add(this.pin);
+    // görevin kendi parçaları (tarla, türbin noktaları, ışık izi…) ve gece
+    const M = key === 'fly' ? null : this._mis(key.slice(4));
+    this.props = M ? buildMissionProps(key.slice(4), M) : null;
+    if (this.props) {
+      s.add(this.props.group);
+      this.props.sync(null, 0);
+    }
+    if (M?.night) makeNight(s);
     this.world.trail.visible = this.showTrail !== false;
     if (key === 'fly') this.world.setWind(this._windVec());
     else this.world.setWind(this._mis(key.slice(4)).wind || [0, 0, 0]);
@@ -1891,6 +1902,7 @@ export class DroneWorkshop {
           if (Pc) this.parcelMesh.set(Pc.p, Pc.landed);
           else this.parcelMesh.group.visible = false;
         }
+        this.props?.sync(this.misRun, dt * (this.misSpeed || 1));
       }
       const body = this._activeBody();
       const d = this.drone;
@@ -1901,6 +1913,11 @@ export class DroneWorkshop {
         d.group.quaternion.set(q[1], q[2], q[3], q[0]);
         d.spin(body?.omega || d.props.map(() => 0), dt);
         d.payload.visible = !!(body && body.extraMass > 0);
+        if (this.pin) {
+          // uzaktan bakışta drone birkaç piksel kalır: üstünde küçük bir işaretçi
+          this.pin.visible = this.cam === 'site' || (this.cam === 'top' && this.coding);
+          this.pin.position.set(pos[0], pos[1] + 0.15, pos[2]);
+        }
         if (body && this.world && now - (this._trailAt || 0) > 100 && body.pos[1] > 0.05) {
           this._trailAt = now;
           this.world.trailPush(body.pos);
@@ -1934,6 +1951,23 @@ export class DroneWorkshop {
     this.post.render(this.scene, this.camera);
   }
 
+  /** Sabit saha kamerası: görevin kendi bakışı ya da pistleri kapsayan genel bakış (X doğu, Y kuzey, h). */
+  _siteView() {
+    const M = this.sceneKey?.startsWith('mis:') ? this._mis(this.sceneKey.slice(4)) : null;
+    if (M?.view) {
+      // dar ekranda aynı alan sığsın diye geri çekil
+      const k = Math.max(1, 1.25 / Math.max(0.4, this.camera.aspect));
+      return { look: M.view.look, eye: M.view.eye.map((v, i) => M.view.look[i] + (v - M.view.look[i]) * k) };
+    }
+    const P = [[0, 0], ...(M?.pads || []).map((p) => [p.X, p.Y])];
+    for (const o of M?.obstacles?.() || []) if (o.type === 'ring' || o.type === 'zone') P.push([o.x ?? o.c[0], -(o.z ?? o.c[2])]);
+    const x = P.map((p) => p[0]);
+    const y = P.map((p) => p[1]);
+    const c = [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2];
+    const R = Math.max(9, Math.hypot(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)) / 2) * Math.max(1, 1.2 / Math.max(0.4, this.camera.aspect));
+    return { eye: [c[0] - R * 0.35, c[1] - R * 1.35, R * 1.05], look: [c[0], c[1], 1.5] };
+  }
+
   _camFollow(dt) {
     const body = this._activeBody();
     const cam = this.camera;
@@ -1961,6 +1995,12 @@ export class DroneWorkshop {
     if (cam.fov !== 55) {
       cam.fov = 55;
       cam.updateProjectionMatrix();
+    }
+    if (this.cam === 'site') {
+      const V = this._siteView();
+      cam.position.set(V.eye[0], V.eye[2], -V.eye[1]);
+      cam.lookAt(V.look[0], V.look[2], -V.look[1]);
+      return;
     }
     if (this.cam === 'top') {
       const h = Math.max(14, pos[1] + 14);

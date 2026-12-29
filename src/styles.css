@@ -2096,6 +2096,8 @@ details.pj-group[open] .ls-chev { transform: rotate(90deg); }
 .dw-side h4 { margin: 6px 0 0; font-size: 13px; color: var(--text-strong); }
 .dw-side > * { flex-shrink: 0; }
 .dw-side .rw-seg { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.dw-bar .dw-cams { grid-template-columns: repeat(4, auto); }
+.dw-bar .dw-cams button { padding-inline: 10px; white-space: nowrap; }
 .dw-side .rw-seg button:disabled { opacity: 0.4; }
 .dw-pinfo { font-size: 11px; color: var(--muted); line-height: 1.35; }
 .dw-extras { display: flex; flex-direction: column; gap: 3px; }

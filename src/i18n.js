@@ -1134,13 +1134,14 @@ let extraLoading = null;
 function loadExtra() {
   if (extraLoading) return extraLoading;
   extraLoading = import('./i18n-extra.js')
-    .then(({ EXTRA_EN, TPL_EN }) => {
+    .then(({ EXTRA_EN, TPL_EN, ROBOTICS_RULES }) => {
       const d = dict();
       for (const [k, v] of Object.entries(EXTRA_EN)) {
         if (!d.has(k)) d.set(k, v);
         addCore(d, k, v);
       }
       for (const [k, v] of Object.entries(TPL_EN)) tplMap.set(k, v);
+      PATTERNS.unshift(...ROBOTICS_RULES);
       if (current === 'en' && typeof document !== 'undefined' && document.body) translateNode(document.body);
     })
     .catch(() => {
