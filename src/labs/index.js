@@ -41,11 +41,18 @@ const FILES = {
   'les-c': () => import('./les-c.js'),
   'les-d': () => import('./les-d.js'),
   'les-e': () => import('./les-e.js'),
+  'les-f': () => import('./les-f.js'),
+  'les-g': () => import('./les-g.js'),
 };
 /** Projenin / dersin föy dosyası */
 const IN_S = new Set(SMPS.map((p) => p.name)); // anahtarlamalı kaynak entegreleri: iki gruba dağılır, föyleri bir dosyada
 export const projectBatch = (p) => IN_S.has(p.name) ? 'prj-s' : `prj-${Object.keys(G).find((k) => G[k].includes(p.group)) || 'u'}`;
-export const lessonBatch = (l) => `les-${Object.keys(L).find((k) => L[k].includes(l.level))}`;
+/** Seviye 20 ve 21'e sonradan eklenen dersler ayrı dosyada */
+const LATE = {
+  'les-f': ['l20-duvar', 'l20-profil', 'l20-izgara', 'l20-durum', 'l20-rota', 'l20-fare', 'l20-twiddle'],
+  'les-g': ['l21-mikser', 'l21-fuzyon', 'l21-harita', 'l21-enkisa', 'l21-egri', 'l21-gpssiz', 'l21-kural'],
+};
+export const lessonBatch = (l) => Object.keys(LATE).find((k) => LATE[k].includes(l.id)) || `les-${Object.keys(L).find((k) => L[k].includes(l.level))}`;
 
 const load = (k) => FILES[k]().then((m) => m.default);
 

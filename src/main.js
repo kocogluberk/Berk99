@@ -746,6 +746,7 @@ const projectsPanel = initProjectsPanel($('#preset-list'), {
   },
   onReport: (name) => labReport.project(name),
   onQuestions: (id) => openQuestions(id),
+  onSchool: (k) => (k === 'robot' ? robotWorld.open({ tab: 'ogren' }) : droneShop.open({ tab: k === 'mission' ? 'mission' : 'learn' })),
   thumb: (type) => partThumb(type),
   snapshot: () => {
     if (!circuit.components.length) {

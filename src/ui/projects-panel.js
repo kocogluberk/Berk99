@@ -67,6 +67,24 @@ export function reportHTML(r) {
   </details>`;
 }
 
+const GUIDED = new Set(['Robotlar', 'Drone']); // kod rehberi olan gruplar (src/guides)
+
+/** Grup başındaki kısa yol şeridi: okul ve atölye pencereleri. */
+const SCHOOLS = {
+  Robotlar: { text: 'Robotikte yeniysen önce Robot okulu: sıfırdan, adım adım ve ekranda denetlenen dersler.', go: [['robot', 'Robot okulunu aç']] },
+  Drone: { text: 'Bu projeler masa üstü devreleridir. Uçmayı ve otonom görev yazmayı Drone atölyesinde öğrenirsin.', go: [['drone', 'Uçuş okulunu aç'], ['mission', 'Uçuş görevleri']] },
+};
+const schoolBar = (g) => (SCHOOLS[g] ? `<div class="pj-school"><p>${SCHOOLS[g].text}</p><div>${SCHOOLS[g].go.map(([k, n]) => `<button type="button" class="small" data-school="${k}">${n}</button>`).join('')}</div></div>` : '');
+
+/** Kod rehberini ilk açılışta doldur. */
+async function fillGuide(el, p) {
+  const [{ loadGuide }, { renderGuide }] = await Promise.all([import('../guides/index.js'), import('./guide-view.js')]);
+  const g = await loadGuide(p.name);
+  if (!g) return void (el.closest('.pj-gd').hidden = true);
+  const code = p.build().components.find((c) => c.props.code)?.props.code || '';
+  renderGuide(el, g, { code, kind: p.group === 'Drone' ? 'bench' : 'robot' });
+}
+
 /**
  * @param root #preset-list
  * @param o { projects, onOpen(p), onGuide(p), onLesson(id), onReport(name), onQuestions(lessonId), thumb(type), snapshot() → {name, json}, loadJSON(json, name), toast(msg) }
@@ -126,6 +144,7 @@ export function initProjectsPanel(root, o) {
         ${lesson?.goals?.length ? `<h4>Bu projede öğrenirsin</h4><ul>${lesson.goals.map((g) => `<li>${esc(g.replace(/\*\*|`/g, ''))}</li>`).join('')}</ul>` : ''}
         <button type="button" class="small primary pj-rep">${ICON.flask} Laboratuvar raporu yaz</button>
         <div class="pj-lab" data-lab="${esc(p.name)}"><p class="hint">Föy yükleniyor…</p></div>
+        ${GUIDED.has(p.group) ? `<details class="pj-report pj-gd" data-gd="${esc(p.name)}"><summary>${ICON.code} Kod rehberi: nasıl çalışır, akış, değiştir ve ölç</summary><div class="pj-gdb"><p class="hint">Yükleniyor…</p></div></details>` : ''}
         <h4>Malzeme listesi</h4>
         <div class="pj-parts">${info.parts.map((x) => `<span><b>${x.n}×</b> ${esc(x.name)}</span>`).join('')}</div>
         ${lesson ? `<button type="button" class="small pj-lesson" data-lesson="${lesson.id}">${ICON.lessons} İlgili ders: ${esc(lesson.title)}</button><button type="button" class="small pj-qs" data-lesson="${lesson.id}">${ICON.exam} Bu konunun soruları</button>` : ''}
@@ -190,7 +209,7 @@ export function initProjectsPanel(root, o) {
         const items = list.filter((p) => p.group === g);
         if (!items.length) return '';
         const isOpen = filtering || openGroups.includes(g);
-        return `<details class="pj-group" data-group="${esc(g)}" ${isOpen ? 'open' : ''}><summary><b>${esc(g)}</b><span class="pj-gcount">${items.length}</span><span class="ls-chev" aria-hidden="true">›</span></summary><div class="pj-cards">${items.map(card).join('')}</div></details>`;
+        return `<details class="pj-group" data-group="${esc(g)}" ${isOpen ? 'open' : ''}><summary><b>${esc(g)}</b><span class="pj-gcount">${items.length}</span><span class="ls-chev" aria-hidden="true">›</span></summary>${filtering ? '' : schoolBar(g)}<div class="pj-cards">${items.map(card).join('')}</div></details>`;
       })
       .join('');
     $('.pj-groups').innerHTML = html || '<p class="hint pj-empty">Bu filtreyle proje bulunamadı.</p>';
@@ -237,6 +256,11 @@ export function initProjectsPanel(root, o) {
   });
   root.addEventListener('toggle', (e) => {
     const d = e.target;
+    if (d.matches?.('details.pj-gd[open]:not([data-ok])')) {
+      d.dataset.ok = '1';
+      fillGuide(d.querySelector('.pj-gdb'), byName.get(d.dataset.gd)).catch(() => (d.querySelector('.pj-gdb').innerHTML = '<p class="hint">Rehber yüklenemedi.</p>'));
+      return;
+    }
     if (!d.matches?.('details.pj-group') || st.q || st.lvl || st.board !== 'all' || st.fav) return;
     openGroups = [...root.querySelectorAll('details.pj-group[open]')].map((x) => x.dataset.group);
     write(OPEN_KEY, openGroups);
@@ -245,6 +269,8 @@ export function initProjectsPanel(root, o) {
     const t = e.target;
     const cardEl = t.closest('.pj-card');
     const p = cardEl && byName.get(cardEl.dataset.name);
+    const sc = t.closest('[data-school]');
+    if (sc) return o.onSchool?.(sc.dataset.school);
     if (t.closest('.pj-open') && p) return open(p);
     if (t.closest('.pj-guide') && p) {
       recent = pushRecentProject(recent, p.name);

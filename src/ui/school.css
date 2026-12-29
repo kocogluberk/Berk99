@@ -55,6 +55,7 @@
 .gd h3 { margin: 0 0 8px; font-size: 16px; }
 .gd h4 { margin: 0 0 6px; font-size: 14px; color: var(--text-strong); }
 .gd :is(p, li) { font-size: 13.5px; line-height: 1.6; max-width: 68ch; }
+.gd-n > p { margin: 0 0 8px; }
 .gd-steps { margin: 0; padding: 0; list-style: none; counter-reset: gd; }
 .gd-steps > li { counter-increment: gd; margin: 0 0 18px; }
 .gd-steps > li > h4::before { content: counter(gd) '. '; color: var(--muted); font-variant-numeric: tabular-nums; }

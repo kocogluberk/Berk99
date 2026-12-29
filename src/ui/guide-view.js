@@ -4,6 +4,7 @@ import { blocksHTML, bindCalcs, md, esc } from './blocks.js';
 import { highlight } from './editor.js';
 import { ICON } from './icons.js';
 import { t } from '../i18n.js';
+import './school.css';
 
 const W = 340;
 const wrap = (s, n) => {
@@ -80,7 +81,7 @@ export function renderGuide(host, g, o) {
     ${g.nasil ? `<section><h3>${en('Nasıl çalışır?')}</h3>${blocksHTML(g.nasil, new Set(), 'gd-n')}</section>` : ''}
     ${g.akis ? `<section><h3>${en('Programın akışı')}</h3>${flowSVG(g.akis)}</section>` : ''}
     ${g.kod?.length ? `<section><h3>${en('Kod ne yapıyor?')}</h3><ol class="gd-steps">${g.kod.map((k, i) => `<li><h4>${md(k.t)}</h4>${snip(k)}<p>${md(k.d)}</p>${o.onShow ? `<button type="button" class="gd-go" data-k="${i}">${ICON.code} ${en('Kodda göster')}</button>` : ''}</li>`).join('')}</ol></section>` : ''}
-    ${g.dene?.length ? `<section><h3>${en('Değiştir ve ölç')}</h3><p class="muted">${o.kind === 'drone' ? en('Bir değeri değiştir, görevi uçur, sonucu karşılaştır.') : en('Bir değeri değiştir, robotu çalıştır, sonucu karşılaştır.')}</p>${g.dene.map((d, i) => `<div class="gd-try"><h4>${md(d.t)}</h4><p class="gd-diff no-i18n"><code>${esc(d.find.trim())}</code> <span aria-hidden="true">→</span> <code>${esc(d.to.trim())}</code></p><p>${md(d.d)}</p>${d.olc ? `<p class="gd-res"><b>${en('Ölçülen')}:</b> ${md(d.olc)}</p>` : ''}${o.onTry ? `<button type="button" data-d="${i}">${ICON.play} ${en('Dene')}</button>` : ''}</div>`).join('')}${o.onTry ? `<button type="button" class="gd-orig" hidden>${ICON.undo} ${en('İlk koda dön')}</button>` : ''}</section>` : ''}
+    ${g.dene?.length ? `<section><h3>${en('Değiştir ve ölç')}</h3><p class="muted">${o.kind === 'bench' ? en('Bir değeri değiştir, devreyi çalıştır, sonucu karşılaştır.') : o.kind === 'drone' ? en('Bir değeri değiştir, görevi uçur, sonucu karşılaştır.') : en('Bir değeri değiştir, robotu çalıştır, sonucu karşılaştır.')}</p>${g.dene.map((d, i) => `<div class="gd-try"><h4>${md(d.t)}</h4><p class="gd-diff no-i18n"><code>${esc(d.find.trim())}</code> <span aria-hidden="true">→</span> <code>${esc(d.to.trim())}</code></p><p>${md(d.d)}</p>${d.olc ? `<p class="gd-res"><b>${en('Ölçülen')}:</b> ${md(d.olc)}</p>` : ''}${o.onTry ? `<button type="button" data-d="${i}">${ICON.play} ${en('Dene')}</button>` : ''}</div>`).join('')}${o.onTry ? `<button type="button" class="gd-orig" hidden>${ICON.undo} ${en('İlk koda dön')}</button>` : ''}</section>` : ''}
     ${g.ileri?.length ? `<section><h3>${en('Sıra sende')}</h3><ul>${g.ileri.map((x) => `<li>${md(x)}</li>`).join('')}</ul></section>` : ''}
   </div>`;
   if (g.nasil) bindCalcs(host, g.nasil);
