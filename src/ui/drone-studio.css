@@ -1,0 +1,71 @@
+/* Drone atölyesi: Öğren ve Görev yerleşimi (bölme sınıfları robot-window.css ile ortak) */
+.dw-card { width: min(1480px, 100%); height: min(900px, calc(100vh - 24px)); }
+.dw-card.coding .dw-body { grid-template-columns: minmax(0, 1fr) minmax(420px, 37%); }
+.dw-card.coding .dw-side { padding: 0; gap: 0; overflow: hidden; }
+.dw-card.coding .dw-charts { display: none; }
+.dw-card.coding.split .dw-view { flex: 1.15 1 0; }
+.dw-card.coding.split .dw-charts { display: block; flex: 1 1 0; overflow: hidden; border-top: 1px solid var(--line); container-type: inline-size; }
+.dw-card.coding.manual .dw-body { grid-template-columns: minmax(0, 1fr) minmax(360px, 30%); }
+.dw-side > .dw-learn { padding: 14px 16px 20px; flex: 1; }
+.dw-side > .dw-codepane { flex: 1; }
+.dw-tabs button .ico { width: 15px; height: 15px; vertical-align: -2px; }
+
+.dw-hud span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.dw-hud span .ico { width: 13px; height: 13px; }
+.dw-card.manual .dw-chip { left: 50%; right: auto; transform: translateX(-50%); top: auto; bottom: 14px; text-align: center; }
+.dw-card.manual .dw-bar { justify-content: flex-end; }
+.dw-card.manual .dw-bar .dw-cams { margin: 0; }
+.dw-bar .dw-speeds { margin-left: 0; grid-template-columns: repeat(4, auto); }
+.dw-bar .dw-speeds button { padding: 0 10px; }
+.dw-card.coding .dw-serial { bottom: 58px; }
+
+.dw-ft { display: flex; flex-wrap: wrap; gap: 6px; }
+.dw-ft > button { flex: 1; margin: 0; white-space: nowrap; }
+.dw-ft .dw-modes { flex-basis: 100%; }
+
+.dw-mb { padding: 12px 14px 20px; display: grid; gap: 16px; }
+.dw-charts > .dw-mb { grid-template-columns: minmax(0, 1fr) minmax(250px, 36%); height: 100%; padding-bottom: 0; }
+.dw-charts > .dw-mb > div { overflow: auto; padding-bottom: 16px; min-height: 0; }
+.dw-charts > .dw-mb > .dw-mb-side { border-left: 1px solid var(--line); padding-left: 16px; }
+.dw-learn > .dw-mb { padding: 0; }
+.dw-learn > .dw-mb > .dw-mb-side { grid-row: 1; }
+.dw-learn > .dw-mb > .dw-mb-side:not(:has(.dw-result:not([hidden]))) { grid-row: auto; }
+.dw-mb-main, .dw-mb-side { display: flex; flex-direction: column; gap: 10px; }
+.dw-mb-main > *, .dw-mb-side > * { flex-shrink: 0; }
+.dw-mb .dw-goal { font-size: 14px; line-height: 1.55; max-width: 68ch; }
+.dw-guide { margin-top: 8px; }
+
+/* PID: ilk denemeden önce boş grafik yerine yönlendirme */
+.dw-pidstart { margin: auto; text-align: center; max-width: 46ch; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.dw-pidstart h3 { margin: 0; font-size: 17px; }
+.dw-pidstart p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.dw-pidstart button { width: auto; }
+
+@media (max-width: 760px) {
+  .dw-card { height: 100dvh; }
+  .dw-tabs button .ico { display: none; }
+  .dw-tabs button { padding: 8px 4px; }
+  .dw-card.coding .dw-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 40%) minmax(0, 1fr); }
+  .dw-card.coding.typing .dw-body { grid-template-rows: minmax(0, 31%) minmax(0, 1fr); }
+  .dw-card.coding.manual .dw-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 54%) minmax(0, 1fr); }
+  .dw-card.coding .dw-side { max-height: none; }
+  .dw-card.manual .dw-hud span:nth-child(n + 4) { display: none; }
+  .dw-card.manual .dw-horizon { width: 84px; height: 84px; }
+  .dw-card.manual .dw-motors { display: none; }
+  .dw-card.manual .dw-chip { top: 44px; bottom: auto; left: 10px; transform: none; max-width: 62%; }
+  .dw-card.manual .dw-bar { bottom: auto; top: 100px; right: 6px; }
+  .dw-card.manual .dw-bar .dw-cams { grid-template-columns: 1fr; width: 76px; }
+  .dw-card.manual .dw-stick { width: 116px; height: 116px; bottom: 10px; }
+  .dw-stick-l { left: 10px; } .dw-stick-r { right: 10px; }
+  .dw-bar > .dw-stop { padding: 0; }
+  .dw-bar .dw-speeds button { padding: 0 8px; }
+}
+:root.aland .dw-card { width: 100%; height: 100dvh; }
+:root.aland .dw-card.coding .dw-body { grid-template-columns: minmax(0, 1fr) minmax(320px, 46vw); }
+:root.aland .dw-card.coding.manual .dw-body { grid-template-columns: minmax(0, 1fr) minmax(250px, 32vw); }
+:root.aland .dw-card.manual .dw-hud span:nth-child(n + 5) { display: none; }
+:root.aland .dw-card.coding.typing .dw-body { grid-template-columns: minmax(0, 1fr) minmax(320px, 56vw); }
+:root.aland .dw-card.manual .dw-motors { display: none; }
+:root.aland .dw-card.manual .dw-horizon { width: 84px; height: 84px; }
+:root.aland .dw-card.manual .dw-bar { top: 40px; bottom: auto; left: 8px; right: auto; }
+:root.aland .dw-card.manual .dw-stick { width: 116px; height: 116px; bottom: 8px; }

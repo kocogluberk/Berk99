@@ -100,6 +100,7 @@ let cloud = null; // Google Drive penceresi (aşağıda kurulur)
 
 /** Değişiklikten önce geri alma noktası kaydeder. */
 function record() {
+  if (circuit.school) return; // robot okulunun geçici devresi geçmişe karışmasın
   hist.record(circuit.toJSON());
   updateUndoButtons();
 }
@@ -720,7 +721,7 @@ function loadProject(p) {
   built.name = p.name;
   loadCircuit(built, { tidy: true });
   setStatus(`“${p.name}” projesi yüklendi.`);
-  if (p.robot) robotWorld.open({ track: p.robot.track });
+  if (p.robot) robotWorld.open({ track: p.robot.track, project: p.name });
 }
 
 const projectsPanel = initProjectsPanel($('#preset-list'), {
@@ -1068,11 +1069,33 @@ const loadRobot = lazy(() =>
       toast: (m, k) => toast(m, k),
       save: (o) => saveBlob(o),
       print: (job) => printCharts(job),
+      record: () => record(),
+      loadCode: (c, code) => loadBoardCode(c, code),
+      enterSchool,
+      leaveSchool,
     });
     return robotWin;
   }),
 );
 var robotWorld = { open: (o) => loadRobot().then((w) => w.open(o)) };
+/** Robot okulu kendi robotuyla çalışır: kullanıcının devresi (ve Drive bağlantısı) saklanır, çıkışta geri gelir. */
+var beforeSchool = null;
+function enterSchool(c) {
+  beforeSchool ||= { circuit, link: cloud?.link, running };
+  c.school = true;
+  running = false;
+  loadCircuit(c);
+  updateRunButton();
+}
+function leaveSchool() {
+  const b = beforeSchool;
+  if (!b) return;
+  beforeSchool = null;
+  loadCircuit(b.circuit);
+  if (b.link) cloud?.setLink(b.link);
+  running = b.running;
+  updateRunButton();
+}
 // Drone atölyesi: tasarım hesapları, 3B uçuş, PID ayarı, kodla görev (ayrı 3B sahne, ilk açılışta yüklenir)
 const loadDrone = lazy(() =>
   import('./ui/drone-workshop.js').then(
@@ -3362,8 +3385,9 @@ function setSerialTab(t) {
 
 function autosave() {
   try {
-    if (!circuit.components.length) return;
-    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ app: 'devre-3b', version: 2, circuit: circuit.toJSON(), at: Date.now(), cloud: cloud?.link || null }));
+    const c = beforeSchool?.circuit || circuit;
+    if (!c.components.length) return;
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ app: 'devre-3b', version: 2, circuit: c.toJSON(), at: Date.now(), cloud: (beforeSchool ? beforeSchool.link : cloud?.link) || null }));
   } catch {
     /* depolama kapalı olabilir */
   }

@@ -13,6 +13,7 @@ import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js'
 import { wmat } from '../models/real/textures.js';
 import { buildDroneModel, buildFlyWorld, buildFieldTable, addSky, buildRover, buildVictim, buildSearchArea, buildSlung, buildParcel } from './drone-scene.js';
 import { highlight } from './editor.js';
+import { showMission, showSchool, clearLayout, schoolScene } from './drone-studio.js';
 import { t } from '../i18n.js';
 import { smoothDampAngle } from './follow-cam.js';
 import { ICON } from './icons.js';
@@ -32,6 +33,7 @@ const KEY = {
   best: 'devre3b.droneBest',
   board: 'devre3b.droneBoard',
   code: 'devre3b.droneCode.',
+  blocks: 'devre3b.drone.blocks.',
   pid: 'devre3b.dronePid',
   lap: 'devre3b.droneLap',
 };
@@ -218,9 +220,10 @@ function plot(cv, series, o = {}) {
     g.arc(X(m.x), Y(m.y), 3.5, 0, Math.PI * 2);
     g.fill();
     if (m.label) {
+      // eğriler sağa yükselir: yazı noktanın sağ altında boş yere düşer
       g.textAlign = 'left';
-      g.textBaseline = 'bottom';
-      g.fillText(t(m.label), X(m.x) + 5, Y(m.y) - 3);
+      g.textBaseline = 'top';
+      g.fillText(t(m.label), X(m.x) + 6, Y(m.y) + 4);
     }
   }
   // gösterge
@@ -304,122 +307,6 @@ const MISSION_COMPLETIONS = (() => {
   return out;
 })();
 
-/**
- * Textarea'ya hafif kod tamamlama: yazılan sözcüğe uyan komutlar imlecin altında listelenir.
- * ↑/↓ seç, Enter/Tab yerleştir, Esc kapat. Dönüş: { key(e) → olayı tükettiyse true, hide() }
- */
-function attachMissionComplete(ta, onChange) {
-  // gövdeye takılır (editör kutusu taşanı keser); önceki editörden kalan liste silinir
-  document.querySelectorAll('body > .dw-ac').forEach((b) => b.remove());
-  const box = document.createElement('div');
-  box.className = 'dw-ac';
-  box.setAttribute('role', 'listbox');
-  box.hidden = true;
-  document.body.appendChild(box);
-  let items = [];
-  let idx = 0;
-  let from = 0;
-  let charW = 0;
-  const hide = () => {
-    box.hidden = true;
-    items = [];
-  };
-  const word = () => {
-    const pos = ta.selectionStart;
-    if (pos !== ta.selectionEnd) return null;
-    const before = ta.value.slice(0, pos);
-    const m = /[A-Za-z_][\w.]*$/.exec(before);
-    if (!m) return null;
-    // yorum ve metin içinde önerme
-    const line = before.slice(before.lastIndexOf('\n') + 1);
-    if (line.includes('//') || (line.split('"').length - 1) % 2) return null;
-    return { text: m[0], start: pos - m[0].length };
-  };
-  const render = () => {
-    box.innerHTML = items
-      .map(
-        (c, i) =>
-          `<div role="option" class="dw-aci${i === idx ? ' on' : ''}" data-i="${i}" aria-selected="${i === idx}"><code>${esc(c.sig)}</code><small>${esc(c.desc)}</small></div>`,
-      )
-      .join('');
-    box.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
-  };
-  const place = () => {
-    const cs = getComputedStyle(ta);
-    if (!charW) {
-      const g = document.createElement('canvas').getContext('2d');
-      g.font = `${cs.fontSize} ${cs.fontFamily}`;
-      charW = g.measureText('MMMMMMMMMM').width / 10 || 7.5;
-    }
-    const before = ta.value.slice(0, from);
-    const line = before.split('\n').length;
-    const col = before.length - before.lastIndexOf('\n') - 1;
-    const lh = parseFloat(cs.lineHeight) || 19;
-    const r = ta.getBoundingClientRect();
-    const x = r.left + parseFloat(cs.paddingLeft) + col * charW - ta.scrollLeft;
-    const y = r.top + parseFloat(cs.paddingTop) + line * lh - ta.scrollTop;
-    const W = innerWidth;
-    const H = innerHeight;
-    box.style.left = `${Math.max(4, Math.min(x, W - Math.min(300, W - 8) - 4))}px`;
-    // alt kenara sığmazsa satırın üstüne aç
-    if (H - y < 150 && y - lh > 150) {
-      box.style.top = '';
-      box.style.bottom = `${H - y + lh + 2}px`;
-    } else {
-      box.style.bottom = '';
-      box.style.top = `${Math.min(y + 2, H - 60)}px`;
-    }
-  };
-  const update = () => {
-    const w = word();
-    if (!w || w.text.length < 2) return hide();
-    const q = w.text.toLowerCase();
-    const list = MISSION_COMPLETIONS.filter((c) => c.name.toLowerCase().startsWith(q) && c.name !== w.text);
-    const more = MISSION_COMPLETIONS.filter((c) => !c.kw && !list.includes(c) && c.name.toLowerCase().includes(q) && q.length >= 3);
-    items = [...list, ...more].slice(0, 8);
-    if (!items.length) return hide();
-    from = w.start;
-    idx = 0;
-    box.hidden = false;
-    render();
-    place();
-  };
-  const accept = (c) => {
-    const pos = ta.selectionStart;
-    ta.setRangeText(c.ins, from, pos, 'end');
-    // ()'yi tamamla: argümansız komutta kapat
-    if (c.ins.endsWith('(') && /\(\)$/.test(c.sig) && ta.value[ta.selectionStart] !== ')') ta.setRangeText(')', ta.selectionStart, ta.selectionStart, 'end');
-    hide();
-    onChange();
-    ta.focus();
-  };
-  box.addEventListener('mousedown', (e) => {
-    const el = e.target.closest('.dw-aci');
-    if (!el) return;
-    e.preventDefault();
-    accept(items[+el.dataset.i]);
-  });
-  ta.addEventListener('input', update);
-  ta.addEventListener('blur', () => setTimeout(hide, 120));
-  ta.addEventListener('click', hide);
-  return {
-    hide,
-    place: () => !box.hidden && place(),
-    key(e) {
-      if (box.hidden || !items.length) return false;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        idx = (idx + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
-        render();
-      } else if (e.key === 'Enter' || e.key === 'Tab') accept(items[idx]);
-      else if (e.key === 'Escape') hide();
-      else return false;
-      e.preventDefault();
-      e.stopPropagation();
-      return true;
-    },
-  };
-}
-
 function hlMission(code) {
   return highlight(code, 'c')
     .split(/(<span[^>]*>[\s\S]*?<\/span>)/)
@@ -449,13 +336,16 @@ export class DroneWorkshop {
     this.pidAxis = 'roll';
     this.pidProfile = 'dengeli';
     this.pidState = load(KEY.pid, null);
+    this.hlMission = hlMission;
+    this.completions = MISSION_COMPLETIONS;
     this.tuneRes = null;
     this.tunePrev = null;
     modal.innerHTML = `
       <div class="modal-card dw-card" role="dialog" aria-modal="true" aria-label="Drone atölyesi">
         <div class="modal-head dw-head">
-          <div><h2>${ICON.drone} Drone atölyesi</h2><p class="muted">Parçaları seç, itkiyi ve uçuş süresini hesapla, 3B uç, PID'i ayarla, kodla otonom görev yaz.</p></div>
+          <div><h2>${ICON.drone} Drone atölyesi</h2><p class="muted">Uçmayı öğren, kendi drone’unu tasarla, 3B uçur, blokla ya da C koduyla otonom görev yaz.</p></div>
           <div class="dw-tabs" role="tablist">
+            <button type="button" role="tab" data-tab="learn">${ICON.lessons} Öğren</button>
             <button type="button" role="tab" data-tab="design">${ICON.parts} Tasarla</button>
             <button type="button" role="tab" data-tab="fly">${ICON.sliders} Uç</button>
             <button type="button" role="tab" data-tab="pid">${ICON.chart} PID ayarı</button>
@@ -473,6 +363,8 @@ export class DroneWorkshop {
               <div class="dw-stick dw-stick-l" hidden><i></i></div>
               <div class="dw-stick dw-stick-r" hidden><i></i></div>
               <pre class="dw-serial no-i18n" hidden></pre>
+              <button type="button" class="rw-chip dw-chip" hidden></button>
+              <div class="rw-bar dw-bar" hidden></div>
             </div>
             <div class="dw-charts"></div>
           </div>
@@ -492,7 +384,7 @@ export class DroneWorkshop {
         return;
       }
       if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-      if (this.tab !== 'fly') return;
+      if (!this.flying || e.target.closest?.('textarea, select, input')) return;
       const k = e.code;
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k)) e.preventDefault();
       if (e.repeat) return;
@@ -509,6 +401,21 @@ export class DroneWorkshop {
     document.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
     this._initSticks();
+  }
+
+  /** Elle uçuş açık mı? (Uç sekmesi ya da uçuş okulunun kumandalı adımı) */
+  get flying() {
+    return this.tab === 'fly' || (this.tab === 'learn' && !!this.learn?.manual);
+  }
+
+  /** Kodla uçuş açık mı? (Görev sekmesi ya da okulun kod adımı) */
+  get coding() {
+    return this.tab === 'mission' || (this.tab === 'learn' && !!this.learn && !this.learn.manual);
+  }
+
+  /** Görev tanımı: yerleşik görev ya da okul sahnesi (“okul:adım”) */
+  _mis(id) {
+    return id.startsWith('okul:') ? schoolScene(id.slice(5)) : MISSIONS[id];
   }
 
   get isOpen() {
@@ -566,6 +473,7 @@ export class DroneWorkshop {
       addEventListener('arcyra-hd-texture', this._onHD);
     }
     this.setTab(tab || this.tab);
+    this.reopen = null;
   }
 
   close() {
@@ -573,13 +481,33 @@ export class DroneWorkshop {
     document.querySelectorAll('body > .dw-ac').forEach((b) => (b.hidden = true));
     this.o.occlude?.(false);
     this.keys.clear();
+    this._mq?.off();
+    if (this.learn) {
+      this.learn.leave();
+      this.reopen = 'learn';
+    }
+    this.pane?.destroy();
+    this.pane = null;
     this.misRun = null;
     if (this._onHD) removeEventListener('arcyra-hd-texture', this._onHD);
     this._onHD = null;
     this._unmount();
   }
 
+  _syncOverlays() {
+    const on = this.flying;
+    for (const s of ['.dw-hud', '.dw-horizon', '.dw-motors']) this.$(s).hidden = !on;
+    this.$('.dw-serial').hidden = true;
+    this.$('.dw-banner').hidden = true;
+    const touch = this.coarse || matchMedia('(pointer: coarse)').matches;
+    this.$('.dw-stick-l').hidden = this.$('.dw-stick-r').hidden = !(on && touch);
+    this.$('.dw-card').classList.toggle('manual', on);
+  }
+
   setTab(tab) {
+    if (this.learn) this.learn.leave();
+    this._mq?.off();
+    clearLayout(this);
     this.tab = tab;
     this.m.querySelectorAll('[data-tab]').forEach((b) => {
       b.classList.toggle('on', b.dataset.tab === tab);
@@ -588,12 +516,9 @@ export class DroneWorkshop {
     const card = this.$('.dw-card');
     card.dataset.tab = tab;
     this.keys.clear();
-    for (const s of ['.dw-hud', '.dw-horizon', '.dw-motors']) this.$(s).hidden = tab !== 'fly';
-    this.$('.dw-serial').hidden = tab !== 'mission';
-    this.$('.dw-banner').hidden = true;
-    const touch = this.coarse || matchMedia('(pointer: coarse)').matches;
-    this.$('.dw-stick-l').hidden = this.$('.dw-stick-r').hidden = !(tab === 'fly' && touch);
-    if (tab === 'design') this._renderDesign();
+    this._syncOverlays();
+    if (tab === 'learn') showSchool(this);
+    else if (tab === 'design') this._renderDesign();
     else if (tab === 'fly') this._renderFly();
     else if (tab === 'pid') this._renderPid();
     else this._renderMission();
@@ -610,11 +535,17 @@ export class DroneWorkshop {
 
   _designChanged(render = true) {
     save(KEY.design, this.sel);
+    this._selChanged();
+    if (render && this.tab === 'design') this._renderDesign();
+    this._buildDroneMesh();
+  }
+
+  /** Kullanılan tasarım değişti (kaydetmeden): model, uçuş ve koşu yenilenir. */
+  _selChanged() {
     this.selVer = (this.selVer || 0) + 1;
     this.flight = null;
     this.misRun = null;
-    if (render && this.tab === 'design') this._renderDesign();
-    this._buildDroneMesh();
+    this.analysis = null;
   }
 
   _renderDesign() {
@@ -936,7 +867,7 @@ export class DroneWorkshop {
 
   _resetFlight() {
     this.body = new DroneBody(this.sel, { wind: this._windVec(), gust: this.wind.speed > 0 ? this.wind.gust : 0, seed: 3 });
-    this.body.obstacles = MISSIONS.halka.obstacles();
+    this.body.obstacles = (this.learn?.step.scene || MISSIONS.halka).obstacles();
     this.fc = new FlightController(this.sel);
     if (this.pidState) {
       this.fc.setProfile(this.pidState.profile || 'dengeli');
@@ -950,11 +881,13 @@ export class DroneWorkshop {
     this._trailAt = 0;
     this._lastEv = 0;
     this.$('.dw-banner').hidden = true;
+    this.learn?.restarted?.();
     this._syncFlyUi();
   }
 
   _setFlyMode(m) {
     if (!this.fc) return;
+    if (this.learn && !this.learn.modes.includes(m)) return;
     if (!this.fc.setMode(m)) {
       this.o.toast?.('Bu mod GPS ister: Tasarla sekmesinden GPS ekle.', 'warn');
       return;
@@ -978,6 +911,7 @@ export class DroneWorkshop {
       this.fc.setRC({ thr: this.thrStick });
       const r = this.fc.arm();
       if (!r.ok) this.o.toast?.(`Silahlanamadı: ${r.reason}`, 'warn');
+      else if (this.flight) this.flight.flown = true;
     }
     this._syncFlyUi();
   }
@@ -991,13 +925,14 @@ export class DroneWorkshop {
       return;
     }
     this.afterTakeoff = true;
+    if (this.flight) this.flight.flown = true;
     this.thrStick = 0.5;
     this._syncFlyUi();
   }
 
   _syncFlyUi() {
     this._dirty = Math.max(this._dirty || 0, 2);
-    if (this.tab !== 'fly' || !this.fc) return;
+    if (!this.flying || !this.fc) return;
     const side = this.$('.dw-side');
     const arm = side.querySelector('.dw-arm');
     if (!arm) return;
@@ -1014,7 +949,8 @@ export class DroneWorkshop {
       land: 'İniş: yere değince motorlar kapanır.',
       rth: 'Eve dönüş: güvenli yüksekliğe çıkar, kalkış noktasına uçar ve iner.',
     };
-    side.querySelector('.dw-modehelp').textContent = help[this.fc.mode] || '';
+    const mh = side.querySelector('.dw-modehelp');
+    if (mh) mh.textContent = help[this.fc.mode] || '';
   }
 
   _readInput(dt) {
@@ -1081,9 +1017,9 @@ export class DroneWorkshop {
     // kalkış bitince elle kipe geç (kumanda geri gelir)
     if (this.afterTakeoff && fc.mode === 'auto' && fc.navDone) {
       this.afterTakeoff = false;
-      fc.setMode(fc.hasGps ? 'pos' : 'alt');
-      this.thrStick = 0.5;
-      rc.thr = 0.5;
+      fc.setMode(this.learn?.step.mode || (fc.hasGps ? 'pos' : 'alt'));
+      this.thrStick = fc.mode === 'acro' || fc.mode === 'angle' ? fc.uh : 0.5;
+      rc.thr = this.thrStick;
       this._syncFlyUi();
     }
     const auto = fc.mode === 'auto' || fc.mode === 'land' || fc.mode === 'rth';
@@ -1114,6 +1050,7 @@ export class DroneWorkshop {
       if (/arm|disarm|mode/.test(ev.type)) ui = true;
     }
     if (ui) this._syncFlyUi();
+    this.learn?.tick();
   }
 
   _banner(html, cls = '') {
@@ -1375,12 +1312,15 @@ export class DroneWorkshop {
     };
     const ch = this.$('.dw-charts');
     ch.innerHTML = `
-      <div class="dw-pidplots">
+      <div class="dw-pidplots"${this.tuneRes ? '' : ' hidden'}>
         <canvas class="dw-plot dw-p1"></canvas>
         <canvas class="dw-plot dw-p2"></canvas>
         <canvas class="dw-plot dw-p3"></canvas>
       </div>
-      <p class="muted dw-pidempty">Bir test manevrası seç: drone 5 m'ye kalkar, manevrayı yapar; setpoint–ölçüm, PID terimleri ve motor çıkışları burada çizilir. Grafik üstünde imleçle değer oku.</p>`;
+      ${this.tuneRes ? '' : `<div class="dw-pidstart"><h3>Ayarını bir manevrayla dene</h3>
+        <p>Drone 5 m’ye kalkar ve seçtiğin manevrayı yapar. İstenen dönüş ile gerçekleşen dönüş burada üst üste çizilir. Aralarındaki fark küçükse ayar iyidir.</p>
+        <button type="button" class="primary dw-pidgo">${ICON.play} İlk denemeyi yap</button></div>`}`;
+    ch.querySelector('.dw-pidgo')?.addEventListener('click', () => this._runManeuver(Object.keys(MANEUVERS)[0]));
     ch.querySelectorAll('.dw-plot').forEach((cv) => {
       cv.addEventListener('pointermove', (e) => {
         if (!this.tuneRes || !this._x2v) return;
@@ -1409,7 +1349,8 @@ export class DroneWorkshop {
   _runManeuver(kind) {
     const side = this.$('.dw-side');
     side.querySelectorAll('[data-man]').forEach((b) => (b.disabled = true));
-    this.$('.dw-charts .dw-pidempty')?.remove();
+    this.$('.dw-charts .dw-pidstart')?.remove();
+    this.$('.dw-charts .dw-pidplots')?.removeAttribute('hidden');
     // biraz bekle ki düğme durumu çizilsin
     setTimeout(() => {
       try {
@@ -1497,110 +1438,46 @@ export class DroneWorkshop {
     return store()?.getItem(KEY.code + id) ?? MISSIONS[id].code;
   }
 
+  /** Görevin kod bölmesi durumu: bloklar ayrı saklanır; geçerli C kodu her zaman KEY.code altındadır. */
+  missionState(id) {
+    const code = this._missionCode(id);
+    const b = load(KEY.blocks + id, null);
+    if (b && b.code === code) return { mode: b.mode, prog: b.prog, own: b.own };
+    return { mode: 'kod', prog: b?.prog || null, own: code };
+  }
+
+  saveMissionState(id, s, code) {
+    save(KEY.blocks + id, { ...s, code });
+    try {
+      if (code === MISSIONS[id].code) store()?.removeItem(KEY.code + id);
+      else store()?.setItem(KEY.code + id, code);
+    } catch {
+      /* depolama dolu */
+    }
+  }
+
+  best(id) {
+    return load(KEY.best, {})[id];
+  }
+
+  hasBoard(id) {
+    return (load(KEY.board, {})[id] || []).length > 0;
+  }
+
+  clearBoard(id) {
+    const boards = load(KEY.board, {});
+    delete boards[id];
+    save(KEY.board, boards);
+  }
+
   _renderMission() {
-    const side = this.$('.dw-side');
-    const id = this.misId;
-    const M = MISSIONS[id];
-    const best = load(KEY.best, {})[id];
-    side.innerHTML = `
-      <label class="rw-field">Görev <select class="dw-mis">${Object.entries(MISSIONS)
-        .map(([k, m]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${esc(m.name)}</option>`)
-        .join('')}</select></label>
-      <p class="dw-goal">${esc(M.desc)}</p>
-      <p class="muted dw-note dw-best">En iyi: ${best ? `${'★'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)} ${best.score} puan · ${nf(best.t, 1)} s` : 'henüz yok'}</p>
-      <div class="dw-misacts">
-        <button type="button" class="primary dw-go">${ICON.play} Çalıştır</button>
-        <button type="button" class="dw-stop" disabled>${ICON.close} Durdur</button>
-      </div>
-      <div class="rw-seg dw-speeds">${[1, 2, 4, 8].map((s) => `<button type="button" data-sp="${s}" class="${s === this.misSpeed ? 'on' : ''}">${s}×</button>`).join('')}</div>
-      <div class="rw-seg dw-cams">${[
-        ['follow', 'Takip'],
-        ['top', 'Üstten'],
-        ['free', 'Serbest'],
-      ]
-        .map(([k, n]) => `<button type="button" data-cam="${k}" class="${k === this.cam ? 'on' : ''}">${n}</button>`)
-        .join('')}</div>
-      <div class="dw-result" hidden></div>
-      <details class="dw-board"${(load(KEY.board, {})[id] || []).length ? '' : ' hidden'}><summary>${ICON.medal} Skor tablosu (ilk 10)</summary><div class="dw-boardlist">${this._boardHtml(id)}</div></details>
-      <details class="dw-api"><summary>Drone komutları</summary><table>${MISSION_API.map(
-        ([tr, en, d]) => `<tr><td><code>${esc(tr)}</code><br><small class="muted">${esc(en)}</small></td><td>${esc(d)}</td></tr>`,
-      ).join('')}<tr><td><code>Serial.println(x)</code></td><td>Seri ekrana yaz.</td></tr></table></details>`;
-    const ch = this.$('.dw-charts');
-    ch.innerHTML = `
-      <div class="dw-editor">
-        <div class="dw-edhead"><b>Görev kodu (C)</b><span class="muted dw-edmsg"></span><button type="button" class="dw-edreset" title="Örnek koda dön">${ICON.reset} Örnek kod</button></div>
-        <div class="ed-wrap dw-edwrap"><div class="ed-hl dw-hl" aria-hidden="true"></div><pre class="ed-code dw-code" aria-hidden="true"></pre><textarea class="ed-text dw-text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Görev kodu"></textarea></div>
-      </div>`;
-    const ta = ch.querySelector('.dw-text');
-    const pre = ch.querySelector('.dw-code');
-    ta.value = this._missionCode(id);
-    const paint = () => {
-      pre.innerHTML = hlMission(ta.value);
-      pre.scrollTop = ta.scrollTop;
-      pre.scrollLeft = ta.scrollLeft;
-      ch.querySelector('.dw-hl').style.transform = `translateY(${-ta.scrollTop}px)`;
-    };
-    ta.oninput = () => {
-      paint();
-      try {
-        store()?.setItem(KEY.code + id, ta.value);
-      } catch {
-        /* */
-      }
-    };
-    ta.onscroll = () => (paint(), ac.place());
-    const ac = attachMissionComplete(ta, () => ta.oninput());
-    ta.onkeydown = (e) => {
-      if (ac.key(e)) return;
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        const s = ta.selectionStart;
-        ta.setRangeText('  ', s, ta.selectionEnd, 'end');
-        ta.oninput();
-      }
-    };
-    paint();
-    this._misPaint = paint;
-    ch.querySelector('.dw-edreset').onclick = () => {
-      ta.value = M.code;
-      store()?.removeItem(KEY.code + id);
-      paint();
-    };
-    const $ = (s) => side.querySelector(s);
-    $('.dw-board').onclick = (e) => {
-      if (!e.target.closest('.dw-boardclr')) return;
-      const boards = load(KEY.board, {});
-      delete boards[this.misId];
-      save(KEY.board, boards);
-      const bd = $('.dw-board');
-      bd.querySelector('.dw-boardlist').innerHTML = this._boardHtml(this.misId);
-      bd.hidden = true;
-    };
-    $('.dw-mis').onchange = (e) => {
-      this.misId = e.target.value;
-      this.misRun = null;
-      this._renderMission();
-    };
-    $('.dw-go').onclick = () => this._startMission(ta.value);
-    $('.dw-stop').onclick = () => this._stopMission();
-    side.querySelectorAll('[data-sp]').forEach(
-      (b) =>
-        (b.onclick = () => {
-          this.misSpeed = +b.dataset.sp;
-          side.querySelectorAll('[data-sp]').forEach((x) => x.classList.toggle('on', x === b));
-        }),
-    );
-    side.querySelectorAll('[data-cam]').forEach((b) => (b.onclick = () => this.setCam(b.dataset.cam)));
-    if (this.cam === 'fpv') this.cam = 'follow';
-    this.misRun = null;
-    this._serial([]);
-    this._buildWorldScene(`mis:${id}`);
-    this.setCam(this.cam);
+    showMission(this);
   }
 
   _startMission(code) {
+    const L = this.learn;
     // arama görevinde kazazede her denemede başka yerde
-    this.misRun = new MissionRun(this.sel, this.misId, code, { victimSeed: (Math.random() * 1e9) | 0 });
+    this.misRun = new MissionRun(this.sel, L ? L.step.scene : this.misId, code, { victimSeed: (Math.random() * 1e9) | 0 });
     if (this.victim && this.misRun.victim) {
       this.victim.position.set(this.misRun.victim.X, 0, -this.misRun.victim.Y);
       this.victim.visible = true;
@@ -1610,20 +1487,19 @@ export class DroneWorkshop {
     this.world?.trailClear();
     this._trailAt = 0;
     for (const r of this.world?.rings || []) r.mesh.material.color.set(0xff7a1a);
-    const side = this.$('.dw-side');
-    side.querySelector('.dw-go').disabled = true;
-    side.querySelector('.dw-stop').disabled = false;
-    side.querySelector('.dw-result').hidden = true;
-    this.$('.dw-edmsg').textContent = this.misRun.notes.join(' ');
-    this.$('.dw-charts .dw-errline')?.remove();
+    this.$('.dw-stop').disabled = false;
+    const res = this.$('.dw-result');
+    if (res) res.hidden = true;
+    if (!L && this.misRun.notes.length) this.pane?.note(this.misRun.notes.join(' '));
     if (this.misRun.error) this._missionDone();
+    // dar ekranda uçuş görüntünün altında izlenir; kod bölmesi açık kalır
   }
 
   _stopMission() {
     if (!this.misRun) return;
     this.misRun.done = true;
     if (!this.misRun.result) {
-      this.misRun.result = { ok: false, score: 0, stars: 0, text: 'Durduruldu.', t: this.misRun.t, mah: this.misRun.body.mah };
+      this.misRun.result = { ok: false, stopped: true, score: 0, stars: 0, text: 'Durduruldu.', t: this.misRun.t, mah: this.misRun.body.mah };
     }
     this._missionDone();
   }
@@ -1651,9 +1527,11 @@ export class DroneWorkshop {
 
   _missionDone() {
     const run = this.misRun;
-    const side = this.$('.dw-side');
-    side.querySelector('.dw-go').disabled = false;
-    side.querySelector('.dw-stop').disabled = true;
+    this.$('.dw-stop').disabled = true;
+    this.pane?.error(run.error || null);
+    this.pane?.exec(0);
+    if (this.learn) return this.learn.ended(run);
+    const side = this.$('.dw-body');
     const r = run.result || { ok: false, score: 0, stars: 0, text: run.error?.message || '' };
     this.lastMission = { id: this.misId, ...r };
     const box = side.querySelector('.dw-result');
@@ -1683,14 +1561,8 @@ export class DroneWorkshop {
       }
     }
     box.innerHTML = `<b>${r.ok ? `${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ${r.score} puan` : '✗ Başarısız'}</b><br>${esc(r.text)}<br><small class="muted">Süre ${nf(r.t, 1)} s · ${Math.round(r.mah || 0)} mAh</small>${rec}`;
-    if (run.error?.line) {
-      const ch = this.$('.dw-charts');
-      const wrap = ch.querySelector('.dw-edwrap');
-      const el = document.createElement('div');
-      el.className = 'ed-errline dw-errline';
-      el.style.top = `calc(10px + ${(run.error.line - 1) * 1.5}em)`;
-      wrap.appendChild(el);
-    }
+    // dar ekranda sonuç anlatım bölmesinde: oraya geç
+    if (!run.error) this.lay?.show('anlat');
   }
 
   _serial(lines) {
@@ -1699,13 +1571,18 @@ export class DroneWorkshop {
       .slice(-14)
       .map((l) => `[${nf(l.t, 1)}] ${l.text}`)
       .join('\n');
-    el.hidden = this.tab !== 'mission' || !lines.length;
+    el.hidden = !this.coding || this.lay?.split || !lines.length;
+    this.pane?.serial(lines.map((l) => `[${nf(l.t, 1)}] ${l.text}`));
   }
 
   _missionStep(dt) {
     const run = this.misRun;
     if (!run || run.result) return;
-    run.step(Math.min(dt, 0.05) * this.misSpeed);
+    for (let left = Math.min(dt, 0.05) * this.misSpeed; left > 1e-6 && !run.result; left -= 0.05) {
+      run.step(Math.min(0.05, left));
+      this.learn?.tick();
+    }
+    this.pane?.exec(run.done ? 0 : run.line);
     if (run.serial.length !== this._serialN) {
       this._serialN = run.serial.length;
       this._serial(run.serial);
@@ -1906,14 +1783,14 @@ export class DroneWorkshop {
       obstacles = MISSIONS.halka.obstacles();
       pads = [{ X: 0, Y: 0, r: 1, kind: 'home' }, ...(MISSIONS.inis.pads || []).filter((p) => p.kind !== 'home')];
     } else {
-      const M = MISSIONS[key.slice(4)];
+      const M = this._mis(key.slice(4));
       obstacles = M.obstacles();
       pads = M.pads || [{ X: 0, Y: 0, r: 1, kind: 'home' }];
     }
     this.world = buildFlyWorld(obstacles, pads);
     s.add(this.world.group);
     this.rover = null;
-    const mover = key !== 'fly' && MISSIONS[key.slice(4)].mover;
+    const mover = key !== 'fly' && this._mis(key.slice(4)).mover;
     if (mover) {
       this.rover = buildRover();
       this.rover.mover = mover;
@@ -1921,26 +1798,26 @@ export class DroneWorkshop {
       this._roverAt(0);
     }
     this.victim = null;
-    const search = key !== 'fly' && MISSIONS[key.slice(4)].search;
+    const search = key !== 'fly' && this._mis(key.slice(4)).search;
     if (search) {
       s.add(buildSearchArea(search));
       this.victim = buildVictim();
       s.add(this.victim);
     }
     this.parcelMesh = null;
-    if (key !== 'fly' && MISSIONS[key.slice(4)].airdrop) {
+    if (key !== 'fly' && this._mis(key.slice(4)).airdrop) {
       this.parcelMesh = buildParcel();
       s.add(this.parcelMesh.group);
     }
     this.slung = null;
-    if (key !== 'fly' && MISSIONS[key.slice(4)].sling) {
+    if (key !== 'fly' && this._mis(key.slice(4)).sling) {
       this.slung = buildSlung();
       s.add(this.slung.group);
       this.slung.set([0, 0, 0], [0.5, 0.1, 0], false);
     }
     this.world.trail.visible = this.showTrail !== false;
     if (key === 'fly') this.world.setWind(this._windVec());
-    else this.world.setWind(MISSIONS[key.slice(4)].wind || [0, 0, 0]);
+    else this.world.setWind(this._mis(key.slice(4)).wind || [0, 0, 0]);
     // gölge kamerası drone'u izler
     this.sun = s.children.find((o) => o.isDirectionalLight);
     this.scene = s;
@@ -1970,8 +1847,8 @@ export class DroneWorkshop {
   }
 
   _activeBody() {
-    if (this.tab === 'fly') return this.body;
-    if (this.tab === 'mission') return this.misRun?.body || null;
+    if (this.flying) return this.body;
+    if (this.coding) return this.misRun?.body || null;
     return null;
   }
 
@@ -1999,11 +1876,11 @@ export class DroneWorkshop {
       moving = turning;
     } else {
       if (this.droneVer !== this.selVer) this._buildDroneMesh();
-      if (this.tab === 'fly' && this.body) {
+      if (this.flying && this.body && this.fc) {
         this._flyStep(dt);
         // yerde, silahsız ve tuşa basılmıyorsa sahne durgun: yalnızca değişince çiz
         moving = !!(this.fc?.armed || !this.body.onGround || this.keys.size || this.body.crashed || this._padActive);
-      } else if (this.tab === 'mission') {
+      } else if (this.coding) {
         this._missionStep(dt);
         moving = !!this.misRun;
         if (this.rover) this._roverAt(this.misRun?.t ?? 0);
@@ -2034,7 +1911,7 @@ export class DroneWorkshop {
         }
       }
       this._camFollow(dt);
-      if (this.tab === 'fly' && now - this._hudAt > 120) {
+      if (this.flying && now - this._hudAt > 120) {
         this._hudAt = now;
         this._flyHud();
       }
@@ -2094,7 +1971,7 @@ export class DroneWorkshop {
     // takip: arkadan, yaw'ı yumuşak izle
     const dist = Math.max(1.1, span * 5);
     // ham yaw ±π'de sarar: sarmalı, kritik sönümlü izle (kamera dronun içinden dönmesin, yalpada sallanmasın)
-    const rate0 = this.tab === 'mission' && this.misRun && !this.misRun.result ? this.misSpeed || 1 : 1;
+    const rate0 = this.coding && this.misRun && !this.misRun.result ? this.misSpeed || 1 : 1;
     if (!this._camInit || this._yawS == null) {
       this._yawS = eu.yaw;
       this._yawV = { v: 0 };
@@ -2104,7 +1981,7 @@ export class DroneWorkshop {
     const tz = pos[2] + Math.sin(yaw) * dist;
     const ty = Math.max(0.3, pos[1] + dist * 0.35);
     // görev hızlandırılmış oynatılıyorsa (2×–8×) kamera da o oranda hızlı izlemeli
-    const rate = this.tab === 'mission' && this.misRun && !this.misRun.result ? this.misSpeed || 1 : 1;
+    const rate = this.coding && this.misRun && !this.misRun.result ? this.misSpeed || 1 : 1;
     const a = this._camInit ? Math.min(1, dt * 3 * rate) : 1;
     this._camInit = true;
     cam.position.x += (tx - cam.position.x) * a;

@@ -1,0 +1,74 @@
+/* Okul adımları ve kod rehberi (robot + drone) */
+.sc-intro h3 { margin: 0 0 4px; font-size: 18px; }
+.sc-intro p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.55; color: var(--text); max-width: 62ch; }
+.sc-intro button { width: auto; margin: 0; }
+.sc-prog { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sc-prog progress { flex: 1; height: 6px; accent-color: var(--accent); }
+.sc-ch h4 { margin: 20px 0 4px; font-size: 14px; color: var(--text-strong); display: flex; align-items: center; gap: 8px; }
+.sc-ch h4 .ico { width: 16px; height: 16px; color: var(--muted); }
+.sc-ch ol { list-style: none; margin: 0; padding: 0; }
+.sc-ch li button { width: 100%; margin: 0; border: 0; border-radius: 7px; background: none; text-align: left; padding: 8px; font-size: 13.5px; font-weight: 400; color: var(--text); display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
+.sc-ch li button:hover { background: var(--hover); }
+.sc-ch li button.next { font-weight: 600; color: var(--text-strong); }
+.sc-dot { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line-2); display: grid; place-items: center; }
+.sc-dot .ico { width: 11px; height: 11px; color: #fff; stroke-width: 3; }
+.done > .sc-dot, .sc-checks li.ok > .sc-dot { background: #15803d; border-color: #15803d; }
+.next > .sc-dot { border-color: var(--accent); }
+
+.sc-step { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.sc-top { flex: none; display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.sc-top button { width: auto; margin: 0; font-size: 12.5px; }
+.sc-nav { margin-left: auto; display: flex; gap: 4px; }
+.sc-nav button { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
+.sc-text h3:first-child { margin: 0 0 8px; font-size: 18px; }
+.sc-text { font-size: 14px; line-height: 1.6; }
+.sc-text :is(p, ol, ul) { margin: 0 0 10px; max-width: 68ch; }
+.sc-goal { display: flex; flex-direction: column; gap: 8px; }
+.sc-goal h4 { margin: 0; font-size: 13.5px; color: var(--text-strong); display: flex; align-items: center; gap: 6px; }
+.sc-goal h4 .ico { width: 15px; height: 15px; }
+.sc-g { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.sc-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.sc-checks li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.sc-checks li > span:nth-child(2) { flex: 1; }
+.sc-checks b { font-variant-numeric: tabular-nums; color: var(--text-strong); white-space: nowrap; }
+.sc-msg { border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.5; }
+.sc-msg p { margin: 0 0 6px; } .sc-msg p:last-child { margin: 0; }
+.sc-msg.ok { background: color-mix(in srgb, #22c55e 16%, var(--panel)); }
+.sc-msg.bad { background: color-mix(in srgb, #ef4444 15%, var(--panel)); }
+.sc-msg button { width: auto; margin: 4px 0 0; }
+.sc-code { width: 100%; margin: 0; }
+.sc-hints p { display: flex; gap: 8px; margin: 0 0 6px; font-size: 13px; line-height: 1.5; }
+.sc-hints .ico { flex: none; width: 15px; height: 15px; margin-top: 3px; color: var(--t-amber); }
+.sc-help { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-help button { width: auto; margin: 0; font-size: 12.5px; padding: 6px 10px; }
+.sc-help .ico, .sc-top .ico { width: 14px; height: 14px; vertical-align: -2px; }
+/* dar bölmede hedef anlatımın üstünde durur */
+.rw-learn .sc-cols, .dw-learn .sc-cols { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 16px; margin-top: 12px; }
+.rw-learn .sc-goal, .dw-learn .sc-goal { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+/* geniş bölmede iki sütun */
+:is(.rw-brief, .dw-charts) .sc-step { padding: 10px 14px 0; }
+:is(.rw-brief, .dw-charts) .sc-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 36%); gap: 18px; margin-top: 8px; }
+:is(.rw-brief, .dw-charts) :is(.sc-text, .sc-goal) { overflow: auto; padding-bottom: 14px; }
+:is(.rw-brief, .dw-charts) .sc-goal { border-left: 1px solid var(--line); padding-left: 16px; }
+
+.gd section { margin: 0 0 26px; }
+.gd h3 { margin: 0 0 8px; font-size: 16px; }
+.gd h4 { margin: 0 0 6px; font-size: 14px; color: var(--text-strong); }
+.gd :is(p, li) { font-size: 13.5px; line-height: 1.6; max-width: 68ch; }
+.gd-steps { margin: 0; padding: 0; list-style: none; counter-reset: gd; }
+.gd-steps > li { counter-increment: gd; margin: 0 0 18px; }
+.gd-steps > li > h4::before { content: counter(gd) '. '; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gd-code { margin: 0 0 6px; font-size: 12.5px; overflow-x: auto; }
+.gd button { width: auto; margin: 0; font-size: 12.5px; padding: 6px 10px; }
+.gd button .ico { width: 14px; height: 14px; vertical-align: -2px; }
+.gd-try { border-top: 1px solid var(--line); padding: 12px 0; }
+.gd-try p { margin: 0 0 6px; }
+.gd-try button.on { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.gd-diff code { font: 12.5px var(--mono); background: var(--panel-3); padding: 2px 6px; border-radius: 5px; overflow-wrap: anywhere; }
+.gd-res b { color: var(--text-strong); }
+.gd-flow { display: block; max-width: 100%; height: auto; font: 12px var(--ui); }
+.gd-flow :is(.fb, .fq, .fst) { fill: var(--panel-2); stroke: var(--line-2); stroke-width: 1.2; }
+.gd-flow .fq { fill: var(--accent-soft); stroke: var(--accent); }
+.gd-flow .fst { fill: var(--panel-3); }
+.gd-flow text { fill: var(--text-strong); } .gd-flow .fs { fill: var(--muted); font-size: 11px; }
+.gd-flow .fl { fill: none; stroke: var(--muted); stroke-width: 1.3; } .gd-flow .fa { fill: var(--muted); }

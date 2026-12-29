@@ -16,12 +16,12 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const toW = (X, Y) => ({ x: X, z: -Y });
 
 // ---------------------------------------------------------------- görev haritaları
-const ring = (id, X, Y, h, headingDeg, r = 1.5) => {
+export const ring = (id, X, Y, h, headingDeg, r = 1.5) => {
   const a = headingDeg * D2R; // 0 = doğu, 90 = kuzey
   return { type: 'ring', id, c: [X, h, -Y], n: [Math.cos(a), 0, -Math.sin(a)], r, tube: 0.07, X, Y, h };
 };
-const tree = (X, Y, h = 6, r = 1.6) => ({ type: 'tree', x: X, z: -Y, h, r, trunk: h * 0.35 });
-const box = (X, Y, w, d, h, name) => ({ type: 'box', x: X, z: -Y, w, d, h, name });
+export const tree = (X, Y, h = 6, r = 1.6) => ({ type: 'tree', x: X, z: -Y, h, r, trunk: h * 0.35 });
+export const box = (X, Y, w, d, h, name) => ({ type: 'box', x: X, z: -Y, w, d, h, name });
 
 /** Uçuşa yasak bölge (dikdörtgen, her yükseklikte): X1..X2 doğu, Y1..Y2 kuzey. */
 const zone = (name, X1, Y1, X2, Y2) => ({ type: 'zone', name, X1, Y1, X2, Y2, x: (X1 + X2) / 2, z: -(Y1 + Y2) / 2, w: X2 - X1, d: Y2 - Y1, h: 14 });
@@ -50,7 +50,7 @@ export function nearestOnPath(pts, X, Y) {
   return best;
 }
 
-const SCENERY = [tree(-14, 10), tree(-18, -6, 7), tree(22, 18, 8), tree(26, -14), tree(-6, -22, 5), tree(8, 26, 7)];
+export const SCENERY = [tree(-14, 10), tree(-18, -6, 7), tree(22, 18, 8), tree(26, -14), tree(-6, -22, 5), tree(8, 26, 7)];
 
 /** Hareketli aracın güvertesindeki işaretin konumu (X doğu, Y kuzey). */
 export function deckMarker(m, t) {
@@ -1051,8 +1051,9 @@ export const MISSION_API = [
  */
 export class MissionRun {
   constructor(sel, missionId, code, opts = {}) {
-    this.mission = MISSIONS[missionId] || MISSIONS.halka;
-    this.id = missionId;
+    // görev kimliği ya da doğrudan görev tanımı (uçuş okulunun sahneleri)
+    this.mission = typeof missionId === 'object' && missionId ? missionId : MISSIONS[missionId] || MISSIONS.halka;
+    this.id = typeof missionId === 'object' ? missionId?.id : missionId;
     const m = this.mission;
     this.notes = [];
     let s = { ...sel, extras: [...(sel.extras || [])] };

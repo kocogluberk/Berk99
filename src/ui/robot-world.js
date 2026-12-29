@@ -18,6 +18,7 @@ import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { loadTracks, addResult, leaderboard, codeSummary, GhostRecorder, ghostAt, saveGhost, loadGhost } from '../robot/tracks.js';
 import { ICON } from './icons.js';
+import './robot-window.css';
 
 /** Tarayıcı depolaması (kapalıysa null: kayıtlar yalnızca oturumda kalmaz). */
 function store() {
@@ -685,20 +686,29 @@ export class RobotWindow {
       <div class="modal-card rw-card" role="dialog" aria-modal="true" aria-label="Robot dünyası">
         <div class="modal-head"><div><h2>${ICON.robot} Robot dünyası</h2><p class="muted">Devrendeki motorlar tekerlekleri, sensörler gerçek pisti görür. Kodu değiştir, robotun nasıl davrandığını izle.</p></div><button type="button" class="ds-close" title="Kapat (Esc)">${ICON.close}</button></div>
         <div class="rw-body">
-          <div class="rw-view"><div class="rw-canvas"></div><div class="rw-hud no-i18n"></div><div class="rw-done" hidden>🏁 Görev tamamlandı!</div><canvas class="rw-tele" hidden></canvas></div>
+          <div class="rw-view"><div class="rw-canvas"></div><div class="rw-hud no-i18n"></div><div class="rw-done" hidden>🏁 Görev tamamlandı!</div><canvas class="rw-tele" hidden></canvas>
+            <div class="rw-bar">
+              <button type="button" class="primary rw-run"></button>
+              <button type="button" class="rw-reset" title="Robotu başa al, programı yeniden başlat">${ICON.reset} Baştan</button>
+              <div class="rw-seg seg2" role="group" aria-label="Kamera">
+                <button type="button" data-cam="follow">Takip</button>
+                <button type="button" data-cam="top">Üstten</button>
+                <button type="button" data-cam="free">Serbest</button>
+              </div>
+            </div><button type="button" class="rw-chip" hidden></button></div>
+          <div class="rw-brief"></div>
           <aside class="rw-side">
+            <div class="rw-tabs" role="tablist" aria-label="${t('Robot penceresi bölümleri')}">
+              <button type="button" role="tab" data-tab="ogren">${ICON.lessons} ${t('Öğren')}</button>
+              <button type="button" role="tab" data-tab="kodla">${ICON.code} ${t('Kodla')}</button>
+              <button type="button" role="tab" data-tab="pist">${ICON.flask} ${t('Pist')}</button>
+            </div>
+            <div class="rw-pane rw-learn" data-pane="ogren" hidden></div>
+            <div class="rw-pane rw-code" data-pane="kodla" hidden></div>
+            <div class="rw-pane rw-set" data-pane="pist">
             <label class="rw-field">Pist <select class="rw-track"></select></label>
             <button type="button" class="rw-edit" title="Kendi pistini çiz: çizgi, duvar, engel, rampa, renkli bölge, kontrol noktası">${ICON.edit} Pist editörü</button>
             <p class="rw-goal muted"></p>
-            <div class="rw-actions">
-              <button type="button" class="primary rw-run"></button>
-              <button type="button" class="rw-reset" title="Robotu başa al, programı yeniden başlat">${ICON.reset} Baştan</button>
-            </div>
-            <div class="rw-seg seg2" role="group" aria-label="Kamera">
-              <button type="button" data-cam="follow">Takip</button>
-              <button type="button" data-cam="top">Üstten</button>
-              <button type="button" data-cam="free">Serbest</button>
-            </div>
             <label class="rw-check"><input type="checkbox" class="rw-trail" checked> İzi göster</label>
             <label class="rw-check" title="Sonar ölçümlerinden doluluk ızgarası: ışın boyunca boş (mavi), uçta engel (kırmızı)"><input type="checkbox" class="rw-occ"> ${ICON.compass} Harita (sonar)</label>
             <div class="rw-telebox"><label class="rw-check" title="Son 10 saniye: sol/sağ motor gerilimi, hız ve ana sensör — PID ayarı için"><input type="checkbox" class="rw-teleon"> ${ICON.chart} Telemetri</label><button type="button" class="rw-telecsv" title="Telemetriyi CSV olarak kaydet" hidden>${ICON.download} CSV</button><button type="button" class="rw-teleprint" title="Grafiği yazdır" aria-label="Grafiği yazdır" hidden>${ICON.print}</button></div>
@@ -707,6 +717,7 @@ export class RobotWindow {
             <div class="rw-race"></div>
             <h4>Bağlantılar</h4>
             <div class="rw-map"></div>
+            </div>
           </aside>
         </div>
       </div>`;
@@ -747,6 +758,7 @@ export class RobotWindow {
       this.o.save?.({ name: `robot-telemetri-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`, data: this.tele.csv(), mime: 'text/csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
     };
     modal.querySelectorAll('[data-cam]').forEach((b) => (b.onclick = () => this.setCam(b.dataset.cam)));
+    modal.querySelectorAll('.rw-tabs [data-tab]').forEach((b) => (b.onclick = () => this.setTab(b.dataset.tab)));
     // Bluetooth kumanda: ok tuşları / WASD (pencere açıkken, yazı alanında değilken)
     const KEYS = { ArrowUp: 'F', ArrowDown: 'B', ArrowLeft: 'L', ArrowRight: 'R', w: 'F', s: 'B', a: 'L', d: 'R' };
     this._held = null;
@@ -767,7 +779,7 @@ export class RobotWindow {
 
   _renderTrackSelect() {
     const sel = this.$('.rw-track');
-    const ids = Object.keys(SCENES);
+    const ids = Object.keys(SCENES).filter((id) => !SCENES[id].school || id === this.trackId);
     const opt = (id) => `<option value="${esc(id)}">${esc(SCENES[id].name)}</option>`;
     const builtin = ids.filter((id) => !SCENES[id].custom);
     const mine = ids.filter((id) => SCENES[id].custom);
@@ -886,11 +898,13 @@ export class RobotWindow {
     return this.world.isArm ? this.map.arm.length >= 3 : !!(this.map.left || this.map.right);
   }
 
-  open({ track } = {}) {
+  /** @param o { track?, tab?: 'ogren'|'kodla'|'pist', project?: proje adı, step?: okul adımı } */
+  open({ track, tab, project, step } = {}) {
     this.m.hidden = false;
     this.o.occlude(true);
+    this.project = project || null;
     if (track && SCENES[track]) this.trackId = track;
-    this.$('.rw-track').value = this.trackId;
+    this._renderTrackSelect();
     const prev = this.world;
     this._rebind();
     if (this.renderer && this.world !== prev) {
@@ -900,9 +914,38 @@ export class RobotWindow {
     this._mount();
     this.setCam(this.cam);
     this._syncRun();
+    this.setTab(step ? 'ogren' : tab || (project || !this._hasRobot() ? 'ogren' : 'pist'), { step });
+  }
+
+  /** Devrede sürülecek bir robot (motor ya da kol servosu) var mı? */
+  _hasRobot() {
+    return !!(this.map?.left || this.map?.arm?.length);
+  }
+
+  /** Yan bölmenin sekmesi. Öğren ve Kodla bölmeleri ilk açılışta yüklenir. */
+  setTab(id, opt = {}) {
+    this.tab = id;
+    this.m.querySelectorAll('.rw-tabs [data-tab]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.tab === id);
+      b.setAttribute('aria-selected', b.dataset.tab === id);
+    });
+    this.m.querySelectorAll('.rw-pane').forEach((p) => (p.hidden = p.dataset.pane !== id));
+    this.$('.rw-body').classList.toggle('wide', id !== 'pist');
+    this.$('.rw-body').classList.toggle('coding', id === 'kodla');
+    if (id === 'pist') return;
+    void this._loadStudio().then((S) => {
+      if (!this.isOpen || this.tab !== id) return;
+      if (id === 'kodla') S.showCode(this);
+      else S.showLearn(this, opt);
+    });
+  }
+
+  _loadStudio() {
+    return (this._studio ||= import('./robot-studio.js'));
   }
 
   close() {
+    if (this.learn?.leave && !this.learn.leave()) return;
     this.m.hidden = true;
     this.o.occlude(false);
     clearEmf(this.o.getCircuit());
@@ -934,6 +977,14 @@ export class RobotWindow {
     this._poseSnap = true;
     this.rig?.reset();
     this._dirty = 2;
+    this.learn?.restarted?.();
+  }
+
+  /** Kodu karta yükle, robotu başa al ve çalıştır. */
+  runCode(board, code) {
+    this.o.loadCode(board, code);
+    this.restart();
+    this._syncRun();
   }
 
   setCam(mode) {
@@ -957,7 +1008,12 @@ export class RobotWindow {
       this.controls.update();
     } else if (mode !== 'follow') {
       const span = Math.max(w, h * 1.6);
-      this.camera.position.set(0, span * (mode === 'top' ? 0.95 : 0.6), mode === 'top' ? span * 0.12 : span * 0.65);
+      if (mode === 'top') {
+        // pist kadrajı dolduracak yükseklik (en boy oranına göre)
+        const tan = Math.tan((this.camera.fov * Math.PI) / 360);
+        const y = Math.max((h * 0.56) / tan, (w * 0.54) / (tan * this.camera.aspect)) + 14;
+        this.camera.position.set(0, y, y * 0.1);
+      } else this.camera.position.set(0, span * 0.6, span * 0.65);
       this.controls.target.set(0, 0, 0);
       this.camera.lookAt(0, 0, 0);
       this.controls.update();
@@ -973,12 +1029,13 @@ export class RobotWindow {
     const gap = this._advAt ? now - this._advAt : 50;
     this._advAt = now;
     const res = advanceWithRobot(sim, simDt, this.world, c, this.map, { budgetMs: Math.min(35, Math.max(10, gap * 0.6)) });
+    this.learn?.tick?.();
     if (!this.world.isArm && !this._doneShown) this.rec.push(this.world.stats.time, this.world.robot);
     if (!this._doneShown && this.world.done()) {
       this._doneShown = true;
       this._finishRace();
       this.$('.rw-done').hidden = false;
-      this.o.toast?.(`🏁 ${SCENES[this.trackId].name}: görev tamamlandı!`, 'ok');
+      if (!SCENES[this.trackId].school) this.o.toast?.(`🏁 ${SCENES[this.trackId].name}: görev tamamlandı!`, 'ok');
       this.o.onDone?.(this.trackId, { ...this.world.stats });
     }
     return res;
@@ -1173,6 +1230,7 @@ export class RobotWindow {
       r.domElement.style.height = '100%';
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      if (this.cam === 'top') this.setCam('top');
       this._dirty = 2;
     };
     this.ro = new ResizeObserver(size);
@@ -1792,6 +1850,7 @@ export class RobotWindow {
       const hud = this.$('.rw-hud');
       if (hud.innerHTML !== html) hud.innerHTML = html;
       this._syncRun();
+      this.codeTick?.();
       return;
     }
     const ls = this.map?.lines.length ? this.world.lineSensors(this.map.lines.length) : [];
@@ -1847,5 +1906,6 @@ export class RobotWindow {
     const hud = this.$('.rw-hud');
     if (hud.innerHTML !== html) hud.innerHTML = html;
     this._syncRun();
+    this.codeTick?.();
   }
 }
