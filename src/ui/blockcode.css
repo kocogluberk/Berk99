@@ -7,6 +7,8 @@
 .bk-cats button[aria-selected='true'] { color: var(--text-strong); border-bottom-color: var(--c); font-weight: 600; }
 .bk-pal { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 10px; overflow: auto; max-height: 132px; }
 .bk-p { width: auto; margin: 0; border: 0; border-radius: 7px; background: var(--c); color: #fff; font-size: 12.5px; font-weight: 500; line-height: 1.3; padding: 7px 10px; text-align: left; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+/* Android temasının düğme kuralları (hap köşe, tek satır) palette geçmesin */
+.bk .bk-p { display: block; height: auto; white-space: normal; letter-spacing: normal; } .bk .bk-p:not(.num, .bool) { border-radius: 7px; }
 .bk-p:hover { background: color-mix(in srgb, var(--c) 86%, #fff); color: #fff; }
 .bk-p.num { border-radius: 999px; } .bk-p.bool { border-radius: 999px; }
 .bk-p:is(.num, .bool) { background: color-mix(in srgb, var(--c) 16%, var(--panel)); color: var(--text); box-shadow: inset 0 0 0 1px var(--c); cursor: help; }

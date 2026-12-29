@@ -13,7 +13,7 @@ export function renderSchool(host, o) {
   const next = steps.find((s) => !progress.done[s.id]) || steps[0];
   host.innerHTML = `<div class="sc-home">
     <div class="sc-intro"><h3>${esc(t(o.school.title))}</h3><p>${esc(t(o.school.desc))}</p>
-      <div class="sc-prog"><progress max="${steps.length}" value="${n}"></progress><span>${n} / ${steps.length} ${t('adım')}</span></div>
+      <div class="sc-prog"><progress max="${steps.length}" value="${n}"></progress><span>${n} / ${steps.length} <span class="no-i18n">${lang() === 'en' ? 'steps' : 'adım'}</span></span></div>
       <button type="button" class="primary" data-step="${next.id}">${n ? (n === steps.length ? t('Baştan tekrar et') : t('Devam et')) : t('Başla')}: ${esc(name(next))}</button></div>
     ${o.school.chapters
       .map(
