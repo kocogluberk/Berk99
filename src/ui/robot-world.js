@@ -14,6 +14,7 @@ import { makePost } from './world-post.js';
 import { hdAllowed, hdTexture, disposeHDSet, releaseHD } from '../content/textures.js';
 import { PoseInterp, FollowRig } from './follow-cam.js';
 import { buildLab } from './robot-lab.js';
+import { buildTaskProps, buildTaskGear, taskFloor } from './robot-props3d.js';
 import { makeWorldRenderer, applyBackdrop, shadowSize } from './world-render.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { loadTracks, addResult, leaderboard, codeSummary, GhostRecorder, ghostAt, saveGhost, loadGhost } from '../robot/tracks.js';
@@ -42,13 +43,13 @@ function floorTexture(track, hd = null) {
   const g = cv.getContext('2d');
   const X = (x) => (x + w / 2) * k;
   const Z = (z) => (z + h / 2) * k;
-  const base = track.kind === 'line' ? 0xeceff3 : track.kind === 'maze' ? 0xd9c9a8 : track.kind === 'sumo' ? 0x3a3f55 : 0xcfd6de;
+  const base = track.table && track.task ? 0xd8b183 : track.kind === 'line' ? 0xeceff3 : track.kind === 'maze' ? 0xd9c9a8 : track.kind === 'sumo' ? 0x3a3f55 : 0xcfd6de;
   g.fillStyle = '#' + base.toString(16).padStart(6, '0');
   g.fillRect(0, 0, cv.width, cv.height);
   // malzeme deseni (vinil baskı / kontrplak / parke); pürüz ve normal haritası aynı tekrarla hizalanır
   let detail = null;
   if (worldTier() !== 'low') {
-    const [kind, tint, T] = track.furniture ? ['parquet', 0xd29a62, 90] : track.kind === 'maze' ? ['wood', 0xe2cfa6, 70] : track.kind === 'sumo' ? ['concrete', 0x3a3f55, 80] : ['vinyl', base, 60];
+    const [kind, tint, T] = track.table && track.task ? ['wood', 0xd8b183, 80] : track.furniture ? ['parquet', 0xd29a62, 90] : track.kind === 'maze' ? ['wood', 0xe2cfa6, 70] : track.kind === 'sumo' ? ['concrete', 0x3a3f55, 80] : ['vinyl', base, 60];
     const rx = Math.max(1, Math.round(w / T));
     const ry = Math.max(1, Math.round(h / T));
     if (hd?.img) {
@@ -79,7 +80,7 @@ function floorTexture(track, hd = null) {
     }
   }
   // 10 cm ızgara
-  g.strokeStyle = track.furniture ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,0.06)';
+  g.strokeStyle = track.furniture || track.table ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,0.06)';
   g.lineWidth = 1;
   for (let x = -w / 2; x <= w / 2; x += 10) {
     g.beginPath();
@@ -125,9 +126,10 @@ function floorTexture(track, hd = null) {
     g.arc(X(sp.x), Z(sp.z), sp.r * k, 0, Math.PI * 2);
     g.fill();
   }
+  if (track.task) taskFloor(g, track, X, Z, k);
   // başlangıç işareti ve hedef
   const s = track.start;
-  if (track.kind !== 'sumo' && !track.furniture) {
+  if (track.kind !== 'sumo' && !track.furniture && !track.table && !track.paper && !track.dohyo) {
     // gerçek pistlerdeki gibi yere bantlanmış dama desenli başlangıç çizgisi (robotun arkasında, yöne dik)
     const th = s.th || 0;
     g.save();
@@ -548,7 +550,7 @@ export function buildRobot(o = {}) {
   // çizgi sensörleri: ön alt; gösterge LED'i
   const lineLeds = [];
   const irRays = [];
-  lineOffsets(nLines || 0).forEach((o) => {
+  lineOffsets(nLines || 0, o.sensorSpan).forEach((o) => {
     if (!nLines) return;
     // TCRT5000 modülü: 32×14 mm mavi kart, altta siyah sensör bloğu (IR LED + fototransistör), pirinç ara direk
     add(new THREE.BoxGeometry(3.2, 0.16, 1.4), wmat('pcb', 0x1d4fb8, { rough: 0.4 }), ROBOT.lineAhead - 0.8, 1.6, o);
@@ -663,8 +665,9 @@ export function buildRobot(o = {}) {
     eye.rotation.z = Math.PI / 2;
     eye.rotation.y = -side * 0.52;
   }
+  const gear = buildTaskGear(add, g, o);
   g.rotation.order = 'YZX';
-  return { g, wheels, lineLeds, sonarBeams, irRays, arrayRays, irBeam, colorSpot, bumpers, scanHead };
+  return { g, ...gear, wheels, lineLeds, sonarBeams, irRays, arrayRays, irBeam, colorSpot, bumpers, scanHead };
 }
 
 export class RobotWindow {
@@ -1105,6 +1108,9 @@ export class RobotWindow {
         ${this.map.encoders.map((id, i) => `<li>${ICON.gear} ${lab(id)} → ${i === 0 ? 'sol' : 'sağ'} tekerlek enkoderi</li>`).join('')}
         ${this.map.irs.map((id) => `<li>${lab(id)} → Sharp IR (ön)</li>`).join('')}
         ${this.map.colors.map((id) => `<li>${ICON.palette} ${lab(id)} → renk sensörü (alt)</li>`).join('')}
+        ${(this.map.flames || []).map((id, i, a) => `<li>${ICON.flame || ''} ${lab(id)} → ${t('alev sensörü')} (${t(a.length === 1 ? 'ön' : i === 0 ? 'sol' : i === a.length - 1 ? 'sağ' : 'orta')})</li>`).join('')}
+        ${this.map.fan ? `<li>${lab(this.map.fan)} → ${t('söndürme fanı (ön)')}</li>` : ''}
+        ${this.map.pen ? `<li>${lab(this.map.pen)} → ${t('kalem servosu (45° ve altı: kalem kâğıtta)')}</li>` : ''}
         ${this.map.bumpers.map((id, i, a) => `<li>${ICON.shield} ${lab(id)} → tampon (${a.length === 1 ? 'ön' : i === 0 ? 'sol' : 'sağ'})</li>`).join('')}
         ${this.map.imus.map((id) => `<li>${ICON.ruler} ${lab(id)} → eğim/jiroskop (gövde)</li>`).join('')}
         ${(this.map.ldrs || []).map((id, i, a) => `<li>${ICON.bulb} ${lab(id)} → ışık gözü (${a.length === 1 ? 'ön' : i === 0 ? 'sol' : 'sağ'})</li>`).join('')}
@@ -1310,7 +1316,8 @@ export class RobotWindow {
     scene.background = new THREE.Color(0x2a2d33);
     this.renderer.toneMappingExposure = 1.0; // iç mekân: beyaz pist matı patlamasın
     const home = !!tr.furniture;
-    const lab = buildLab(tr, { tier: worldTier(), home, floorY: this.world.isArm ? -90 : -0.3, desk: !!this.world.isArm });
+    const onTable = !!(tr.task && tr.table); // masa üstü pisti: atölye zemini aşağıda
+    const lab = buildLab(tr, { tier: worldTier(), home, floorY: this.world.isArm ? -90 : onTable ? -tr.table.y : -0.3, desk: !!this.world.isArm || onTable });
     scene.add(lab.group);
     const envOn = !!scene.environment;
     // tavan panelleri + duvar yansıması: üstten beyaz, alttan beton tonunda sıcak sekme
@@ -1452,22 +1459,27 @@ export class RobotWindow {
         top.position.set(t.x, t.y + 1.5, t.z);
         scene.add(top);
       }
-      const C = this.world.clean;
-      if (C) {
-        const cv = document.createElement('canvas');
-        cv.width = C.nx;
-        cv.height = C.nz;
-        const tex = new THREE.CanvasTexture(cv);
-        tex.magFilter = THREE.NearestFilter;
-        tex.minFilter = THREE.NearestFilter;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(C.nx * C.cell, C.nz * C.cell), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
-        m.rotation.x = -Math.PI / 2;
-        m.position.set(C.x0 + (C.nx * C.cell) / 2, 0.18, C.z0 + (C.nz * C.cell) / 2);
-        m.userData = { cv, tex, ver: -1 };
-        scene.add(m);
-        this.dustMesh = m;
-      }
+    }
+    const C = this.world.clean;
+    if (C) {
+      const cv = document.createElement('canvas');
+      cv.width = C.nx;
+      cv.height = C.nz;
+      const tex = new THREE.CanvasTexture(cv);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(C.nx * C.cell, C.nz * C.cell), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(C.x0 + (C.nx * C.cell) / 2, 0.18, C.z0 + (C.nz * C.cell) / 2);
+      m.userData = { cv, tex, ver: -1 };
+      scene.add(m);
+      this.dustMesh = m;
+    }
+    this.props3 = null;
+    if (tr.task) {
+      this.props3 = buildTaskProps(this.world);
+      scene.add(this.props3.group);
     }
     // ışık pisti: sırayla yanan lambalar (direk + ampul + yerde ışık halkası)
     this.lamps = [];
@@ -1593,7 +1605,7 @@ export class RobotWindow {
     if (this.world.bal) {
       const b = buildBalancer();
       this.robot = { ...b, lineLeds: [], sonarBeams: [], irRays: [], arrayRays: [], bumpers: [], irBeam: null, colorSpot: null, scanHead: null };
-    } else this.robot = buildRobot(this.map ? worldOpts(this.map) : {});
+    } else this.robot = buildRobot({ ...(this.map ? worldOpts(this.map) : {}), sensorSpan: this.world.track.sensorSpan, scoop: this.world.track.scoop });
     this.scene.add(this.robot.g);
     this._poseSnap = true;
     this._sync(0);
@@ -1618,6 +1630,8 @@ export class RobotWindow {
         this.ghostMesh.rotation.set(0, -p.th, 0);
       }
     }
+    this.props3?.sync(this.world);
+    if (rb.pen) rb.pen.position.y = this.world.act?.pen === false ? 1.6 : 0;
     const o = this.world.opp;
     if (this.oppMesh && o) {
       this.oppMesh.position.set(o.x, o.out ? -6 : 0, o.z);
@@ -1710,6 +1724,10 @@ export class RobotWindow {
       for (const e of this.world.events.splice(0)) {
         if (e.type === 'hit') this._spark(e);
         if (e.type === 'run') this.o.toast?.(`1. tur bitti (${fmtT(e.run1)}): robot başa taşındı — 2. tur başlıyor`, 'ok');
+        if (e.type === 'fell') this.o.toast?.(t('Robot masadan düştü: “Baştan” ile yeniden dene'), 'warn');
+        if (e.type === 'light' && !e.ok) this.o.toast?.(t('Kırmızı ışıkta geçtin!'), 'warn');
+        if (e.type === 'station') this.o.toast?.(`${t('Sipariş teslim edildi')}: ${e.k}/${e.of}`, 'ok');
+        if (e.type === 'fire') this.o.toast?.(`${t('Mum söndü')}: ${e.k}/${e.of}`, 'ok');
         if (e.type === 'round') this.o.toast?.(e.result === 'W' ? '🥋 Raunt senin! Rakip ringden çıktı.' : e.result === 'L' ? '😵 Raundu kaybettin: robot ringden düştü.' : '🤝 Berabere (süre doldu).', e.result === 'W' ? 'ok' : e.result === 'L' ? 'warn' : '');
       }
     }
@@ -1764,6 +1782,13 @@ export class RobotWindow {
       rb.body.rotation.z = -p.tilt;
     } else rb.g.rotation.set(-p.roll, -p.th, p.pitch);
     let busy = ip.busy(now);
+    if (this.world.fell) busy = this._fall(rb.g, now) || busy;
+    else this._fellAt = null;
+    if (rb.fanRotor && this.world.act?.fan) {
+      rb.fanRotor.rotation.x += dt * 38;
+      busy = true;
+    }
+    if (this.props3?.tick(now, this.world)) busy = true;
     if (this.cam === 'follow' && this.camera) {
       const rig = (this.rig ||= new FollowRig({ back: 45, height: 22, ahead: 20, lookH: 4 }));
       const f = rig.update(p, dt);
@@ -1776,6 +1801,22 @@ export class RobotWindow {
       this.post?.setDOF(true, Math.hypot(f.pos[0] - p.x, f.pos[1] - p.y - 4, f.pos[2] - p.z));
     } else this.post?.setDOF(false);
     return busy;
+  }
+
+  /** Masadan düşen robot: yuvarlanarak yere iner. Hareket sürüyorsa true. */
+  _fall(g, now) {
+    this._fellAt ??= now;
+    const t = (now - this._fellAt) / 1000;
+    const H = this.world.track.table?.y || 60;
+    const y = Math.min(H - 5, 490 * t * t); // ½·g·t² (cm)
+    const R = this.world.robot;
+    const ux = Math.abs(R.x) / (this.world.track.size.w / 2) > Math.abs(R.z) / (this.world.track.size.h / 2) ? [Math.sign(R.x), 0] : [0, Math.sign(R.z)];
+    const q = Math.min(t, Math.sqrt((H - 5) / 490));
+    g.position.x += ux[0] * (6 + 45 * q);
+    g.position.z += ux[1] * (6 + 45 * q);
+    g.position.y -= y;
+    g.rotation.z -= q * 7;
+    return t < 0.6;
   }
 
   /** Telemetri panelini aç/kapat (robot kol modunda yok). */
@@ -1833,6 +1874,23 @@ export class RobotWindow {
     el.textContent = parts.join(' · ');
   }
 
+  /** Görev pistlerinin gösterge satırları. */
+  _taskRows(rows, st, tr) {
+    const n1 = (v) => v.toFixed(1).replace('.', ',');
+    if (tr.lights) rows.push(['Işık', `${st.passes} ${t('geçiş')} · ${st.violations} ${t('ihlal')}`]);
+    if (tr.orders) {
+      const next = tr.orders[st.served];
+      rows.push(['Sipariş', `${st.served}/${tr.orders.length}${next != null ? ` · ${t('sıradaki')} ${next}${st.dwell > 0 ? ` (${n1(st.dwell)} s)` : ''}` : ''}`]);
+    }
+    if (tr.flames) rows.push(['Mum', `${st.out}/${tr.flames.length} ${t('söndü')}`]);
+    if (tr.pucks) rows.push(['Kutular', `${st.out}/${tr.pucks.length} ${t('dışarıda')}`]);
+    if (tr.template) rows.push(['Çizim', `%${Math.round(st.drawn * 100)} · ${t('kalem')} ${st.penDown ? '▼' : '▲'}${st.strayLen > 1 ? ` · ${t('taşan')} ${Math.round(st.strayLen)} cm` : ''}`]);
+    if (tr.path && st.pathErr != null) rows.push(['Rota', `${t('ortalama sapma')} ${n1(st.pathErr)} cm · ${t('en çok')} ${n1(st.pathMax)} cm`]);
+    if (tr.stopAt) rows.push(['Mesafe', `${n1(this.world.robot.x - tr.start.x)} cm · ${t('hedefe')} ${n1(-st.stopErr)} cm`]);
+    if (tr.lapRms) rows.push(['Tur hatası', st.lapRms.length ? `${st.lapRms.slice(-4).map((v) => n1(v)).join(' → ')} cm` : st.rmsNow != null ? `${n1(st.rmsNow)} cm` : '—']);
+    if (tr.table) rows.push(['Masa', t(st.fell ? 'DÜŞTÜ' : 'üstünde')]);
+  }
+
   _hud() {
     const st = this.world.stats;
     const tr = this.world.track;
@@ -1879,7 +1937,8 @@ export class RobotWindow {
     if (tr.speed) rows.push(['Hız hedefi', `hedef ${tr.speed.target} cm/s · sapma ${st.speedRms != null ? st.speedRms.toFixed(1).replace('.', ',') : '—'} cm/s`]);
     if (tr.clean) rows.push(['Temizlik', `%${((st.cleaned || 0) * 100).toFixed(1).replace('.', ',')} süpürüldü`]);
     if (tr.lamp && this.world.opts?.ldrs) rows.push(['Işık', this.world.ldrLux(this.world.opts.ldrs).map((v) => `${v} lx`).join(' · ')]);
-    if (tr.goal) rows.push(['Varış', st.goal ? `ulaşıldı (${fmtT(st.goalTime)})` : 'henüz değil']);
+    if (tr.goal) rows.push(['Varış', st.goal ? `${t('ulaşıldı')} (${fmtT(st.goalTime)})` : t('henüz değil')]);
+    if (tr.task) this._taskRows(rows, st, tr);
     if (this.showOcc && this._occStats) rows.push(['Harita', `keşif %${Math.round(this._occStats.known * 100)} · engel ${this._occStats.occupied} hücre · isabet %${Math.round(this._occStats.precision * 100)}`]);
     if (st.parkErr != null) rows.push(['Park', `${st.parkIn ? 'park yerinde' : 'dışarıda'} · açı ${st.parkAng.toFixed(0)}°`]);
     if (st.homeErr != null) rows.push(['Dönüş', `başlangıca ${st.homeErr.toFixed(1).replace('.', ',')} cm`]);

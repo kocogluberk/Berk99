@@ -3,7 +3,7 @@ import { Circuit } from './circuit.js';
 import { COLORS } from './presets.js';
 
 
-const MOTORS = `// L298N: ENA→5, IN1→7, IN2→8, IN3→9, IN4→10, ENB→6
+export const MOTORS = `// L298N: ENA→5, IN1→7, IN2→8, IN3→9, IN4→10, ENB→6
 const int ENA = 5, IN1 = 7, IN2 = 8, IN3 = 9, IN4 = 10, ENB = 6;
 
 void motorlar(int sol, int sag) {      // -255 .. 255 (+ ileri)
@@ -17,7 +17,7 @@ void motorKur() {
 }
 `;
 
-const SONAR = `
+export const SONAR = `
 long mesafe(int trig, int echo) {     // cm
   digitalWrite(trig, LOW);  delayMicroseconds(2);
   digitalWrite(trig, HIGH); delayMicroseconds(10);
@@ -100,7 +100,7 @@ void loop() {
 `,
 };
 
-function base(codeText) {
+export function base(codeText) {
   const c = new Circuit();
   const b = c.addComponent('uno', { code: codeText }, { x: 0, z: 0 });
   const P = (comp, name) => ({ id: comp.id, t: c.terminalsOf(comp).findIndex((p) => p.name === name) });
@@ -129,7 +129,7 @@ function base(codeText) {
   return { c, b, P, W };
 }
 
-function sonar({ c, b, P, W }, trig, echo, pos) {
+export function sonar({ c, b, P, W }, trig, echo, pos) {
   const us = c.addComponent('hcsr04', { distance: 100 }, pos);
   W(P(b, '5V'), P(us, 'VCC'), 'red');
   W(P(b, 'GND'), P(us, 'GND'), 'black');
@@ -823,7 +823,7 @@ function btCar() {
   return c;
 }
 
-function armBase(codeText) {
+export function armBase(codeText) {
   const c = new Circuit();
   const b = c.addComponent('uno', { code: codeText }, { x: 0, z: 0 });
   const P = (comp, name) => ({ id: comp.id, t: c.terminalsOf(comp).findIndex((p) => p.name === name) });

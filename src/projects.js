@@ -8,6 +8,7 @@ import { MORE_PROJECTS } from './presets-extra.js';
 import { R3_PROJECTS, R3_META } from './presets-r3.js';
 import { IC_PROJECTS, IC_META } from './presets-ic.js';
 import { ROBOT_PROJECTS } from './presets-robot.js';
+import { ROBOT2_PROJECTS, ROBOT2_META } from './presets-robot2.js';
 import { DRONE_PROJECTS, DRONE_META } from './presets-drone.js';
 import { UNI_A_PROJECTS, UNI_A_META } from './presets-uni-a.js';
 import { UNI_B_PROJECTS, UNI_B_META } from './presets-uni-b.js';
@@ -55,7 +56,7 @@ export const EXTRA_PROJECTS = [
   { group: 'Lehim atölyesi', name: 'Arızalı kart: tamir et', build: () => brokenBoard().c },
 ];
 
-export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_PROJECTS, ...IC_PROJECTS, ...ROBOT_PROJECTS, ...DRONE_PROJECTS, ...UNI_A_PROJECTS, ...UNI_B_PROJECTS, ...[P6A, P6B, P6C, P6D, P6E, P6F, P7A, P7B, P7C, P7D, P7E, P7F, SMPS].flatMap((m) => m.PROJECTS)];
+export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_PROJECTS, ...IC_PROJECTS, ...ROBOT_PROJECTS, ...ROBOT2_PROJECTS, ...DRONE_PROJECTS, ...UNI_A_PROJECTS, ...UNI_B_PROJECTS, ...[P6A, P6B, P6C, P6D, P6E, P6F, P7A, P7B, P7C, P7D, P7E, P7F, SMPS].flatMap((m) => m.PROJECTS)];
 
 // zorluk: 1 kolay, 2 orta, 3 ileri · desc: kısa açıklama · lesson: ilgili ders
 const M = (lvl, desc, lesson) => ({ lvl, desc, lesson });
@@ -64,6 +65,7 @@ const uni = (meta) => Object.fromEntries(Object.entries(meta || {}).map(([k, v])
 export const META = {
   ...R3_META,
   ...IC_META,
+  ...ROBOT2_META,
   ...DRONE_META,
   ...uni(UNI_A_META),
   ...uni(UNI_B_META),

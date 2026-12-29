@@ -7,6 +7,7 @@ import { SUMO, sumoDark, newOpponent, stepOpponent, pushContact } from './sumo.j
 import { BAL, newBalance, stepBalance } from './balance.js';
 import { ArmWorld, ARM_SCENES } from './arm.js';
 import { toWorldTrack } from './tracks.js';
+import { TASK_TRACKS, taskInit, taskPush, taskTick, taskDone, taskColorAt, flameLevel } from './tasks.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -32,8 +33,9 @@ export const FLOOR_RGB = { line: [236, 239, 243], maze: [217, 201, 168], arena: 
 export const LINE_RGB = [20, 20, 22];
 
 /** Çizgi sensörlerinin yanal konumları (sola negatif). */
-export function lineOffsets(n) {
+export function lineOffsets(n, span = 0) {
   if (n <= 1) return [0];
+  if (span) return Array.from({ length: n }, (_, i) => (i / (n - 1) - 0.5) * span); // masa pisti: sensörler ön köşelerde
   if (n === 2) return [-2.2, 2.2];
   if (n === 3) return [-2.6, 0, 2.6];
   const s = 2.2;
@@ -540,6 +542,8 @@ Object.assign(TRACKS, {
   },
 });
 
+Object.assign(TRACKS, TASK_TRACKS);
+
 export const TRACK_IDS = Object.keys(TRACKS);
 
 /** Pencerede seçilebilen tüm sahneler (araba pistleri + robot kol masası). */
@@ -679,6 +683,7 @@ export class RobotWorld {
       this._leadPlace();
       this.stats.follow = { gap: 0, sq: 0, T: 0, rms: null, min: Infinity };
     }
+    if (tr.task) taskInit(this);
     this.version = (this.version || 0) + 1;
   }
 
@@ -840,6 +845,11 @@ export class RobotWorld {
     if (!(dt > 0)) return;
     this.lastV = [VL || 0, VR || 0]; // telemetri için
     if (this.bal) return this._stepBalance(dt, VL, VR);
+    if (this.fell) {
+      this.stats.time += dt; // masadan düştü: yeniden başlatılana dek yerde
+      this.version++;
+      return;
+    }
     const R = this.robot;
     const n = Math.max(1, Math.ceil(dt / 0.0005));
     const h = dt / n;
@@ -864,6 +874,7 @@ export class RobotWorld {
       this._collide(s, h);
       if (this.opp) this._sumoStep(s, h);
       if (this.lead) this._leadStep(h);
+      if (this.track.task) taskPush(this, s, h);
       this.stats.distance += Math.hypot(R.x - x0, R.z - z0);
       this.stats.energy += (Math.abs(inp.VL * R.wl.I) + Math.abs(inp.VR * R.wr.I)) * h;
     }
@@ -886,6 +897,7 @@ export class RobotWorld {
     }
     this.stats.time += dt;
     this._progress(dt);
+    if (this.track.task) taskTick(this, dt);
     this.version++;
   }
 
@@ -1136,6 +1148,7 @@ export class RobotWorld {
   /** Bir noktanın altında siyah çizgi var mı? (kesikli çizgilerde boşluklar beyaz) */
   onLine(x, z) {
     if (this.track.ring) return sumoDark(x, z);
+    if (this._offTable(x, z)) return true; // boşluk: yansıma yok (siyah gibi okunur)
     for (const sp of this.track.spots || []) if ((x - sp.x) ** 2 + (z - sp.z) ** 2 <= sp.r * sp.r) return true;
     if (!this._lines.length) return false;
     for (const L of this._lines) {
@@ -1150,9 +1163,29 @@ export class RobotWorld {
     return false;
   }
 
+  /** Masa pistinde nokta tablanın dışında mı? */
+  _offTable(x, z) {
+    const T = this.track.table;
+    return !!T?.y && !this.track.furniture && (Math.abs(x) > T.w / 2 || Math.abs(z) > T.h / 2);
+  }
+
+  /** Işın yönündeki ilk duvarın uzaklığı (hareketli engeller sayılmaz). */
+  wallDistance(ox, oz, a) {
+    let best = Infinity;
+    const dx = Math.cos(a);
+    const dz = Math.sin(a);
+    for (const s of this.track.walls) best = Math.min(best, rayHit(ox, oz, dx, dz, s));
+    return best;
+  }
+
+  /** Alev sensörleri (soldan sağa): 0–100. */
+  flameSensors(n = this.opts.flames || 1) {
+    return Array.from({ length: n }, (_, i) => (this.flames ? flameLevel(this, i, n) : 0));
+  }
+
   /** Çizgi sensörleri (soldan sağa): true = altında siyah çizgi. */
   lineSensors(n = this.opts.lines) {
-    return lineOffsets(n).map((o) => {
+    return lineOffsets(n, this.track.sensorSpan).map((o) => {
       const [x, z] = this.local(ROBOT.lineAhead, o);
       return this.onLine(x, z);
     });
@@ -1227,6 +1260,7 @@ export class RobotWorld {
 
   /** Bir noktanın altındaki çizgiye uzaklık (kesikli çizginin boşluğu uzak sayılır). */
   lineDist(x, z) {
+    if (this._offTable(x, z)) return 0;
     let best = Infinity;
     for (const sp of this.track.spots || []) best = Math.min(best, Math.max(0, Math.hypot(x - sp.x, z - sp.z) - sp.r));
     for (const L of this._lines)
@@ -1284,6 +1318,8 @@ export class RobotWorld {
   /** Bir noktanın zemin rengi (0–255). */
   colorAt(x, z) {
     if (this.track.ring) return sumoDark(x, z) ? FLOOR_RGB.sumo : [240, 240, 240];
+    const lit = this.track.lights ? taskColorAt(this, x, z) : null;
+    if (lit) return lit;
     if (this.lineDist(x, z) <= LINE_WIDTH / 2) return LINE_RGB;
     for (const zn of this.track.zones || []) if (zn.rgb && Math.abs(x - zn.x) <= zn.w / 2 && Math.abs(z - zn.z) <= zn.h / 2) return zn.rgb;
     return FLOOR_RGB[this.track.kind] || FLOOR_RGB.arena;
@@ -1401,6 +1437,7 @@ export class RobotWorld {
 
   /** Görev başarıldı mı? (parkura göre) */
   done() {
+    if (this.track.task) return taskDone(this);
     const st = this.stats;
     switch (this.track.id) {
       case 'oval':

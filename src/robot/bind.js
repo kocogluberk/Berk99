@@ -13,6 +13,8 @@ export const IMU_TYPES = ['mpu6050'];
 export const SERVO_TYPES = ['servo'];
 export const BT_TYPES = ['hc05'];
 export const LDR_TYPES = ['ldr'];
+export const FLAME_TYPES = ['flame'];
+export const FAN_TYPES = ['fan'];
 export const ARM_KEYS = ['base', 'shoulder', 'elbow', 'grip'];
 
 const num = (l) => {
@@ -48,13 +50,18 @@ export function autoMap(circuit, prev = null) {
     imus: list(IMU_TYPES, 1, 'imus'),
     arm: list(SERVO_TYPES, 4, 'arm'),
     ldrs: list(LDR_TYPES, 2, 'ldrs'),
+    flames: list(FLAME_TYPES, 3, 'flames'),
     bt: pick(BT_TYPES)[0]?.id ?? null,
+    fan: pick(FAN_TYPES)[0]?.id ?? null,
     scan: null,
+    pen: null,
   };
   // servo + ön sonar → tarayan radar (sonar servonun üstünde)
   const servos = pick(SERVO_TYPES);
   if (servos.length && map.sonars.length) map.scan = keep(prev?.scan) ?? servos[0].id;
   if (prev && 'scan' in prev && prev.scan === null && prev.scanOff) map.scan = null;
+  // tekerlekli robotta sonarsız tek servo → kalem kaldırıcı
+  if (servos.length === 1 && !map.sonars.length && map.left) map.pen = servos[0].id;
   return map;
 }
 
@@ -92,6 +99,9 @@ export function worldOpts(map) {
     scan: !!map.scan,
     imu: map.imus.length > 0,
     ldrs: map.ldrs?.length || 0,
+    flames: map.flames?.length || 0,
+    fan: !!map.fan,
+    pen: !!map.pen,
   };
 }
 
@@ -145,6 +155,13 @@ export function scanAngle(sim, map) {
   const st = sim.states.get(map.scan);
   const deg = st?.angle ?? 90;
   return ((90 - deg) * Math.PI) / 180; // servo 0° → sağ, 180° → sol (üstten)
+}
+
+/** Robotun üstündeki eyleyiciler: fan dönüyor mu, kalem yerde mi (servo 45° ve altı = kalem aşağıda). */
+export function readActuators(world, sim, map, res) {
+  if (!world.act) return;
+  world.act.fan = !!map.fan && Math.abs(motorVolts(res, map.fan)) > 4;
+  if (map.pen) world.act.pen = (sim?.states.get(map.pen)?.angle ?? 90) <= 45;
 }
 
 /** Sensör değerlerini devre parçalarına yaz. Değişen varsa true. */
@@ -210,6 +227,12 @@ export function writeSensors(world, circuit, map, sim = null) {
       if (c) set(c, 'lux', lx);
     });
   }
+  if (map.flames?.length && world.flameSensors) {
+    world.flameSensors(map.flames.length).forEach((v, i) => {
+      const c = byId(map.flames[i]);
+      if (c) set(c, 'flame', v);
+    });
+  }
   if (map.bumpers?.length) {
     const b = world.bumpers();
     map.bumpers.forEach((id, i) => {
@@ -264,7 +287,10 @@ export function advanceWithRobot(sim, simDt, world, circuit, map, { chunk = 0.01
     if (res?.events?.length) events.push(...res.events);
     const ran = sim.time > tb ? sim.time - tb : h;
     if (world.isArm) world.step(ran, armAngles(sim, map));
-    else world.step(ran, motorVolts(res, map.left), motorVolts(res, map.right));
+    else {
+      readActuators(world, sim, map, res);
+      world.step(ran, motorVolts(res, map.left), motorVolts(res, map.right));
+    }
     writeEmf(world, circuit, map);
     if (writeSensors(world, circuit, map, sim)) sim.needSolve = true;
     rem -= h;

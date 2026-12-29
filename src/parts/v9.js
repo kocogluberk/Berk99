@@ -5,6 +5,11 @@ import { ledParams, LED_COLORS } from './semi.js';
 import { dip } from './digital.js';
 import { PARTS as BASIC } from './basic.js';
 
+// Fan akımı (A). 0 V'ta sıçrama olmamalı: röleyle ayrılmış fanın gerilimi birkaç µV çevresinde gezer ve
+// süreksiz bir eğride çözücü her adımda en çok yinelemeye kadar gidip gelir.
+const FAN_0 = softmax(-3.5, 0, 0.3);
+const fanAmps = (u) => (softmax(u - 3.5, 0, 0.3) - FAN_0) / 80 + u * 2.3e-4;
+
 export const row = (names, z = 0, x0 = null) => {
   const start = x0 ?? -Math.floor(names.length / 2) * 0.5;
   return names.map((name, i) => ({ x: start + i * 0.5, z, name }));
@@ -594,14 +599,14 @@ const MOTOR_POWER = [
       // fırçasız fan: ~4 V altında dönmez, üstünde ~80 Ω gibi
       stampNumeric(ctx, [a, b], (v) => {
         const u = v[0] - v[1];
-        const i = u > 0 ? (softmax(u - 3.5, 0, 0.3) + u * 0.02) / 80 : u / 5000;
+        const i = fanAmps(u);
         return [i, -i];
       });
     },
     nonlinear: true,
     report(c, st, S) {
       const u = S.v(0) - S.v(1);
-      const i = u > 0 ? (softmax(u - 3.5, 0, 0.3) + u * 0.02) / 80 : u / 5000;
+      const i = fanAmps(u);
       return {
         V: u,
         I: i,
