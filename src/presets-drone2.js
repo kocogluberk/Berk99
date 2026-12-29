@@ -179,7 +179,7 @@ export const MX_CODE = `// Motor mikseri (X düzeni): gaz + yatış + yunuslama 
 // M1 ve M3 saat yönünün tersine, M2 ve M4 saat yönünde döner.
 const int GAZ = A0, YATIS = A1, YUNUS = A2, SAPMA = A3;
 const int MOTOR[4] = {9, 6, 5, 10};            // M1, M2, M3, M4 (hepsi PWM ucu)
-const int DOYMA_LED = 7;
+const int DOYMA_LED = LED_BUILTIN;            // kartın üstündeki L LED'i (13)
 const int TAM = ${MX.tam}, BOSTA = ${MX.bosta};               // PWM sınırları; BOSTA: havada durmayan en küçük devir
 const float ETKI = ${MX.etki};                       // çubuk sonuna itilince motora eklenen PWM
 //                       yatış yunuslama sapma    (+: sağa yat, ileri eğil, sağa dön)
@@ -239,7 +239,6 @@ function mixer() {
   ledAt(k, '9', 'white', 4, -14, 'M1 ön sağ');
   ledAt(k, '5', 'white', -8, -9, 'M3 arka sol');
   ledAt(k, '6', 'white', 4, -9, 'M2 arka sağ');
-  ledAt(k, '7', 'red', 11, 4, 'Doyma');
   potAt(k, 'A0', MX.pots.gaz, -10, 10, 'Gaz');
   potAt(k, 'A1', MX.pots.yatis, -4, 10, 'Yatış');
   potAt(k, 'A2', MX.pots.yunus, 2, 10, 'Yunuslama');
@@ -247,9 +246,335 @@ function mixer() {
   return k.c;
 }
 
-//PARCA-3
+// ======================================================================================
+// G3. RC alıcı kanalı: darbe ölçümü ve failsafe (21.5)
+/** Verici kart gerçek bir alıcının kanal ucunu taklit eder; kablo bir anahtardan geçer (sinyal kesme). */
+export const RC = { min: 1000, max: 2000, kare: 20310, n: 16, kayip: 500, dipGaz: 1050, pot: 0 };
+RC.us = (pos) => 1000 + (adcOf(pos) * 1000) / 1023;
+RC.gaz = (us) => (us < RC.dipGaz ? 0 : Math.min(100, (us - 1000) / 10)); // %
+
+export const RC_TX = `// ALICI TAKLİDİ: gerçek bir RC alıcının tek kanalı gibi darbe üretir.
+// Çubuk (pot) 1000-2000 us'lik darbe genişliğine çevrilir; darbe yaklaşık 20 ms'de bir yinelenir.
+const int KANAL = 3, CUBUK = A0;
+const unsigned long KARE = ${RC.kare};       // us: iki darbenin başlangıcı arası
+unsigned long basla = 0;
+
+void setup() {
+  pinMode(KANAL, OUTPUT);
+}
+
+void loop() {
+  int us = 1000 + analogRead(CUBUK) * 1000L / 1023;
+  while (micros() - basla < KARE) { }  // sıradaki kareyi bekle
+  basla = micros();
+  digitalWrite(KANAL, HIGH);
+  delayMicroseconds(us);
+  digitalWrite(KANAL, LOW);
+}
+`;
+
+export const RC_CODE = `// UÇUŞ KARTI TARAFI: kanal darbesini kesmeyle ölç, gaza çevir; sinyal susarsa motoru durdur.
+// Darbe 1000 us = çubuk dipte, 2000 us = çubuk tepede. Kanal ucu D2 (kesme 0).
+// Döngüde delay() yok: bekleyen program darbenin kenarını geç görür.
+const int KANAL = 2, SINYAL_LED = 4, MOTOR = 5, ALARM_LED = 6, BUZZER = 8;
+const unsigned long KAYIP = ${RC.kayip};          // ms: bu kadar darbesiz kalırsa failsafe
+const int N = ${RC.n};                            // ortalaması alınan darbe sayısı (gerçek kartta 1-4 yeter)
+enum Durum { KILITLI, UCUS, FAILSAFE };
+Durum durum = KILITLI;
+
+volatile unsigned long yukselis = 0, genislik = 0;
+volatile bool yeni = false;
+int son[N];
+int sira = 0, dolu = 0;
+unsigned long sonDarbe = 0, sonYazi = 0;
+
+void kenar() {                              // D2'nin her değişiminde çalışır
+  if (digitalRead(KANAL) == HIGH) yukselis = micros();
+  else { genislik = micros() - yukselis; yeni = true; }
+}
+
+int ortalama() {
+  long top = 0;
+  for (int i = 0; i < dolu; i++) top += son[i];
+  return dolu ? top / dolu : 0;
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(KANAL, INPUT);
+  pinMode(SINYAL_LED, OUTPUT); pinMode(MOTOR, OUTPUT); pinMode(ALARM_LED, OUTPUT);
+  attachInterrupt(digitalPinToInterrupt(KANAL), kenar, CHANGE);
+}
+
+void loop() {
+  if (yeni) {
+    noInterrupts();                         // 4 baytlık sayı okunurken kesme araya girmesin
+    unsigned long g = genislik;
+    yeni = false;
+    interrupts();
+    if (g >= 900 && g <= 2100) {            // aralık dışı darbe parazittir, sayma
+      son[sira] = g;
+      sira = (sira + 1) % N;
+      if (dolu < N) dolu++;
+      sonDarbe = millis();
+    }
+  }
+  bool sinyal = dolu > 0 && millis() - sonDarbe < KAYIP;
+  int us = ortalama();
+  int gaz = us < ${RC.dipGaz} ? 0 : constrain((us - 1000) / 10, 0, 100);   // %; dipteki küçük oynamalar sıfır sayılır
+
+  if (!sinyal && durum == UCUS) {               // 1) sinyal kesildi: önce motoru durdur
+    durum = FAILSAFE;
+    dolu = 0; sira = 0;                         // eski darbeleri unut
+    Serial.println("FAILSAFE: sinyal yok, gaz kesildi");
+  }
+  else if (sinyal && dolu == N && gaz == 0 && durum != UCUS) {   // 2) sinyal var ve çubuk dipte: kilidi aç
+    durum = UCUS;
+    Serial.println("Hazir: gaz acilabilir");
+  }
+
+  analogWrite(MOTOR, durum == UCUS ? gaz * 255L / 100 : 0);
+  digitalWrite(SINYAL_LED, sinyal);
+  digitalWrite(ALARM_LED, durum == FAILSAFE);
+  if (durum == FAILSAFE) tone(BUZZER, 2000); else noTone(BUZZER);
+
+  if (millis() - sonYazi >= 100) {
+    sonYazi = millis();
+    Serial.print("us:"); Serial.print(us);
+    Serial.print(" gaz:"); Serial.print(gaz);
+    Serial.print(" durum:"); Serial.println(durum);   // 0 kilitli, 1 uçuş, 2 failsafe
+  }
+}
+`;
+
+function rcFailsafe() {
+  const k = board(RC_TX);
+  const { c, add, W, b: tx } = k;
+  tx.label = 'Alıcı taklidi';
+  const fc = add('uno', { code: RC_CODE }, { x: 26, z: 0 });
+  fc.label = 'Uçuş kartı';
+  const pot = potAt(k, 'A0', RC.pot, -4, 10, 'Gaz çubuğu');
+  pot.props.style = 'rotary';
+  const sw = add('switch', { closed: true }, { x: 13, z: -9 });
+  sw.label = 'Sinyal kablosu';
+  const rd = add('resistor', { resistance: 10000 }, { x: 18, z: -13 });
+  W(tx, '3', sw, 0, 'yellow');
+  W(sw, 1, fc, '2', 'yellow');
+  W(fc, '2', rd, 0, 'yellow');
+  W(rd, 1, fc, 'GND', 'black');
+  W(tx, 'GND', fc, 'GND', 'black');
+  ledAt(k, '4', 'green', 24, 10, 'Sinyal var', fc);
+  ledAt(k, '5', 'white', 31, 10, 'Motor gazı', fc);
+  ledAt(k, '6', 'red', 38, 10, 'Failsafe', fc);
+  const bz = add('buzzer', {}, { x: 38, z: -9 });
+  W(fc, '8', bz, '+', 'orange');
+  W(bz, '−', fc, 'GND', 'black');
+  return c;
+}
+
+// ======================================================================================
+// G4. Eve dönüş oku: GPS ile uzaklık ve kerteriz, pusulayla bağıl yön (21.6)
+/** Ev noktası (kodda), GPS modülünün başlangıç konumu, pusulanın okuduğu manyetik yön */
+export const RTH = { ev: [39.928, 32.86], gps: [39.9208, 32.8541], pusula: 80, sapma: 6, varis: 5, R: 6371000 };
+/** Haversine uzaklığı (m) ve ilk kerteriz (°, kuzeyden saat yönünde): kodun kullandığı formüller */
+RTH.uzak = ([e1, b1], [e2, b2] = RTH.ev) => {
+  const [de, db] = [(e2 - e1) / DEG, (b2 - b1) / DEG];
+  const a = Math.sin(de / 2) ** 2 + Math.cos(e1 / DEG) * Math.cos(e2 / DEG) * Math.sin(db / 2) ** 2;
+  return RTH.R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+RTH.kerteriz = ([e1, b1], [e2, b2] = RTH.ev) => {
+  const db = (b2 - b1) / DEG;
+  const y = Math.sin(db) * Math.cos(e2 / DEG);
+  const x = Math.cos(e1 / DEG) * Math.sin(e2 / DEG) - Math.sin(e1 / DEG) * Math.cos(e2 / DEG) * Math.cos(db);
+  return (Math.atan2(y, x) * DEG + 360) % 360;
+};
+/** Açıyı −180 … +180 aralığına sarar */
+export const sar180 = (a) => a - 360 * Math.ceil((a - 180) / 360);
+RTH.bagil = (konum, pusula) => sar180(RTH.kerteriz(konum) - (pusula + RTH.sapma));
+
+export const RTH_CODE = `// Eve dönüş oku: GPS "ev nerede" sorusunu, pusula "burnum nerede" sorusunu yanıtlar.
+//   bağıl yön = eve kerteriz - burun yönü     (+ sağda, - solda, 0 tam önde)
+// NEO-6M: TX -> 4 (modülün RX ucu boş). QMC5883L ve LCD: SDA -> A4, SCL -> A5. Servo -> 9. Buton -> 2.
+// Butona basınca bulunduğun nokta yeni ev olur (uçuş kartları bunu motorlar açılırken yapar).
+#include <SoftwareSerial.h>
+#include <TinyGPSPlus.h>
+#include <Wire.h>
+#include <QMC5883LCompass.h>
+#include <LiquidCrystal_I2C.h>
+#include <Servo.h>
+
+SoftwareSerial gpsSeri(4, 3);
+TinyGPSPlus gps;
+QMC5883LCompass pusula;
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+Servo ok;
+const int BUTON = 2;
+const float SAPMA = ${cf(RTH.sapma)};                 // manyetik sapma: Ankara'da yaklaşık ${RTH.sapma} derece doğu
+const float VARIS = ${cf(RTH.varis)};                 // m: bu yarıçapın içi "ev" sayılır
+double evEnlem = ${RTH.ev[0].toFixed(4)}, evBoylam = ${RTH.ev[1].toFixed(4)};
+const char* yonler[8] = {"K", "KD", "D", "GD", "G", "GB", "B", "KB"};
+unsigned long sonEkran = 0;
+
+double uzaklik(double e1, double b1, double e2, double b2) {     // m, haversine
+  double de = radians(e2 - e1), db = radians(b2 - b1);
+  double a = sq(sin(de / 2)) + cos(radians(e1)) * cos(radians(e2)) * sq(sin(db / 2));
+  return ${RTH.R}.0 * 2 * atan2(sqrt(a), sqrt(1 - a));
+}
+
+double kerteriz(double e1, double b1, double e2, double b2) {    // derece, kuzeyden saat yönünde
+  double db = radians(b2 - b1);
+  double y = sin(db) * cos(radians(e2));
+  double x = cos(radians(e1)) * sin(radians(e2)) - sin(radians(e1)) * cos(radians(e2)) * cos(db);
+  double k = degrees(atan2(y, x));
+  return k < 0 ? k + 360 : k;
+}
+
+float sar180(float a) {                                          // -180 ... +180
+  while (a > 180) a -= 360;
+  while (a <= -180) a += 360;
+  return a;
+}
+
+void setup() {
+  Serial.begin(115200);
+  gpsSeri.begin(9600);
+  Wire.begin();
+  pusula.init();
+  lcd.init(); lcd.backlight();
+  lcd.print("Uydu bekleniyor");
+  pinMode(BUTON, INPUT_PULLUP);
+  ok.attach(9);
+}
+
+void loop() {
+  while (gpsSeri.available() > 0) gps.encode(gpsSeri.read());
+  if (!gps.location.isValid()) return;                           // konum yoksa yön de yok
+  double enlem = gps.location.lat(), boylam = gps.location.lng();
+
+  if (digitalRead(BUTON) == LOW && gps.satellites.value() >= 6) {  // az uydu: konum güvenilmez
+    evEnlem = enlem; evBoylam = boylam;
+  }
+
+  if (millis() - sonEkran < 200) return;
+  sonEkran = millis();
+  pusula.read();
+  float burun = pusula.getAzimuth() + SAPMA;                     // gerçek kuzeye göre
+  double d = uzaklik(enlem, boylam, evEnlem, evBoylam);
+  float k = kerteriz(enlem, boylam, evEnlem, evBoylam);
+  float bagil = sar180(k - burun);
+  ok.write(90 - constrain(bagil, -90, 90));                      // arkadaki ev için ok sonuna dayanır
+
+  lcd.setCursor(0, 0);
+  lcd.print("Ev "); lcd.print(d, 0); lcd.print(" m "); lcd.print(yonler[(int)((k + 22.5) / 45) % 8]); lcd.print("      ");
+  lcd.setCursor(0, 1);
+  if (d < VARIS) lcd.print("EVDESIN         ");
+  else if (abs(bagil) < 10) lcd.print("DUZ GIT         ");
+  else {
+    lcd.print(bagil > 0 ? "SAGA DON " : "SOLA DON ");
+    lcd.print(abs(bagil), 0); lcd.print("     ");
+  }
+  Serial.print("uzaklik:"); Serial.print(d, 1);
+  Serial.print(" kerteriz:"); Serial.print(k, 1);
+  Serial.print(" bagil:"); Serial.println(bagil, 1);
+}
+`;
+
+function returnHome() {
+  const k = board(RTH_CODE);
+  const { c, add, W, b } = k;
+  const g = add('neo6m', { lat: RTH.gps[0], lon: RTH.gps[1] }, { x: -8, z: -10 });
+  g.label = 'GPS';
+  W(b, '5V', g, 'VCC', 'red');
+  W(b, 'GND', g, 'GND', 'black');
+  W(b, '4', g, 'TX', 'green');
+  i2cAt(k, 'qmc5883', -6, 10, { heading: RTH.pusula }, '3V3').label = 'Pusula';
+  i2cAt(k, 'lcd', 4, 11).label = 'Ekran';
+  servoAt(k, '9', 4, -10, 'Ev oku');
+  const bt = add('button', {}, { x: 12, z: -7 });
+  bt.label = 'Evi kaydet';
+  W(b, '2', bt, 0, 'white');
+  W(bt, 1, b, 'GND', 'black');
+  return c;
+}
+
+// ======================================================================================
+// G5. Burun yönü: manyetik sapma ve en kısa dönüş (21.12)
+export const HDG = { sapma: 6, tol: 4, pusula: 350, pot: 6 };
+HDG.hedef = (pos) => (adcOf(pos) * 359) / 1023;
+HDG.gercek = (m) => (((m + HDG.sapma) % 360) + 360) % 360;
+HDG.ham = (pos, m) => HDG.hedef(pos) - HDG.gercek(m);
+HDG.hata = (pos, m) => sar180(HDG.ham(pos, m));
+
+export const HDG_CODE = `// Burun yönü tutma: pusula manyetik kuzeyi ölçer, harita gerçek kuzeyi kullanır.
+//   gerçek yön = pusula + manyetik sapma (doğu +)       hata = hedef - gerçek yön, -180 ... +180 aralığına sarılı
+// QMC5883L: SDA -> A4, SCL -> A5, VCC -> 3,3 V. Hedef yön potu -> A0.
+// LED: 5 sola dön, 6 yönde, 7 sağa dön.
+#include <Wire.h>
+#include <QMC5883LCompass.h>
+
+QMC5883LCompass pusula;
+const int SOLA = 5, YONDE = 6, SAGA = 7;
+const float SAPMA = ${cf(HDG.sapma)};        // derece; Ankara'da yaklaşık ${HDG.sapma} doğu. Bulunduğun yer için tablodan bak
+const float TOLERANS = ${cf(HDG.tol)};     // derece: bu kadar yakınsa düzeltme yapma
+
+float sar360(float a) {             // 0 ... 360
+  while (a < 0) a += 360;
+  while (a >= 360) a -= 360;
+  return a;
+}
+
+float sar180(float a) {             // -180 ... +180
+  while (a > 180) a -= 360;
+  while (a <= -180) a += 360;
+  return a;
+}
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin();
+  pusula.init();
+  pinMode(SOLA, OUTPUT); pinMode(YONDE, OUTPUT); pinMode(SAGA, OUTPUT);
+}
+
+void loop() {
+  pusula.read();
+  float manyetik = pusula.getAzimuth();
+  float gercek = sar360(manyetik + SAPMA);
+  float hedef = analogRead(A0) * 359.0 / 1023;
+
+  float ham = hedef - gercek;       // 350'den 20'ye: -330 (uzun yol)
+  float hata = sar180(ham);         // 350'den 20'ye: +30  (kısa yol)
+
+  digitalWrite(SOLA, hata < -TOLERANS);
+  digitalWrite(SAGA, hata > TOLERANS);
+  digitalWrite(YONDE, abs(hata) <= TOLERANS);
+
+  Serial.print("pusula:"); Serial.print(manyetik, 0);
+  Serial.print(" gercek:"); Serial.print(gercek, 0);
+  Serial.print(" hedef:"); Serial.print(hedef, 0);
+  Serial.print(" ham:"); Serial.print(ham, 0);
+  Serial.print(" hata:"); Serial.println(hata, 1);
+  delay(200);
+}
+`;
+
+function headingHold() {
+  const k = board(HDG_CODE);
+  i2cAt(k, 'qmc5883', 4, 10, { heading: HDG.pusula }, '3V3').label = 'Pusula';
+  const p = potAt(k, 'A0', HDG.pot, -6, 10, 'Hedef yön');
+  p.props.style = 'rotary';
+  ledAt(k, '5', 'yellow', -9, -9, 'Sola dön');
+  ledAt(k, '6', 'green', -2, -9, 'Yönde');
+  ledAt(k, '7', 'blue', 5, -9, 'Sağa dön');
+  return k.c;
+}
+
+//PARCA-6
 
 export const PROJECTS = [
   { group: GDR, name: 'Tümler filtre: jiroskop ile ivmeölçeri birleştir (MPU6050)', build: complementary },
   { group: GDR, name: 'Motor mikseri: gaz, yatış, yunuslama ve sapmadan dört motora', build: mixer },
+  { group: GDR, name: 'RC alıcı kanalı okuma ve failsafe (1000–2000 µs)', build: rcFailsafe },
+  { group: GDR, name: 'Eve dönüş oku: GPS uzaklığı ve pusulaya göre yön', build: returnHome },
+  { group: GDR, name: 'Pusula ile burun yönü: sapma düzeltmesi ve en kısa dönüş', build: headingHold },
 ];

@@ -515,7 +515,7 @@ export default {
       { at: 'yukBirak();', n: 3, t: 'İpi bırak, eve dön', d: 'Paket yerdeyken ip gevşektir, bırakınca drone zıplamaz ve paket düşmez. Yük kalmadığı için artık hızlı uçulabilir.' },
     ],
     dene: [
-      { t: 'Acele et', find: 'hizAyarla(2);', to: 'hizAyarla(6);', d: 'Drone daha uzun süre hızlanır ve daha sert fren yapar. Uçuş kısalacak sanırsın; kazandığın süreyi sallanmanın dinmesini bekleyerek geri verirsin.', olc: 'En büyük salınım 18°’den 35°’ye, süre 54,7 s’den 56,1 s’ye çıktı; puan 90.' },
+      { t: 'Acele et', find: 'hizAyarla(2);', to: 'hizAyarla(6);', d: 'Drone daha uzun süre hızlanır ve daha sert fren yapar. Bu koşuda uçuş kısalmadı: yolda kazanılan süre, sallanmanın dinmesini beklerken geri gitti.', olc: 'En büyük salınım 18°’den 35°’ye, süre 54,7 s’den 56,1 s’ye çıktı; puan 90.' },
       { t: 'Çok yavaş uç', find: 'hizAyarla(2);', to: 'hizAyarla(1);', d: 'Hızlanma ve fren küçülür, paket neredeyse düz asılı gider. Bedeli biraz zaman ve pildir.', olc: 'En büyük salınım 10°, puan 100; süre 60,1 s, pil 111 mAh (ilk kodda 101 mAh).' },
       { t: 'Alçalmadan bırak', find: 'while (!yukYerde() && h > 2.5)', to: 'while (false)', d: 'Alçalma döngüsü atlanır, ip 6 m’de açılır. Paket yaklaşık 3 m’den serbest düşer.', olc: 'Paket yere 5,7 m/s ile çarptı (ilk kodda 0,5 m/s), puan 60, görev başarısız.' },
       { t: 'İpten alçak uç', find: 'const float H = 6;', to: 'const float H = 2.5;', d: 'Drone 2,5 m’de, ip 3 m. Paket yerden kesilmez; drone onu 18 m boyunca yerde sürükler ve ip çapraz gerilir.', olc: 'En büyük salınım 48°, puan 90. Paket alana vardı ama gerçekte yolda parçalanırdı.' },
