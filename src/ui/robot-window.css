@@ -48,7 +48,7 @@
   .rw-card { height: 100dvh; }
   .rw-body, .rw-body.wide { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 40%) minmax(0, 1fr); }
   .rw-side { max-height: none; }
-  .rw-body.wide .rw-hud span:nth-child(n + 4) { display: none; }
+  .rw-hud span:not(.k) { display: none; }
   .rw-body.coding { grid-template-rows: minmax(0, 31%) minmax(0, 1fr); }
   .rw-card .modal-head { padding-block: 8px; }
   .rw-card .modal-head { align-items: center; }
@@ -67,6 +67,8 @@
 :root.aland .rw-bar > button { font-size: 0; width: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 :root.aland .rw-bar > button .ico { width: 17px; height: 17px; margin: 0; }
 :root.aland .rw-bar .rw-seg button { min-height: 40px; padding: 0 9px; font-size: 13px; }
-:root.aland .rw-body.wide .rw-hud span:nth-child(n + 4) { display: none; }
+:root.aland .rw-hud span:not(.k) { display: none; }
 :root.md3 .rw-tabs button { min-height: 44px; }
 :root.md3 .rw-chip { border-radius: 12px; }
+.rw-side .rw-list { margin-block: 10px 8px; }
+.rw-side .rw-field + .rw-field { margin-top: 8px; }

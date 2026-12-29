@@ -7,6 +7,7 @@ import { projectMediaSlot, fillProjectMedia } from '../content/ui.js';
 import { loadProjectLab } from '../labs/index.js';
 import { steps } from '../labs/num.js';
 import { ICON } from './icons.js';
+import { t as tr, lang } from '../i18n.js';
 
 const FAV_KEY = 'devre3b.favProjects';
 const RECENT_KEY = 'devre3b.recentProjects';
@@ -201,7 +202,7 @@ export function initProjectsPanel(root, o) {
   }
 
   function renderGroups() {
-    const list = filterProjects(o.projects, { q: st.q, lvl: st.lvl, board: st.board, favs: st.fav ? favs : null });
+    const list = filterProjects(o.projects, { q: st.q, lvl: st.lvl, board: st.board, favs: st.fav ? favs : null, tr: lang() === 'en' ? tr : null });
     $('.pj-count').textContent = `${list.length} / ${o.projects.length} proje`;
     const filtering = !!(st.q || st.lvl || st.board !== 'all' || st.fav);
     const html = groups

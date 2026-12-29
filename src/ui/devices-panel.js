@@ -5,6 +5,7 @@ import { getPart, hasPart } from '../parts/index.js';
 import { whenVisible } from './part-thumbs.js';
 import { ICON } from './icons.js';
 import { art } from './menu-art.js';
+import { t as tr, lang } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KEY = 'devre3b.devicesOpen';
@@ -83,7 +84,7 @@ export function initDevicesPanel(root, o) {
   }
 
   function listView() {
-    const list = filterDevices(DEVICES, { q: st.q, cat: st.cat });
+    const list = filterDevices(DEVICES, { q: st.q, cat: st.cat, tr: lang() === 'en' ? tr : null });
     count.textContent = `${list.length} / ${DEVICES.length}`;
     if (!list.length) return `<p class="hint dv-empty">${esc(t('Aramana uyan cihaz yok.'))}</p>`;
     return `<div class="dv-grid">${list

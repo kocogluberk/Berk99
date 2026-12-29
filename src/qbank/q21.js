@@ -1,6 +1,7 @@
 // src/qbank/q21.js — Seviye 21 (Drone) soru bankası.
 // Bütün sayılar aşağıdaki sabitlerden ve küçük hesap fonksiyonlarından üretilir; verify ikinci bir yoldan denetler.
 import { plot } from '../lessons/kit.js';
+import { OLC21, D21H, gsd21, adim21, aralik21, turBoyu21, enYakin21, ikiOpt21 } from '../lessons/l21.js';
 
 const fmt = (x, d = 2) => x.toFixed(d).replace('.', ',').replace('-', '−');
 /** Tam sayı; beş ve daha çok basamakta binlik boşluğu (29 400). */
@@ -2787,7 +2788,273 @@ const L_IKMAL = {
   ],
 };
 
+// ------------------------------------------------------------------ 21.17 Fotoğraf haritalama
+const HA21 = (() => {
+  const o = OLC21.harita;
+  const g = { h: 25, s: 23.5, f: 24, n: 6000 };
+  g.W = (g.h * g.s) / g.f;
+  g.gsd = (g.W * 1000) / g.n;
+  const p = { W: 60, D: 45, h: 11, onde: 0.75, yanda: 0.6, v: 5 };
+  p.adim = adim21(p.h, p.onde);
+  p.aralik = aralik21(p.h, p.yanda);
+  p.serit = Math.floor(p.D / p.aralik) + 1;
+  p.kare = Math.floor(p.W / p.adim) + 1;
+  p.top = p.serit * p.kare;
+  p.yol = p.serit * p.W + (p.serit - 1) * (p.D / p.serit);
+  p.t = p.yol / p.v;
+  const h2 = { h1: 10, h2: 6 };
+  h2.k = (h2.h1 / h2.h2) ** 2;
+  const y = { h: 10, B: 2.4 };
+  y.dz = (y.h / y.B) * gsd21(y.h);
+  const m = { h: 9, onde: 0.8, tk: 0.5 };
+  m.adim = adim21(m.h, m.onde);
+  m.v = m.adim / m.tk;
+  const b = { bina: 6, h: 10, onde: 0.7 };
+  b.adim = adim21(b.h, b.onde);
+  b.iz = D21H.kg * (b.h - b.bina);
+  b.p = 1 - b.adim / b.iz;
+  return { o, g, p, h2, y, m, b };
+})();
+
+const L_HARITA = {
+  id: 'l21-harita',
+  intro: [
+    { h: 'Bir kareden haritaya' },
+    { p: 'Aşağı bakan kamera yerde bir dikdörtgen görür (**iz**). Işık merceğin merkezinden düz geçer; üstteki ve alttaki üçgenler benzerdir. İzin boyu yükseklikle doğru orantılı büyür. Bir pikselin yerde kapladığı boya **yer örnekleme aralığı** (GSD) denir ve haritanın ayrıntısını o belirler.' },
+    { formula: 'W = h · s / f        GSD = h · s / (f · N)', where: 'h: yükseklik, s: algılayıcının boyu, f: odak uzaklığı, N: o yöndeki piksel sayısı. Görevin kamerasında iz gidiş yönünde 0,8·h, yana 1,2·h’dir.' },
+    { h: 'Bindirme' },
+    { p: 'Yükseklik, bir noktanın farklı yerlerden çekilmiş kareler arasındaki kaymasından bulunur. Tek kare yalnız yönü verir; üçüncü kare yanlış eşleşmeleri ayıklar. Bu yüzden kareler hem önde hem yanda üst üste bindirilir. p bindirme payıysa her karede yalnız (1 − p) kadar yeni yer görülür.' },
+    { formula: 'adım = 0,8·h·(1 − p_önde)        aralık = 1,2·h·(1 − p_yanda)        görüş = 1 / (1 − p_önde)', where: 'adım: iki kare arasındaki yol, aralık: iki şerit arasındaki uzaklık, görüş: bir noktanın aynı şeritte göründüğü kare sayısı' },
+    { table: { head: ['Önde bindirme', 'kare', 'alanın 3 karede görülen payı'], rows: ['0.0', '0.30', '0.60', '0.80'].map((k) => [fmt(Number(k)), String(HA21.o.onde[k].n), `%${fmt(HA21.o.onde[k].c3, 0)}`]) } },
+    { p: 'Tablo simülasyonda ölçüldü (10 m, yanda 0,55). Yan bindirme şerit sayısını, o da süreyi belirler. Gerçek haritalamada yan bindirmenin asıl işi şeritleri ortak noktalarla birbirine bağlamaktır; görev yalnız görüş saydığı için bunu ölçmez.' },
+    { box: 'mistake', text: 'Kamerayı zamana göre tetiklemek (hız değişince bindirme de değişir) ve yüksekliği tam sınıra koymak (irtifa birkaç santimetre oynar, karelerin yarısı sayılmaz).' },
+    { recap: ['Yükseklik iki katına çıkarsa piksel boyu iki, alan başına kare sayısı dörtte bir olur.', 'Üç görüş için tek şeritte p ≥ 2/3 gerekir; komşu şerit bu koşulu hafifletir.', 'Tetik yola bağlanır: adım metrede bir kare.'] },
+  ],
+  questions: [
+    {
+      kind: 'kavram', diff: 1,
+      q: '3B model çıkarırken bir nokta neden tek fotoğrafta görülmekle yetinmez? İkinci ve üçüncü fotoğrafın işini ayrı ayrı yaz.',
+      hint: 'Tek gözle uzaklık kestirmeyi dene.',
+      solution: ['Tek fotoğraf, noktanın hangi yönde olduğunu verir. O yön boyunca nokta yakın da olabilir uzak da: uzaklık bilinmez.', 'İkinci fotoğraf başka bir yerden çekilir. İki yönün kesiştiği yer noktanın konumudur. Yüksek nokta iki kare arasında daha çok kayar.', 'Üçüncü fotoğraf sağlamadır: iki karedeki eşleştirme yanlışsa üç yön aynı noktada kesişmez ve hata fark edilir.'],
+      answer: 'İkinci kare uzaklığı verir, üçüncü kare eşleştirmeyi doğrular.',
+    },
+    {
+      kind: 'hesap', diff: 1,
+      q: `Başka bir drone’un kamerası ${fmt(HA21.g.s, 1)} mm genişliğinde bir algılayıcı, ${HA21.g.f} mm odaklı bir mercek ve ${bin(HA21.g.n)} piksel genişliğe sahip. ${HA21.g.h} m’den bir karenin yerdeki genişliğini ve GSD’yi bul.`,
+      hint: 'Önce iz, sonra piksel sayısına böl.',
+      solution: [`W = h·s/f = ${HA21.g.h} · ${fmt(HA21.g.s, 1)} / ${HA21.g.f} = ${fmt(HA21.g.W, 1)} m.`, `GSD = ${bin(HA21.g.W * 1000)} mm / ${bin(HA21.g.n)} = ${fmt(HA21.g.gsd)} mm.`],
+      answer: `W ≈ ${fmt(HA21.g.W, 1)} m, GSD ≈ ${fmt(HA21.g.gsd, 1)} mm`,
+      verify: [[HA21.g.gsd, 4.0799, 0.001]],
+    },
+    {
+      kind: 'hesap', diff: 1,
+      q: 'Görevin kamerasıyla **9 m**’den, önde **%80** bindirmeyle uçuyorsun. Kaç metrede bir kare çekmelisin? Bir nokta aynı şeritte kaç karede görünür?',
+      solution: [`Kare boyu 0,8 · 9 = 7,2 m. Yeni bölüm %20: 7,2 · 0,2 = ${fmt(HA21.m.adim)} m.`, 'Görüş sayısı = 1 / (1 − 0,8) = 5.'],
+      answer: `${fmt(HA21.m.adim)} m’de bir; 5 kare`,
+      verify: [[HA21.m.adim, 7.2 / 5, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Kamera art arda iki kareyi en az **${fmt(HA21.m.tk, 1)} s** arayla kaydedebiliyor. Bir önceki sorudaki plan için en yüksek uçuş hızı nedir? Hızı artırmak istersen hangi iki sayıyı değiştirebilirsin, bedeli ne olur?`,
+      given: ['v = adım / süre'],
+      solution: [`v = ${fmt(HA21.m.adim)} / ${fmt(HA21.m.tk, 1)} = ${fmt(HA21.m.v)} m/s.`, 'Adımı büyütmek için ya bindirme azaltılır (bir nokta daha az karede görünür) ya da yükseklik artırılır (piksel yerde büyür, ayrıntı azalır).'],
+      answer: `${fmt(HA21.m.v)} m/s; bindirmeden ya da ayrıntıdan vazgeçilir`,
+      verify: [[HA21.m.v * HA21.m.tk * 5, 7.2, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `${HA21.p.W} × ${HA21.p.D} m’lik bir tarla ${HA21.p.h} m’den, önde 0,75 ve yanda 0,60 bindirmeyle taranacak. Şeritler uzun kenar boyunca. Şerit sayısını, toplam kareyi ve ${HA21.p.v} m/s ile yaklaşık tarama süresini bul (şeritler alanı eşit bölsün, dönüşlerdeki yavaşlamayı sayma).`,
+      given: ['şerit = (int)(derinlik / aralık) + 1', 'şerit başına kare = (int)(uzunluk / adım) + 1'],
+      solution: [`adım = 0,8 · ${HA21.p.h} · 0,25 = ${fmt(HA21.p.adim)} m; aralık = 1,2 · ${HA21.p.h} · 0,4 = ${fmt(HA21.p.aralik)} m.`, `Şerit: ${HA21.p.D} / ${fmt(HA21.p.aralik)} = ${fmt(HA21.p.D / HA21.p.aralik, 1)} → ${HA21.p.serit}. Şerit başına kare: ${HA21.p.W} / ${fmt(HA21.p.adim)} = ${fmt(HA21.p.W / HA21.p.adim, 1)} → ${HA21.p.kare}.`, `Toplam ${HA21.p.serit} · ${HA21.p.kare} = ${HA21.p.top} kare.`, `Yol: ${HA21.p.serit} · ${HA21.p.W} + ${HA21.p.serit - 1} · ${fmt(HA21.p.D / HA21.p.serit)} = ${fmt(HA21.p.yol, 0)} m; süre ≈ ${fmt(HA21.p.t, 0)} s.`],
+      answer: `${HA21.p.serit} şerit, ${HA21.p.top} kare, ≈ ${fmt(HA21.p.t, 0)} s (gerçekte dönüşler yüzünden daha uzun)`,
+      verify: [[HA21.p.top, 9 * 28, 1e-9], [HA21.p.t, (540 + 40) / 5, 1e-6]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Uçuş yüksekliği ${HA21.h2.h1} m’den ${HA21.h2.h2} m’ye iner, bindirmeler aynı kalırsa GSD ve alan başına kare sayısı kaç katına çıkar ya da iner?`,
+      solution: [`GSD yükseklikle doğru orantılı: ${HA21.h2.h2} / ${HA21.h2.h1} = ${fmt(HA21.h2.h2 / HA21.h2.h1, 1)} katı (daha ince ayrıntı).`, `Adım da aralık da ${fmt(HA21.h2.h2 / HA21.h2.h1, 1)} katına iner. Kare sayısı 1 / (0,6 · 0,6) = ${fmt(HA21.h2.k)} katına çıkar.`],
+      answer: `GSD 0,6 katı; kare sayısı ≈ ${fmt(HA21.h2.k, 1)} katı`,
+      verify: [[HA21.h2.k, 1 / (adim21(6, 0.7) / adim21(10, 0.7)) / (aralik21(6, 0.5) / aralik21(10, 0.5)), 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 3,
+      q: `Drone ${HA21.b.h} m’den, önde %70 bindirmeyle uçuyor. Alanda **${HA21.b.bina} m** yüksekliğinde bir bina var. Çatıda gerçek bindirme yüzde kaçtır? Çatıdaki bir nokta aynı şeritte kaç karede görünür?`,
+      hint: 'Çatı kameraya daha yakın: iz orada küçülür, adım ise aynı kalır.',
+      solution: [`Adım yere göre seçilmiş: 0,8 · 10 · 0,3 = ${fmt(HA21.b.adim, 1)} m.`, `Çatıya uzaklık ${HA21.b.h} − ${HA21.b.bina} = ${HA21.b.h - HA21.b.bina} m; oradaki kare boyu 0,8 · 4 = ${fmt(HA21.b.iz, 1)} m.`, `Bindirme = 1 − ${fmt(HA21.b.adim, 1)} / ${fmt(HA21.b.iz, 1)} = %${fmt(HA21.b.p * 100, 0)}.`, `Görüş = 3,2 / 2,4 = ${fmt(1 / (1 - HA21.b.p), 1)}: çatı aynı şeritte çoğunlukla tek karede görünür ve modelde bozulur.`],
+      answer: `≈ %${fmt(HA21.b.p * 100, 0)} bindirme, ortalama ${fmt(1 / (1 - HA21.b.p), 1)} kare`,
+      verify: [[HA21.b.p, 0.25, 1e-9]],
+    },
+    {
+      kind: 'turetme', diff: 3,
+      q: `Kamera B kadar ilerleyip iki kare çekiyor. h metre aşağıdaki bir noktanın görüntüdeki kayması d = f·B/h’dir. Kaymayı bir piksel yanlış ölçmenin yükseklikte yaklaşık (h/B)·GSD kadar hata yaptığını göster. h = ${HA21.y.h} m, B = ${fmt(HA21.y.B, 1)} m ve GSD = ${fmt(gsd21(10))} mm için hesapla.`,
+      hint: 'd’nin h’ye göre türevini al; GSD = h·(piksel boyu)/f.',
+      solution: ['d = f·B/h → |Δd| = (f·B/h²)·Δh.', 'Buradan Δh = (h²/(f·B))·Δd.', 'Δd bir piksel boyu (a) ise h·a/f = GSD’dir. Δh = (h/B)·(h·a/f) = (h/B)·GSD.', `Sayılar: (${HA21.y.h} / ${fmt(HA21.y.B, 1)}) · ${fmt(gsd21(10))} = ${fmt(HA21.y.dz, 1)} mm.`, 'Taban B küçüldükçe hata büyür. Çok yüksek bindirme bu yüzden tek bir çift için iyi değildir; yazılım birkaç kare aralıklı çiftleri de kullanır.'],
+      answer: `Δh ≈ (h/B)·GSD ≈ ${fmt(HA21.y.dz, 1)} mm`,
+      verify: [[HA21.y.dz, ((10 / 2.4) * 12000) / 5472, 0.001]],
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: `Önde bindirmeyi 0,30’dan 0,45’e çıkarmak kare sayısını yalnız ${HA21.o.onde['0.30'].n}’ten ${HA21.o.onde['0.45'].n}’e çıkardı, ama üç karede görülen alanın payı %${fmt(HA21.o.onde['0.30'].c3, 0)} iken %${fmt(HA21.o.onde['0.45'].c3, 0)} oldu. 0,60’tan 0,80’e çıkarmak ise kareyi iki katına çıkarıp yalnız birkaç puan kazandırdı. Bu iki davranışı açıkla.`,
+      hint: 'Her noktayı ortalama iki şerit görüyor. Şerit başına kaç görüş gerekir?',
+      solution: ['Şeritler yanda yarıdan çok bindiği için noktaların çoğu iki şeritte görünür. İki şeritte toplam üç görüş için şerit başına 1,5 görüş gerekir: 1/(1 − p) = 1,5 → p ≈ 0,33.', '0,30 bu eşiğin hemen altında, 0,45 üstündedir. Eşiği geçince alanın büyük bölümü birden üç görüşe ulaşır.', '0,60’tan sonra alanın neredeyse tamamı zaten üç görüşü geçmiştir. Eklenen kareler sayıyı 5’ten 10’a çıkarır, ama “en az üç” ölçütü bunu görmez. Kazanç yalnız kenarlardaki son birkaç hücredir.'],
+      answer: 'Üç görüş bir eşik ölçütüdür: iki şeritle eşik p ≈ 0,33’tür. Eşiğin yakınında küçük artış çok, üstünde ise az kazandırır.',
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: `Görev, yan bindirme 0,10 iken iki şeritle ${fmt(HA21.o.yanda['0.10'].t, 0)} saniyede geçiyor; 0,55 ile ${fmt(HA21.o.yanda['0.55'].t, 0)} saniye sürüyor. Arkadaşın “0,10 daha iyi, hem hızlı hem geçerli” diyor. Gerçek bir haritalama işi için ona iki gerekçeyle yanıt ver.`,
+      solution: ['Yazılım kareleri ortak noktalardan birbirine bağlar. İki şerit yalnız aralarındaki ortak banttan bağlanır. Şeritler 10 m aralıklı, kare 12 m geniş: ortak bant 2 m’dir. Bağ zayıfsa şeritler birbirine göre kayar ya da bükülür.', 'Drone rüzgârda yana oynar. İki şerit ters yönlere yarımşar metre kayarsa bandın yarısı gider; yüksek yapıların üstünde boşluk kalır.', 'Görev yalnız görüş sayısını ölçüyor. Ölçülmeyen bir özelliği görevden geçmek kanıtlamaz.'],
+      answer: 'Şeritler zayıf bağlanır ve küçük kaymalar boşluk bırakır; görev bunları ölçmediği için geçer.',
+    },
+    {
+      kind: 'kod', diff: 2,
+      q: 'Kamerayı süreye değil yola göre tetikleyen `void serit(float xa, float xb, float adim)` işlevini yaz. Drone şeridin başındadır; y = 0, yükseklik 10 m. İlk kare şeridin başında çekilsin.',
+      given: ['`yonel(x, y, h)`: hedefi verir, beklemez', '`konumX()`, `fotografCek()`, `bekle(ms)`'],
+      hint: 'Bir sonraki karenin yolunu bir değişkende tut.',
+      solution: ['Başla: `yonel(xb, 0, 10); float sonraki = 0; float L = abs(xb - xa);`', 'Döngü: `while (sonraki <= L + 0.1) { float yol = abs(konumX() - xa); if (yol >= sonraki - 0.2) { fotografCek(); sonraki += adim; } bekle(50); }`', '`sonraki` çekilecek karenin yoludur; 0’dan başladığı için ilk kare şeridin başındadır.', '0,2 m’lik erken pay, 50 ms’lik döngüde gidilen yolu karşılar.', '`abs` sayesinde işlev ters yönde de çalışır.'],
+      answer: 'Döngü: yol ≥ sonraki − 0,2 ise çek ve sonraki += adım.',
+    },
+    {
+      kind: 'tasarim', diff: 3,
+      q: 'Okulunun 80 × 50 m’lik bahçesinin 3B modelini çıkaracaksın. İçinde 7 m yüksekliğinde bir bina var. İstenen ayrıntı: piksel en çok 4 mm. Görevin kamerasını kullanarak yükseklik, iki bindirme, şerit yönü ve hız seç; her seçimi gerekçelendir. (Uçuş izni ve insanların olmadığı bir saat ayrıca gerekir.)',
+      hint: 'Önce GSD’den en büyük yüksekliği bul, sonra çatıdaki bindirmeyi denetle.',
+      solution: [`Yükseklik: GSD = ${fmt(gsd21(1), 3)} mm · h ≤ 4 mm → h ≤ ${fmt(4 / gsd21(1), 1)} m. Sınıra pay bırak: 17 m seç (GSD ≈ ${fmt(gsd21(17), 1)} mm).`, `Çatı kameraya 10 m uzaktadır. Çatıda %67 bindirme istenirse adım ≤ 0,8 · 10 · 0,33 ≈ 2,7 m olmalı. Yere göre bu 1 − 2,7 / 13,6 = %80 önde bindirme demektir.`, 'Yan bindirme: çatıda %40 kalsın → aralık = 1,2 · 10 · 0,6 = 7,2 m; yere göre 1 − 7,2 / 20,4 ≈ %65.', 'Şeritler 80 m’lik kenar boyunca: dönüş sayısı az olur. Şerit: 50 / 7,2 → 7.', 'Hız: kare aralığı 2,7 / v. Kamera 0,7 s’de bir kaydedebiliyorsa v ≤ 3,9 m/s; bulanıklık için poz süresi 1 pikseli geçmesin: 3,7 mm / 3,9 m/s ≈ 1/1000 s.', 'Duvarlar aşağı bakan kamerayla az görünür; bina çevresinde eğik kamerayla bir tur eklemek modeli düzeltir.'],
+      answer: 'Örnek: 17 m, önde ≈ %80, yanda ≈ %65, uzun kenar boyunca 7 şerit, ≈ 3,9 m/s. Ölçüt: seçimler çatıya göre denetlenmiş ve gerekçelendirilmiş olmalı.',
+    },
+  ],
+};
+
+// ------------------------------------------------------------------ 21.18 En kısa tur
+const EK = (() => {
+  const o = OLC21.dagitim;
+  const c = { P: [[0, 0], [0, 6], [8, 6], [8, 0]] };
+  c.L1 = turBoyu21(c.P, [0, 1, 2, 3]);
+  c.L2 = turBoyu21(c.P, [0, 2, 1, 3]);
+  const nn = { P: [[0, 0], [3, 0], [-4, 0], [12, 0], [-13, 0]] };
+  nn.L = turBoyu21(nn.P, enYakin21(nn.P));
+  nn.best = turBoyu21(nn.P, ikiOpt21(nn.P, enYakin21(nn.P)).t);
+  const v = (o.liste.yol - o.ornek.yol) / (o.liste.t - o.ornek.t);
+  const s = (o.ornek.t - o.ornek.yol / v) / 7;
+  const tm = { L: 240, n: 10, v: 5, s: 12 };
+  tm.T = tm.L / tm.v + tm.n * tm.s;
+  tm.T1 = (tm.L * 0.8) / tm.v + tm.n * tm.s;
+  tm.T2 = tm.L / tm.v + tm.n * (tm.s - 3);
+  const y = { m: 1.5, p: 0.4, n: 3 };
+  y.k = ((y.m + y.n * y.p) / y.m) ** 1.5;
+  const b = { mah: 5000, pay: 0.7, I: 18, tur: 150 };
+  b.sn = (b.mah * b.pay * 3.6) / b.I;
+  b.n = Math.floor(b.sn / b.tur);
+  const f12 = [...Array(12).keys()].reduce((x, i) => x * (i + 1), 1);
+  return { o, c, nn, v, s, tm, y, b, f12 };
+})();
+
+const L_ENKISA = {
+  id: 'l21-enkisa',
+  intro: [
+    { h: 'Hangi sırayla gezmeli?' },
+    { p: 'n durağı bir kez gezip eve dönen en kısa turu bulmaya **gezgin satıcı problemi** denir. Olası sıra sayısı n! kadardır: 7 durakta 5040, 15 durakta yaklaşık 1,3 trilyon. Az durakta hepsi denenir; çok durakta önce hızlı bir başlangıç turu kurulur, sonra düzeltilir.' },
+    { h: 'İki yöntem' },
+    { p: '**En yakın komşu** hep en yakındaki gidilmemiş durağa gider. Hızlıdır ama açgözlüdür: arkada kalan bir durağa sonradan uzun yoldan dönülür. **2-opt** turun bir parçasını ters çevirir; tur kısaldıysa saklar, kısalmadıysa geri çevirir. Hiçbir çevirme işe yaramayınca durur.' },
+    { formula: 'A–B ve C–D kesişiyorsa: AB + CD > AD + CB', where: 'üçgen eşitsizliğinin sonucu: kesişen bir tur en kısa olamaz' },
+    { table: { head: ['1000 rastgele küme, 7 durak', 'en kısaya oranı', 'en kısayı bulma'], rows: [['en yakın komşu', fmt(EK.o.rast.nn), `%${fmt(EK.o.rast.nnTam * 100, 0)}`], ['+ 2-opt', fmt(EK.o.rast.opt, 3), `%${fmt(EK.o.rast.optTam * 100, 0)}`]] } },
+    { h: 'Süre ve pil' },
+    { formula: 'T = L / v + n · t_durak        P ∝ m^1,5', where: `görevde ölçülen değerler: v ≈ ${fmt(EK.v, 1)} m/s, t_durak ≈ ${fmt(EK.s, 1)} s. Yük arttıkça havada kalma gücü kütlenin 1,5’inci kuvvetiyle artar.` },
+    { box: 'mistake', text: 'Tur boyuna eve dönüşü katmamak; tek bir durak kümesinde işe yarayan yöntemi her yerde iyi sanmak; sürenin çoğu durakta geçerken yalnız yolu kısaltmaya uğraşmak.' },
+    { recap: ['n! çok hızlı büyür: her yeni durak sayıyı n ile çarpar.', '2-opt yerel en iyide durabilir.', 'Önce sürenin en büyük parçasını bul, sonra onu küçült.', 'Ağır yükü yolun başında bırakmak pil kazandırır.'] },
+  ],
+  questions: [
+    {
+      kind: 'kavram', diff: 1,
+      q: 'En yakın komşu yöntemine neden “açgözlü” denir? Kötü sonuç verdiği bir durak dizilişini tarif et.',
+      hint: 'Evin iki yanında duraklar düşün.',
+      solution: ['Her adımda yalnız o anki en kısa yola bakar; bu seçimin sonraki adımları nasıl etkileyeceğini hesaplamaz.', 'Evin iki yanına dizilmiş duraklarda yöntem bir sağa bir sola geçebilir ya da bir yandaki durağı atlayıp en sona bırakır. Sonunda o durak için bütün alanı bir kez daha geçer.', 'Seçimler tek tek en iyidir, toplam en iyi değildir.'],
+      answer: 'Yalnız bir sonraki adımı en iyiler; ev iki kümenin arasındaysa geride durak bırakıp uzaktan döner.',
+    },
+    {
+      kind: 'hesap', diff: 1,
+      q: 'On iki durağın bütün sıraları saniyede **2 milyon** tur ölçen bir bilgisayarla denenecek. Kaç saniye sürer? On üçüncü durak eklenirse?',
+      solution: [`12! = ${bin(EK.f12)}.`, `${bin(EK.f12)} / 2 000 000 = ${fmt(EK.f12 / 2e6, 0)} s ≈ 4 dakika.`, `13 durakta 13 katı: ${fmt((EK.f12 * 13) / 2e6 / 60, 0)} dakika.`],
+      answer: `≈ ${fmt(EK.f12 / 2e6, 0)} s; 13 durakta ≈ ${fmt((EK.f12 * 13) / 2e6 / 60, 0)} dk`,
+      verify: [[EK.f12, 479001600, 1e-12]],
+    },
+    {
+      kind: 'hesap', diff: 1,
+      q: 'Ev (0, 0); duraklar A(0, 6), B(8, 6), C(8, 0) metre. **ev → A → B → C → ev** ve **ev → B → A → C → ev** turlarının boylarını hesapla. Hangisinde yollar kesişiyor?',
+      solution: ['Birinci tur dikdörtgenin çevresidir: 6 + 8 + 6 + 8 = 28 m.', 'İkinci tur: ev–B köşegen √(8² + 6²) = 10, B–A 8, A–C köşegen 10, C–ev 8. Toplam 36 m.', 'İki köşegen dikdörtgenin ortasında kesişir. Çaprazı açmak 8 m kazandırır.'],
+      answer: '28 m ve 36 m; ikincisi kesişiyor',
+      verify: [[EK.c.L1, 28, 1e-9], [EK.c.L2, 36, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Duraklar düz bir yol üstünde: ev 0, duraklar +3, −4, +12 ve −13 m. En yakın komşu turunu adım adım yaz, uzunluğunu bul ve en kısa turla karşılaştır.',
+      hint: 'Düz yolda en kısa tur her iki uca bir kez gidip dönmektir.',
+      solution: ['0 → +3 (3) → −4 (7) → −13 (9) → +12 (25) → 0 (12).', `Toplam 3 + 7 + 9 + 25 + 12 = ${fmt(EK.nn.L, 0)} m.`, 'En kısa: 2 · 12 + 2 · 13 = 50 m.', `Fark ${fmt(EK.nn.L - 50, 0)} m, %${fmt((EK.nn.L / 50 - 1) * 100, 0)}.`],
+      answer: `${fmt(EK.nn.L, 0)} m; en kısa 50 m`,
+      verify: [[EK.nn.L, 56, 1e-9], [EK.nn.best, 50, 1e-9]],
+    },
+    {
+      kind: 'turetme', diff: 3,
+      q: 'A–B ve C–D yolları bir X noktasında kesişiyor. AB + CD > AD + CB olduğunu göster. Bundan “en kısa tur kendini kesmez” sonucu nasıl çıkar? Üç nokta bir doğru üzerindeyse ne değişir?',
+      hint: 'AXD ve CXB üçgenleri.',
+      solution: ['X, AB’nin üstündedir: AB = AX + XB. Aynı biçimde CD = CX + XD.', 'AXD üçgeninde AX + XD > AD. CXB üçgeninde CX + XB > CB.', 'Topla: AX + XB + CX + XD > AD + CB, yani AB + CD > AD + CB.', 'Turda kesişme varsa bu iki yol yerine A–D ve C–B konur (aradaki parça ters çevrilir). Tur hâlâ bütün durakları gezer ama daha kısadır. Öyleyse kesişen tur en kısa olamaz.', 'Noktalar aynı doğru üzerindeyse üçgen düzleşir ve > yerine ≥ gelir: iki tur eşit uzunlukta olabilir.'],
+      answer: 'Üçgen eşitsizliği iki kez yazılıp toplanır; kesişmeyi açmak turu kısaltır.',
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Bir dağıtımda yol ${EK.tm.L} m, hız ${EK.tm.v} m/s, ${EK.tm.n} durak var ve her durak ${EK.tm.s} s tutuyor. (a) Süre kaç saniye? (b) Turu %20 kısaltmak mı, her durağı 3 s kısaltmak mı daha çok kazandırır?`,
+      solution: [`T = ${EK.tm.L} / ${EK.tm.v} + ${EK.tm.n} · ${EK.tm.s} = 48 + 120 = ${fmt(EK.tm.T, 0)} s.`, `Yol %20 kısalırsa: 38,4 + 120 = ${fmt(EK.tm.T1, 1)} s, kazanç ${fmt(EK.tm.T - EK.tm.T1, 1)} s.`, `Durak 9 s olursa: 48 + 90 = ${fmt(EK.tm.T2, 0)} s, kazanç ${fmt(EK.tm.T - EK.tm.T2, 0)} s.`],
+      answer: `${fmt(EK.tm.T, 0)} s; durakları kısaltmak üç kat fazla kazandırır`,
+      verify: [[EK.tm.T, 168, 1e-9], [(EK.tm.T - EK.tm.T2) / (EK.tm.T - EK.tm.T1), 30 / 9.6, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Drone paketsiz ${fmt(EK.y.m, 1)} kg. Her biri ${fmt(EK.y.p, 1)} kg üç paketle kalkarsa havada kalma gücü paketsiz hâlin kaç katıdır? (P ∝ m^1,5)`,
+      solution: [`Kütle oranı: (${fmt(EK.y.m, 1)} + 1,2) / ${fmt(EK.y.m, 1)} = ${fmt(2.7 / 1.5, 1)}.`, `Güç oranı: 1,8^1,5 = ${fmt(EK.y.k)}.`, 'Kütle %80 arttı, güç %140’tan fazla arttı. Paketleri erken bırakmanın kazancı buradan gelir.'],
+      answer: `≈ ${fmt(EK.y.k, 1)} katı`,
+      verify: [[EK.y.k, 1.8 * Math.sqrt(1.8), 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Bir dağıtım drone’u ortalama ${EK.b.I} A çekiyor, pili ${EK.b.mah} mAh. Pilin %70’i kullanılacak ve bir tur ${EK.b.tur} s sürüyor. Kaç tam tur yapılır? Son turdan sonra kaç saniyelik kullanılabilir pay kalır?`,
+      solution: [`Kullanılabilir yük: ${EK.b.mah} · 0,7 = 3500 mAh = 12 600 A·s.`, `Süre: 12 600 / ${EK.b.I} = ${fmt(EK.b.sn, 0)} s.`, `Tur: ${fmt(EK.b.sn, 0)} / ${EK.b.tur} = ${fmt(EK.b.sn / EK.b.tur, 2)} → ${EK.b.n} tur, ${fmt(EK.b.sn - EK.b.n * EK.b.tur, 0)} s pay.`],
+      answer: `${EK.b.n} tur, ${fmt(EK.b.sn - EK.b.n * EK.b.tur, 0)} s pay`,
+      verify: [[EK.b.sn, 700, 1e-9]],
+    },
+    {
+      kind: 'kod', diff: 2,
+      q: 'Bir arkadaşın tur boyunu `float t = 0; for (int i = 0; i < N; i++) t += uzak(tur[i], tur[i + 1]); return t;` diye hesapladı. `tur[0]` ev, `tur[1]…tur[N]` duraklar. Hata nedir? 2-opt bu işlevle nasıl bir tura yönelir? Düzelt.',
+      solution: ['Döngü evden son durağa kadar toplar; son duraktan eve dönüş yoktur.', '2-opt bu yüzden evden en uzakta biten turları da kısa sanar: açık bir yol bulur, kapalı tur değil.', 'Düzeltme: toplamı `float t = uzak(tur[N], 0);` ile başlatmak ya da döngüden sonra `t += uzak(tur[N], tur[0]);` yazmak.', 'Pil payı da eksik hesaplanır; gerçek uçuşta en pahalı hata budur.'],
+      answer: 'Eve dönüş eksik; `t = uzak(tur[N], 0)` ile başlat.',
+    },
+    {
+      kind: 'kod', diff: 3,
+      q: '2-opt her denemede `turBoyu()` çağırıp bütün turu yeniden topluyor. i…j parçası ters çevrilince yalnız iki yol değişir. Kazancı bütün turu toplamadan veren tek satırı yaz. (`tur[N]`’den sonra eve dönüldüğünü unutma.)',
+      hint: 'Değişen yollar parçanın iki ucundadır; içerdekiler aynı kalır.',
+      solution: ['Parçadan önceki durak `int p = tur[i - 1];`, sonraki durak `int s = j < N ? tur[j + 1] : 0;`.', 'Kazanç: `float kazanc = uzak(p, tur[i]) + uzak(tur[j], s) - uzak(p, tur[j]) - uzak(tur[i], s);`', '`if (kazanc > 0.01)` ise parça ters çevrilir. Çevirip geri çevirmek gerekmez.', 'Parçanın içindeki yollar iki yönde de aynı uzunlukta olduğu için hesaba girmez. 100 durakta deneme başına 101 toplama yerine 4 uzaklık hesaplanır.'],
+      answer: 'kazanc = uzak(p, tur[i]) + uzak(tur[j], s) − uzak(p, tur[j]) − uzak(tur[i], s)',
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: `Görevde 2-opt kapatılınca hesaplanan tur 108,8 m’den 111,7 m’ye çıkıyor, ama uçuşta ne puan ne süre belirgin değişiyor. Altı yeni durakta ise tur 69,1 m yerine 93,9 m oluyor. Bir arkadaşın “2-opt’u silelim, kod kısalsın” diyor. Ne dersin?`,
+      solution: ['3 m, 5 m/s ile yarım saniyeden biraz fazla eder. Drone’un duraklardaki aşımı ve GPS oynaması bundan büyüktür; fark ölçümde kaybolur.', 'Bu, 2-opt’un işe yaramadığını değil, bu yedi durakta en yakın komşunun şanslı olduğunu gösterir. Duraklar her gün değişir.', 'Yeni kümede fark 25 m’dir. Yöntem tek örneğe göre değil, çok sayıda örneğe göre seçilir: rastgele kümelerde en yakın komşu en kısa turu yalnız beşte bir bulur.', 'Yedi durakta 2-opt’un hesabı bir an sürer. Silmenin kazancı yok, riski var.'],
+      answer: 'Silme: tek küme kanıt değildir, 2-opt neredeyse bedavadır ve başka duraklarda onlarca metre kazandırır.',
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: `2-opt 1000 rastgele kümenin %${fmt(EK.o.rast.optTam * 100, 0)}’inde en kısa turu buldu, kalanında bulamadı. Neden bazen takılır? Daha iyisini bulmak için iki yol öner.`,
+      hint: 'Tek bir parça çevirmekle ulaşılamayan bir tur düşün.',
+      solution: ['2-opt yalnız turu kısaltan çevirmeleri kabul eder. Daha kısa bir tura ulaşmak için önce uzatan bir adım gerekiyorsa oraya hiç gidemez: yerel en iyide kalır.', 'Birinci yol: farklı başlangıçlar. En yakın komşuyu her duraktan ayrı ayrı başlat, her birini 2-opt ile düzelt, en kısasını al.', 'İkinci yol: arada bir uzatan değişikliği de kabul etmek ya da turu rastgele bozup yeniden düzeltmek.', 'Yedi durakta en kolayı bütün 5040 sırayı denemektir.'],
+      answer: 'Yalnız kısaltan adımı kabul ettiği için yerel en iyide kalır; birçok başlangıç ya da ara sıra bozma işe yarar.',
+    },
+    {
+      kind: 'tasarim', diff: 3,
+      q: 'Bir eczane drone’u günde 12 eve ilaç götürecek. Drone bir seferde en çok 4 paket taşıyor, pil bir seferde 6 dakika güvenli uçuş veriyor, durak başına 15 saniye gerekiyor. Bazı ilaçlar öğleden önce ulaşmalı. Rotaları kuran programı tasarla: girdiler, adımlar, denetimler ve sonucu nasıl sınayacağın.',
+      solution: ['Girdiler: ev konumları, paket kütlesi, saat sınırı, yasak bölgeler, ölçülmüş hız ve durak süresi.', 'Bölme: öğleden önce gidecekleri ayır. Kalanları birbirine yakın dörtlü kümelere böl (ör. eczaneden bakılan yöne göre sırala, dörderli al).', 'Her küme için en yakın komşu + 2-opt. Dört durakta 24 sıra vardır; hepsini denemek daha basittir.', 'Süre denetimi: T = L/v + 4 · 15 s ≤ 360 s. Aşarsa kümeden bir durak çıkar.', 'Küme sınırındaki durakları komşu kümeye taşımayı dene, toplam yol kısalıyorsa sakla.', 'Her seferden sonra pil ölçülür; pay azsa sefer başlamadan pil değişir. İlaç teslimi onaylanmazsa paket geri getirilir.', 'Sınama: önce simülasyonda rastgele 100 günlük sipariş üret, süre ve pil sınırını aşan sefer sayısını say. Sonra boş arazide iki seferlik deneme.'],
+      answer: 'Saat sınırına ve yakınlığa göre dörtlü kümeler, her kümede en kısa tur, süre ve pil denetimi, simülasyonda çok sayıda rastgele günle sınama.',
+    },
+  ],
+};
+
 export default {
   level: 21,
-  lessons: [L_ITKI, L_KV, L_TASARIM, L_PID, L_MOD, L_GOREV, L_ENGEL, L_PLATFORM, L_ASKI, L_YASAK, L_HAT, L_KULE, L_CATI, L_IKMAL],
+  lessons: [L_ITKI, L_KV, L_TASARIM, L_PID, L_MOD, L_GOREV, L_ENGEL, L_PLATFORM, L_ASKI, L_YASAK, L_HAT, L_KULE, L_CATI, L_IKMAL, L_HARITA, L_ENKISA],
 };

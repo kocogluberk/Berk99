@@ -100,7 +100,7 @@ export const ROBOTICS_EN = {
   'Saf takip: çizgisiz rotayı izle': 'Pure pursuit: follow a path without a line',
   'Yerde sensörün göreceği bir çizgi yoktur. Robot konumunu enkoder ve jiroskopla hesaplar, rotada 22 cm ilerideki noktayı seçip oraya giden yayı sürer (pure pursuit).': 'There is no line for the sensors to see. The robot computes its position from the encoder and gyroscope, picks the point 22 cm ahead on the path and drives the arc that leads there (pure pursuit).',
   'Kendi kendine PID ayarı (twiddle)': 'Self-tuning PID (twiddle)',
-  'Robot pistte 7 saniyelik denemeler yapar: KP’yi ya da KD’yi biraz değiştirir, çizgi hatası küçüldüyse saklar, büyüdüyse geri alır. Birkaç denemede hatayı yarıdan aza indirir.': 'The robot runs 7-second trials on the track: it changes KP or KD slightly, keeps the change if the line error drops and undoes it if it grows. In a few trials the error falls to less than half.',
+  'Robot her turda KP’yi ya da KD’yi biraz değiştirir; çizgi hatası küçüldüyse yeni değeri tutar, büyüdüyse eskisine döner. İkinci turda hata ilk turun üçte birinin altına iner.': 'The robot changes KP or KD slightly on every lap; it keeps the new value if the line error drops and goes back to the old one if it grows. On the second lap the error falls below a third of the first lap.',
   'Mikro fare: taşma algoritmasıyla labirent': 'Micromouse: maze with flood fill',
   'Üç sonarla duvarları haritaya yazar, hedeften başlayan uzaklıkları (flood fill) her hücrede yeniden hesaplar ve hep küçülen yöne gider. Başa taşınınca öğrendiği en kısa yolu hızlı koşar.': 'It maps the walls with three sonars, recomputes the distances from the goal (flood fill) in every cell and always moves towards the smaller number. When carried back to the start it runs the shortest path it learned at speed.',
   'Final: teslimat robotu (durum makinesi)': 'Final: delivery robot (state machine)',
@@ -188,6 +188,19 @@ export const ROBOTICS_EN = {
   '20.19 Izgarada konum ve yön': '20.19 Position and heading on a grid',
   'Kavşak say, yönü 0–3 arasında tut, koordinata git': 'Count junctions, keep the heading between 0 and 3, drive to a coordinate',
   '5’li çizgi dizisi (TCRT5000)': '5-sensor line array (TCRT5000)',
+  // dersler 21.15–21.21
+  '21.17 Fotoğraf haritalama: iz, bindirme ve hız': '21.17 Photo mapping: footprint, overlap and speed',
+  'Kameranın yerdeki izinden şerit sayısına, çekim aralığına ve hıza': 'From the camera footprint to the number of strips, the photo spacing and the speed',
+  'Aşağı bakan kamera': 'Downward-facing camera',
+  '20.22 Mikro fare: taşma algoritması': '20.22 Micromouse: the flood fill algorithm',
+  'Hedeften su gibi yayıl, hep küçülen sayıya git': 'Spread from the goal like water, always move to the smaller number',
+  '3 × HC-SR04, 2 × enkoder, MPU6050': '3 × HC-SR04, 2 × encoder, MPU6050',
+  '21.18 En kısa tur: en yakın komşu ve 2-opt': '21.18 The shortest tour: nearest neighbour and 2-opt',
+  'Yedi durağı hangi sırayla gezmeli, süreyi asıl ne belirler?': 'In which order should seven stops be visited, and what really sets the time?',
+  'Paket bırakma düzeneği': 'Parcel drop mechanism',
+  '20.21 Saf takip: çizgisiz rotayı izlemek': '20.21 Pure pursuit: following a route without a line',
+  'İlerideki bir noktaya bak, oraya giden yayı sür': 'Look at a point ahead and drive the arc that reaches it',
+  '2 × enkoder, MPU6050': '2 × encoder, MPU6050',
 };
 
 const home = (g) => (g ? '; did not land at home' : '');
@@ -196,6 +209,9 @@ export const ROBOTICS_RULES = [
   [/^(\d+) kare: alanın %(\d+)’\S+ görüldü, %(\d+)’\S+ en az üç karede(; eve inilmedi)?$/, (m) => `${m[1]} photos: ${m[2]}% of the area seen, ${m[3]}% in at least three photos${home(m[4])}`],
   [/^Tarlanın %(\d+)’\S+ doz doğru, ilacın %(\d+)’\S+ dışarı düştü(; eve inilmedi)?$/, (m) => `Correct dose on ${m[1]}% of the field, ${m[2]}% of the liquid fell outside${home(m[3])}`],
   [/^6 denetim noktasının (\d+) tanesi çekildi, kanatlara en yakın ([\d,–]+) m(; eve inilmedi)?$/, (m) => `${m[1]} of 6 inspection points photographed, closest to the blades ${m[2]} m${home(m[3])}`],
+  [/^(\S+) → renk sensörü \(alt\)$/, (m) => `${m[1]} → color sensor (bottom)`],
+  [/^(\S+) → Sharp IR \(ön\)$/, (m) => `${m[1]} → Sharp IR (front)`],
+  [/^(\S+) → (tampon|ışık gözü) \((ön|sol|sağ)\)$/, (m) => `${m[1]} → ${m[2] === 'tampon' ? 'bumper' : 'light eye'} (${{ ön: 'front', sol: 'left', sağ: 'right' }[m[3]]})`],
   [/^Ortalama sapma ([\d.]+) m(, köşelere varılmadı)?(; başladığın yere inilmedi)?$/, (m) => `Average deviation ${m[1]} m${m[2] ? ', corners not reached' : ''}${m[3] ? '; did not land where you started' : ''}`],
   [/^Kalbin %(\d+)’\S+ çizildi, ortalama sapma ([\d,]+) m(; eve inilmedi)?$/, (m) => `${m[1]}% of the heart drawn, average deviation ${m[2]} m${home(m[3])}`],
   [/^(\d+)\/(\d+) teslimat, yol (\d+) m \(en kısa tur (\d+) m\)(; eve inilmedi)?$/, (m) => `${m[1]}/${m[2]} deliveries, ${m[3]} m flown (shortest tour ${m[4]} m)${home(m[5])}`],

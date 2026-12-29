@@ -2192,7 +2192,169 @@ const L_IZGARA = {
   ],
 };
 
+// ==================================================================== 20.22 Mikro fare
+const F22 = OLC.fare;
+const F22_T = (h, d) => h * F22.duz + d * F22.donus; // s
+const F22_RAM = (n) => n * n * 2 + n * n * 2; // duvar + uzaklık (1'er bayt) + kuyruk (2 bayt)
+/** Düzgün ızgarada (duvarsız) merkeze uzaklık. */
+const F22_OPEN = (x, y) => Math.max(0, 2 - x, x - 3) + Math.max(0, 2 - y, y - 3);
+
+const L_FARE = {
+  id: 'l20-fare',
+  intro: [
+    { h: 'Uzaklık haritası' },
+    { p: '**Taşma** (flood fill) hedefe 0 yazar, komşularına 1, onların komşularına 2 yazarak yayılır; duvardan geçmez. Yayılma bir kuyrukla sıraya konduğu için her hücreye yazılan ilk sayı en kısa hücre uzaklığıdır. Robot hep sayısı küçülen açık komşuya gider.' },
+    { h: 'Duvar bitleri' },
+    { table: { head: ['yön', 'bit değeri', 'karşısı'], rows: [['kuzey (0)', '1', 'güney'], ['doğu (1)', '2', 'batı'], ['güney (2)', '4', 'kuzey'], ['batı (3)', '8', 'doğu']] } },
+    { code: 'duvar[x][y] |= 1 << d;            // duvar ekle\nif (duvar[x][y] & (1 << d)) …     // duvar var mı?' },
+    { p: 'Duvar iki hücrenin ortak kenarıdır; komşunun karşı biti de yazılır: `(d + 2) % 4`.' },
+    { h: 'Keşif' },
+    { p: 'Görülmemiş kenar **açık** sayılır (iyimser harita). Robot her hücrede duvarları görür, haritaya yazar, taşmayı yeniden çalıştırır ve en küçük komşuya geçer. Gerçek uzaklık iyimser uzaklıktan küçük olamaz.' },
+    { formula: 'T ≈ hücre · ' + f(F22.duz) + ' s + dönüş · ' + f(F22.donus) + ' s', where: 'keşif hızında (PWM 150) simülasyonda ölçülen değerler' },
+    { p: `Bu labirentte keşif ${F22.h1} hücre ve ${f(F22.kesif, 1)} s, öğrenilen haritayla hızlı tur ${F22.h2} hücre ve ${f(F22.hizli, 1)} s sürdü.` },
+    { recap: ['Kuyruk: ilk giren ilk çıkar; bu yüzden ilk yazılan sayı en kısadır.', 'Uzaklığı d olan hücrenin d − 1 olan açık komşusu vardır.', 'Yeni duvar görülünce harita baştan hesaplanır.', 'Dönüş, hücre kadar pahalıdır.'] },
+  ],
+  questions: [
+    Q('kavram', 1, 'Mikro fare neden her yeni duvarda uzaklık haritasını baştan hesaplar? Yalnız bulunduğu hücrenin sayısını düzeltse ne olurdu?', {
+      solution: ['Bir duvar yalnız iki hücreyi ayırır ama o kenardan geçen bütün yolları uzatır. Uzaktaki hücrelerin sayısı da değişebilir.', 'Yalnız kendi hücresini düzeltirse komşular eski, fazla iyimser sayıları taşır.', 'Robot bu yanlış küçük sayılara doğru gider ve aynı duvarın çevresinde dolanır.'],
+      answer: 'Duvar uzak hücrelerin en kısa yolunu da değiştirebilir; kısmi düzeltme robotu yanlış yöne çeker.',
+    }),
+    Q('hesap', 1, 'Bir hücrenin kuzeyi, güneyi ve batısı kapalı. `duvar[x][y]` değeri kaçtır? Bu değer ile `1 << 1` için & işleminin sonucu nedir, ne anlama gelir?', {
+      solution: ['Kuzey 1, güney 4, batı 8: 1 + 4 + 8 = 13.', '13 ikilik düzende 1101. Doğunun biti 2 = 0010.', '1101 & 0010 = 0000 = 0: doğu açıktır.'],
+      answer: '13; & sonucu 0, doğu açık',
+      verify: [[1 | 4 | 8, 13, 0.001], [(13 & 2) + 1, 1, 0.001]],
+    }),
+    Q('hesap', 1, 'Duvarlar henüz bilinmiyor. 6 × 6 labirentte hedef ortadaki dört hücre ((2,2), (3,2), (2,3), (3,3)). (5,0) ve (1,4) hücrelerine hangi sayılar yazılır?', {
+      hint: 'Duvar yoksa uzaklık, en yakın hedef hücresine yatay ve dikey adım sayısıdır.',
+      solution: ['(5,0): en yakın hedef (3,2). |5 − 3| + |0 − 2| = 4.', '(1,4): en yakın hedef (2,3). |1 − 2| + |4 − 3| = 2.'],
+      answer: '(5,0) → 4, (1,4) → 2',
+      verify: [[F22_OPEN(5, 0), 4, 0.001], [F22_OPEN(1, 4), 2, 0.001]],
+    }),
+    Q('hesap', 2, `İki yol var. A: 14 hücre, 4 dönüş. B: 11 hücre, 9 dönüş. Bir hücre ${f(F22.duz)} s, bir dönüş ${f(F22.donus)} s. Hangisi kısa sürer? Dönüş kaç saniyenin altına inerse B öne geçer?`, {
+      solution: [`A: 14 · ${f(F22.duz)} + 4 · ${f(F22.donus)} ≈ ${f(F22_T(14, 4), 1)} s. B: 11 · ${f(F22.duz)} + 9 · ${f(F22.donus)} ≈ ${f(F22_T(11, 9), 1)} s.`, 'A daha hızlı.', `Eşitlik: 3 · ${f(F22.duz)} = 5 · t. Buradan t = ${f((3 * F22.duz) / 5)} s.`, `Dönüş ${f((3 * F22.duz) / 5)} s’den kısa olursa B kazanır.`],
+      answer: `A (≈ ${f(F22_T(14, 4), 1)} s); sınır ≈ ${f((3 * F22.duz) / 5)} s`,
+      verify: [[14 * F22.duz + (4 * 3 * F22.duz) / 5, 11 * F22.duz + (9 * 3 * F22.duz) / 5, 0.001]],
+    }),
+    Q('hesap', 2, 'Yarış labirenti 16 × 16 hücre. Duvar ve uzaklık dizileri birer bayt, kuyruk 256 `int` (2 bayt). Kaç bayt gerekir? 2048 baytlık Uno belleğinin yüzde kaçı eder? Kuyruğu `byte` yapabilir misin?', {
+      solution: [`Duvar 256 + uzaklık 256 + kuyruk 512 = ${F22_RAM(16)} bayt.`, `${F22_RAM(16)} / 2048 = %${f((100 * F22_RAM(16)) / 2048, 0)}.`, 'Kuyruktaki sayı x · 16 + y, en çok 255’tir: bir bayta sığar. Kuyruk 256 bayta iner, toplam 768 bayt olur.'],
+      answer: `${F22_RAM(16)} bayt, %${f((100 * F22_RAM(16)) / 2048, 0)}; evet, 768 bayta iner`,
+      verify: [[F22_RAM(16), 1024, 0.001], [15 * 16 + 15, 255, 0.001]],
+    }),
+    Q('hesap', 3, 'n × n hücreli bir labirentte kaç **iç** kenar vardır? n = 6 ve n = 16 için bul. Keşifte robot her adımda en az bir yeni kenar öğrenmese bile neden sonsuza dek dolaşamaz?', {
+      solution: ['Her satırda n − 1 dikey iç kenar, n satır: n(n − 1). Yatay kenarlar da aynı: toplam 2n(n − 1).', `n = 6: 2 · 6 · 5 = ${2 * 6 * 5}. n = 16: 2 · 16 · 15 = ${2 * 16 * 15}.`, 'Yeni duvar öğrenilmediği sürece harita değişmez ve robotun sayısı her adımda bir azalır: en çok sayı kadar adımda hedefe varır.', 'Yeni duvar öğrenilirse kalan bilinmeyen kenar sayısı azalır. Bu sayı sonludur, dolaşma da sonludur.'],
+      answer: `2n(n − 1): ${2 * 6 * 5} ve ${2 * 16 * 15}; öğrenilecek duvar sayısı sonlu olduğu için keşif biter.`,
+      verify: [[2 * 6 * 5, (6 * 6 * 4 - 4 * 6) / 2, 0.001], [2 * 16 * 15, (16 * 16 * 4 - 4 * 16) / 2, 0.001]],
+    }),
+    Q('turetme', 3, 'Kuyrukla yapılan taşmada bir hücreye yazılan ilk sayının en kısa uzaklık olduğunu göster.', {
+      hint: 'Kuyruktaki hücrelerin sayılarının sırasına bak.',
+      solution: ['Başta kuyrukta yalnız 0’lar var. 0’lar işlenirken arkaya yalnız 1’ler eklenir.', 'Genel olarak: önde d sayılılar varken arkaya yalnız d + 1 eklenir. Kuyruk hep küçükten büyüğe sıralıdır.', 'Bir hücre ilk kez d sayılı komşusundan yazılır ve d + 1 alır. Daha kısa bir yol olsaydı sayısı d − 1 ya da küçük bir komşusu olurdu; o komşu daha önce işlenir ve hücreyi daha önce yazardı.', 'Öyleyse ilk yazılan sayı en kısadır; `!= 255` denetimi de bu yüzden yeterlidir.'],
+      answer: 'Kuyruk sayıları küçükten büyüğe işler; hücreye ilk ulaşan yol en kısa yoldur.',
+    }),
+    Q('yorum', 2, 'Seri monitör: `1,2 uzaklik 1`, `1,3 uzaklik 1`, `1,2 uzaklik 1`, `1,3 uzaklik 1` … Robot iki hücre arasında gidip geliyor. Kodda iki farklı hata bu görüntüyü verebilir. İkisini de yaz.', {
+      solution: ['Uzaklık 1 hedefe bitişik demektir; ama robot hedefe geçemiyor. Arada duvar var ve taşma onu görmüyor.', 'Hata 1: `tasma()` içinde duvar denetimi yok, su duvardan geçiyor.', 'Hata 2: `duvarKoy` komşunun bitini yazmıyor. Taşma hedeften gelir ve kenarı hedef hücresinin tarafından denetler; orada duvar yazılı değildir.', 'İkisinde de sayı küçülmez, robot en iyi görünen iki hücre arasında kalır.'],
+      answer: 'Taşmada duvar denetimi eksik ya da duvar yalnız bir hücreye yazılıyor.',
+    }),
+    Q('yorum', 2, `Hızlı turun PWM’i 200’den 255’e çıkınca süre ${f(F22.hizli, 1)} s’den ${f(F22.guvenli, 1)} s’ye indi: PWM %28 arttı, süre yalnız %${f((100 * (F22.hizli - F22.guvenli)) / F22.hizli, 0)} azaldı. Neden? Daha çok kazanmak için neyi değiştirirsin?`, {
+      solution: ['Yolda 6 dönüş var; dönüş hızı PWM 150’dir ve değişmedi.', 'Robot her duruşa son 14 cm kala PWM 105’e iner; bu bölüm de değişmedi.', 'Yüksek hız yalnız uzun düzlüklerde işe yarar.', 'Kazanç için: dönüşleri yay çizerek geçmek, düzlükte yamuk hız profili kullanmak, taşmada dönüşe ceza vermek.'],
+      answer: 'Sürenin çoğu dönüş ve yavaşlama bölümlerindedir; onları kısaltmak gerekir.',
+    }),
+    Q('kod', 2, '`duvarKoy(int x, int y, int d)` işlevini yaz: hücrenin d yönündeki duvarını işaretlesin, komşu labirentin içindeyse onun karşı duvarını da işaretlesin.', {
+      given: ['`DX[] = {0,1,0,-1}`, `DY[] = {1,0,-1,0}`, `byte duvar[N][N]`'],
+      solution: ['Kendi biti: `duvar[x][y] |= 1 << d;`', 'Komşu: `int a = x + DX[d], b = y + DY[d];`', 'Sınır denetimiyle: `if (a >= 0 && b >= 0 && a < N && b < N) duvar[a][b] |= 1 << ((d + 2) % 4);`', 'Sınır denetimi olmazsa kenar hücrede dizinin dışına yazılır ve başka değişkenler bozulur.'],
+      answer: 'Kendi bitini yaz, komşu varsa (d + 2) % 4 bitini yaz.',
+    }),
+    Q('tasarim', 3, 'Mikro farenin keşif turunu yarış kurallarına göre geliştir: süre sınırı 10 dakika, en hızlı koşu puanlanıyor, robot istediği kadar tur atabilir. Keşfi ne zaman bitirirsin, hızlı koşunun yolunu nasıl seçersin?', {
+      solution: ['Hedefe varınca (0,0)’ı yeni hedef yapıp geri dönerken de duvar öğren.', 'Durma ölçütü: iyimser haritadaki en kısa yol, yalnız gezilmiş hücrelerden geçen en kısa yola eşit olunca daha kısa yol kalmamıştır.', 'Hızlı koşuda uzaklığı hücre değil süre olarak hesapla: düz hücre ve dönüş için ayrı maliyet. Kuyruk yerine en küçüğü önce seçen bir sıra gerekir (Dijkstra).', 'Güvenlik: hızlı koşuda da duvarlara bak, beklenmedik duvarda dur ve haritayı güncelle.', 'Koşu koşu hızlan: her turda PWM’i biraz artır, çarpma olursa bir öncekine dön.', 'Değerlendirme: durma ölçütü, süreye dayalı yol seçimi, güvenlik, hız artırma planı.'],
+      answer: 'Geri dönüşte de keşfet, iyimser yol ile bilinen yol eşitlenince dur, hızlı yolu süreye göre seç.',
+    }),
+  ],
+};
+
+// ==================================================================== 20.21 Saf takip
+const K21 = (yana, L) => (2 * yana) / (L * L);
+const FK21 = (k, v = 130) => (v * k * B) / 2;
+const RT = OLC.rota;
+const Q21_TH = rad(90);
+const Q21_YANA = -Math.sin(Q21_TH) * -6 + Math.cos(Q21_TH) * 20; // θ = 90°, dx = −6, dy = 20
+const Q21_L = Math.hypot(6, 20);
+
+const L_ROTA = {
+  id: 'l20-rota',
+  intro: [
+    { h: 'İlerideki noktaya bak' },
+    { p: 'Zeminde sensörün göreceği bir çizgi yoktur. Robot konumunu (x, y, θ) enkoder ve jiroskopla hesaplar, rotada **L** kadar ilerideki noktayı (bakış noktası) bulur ve o noktadan geçen yayı sürer. Her döngüde yay yeniden hesaplanır.' },
+    { formula: 'yana = −sin θ · dx + cos θ · dy &nbsp;&nbsp; κ = 1/R = 2 · yana / L²', where: 'dx, dy: bakış noktası − robot. yana > 0 solda. α nokta açısı ise κ = 2·sin α / L' },
+    { formula: 'fark = v · κ · b / 2 &nbsp;&nbsp; sol = v − fark, sağ = v + fark', where: 'v = 130 PWM, b = 13 cm; fark ±90 ile sınırlı → en dar yarıçap ≈ 9,4 cm' },
+    { h: 'L nasıl seçilir?' },
+    { table: { head: ['L', 'ortalama sapma', 'en büyük sapma'], rows: Object.entries(RT).map(([l, o]) => [`${l} cm`, `${f(o.err)} cm`, `${f(o.max, 1)} cm`]) } },
+    { p: 'Büyük L yumuşak döner ama virajı içeriden keser. Küçük L rotaya yapıştırır; robotun dönebildiği en dar yaydan kısa kalınca nokta yakalanamaz ve robot çevresinde döner (L = 6 cm’de görüldü).' },
+    { recap: ['Robot rotaya değil, bakış noktasına sürülür.', 'κ, yana ile doğru, L² ile ters orantılıdır.', 'Teker farkı eğrilikle ve hızla büyür.', 'Konum hatası (kayma, jiroskop sürüklenmesi) doğrudan ize geçer.'] },
+  ],
+  questions: [
+    Q('kavram', 1, 'Robot neden rotanın kendisine en yakın noktasına değil de ilerideki bir noktasına yönelir? En yakın noktaya yönelseydi ne olurdu?', {
+      solution: ['En yakın nokta robotun yanındadır. Oraya gitmek için rotaya dik dönmek gerekir.', 'Robot rotaya dik girer, geçer, öbür taraftan yeniden dik döner: zikzak çizer.', 'İlerideki nokta hem rotaya yaklaşmayı hem ilerlemeyi aynı yayda birleştirir.'],
+      answer: 'En yakın nokta yalnız sapmayı, ilerideki nokta hem sapmayı hem yönü düzeltir; yakına bakan robot zikzak çizer.',
+    }),
+    Q('hesap', 1, 'Bakış noktası **30 cm** uzakta ve robotun **9 cm solunda**. Eğrilik ve yarıçap kaçtır?', {
+      solution: [`κ = 2 · 9 / 30² = 18 / 900 = ${f(K21(9, 30))} 1/cm.`, `R = 1 / κ = ${f(1 / K21(9, 30), 0)} cm, sola.`],
+      answer: `κ = ${f(K21(9, 30))} 1/cm, R = ${f(1 / K21(9, 30), 0)} cm`,
+      // bağımsız yol: merkez (0, R); noktanın merkeze uzaklığı R olmalı
+      verify: [[Math.hypot(Math.sqrt(900 - 81), 50 - 9), 50, 0.001]],
+    }),
+    Q('hesap', 2, `Aynı yay için (κ = ${f(K21(9, 30))} 1/cm) iki motorun PWM’ini bul. v = 130, b = 13 cm. Hız 170’e çıkarsa PWM farkı kaç olur?`, {
+      solution: [`fark = 130 · ${f(K21(9, 30))} · 6,5 = ${f(FK21(0.02), 1)} PWM.`, `sol ≈ ${f(130 - Math.round(FK21(0.02)), 0)}, sağ ≈ ${f(130 + Math.round(FK21(0.02)), 0)}.`, `v = 170: fark = 170 · ${f(K21(9, 30))} · 6,5 = ${f(FK21(0.02, 170), 1)} PWM. Fark hızla orantılıdır.`],
+      answer: `(${f(130 - Math.round(FK21(0.02)), 0)}, ${f(130 + Math.round(FK21(0.02)), 0)}); 170’te fark ≈ ${f(FK21(0.02, 170), 0)}`,
+      // bağımsız yol: teker yarıçapları oranı (R ± b/2) / R
+      verify: [[130 + FK21(0.02), (130 * 56.5) / 50, 0.001], [170 + FK21(0.02, 170), (170 * 56.5) / 50, 0.001]],
+    }),
+    Q('hesap', 2, 'Robot θ = **90°** yönüne bakıyor (y ekseni boyunca). Bakış noktası için dx = −6 cm, dy = 20 cm. Nokta robotun hangi yanında, kaç cm? Eğrilik kaçtır?', {
+      given: ['sin 90° = 1, cos 90° = 0'],
+      solution: [`yana = −1 · (−6) + 0 · 20 = ${f(Q21_YANA, 0)} cm: solda.`, 'Şekille denetle: robot yukarı bakıyor, nokta x’i küçük olan tarafta, yani solunda.', `L² = 36 + 400 = 436; κ = 2 · 6 / 436 ≈ ${f(K21(6, Q21_L), 4)} 1/cm.`],
+      answer: `6 cm solda; κ ≈ ${f(K21(6, Q21_L), 4)} 1/cm`,
+      verify: [[Q21_YANA, 6, 0.001], [K21(Q21_YANA, Q21_L), (2 * Math.sin(Math.atan2(6, 20))) / Q21_L, 0.001]],
+    }),
+    Q('hesap', 2, 'Robotun dönebildiği en dar yarıçap **12 cm** olsun. Tam yanındaki (α = 90°) bir bakış noktasını yakalayabilmesi için L en az kaç cm olmalı? Nokta 30° yandaysa?', {
+      given: ['κ = 2·sin α / L, κ ≤ 1/12'],
+      solution: ['2·sin α / L ≤ 1/12 → L ≥ 24·sin α.', 'α = 90°: L ≥ 24 cm. Bu, en dar çemberin çapıdır.', `α = 30°: L ≥ ${f(24 * Math.sin(rad(30)), 0)} cm.`, 'Rotadan pek sapmayan robotta α küçüktür; L’yi 24’ün altına indirebilirsin ama pay azalır.'],
+      answer: `24 cm; 30°’de ${f(24 * Math.sin(rad(30)), 0)} cm`,
+      verify: [[1 / ((2 * Math.sin(rad(90))) / 24), 12, 0.001], [1 / ((2 * Math.sin(rad(30))) / 12), 12, 0.001]],
+    }),
+    Q('hesap', 3, 'Jiroskop dakikada **4°** sürükleniyor. Robot 45 cm/s ile 40 saniye düz bir rota izliyor. Sonunda yön hatası kaç derece, yana kayma yaklaşık kaç cm olur?', {
+      hint: 'Yön hatası zamanla düzgün artar. Yana hız = v · (hata, radyan).',
+      solution: [`Yön hatası: 4 · 40/60 ≈ ${f((4 * 40) / 60, 2)}° = ${f(rad((4 * 40) / 60), 4)} rad.`, 'Hata 0’dan bu değere düzgün büyür; ortalaması yarısıdır.', `Yol 45 · 40 = 1800 cm. Kayma ≈ 1800 · ${f(rad((4 * 40) / 60) / 2, 4)} ≈ ${f((1800 * rad((4 * 40) / 60)) / 2, 0)} cm.`, 'Robot kendini rotanın üstünde sanır. Uzun rotada dış bir düzeltme (işaret, GPS, kamera) gerekir.'],
+      answer: `≈ ${f((4 * 40) / 60, 1)}°, ≈ ${f((1800 * rad((4 * 40) / 60)) / 2, 0)} cm`,
+      // bağımsız yol: 40 s'yi 1 s'lik adımlarla topla
+      verify: [[(1800 * rad((4 * 40) / 60)) / 2, Array.from({ length: 40 }, (_, i) => 45 * Math.sin(rad(((i + 0.5) * 4) / 60))).reduce((a, b) => a + b, 0), 0.01]],
+    }),
+    Q('turetme', 2, 'Robotun yönüne teğet olan ve (ileri, yana) noktasından geçen çemberin eğriliğinin κ = 2·yana / L² olduğunu göster.', {
+      hint: 'Merkez robotun tam yanında, R uzaklığındadır.',
+      solution: ['Robot başlangıç noktasında, yönü “ileri” ekseni boyunca. Teğetlik yüzünden merkez (0, R)’dir.', 'Nokta çemberin üstünde: ileri² + (yana − R)² = R².', 'Aç: ileri² + yana² − 2·R·yana = 0. ileri² + yana² = L².', 'L² = 2·R·yana → κ = 1/R = 2·yana / L².'],
+      answer: 'κ = 2·yana / L²',
+    }),
+    Q('yorum', 2, `Ölçümler: L = 10 cm’de en büyük sapma ${f(RT[10].max, 1)} cm, L = 45 cm’de ${f(RT[45].max, 1)} cm. Ama varış süresi ${f(RT[10].t, 1)} s’den ${f(RT[45].t, 1)} s’ye **kısaldı**. Sapan robot neden daha erken vardı? Hangisini seçerdin?`, {
+      solution: ['L büyüyünce robot virajları içeriden keser. Kestiği yol rotadan kısadır, bu yüzden erken varır.', 'İki robotun hızı aynıdır; fark yoldadır.', 'Seçim göreve bağlıdır: boş alanda erken varmak işe yarar, iki yanı duvarlı bir yolda 12 cm sapma çarpma demektir.'],
+      answer: 'Virajı kestiği için yolu kısaldı. Dar yolda küçük L, açık alanda büyük L.',
+    }),
+    Q('yorum', 3, 'Robot L = 6 cm ile rotanın ilk virajında bir noktanın çevresinde küçük çemberler çizmeye başladı ve bir daha ayrılmadı. Kodun hangi iki satırı birlikte bu tuzağı kuruyor?', {
+      solution: ['`while (… < ILERI) i++;`: sıradaki rota noktasına 6 cm’den çok yaklaşılmadıkça i artmaz, bakış noktası ilerlemez.', '`constrain(…, -90, 90)`: en dar yarıçap 9,4 cm’dir. Robot yanındaki noktaya bundan dar dönemez.', 'Nokta robotun dönüş çemberinin içinde kalır: robot hep döner, nokta hep yanda kalır, i artmaz.', 'Çare: L’yi büyüt ya da nokta arkada kaldığında i’yi yine de artır.'],
+      answer: 'Bakış noktasını ilerleten koşul ile fark sınırı: dönüş çemberinin içindeki noktaya hiç varılmaz.',
+    }),
+    Q('kod', 2, 'Bakış noktası (gx, gy) ve robot konumu (x, y, th) biliniyor. İki motorun PWM’ini hesaplayan satırları yaz. Karekök ve `atan2` kullanma.', {
+      solution: ['Fark: `float dx = gx - x, dy = gy - y;`', 'Robot ekseni: `float yana = -sin(th) * dx + cos(th) * dy;`', 'Eğrilik: `float egrilik = 2 * yana / (dx * dx + dy * dy);`', 'Motorlar: `int fark = constrain(v * egrilik * ACIKLIK / 2, -90, 90); motorlar(v - fark, v + fark);`'],
+      answer: 'yana → κ = 2·yana/L² → fark = v·κ·b/2 → (v − fark, v + fark)',
+    }),
+    Q('kod', 2, 'Bakış uzaklığını hıza bağla: L, hızın 0,3 saniyede alacağı yol olsun; 12 cm’den küçük, 40 cm’den büyük olmasın. Hızı enkoderden nasıl ölçersin?', {
+      solution: ['Hız: her döngüde `ds` (cm) ve geçen süre `dt` (s) bilinir: `hiz = 0.8 * hiz + 0.2 * ds / dt;` Süzgeç, enkoderin basamaklarını yumuşatır.', 'Bakış: `float ileri = constrain(0.3 * hiz, 12, 40);`', '`ILERI` sabitinin geçtiği iki yerde `ileri` kullan.', `45 cm/s’te L = ${f(0.3 * 45, 1)} cm olur; daha hızlı bir robotta kendiliğinden uzar.`],
+      answer: '`ileri = constrain(0.3 * hiz, 12, 40)`; hız = süzülmüş ds/dt',
+    }),
+    Q('tasarim', 3, 'Futbol sahasını çizgi çizgi biçen bir robot için rota takibi tasarla. Şeritler 100 m uzun, aralarında 40 cm var. Konumu nereden alırsın, L’yi ve hızı nasıl seçersin, dönüşlerde ne yaparsın?', {
+      solution: ['Konum: 100 m’de yalnız odometri yetmez. RTK GPS (≈ 2 cm) + jiroskop; ikisini birleştir.', 'Rota: şerit uçları ve dönüş yayları birer noktalar dizisi. Komşu şeritler 40 cm aralı, bindirme için 35 cm.', 'L: 1 m/s hızda 0,5–1 m. Düzlükte uzun, dönüşte kısa.', 'Dönüş: en dar yarıçap şerit aralığının yarısından (≈ 18 cm) büyükse şerit atlayarak dön ve aradakini sonra biç.', 'Doğrulama: ilk 20 m’de GPS izini rota ile karşılaştır; ortalama sapma 5 cm’yi geçerse dur.', 'Değerlendirme: konum kaynağının doğruluğu, L’nin hızla seçimi, dönüş yarıçapı hesabı, güvenlik.'],
+      answer: 'RTK GPS + jiroskop, hıza bağlı L, dönüş yarıçapına göre şerit sırası, sürekli sapma denetimi.',
+    }),
+  ],
+};
+
 export default {
   level: 20,
-  lessons: [L_MOTOR, L_ENKODER, L_PID, L_KOL, L_DENGE, L_SUMO, L_LABIRENT, L_ENGEL, L_KORIDOR, L_KONVOY, L_ODOMETRI, L_PARK, L_JIRO, L_ISIK, L_SUPURGE, L_HIZ, L_DUVAR, L_PROFIL, L_IZGARA],
+  lessons: [L_MOTOR, L_ENKODER, L_PID, L_KOL, L_DENGE, L_SUMO, L_LABIRENT, L_ENGEL, L_KORIDOR, L_KONVOY, L_ODOMETRI, L_PARK, L_JIRO, L_ISIK, L_SUPURGE, L_HIZ, L_DUVAR, L_PROFIL, L_IZGARA, L_FARE, L_ROTA],
 };

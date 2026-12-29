@@ -9,6 +9,7 @@ import { sumoRing, buildOpponent, buildLeader, buildParkedCar, buildBalancer, bu
 import { OPP_LEVELS } from '../robot/sumo.js';
 import { Telemetry } from '../robot/telemetry.js';
 import { t } from '../i18n.js';
+import { HUD_KEYS, hudKey, hudValue } from './robot-hud.js';
 import { wmat, boxUV, patternCanvas, detailMaps, worldTier } from '../models/real/textures.js';
 import { makePost } from './world-post.js';
 import { hdAllowed, hdTexture, disposeHDSet, releaseHD } from '../content/textures.js';
@@ -669,6 +670,7 @@ export function buildRobot(o = {}) {
   g.rotation.order = 'YZX';
   return { g, ...gear, wheels, lineLeds, sonarBeams, irRays, arrayRays, irBeam, colorSpot, bumpers, scanHead };
 }
+
 
 export class RobotWindow {
   /**
@@ -1898,6 +1900,12 @@ export class RobotWindow {
     if (tr.table) rows.push(['Masa', t(st.fell ? 'DÜŞTÜ' : 'üstünde')]);
   }
 
+  /** Dar ekranda yalnız üç bilgi (.k) görünür: süre ve görevin ilerlemesi önce. */
+  _hudHtml(rows) {
+    const keys = new Set(HUD_KEYS.filter((k) => rows.some((r) => r[0] === k)).slice(0, 3));
+    return rows.map(([k, v]) => `<span${keys.has(k) ? ' class="k"' : ''}><b>${esc(hudKey(k))}</b> ${esc(hudValue(v))}</span>`).join('');
+  }
+
   _hud() {
     const st = this.world.stats;
     const tr = this.world.track;
@@ -1911,7 +1919,7 @@ export class RobotWindow {
         ['Tutucu', this.world.held ? `tutuyor: ${this.world.held.id}` : `çene ${(this.world.gap ?? 0).toFixed(1).replace('.', ',')} cm`],
         ['Kutu', `${st.placed} / ${tr.feed ? tr.feed.seq.length : tr.tower ? tr.tower.order.length : tr.boxes.length} yerinde${st.wrong ? ` · ${st.wrong} ${tr.tower ? 'yanlış katta' : 'yanlış kutuda'}` : ''}`],
       ];
-      const html = rows.map(([k, v]) => `<span><b>${esc(this._t ? this._t(k) : k)}</b> ${esc(v)}</span>`).join('');
+      const html = this._hudHtml(rows);
       const hud = this.$('.rw-hud');
       if (hud.innerHTML !== html) hud.innerHTML = html;
       this._syncRun();
@@ -1968,7 +1976,7 @@ export class RobotWindow {
       const c = this.o.getCircuit();
       rows.push(['Enkoder', this.map.encoders.map((id) => Math.floor((c.components.find((x) => x.id === id)?.encEdges || 0) / 2)).join(' / ')]);
     }
-    const html = rows.map(([k, v]) => `<span><b>${esc(this._t ? this._t(k) : k)}</b> ${esc(v)}</span>`).join('');
+    const html = this._hudHtml(rows);
     const hud = this.$('.rw-hud');
     if (hud.innerHTML !== html) hud.innerHTML = html;
     this._syncRun();

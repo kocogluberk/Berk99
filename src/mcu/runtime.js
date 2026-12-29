@@ -62,10 +62,11 @@ export class Runtime {
     this.updateBlinkers(t);
     this.checkTones(t);
     if (this.st.error) return;
+    const now = this.limit ?? t; // pin düzeyleri bu ana ait
     this.limit = t;
     // Olay geri çağırmaları ana program bittikten sonra da çalışır (ör. signal.pause())
     if (this.paused) return;
-    this.pollWatchers();
+    this.pollWatchers(now);
     if (this.done) return;
     if (this.time >= t) return;
     try {
@@ -85,7 +86,7 @@ export class Runtime {
   }
 
   /** Kesme/olay izleyicileri: pin kenarlarını yakalayıp geri çağırmayı çalıştırır. */
-  pollWatchers() {
+  pollWatchers(now = this.time) {
     if (!this.watchers?.length || !this.interp) return;
     for (const w of this.watchers) {
       let lv;
@@ -99,11 +100,16 @@ export class Runtime {
       if (prev == null || prev === lv) continue;
       const rising = lv === 1;
       if (w.mode === 'change' || (w.mode === 'rising' && rising) || (w.mode === 'falling' && !rising)) {
+        // Program delay() içindeyken this.time bekleme sonunu gösterir; kesme ise kenarın olduğu anda çalışır.
+        const back = this.time;
+        if (now < back) this.time = now;
         try {
           w.run(rising);
         } catch (e) {
           this.fail(e);
           return;
+        } finally {
+          this.time = Math.max(back, this.time);
         }
       }
     }

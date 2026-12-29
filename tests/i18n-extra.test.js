@@ -69,3 +69,18 @@ test('yeni uçuş görevlerinin sonuç satırları çevrilir', () => {
   assert.equal(i18n.t('7/7 teslimat, yol 126 m (en kısa tur 109 m)'), '7/7 deliveries, 126 m flown (shortest tour 109 m)');
   assert.equal(i18n.t('Kanyon geçildi: duvara en yakın 1,2 m, piste 0,3 m'), 'Canyon passed: closest to the wall 1,2 m, 0,3 m from the pad');
 });
+
+test('İngilizce arayüzde proje ve cihaz araması İngilizce adla da bulur', async () => {
+  const { PROJECTS, filterProjects } = await import('../src/projects.js');
+  const { DEVICES, filterDevices } = await import('../src/devices/catalog.js');
+  const { EXTRA_EN } = await import('../src/i18n-extra.js');
+  const en = (s) => EXTRA_EN[s] ?? s;
+  assert.equal(filterProjects(PROJECTS, { q: 'pen robot' }).length, 0);
+  assert.ok(filterProjects(PROJECTS, { q: 'pen robot', tr: en }).some((p) => p.name.startsWith('Kalemli robot')));
+  assert.ok(filterProjects(PROJECTS, { q: 'kalemli', tr: en }).length, 'Türkçe ad da çalışır');
+  i18n.setLang?.('en');
+  const d = DEVICES[0];
+  const ad = i18n.t(d.name);
+  assert.notEqual(ad, d.name);
+  assert.ok(filterDevices(DEVICES, { q: ad, tr: i18n.t }).includes(d));
+});

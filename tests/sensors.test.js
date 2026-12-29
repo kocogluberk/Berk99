@@ -170,3 +170,16 @@ test('arka plana geçiş: sensör akışları bırakılır, bağlar korunur, dö
   assert.ok(ps.stops.motion);
   clearInterval(ps.timer);
 });
+
+test('GPS: konumun yaşı kart saatine göre artar, yeni konumda sıfırlanır', () => {
+  let ms = 1000;
+  const gps = tinyGps(() => ms);
+  assert.equal(gps.location.age(), 4294967295);
+  const txt = nmeaSentences({ lat: 39.9, lon: 32.8, speedKmh: 0, date: new Date(Date.UTC(2026, 11, 2)), sats: 9 });
+  for (const ch of txt) gps.encode([ch]);
+  assert.equal(gps.location.age(), 0);
+  ms = 3500;
+  assert.equal(gps.location.age(), 2500);
+  for (const ch of txt) gps.encode([ch]);
+  assert.equal(gps.location.age(), 0);
+});

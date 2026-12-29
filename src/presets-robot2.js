@@ -228,12 +228,22 @@ const int ALEV_SOL = A0, ALEV_SAG = A1;
 const int TRIG = 11, ECHO = 12, FAN = 4;
 const int SEZ = 110;                    // bu değerin üstü: ortada bir alev var
 const int YAKIN = 27;                   // cm: üfleme uzaklığı
+const int ENGEL = 45;                   // cm: dolaşırken bundan yakın her şeyden (sönmüş mumdan da) kaç
 
 enum Durum { ARA, YAKLAS, SONDUR };
 Durum durum = ARA;
 int sayac = 0;
+unsigned long sonBakis = 0;
 
 int alev(int pin) { return 1023 - analogRead(pin); }
+
+void cevreyeBak() {                     // yerinde bir tur dön; alevi görünce hemen bırak
+  unsigned long t0 = millis();
+  motorlar(140, -140);
+  while (millis() - t0 < 1200 && max(alev(ALEV_SOL), alev(ALEV_SAG)) <= SEZ) delay(15);
+  motorlar(0, 0);
+  sonBakis = millis();
+}
 
 void setup() {
   motorKur();
@@ -249,9 +259,10 @@ void loop() {
   long d = mesafe(TRIG, ECHO);
 
   switch (durum) {
-    case ARA:                           // alev yok: engelden kaçarak dolaş
+    case ARA:                           // alev yok: engelden kaçarak dolaş, arada bir çevrene bak
       if (guc > SEZ) { durum = YAKLAS; Serial.println("ALEV GORULDU"); break; }
-      if (d < 36) {                     // engel: rastgele yöne rastgele açı
+      if (millis() - sonBakis > 2500) { cevreyeBak(); break; }
+      if (d < ENGEL) {                  // engel: rastgele yöne rastgele açı
         int yon = random(2) ? 1 : -1;
         motorlar(-130, -130); delay(150);
         motorlar(140 * yon, -140 * yon); delay(random(220, 620));
@@ -263,6 +274,7 @@ void loop() {
       if (d < YAKIN && guc > 380) { motorlar(0, 0); durum = SONDUR; Serial.println("SONDUR"); break; }
       if (d < 20) { motorlar(-130, -130); delay(200); motorlar(140, -140); delay(250); break; }
       int fark = constrain((r - s) * 60L / (guc + 1), -60, 60);   // orana bak: uzakta da yakında da çalışır
+      if (d < 36 && guc < 230) fark = s > r ? 60 : -60;           // alev uzak ama önüm dolu: köşeyi kesme, açıl
       motorlar(115 + fark, 115 - fark);
       break;
     }
@@ -277,8 +289,9 @@ void loop() {
         digitalWrite(FAN, LOW);
         sayac++;
         Serial.print("Sönen mum: "); Serial.println(sayac);
-        motorlar(-140, -140); delay(350);
-        motorlar(140, -140); delay(400);
+        motorlar(-140, -140); delay(450);      // mumdan uzaklaş
+        motorlar(140, -140); delay(450);       // ve sırtını dön
+        cevreyeBak();
         durum = ARA;
       }
       break;
@@ -913,7 +926,7 @@ void loop() {
     case SUR:
       if (onUzak < 25) { gec(YAYA); break; }
       if (eski == '-' && (panel == 'K' || panel == 'S')) { gec(ISIK); break; }
-      if (s && o && r && t - sonSerit > 900) { sonSerit = t; gec(ISTASYON); break; }
+      if (s && o && r && (sonSerit == 0 || t - sonSerit > 900)) { sonSerit = t; gec(ISTASYON); break; }
       cizgiIzle(s, r);
       break;
     case ISTASYON:                      // yükle ya da teslim et
@@ -1052,8 +1065,8 @@ export const ROBOT2_META = {
   'Izgarada koordinata giden robot': M(3, 'Çizgiler yol, kavşaklar koordinattır. Robot kavşak sayarak (x, y) konumunu ve yönünü tutar; üç hedefi sırayla gezip (0,0) noktasına döner.', 'l20-izgara'),
   'Ringi boşaltan robot: kutuları it': M(2, 'Robot yerinde döner; ultrasonik koninin kutuyu gördüğü sürenin yarısı kadar geri dönerek kutuyu ortalar, çizgiye kadar iter ve merkeze geri gelir. Altı kutuyu da ringden çıkarır.', 'l20-engel'),
   'İtfaiye robotu: mumu bul ve söndür': M(3, 'İki alev sensörünün farkı yönü, büyüğü yakınlığı söyler. Robot odayı gezer, alevi görünce ona döner, yaklaşıp durur ve röleyle açılan 12 V fanla mumu söndürür.', 'l20-isik'),
-  'Saf takip: çizgisiz rotayı izle': M(3, 'Yerde sensörün göreceği bir çizgi yoktur. Robot konumunu enkoder ve jiroskopla hesaplar, rotada 22 cm ilerideki noktayı seçip oraya giden yayı sürer (pure pursuit).', 'l20-odometri'),
-  'Kendi kendine PID ayarı (twiddle)': M(3, 'Robot pistte 7 saniyelik denemeler yapar: KP’yi ya da KD’yi biraz değiştirir, çizgi hatası küçüldüyse saklar, büyüdüyse geri alır. Birkaç denemede hatayı yarıdan aza indirir.', 'l20-pid'),
-  'Mikro fare: taşma algoritmasıyla labirent': M(3, 'Üç sonarla duvarları haritaya yazar, hedeften başlayan uzaklıkları (flood fill) her hücrede yeniden hesaplar ve hep küçülen yöne gider. Başa taşınınca öğrendiği en kısa yolu hızlı koşar.', 'l20-labirent'),
+  'Saf takip: çizgisiz rotayı izle': M(3, 'Yerde sensörün göreceği bir çizgi yoktur. Robot konumunu enkoder ve jiroskopla hesaplar, rotada 22 cm ilerideki noktayı seçip oraya giden yayı sürer (pure pursuit).', 'l20-rota'),
+  'Kendi kendine PID ayarı (twiddle)': M(3, 'Robot her turda KP’yi ya da KD’yi biraz değiştirir; çizgi hatası küçüldüyse yeni değeri tutar, büyüdüyse eskisine döner. İkinci turda hata ilk turun üçte birinin altına iner.', 'l20-pid'),
+  'Mikro fare: taşma algoritmasıyla labirent': M(3, 'Üç sonarla duvarları haritaya yazar, hedeften başlayan uzaklıkları (flood fill) her hücrede yeniden hesaplar ve hep küçülen yöne gider. Başa taşınınca öğrendiği en kısa yolu hızlı koşar.', 'l20-fare'),
   'Final: teslimat robotu (durum makinesi)': M(3, 'Çizgi izleme, istasyon sayma, trafik ışığı ve yaya için durma tek programda birleşir. Sür, ışık, engel ve istasyon durumları arasında geçiş yapan bir durum makinesi iki sefer yapar.', 'l20-engel'),
 };

@@ -122,6 +122,38 @@ const M = {
       'Bir aralığın süresi (HIZ = 110, duruşsuz)': (at('(2,3)') - at('(2,1)')) / 2,
     };
   },
+  'l20-fare': () => {
+    const T = []; // [x, y, an]
+    const r = robo('l20-fare', edit(cozum('l20-fare'), ['tur(true, 150)', 'tur(true, 130)'], ['tur(false, 200)', 'tur(false, 150)'])).run(60, (w, q) => {
+      const k = q.ser.filter((s) => s.includes('uzaklik'));
+      while (T.length < k.length) T.push([...k[T.length].split(' ')[0].split(',').map(Number), w.stats.time]);
+      return w.done() && q.ser.some((s) => s.startsWith('Hizli tur'));
+    });
+    const say = (ad) => Number(r.ser.find((s) => s.startsWith(ad)).match(/(\d+) hucre/)[1]);
+    const at = (x, y) => T.find((q) => q[0] === x && q[1] === y)[2];
+    return {
+      'Keşifte gezilen hücre': say('Kesif'),
+      'Hızlı turda geçilen hücre': say('Hizli tur'),
+      'Bir düz hücrenin süresi (PWM 130)': avg([at(1, 4) - at(1, 3), at(2, 5) - at(1, 5), at(5, 5) - at(4, 5), at(5, 3) - at(5, 4), at(4, 1) - at(4, 2)]),
+      'Keşif süresi (PWM 130)': r.w.stats.run1,
+      'Hızlı tur süresi (PWM 150)': r.w.stats.run2,
+    };
+  },
+  'l20-rota': () => {
+    const kod = cozum('l20-rota');
+    const c = robo('l20-rota', edit(kod, ['float egrilik = 2 * yana / L2;', 'float egrilik = 0.04;'])).run(6);
+    const X = c.iz.filter((q) => q.t > 1).map((q) => q.x);
+    const Z = c.iz.filter((q) => q.t > 1).map((q) => q.z);
+    assert.equal(c.w.stats.collisions, 0);
+    const uzak = robo('l20-rota', edit(kod, ['ILERI = 22', 'ILERI = 30'])).run(14, (w) => w.done()).w.stats;
+    const yavas = robo('l20-rota', edit(kod, ['int v = 130', 'int v = 110'])).run(16, (w) => w.done()).w.stats;
+    return {
+      'Çemberin yarıçapı (egrilik = 0,04)': (Math.max(...X) - Math.min(...X) + Math.max(...Z) - Math.min(...Z)) / 4,
+      'Ortalama sapma (ILERI = 30)': uzak.pathErr,
+      'En büyük sapma (ILERI = 30)': uzak.pathMax,
+      'Varış süresi (v = 110, ILERI = 22)': yavas.goalTime,
+    };
+  },
 };
 
 /** %3'ten geniş tutulan satırlar: 'ders|ölçüm' → tolerans */

@@ -825,12 +825,13 @@ const fold = (s) =>
     .replace(/[̀-ͯ]/g, '')
     .replace(/ı/g, 'i');
 
-export function filterDevices(list, { q = '', cat = 'all' } = {}) {
+export function filterDevices(list, { q = '', cat = 'all', tr = null } = {}) {
   const words = fold(q).split(/\s+/).filter(Boolean);
   return list.filter((d) => {
     if (cat !== 'all' && d.cat !== cat) return false;
     if (!words.length) return true;
-    const hay = fold(`${d.name} ${d.summary} ${d.parts.map((p) => p.name).join(' ')} ${(d.keywords || []).join(' ')}`);
+    const texts = [d.name, d.summary, ...d.parts.map((p) => p.name)];
+    const hay = fold(`${texts.join(' ')} ${(d.keywords || []).join(' ')}${tr ? ` ${texts.map((x) => tr(x)).join(' ')}` : ''}`);
     return words.every((w) => hay.includes(w));
   });
 }

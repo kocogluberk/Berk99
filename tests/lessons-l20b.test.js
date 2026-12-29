@@ -5,9 +5,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LESSONS } from '../src/lessons/index.js';
 import { OLC, wallRms } from '../src/lessons/l20.js';
-import { D17_IZ, D18_IZ, IZ } from '../src/lessons/l20.theory.js';
+import { D17_IZ, D18_IZ, D22_ADIM, IZ } from '../src/lessons/l20.theory.js';
 import { ROBOT2_CODE, ROBOT2_META } from '../src/presets-robot2.js';
 import { advanceWithRobot, applyMotors, autoMap, worldOpts } from '../src/robot/bind.js';
+import { hasWall } from '../src/robot/maze-cells.js';
 import { createWorld } from '../src/robot/world.js';
 import { Simulation } from '../src/sim/simulation.js';
 
@@ -60,7 +61,7 @@ const stubOk = (l, solution) => {
 };
 
 test('yedi yeni proje kendi dersine bağlı', () => {
-  const want = { 'Duvar izleyen': 'l20-duvar', 'Yamuk hız profili': 'l20-profil', 'Izgarada koordinata': 'l20-izgara' };
+  const want = { 'Duvar izleyen': 'l20-duvar', 'Yamuk hız profili': 'l20-profil', 'Izgarada koordinata': 'l20-izgara', 'Mikro fare': 'l20-fare', 'Saf takip': 'l20-rota' };
   for (const [p, id] of Object.entries(want)) {
     const name = Object.keys(ROBOT2_META).find((n) => n.startsWith(p));
     assert.equal(ROBOT2_META[name].lesson, id, name);
@@ -161,4 +162,103 @@ lessonTest('l20-izgara', '% 4’süz yön yanlış sayar, iki kod görevi geçer
   const c = inWorld(l, edit(c1.solution, ['{ {3, 1}, {1, 3}, {4, 2}, {0, 0} }', '{ {4, 0}, {4, 3}, {0, 3}, {0, 0} }']), 22, (w, ser) => String(ser().at(-1)).startsWith('HEDEF 0,0'));
   near(c.stats.time, Z.cevre, 0.2, 'çevre turu');
   near((c.stats.time - 0.8 - 14 * Z.blok - 3 * 0.6) / 3, Z.donus, 0.08, 'bir dönüşün eklediği süre');
+});
+
+/** Keşfin saf mantığı (sonar ve motor olmadan): her hücrede varınca ve duvarlar yazılınca uzaklık. */
+function kesif() {
+  const N = 6;
+  const DX = [0, 1, 0, -1];
+  const DY = [1, 0, -1, 0];
+  const hedef = (x, y) => (x === 2 || x === 3) && (y === 2 || y === 3);
+  const seen = new Set();
+  const kapali = (x, y, d) => x + DX[d] < 0 || y + DY[d] < 0 || x + DX[d] >= N || y + DY[d] >= N || seen.has(`${x},${y},${d}`);
+  const koy = (x, y, d) => (seen.add(`${x},${y},${d}`), seen.add(`${x + DX[d]},${y + DY[d]},${(d + 2) % 4}`));
+  const tasma = () => {
+    const u = {};
+    const q = [];
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (hedef(x, y)) (u[`${x},${y}`] = 0), q.push([x, y]);
+    while (q.length) {
+      const [x, y] = q.shift();
+      for (let d = 0; d < 4; d++) {
+        const k = `${x + DX[d]},${y + DY[d]}`;
+        if (kapali(x, y, d) || u[k] != null) continue;
+        u[k] = u[`${x},${y}`] + 1;
+        q.push([x + DX[d], y + DY[d]]);
+      }
+    }
+    return u;
+  };
+  koy(0, 0, 1);
+  let [x, y, yon] = [0, 0, 0];
+  const out = [];
+  while (!hedef(x, y) && out.length < 60) {
+    const once = tasma()[`${x},${y}`];
+    for (const r of [0, 1, 3]) if (hasWall(x, y, (yon + r) % 4)) koy(x, y, (yon + r) % 4);
+    const u = tasma();
+    const sira = [0, 1, 3, 2].map((r) => (yon + r) % 4).filter((d) => !kapali(x, y, d));
+    const d = sira.reduce((p, q) => (u[`${x + DX[q]},${y + DY[q]}`] < u[`${x + DX[p]},${y + DY[p]}`] ? q : p));
+    out.push([`${x},${y}`, once, u[`${x},${y}`], `${x + DX[d]},${y + DY[d]}`, d !== yon]);
+    [x, y, yon] = [x + DX[d], y + DY[d], d];
+  }
+  return out;
+}
+
+lessonTest('l20-fare', 'duvarsız taşma iki hücre arasında kalır, iki kod görevi geçer, süreler tutar', (l) => {
+  const [c1, c2] = codeSteps(l);
+  stubOk(l, c1.solution);
+  assert.notEqual(c2.solution, c1.solution);
+  const F = OLC.fare;
+  const s = inWorld(l, null, 22);
+  assert.ok(l.steps[0].check(s), 'eksik taşma hedefi bulamamalı');
+  assert.ok(s.serial.filter((q) => q.startsWith('1,2') || q.startsWith('1,3')).length > 6, '(1,2)–(1,3) arasında gidip gelmeli');
+  assert.ok(!c1.check(s) && !c2.check(s));
+  const a = inWorld(l, c1.solution, 55, (w, ser) => w.done() && ser().some((q) => q.startsWith('Hizli tur')));
+  assert.ok(c1.check(a), 'duvar denetimiyle iki tur bitmeli');
+  assert.ok(!c2.check(a), 'proje hızı 14 s’lik görevi geçmemeli');
+  assert.equal(a.stats.collisions, 0);
+  near(a.stats.run1, F.kesif, 0.3, 'keşif süresi');
+  near(a.stats.run2, F.hizli, 0.3, 'hızlı tur süresi');
+  sameTrail([...IZ.kesif, ...IZ.hizli], a.iz, 2.5, 'mikro fare');
+  const hucre = (ad) => Number(a.serial.find((q) => q.startsWith(ad)).match(/(\d+) hucre/)[1]);
+  assert.deepEqual([hucre('Kesif'), hucre('Hizli tur')], [F.h1, F.h2]);
+  // robotun yazdığı hücre sırası saf mantıkla aynı; anlatımdaki tablo da oradan
+  const K = kesif();
+  assert.deepEqual(a.serial.filter((q) => q.includes('uzaklik')).slice(0, F.h1).map((q) => q.split(' ')[0]), K.map((q) => q[3]));
+  assert.equal(K.filter((q) => q[4]).length, F.d1, 'dönüş sayısı');
+  assert.deepEqual(K.filter((q) => D22_ADIM.some((r) => r[0] === q[0])).map((q) => q.slice(0, 4)), D22_ADIM);
+  near(F.h1 * F.duz + F.d1 * F.donus, a.stats.run1, 1, 'süre modeli');
+  const b = inWorld(l, c2.solution, 55, (w) => w.done());
+  assert.ok(c2.check(b), 'bakarak ve PWM 255 ile hızlı tur 14 s’den kısa sürmeli');
+  near(b.stats.run2, F.guvenli, 0.25, 'güvenli hızlı tur');
+});
+
+lessonTest('l20-rota', 'eğriliksiz robot çarpar, iki kod görevi geçer, L–sapma tablosu tutar', (l) => {
+  const [c1, c2] = codeSteps(l);
+  stubOk(l, c1.solution);
+  assert.notEqual(c2.solution, c1.solution);
+  const s = inWorld(l, null, 12, (w) => w.stats.collisions > 0);
+  assert.ok(l.steps[0].check(s), 'düz giden robot duvara çarpmalı');
+  assert.ok(!c1.check(s) && !c2.check(s));
+  const same = (r, L) => {
+    near(r.stats.pathErr, OLC.rota[L].err, 0.08, `L = ${L}: ortalama sapma`);
+    near(r.stats.pathMax, OLC.rota[L].max, 0.25, `L = ${L}: en büyük sapma`);
+    near(r.stats.goalTime, OLC.rota[L].t, 0.12, `L = ${L}: varış`);
+  };
+  const run = (L) => inWorld(l, edit(c1.solution, ['ILERI = 22', `ILERI = ${L}`]), 14, (w) => w.stats.goal);
+  const a = inWorld(l, c1.solution, 14, (w) => w.stats.goal);
+  assert.ok(c1.check(a), 'L = 22 rotayı izlemeli');
+  assert.ok(!c2.check(a), 'L = 22, 1,2 cm’lik görevi geçmemeli');
+  same(a, 22);
+  sameTrail(IZ.rota22, a.iz, 2, 'L = 22');
+  const b = inWorld(l, c2.solution, 14, (w) => w.stats.goal);
+  assert.ok(c2.check(b), 'L = 15 ikinci görevi geçmeli');
+  same(b, 15);
+  same(run(10), 10);
+  same(run(30), 30);
+  const u = run(45);
+  same(u, 45);
+  sameTrail(IZ.rota45, u.iz, 2, 'L = 45');
+  const k = run(6);
+  assert.ok(!k.stats.goal, 'L = 6 hedefe varmamalı');
+  sameTrail(IZ.rota6, k.iz, 2.5, 'L = 6');
 });

@@ -258,7 +258,8 @@ export function projectInfo(p) {
 
 /** Türkçe duyarsız arama: ad, açıklama, grup ve parça adlarında */
 const fold = (s) => String(s).toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
-export function filterProjects(list, { q = '', lvl = 0, board = 'all', favs = null } = {}) {
+/** tr: arayüz dilindeki adlarla da aransın diye çevirici (isteğe bağlı). */
+export function filterProjects(list, { q = '', lvl = 0, board = 'all', favs = null, tr = null } = {}) {
   const words = fold(q).split(/\s+/).filter(Boolean);
   return list.filter((p) => {
     const info = projectInfo(p);
@@ -267,7 +268,8 @@ export function filterProjects(list, { q = '', lvl = 0, board = 'all', favs = nu
     if (board !== 'all' && board !== 'none' && info.board !== board) return false;
     if (favs && !favs.has(p.name)) return false;
     if (!words.length) return true;
-    const hay = fold(`${p.name} ${p.group} ${info.meta.desc} ${info.parts.map((x) => x.name).join(' ')} ${info.board || ''}`);
+    const texts = [p.name, p.group, info.meta.desc, ...info.parts.map((x) => x.name)];
+    const hay = fold(`${texts.join(' ')} ${info.board || ''}${tr ? ` ${texts.map((x) => tr(x)).join(' ')}` : ''}`);
     return words.every((w) => hay.includes(w));
   });
 }

@@ -3,8 +3,10 @@
 import { BODY, G, motorCurve } from '../robot/physics.js';
 import { BAL } from '../robot/balance.js';
 import { SUMO } from '../robot/sumo.js';
+import { MAZE, floodDist } from '../robot/maze-cells.js';
+import { TASK_TRACKS } from '../robot/tasks.js';
 import { sketch, sym, ARROW_DEF, plot } from './kit.js';
-import { toRad, TT, VBAT, L298_RSW, R_LOOP, KE_OUT, KT_OUT, WHEEL_R, TRACK, I_CRUISE, PWM_START, speedAt, pwmFor, S6_SONAR, L7_D, P12_HALF, P12_TAN, P12_D, P12_CUT, ldrOhm, adcOf, H16_TARGET, OLC, D17, D17_VC, D17_T, wn17, zeta17, D18, brake18, time18, lead18, grip18, D19, manh19 } from './l20.js';
+import { toRad, TT, VBAT, L298_RSW, R_LOOP, KE_OUT, KT_OUT, WHEEL_R, TRACK, I_CRUISE, PWM_START, speedAt, pwmFor, S6_SONAR, L7_D, P12_HALF, P12_TAN, P12_D, P12_CUT, ldrOhm, adcOf, H16_TARGET, OLC, D17, D17_VC, D17_T, wn17, zeta17, D18, brake18, time18, lead18, grip18, D19, manh19, D21, kappa21, fark21, rmin21 } from './l20.js';
 
 const ttCurve = plot({
   series: [
@@ -685,6 +687,49 @@ const compassFig = (() => {
   );
 })();
 
+// --- 20.22 mikro fare
+IZ.kesif = [[-100, 100], [-101, 18], [-71, 17], [-61, 19], [-60, 17], [-59, -2], [-61, -42], [-60, -63], [-99, -61], [-101, -62], [-101, -100], [-100, -102], [-58, -100], [-20, -101], [-19, -99], [-19, -95], [-20, -59], [20, -60], [21, -62], [20, -100], [21, -101], [59, -100], [101, -101], [102, -100], [101, -64], [101, -20], [100, -18], [79, -18], [60, -15], [60, 4], [61, 67], [34, 68], [1, 61], [-20, 61], [-20, 21]];
+IZ.hizli = [[-100, 100], [-100, 59], [-100, 57], [-96, 57], [-59, 59], [-58, 60], [-59, 101], [15, 100], [61, 100], [62, 98], [62, 75], [60, 58], [-20, 61], [-22, 59], [-20, 31]];
+/** Labirent çizimi: gerçek duvarlar, hücre içine yazılan sayılar, izler. */
+const mazeFig = ({ num, walls = MAZE.walls, trails = [], w = 300 }) => {
+  const cells = [];
+  if (num) for (let c = 0; c < MAZE.n; c++) for (let r = 0; r < MAZE.n; r++) cells.push([-100 + 40 * c, 104 - 40 * r, String(num[c][r])]);
+  return pistFig({ size: { w: 248, h: 248 }, walls, trails, labels: cells, w });
+};
+const D22_REAL = floodDist();
+const D22_OPEN = floodDist((c, r, d) => { const [a, b] = [[0, 1], [1, 0], [0, -1], [-1, 0]][d]; return c + a < 0 || r + b < 0 || c + a >= MAZE.n || r + b >= MAZE.n; });
+const D22_T1 = OLC.fare.h1 * OLC.fare.duz + OLC.fare.d1 * OLC.fare.donus;
+// keşfin 4–7. hücreleri: [hücre, varınca uzaklık, duvarlar yazılınca uzaklık, sonraki hücre]
+export const D22_ADIM = [['1,2', 1, 2, '1,3'], ['1,3', 1, 3, '1,4'], ['1,4', 2, 6, '0,4'], ['0,4', 5, 5, '0,5']];
+const D22_EDGE = 2 * MAZE.n * (MAZE.n - 1); // iç kenar sayısı
+
+// --- 20.21 saf takip
+IZ.rota22 = [[-120, 60], [-86, 59], [-76, 56], [-67, 51], [-57, 39], [-40, 1], [-20, -29], [-3, -46], [15, -52], [32, -49], [47, -41], [55, -26], [60, 6], [68, 24], [79, 36], [88, 43], [98, 46], [107, 44], [115, 38], [120, 29], [130, -3], [130, -24], [123, -53]];
+IZ.rota45 = [[-120, 60], [-89, 57], [-76, 52], [-66, 45], [-48, 26], [-24, -17], [-14, -32], [1, -44], [17, -49], [36, -47], [44, -42], [52, -34], [60, -19], [73, 17], [82, 30], [89, 35], [97, 37], [105, 37], [113, 34], [121, 29], [128, 21], [132, 12], [135, 0], [133, -28], [124, -54]];
+IZ.rota6 = [[-120, 60], [-91, 61], [-70, 53], [-57, 40], [-54, 13], [-47, 10], [-42, 14], [-42, 19], [-44, 22], [-51, 22], [-55, 17], [-51, 11], [-44, 11], [-42, 14]];
+const ROTA_XY = TASK_TRACKS.rota.path;
+const arcFig = (() => {
+  // robot (270,128) yukarı bakar; bakış noktası 45 birim solda, 90 birim ileride
+  const [rx, ry, fw, yn] = [270, 128, 90, 45];
+  const L = Math.hypot(fw, yn);
+  const R = (L * L) / (2 * yn);
+  const [gx, gy, cx] = [rx - yn, ry - fw, rx - R];
+  return sketch(
+    ARROW_DEF +
+      ln([[rx, ry], [gx, gy]], true) + ln([[gx, gy], [rx, gy]], true) + ln([[cx, ry], [rx, ry]], true) + ln([[cx, ry], [gx, gy]], true) +
+      `<path class="sk-a" d="M${rx} ${ry} A${R} ${R} 0 0 0 ${gx} ${gy}"/>` +
+      sym.arrow(rx, ry, rx, 18) + `<circle class="sk-d" cx="${rx}" cy="${ry}" r="4"/><circle class="sk-d" cx="${gx}" cy="${gy}" r="4"/><circle class="sk-d" cx="${cx}" cy="${ry}" r="2.5"/>` +
+      TL(rx + 10, ry + 4, 'robot') + sym.text(gx - 10, gy + 2, 'bakış noktası', 'sk-t', 'end') + T((gx + rx) / 2, gy - 7, 'yana') + TL((gx + rx) / 2 + 12, (gy + ry) / 2 + 10, 'L') + T((cx + rx) / 2, ry + 15, 'R') + TL(rx + 8, 26, 'θ yönü') + T((cx + gx) / 2 - 10, (ry + gy) / 2 - 4, 'R'),
+    380, 150,
+  );
+})();
+const D21_K1 = kappa21(-8, D21.ILERI); // örnek 1
+const D21_TH = toRad(30);
+const D21_DX = 15;
+const D21_DY = 16;
+const D21_YANA = -Math.sin(D21_TH) * D21_DX + Math.cos(D21_TH) * D21_DY;
+const D21_ILERI = Math.cos(D21_TH) * D21_DX + Math.sin(D21_TH) * D21_DY;
+
 export const THEORY = {
   'l20-motor': [
       { h: 'Neden önemli?' },
@@ -1356,5 +1401,96 @@ void git(int hx, int hy) {
       { list: ['Simülatörde çizgi her yerde aynı siyahlıktadır. Gerçekte bant aşınır; eşiği (400) her ortamda yeniden ölç.', 'Bir kavşak kaçarsa sonraki bütün koordinatlar yanlıştır ve robot bunu bilmez. Depo robotları bu yüzden zemindeki karekodlardan konumu yeniden okur.', 'Enkoderi güvenlik için ekle: 40 cm gittiğin hâlde kavşak görmediysen bir şey ters gitmiştir, dur.', `HIZ’ı artırınca ${fmt(D19.GECIKME * 1000, 0)} ms’lik ek ilerleme de uzar. Süre yerine enkoder sayımı kullanırsan hızdan bağımsız olur.`] },
       { recap: ['Konum iki sayaçtır; her kavşakta yöne göre biri değişir.', 'Kavşak: beş sensörden en az üçü siyah.', 'Yön aritmetiği % 4 ile yapılır; eksiye düşmemek için −1 yerine +3 yaz.', 'f = (h − yon + 4) % 4 sağa dönüş sayısıdır; 3 ise sola bir kez dön.', 'Yol |Δx| + |Δy| aralık. Süreyi aralık ve dönüş sayısı belirler.'] },
       { check: [{ q: 'Robot kuzeye (0) bakıyor, batıya (3) gitmek istiyor. f kaçtır?', a: '(3 − 0 + 4) % 4 = 3: bir kez sola döner.' }, { q: '`yoneDon` içinde f = 2 iken robot ne yapar?', a: '`f == 3` değildir; `while (yon != h) saga();` iki kez çalışır. Robot iki kez sağa dönerek geriye bakar.' }, { q: 'İlk `while (kavsak())` satırını silersen ne olur?', a: 'Robot kalkarken dizi hâlâ kavşağın üstündeyse ikinci döngü hemen biter ve gerçekte varılmamış bir kavşak daha sayılır.' }, { q: '(1,3)’ten (4,2)’ye en kısa yol kaç cm’dir? Kaç farklı en kısa yol vardır?', a: '|4 − 1| + |2 − 3| = 4 aralık, 160 cm. Üç D ve bir G’nin sıralanışı: 4 yol.' }, { q: 'Izgara 8 yönlü olsaydı (çaprazlar dahil) yön aritmetiği nasıl değişirdi?', a: 'Yönler 0–7 olur, kalan % 8 ile alınır. Bir adım 45° demektir; sağa 90° dönmek +2, sola 90° dönmek +6 olur.' }] },
+    ],
+  'l20-fare': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Mikro fare yarışlarında avuç içi kadar robotlar, hiç görmedikleri bir labirentin ortasını kendi başlarına bulur. Kullandıkları düşünce navigasyon uygulamasındakinin küçük kardeşidir: her noktaya “hedefe ne kadar kaldı?” sayısını yaz, hep küçülen sayıya git. Oyunlardaki düşmanlar da seni böyle kovalar.' },
+      { h: 'Su gibi yayılmak' },
+      { p: 'Hedef hücreye bir kova su döktüğünü düşün. Su birinci saniyede komşu hücrelere, ikinci saniyede onların komşularına yayılır, duvarlardan geçemez. Her hücreye suyun **kaçıncı saniyede** ulaştığını yazarsan elinde bir uzaklık haritası olur. Bu yönteme **taşma** (flood fill) denir.' },
+      { fig: mazeFig({ num: D22_REAL }), caption: `Labirentin gerçek duvarları ve taşmanın yazdığı uzaklıklar. Başlangıç sol alttadır; hedefe ${D22_REAL[0][0]} hücre kalmıştır.` },
+      { p: `Robot hangi hücrede olursa olsun kural aynıdır: açık komşulardan sayısı en küçük olana geç. Sol alttan başla: ${[[0, 0], [0, 1], [1, 1], [1, 0], [2, 0], [3, 0], [4, 0], [4, 1], [3, 1], [2, 1], [2, 2]].map(([c, r]) => D22_REAL[c][r]).join(', ')}. Sayılar birer birer iner ve sıfırda hedefe varırsın.` },
+      { h: 'Neden en kısa yol çıkar?' },
+      { p: 'Taşma bir **kuyruk** kullanır: ilk giren hücre ilk çıkar. Önce uzaklığı 0 olanlar işlenir ve komşularına 1 yazılır. Kuyrukta sıra 1’lere ancak bütün 0’lar bitince gelir; 2’lere de 1’ler bitince. Bir hücreye sayı ilk yazıldığında daha kısa bir yol kalmamıştır, çünkü daha küçük sayılı bütün hücreler zaten yayılmıştır.' },
+      { p: 'Buradan işe yarar bir sonuç çıkar: uzaklığı d olan her hücrenin, uzaklığı **d − 1** olan açık bir komşusu vardır. Sayıyı ona o komşu vermiştir. Demek ki doğru haritada robot hiçbir hücrede takılmaz.' },
+      { h: 'Duvarlar: dört bit' },
+      { p: 'Her hücrenin dört kenarı var. Dört ayrı değişken yerine bir baytın dört bitini kullanırız:' },
+      { table: { head: ['yön d', '1 << d', 'ikilik', 'komşu'], rows: [['0 kuzey', '1', '0001', '(x, y + 1)'], ['1 doğu', '2', '0010', '(x + 1, y)'], ['2 güney', '4', '0100', '(x, y − 1)'], ['3 batı', '8', '1000', '(x − 1, y)']] } },
+      { list: ['Duvar ekle: `duvar[x][y] |= 1 << d;` öteki bitlere dokunmadan bir biti 1 yapar.', 'Duvar var mı: `duvar[x][y] & (1 << d)` sıfırdan farklıysa vardır.', 'Karşı yön: `(d + 2) % 4`. Duvar iki hücrenin ortak kenarıdır; komşunun da karşı kenarı işaretlenir.'] },
+      { p: `Bellek hesabı: 36 bayt duvar, 36 bayt uzaklık, kuyruk için 36 · 2 = 72 bayt. Toplam ${36 + 36 + 72} bayt; Uno’nun 2048 baytının küçük bir parçası. Yarışmadaki 16 × 16 labirentte aynı dizi 256 + 256 + 512 = 1024 bayt ister, Uno’da yer daralır.` },
+      { h: 'Kod' },
+      { code: `while (bas < son) {
+  int k = kuyruk[bas++];                     // sıradaki hücre
+  int x = k / N, y = k % N;
+  for (int d = 0; d < 4; d++) {
+    if (duvar[x][y] & (1 << d)) continue;    // duvardan geçme
+    int a = x + DX[d], b = y + DY[d];
+    if (a < 0 || b < 0 || a >= N || b >= N) continue;
+    if (uzak[a][b] != 255) continue;         // zaten yazılmış
+    uzak[a][b] = uzak[x][y] + 1;
+    kuyruk[son++] = a * N + b;
+  }
+}` },
+      { list: ['`k = x * N + y`: iki sayıyı tek sayıda taşır. Geri açmak için bölüm x’i, kalan y’yi verir.', '`255` “henüz ulaşılmadı” demektir. Hücreye bir kez yazılır, bir daha değiştirilmez.', '`continue`: bu yönü atla, sıradakine geç. Duvar satırı olmadan su duvarların içinden akar ve sayılar kuş uçuşu uzaklığa döner.'] },
+      { h: 'Bilmediğin labirentte gezmek' },
+      { p: 'Robot başta hiçbir iç duvarı bilmez. Bilinmeyen kenarı **açık** sayar ve aşağıdaki haritayla yola çıkar:' },
+      { fig: mazeFig({ num: D22_OPEN, walls: MAZE.walls.slice(0, 4) }), caption: `Boş harita: başlangıçta (0,0) için ${D22_OPEN[0][0]} yazar. Gerçek uzaklık ${D22_REAL[0][0]}.` },
+      { p: 'Her hücrede üç iş yapar: üç sonarla bak ve duvarları yaz, taşmayı baştan çalıştır, en küçük komşuya geç. Umduğu yol kapalıysa sayılar büyür ve robot başka yöne döner. Aşağıdaki satırlar keşfin en öğretici bölümüdür: robot hedefin dibindedir ama araya duvar girmiştir.' },
+      { table: { head: ['hücre', 'varınca yazan', 'duvarları görünce', 'sonraki hücre'], rows: D22_ADIM.map(([c, a, b, n]) => [`(${c})`, String(a), String(b), `(${n})`]) } },
+      { p: '(1,4)’te sayı 2’den 6’ya sıçrar. Robot bir anda hedefe yaklaşmış değil, uzaklaşmış görünür; oysa yalnız yanlış umudu düzeltmiştir. Uzaklık haritası hep o ana kadar bilinen duvarlara göre doğrudur.' },
+      { p: `Bu yöntem sonsuza dek dolaşmaz. Harita değişmedikçe sayı her adımda bir azalır. Harita değişiyorsa yeni bir duvar öğrenilmiştir; labirentte yalnız 2 · 6 · 5 = ${D22_EDGE} iç kenar vardır. Öğrenilecek duvar bitince robot hedefe iner.` },
+      { fig: mazeFig({ trails: [{ pts: IZ.kesif }, { pts: IZ.hizli }] }), caption: `Kaydedilmiş iki tur. Mavi: keşif, ${OLC.fare.h1} hücre. Turuncu: hızlı tur, ${OLC.fare.h2} hücre.` },
+      { p: `Hızlı turun yolu keşifteki yol değildir. Robot keşifte hiç girmediği beş hücreden geçer: harita orayı “açık olabilir” diye gösterir ve bu labirentte tahmin tutar. Bir duvar çıksaydı robot çarpardı. Bu yüzden hızlı turda da \`duvarlariGor()\` çağırmak ucuz bir sigortadır.` },
+      { h: 'Tur süresini hesaplamak' },
+      { p: `Ölçüm: düz geçilen bir hücre ${fmt(OLC.fare.duz)} s, 90° dönüş fazladan ${fmt(OLC.fare.donus)} s. Keşifte ${OLC.fare.h1} hücre ve ${OLC.fare.d1} dönüş var:` },
+      { formula: 'T = hücre · t_düz + dönüş · t_dönüş', where: `${OLC.fare.h1} · ${fmt(OLC.fare.duz)} + ${OLC.fare.d1} · ${fmt(OLC.fare.donus)} ≈ ${fmt(D22_T1, 1)} s; ölçülen ${fmt(OLC.fare.kesif, 1)} s (hedefte duruş dahil)` },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: baytı oku', q: '`duvar[x][y]` değeri 11. Hangi kenarlar kapalı? Robot bu hücreden hangi yöne çıkabilir?', given: ['kuzey 1, doğu 2, güney 4, batı 8'], steps: ['11 = 8 + 2 + 1, ikilik düzende 1011.', 'Kapalı: batı (8), doğu (2), kuzey (1).', '4’ün biti 0: güney açık. Hücre bir çıkmazdır.'], result: 'Yalnız güneye çıkılır; robot geldiği yöne döner.', verify: [8 + 2 + 1, 11, 0.001] } },
+      { example: { title: 'Örnek 2: küçük bir taşma', q: '3 × 1’lik bir koridor: hücreler (0,0), (1,0), (2,0). Hedef (2,0). (0,0) ile (1,0) arasında duvar yok. Altında ikinci bir sıra var: (0,1), (1,1), (2,1), hepsi açık. (1,0) ile (2,0) arasına duvar gelirse (0,0)’ın uzaklığı kaç olur?', given: ['üst ve alt sıra arasında duvar yok'], steps: ['Duvarsız: (1,0) = 1, (0,0) = 2.', 'Duvarla: (2,0) = 0 yalnız (2,1)’e yayılır: (2,1) = 1.', '(1,1) = 2; ondan (0,1) = 3 ve (1,0) = 3.', '(0,0), (1,0)’dan ya da (0,1)’den 4 alır.'], result: '2’den 4’e çıkar. Tek bir duvar uzaktaki hücreyi de değiştirdi; bu yüzden harita baştan hesaplanır.', verify: [4, 4, 0.001] } },
+      { example: { title: 'Örnek 3: hangi yol daha hızlı?', q: 'A yolu 10 hücre ve 7 dönüş, B yolu 12 hücre ve 3 dönüş. Keşif hızında hangisi kısa sürer?', given: [`düz hücre ${fmt(OLC.fare.duz)} s`, `dönüş ${fmt(OLC.fare.donus)} s`], steps: [`A: 10 · ${fmt(OLC.fare.duz)} + 7 · ${fmt(OLC.fare.donus)} ≈ ${fmt(10 * OLC.fare.duz + 7 * OLC.fare.donus, 1)} s.`, `B: 12 · ${fmt(OLC.fare.duz)} + 3 · ${fmt(OLC.fare.donus)} ≈ ${fmt(12 * OLC.fare.duz + 3 * OLC.fare.donus, 1)} s.`, `Bir dönüş ${fmt(OLC.fare.donus / OLC.fare.duz)} hücre kadar pahalıdır.`], result: 'B yolu iki hücre uzun ama daha hızlıdır. Taşma yalnız hücre sayar; dönüşü de sayan sürümler yarış kazandırır.', verify: [12 * OLC.fare.duz + 3 * OLC.fare.donus, 15.27, 0.02] } },
+      { box: 'mistake', text: 'Duvarı yalnız bir hücreye yazmak. Taşma o kenara öteki taraftan gelir ve duvarı görmez. Simülasyonda komşu satırı silinince robot (1,2) ile (1,3) arasında sonsuza dek gidip geldi.' },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Simülatörde robot hücre ortasına birkaç santimetre hatayla oturur ve yan sonarlarla kendini düzeltir. Gerçekte kayma daha çoktur; her duvar kenarı konumu düzeltmek için bir fırsattır.', 'Yarış robotları kızılötesi sensör kullanır: sonarın dar koridorda yankısı karışır ve ölçüm yavaştır.', 'Tek bir yanlış okuma haritaya hayalet duvar yazar. Duvarı iki ölçümde de görmeden kaydetme.', 'Gerçek yarışta robot hedefi bulduktan sonra da keşfeder: iyimser uzaklık, yalnız gezilmiş hücrelerden geçen en kısa yola eşit olunca aramayı bitirir.'] },
+      { recap: ['Taşma hedeften başlar, kuyrukla yayılır; yazılan sayı en kısa hücre uzaklığıdır.', 'Doğru haritada her hücrenin bir eksik sayılı açık komşusu vardır; robot takılmaz.', 'Duvarlar bitlerle saklanır ve iki hücreye birden yazılır.', 'Bilinmeyen kenar açık sayılır; yeni duvar görülünce harita baştan hesaplanır.', 'Süreyi hücre sayısı kadar dönüş sayısı da belirler.'] },
+      { check: [{ q: '`duvar` değeri 6 olan hücrede hangi duvarlar var?', a: '6 = 4 + 2: güney ve doğu.' }, { q: 'Kuyruk yerine yığın (son giren ilk çıkar) kullanılsaydı sayılar yine en kısa uzaklık olur muydu?', a: 'Hayır. Su bir kolda sonuna kadar ilerler, hücrelere uzun yoldan gelen sayılar yazılır ve bir daha düzeltilmez.' }, { q: 'Bütün kenarlar bilindiği hâlde bir hücrenin uzaklığı 255 kaldı. Ne demektir?', a: 'Hedefle bağlantısı yoktur; dört yanı duvarla ya da kapalı bir bölgeyle çevrilidir.' }, { q: 'Eşit uzaklıkta iki komşu varsa kod hangisini seçer?', a: '`sira[] = {0, 1, 3, 2}`: önce düz, sonra sağ, sol, en son geri. Düz gitmek dönüş süresinden kazandırır.' }, { q: '16 × 16 labirentte bir taşma en çok kaç kenar denetler?', a: '256 hücre, dörder yön: 1024 denetim. 16 MHz’lik işlemcide birkaç milisaniye sürer.' }] },
+    ],
+  'l20-rota': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Araba sürerken tekerleğin dibine değil, yolun biraz ilerisine bakarsın. Bisiklete yeni başlayan ön tekerleğe bakar ve yalpalar; ileriye bakınca düzelir. **Saf takip** (pure pursuit) bu alışkanlığın denklemidir: tarlada dümdüz giden traktörler ve ilk sürücüsüz arabalar rotayı böyle izledi.' },
+      { h: 'Çizgi yoksa ne izlenir?' },
+      { p: 'Bu pistte zemindeki mavi iz yalnız senin için çizilidir; hiçbir sensör onu görmez. Robotun elinde iki bilgi var: rotanın 21 noktası (`RX`, `RY` dizileri) ve kendi konumu. Konumu **odometri** verir: enkoder ne kadar gittiğini, jiroskop hangi yöne baktığını söyler. Her döngüde küçük adım eski konuma eklenir:' },
+      { formula: 'x = x + ds · cos θ &nbsp;&nbsp; y = y + ds · sin θ', where: 'ds: iki enkoderin ortalaması (cm), θ (teta): jiroskoptan gelen yön; x başlangıçta robotun baktığı yön, y onun solu' },
+      { h: 'Bakış noktası' },
+      { p: `Robot rotada kendisinden **L = ${D21.ILERI} cm** uzaktaki ilk noktayı arar. Rota noktaları seyrek olduğu için iki nokta arasını onda birlik adımlarla böler. Bulduğu noktaya **bakış noktası** diyelim. Robot ilerledikçe bakış noktası da kaçar; yakalanmayan bir havucu kovalar gibi. Yöntemin adı buradan gelir.` },
+      { h: 'Yayın eğriliği' },
+      { p: 'İki tekerli robot sabit hız farkıyla bir çember yayı çizer. Soru şu: şu anki yönüne **teğet** olan ve bakış noktasından **geçen** çember hangisi?' },
+      { fig: arcFig, caption: 'Robot θ yönüne bakıyor. Yayın merkezi robotun tam yanında, R uzaklığındadır. Bakış noktası da merkezden R uzaktadır.' },
+      { p: 'Bakış noktasının robota göre konumunu iki sayıyla yaz: ileride `ileri`, solda `yana`. Merkez, robotun R kadar solundadır. Merkezden bakış noktasına giden dik üçgende yatay kenar R − yana, dikey kenar ileri’dir:' },
+      { list: ['(R − yana)² + ileri² = R²', 'Açınca: R² − 2·R·yana + yana² + ileri² = R². R² iki tarafta sadeleşir.', 'yana² + ileri² = L² olduğundan: L² = 2 · R · yana.'] },
+      { formula: 'κ = 1 / R = 2 · yana / L²', where: 'κ (kapa): eğrilik (1/cm). Bakış noktası robotun yönünden α açısı kadar soldaysa yana = L·sin α olur ve κ = 2·sin α / L biçimine döner' },
+      { p: 'Eğriliğin güzel yanı, düz gitmenin de bir sayı olmasıdır: yana = 0 ise κ = 0. Yarıçapla yazsaydın sonsuza bölmek gerekirdi. İşareti de yönü taşır: artı sola, eksi sağa.' },
+      { h: 'Noktayı robotun gözünden görmek' },
+      { p: 'Rota noktaları yere göre yazılıdır, `yana` ise robota göredir. Aradaki farkı (dx, dy) robotun yönü kadar geri döndürmek gerekir:' },
+      { formula: 'ileri = cos θ · dx + sin θ · dy &nbsp;&nbsp; yana = −sin θ · dx + cos θ · dy', where: 'dx = gx − x, dy = gy − y. Sınama: θ = 0 ise yana = dy; robot x boyunca bakarken y ekseni solundadır' },
+      { code: `float dx = gx - x, dy = gy - y;
+float yana = -sin(th) * dx + cos(th) * dy;   // + solda
+float L2 = dx * dx + dy * dy;                // karekök almaya gerek yok
+float egrilik = 2 * yana / L2;
+int fark = constrain(v * egrilik * ACIKLIK / 2, -90, 90);
+motorlar(v - fark, v + fark);` },
+      { list: ['`L2`: formülde L’nin karesi geçer. Karekök alıp yeniden kare almak boşuna işlemdir.', '`v * egrilik * ACIKLIK / 2`: yarıçapı R olan yayda dış teker (R + b/2), iç teker (R − b/2) kadar yol alır. Hızların ortadan farkı v · (b/2) / R’dir.', `\`constrain(…, -90, 90)\`: iç tekere en az 130 − 90 = 40 PWM kalır. Bu sınır en dar dönüşü de belirler: R = 130 · 6,5 / 90 ≈ ${fmt(rmin21, 1)} cm.`] },
+      { h: 'Bakış uzaklığını seçmek' },
+      { fig: pistFig({ size: { w: 290, h: 150 }, path: ROTA_XY, trails: [{ pts: IZ.rota22 }, { pts: IZ.rota45 }, { pts: IZ.rota6, color: '#f472b6' }], marks: [[-120, 60]], labels: [[-112, 72, 'başlangıç', 'start']] }), caption: 'Kesikli: rota. Mavi: L = 22 cm. Turuncu: L = 45 cm, virajı içeriden keser. Pembe: L = 6 cm, robot bir noktanın çevresinde döner.' },
+      { table: { head: ['L', 'ortalama sapma (RMS)', 'en büyük sapma', 'varış'], rows: [['6 cm', 'çember çizer', '', 'varamaz'], ...Object.entries(OLC.rota).map(([l, o]) => [`${l} cm`, `${fmt(o.err)} cm`, `${n1(o.max)} cm`, `${n1(o.t)} s`])] } },
+      { p: `Büyük L robotu sakinleştirir: κ paydasında L² vardır, aynı kaçıklığa daha yumuşak döner. Ama robot virajın öbür tarafını hedefler ve köşeyi keser. Küçük L rotaya yapıştırır; bir sınırın altında ise çöker.` },
+      { p: `O sınır nereden gelir? Bakış noktası tam yanda (α = 90°) kalırsa κ = 2/L gerekir. Robot en çok 1/${fmt(rmin21, 1)} eğrilik çizebilir. L, 2 · ${fmt(rmin21, 1)} ≈ ${fmt(2 * rmin21, 0)} cm’den kısaysa yanda kalan noktaya hiçbir yay ulaşamaz; robot onun çevresinde döner. Nokta genelde öne yakındır, bu yüzden ${Object.keys(OLC.rota)[0]} cm de çalışır. Ama güvenli pay kalmamıştır.` },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: sağdaki nokta', q: `Bakış noktası ${D21.ILERI} cm uzakta, robotun 8 cm **sağında**. Eğriliği, yarıçapı ve iki motorun PWM’ini bul.`, given: ['yana = −8 cm (sağ eksi)', 'v = 130, b = 13 cm'], steps: [`κ = 2 · (−8) / 22² = −16 / 484 ≈ ${fmt(D21_K1, 4)} 1/cm.`, `|R| = 484 / 16 ≈ ${fmt(-1 / D21_K1, 1)} cm, sağa doğru.`, `fark = 130 · (${fmt(D21_K1, 4)}) · 6,5 ≈ ${fmt(fark21(D21_K1), 0)} PWM.`, `sol = 130 − (${fmt(fark21(D21_K1), 0)}) = ${fmt(130 - Math.round(fark21(D21_K1)), 0)}, sağ = ${fmt(130 + Math.round(fark21(D21_K1)), 0)}.`], result: `R ≈ ${fmt(-1 / D21_K1, 0)} cm, motorlar (${fmt(130 - Math.round(fark21(D21_K1)), 0)}, ${fmt(130 + Math.round(fark21(D21_K1)), 0)}): robot sağa kıvrılır.`, verify: [fark21(D21_K1), -27.93, 0.005] } },
+      { example: { title: 'Örnek 2: eksen çevirme', q: 'Robot (40, 10) noktasında ve θ = 30° yönüne bakıyor. Bakış noktası (55, 26). Nokta robotun solunda mı, kaç cm?', given: ['sin 30° = 0,5', 'cos 30° ≈ 0,866'], steps: ['dx = 55 − 40 = 15, dy = 26 − 10 = 16.', `yana = −0,5 · 15 + 0,866 · 16 ≈ ${fmt(D21_YANA, 1)} cm: artı, solda.`, `ileri = 0,866 · 15 + 0,5 · 16 ≈ ${fmt(D21_ILERI, 1)} cm.`, `Denetim: ${fmt(D21_YANA, 1)}² + ${fmt(D21_ILERI, 1)}² ≈ ${fmt(D21_YANA ** 2 + D21_ILERI ** 2, 0)} = 15² + 16². Döndürmek uzunluğu değiştirmez.`], result: `${fmt(D21_YANA, 1)} cm solda, ${fmt(D21_ILERI, 1)} cm ileride.`, verify: [D21_YANA ** 2 + D21_ILERI ** 2, 481, 0.001] } },
+      { example: { title: 'Örnek 3: rota bu robota dar mı?', q: 'Rotanın en keskin virajının yarıçapı yaklaşık 11 cm. fark sınırı 90 PWM iken robot bu virajı dönebilir mi? Sınır 60 olsaydı?', given: ['R_en az = v · b / 2 / sınır', 'v = 130, b = 13 cm'], steps: [`Sınır 90: R = 130 · 6,5 / 90 ≈ ${fmt(rmin21, 1)} cm.`, `Sınır 60: R = 130 · 6,5 / 60 ≈ ${fmt((130 * 6.5) / 60, 1)} cm.`], result: `90 ile döner (${fmt(rmin21, 1)} < 11). 60 ile dönemez (${fmt((130 * 6.5) / 60, 1)} > 11), virajı geniş alır.`, verify: [(130 * 6.5) / 60, 14.08, 0.002] } },
+      { box: 'mistake', text: '`atan2` ile açı bulup dereceyi motorlara vermek. Açı 180°’den −180°’ye sıçradığında motorlar bir anda ters döner. Eğrilik formülü açıyı hiç hesaplamaz, sıçrama da olmaz.' },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Hesap gerçek konumu değil, robotun **sandığı** konumu izler. Tekerlek kayarsa ya da jiroskop sürüklenirse iz yavaşça kayar ve robot bunu bilmez. Uzun rotada GPS, kamera ya da zemindeki işaretlerle düzeltme gerekir.', 'PWM ile hız tam orantılı değildir. İç teker kalkış eşiğine yaklaşınca robot hesaplanandan daha dar döner. Yöntem bunu affeder, çünkü yay her döngüde yeniden hesaplanır.', 'Gerçek araçlarda L hızla büyür: hızlı giderken uzağa bakılır, yoksa direksiyon titrer.', 'Rota noktaları seyrekse bakış noktası köşelerde sıçrar. Noktaların arası L’den kısa olsun.'] },
+      { recap: ['Konum enkoder ve jiroskopla adım adım toplanır.', 'Bakış noktası: rotada L kadar ilerideki ilk nokta.', 'yana = −sin θ · dx + cos θ · dy; κ = 2 · yana / L².', 'Teker farkı v · κ · b / 2; sınır koyunca en dar dönüş yarıçapı da belirlenir.', 'L büyük: viraj kesilir. L küçük: sert döner, çok küçükse nokta yakalanamaz.'] },
+      { check: [{ q: 'yana = 11 cm ve L = 22 cm ise R kaçtır? Bakış noktası hangi açıdadır?', a: 'R = 484 / 22 = 22 cm. sin α = 11/22 = 0,5; α = 30° solda.' }, { q: 'Hız (v) iki katına çıkarsa aynı yay için PWM farkı nasıl değişir?', a: 'İki katına çıkar: fark = v · κ · b / 2. Yayın kendisi değişmez.' }, { q: 'Robot rotanın tam üstünde ve rotanın yönüne bakıyor, rota düz. fark kaçtır?', a: 'Bakış noktası tam öndedir, yana = 0, fark = 0. Robot düz gider.' }, { q: 'Jiroskop 5° yanlış gösteriyorsa düz rotada ne olur?', a: 'Robot düz gittiğini sanırken 5° yana kayar: 100 cm’de yaklaşık 100 · sin 5° ≈ 8,7 cm sapar. Hesapladığı konum ise rotanın üstündedir.' }, { q: 'Rota bittiğinde bakış noktası ne olur?', a: 'Son noktada kalır; robot ona 4 cm yaklaşınca durur. Yoksa noktayı geçer ve çevresinde dönmeye başlar.' }] },
     ],
 };

@@ -1,10 +1,16 @@
 // Laboratuvar föyleri: Seviye 20'nin yeni dersleri (20.17–20.23). Biçim: index.js · denetim: tests/labs-les-f.test.js
 // Kuram sütunu burada formülden hesaplanır; simülasyon sütunu ölçülmüştür. Föyler, dersin adımlarında sorulan
 // çalışma noktasını değil başka değerleri kullanır.
-import { D17, D17_VC, OLC, TRACK, speedAt, wn17, zeta17, D18, brake18, grip18, pwmFor, time18, D19 } from '../lessons/l20.js';
+import { D17, D17_VC, OLC, TRACK, speedAt, wn17, zeta17, D18, brake18, grip18, pwmFor, time18, D19, D21, fark21, rmin21 } from '../lessons/l20.js';
+import { TASK_TRACKS } from '../robot/tasks.js';
 
 /** Sayı + birim: 5.331 → "5,33 mA" */
 const f = (v, d = 2, u = '') => `${v.toFixed(d).replace('-', '−').replace('.', ',')}${u ? ` ${u}` : ''}`;
+
+/** Rota pistindeki eğrinin boyu (cm) */
+const ROTA_BOY = TASK_TRACKS.rota.path.reduce((s, p, i, a) => (i ? s + Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) : 0), 0);
+/** Mikro fare: bir düz hücre (40 cm): 26 cm tam hızla, 14 cm PWM 105 ile, 90 ms duruş (s) */
+const T_HUCRE = (pwm) => 26 / speedAt(pwm) + 14 / speedAt(105) + 0.09;
 
 export default {
   'l20-duvar': {
@@ -209,6 +215,140 @@ export default {
       'Dokuz hedefi en kısa turla gezen bir sıra bul: önce en yakın komşu, sonra bütün sıraları deneyen yöntemle karşılaştır.',
       'İki robotu aynı ızgarada çalıştır ve aynı kavşağa aynı anda girmelerini önleyen bir “yol verme” kuralı yaz.',
       'Kavşakta konumu, kavşaklar arasında enkoderi kullanan birleşik konum kestirimini yaz.',
+    ],
+  },
+  'l20-fare': {
+    lab: {
+      aim: 'Taşma algoritmasıyla labirent çözen robotun kaç hücre gezdiğini ve kaç saniyede bitirdiğini ölçmek; hızı değiştirince hangi bölümün kısaldığını görmek.',
+      theory: [
+        'Taşma hedeften başlar ve kuyrukla yayılır. Bir hücreye yazılan sayı, bilinen duvarlara göre en kısa hücre uzaklığıdır.',
+        'Görülmemiş kenar açık sayılır. Robot her hücrede üç sonarla bakar, duvarları iki hücreye birden yazar ve taşmayı baştan çalıştırır.',
+        'Bir düz hücrenin 26 cm’si tam hızla, son 14 cm’si PWM 105 ile geçilir; ardından 90 ms durulur.',
+        `Tur süresi ≈ hücre · t_düz + dönüş · ${f(OLC.fare.donus)} s. Dönüş hızı tur hızından bağımsızdır (PWM 150).`,
+      ],
+      design: [
+        ['Büyüklük', 'Değer', 'Açıklama'],
+        ['Keşif hızı', 'PWM 130', 'derstekinden (150) düşük; duvara daha düzgün hizalanır'],
+        ['Hızlı tur', 'PWM 150', 'derstekinden (200) düşük'],
+        ['Keşif', `${OLC.fare.h1} hücre, ${OLC.fare.d1} dönüş`, 'kâğıt üzerinde taşmayla bulunur'],
+        ['Hızlı tur', `${OLC.fare.h2} hücre, 6 dönüş`, 'öğrenilen haritada en kısa yol'],
+      ],
+      procedure: [
+        'Labirenti kâğıda çiz, gerçek duvarlarla taşmayı elle yap ve başlangıç hücresinin sayısını bul.',
+        'Dersin ilk çözüm kodunu yükle. setup() içinde tur(true, 130) ve tur(false, 150) yaz.',
+        'Çalıştır. Seri monitörde her satırın geldiği anı izle: aynı yönde art arda iki hücre arasındaki süre, bir düz hücrenin süresidir.',
+        '“Kesif:” satırındaki hücre sayısını ve HUD’daki 1. tur süresini yaz.',
+        'Robot başa taşınınca “Hizli tur:” satırını ve 2. tur süresini yaz.',
+        'Robotun keşifte hiç girmediği ama hızlı turda geçtiği hücreleri çizimde işaretle.',
+        'Hesaplanan ve ölçülen keşif süresini karşılaştır.',
+      ],
+      expected: [
+        ['Ölçüm', 'Kuram', 'Simülasyon'],
+        ['Keşifte gezilen hücre', String(OLC.fare.h1), '22'],
+        ['Hızlı turda geçilen hücre', String(OLC.fare.h2), '10'],
+        ['Bir düz hücrenin süresi (PWM 130)', f(T_HUCRE(130), 2, 's'), '1,22 s'],
+        ['Keşif süresi (PWM 130)', f(OLC.fare.h1 * T_HUCRE(130) + OLC.fare.d1 * OLC.fare.donus, 1, 's'), '38,5 s'],
+        ['Hızlı tur süresi (PWM 150)', 'keşfin yarısından kısa', '16,3 s'],
+      ],
+      errors: [
+        'Sağ ve sol sonar yer değiştirir → duvarlar ters tarafa yazılır, robot açık yolu kapalı sanır → A0/A1 sağ, A2/A3 sol.',
+        '1 << d yerine d yazılır → kuzey duvarı (d = 0) hiç kaydedilmez → biti kaydırarak üret.',
+        'Komşunun biti yazılmaz → robot iki hücre arasında gidip gelir → (d + 2) % 4 satırını ekle.',
+        'uzak dizisi her taşmadan önce 255 ile doldurulmaz → eski sayılar kalır → döngünün başında temizle.',
+      ],
+      questions: [
+        'Ölçülen keşif süresi hesaptan neden biraz uzun?',
+        'Hızlı turun yolunda robotun keşifte girmediği kaç hücre var? Bu neden riskli?',
+        'Keşif hızını 130’dan 150’ye çıkarınca süre kaç saniye kısaldı? (Derste 35,3 s ölçüldü.)',
+        'Labirentin bir duvarı kaldırılırsa başlangıç hücresinin sayısı büyüyebilir mi?',
+      ],
+      answers: [
+        'Robot her duruştan sonra yeniden hızlanır ve üç sonarın yankısını bekler. Hesap bu süreleri saymaz.',
+        'Beş hücre: (1,1), (1,0), (2,0), (3,0), (4,0). Robot oradaki duvarları görmedi; harita açık varsaydı. Bir duvar olsaydı robot ona çarpardı.',
+        `38,5 − 35,3 ≈ ${f(38.46 - OLC.fare.kesif, 1)} s. Hız %15 arttı ama süre yalnız %8 kadar kısaldı; dönüşler ve son 14 cm aynı kaldı.`,
+        'Hayır. Duvar kaldırmak yeni yollar açar, eskileri kapatmaz; en kısa uzaklık ya aynı kalır ya küçülür.',
+      ],
+      extend: [
+        'enIyiYon içindeki sırayı {0, 3, 1, 2} yap (sol önce). Keşifte gezilen hücre sayısı değişiyor mu?',
+        'Hedefe varınca (0,0)’a taşmayla geri dönen bir üçüncü tur ekle ve haritada bilinen kenarları say.',
+        'Uzaklığa dönüş cezası ekle: yönü de tutan bir harita kur ve en hızlı yolu bul.',
+      ],
+    },
+    uses: [
+      'Robot süpürgelerin odadan odaya en kısa yolu bulması.',
+      'Oyunlarda düşmanların oyuncuya engellerin çevresinden dolaşarak gelmesi.',
+      'Depo robotlarında kapanan koridora göre yolun yeniden hesaplanması.',
+    ],
+    extend: [
+      '16 × 16’lık bir labirent için bellek hesabı yap ve kuyruğu bayt dizisine çevir.',
+      'Kuyruk yerine en küçüğü seçen bir sıra kullanarak Dijkstra yaz; düz hücre ve dönüşe ayrı maliyet ver.',
+      'Dönüşleri yerinde değil yay çizerek yapan bir sürüm yaz ve hızlı tur süresini karşılaştır.',
+    ],
+  },
+  'l20-rota': {
+    lab: {
+      aim: 'Eğriliğin robotun çizdiği çemberin yarıçapını belirlediğini ölçmek; bakış uzaklığı ve hız değişince rotadan sapmanın ve varış süresinin nasıl değiştiğini görmek.',
+      theory: [
+        'Yayın eğriliği κ = 2 · yana / L², yarıçapı R = 1/κ’dır. Sabit κ verilen robot bir çember çizer.',
+        `Teker farkı v · κ · b / 2 PWM’dir; ±${D21.SINIR} sınırı en dar yarıçapı ${f(rmin21, 1, 'cm')} yapar.`,
+        'Bakış uzaklığı büyüdükçe robot virajı içeriden keser: sapma artar, yol kısalır.',
+        'Sapma, robotun gerçek konumunun rotaya en kısa uzaklığıdır. HUD ortalamayı karekök ortalaması olarak verir.',
+        `Rota yaklaşık ${f(ROTA_BOY, 0, 'cm')} uzundur. Varış süresi ≈ yol / hız.`,
+      ],
+      design: [
+        ['Deney', 'Ayar', 'Beklenen'],
+        ['Çember', 'egrilik = 0.04', `fark = ${f(fark21(0.04), 1)} PWM, R = ${f(1 / 0.04, 0)} cm`],
+        ['Uzak bakış', 'ILERI = 30', 'viraj kesilir, sapma artar'],
+        ['Yavaş robot', 'v = 110, ILERI = 22', `v ≈ ${f(speedAt(110), 1)} cm/s`],
+      ],
+      procedure: [
+        'Dersin ilk çözüm kodunu yükle, Rota takibi pistini seç.',
+        'egrilik satırını float egrilik = 0.04; yap ve çalıştır. Robot sola doğru bir çember çizer; HUD’daki izden çemberin çapını cetvelle oku, yarıya böl.',
+        'Satırı eski hâline getir. ILERI = 30 yap; varışta ortalama ve en büyük sapmayı yaz.',
+        'ILERI = 22’ye dön, v = 110 yap; varış süresini ve ortalama sapmayı yaz.',
+        'Seri monitördeki x,y değerlerini rotanın son noktasıyla (240, 120) karşılaştır: robot nerede olduğunu sanıyor?',
+        'Üç koşunun izini aynı kâğıda çiz; hangi virajda ayrıldıklarını işaretle.',
+      ],
+      expected: [
+        ['Ölçüm', 'Kuram', 'Simülasyon'],
+        ['Çemberin yarıçapı (egrilik = 0,04)', f(1 / 0.04, 1, 'cm'), '24,5 cm'],
+        ['Ortalama sapma (ILERI = 30)', 'ILERI = 22’dekinden büyük', `${f(OLC.rota[30].err, 2, 'cm')} (22’de ${f(OLC.rota[22].err, 2)} cm)`],
+        ['En büyük sapma (ILERI = 30)', 'viraj kesilen yerde', f(OLC.rota[30].max, 1, 'cm')],
+        ['Varış süresi (v = 110, ILERI = 22)', f(ROTA_BOY / speedAt(110), 1, 's'), '13,2 s'],
+      ],
+      errors: [
+        'sin ve cos’a derece verilir → robot ilk virajda savrulur → radians() ile çevir.',
+        'yana’nın işareti ters yazılır → robot rotadan kaçar → θ = 0’da yana = dy olmalı.',
+        'Enkoder farkı alınıp a0, b0 güncellenmez → konum üst üste eklenir, robot kendini çok ileride sanır → her döngüde eski sayımı yenile.',
+        'Rota noktaları L’den seyrek → bakış noktası sıçrar → ara noktaları böl ya da nokta ekle.',
+      ],
+      questions: [
+        'egrilik = −0,04 yazarsan robot ne çizer?',
+        'ILERI = 30’da varış süresi 22’dekinden neden biraz kısa?',
+        'v = 110’da hesaplanan süre ölçülenden uzun çıktı. Robot rotanın tamamını gitmedi mi?',
+        'egrilik = 0,12 yazsan robot 8,3 cm yarıçaplı çember çizer mi?',
+      ],
+      answers: [
+        'Aynı yarıçapta ama sağa dönen bir çember.',
+        'Virajların içinden geçer, gittiği yol rotadan kısadır.',
+        'Robot virajları biraz keser ve hedefe 8 cm kala varmış sayılır. Gittiği yol rotadan yaklaşık 20–30 cm kısadır.',
+        `Hayır. fark = 130 · 0,12 · 6,5 ≈ ${f(fark21(0.12), 0)} çıkar, sınır ${D21.SINIR}’a kırpar; yarıçap ${f(rmin21, 1, 'cm')} dolayında kalır.`,
+      ],
+      extend: [
+        'Bakış uzaklığını eğriliğe bağla: düz bölümde 30, virajda 12 cm. Ortalama sapmayı ve süreyi karşılaştır.',
+        'Rotayı tersten koşturacak biçimde dizileri çevir; robotu hedeften başlangıca geri getir.',
+        'Jiroskop okumasına bilerek 3° ekle ve izin nereye kaydığını ölç.',
+      ],
+    },
+    uses: [
+      'Otomatik dümenli traktörlerin tarlada paralel şerit izlemesi.',
+      'Depo araçlarının zemine çizgi çekilmeden programlanan rotada gitmesi.',
+      'Çim biçme ve saha çizgisi çizme robotları.',
+    ],
+    extend: [
+      'Stanley yöntemini araştır ve yaz: ön tekerin rotaya uzaklığı ile yön hatasını toplar. Aynı rotada sapmaları karşılaştır.',
+      'Rota noktalarını iki noktayla değil üçüncü dereceden bir eğriyle birleştir; bakış noktasının sıçraması azalıyor mu?',
+      'Zemine üç adet işaret koy ve robot üstünden geçince hesapladığı konumu düzelt.',
     ],
   },
 };

@@ -1341,7 +1341,9 @@ function iotClasses(rt, M, L) {
         read: (args, n, refs) => {
           const v = node.inbox.shift();
           if (v === undefined) return;
-          if (refs?.[0]) refs[0](v);
+          // dizi alıcı: elemanlar yerinde doldurulur; tek değişken: atanır
+          if (Array.isArray(args[0])) for (let i = 0; i < args[0].length; i++) args[0][i] = Array.isArray(v) ? (v[i] ?? args[0][i]) : i ? args[0][i] : v;
+          else if (refs?.[0]) refs[0](v);
           if (mod) {
             const st = M.stateOf(mod);
             st.rx = (st.rx || 0) + 1;
@@ -1395,7 +1397,7 @@ function iotClasses(rt, M, L) {
         getBearing: ([a]) => Math.round((((Number(a) % 360) + 360) % 360) / 22.5) % 16,
       };
     },
-    TinyGPSPlus: () => tinyGps(),
+    TinyGPSPlus: () => tinyGps(() => rt.time * 1000),
     BH1750: () => {
       let mod = null;
       const get = () => (mod = M.i2cFind('bh1750', 3, 2) || null);
@@ -1557,7 +1559,8 @@ function sdObject(rt, M, L, fmtPrint) {
 }
 
 /** TinyGPSPlus: NMEA ($GPRMC, $GPGGA) ayrıştırıcı; sağlama toplamı yanlış cümleler atılır */
-export function tinyGps() {
+/** now: ms cinsinden kart saati (konumun yaşı için). */
+export function tinyGps(now = () => 0) {
   let buf = '';
   let chars = 0;
   let passed = 0;
@@ -1589,7 +1592,7 @@ export function tinyGps() {
       time(f[1]);
       if (f[9]?.length === 6) Object.assign(val, { d: +f[9].slice(0, 2), mo: +f[9].slice(2, 4), y: 2000 + +f[9].slice(4, 6), dateValid: true });
       if (f[2] === 'A') {
-        Object.assign(loc, { valid: true, updated: true, lat: coord(f[3], f[4]), lng: coord(f[5], f[6]), at: Date.now() });
+        Object.assign(loc, { valid: true, updated: true, lat: coord(f[3], f[4]), lng: coord(f[5], f[6]), at: now() });
         Object.assign(val, { speed: (Number(f[7]) || 0) * 1.852, speedValid: true });
       }
     } else if (f[0].endsWith('GGA')) {
@@ -1617,7 +1620,7 @@ export function tinyGps() {
       }
       return done;
     },
-    location: { isValid: () => (loc.valid ? 1 : 0), isUpdated: upd(), lat: () => (loc.valid ? loc.lat : 0), lng: () => (loc.valid ? loc.lng : 0), age: () => (loc.valid ? 0 : 4294967295) },
+    location: { isValid: () => (loc.valid ? 1 : 0), isUpdated: upd(), lat: () => (loc.valid ? loc.lat : 0), lng: () => (loc.valid ? loc.lng : 0), age: () => (loc.valid ? Math.max(0, Math.round(now() - loc.at)) : 4294967295) },
     satellites: { value: () => val.sats, isValid: () => (val.satsValid ? 1 : 0) },
     speed: { kmph: () => val.speed, mps: () => val.speed / 3.6, knots: () => val.speed / 1.852, isValid: () => (val.speedValid ? 1 : 0) },
     altitude: { meters: () => val.alt, isValid: () => (val.altValid ? 1 : 0) },

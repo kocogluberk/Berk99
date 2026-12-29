@@ -581,8 +581,8 @@ export default {
     ],
     errors: [
       'Bırakma yüksekliği bütün katlarda 2,1 cm → gerçek kolda ikinci küp birinciye bastırılır, kule devrilir (uygulamada küpler iç içe geçer ve kule yine kurulur) → k · KUP terimini ekle.',
-      'Taşıma yüksekliği sabit 8 cm → üçüncü küp taşınırken alttaki iki katın tepesine çarpar → yüksekliği kata göre artır (y + 4).',
-      'Kıskaç açılır açılmaz kol yana çekiliyor → çene küpü sürükler ve kule kayar → önce dik yüksel, sonra yana git.',
+      'Taşıma yüksekliği sabit 8 cm → gerçek kolda üçüncü küp taşınırken alttaki iki katın tepesine çarpar → yüksekliği kata göre artır (y + 4).',
+      'Kıskaç açılır açılmaz kol yana çekiliyor → gerçek kolda çene küpü sürükler ve kule kayar → önce dik yüksel, sonra yana git.',
     ],
     questions: [
       'Üçüncü küp hangi yükseklikte bırakılır?',

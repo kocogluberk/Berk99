@@ -37,10 +37,23 @@ export const OLC21 = {
     tavan: { cek: 33, n: 17, c3: 40.4 }, // aynısı H = 11 ile: karelerin yarısı 11 m sınırının üstünde
     ort: 6.44, // örnek kod: bir noktanın görüldüğü kare sayısının alan ortalaması
   },
+  // yol: uçulan yol (m), mah: harcanan pil; t: süre (s)
+  dagitim: {
+    ornek: { t: 119, yol: 126, mah: 209, puan: 94 },
+    liste: { t: 136.3, yol: 215, mah: 239, puan: 62 }, // listedeki sırayla
+    coz: { t: 105.6, yol: 122, mah: 185 }, // 6,2 m’de uç, 3,2 m’de bırak
+    // rastgele 1000 durak kümesi (7 durak, 40 × 40 m): turun en kısasına oranı ve en kısayı bulma payı
+    rast: { liste: 1.539, nn: 1.07, nnTam: 0.183, opt: 1.005, optTam: 0.805 },
+  },
 };
 /** Kod görevlerinin çözümü: [örnek koddaki parça, yenisi]. Testler bunları örnek koda uygular. */
 export const COZ21 = {
   harita: [['H = 10;', 'H = 10.5;'], ['YANDA = 0.55;', 'YANDA = 0.45;'], ['hizAyarla(4);', 'hizAyarla(5);']],
+  dagitim: [
+    ['kalkis(7);', 'kalkis(6.2);'],
+    ['git(x[d], y[d], 7);\n    git(x[d], y[d], 3);\n    teslimEt();\n    git(x[d], y[d], 7);', 'git(x[d], y[d], 6.2);\n    git(x[d], y[d], 3.2);\n    teslimEt();\n    git(x[d], y[d], 6.2);'],
+    ['git(0, 0, 7);', 'git(0, 0, 6.2);'],
+  ],
 };
 
 // --- 21.17: görevin kamerası (drone/missions2.js FOOT) ve ona uyan 1 inçlik algılayıcı
@@ -50,6 +63,42 @@ export const gsd21 = (h) => (D21H.sw / D21H.px / D21H.f) * h * 1000;
 /** Art arda iki kare arasındaki yol ve komşu iki şerit arasındaki uzaklık (m) */
 export const adim21 = (h, p) => D21H.kg * h * (1 - p);
 export const aralik21 = (h, p) => D21H.ky * h * (1 - p);
+
+// --- 21.18: tur hesabı (görevin C++ kodunun aynısı). P[0] evdir, t: ziyaret sırası.
+const uz21 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const turBoyu21 = (P, t) => t.reduce((s, i, k) => s + uz21(P[i], P[t[(k + 1) % t.length]]), 0);
+export function enYakin21(P) {
+  const t = [0];
+  while (t.length < P.length) {
+    let b = -1;
+    for (let j = 1; j < P.length; j++) if (!t.includes(j) && (b < 0 || uz21(P[t.at(-1)], P[j]) < uz21(P[t.at(-1)], P[b]))) b = j;
+    t.push(b);
+  }
+  return t;
+}
+/** 2-opt; ara: her iyileştirmeden sonraki turlar */
+export function ikiOpt21(P, t0) {
+  let t = [...t0];
+  const ara = [];
+  for (let degisti = true; degisti; ) {
+    degisti = false;
+    for (let i = 1; i < t.length - 1; i++)
+      for (let j = i + 1; j < t.length; j++) {
+        const u = [...t.slice(0, i), ...t.slice(i, j + 1).reverse(), ...t.slice(j + 1)];
+        if (turBoyu21(P, u) >= turBoyu21(P, t) - 0.01) continue;
+        t = u;
+        ara.push(u);
+        degisti = true;
+      }
+  }
+  return { t, ara };
+}
+/** Derste karşılaştırma için kullanılan altı duraklı küme */
+export const DURAK21 = [[0, 0], [1, 10], [24, 10], [13, 11], [10, 0], [5, 18], [22, 5]];
+const misSeri = (id) => {
+  const r = globalThis.__droneShop?.misRun;
+  return r?.id === id ? r.serial.map((q) => q.text).join('\n') : '';
+};
 
 export const L21 = [
   // ------------------------------------------------------------------ 21.1 itki
@@ -431,5 +480,33 @@ export const L21 = [
     ],
     summary: ['Kare yerde h ile orantılı yer kaplar: 0,8·h boyunda, 1,2·h eninde. Piksel boyu da h ile büyür.', 'Çekim aralığı = 0,8·h·(1 − ön bindirme); şerit aralığı = 1,2·h·(1 − yan bindirme).', 'Bir nokta aynı şeritte 1/(1 − ön bindirme) karede görünür.', 'Şerit sayısı süreyi belirler; yan bindirme ise şeritleri birbirine bağlar.'],
     further: 'Şeritleri doğu–batı yerine güney–kuzey yönünde uçan kodu yaz. Önce kâğıtta kaç şerit ve kaç dönüş gerektiğini hesapla, sonra süreyi ölç. İleri: aynı alanı iki kez, birbirine dik şeritlerle tara; en az üç karede görülen alan nasıl değişiyor?',
+  },
+  // ------------------------------------------------------------------ 21.18 rota en iyileme
+  {
+    id: 'l21-enkisa',
+    level: 21,
+    title: '21.18 En kısa tur: en yakın komşu ve 2-opt',
+    tagline: 'Yedi durağı hangi sırayla gezmeli, süreyi asıl ne belirler?',
+    duration: '50 dk',
+    parts: ['Drone atölyesi (Görev)', 'Paket bırakma düzeneği', 'GPS'],
+    goals: ['Bütün sıraları denemenin neden kısa sürede olanaksızlaştığını göstermek', 'En yakın komşu yöntemini ve 2-opt düzeltmesini elle uygulamak', 'Çaprazlaşan iki yolu açmanın turu her zaman kısalttığını kanıtlamak', 'Görev süresini yol ve durak payına ayırıp nereden kazanılacağını bulmak'],
+    world: { drone: { tab: 'mission', mission: 'dagitim' } },
+    setupText: 'Bu ders devre kurmaz: **Drone atölyesini aç** → **Görev** sekmesi → **Çok duraklı dağıtım**. Ölçümler 5" Freestyle (4S) tasarımıyla alındı. İlk koda dönmek için kod bölmesindeki **Örnek kod** düğmesine bas.',
+    steps: [
+      { text: '**Çok duraklı dağıtım** görevinde `int d = tur[k];` satırını **`int d = k;`** yap ve çalıştır. Drone siparişleri geldiği sırayla dağıtır: görev biter ama puan **75’in altında** kalır.', check: () => { const m = gorev('dagitim'); return !!m && m.ok && m.score < 75; }, why: `Aynı yedi kapı, aynı drone. Yol ${OLC21.dagitim.ornek.yol} m yerine ${OLC21.dagitim.liste.yol} m oldu. Program en kısa turu yine hesapladı, ama uçuş onu kullanmadı.` },
+      { kind: 'calc', text: 'Yedi durak kaç farklı sırayla gezilebilir? (Başlangıç ve bitiş hep ev.)', unit: 'sıra', answer: 5040, tol: 0.001, why: 'İlk durak için 7 seçenek, ikinci için 6, sonra 5… 7 · 6 · 5 · 4 · 3 · 2 · 1 = 5040. Bilgisayar bunu bir anda dener. 15 durakta sayı 1,3 trilyona çıkar.' },
+      { kind: 'calc', text: 'Dört nokta, kenarı **10 m** olan bir karenin köşelerinde. Tur iki köşegenden ve iki kenardan geçiyor, yani kendini kesiyor. Çaprazı açıp karenin çevresinden dolaşırsan kaç metre kazanırsın?', unit: 'm', answer: 8.28, tol: 0.02, why: 'Kesişen tur: 2 · 14,14 + 2 · 10 = 48,28 m. Çevre: 4 · 10 = 40 m. Kesişen iki yol her zaman kesişmeyen iki yoldan uzundur; anlatımda kanıtı var.' },
+      { text: 'Örnek koda dön. Şimdi aynı iki yöntemi **altı yeni durakla** dene; drone uçmasın, yalnız hesap yapsın. Duraklar: (1, 10), (24, 10), (13, 11), (10, 0), (5, 18), (22, 5). Seri ekranda **En yakın komşu** ve **2-opt sonrası** satırlarını karşılaştır.', hint: '`const int N = 6;` yap, altına ekle: `float yeniX[6] = {1, 24, 13, 10, 5, 22};` ve `float yeniY[6] = {10, 10, 11, 0, 18, 5};`. Döngüde `durakX(i)` yerine `yeniX[i]`, `durakY(i)` yerine `yeniY[i]` yaz. Uçmaması için `hizAyarla(5);` satırının üstüne `return;` ekle; çıktıyı görünce Durdur.', check: () => { const s = misSeri('dagitim'); const n = Number(s.match(/En yakın komşu: ([\d.]+)/)?.[1]); const o = Number(s.match(/2-opt sonrası: ([\d.]+)/)?.[1]); return Math.abs(n - turBoyu21(DURAK21, enYakin21(DURAK21))) < 0.1 && Math.abs(o - turBoyu21(DURAK21, ikiOpt21(DURAK21, enYakin21(DURAK21)).t)) < 0.1; }, why: `En yakın komşu ${virg(turBoyu21(DURAK21, enYakin21(DURAK21)), 1)} m, 2-opt sonrası ${virg(turBoyu21(DURAK21, ikiOpt21(DURAK21, enYakin21(DURAK21)).t), 1)} m. Görevin yedi durağında ise 2-opt yalnız 3 m kazandırır. Kazanç, durakların dizilişine bağlıdır.` },
+      { kind: 'predict', text: 'En yakın komşu yöntemi yeni duraklarda neden bu kadar uzun bir tur buldu?', options: ['Uzaklıkları yanlış hesapladı', 'Her adımda yalnız bir sonrakine baktı; geride bıraktığı durağa sonunda uzaktan dönmek zorunda kaldı', 'Duraklar çok sık olduğu için', 'Eve dönüşü hesaba katmadığı için'], answer: 1, why: 'Yöntem evden 10 m doğudaki durağa gitti, batıdaki durağı arkada bıraktı ve oraya sonradan uzun bir yolla döndü. Bu tür yöntemlere **açgözlü** denir: her adım o an için en iyidir, toplam olmayabilir.' },
+      { kind: 'calc', text: 'Drone görevde ortalama **6,3 A** çekiyor ve bir tur **119 s** sürüyor. Pil **1300 mAh**; güvenlik için yalnız **%70**’ini kullanacaksın. Bir şarjla kaç **tam** tur yapılır?', unit: 'tur', answer: 4, tol: 0.01, why: 'Tur başına 6,3 · 119 / 3,6 ≈ 208 mAh. Kullanılabilir 1300 · 0,70 = 910 mAh. 910 / 208 = 4,4: beşinci tura çıkarsan yarı yolda payını yersin, dört turda dur.' },
+      { text: '**Kod görevi:** örnek kod 119 saniye sürüyor. Bütün paketleri bırakıp **115 s’den kısa** sürede eve dön ve **en az 85 puan** al.', hint: 'Tur zaten en kısa. Süre, duraklarda alçalıp yükselirken gidiyor: 7 m’den 3 m’ye ve geri. Uçuş yüksekliğini 6,2 m’ye indir (evler en çok 5 m), bırakma yüksekliğini 3,2 yap. 3,3 yapma: irtifa oynar, 3,5 m sınırı aşılır ve `teslimEt()` çalışmaz.', check: () => { const m = gorev('dagitim'); return !!m && m.ok && m.score >= 85 && m.t < 115; }, why: `Ölçülen süre ${virg(OLC21.dagitim.coz.t, 0)} s. Kazanç yoldan değil, yedi durakta 1’er metre az inip çıkmaktan geldi. En iyileme yaparken önce sürenin nereye gittiğini ölç, sonra en büyük parçaya dokun. Evlerin üstünde kalan 1,2 m, simülasyon için yeter; gerçekte daha büyük pay bırakılır.` },
+    ],
+    quiz: [
+      { q: '2-opt bir adımda ne yapar?', options: ['İki durağı siler', 'Turun bir parçasını ters çevirir, kısaldıysa saklar', 'En uzak iki durağı birleştirir', 'Bütün sıraları dener'], answer: 1, explain: 'Parçayı ters çevirmek, turdaki iki yolu başka iki yolla değiştirmek demektir. Kısalmadıysa eski hâline döner.' },
+      { q: '10 duraktan 11 durağa çıkınca denenecek sıra sayısı kaç katına çıkar?', options: ['1,1', '2', '10', '11'], answer: 3, explain: '11! = 11 · 10!. Her yeni durak sayıyı durak sayısıyla çarpar.' },
+      { q: 'Tur hesabında son duraktan eve dönüş unutulursa ne olur?', options: ['Bir şey değişmez', 'Program evden uzakta biten turları iyi sanar', 'Program sonsuz döngüye girer', 'Paketler düşer'], answer: 1, explain: 'Hesaplanan uzunluk eksiktir. En kısa görünen tur, dönüşü eklenince en kısa olmayabilir.' },
+    ],
+    summary: ['n durağın n! sırası vardır; 10’dan sonra hepsini denemek hızla olanaksızlaşır.', 'En yakın komşu hızlı ama açgözlüdür; 2-opt kesişen yolları açarak turu kısaltır.', '2-opt’un bulduğu tur çoğunlukla en kısadır, ama her zaman değil.', 'Süre = yol / hız + durak sayısı · durak süresi. Önce büyük parçayı küçült.'],
+    further: 'En yakın komşuyu evden değil, sırayla her duraktan başlat ve en kısa çıkan turu sakla. Derste kullanılan altı durakta 2-opt’suz ne kadar yaklaşıyorsun? İleri: drone bir seferde yalnız dört paket taşıyabilseydi duraklar iki tura nasıl bölünürdü?',
   },
 ];

@@ -506,13 +506,17 @@ function view(e, x, dt, sim) {
 }
 
 /** Faz sonuçlarını ağırlıklı ortalama ile birleştirir (vmax: tepe değer, fazların en büyüğü). */
-function blend(vals, ws) {
+export function blend(vals, ws) {
   const v0 = vals[0];
   const n = vals.length;
   if (typeof v0 === 'number') {
     let s = 0;
-    for (let i = 0; i < n; i++) s += (vals[i] ?? 0) * ws[i];
-    return s;
+    let same = true; // değişmeyen değer (ör. I2C adresi) yuvarlama hatası almasın
+    for (let i = 0; i < n; i++) {
+      s += (vals[i] ?? 0) * ws[i];
+      if (vals[i] !== v0) same = false;
+    }
+    return same ? v0 : s;
   }
   if (typeof v0 === 'boolean') {
     let s = 0;
@@ -530,9 +534,15 @@ function blend(vals, ws) {
   const o = {};
   for (const key of Object.keys(v0)) {
     if (typeof v0[key] === 'number') {
+      const a = v0[key];
       let s = 0;
-      for (let i = 0; i < n; i++) s += (vals[i][key] ?? 0) * ws[i];
-      o[key] = s;
+      let same = true;
+      for (let i = 0; i < n; i++) {
+        const v = vals[i][key];
+        s += (v ?? 0) * ws[i];
+        if (v !== a) same = false;
+      }
+      o[key] = same ? a : s;
       if (key === 'vmax') o[key] = Math.max(...vals.map((v) => v[key]));
     } else o[key] = blend(vals.map((v) => v[key]), ws);
   }

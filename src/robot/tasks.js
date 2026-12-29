@@ -399,8 +399,8 @@ export const TASK_TRACKS = {
     name: 'Trafik ışıklı yol', kind: LINE, size: { w: 320, h: 200 },
     lines: [{ pts: roundRect(240, 130, 50), closed: true }], walls: border(320, 200),
     lights: [
-      { id: 'A', x: 20, z: -65, w: 18, h: 20, dx: 1, dz: 0, times: [6, 2, 6], phase: 0 },
-      { id: 'B', x: -20, z: 65, w: 18, h: 20, dx: -1, dz: 0, times: [6, 2, 6], phase: 5 },
+      { id: 'A', x: 20, z: -65, w: 18, h: 20, dx: 1, dz: 0, times: [5, 2, 4], phase: 0 },
+      { id: 'B', x: -20, z: 65, w: 18, h: 20, dx: -1, dz: 0, times: [6, 2, 7], phase: 0 }, // kırmızı 8–15. s: robot ilk turda buraya 10–13. saniyede varır
     ],
     start: { x: -60, z: -65, th: 0 },
     goalText: 'İki tur at: ışıklı panel kırmızıyken geçme, yeşilde devam et',
@@ -489,8 +489,9 @@ export const TASK_TRACKS = {
     lines: [{ pts: roundRect(260, 140, 50), closed: true }, ...bars([{ x: -70, z: -70, dx: 1, dz: 0 }, { x: 60, z: 70, dx: -1, dz: 0 }])], walls: border(340, 220),
     stations: [{ n: 1, x: -70, z: -70, dx: 1, dz: 0, label: 'Yükle' }, { n: 2, x: 60, z: 70, dx: -1, dz: 0, label: 'Teslim' }],
     orders: [1, 2, 1, 2], dwell: 1.5,
-    lights: [{ id: 'A', x: 50, z: -70, w: 18, h: 20, dx: 1, dz: 0, times: [6, 2, 7], phase: 0 }],
-    posts: [{ x: 130, z: 10, r: 4, kind: 'yaya', off: true, show: [[6, 16], [34, 46], [66, 76], [96, 106]] }],
+    // kırmızı 3–10. s: robot ışığa 6. saniyede varır, 10'da kalkar ve yola çıkmış yayaya rastlar
+    lights: [{ id: 'A', x: 50, z: -70, w: 18, h: 20, dx: 1, dz: 0, times: [6, 2, 7], phase: 5 }],
+    posts: [{ x: 130, z: 10, r: 4, kind: 'yaya', off: true, show: [[9, 18], [48, 58], [78, 88], [108, 118]] }],
     start: { x: -115, z: -58, th: -0.55 },
     goalText: 'Yükle (1) → Teslim (2), iki sefer: kırmızıda dur, yaya geçerken bekle, kimseye çarpma',
     done: (s, w, tr) => s.served >= tr.orders.length && s.violations === 0 && s.collisions === 0,

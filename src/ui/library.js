@@ -14,6 +14,7 @@ import { GLYPHS as R5F_GLYPHS } from '../parts/r5f.js';
 import { SYMBOLS } from './schematic.js';
 import { openDatasheet } from './datasheet.js';
 import { art } from './menu-art.js';
+import { t, lang, partNameEn } from '../i18n.js';
 
 const SYM_ALIAS = { irled: 'led', reed: 'switch', tilt: 'switch', spdt: 'switch', supercap: 'electrolytic', phototr: 'ldr', speaker: 'buzzer', dcsupply: 'battery', solar: 'battery', toggle: 'switch', rocker: 'switch', microswitch: 'switch', bigbutton: 'button', tantalum: 'electrolytic', crystal: 'capacitor', ferrite: 'inductor', polyfuse: 'fuse', photodiode: 'diode', tvs: 'zener', piezo: 'buzzer', pump: 'motor', ttmotor: 'motor', barreljack: 'battery', usbc: 'battery', lipo: 'battery', flex: 'resistor', fsr: 'resistor', trimpot: 'resistor', ptc: 'ntc', filmcap: 'capacitor', shunt: 'resistor', diac: 'diode', bicolorled: 'led', flashled: 'led', keyswitch: 'button', rotswitch: 'switch', slotopto: 'ldr', varicap: 'diode', resonator: 'capacitor', toroid: 'inductor', trimcap: 'capacitor', x2cap: 'capacitor', inrushntc: 'ntc', thermalfuse: 'fuse', cmchoke: 'inductor', gdt: 'diode' };
 
@@ -69,7 +70,7 @@ export function renderLibrary(root, { onAdd }) {
     const q = search.value.trim().toLocaleLowerCase('tr');
     list.innerHTML = '';
     for (const cat of CATEGORIES) {
-      const items = parts.filter((p) => p.category === cat && (!only || only.has(p.type)) && (!q || `${p.name} ${p.desc || ''} ${p.type}`.toLocaleLowerCase('tr').includes(q)));
+      const items = parts.filter((p) => p.category === cat && (!only || only.has(p.type)) && (!q || `${p.name} ${p.desc || ''} ${p.type}`.toLocaleLowerCase('tr').includes(q) || (lang() === 'en' && `${partNameEn(p.type) || ''} ${t(p.desc || '')}`.toLowerCase().includes(search.value.trim().toLowerCase()))));
       if (!items.length) continue;
       const sec = document.createElement('section');
       sec.className = 'lib-cat';
