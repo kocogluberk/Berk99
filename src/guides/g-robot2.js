@@ -432,7 +432,7 @@ export default {
       { at: 'bool kesisimde = false;', n: 2, t: 'Robotun iki hatırası', d: 'Biri “şu an kesişimin üstünde miyim?”, öteki “çizgiyi en son hangi yanda gördüm?” sorusunun cevabıdır. Sensörler yalnız şimdiyi gösterir; geçmişi bilmek için değişken gerekir.' },
       { at: 'if (s && o && r) {', n: 7, t: 'Kesişimi bir kez say', d: 'Robot kesişimin üstünden geçerken döngü onlarca kez döner. `kesisimde` olmasaydı her dönüşte sayaç artardı. Kod yalnız “az önce değildim, şimdi üstündeyim” anında sayar; buna **kenar yakalama** denir.' },
       { at: 'if (s && !r)       {', n: 2, t: 'Yumuşak ya da sert dönüş', d: '`o ? HIZ / 3 : -60` tek satırda iki dönüş saklar. Orta sensör hâlâ siyahsa sapma küçüktür ve iç teker boşa alınır. Orta da beyaza çıktıysa çizgi kaçmak üzeredir, iç teker geriye verilir.' },
-      { at: 'else               motorlar(sonYon < 0', n: 1, t: 'Çizgi kaybolursa', d: 'Robot çizgiyi en son solda gördüyse sola döner. `sonYon` olmasaydı hep aynı yana dönerdi ve yarı yarıya yanlış tarafı arardı. Tekerler ters yönde sürülür ki robot aranırken çizgiden uzaklaşmasın.' },
+      { at: 'else               motorlar(sonYon < 0', n: 1, t: 'Çizgi kaybolursa', d: 'Robot çizgiyi en son solda gördüyse sola döner. `sonYon` olmasaydı hep aynı yana dönerdi ve yarı yarıya yanlış tarafı arardı. Tekerler ters yönde sürülür ki robot ararken çizgiden uzaklaşmasın.' },
     ],
     dene: [
       { t: 'Kesişim dalını kapat', find: 'if (s && o && r) {', to: 'if (s && o && r && false) {', d: '`&& false` koşulu hiç gerçekleşmez yapar. Robotun kesişimde yoldan çıkmasını bekleyebilirsin; ama üçü siyahken `else if (o)` satırı da düz git der.', olc: 'Tur süresi değişmez: 25,4 s. Seri monitörde hiç “Kesisim” yazmaz.' },
@@ -479,7 +479,7 @@ export default {
       { at: 'motorlar(onceki > 0 ? 130 : -90', n: 1, t: 'Gerçekten kayıp', d: '`onceki` çizginin en son hangi yanda olduğunu saklar. Artıysa çizgi sağdadır ve robot sağa döner. Tekerler ters yönlerde sürüldüğü için robot neredeyse olduğu yerde tarar, uzağa gitmez.' },
     ],
     dene: [
-      { t: 'Hafızayı kaldır', find: 'kayipBas < 400', to: 'kayipBas < 0', d: 'Robot çizgi kaybolduğu an aramaya başlar. Daha ilk boşlukta dönüp geri gelir, aynı parçaların üzerinde gidip gelir.', olc: '60 s’de tur tamamlanmaz; sayaç 69’a kadar çıkar. İlk kodda tur 13,4 s ve 23 boşluk.' },
+      { t: 'Hafızayı kaldır', find: 'kayipBas < 400', to: 'kayipBas < 0', d: 'Robot çizgi kaybolduğu an aramaya başlar. Daha ikinci boşlukta dönüp geri gelir ve aynı birkaç parçanın üzerinde dolanır.', olc: '60 s’de tur tamamlanmaz; sayaç 69’a kadar çıkar. İlk kodda tur 13,4 s ve 23 boşluk.' },
       { t: 'Yavaşla ama süreyi değiştirme', find: 'const int TABAN = 140;', to: 'const int TABAN = 90;', d: 'Boşluk artık 310 ms, virajda 400 ms’den uzun sürer. Robot henüz boşluktayken kaybolduğunu sanır, döner ve geldiği yöne gider.', olc: '60 s’de tur tamamlanmaz. Sınırı da büyütmek gerekirdi.' },
       { t: 'Boşlukta dümdüz git', find: 'constrain(TABAN + duz / 2, 0, 255), constrain(TABAN - duz / 2, 0, 255)', to: 'TABAN, TABAN', d: 'Son düzeltmeyi unutup yalnız ileri sürer. Boşluk 6 cm gibi kısa olduğu için yön hafızası burada pek işe yaramaz; asıl önemli olan durmamak ve dönmemektir.', olc: 'Tur süresi yine 13,4 s; fark görülmez.' },
       { t: 'Hızlan', find: 'const int TABAN = 140;', to: 'const int TABAN = 200;', d: 'Boşluk daha kısa sürer ama robot viraja çok hızlı girer. Düzeltme yetişmeden çizgiyi geçip gider.', olc: 'Robot çizgiden çıkar ve 60 s’de tur tamamlayamaz.' },
@@ -636,7 +636,7 @@ export default {
         ['100', '26,9 cm/s', '26,9'],
         ['150', '51,3 cm/s', '24,4'],
         ['200', '63,7 cm/s', '12,4'],
-        ['255', '72,0 cm/s', '8,3'],
+        ['255', '71,5 cm/s', '7,8'],
       ] } },
       { p: 'Tabloda iki şey göze çarpar. Birincisi **kalkış eşiğidir**: 70 PWM’de motor vızıldar ama dönmez, çünkü verilen kuvvet dişlilerin durgun sürtünmesini yenemez. İkincisi eğrinin yatıklaşmasıdır. 100’den 150’ye çıkmak hızı 24 cm/s artırırken 200’den 255’e çıkmak yalnız 8 cm/s kazandırır. Motora ulaşan gerilim de PWM ile aynı oranda artmaz: 100’de 3,5 V, 200’de 6,2 V, 255’te 6,8 V.' },
       { box: 'note', title: 'Bu tablo ne işine yarar?', text: 'Öteki projelerdeki birçok sayı buradan gelir. Çizgi izleyende hızın 140 olması, son yaklaşmada 85’in altına inilmemesi, taban gazının hedef hıza göre seçilmesi böyle bir eğriye dayanır. Her motorun eğrisi biraz farklıdır; kendi robotunu kurunca ilk çalıştıracağın kod bu olsun.' },
@@ -660,10 +660,10 @@ export default {
       { at: 'float v = ((a1 - a0)', n: 3, t: 'Hesapla ve yaz', d: 'Toplam `2.0` ile bölünür, `2` ile değil; tam sayı bölmesi yarım kenarı atardı. Bir kenarlık belirsizlik 1 saniyelik pencerede yalnız 0,5 cm/s eder. Pencere 0,1 s olsaydı aynı belirsizlik 5 cm/s olurdu.' },
     ],
     dene: [
-      { t: 'Hızlanmayı da ölçüme kat', find: 'delay(600);', to: 'delay(0);', d: 'Pencere robot dururken açılır. Yavaş geçen ilk an ortalamayı aşağı çeker.', olc: '100, 150, 200 ve 255 PWM için 21,2, 44,1, 56,5 ve 65,8 cm/s yazar. İlk kodda 26,9, 51,3, 63,7 ve 72,0.' },
+      { t: 'Hızlanmayı da ölçüme kat', find: 'delay(600);', to: 'delay(0);', d: 'Pencere robot dururken açılır. Yavaş geçen ilk an ortalamayı aşağı çeker.', olc: '100, 150, 200 ve 255 PWM için sırayla 20,7 · 44,1 · 56,5 · 65,8 cm/s yazar. İlk kodda 26,9 · 51,3 · 63,7 · 71,5.' },
       { t: 'Kalkış eşiğini ara', find: '{40, 70, 100, 150, 200, 255}', to: '{75, 80, 85, 90, 95, 100}', d: 'Aynı kodla eğrinin yalnız başına yakından bakarsın. Hız sıfırdan yavaşça değil, birden başlar.', olc: '75, 80 ve 85’te 0; 90’da 19,2, 95’te 22,8, 100’de 26,9 cm/s. Eşik 85 ile 90 arasındadır.' },
       { t: 'Hep ileri git', find: '(adim % 2 == 0) ? 1 : -1', to: '1', d: 'Robot geri dönmediği için alanın sonuna gelir. Duvara dayanınca tekerler yavaşlar ve kod bunu motorun hızı sanır.', olc: '9,3 s’de duvara çarpar; 200 PWM için 49,2, 255 için 32,6 cm/s yazar. Tam gaz, 200 PWM’den yavaş görünür.' },
-      { t: 'Pencereyi kısalt, formülü unutma', find: 'delay(1000);', to: 'delay(250);', d: 'Sayım süresi dörtte bire iner ama formül hâlâ 1 saniye varsayar. Kod hata vermez, yalnız yanlış sayı yazar.', olc: 'Hızlar yaklaşık dörtte bire düşer: 6,7, 13,0, 16,1 ve 17,6 cm/s. Robotun gerçek hızı değişmemiştir.' },
+      { t: 'Pencereyi kısalt, formülü unutma', find: 'delay(1000);', to: 'delay(250);', d: 'Sayım süresi dörtte bire iner ama formül hâlâ 1 saniye varsayar. Kod hata vermez, yalnız yanlış sayı yazar.', olc: 'Hızlar yaklaşık dörtte bire düşer: 6,7 · 13,0 · 16,1 · 17,6 cm/s. Robotun gerçek hızı değişmemiştir.' },
     ],
     ileri: [
       'Son deneydeki kodu düzelt: pencere süresini bir sabite yaz ve hızı ona böl. 250 ms ile 1000 ms sonuçları artık uyuşuyor mu?',

@@ -76,7 +76,8 @@ export function renderGuide(host, g, o) {
     const pad = Math.min(...L.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length));
     return `<pre class="ls-code gd-code no-i18n">${highlight(L.map((l) => l.slice(pad)).join('\n'), 'c')}</pre>`;
   };
-  host.innerHTML = `<div class="gd">
+  // başlıklar t() ile çevrilir; Türkçe anlatımın içindeki tek sözcükler (“Git”, “Dur”) ayrıca çevrilmesin
+  host.innerHTML = `<div class="gd no-i18n">
     ${g.nasil ? `<section><h3>${en('Nasıl çalışır?')}</h3>${blocksHTML(g.nasil, new Set(), 'gd-n')}</section>` : ''}
     ${g.akis ? `<section><h3>${en('Programın akışı')}</h3>${flowSVG(g.akis)}</section>` : ''}
     ${g.kod?.length ? `<section><h3>${en('Kod ne yapıyor?')}</h3><ol class="gd-steps">${g.kod.map((k, i) => `<li><h4>${md(k.t)}</h4>${snip(k)}<p>${md(k.d)}</p>${o.onShow ? `<button type="button" class="gd-go" data-k="${i}">${ICON.code} ${en('Kodda göster')}</button>` : ''}</li>`).join('')}</ol></section>` : ''}
