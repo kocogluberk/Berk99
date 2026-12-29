@@ -83,3 +83,47 @@ test('faz ortalaması değişmeyen değeri bozmaz (I2C adresi 118 kalır)', () =
   assert.equal(r.n, 3.3);
   assert.ok(Math.abs(r.v - (0.2 + 0.6 + 0.45 + 1)) < 1e-9);
 });
+
+const run1 = (code, sn = 0.3) => {
+  const c = new Circuit();
+  const u = c.addComponent('uno', { code }, { x: 0, z: 0 });
+  const s = new Simulation(c);
+  steps(s, sn);
+  return text(s, u).split('\n').filter(Boolean);
+};
+
+test('başvuru parametresi (float &x) çağıranın değişkenini ve dizi elemanını değiştirir', () => {
+  const o = run1(`float a = 1; int d[3] = {1, 2, 3}; long say = 0;
+void topla(float v, float &t) { t += v; }
+void takas(int &x, int &y) { int g = x; x = y; y = g; }
+void artir(long &n) { n++; if (n < 5) artir(n); }
+int kopya(int x) { x = 99; return x; }
+void sabit(const int &x) { Serial.println(x); }
+bool cozum(float r, int &p, int &q) { delay(1); p = r * 2; q = r * 3; return true; }
+void setup() {
+  Serial.begin(9600);
+  topla(2.5, a); topla(1, a); Serial.println(a);
+  int p = 7, q = 8; takas(p, q); Serial.print(p); Serial.print(","); Serial.println(q);
+  takas(d[0], d[2]); Serial.print(d[0]); Serial.print(","); Serial.println(d[2]);
+  artir(say); Serial.println(say);
+  int k = 5; kopya(k); Serial.println(k);
+  sabit(k); sabit(12);
+  if (cozum(1.5, p, d[1])) { Serial.print(p); Serial.print(","); Serial.println(d[1]); }
+}
+void loop() {}`);
+  assert.deepEqual(o, ['4.50', '8,7', '3,1', '5', '5', '5', '12', '3,4']);
+});
+
+test('unsigned long farkı sarar; işaretli değişkende doğru eksi değer kalır', () => {
+  const o = run1(`unsigned long a = 5, b = 10;
+void setup() {
+  Serial.begin(9600);
+  Serial.println(a - b);
+  long f = a - b; Serial.println(f);
+  Serial.println((long)(a - b));
+  unsigned long once = 4294967290UL, simdi = 4; Serial.println(simdi - once >= 10UL);
+  int x = 3, y = 8; Serial.println(x - y);
+}
+void loop() {}`);
+  assert.deepEqual(o, ['4294967291', '-5', '-5', '1', '-5']);
+});

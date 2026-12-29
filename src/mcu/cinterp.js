@@ -20,6 +20,13 @@ class Scope {
   }
 }
 
+/** Başvuru parametresi (float &x): çağıranın değişkeni ya da dizi elemanı. */
+class Ref {
+  constructor(v) {
+    this.v = v;
+  }
+}
+
 export function coerce(ty, v) {
   if (typeof v === 'string') {
     if (ty === 's') return v;
@@ -125,13 +132,37 @@ export class CInterp {
     scope.vars.set(d.name, { ty: 'obj', val: obj, arr: false });
   }
 
+  /** Parametre başvuruysa (float &x) değişkenin kendisini verir; değilse null (değer kopyalanır). */
+  refArg(p, a, scope) {
+    if (!p?.ref) return null;
+    if (a.k === 'Name') {
+      const v = scope.find(a.name);
+      return v && !v.arr ? new Ref(v) : null;
+    }
+    if (a.k !== 'Index') return null;
+    this.ev(a, scope); // sınır denetimi
+    const arr = this.ev(a.obj, scope);
+    const i = Math.trunc(this.ev(a.idx, scope));
+    if (!Array.isArray(arr)) return null;
+    return new Ref({
+      ty: p.ty,
+      arr: false,
+      get val() {
+        return arr[i];
+      },
+      set val(x) {
+        arr[i] = x;
+      },
+    });
+  }
+
   *callUser(fn, args, line) {
     if (args.length !== fn.params.length) {
       throw new CodeError(`'${fn.name}' ${fn.params.length} argüman bekliyor, ${args.length} verildi.`, line);
     }
     if (++this.depth > 200) throw new CodeError('Çok derin özyineleme (fonksiyon kendini sonsuz çağırıyor olabilir).', line);
     const scope = new Scope(this.globals);
-    fn.params.forEach((p, i) => scope.vars.set(p.name, { ty: p.ty, val: p.arr ? args[i] : coerce(p.ty, args[i]), arr: p.arr }));
+    fn.params.forEach((p, i) => scope.vars.set(p.name, args[i] instanceof Ref ? args[i].v : { ty: p.ty, val: p.arr ? args[i] : coerce(p.ty, args[i]), arr: p.arr }));
     let ret = fn.ty === 'v' ? undefined : 0;
     try {
       const sig = yield* this.execBlock(fn.body.body, scope);
@@ -248,7 +279,7 @@ export class CInterp {
     if (e.k === 'Call' && e.user) {
       const fn = this.prog.funcs.get(e.fn.name);
       const args = [];
-      for (const a of e.args) args.push(yield* this.evG(a, scope));
+      for (const [i, a] of e.args.entries()) args.push(this.refArg(fn.params[i], a, scope) ?? (yield* this.evG(a, scope)));
       return yield* this.callUser(fn, args, e.line);
     }
     if (e.k === 'Assign' && e.value.k === 'Call' && e.value.user) {
@@ -381,11 +412,11 @@ export class CInterp {
   }
 
   call(e, scope) {
+    const user = e.fn.k === 'Name' ? this.prog.funcs.get(e.fn.name) : null;
+    if (user) return this.runSync(this.callUser(user, e.args.map((a, i) => this.refArg(user.params[i], a, scope) ?? this.ev(a, scope)), e.line));
     const args = e.args.map((a) => this.ev(a, scope));
     if (e.fn.k === 'Name') {
       const name = e.fn.name;
-      const fn = this.prog.funcs.get(name);
-      if (fn) return this.runSync(this.callUser(fn, args, e.line));
       const b = this.hw.builtins.get(name);
       if (b) return b(args, e);
       if (C_STR_FUNCS[name]) {
@@ -543,7 +574,8 @@ function binop(op, a, b, e) {
       if (e?.chrR && typeof b === 'number') b = String.fromCharCode(b);
       return typeof a === 'string' || typeof b === 'string' ? String(a) + String(b) : a + b;
     case '-':
-      return a - b;
+      // unsigned long farkı sarar: 5 − 10 = 4294967291 (millis() taşmasında süre hesabı bu yüzden doğru kalır)
+      return e?.ty === 'u32' ? (a - b) >>> 0 : a - b;
     case '*':
       return a * b;
     case '/':

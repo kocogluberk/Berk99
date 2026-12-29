@@ -45,6 +45,15 @@ export const OLC21 = {
     // rastgele 1000 durak kümesi (7 durak, 40 × 40 m): turun en kısasına oranı ve en kısayı bulma payı
     rast: { liste: 1.539, nn: 1.07, nnTam: 0.183, opt: 1.005, optTam: 0.805 },
   },
+  // isik: LED’in yandığı süre (s), sapma: ışığın eğriden ortalama uzaklığı (m), cizilen: kalbin görünen payı (%)
+  gosteri: {
+    ornek: { t: 62.6, isik: 29.9, sapma: 0.15, cizilen: 93 },
+    sabitDu: { t: 48.8, isik: 15.8, sapma: 0.52, cizilen: 62 }, // u her turda 0,02 artar
+    hizli: { t: 52.4, isik: 19.4, sapma: 0.256, cizilen: 85 }, // HIZ 1,7: düşey hız sınırı aşılır
+    coz: { t: 53.5, isik: 20.8, sapma: 0.146, cizilen: 93 }, // yatayda 2, düşeyde 1,2 m/s
+    yavasDu: { isik: 31.5, puan: 99 }, // u her turda 0,01 artar
+    hiz: { 0.8: 0.129, 1.1: 0.15, 1.4: 0.155, 1.5: 0.183, 1.7: 0.256, '2.0': 0.373 }, // sabit HIZ → sapma (m)
+  },
 };
 /** Kod görevlerinin çözümü: [örnek koddaki parça, yenisi]. Testler bunları örnek koda uygular. */
 export const COZ21 = {
@@ -54,6 +63,7 @@ export const COZ21 = {
     ['git(x[d], y[d], 7);\n    git(x[d], y[d], 3);\n    teslimEt();\n    git(x[d], y[d], 7);', 'git(x[d], y[d], 6.2);\n    git(x[d], y[d], 3.2);\n    teslimEt();\n    git(x[d], y[d], 6.2);'],
     ['git(0, 0, 7);', 'git(0, 0, 6.2);'],
   ],
+  gosteri: [['    u += HIZ * 0.05 / max(ds, 0.6);', '    float dikey = abs(dh) / 0.01 / ds;\n    float v = min(2.0, 1.2 / max(dikey, 0.01));\n    u += v * 0.05 / max(ds, 0.6);']],
 };
 
 // --- 21.17: görevin kamerası (drone/missions2.js FOOT) ve ona uyan 1 inçlik algılayıcı
@@ -508,5 +518,32 @@ export const L21 = [
     ],
     summary: ['n durağın n! sırası vardır; 10’dan sonra hepsini denemek hızla olanaksızlaşır.', 'En yakın komşu hızlı ama açgözlüdür; 2-opt kesişen yolları açarak turu kısaltır.', '2-opt’un bulduğu tur çoğunlukla en kısadır, ama her zaman değil.', 'Süre = yol / hız + durak sayısı · durak süresi. Önce büyük parçayı küçült.'],
     further: 'En yakın komşuyu evden değil, sırayla her duraktan başlat ve en kısa çıkan turu sakla. Derste kullanılan altı durakta 2-opt’suz ne kadar yaklaşıyorsun? İleri: drone bir seferde yalnız dört paket taşıyabilseydi duraklar iki tura nasıl bölünürdü?',
+  },
+  // ------------------------------------------------------------------ 21.19 parametrik eğri
+  {
+    id: 'l21-egri',
+    level: 21,
+    title: '21.19 Eğri üstünde uçmak: ışık gösterisi',
+    tagline: 'Formülü yola, türevi hıza çevir; gökyüzüne kalp çiz',
+    duration: '50 dk',
+    parts: ['Drone atölyesi (Görev)', 'RGB LED', 'RTK GPS'],
+    goals: ['Parametrik eğrinin ne olduğunu ve parametrenin zaman olmadığını açıklamak', 'Eğri üstündeki hızı türevden hesaplamak', 'Hızı sabit tutmak için parametre adımını ayarlamak', 'Düşey hız sınırına uyan bir hız planı yazıp denemek'],
+    world: { drone: { tab: 'mission', mission: 'gosteri' } },
+    setupText: 'Bu ders devre kurmaz: **Drone atölyesini aç** → **Görev** sekmesi → **Gece ışık gösterisi**. Ölçümler 5" Freestyle (4S) tasarımıyla alındı. İlk koda dönmek için kod bölmesindeki **Örnek kod** düğmesine bas.',
+    steps: [
+      { text: '**Gece ışık gösterisi** görevinde `u += HIZ * 0.05 / max(ds, 0.6);` satırını **`u += 0.02;`** yap ve çalıştır. Kalp yarım yamalak çıkar ve görev **başarısız** olur.', check: () => { const m = gorev('gosteri'); return !!m && !m.ok && m.score >= 40; }, why: `u eşit adımlarla artıyor, ama eğri üstündeki yol eşit artmıyor. Kalbin yanlarında hedef saniyede 3 metreden hızlı kaçtı, drone yetişemedi: kalbin yalnız ${yuzde(OLC21.gosteri.sabitDu.cizilen)} çizildi, sapma ${virg(OLC21.gosteri.sabitDu.sapma, 2)} m.` },
+      { kind: 'calc', text: 'Drone `x = 4·cos(u)`, `y = 4·sin(u)` çemberini çiziyor (metre). u saniyede **0,5** artıyor. Drone kaç **m/s** ile uçar?', unit: 'm/s', answer: 2, tol: 0.02, why: 'Çemberde u bir artınca yarıçap kadar, 4 m yol alınır. 4 m · 0,5 /s = 2 m/s. Hız = (u başına yol) · (saniye başına u).' },
+      { kind: 'calc', text: 'Kalbin çevresi **32,7 m**. Örnek kod eğri üstünde sabit **1,1 m/s** ile gidiyor. Işık kaç saniye yanar?', unit: 's', answer: 29.7, tol: 0.02, why: `32,7 / 1,1 = 29,7 s. Simülasyonda ölçülen ${virg(OLC21.gosteri.ornek.isik)} s: hız planı tutuyor.` },
+      { kind: 'predict', text: '`HIZ = 1.7` yaparsan çizim bozulur. Drone yatayda bundan çok daha hızlı uçabildiğine göre neden?', options: ['LED yeterince parlak yanmaz', 'Kalbin yanları neredeyse diktir; orada düşey hız 1,7 m/s olur ve uçuş kartının alçalma ve yükselme sınırını aşar', 'GPS yavaş ölçer', 'Pil biter'], answer: 1, why: `Uçuş kartı 1,2 m/s’den hızlı alçalmaz, 1,5 m/s’den hızlı yükselmez. Hedef kaçınca drone köşeyi içeriden keser: sapma ${virg(OLC21.gosteri.ornek.sapma, 2)} m’den ${virg(OLC21.gosteri.hizli.sapma, 2)} m’ye çıktı.` },
+      { kind: 'calc', text: 'Yolun bir bölümü yatayla **60°** açı yapıyor. Düşey hız en çok **1,2 m/s** olabiliyor. Eğri üstünde en çok kaç **m/s** ile gidebilirsin?', unit: 'm/s', answer: 1.386, tol: 0.02, why: 'Düşey hız = v · sin 60° = 0,866 · v. v = 1,2 / 0,866 = 1,39 m/s. Yatay bölümde sin 0° = 0’dır ve düşey sınır hiç etkilemez.' },
+      { text: '**Kod görevi:** örnek kod 63 saniye sürüyor. Kalbi **54 s’den kısa** sürede ve ortalama sapmayı **0,18 m’nin üstüne çıkarmadan** çiz.', hint: 'Hızı her noktada yolun dikliğine göre seç: `float dikey = abs(dh) / 0.01 / ds;` düşey payı verir (0 yatay, 1 dik). `float v = min(2.0, 1.2 / max(dikey, 0.01));` sonra `u += v * 0.05 / max(ds, 0.6);`. Yalnız `HIZ` değerini büyütmek yetmez: süre düşerken sapma sınırı aşar.', check: () => { const m = gorev('gosteri'); const e = globalThis.__droneShop?.misRun?.shapeErr; return !!m && m.ok && m.t < 54 && e < 0.185; }, why: `Yatay bölümler hızlandı, dik bölümler sınırda kaldı: ışık ${virg(OLC21.gosteri.ornek.isik, 0)} s yerine ${virg(OLC21.gosteri.coz.isik, 0)} s yandı, sapma aynı kaldı. Hız planı yapmak, her noktada en dar sınırı bulup ona yaslanmaktır.` },
+    ],
+    quiz: [
+      { q: 'Parametrik bir eğride u neyi gösterir?', options: ['Saniye olarak zamanı', 'Eğri üstünde nerede olduğunu söyleyen bir sayıyı', 'Drone’un hızını', 'Eğrinin uzunluğunu metre olarak'], answer: 1, explain: 'u bir adrestir. Bu adrese ne zaman gidileceğini kod belirler: aynı eğri yavaş da hızlı da gezilebilir.' },
+      { q: 'Eğri üstünde u başına 5 m yol alınıyor ve hız 2 m/s olsun istiyorsun. u saniyede ne kadar artmalı?', options: ['0,4', '2,5', '5', '10'], answer: 0, explain: 'du/dt = v / (u başına yol) = 2 / 5 = 0,4.' },
+      { q: 'Kalbin alt ucunda u başına yol sıfıra iner. Kod neden `max(ds, 0.6)` yazar?', options: ['Kalbi büyütmek için', 'Sıfıra bölmeyi ve u’nun birden sıçramasını önlemek için', 'Işığı söndürmek için', 'Pil tasarrufu için'], answer: 1, explain: 'ds sıfıra giderken v/ds çok büyür; u bir turda uzağa sıçrar ve eğrinin bir parçası atlanır. Alt sınır sıçramayı keser.' },
+    ],
+    summary: ['Parametrik eğri: x ve h, ortak bir u sayısının işlevidir. u zaman değildir.', 'Hız = |türev| · du/dt. Sabit hız için du/dt = v / |türev|.', 'Dik bölümde sınır düşey hızdır: v ≤ v_düşey / |sin θ|.', 'Uzun pozlamada yavaş gidilen yer parlak, hızlı gidilen yer soluk çıkar.'],
+    further: 'Işığın çizgisi her yerde eşit parlak görünsün: LED parlaklığını hızla orantıla (`isik(255 * v / 2, …)`). İleri: `egriX` ve `egriH` işlevlerini sekiz rakamıyla değiştir (x = 5·sin(u), h = 10 + 3·sin(2u)) ve en yüksek düşey hızı önce hesapla, sonra ölç.',
   },
 ];

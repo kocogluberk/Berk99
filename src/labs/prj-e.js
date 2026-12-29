@@ -1101,7 +1101,7 @@ export default {
     expected: [
       EXP,
       ['M1 gerilimi (kaldırım boyunca)', V(150), '3,05 V'],
-      ['Birinci boşluk (gerçekte 30 cm)', `${f(30 - 60 * Math.tan(15 / DEG), 1)} cm`, '14,5 cm'],
+      ['Birinci boşluk (gerçekte 30 cm)', `${f(30 - 60 * Math.tan(15 / DEG), 1)} cm`, '14,0 cm'],
       ['İkinci boşluk (gerçekte 50 cm)', `${f(50 - 60 * Math.tan(15 / DEG), 1)} cm`, '33,7 cm'],
       ['Park sonucu', 'ikinci boşluğa girer', 'ikinci boşlukta, kaldırıma paralel'],
     ],

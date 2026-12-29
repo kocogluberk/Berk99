@@ -139,6 +139,8 @@ export const OLC = {
   fare: { h1: 22, h2: 10, kesif: 35.33, hizli: 14.55, guvenli: 13.66, duz: 1.07, donus: 0.81, d1: 14 },
   // rota pisti: bakış uzaklığı (cm) → sapmanın karekök ortalaması err, en büyüğü max (cm), varış t (s). 6 cm'de robot bir çember çizer, hedefe varamaz
   rota: { 10: { err: 1.1, max: 2.71, t: 10.6 }, 15: { err: 1, max: 2.89, t: 10.55 }, 22: { err: 1.36, max: 4.41, t: 10.48 }, 30: { err: 2.02, max: 5.51, t: 10.42 }, 45: { err: 5.16, max: 12.18, t: 10.06 } },
+  // teslimat pisti: gecis: durum geçişleri (s) — ilk sekizi; sure: görev süresi; ihlal/carp: yaya ve ışık geçişi yokken ilk ihlal ve ilk çarpma anı; yolu: görevde gidilen yol (cm)
+  durum: { gecis: [[1.12, 'ISTASYON'], [3.12, 'SUR'], [6, 'ISIK'], [10.04, 'SUR'], [13.04, 'YAYA'], [18.08, 'SUR'], [21.6, 'ISTASYON'], [23.6, 'SUR']], sure: 48.3, ihlal: 6.6, carp: 9.68, yolu: 1122 },
 };
 const virg = (v, d = 1) => v.toFixed(d).replace('.', ',').replace('-', '−'); // Türkçe ondalık virgül
 /** Proje kodunda parça değiştir. Parçaların yerinde olduğunu tests/lessons-l20b.test.js denetler. */
@@ -223,6 +225,35 @@ const ROTA_STUB = edit(
   float L2 = dx * dx + dy * dy;
   float egrilik = 2 * yana / L2;                  // 1/R`, `  // TODO: yana (soldaki uzaklık), L2 (uzaklığın karesi) ve eğrilik = 2 * yana / L2
   float egrilik = 0;`],
+);
+
+// --- 20.20
+export const D20 = { HIZ: 135, BEKLE: 2000, YAKIN: 25, UZAK: 35, SONAR: 60 }; // ms, cm
+const TESLIMAT = pin(ROBOT2_CODE.teslimat, { HIZ: D20.HIZ });
+const YAYA_GEC = `      if (onUzak < 25) { gec(YAYA); break; }
+`;
+const ISIK_GEC = `      if (eski == '-' && (panel == 'K' || panel == 'S')) { gec(ISIK); break; }
+`;
+const ISIK_IS = `      motorlar(0, 0);
+      if (panel == 'Y') gec(SUR);
+`;
+const YAYA_TODO = `      // TODO: önde 25 cm'den yakın biri varsa YAYA durumuna geç
+`;
+const ISIK_TODO = `      // TODO: panele yeni girildiyse ve renk K ya da S ise ISIK durumuna geç
+`;
+const DURUM_YAYA = edit(TESLIMAT, [ISIK_GEC, ISIK_TODO], [ISIK_IS, `      // TODO: dur; panel yeşil ('Y') olunca SUR durumuna dön
+`]);
+const DURUM_STUB = edit(DURUM_YAYA, [YAYA_GEC, YAYA_TODO]);
+const DURUM_ASIM = edit(
+  TESLIMAT,
+  ['int teslim = 0;', 'int teslim = 0;\nbool uyardi = false;                   // bu durumda uyarı verildi mi?'],
+  ['  giris = millis();\n', '  giris = millis();\n  uyardi = false;\n'],
+  ['      if (onUzak > 35 && t - giris > 500) gec(SUR);', `      if (!uyardi && t - giris > 3000) {  // zaman aşımı: uyar ama ilerleme
+        uyardi = true;
+        Serial.println("UYARI");
+        tone(BUZZER, 2000, 400);
+      }
+      if (onUzak > 35 && t - giris > 500) gec(SUR);`],
 );
 
 export const L20 = [
@@ -731,33 +762,33 @@ export const L20 = [
     further: 'Hedef sırasını değiştirmeden dönüş sayısını azalt: her hedef için “önce x” ve “önce y” yollarının dönüşlerini say, azını seç. Sonra HIZ’ı 150 yap; robot neden kavşak kaçırıp çarpmaya başlıyor?',
   },
 
-  // ------------------------------------------------------------------ 20.22 mikro fare
+  // ------------------------------------------------------------------ 20.20 durum makinesi
   {
-    id: 'l20-fare',
+    id: 'l20-durum',
     level: 20,
-    title: '20.22 Mikro fare: taşma algoritması',
-    tagline: 'Hedeften su gibi yayıl, hep küçülen sayıya git',
+    title: '20.20 Durum makinesi: enum, switch ve zaman aşımı',
+    tagline: 'Robot aynı anda tek bir iş yapar; sırayı geçişler belirler',
     duration: '50 dk',
-    parts: ['Arduino Uno', 'L298N', '2 × TT motor', '3 × HC-SR04, 2 × enkoder, MPU6050'],
-    goals: ['Dört duvarı tek bir baytın bitlerinde saklamak', 'Kuyrukla taşma (flood fill) yazıp uzaklık haritası çıkarmak', 'Yeni duvar görülünce haritanın neden yeniden hesaplandığını açıklamak', 'Keşif ve hızlı turun süresini hücre ve dönüş sayısından bulmak'],
-    setup: () => withProjectCode('Mikro fare', FARE_STUB),
-    setupText: '6 × 6 hücreli labirentte hedef ortadaki dört hücre. Robot önde, sağda ve soldaki sonarla duvarları görüp haritaya yazıyor. Kodda **eksik**: `tasma()` duvarlara bakmıyor, su duvarların içinden akıyor.',
-    world: { robot: 'mikrofare' },
+    parts: ['Arduino Uno', 'L298N', '2 × TT motor', '3 × TCRT5000, TCS34725', 'HC-SR04, buzzer'],
+    goals: ['Bir görevi durumlara ve geçişlere ayırmak', 'Durumları enum ve switch ile yazmak', 'Bekleme süresini delay yerine duruma giriş anından ölçmek', 'Zaman aşımının ne zaman güvenli olduğunu ayırt etmek'],
+    setup: () => withProjectCode('Final: teslimat', DURUM_STUB),
+    setupText: 'Robot çizgiyi izliyor, 1. istasyondan yük alıp 2. istasyona bırakıyor; iki sefer yapacak. Yolda bir **trafik ışığı** ve karşıya geçen bir **yaya** var. Kodda **eksik**: robot ne ışık ne yaya durumuna geçiyor.',
+    world: { robot: 'teslimat' },
     steps: [
-      { text: 'Robot dünyasında **Mikro fare labirenti** pistini seç, başlat ve 20 saniye izle. Robot iki hücre arasında **gidip gelir**, hedefe varamaz. Seri monitörde (1,2) ile (1,3)’ün uzaklığına bak.', check: () => { const s = robotStats(); return onTrack('mikrofare') && s.time > 20 && s.distance > 300 && s.run1 == null && !s.goal; }, why: 'İki hücrenin de uzaklığı 1 yazıyor, çünkü hedef duvarın hemen arkasında. Robot duvardan geçemez, uzaklığı küçülten bir komşu bulamaz ve en iyi görünen iki hücre arasında kalır.' },
-      { kind: 'calc', text: 'Her hücrenin duvarları bir baytta tutulur: kuzey 1, doğu 2, güney 4, batı 8. **Kuzeyde ve batıda** duvarı olan hücrenin değeri kaçtır?', unit: '', answer: 9, tol: 0.001, why: '`1 << 0` = 1 (kuzey) ve `1 << 3` = 8 (batı). İkisi `|=` ile birleşir: 1 + 8 = 9, ikilik düzende 1001.' },
-      { kind: 'predict', text: 'Robot henüz görmediği bir kenarı haritada nasıl saymalı?', options: ['Duvar var saymalı', 'Açık saymalı', 'O hücreyi haritadan silmeli', 'Rastgele seçmeli'], answer: 1, why: 'Açık sayarsa oraya gidip bakar ve gerçeği öğrenir. Duvar sayarsa daha kısa bir yolu hiç denemeden kaybedebilir. Buna iyimser harita denir.' },
-      { text: '**Kod görevi:** `tasma()` içine duvar denetimini ekle: hücrenin d yönünde duvar biti varsa o komşuya **geçme**. Robot hedefi bulsun, başa taşınınca hızlı turu da bitirsin (≈ 50 s).', hint: '`if (duvar[x][y] & (1 << d)) continue;` komşu hesaplanmadan önce gelmeli.', code: true, solution: ROBOT2_CODE.mikrofare, check: (x) => { const s = robotStats(); return onTrack('mikrofare') && s.run2 != null && !!s.goal && noError(x); }, why: `Sayılar artık gerçek yolu gösterir. Keşif ${OLC.fare.h1} hücre, ${virg(OLC.fare.kesif)} s; hızlı tur ${OLC.fare.h2} hücre, ${virg(OLC.fare.hizli)} s ölçüldü.` },
-      { kind: 'calc', text: 'Harita boşken (iç duvar bilinmiyor) (0,0) hücresinin hedefe uzaklığı kaç hücredir? Hedefin en yakın hücresi (2,2).', unit: 'hücre', answer: 4, tol: 0.001, why: 'Duvar yoksa uzaklık |2 − 0| + |2 − 0| = 4’tür. Gerçek labirentte 10 çıkar. İyimser sayı gerçeğin altında kalır, duvarlar görüldükçe büyür.' },
-      { text: '**Kod görevi:** hızlı turda robot duvarlara hiç bakmıyor (`if (ogren)`), haritaya körü körüne güveniyor. Bu koşulu kaldır ve hızlı tur PWM’ini 255 yap. Hızlı tur **14 saniyeden kısa** sürsün.', hint: '`tur()` içindeki satır `duvarlariGor();` olur; `setup()` içindeki çağrı `tur(false, 255);`', code: true, solution: FARE_HIZLI, check: (x) => { const s = robotStats(); return onTrack('mikrofare') && s.run2 != null && s.run2 < 14 && !!s.goal && !hasCode(x, /if\s*\(\s*ogren\s*\)\s*duvarlariGor/) && noError(x); }, why: `PWM %28 arttı ama tur ${virg(OLC.fare.hizli)} s’den ${virg(OLC.fare.guvenli)} s’ye indi: sürenin çoğu dönüşlerde ve her duruştan önceki yavaş bölümde geçer. Bakmanın bedeli çok küçüktür, görülmemiş bir duvara çarpmayı ise önler.` },
+      { text: 'Robot dünyasında **Final: teslimat görevi** pistini seç ve başlat. Robot kırmızıda **geçer** ve yayaya **çarpar**.', check: () => { const s = robotStats(); return onTrack('teslimat') && s.violations > 0 && s.collisions > 0; }, why: `Durumların adı enum’da yazılı ama onlara giden geçiş yok. Robot SUR’da kalır: ışığı ${virg(OLC.durum.ihlal)}. saniyede kırmızıda geçer, ${virg(OLC.durum.carp)}. saniyede çarpar.` },
+      { kind: 'calc', text: 'Sonar **60 ms**’de bir ölçüyor, robot **45 cm/s** gidiyor. Yaya, bir ölçümden hemen sonra 25 cm’nin içine girdi. Robot onu fark edene dek en çok kaç cm gider?', unit: 'cm', answer: 2.7, tol: 0.03, why: '45 · 0,060 = 2,7 cm. Tekerlekler durunca robot 4–5 cm daha kayar. 25 cm’lik eşik ikisine de yeter.' },
+      { text: '**Kod görevi:** SUR durumuna yaya geçişini ekle: önde 25 cm’den yakın bir şey varsa YAYA’ya geç ve `switch`’ten çık. Robot 2. istasyona **çarpmadan** varsın.', hint: 'Tek satır: `if (onUzak < 25) { gec(YAYA); break; }`. YAYA durumunun içi hazır.', code: true, solution: DURUM_YAYA, check: (x) => { const s = robotStats(); return onTrack('teslimat') && s.served >= 2 && s.collisions === 0 && serialHas(x, 'YAYA') && noError(x); }, why: 'gec() durumu değiştirir, giriş anını yazar ve seri monitöre bildirir. break o turda çizgi izlemeyi atlar.' },
+      { kind: 'predict', text: 'YAYA’ya 25 cm’de giriliyor ama çıkış için 35 cm isteniyor. İkisi de **25 cm** olsaydı ne olurdu?', options: ['Hiçbir şey değişmezdi', 'Uzaklık 25 cm dolayında titrerken robot dur-kalk yapardı', 'Robot hiç durmazdı', 'Sonar bozulurdu'], answer: 1, why: 'Ölçüm 24, 26, 24 diye oynar ve durum her seferinde değişir. Giriş ile çıkış eşiği arasındaki boşluğa **histerezis** denir.' },
+      { text: '**Kod görevi:** ışığı ekle. Panele **yeni** girildiyse (`eski == \'-\'`) ve renk kırmızı ya da sarıysa ISIK’a geç. ISIK durumunda dur, yeşil gelince SUR’a dön. Robot iki seferi **ihlalsiz ve çarpmadan** bitirsin.', hint: 'SUR içinde: `if (eski == \'-\' && (panel == \'K\' || panel == \'S\')) { gec(ISIK); break; }`. ISIK içinde: `motorlar(0, 0);` ve `if (panel == \'Y\') gec(SUR);`', code: true, solution: TESLIMAT, check: (x) => { const s = robotStats(); return onTrack('teslimat') && s.served >= 4 && s.violations === 0 && s.collisions === 0 && noError(x); }, why: `Dört durumun hepsi kullanılır ve görev yaklaşık ${virg(OLC.durum.sure, 0)} saniyede biter. Yeni bir kural eklemek yeni bir case yazmak demektir; eskilere dokunmazsın.` },
+      { text: '**Kod görevi:** zaman aşımı ekle. YAYA durumunda **3 saniyeden** uzun beklenirse seri monitöre bir kez `UYARI` yaz ve 400 ms korna çal. Robot yol açılmadan **ilerlemesin**.', hint: 'Genel bir `bool uyardi` tut, gec() içinde false yap. YAYA içinde: `if (!uyardi && t - giris > 3000) { uyardi = true; … }`', code: true, solution: DURUM_ASIM, check: (x) => { const s = robotStats(); return onTrack('teslimat') && serialHas(x, 'UYARI') && serialHas(x, 'Durak 2') && s.collisions === 0 && s.violations === 0 && noError(x); }, why: 'Zaman aşımı “çok bekledim” bilgisini üretir. Burada güvenli tepki uyarmaktır; yürüyüp geçmek değil.' },
     ],
     quiz: [
-      { q: 'Taşma neden hedeften başlar, robottan değil?', options: ['Robotun yeri bilinmez', 'Bir kez hesaplanınca her hücre hedefe uzaklığını bilir; robot nerede olursa olsun küçülen sayıya gider', 'Daha az bellek ister', 'Kuyruk ters çalışır'], answer: 1, explain: 'Uzaklıklar hedefe göredir. Robot yolundan sapsa bile bulunduğu hücrenin sayısı doğrudur.' },
-      { q: 'Yeni bir duvar görülünce neden bütün harita yeniden hesaplanır?', options: ['Bellek boşalsın diye', 'O duvardan geçen yolların hepsi uzamış olabilir', 'Sonar ısınır', 'Gerekmez'], answer: 1, explain: 'Bir duvar uzaktaki hücrelerin de uzaklığını değiştirebilir. 36 hücrelik taşma Uno’da birkaç milisaniyeden kısa sürer.' },
-      { q: '`duvarKoy` neden komşu hücrenin duvarını da işaretler?', options: ['Çizimi güzel olsun diye', 'Duvar iki hücrenin ortak kenarıdır; biri kapalı öteki açık kalırsa su öteki taraftan sızar', 'Bellek doldurmak için', 'Komşu hücre hedeftir'], answer: 1, explain: 'Taşma hedeften gelir ve kenarı komşunun tarafından denetler. Duvar orada yazılı değilse yok sayılır.' },
+      { q: '`enum Durum { SUR, ISTASYON, ISIK, YAYA };` satırında ISIK hangi sayıdır?', options: ['1', '2', '3', 'Sayı değildir'], answer: 1, explain: 'enum adları 0’dan başlayarak numaralar: SUR 0, ISTASYON 1, ISIK 2, YAYA 3. Bu yüzden AD[durum] doğru adı verir.' },
+      { q: 'case ISTASYON’un sonundaki `break` unutulursa ne olur?', options: ['Program derlenmez', 'Altındaki case ISIK’ın satırları da çalışır', 'Döngü durur', 'Bir şey olmaz'], answer: 1, explain: 'switch eşleşen case’den başlar ve break görene dek aşağı akar.' },
+      { q: 'Bekleme neden `delay(2000)` değil de `t - giris > 2000` ile yapılıyor?', options: ['Daha az bellek kullanır', 'delay sırasında hiçbir sensör okunmaz; giriş anıyla ölçünce döngü çalışmaya devam eder', 'delay yalnız 1 saniyeye kadar çalışır', 'Fark yoktur'], answer: 1, explain: 'loop saniyede yüzlerce kez döner ve her turda yalnız “süre doldu mu?” diye sorar.' },
     ],
-    summary: ['Bir hücrenin dört duvarı bir baytın dört bitidir: `|=` ile yaz, `&` ile oku.', 'Taşma: hedefe 0 yaz, kuyrukla dalga dalga yayıl, duvardan geçme. Çıkan sayı en kısa uzaklıktır.', 'Robot hep daha küçük sayıya gider; yeni duvar görünce harita yeniden hesaplanır.', 'Bilinmeyen kenar açık sayılır: bu iyimserlik robotu denemeye götürür.'],
-    further: 'Hedefe varınca durmak yerine geri dönerken de keşfet: hedefi (0,0) yap ve aynı `tur()` işlevini kullan. Haritada kaç hücre daha görülüyor? Sonra uzaklığa dönüş cezası ekle: az dönen yol, biraz uzun olsa da daha hızlı olabilir.',
+    summary: ['Durum: robotun şu an yaptığı tek iş. Geçiş: durumu değiştiren koşul.', 'enum durumlara ad verir, switch yalnız o durumun satırlarını çalıştırır.', 'Giriş anı saklanır; süre hep t − giris ile ölçülür.', 'Zaman aşımı takılmayı fark ettirir. Tepkisi güvenli bir iş olmalıdır.'],
+    further: 'Bir PIL durumu ekle: pil gerilimi bölücüyle A1’den okunsun, 6,4 V’un altında robot bir sonraki istasyonda kalsın ve LED’i yakıp söndürsün. Hangi durumlardan bu duruma geçiş olmalı? Önce geçiş tablosuna yaz, sonra kodla.',
   },
 
   // ------------------------------------------------------------------ 20.21 saf takip
@@ -787,5 +818,34 @@ export const L20 = [
     ],
     summary: ['Robot rotanın kendisine değil, L kadar ilerideki noktasına yönelir.', 'yana = −sin θ · dx + cos θ · dy; eğrilik κ = 2 · yana / L².', 'Teker farkı v · κ · b / 2; dönüş yarıçapının alt sınırını bu farkın sınırı koyar.', 'L büyükse viraj kesilir, çok küçükse robot noktanın çevresinde döner.'],
     further: 'Bakış uzaklığını hıza bağla (ILERI = 0,3 · hız) ve hızı düzlükte artır, virajda azalt. Sonra kendi rotanı yaz: RX ve RY dizilerine bir “8” çiz ve robotu iki tur attır.',
+  },
+
+  // ------------------------------------------------------------------ 20.22 mikro fare
+  {
+    id: 'l20-fare',
+    level: 20,
+    title: '20.22 Mikro fare: taşma algoritması',
+    tagline: 'Hedeften su gibi yayıl, hep küçülen sayıya git',
+    duration: '50 dk',
+    parts: ['Arduino Uno', 'L298N', '2 × TT motor', '3 × HC-SR04, 2 × enkoder, MPU6050'],
+    goals: ['Dört duvarı tek bir baytın bitlerinde saklamak', 'Kuyrukla taşma (flood fill) yazıp uzaklık haritası çıkarmak', 'Yeni duvar görülünce haritanın neden yeniden hesaplandığını açıklamak', 'Keşif ve hızlı turun süresini hücre ve dönüş sayısından bulmak'],
+    setup: () => withProjectCode('Mikro fare', FARE_STUB),
+    setupText: '6 × 6 hücreli labirentte hedef ortadaki dört hücre. Robot önde, sağda ve soldaki sonarla duvarları görüp haritaya yazıyor. Kodda **eksik**: `tasma()` duvarlara bakmıyor, su duvarların içinden akıyor.',
+    world: { robot: 'mikrofare' },
+    steps: [
+      { text: 'Robot dünyasında **Mikro fare labirenti** pistini seç, başlat ve 20 saniye izle. Robot iki hücre arasında **gidip gelir**, hedefe varamaz. Seri monitörde (1,2) ile (1,3)’ün uzaklığına bak.', check: () => { const s = robotStats(); return onTrack('mikrofare') && s.time > 20 && s.distance > 300 && s.run1 == null && !s.goal; }, why: 'İki hücrenin de uzaklığı 1 yazıyor, çünkü hedef duvarın hemen arkasında. Robot duvardan geçemez, uzaklığı küçülten bir komşu bulamaz ve en iyi görünen iki hücre arasında kalır.' },
+      { kind: 'calc', text: 'Her hücrenin duvarları bir baytta tutulur: kuzey 1, doğu 2, güney 4, batı 8. **Kuzeyde ve batıda** duvarı olan hücrenin değeri kaçtır?', unit: '', answer: 9, tol: 0.001, why: '`1 << 0` = 1 (kuzey) ve `1 << 3` = 8 (batı). İkisi `|=` ile birleşir: 1 + 8 = 9, ikilik düzende 1001.' },
+      { kind: 'predict', text: 'Robot henüz görmediği bir kenarı haritada nasıl saymalı?', options: ['Duvar var saymalı', 'Açık saymalı', 'O hücreyi haritadan silmeli', 'Rastgele seçmeli'], answer: 1, why: 'Açık sayarsa oraya gidip bakar ve gerçeği öğrenir. Duvar sayarsa daha kısa bir yolu hiç denemeden kaybedebilir. Buna iyimser harita denir.' },
+      { text: '**Kod görevi:** `tasma()` içine duvar denetimini ekle: hücrenin d yönünde duvar biti varsa o komşuya **geçme**. Robot hedefi bulsun, başa taşınınca hızlı turu da bitirsin (≈ 50 s).', hint: '`if (duvar[x][y] & (1 << d)) continue;` komşu hesaplanmadan önce gelmeli.', code: true, solution: ROBOT2_CODE.mikrofare, check: (x) => { const s = robotStats(); return onTrack('mikrofare') && s.run2 != null && !!s.goal && noError(x); }, why: `Sayılar artık gerçek yolu gösterir. Keşif ${OLC.fare.h1} hücre, ${virg(OLC.fare.kesif)} s; hızlı tur ${OLC.fare.h2} hücre, ${virg(OLC.fare.hizli)} s ölçüldü.` },
+      { kind: 'calc', text: 'Harita boşken (iç duvar bilinmiyor) (0,0) hücresinin hedefe uzaklığı kaç hücredir? Hedefin en yakın hücresi (2,2).', unit: 'hücre', answer: 4, tol: 0.001, why: 'Duvar yoksa uzaklık |2 − 0| + |2 − 0| = 4’tür. Gerçek labirentte 10 çıkar. İyimser sayı gerçeğin altında kalır, duvarlar görüldükçe büyür.' },
+      { text: '**Kod görevi:** hızlı turda robot duvarlara hiç bakmıyor (`if (ogren)`), haritaya körü körüne güveniyor. Bu koşulu kaldır ve hızlı tur PWM’ini 255 yap. Hızlı tur **14 saniyeden kısa** sürsün.', hint: '`tur()` içindeki satır `duvarlariGor();` olur; `setup()` içindeki çağrı `tur(false, 255);`', code: true, solution: FARE_HIZLI, check: (x) => { const s = robotStats(); return onTrack('mikrofare') && s.run2 != null && s.run2 < 14 && !!s.goal && !hasCode(x, /if\s*\(\s*ogren\s*\)\s*duvarlariGor/) && noError(x); }, why: `PWM %28 arttı ama tur ${virg(OLC.fare.hizli)} s’den ${virg(OLC.fare.guvenli)} s’ye indi: sürenin çoğu dönüşlerde ve her duruştan önceki yavaş bölümde geçer. Bakmanın bedeli çok küçüktür, görülmemiş bir duvara çarpmayı ise önler.` },
+    ],
+    quiz: [
+      { q: 'Taşma neden hedeften başlar, robottan değil?', options: ['Robotun yeri bilinmez', 'Bir kez hesaplanınca her hücre hedefe uzaklığını bilir; robot nerede olursa olsun küçülen sayıya gider', 'Daha az bellek ister', 'Kuyruk ters çalışır'], answer: 1, explain: 'Uzaklıklar hedefe göredir. Robot yolundan sapsa bile bulunduğu hücrenin sayısı doğrudur.' },
+      { q: 'Yeni bir duvar görülünce neden bütün harita yeniden hesaplanır?', options: ['Bellek boşalsın diye', 'O duvardan geçen yolların hepsi uzamış olabilir', 'Sonar ısınır', 'Gerekmez'], answer: 1, explain: 'Bir duvar uzaktaki hücrelerin de uzaklığını değiştirebilir. 36 hücrelik taşma Uno’da birkaç milisaniyeden kısa sürer.' },
+      { q: '`duvarKoy` neden komşu hücrenin duvarını da işaretler?', options: ['Çizimi güzel olsun diye', 'Duvar iki hücrenin ortak kenarıdır; biri kapalı öteki açık kalırsa su öteki taraftan sızar', 'Bellek doldurmak için', 'Komşu hücre hedeftir'], answer: 1, explain: 'Taşma hedeften gelir ve kenarı komşunun tarafından denetler. Duvar orada yazılı değilse yok sayılır.' },
+    ],
+    summary: ['Bir hücrenin dört duvarı bir baytın dört bitidir: `|=` ile yaz, `&` ile oku.', 'Taşma: hedefe 0 yaz, kuyrukla dalga dalga yayıl, duvardan geçme. Çıkan sayı en kısa uzaklıktır.', 'Robot hep daha küçük sayıya gider; yeni duvar görünce harita yeniden hesaplanır.', 'Bilinmeyen kenar açık sayılır: bu iyimserlik robotu denemeye götürür.'],
+    further: 'Hedefe varınca durmak yerine geri dönerken de keşfet: hedefi (0,0) yap ve aynı `tur()` işlevini kullan. Haritada kaç hücre daha görülüyor? Sonra uzaklığa dönüş cezası ekle: az dönen yol, biraz uzun olsa da daha hızlı olabilir.',
   },
 ];

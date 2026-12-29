@@ -226,9 +226,9 @@ ROBOT2_CODE.yangin = `// İtfaiye robotu: iki alev sensörüyle mumu bul, yakla�
 ${MOTORS}${SONAR}
 const int ALEV_SOL = A0, ALEV_SAG = A1;
 const int TRIG = 11, ECHO = 12, FAN = 4;
-const int SEZ = 110;                    // bu değerin üstü: ortada bir alev var
+const int SEZ = 80;                     // bu değerin üstü: ortada bir alev var
 const int YAKIN = 27;                   // cm: üfleme uzaklığı
-const int ENGEL = 45;                   // cm: dolaşırken bundan yakın her şeyden (sönmüş mumdan da) kaç
+const int ENGEL = 50;                   // cm: bundan yakın duvardan ve sönmüş mumdan kaç
 
 enum Durum { ARA, YAKLAS, SONDUR };
 Durum durum = ARA;
@@ -236,14 +236,7 @@ int sayac = 0;
 unsigned long sonBakis = 0;
 
 int alev(int pin) { return 1023 - analogRead(pin); }
-
-void cevreyeBak() {                     // yerinde bir tur dön; alevi görünce hemen bırak
-  unsigned long t0 = millis();
-  motorlar(140, -140);
-  while (millis() - t0 < 1200 && max(alev(ALEV_SOL), alev(ALEV_SAG)) <= SEZ) delay(15);
-  motorlar(0, 0);
-  sonBakis = millis();
-}
+int guclu() { return max(alev(ALEV_SOL), alev(ALEV_SAG)); }
 
 void setup() {
   motorKur();
@@ -251,6 +244,32 @@ void setup() {
   pinMode(FAN, OUTPUT);
   Serial.begin(9600);
   randomSeed(3);
+}
+
+void cevreyeBak() {                     // yerinde bir tur dön; alevi görünce hemen bırak
+  unsigned long t0 = millis();
+  motorlar(140, -140);
+  while (millis() - t0 < 1200 && guclu() <= SEZ) delay(15);
+  motorlar(0, 0);
+  sonBakis = millis();
+}
+
+void acigaDon() {                       // rastgele bir yöne, önü açılana kadar dön
+  int yon = random(2) ? 1 : -1;
+  motorlar(-130, -130); delay(150);
+  motorlar(140 * yon, -140 * yon); delay(random(150, 450));
+  unsigned long t0 = millis();
+  while (millis() - t0 < 1200 && mesafe(TRIG, ECHO) < ENGEL + 20) delay(15);
+}
+
+void engeliDolas() {                    // iki yana bak, açık olan yandan ilerle
+  motorlar(-130, -130); delay(200);
+  motorlar(-130, 130); delay(220); motorlar(0, 0); delay(80);
+  long sol = mesafe(TRIG, ECHO);
+  motorlar(130, -130); delay(400); motorlar(0, 0); delay(80);
+  long sag = mesafe(TRIG, ECHO);
+  if (sol > sag) { motorlar(-130, 130); delay(400); }
+  motorlar(130, 130); delay(500);
 }
 
 void loop() {
@@ -262,20 +281,18 @@ void loop() {
     case ARA:                           // alev yok: engelden kaçarak dolaş, arada bir çevrene bak
       if (guc > SEZ) { durum = YAKLAS; Serial.println("ALEV GORULDU"); break; }
       if (millis() - sonBakis > 2500) { cevreyeBak(); break; }
-      if (d < ENGEL) {                  // engel: rastgele yöne rastgele açı
-        int yon = random(2) ? 1 : -1;
-        motorlar(-130, -130); delay(150);
-        motorlar(140 * yon, -140 * yon); delay(random(220, 620));
-      } else motorlar(140, 140);
+      if (d < ENGEL) acigaDon();
+      else motorlar(140, 140);
       break;
 
     case YAKLAS: {                      // iki sensörün farkı yönü verir
       if (guc < SEZ - 25) { durum = ARA; break; }
       if (d < YAKIN && guc > 380) { motorlar(0, 0); durum = SONDUR; Serial.println("SONDUR"); break; }
-      if (d < 20) { motorlar(-130, -130); delay(200); motorlar(140, -140); delay(250); break; }
+      if (d < 20) { motorlar(-130, -130); delay(200); break; }    // fazla yaklaştım
       int fark = constrain((r - s) * 60L / (guc + 1), -60, 60);   // orana bak: uzakta da yakında da çalışır
-      if (d < 36 && guc < 230) fark = s > r ? 60 : -60;           // alev uzak ama önüm dolu: köşeyi kesme, açıl
-      motorlar(115 + fark, 115 - fark);
+      if (abs(fark) > 35) motorlar(3 * fark, -3 * fark);          // alev yanda: önce yerinde ona dön
+      else if (d < ENGEL && guc < 300) engeliDolas();             // alev uzak, önüm dolu: köşe ya da sönmüş mum
+      else motorlar(115 + fark, 115 - fark);
       break;
     }
 
@@ -289,8 +306,8 @@ void loop() {
         digitalWrite(FAN, LOW);
         sayac++;
         Serial.print("Sönen mum: "); Serial.println(sayac);
-        motorlar(-140, -140); delay(450);      // mumdan uzaklaş
-        motorlar(140, -140); delay(450);       // ve sırtını dön
+        motorlar(-140, -140); delay(450);         // sönmüş mumdan uzaklaş
+        motorlar(140, -140); delay(450);          // ve sırtını dön
         cevreyeBak();
         durum = ARA;
       }

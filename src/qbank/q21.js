@@ -3054,7 +3054,134 @@ const L_ENKISA = {
   ],
 };
 
+// ------------------------------------------------------------------ 21.19 Eğri üstünde uçmak
+const EG = (() => {
+  const o = OLC21.gosteri;
+  const c = { r: 6, v: 3 };
+  c.du = c.v / c.r;
+  c.T = (2 * Math.PI * c.r) / c.v;
+  const n = { dx: 0.018, dh: -0.024, v: 1.5 };
+  n.ds = Math.hypot(n.dx, n.dh) / 0.01;
+  n.du = (n.v * 0.05) / n.ds;
+  const egim = [20, 45, 90].map((a) => ({ a, v: Math.min(3, 1.2 / Math.sin(rad(a))) }));
+  const s8 = { a: 5, b: 3 };
+  s8.r = hyp(s8.a, 2 * s8.b);
+  s8.sin = (2 * s8.b) / s8.r;
+  s8.v = 1.2 / s8.sin;
+  const k = { R: 0.5, v: 2, alim: 4 };
+  k.a = k.v ** 2 / k.R;
+  k.eg = deg(Math.atan(k.a / G));
+  k.v2 = Math.sqrt(k.alim * k.R);
+  return { o, c, n, egim, s8, k };
+})();
+
+const L_EGRI = {
+  id: 'l21-egri',
+  intro: [
+    { h: 'Eğriyi parametreyle yazmak' },
+    { p: 'Kendi üstüne dönen bir şekil `h = f(x)` diye yazılamaz. İki koordinat ortak bir **parametreye** bağlanır: x(u) ve h(u). u bir adres gibidir; hangi noktada olduğunu söyler, oraya ne zaman varılacağını söylemez. Zamanı kod belirler: u’yu ne kadar hızlı artırırsan nokta o kadar hızlı yürür.' },
+    { formula: 'v = |r′(u)| · du/dt        |r′(u)| ≈ √(Δx² + Δh²) / Δu', where: '|r′(u)|: u bir birim artınca alınan yol (m). Kodda Δu = 0,01 ile ölçülür (sayısal türev).' },
+    { p: 'Sabit hız istiyorsan her turda **Δu = v · Δt / |r′(u)|** kadar ilerlersin. Türevin sıfıra indiği keskin uçlarda bölme büyür; payda alt sınırla korunur.' },
+    { h: 'Düşey sınır' },
+    { formula: 'v(u) = min( v_yatay ; v_düşey / |sin θ| )', where: '|sin θ|: yolun düşey payı, |Δh| / √(Δx² + Δh²). Uçuş kartı en çok 1,2 m/s ile alçalır.' },
+    { table: { head: ['Sabit hız (m/s)', 'ölçülen ortalama sapma'], rows: Object.entries(EG.o.hiz).sort((a, b) => a[0] - b[0]).map(([v, e]) => [fmt(Number(v), 1), `${fmt(e)} m`]) } },
+    { box: 'mistake', text: 'u’yu saniye sanmak, düşey sınırı ortalama hızla denetlemek, `bekle(50)` ile formüldeki 0,05’i birbirinden bağımsız değiştirmek.' },
+    { recap: ['Aynı eğri istenen her hızla gezilebilir; şekli u, hızı du/dt belirler.', 'Uzun pozlamada parlaklık hızla ters orantılıdır.', 'Sınır her noktada ayrı denetlenir.'] },
+  ],
+  questions: [
+    {
+      kind: 'kavram', diff: 1,
+      q: 'Bir kalbi neden `h = f(x)` biçiminde tek bir işlevle yazamazsın? Parametre bu sorunu nasıl çözer?',
+      solution: ['Bir işlev her x için tek bir h verir. Kalbin ortasından düşey bir çizgi çekersen kenarı en az iki yerde keser: aynı x’te iki farklı h vardır.', 'Parametreyle her nokta kendi u değerini alır. Üst kenar ile alt kenar aynı x’te olsa bile u’ları farklıdır; x(u) ve h(u) ayrı ayrı tek değerlidir.'],
+      answer: 'Aynı x’te birden çok h vardır; u her noktaya ayrı adres verir.',
+    },
+    {
+      kind: 'hesap', diff: 1,
+      q: `Drone ${EG.c.r} m yarıçaplı bir çemberi ${EG.c.v} m/s sabit hızla çizecek: x = 6·cos u, y = 6·sin u. du/dt kaç olmalı? Bir tur kaç saniye sürer?`,
+      solution: ['Çemberde |r′(u)| yarıçapa eşittir: 6 m.', `du/dt = 3 / 6 = ${fmt(EG.c.du, 1)} /s.`, `Tur: 2π / 0,5 = ${fmt(EG.c.T, 1)} s.`],
+      answer: `${fmt(EG.c.du, 1)} /s; ${fmt(EG.c.T, 1)} s`,
+      verify: [[EG.c.T, 4 * Math.PI, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 1,
+      q: 'Doğru parçası: x = 4u, h = 5 + 3u, u 0’dan 2’ye. Uzunluğu kaç metredir? **2 m/s** için du/dt ne olmalı? Düşey hız kaç m/s olur?',
+      solution: ['|r′| = √(4² + 3²) = 5 m; uzunluk 5 · 2 = 10 m.', 'du/dt = 2 / 5 = 0,4 /s.', 'Düşey hız = 3 · 0,4 = 1,2 m/s: sınırın tam üstünde.'],
+      answer: '10 m; 0,4 /s; 1,2 m/s',
+      verify: [[hyp(4, 3) * 2, 10, 1e-9], [2 * (3 / 5), 1.2, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Kod Δu = 0,01 için dx = ${fmt(EG.n.dx, 3)} m ve dh = ${fmt(EG.n.dh, 3)} m buldu. Döngü 50 ms, istenen hız ${fmt(EG.n.v, 1)} m/s. |r′| ve bu turun Δu’su nedir?`,
+      solution: [`|r′| = √(0,018² + 0,024²) / 0,01 = 0,030 / 0,01 = ${fmt(EG.n.ds, 1)} m.`, `Bu turda gidilecek yol: 1,5 · 0,05 = 0,075 m.`, `Δu = 0,075 / 3 = ${fmt(EG.n.du, 3)}.`],
+      answer: `|r′| = ${fmt(EG.n.ds, 1)} m; Δu = ${fmt(EG.n.du, 3)}`,
+      verify: [[EG.n.du, 0.025, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Düşey hız sınırı 1,2 m/s, yatayda seçilen üst sınır 3 m/s. Yol yatayla **20°**, **45°** ve **90°** yaparken eğri üstünde en yüksek hız ne olur?',
+      solution: EG.egim.map((e) => `${e.a}°: 1,2 / sin ${e.a}° = ${fmt(1.2 / Math.sin(rad(e.a)))}${1.2 / Math.sin(rad(e.a)) > 3 ? ', 3’ten büyük → 3' : ''} m/s.`),
+      answer: EG.egim.map((e) => `${e.a}°: ${fmt(e.v)} m/s`).join('; '),
+      verify: [[EG.egim[1].v, 1.2 * Math.SQRT2, 1e-9], [EG.egim[0].v, 3, 1e-9], [EG.egim[2].v, 1.2, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Sekiz rakamı: x = 5·sin u, h = 10 + 3·sin 2u. Drone ortadan (u = 0) geçerken |r′|, |sin θ| ve düşey sınıra (1,2 m/s) göre izin verilen hız nedir?',
+      given: ['x′ = 5·cos u, h′ = 6·cos 2u'],
+      solution: ['u = 0: x′ = 5, h′ = 6.', `|r′| = √(25 + 36) = ${fmt(EG.s8.r)} m.`, `|sin θ| = 6 / ${fmt(EG.s8.r)} = ${fmt(EG.s8.sin)}.`, `v ≤ 1,2 / ${fmt(EG.s8.sin)} = ${fmt(EG.s8.v)} m/s.`],
+      answer: `${fmt(EG.s8.r)} m; ${fmt(EG.s8.sin)}; ${fmt(EG.s8.v)} m/s`,
+      verify: [[EG.s8.v, (1.2 * Math.sqrt(61)) / 6, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 3,
+      q: `Drone eğrinin yarıçapı ${fmt(EG.k.R, 1)} m olan bir köşesini ${EG.k.v} m/s ile dönmek istiyor. Gereken merkezcil ivme ve yaklaşık yatış açısı nedir? İvme ${EG.k.alim} m/s²’yi geçmesin istenirse köşe hızı en çok ne olur?`,
+      given: ['a = v²/R', 'yatay düzlemde dönüş: tan φ = a/g'],
+      solution: [`a = 2² / 0,5 = ${fmt(EG.k.a, 0)} m/s².`, `φ = arctan(8 / 9,81) = ${fmt(EG.k.eg, 0)}°.`, `v = √(4 · 0,5) = ${fmt(EG.k.v2)} m/s.`, 'Yarıçap sıfıra giderken (tam köşe) izin verilen hız da sıfıra gider: keskin uçta durmak gerekir.'],
+      answer: `${fmt(EG.k.a, 0)} m/s², ≈ ${fmt(EG.k.eg, 0)}°; en çok ${fmt(EG.k.v2)} m/s`,
+      verify: [[EG.k.a, 8, 1e-9], [EG.k.v2, Math.SQRT2, 1e-9]],
+    },
+    {
+      kind: 'turetme', diff: 3,
+      q: 'Sabit hızla gezilen kapalı bir eğride tur süresinin, eğrinin hangi parametreyle yazıldığına bağlı olmadığını göster.',
+      hint: 'dt = |r′(u)|·du / v yaz ve topla.',
+      solution: ['v = |r′(u)| · du/dt → dt = |r′(u)|·du / v.', 'Tur boyunca topla: T = (1/v) · ∫ |r′(u)| du.', '|r′(u)|·du küçük bir parçanın yoludur; hepsinin toplamı eğrinin uzunluğu L’dir. Bu yüzden T = L / v.', 'Başka bir parametre (ör. u yerine w = 2u) |r′|’yi yarıya indirir, w aralığını iki katına çıkarır; toplam yine L’dir.', 'Kalpte: 32,7 / 1,1 = 29,7 s, ölçülen 29,9 s.'],
+      answer: 'T = L/v; yalnız uzunluk ve hız kalır.',
+    },
+    {
+      kind: 'kod', diff: 2,
+      q: '`float uAdimi(float u, float v)` işlevini yaz: eğri üstünde v m/s gitmek için 50 ms’lik turda u’nun ne kadar artması gerektiğini döndürsün. `egriX(u)` ve `egriH(u)` hazır. Keskin uçlarda sıçramayı önle.',
+      solution: ['Kayma: `float dx = egriX(u + 0.01) - egriX(u); float dh = egriH(u + 0.01) - egriH(u);`', 'Türev: `float ds = sqrt(dx * dx + dh * dh) / 0.01;`', 'Adım: `return v * 0.05 / max(ds, 0.6);`', '`max` olmazsa ds’nin sıfıra indiği uçta bölüm çok büyür ve u eğrinin bir parçasını atlar.'],
+      answer: 'v · 0,05 / max(|r′|, 0,6)',
+    },
+    {
+      kind: 'kod', diff: 3,
+      q: 'Hız planı değişken olunca uzun pozlamada yavaş gidilen yerler parlak çıkıyor. En yüksek hız 2 m/s. Çizginin her yerde eşit parlak görünmesi için LED’i ayarlayan satırı yaz ve gerekçesini ver.',
+      hint: 'Bir noktaya düşen ışık = parlaklık · orada geçen süre.',
+      solution: ['Bir metreye düşen ışık, parlaklık / hız ile orantılıdır.', 'Bu oran sabit kalsın: parlaklık = v / 2 · en büyük değer.', '`float p = v / 2.0; isik(255 * p, 40 * p, 90 * p);`', 'Üç renk aynı oranla çarpılır, yoksa renk değişir. 1,2 m/s’de LED %60 parlaklıkta yanar.'],
+      answer: '`isik(255 * v / 2.0, 40 * v / 2.0, 90 * v / 2.0);`',
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: `Sabit hızla ölçülen sapmalar: 0,8 → ${fmt(EG.o.hiz[0.8])}, 1,1 → ${fmt(EG.o.hiz[1.1])}, 1,4 → ${fmt(EG.o.hiz[1.4])}, 1,5 → ${fmt(EG.o.hiz[1.5])}, 1,7 → ${fmt(EG.o.hiz[1.7])}, 2,0 → ${fmt(EG.o.hiz['2.0'])} m. Sapma 1,4’e kadar az değişiyor, sonra hızla büyüyor. Neden?`,
+      hint: 'Uçuş kartının düşey sınırları: alçalma 1,2, yükselme 1,5 m/s.',
+      solution: ['Sınırın altında drone hedefin hemen arkasından gelir. Kalan 0,13–0,15 m’lik sapma, kısa bir gecikmeden ve konum hatasından oluşur; hızla az artar.', 'Dik bölümlerde düşey hız neredeyse v’ye eşittir. v, 1,2–1,5 m/s’yi geçince hedef drone’dan hızlı uzaklaşır ve aradaki fark bölüm bitene kadar **birikir**.', 'Birikme, hız fazlası · süre kadardır. Bu yüzden sapma eşikten sonra birden büyür.'],
+      answer: 'Eşik düşey hız sınırıdır: altında sabit gecikme, üstünde biriken fark vardır.',
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: `Bir arkadaşın \`u += 0.01;\` yazdı. Işık ${fmt(EG.o.yavasDu.isik, 1)} s yandı ve görev ${EG.o.yavasDu.puan} puanla geçti; örnek kodda ışık ${fmt(EG.o.ornek.isik, 1)} s yanıyordu. “Türev hesabı gereksiz” diyor. Haklı mı? (|r′| kalpte 0 ile 7,8 m arasında.)`,
+      solution: ['du/dt = 0,01 / 0,05 = 0,2 /s. Hız 0 ile 7,8 · 0,2 = 1,6 m/s arasında değişir. En yüksek değer yolun eğik olduğu yere denk gelir, düşey sınırı ancak zorlar: çizim bu yüzden bozulmadı.', 'Fotoğrafta fark görünür: uçlarda drone yavaşladığı için çizgi parlar, yanlarda solar. Görev parlaklığı ölçmez.', 'Kalp büyütülür ya da başka eğri seçilirse 0,01 artık uygun olmayabilir; uygun sayı her eğri için denemeyle bulunur. Türevle yazılan kodda yalnız istenen hız yazılır.'],
+      answer: 'Bu eğri ve bu hız için şans eseri tutuyor; parlaklık eşit değildir ve başka eğride yeniden deneme gerekir.',
+    },
+    {
+      kind: 'tasarim', diff: 3,
+      q: 'Üç drone aynı anda bir yıldızın farklı kollarını çizecek. Gösteri 40 saniyeyi geçmemeli. Yolları, hız planını, drone’lar arası güvenlik uzaklığını ve sınama sırasını tasarla.',
+      solution: ['Yıldız düz parçalardan oluşur: her parça için x ve h, u ile doğrusal yazılır. Köşelerde hız sıfıra iner, parça ortasında artar (yamuk hız profili).', 'Her parçanın eğiminden izin verilen hız bulunur: v = min(2 ; 1,2/|sin θ|). Süre = parça uzunlukları / hız + köşe duraklamaları; 40 s’yi aşarsa parça başka drone’a verilir.', 'Güvenlik: iki drone arasında, konum hatası ve aşım toplamının birkaç katı kadar uzaklık seç (RTK ile 0,3 m sapma varsa en az 2 m). Yolları aynı zaman ekseninde yan yana koy, her 0,1 s’de uzaklığı hesapla.', 'Çakışma varsa drone’lardan birinin başlangıcını birkaç saniye geciktir ya da uçuş düzlemini bir metre öne al.', 'Sınama: önce hesapla en küçük uzaklık, sonra simülasyon, sonra tek drone ile gerçek uçuş, en son üçü birlikte. Bir drone konumunu kaybederse hepsi durup yükseklikleri ayrı olarak iner.'],
+      answer: 'Düz parçalar + köşede duran hız planı + her an denetlenen uzaklık + tek tek artırılan sınama.',
+    },
+  ],
+};
+
 export default {
   level: 21,
-  lessons: [L_ITKI, L_KV, L_TASARIM, L_PID, L_MOD, L_GOREV, L_ENGEL, L_PLATFORM, L_ASKI, L_YASAK, L_HAT, L_KULE, L_CATI, L_IKMAL, L_HARITA, L_ENKISA],
+  lessons: [L_ITKI, L_KV, L_TASARIM, L_PID, L_MOD, L_GOREV, L_ENGEL, L_PLATFORM, L_ASKI, L_YASAK, L_HAT, L_KULE, L_CATI, L_IKMAL, L_HARITA, L_ENKISA, L_EGRI],
 };

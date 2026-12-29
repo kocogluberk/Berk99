@@ -1104,7 +1104,7 @@ void loop() {
   }
   int duz = constrain(KP * hata + KD * turev, -80, 80);
   int hiz = on < 30 ? 130 : HIZ;              // önde duvar (viraj) → yavaşla
-  motorlar(hiz + duz, hiz - duz);
+  motorlar(min(hiz + duz, 255), min(hiz - duz, 255));   // PWM en çok 255: 280 yazılırsa taşar, 24 olur
   delay(10);
 }
 `;
@@ -1166,7 +1166,7 @@ void dur() {
 }
 
 void yoneDon(float hedef) {
-  for (int k = 0; k < 400; k++) {
+  for (int k = 0; k < 400; k++) {         // kısa bir ön dönüş: kalanını git() yolda yayla tamamlar
     guncelle();
     float e = aciFark(hedef - th);
     if (abs(e) < 0.05) break;
@@ -1306,8 +1306,7 @@ void xeGit(float hx) {
     int v = abs(kalan) < 10 ? 110 : 170;
     if (kalan < 0) v = -v;
     int duz = constrain(aciFark(0 - th) * 200, -50, 50);
-    if (v < 0) duz = -duz;                 // geri giderken düzeltme ters
-    sur(v + duz, v - duz);
+    sur(v + duz, v - duz);                 // dönüş yalnız tekerlek farkına bağlı: geride de aynı işaret
   }
   dur();
 }
@@ -1502,7 +1501,7 @@ void loop() {
   if (sol + sag < KARANLIK) {
     motorlar(120, -120);                       // ışık görünmüyor: yerinde dön, ara
   } else {
-    int d = constrain((sag - sol) * K, -150, 150);
+    int d = constrain((sag - sol) * K, BAZ - 255, 255 - BAZ);   // hiçbir teker 255'i aşmasın
     motorlar(BAZ + d, BAZ - d);                // çapraz: sağ parlak → sol hızlı → sağa dön
   }
   Serial.print(sol); Serial.print(","); Serial.println(sag);
@@ -1603,7 +1602,7 @@ ${MOTORS}
 const float ADIM = 20.73 / 40;     // CHANGE: turda 40 kenar → kenar başına cm
 const float HEDEF = 30;            // cm/s
 const float KP = 6.0, KI = 15.0;   // PWM / (cm/s), PWM / cm
-const int ILERI = 95;              // düz zeminde ~30 cm/s veren taban PWM (ileri besleme)
+const int ILERI = 95;              // düz zeminde ~24 cm/s veren taban PWM (ileri besleme)
 const float YOL = 300;             // cm: sonra dur
 volatile long solSay = 0, sagSay = 0;
 float iSol = 0, iSag = 0;

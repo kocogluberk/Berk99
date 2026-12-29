@@ -91,7 +91,7 @@ void setup() {
 
 void loop() {
   bool s = digitalRead(SOL), o = digitalRead(ORTA), r = digitalRead(SAG);
-  if (s && o && r) {                  // kesişim: üçü de siyah → düz geç
+  if (s && o && r) {                  // kesişim: üçü de siyah → say ve düz geç
     if (!kesisimde) {
       kesisim++;
       Serial.print("Kesisim: "); Serial.println(kesisim);
@@ -256,7 +256,7 @@ void setup() {
 
 void loop() {
   int c = renkOku();
-  if (c && millis() - sonIsaret > 1500) {     // aynı işareti bir kez say
+  if (c && (sonIsaret == 0 || millis() - sonIsaret > 1500)) {   // aynı işareti bir kez say
     sonIsaret = millis();
     if (c == 1) {
       Serial.println("kirmizi: dur");

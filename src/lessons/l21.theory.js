@@ -3,7 +3,7 @@
 import { MOTORS, PROPS, BATTERIES, PRESETS as DESIGNS } from '../drone/catalog.js';
 import { motorPoint, propCoeffs, cellOCV, analyze } from '../drone/design.js';
 import { yuzde, yuzdede } from '../drone/ek.js';
-import { MISSIONS2 } from '../drone/missions2.js';
+import { MISSIONS2, heartPt } from '../drone/missions2.js';
 import { OLC21, D21H, gsd21, adim21, aralik21, DURAK21, turBoyu21, enYakin21, ikiOpt21 } from './l21.js';
 import { sketch, sym, ARROW_DEF, plot } from './kit.js';
 
@@ -870,6 +870,96 @@ const YK_A = yukE([[2, YK.a], [1, YK.b - YK.a], [0, YK.b]]);
 
 const YK_B = yukE([[2, YK.b], [1, YK.b - YK.a], [0, YK.a]]);
 
+// ---- 21.19 parametrik eğri (missions2.js 'gosteri': kalp, ölçek 0,32; uçuş kartı düşeyde −1,2 / +1,5 m/s)
+/** Eğrinin u’ya göre türevi (m / birim u) */
+const kalpD = (u) => {
+  const e = 1e-4;
+  const [a, b] = [heartPt(u - e), heartPt(u + e)];
+  return [(b[0] - a[0]) / (2 * e), (b[1] - a[1]) / (2 * e)];
+};
+
+const kalpDs = (u) => Math.hypot(...kalpD(u));
+
+/** Örnekler: u, baştan yol s (m), düşey pay |sin θ| */
+const KALP = (() => {
+  const out = [];
+  let s = 0;
+  const n = 4000;
+  for (let i = 0; i <= n; i++) {
+    const u = (2 * Math.PI * i) / n;
+    const ds = kalpDs(u);
+    if (i) s += ((ds + out[i - 1].ds) / 2) * ((2 * Math.PI) / n);
+    out.push({ u, s, ds, dik: ds > 1e-3 ? Math.abs(kalpD(u)[1]) / ds : 1 });
+  }
+  return out;
+})();
+
+const KALP_L = KALP.at(-1).s;
+
+const KALP_MAX = KALP.reduce((a, b) => (b.ds > a.ds ? b : a));
+
+const vPlan = (q) => Math.min(2, 1.2 / Math.max(q.dik, 0.01));
+
+/** Hız planının süresi: her küçük parçanın yolu / hızı */
+const KALP_T = KALP.slice(1).reduce((t, q, i) => t + (q.s - KALP[i].s) / vPlan(q), 0);
+
+/** İki kalp yan yana: solda eşit u adımı, sağda eşit yol */
+const kalpFig = (() => {
+  const S = 15;
+  const ciz = (cx, us, c, ad) => {
+    const P = (u) => { const [x, h] = heartPt(u); return [(cx + x * S).toFixed(1), (18 + (14 - h) * S).toFixed(1)]; };
+    const yol = Array.from({ length: 121 }, (_, i) => P((i / 120) * 2 * Math.PI).join(' ')).join(' L');
+    return `<path d="M${yol}" style="fill:none;stroke:#94a3b8;stroke-width:1.5"/>${us.map((u) => { const [x, y] = P(u); return `<circle cx="${x}" cy="${y}" r="3" style="fill:${c}"/>`; }).join('')}${sym.text(cx, 186, ad)}`;
+  };
+  const N = 32;
+  const esU = Array.from({ length: N }, (_, i) => (i / N) * 2 * Math.PI);
+  const esS = esU.map((_, i) => KALP.find((q) => q.s >= (i / N) * KALP_L).u);
+  return sketch(ciz(95, esU, '#f59e0b', 'eşit u adımı') + ciz(285, esS, '#22c55e', 'eşit yol'), 380, 196);
+})();
+
+const kalpHizFig = plot({
+  series: [{ pts: KALP.filter((_, i) => i % 20 === 0).map((q) => [q.u, q.ds]), label: '|türev|: u başına yol', color: '#38bdf8' }],
+  hlines: [{ y: 0.6, label: 'alt sınır 0,6' }],
+  x0: 0,
+  x1: 6.3,
+  y0: 0,
+  y1: 11,
+  xlabel: 'u (radyan)',
+  ylabel: 'm / birim u',
+  ticksX: [0, 1, 2, 3, 4, 5, 6],
+  ticksY: [0, 2, 4, 6, 8],
+});
+
+const kalpPlanFig = plot({
+  series: [
+    { pts: KALP.filter((_, i) => i % 20 === 0).map((q) => [q.s, vPlan(q)]), label: 'izin verilen: min(2; 1,2/|sin θ|)', color: '#22c55e' },
+    { pts: [[0, 1.1], [KALP_L, 1.1]], label: 'örnek kod: 1,1 m/s', color: '#f59e0b', dash: true },
+  ],
+  x0: 0,
+  x1: 33,
+  y0: 0,
+  y1: 3,
+  xlabel: 'baştan alınan yol (m)',
+  ylabel: 'hız (m/s)',
+  ticksX: [0, 5, 10, 15, 20, 25, 30],
+  ticksY: [0, 0.5, 1, 1.5, 2],
+});
+
+const GS = OLC21.gosteri;
+
+/** Örnek 2: kodun u = 2'de bulduğu değerler */
+const E2 = (() => {
+  const [a, b] = [heartPt(2), heartPt(2.01)];
+  const [dx, dh] = [b[0] - a[0], b[1] - a[1]];
+  const ds = Math.hypot(dx, dh) / 0.01;
+  const dik = Math.abs(dh) / 0.01 / ds;
+  return { dx, dh, ds, dik, v: Math.min(2, 1.2 / dik) };
+})();
+
+const LX = { a: 5, b: 3, v: 1.2 };
+
+const CX = { r: 3, v: 2 };
+
 export const THEORY = {
   'l21-itki': [
       { h: 'Neden önemli?' },
@@ -1432,5 +1522,44 @@ while (sonraki <= L + 0.1) {
       { list: ['Uçulan yol hesaptan uzundur (108,8 m yerine 126 m): drone durakta biraz aşar ve GPS hatasıyla gezinir.', 'Gerçekte uzaklık her yöne aynı değildir. Karşıdan rüzgâr gidişi uzatır; yasak bölgelerin çevresinden dolaşılır. O zaman iki durak arası için kuş uçuşu değil, bulunan yolun uzunluğu kullanılır (21.10).', 'Siparişlerin teslim saati olabilir. En kısa tur bir müşteriyi geç bırakıyorsa kısalık işe yaramaz; saat sınırı hesaba ek koşul olarak girer.', 'Yüzlerce duraklı problemler için 2-opt’u temel alıp yerel en iyiden çıkmayı da deneyen hazır kütüphaneler kullanılır.'] },
       { recap: ['n durağın n! sırası vardır; 15 durakta hepsini denemek günler sürer.', 'En yakın komşu hızlı ve açgözlüdür: geride bıraktığı durak turu uzatır.', 'Kesişen iki yol açılınca tur mutlaka kısalır; 2-opt bunu parçayı ters çevirerek yapar.', '2-opt yerel en iyide durabilir: 7 durakta beş kümeden birinde en kısayı bulamaz.', `T = L/v + n·t_durak. Bu görevde sürenin %${fmt((700 * DG_S) / DGO.ornek.t, 0)}’u duraklardadır.`, 'Pil süreyi ve kütleyi sayar: yükü erken bırak, dönüş payını koru.'] },
       { check: [{ q: 'Bir turda ev → A → B → C → ev sırası var. Ters yönde gezersen uzunluk değişir mi? Pil?', a: 'Uzunluk değişmez. Paketler ağırsa pil değişebilir: hangi yönde yük daha erken azalıyorsa o yön ucuzdur.' }, { q: 'Kesişmesi olmayan bir tur kesinlikle en kısa mıdır?', a: 'Hayır. Kesişen tur kesinlikle en kısa değildir, ama kesişmeyen turların da birbirinden uzunu kısası vardır.' }, { q: '`tur[]` yerine `x[]` ve `y[]` dizilerini karıştırsaydın ne sorun çıkardı?', a: 'Hangi numaranın hangi kapı olduğu kaybolurdu; `teslimEt()` yine çalışırdı ama hangi siparişin nereye gittiğini yazamazdın.' }, { q: 'Hızı 5 m/s’den 10 m/s’ye çıkarsan görev süresi yarıya iner mi?', a: `Hayır. Yalnız L/v bölümü (≈ ${fmt(DGO.ornek.yol / DG_V, 0)} s) kısalır. Duraklar arası kısa olduğundan drone 10 m/s’ye ulaşamadan frene basar; duraklarda geçen süre ise hiç değişmez.` }, { q: '8 durakta 2-opt kaç parça çevirme dener (bir tam geçişte)?', a: 'i < j olan bütün çiftler: 8 · 7 / 2 = 28. Bütün sıralar ise 40 320’dir.' }] },
+    ],
+  'l21-egri': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Gece gösterilerinde yüzlerce drone gökyüzüne bir atı koşturur. Lazer kesici bir harfin kenarını, robot kol bir kaynak dikişini izler, animasyonda kamera kahramanın çevresinde süzülür. Hepsi aynı işi yapar: bir eğriyi formülle tarif et, sonra o eğrinin üstünde istediğin hızla yürü. Eğriyi yazmak kolay bölümdür. Hız unutulursa makine bazı yerlerde yetişemez, bazı yerlerde bekler.' },
+      { h: 'Parametrik eğri nedir?' },
+      { p: 'Bir kalbi `h = f(x)` diye yazamazsın: aynı x’te hem üst hem alt kenar vardır. Bunun yerine iki koordinat da ortak bir üçüncü sayıya bağlanır. Bu sayıya **parametre** denir; burada adı u.' },
+      { formula: 'x(u) = 0,32 · 16 · sin³u &nbsp;&nbsp; h(u) = 10 + 0,32 · (13·cos u − 5·cos 2u − 2·cos 3u − cos 4u)', where: 'u 0’dan 2π’ye giderken nokta kalbin çevresini bir kez dolaşır. 0,32 büyüklüğü, 10 orta yüksekliği belirler (metre).' },
+      { p: 'u bir cadde üzerindeki kapı numarası gibidir: nerede olduğunu söyler, oraya kaçta varacağını söylemez. Üstelik bu caddede kapı numaraları eşit aralıklı değildir. Aşağıdaki iki kalbin üstünde de 32 nokta var.' },
+      { fig: kalpFig, caption: 'Solda u eşit adımlarla artıyor: noktalar uçlarda sıkışıyor, yanlarda seyrekleşiyor. Sağda noktalar eşit yolla dizildi.' },
+      { h: 'Hız = türev × parametrenin hızı' },
+      { p: 'u küçücük bir Δu kadar artsın. Nokta yatayda Δx, düşeyde Δh kayar; alınan yol Pisagor’dan √(Δx² + Δh²) olur. Bunu Δu’ya bölersen “u bir birim artınca kaç metre gidilir?” sorusunun cevabını bulursun. Δu çok küçükken bu oran, eğrinin **türevinin büyüklüğüdür** ve |r′(u)| diye yazılır. Saniyedeki yol, yani hız, iki oranın çarpımıdır:' },
+      { formula: 'v = |r′(u)| · du/dt &nbsp;&nbsp; öyleyse &nbsp;&nbsp; du/dt = v / |r′(u)|', where: '|r′(u)|: u başına yol (m), du/dt: u’nun saniyede ne kadar arttığı' },
+      { fig: kalpHizFig, caption: `Kalpte u başına yol. En büyük değer ${fmt(KALP_MAX.ds, 1)} m (yanların alt yarısı); üstteki çentikte (u = 0) ve alt uçta (u = π) sıfır.` },
+      { p: `İlk adımda u her 0,05 saniyede 0,02 arttı: du/dt = 0,4. En hızlı yerde hedef ${fmt(KALP_MAX.ds, 1)} · 0,4 = ${fmt(KALP_MAX.ds * 0.4, 1)} m/s ile kaçar. Kodun hız sınırı ise 2 m/s’dir. Drone geride kaldı ve köşeleri kesti: ortalama sapma ${fmt(GS.sabitDu.sapma)} m, çizilen pay %${GS.sabitDu.cizilen}.` },
+      { h: 'Kod: türevi ölç, adımı ayarla' },
+      { code: `float x = egriX(u), h = egriH(u);
+float dx = egriX(u + 0.01) - x, dh = egriH(u + 0.01) - h;
+float ds = sqrt(dx * dx + dh * dh) / 0.01;   // |r'(u)|
+u += HIZ * 0.05 / max(ds, 0.6);              // bu turun adımı
+yonel(egriX(u), DUZLEM, egriH(u));
+bekle(50);` },
+      { list: ['`dx`, `dh`: u’yu 0,01 artırınca noktanın kaydığı miktar. Türevi kâğıtta almak yerine bilgisayara ölçtürürüz; buna **sayısal türev** denir.', '`ds`: kaymanın boyu / 0,01. Birimi, u başına metre.', '`HIZ * 0.05`: bu 50 ms’lik turda gidilmesi gereken yol. `ds`’ye bölününce u’nun artması gereken miktar çıkar.', '`max(ds, 0.6)`: uçlarda ds sıfıra iner. Alt sınır olmasaydı bölüm çok büyür, u ileri sıçrar ve kalbin bir parçası atlanırdı. Bedeli, uçların yakınında drone’un biraz yavaşlamasıdır.', '`0.05` ile `bekle(50)` aynı süredir. Birini değiştirirsen ötekini de değiştir, yoksa hız planı bozulur.'] },
+      { p: `Kalbin çevresi ${fmt(KALP_L, 1)} m’dir. 1,1 m/s ile ışık ${fmt(KALP_L / 1.1, 1)} s yanmalı; ölçülen ${fmt(GS.ornek.isik, 1)} s.` },
+      { h: 'Sınır nerede?' },
+      { p: `HIZ’ı büyütünce süre kısalır, ama 1,7’de çizim bozulur (sapma ${fmt(GS.hizli.sapma)} m). Drone yatayda bundan çok hızlı uçabilir. Sınır düşeydedir: uçuş kartı en çok 1,2 m/s ile alçalır, 1,5 m/s ile yükselir. Hızlı alçalan drone kendi pervanelerinin karıştırdığı havaya girer ve sallanır; sınır bunu önlemek için vardır.` },
+      { p: 'Yol yatayla θ açısı yapıyorsa düşey hız v · sin θ’dır. Bu, düşey sınırı geçmemelidir. Yatay bölümde ise başka bir sınır seçeriz, örneğin 2 m/s. Her noktada ikisinden küçüğü geçerlidir:' },
+      { formula: 'v(u) = min( 2 ; 1,2 / |sin θ| ) &nbsp;&nbsp; |sin θ| = |Δh| / √(Δx² + Δh²)', where: '1,2 m/s: iki düşey sınırdan küçüğü. Böylece aynı plan hem inişte hem çıkışta güvenlidir.' },
+      { fig: kalpPlanFig, caption: 'Yol boyunca izin verilen hız. Dik yanlarda 1,2 m/s, tepelerde ve alt uca inen eğik bölümde daha yüksek. Kesikli çizgi örnek kodun sabit hızıdır.' },
+      { p: `Süre, her küçük parçanın yolunu oradaki hıza bölüp toplayarak bulunur. Bu plan için toplam ${fmt(KALP_T, 1)} s çıkar; simülasyonda ışık ${fmt(GS.coz.isik, 1)} s yandı. Işık süresi örnek koda göre %${fmt((1 - GS.coz.isik / GS.ornek.isik) * 100, 0)} kısaldı, sapma ise ${fmt(GS.coz.sapma)} m’de kaldı.` },
+      { box: 'mistake', text: '“u’yu saniye gibi kullanırım.” `u = millis() / 1000.0` yazarsan hız, eğrinin o noktasında |r′(u)| neyse o olur. Çemberde sorun çıkmaz, çünkü orada |r′| her yerde aynıdır; başka eğriye geçince bozulur.' },
+      { box: 'mistake', text: 'Sınırı ortalama hızla denetlemek. Kalbi 24 saniyede dolaşmak ortalama 1,4 m/s demektir ve masum görünür. Dik yanda aynı hız, alçalma sınırının üstündedir. Sınır her noktada ayrı denetlenir.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: çember', q: `Drone ${CX.r} m yarıçaplı bir çemberi ${CX.v} m/s ile çizecek: x = 3·cos u, h = 10 + 3·sin u. du/dt ne olmalı, tur kaç saniye sürer? Bu hızda düşey sınır (1,2 m/s) aşılır mı?`, steps: [`|r′(u)| = √((3·sin u)² + (3·cos u)²) = 3. Her yerde aynı.`, `du/dt = ${CX.v} / ${CX.r} = ${fmt(CX.v / CX.r)} /s. Tur 2π / ${fmt(CX.v / CX.r)} = ${fmt((2 * Math.PI * CX.r) / CX.v, 1)} s.`, 'Çemberin en sağında ve en solunda yol diktir: düşey hız 2 m/s olur, 1,2’yi aşar.'], result: `du/dt = ${fmt(CX.v / CX.r)}; tur ${fmt((2 * Math.PI * CX.r) / CX.v, 1)} s; dik yerlerde düşey sınır aşılır, orada yavaşlamak gerekir.`, verify: [(2 * Math.PI * CX.r) / CX.v, 9.425, 0.001] } },
+      { example: { title: 'Örnek 2: kalbin bir noktasında', q: `u = 2’de kod dx = ${fmt(E2.dx, 4)} m ve dh = ${fmt(E2.dh, 4)} m buluyor (Δu = 0,01). |r′|, |sin θ|, izin verilen hız ve bu turdaki u adımı nedir?`, given: ['döngü 0,05 s', 'sınırlar 2 ve 1,2 m/s'], steps: [`|r′| = √(${fmt(-E2.dx, 4)}² + ${fmt(-E2.dh, 4)}²) / 0,01 = ${fmt(E2.ds, 1)} m.`, `|sin θ| = ${fmt(-E2.dh, 4)} / ${fmt(E2.ds * 0.01, 4)} = ${fmt(E2.dik)}.`, `v = min(2 ; 1,2 / ${fmt(E2.dik)}) = ${fmt(E2.v)} m/s.`, `Δu = ${fmt(E2.v)} · 0,05 / ${fmt(E2.ds, 1)} = ${fmt((E2.v * 0.05) / E2.ds, 3)}.`], result: `v ≈ ${fmt(E2.v, 1)} m/s, Δu ≈ ${fmt((E2.v * 0.05) / E2.ds, 3)}. İlk adımdaki sabit 0,02’nin yarısı kadar.`, verify: [E2.v, Math.min(2, 1.2 / (Math.abs(kalpD(2.005)[1]) / kalpDs(2.005))), 0.002] } },
+      { example: { title: 'Örnek 3: elips', q: `Elips: x = ${LX.a}·cos u, h = 10 + ${LX.b}·sin u. Drone tam tepede (u = π/2) ve tam yanda (u = 0). İki noktada |r′| nedir? Eğri üstünde sabit ${fmt(LX.v, 1)} m/s için du/dt kaç olmalı?`, steps: ['x′ = −5·sin u, h′ = 3·cos u.', `Tepede: |r′| = 5, du/dt = ${fmt(LX.v, 1)} / 5 = ${fmt(LX.v / LX.a)}.`, `Yanda: |r′| = 3, du/dt = ${fmt(LX.v, 1)} / 3 = ${fmt(LX.v / LX.b)}.`], result: `Tepede ${fmt(LX.v / LX.a)}, yanda ${fmt(LX.v / LX.b)}. u sabit hızla artsaydı drone tepede yandakinden 5/3 kat hızlı giderdi.`, verify: [LX.v / LX.b / (LX.v / LX.a), 5 / 3, 0.0001] } },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Görevde kare yalnız ışığın geçtiği yeri sayar. Gerçek uzun pozlamada parlaklık da vardır: drone yavaşsa o noktaya daha çok ışık düşer. Sabit hız, eşit parlak çizgi demektir. Değişken hızda LED’in parlaklığı hızla birlikte artırılır.', 'Simülatörde RTK açıktır: konum hatası birkaç santimetredir. Normal GPS ile metre düzeyindeki hata kalbi tanınmaz hâle getirir.', 'Drone hedefin biraz gerisinden gelir ve keskin uçları yuvarlar. Keskin köşede yön bir anda değişir, bu sonsuz ivme ister. Gösterilerde köşede durulur ya da köşe yumuşatılır.', 'Çok drone’lu gösteride her birinin yolu ayrı hesaplanır ve herhangi iki yol arasındaki uzaklık her an denetlenir. Uçuşlar izinle, seyircinin üstünden geçmeden yapılır.'] },
+      { recap: ['Parametrik eğri: x(u) ve h(u). u adrestir, zaman değildir.', 'v = |r′(u)| · du/dt. Sabit hız için u’yu v/|r′| hızıyla artır.', 'Türevi kodda küçük bir adımla ölç: iki nokta arası yol / Δu.', 'Türev sıfıra inen uçlarda bölmeyi alt sınırla koru.', 'İzin verilen hız her noktada ayrı bulunur: min(v_yatay ; v_düşey / |sin θ|).'] },
+      { check: [{ q: 'Kalbi iki kat büyük çizersen (OLCEK = 0,64) sabit 1,1 m/s ile ışık kaç saniye yanar?', a: `Bütün uzunluklar iki katına çıkar: çevre ${fmt(2 * KALP_L, 1)} m, süre ${fmt((2 * KALP_L) / 1.1, 0)} s. Kodun geri kalanı değişmez, çünkü ds de iki katına çıkar.` }, { q: 'Kodda `bekle(50)` yerine `bekle(100)` yazarsan ve başka bir şeyi değiştirmezsen hız ne olur?', a: 'Yarıya iner. Kod her turda 0,055 m’lik adım atar, ama turlar iki kat uzun sürer.' }, { q: 'Yolun yatay olduğu yerde |sin θ| = 0. Kodda neden `max(dikey, 0.01)` var?', a: 'Sıfıra bölmeyi önlemek için. 1,2 / 0,01 = 120 çıkar, `min` bunu 2’ye indirir.' }, { q: 'Drone eğrinin üstünde sabit hızla gidiyor. İvmesi sıfır mıdır?', a: 'Hayır. Hızın büyüklüğü sabit, yönü değişiyor. Eğrinin keskin yerinde merkezcil ivme v²/R büyür.' }, { q: 'Uzun pozlamalı fotoğrafta çizginin bir bölümü daha parlak çıktı. Orada drone hızlı mıydı, yavaş mı?', a: 'Yavaştı. Aynı noktada daha uzun kalınca kamera oraya daha çok ışık toplar.' }] },
     ],
 };

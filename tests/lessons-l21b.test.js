@@ -111,3 +111,34 @@ lessonTest('l21-enkisa', 'liste sırası puanı düşürür, yeni duraklarda 2-o
   }
   for (const [k, v] of Object.entries(top)) near(v / 1000, o.rast[k], 0.001, `rastgele ${k}`);
 });
+
+lessonTest('l21-egri', 'sabit u adımı kalbi bozar, sabit hız yetişmez, düşey sınırlı plan geçer', (l) => {
+  const [ilk, son] = yap(l);
+  const o = OLC21.gosteri;
+  const U = '    u += HIZ * 0.05 / max(ds, 0.6);';
+  const olc = (r, w, ad) => {
+    near(r.result.t, w.t, 1, `${ad}: süre`);
+    near(r.light.length * 0.05, w.isik, 0.3, `${ad}: ışık`);
+    near(r.shapeErr, w.sapma, 0.012, `${ad}: sapma`);
+    near(Number(r.result.text.match(/%(\d+)/)[1]), w.cizilen, 1.5, `${ad}: çizilen`);
+  };
+  olc(ucur('gosteri'), o.ornek, 'örnek');
+  assert.ok(!ilk.check() && !son.check(), 'örnek kod iki adımı da geçmemeli');
+  olc(ucur('gosteri', [[U, '    u += 0.02;']]), o.sabitDu, 'du = 0,02');
+  assert.ok(ilk.check() && !son.check(), 'sabit u adımı ilk adımın sorununu göstermeli');
+  const y = ucur('gosteri', [[U, '    u += 0.01;']]);
+  near(y.light.length * 0.05, o.yavasDu.isik, 0.3, 'du = 0,01: ışık');
+  near(y.result.score, o.yavasDu.puan, 1, 'du = 0,01: puan');
+  assert.ok(!son.check());
+  for (const [v, e] of Object.entries(o.hiz)) {
+    const r = ucur('gosteri', [['HIZ = 1.1', `HIZ = ${v}`]]);
+    near(r.shapeErr, e, 0.012, `HIZ ${v}: sapma`);
+    assert.ok(!son.check(), `sabit ${v} m/s son görevi geçmemeli`);
+    if (v === '1.7') olc(r, o.hizli, 'HIZ 1,7');
+  }
+  for (const t of TASARIM) {
+    ucur('gosteri', COZ21.gosteri, t);
+    assert.ok(son.check(), `çözüm ${t} ile geçmeli`);
+  }
+  olc(ucur('gosteri', COZ21.gosteri), o.coz, 'çözüm');
+});

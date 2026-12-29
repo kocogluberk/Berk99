@@ -1,6 +1,7 @@
 // Seviye 20, yeni dersler (20.17–20.23): "yap" adımları dersin çözüm koduyla geçer; eksik kod ilk adımdaki sorunu
 // gösterir ve sonraki adımları geçmez. Anlatım ve soruların okuduğu ölçülmüş değerler (OLC, IZ) yeniden ölçülür.
-// ONLY=l20-rota → yalnız o ders. PRINT=1 → ölçülen değerleri yazar.
+// ONLY=l20-rota → yalnız o ders. PRINT=1 → ölçülen değerleri yazar. OLCUM=1 → ölçer ve yazar ama karşılaştırmaz
+// (simülasyon çekirdeği değişince OLC ve IZ değerlerini yenilemek için).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LESSONS } from '../src/lessons/index.js';
@@ -44,12 +45,14 @@ const edit = (code, ...pairs) => pairs.reduce((s, [a, b]) => {
   return s.replace(a, () => b);
 }, code);
 const near = (got, want, tol, what) => {
-  if (process.env.PRINT) console.log(what, '=', Number(got.toPrecision(5)), 'yazılan', want);
+  if (process.env.PRINT || process.env.OLCUM) console.log(what, '=', Number(got.toPrecision(5)), 'yazılan', want);
+  if (process.env.OLCUM) return;
   assert.ok(Math.abs(got - want) <= tol, `${what}: ölçülen ${got}, yazılan ${want}`);
 };
 /** Kaydedilmiş izin her noktası, ölçülen izden en çok tol cm uzak olmalı. */
 const sameTrail = (pts, iz, tol, what) => {
   const far = pts.map(([x, z]) => Math.min(...iz.map((q) => Math.hypot(q.x - x, q.z - z))));
+  if (process.env.OLCUM) return void console.log(`${what}: iz en çok ${Math.max(...far).toFixed(1)} cm kaymış (sınır ${tol})`);
   assert.ok(Math.max(...far) < tol, `${what}: iz ${Math.max(...far).toFixed(1)} cm kaymış`);
 };
 const codeSteps = (l) => l.steps.filter((s) => s.code);

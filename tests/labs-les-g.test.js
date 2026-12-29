@@ -41,10 +41,23 @@ const M = {
     const boy = (ad) => Number(s.match(new RegExp(`${ad}: ([\\d.]+)`))[1]);
     return { 'Listedeki sıra, tur boyu': boy('Listedeki sıra'), 'En yakın komşu, tur boyu': boy('En yakın komşu'), '2-opt sonrası, tur boyu': boy('2-opt sonrası'), 'Uçulan yol (2-opt, 3 m/s)': a.run.path, 'Süre farkı (liste − 2-opt, 3 m/s)': b.result.t - a.result.t, 'Durak başına süre (2-opt, 3 m/s)': (a.result.t - a.run.path / 3) / 7 };
   },
+  'l21-egri': () => {
+    const uc = (hiz) => {
+      const r = mis('gosteri', (s) => degis(s, ['HIZ = 1.1', `HIZ = ${hiz}`],
+        ['  isik(255, 40, 90);', '  isik(255, 40, 90);\n  unsigned long t0 = millis();\n  float toplam = 0;'],
+        ['    yonel(egriX(u), DUZLEM, egriH(u));', '    toplam += sqrt((egriX(u) - x) * (egriX(u) - x) + (egriH(u) - h) * (egriH(u) - h));\n    yonel(egriX(u), DUZLEM, egriH(u));'],
+        ['  isik(0, 0, 0);', '  isik(0, 0, 0);\n  Serial.print("isik "); Serial.print((millis() - t0) / 1000.0); Serial.print(" yol "); Serial.println(toplam);']));
+      const [, isik, yol] = r.out.join('').match(/isik ([\d.]+) yol ([\d.]+)/).map(Number);
+      return { isik, yol, e: r.run.shapeErr };
+    };
+    const a = uc('0.8');
+    const b = uc('1.4');
+    return { 'Eğrinin uzunluğu (toplam)': a.yol, 'Işığın yanma süresi (HIZ = 0,8)': a.isik, 'Işığın yanma süresi (HIZ = 1,4)': b.isik, 'Ortalama sapma (HIZ = 0,8)': a.e, 'Ortalama sapma (HIZ = 1,4)': b.e };
+  },
 };
 
 /** Zamanlama ya da gürültü yüzünden %3'ten geniş tutulan satırlar: 'ders|ölçüm' → tolerans */
-const TOL = {};
+const TOL = { 'l21-egri|Ortalama sapma (HIZ = 1,4)': 0.06 };
 
 for (const [id, f] of Object.entries(M)) {
   if (process.env.ONLY && !id.startsWith(process.env.ONLY)) continue;

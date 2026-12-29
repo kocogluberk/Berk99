@@ -74,7 +74,7 @@ export default {
       { at: 'long sag = mesafe(T_SAG, E_SAG);', n: 4, t: 'Ölç ve sınırla', d: 'Üç sonar sırayla ölçülür; aynı anda çalışsalardı biri ötekinin yankısını duyabilirdi. `min(sag, 60L)` bir güvenlik payıdır: koridor bir yanda açılıp sonar 200 cm okursa hata birden dev bir sayı olur ve robot o yana savrulurdu.' },
       { at: 'unsigned long simdi = millis();', n: 6, t: 'Geçen süreyle türev', d: 'Döngünün süresi sabit değildir: duvar uzaksa yankı geç döner ve tur uzar. Türevi gerçek süreye bölmek KD’nin anlamını korur. `max(1UL, …)` iki ölçüm aynı milisaniyeye düşerse sıfıra bölmeyi önler.' },
       { at: 'if (on < 12 && abs(hata) < 10) {', n: 4, t: 'Koridorun sonu', d: 'Önde duvar olması tek başına “bitti” demek değildir, virajda da önde duvar vardır. Kod ikinci bir işaret arar: iki yan dengeliyse köşede değil sondayız. Virajda genellikle bir yan daha açıktır. Bu ipucu kusursuz değildir; son deneyde nasıl yanıldığını göreceksin.' },
-      { at: 'int duz = constrain(KP * hata', n: 3, t: 'Düzeltmeyi paylaştır', d: 'Düzeltme ±80 ile sınırlıdır; 130 hızda bile iç teker 50 alır, robot geri gitmez. Dış teker 200 + 80 = 280 olabilir: benzetim bunu 255’te keser, gerçek Uno’da ise sayı taşar (280 yerine 24). Gerçek robotta değeri 255 ile sınırla. Önde duvar varken temel hız 200’den 130’a iner. Bu satır olmasaydı robot viraja 64 cm/s ile girer ve dış duvara çarpardı.' },
+      { at: 'int duz = constrain(KP * hata', n: 3, t: 'Düzeltmeyi paylaştır', d: 'Düzeltme ±80 ile sınırlıdır; 130 hızda bile iç teker 50 alır, robot geri gitmez. Dış teker 200 + 80 = 280 olabilirdi; `min(…, 255)` bunu keser. Kesilmeseydi gerçek Uno’da sayı taşar, motor 280 yerine 24 alırdı. Önde duvar varken temel hız 200’den 130’a iner. Bu satır olmasaydı robot viraja 64 cm/s ile girer ve dış duvara çarpardı.' },
     ],
     dene: [
       { t: 'Virajda yavaşlamayı kaldır', find: 'on < 30 ? 130 : HIZ', to: 'HIZ', d: 'Robot viraja tam hızla girer. Aynı düzeltme hızlı robotu daha geniş bir yayda döndürür ve yay koridora sığmaz.', olc: '60 s’de 8 çarpma, koridorun sonuna varamaz. İlk kod 10,8 s’de çarpmadan varır.' },
@@ -204,7 +204,7 @@ export default {
     kod: [
       { at: 'const float ACIKLIK = 14.0;', n: 5, t: 'Kalibre edilmiş sayılar', d: 'Tekerlerin arası cetvelle 13 cm’dir ama burada 14 yazar. Robot yerinde dönerken tekerler biraz kayar ve enkoder gerçekten fazla sayar; daha büyük bir açıklık bu fazlalığı götürür. Ölçüyü değil davranışı ayarlamaya **kalibrasyon** denir.' },
       { at: 'void yoneDon(float hedef) {', n: 16, t: 'Dön, dur, bak, düzelt', d: 'Robot hedef açıya varınca motor kesilir ama gövde dönmeyi sürdürür; izde ilk dönüş 101°’ye kadar kaçar. Kod durduktan sonra açıyı yeniden okur ve hata 0,05 radyandan (yaklaşık 3°) büyükse geri döner. En çok 3 deneme yapılır, böylece iki yana sonsuza dek sallanmaz.' },
-      { at: 'void xeGit(float hx) {', n: 13, t: 'İleri ya da geri, bir noktaya', d: 'Robot boşluğun sonunu ancak geçtikten sonra anlar, bu yüzden ortaya geri gitmek zorundadır. Son 10 cm’de hız 170’ten 110’a iner ki robot noktayı geçip gitmesin. Geri giderken düzeltmenin işaretini çeviren satır bu koşuda etkisizdir, çünkü robot zaten düz durmaktadır. Robot yamukken ne yaptığını “Sıra sende” bölümünde sınayacaksın.' },
+      { at: 'void xeGit(float hx) {', n: 13, t: 'İleri ya da geri, bir noktaya', d: 'Robot boşluğun sonunu ancak geçtikten sonra anlar, bu yüzden ortaya geri gitmek zorundadır. Son 10 cm’de hız 170’ten 110’a iner ki robot noktayı geçip gitmesin. Yön düzeltmesi geri giderken de aynı işaretle eklenir: robotu döndüren, iki tekerin hız **farkıdır**; gidiş yönü bu farkı değiştirmez. Bunu “Sıra sende” bölümünde sınayacaksın.' },
       { at: 'bool bosta = false, arabaGordu = false;', n: 8, t: 'Boşluğun başını yakala', d: '`bosta` bir hafızadır. Okuma onlarca kez 39 cm gelir ama başlangıç yalnız ilkinde yazılır. `arabaGordu` ise ilk araçtan önceki açık yolu eler; o olmadan robot daha park yeri sırasına girmeden bir boşluk başlatırdı.' },
       { at: 'if (bosta && sag <= ESIK) {', n: 9, t: 'Boşluk bitti: karar ver', d: 'Uzunluk, iki konumun farkıdır. `break` yalnız uygun boşlukta çalışır ve arama döngüsünden çıkar. Dar boşlukta robot durmaz, aynı hızla devam eder.' },
       { at: 'xeGit((bas + bitis) / 2);', n: 8, t: 'Park etme', d: 'Koni boşluğu iki uçtan eşit kısalttığı için orta nokta doğru çıkar; uzunluktaki 16 cm’lik hata burada kendiliğinden yok olur. Kaldırıma yaklaşırken enkodere değil ön sonara bakılır, çünkü önemli olan yol değil kalan mesafedir.' },
@@ -217,7 +217,7 @@ export default {
     ],
     ileri: [
       'Ölçülen uzunluğa 16 cm ekleyip seri monitöre gerçek uzunluğu yazdır. Farklı hızlarda (110 ve 220) bu düzeltme aynı kalıyor mu?',
-      '`xeGit` çağrısından hemen önce `yoneDon(0.15);` yazıp robotu bilerek 9° çevir ve izle. Sonra `if (v < 0) duz = -duz;` satırını silip yeniden dene. Robot hangi durumda doğruluyor? İki tekerin hız farkını kâğıda yazarak açıkla.',
+      '`xeGit` çağrısından hemen önce `yoneDon(0.15);` yazıp robotu bilerek 9° çevir ve doğrulmasını izle. Sonra `sur` satırının önüne `if (v < 0) duz = -duz;` ekle (“geri giderken ters olmalı” diye düşünüp yapılan yaygın hata) ve yeniden dene. Ne değişti? İki tekerin hız farkını kâğıda yazarak açıkla.',
       'Park yerinden çıkış yaz: robot 3 saniye beklesin, şeride dönsün ve yoluna devam etsin.',
       'İlk uygun boşluğa değil, yol boyundaki en uzun boşluğa park et. Hangi değerleri saklaman gerekir?',
     ],
@@ -294,13 +294,13 @@ export default {
       { at: 'const int SOL_GOZ = A0, SAG_GOZ = A1;', n: 4, t: 'Dört sayı bütün davranış', d: '`KARANLIK = 330` ölçümden gelir: lamba yokken her göz odanın loş ışığında 152 okur, toplamı 304 eder. Eşik bunun hemen üstündedir. Başka bir odada önce ışıksız değeri okuyup bu sayıyı yeniden seçmen gerekir.' },
       { at: 'int sol = analogRead(SOL_GOZ);', n: 2, t: 'Gözleri oku', d: 'İki okuma art arda ve aynı sırayla yapılır. Işık seviyesinin kaç olduğu önemli değildir; robot yalnız iki göz arasındaki farkla ilgilenir. Bu yüzden lambadan uzakta da yakında da aynı kod çalışır.' },
       { at: 'if (sol + sag < KARANLIK) {', n: 2, t: 'Işık yoksa ara', d: 'Bu pistte yanan lamba her zaman gözlere biraz ulaştığı için bu dal koşu boyunca çalışmaz; son lamba da sönünce robot yerinde dönmeye başlar. Dal olmasaydı ışıksız odada gözler eşit okur ve robot dümdüz duvara giderdi.' },
-      { at: 'int d = constrain((sag - sol) * K, -150, 150);', n: 2, t: 'Çapraz bağlantı', d: 'Fark sola artı, sağa eksi gider; robotun ortalama hızı hep 130 kalır, yalnız yönü değişir. Fark 150’yi bulunca iç teker −20 alır ve robot neredeyse yerinde döner. Dış tekerin payına 280 düşer; benzetim bunu 255’te keser. Gerçek Uno’da ise 255’ten büyük sayı taşar (280 yerine 24 yazılır). Robotu gerçekten kuracaksan `motorlar` içinde değeri 255 ile sınırla.' },
+      { at: 'int d = constrain((sag - sol) * K, BAZ - 255, 255 - BAZ);', n: 2, t: 'Çapraz bağlantı', d: 'Fark sola artı, sağa eksi gider; robotun ortalama hızı hep 130 kalır, yalnız yönü değişir. Fark en çok 255 − 130 = 125 olabilir. O anda dış teker tam güç (255), iç teker 5 alır ve robot durmuş iç tekerin çevresinde döner. Sınır rastgele değildir: gerçek Uno’da 255’ten büyük PWM taşar, örneğin 280 yazarsan motor 24 alır.' },
       { at: 'Serial.print(sol); Serial.print(",");', n: 2, t: 'Gözlerini izle', d: 'Değerler virgülle yazıldığı için seri çizici iki gözü iki çizgi olarak gösterir. Çizgiler üst üste binince robot ışığa düz bakıyordur; lamba değişince birbirinden ayrılırlar.' },
     ],
     dene: [
       { t: 'İşareti çevir: ışıktan kaç', find: 'const float K = 0.6;', to: 'const float K = -0.6;', d: 'Aynı devre, aynı gözler. Yalnız işaret değişti ve robot ışığa sırtını dönüp en karanlık köşeye yönelir.', olc: '2,3 s’de duvara çarpar ve köşede kalır; hiçbir lambaya ulaşamaz. İlk kod üç lambaya 11,5 s’de varır.' },
       { t: 'Tepkiyi zayıflat', find: 'const float K = 0.6;', to: 'const float K = 0.1;', d: 'Göz farkı aynı ama direksiyon az kırılır. Robot yeni lambaya geniş bir yay çizerek döner.', olc: 'Üç lambaya yine ulaşır; yol 487 cm’den 541 cm’ye, süre 12,5 s’ye çıkar.' },
-      { t: 'Daha hızlı git', find: 'const int BAZ = 130;', to: 'const int BAZ = 200;', d: 'Yol biraz uzar çünkü robot hızlıyken aynı farkla daha geniş döner. Hız kazancı bundan büyüktür.', olc: 'Süre 11,5 s’den 8,4 s’ye iner, yol 508 cm, çarpma yok.' },
+      { t: 'Daha hızlı git', find: 'const int BAZ = 130;', to: 'const int BAZ = 200;', d: 'Dönüşe kalan pay küçülür: fark en çok 255 − 200 = 55 olabilir. Robot geniş yaylar çizer ve yol uzar, ama hız kazancı bundan büyüktür.', olc: 'Süre 11,5 s’den 8,7 s’ye iner, yol 487 cm’den 539 cm’ye çıkar, çarpma yok.' },
       { t: 'Karanlık eşiğini yükselt', find: 'const int KARANLIK = 330;', to: 'const int KARANLIK = 1000;', d: 'Başlangıçta iki gözün toplamı 850 dolayındadır. Kod bunu “karanlık” sayar ve aramaya başlar; dönerken toplam hiç 1000’i geçmediği için arama bitmez.', olc: '60 s boyunca olduğu yerde döner, hiç yol almaz.' },
     ],
     ileri: [
@@ -365,12 +365,19 @@ export default {
       { p: '**İleri besleme** bildiğin şeyi baştan söylemektir: düz yolda 95 dolayında bir gaz gerektiğini biliyorsan hatayı beklemeden verirsin. Benzetimde 95 tek başına 24 cm/s verir; eksik kalanı öteki terimler tamamlar. **P** terimi sapmayı düzeltir ama tek başına hep biraz eksik kalır. Yokuşta fazladan gaz verebilmesi için bir hata kalması gerekir. **I** terimi bu kalan hatayı toplar ve gazı yavaş yavaş artırarak kapatır.' },
       { table: { head: ['KP (KI = 0)', 'Yokuşta', 'İnişte', 'Sonuç'], rows: [
         ['0', 'Durur', '—', 'Tepeye çıkamaz'],
-        ['2', '17,5 cm/s', '38,7 cm/s', 'Hata büyük'],
-        ['6', '23,6 cm/s', '33,9 cm/s', 'Görevi geçer'],
-        ['12', '26,6 cm/s', '31,2 cm/s', 'Ortalama iyi ama hız sallanır'],
+        ['2', '17,5 cm/s', '38,4 cm/s', 'Hata büyük, görev kalır'],
+        ['6', '23,3 cm/s', '34,2 cm/s', 'Görevi geçer'],
+        ['12', '27,3 cm/s', '36,5 cm/s', 'Hız sallanır, görev kalır'],
       ] } },
-      { p: 'Tabloda P’nin iki yüzü görünür. Büyüdükçe ortalama hız 30’a yaklaşır ama robot gaza ve frene sert basmaya başlar. Ölçüm 100 ms geriden geldiği için her düzeltme biraz geç ve fazla olur.' },
-      { box: 'warn', title: 'Uygulamada I birikmiyor', text: '`float &integral` yazımındaki `&`, işlevin asıl değişkeni değiştirmesi demektir. Gerçek Arduino’da böyle çalışır. Bu uygulamanın kod çalıştırıcısı ise işleve bir kopya verir; `iSol` hep 0 kalır. Yani burada gördüğün robot aslında yalnız P ile sürülüyor. Gerçek robotta I de devreye girer ve KI’yi yeniden ayarlaman gerekir.' },
+      { p: 'Tabloda P’nin iki yüzü görünür. Büyüdükçe yokuştaki hız 30’a yaklaşır ama robot gaza ve frene sert basmaya başlar. Ölçüm 100 ms geriden geldiği için her düzeltme biraz geç ve fazla olur.' },
+      { h: 'I terimi yokuşta ne yapar?' },
+      { table: { head: ['KP = 6 ile KI', 'Yokuşta', 'İnişte', 'Hız hatası (RMS)'], rows: [
+        ['0 (yalnız P)', '23,3 cm/s', '34,2 cm/s', '4,9 cm/s'],
+        ['5', '27,5 cm/s', '33,6 cm/s', '4,3 cm/s'],
+        ['15 (ilk kod)', '28,8 cm/s', '31,4 cm/s', '5,4 cm/s'],
+      ] } },
+      { p: 'I terimi yokuştaki ortalama hızı 30’a yaklaştırır; P’nin tek başına yapamadığı budur. Bedeli **kalkışta** görünür: robot dururken hata 30’dur ve toplam hızla birikir. Robot kalkınca 62 cm/s’ye fırlar (yalnız P ile 55) ve birikenin boşalması bir saniyeyi bulur. KI büyüdükçe yokuş düzelir ama kalkıştaki fırlama uzar; iyi ayar ikisinin arasıdır.' },
+      { box: 'tip', title: '`float &integral` ne demek?', text: '`&` işareti, işlevin bir kopyayla değil **değişkenin kendisiyle** çalışması demektir. `pi(vSol, iSol)` çağrısı `iSol`’u günceller, `pi(vSag, iSag)` ise `iSag`’ı. `&` silinirse toplam her çağrıda 0’dan başlar ve I terimi hiç birikmez.' },
     ],
     akis: [
       ['bas', 'Başla: enkoder kesmelerini bağla'],
@@ -382,7 +389,7 @@ export default {
       ['don', 'Sonraki 100 ms’yi bekle'],
     ],
     kod: [
-      { at: 'const float HEDEF = 30;', n: 4, t: 'Ayarlar', d: 'Birimler yorumda yazar ve önemlidir: `KP = 6` demek, 1 cm/s yavaş kalınca 6 PWM ekle demektir. Yokuşta hız 24’e düşerse P tek başına 36 PWM ekler. `ILERI = 95`, robotu düz zeminde deneyerek bulunur; tam doğru olması gerekmez, kalan farkı P kapatır.' },
+      { at: 'const float HEDEF = 30;', n: 4, t: 'Ayarlar', d: 'Birimler yorumda yazar ve önemlidir: `KP = 6` demek, 1 cm/s yavaş kalınca 6 PWM ekle demektir. Yokuşta hız 24’e düşerse P tek başına 36 PWM ekler. `ILERI = 95`, robotu düz zeminde deneyerek bulunur; tam doğru olması gerekmez, kalan farkı P ve I kapatır.' },
       { at: 'int pi(float v, float &integral) {', n: 5, t: 'Tek işlev, iki teker', d: 'Sol ve sağ teker aynı kuralla ama ayrı hatayla sürülür; biri zorlanırsa yalnız onun gazı artar ve robot düz gider. İntegral ±12 ile sınırlanır. Robot takılıp beklerse toplam sınırsız büyür, kurtulunca uzun süre tam gaz giderdi. Buna **sarma** (windup) denir.' },
       { at: 'if (millis() - sonT < 100) return;', n: 3, t: 'Saniyede 10 karar', d: 'Süre kısaldıkça sayılan kenar azalır ve ölçüm kabalaşır; uzadıkça robot geç tepki verir. 100 ms ikisinin arasıdır. `dt` yine de ölçülür, çünkü döngü tam 100 ms’de gelmeyebilir.' },
       { at: 'noInterrupts(); long a = solSay', n: 1, t: 'Sayaçları güvenle kopyala', d: 'Uno 32 bitlik sayıyı parça parça okur. Okumanın ortasında kesme gelirse yarısı eski yarısı yeni bir sayı çıkar. Kesmeler bir an durdurulur, kopya alınır, hemen geri açılır.' },
@@ -391,12 +398,14 @@ export default {
     ],
     dene: [
       { t: 'Denetimi kapat, yalnız taban kalsın', find: 'KP = 6.0, KI = 15.0', to: 'KP = 0, KI = 0', d: 'PWM hep 95 kalır. Düz yolda 24 cm/s ile gider ama yokuşta gereken fazladan gazı kimse vermez.', olc: 'Robot 4,5 s’de yokuşun başında durur ve orada kalır; görev tamamlanmaz.' },
-      { t: 'P’yi küçült', find: 'KP = 6.0, KI = 15.0', to: 'KP = 2.0, KI = 0', d: 'Robot tepeyi aşar ama düzeltme cılızdır. Yokuşta sürünür, inişte kaçar.', olc: 'Yokuşta 17,5, inişte 38,7 cm/s. Hız hatası (RMS) 4,9’dan 8,5 cm/s’ye çıkar; görev sınırı 6,5.' },
+      { t: 'I’yi kapat', find: 'KI = 15.0', to: 'KI = 0', d: 'P tek başına kalır. Yokuşta fazladan gaz üretebilmesi için bir hız hatası kalmak zorundadır; robot o hatayla dengelenir.', olc: 'Yokuşta hız 28,8’den 23,3 cm/s’ye düşer, süre 9,8 s’den 10,4 s’ye çıkar. Kalkıştaki fırlama azaldığı için RMS yine de 5,4’ten 4,9’a iner.' },
+      { t: 'P’yi küçült', find: 'KP = 6.0, KI = 15.0', to: 'KP = 2.0, KI = 0', d: 'Robot tepeyi aşar ama düzeltme cılızdır. Yokuşta sürünür, inişte kaçar.', olc: 'Yokuşta 17,5, inişte 38,4 cm/s. Hız hatası (RMS) 5,4’ten 8,5 cm/s’ye çıkar; görev sınırı 6,5.' },
       { t: 'P’yi aşırı büyüt', find: 'KP = 6.0, KI = 15.0', to: 'KP = 20.0, KI = 0', d: '1 cm/s’lik hata 20 PWM eder. Bir kenarlık ölçüm farkı bile motoru tam gazdan frene atar; robot kesik kesik ilerler.', olc: 'Hız 0 ile 66 cm/s arasında sallanır, RMS 20,8 cm/s olur ve görev kalır.' },
-      { t: 'Daha seyrek karar ver', find: 'millis() - sonT < 100', to: 'millis() - sonT < 200', d: 'Hız ölçümü inceleşir ama robot yokuşa girdiğini 0,2 s geç öğrenir. Geciken düzeltme salınım yaratır.', olc: 'Hız 6,6 ile 48,9 cm/s arasında gezer, RMS 7,9 cm/s olur; görev sınırını aşar.' },
+      { t: 'Daha seyrek karar ver', find: 'millis() - sonT < 100', to: 'millis() - sonT < 200', d: 'Hız ölçümü inceleşir ama robot yokuşa girdiğini 0,2 s geç öğrenir. Geciken düzeltme salınım yaratır.', olc: 'Robot ara ara durup yeniden fırlar, RMS 11,6 cm/s olur; görev sınırını (6,5) aşar.' },
     ],
     ileri: [
-      'I terimini uygulamada gerçekten çalıştır: `float I[2] = {0, 0};` dizisini tanımla, `pi` işlevine başvuru yerine tekerin numarasını ver ve toplamı dizide tut. Önce KI = 15, sonra KI = 5 dene. Hangisi daha düzgün?',
+      'KP ve KI’yi birlikte ayarla: 4 ve 8 dene, sonra kendi çiftini ara. RMS’yi 4’ün altına indirebilir misin?',
+      'Kalkıştaki fırlamayı azalt: ilk 0,5 saniyede integrali biriktirme (koşullu integral). RMS ne kadar düştü?',
       'Hedefi zamanla değiştir: ilk 100 cm’de 25, sonra 40 cm/s. Geçişte hız ne kadar aşıyor?',
       'Seri çizicide hızın yanına PWM’i de çizdir. Robotun yokuşa girdiği anı grafikten bulabilir misin?',
     ],
@@ -561,7 +570,7 @@ export default {
     kod: [
       { at: 'unsigned long hizliBitis = 0, sonIsaret = 0;', n: 1, t: 'İki zaman damgası', d: 'Biri “hızlanma ne zaman bitecek?”, öteki “son işareti ne zaman gördüm?” sorusunu cevaplar. Zamanı saklamak, robotu bekletmeden süre tutmanın yoludur: robot hızlanırken çizgiyi izlemeyi bırakmaz.' },
       { at: 'int renkOku() {', n: 8, t: 'Üç sayıdan bir renk', d: 'Değerler `long` tutulur; Uno’da `int` en çok 32767 olabilir ve 9750 · 3 sınıra çok yaklaşır. Daha parlak bir ışıkta çarpım taşardı. Renksizlik denetimi en başta yapılır, geri kalan üç satır yalnız renkli yüzeyde çalışır.' },
-      { at: 'if (c && millis() - sonIsaret > 1500) {', n: 2, t: 'Aynı kartı bir kez say', d: '1500 ms, robotun bir kartın üstünden tamamen geçmesine yetecek kadar uzun, iki kart arasındaki yoldan kısadır. 44 cm/s hızla bu sürede yaklaşık 65 cm yol alınır. `c` burada “sıfırdan farklı mı?” diye sorulur, yani “renk var mı?”.' },
+      { at: 'if (c && (sonIsaret == 0', n: 2, t: 'Aynı kartı bir kez say', d: '`sonIsaret == 0` “henüz hiç kart görmedim” demektir; ilk kart bekletilmeden kabul edilir. 1500 ms, robotun bir kartın üstünden tamamen geçmesine yetecek kadar uzun, iki kart arasındaki yoldan kısadır. 44 cm/s hızla bu sürede yaklaşık 65 cm yol alınır. `c` burada “sıfırdan farklı mı?” diye sorulur, yani “renk var mı?”.' },
       { at: 'if (c == 1) {', n: 5, t: 'Kırmızı: dur', d: 'Robot dururken yapacak başka işi olmadığı için burada `delay(2000)` sorun çıkarmaz. Sonunda `sonIsaret` yenilenir. Yenilenmeseydi 2 saniyelik bekleme 1,5 saniyelik süreyi doldurur, robot hâlâ kartın üstündeyken yeniden dururdu.' },
       { at: 'hizliBitis = millis() + 1500;', n: 1, t: 'Yeşil: süre kur', d: 'Hızlanmayı burada `delay` ile yapmak robotu 1,5 saniye kör ederdi; ilk virajda çizgiden çıkardı. Kod yalnız bitiş saatini yazar, hızı aşağıdaki satır her turda bu saate bakarak seçer.' },
       { at: 'tone(KORNA, 880, 300);', n: 1, t: 'Mavi: korna', d: '880 Hz ince bir la sesidir. `tone` sesi arka planda çalar: 300 ms sürer ama program beklemez, robot çizgiyi izlemeyi sürdürür.' },
@@ -570,11 +579,11 @@ export default {
     dene: [
       { t: 'Beklemeyi kaldır', find: 'sonIsaret > 1500', to: 'sonIsaret > 0', d: 'Robot kırmızıda 2 saniye durur, kıpırdamaya fırsat bulamadan aynı kırmızıyı yeniden okur ve bir daha durur.', olc: '60 s boyunca ilk kırmızı kartta kalır; “kirmizi: dur” 30 kez yazılır. İlk kod turu 21,1 s’de bitirir.' },
       { t: 'Süreyi kısalt', find: 'sonIsaret > 1500', to: 'sonIsaret > 300', d: '300 ms’de robot kartın üstünden henüz çıkmamıştır ve aynı kartı ikinci kez sayar.', olc: 'Her işaret iki kez yazılır; iki kez durduğu için tur 23,4 s’ye uzar.' },
-      { t: 'Renksizlik denetimini boz', find: 'mx * 2 < mn * 3', to: 'mx < mn', d: 'En büyük değer en küçükten hiçbir zaman küçük olamaz; denetim ortadan kalkar. Beyaz zeminde mavi kanal biraz önde olduğu için robot her yeri mavi görür.', olc: 'Seri monitöre çoğu “mavi: korna” olan 12 mesaj gelir. Kırmızı kart kaçar, robot hiç durmadan turu 18,4 s’de bitirir.' },
-      { t: 'Robotu hızlandır', find: 'const int HIZ = 130;', to: 'const int HIZ = 170;', d: 'Robot ilk karta 1,5 saniyeden önce varır. O sırada kod henüz işaret kabul etmediği için kırmızıyı görse de saymaz.', olc: 'Tur 15,5 s’ye iner ama “kirmizi: dur” hiç yazılmaz.' },
+      { t: 'Renksizlik denetimini boz', find: 'mx * 2 < mn * 3', to: 'mx < mn', d: 'En büyük değer en küçükten hiçbir zaman küçük olamaz; denetim ortadan kalkar. Beyaz zeminde mavi kanal biraz önde olduğu için robot her yeri mavi görür.', olc: 'Seri monitöre 13 mesaj gelir, 11’i “mavi: korna”. Robot tur boyunca durmadan korna çalar.' },
+      { t: 'Robotu hızlandır', find: 'const int HIZ = 130;', to: 'const int HIZ = 170;', d: 'Hız artınca kartın üstünde geçen süre kısalır ama renk sensörü yine yetişir. Robot ilk karta 1,5 saniyeden önce varır; kırmızıyı yine de kaçırmaz, çünkü `sonIsaret == 0` ilk kartı bekletmez.', olc: 'Tur 21,1 s’den 17,2 s’ye iner; üç işaret de birer kez yazılır.' },
     ],
     ileri: [
-      'Son deneydeki kaçan kırmızıyı düzelt: robot ilk kartı da görsün ama aynı kartı iki kez saymasın. Hangi değişkenin başlangıç değeriyle oynarsın?',
+      '`sonIsaret == 0 ||` parçasını sil, `HIZ` değerini 170 yap. Robot kırmızıda neden durmuyor? Açılışta `millis() - sonIsaret` kaçtır, hesapla.',
       'Sarı bir kart ekle: robot 2 saniye boyunca yavaşlasın. Sarıda hangi iki kanal birlikte yüksek olur?',
       'Süre yerine renge bak: robot beyaz zemini görene kadar yeni işaret kabul etme. Bu yöntem robotun hızından bağımsız mı?',
     ],
@@ -585,7 +594,7 @@ export default {
       { p: 'Yeni otomobillerde sürücü dalgınsa ve öndeki araca çok yaklaşıldıysa araç kendi fren yapar. Direksiyon ve gaz hâlâ sürücüdedir; sistem yalnız kaza olacakken araya girer. Bu projede sürücü sensin, araya giren ise robotun önündeki mesafe sensörüdür.' },
       { p: 'Komutlar HC-05 **Bluetooth** modülünden tek harf olarak gelir: F ileri, B geri, L sol, R sağ, S dur. Uygulamada robot penceresindeki “Bluetooth kumanda” tuşlarını ya da klavyedeki okları kullanırsın. Tuşu basılı tutarken robot gider, bırakınca S gönderilir ve durur.' },
       { p: 'Mesafeyi **Sharp IR** ölçer. Bir kızılötesi ışık demeti yollar ve dönen ışığın sensöre hangi açıyla geldiğine bakar. Cisim yakınsa çıkış gerilimi yüksek, uzaksa düşüktür. Uzaklıkla gerilim arasındaki ilişki düz bir çizgi değil, eğridir.' },
-      { formula: 'uzaklık = 27,7 / V^1,2', where: ['V: sensörün çıkış gerilimi (volt)', 'uzaklık santimetre çıkar', '27,7 ve 1,2 üreticinin eğrisine uydurulmuş sayılardır'] },
+      { formula: 'uzaklık = 27,7 / V^(1,2)', where: ['V: sensörün çıkış gerilimi (volt)', 'uzaklık santimetre çıkar', '27,7 ve 1,2 üreticinin eğrisine uydurulmuş sayılardır'] },
       { table: { head: ['Uzaklık', 'Gerilim', '`analogRead`'], rows: [
         ['10 cm', '2,33 V', '477'],
         ['25 cm (fren)', '1,09 V', '223'],

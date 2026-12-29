@@ -201,6 +201,8 @@ export const ROBOTICS_EN = {
   '20.21 Saf takip: çizgisiz rotayı izlemek': '20.21 Pure pursuit: following a route without a line',
   'İlerideki bir noktaya bak, oraya giden yayı sür': 'Look at a point ahead and drive the arc that reaches it',
   '2 × enkoder, MPU6050': '2 × encoder, MPU6050',
+  '21.19 Eğri üstünde uçmak: ışık gösterisi': '21.19 Flying along a curve: the light show',
+  'Formülü yola, türevi hıza çevir; gökyüzüne kalp çiz': 'Turn a formula into a path and its derivative into speed; draw a heart in the sky',
 };
 
 const home = (g) => (g ? '; did not land at home' : '');

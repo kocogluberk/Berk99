@@ -1,5 +1,5 @@
 // Laboratuvar föyleri: Seviye 21'in yeni dersleri (21.15–21.21). Biçim: index.js · denetim: tests/labs-les-g.test.js
-import { MISSIONS2 } from '../drone/missions2.js';
+import { MISSIONS2, heartPt } from '../drone/missions2.js';
 import { D21H, gsd21, adim21, aralik21, turBoyu21, enYakin21, ikiOpt21 } from '../lessons/l21.js';
 
 /** Sayı + birim: 5.331 → "5,33 mA" */
@@ -17,6 +17,9 @@ const turL = DP.map((_, i) => i);
 const turN = enYakin21(DP);
 const turO = ikiOpt21(DP, turN).t;
 const V3 = 3; // föydeki uçuş hızı (m/s)
+
+/** Kalbin çevresi (m): 2000 parçalı toplam */
+const kalpL = Array.from({ length: 2000 }, (_, i) => [heartPt((i / 2000) * 2 * Math.PI), heartPt(((i + 1) / 2000) * 2 * Math.PI)]).reduce((s, [a, b]) => s + Math.hypot(a[0] - b[0], a[1] - b[1]), 0);
 
 export default {
   'l21-harita': {
@@ -138,5 +141,63 @@ export default {
     },
     uses: ['Kargo ve kurye araçlarının günlük rotası', 'Baskı devre matkabının ve lazer kesicinin baş yolu', 'Depoda sipariş toplayan robotlar', 'Rüzgâr santralinde türbinleri sırayla denetleyen drone’lar'],
     extend: ['Taşıma sınırı olan çok araçlı rota problemi', 'Teslim saati sınırları ve gecikme cezası', 'Benzetimli tavlama ile yerel en iyiden çıkma'],
+  },
+  'l21-egri': {
+    lab: {
+      aim: 'Kalbin çevre uzunluğunu kodla toplamak; ışığın yanma süresini iki sabit hızda ölçüp L/v ile karşılaştırmak ve hız artınca sapmanın nasıl değiştiğini görmek.',
+      safety: ['Gece uçuşu gerçek hayatta ek izin ve ek önlem ister. Bu föy yalnız simülasyonda yapılır.'],
+      theory: [
+        'Eğri x(u) ve h(u) ile verilir. u her turda, nokta eğri üstünde aynı yolu alacak kadar artırılır.',
+        'Küçük adımların yol toplamı eğrinin uzunluğunu verir: L = Σ√(Δx² + Δh²).',
+        'Sabit hızda süre T = L/v’dir; eğrinin biçimine ve parametresine bağlı değildir.',
+        'Düşey hız v·sin θ’dır. Uçuş kartı en çok 1,2 m/s ile alçalır, 1,5 m/s ile yükselir; bunun altında sapma az değişir.',
+      ],
+      design: [
+        ['Büyüklük', 'Değer', 'Nasıl seçildi'],
+        ['Birinci hız', '0,8 m/s', 'düşey sınırın çok altında'],
+        ['İkinci hız', '1,4 m/s', 'alçalma sınırını biraz aşar'],
+        ['Döngü süresi', '50 ms', 'formüldeki 0,05 ile aynı olmalı'],
+      ],
+      procedure: [
+        'Görev sekmesinde Gece ışık gösterisi görevini aç, örnek koda dön.',
+        'isik(255, 40, 90); satırının altına unsigned long t0 = millis(); ve float toplam = 0; ekle.',
+        'Döngüde yonel satırının üstüne, yeni nokta ile x, h arasındaki uzaklığı toplam değişkenine ekleyen satırı yaz.',
+        'isik(0, 0, 0); satırının altında geçen süreyi ve toplamı Serial ile yazdır.',
+        'HIZ = 0.8 ile çalıştır; süreyi, toplamı ve sonuç satırındaki sapmayı yaz.',
+        'HIZ = 1.4 ile yinele.',
+        'Her iki hız için L/v değerini hesapla ve ölçümle karşılaştır.',
+      ],
+      expected: [
+        ['Ölçüm', 'Kuram', 'Simülasyon'],
+        ['Eğrinin uzunluğu (toplam)', f(kalpL, 1, 'm'), '32,7 m'],
+        ['Işığın yanma süresi (HIZ = 0,8)', f(kalpL / 0.8, 1, 's'), '41,0 s'],
+        ['Işığın yanma süresi (HIZ = 1,4)', f(kalpL / 1.4, 1, 's'), '23,4 s'],
+        ['Ortalama sapma (HIZ = 0,8)', '0,6 m’den küçük (görev koşulu)', '0,13 m'],
+        ['Ortalama sapma (HIZ = 1,4)', '0,6 m’den küçük (görev koşulu)', '0,17 m'],
+      ],
+      errors: [
+        'Toplam, yonel’den sonra eski x ve h ile hesaplanmaz → toplam sıfır çıkar → uzaklığı yeni u ile eski nokta arasında al.',
+        'bekle(50) değiştirilip formüldeki 0,05 bırakılır → süre L/v’den sapar → ikisini birlikte değiştir.',
+        'Süre kalkıştan başlatılır → 30 saniye kadar fazla çıkar → t0’ı ışık yandığı anda al.',
+        'Döngüye çok Serial yazılır → turlar uzar, drone yavaşlar → yalnız döngü bitince yazdır.',
+      ],
+      questions: [
+        'Ölçülen süre L/v’den neden birkaç onda bir saniye uzundur?',
+        'HIZ = 1,4 iken dik bölümde düşey hız kaç m/s olur? Hangi sınır aşılır?',
+        'Kalp yarı boyuta küçültülse (OLCEK = 0,16) 0,8 m/s ile ışık kaç saniye yanardı?',
+        'İki hızda fotoğraftaki çizginin parlaklığı nasıl değişir?',
+        'Bir turda u’nun artışı eğrinin neresinde en küçüktür?',
+      ],
+      answers: [
+        'Uçlarda ds, 0,6’nın altına iner ve kod orada istenenden yavaş gider. Ayrıca son tur tam 2π’de bitmez.',
+        'Neredeyse 1,4 m/s. Alçalma sınırı 1,2 m/s aşılır; yükselme sınırı 1,5 m/s aşılmaz.',
+        `Uzunluk yarıya iner: ${f(kalpL / 2, 1)} / 0,8 ≈ ${f(kalpL / 1.6, 1, 's')}. Uçlardaki alt sınır (0,6) daha geniş bir bölümü etkilediği için biraz daha uzun sürer.`,
+        'Birim yola düşen ışık hızla ters orantılıdır: 1,4 m/s’de çizgi 0,8’dekinin 0,57 katı parlaktır.',
+        'Türevin en büyük olduğu yerde, yanların alt yarısında. Orada u başına yol 7,8 m’dir.',
+      ],
+      extend: ['Kalbi başka bir eğriyle değiştir (sekiz, yaprak) ve uzunluğunu aynı yolla ölç.', 'Düşey hızı 20 turda bir yazdır; en büyük alçalma hızını iki HIZ değeri için karşılaştır.', 'OLCEK değerini 0,16 yapıp süreyi ölç; tahminini alt sınır etkisiyle düzelt.'],
+    },
+    uses: ['Çok drone’lu gece gösterileri', 'Lazer kesici ve CNC’de sabit kesme hızı', 'Robot kolun kaynak ya da boya yolu', 'Film çekiminde kameranın yumuşak yörüngesi'],
+    extend: ['Bezier ve spline eğrileriyle yörünge', 'Eğrilikten yatay ivme sınırı: v ≤ √(a·R)', 'Birden çok drone için zaman ekseninde çakışma denetimi'],
   },
 };

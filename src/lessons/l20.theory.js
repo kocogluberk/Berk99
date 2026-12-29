@@ -6,7 +6,7 @@ import { SUMO } from '../robot/sumo.js';
 import { MAZE, floodDist } from '../robot/maze-cells.js';
 import { TASK_TRACKS } from '../robot/tasks.js';
 import { sketch, sym, ARROW_DEF, plot } from './kit.js';
-import { toRad, TT, VBAT, L298_RSW, R_LOOP, KE_OUT, KT_OUT, WHEEL_R, TRACK, I_CRUISE, PWM_START, speedAt, pwmFor, S6_SONAR, L7_D, P12_HALF, P12_TAN, P12_D, P12_CUT, ldrOhm, adcOf, H16_TARGET, OLC, D17, D17_VC, D17_T, wn17, zeta17, D18, brake18, time18, lead18, grip18, D19, manh19, D21, kappa21, fark21, rmin21 } from './l20.js';
+import { toRad, TT, VBAT, L298_RSW, R_LOOP, KE_OUT, KT_OUT, WHEEL_R, TRACK, I_CRUISE, PWM_START, speedAt, pwmFor, S6_SONAR, L7_D, P12_HALF, P12_TAN, P12_D, P12_CUT, ldrOhm, adcOf, H16_TARGET, OLC, D17, D17_VC, D17_T, wn17, zeta17, D18, brake18, time18, lead18, grip18, D19, manh19, D21, kappa21, fark21, rmin21, D20 } from './l20.js';
 
 const ttCurve = plot({
   series: [
@@ -730,6 +730,40 @@ const D21_DY = 16;
 const D21_YANA = -Math.sin(D21_TH) * D21_DX + Math.cos(D21_TH) * D21_DY;
 const D21_ILERI = Math.cos(D21_TH) * D21_DX + Math.sin(D21_TH) * D21_DY;
 
+// --- 20.20 durum makinesi
+const D20_REACT = (speedAt(D20.HIZ) * D20.SONAR) / 1000; // iki sonar ölçümü arasında gidilen yol (cm)
+const stateFig = (() => {
+  const box = (x, y, t, s) => `<rect class="sk-s" x="${x - 46}" y="${y - 17}" width="92" height="34" rx="9"/>` + T(x, y - 1, t) + T(x, y + 11, s);
+  const ar = (x1, y1, x2, y2) => sym.arrow(x1, y1, x2, y2);
+  return sketch(
+    ARROW_DEF +
+      box(190, 92, 'SUR', 'çizgiyi izle') + box(190, 22, 'ISTASYON', 'dur, LED yanık') + box(56, 92, 'ISIK', 'dur') + box(324, 92, 'YAYA', 'dur') +
+      ar(182, 75, 182, 40) + ar(198, 39, 198, 74) + ar(144, 86, 103, 86) + ar(102, 98, 143, 98) + ar(236, 86, 277, 86) + ar(278, 98, 237, 98) +
+      sym.text(176, 60, 'üç sensör siyah', 'sk-t', 'end') + sym.text(204, 60, '2 s doldu', 'sk-t', 'start') +
+      T(123, 78, 'K / S') + T(123, 112, 'Y') + T(257, 78, '< 25 cm') + T(257, 112, '> 35 cm'),
+    380, 128,
+  );
+})();
+const timeFig = (() => {
+  const G20 = OLC.durum.gecis;
+  const rows = ['SUR', 'ISTASYON', 'ISIK', 'YAYA'];
+  const [x0, x1, end] = [76, 366, 26];
+  const X = (t) => x0 + ((x1 - x0) * t) / end;
+  const seg = [[0, 'SUR'], ...G20].map(([t, d], i, a) => [t, a[i + 1]?.[0] ?? end, d]);
+  return sketch(
+    rows.map((r, i) => sym.text(x0 - 8, 24 + i * 24, r, 'sk-t', 'end') + ln([[x0, 32 + i * 24], [x1, 32 + i * 24]], true)).join('') +
+      seg.map(([a, b, d]) => `<rect class="sk-d" x="${X(a).toFixed(1)}" y="${14 + rows.indexOf(d) * 24}" width="${(X(b) - X(a)).toFixed(1)}" height="14" rx="2"/>`).join('') +
+      [0, 5, 10, 15, 20, 25].map((t) => T(X(t), 122, `${t} s`)).join(''),
+    380, 130,
+  );
+})();
+const D20_WAIT = (() => {
+  // ilk 23,6 saniyede durarak geçen süre (s): SUR dışındaki parçalar
+  const q = OLC.durum.gecis;
+  return q.reduce((s, [t, d], i) => (d !== 'SUR' && q[i + 1] ? s + q[i + 1][0] - t : s), 0);
+})();
+const D20_T = OLC.durum.gecis.at(-1)[0];
+
 export const THEORY = {
   'l20-motor': [
       { h: 'Neden önemli?' },
@@ -1021,7 +1055,7 @@ float turev = (hata - oncekiHata) / dt;      // dt milisaniye
 oncekiHata = hata;
 int duz = constrain(KP * hata + KD * turev, -80, 80);
 int hiz = on < 30 ? 130 : HIZ;               // önde duvar: yavaşla
-motorlar(hiz + duz, hiz - duz);` },
+motorlar(min(hiz + duz, 255), min(hiz - duz, 255));   // PWM 255'i aşmasın` },
       { box: 'tip', text: 'Türevi `(hata − öncekiHata) / dt` ile **milisaniye** başına hesaplarsan değeri küçüktür (10 cm/100 ms = 0,1 cm/ms); bu yüzden KD, KP’den çok büyük bir sayı olur. Saniye başına hesaplasaydın KD 1000 kat küçük olurdu: kazancın sayısal değeri birime bağlıdır.' },
       { box: 'mistake', text: 'Düzeltmeyi sınırlamamak: duvara yakın bir anda u = 150 çıkarsa bir tekerlek geri döner ve robot yerinde döner. `constrain(u, -80, 80)` robotu her zaman ileri götürür. Virajda önde duvar yakınsa (ön sonar < 30 cm) hızı düşürmek de dönüşe zaman tanır.' },
       { h: 'Çözümlü örnekler' },
@@ -1176,7 +1210,7 @@ int sag = analogRead(SAG_GOZ);
 if (sol + sag < KARANLIK) {
   motorlar(120, -120);                    // ışık yok: yerinde dön, ara
 } else {
-  int d = constrain((sag - sol) * K, -150, 150);
+  int d = constrain((sag - sol) * K, BAZ - 255, 255 - BAZ);
   motorlar(BAZ + d, BAZ - d);             // çapraz: sağ parlak → sol hızlı
 }` },
       { p: 'Bu aslında bir **P denetleyicidir**: hata iki gözün farkı, kazanç K, çıkış motor farkıdır. Lamba tam karşıdayken fark sıfırdır ve robot düz gider. 20.9’daki koridor robotuyla aynı kalıp: orada iki sonarın, burada iki LDR’nin farkı.' },
@@ -1492,5 +1526,62 @@ motorlar(v - fark, v + fark);` },
       { list: ['Hesap gerçek konumu değil, robotun **sandığı** konumu izler. Tekerlek kayarsa ya da jiroskop sürüklenirse iz yavaşça kayar ve robot bunu bilmez. Uzun rotada GPS, kamera ya da zemindeki işaretlerle düzeltme gerekir.', 'PWM ile hız tam orantılı değildir. İç teker kalkış eşiğine yaklaşınca robot hesaplanandan daha dar döner. Yöntem bunu affeder, çünkü yay her döngüde yeniden hesaplanır.', 'Gerçek araçlarda L hızla büyür: hızlı giderken uzağa bakılır, yoksa direksiyon titrer.', 'Rota noktaları seyrekse bakış noktası köşelerde sıçrar. Noktaların arası L’den kısa olsun.'] },
       { recap: ['Konum enkoder ve jiroskopla adım adım toplanır.', 'Bakış noktası: rotada L kadar ilerideki ilk nokta.', 'yana = −sin θ · dx + cos θ · dy; κ = 2 · yana / L².', 'Teker farkı v · κ · b / 2; sınır koyunca en dar dönüş yarıçapı da belirlenir.', 'L büyük: viraj kesilir. L küçük: sert döner, çok küçükse nokta yakalanamaz.'] },
       { check: [{ q: 'yana = 11 cm ve L = 22 cm ise R kaçtır? Bakış noktası hangi açıdadır?', a: 'R = 484 / 22 = 22 cm. sin α = 11/22 = 0,5; α = 30° solda.' }, { q: 'Hız (v) iki katına çıkarsa aynı yay için PWM farkı nasıl değişir?', a: 'İki katına çıkar: fark = v · κ · b / 2. Yayın kendisi değişmez.' }, { q: 'Robot rotanın tam üstünde ve rotanın yönüne bakıyor, rota düz. fark kaçtır?', a: 'Bakış noktası tam öndedir, yana = 0, fark = 0. Robot düz gider.' }, { q: 'Jiroskop 5° yanlış gösteriyorsa düz rotada ne olur?', a: 'Robot düz gittiğini sanırken 5° yana kayar: 100 cm’de yaklaşık 100 · sin 5° ≈ 8,7 cm sapar. Hesapladığı konum ise rotanın üstündedir.' }, { q: 'Rota bittiğinde bakış noktası ne olur?', a: 'Son noktada kalır; robot ona 4 cm yaklaşınca durur. Yoksa noktayı geçer ve çevresinde dönmeye başlar.' }] },
+    ],
+  'l20-durum': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Asansörü düşün: ya bekliyor, ya çıkıyor, ya iniyor, ya da kapısı açık. Aynı anda ikisi birden olamaz. Düğmeye basınca ne yapacağı o an hangi durumda olduğuna bağlıdır; hareket ederken kapı açılmaz. Çamaşır makinesi, trafik ışığı ve yazarkasa da böyle çalışır. Bu düzene **durum makinesi** denir.' },
+      { h: 'İç içe if neden yetmez?' },
+      { p: 'Teslimat robotunun dört işi var: çizgiyi izlemek, istasyonda beklemek, kırmızıda durmak, yayaya yol vermek. Hepsini peş peşe `if` ile yazarsan işler birbirine karışır: istasyonda beklerken çizgi izleme motorları yeniden çalıştırır, ışıkta beklerken istasyon şeridi ikinci kez sayılır. Her yeni kural eskileri bozar.' },
+      { p: '`delay(2000)` ile beklemek de çözüm değildir. delay sürerken program tek satırda durur; sonar da renk sensörü de okunmaz. Robot iki saniye boyunca kördür.' },
+      { h: 'Durum, geçiş, giriş anı' },
+      { list: ['**Durum** (state): robotun şu an yaptığı tek iş. Tek bir değişkende tutulur.', '**Geçiş** (transition): durumu değiştiren koşul. Her durumun yalnız kendi geçişleri denetlenir.', '**Giriş anı**: duruma girildiği `millis()` değeri. Beklemenin ne kadar sürdüğü buradan bulunur.'] },
+      { fig: stateFig, caption: 'Teslimat robotunun durum çizimi. Kutular durum, oklar geçiştir; okun yanında koşulu yazar.' },
+      { p: 'Koda başlamadan önce aynı bilgiyi bir **geçiş tablosuna** yaz. Tabloda boş kalan hücre, düşünmediğin bir durumdur.' },
+      { table: { head: ['Şimdiki durum', 'Koşul', 'Yeni durum', 'Geçerken'], rows: [['SUR', 'önde 25 cm’den yakın biri', 'YAYA', 'giriş anını yaz'], ['SUR', 'panele yeni girildi, renk K ya da S', 'ISIK', 'giriş anını yaz'], ['SUR', 'üç sensör birden siyah', 'ISTASYON', 'şeridin anını da sakla'], ['ISTASYON', '2 saniye doldu', 'SUR', 'LED söner, korna, durak sayısı artar'], ['ISIK', 'panel yeşil', 'SUR', ''], ['YAYA', '35 cm’den uzak ve en az 0,5 s geçti', 'SUR', '']] } },
+      { h: 'enum ve switch' },
+      { code: `enum Durum { SUR, ISTASYON, ISIK, YAYA };
+Durum durum = SUR;
+unsigned long giris = 0;
+
+void gec(Durum d) {
+  durum = d;
+  giris = millis();
+  Serial.print("→ "); Serial.println(AD[d]);
+}` },
+      { list: ['`enum`: sayılara ad verir. SUR 0, ISTASYON 1, ISIK 2, YAYA 3 olur. `durum == 2` yerine `durum == ISIK` okunur.', '`Durum durum = SUR;`: türü Durum olan bir değişken. Robot sürerek başlar.', '`gec()`: durum yalnız buradan değişir. Tek kapı olduğu için giriş anı hiç unutulmaz ve her geçiş seri monitöre düşer. Hata ararken ilk bakacağın yer orasıdır.'] },
+      { code: `switch (durum) {
+  case SUR:
+    if (onUzak < 25) { gec(YAYA); break; }
+    if (eski == '-' && (panel == 'K' || panel == 'S')) { gec(ISIK); break; }
+    if (s && o && r && (sonSerit == 0 || t - sonSerit > 900)) { sonSerit = t; gec(ISTASYON); break; }
+    cizgiIzle(s, r);
+    break;
+  case ISIK:
+    motorlar(0, 0);
+    if (panel == 'Y') gec(SUR);
+    break;
+  // ISTASYON ve YAYA da aynı biçimde
+}` },
+      { list: ['`switch (durum)`: durum’un değerine uyan case’e atlar. Ötekilere hiç bakılmaz.', '`break`: switch’ten çıkar. Yazmazsan program alttaki case’in satırlarına akar.', '**Sıra önceliktir.** İki koşul aynı anda doğruysa üstteki kazanır. Yaya bu yüzden en üsttedir.', '`eski == \'-\'`: panele yeni girilen anı yakalar (kenar). Robot yeşilde girip panelin üstündeyken ışık sararırsa durmaz, geçişini tamamlar.', '`t - sonSerit > 900`: istasyon şeridinden çıkarken aynı şeridi yeniden saymamak için.'] },
+      { p: '`loop` her turda aynı üç işi sırayla yapar: **algıla** (sensörleri oku), **karar ver** (switch), **uygula** (motorlar). Sensör okuma switch’in dışındadır, çünkü birçok durum aynı ölçümü kullanır.' },
+      { h: 'Süreyi beklemeden ölçmek' },
+      { formula: 'geçen süre = t − giris', where: 't: bu turdaki millis() (ms), giris: duruma giriş anı (ms). Koşul: t − giris > 2000' },
+      { p: '`loop` hiç durmaz; her turda yalnız “süre doldu mu?” diye sorar. Aynı kalıpla sensörlere de ayrı hız verilir: renk 40 ms’de, sonar 60 ms’de bir okunur. Çizgi sensörleri her turda okunur.' },
+      { fig: timeFig, caption: `Ölçülen koşunun ilk 26 saniyesi. Robot ${n1(OLC.durum.gecis[2][0])} saniyede kırmızı ışığa varır, yeşil yanınca kalkar, hemen ardından yayayı bekler.` },
+      { p: 'Bu düzenin bir yararı da hata aramadadır. Seri monitörde `→ ISIK` satırından sonra uzun süre hiçbir şey gelmiyorsa robot ışıkta takılmıştır; bakacağın yer yalnız ISIK’ın çıkış koşuludur. İç içe if’lerde aynı soruya cevap vermek için bütün programı okuman gerekirdi.' },
+      { h: 'Titreme ve zaman aşımı' },
+      { p: 'YAYA’ya 25 cm’de girilir, 35 cm’de çıkılır. Aradaki 10 cm’ye **histerezis** denir. Eşikler aynı olsaydı ölçümdeki 1 cm’lik oynama robotu dur-kalk yaptırırdı. 0,5 saniyelik en kısa kalma süresi de aynı işe yarar.' },
+      { p: '**Zaman aşımı** (timeout), bir durumda beklenenden uzun kalmaktır. Üç türü var:' },
+      { list: ['**İşin kendisi:** istasyonda 2 saniye kalınır, süre dolunca iş bitmiştir.', '**Takılma belirtisi:** yaya 3 saniyedir gitmiyor. Uyar, haber ver.', '**Arıza belirtisi:** ışık 30 saniyedir yeşil olmadı. Belki sensör bozuk. Güvenli bir ARIZA durumuna geç ve yardım iste.'] },
+      { p: 'Zaman aşımının tepkisi **güvenli** olmalıdır. “Yeşil gelmedi, o hâlde geçeyim” kuralı bozuk bir sensörü kazaya çevirir.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: durma payı', q: `Robot en çok ${n1(speedAt(D20.HIZ))} cm/s gidiyor, sonar 60 ms’de bir ölçüyor ve motorlar kesilince gövde 5 cm daha kayıyor. 25 cm’lik eşikte robot yayadan kaç cm önce durur?`, given: ['en kötü durum: yaya ölçümden hemen sonra eşiği geçti'], steps: [`Fark edilene dek: ${n1(speedAt(D20.HIZ))} · 0,060 ≈ ${n1(D20_REACT)} cm.`, 'Kayma: 5 cm.', `Kalan: 25 − ${n1(D20_REACT)} − 5 ≈ ${n1(25 - D20_REACT - 5)} cm.`], result: `En kötü durumda ${n1(25 - D20_REACT - 5)} cm. Robot iki kat hızlı olsaydı kayma da büyür, pay hızla erirdi.`, verify: [25 - D20_REACT - 5, 17.2, 0.01] } },
+      { example: { title: 'Örnek 2: millis başa dönünce', q: '`millis()` 32 bitlik bir sayıdır, en büyük değeri 4 294 967 295 ms. Robot 4 294 966 296’da ISTASYON’a girdi. Sayaç sıfırlandıktan sonra t = 1000 okundu. t − giris kaçtır?', given: ['unsigned long: sonuç 2³² ile sarılır'], steps: ['Sınıra kalan: 4 294 967 295 − 4 294 966 296 = 999 ms.', 'Sınırdan 0’a geçiş 1 ms, 0’dan 1000’e 1000 ms.', 'Toplam: 999 + 1 + 1000 = 2000 ms.', 'İşaretsiz çıkarma aynı sonucu kendiliğinden verir. `t > giris + 2000` yazsaydın toplam taşar, koşul yanlış anda doğru olurdu.'], result: '2000 ms. Taşma ' + n1(2 ** 32 / 86400000) + ' günde bir olur; çıkarma kalıbı ondan etkilenmez.', verify: [(1000 - 4294966296) >>> 0, 2000, 0.0001] } },
+      { example: { title: 'Örnek 3: zaman nereye gidiyor?', q: `Ölçülen koşuda robot 2. istasyondan ${n1(D20_T)}. saniyede ayrıldı. Bu sürenin ne kadarında duruyordu?`, given: OLC.durum.gecis.filter(([, d]) => d !== 'SUR').map(([t, d]) => { const i = OLC.durum.gecis.findIndex((q) => q[0] === t); return `${d}: ${fmt(t)} → ${fmt(OLC.durum.gecis[i + 1][0])} s`; }), steps: [`Beklemeler: ${OLC.durum.gecis.map(([t, d], i, a) => (d !== 'SUR' && a[i + 1] ? fmt(a[i + 1][0] - t) : null)).filter(Boolean).join(' + ')} ≈ ${n1(D20_WAIT)} s.`, `Sürüş: ${n1(D20_T)} − ${n1(D20_WAIT)} ≈ ${n1(D20_T - D20_WAIT)} s.`, `Bekleme payı: ${n1(D20_WAIT)} / ${n1(D20_T)} ≈ %${fmt((100 * D20_WAIT) / D20_T, 0)}.`], result: `Robot zamanın yaklaşık %${fmt((100 * D20_WAIT) / D20_T, 0)} kadarında bekledi. Motoru hızlandırmak yalnız kalan bölümü kısaltır.`, verify: [D20_WAIT, 13.12, 0.02] } },
+      { box: 'mistake', text: 'Durumu gec() dışında, `durum = SUR;` diye değiştirmek. Giriş anı eski kalır; bir sonraki `t - giris` çok büyük çıkar ve robot o durumda hiç beklemez.' },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Simülatörde yaya 9 saniye geçer ve gider. Gerçekte biri robotun önünde durup telefonuna bakabilir; zaman aşımı o zaman işe yarar.', 'Tek sonar yandan yaklaşanı görmez. Hareketli robotlarda önde birkaç sonar ya da lidar, ayrıca çarpınca motoru kesen bir tampon bulunur.', 'Gerçek üründe **acil dur** düğmesi durum makinesinden geçmez, motor beslemesini doğrudan keser.', 'Durumlar çoğaldıkça switch uzar. O zaman her durumun işini ayrı bir fonksiyona taşı; switch yalnız çağırsın.'] },
+      { recap: ['Durum tek bir değişkendir; robot aynı anda tek iş yapar.', 'Önce geçiş tablosu, sonra kod: enum + switch + gec().', 'case’lerin içindeki sıra önceliktir; güvenlik en üstte.', 'Süre t − giris ile ölçülür; bu kalıp millis taşmasından etkilenmez.', 'Giriş ve çıkış eşiği farklı olsun. Zaman aşımının tepkisi güvenli olsun.'] },
+      { check: [{ q: 'Robot ISIK durumundayken önüne yaya çıktı. Kod bunu fark eder mi, sorun olur mu?', a: 'ISIK durumunda yaya denetlenmez ama robot zaten duruyor. Yeşil gelince SUR’a döner; SUR’un ilk satırı yayayı görür ve robot kalkmadan YAYA’ya geçer.' }, { q: 'gec() her turda çağrılsaydı (`if (onUzak < 25) gec(YAYA);` YAYA’nın içinde) ne bozulurdu?', a: 'Giriş anı sürekli yenilenir, t − giris hep 0’a yakın kalır. 0,5 saniye koşulu ve zaman aşımı hiç dolmaz.' }, { q: 'Yeni bir “ŞARJ” durumu eklemek için neleri değiştirirsin?', a: 'enum’a ad, AD dizisine yazı, switch’e yeni case, ona giden geçişi de uygun durum(lar)a eklersin. Öteki case’lere dokunmazsın.' }, { q: 'ISTASYON’da LED neden her turda yakılıyor, bir kez yakmak yetmez mi?', a: 'Yeter; digitalWrite(HIGH) yinelense de sonuç aynıdır. Yalnız girişte yapılacak işler (korna gibi yinelenince bozulanlar) için bir bayrak ya da giriş işlevi gerekir.' }] },
     ],
 };
