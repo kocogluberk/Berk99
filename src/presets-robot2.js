@@ -141,7 +141,7 @@ ROBOT2_CODE.masa = `// Masa kenarı: iki TCRT5000 öne ve aşağı bakar. Altın
 // boşlukta yansıma yoktur (HIGH). Kenarı gören robot hemen durur, geri çekilir ve döner.
 ${MOTORS}
 const int SOL = 2, SAG = 3;
-const int HIZ = 120;                    // hızlı giderse frenleme yolu tablanın dışına taşar
+const int HIZ = 120;                    // kenarı görünce 2–3 cm daha kayar; sensörler önde olduğu için pay kalır
 
 void setup() {
   motorKur();
@@ -153,7 +153,7 @@ void setup() {
 void kacin(int yon) {                   // yon: +1 sağa, −1 sola dön
   motorlar(-150, -150); delay(330);     // önce geri: kenardan uzaklaş
   motorlar(150 * yon, -150 * yon);
-  delay(random(260, 560));              // 60–130° arası rastgele açı: her yere uğrar
+  delay(random(260, 560));              // yaklaşık 95–195° arası rastgele açı: her yere uğrar
 }
 
 void loop() {
@@ -511,7 +511,7 @@ void teslim() {
 void loop() {
   cizgiOku();
   // enine şerit: beş sensörün hepsi siyah. 700 ms içinde aynı şeridi ikinci kez sayma
-  if (siyah == 5 && millis() - sonSerit > 700) {
+  if (siyah == 5 && (sonSerit == 0 || millis() - sonSerit > 700)) {
     sonSerit = millis();
     sayac = sayac % ISTASYON + 1;       // 1, 2, 3, 4, 5, 1, …
     Serial.print("Istasyon "); Serial.println(sayac);
@@ -524,7 +524,7 @@ void loop() {
   onceki = konum;
   int duz = constrain(KP * konum + KD * d, -160, 160);
   motorlar(HIZ + duz, HIZ - duz);
-  delay(4);
+  delay(10);                            // D için ölçümler eşit aralıklı olsun
 }
 `;
 
@@ -627,7 +627,6 @@ void yoneDon(int h) {
 }
 
 void git(int hx, int hy) {              // önce x, sonra y (Manhattan yolu)
-  // ızgaranın kenarında geri dönüş çizgisi olmayabilir: gerekirse önce y
   if (x != hx) yoneDon(hx > x ? 1 : 3);
   while (x != hx) birKavsak();
   if (y != hy) yoneDon(hy > y ? 0 : 2);
@@ -1083,7 +1082,7 @@ export const ROBOT2_META = {
   'Ringi boşaltan robot: kutuları it': M(2, 'Robot yerinde döner; ultrasonik koninin kutuyu gördüğü sürenin yarısı kadar geri dönerek kutuyu ortalar, çizgiye kadar iter ve merkeze geri gelir. Altı kutuyu da ringden çıkarır.', 'l20-engel'),
   'İtfaiye robotu: mumu bul ve söndür': M(3, 'İki alev sensörünün farkı yönü, büyüğü yakınlığı söyler. Robot odayı gezer, alevi görünce ona döner, yaklaşıp durur ve röleyle açılan 12 V fanla mumu söndürür.', 'l20-isik'),
   'Saf takip: çizgisiz rotayı izle': M(3, 'Yerde sensörün göreceği bir çizgi yoktur. Robot konumunu enkoder ve jiroskopla hesaplar, rotada 22 cm ilerideki noktayı seçip oraya giden yayı sürer (pure pursuit).', 'l20-rota'),
-  'Kendi kendine PID ayarı (twiddle)': M(3, 'Robot her turda KP’yi ya da KD’yi biraz değiştirir; çizgi hatası küçüldüyse yeni değeri tutar, büyüdüyse eskisine döner. İkinci turda hata ilk turun üçte birinin altına iner.', 'l20-pid'),
+  'Kendi kendine PID ayarı (twiddle)': M(3, 'Robot her turda KP’yi ya da KD’yi biraz değiştirir; çizgi hatası küçüldüyse yeni değeri tutar, büyüdüyse eskisine döner. İkinci turda hata ilk turun üçte birinin altına iner.', 'l20-twiddle'),
   'Mikro fare: taşma algoritmasıyla labirent': M(3, 'Üç sonarla duvarları haritaya yazar, hedeften başlayan uzaklıkları (flood fill) her hücrede yeniden hesaplar ve hep küçülen yöne gider. Başa taşınınca öğrendiği en kısa yolu hızlı koşar.', 'l20-fare'),
-  'Final: teslimat robotu (durum makinesi)': M(3, 'Çizgi izleme, istasyon sayma, trafik ışığı ve yaya için durma tek programda birleşir. Sür, ışık, engel ve istasyon durumları arasında geçiş yapan bir durum makinesi iki sefer yapar.', 'l20-engel'),
+  'Final: teslimat robotu (durum makinesi)': M(3, 'Çizgi izleme, istasyon sayma, trafik ışığı ve yaya için durma tek programda birleşir. Sür, ışık, engel ve istasyon durumları arasında geçiş yapan bir durum makinesi iki sefer yapar.', 'l20-durum'),
 };
