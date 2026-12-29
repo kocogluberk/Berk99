@@ -3,7 +3,7 @@
 // Robot sabitleri ders anlatımıyla (src/lessons/l20.theory.js) aynıdır: TT motor 1:48, Ø 6,6 cm tekerlek,
 // 13 cm tekerlek açıklığı, 20 delikli enkoder diski, 7,4 V pil, L298N anahtar başına 1,6 Ω.
 
-import { OLC } from '../lessons/l20.js'; // simülasyonda ölçülmüş değerler (20.17 ve sonrası)
+import { OLC, twiddle23 } from '../lessons/l20.js'; // simülasyonda ölçülmüş değerler (20.17 ve sonrası)
 
 const f = (x, d = 2) => x.toFixed(d).replace('.', ',').replace('-', '−'); // Türkçe ondalık virgül
 const PI = Math.PI;
@@ -2354,7 +2354,174 @@ const L_ROTA = {
   ],
 };
 
+// ==================================================================== 20.20 Durum makinesi
+const DM = OLC.durum;
+const DM_ISIK = DM.gecis[3][0] - DM.gecis[2][0]; // ışıkta bekleme (s)
+const DM_YAYA = DM.gecis[5][0] - DM.gecis[4][0]; // yayada bekleme (s)
+const DM_BEKLE = DM.gecis.reduce((s, [t, d], i, a) => (d !== 'SUR' && a[i + 1] ? s + a[i + 1][0] - t : s), 0);
+const DM_SON = DM.gecis.at(-1)[0];
+const DM_FREN = (v) => 5 * (v / 46.4) ** 2; // kayma yolu hızın karesiyle büyür (46,4 cm/s'te 5 cm)
+
+const L_DURUM = {
+  id: 'l20-durum',
+  intro: [
+    { h: 'Tek iş, tek durum' },
+    { p: 'Durum makinesinde robotun o an yaptığı iş tek bir değişkende tutulur (`durum`). `switch` yalnız o durumun satırlarını çalıştırır; durum ancak bir **geçiş** koşulu sağlanınca değişir. Geçişler tek bir fonksiyondan yapılır: `gec(YENI)` durumu değiştirir ve giriş anını saklar.' },
+    { table: { head: ['Durum', 'İş', 'Çıkış koşulu'], rows: [['SUR', 'çizgiyi izle', 'yaya < 25 cm · panel K/S · üç sensör siyah'], ['ISTASYON', 'dur, LED yanık', 't − giris > 2000'], ['ISIK', 'dur', 'panel yeşil'], ['YAYA', 'dur', 'uzaklık > 35 cm ve t − giris > 500']] } },
+    { formula: 'geçen süre = t − giris', where: 't = millis(). unsigned long ile çıkarma, sayaç başa döndüğünde de doğru sonuç verir' },
+    { list: ['`case` içindeki sıra önceliktir: iki koşul aynı anda doğruysa üstteki kazanır.', 'Giriş ve çıkış eşiği farklı seçilir (histerezis), yoksa durum titrer.', 'Zaman aşımının tepkisi güvenli olmalıdır: uyar, dur, yardım iste.'] },
+    { p: 'Geçişleri tek kapıdan yapmak hata aramayı da kolaylaştırır: her geçiş seri monitöre yazılır. Son satır `→ ISIK` ise ve arkası gelmiyorsa, bakacağın yer yalnız ISIK’ın çıkış koşuludur.' },
+    { recap: ['Önce geçiş tablosunu yaz, sonra kodu.', 'break, alttaki case’e akmayı önler.', 'delay yok: loop her turda sensörleri okur.', 'Yeni kural = yeni case; eskilere dokunulmaz.'] },
+  ],
+  questions: [
+    Q('kavram', 1, '“Durum” ile “geçiş” arasındaki farkı bir asansör örneğiyle anlat. En az üç durum ve üç geçiş yaz.', {
+      solution: ['Durum, asansörün o an yaptığı iştir: BEKLE, YUKARI, ASAGI, KAPI_ACIK.', 'Geçiş, durumu değiştiren koşuldur: “üst kattan çağrı geldi” BEKLE → YUKARI; “istenen kata vardı” YUKARI → KAPI_ACIK; “5 saniye geçti ve kapıda kimse yok” KAPI_ACIK → BEKLE.', 'Aynı düğme farklı durumda farklı sonuç verir: YUKARI giderken aşağı çağrısı yalnız not edilir.'],
+      answer: 'Durum süren iştir, geçiş onu değiştiren olaydır.',
+    }),
+    Q('hesap', 1, `Ölçülen koşuda robot ISIK durumuna **${f(DM.gecis[2][0])} s**’de girip **${f(DM.gecis[3][0])} s**’de, YAYA durumuna **${f(DM.gecis[4][0])} s**’de girip **${f(DM.gecis[5][0])} s**’de çıktı. İkisinde toplam kaç saniye bekledi?`, {
+      solution: [`ISIK: ${f(DM.gecis[3][0])} − ${f(DM.gecis[2][0])} = ${f(DM_ISIK)} s.`, `YAYA: ${f(DM.gecis[5][0])} − ${f(DM.gecis[4][0])} = ${f(DM_YAYA)} s.`, `Toplam ${f(DM_ISIK + DM_YAYA)} s.`],
+      answer: `${f(DM_ISIK + DM_YAYA)} s`,
+      // bağımsız yol: bütün aralık − aradaki SUR
+      verify: [[DM_ISIK + DM_YAYA, DM.gecis[5][0] - DM.gecis[2][0] - (DM.gecis[4][0] - DM.gecis[3][0]), 0.001]],
+    }),
+    Q('kavram', 1, '`case SUR:` içindeki `if (onUzak < 25) { gec(YAYA); break; }` satırından `break` silinirse robot o turda ne yapar? Bir sonraki turda?', {
+      solution: ['gec(YAYA) durumu değiştirir ama switch’ten çıkılmaz; alttaki satırlar çalışır.', 'Işık ve istasyon koşulları da denetlenir. Biri doğruysa durum yeniden değişir ve yaya unutulur. Hiçbiri değilse `cizgiIzle` motorları çalıştırır.', 'Bir sonraki turda durum YAYA ise motorlar durur. Gecikme bir tur, ama durumun ezilmesi tehlikelidir.'],
+      answer: 'O tur sürmeye devam eder ve başka bir geçiş YAYA’yı ezebilir; çoğu zaman bir tur sonra durur.',
+    }),
+    Q('hesap', 2, 'Robotun hızı **46,4 cm/s**, sonar aralığı **60 ms**, motorlar kesilince kayma **5 cm**. Kayma yolu hızın karesiyle büyür. Hız **70 cm/s** olursa, yayadan en az 10 cm önce durmak için eşik kaç cm olmalı?', {
+      given: ['kayma = 5 · (v / 46,4)²'],
+      solution: [`Fark edilene dek: 70 · 0,06 = ${f(70 * 0.06, 1)} cm.`, `Kayma: 5 · (70 / 46,4)² ≈ ${f(DM_FREN(70), 1)} cm.`, `Eşik: 10 + ${f(70 * 0.06, 1)} + ${f(DM_FREN(70), 1)} ≈ ${f(10 + 70 * 0.06 + DM_FREN(70), 1)} cm.`],
+      answer: `≈ ${f(10 + 70 * 0.06 + DM_FREN(70), 0)} cm`,
+      // bağımsız yol: sabit yavaşlama a = v²/2s; kayma yolu adım adım
+      verify: [[DM_FREN(70), (() => { const a = 46.4 ** 2 / 10; let [v, s] = [70, 0]; const h = 1e-4; while (v > 0) { s += v * h; v -= a * h; } return s; })(), 0.01]],
+    }),
+    Q('hesap', 2, '`giris` = 4 294 965 000 ms iken ISTASYON’a girildi. Sayaç başa döndü ve t = 704 okundu. `t - giris > 2000` doğru mu? `t > giris + 2000` ne derdi?', {
+      given: ['2³² = 4 294 967 296', 'türler unsigned long (32 bit)'],
+      solution: ['Sınıra kalan: 4 294 967 296 − 4 294 965 000 = 2296 ms; sonra 704 ms daha.', 't − giris = 2296 + 704 = 3000 ms > 2000: doğru, robot istasyondan ayrılır.', 'giris + 2000 = 4 294 967 000 taşmadı (sınırın altında). 704 > 4 294 967 000 yanlıştır: robot sayaç yeniden oraya varana dek, yani 49 gün bekler.'],
+      answer: 'Çıkarma: 3000 ms, doğru. Toplama biçimi: yanlış, robot takılır.',
+      verify: [[(704 - 4294965000) >>> 0, 3000, 0.0001], [2 ** 32 - 4294965000 + 704, 3000, 0.0001]],
+    }),
+    Q('hesap', 2, `Robot ilk **${f(DM_SON, 1)} s**’nin **${f(DM_BEKLE, 1)} s**’sini durarak geçirdi. Sürüş hızı %20 artırılırsa ve beklemeler aynı kalırsa bu bölüm kaç saniyeye iner? Toplam süre yüzde kaç kısalır?`, {
+      solution: [`Sürüş: ${f(DM_SON, 1)} − ${f(DM_BEKLE, 1)} = ${f(DM_SON - DM_BEKLE, 1)} s.`, `%20 hızlı: ${f(DM_SON - DM_BEKLE, 1)} / 1,2 ≈ ${f((DM_SON - DM_BEKLE) / 1.2, 1)} s.`, `Toplam ${f(DM_BEKLE + (DM_SON - DM_BEKLE) / 1.2, 1)} s: yaklaşık %${f((100 * (DM_SON - DM_BEKLE) * (1 - 1 / 1.2)) / DM_SON, 0)} kısalma.`, 'Gerçekte kazanç daha da az olabilir: ışığa erken varan robot daha uzun bekler.'],
+      answer: `≈ ${f(DM_BEKLE + (DM_SON - DM_BEKLE) / 1.2, 1)} s, %${f((100 * (DM_SON - DM_BEKLE) * (1 - 1 / 1.2)) / DM_SON, 0)}`,
+      // bağımsız yol: sürüş payı p ile hızlanma yasası, 1/((1 − p) + p/1,2)
+      verify: [[(DM_BEKLE + (DM_SON - DM_BEKLE) / 1.2) / DM_SON, 1 - ((DM_SON - DM_BEKLE) / DM_SON) * (1 - 1 / 1.2), 0.001]],
+    }),
+    Q('hesap', 3, 'Işık 15 saniyelik bir döngüde çalışıyor: 6 s yeşil, 2 s sarı, 7 s kırmızı. Robot rastgele bir anda varıyor ve sarıda da duruyor. Durma olasılığı ve **ortalama** bekleme süresi nedir?', {
+      hint: 'Sarının başında gelen 9 s, kırmızının sonunda gelen 0 s bekler.',
+      solution: ['Duran bölüm 2 + 7 = 9 s; olasılık 9/15 = 0,6.', 'Durursa bekleme 0 ile 9 s arasında düzgün dağılır, ortalaması 4,5 s.', 'Ortalama: 0,6 · 4,5 = 2,7 s. Yeşilde gelenler 0 bekler, onlar da ortalamaya girer.'],
+      answer: '0,6; ortalama 2,7 s',
+      // bağımsız yol: döngüyü 1 ms adımla dolaş
+      verify: [[(9 / 15) * 4.5, Array.from({ length: 15000 }, (_, i) => (i < 6000 ? 0 : (15000 - i) / 1000)).reduce((a, b) => a + b, 0) / 15000, 0.002]],
+    }),
+    Q('yorum', 2, 'Seri monitörde şu görüldü: `→ YAYA`, 0,5 s sonra `→ SUR`, 0,06 s sonra `→ YAYA`, 0,5 s sonra `→ SUR` … Robot titreyerek yayaya yaklaşıyor. Hangi iki değer yanlış seçilmiş olabilir?', {
+      solution: ['0,5 s’de çıkış: en kısa kalma süresi dolar dolmaz uzaklık koşulu da sağlanıyor.', '0,06 s sonra yeniden giriş: bir sonraki sonar ölçümü giriş eşiğinin altında.', 'Demek ki çıkış eşiği girişten büyük değil, belki eşit ya da küçük. Uzaklık aynı kalırken ikisi de doğru oluyor.', 'Çare: çıkış eşiğini girişten 10 cm büyük yap; süreyi de 1 s’ye çıkar.'],
+      answer: 'Çıkış eşiği (girişe çok yakın ya da ondan küçük) ve en kısa kalma süresi.',
+    }),
+    Q('yorum', 2, 'Işık geçişi `eski == \'-\'` koşuluyla yalnız panele **ilk girişte** denetleniyor. Bu koşul kaldırılırsa hangi durumda robot kavşağın ortasında durur?', {
+      solution: ['Robot yeşilde panele girer; panel ‘Y’ okunur, durmaz.', 'Panel 18 cm uzundur, geçiş yaklaşık 0,4 s sürer. Bu sırada ışık sarıya dönerse `panel == \'S\'` olur.', 'Kenar koşulu yoksa robot ISIK’a geçer ve kavşağın içinde durur; bir sonraki yeşile kadar yolu kapatır.', 'Kenar koşulu “karar panele girerken verilir” demektir.'],
+      answer: 'Yeşilde girip panelin üstündeyken ışık sararırsa.',
+    }),
+    Q('kod', 2, '**ISIK** durumuna zaman aşımı ekle: 20 saniye yeşil gelmezse robot yeni bir **ARIZA** durumuna geçsin; orada dursun, LED yarım saniyede bir yanıp sönsün. Hangi satırlar değişir?', {
+      solution: ['enum ve adlar: `enum Durum { SUR, ISTASYON, ISIK, YAYA, ARIZA };` AD dizisine `"ARIZA"`.', 'ISIK içine: `else if (t - giris > 20000) gec(ARIZA);`', 'Yeni case: `case ARIZA: motorlar(0, 0); digitalWrite(LED, (t / 500) % 2); break;`', 'ARIZA’dan otomatik çıkış yoktur; insan gelip yeniden başlatır. Yeşil sanıp geçmek güvenli olmazdı.'],
+      answer: 'enum + AD, ISIK’a bir else if, yeni case ARIZA.',
+    }),
+    Q('kod', 2, '`gec()` fonksiyonuna her durumda kaç saniye kalındığını toplayan bir sayaç ekle. Görev bitince dört durumun toplam süresi yazılsın.', {
+      solution: ['Dizi: `unsigned long toplam[4] = {0};`', 'gec’in başında, durum değişmeden önce: `toplam[durum] += millis() - giris;`', 'Sonra eski satırlar: `durum = d; giris = millis();`', 'Yazdırma: `for (int i = 0; i < 4; i++) { Serial.print(AD[i]); Serial.print(" "); Serial.println(toplam[i]); }`', 'enum adları 0’dan başladığı için doğrudan dizi indisi olur.'],
+      answer: '`toplam[durum] += millis() - giris;` satırı, durum değişmeden önce.',
+    }),
+    Q('tasarim', 3, 'Kahve makinesi için bir durum makinesi tasarla: ısıt, bekle, öğüt, demle, hata. Su bitebilir, kullanıcı iptal edebilir. Geçiş tablosunu yaz; hangi geçişlerde zaman aşımı kullanırsın?', {
+      solution: ['Durumlar: ISIN, HAZIR, OGUT, DEMLE, HATA.', 'ISIN → HAZIR: sıcaklık ≥ 92 °C. ISIN → HATA: 180 s’de ısınmadı (ısıtıcı arızası).', 'HAZIR → OGUT: düğme ve su var. HAZIR → ISIN: sıcaklık < 88 °C (4 °C histerezis).', 'OGUT → DEMLE: 8 s (işin süresi). DEMLE → HAZIR: 40 g aktı ya da 35 s.', 'DEMLE → HATA: 10 s’de hiç akış yok (su bitti). Her durumdan HATA: su haznesi çıkarıldı.', 'İptal: OGUT ve DEMLE’den HAZIR’a, pompa ve öğütücü kapatılarak.', 'Değerlendirme: durumların ayrıklığı, her durumdan çıkış, güvenli zaman aşımı, histerezis.'],
+      answer: 'Beş durum; ısınma ve akışta arıza zaman aşımı, öğütmede iş süresi, sıcaklıkta histerezis.',
+    }),
+  ],
+};
+
+// ==================================================================== 20.23 Kendi kendine PID ayarı
+const AY = OLC.ayar;
+const AY_SIRA = (K0, dK0, h) => { const r = twiddle23(K0, dK0, h); return [...r.denenen, r.sonraki]; };
+const AY_Q1 = [0.5, 0.4, 0.45, 0.48, 0.2]; // elle yürütme sorusu: tur hataları
+const AY_S1 = AY_SIRA([40, 0], [10, 100], AY_Q1);
+const AY_P = Math.log(2) / (Math.log(1.3) + Math.log(2)); // adımın sabit kaldığı başarı payı
+
+const L_TWIDDLE = {
+  id: 'l20-twiddle',
+  intro: [
+    { h: 'Ölç, dene, karşılaştır' },
+    { p: 'Twiddle, kazançları deneme yanılmayla arar. Robot bir tur atar, turun hatasını tek sayıya indirir, bir kazancı bir adım artırır ve yeniden ölçer. Azaldıysa tutar, azalmadıysa azaltmayı dener, o da olmazsa eski değere döner. Sonra sıra öbür kazanca geçer.' },
+    { formula: 'hata = (k₁² + k₂² + … + kₙ²) / n', where: 'k: çizgi konumu (−2…+2), n: turdaki okuma sayısı' },
+    { table: { head: ['Sonuç', 'Kazanç', 'Adım'], rows: [['artırınca azaldı', 'yeni değer kalır', '× 1,3'], ['artırınca azalmadı, azaltınca azaldı', 'yeni değer kalır', '× 1,3'], ['ikisinde de azalmadı', 'eski değere döner', '× 0,5']] } },
+    { list: ['Her deneme aynı virajları görmeli: bir deneme = bir tur.', 'Kazançlar sırayla değişir; ikisi birden değişirse neden bilinemez.', 'Bulunan nokta yerel bir en iyidir; başlangıç değişince sonuç da değişebilir.'] },
+    { p: 'Yöntem nedeni bilmez, yalnız sonucu ölçer. Salınan bir robotta KP’yi boşuna oynatıp durabilir; sıra KD’ye gelince hata birden düşer. Bu yüzden ilk birkaç turun sonucuna bakıp aramayı erken bitirme.' },
+    { recap: ['Kare ortalama: artı ile eksi silişmez, büyük sapma ağır basar.', 'İyi denemede adım büyür, kötüde küçülür.', 'Eski değeri sakla; hesaplayarak geri dönme.', 'Ölçümün kendi oynamasından küçük iyileşmelere güvenme.'] },
+  ],
+  questions: [
+    Q('kavram', 1, 'Hata ölçütü olarak konumların düz ortalaması neden kullanılamaz? Bir örnek dizi vererek göster.', {
+      solution: ['Robot çizginin iki yanına eşit savrulursa artı ve eksi okumalar birbirini siler.', 'Örnek: 2, −2, 2, −2. Düz ortalama 0, kare ortalama 4.', 'Düz ortalamaya göre bu robot kusursuzdur; gerçekte çizgiyi kaybetmek üzeredir.'],
+      answer: 'Artı ile eksi silişir; 2, −2, 2, −2 dizisinde ortalama 0 ama kare ortalama 4’tür.',
+    }),
+    Q('hesap', 1, 'Bir turda altı okuma yapıldı: **0, 1, 2, 1, 0, −2**. Hata (kare ortalama) kaçtır? Karekökü ne anlama gelir?', {
+      solution: ['Kareler: 0 + 1 + 4 + 1 + 0 + 4 = 10.', `hata = 10 / 6 ≈ ${f(10 / 6)}.`, `Karekökü ≈ ${f(Math.sqrt(10 / 6))}: sapmanın karekök ortalaması, sensör aralığı biriminde. 1,6 cm aralıkla ≈ ${f(1.6 * Math.sqrt(10 / 6), 1)} cm.`],
+      answer: `≈ ${f(10 / 6)}; karekökü ≈ ${f(Math.sqrt(10 / 6))} birim`,
+      // bağımsız yol: varyans + ortalamanın karesi
+      verify: [[10 / 6, (() => { const a = [0, 1, 2, 1, 0, -2]; const m = a.reduce((x, y) => x + y) / 6; return a.reduce((s, v) => s + (v - m) ** 2, 0) / 6 + m * m; })(), 0.001]],
+    }),
+    Q('hesap', 2, `K = {40, 0} ve dK = {10, 100} ile başlandı. Tur hataları sırayla **${AY_Q1.map((v) => f(v)).join('; ')}**. Denenen KP / KD çiftlerini yaz; altıncı turda ne denenir?`, {
+      given: ['ilk tur yalnız ölçülür', 'iyi: × 1,3; ikisi de kötü: × 0,5'],
+      solution: ['1. tur 40/0 → 0,50.', '2. tur 50/0 → 0,40: iyi. KP adımı 13, sıra KD.', '3. tur 50/100 → 0,45: kötü. KD zaten 0’dan geldi (eski = 0), azaltma denenmez. KD = 0, adımı 50, sıra KP: 50 + 13 = 63.', '4. tur 63/0 → 0,48: kötü. Azalt: 50 − 13 = 37.', '5. tur 37/0 → 0,20: iyi. KP = 37 kalır, adımı 16,9. Sıra KD: 0 + 50.'],
+      answer: `${AY_S1.slice(0, 5).map((k) => k.map((v) => f(v, 0)).join('/')).join(' → ')}; altıncı turda ${AY_S1[5].map((v) => f(v, 0)).join('/')}`,
+      verify: [[AY_S1[4][0], 37, 0.001], [AY_S1[5][1], 50, 0.001], [AY_S1[3][0], 63, 0.001]],
+    }),
+    Q('hesap', 2, `Bir tur **${f(AY.tur, 1)} s** sürüyor. İki kazancın adımı 20 ve 200. İkisi de başlangıç değerinin **1/16’sının** altına inene dek aranacak ve hiçbir deneme tutmayacak. En çok kaç tur ve kaç dakika gerekir?`, {
+      given: ['başarısız deneme: 2 tur, adım × 0,5'],
+      solution: ['0,5ⁿ < 1/16 → n = 5 (n = 4’te tam 1/16’dır, altına inmez).', 'Kazanç başına 5 · 2 = 10 tur, ikisi için 20 tur; ilk ölçüm turuyla 21.', `21 · ${f(AY.tur, 1)} ≈ ${f(21 * AY.tur, 0)} s ≈ ${f((21 * AY.tur) / 60, 1)} dakika.`],
+      answer: `21 tur, ≈ ${f((21 * AY.tur) / 60, 1)} dakika`,
+      // bağımsız yol: twiddle'ı hep kötüleşen hatayla çalıştırıp turları say
+      verify: [[(() => { let n = 1; for (; n < 60; n++) { const r = twiddle23([100, 1000], [20, 200], Array.from({ length: n }, (_, i) => 1 + i)); if (r.dK[0] < 20 / 16 && r.dK[1] < 200 / 16) break; } return n; })(), 21, 0.001]],
+    }),
+    Q('hesap', 2, `Hiç ayar değişmeden atılan iki turda hata **${f(AY.bos[0][2], 3)}** ve **${f(AY.bos[1][2], 3)}** ölçüldü. Fark yüzde kaç? KD’yi 200’den 460’a çıkarınca hata ${f(AY.b18[3][2], 3)}’den ${f(AY.b18[4][2], 3)}’e indi. Bu iyileşmeye güvenir misin?`, {
+      solution: [`Oynama: (${f(AY.bos[0][2], 3)} − ${f(AY.bos[1][2], 3)}) / ${f(AY.bos[0][2], 3)} ≈ %${f(100 * (1 - AY.bos[1][2] / AY.bos[0][2]), 1)}.`, `İyileşme: (${f(AY.b18[3][2], 3)} − ${f(AY.b18[4][2], 3)}) / ${f(AY.b18[3][2], 3)} ≈ %${f(100 * (1 - AY.b18[4][2] / AY.b18[3][2]), 1)}.`, 'İkisi aynı büyüklükte: iyileşme ölçümün kendi oynamasından ayırt edilemez.', 'Güvenmek için aynı ayarla birkaç tur atıp ortalamaları karşılaştır.'],
+      answer: `%${f(100 * (1 - AY.bos[1][2] / AY.bos[0][2]), 0)} oynama var; %${f(100 * (1 - AY.b18[4][2] / AY.b18[3][2]), 0)} iyileşme güvenilir değil.`,
+      // bağımsız yol: oranların logaritması
+      verify: [[1 - AY.bos[1][2] / AY.bos[0][2], 1 - Math.exp(Math.log(AY.bos[1][2]) - Math.log(AY.bos[0][2])), 0.001]],
+    }),
+    Q('hesap', 3, 'Hata, tek bir kazanç için **h(K) = (K − 70)² / 1000 + 0,1** olsun. K = 40, adım 20 ile başla; yalnız bu kazancı ara. Beş denemeden sonra K ve hata kaç olur?', {
+      hint: 'Önce h(40)’ı bul. Her denemede h’yi hesapla, karşılaştır, adımı güncelle.',
+      solution: ['h(40) = 0,9 + 0,1 = 1,0.', '1. deneme K = 60: h = 0,2. İyi, adım 26.', '2. deneme K = 86: h = 0,356, kötü. 3. deneme K = 60 − 26 = 34: h = 1,396, kötü. K = 60, adım 13.', '4. deneme K = 73: h = 0,109. İyi, adım 16,9.', '5. deneme K = 89,9: h ≈ 0,496, kötü. En iyi K = 73 kalır.', 'Çukurun dibi K = 70’ti; beş denemede 3 birim yanına gelindi.'],
+      answer: 'K = 73, hata ≈ 0,109',
+      // bağımsız yol: tek kazançlı aramayı çalıştır
+      verify: [[(() => { const h = (k) => (k - 70) ** 2 / 1000 + 0.1; let [K, d, en, n] = [40, 20, h(40), 0]; while (n < 5) { n++; if (h(K + d) < en) { K += d; en = h(K); d *= 1.3; continue; } if (n >= 5) break; n++; if (h(K - d) < en) { K -= d; en = h(K); d *= 1.3; } else d *= 0.5; } return K; })(), 73, 0.001], [3 ** 2 / 1000 + 0.1, 0.109, 0.001]],
+    }),
+    Q('yorum', 2, `KP = 200, KD = 0 ile başlayan robotun ilk beş turunda hata: ${AY.b200.map((q) => f(q[2], 3)).join('; ')}. İkinci ve üçüncü turda neler oldu? Dördüncü turdaki düşüş sana robot hakkında ne söyler?`, {
+      solution: ['2. tur KP = 220: hata büyüdü. 3. tur KP = 180: yine başlangıçtan büyük. Robot KP = 200’e döndü, adımı 10’a indi.', '4. turda sıra KD’ye geldi: KD = 200 hatayı yaklaşık onda birine indirdi.', 'Demek ki sorun KP’nin büyüklüğü değil, sönüm eksikliğiydi: robot salınıyordu, D terimi frenledi.'],
+      answer: 'İki KP denemesi başarısız oldu ve geri alındı; asıl eksik D terimiydi.',
+    }),
+    Q('yorum', 3, 'Bir öğrenci denemeyi tur yerine **7 saniye** yapmış. Pist 14 saniyede dönülüyor; yarısı düz, yarısı virajlı. Robot hangi hatalı kararı sistemli olarak verir?', {
+      solution: ['Denemeler sırayla düz ve virajlı yarıya denk gelir.', 'Düzlükte her ayarın hatası küçüktür. enIyi düzlükte ölçülen küçük değere iner.', 'Virajlı yarıda yapılan deneme daha iyi bir ayar olsa bile bu değerin altına inemez ve geri alınır.', 'Düzlüğe denk gelen deneme ise ayar kötü olsa da tutulabilir. Kararı kazanç değil, pistin o yarısı verir.'],
+      answer: 'Virajdaki iyi ayarları geri alır, düzlükteki sıradan ayarları tutar.',
+    }),
+    Q('turetme', 3, 'İki yön de başarısız olduğunda adım 0,5 ile, başarıda 1,3 ile çarpılıyor. Uzun bir aramada başarıların payı p ise adımın küçülmesi için p hangi değerin altında olmalı?', {
+      hint: 'n kararda çarpan 1,3^(p·n) · 0,5^((1−p)·n) olur. 1’den küçük olsun.',
+      solution: ['Logaritma al: p · ln 1,3 + (1 − p) · ln 0,5 < 0.', 'p · 0,262 < (1 − p) · 0,693 → p < 0,693 / (0,262 + 0,693).', `p < ${f(AY_P)}.`, 'Arama en iyiye yaklaşınca başarı payı düşer; adım kendiliğinden küçülür ve arama incelir.'],
+      answer: `p < ≈ ${f(AY_P)}`,
+      verify: [[1.3 ** AY_P * 0.5 ** (1 - AY_P), 1, 0.001]],
+    }),
+    Q('kod', 2, '`degerlendir(hata)` içinde `iyi` hesaplandıktan sonraki dört dalı yaz: ilk tur, iyi, azaltmayı dene, geri al. `siradaki()` hazır.', {
+      solution: ['İlk tur: `if (asama < 0) siradaki();`', 'İyi: `else if (iyi) { dK[hangi] *= 1.3; siradaki(); }`', 'Azalt: `else if (asama == 0 && eski > 0) { K[hangi] = max(eski - dK[hangi], 0.0); asama = 1; }`', 'Geri al: `else { K[hangi] = eski; dK[hangi] *= 0.5; siradaki(); }`', 'Azaltma dalında siradaki() çağrılmaz: aynı kazancın ikinci denemesi bir tur ölçülecek.'],
+      answer: 'Dört dallı if zinciri; yalnız azaltma dalında sıra değişmez.',
+    }),
+    Q('kod', 2, 'Arama ne zaman bitsin? İki adım da küçülünce aramayı durduran, sonucu bir kez yazan ve robotu bulunan ayarla sürmeye devam ettiren kodu ekle.', {
+      solution: ['Genel değişken: `bool bitti = false;`', 'degerlendir’in başında: `if (bitti) return;`', 'Sonunda: `if (dK[0] < 2 && dK[1] < 20) { bitti = true; K[hangi] = eski; Serial.print("SON KP="); Serial.print(K[0]); Serial.print(" KD="); Serial.println(K[1]); }`', '`K[hangi] = eski`: siradaki() yeni bir deneme değeri yazmıştı; denenmemiş değerle değil bilinen iyi değerle sürülür.', 'loop değişmez; K dizisi artık sabit kalır.'],
+      answer: 'İki adım da küçülünce `bitti = true`; denenmemiş değer eski ile geri alınır.',
+    }),
+    Q('tasarim', 3, 'Bir drone’un yükseklik denetimini (KP, KI, KD) kendi kendine ayarlayacak bir düzen tasarla. Deneme nasıl yapılır, hata nasıl ölçülür, hangi güvenlik sınırlarını koyarsın?', {
+      solution: ['Deneme: 1 m’de as, hedefi 1,5 m yap, 5 saniye bekle, geri in. Her denemede aynı basamak.', 'Ölçüt: hatanın kare ortalaması + aşmanın iki katı. Aşma tavana çarpma demektir.', 'Sıra: KP → KD → KI. KI en son, çünkü yavaş etki eder.', 'Sınırlar: kazançların alt ve üst sınırı; yükseklik 0,3–2,5 m dışına çıkarsa deneme iptal, bilinen iyi ayara dön ve in.', 'Pil: her denemede gerilimi yaz; %20’nin altında arama durur.', 'Başlangıç: elle bulunmuş, uçabilen bir ayar. Havada sıfırdan arama yapılmaz.', 'Değerlendirme: yinelenebilir deneme, tek sayılık ölçüt, güvenli geri dönüş, sınırlar.'],
+      answer: 'Aynı basamak hedefle deneme, aşmayı cezalandıran ölçüt, kazanç ve yükseklik sınırları, iyi ayara otomatik dönüş.',
+    }),
+  ],
+};
+
 export default {
   level: 20,
-  lessons: [L_MOTOR, L_ENKODER, L_PID, L_KOL, L_DENGE, L_SUMO, L_LABIRENT, L_ENGEL, L_KORIDOR, L_KONVOY, L_ODOMETRI, L_PARK, L_JIRO, L_ISIK, L_SUPURGE, L_HIZ, L_DUVAR, L_PROFIL, L_IZGARA, L_ROTA, L_FARE],
+  lessons: [L_MOTOR, L_ENKODER, L_PID, L_KOL, L_DENGE, L_SUMO, L_LABIRENT, L_ENGEL, L_KORIDOR, L_KONVOY, L_ODOMETRI, L_PARK, L_JIRO, L_ISIK, L_SUPURGE, L_HIZ, L_DUVAR, L_PROFIL, L_IZGARA, L_DURUM, L_ROTA, L_FARE, L_TWIDDLE],
 };

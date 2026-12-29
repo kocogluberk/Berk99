@@ -132,15 +132,17 @@ export const OLC = {
   // dip/tepe: KD = 0 izinde uzaklığın en küçük ve en büyük olduğu anlar (s); vDalga: o bölümde ortalama hız (cm/s)
   duvar: { rms: { 0: 7.71, 90: 5.27, 200: 4.57, 300: 3.79, 450: 2.51, 600: 1.15, 850: 2.46 }, dip: 8.24, tepe: 9.24, vDalga: 38.8 },
   // cetvel pisti: durma hatası err (cm, + aştı) ve durma süresi t (s). ani: profilsiz; i45: ilk çözüm (İVME 45, KS 45, KV 2,75, KP 9); i…: ivme; k10: KS = 10
-  profil: { ani: { err: 5.08, t: 4.91 }, i45: { err: 0.92, t: 5.4 }, i25: { err: -1.67, t: 6.18 }, i100: { err: 4.99, t: 5.11 }, i200: { err: 5.9, t: 5.01 }, k10: { err: -2.95, t: 5.4 }, k10i100: { err: 1.11, t: 5.11 }, k10i200: { err: 2.22, t: 5.01 }, proje: { err: 0.34, t: 5.53 } }, // proje: KS 56, KV 1,6, İVME 45
+  profil: { ani: { err: 5.29, t: 4.92 }, i45: { err: 0.71, t: 5.39 }, i25: { err: -1.86, t: 6.19 }, i100: { err: 4.72, t: 5.11 }, i200: { err: 5.6, t: 5 }, k10: { err: -3.16, t: 5.39 }, k10i100: { err: 0.82, t: 5.11 }, k10i200: { err: 1.93, t: 5 }, proje: { err: 0.11, t: 5.52 } }, // proje: KS 56, KV 1,6, İVME 45
   // izgara pisti: blok: kavşakta durarak bir aralık (s), akiciBlok: durmadan; donus: 90° dönüşün eklediği süre; sure/akici: görev süresi; cevre: çevre turu (14 aralık)
-  izgara: { blok: 1.12, akiciBlok: 0.9, donus: 0.67, sure: 27.12, akici: 24.92, cevre: 20.16 },
+  izgara: { blok: 1.12, akiciBlok: 0.9, donus: 0.63, sure: 27.12, akici: 24.92, cevre: 20.16 },
   // mikro fare: h1/h2 hücre sayısı, kesif/hizli tur süreleri (s), guvenli: bakarak ve PWM 255 ile hızlı tur; duz: bir düz hücre, donus: 90° dönüşün eklediği süre, d1: keşifteki dönüş sayısı
-  fare: { h1: 22, h2: 10, kesif: 35.33, hizli: 14.55, guvenli: 13.66, duz: 1.07, donus: 0.81, d1: 14 },
+  fare: { h1: 22, h2: 10, kesif: 35.25, hizli: 14.58, guvenli: 13.71, duz: 1.07, donus: 0.81, d1: 14 },
   // rota pisti: bakış uzaklığı (cm) → sapmanın karekök ortalaması err, en büyüğü max (cm), varış t (s). 6 cm'de robot bir çember çizer, hedefe varamaz
-  rota: { 10: { err: 1.1, max: 2.71, t: 10.6 }, 15: { err: 1, max: 2.89, t: 10.55 }, 22: { err: 1.36, max: 4.41, t: 10.48 }, 30: { err: 2.02, max: 5.51, t: 10.42 }, 45: { err: 5.16, max: 12.18, t: 10.06 } },
+  rota: { 10: { err: 1.12, max: 3.14, t: 10.6 }, 15: { err: 1.02, max: 3.04, t: 10.55 }, 22: { err: 1.34, max: 4.32, t: 10.48 }, 30: { err: 2.01, max: 5.54, t: 10.42 }, 45: { err: 5.17, max: 12.25, t: 10.05 } },
   // teslimat pisti: gecis: durum geçişleri (s) — ilk sekizi; sure: görev süresi; ihlal/carp: yaya ve ışık geçişi yokken ilk ihlal ve ilk çarpma anı; yolu: görevde gidilen yol (cm)
   durum: { gecis: [[1.12, 'ISTASYON'], [3.12, 'SUR'], [6, 'ISIK'], [10.04, 'SUR'], [13.04, 'YAYA'], [18.08, 'SUR'], [21.6, 'ISTASYON'], [23.6, 'SUR']], sure: 48.3, ihlal: 6.6, carp: 9.68, yolu: 1122 },
+  // ayar pisti: her satır bir tur [KP, KD, hata, HUD tur sapması (cm)]. bos: karar yok; b18 / b200 / b120: başlangıç KP'si; takil: geri alma dalı yokken KP 200'den başlayınca
+  ayar: { bos: [[18, 0, 1.502, 2.77], [18, 0, 1.442, 2.5]], b18: [[18, 0, 1.502, 2.77], [38, 0, 0.251, 0.78], [38, 200, 0.162, 0.62], [64, 200, 0.057, 0.34], [64, 460, 0.055, 0.34]], b200: [[200, 0, 0.553, 1.18], [220, 0, 0.598, 1.24], [180, 0, 0.593, 1.22], [200, 200, 0.058, 0.21], [210, 200, 0.011, 0.14]], takil: [[200, 0, 0.553, 1.18], [220, 0, 0.598, 1.24], [220, 0, 0.601, 1.19]], tur: 13.7 },
 };
 const virg = (v, d = 1) => v.toFixed(d).replace('.', ',').replace('-', '−'); // Türkçe ondalık virgül
 /** Proje kodunda parça değiştir. Parçaların yerinde olduğunu tests/lessons-l20b.test.js denetler. */
@@ -255,6 +257,64 @@ const DURUM_ASIM = edit(
       }
       if (onUzak > 35 && t - giris > 500) gec(SUR);`],
 );
+
+// --- 20.23
+export const D23 = { KP: 18, KD: 0, dKP: 20, dKD: 200, BUYUT: 1.3, KUCULT: 0.5, KP2: 200 }; // KP2: ikinci görevin başlangıcı
+/** Twiddle'ın kararları (ROBOT2_CODE.ayar ile aynı mantık): her turun hatasına göre denenen [KP, KD] sırası ve son adımlar. */
+export function twiddle23(K0, dK0, hatalar) {
+  const K = [...K0];
+  const dK = [...dK0];
+  const denenen = [];
+  let [enIyi, hangi, eski, asama] = [Infinity, 1, 0, -1];
+  const siradaki = () => {
+    hangi = 1 - hangi;
+    asama = 0;
+    eski = K[hangi];
+    K[hangi] = eski + dK[hangi];
+  };
+  for (const h of hatalar) {
+    denenen.push([...K]);
+    const iyi = h < enIyi;
+    if (iyi) enIyi = h;
+    if (asama < 0) siradaki();
+    else if (iyi) {
+      dK[hangi] *= D23.BUYUT;
+      siradaki();
+    } else if (asama === 0 && eski > 0) {
+      K[hangi] = Math.max(eski - dK[hangi], 0);
+      asama = 1;
+    } else {
+      K[hangi] = eski;
+      dK[hangi] *= D23.KUCULT;
+      siradaki();
+    }
+  }
+  return { denenen, sonraki: [...K], dK, enIyi };
+}
+const AYAR = line(pin(ROBOT2_CODE.ayar, { HIZ: 130 }), ['float K\\[\\] =', 'float K[] = {18, 0};                    // KP, KD: bilerek kötü başlangıç'], ['float dK\\[\\] =', 'float dK[] = {20, 200};                 // ilk adımlar']);
+const AYAR_GERI = `  } else if (asama == 0 && eski > 0) {  // artırmak yaramadı: azaltmayı dene
+    K[hangi] = max(eski - dK[hangi], 0.0);
+    asama = 1;
+  } else {                              // ikisi de yaramadı: eski değere dön, adımı küçült
+    K[hangi] = eski;
+    dK[hangi] *= 0.5;
+    siradaki();
+  }
+`;
+const AYAR_ILERI = `  if (asama < 0) siradaki();            // ilk tur: karşılaştırılacak hata belli oldu
+  else if (iyi) {                       // işe yaradı: tut, adımı büyüt
+    dK[hangi] *= 1.3;
+    siradaki();
+`;
+const AYAR_TUT = edit(AYAR, [AYAR_GERI, `  }
+  // TODO: hata azalmadıysa önce azaltmayı dene, o da olmazsa eski değere dön
+`]);
+const AYAR_STUB = edit(AYAR_TUT, [`${AYAR_ILERI}  }
+  // TODO: hata azalmadıysa önce azaltmayı dene, o da olmazsa eski değere dön
+`, `  // TODO: ilk turdan sonra (asama < 0) sıradaki kazancı dene;
+  // hata azaldıysa adımı 1,3 kat büyüt ve sıradakine geç
+`]);
+const AYAR_200 = line(AYAR, ['float K\\[\\] =', 'float K[] = {200, 0};                   // KP, KD: bu kez fazla büyük']);
 
 export const L20 = [
   // ------------------------------------------------------------------ 20.1
@@ -847,5 +907,34 @@ export const L20 = [
     ],
     summary: ['Bir hücrenin dört duvarı bir baytın dört bitidir: `|=` ile yaz, `&` ile oku.', 'Taşma: hedefe 0 yaz, kuyrukla dalga dalga yayıl, duvardan geçme. Çıkan sayı en kısa uzaklıktır.', 'Robot hep daha küçük sayıya gider; yeni duvar görünce harita yeniden hesaplanır.', 'Bilinmeyen kenar açık sayılır: bu iyimserlik robotu denemeye götürür.'],
     further: 'Hedefe varınca durmak yerine geri dönerken de keşfet: hedefi (0,0) yap ve aynı `tur()` işlevini kullan. Haritada kaç hücre daha görülüyor? Sonra uzaklığa dönüş cezası ekle: az dönen yol, biraz uzun olsa da daha hızlı olabilir.',
+  },
+
+  // ------------------------------------------------------------------ 20.23 kendi kendine PID ayarı
+  {
+    id: 'l20-twiddle',
+    level: 20,
+    title: '20.23 Kendi kendine PID ayarı: twiddle',
+    tagline: 'Hatayı tek sayıya indir, kazancı dene, iyiyse tut',
+    duration: '50 dk',
+    parts: ['Arduino Uno', 'L298N', '2 × TT motor', '5’li çizgi dizisi (TCRT5000)'],
+    goals: ['Bir turun hatasını tek bir sayıyla ölçmek', 'Kazançları sırayla deneyip iyi olanı tutmak', 'Yaramayan denemeyi geri almak ve adımı küçültmek', 'Bulunan ayarın neden “en iyi” olmayabileceğini açıklamak'],
+    setup: () => withProjectCode('Kendi kendine PID', AYAR_STUB),
+    setupText: 'Robot çizgiyi PD ile izliyor ama kazançları kötü: **KP = 18, KD = 0**. Her turun sonunda hatasını hesaplayıp seri monitöre yazıyor. Kodda **eksik**: bu sayıyla hiçbir şey yapmıyor, kazançlar hiç değişmiyor.',
+    world: { robot: 'ayar' },
+    steps: [
+      { text: 'Robot dünyasında kendi kendine ayar pistini seç ve başlat. İki tur bekle: seri monitördeki **hata** ikinci turda da neredeyse aynıdır.', check: (x) => { const L = robotStats()?.lapRms || []; return onTrack('ayar') && L.length >= 2 && L[1] > 0.8 * L[0] && serialHas(x, 'hata='); }, why: 'Aynı kazanç, aynı viraj, aynı hata. Ölçmek tek başına bir şeyi düzeltmez; ölçüme göre bir şey değiştirmek gerekir.' },
+      { kind: 'calc', text: 'Bir turda beş konum okundu: **2, −1, 0, 1, −2**. Hata ölçütü okumaların karelerinin ortalamasıdır. Kaçtır?', unit: '', answer: 2, tol: 0.01, why: '(4 + 1 + 0 + 1 + 4) / 5 = 10 / 5 = 2. Kare almazsan artı ile eksi birbirini siler ve ortalama 0 çıkar.' },
+      { text: '**Kod görevi:** `degerlendir` içinde kararı yaz. İlk turdan sonra (`asama < 0`) `siradaki()` çağrılsın. Sonraki turlarda hata azaldıysa adım **1,3** kat büyüsün ve sıradaki kazanca geçilsin. Tur hatası ilk turun **%40’ının** altına insin.', hint: '`if (asama < 0) siradaki();` ve altına `else if (iyi) { dK[hangi] *= 1.3; siradaki(); }`', code: true, solution: AYAR_TUT, check: (x) => { const L = robotStats()?.lapRms || []; return onTrack('ayar') && L.length >= 2 && Math.min(...L) < 0.4 * L[0] && serialHas(x, 'KP=38') && noError(x); }, why: 'siradaki() öbür kazancı seçer, eski değerini saklar ve bir adım artırır. İkinci turda KP 38 olur.' },
+      { kind: 'predict', text: 'Bu kod **KP = 200** ile başlasaydı ve ilk deneme (KP = 220) hatayı **büyütseydi** ne olurdu?', options: ['KP kendiliğinden 200’e dönerdi', 'KP 220’de takılır, bir daha hiçbir şey denenmezdi', 'Robot dururdu', 'KD denenmeye başlanırdı'], answer: 1, why: 'Kodda yalnız “iyi” dalı var. Kötü sonuçta ne geri alma ne yeni deneme yapılır; sonraki turlar hep aynı kötü ayarla geçer.' },
+      { kind: 'calc', text: 'KP’nin adımı **20**. Bir deneme işe yaradı (× 1,3), bir sonraki hiç yaramadı (× 0,5). Adım kaç oldu?', unit: '', answer: 13, tol: 0.01, why: '20 · 1,3 · 0,5 = 13. İşe yarayan yönde adım büyür, yaramayınca arama daralır.' },
+      { text: '**Kod görevi:** başlangıcı `K[] = {200, 0}` yap ve geri alma dallarını yaz: artırmak yaramadıysa **azaltmayı** dene (0’ın altına inmesin); o da yaramadıysa **eski değere dön**, adımı yarıya indir, sıradakine geç. Tur hatası ilk turun **%40’ının** altına insin.', hint: '`else if (asama == 0 && eski > 0) { K[hangi] = max(eski - dK[hangi], 0.0); asama = 1; }` ve `else { K[hangi] = eski; dK[hangi] *= 0.5; siradaki(); }`', code: true, solution: AYAR_200, check: (x) => { const L = robotStats()?.lapRms || []; return onTrack('ayar') && L.length >= 4 && Math.min(...L) < 0.4 * L[0] && serialHas(x, 'KP=200.0 KD=0') && serialHas(x, 'KP=180.0 KD=0') && noError(x); }, why: 'KP’yi artırmak da azaltmak da kötüleştirdi; robot 200’e döndü ve KD’yi denedi. Asıl eksik olan KD imiş.' },
+    ],
+    quiz: [
+      { q: 'Neden her deneme tam bir tur sürüyor?', options: ['Pil dolsun diye', 'Her deneme aynı virajları görsün, hatalar karşılaştırılabilsin diye', 'Kod daha kısa olsun diye', 'Motorlar soğusun diye'], answer: 1, explain: 'Düzlükte ölçülen hata ile virajda ölçülen hata karşılaştırılamaz. Koşullar aynı olmalıdır.' },
+      { q: '`eski` değişkeni neden gerekli?', options: ['Hız için', 'Deneme yaramayınca dönülecek değer bilinsin diye', 'Seri monitör için', 'Gerekli değil'], answer: 1, explain: 'Değer 0’a kırpılmış olabilir; geri alırken adım eklemek eski değeri vermez. Sakladığın değere dönmek her zaman doğrudur.' },
+      { q: 'Twiddle bittiğinde bulunan ayar kesin olarak en iyisi midir?', options: ['Evet, her zaman', 'Hayır; yalnız komşu denemelerin daha iyi olmadığı bir noktadır', 'Hayır, rastgele bir noktadır', 'Evet, KD > 0 ise'], answer: 1, explain: 'Bu bir yerel en iyidir. Başka bir başlangıç daha iyi bir ayar bulabilir.' },
+    ],
+    summary: ['Hata ölçütü: konumun karesinin tur boyunca ortalaması.', 'Her deneme aynı turda yapılır; yoksa karşılaştırma yanıltır.', 'İyi deneme tutulur ve adım büyür; kötü deneme geri alınır ve adım küçülür.', 'Sonuç yerel bir en iyidir, pist ve hız değişince yeniden aranır.'],
+    further: 'Bulunan kazançları EEPROM’a yaz; robot bir sonraki açılışta oradan başlasın. Sonra HIZ’ı üçüncü kazanç olarak ekle ve ölçütü değiştir: hata + 0,05 · tur süresi.',
   },
 ];

@@ -14,4 +14,6 @@ for (const [track, secs, note] of [
   test(`${track}: ${note}`, () => {
     const x = solve(track, secs);
     assert.ok(x.w.done(), JSON.stringify(x.w.stats).slice(0, 400));
+    // ışık en az bir kez robotu durdurmalı, yoksa proje kuralı hiç göstermez
+    if (track === 'trafik') assert.ok(x.w.stats.lapTimes[0] > x.w.stats.lapTimes[1] + 1 && x.serial().includes('DUR'), 'ilk turda kırmızıya denk gelmedi');
   });

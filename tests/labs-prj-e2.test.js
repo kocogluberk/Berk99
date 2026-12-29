@@ -56,6 +56,14 @@ function kos(name, sn, { until, kod = [] } = {}) {
 }
 const yazdi = (re) => (x) => re.test(x.serial().at(-1) || '');
 const durdu = (x) => x.w.stats.still > 0.2;
+/** Sert ivmeli koşu: görev tamamlanmamalı; robotun başlangıçtan uzaklığı (cm) */
+const ivmeli = (k) => {
+  assert.ok(!k.x.w.done(), 'IVME = 200 ile görev tamamlanmamalı');
+  return k.x.w.robot.x - k.x.w.track.start.x;
+};
+
+/** Adanın üst ve sol duvarı boyunca (köşelerden uzakta) sağ sonarın duvara uzaklığı (cm) */
+const duz = (k) => k.iz.flatMap(({ x, z }) => (z < -45 && x > -40 && x < 50 ? [-46 - z] : x < -65 && z > -20 && z < 30 ? [-66 - x] : []));
 
 // sn: en uzun koşu · until: ne zaman bitsin (yoksa görev tamamlanınca) · yarim: görev bitmeden kesilir · olc: satır → ölçülen
 const M = {
@@ -72,12 +80,13 @@ const M = {
   },
   'Yamuk hız profili: 200 cm’de tam dur': {
     sn: 8,
-    olc: (k) => ({
+    olc: (k, name) => ({
       'Sabit bölümde hız': ort(k.ara(2.6, 4.6).map((r) => r.v)),
       'Plan − ölçülen yol (sabit bölüm)': ort(k.seri(2, 4.7).map((s) => s.split(',')).map(([plan, olculen]) => plan - olculen)),
       'Durma anı': k.st.time - k.st.still,
       'Durduğu yer (bilgi satırında Mesafe)': k.x.w.robot.x - k.x.w.track.start.x,
       'Sol enkoder sayısı': Math.floor(k.parca('wheelenc')[0].encEdges / 2),
+      'IVME = 200 iken durduğu yer': ivmeli(kos(name, 9, { until: durdu, kod: [['IVME = 45', 'IVME = 200']] })),
     }),
   },
   'Kalemli robot: komut listesiyle ev çiz': {
@@ -119,6 +128,8 @@ const M = {
       'En yüksek hız': k.tepe,
       'Alınan yol': k.yol,
       'Turu bitirme süresi': k.st.time,
+      'Düz duvarda en küçük uzaklık': Math.min(...duz(k)),
+      'Düz duvarda en büyük uzaklık': Math.max(...duz(k)),
     }),
   },
   'Depo robotu: istasyon say ve sipariş taşı': {
@@ -154,17 +165,17 @@ const M = {
     },
   },
   'İtfaiye robotu: mumu bul ve söndür': {
-    sn: 30,
-    until: yazdi(/Sönen mum: 1/), // bütün satırlar ilk mumdan; öbür mumların araması rastgele ve uzun
-    yarim: true,
+    sn: 60,
     olc: (k) => {
       const t = k.an(/SONDUR/);
+      assert.equal(k.st.collisions, 0, 'robot muma ya da duvara çarptı');
       return {
         'Ararken düz gidiş hızı': k.tepe,
         'Aleve yaklaşırken hız': k.ara(0, t - 0.05).at(-1).v,
         'Dururken ön sonar (ilk mum)': k.anda(t + 0.4).on,
         'SONDUR ile “Sönen mum” arası': k.an(/Sönen mum: 1/) - t,
         'Fan gerilimi': k.anda(t + 0.4).fan,
+        'Üç mumun toplam süresi': k.st.time,
       };
     },
   },
@@ -181,10 +192,13 @@ const M = {
   },
   'Kendi kendine PID ayarı (twiddle)': {
     sn: 60,
+    until: (x) => x.serial().length >= 4,
     olc: (k) => {
       const d = k.seri().map((s) => [...s.matchAll(/=([\d.]+)/g)].map((m) => +m[1])); // [KP, KD, hata]
       return {
         'Birinci denemenin hatası (KP 18, KD 0)': d[0][2],
+        'İkinci denemenin hatası (KP 38, KD 0)': d[1][2],
+        'Üçüncü denemenin hatası (KP 38, KD 200)': d[2][2],
         'Dördüncü denemedeki KP': d[3][0],
         'İkinci turun süresi': k.st.lapTimes[1],
         'İlk turun hatası': k.st.lapRms[0],
@@ -213,6 +227,7 @@ const M = {
         'Durakta bekleme': k.an(/SUR/) - k.an(/ISTASYON/),
         'Yaya önünde ön sonar': k.anda(yaya + 1).on,
         'Yaya çekilince yola çıkma anı': k.an(/SUR/, yaya),
+        'Işıkta yola çıkma anı (birinci tur)': k.an(/SUR/, k.an(/ISIK/)),
         'Işıkta yola çıkma anı (ikinci tur)': k.an(/SUR/, k.an(/ISIK/, yaya)),
       };
     },

@@ -6,6 +6,8 @@ import LABS from '../src/labs/les-g.js';
 import { labNumber } from '../src/labs/num.js';
 import { PRESETS } from '../src/drone/catalog.js';
 import { MISSIONS, MissionRun } from '../src/drone/mission.js';
+import { PROJECTS as DRONE2, CF_CODE, MX_CODE } from '../src/presets-drone2.js';
+import { Simulation } from '../src/sim/simulation.js';
 
 /** Kodda parça değiştir; parça yoksa test düşer. */
 const degis = (code, ...pairs) => pairs.reduce((s, [a, b]) => {
@@ -18,6 +20,27 @@ function mis(id, edit = (s) => s) {
   const run = new MissionRun(PRESETS.fs5, id, edit(MISSIONS[id].code));
   while (!run.result && run.t < 300) run.step(0.1);
   return { run, result: run.result, out: run.serial.map((q) => q.text) };
+}
+
+/** Masa projesi: kod ve potlar verilir; run(s) çalıştırır, out() seri satırları döndürür */
+function masa(name, { code, pots = {} } = {}) {
+  const c = DRONE2.find((p) => p.name.startsWith(name)).build();
+  const uno = c.components.find((x) => x.type === 'uno');
+  if (code) uno.props.code = code;
+  for (const [ad, v] of Object.entries(pots)) c.components.find((x) => x.label === ad).props.position = v;
+  const sim = new Simulation(c);
+  const k = {
+    c,
+    sim,
+    run(s) {
+      for (let i = 0; i < Math.round(s * 60); i++) sim.advance(1 / 60);
+      const err = sim.states.get(uno.id).error;
+      assert.ok(!err, `satır ${err?.line}: ${err?.message}`);
+      return k;
+    },
+    out: () => (sim.states.get(uno.id).serial || []).map(String),
+  };
+  return k;
 }
 
 /** Ders → { 'Ölçüm adı': SI birimli sayı } */
@@ -53,6 +76,78 @@ const M = {
     const a = uc('0.8');
     const b = uc('1.4');
     return { 'Eğrinin uzunluğu (toplam)': a.yol, 'Işığın yanma süresi (HIZ = 0,8)': a.isik, 'Işığın yanma süresi (HIZ = 1,4)': b.isik, 'Ortalama sapma (HIZ = 0,8)': a.e, 'Ortalama sapma (HIZ = 1,4)': b.e };
+  },
+  'l21-gpssiz': () => {
+    const olc = (K) => {
+      const r = mis('kanyon', () => `const float K_YAN = ${K};
+float orta() { float sag = mesafeYon(90), sol = mesafeYon(-90); return (sag - sol) / 2; }
+void setup() {
+  Serial.begin(9600);
+  kalkis(2.5);
+  hizVer(1, 0, 0, 0);
+  while (mesafeYon(90) > 3.9 || mesafeYon(-90) > 3.9) bekle(50);
+  bekle(2500);
+  hizVer(0, 0.5, 0, 0);
+  while (orta() > 0) bekle(50);
+  hizVer(0, 0, 0, 0);
+  bekle(2000);
+  float e0 = orta();
+  bekle(4000);
+  Serial.print("kayma "); Serial.println((orta() - e0) / 4);
+  unsigned long t0 = millis();
+  while (millis() - t0 < 10000) { hizVer(0, constrain(K_YAN * orta(), -0.8, 0.8), 0, 0); bekle(50); }
+  Serial.print("kalan "); Serial.println(orta());
+  in();
+}
+void loop() {}`);
+      const s = r.out.join('');
+      return { b: Number(s.match(/kayma ([-\d.]+)/)[1]), e: Number(s.match(/kalan ([-\d.]+)/)[1]) };
+    };
+    const [a, b, c] = ['0.3', '0.6', '1.2'].map(olc);
+    return { 'Kayma hızı (komut 0)': a.b, 'Ortadan kalan uzaklık (K = 0,3)': a.e, 'Ortadan kalan uzaklık (K = 0,6)': b.e, 'Ortadan kalan uzaklık (K = 1,2)': c.e };
+  },
+  'l21-kural': () => {
+    const dus = (h, sel = 'fs5') => {
+      const run = new MissionRun(PRESETS[sel], 'yasak', `void setup() { hizAyarla(5); kalkis(${h}); bekle(1500); motorKapat(); bekle(9000); } void loop() {}`);
+      while (!run.result && run.t < 100) run.step(0.02);
+      return Number(run.result.text.match(/\(([\d.]+)/)[1]);
+    };
+    return { 'Çarpma hızı (5", 5 m)': dus(5), 'Çarpma hızı (5", 15 m)': dus(15), 'Çarpma hızı (5", 25 m)': dus(25), 'Çarpma hızı (F450, 15 m)': dus(15, 'f450') };
+  },
+  'l21-mikser': () => {
+    const kirpan = degis(MX_CODE,
+      ['  if (enCok - enAz > TAM - BOSTA) olcek = (TAM - BOSTA) / (enCok - enAz);\n', ''],
+      ['  if (taban + enCok * olcek > TAM) taban = TAM - enCok * olcek;       // toplu gazı düşür\n', ''],
+      ['  if (taban + enAz * olcek < BOSTA) taban = BOSTA - enAz * olcek;     // toplu gazı kaldır (airmode)\n', ''],
+      ['round(taban + fark[i] * olcek);', 'constrain(round(taban + fark[i]), BOSTA, TAM);']);
+    const olc = (pots, code) => {
+      const k = masa('Motor mikseri', { code, pots }).run(0.6);
+      const s = k.out().filter((q) => q.startsWith('M1:')).at(-1);
+      return { m: [...s.matchAll(/M\d:(\d+)/g)].map((q) => Number(q[1])), taban: Number(s.match(/taban:(\d+)/)[1]) };
+    };
+    const a = olc({ Gaz: 60, Yatış: 50, Yunuslama: 70, Sapma: 50 });
+    const B = { Gaz: 90, Yatış: 80, Yunuslama: 80, Sapma: 50 };
+    const b = olc(B);
+    const kb = olc(B, kirpan);
+    const c = olc({ Gaz: 8, Yatış: 50, Yunuslama: 100, Sapma: 50 });
+    return { 'M2 PWM (A noktası)': a.m[1], 'M4 PWM (A noktası)': a.m[3], 'Toplu gaz, taban (B noktası)': b.taban, 'M3 ile M1 farkı (B noktası)': b.m[2] - b.m[0], 'M3 ile M1 farkı (B noktası, kırpan kod)': kb.m[2] - kb.m[0], 'Toplu gaz, taban (C noktası)': c.taban };
+  },
+  'l21-fuzyon': () => {
+    const olc = (...e) => {
+      const k = masa('Tümler filtre', { code: degis(CF_CODE, ...e) }).run(30.4);
+      const s = k.out().filter((q) => q.startsWith('RMS')).at(-1);
+      return Object.fromEntries([...s.matchAll(/(\w+)=(-?[\d.]+)/g)].map((q) => [q[1], Number(q[2])]));
+    };
+    const S3 = ['SAPMA = 1.5', 'SAPMA = 3'];
+    const A95 = ['ALFA = 0.98', 'ALFA = 0.95'];
+    const satir = 'aci = ALFA * (aci + jiroHiz * dt) + (1 - ALFA) * ivmeAci;';
+    const a = olc(S3, A95);
+    const b = olc(S3, ['ALFA = 0.98', 'ALFA = 0.99']);
+    const c = olc(S3, A95, [satir, 'aci = ALFA * aci + (1 - ALFA) * ivmeAci;']);
+    const d = olc(S3, ['float jiroAci = 0, aci = 0;', 'const float KI = 0.5;\nfloat sapma = 0;\nfloat jiroAci = 0, aci = 0;'],
+      [satir, 'sapma += KI * (ivmeAci - aci) * dt;\n  aci = ALFA * (aci + (jiroHiz + sapma) * dt) + (1 - ALFA) * ivmeAci;'],
+      ['Serial.println(sqrt(topA / say), 2);', 'Serial.print(sqrt(topA / say), 2); Serial.print(" sapma="); Serial.println(sapma, 2);']);
+    return { 'Yalnız ivmeölçer hatası (RMS)': a.ivme, 'Yalnız jiroskop hatası (RMS, 25–30 s)': a.jiro, 'Tümler filtre hatası, ALFA = 0,95': a.tumler, 'Tümler filtre hatası, ALFA = 0,99': b.tumler, 'Jiroskopsuz ortalama hatası, ALFA = 0,95': c.tumler, 'Öğrenilen jiroskop düzeltmesi': d.sapma };
   },
 };
 

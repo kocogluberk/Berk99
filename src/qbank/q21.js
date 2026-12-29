@@ -1,7 +1,8 @@
 // src/qbank/q21.js — Seviye 21 (Drone) soru bankası.
 // Bütün sayılar aşağıdaki sabitlerden ve küçük hesap fonksiyonlarından üretilir; verify ikinci bir yoldan denetler.
 import { plot } from '../lessons/kit.js';
-import { OLC21, D21H, gsd21, adim21, aralik21, turBoyu21, enYakin21, ikiOpt21 } from '../lessons/l21.js';
+import { CF as CFP, MX as MXP } from '../presets-drone2.js';
+import { OLC21, D21H, gsd21, adim21, aralik21, turBoyu21, enYakin21, ikiOpt21, durus21, vSon21 } from '../lessons/l21.js';
 
 const fmt = (x, d = 2) => x.toFixed(d).replace('.', ',').replace('-', '−');
 /** Tam sayı; beş ve daha çok basamakta binlik boşluğu (29 400). */
@@ -3181,7 +3182,536 @@ const L_EGRI = {
   ],
 };
 
+// ------------------------------------------------------------------ 21.20 GPS'siz uçuş
+const GZ = (() => {
+  const o = OLC21.kanyon;
+  const ort = { sag: 1.7, sol: 3.5, K: 0.8 };
+  ort.e = (ort.sag - ort.sol) / 2;
+  ort.cmd = ort.K * ort.e;
+  const kay = { b: 0.08, K: 0.4 };
+  kay.e = kay.b / kay.K;
+  kay.t = 1 / kay.K;
+  const dv = [1, 2, 4].map((v) => ({ v, g: v * 0.45, f: (v * v) / 4.8, d: durus21(v) }));
+  const psi = 15;
+  const ca = { sag: Math.min(4, 2 / Math.sin(rad(40 + psi))), sol: Math.min(4, 2 / Math.sin(rad(40 - psi))) };
+  ca.w = 22 * (ca.sag - ca.sol);
+  const akis = { h: 2.5, px: 14, dt: 0.02, f: 400 };
+  akis.v = (akis.px / akis.f) * akis.h / akis.dt;
+  const doner = { w: 30, v: 1.6 };
+  doner.R = doner.v / rad(doner.w);
+  return { o, ort, kay, dv, psi, ca, akis, doner };
+})();
+
+const L_GPSSIZ = {
+  id: 'l21-gpssiz',
+  intro: [
+    { h: 'Konum yoksa hız komutu' },
+    { p: 'GPS en az dört uydu ister; kanyonda, tünelde ve bina içinde yeterli uydu görünmez. Drone hızını optik akıştan ve ivmeölçerden kestirir, `hizVer()` ile bir hızı tutar. Hızdaki küçük hata zamanla toplanır: **konum hatası = hız hatası × süre**. Duvar ölçümü bu birikmeyi durdurur.' },
+    { formula: 'yan = K · e,   e = (sağ − sol) / 2        kalan uzaklık = hız hatası / K        zaman sabiti = 1 / K', where: 'e: ortadan uzaklık (m), K: 1/s. Artı değer sağa kaydırır.' },
+    { h: 'Görüş ve hız' },
+    { formula: 'd = v · t_g + v² / (2·a)', where: 'Simülatörde ölçülen: t_g = 0,45 s, a = 2,4 m/s². Duruş yolu, sensörün menzilinden kısa olmalıdır.' },
+    { table: { head: ['Hız (m/s)', 'formül', 'ölçülen duruş yolu'], rows: Object.entries(GZ.o.fren).sort((a, b) => a[0] - b[0]).map(([v, d]) => [fmt(Number(v), 1), `${fmt(durus21(Number(v)))} m`, `${fmt(d)} m`]) } },
+    { p: 'Beş ışın üç karar verir: yanlar (90°) yana kaymayı, çaprazlar (40°) dönüşü, ön ışın ileri hızı belirler.' },
+    { box: 'mistake', text: 'Sıfır hız komutunu “yerinde kal” sanmak, menzil sonundaki 4 m’yi duvar sanmak, işareti ters yazmak, döngüye uzun bekleme koymak.' },
+    { recap: ['Hız komutu yeni komuta kadar sürer.', 'K büyürse kalan uzaklık küçülür, salınım riski artar.', 'Gördüğün yerin içinde durabilmelisin.'] },
+  ],
+  questions: [
+    {
+      kind: 'hesap', diff: 1,
+      q: 'Sağ duvar **1,7 m**, sol duvar **3,5 m**. `K_YAN = 0.8`. Yana kayma komutu kaç m/s’dir, hangi yönedir? Kod komutu ±0,8 ile sınırlıyor; sınır etkiler mi?',
+      solution: [`e = (1,7 − 3,5) / 2 = ${fmt(GZ.ort.e, 1)} m.`, `Komut = 0,8 · (${fmt(GZ.ort.e, 1)}) = ${fmt(GZ.ort.cmd)} m/s. Eksi: sola.`, 'Büyüklüğü 0,72, sınırın altında; olduğu gibi uygulanır.'],
+      answer: `${fmt(Math.abs(GZ.ort.cmd))} m/s sola; sınır etkilemez`,
+      verify: [[GZ.ort.cmd, -0.72, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 1,
+      q: 'Bir drone tünelde 90 saniye uçuyor. Hız ölçümünde ileri yönde **0,04 m/s**, yana **0,02 m/s** sabit hata var ve hiçbir düzeltme yok. Tünelin sonunda konum hatası (toplam uzaklık olarak) nedir?',
+      solution: ['İleri: 0,04 · 90 = 3,6 m. Yana: 0,02 · 90 = 1,8 m.', `Toplam: √(3,6² + 1,8²) = ${fmt(hyp(3.6, 1.8))} m.`],
+      answer: `${fmt(hyp(3.6, 1.8), 1)} m`,
+      verify: [[hyp(3.6, 1.8), 90 * hyp(0.04, 0.02), 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Hız hatası **${fmt(GZ.kay.b)} m/s**, \`K_YAN = 0.4\`. Drone ortadan ne kadar uzakta dengelenir? Bu uzaklığı 5 cm’ye indirmek için K kaç olmalı?`,
+      solution: [`e = 0,08 / 0,4 = ${fmt(GZ.kay.e)} m.`, '0,05 = 0,08 / K → K = 1,6 1/s.', 'Bu değer tepki gecikmesi (0,45 s) ile sınanmalıdır; çok büyük K salınım yapar.'],
+      answer: `${fmt(GZ.kay.e)} m; K = 1,6`,
+      verify: [[GZ.kay.e, 0.2, 1e-9], [0.08 / 1.6, 0.05, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Tepki gecikmesi 0,45 s, yavaşlama 2,4 m/s². **1**, **2** ve **4 m/s** için gecikme yolunu, fren yolunu ve toplamı bul. Hangi hızlarda drone 4 m’lik görüş içinde durabilir?',
+      solution: GZ.dv.map((q) => `${q.v} m/s: ${fmt(q.g)} + ${fmt(q.f)} = ${fmt(q.d)} m.`).concat('1 ve 2 m/s’de durur. 4 m/s’de 5,13 m gerekir, duramaz.'),
+      answer: `${GZ.dv.map((q) => `${fmt(q.d)} m`).join('; ')}; 4 m/s’de duramaz`,
+      verify: [[GZ.dv[1].d, 0.9 + 4 / 4.8, 1e-9], [GZ.dv[2].d, GZ.o.fren[4], 0.05]],
+    },
+    {
+      kind: 'hesap', diff: 3,
+      q: `Kanyon 4 m genişliğe daralıyor (yarı genişlik 2 m). Drone ortada, burnu kanyona göre **${GZ.psi}° sağa** dönük. Menzil 4 m, \`K_DON = 22\`. Çapraz ölçümler (±40°) ve dönüş komutu nedir?`,
+      given: ['Işının duvarla açısı α ise uzunluk = yarı genişlik / sin α'],
+      solution: [`Sağ çapraz duvarla 40 + 15 = 55° yapar: 2 / sin 55° = ${fmt(GZ.ca.sag)} m.`, `Sol çapraz 25° yapar: 2 / sin 25° = ${fmt(2 / Math.sin(rad(25)))} m → menzil 4 m, okunan 4,00 m.`, `Dönüş = 22 · (${fmt(GZ.ca.sag)} − 4,00) = ${fmt(GZ.ca.w, 1)} °/s. Eksi: sola.`],
+      answer: `Sağ ${fmt(GZ.ca.sag)} m, sol 4,00 m; ${fmt(-GZ.ca.w, 0)} °/s sola`,
+      verify: [[GZ.ca.w, 22 * (2 / Math.cos(rad(35)) - 4), 1e-6]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Optik akış kamerası 2,5 m yükseklikte. Zemindeki desen ${GZ.akis.dt * 1000} ms’de **${GZ.akis.px} piksel** kaydı; odak uzaklığı ${GZ.akis.f} piksel. Hız kaç m/s? Yükseklik aslında 2,75 m olsaydı aynı ölçüm hangi hızı gösterirdi?`,
+      given: ['yerdeki kayma = (piksel / odak) · yükseklik'],
+      solution: [`Yerdeki kayma: 14 / 400 · 2,5 = 0,0875 m.`, `v = 0,0875 / 0,02 = ${fmt(GZ.akis.v)} m/s.`, `2,75 m’de: 14 / 400 · 2,75 / 0,02 = ${fmt(GZ.akis.v * 1.1)} m/s. Yükseklik %10 yanlışsa hız da %10 yanlış olur.`],
+      answer: `${fmt(GZ.akis.v)} m/s; ${fmt(GZ.akis.v * 1.1)} m/s`,
+      verify: [[GZ.akis.v, (14 * 2.5) / (400 * 0.02), 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Drone **${fmt(GZ.doner.v, 1)} m/s** ileri giderken **${GZ.doner.w} °/s** dönüyor. Yolun yarıçapı kaç metredir? 90° dönüş kaç saniye sürer? Aynı yarıçapı 2,6 m/s ile dönmek için dönüş hızı ne olmalı?`,
+      given: ['R = v / ω (ω radyan/s)'],
+      solution: [`ω = 30 · π / 180 = ${fmt(rad(30), 3)} rad/s; R = 1,6 / ${fmt(rad(30), 3)} = ${fmt(GZ.doner.R)} m.`, '90 / 30 = 3 s.', `ω = 2,6 / ${fmt(GZ.doner.R)} rad/s = ${fmt((30 * 2.6) / 1.6, 1)} °/s. Hız arttıkça dönüş de aynı oranda hızlanmalıdır.`],
+      answer: `R = ${fmt(GZ.doner.R, 1)} m; 3 s; ${fmt((30 * 2.6) / 1.6, 0)} °/s`,
+      verify: [[deg(2.6 / GZ.doner.R), 48.75, 0.001]],
+    },
+    {
+      kind: 'kavram', diff: 1,
+      q: 'Kod kilitlense ya da döngüde yanlışlıkla `bekle(5000)` kalsa, `git()` kullanan görevle `hizVer()` kullanan görev arasında ne fark olur?',
+      solution: ['`git()` bir nokta ister: drone oraya varır ve asılı kalır. Kod sussa da uçuş kartı noktayı tutar.', '`hizVer()` bir hız ister ve yeni komuta kadar sürer. 5 saniye boyunca drone eski hızla gider; 1,6 m/s’de 8 m eder ve kanyonda duvara çarpar.', 'Gerçek uçuş kartlarında bu yüzden zaman aşımı bulunur: yarım saniye kadar yeni hız komutu gelmezse drone durur.'],
+      answer: 'git() güvenli bir durakta biter; hizVer() son hızla sürer, bu yüzden zaman aşımı gerekir.',
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: 'Bir öğrenci `K_YAN = 4` ile denedi. Drone ortaya hızla geldi, sonra ortanın iki yanında 20 cm kadar gidip geldi. K büyüdükçe kalan uzaklığın azalması gerekmiyor muydu? Ne oldu?',
+      hint: 'Komut ile hareket arasında 0,45 s var.',
+      solution: ['Kalan uzaklık formülü durağan hâl içindir: sistem sakinleşirse geçerlidir.', 'K = 4’te zaman sabiti 1/4 = 0,25 s olmalıydı; tepki gecikmesi 0,45 s bundan uzundur. Drone ortaya vardığında hâlâ eski komutu uygular ve öteki yana geçer.', 'Komut ±0,8 m/s ile sınırlı olduğu için salınım büyümeden sürer.', 'Pratik kural: 1/K, gecikmenin birkaç katı olsun. 0,45 s için K ≈ 0,6–1.'],
+      answer: 'Zaman sabiti gecikmeden kısa kaldı; düzeltme geç geldiği için salınım oluştu.',
+    },
+    {
+      kind: 'yorum', diff: 3,
+      q: `Üç uçuş: sabit 1,6 m/s → ${fmt(GZ.o.ornek.t, 1)} s, en yakın ${fmt(GZ.o.ornek.yakin)} m. Sabit 3 m/s → ${fmt(GZ.o.hizli[3].t, 1)} s, ${fmt(GZ.o.hizli[3].yakin)} m. Görüşe bağlı hız → ${fmt(GZ.o.coz.t, 1)} s, ${fmt(GZ.o.coz.yakin)} m. Hangisini gerçek bir mağarada kullanırsın? Sayılarla savun.`,
+      solution: [`Sabit 3 m/s en kısa süreyi verir, ama duruş yolu ${fmt(durus21(3), 1)} m’dir; 4 m’lik görüşte pay 0,8 m kalır. Beklenmeyen bir çıkıntı kaza demektir.`, `Sabit 1,6 m/s’de duruş yolu ${fmt(durus21(1.6), 1)} m’dir ve pay boldur, ama düz bölümde gereksiz yavaştır.`, 'Görüşe bağlı hız, boşluk uzunken hızlanır, kısalınca yavaşlar. Pay her yerde yaklaşık aynıdır. Menzil tozdan kısalırsa hız da kendiliğinden düşer.', 'Gerçek mağarada bu yöntem seçilir ve üst sınır düşük başlatılır (ör. 1,5 m/s).'],
+      answer: 'Görüşe bağlı hız: süreyi kısaltır ve menzil değişirse kendini ayarlar.',
+    },
+    {
+      kind: 'turetme', diff: 3,
+      q: 'Ortadan uzaklık e olsun. Drone’un gerçek yana hızı, komut ile sabit ölçüm hatası b’nin toplamıdır. Komut −K·e iken e’nin zamanla neye gittiğini ve bunun ne kadar sürdüğünü bul.',
+      hint: 'e’nin değişim hızı: b − K·e. Dengede değişim sıfırdır.',
+      solution: ['Değişim hızı: de/dt = b − K·e.', 'Denge: b − K·e = 0 → e_son = b / K.', 'Farka bak: y = e − b/K. O zaman dy/dt = −K·y; y üstel olarak söner: y = y₀·e^(−K·t).', 'Fark 1/K saniyede başlangıcın %37’sine, 3/K saniyede %5’ine iner.', 'K’yi büyütmek hem kalan uzaklığı küçültür hem hızlandırır. Bu sonuç komutun anında uygulandığını varsayar; gecikme eklenince büyük K salınım yapar.'],
+      answer: 'e → b/K; zaman sabiti 1/K.',
+    },
+    {
+      kind: 'kod', diff: 2,
+      q: 'Kanyonda uçarken yüksekliği de kendin tut: hedef 2,5 m, düzeltme hızı en çok ±0,5 m/s. Yere uzaklık `mesafe()` ile okunur, ölçüm yoksa −1 döner. Dikey hız komutunu hesaplayan satırları yaz.',
+      solution: ['Oku: `float h = mesafe();`', 'Ölçüm yoksa düzeltme yapma: `float dik = 0; if (h > 0) dik = constrain(1.0 * (2.5 - h), -0.5, 0.5);`', 'Üçüncü değere ver: `hizVer(v, yan, dik, don);`', 'Ölçüm yokken eski değeri ya da −1’i kullanmak tehlikelidir: 2,5 − (−1) = 3,5 olur ve drone tavana tırmanır.'],
+      answer: '`if (h > 0) dik = constrain(2.5 - h, -0.5, 0.5);` ve hizVer’in üçüncü değeri.',
+    },
+    {
+      kind: 'tasarim', diff: 3,
+      q: 'Çökmüş bir binanın 1,5 m genişliğindeki koridorunda 30 m ilerleyip kamera görüntüsü getirecek küçük bir drone tasarla. Sensörleri, hızları, kontrol kurallarını ve “bir şey ters giderse” planını yaz.',
+      solution: ['Boyut: pervane koruyuculu, en geniş yeri 0,4 m’yi geçmeyen gövde. Ortadayken her yanda 0,55 m kalır.', 'Sensörler: ön, iki yan, iki çapraz ToF; alta ToF ve optik akış; tavana bakan bir ToF. Karanlıkta optik akış için LED aydınlatma.', 'Hız: pay küçük olduğu için üst sınır 0,8 m/s. Duruş yolu 0,8 · 0,45 + 0,8²/4,8 = 0,49 m. Alt sınır 0,2 m/s.', 'Kontrol: yan = K·e (K ≈ 0,8), dönüş çapraz farkından, yükseklik yer ve tavan ölçümünün ortasından.', 'Süre: 30 m gidiş ve dönüş 0,8 m/s ile 75 s; pil bunun en az üç katı seçilir.', 'Ters giden durumlar: komut 0,5 s gelmezse dur; ölçüm kaybolursa dur ve geri çekil; pil dönüş için gerekenin iki katına inince geri dön; telsiz kesilirse girdiği yoldan kayıtlı komutları tersine uygulamak yerine yavaşça in ve yerini bildir.'],
+      answer: 'Koruyuculu küçük gövde, altı–yedi ToF + optik akış, en çok 0,8 m/s, zaman aşımı ve pil payı.',
+    },
+  ],
+};
+
+// ------------------------------------------------------------------ 21.21 Güvenlik ve kurallar
+const KU = (() => {
+  const o = OLC21.yasak;
+  const s = { h: 40 };
+  s.v = Math.sqrt(2 * G * s.h);
+  const k = { m: 0.25, cda: 0.012 };
+  k.v = vSon21(k);
+  k.E = 0.5 * k.m * k.v ** 2;
+  const p = { m: 1.4, E: 20 };
+  p.v = Math.sqrt((2 * p.E) / p.m);
+  p.cda = (2 * p.m * G) / (1.225 * p.v ** 2);
+  p.R = Math.sqrt(p.cda / 1.3 / Math.PI);
+  const g = { w: 0.3, d: 250 };
+  g.a = (g.w / g.d) * 3438;
+  g.d6 = (g.w * 3438) / 6;
+  const r = { d: 600, v: 12, w: 4 };
+  r.git = r.d / (r.v + r.w);
+  r.don = r.d / (r.v - r.w);
+  const b = { mah: 5000, A: 18, kul: 0.75 };
+  b.t = ((b.mah / 1000) * b.kul * 60) / b.A;
+  const py = { gps: 1.2, v: 5 };
+  py.dur = durus21(py.v);
+  return { o, s, k, p, g, r, b, py };
+})();
+
+const L_KURAL = {
+  id: 'l21-kural',
+  intro: [
+    { box: 'warn', title: 'Kurallar değişir', text: 'Gerçek uçuştan önce SHGM’nin güncel talimatını ve İHATTYS haritasını kontrol et. Buradaki sorular fizik ve güvenlik alışkanlığı üzerinedir; yasal sınır sormaz.' },
+    { h: 'Düşen drone' },
+    { formula: 'v = √(2gh) (hava yok)     v_son = √(2mg / (ρ·C_d·A))     v(h) = v_son·√(1 − e^(−2gh/v_son²))     E = ½·m·v²', where: 'ρ = 1,225 kg/m³. Hava direnci ağırlığa eşit olunca hız artmaz.' },
+    { table: { head: ['Yükseklik', 'hava olmasaydı', '5" drone, ölçülen', 'F450, ölçülen'], rows: [10, 20, 30].map((h) => [`${h} m`, `${fmt(Math.sqrt(2 * G * h), 1)} m/s`, `${fmt(KU.o.dusus.fs5[h], 1)} m/s`, `${fmt(KU.o.dusus.f450[h], 1)} m/s`]) } },
+    { h: 'Göz, rüzgâr, pay' },
+    { formula: 'açı (′) = genişlik / uzaklık · 3438      t_dönüş = d / (v − w)      pay > konum hatası + taşma', where: 'Göz en iyi durumda 1′ ayrıntı seçer; yönü seçmek için birkaç kat fazlası gerekir.' },
+    { p: '**Uçuş öncesi denetim** iki bölümdür: kodun ölçebildikleri (pil, rüzgâr, konum, yasak bölge) ve yalnız senin görebildiklerin (pervane, gövde, insanlar, izin). Her koşul tek başına “kalkma” diyebilmelidir.' },
+    { box: 'mistake', text: 'Sınırın tam kenarından plan yapmak, dönüş süresini gidişle aynı sanmak, denetimin ret yolunu hiç sınamamak.' },
+    { recap: ['Hızın çoğu ilk 20 metrede kazanılır.', 'Enerji kütleyle doğru orantılıdır.', 'Karşı rüzgâr dönüşü uzatır.', 'Kuralın kaynağı videolar değil, SHGM’dir.'] },
+  ],
+  questions: [
+    {
+      kind: 'hesap', diff: 1,
+      q: `Hava direncini yok say. **${KU.s.h} m**’den düşen drone yere kaç m/s ve kaç km/h ile çarpar?`,
+      solution: [`v = √(2 · 9,81 · 40) = √784,8 = ${fmt(KU.s.v, 1)} m/s.`, `${fmt(KU.s.v, 1)} · 3,6 = ${fmt(KU.s.v * 3.6, 0)} km/h.`, 'Gerçekte hava direnci bu değeri düşürür; bu hesap üst sınırdır.'],
+      answer: `${fmt(KU.s.v, 1)} m/s; ${fmt(KU.s.v * 3.6, 0)} km/h`,
+      verify: [[KU.s.v ** 2 / (2 * G), 40, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Kütlesi **0,25 kg**, sürükleme alanı C_d·A = **0,012 m²** olan bir drone’un son hızı ve son hızda çarpma enerjisi nedir?`,
+      given: ['ρ = 1,225 kg/m³', 'g = 9,81 m/s²'],
+      solution: [`v_son = √(2 · 0,25 · 9,81 / (1,225 · 0,012)) = ${fmt(KU.k.v, 1)} m/s.`, `E = 0,5 · 0,25 · ${fmt(KU.k.v, 1)}² = ${fmt(KU.k.E, 0)} J.`, 'Küçük ve toplu gövde hızlı düşer: hafiflik tek başına güvenlik demek değildir.'],
+      answer: `${fmt(KU.k.v, 1)} m/s; ${fmt(KU.k.E, 0)} J`,
+      verify: [[KU.k.E, (KU.k.m ** 2 * G) / (1.225 * KU.k.cda), 1e-6]],
+    },
+    {
+      kind: 'hesap', diff: 3,
+      q: `**1,4 kg**’lık bir drone’a paraşüt takılacak. Çarpma enerjisi **20 J**’ü geçmesin. İniş hızı en çok kaç m/s olmalı, paraşütün yarıçapı en az kaç cm olmalı?`,
+      given: ['paraşüt için C_d = 1,3', 'ρ = 1,225 kg/m³'],
+      solution: [`v = √(2 · 20 / 1,4) = ${fmt(KU.p.v)} m/s.`, `Dengede ½·ρ·C_d·A·v² = m·g → C_d·A = 2 · 1,4 · 9,81 / (1,225 · ${fmt(KU.p.v)}²) = ${fmt(KU.p.cda)} m².`, `A = ${fmt(KU.p.cda)} / 1,3 = ${fmt(KU.p.cda / 1.3)} m²; r = √(A / π) = ${fmt(KU.p.R)} m.`],
+      answer: `${fmt(KU.p.v, 1)} m/s; yaklaşık ${fmt(KU.p.R * 100, 0)} cm`,
+      verify: [[0.5 * KU.p.m * vSon21({ m: KU.p.m, cda: 1.3 * Math.PI * KU.p.R ** 2 }) ** 2, 20, 1e-6]],
+    },
+    {
+      kind: 'hesap', diff: 1,
+      q: `Genişliği **${fmt(KU.g.w, 2)} m** olan drone **${KU.g.d} m** uzakta. Görünen açısı kaç yay dakikasıdır? Yönünü seçmek için 6′ istersen en uzak mesafe kaç metre olur?`,
+      given: ['açı (′) = genişlik / uzaklık · 3438'],
+      solution: [`0,30 / 250 · 3438 = ${fmt(KU.g.a, 1)}′.`, `d = 0,30 · 3438 / 6 = ${fmt(KU.g.d6, 0)} m.`, '250 m’de drone görünür, ama burnunun yönü seçilemez.'],
+      answer: `${fmt(KU.g.a, 1)}′; ${fmt(KU.g.d6, 0)} m`,
+      verify: [[KU.g.a, deg(Math.atan(0.3 / 250)) * 60, 0.01]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Drone havaya göre **${KU.r.v} m/s** uçuyor, rüzgâr **${KU.r.w} m/s**. ${KU.r.d} m’lik gidiş rüzgâr yönünde. Gidiş ve dönüş kaç saniye sürer? Toplam süre rüzgârsız havadakinden kısa mı, uzun mu?`,
+      solution: [`Gidiş: 600 / 16 = ${fmt(KU.r.git, 1)} s. Dönüş: 600 / 8 = ${fmt(KU.r.don, 1)} s.`, `Toplam ${fmt(KU.r.git + KU.r.don, 1)} s; rüzgârsız 1200 / 12 = 100 s.`, 'Kazanç ile kayıp eşit değildir, çünkü yavaş bölümde daha uzun süre kalırsın.'],
+      answer: `${fmt(KU.r.git, 1)} s ve ${fmt(KU.r.don, 0)} s; toplam ${fmt(KU.r.git + KU.r.don, 1)} s, rüzgârsızdan uzun`,
+      verify: [[KU.r.git + KU.r.don, (2 * 600 * 12) / (12 ** 2 - 4 ** 2), 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: `Pil **${KU.b.mah} mAh**, drone ortalama **${KU.b.A} A** çekiyor. Pilin %75’ini kullanacaksın. Kaç dakika uçabilirsin? Dönüş 75 s sürecekse kalkıştan en geç kaçıncı dakikada dönmelisin?`,
+      solution: [`Kullanılabilir: 5000 · 0,75 = 3750 mAh = 3,75 Ah.`, `Süre: 3,75 / 18 · 60 = ${fmt(KU.b.t, 1)} dk.`, `Dönüş 75 s = 1,25 dk: ${fmt(KU.b.t, 1)} − 1,25 = ${fmt(KU.b.t - 1.25, 2)} dk.`],
+      answer: `${fmt(KU.b.t, 1)} dk; en geç ${fmt(KU.b.t - 1.25, 1)}. dakikada`,
+      verify: [[(18 * KU.b.t) / 60, 3.75, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 3,
+      q: `Drone yasak bölgenin sınırına dik uçarken **${KU.py.v} m/s** ile gidiyor ve sınıra yaklaşınca durma komutu veriliyor. Tepki 0,45 s, yavaşlama 2,4 m/s², konum hatası **${fmt(KU.py.gps, 1)} m**. Durma komutu sınırdan en az kaç metre önce verilmeli?`,
+      solution: [`Duruş yolu: 5 · 0,45 + 5² / (2 · 2,4) = 2,25 + ${fmt(25 / 4.8)} = ${fmt(KU.py.dur)} m.`, `Konum hatası eklenir: ${fmt(KU.py.dur)} + 1,2 = ${fmt(KU.py.dur + KU.py.gps)} m.`, 'Hız iki katına çıkarsa fren bölümü dört katına çıkar; sanal çit hıza göre genişletilmelidir.'],
+      answer: `en az ${fmt(KU.py.dur + KU.py.gps, 1)} m`,
+      verify: [[KU.py.dur, 2.25 + 5.208333, 1e-4]],
+    },
+    {
+      kind: 'kavram', diff: 1,
+      q: 'Uçuş öncesi denetim kodunda ret yolunu (KALKMA) neden bilerek sınarsın? “Zaten çalışıyor” demek neden yetmez?',
+      solution: ['Koşullar her zaman uygunsa kod hep HAZIR yazar. Koşul ters yazılmış olsa bile (küçük yerine büyük) bunu fark etmezsin ya da çok geç fark edersin.', 'Ret yolu ancak ret gerektiren bir durum yaratılınca denenir: sınırı 101 yapmak bu durumu güvenle, yerde yaratır.', 'Yangın alarmının deneme düğmesi de aynı nedenle vardır.'],
+      answer: 'Hiç çalışmamış bir koruma, var sayılamaz; ret durumu yerde yaratılıp denenir.',
+    },
+    {
+      kind: 'kavram', diff: 1,
+      q: 'Bir rehberde “en çok şu kadar metreye çıkabilirsin” yazıyor, tarihi yok. Bu sayıyı uçuş planına yazmadan önce hangi adımları izlersin?',
+      solution: ['Rehberin hangi talimata ve hangi tarihe dayandığını ara; yoksa ona güvenme.', 'SHGM’nin sitesinde yürürlükteki talimatı bul ve ilgili maddeyi oku.', 'Uçacağın yer için İHATTYS haritasına ve o günkü geçici kısıtlamalara bak.', 'Emin olamazsan uçma ya da SHGM’ye sor. Sayının kaynağını ve baktığın tarihi planına not et.'],
+      answer: 'Kaynağı ve tarihi bul, SHGM talimatından ve haritadan doğrula, emin değilsen uçma.',
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: `30 m’den düşen 0,56 kg’lık 5" drone ${fmt(KU.o.dusus.fs5[30], 1)} m/s, 0,87 kg’lık F450 ${fmt(KU.o.dusus.f450[30], 1)} m/s ile çarptı. Ağır olan neden yavaş düştü? Enerjileri karşılaştır ve hangisinin daha tehlikeli olduğunu tartış.`,
+      given: ['C_d·A: 5" için 0,032 m², F450 için 0,09 m²'],
+      solution: ['Son hız √(m / (C_d·A)) ile orantılıdır. F450 1,55 kat ağır, ama sürükleme alanı 2,8 kat büyük; oran küçülür, son hız düşer.', `Enerji: 0,5 · 0,56 · 15,7² = ${fmt(0.5 * 0.56 * 15.7 ** 2, 0)} J; 0,5 · 0,87 · 12,3² = ${fmt(0.5 * 0.87 * 12.3 ** 2, 0)} J. Neredeyse eşit.`, 'Enerji eşitse, küçük ve sert olan enerjiyi daha küçük bir alana verir. İkisi de insan için tehlikelidir. “Yavaş düşüyor” ya da “hafif” demek yetmez, ikisine birlikte bakılır.'],
+      answer: 'F450’nin sürükleme alanı kütlesinden daha çok büyümüş; enerjiler yaklaşık eşit, ikisi de tehlikeli.',
+      verify: [[0.5 * 0.56 * 15.7 ** 2, 69, 0.5], [0.5 * 0.87 * 12.3 ** 2, 65.8, 0.5]],
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: `Yasak bölge görevinde üç pay denendi: 1,5 m → yol ${fmt(KU.o.pay[1.5].yol, 1)} m, bölgeye en yakın ${fmt(KU.o.pay[1.5].yakin, 1)} m; 3 m → ${fmt(KU.o.pay['3.0'].yol, 1)} m, ${fmt(KU.o.pay['3.0'].yakin, 1)} m; 4 m → ${fmt(KU.o.pay['4.0'].yol, 1)} m, ${fmt(KU.o.pay['4.0'].yakin, 1)} m. Hangi payı seçersin? 4 m’de ne oldu?`,
+      solution: ['3 m: yol 1,5 m payla neredeyse aynı, ama bölgeye uzaklık iki kat. Güvenlik burada bedavadır.', '4 m payda, hastane ile öteki bölgeler arasındaki geçit iki yandan daralıp kapandı. Planlayıcı uzun çevre yolunu buldu.', 'Uzun yol daha çok pil ve havada daha uzun süre demektir; o da bir risktir. Pay artınca yolun nerede birden uzadığına bakmak, seçimi kolaylaştırır.'],
+      answer: '3 m. 4 m’de geçit kapanır ve yol 40 m uzar.',
+    },
+    {
+      kind: 'turetme', diff: 3,
+      q: 'Son hız formülünü kuvvet dengesinden çıkar. Sonra kütlesi ve bütün boyları k katına büyütülen bir drone’un (kütle k³, alan k²) son hızının ve son hızdaki enerjisinin nasıl değiştiğini bul.',
+      hint: 'Son hızda ivme sıfırdır.',
+      solution: ['Denge: m·g = ½·ρ·C_d·A·v² → v_son = √(2·m·g / (ρ·C_d·A)).', 'Ölçek: m → k³·m, A → k²·A. v_son → √(k³ / k²) = √k katı.', 'Enerji: ½·m·v² → k³ · k = k⁴ katı.', 'İki kat büyük bir drone yalnız 1,4 kat hızlı düşer, ama 16 kat enerji taşır.'],
+      answer: 'v_son √k katına, enerji k⁴ katına çıkar.',
+    },
+    {
+      kind: 'kod', diff: 2,
+      q: 'Uçuş sırasında her ara noktada çağrılacak `bool donmeliyim(float uzaklik)` işlevini yaz. Drone 4 m/s uçuyor, dakikada pilin %8’ini harcıyor, eve en az %25 ile inmek istiyorsun. Rüzgâr payı olarak süreyi 1,5 ile çarp.',
+      solution: ['Dönüş süresi: `float dk = 1.5 * uzaklik / 4.0 / 60.0;`', 'Gerekli pil: `float gerekli = 25 + 8 * dk;`', 'Karar: `return pil() <= gerekli;`', 'Örnek: 200 m için dk = 1,25, gerekli = %35. Pil %35’e inince işlev `true` döner ve `eveDon()` çağrılır.'],
+      answer: '`return pil() <= 25 + 8 * (1.5 * uzaklik / 4.0 / 60.0);`',
+    },
+    {
+      kind: 'tasarim', diff: 3,
+      q: 'Okul bahçesinde 10 dakikalık bir drone gösterisi yapmak istiyorsunuz. İzin, yer, seyirci, pil, hava ve acil durum başlıklarında bir güvenlik planı hazırla. Her başlıkta ölçülebilir bir koşul ve koşul sağlanmazsa ne yapılacağını yaz.',
+      solution: ['İzin: uçuş yeri İHATTYS’de kontrol edilir, gereken bildirim ve okul yönetiminin yazılı onayı alınır. Yoksa gösteri simülatörde yapılır.', 'Yer ve seyirci: uçuş alanı iple çevrilir. Seyirci ile arasındaki uzaklık, drone’un duruş yolu ve düşerken sürüklenebileceği uzaklık hesaplanıp en az iki katı seçilir. İpi biri geçerse drone olduğu yerde alçalıp iner.', 'Yükseklik: 5–10 m. 10 m’de bile çarpma hızı 12 m/s’ye yakındır, bu yüzden seyircinin üstünden asla geçilmez.', 'Pil: dolu iki pil, uçuş başına en çok %60 kullanım; uçuşlar beşer dakikaya bölünür.', 'Hava: rüzgâr 5 m/s’yi geçerse ya da yağmur varsa ertelenir. Kararı kimin vereceği önceden bellidir.', 'Acil durum: kumandanın yanında ikinci bir gözcü, yangın kumu, ilk yardım çantası. Motor durdurma düğmesi kalkıştan önce yerde denenir.'],
+      answer: 'Her başlığa bir sayı ve bir “olmazsa” kararı: izin yoksa simülatör, ip geçilirse iniş, rüzgâr 5 m/s üstünde erteleme…',
+    },
+  ],
+};
+
+// ------------------------------------------------------------------ 21.15 Motor mikseri
+const MS = (() => {
+  const M = MXP.M;
+  const coz = (gaz, y, p, s) => M.map((r) => gaz + r[0] * y + r[1] * p + r[2] * s);
+  const kay = (gaz, y, p, s) => {
+    const d = coz(0, y, p, s);
+    const [hi, lo] = [Math.max(...d), Math.min(...d)];
+    const k = hi - lo > 242 ? 242 / (hi - lo) : 1;
+    let t = gaz;
+    if (t + hi * k > 255) t = 255 - hi * k;
+    if (t + lo * k < 13) t = 13 - lo * k;
+    return { t, k, m: d.map((q) => t + q * k), kirp: coz(gaz, y, p, s).map((q) => Math.max(13, Math.min(255, q))) };
+  };
+  const o = OLC21.mikser.airmode;
+  const kol = { L: 0.225, T: 0.8, I: 0.018 };
+  kol.x = kol.L * Math.SQRT1_2;
+  kol.tork = 4 * kol.T * kol.x;
+  kol.a = kol.tork / kol.I;
+  return { coz, kay, o, kol };
+})();
+
+const L_MIKSER = {
+  id: 'l21-mikser',
+  intro: [
+    { h: 'Dört istekten dört motora' },
+    { p: 'Pilot dört şey ister: gaz, yatış, yunuslama, sapma. Elde dört motor vardır. **Mikser** her motorun gazını bu isteklerin işaretli toplamı olarak bulur. Motorlar: M1 ön sağ, M2 arka sağ, M3 arka sol, M4 ön sol. M1 ve M3 saat yönünün tersine döner.' },
+    { table: { head: ['Motor', 'Yatış (+ sağa)', 'Yunuslama (+ ileri)', 'Sapma (+ sağa)'], rows: MXP.M.map((r, i) => [`M${i + 1}`, ...r.map((q) => (q > 0 ? '+' : '−'))]) } },
+    { formula: 'motor = gaz ± yatış ± yunuslama ± sapma', where: 'Her sütunda iki + ve iki − vardır: istekler toplam gazı değiştirmez.' },
+    { h: 'Sınırda ne yapılır?' },
+    { p: 'PWM 13 ile 255 arasında kalmalıdır. Bir motor sınırı aşıyorsa tek tek kırpma, **dört motoru birlikte kaydır**: `taban = 255 − enCok` ya da `taban = 13 − enAz`. En büyük ile en küçük fark arasındaki aralık 242’yi aşıyorsa bütün farkları aynı oranda küçült.' },
+    { box: 'mistake', text: 'Bir işareti ters yazmak (drone düzelteceği yerde devrilir), motoru tek tek kırpmak (istek kaybolur), gaz kapalıyken airmode’u açık bırakmak (motorlar yerde döner).' },
+    { recap: ['Yatış ve yunuslama: kaldıraç. Sapma: pervanenin tepki torku, daha zayıf.', 'Öncelik açıda, sonra yüksekliktedir.', 'Tabloyu pervanesiz ve tek pot oynatarak sına.'] },
+  ],
+  questions: [
+    {
+      kind: 'hesap', diff: 1,
+      q: 'Gaz **150**, yatış **+20**, yunuslama **0**, sapma **0**. Dört motor kaç PWM alır? Toplam gaz değişti mi?',
+      solution: ['Sağdakiler (M1, M2): 150 − 20 = 130. Soldakiler (M3, M4): 150 + 20 = 170.', 'Toplam 600 = 4 · 150: değişmedi.'],
+      answer: 'M1 = M2 = 130, M3 = M4 = 170; toplam aynı',
+      verify: [[MS.coz(150, 20, 0, 0)[0], 130, 1e-9], [MS.coz(150, 20, 0, 0).reduce((a, b) => a + b), 600, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Gaz **110**, yatış **+18**, yunuslama **−12**, sapma **+8**. Dört motoru hesapla ve toplamla denetle.',
+      solution: ['M1 = 110 − 18 + 12 + 8 = 112', 'M2 = 110 − 18 − 12 − 8 = 72', 'M3 = 110 + 18 − 12 + 8 = 124', 'M4 = 110 + 18 + 12 − 8 = 132', 'Toplam 440 = 4 · 110.'],
+      answer: 'M1 112, M2 72, M3 124, M4 132',
+      verify: MS.coz(110, 18, -12, 8).map((v, i) => [v, [112, 72, 124, 132][i], 1e-9]),
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Motorlar **M1 = 100, M2 = 140, M3 = 180, M4 = 140** alıyor. Gaz, yatış, yunuslama ve sapma isteklerini geri bul.',
+      hint: 'Her sütunu işaretleriyle topla ve 4’e böl.',
+      solution: ['Gaz = (100 + 140 + 180 + 140) / 4 = 140.', 'Yatış = (−100 − 140 + 180 + 140) / 4 = 20.', 'Yunuslama = (−100 + 140 + 180 − 140) / 4 = 20.', 'Sapma = (100 − 140 + 180 − 140) / 4 = 0.', 'Bu, sütunların birbirine dik olması sayesinde çalışır.'],
+      answer: 'gaz 140, yatış +20, yunuslama +20, sapma 0',
+      verify: MS.coz(140, 20, 20, 0).map((v, i) => [v, [100, 140, 180, 140][i], 1e-9]),
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Gaz **235**, yatış **+45**. Kod toplu gazı kaydırıyor. Taban ve motorlar kaç olur? Tek tek kırpılsaydı sol–sağ farkı kaç kalırdı?',
+      solution: ['Sol motorlar 235 + 45 = 280 ister, 255’i aşar.', 'taban = 255 − 45 = 210. Sol 255, sağ 165; fark 90.', 'Kırpılsaydı: sol 255, sağ 190; fark 65. İsteğin dörtte birinden fazlası kaybolurdu.'],
+      answer: 'taban 210; 255 ve 165 (fark 90). Kırpmada fark 65',
+      verify: [[MS.kay(235, 45, 0, 0).t, 210, 1e-9], [MS.kay(235, 45, 0, 0).kirp[3] - MS.kay(235, 45, 0, 0).kirp[0], 65, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Gaz **25**, yunuslama **+50**. En küçük PWM 13. Kod tabanı kaça çıkarır? Drone’un yüksekliği bundan nasıl etkilenir?',
+      solution: ['Ön motorlar 25 − 50 = −25 ister; 13’ün altındadır.', 'taban = 13 + 50 = 63. Arka motorlar 113, ön motorlar 13.', 'Toplam gaz 4 · 25 = 100 yerine 4 · 63 = 252: drone istenenden yavaş alçalır, ama eğilebilir.'],
+      answer: 'taban 63; ön 13, arka 113; daha yavaş alçalır',
+      verify: [[MS.kay(25, 0, 50, 0).t, 63, 1e-9], [MS.kay(25, 0, 50, 0).m[1], 113, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 3,
+      q: 'Üç istek birden: yatış **+90**, yunuslama **+90**, sapma **+60**; gaz **128**. Farkları bul, aralığa (13–255) sığmıyorsa ölçeği, tabanı ve motorları hesapla.',
+      solution: ['Farklar: M1 = −90 − 90 + 60 = −120; M2 = −90 + 90 − 60 = −60; M3 = +240; M4 = +90 − 90 − 60 = −60.', 'Aralık 240 + 120 = 360 > 242 → ölçek 242 / 360 = 0,672.', 'Küçülmüş farklar: −80,7; −40,3; +161,3; −40,3.', 'taban = 255 − 161,3 = 93,7. Motorlar: 13, 53, 255, 53.'],
+      answer: 'ölçek 0,67; taban ≈ 94; M1 13, M2 53, M3 255, M4 53',
+      verify: [[MS.kay(128, 90, 90, 60).k, 0.6722, 0.001], [MS.kay(128, 90, 90, 60).m[0], 13, 1e-6], [MS.kay(128, 90, 90, 60).m[1], 53.3, 0.1], [MS.kay(128, 90, 90, 60).m[2], 255, 1e-6]],
+    },
+    {
+      kind: 'hesap', diff: 3,
+      q: `Bir F450 gövdesinde kol **225 mm**, yatış atalet momenti **${fmt(MS.kol.I, 3)} kg·m²**. Sol motorlar **0,8 N** fazla, sağ motorlar 0,8 N az itiyor. Yatış torku ve açısal ivme nedir? Durgun hâlden 0,2 saniyede kaç derece yatar?`,
+      given: ['kaldıraç = kol · sin 45°', 'θ = ½·α·t²'],
+      solution: [`Kaldıraç: 0,225 · 0,7071 = ${fmt(MS.kol.x, 3)} m.`, `Tork: 4 · 0,8 · ${fmt(MS.kol.x, 3)} = ${fmt(MS.kol.tork, 3)} N·m.`, `α = ${fmt(MS.kol.tork, 3)} / 0,018 = ${fmt(MS.kol.a, 1)} rad/s².`, `θ = 0,5 · ${fmt(MS.kol.a, 1)} · 0,04 = ${fmt(0.02 * MS.kol.a)} rad = ${fmt(deg(0.02 * MS.kol.a), 0)}°.`],
+      answer: `${fmt(MS.kol.tork, 2)} N·m; ${fmt(MS.kol.a, 0)} rad/s²; ≈ ${fmt(deg(0.02 * MS.kol.a), 0)}°`,
+      verify: [[MS.kol.tork, 0.8 * 4 * 0.1591, 0.001], [deg(0.02 * MS.kol.a), 32.4, 0.2]],
+    },
+    {
+      kind: 'kavram', diff: 1,
+      q: 'Dört pervanenin **hepsi** aynı yöne dönseydi drone’a ne olurdu? Neden ikisi bir yöne, ikisi öteki yöne döner?',
+      solution: ['Her motor gövdeyi pervanenin tersine iter. Hepsi aynı yöne dönseydi dört tork toplanır ve gövde sürekli ters yöne dönerdi.', 'İki pervane bir yöne, iki pervane öteki yöne dönünce torklar birbirini götürür; drone düz durur.', 'Çapraz duran motorlar aynı yöne döner. Böylece yatış ve yunuslamada her iki yönden birer motor hızlanır ve sapma torku oluşmaz.'],
+      answer: 'Gövde ters yöne sürekli dönerdi; karşılıklı yönler torkları dengeler.',
+    },
+    {
+      kind: 'kavram', diff: 2,
+      q: 'Airmode varken bile kodda “gaz 5’ten küçükse motorlar 0” satırı bulunur. Bu satır silinirse yerde duran drone’a ne olur?',
+      solution: ['Drone yerde biraz eğik durur; uçuş kartı bunu hata sanır ve düzeltmek için fark ister.', 'Airmode bu farkı uygulamak için tabanı yükseltir, motorlar hızlanır.', 'Drone yerde olduğu için dönemez, hata sürer, istek büyür. Drone kendi kendine zıplar ya da devrilir.', 'Bu yüzden birçok uçuş kartında airmode, drone havalandıktan ya da gaz bir kez açıldıktan sonra devreye girer.'],
+      answer: 'Motorlar gaz kapalıyken döner; drone yerde devrilebilir ve yaralayabilir.',
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: `Simülatörde akro modda 90° dönme süreleri: gaz dipte airmode ile ${fmt(MS.o[0].acik)} s, airmode’suz ${fmt(MS.o[0].kapali)} s; gaz ortada ikisi de ${fmt(MS.o[0.5].acik)} s. Neden gaz ortadayken fark yok? Yarışçılar airmode’u neden ister?`,
+      solution: ['Gaz ortadayken her motorun iki yana da payı vardır: biri hızlanır, öteki yavaşlar, kimse sınıra dayanmaz. Kaydıracak bir şey yoktur.', 'Gaz dipteyken yavaşlaması gereken motorlar zaten en alttadır. Airmode kapalıysa isteğin yalnız yarısı uygulanır; dönüş uzar.', 'Yarışçı bir engelin üstünden aşarken gazı keser ve o anda takla atar ya da yön düzeltir. Airmode bu anda da denetim verir.'],
+      answer: 'Ortada doyma yok. Airmode, gaz kesikken de tam dönüş gücü sağlar.',
+    },
+    {
+      kind: 'kod', diff: 2,
+      q: 'Motorları tek tek kırpan kodda `enCok` ve `enAz` hesaplanmış, `float taban = gaz;` yazılmış. Farkı koruyan iki satırı yaz. Sıraları önemli mi?',
+      solution: ['`if (taban + enCok > TAM) taban = TAM - enCok;`', '`if (taban + enAz < BOSTA) taban = BOSTA - enAz;`', 'Aralık sığıyorsa (enCok − enAz ≤ TAM − BOSTA) iki koşul aynı anda gerçekleşmez, sıra önemsizdir.', 'Sığmıyorsa hangi satır sondaysa o kazanır ve öteki sınır aşılır. Bu yüzden önce farklar ölçeklenir.'],
+      answer: 'İki if satırı; farklar aralığa sığdığı sürece sıra önemsiz.',
+    },
+    {
+      kind: 'kod', diff: 3,
+      q: 'Artı (+) düzenindeki bir drone için tabloyu yaz: M1 önde, M2 sağda, M3 arkada, M4 solda. M1 ve M3 saat yönünün tersine döner. Sütunlar: yatış (+ sağa), yunuslama (+ ileri), sapma (+ sağa). X düzenine göre yatış neden daha zayıftır?',
+      solution: ['Yatış ekseni önden arkaya geçer; M1 ve M3 eksenin üstündedir, kaldıraçları sıfırdır. Sağdaki M2 yavaşlar, soldaki M4 hızlanır.', 'Yunuslama: arkadaki M3 hızlanır, öndeki M1 yavaşlar; M2 ve M4 sıfır.', 'Sapma: M1 ve M3 +1, M2 ve M4 −1.', '`const int MIKS[4][3] = { {0, -1, 1}, {-1, 0, -1}, {0, 1, 1}, {1, 0, -1} };`', 'Kaldıraç L’dir ama yalnız iki motor çalışır: 2·L. X düzeninde dört motor L·0,707 ile çalışır: 2,83·L. X düzeni %41 daha güçlüdür.'],
+      answer: '{0,−1,1}, {−1,0,−1}, {0,1,1}, {1,0,−1}; + düzeninde yalnız iki motor katkı verir.',
+    },
+    {
+      kind: 'tasarim', diff: 3,
+      q: 'Yeni yaptığın drone’un mikserini ilk uçuştan önce sınamak istiyorsun. Hangi sırayla neyi denersin? Her adımda ne görürsen durursun?',
+      solution: ['1. Pervaneler sökülü, pil bağlı. Her motoru tek tek düşük gazda çalıştır: numara ve yer doğru mu, dönüş yönü doğru mu? Yanlışsa iki motor kablosunu değiştir.', '2. Seri ekranda dört motorun değerini izle. Yalnız yatış çubuğunu oynat: sol iki motor artmalı. Sonra yunuslama, sonra sapma. Yanlış ikili artarsa tablo ya da pin sırası hatalıdır.', '3. Drone’u elinle (pervanesiz) sağa yatır: uçuş kartı **sağ** motorları hızlandırmalı. Tersi olursa sensör yönü yanlıştır.', '4. Gazı sonuna getir ve yatış ver: fark korunuyor mu?', '5. Pervaneleri doğru yönde tak. Drone’u bir ipe ya da ağırlığa bağla, kısa bir gaz ver; bir köşeye devrilmeye çalışırsa hemen kes.', '6. Açık alanda, insanlardan uzakta 1 m’ye kalk ve her ekseni küçük komutla dene.'],
+      answer: 'Pervanesiz motor sırası → tek eksen isteği → elle eğme → doyma → bağlı deneme → 1 m uçuş.',
+    },
+  ],
+};
+
+// ------------------------------------------------------------------ 21.16 Sensör füzyonu
+const FU = (() => {
+  // bağımsız denetim: filtreyi tur tur yürütür
+  const yurut = (n, { alfa, dt, hiz = () => 0, ivme = () => 0, a0 = 0 }) => {
+    let a = a0;
+    for (let i = 1; i <= n; i++) a = alfa * (a + hiz(i * dt) * dt) + (1 - alfa) * ivme(i * dt);
+    return a;
+  };
+  const hata = (a, b, s, dt) => Math.hypot((b * a * dt) / (1 - a), s * Math.sqrt((1 - a) / (1 + a)));
+  const enIyi = (b, s, dt) => {
+    let w = 0.9;
+    for (let a = 0.9; a < 0.999; a += 0.0001) if (hata(a, b, s, dt) < hata(w, b, s, dt)) w = a;
+    return w;
+  };
+  // sallanan gövdede jiroskopsuz ortalamanın hata genliği (son turun en büyüğü)
+  const gecik = (A, F, tau, dt = 0.001) => {
+    let [a, m] = [0, 0];
+    const k = dt / (tau + dt);
+    for (let t = dt; t < 40; t += dt) {
+      const g = A * Math.sin(2 * Math.PI * F * t);
+      a += k * (g - a);
+      if (t > 30) m = Math.max(m, Math.abs(g - a));
+    }
+    return m;
+  };
+  return { yurut, hata, enIyi, gecik, o: OLC21.fuzyon };
+})();
+
+const L_FUZYON = {
+  id: 'l21-fuzyon',
+  intro: [
+    { h: 'İki kusurlu sensör, bir iyi açı' },
+    { p: '**Jiroskop** dönüş hızını ölçer. Açı için hız toplanır; sıfırdaki küçük kayma (sapma, °/s) toplandıkça büyür. **İvmeölçer** yerçekiminin yönünden açı verir; kaymaz, ama titreşim ve hızlanma onu şaşırtır.' },
+    { table: { head: ['Sensör', 'İyi yanı', 'Kusuru', 'Filtredeki işi'], rows: [['Jiroskop', 'hızlı ve pürüzsüz', 'açısı zamanla kayar', 'tahmin'], ['İvmeölçer', 'uzun sürede doğru', 'titrer, hızlanmada yanılır', 'azar azar düzeltme']] } },
+    { formula: 'açı = α · (açı + hız · dt) + (1 − α) · ivme_açısı', where: 'α: jiroskoba güven (0,95–0,99). dt: turun ölçülen süresi, s.' },
+    { formula: 'τ = α · dt / (1 − α)      α = τ / (τ + dt)      kalıcı hata = sapma · τ', where: 'τ: zaman sabiti. Titreşim √((1 − α)/(1 + α)) oranında küçülür.' },
+    { h: 'ALFA nasıl seçilir?' },
+    { p: 'α büyürse titreşim azalır, kayma hatası büyür. Döngü süresi değişince α da yeniden hesaplanır. Sapma büyükse `sapma += KI * (ivmeAci - aci) * dt;` satırı onu çalışırken öğrenir.' },
+    { box: 'mistake', text: 'dt’yi sabit saymak, atan2’nin radyan verdiğini unutmak, iki sensörün eksenini ya da işaretini karıştırmak, `aci` değişkenini sıfırdan başlatıp ilk saniyeye güvenmek.' },
+    { recap: ['Hızlı değişim jiroskoptan, yavaş değişim ivmeölçerden.', 'Dönüş (yaw) açısı için ivmeölçer işe yaramaz; pusula gerekir.', 'Uzun süren hızlanmada ivmeölçer yanlış yere çeker.'] },
+  ],
+  questions: [
+    {
+      kind: 'hesap', diff: 1,
+      q: 'Duran bir jiroskop **0,8 °/s** gösteriyor. Yalnız jiroskopla açı hesaplayan bir robot **2 dakika** sonra kaç derece yanılır? Hata 10°’ye ne zaman ulaşır?',
+      solution: ['Hata = 0,8 · 120 = 96°.', '10 / 0,8 = 12,5 s.'],
+      answer: '96°; 10°’ye 12,5 saniyede',
+      verify: [[FU.yurut(12000, { alfa: 1, dt: 0.01, hiz: () => 0.8 }), 96, 0.01], [FU.yurut(1250, { alfa: 1, dt: 0.01, hiz: () => 0.8 }), 10, 0.01]],
+    },
+    {
+      kind: 'hesap', diff: 1,
+      q: 'Duran sensörde **ay = 0,34 g**, **az = 0,94 g** okunuyor. Yatış açısı kaç derece? Toplam ivme 1 g’ye yakın mı, neden bakıyoruz?',
+      given: ['açı = atan2(ay, az)'],
+      solution: ['açı = atan2(0,34; 0,94) = 19,9°.', 'Toplam = √(0,34² + 0,94²) = 1,00 g.', '1 g çıkması, sensörün yalnız yerçekimini ölçtüğünü, yani açıya güvenilebileceğini gösterir.'],
+      answer: '≈ 19,9°; toplam 1,00 g, okuma güvenilir',
+      verify: [[deg(Math.asin(0.34 / Math.hypot(0.34, 0.94))), 19.9, 0.05], [Math.hypot(0.34, 0.94), 1, 0.005]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Açı **12,0°**, jiroskop **+30 °/s**, ivmeölçer **15,0°**, α = **0,98**, dt = **0,01 s**. Bir tur sonraki açı kaç? Bu artışın ne kadarı jiroskoptan gelir?',
+      solution: ['Tahmin: 12,0 + 30 · 0,01 = 12,30°.', 'Yeni açı: 0,98 · 12,30 + 0,02 · 15,0 = 12,054 + 0,300 = 12,354°.', 'Artış 0,354°: 0,294° jiroskoptan (0,98 · 0,30), 0,060° ivmeölçerden (0,02 · 3).'],
+      answer: '12,354°; artışın 0,294°’si jiroskoptan',
+      verify: [[FU.yurut(1, { alfa: 0.98, dt: 0.01, hiz: () => 30, ivme: () => 15, a0: 12 }), 12.354, 1e-6]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Uçuş kartının döngüsü **2 ms**. τ = **0,8 s** için α kaç olmalı? Sapma **0,3 °/s** ise kalıcı hata ne kadar olur?',
+      solution: ['α = 0,8 / 0,802 = 0,9975.', 'Kalıcı hata = 0,3 · 0,8 = 0,24°.'],
+      answer: 'α = 0,9975; 0,24°',
+      verify: [[FU.yurut(10000, { alfa: 0.8 / 0.802, dt: 0.002, hiz: () => 0.3 }), 0.24, 0.001]],
+    },
+    {
+      kind: 'hesap', diff: 2,
+      q: 'Kod `aci = 0` ile başlıyor, ama robot **30°** eğik duruyor. α = 0,98, dt = 0,01 s. Filtrenin hatası kaç saniye sonra **1°’nin** altına iner? Bu bekleme nasıl kaldırılır?',
+      hint: 'Duran robotta hata her turda 0,98 ile çarpılır.',
+      solution: ['n tur sonra hata = 30 · 0,98ⁿ.', '0,98ⁿ < 1/30 → n > ln 30 / −ln 0,98 = 3,401 / 0,0202 = 168,4 tur.', '169 tur ≈ 1,7 s.', '`setup()` içinde ivmeölçeri bir kez oku ve `aci` değişkenini o açıyla başlat.'],
+      answer: '≈ 1,7 s; aci’yi ilk ivme açısıyla başlat',
+      verify: [[30 - FU.yurut(168, { alfa: 0.98, dt: 0.01, ivme: () => 30 }) > 1 ? 1 : 0, 1, 1e-9], [30 - FU.yurut(169, { alfa: 0.98, dt: 0.01, ivme: () => 30 }) < 1 ? 1 : 0, 1, 1e-9]],
+    },
+    {
+      kind: 'hesap', diff: 3,
+      q: 'Kodda `dt = 0.01` sabit yazılmış, ama döngü gerçekte **12 ms** sürüyor. Robot **30 °/s** ile dönmeye devam ediyor, α = 0,98. Filtre açıyı ne kadar geriden izler?',
+      hint: 'Her turda robot 0,36° döner, kod 0,30° toplar.',
+      solution: ['Bir turda eksik kalan: 30 · (0,012 − 0,010) = 0,06°.', 'Hata sabitlenince e = α · (e + 0,06) → e = 0,98 · 0,06 / 0,02 = 2,94°.', 'Yanlış dt, jiroskoba sahte bir sapma eklenmesi gibidir; dönüş hızlandıkça hata da büyür.'],
+      answer: '≈ 2,9° geriden',
+      verify: [[0.36 * 3000 - FU.yurut(3000, { alfa: 0.98, dt: 0.01, hiz: () => 30, ivme: (t) => t * 36 }), 2.94, 0.01]],
+    },
+    {
+      kind: 'hesap', diff: 3,
+      q: 'Bir gimbal **±15°** ve **0,5 Hz** ile sallanıyor. Jiroskop kullanmadan, zaman sabiti **0,3 s** olan bir ortalama ile açı bulunuyor. Gecikmeden doğan hatanın genliği kaç derece?',
+      given: ['hata genliği = A · ωτ / √(1 + (ωτ)²)'],
+      solution: ['ω = 2π · 0,5 = 3,142 rad/s; ωτ = 0,942.', '0,942 / √(1 + 0,888) = 0,686.', '15 · 0,686 = 10,3°.', 'Gövde 15° sallanırken hata 10°: bu açıyla denge kurulamaz.'],
+      answer: '≈ 10,3°',
+      verify: [[FU.gecik(15, 0.5, 0.3), 10.29, 0.06]],
+    },
+    {
+      kind: 'turetme', diff: 3,
+      q: 'Sapma **b**, titreşimin RMS’i **σ**, döngü süresi **dt**. α’nın 1’e yakın olduğunu kabul edip toplam hatayı en küçük yapan α’yı türet. Dersteki değerlerle (b = 1,5 °/s, σ = 3,46°, dt = 0,01 s) sayıyı bul ve ölçümle karşılaştır.',
+      hint: 'x = 1 − α yaz. Kayma ≈ b·dt/x, titreşimin karesi ≈ σ²·x/2.',
+      solution: ['x = 1 − α küçükse: kayma e ≈ b·dt / x, titreşim n² ≈ σ² · x / 2.', 'Toplam hatanın karesi: H = (b·dt)² / x² + σ²·x / 2.', 'Türevi sıfır: −2(b·dt)² / x³ + σ² / 2 = 0 → x³ = 4·(b·dt)² / σ².', 'x³ = 4 · 0,000225 / 11,97 = 0,0000752 → x = 0,0422 → α ≈ 0,958.', `Simülasyonda denenen değerler içinde en küçük hata α = 0,96’da çıktı: ${fmt(FU.o.alfa[0.96])}°.`],
+      answer: '1 − α = ∛(4·(b·dt)²/σ²); burada α ≈ 0,958',
+      verify: [[FU.enIyi(1.5, 3.46, 0.01), 0.958, 0.002]],
+    },
+    {
+      kind: 'kavram', diff: 1,
+      q: 'Bir arkadaşın “ivmeölçer kaymıyor, jiroskoba ne gerek var?” diyor. Uçan bir drone’u örnek vererek iki neden söyle.',
+      solution: ['Motor ve pervaneler titreşir; ivmeölçerin açısı her okumada sıçrar. Bu açıyla sürülen motorlar da titrer ve ısınır.', 'Drone hızlanırken ve dönerken ivmeölçer yerçekimine ek ivme de ölçer; gösterdiği yön aşağı değildir.', 'Ortalamak titreşimi siler ama açıyı geciktirir. Jiroskop dönüşü o anda bildirir.'],
+      answer: 'Titreşim ve hızlanma ivmeölçeri yanıltır; ortalama ise geç kalır.',
+    },
+    {
+      kind: 'kavram', diff: 2,
+      q: 'Tümler filtre yatış ve yunuslamayı düzeltir, sapmayı (yaw) düzeltemez. Neden? Drone yönünü nasıl bilir?',
+      solution: ['İvmeölçer yalnız “aşağı”nın yönünü bilir. Drone düz dururken kendi çevresinde dönerse aşağının yönü sensöre göre değişmez.', 'Bu yüzden yaw için ivmeölçerden gelen bir düzeltme açısı yoktur; jiroskop tek başına kalır ve kayar.', 'Pusula (manyetometre) kuzeyi bilir ve aynı filtrede ivmeölçerin yerini alır. Hareket hâlinde GPS hızının yönü de kullanılabilir.'],
+      answer: 'Yerçekimi dönüşte değişmez; yaw’ı pusula ya da GPS düzeltir.',
+    },
+    {
+      kind: 'yorum', diff: 2,
+      q: `Aynı deneyde ölçülen RMS hatalar: α = 0,90 → ${fmt(FU.o.alfa[0.9])}°; 0,96 → ${fmt(FU.o.alfa[0.96])}°; 0,98 → ${fmt(FU.o.alfa[0.98])}°; 0,995 → ${fmt(FU.o.alfa[0.995])}°. Eğri neden önce iniyor, sonra çıkıyor? Titreşimi yarıya indirsen en iyi α hangi yöne kayar?`,
+      solution: ['Küçük α’da hatanın çoğu titreşimdir; α büyüdükçe azalır.', 'Büyük α’da hatanın çoğu jiroskop kaymasıdır; sapma · τ ile hızla büyür.', 'Titreşim azalırsa filtrelemeye daha az ihtiyaç kalır: ivmeölçere daha çok güvenilir, en iyi α **küçülür**. Formülde x³, 1/σ² ile orantılıdır; σ yarıya inince x 1,59 katına, α yaklaşık 0,933’e gelir.'],
+      answer: 'Titreşim ile kayma ters yönde değişir; titreşim azalınca en iyi α küçülür (≈ 0,93).',
+      verify: [[FU.enIyi(1.5, 1.73, 0.01), 0.933, 0.005]],
+    },
+    {
+      kind: 'kod', diff: 3,
+      q: 'Araç sert fren yapınca ivmeölçer yanlış açı veriyor. Filtreyi, toplam ivme **0,85 g ile 1,15 g** dışına çıktığında yalnız jiroskopla ilerleyecek biçimde yaz. Bu çözümün zayıf yanı nedir?',
+      hint: 'Toplam ivme: `sqrt(ax*ax + ay*ay + az*az)`. O turda ALFA yerine 1 kullan.',
+      solution: ['`float g = sqrt(sq(mpu.getAccX()) + sq(mpu.getAccY()) + sq(mpu.getAccZ()));`', '`float a = (g > 0.85 && g < 1.15) ? ALFA : 1.0;`', '`aci = a * (aci + jiroHiz * dt) + (1 - a) * ivmeAci;`', 'Zayıf yanı: 0,5 g’lik yatay fren toplamı √(1 + 0,25) = 1,12 g yapar ve sınırdan geçer; oysa açı hatası 27°’dir. Sınır daraltılırsa titreşim yüzünden düzeltme hiç yapılmayabilir.', 'Uzun süren ivmede filtre yalnız jiroskopla kalır ve kayar.'],
+      answer: 'Toplam ivme 1 g’den uzaksa a = 1. Yatay ivmeyi her zaman yakalayamaz.',
+      verify: [[Math.hypot(1, 0.5), 1.118, 0.001], [deg(Math.atan(0.5)), 26.6, 0.1]],
+    },
+    {
+      kind: 'tasarim', diff: 3,
+      q: 'İki ürün için filtre seçeceksin: (a) iki tekerlekli denge robotu, döngü 5 ms, motor titreşimi yüksek; (b) güneş panelinin eğimini ölçen, saatlerce duran bir kutu. Her biri için hangi sensörleri, τ’yu ve α’yı seçersin? Nasıl sınarsın?',
+      solution: ['(a) İki sensör de gerekir. Titreşim yüksek ve hareket hızlı: τ ≈ 0,5–1 s. α = 0,5 / 0,505 = 0,990. Açılışta robot dik ve hareketsiz tutulup jiroskop sapması ölçülür; ısınınca kaymaması için integral terimi eklenir.', '(a) sınama: robotu 30°’lik gönyeye daya, motorlar çalışırken açıyı oku; sonra elinle hızlıca eğip gecikmeyi seri çizicide izle.', '(b) Panel çok yavaş hareket eder; jiroskop gereksizdir ve yalnız kayma getirir. İvmeölçer tek başına, uzun ortalamayla (τ ≈ 5–10 s) yeter. Bu, α’lı ortalamanın jiroskopsuz hâlidir.', '(b) sınama: su terazisiyle 0°’yi, gönyeyle 30°’yi denetle; rüzgârlı günde değerin ne kadar oynadığını kaydet.'],
+      answer: '(a) iki sensör, τ ≈ 0,5 s, α ≈ 0,99 + sapma kestirimi; (b) yalnız ivmeölçer, uzun ortalama.',
+    },
+  ],
+};
+
 export default {
   level: 21,
-  lessons: [L_ITKI, L_KV, L_TASARIM, L_PID, L_MOD, L_GOREV, L_ENGEL, L_PLATFORM, L_ASKI, L_YASAK, L_HAT, L_KULE, L_CATI, L_IKMAL, L_HARITA, L_ENKISA, L_EGRI],
+  lessons: [L_ITKI, L_KV, L_TASARIM, L_PID, L_MOD, L_GOREV, L_ENGEL, L_PLATFORM, L_ASKI, L_YASAK, L_HAT, L_KULE, L_CATI, L_IKMAL, L_MIKSER, L_FUZYON, L_HARITA, L_ENKISA, L_EGRI, L_GPSSIZ, L_KURAL],
 };

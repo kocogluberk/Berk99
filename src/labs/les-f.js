@@ -1,7 +1,7 @@
 // Laboratuvar föyleri: Seviye 20'nin yeni dersleri (20.17–20.23). Biçim: index.js · denetim: tests/labs-les-f.test.js
 // Kuram sütunu burada formülden hesaplanır; simülasyon sütunu ölçülmüştür. Föyler, dersin adımlarında sorulan
 // çalışma noktasını değil başka değerleri kullanır.
-import { D17, D17_VC, OLC, TRACK, speedAt, wn17, zeta17, D18, brake18, grip18, pwmFor, time18, D19, D21, fark21, rmin21 } from '../lessons/l20.js';
+import { D17, D17_VC, OLC, TRACK, speedAt, wn17, zeta17, D18, brake18, grip18, pwmFor, time18, D19, D21, fark21, rmin21, twiddle23 } from '../lessons/l20.js';
 import { TASK_TRACKS } from '../robot/tasks.js';
 
 /** Sayı + birim: 5.331 → "5,33 mA" */
@@ -9,6 +9,10 @@ const f = (v, d = 2, u = '') => `${v.toFixed(d).replace('-', '−').replace('.',
 
 /** Rota pistindeki eğrinin boyu (cm) */
 const ROTA_BOY = TASK_TRACKS.rota.path.reduce((s, p, i, a) => (i ? s + Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) : 0), 0);
+/** Twiddle föyü (KP = 120, KD = 0): kötü, iyi, iyi, iyi, … hatalarla denenecek [KP, KD] sırası. Ölçülen hatalar aynı kararları verir. */
+const AYAR_SIRA = twiddle23([120, 0], [20, 200], [0.28, 0.59, 0.27, 0.034, 0.017, 0.016]).denenen;
+/** Teslimat pistinde durak 2'den durak 1'e çizgi boyu (cm): 260 × 140, köşe yarıçapı 50 */
+const YARIM_TUR = 140 + 40 + 10 + Math.PI * 50;
 /** Mikro fare: bir düz hücre (40 cm): 26 cm tam hızla, 14 cm PWM 105 ile, 90 ms duruş (s) */
 const T_HUCRE = (pwm) => 26 / speedAt(pwm) + 14 / speedAt(105) + 0.09;
 
@@ -110,10 +114,10 @@ export default {
         ['Ölçüm', 'Kuram', 'Simülasyon'],
         ['Profilsiz kalkışta gövde ivmesi (ilk 0,16 s)', f(grip18(0.32), 0, 'cm/s²'), '221 cm/s²'],
         ['Sabit bölümde hız (VMAX = 50)', '50 cm/s', '49,9 cm/s'],
-        ['Planın önünde gidilen fark (KS = 45)', f((182.5 - pwmFor(50)) / D18.KP, 2, 'cm'), '4,20 cm'],
+        ['Planın önünde gidilen fark (KS = 45)', f((182.5 - pwmFor(50)) / D18.KP, 2, 'cm'), '4,30 cm'],
         ['Durma süresi (VMAX = 50, İVME = 60)', f(time18(200, 50, 60), 2, 's'), '4,60 s'],
-        ['Durma hatası, KS = 45', 'sınırın (2,5 cm) üstünde olabilir', '2,70 cm'],
-        ['Durma hatası, KS = 8', 'sınırın içinde', '−1,41 cm'],
+        ['Durma hatası, KS = 45', 'sınırın (2,5 cm) üstünde olabilir', '2,81 cm'],
+        ['Durma hatası, KS = 8', 'sınırın içinde', '−1,28 cm'],
       ],
       errors: [
         'dt hesaplanırken 1000000.0 yerine 1000 yazılır → plan bin kat hızlı ilerler → micros() mikrosaniye verir.',
@@ -349,6 +353,145 @@ export default {
       'Stanley yöntemini araştır ve yaz: ön tekerin rotaya uzaklığı ile yön hatasını toplar. Aynı rotada sapmaları karşılaştır.',
       'Rota noktalarını iki noktayla değil üçüncü dereceden bir eğriyle birleştir; bakış noktasının sıçraması azalıyor mu?',
       'Zemine üç adet işaret koy ve robot üstünden geçince hesapladığı konumu düzelt.',
+    ],
+  },
+  'l20-durum': {
+    lab: {
+      aim: 'Durum geçişlerini seri monitörden zamanlayıp her durumda ne kadar kalındığını ölçmek; geçişleri zamanın mı yoksa dış dünyanın mı belirlediğini ayırmak.',
+      theory: [
+        'gec() her geçişi seri monitöre yazar. İki satır arasındaki süre, o durumda kalınan süredir.',
+        'ISTASYON’un süresini kod belirler: t − giris > bekleme.',
+        'ISIK ve YAYA’nın süresini dış dünya belirler: ışık 10. saniyede yeşile döner, yaya 18. saniyede yoldan çekilir. Robot ne zaman gelirse gelsin çıkış anı aynıdır.',
+        `Düz giderken hız ${f(speedAt(120), 1, 'cm/s')} olur (PWM 120). Çizgi düzeltmeleri ve virajlar ortalamayı düşürür.`,
+        'Sensörler aralıklı okunur (renk 40 ms, sonar 60 ms). Geçişler olaydan en çok bu kadar sonra gelir.',
+      ],
+      design: [
+        ['Büyüklük', 'Değer', 'Açıklama'],
+        ['Hız', 'PWM 120', 'dersteki 135’ten yavaş'],
+        ['İstasyonda bekleme', '3000 ms', 'dersteki 2000 ms yerine'],
+        ['Durak 2 → durak 1 yolu', f(YARIM_TUR, 0, 'cm'), 'düz 140 + 40 + 10 cm ve iki çeyrek çember (r = 50 cm)'],
+        ['Işık', 'yeşil 10. s', 'pist programı'],
+        ['Yaya', '9–18. s arası yolda', 'pist programı'],
+      ],
+      procedure: [
+        'Dersin ikinci çözüm kodunu yükle. HIZ = 120 ve istasyon koşulunu t - giris > 3000 yap.',
+        'Boş bir çizelge hazırla: geçiş, an, durumda kalma süresi.',
+        'Çalıştır. Her “→” satırı geldiğinde HUD’daki süreyi çizelgeye yaz.',
+        'Art arda iki satırın farkını al; ISTASYON, ISIK ve YAYA sürelerini bul.',
+        'Durak 2’den çıkış ile bir sonraki ISTASYON arasındaki süreyi ölç; yolu bu süreye bölüp ortalama hızı bul.',
+        'Görev bitince toplam süreyi, ihlal ve çarpma sayısını yaz.',
+        'HIZ = 135’teki ders sonucuyla karşılaştır: ışıktan ve yayadan çıkış anları değişti mi?',
+      ],
+      expected: [
+        ['Ölçüm', 'Kuram', 'Simülasyon'],
+        ['ISTASYON’da kalma süresi', f(3, 2, 's'), '3,00 s'],
+        ['Işıktan kalkış anı', f(10, 2, 's'), '10,04 s'],
+        ['Yayadan sonra kalkış anı', f(18, 2, 's'), '18,04 s'],
+        ['Durak 2 → durak 1 ortalama hız', `${f(speedAt(120), 1)} cm/s’ten az`, '32,0 cm/s'],
+        ['Görev süresi', 'dersteki 48,3 s’den uzun', '52,0 s'],
+      ],
+      errors: [
+        'Durum gec() ile değil doğrudan değiştirilir → giriş anı eski kalır, bekleme hiç olmaz → yalnız gec() kullan.',
+        'case sonundaki break unutulur → alttaki durumun satırları da çalışır → her case’i break ile bitir.',
+        'Süre int değişkende tutulur → 32,7 saniyeden sonra eksiye döner → unsigned long kullan.',
+        'Yaya koşulu ışık ve istasyonun altına yazılır → aynı anda iki olay olunca yaya görülmez → en üste al.',
+      ],
+      questions: [
+        'Işıktan kalkış anı neden tam 10,00 s değil?',
+        'Robot yavaşladı ama ışıktan kalkış anı değişmedi. Neden?',
+        'İstasyon beklemeleri birer saniye uzadı ve robot yavaşladı. Işıktaki bekleme neden kısaldı?',
+        'Bütün beklemeleri delay() ile yazsan bu koşu kazasız biter miydi?',
+      ],
+      answers: [
+        'Renk sensörü 40 ms’de bir okunur; yeşil en geç bir sonraki okumada görülür.',
+        'Robot daha geç geldi ve daha az bekledi. Çıkışı ışığın saati belirler.',
+        'Robot ışığa 6,0 yerine 8,4. saniyede vardı; yeşil yine 10. saniyede yandı. Geç gelen daha az bekler, bu yüzden gecikmenin bir bölümü kendiliğinden kapanır.',
+        'Bu koşuda robot istasyonda zaten duruyordu, kaza olmazdı. Ama ışıkta ya da yayada ne kadar bekleneceği önceden bilinmez; delay oraya yazılamaz.',
+      ],
+      extend: [
+        'Her durumda geçen toplam süreyi bir dizide topla ve görev sonunda yazdır.',
+        'İstasyonda düğme bekleyen bir sürüm yaz: düğmeye basılana dek kal, 10 saniyede basılmazsa uyar.',
+        'Işık döngüsünün süresini ölçen bir bölüm ekle: robot sarıda mı yoksa kırmızıda mı durduğunu ayrı saysın.',
+      ],
+    },
+    uses: [
+      'Asansör, çamaşır makinesi ve otomat denetimi.',
+      'Fabrikada taşıyıcı robotların yük alma, bekleme ve yol verme sırası.',
+      'Oyun karakterlerinin devriye, kovalama ve kaçma davranışları.',
+    ],
+    extend: [
+      'Durumları bir dizide tablo olarak tut (şimdiki durum, koşul numarası, yeni durum) ve switch’siz bir makine yaz.',
+      'İç içe durum makinesi kur: SUR durumunun içinde düz, viraj ve çizgi arama alt durumları olsun.',
+      'İki robotlu bir kavşak düşün: durumları ve birbirlerine gönderecekleri iletileri tabloya yaz.',
+    ],
+  },
+  'l20-twiddle': {
+    lab: {
+      aim: 'Robotun kazançlarını kendi kendine aramasını tur tur kaydetmek; her kararı elle yürütülen kuralla karşılaştırmak ve toplam iyileşmeyi ölçmek.',
+      theory: [
+        'Hata, bir turdaki konum okumalarının karelerinin ortalamasıdır.',
+        'Kural: bir kazancı bir adım artır. Hata azaldıysa tut, adımı 1,3 ile çarp. Azalmadıysa azaltmayı dene. O da olmazsa eski değere dön, adımı yarıya indir.',
+        'Kazançlar sırayla denenir: KP, KD, KP, KD.',
+        'Hatalar bilinince denenecek bütün kazançlar kâğıt üzerinde bulunur. Robotun seri çıktısı bu sırayla aynı olmalıdır.',
+      ],
+      design: [
+        ['Büyüklük', 'Değer', 'Açıklama'],
+        ['Başlangıç', 'KP = 120, KD = 0', 'derstekilerden (18 ve 200) farklı'],
+        ['Adımlar', '20 ve 200', 'dersteki gibi'],
+        ['Tur sayısı', '6', `yaklaşık ${f(6 * OLC.ayar.tur, 0)} s`],
+        ['2. tur', `KP = ${AYAR_SIRA[1][0]}`, '120 + 20'],
+        ['3. tur', `KP = ${AYAR_SIRA[2][0]}`, '2. tur kötüyse: 120 − 20'],
+      ],
+      procedure: [
+        'Dersin ikinci çözüm kodunu yükle, K[] = {120, 0} yap.',
+        'Bir çizelge hazırla: tur, KP, KD, hata, karar.',
+        'Çalıştır. Her “KP=” satırını çizelgeye yaz ve sıradaki denemeyi robottan önce sen tahmin et.',
+        'HUD’daki tur sapmasını (cm) da her tur için kaydet.',
+        'Altı tur sonunda en küçük hatayı ilk turun hatasına böl.',
+        'Tur sürelerini yaz: hangi turda robot en yavaştı?',
+      ],
+      expected: [
+        ['Ölçüm', 'Kuram', 'Simülasyon'],
+        ['2. turda denenen KP', f(AYAR_SIRA[1][0], 0), '140'],
+        ['3. turda denenen KP', f(AYAR_SIRA[2][0], 0), '100'],
+        ['5. turda denenen KP', f(AYAR_SIRA[4][0], 0), '126'],
+        ['6. turda denenen KD', f(AYAR_SIRA[5][1], 0), '460'],
+        ['İlk turun sapması (HUD)', 'KD = 0: salınır', '0,83 cm'],
+        ['En küçük tur sapması (HUD)', 'ilk turunkinden küçük', '0,18 cm'],
+      ],
+      errors: [
+        'hata < enIyi yerine hata < onceki yazılır → kötü bir turdan sonra sıradan bir tur “iyi” sayılır → hep en iyiyle karşılaştır.',
+        'kare ve adet her tur sonunda sıfırlanmaz → hata bütün turların ortalaması olur ve hiç hızlı değişmez → degerlendir’den sonra ikisini de 0 yap.',
+        'Şerit üstünde iki kez tur sayılır → 3 saniyelik en kısa tur süresi koy.',
+        'D için okumalar eşit aralıklı değil → türev oynar → döngüde sabit delay(10) kullan.',
+      ],
+      questions: [
+        '2. turda hata büyüdü. Robot neden hemen 120’ye dönmedi?',
+        '3. turda hata ilk turdan yalnız biraz küçüktü. Bu deneme yine de tutuldu mu?',
+        '5. turda KP neden 120 değil de 126 oldu?',
+        'KP = 18’den ve KP = 120’den başlayan aramalar aynı kazançlara mı vardı?',
+      ],
+      answers: [
+        'Kural önce öbür yönü dener: artırmak yaramadıysa azaltmak yarayabilir. Eski değere ancak ikisi de başarısız olunca dönülür.',
+        'Evet. Kural yalnız daha küçük olup olmadığına bakar. Ölçüm oynamasını hesaba katmak için bir eşik eklemek gerekir.',
+        'KP = 100’de tutulmuştu ve adım 20 · 1,3 = 26’ya büyümüştü: 100 + 26 = 126.',
+        'Hayır. Derste beşinci turda KP = 64, KD = 460; burada KP = 126. Arama yerel bir en iyiye iner, başlangıç sonucu etkiler.',
+      ],
+      extend: [
+        'iyi koşulunu hata < 0.95 * enIyi yap. Hangi kararlar değişiyor?',
+        'Büyütme katsayısını 1,3 yerine 2 yap ve altı turdaki en küçük hatayı karşılaştır.',
+        'HIZ’ı 160 yap, aramayı yeniden çalıştır. Bulunan KD büyüdü mü?',
+      ],
+    },
+    uses: [
+      'Üç boyutlu yazıcıların uç ve tabla ısıtıcısını kendi kendine ayarlaması (PID autotune).',
+      'Fabrikada motor sürücülerinin yük değişince kazançlarını yeniden bulması.',
+      'Makine öğrenmesinde ayar aramanın en basit biçimi: her seferinde bir ayarı değiştir, sonucu ölç.',
+    ],
+    extend: [
+      'Aramayı üç ayrı başlangıçtan yap, en iyi sonucu EEPROM’a yaz (çok başlangıçlı arama).',
+      'Ziegler–Nichols yöntemini araştır: KP’yi salınım başlayana dek artır, kazançları salınım süresinden hesapla. Twiddle’ın bulduğuyla karşılaştır.',
+      'Ölçüte tur süresini ekle ve hızı da üçüncü kazanç olarak ara.',
     ],
   },
 };

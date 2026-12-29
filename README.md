@@ -6,6 +6,39 @@
 
 Girdiğiniz bilgilere göre bir **elektrik devresi oluşturan** ve bu devre üzerinde **3B olarak oynamanızı** sağlayan Windows masaüstü programı.
 
+## Robotik ve drone eğitimi
+
+Robot penceresi ve Drone atölyesi artık yalnız deneme alanı değil, sıfırdan öğreten birer okul. Üç yol var; hepsi aynı 3B dünyada çalışır:
+
+- **🎓 Robot okulu ve Uçuş okulu** (pencerelerde *Öğren* sekmesi): kısa anlatım, küçük bir görev, hazır başlangıç programı. Program çalışırken her hedef ekranda canlı denetlenir ("5 s içinde 100 cm, sapma 5 cm’den az" gibi); olmadıysa neden olmadığı yazar. Robot okulu 25, Uçuş okulu 21 adımdır; ilerleme cihazda saklanır.
+- **🧩 Blok kodlama** (*Kodla* sekmesi): blokları sürükle, yanında gerçek Arduino C kodunu gör. Robotta 40, dronda 48 blok var; bloktan koda geçince kod elle düzenlenebilir. Seri ekran ve kod penceresi 3B sahnenin yanında durur.
+- **📖 Kod rehberi:** Robotlar ve Drone gruplarındaki her projede ve her uçuş görevinde. Nasıl çalıştığı, akış şeması, kodun parça parça açıklaması ve **Değiştir ve ölç** deneyleri ("KD’yi 0 yap") bulunur; deneylerin sonucu simülasyonda ölçülmüştür. *Dene* düğmesi değişikliği uygular. Projeler panelinde ⓘ → *Kod rehberi* ile de açılır.
+
+**14 yeni robot pisti ve projesi**
+
+| Pist | Ne öğretir? |
+|---|---|
+| Dar koridor: 3 m düz git | İki motoru enkoderle eşitleme |
+| Cetvel: 200 cm’de dur | Yamuk hız profili, v = √(2·a·x), tekerlek kayması |
+| Kalemli robot: ev çizimi | Komut listesi, enkoder + jiroskop |
+| Masa kenarı | Kenar algılama, alan kapsama |
+| Trafik ışıklı yol | Renk oranı, durum makinesi |
+| Duvar izleme: L biçimli ada | PD denetim, iç ve dış köşe |
+| Depo hattı: 5 istasyon | Şerit sayma, sipariş listesi |
+| Izgara: koordinata git | Kavşak sayma, yön aritmetiği |
+| Ringi boşalt: 6 kutu | Tarama ve ortalama |
+| İtfaiye robotu: üç mum | İki alev sensörü, yaklaşma, fan |
+| Rota takibi (çizgisiz) | Odometri + saf takip |
+| Ayar pisti | Kendi kendine PID ayarı (twiddle) |
+| Mikro fare labirenti (6 × 6) | Taşma algoritması, duvar haritası |
+| Final: teslimat görevi | Hepsi tek durum makinesinde |
+
+**Altı yeni uçuş görevi** (toplam 23): arazi haritalama (bindirmeli fotoğraf), tarla ilaçlama (doz ve şerit), rüzgâr türbini denetimi, gece ışık gösterisi, çok duraklı dağıtım (rota sırası ve yük) ve GPS’siz kanyon geçişi. Her görevin kendi 3B sahnesi ve **Saha** kamerası var. Yeni `hizVer(ileri, sola, yukarı, dönüş)` komutu GPS olmadan hızla uçurur.
+
+**7 yeni drone masa projesi:** tümler filtre, motor mikseri, RC alıcı ve failsafe, GPS ile uzaklık ve kerteriz, pusula, irtifa kestirimi ve nRF24 kumanda.
+
+**14 yeni ders:** Seviye 20’ye 20.17–20.23 (duvar izleme, hız profili, ızgarada konum, durum makinesi, saf takip, taşma algoritması, twiddle), Seviye 21’e 21.15–21.21 (motor mikseri, sensör füzyonu, haritalama, rota en iyileme, parametrik eğri, GPS’siz uçuş, güvenli uçuş ve kurallar). Her birinde anlatım, uygulama, sınav, föy ve soru bankası bölümü var.
+
 ## Arayüz yenilemesi
 
 Bütün ekranlar aynı tasarım diline geçti; masaüstü, tablet ve telefonda, koyu ve açık temada aynı kurallar geçerli.
@@ -58,10 +91,10 @@ Windows sürümü kurulumla birlikte yaklaşık **570 MB'lık bir içerik paketi
 
 | İçerik | Adet | Boyut | Nerede görünür |
 |---|---|---|---|
-| Proje videoları (960×540, 8 s) | 348 | ≈ 260 MB | Projeler → ⓘ ayrıntı |
+| Proje videoları (960×540, 8 s) | 369 | ≈ 260 MB | Projeler → ⓘ ayrıntı |
 | Parça bilgi kartı PDF'leri | 322 | ≈ 105 MB | Parça kartı başlığı → 📄 |
-| Ders PDF'leri | 199 | ≈ 66 MB | Ders → Konu → 📄 |
-| Laboratuvar föyü PDF'leri | 352 | sonraki derlemede kesinleşir | Projeler → ⓘ ayrıntı |
+| Ders PDF'leri | 213 | ≈ 70 MB | Ders → Konu → 📄 |
+| Laboratuvar föyü PDF'leri | 373 | sonraki derlemede kesinleşir | Projeler → ⓘ ayrıntı |
 | El Kitabı, Tamir ve Soru Bankası PDF'leri | 70 | | ilgili sayfanın üstü |
 | HD dokular (4096/2048 px, PBR) | 25 | ≈ 110 MB | Tezgâh, drone ve robot dünyası |
 
@@ -90,7 +123,7 @@ Windows sürümü kurulumla birlikte yaklaşık **570 MB'lık bir içerik paketi
 
 ## Laboratuvar raporu (🧪) ve sınav modu (📝)
 
-Her projenin (352) ve her dersin (199) bir **laboratuvar föyü** var: amaç, güvenlik, kuram, tasarım hesabı, deneyin yapılışı, beklenen sonuçlar (kuram ve simülasyon), sık yapılan hatalar, rapor soruları, örnek cevaplar ve geliştirme önerileri. Föy derslerde **🧪 Föy** sekmesinde, projelerde kartın ayrıntısında açılır. Derslerin **Özet** sekmesinde ayrıca "Nerede kullanılır?", "Daha ileri" ve dersin projeleri bulunur.
+Her projenin (373) ve her dersin (213) bir **laboratuvar föyü** var: amaç, güvenlik, kuram, tasarım hesabı, deneyin yapılışı, beklenen sonuçlar (kuram ve simülasyon), sık yapılan hatalar, rapor soruları, örnek cevaplar ve geliştirme önerileri. Föy derslerde **🧪 Föy** sekmesinde, projelerde kartın ayrıntısında açılır. Derslerin **Özet** sekmesinde ayrıca "Nerede kullanılır?", "Daha ileri" ve dersin projeleri bulunur.
 
 **Laboratuvar raporu yaz** düğmesi föyü doldurulabilir bir rapora çevirir:
 
@@ -164,7 +197,7 @@ Ders, El Kitabı, Soru Bankası ve formül kartlarındaki formüller düz metin 
 
 Sol menüdeki **Soru Bankası** sekmesi, derslerle aynı sırada ilerleyen çözümlü bir soru kitabıdır.
 
-- **32 seviye, 199 ders, 2360 soru:** her ders bir bölüm; önce kısa bir **Konu özeti** (kavramlar, formüller, sık yapılan hatalar), ardından kolaydan zora numaralı sorular.
+- **32 seviye, 213 ders, 2531 soru:** her ders bir bölüm; önce kısa bir **Konu özeti** (kavramlar, formüller, sık yapılan hatalar), ardından kolaydan zora numaralı sorular.
 - **Soru türleri:** kavram, hesap, yorum, tasarım, türetme, devre ve kod. Soruların 1108'i açık uçlu (yorum, tasarım, türetme, kavram).
 - Her soruda verilenler, isteğe bağlı ipucu ve **adım adım çözüm** var; çözüm ve ipucu kapalı gelir, önce kendin çözersin. **Çözdüm** işareti cihazda saklanır.
 - Kitap içinde arama (Türkçe karakter yazmadan da bulur), zorluk ve tür süzgeci, "yalnız çözmediklerim" seçeneği.
@@ -643,7 +676,7 @@ Yeni kütüphaneler: `MFRC522`, `RF24`, `RTClib` (`DateTime`), `SD` / `File`, `A
 
 ### Dersler
 
-**Öğretici simülasyon:** 32 seviyede 199 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13 ve 20–21, 114 ders) ve **🎓 Üniversite** (Seviye 14–19 ve 22–32, 85 ders; Kırıkkale Üniversitesi Elektrik-Elektronik Mühendisliği lisans öğretim planındaki derslere göre). Her ders dört bölümden oluşur:
+**Öğretici simülasyon:** 32 seviyede 213 detaylı ders — iki bölüm: **Temel kurs** (Seviye 1–13 ve 20–21, 128 ders) ve **🎓 Üniversite** (Seviye 14–19 ve 22–32, 85 ders; Kırıkkale Üniversitesi Elektrik-Elektronik Mühendisliği lisans öğretim planındaki derslere göre). Her ders dört bölümden oluşur:
 
 - **📖 Konu:** üstte içindekiler şeridi ve tahmini okuma süresi; teori ve “neden böyle?” açıklamaları (üniversite derslerinde türetmeler), formüller, otomatik çizilen grafikler ve devre şekilleri, tablolar, “günlük hayatta / dikkat / sık yapılan hata” kutuları, etkileşimli hesap araçları. Her dersin anlatımı aynı iskeleti izler:
   - **Çözümlü örnekler** (ders başına en az 2, kolaydan zora): verilenler, numaralı çözüm adımları ve vurgulu sonuç; çözüm önce kendin denemen için gizlidir (“Çözümü göster”). Örneklerdeki sayılar elle yazılmaz, ders dosyasındaki sabitlerden hesaplanır ve testte doğrulanır; devreyle ilgili olanlar simülatörde de denenmiştir.

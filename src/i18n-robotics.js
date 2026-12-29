@@ -203,6 +203,23 @@ export const ROBOTICS_EN = {
   '2 × enkoder, MPU6050': '2 × encoder, MPU6050',
   '21.19 Eğri üstünde uçmak: ışık gösterisi': '21.19 Flying along a curve: the light show',
   'Formülü yola, türevi hıza çevir; gökyüzüne kalp çiz': 'Turn a formula into a path and its derivative into speed; draw a heart in the sky',
+  '20.23 Kendi kendine PID ayarı: twiddle': '20.23 Self-tuning PID: twiddle',
+  'Hatayı tek sayıya indir, kazancı dene, iyiyse tut': 'Reduce the error to one number, try a gain, keep it if it helps',
+  '20.20 Durum makinesi: enum, switch ve zaman aşımı': '20.20 State machine: enum, switch and timeouts',
+  'Robot aynı anda tek bir iş yapar; sırayı geçişler belirler': 'The robot does one job at a time; transitions set the order',
+  '21.20 GPS’siz uçmak: duvara göre yön bulmak': '21.20 Flying without GPS: steering by the walls',
+  'Konum yoksa hız komutu ver, duvarı ölç, düzelt': 'No position? Command a speed, measure the walls, correct',
+  'Optik akış sensörü': 'Optical flow sensor',
+  'ToF mesafe sensörü': 'ToF distance sensor',
+  '21.21 Güvenli uçuş ve İHA kuralları': '21.21 Safe flying and drone rules',
+  'Düşen drone ne kadar tehlikeli? Uçmadan önce neyi denetlersin?': 'How dangerous is a falling drone? What do you check before you fly?',
+  'Uçuş öncesi kontrol listesi': 'Pre-flight checklist',
+  '21.15 Motor mikseri: dört istek, dört motor': '21.15 Motor mixer: four requests, four motors',
+  'Gaz, yatış, yunuslama ve sapmayı motorlara dağıt; sınırda dengeyi koru': 'Spread throttle, roll, pitch and yaw over the motors; keep balance at the limit',
+  'Dört potansiyometre': 'Four potentiometers',
+  'Dört LED ve direnç': 'Four LEDs with resistors',
+  '21.16 Sensör füzyonu: tümler filtre': '21.16 Sensor fusion: the complementary filter',
+  'Kayan jiroskop ile titreyen ivmeölçeri tek bir doğru açıda birleştir': 'Merge a drifting gyro and a shaky accelerometer into one correct angle',
 };
 
 const home = (g) => (g ? '; did not land at home' : '');

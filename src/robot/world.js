@@ -1131,6 +1131,7 @@ export class RobotWorld {
     st.run1 = st.time;
     st.run2Start = st.time;
     Object.assign(R, { x: s.x, z: s.z, y: 0, th: s.th, vl: 0, vr: 0, v: 0, vy: 0, w: 0, wl: newWheel(), wr: newWheel(), pitch: 0, roll: 0 });
+    this._encL = this._encR = 0; // tekerlek açısı sıfırlandı: enkoder sayacı sıçramasın
     this.trail1 = this.trail;
     this.trail = [[s.x, s.z]];
     this._still = 0;

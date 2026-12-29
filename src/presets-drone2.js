@@ -903,14 +903,14 @@ const N = PROJECTS.map((p) => p.name);
 const INFO = {
   [N[0]]: [
     3,
-    'l21-mod',
+    'l21-fuzyon',
     `İvmeölçerin açısı ±${CF.titre}° titrer, jiroskobun integrali ${fmt(CF.sapma, 1)}°/s sapmayla ${CF.T} s’de ${fmt(CF.eGyro(CF.T), 1)}° kayar. Tümler filtre (α = ${fmt(CF.alfa)}) ikisini tartarak toplar: τ ≈ ${fmt(CF.tau())} s, RMS hata ≈ ${fmt(CF.rmsFilt, 1)}°. Üç eğri seri çizicide yan yana, süzülmüş açı servoda.`,
     'Complementary filter: fuse gyro and accelerometer (MPU6050)',
     `The accelerometer angle shakes by ±${CF.titre}°, the gyro integral drifts ${fe(CF.eGyro(CF.T), 1)}° in ${CF.T} s from a ${fe(CF.sapma, 1)}°/s bias. The complementary filter (α = ${fe(CF.alfa)}) weighs and adds the two: τ ≈ ${fe(CF.tau())} s, RMS error ≈ ${fe(CF.rmsFilt, 1)}°. Three curves side by side on the serial plotter, the filtered angle on a servo.`,
   ],
   [N[1]]: [
     2,
-    'l21-pid',
+    'l21-mikser',
     `Dört pot gaz, yatış, yunuslama ve sapma isteğini verir; X düzeni tablosu bunları dört motorun PWM’ine dağıtır (LED’ler motor gazı). Yatış potu %${MX.pots.yatis}: sol motorlar ${MX_VARS.m[2]}, sağ motorlar ${MX_VARS.m[0]}. Motor 255’i aşacaksa kod farkı korur, toplu gazı düşürür (airmode).`,
     'Motor mixer: from throttle, roll, pitch and yaw to four motors',
     `Four pots give the throttle, roll, pitch and yaw request; the X-layout table spreads them over the PWM of four motors (LEDs show motor throttle). Roll pot at ${MX.pots.yatis}%: left motors ${MX_VARS.m[2]}, right motors ${MX_VARS.m[0]}. If a motor would exceed 255 the code keeps the difference and lowers the collective throttle (airmode).`,

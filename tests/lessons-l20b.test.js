@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LESSONS } from '../src/lessons/index.js';
-import { OLC, wallRms } from '../src/lessons/l20.js';
+import { OLC, twiddle23, wallRms } from '../src/lessons/l20.js';
 import { D17_IZ, D18_IZ, D22_ADIM, IZ } from '../src/lessons/l20.theory.js';
 import { ROBOT2_CODE, ROBOT2_META } from '../src/presets-robot2.js';
 import { advanceWithRobot, applyMotors, autoMap, worldOpts } from '../src/robot/bind.js';
@@ -64,7 +64,7 @@ const stubOk = (l, solution) => {
 };
 
 test('yedi yeni proje kendi dersine bağlı', () => {
-  const want = { 'Duvar izleyen': 'l20-duvar', 'Yamuk hız profili': 'l20-profil', 'Izgarada koordinata': 'l20-izgara', 'Mikro fare': 'l20-fare', 'Saf takip': 'l20-rota' };
+  const want = { 'Duvar izleyen': 'l20-duvar', 'Yamuk hız profili': 'l20-profil', 'Izgarada koordinata': 'l20-izgara', 'Mikro fare': 'l20-fare', 'Saf takip': 'l20-rota', 'Final: teslimat': 'l20-durum', 'Kendi kendine PID': 'l20-twiddle' };
   for (const [p, id] of Object.entries(want)) {
     const name = Object.keys(ROBOT2_META).find((n) => n.startsWith(p));
     assert.equal(ROBOT2_META[name].lesson, id, name);
@@ -264,4 +264,80 @@ lessonTest('l20-rota', 'eğriliksiz robot çarpar, iki kod görevi geçer, L–s
   const k = run(6);
   assert.ok(!k.stats.goal, 'L = 6 hedefe varmamalı');
   sameTrail(IZ.rota6, k.iz, 2.5, 'L = 6');
+});
+
+lessonTest('l20-durum', 'geçişsiz robot kırmızıda geçer ve çarpar, üç kod görevi geçer, geçiş anları tutar', (l) => {
+  const [c1, c2, c3] = codeSteps(l);
+  stubOk(l, c1.solution);
+  assert.equal(new Set([c1, c2, c3].map((c) => c.solution)).size, 3);
+  const M = OLC.durum;
+  const an = {};
+  const s = inWorld(l, null, 14, (w) => {
+    if (w.stats.violations && an.ihlal == null) an.ihlal = w.stats.time;
+    if (w.stats.collisions && an.carp == null) an.carp = w.stats.time;
+    return an.carp != null;
+  });
+  assert.ok(l.steps[0].check(s), 'eksik kod kırmızıda geçip yayaya çarpmalı');
+  assert.ok(![c1, c2, c3].some((c) => c.check(s)));
+  near(an.ihlal, M.ihlal, 0.15, 'ilk ihlal');
+  near(an.carp, M.carp, 0.25, 'ilk çarpma');
+  const kos = (kod, secs, stop) => {
+    const G = [];
+    const r = inWorld(l, kod, secs, (w, ser) => {
+      const k = ser().filter((q) => q.startsWith('→'));
+      while (G.length < k.length) G.push([w.stats.time, k[G.length].slice(2)]);
+      return stop(w, G);
+    });
+    return { ...r, G };
+  };
+  const a = kos(c1.solution, 30, (w, G) => w.stats.served >= 2 && G.at(-1)[1] === 'SUR');
+  assert.ok(c1.check(a), 'yaya geçişiyle ikinci istasyona çarpmadan varmalı');
+  assert.ok(!c2.check(a), 'ışıksız kod son görevi geçmemeli');
+  assert.ok(a.stats.violations > 0, 'ışık geçişi yokken ihlal olmalı');
+  const b = kos(c2.solution, 60, (w) => w.done());
+  assert.ok(c2.check(b), 'tam kod iki seferi bitirmeli');
+  assert.ok(!c3.check(b), 'uyarısız kod zaman aşımı görevini geçmemeli');
+  assert.deepEqual(b.G.slice(0, 8).map((q) => q[1]), M.gecis.map((q) => q[1]));
+  b.G.slice(0, 8).forEach(([t, d], i) => near(t, M.gecis[i][0], i < 6 ? 0.12 : 0.4, `${i + 1}. geçiş (${d})`));
+  near(b.stats.time, M.sure, 1.2, 'görev süresi');
+  near(b.stats.distance, M.yolu, 15, 'gidilen yol');
+  const c = kos(c3.solution, 30, (w, G) => w.stats.served >= 2 && G.at(-1)[1] === 'SUR');
+  assert.ok(c3.check(c), 'zaman aşımı uyarısı görevi geçmeli');
+  assert.equal(c.serial.filter((q) => q.includes('UYARI')).length, 1, 'uyarı bir kez');
+});
+
+lessonTest('l20-twiddle', 'karar vermeyen kod iyileşmez, iki kod görevi geçer, denenen kazançlar kurala uyar', (l) => {
+  const [c1, c2] = codeSteps(l);
+  stubOk(l, c1.solution);
+  assert.notEqual(c2.solution, c1.solution);
+  const A = OLC.ayar;
+  const turlar = (r) => r.serial.filter((q) => q.startsWith('KP=')).map((q, i) => [...q.match(/KP=([\d.]+) KD=(\d+) hata=([\d.]+)/).slice(1).map(Number), r.stats.lapRms[i]]);
+  const kos = (kod, n, secs) => inWorld(l, kod, secs, (w, ser) => ser().filter((q) => q.startsWith('KP=')).length >= n && (w.stats.lapRms || []).length >= n);
+  const same = (T, want, ad) => want.forEach((q, i) => {
+    assert.deepEqual(T[i].slice(0, 2), q.slice(0, 2), `${ad}, ${i + 1}. tur: denenen kazançlar`);
+    near(T[i][2], q[2], Math.max(0.012, 0.06 * q[2]), `${ad}, ${i + 1}. tur: hata`);
+    near(T[i][3], q[3], Math.max(0.05, 0.05 * q[3]), `${ad}, ${i + 1}. tur: HUD sapması`);
+  });
+  // robotun denediği kazançlar, aynı hatalarla saf kuralın verdiği sırayla aynı
+  const kural = (T, K0) => assert.deepEqual(twiddle23(K0, [20, 200], T.map((q) => q[2])).denenen.map((k) => k.map((v) => Math.round(v * 10) / 10)), T.map((q) => q.slice(0, 2)));
+
+  const s = kos(null, 2, 34);
+  assert.ok(l.steps[0].check(s), 'karar yokken ikinci tur da kötü olmalı');
+  assert.ok(!c1.check(s) && !c2.check(s));
+  same(turlar(s), A.bos, 'kararsız');
+
+  const a = kos(c1.solution, 5, 74);
+  assert.ok(c1.check(a), 'iyiyi tutan kod ilk görevi geçmeli');
+  assert.ok(!c2.check(a), 'ilk çözüm 200’den başlayan görevi geçmemeli');
+  same(turlar(a), A.b18, 'KP = 18');
+  kural(turlar(a), [18, 0]);
+
+  const b = kos(c2.solution, 5, 90);
+  assert.ok(c2.check(b), 'geri alan kod ikinci görevi geçmeli');
+  same(turlar(b), A.b200, 'KP = 200');
+  kural(turlar(b), [200, 0]);
+
+  const t = kos(edit(c1.solution, ['K[] = {18, 0}', 'K[] = {200, 0}']), 3, 64);
+  assert.ok(!c2.check(t), 'geri alma yokken KP 220’de takılmalı');
+  same(turlar(t), A.takil, 'takılan');
 });

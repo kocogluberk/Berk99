@@ -154,6 +154,38 @@ const M = {
       'Varış süresi (v = 110, ILERI = 22)': yavas.goalTime,
     };
   },
+  'l20-durum': () => {
+    const G = []; // [an, durum]
+    const r = robo('l20-durum', edit(cozum('l20-durum', 1), ['HIZ = 135', 'HIZ = 120'], ['t - giris > 2000', 't - giris > 3000'])).run(60, (w, q) => {
+      const k = q.ser.filter((s) => s.startsWith('→'));
+      while (G.length < k.length) G.push([w.stats.time, k[G.length].slice(2)]);
+      return w.done();
+    });
+    assert.equal(r.w.stats.violations + r.w.stats.collisions, 0);
+    const son = (ad, n = 0) => { const i = G.map((q, j) => [q[1], j]).filter((q) => q[0] === ad)[n][1]; return [G[i][0], G[i + 1]?.[0]]; };
+    const [a, b] = son('ISTASYON');
+    return {
+      'ISTASYON’da kalma süresi': b - a,
+      'Işıktan kalkış anı': son('ISIK')[1],
+      'Yayadan sonra kalkış anı': son('YAYA')[1],
+      'Durak 2 → durak 1 ortalama hız': (190 + Math.PI * 50) / (son('ISTASYON', 2)[0] - son('ISTASYON', 1)[1]),
+      'Görev süresi': r.w.stats.time,
+    };
+  },
+  'l20-twiddle': () => {
+    const T = [];
+    const r = robo('l20-twiddle', edit(cozum('l20-twiddle', 1), ['K[] = {200, 0}', 'K[] = {120, 0}'])).run(95, (w, q) => q.ser.filter((s) => s.startsWith('KP=')).length >= 6);
+    for (const s of r.ser.filter((q) => q.startsWith('KP='))) T.push(s.match(/KP=([\d.]+) KD=(\d+) hata=([\d.]+)/).slice(1).map(Number));
+    const L = r.w.stats.lapRms;
+    return {
+      '2. turda denenen KP': T[1][0],
+      '3. turda denenen KP': T[2][0],
+      '5. turda denenen KP': T[4][0],
+      '6. turda denenen KD': T[5][1],
+      'İlk turun sapması (HUD)': L[0],
+      'En küçük tur sapması (HUD)': Math.min(...L),
+    };
+  },
 };
 
 /** %3'ten geniş tutulan satırlar: 'ders|ölçüm' → tolerans */

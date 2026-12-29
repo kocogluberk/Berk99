@@ -109,17 +109,17 @@ function checkConnectivity(m) {
 
 test('her hazır projenin şeması: çakışma yok, ağlar eksiksiz, hızlı', () => {
   assert.ok(built.length > 100);
-  let slow = 0;
+  const slow = [];
   for (const { name, c } of built) {
-    const t0 = performance.now();
-    const m = layoutSchematic(c);
-    const ms = performance.now() - t0;
-    // Paralel test yükünde tek ölçüm yanıltabilir: yavaş görünürse bir kez daha ölç.
-    if (ms > 1500) {
-      const t1 = performance.now();
-      layoutSchematic(c);
-      if (performance.now() - t1 > 1500) slow++;
-    }
+    // İşlemci süresi: testler yan yana koşarken geçen süre makinenin yüküne göre değişir.
+    const cpu = (f) => {
+      const u = process.cpuUsage();
+      f();
+      const d = process.cpuUsage(u);
+      return (d.user + d.system) / 1000;
+    };
+    let m;
+    if (cpu(() => (m = layoutSchematic(c))) > 1500 && cpu(() => layoutSchematic(c)) > 1500) slow.push(name);
     assert.ok(m.items.length > 0, name);
     const bodies = m.items.map((it) => worldBox(it, it.sym.body || it.sym.box));
     for (let i = 0; i < bodies.length; i++)
@@ -137,7 +137,7 @@ test('her hazır projenin şeması: çakışma yok, ağlar eksiksiz, hızlı', (
       throw e;
     }
   }
-  assert.equal(slow, 0, 'yavaş yerleşim');
+  assert.deepEqual(slow, [], 'yavaş yerleşim');
 });
 
 test('şema kararlı: aynı devre iki kez aynı çizimi verir', () => {

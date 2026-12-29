@@ -90,25 +90,35 @@ test('düz gitme: enkoderle eşitlenen robot koridoru geçer; eşitleme kapalıy
   assert.ok(y.w.stats.collisions > 0 && !y.w.done());
 });
 
-test('yamuk profil: 200 cm’de ≤ 2,5 cm hatayla durur; sert ivme cilalı zeminde ölçümü bozar', () => {
+test('yamuk profil: 200 cm’de ≤ 1 cm hatayla durur; sert ivmede robot plana yetişemez, hedefi aşar', () => {
   const x = solve('cetvel', 10);
   assert.ok(x.w.done(), JSON.stringify(x.w.stats));
-  assert.ok(Math.abs(x.w.stats.stopErr) <= 2.5);
+  assert.ok(Math.abs(x.w.stats.stopErr) <= 1, `hata ${x.w.stats.stopErr}`);
   const src = proj('cetvel').build().components.find((k) => k.type === 'uno').props.code;
   const m = src.match(/IVME = (\d+)/);
   const y = runRobot(code(proj('cetvel').build(), m[0], 'IVME = 200'), 'cetvel', 10);
-  assert.ok(!y.w.done(), JSON.stringify(y.w.stats));
+  assert.ok(!y.w.done() && y.w.stats.stopErr > 2.5, JSON.stringify(y.w.stats));
 });
 
 test('duvar izleme: L adanın çevresini çarpmadan dolaşır', () => {
-  const x = solve('ada', 30);
+  let enAz = 99;
+  let enCok = 0;
+  const x = solve('ada', 30, {
+    each: ({ w: { robot: r } }) => {
+      if (r.z > -45 || r.x < -40 || r.x > 50) return; // yalnız üst duvarın düz bölümü (yüzü z = −40; sonar 6 cm yanda)
+      enAz = Math.min(enAz, -46 - r.z);
+      enCok = Math.max(enCok, -46 - r.z);
+    },
+  });
   assert.ok(x.w.done(), JSON.stringify(x.w.stats));
+  assert.equal(x.w.stats.collisions, 0);
+  assert.ok(enAz > 16 && enCok < 24, `düz duvarda ${enAz}–${enCok} cm`); // KD küçükken 14–28 cm arasında dalgalanır
 });
 
-test('saf takip: çizgisiz rotayı 6 cm’den az sapmayla bitirir', () => {
+test('saf takip: çizgisiz rotayı 2 cm’den az ortalama sapmayla bitirir', () => {
   const x = solve('rota', 20);
   assert.ok(x.w.done(), JSON.stringify(x.w.stats));
-  assert.ok(x.w.stats.pathErr < 6);
+  assert.ok(x.w.stats.pathErr < 2, `sapma ${x.w.stats.pathErr}`);
 });
 
 test('ringi boşalt: altı kutu da çizginin dışına çıkar', () => {
@@ -119,6 +129,15 @@ test('ringi boşalt: altı kutu da çizginin dışına çıkar', () => {
 test('kendi kendine ayar: tur hatası ilk turun %70’ine iner', () => {
   const x = solve('ayar', 60);
   assert.ok(x.w.done(), JSON.stringify(x.w.stats));
+});
+
+test('kendi kendine ayar: işe yaramayan denemeden sonra kazanç tam eski değerine döner', () => {
+  // hiçbir deneme "iyi" sayılmasın, denemeler kısa olsun: yalnız karar sırası sınanır
+  const c = code(proj('ayar').build(), 'bool iyi = hata < enIyi;', 'bool iyi = asama < 0;');
+  const x = runRobot(code(c, 'sure > 25000', 'sure > 500'), 'ayar', 6, { until: (q) => q.serial().length >= 6 });
+  const k = x.serial().map((s) => /KP=([\d.]+) KD=(\d+)/.exec(s).slice(1).map(Number));
+  // KP 18 → 38 → 0 (eksiye inmez) → 18; KD 0 → 200 → 0 (0’ın altı denenmez); KP yarım adımla 28, sonra 8
+  assert.deepEqual(k, [[18, 0], [38, 0], [0, 0], [18, 200], [28, 0], [8, 0]]);
 });
 
 test('depo: şeritleri sayar, 3 → 1 → 4 siparişini götürür', () => {

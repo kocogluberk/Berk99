@@ -4,8 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LESSONS } from '../src/lessons/index.js';
-import { OLC21, COZ21, DURAK21, turBoyu21, enYakin21, ikiOpt21 } from '../src/lessons/l21.js';
+import { OLC21, COZ21, DURAK21, turBoyu21, enYakin21, ikiOpt21, durus21, DUS21, vDus21 } from '../src/lessons/l21.js';
 import { PRESETS } from '../src/drone/catalog.js';
+import { DroneBody } from '../src/drone/dynamics.js';
+import { FlightController, stepFlight } from '../src/drone/fc.js';
+import { Simulation } from '../src/sim/simulation.js';
 import { MISSIONS, MissionRun } from '../src/drone/mission.js';
 import { shortestTour } from '../src/drone/missions2.js';
 
@@ -26,11 +29,11 @@ const near = (got, want, tol, what) => {
 };
 
 /** Örnek kodu değiştirip görevi bitene dek uçurur; drone atölyesi globalThis.__droneShop olarak görünür (ders adımları okur). */
-function ucur(id, pairs = [], sel = 'fs5') {
+function ucur(id, pairs = [], sel = 'fs5', dur = null) {
   const code = edit(MISSIONS[id].code, pairs);
   const run = new MissionRun(PRESETS[sel], id, code);
-  while (!run.result && run.t < 300) run.step(0.1);
-  assert.ok(run.result, `${id}: görev bitmedi`);
+  while (!run.result && run.t < 300 && !dur?.(run)) run.step(0.1);
+  assert.ok(run.result || dur, `${id}: görev bitmedi`);
   const mission = { id, ...run.result };
   globalThis.__droneShop = { misRun: run, lessonStats: () => ({ mission }), challengeState: () => ({ codes: { [id]: code } }) };
   return run;
@@ -141,4 +144,202 @@ lessonTest('l21-egri', 'sabit u adımı kalbi bozar, sabit hız yetişmez, düş
     assert.ok(son.check(), `çözüm ${t} ile geçmeli`);
   }
   olc(ucur('gosteri', COZ21.gosteri), o.coz, 'çözüm');
+});
+
+lessonTest('l21-gpssiz', 'dönüşsüz kod çarpar, sıfır hız komutunda drone kayar, görüşe bağlı hız geçer', (l) => {
+  const [ilk, son] = yap(l);
+  const o = OLC21.kanyon;
+  const seri = (r) => r.serial.map((q) => q.text).join('');
+  const ornek = ucur('kanyon');
+  near(ornek.result.t, o.ornek.t, 0.5, 'örnek: süre');
+  near(ornek.near, o.ornek.yakin, 0.05, 'örnek: en yakın');
+  near(ornek.result.score, o.ornek.puan, 1, 'örnek: puan');
+  assert.ok(!ilk.check() && !son.check(), 'örnek kod iki adımı da geçmemeli');
+  const d = ucur('kanyon', [['K_DON = 22', 'K_DON = 0']]);
+  near(d.result.t, o.donmez.t, 0.5, 'dönüşsüz: süre');
+  assert.ok(d.body.crashed && ilk.check() && !son.check(), 'dönüşsüz drone çarpmalı');
+  for (const [v, w] of Object.entries(o.hizli)) {
+    const r = ucur('kanyon', [['ILERI = 1.6', `ILERI = ${v}`]]);
+    near(r.result.t, w.t, 0.5, `ILERI ${v}: süre`);
+    near(r.near, w.yakin, 0.05, `ILERI ${v}: en yakın`);
+    near(r.result.score, w.puan, 1, `ILERI ${v}: puan`);
+    assert.ok(!son.check(), 'sabit hız son görevi geçmemeli (hız ölçümden hesaplanmalı)');
+  }
+  near(ucur('kanyon', [['ILERI = 1.6', `ILERI = ${o.carpan.v}`]]).result.t, o.carpan.t, 0.5, 'ILERI 4: çarpma anı');
+  for (const t of TASARIM) {
+    ucur('kanyon', COZ21.kanyon, t);
+    assert.ok(son.check(), `çözüm ${t} ile geçmeli`);
+  }
+  const c = ucur('kanyon', COZ21.kanyon);
+  near(c.result.t, o.coz.t, 0.5, 'çözüm: süre');
+  near(c.near, o.coz.yakin, 0.05, 'çözüm: en yakın');
+  near(c.result.score, o.coz.puan, 1, 'çözüm: puan');
+  // duruş yolu: komut sıfırlanınca hız 0,2 m/s'nin altına inene dek alınan yol
+  for (const [v, want] of Object.entries(o.fren)) {
+    const r = new MissionRun(PRESETS.fs5, 'kanyon', `void setup() { kalkis(2.5); don(180); hizVer(${v}, 0, 0, 0); bekle(5000); hizVer(0, 0, 0, 0); bekle(6000); } void loop() {}`);
+    let once = false;
+    let p0 = null;
+    let yol = null;
+    while (!r.result && r.t < 40 && yol === null) {
+      r.step(0.02);
+      const cmd = r.fc.target?.vel?.f;
+      if (cmd === Number(v)) once = true;
+      if (once && cmd === 0 && !p0) p0 = [...r.body.pos];
+      if (p0 && Math.hypot(r.body.vel[0], r.body.vel[2]) < 0.2) yol = Math.hypot(r.body.pos[0] - p0[0], r.body.pos[2] - p0[2]);
+    }
+    near(yol, want, 0.06, `${v} m/s: duruş yolu`);
+    near(durus21(Number(v)), want, 0.06, `${v} m/s: formül`);
+  }
+  // Örnek 2: ortada, burun 10° sola dönükken çaprazlar
+  const r = new MissionRun(PRESETS.fs5, 'kanyon', 'void setup() {} void loop() {}');
+  const D = Math.PI / 180;
+  r.body.pos = [8, 2.5, 0];
+  r.body.q = [Math.cos(5 * D), 0, Math.sin(5 * D), 0];
+  near(r.body.rayFront(4, -40 * D), 4, 0.03, 'sağ çapraz');
+  near(r.body.rayFront(4, 40 * D), 2.5 / Math.sin(50 * D), 0.04, 'sol çapraz');
+  assert.ok(seri(ornek).includes('Çıkış'));
+});
+
+lessonTest('l21-kural', 'paysız plan ihlal eder, düşüş hızları formüle uyar, denetim hem ret hem onay verir', (l) => {
+  const [ihlal, dus, ret, son] = yap(l);
+  const o = OLC21.yasak;
+  const Z = MISSIONS.yasak.zones;
+  const yakin = (r) => Math.min(...r.trail.flatMap((p) => Z.map((z) => Math.hypot(Math.max(z.X1 - p.X, 0, p.X - z.X2), Math.max(z.Y1 - p.Y, 0, p.Y - z.Y2)))));
+  ucur('yasak');
+  assert.ok(yap(l).every((s) => !s.check()), 'örnek kod hiçbir adımı geçmemeli');
+  for (const [p, w] of Object.entries(o.pay)) {
+    const r = ucur('yasak', [['PAY = 1.5', `PAY = ${p}`]]);
+    if (w.ihlal) {
+      near(Number(r.result.text.match(/Hastane \(([\d,]+)/)[1].replace(',', '.')), w.ihlal, 0.05, 'ihlal süresi');
+      assert.ok(ihlal.check() && !son.check());
+      continue;
+    }
+    near(Number(r.result.text.match(/Yol ([\d.]+)/)[1]), w.yol, 0.6, `PAY ${p}: yol`);
+    near(yakin(r), w.yakin, 0.1, `PAY ${p}: en yakın`);
+    near(r.result.score, w.puan, 1, `PAY ${p}: puan`);
+    assert.ok(!ihlal.check());
+  }
+  ucur('yasak', [['  kalkis(10);', '  kalkis(10); motorKapat(); bekle(4000);']]);
+  assert.ok(dus.check(), 'motor kapatma adımı');
+  // düşüş hızları: ölçüm = yazılan = formül; kütle ve sürükleme alanı gövde modeliyle aynı
+  for (const [t, hs] of Object.entries(o.dusus)) {
+    for (const [h, v] of Object.entries(hs)) {
+      const r = new MissionRun(PRESETS[t], 'yasak', `void setup() { hizAyarla(5); kalkis(${h}); bekle(1500); motorKapat(); bekle(9000); } void loop() {}`);
+      while (!r.result && r.t < 100) r.step(0.02);
+      near(Number(r.result.text.match(/\(([\d.]+)/)[1]), v, 0.15, `${t} ${h} m: çarpma`);
+      near(vDus21(DUS21[t], Number(h)), v, 0.2, `${t} ${h} m: formül`);
+      near(r.body.m.mass, DUS21[t].m, 0.005, `${t}: kütle`);
+      near(r.body.m.cda, DUS21[t].cda, 0.0005, `${t}: sürükleme alanı`);
+    }
+  }
+  const redKod = COZ21.yasak.map(([a, b]) => [a, b.replace('EN_AZ_PIL = 60', 'EN_AZ_PIL = 101')]);
+  for (const t of TASARIM) {
+    ucur('yasak', redKod, t, (r) => r.t > 5);
+    assert.ok(ret.check() && !son.check(), `${t}: ret yolu`);
+    ucur('yasak', COZ21.yasak, t);
+    assert.ok(son.check() && !ret.check(), `${t}: onay yolu`);
+  }
+  // rüzgâr koşulu tek başına da ret vermeli
+  ucur('yasak', COZ21.yasak.map(([a, b]) => [a, b.replace('EN_COK_RUZGAR = 8', 'EN_COK_RUZGAR = 0')]), 'fs5', (r) => r.t > 5);
+  assert.ok(ret.check(), 'rüzgâr koşulu');
+});
+
+/** Dersin devresi: kod ve potlar verilir, s saniye çalışır. Dönüş: ders adımlarının okuduğu { circuit, sim } */
+function devre(l, code, pots = {}, s = 0.6) {
+  const circuit = l.setup();
+  const uno = circuit.components.find((k) => k.type === 'uno');
+  if (code) uno.props.code = code;
+  for (const [ad, v] of Object.entries(pots)) circuit.components.find((k) => k.label === ad).props.position = v;
+  const sim = new Simulation(circuit);
+  for (let i = 0; i < Math.round(s * 60); i++) sim.advance(1 / 60);
+  const err = sim.states.get(uno.id).error;
+  assert.ok(!err, `satır ${err?.line}: ${err?.message}`);
+  return { circuit, sim };
+}
+const kodlar = (l) => l.steps.filter((q) => q.code).map((q) => q.solution);
+const stubOk = (l, solution) => {
+  const code = l.setup().components.find((k) => k.type === 'uno').props.code;
+  assert.notEqual(code, solution, 'başlangıç kodu çözümle aynı');
+  assert.match(code, /TODO/, 'başlangıç kodunda TODO yok');
+};
+
+lessonTest('l21-mikser', 'boş tablo yatırmaz, kırpan kod isteği bozar, kaydıran kod korur; airmode ölçümleri tutar', (l) => {
+  const [bos, tablo, doy, kay, dip] = yap(l);
+  const [k1, k2] = kodlar(l);
+  stubOk(l, k1);
+  assert.notEqual(k1, k2);
+  const a = devre(l);
+  assert.ok(bos.check(a) && !tablo.check(a) && !doy.check(a) && !kay.check(a), 'başlangıç kodu ilk adımın sorununu göstermeli');
+  const P = { Yatış: 70, Yunuslama: 65, Sapma: 40 };
+  assert.ok(!tablo.check(devre(l, null, P)), 'boş tablo ilk kod görevini geçmemeli');
+  assert.ok(tablo.check(devre(l, k1, P)) && !bos.check(devre(l, k1)), 'dolu tablo');
+  assert.ok(!tablo.check(devre(l, k1.replace('{-1, -1, 1}', '{-1, -1, -1}'), P)), 'tek ters işaret yakalanmalı');
+  const S = { Gaz: 100, Yatış: 100 };
+  const b = devre(l, k1, S);
+  assert.ok(doy.check(b) && !kay.check(b), 'kırpan kod farkı yarıya indirmeli');
+  const c = devre(l, k2, S);
+  assert.ok(kay.check(c) && !doy.check(c), 'kaydıran kod farkı korumalı');
+  assert.ok(!dip.check(devre(l, k1, { Gaz: 8, Yatış: 100 })) && dip.check(devre(l, k2, { Gaz: 8, Yatış: 100 })), 'düşük gaz');
+  // ipucundaki iki satır da aynı işi görür
+  const ip = edit(k1, [['  float taban = gaz;\n', '  float taban = gaz;\n  if (taban + enCok > TAM) taban = TAM - enCok;\n  if (taban + enAz < BOSTA) taban = BOSTA - enAz;\n']]);
+  assert.ok(kay.check(devre(l, ip, S)) && dip.check(devre(l, ip, { Gaz: 8, Yatış: 100 })), 'ipucu çözümü');
+  for (const [gaz, w] of Object.entries(OLC21.mikser.airmode)) {
+    for (const [acik, want] of [[true, w.acik], [false, w.kapali]]) {
+      const body = new DroneBody(PRESETS.fs5, { noise: 1, seed: 5, wind: [0, 0, 0], gust: 0 });
+      const fc = new FlightController(PRESETS.fs5, { gps: true });
+      stepFlight(body, fc, 0.1);
+      fc.takeoff(20);
+      stepFlight(body, fc, 20);
+      fc.airmode = acik;
+      fc.setMode('acro');
+      let aci = 0;
+      let t = 0;
+      for (; Math.abs(aci) < 90 && t < 1; t += 0.002) {
+        fc.setRC({ thr: Number(gaz), roll: 1, pitch: 0, yaw: 0 });
+        stepFlight(body, fc, 0.002);
+        aci += (body.w[0] * 0.002 * 180) / Math.PI;
+      }
+      near(t, want, 0.006, `airmode ${acik}, gaz ${gaz}: 90° süresi`);
+    }
+  }
+});
+
+/** Seri ekrandaki son hata özeti: { ivme, jiro, tumler } */
+const ozet = (x) => {
+  const uno = x.circuit.components.find((k) => k.type === 'uno');
+  const s = x.sim.states.get(uno.id).serial.map(String).filter((q) => q.startsWith('RMS')).at(-1);
+  const m = s.match(/ivme=([\d.]+) jiro=([\d.]+) tumler=([\d.]+)/);
+  return { ivme: Number(m[1]), jiro: Number(m[2]), tumler: Number(m[3]) };
+};
+
+lessonTest('l21-fuzyon', 'jiroskop kayar, filtre düzeltir, büyük ALFA kaymayı bırakır, kestirim onu da siler', (l) => {
+  const [kayma, filtre, buyuk, kest] = yap(l);
+  const [k1, k2] = kodlar(l);
+  stubOk(l, k1);
+  const olcum = l.steps.find((q) => q.kind === 'measure');
+  const a = devre(l, null, {}, 9);
+  assert.ok(kayma.check(a) && !filtre.check(a) && !kest.check(a), 'başlangıç kodu kaymayı göstermeli');
+  near(olcum.answer(a), 3.5, 0.1, 'ivmeölçer hatası');
+  const alfa = (code, v) => edit(code, [['ALFA = 0.98', `ALFA = ${v}`]]);
+  const w = OLC21.fuzyon;
+  const olc = (code) => devre(l, code, {}, 30.4);
+  const b = olc(k1);
+  assert.ok(filtre.check(b) && !kayma.check(b) && !buyuk.check(b) && !kest.check(b), 'çözüm 1');
+  near(ozet(b).ivme, w.ivme, 0.02, 'ivme');
+  near(ozet(b).jiro, w.jiro, 0.1, 'jiro');
+  near(ozet(b).tumler, w.alfa[0.98], 0.02, 'α 0,98');
+  for (const v of [0.9, 0.95, 0.96, 0.99, 0.995]) {
+    const c = olc(alfa(k1, v));
+    near(ozet(c).tumler, w.alfa[v], 0.02, `α ${v}`);
+    assert.ok(!kest.check(c), `α ${v} tek başına son görevi geçmemeli`);
+    assert.equal(buyuk.check(c), v === 0.995, `α ${v}`);
+  }
+  const satir = 'aci = ALFA * (aci + jiroHiz * dt) + (1 - ALFA) * ivmeAci;';
+  const ort = olc(edit(k1, [[satir, 'aci = ALFA * aci + (1 - ALFA) * ivmeAci;']]));
+  near(ozet(ort).tumler, w.ort, 0.03, 'jiroskopsuz ortalama');
+  assert.ok(!filtre.check(ort));
+  const c = olc(k2);
+  assert.ok(kest.check(c), 'çözüm 2');
+  near(ozet(c).tumler, w.kest, 0.02, 'kestirimli filtre');
+  assert.ok(!kest.check(devre(l, edit(k1, [['SAPMA = 1.5', 'SAPMA = 0']]), {}, 10.4)), 'sapmayı sıfırlamak sayılmaz');
 });

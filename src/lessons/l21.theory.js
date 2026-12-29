@@ -3,8 +3,9 @@
 import { MOTORS, PROPS, BATTERIES, PRESETS as DESIGNS } from '../drone/catalog.js';
 import { motorPoint, propCoeffs, cellOCV, analyze } from '../drone/design.js';
 import { yuzde, yuzdede } from '../drone/ek.js';
-import { MISSIONS2, heartPt } from '../drone/missions2.js';
-import { OLC21, D21H, gsd21, adim21, aralik21, DURAK21, turBoyu21, enYakin21, ikiOpt21 } from './l21.js';
+import { CF as CFP, MX as MXP } from '../presets-drone2.js';
+import { MISSIONS2, canyonSides, heartPt } from '../drone/missions2.js';
+import { OLC21, D21H, gsd21, adim21, aralik21, DURAK21, turBoyu21, enYakin21, ikiOpt21, DUR21, durus21, DUS21, vSon21, vDus21 } from './l21.js';
 import { sketch, sym, ARROW_DEF, plot } from './kit.js';
 
 // ------------------------------------------------------------------ konu anlatımı: sayılar ve şekiller
@@ -960,6 +961,225 @@ const LX = { a: 5, b: 3, v: 1.2 };
 
 const CX = { r: 3, v: 2 };
 
+// ---- 21.20 GPS'siz uçuş (missions2.js 'kanyon': 5 m genişlik, ToF 4 m; ölçülenler OLC21.kanyon)
+const KN = OLC21.kanyon;
+
+/** Üstten görünüş: kanyon, drone ve beş ışın (kesişimle hesaplanır) */
+const kanyonFig = (() => {
+  const S = 11;
+  const P = (x, y) => [40 + (x + 3) * S, 12 + (15 - y) * S];
+  const [a, b] = canyonSides();
+  const kes = (s) => s.slice(0, 5);
+  const duvar = [kes(a), kes(b)];
+  const [ox, oy, yaw] = [14.2, 0.6, 12];
+  const isin = (d) => {
+    const t = rad(yaw - d);
+    const [dx, dy] = [Math.cos(t), Math.sin(t)];
+    let r = 4;
+    for (const w of duvar) {
+      for (let i = 1; i < w.length; i++) {
+        const [x1, y1] = w[i - 1];
+        const [ex, ey] = [w[i][0] - x1, w[i][1] - y1];
+        const den = dx * ey - dy * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const k = ((x1 - ox) * ey - (y1 - oy) * ex) / den;
+        const u = ((x1 - ox) * dy - (y1 - oy) * dx) / den;
+        if (k > 0 && u >= 0 && u <= 1 && k < r) r = k;
+      }
+    }
+    return { r, uc: [ox + dx * r, oy + dy * r] };
+  };
+  const renk = { 90: '#38bdf8', '-90': '#38bdf8', 40: '#f59e0b', '-40': '#f59e0b', 0: '#22c55e' };
+  let s = duvar.map((w) => `<polyline points="${w.map(([x, y]) => P(x, y).map((v) => v.toFixed(1)).join(',')).join(' ')}" style="fill:none;stroke:#94a3b8;stroke-width:4"/>`).join('');
+  const q = P(ox, oy);
+  for (const d of [90, 40, 0, -40, -90]) {
+    const { uc } = isin(d);
+    const e = P(...uc);
+    s += `<path d="M${q[0]} ${q[1]} L${e[0].toFixed(1)} ${e[1].toFixed(1)}" style="stroke:${renk[d]};stroke-width:2"/><circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="2.6" style="fill:${renk[d]}"/>`;
+  }
+  s += `<circle cx="${q[0]}" cy="${q[1]}" r="5" style="fill:#e11d48"/>`;
+  s += `${sym.text(14, 40, 'mavi: yanlar (yer)', 'sk-al', 'start')}${sym.text(14, 60, 'turuncu: çaprazlar (yön)', 'sk-al', 'start')}${sym.text(14, 80, 'yeşil: ön (hız)', 'sk-al', 'start')}`;
+  return { svg: sketch(s, 380, 214), r: Object.fromEntries([90, 40, 0, -40, -90].map((d) => [d, isin(d).r])) };
+})();
+
+/** Ortadan uzaklık e(t): ė = −K·e + b, e(0) = 0 */
+const kayE = (K, t) => (K ? (KN.kayma / K) * (1 - Math.exp(-K * t)) : KN.kayma * t);
+
+const kaymaFig = plot({
+  series: [[0, '#ef4444', 'K_YAN = 0'], [0.3, '#f59e0b', 'K_YAN = 0,3'], [1.2, '#22c55e', 'K_YAN = 1,2']].map(([K, color, label]) => ({ pts: Array.from({ length: 41 }, (_, i) => [i * 0.375, kayE(K, i * 0.375)]), label, color })),
+  x0: 0,
+  x1: 15,
+  y0: 0,
+  y1: 2.6,
+  xlabel: 'zaman (s)',
+  ylabel: 'ortadan uzaklık (m)',
+  ticksX: [0, 5, 10, 15],
+  ticksY: [0, 0.5, 1, 1.5, 2],
+});
+
+const frenFig = plot({
+  series: [{ pts: Array.from({ length: 41 }, (_, i) => [i * 0.11, durus21(i * 0.11)]), label: 'v · 0,45 + v² / (2 · 2,4)', color: '#38bdf8' }],
+  marks: Object.entries(KN.fren).map(([v, d]) => ({ x: Number(v), y: d, label: '' })),
+  hlines: [{ y: 4, label: 'sensör menzili 4 m' }],
+  x0: 0,
+  x1: 5.3,
+  y0: 0,
+  y1: 7,
+  xlabel: 'hız (m/s)',
+  ylabel: 'duruş yolu (m)',
+  ticksX: [0, 1, 2, 3, 4, 5],
+  ticksY: [0, 1, 2, 3, 4, 5, 6],
+});
+
+/** Burun kanyona göre ψ derece sola dönükken 40° çaprazların boyu (düz bölüm, yarı genişlik 2,5 m, menzil 4 m) */
+const cap40 = (psi) => ({ sag: Math.min(4, 2.5 / Math.sin(rad(40 - psi))), sol: Math.min(4, 2.5 / Math.sin(rad(40 + psi))) });
+
+const C10 = cap40(10);
+
+/** Görüş s metre iken izin verilen en yüksek hız: v·t + v²/2a = s */
+const vGorus = (s) => DUR21.a * (-DUR21.gec + Math.sqrt(DUR21.gec ** 2 + (2 * s) / DUR21.a));
+
+// ---- 21.21 güvenlik (DUS21: simülatörün gövde modeli; ölçülen çarpma hızları OLC21.yasak.dusus)
+const YS = OLC21.yasak;
+
+const ENERJI = (m, v) => 0.5 * m * v * v;
+
+const F5 = DUS21.fs5;
+
+/** Hava direnci varken h metreden düşüş süresi (s) */
+const tDus = (d, h) => { const v = vSon21(d); return (v / G0) * Math.acosh(Math.exp((G0 * h) / v ** 2)); };
+
+const dususFig = plot({
+  series: [
+    { pts: Array.from({ length: 61 }, (_, i) => [i * 2, Math.sqrt(2 * G0 * i * 2)]), label: 'hava olmasaydı: √(2gh)', color: '#94a3b8', dash: true },
+    { pts: Array.from({ length: 121 }, (_, i) => [i, vDus21(F5, i)]), label: '0,56 kg’lık 5" drone', color: '#ef4444' },
+    { pts: Array.from({ length: 121 }, (_, i) => [i, vDus21(DUS21.f450, i)]), label: '0,87 kg’lık F450', color: '#38bdf8' },
+  ],
+  marks: [...Object.entries(YS.dusus.fs5), ...Object.entries(YS.dusus.f450)].map(([h, v]) => ({ x: Number(h), y: v, label: '' })),
+  x0: 0,
+  x1: 120,
+  y0: 0,
+  y1: 78,
+  xlabel: 'düşüş yüksekliği (m)',
+  ylabel: 'çarpma hızı (m/s)',
+  ticksX: [0, 20, 40, 60, 80, 100, 120],
+  ticksY: [0, 10, 20, 30, 40, 50],
+});
+
+/** w metre genişliğin d metreden görünen açısı (yay dakikası) */
+const dakika = (w, d) => (w / d) * (180 / Math.PI) * 60;
+
+const gorusFig = (() => {
+  const g = [[70, 100], [190, 200], [310, 400]].map(([cx, d]) => {
+    const k = dakika(0.35, d) * 3.2;
+    const kol = (a) => `<path d="M${(cx - k * Math.cos(a)).toFixed(1)} ${(62 - k * Math.sin(a) * 0.45).toFixed(1)} L${(cx + k * Math.cos(a)).toFixed(1)} ${(62 + k * Math.sin(a) * 0.45).toFixed(1)}" style="stroke:#475569;stroke-width:${Math.max(1.2, k / 9).toFixed(1)}"/>`;
+    const per = [0.7, -0.7, Math.PI - 0.7, Math.PI + 0.7].map((a) => `<ellipse cx="${(cx + k * Math.cos(a)).toFixed(1)}" cy="${(62 + k * Math.sin(a) * 0.45).toFixed(1)}" rx="${(k * 0.45).toFixed(1)}" ry="${(k * 0.16).toFixed(1)}" style="fill:#38bdf8;opacity:.75"/>`).join('');
+    return kol(0.7) + kol(-0.7) + per + sym.text(cx, 122, `${d} m`) + sym.text(cx, 140, `${fmt(dakika(0.35, d), 0)}′`, 'sk-al');
+  });
+  return sketch(g.join(''), 380, 150);
+})();
+
+const PAYF = { gps: 1, tas: 0.4 };
+
+const DON = { d: 900, v: 12, w: 5 };
+
+// ---- 21.15 motor mikseri (MXP: presets-drone2.js; airmode ölçümleri OLC21.mikser)
+/** Üstten bakış: motor yerleri, dönüş yönleri, PWM değerleri */
+const quadUst = (cx, cy, vals, ad) => {
+  const d = 34;
+  const P = [[cx + d, cy - d, 1], [cx + d, cy + d, -1], [cx - d, cy + d, 1], [cx - d, cy - d, -1]];
+  const k = d - 15;
+  const kol = `<path d="M${cx - k} ${cy - k} L${cx + k} ${cy + k} M${cx + k} ${cy - k} L${cx - k} ${cy + k}" style="stroke:#64748b;stroke-width:5"/><path d="M${cx - 6} ${cy - 10} L${cx} ${cy - 22} L${cx + 6} ${cy - 10} Z" style="fill:#e11d48"/>`;
+  const mot = P.map(([x, y, s], i) => {
+    const r = 21;
+    const a0 = s > 0 ? 40 : 140;
+    const yay = (a) => [x + r * Math.cos(rad(a)), y - r * Math.sin(rad(a))].map((v) => v.toFixed(1)).join(' ');
+    // ok ucu: s > 0 saat yönünün tersi
+    const son = s > 0 ? a0 + 250 : a0 - 250;
+    const [ux, uy] = yay(son).split(' ').map(Number);
+    const t = rad(s > 0 ? son + 90 : son - 90);
+    const ok = [[8, 0], [-3, 4.5], [-3, -4.5]].map(([u, v]) => `${(ux + u * Math.cos(t) + v * Math.sin(t)).toFixed(1)} ${(uy - u * Math.sin(t) + v * Math.cos(t)).toFixed(1)}`).join(' L');
+    const renk = s > 0 ? '#38bdf8' : '#f59e0b';
+    return `<path d="M${yay(a0)} A${r} ${r} 0 1 ${s > 0 ? 0 : 1} ${yay(son)}" style="fill:none;stroke:${renk};stroke-width:2.5"/><path d="M${ok} Z" style="fill:${renk}"/>${sym.text(x, y + 1, `M${i + 1}`)}${sym.text(x, y + 13, String(vals[i]), 'sk-al')}`;
+  }).join('');
+  return kol + mot + sym.text(cx, cy + d + 38, ad);
+};
+
+const mikserFig = sketch(quadUst(75, 66, ['', '', '', ''], 'dönüş yönleri') + quadUst(200, 66, MXP.mix({ gaz: 50, yatis: 75, yunus: 50, sapma: 50 }).m, 'sağa yat') + quadUst(325, 66, MXP.mix({ gaz: 50, yatis: 50, yunus: 50, sapma: 75 }).m, 'sağa dön'), 400, 146);
+
+/** Doyma: istenen, kırpılan, kaydırılan motor değerleri (gaz ve yatış %100) */
+const DOY = (() => {
+  const h = MXP.mix({ gaz: 100, yatis: 100, yunus: 50, sapma: 50 });
+  const ist = h.d.map((q) => Math.round(h.gaz + q));
+  return { ist, kirp: ist.map((q) => Math.max(MXP.bosta, Math.min(MXP.tam, q))), kay: h.m, taban: h.taban, gaz: h.gaz };
+})();
+
+const doyFig = (() => {
+  const S = 0.34;
+  const y0 = 138;
+  const grup = (x0, v, ad) => [['sol', v[3], '#38bdf8'], ['sağ', v[0], '#f59e0b']].map(([k, q, c], i) => {
+    const x = x0 + i * 42;
+    return `<rect x="${x}" y="${(y0 - q * S).toFixed(1)}" width="30" height="${(q * S).toFixed(1)}" style="fill:${c}"/>${sym.text(x + 15, y0 - q * S - 5, String(q))}${sym.text(x + 15, y0 + 14, k)}`;
+  }).join('') + sym.text(x0 + 36, y0 + 32, ad, 'sk-al');
+  return sketch(`${grup(40, DOY.ist, 'istenen')}${grup(160, DOY.kirp, 'tek tek kırpılan')}${grup(280, DOY.kay, 'gazı kaydırılan')}<path d="M24 ${y0} H376" style="stroke:#64748b;stroke-width:1.5"/><path d="M24 ${(y0 - 255 * S).toFixed(1)} H376" style="stroke:#ef4444;stroke-width:1.5;stroke-dasharray:5 4"/>${sym.text(12, y0 - 255 * S + 4, '255')}`, 390, 178);
+})();
+
+/** 5" tasarım: kol 112,5 mm, yatış atalet momenti (dynamics.js), sapma torku / itki oranı (m) */
+const QD = { m: 0.551, kol: 0.1125, Ixx: 0.00107, qt: 0.01255, dT: 0.3 };
+QD.kaldirac = QD.kol * Math.SQRT1_2;
+QD.tork = 4 * QD.dT * QD.kaldirac;
+QD.a = QD.tork / QD.Ixx;
+
+const mikG = (gaz, y, p, s) => MXP.M.map((r) => gaz + r[0] * y + r[1] * p + r[2] * s);
+
+// ---- 21.16 tümler filtre (CFP: presets-drone2.js; ölçümler OLC21.fuzyon)
+/** Projenin döngüsü: sallanma + titreşim + jiroskop sapması. ort: jiroskop kullanılmaz; ki: sapma kestirimi */
+const fuzSim = (sure, { alfa = CFP.alfa, ort = false, ki = 0, tohum = 7 } = {}) => {
+  const dt = CFP.ms / 1000;
+  const w = 2 * Math.PI * CFP.F;
+  let s = tohum;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  let [aci, jiro, b] = [0, 0, 0];
+  const out = [];
+  for (let n = 1; n * dt <= sure + 1e-9; n++) {
+    const t = n * dt;
+    const g = CFP.A * Math.sin(w * t);
+    const hiz = CFP.A * w * Math.cos(w * t) + CFP.sapma;
+    const ivme = g + (2 * rnd() - 1) * CFP.titre;
+    jiro += hiz * dt;
+    b += ki * (ivme - aci) * dt;
+    aci = alfa * (aci + (ort ? 0 : hiz + b) * dt) + (1 - alfa) * ivme;
+    out.push({ t, g, ivme, jiro, aci });
+  }
+  return out;
+};
+const FZS = fuzSim(12);
+const fzPts = (k) => FZS.filter((q, i) => i % 6 === 5).map((q) => [q.t, q[k]]);
+const fuzFig = plot({
+  series: [
+    { pts: fzPts('ivme'), color: '#94a3b8', label: 'ivmeölçer' },
+    { pts: fzPts('jiro'), color: '#f59e0b', label: 'yalnız jiroskop' },
+    { pts: fzPts('aci'), color: '#38bdf8', label: 'tümler filtre' },
+    { pts: fzPts('g'), color: '#ef4444', dash: true, label: 'gerçek açı' },
+  ],
+  x0: 0, x1: 12, y0: -30, y1: 90, xlabel: 'zaman (s)', ylabel: 'açı (°)', h: 240,
+});
+
+/** Sürekli hâlde filtre hatası: sapmadan kalan ve titreşimden kalan bölüm */
+const fzHata = (a) => { const t = CFP.tau(0.01, a) * CFP.sapma; const n = CFP.rmsAcc * Math.sqrt((1 - a) / (1 + a)); return { t, n, top: Math.hypot(t, n) }; };
+const ALF = Array.from({ length: 96 }, (_, i) => 0.9 + i * 0.001);
+const alfaFig = plot({
+  series: [
+    { pts: ALF.map((a) => [a, fzHata(a).t]), color: '#f59e0b', dash: true, label: 'jiroskop kayması' },
+    { pts: ALF.map((a) => [a, fzHata(a).n]), color: '#94a3b8', dash: true, label: 'titreşim' },
+    { pts: ALF.map((a) => [a, fzHata(a).top]), color: '#38bdf8', label: 'toplam (hesap)' },
+  ],
+  marks: Object.entries(OLC21.fuzyon.alfa).map(([a, h]) => ({ x: Number(a), y: h, label: '' })),
+  x0: 0.9, x1: 1, y0: 0, y1: 5, xlabel: 'ALFA', ylabel: 'RMS hata (°)', h: 210,
+});
+const FZ = { w: 2 * Math.PI * CFP.F, tau: CFP.tau() };
+FZ.gec = (CFP.A * FZ.w * FZ.tau) / Math.hypot(1, FZ.w * FZ.tau); // ortalamanın sallanmada bıraktığı hata genliği
+
 export const THEORY = {
   'l21-itki': [
       { h: 'Neden önemli?' },
@@ -1561,5 +1781,198 @@ bekle(50);` },
       { list: ['Görevde kare yalnız ışığın geçtiği yeri sayar. Gerçek uzun pozlamada parlaklık da vardır: drone yavaşsa o noktaya daha çok ışık düşer. Sabit hız, eşit parlak çizgi demektir. Değişken hızda LED’in parlaklığı hızla birlikte artırılır.', 'Simülatörde RTK açıktır: konum hatası birkaç santimetredir. Normal GPS ile metre düzeyindeki hata kalbi tanınmaz hâle getirir.', 'Drone hedefin biraz gerisinden gelir ve keskin uçları yuvarlar. Keskin köşede yön bir anda değişir, bu sonsuz ivme ister. Gösterilerde köşede durulur ya da köşe yumuşatılır.', 'Çok drone’lu gösteride her birinin yolu ayrı hesaplanır ve herhangi iki yol arasındaki uzaklık her an denetlenir. Uçuşlar izinle, seyircinin üstünden geçmeden yapılır.'] },
       { recap: ['Parametrik eğri: x(u) ve h(u). u adrestir, zaman değildir.', 'v = |r′(u)| · du/dt. Sabit hız için u’yu v/|r′| hızıyla artır.', 'Türevi kodda küçük bir adımla ölç: iki nokta arası yol / Δu.', 'Türev sıfıra inen uçlarda bölmeyi alt sınırla koru.', 'İzin verilen hız her noktada ayrı bulunur: min(v_yatay ; v_düşey / |sin θ|).'] },
       { check: [{ q: 'Kalbi iki kat büyük çizersen (OLCEK = 0,64) sabit 1,1 m/s ile ışık kaç saniye yanar?', a: `Bütün uzunluklar iki katına çıkar: çevre ${fmt(2 * KALP_L, 1)} m, süre ${fmt((2 * KALP_L) / 1.1, 0)} s. Kodun geri kalanı değişmez, çünkü ds de iki katına çıkar.` }, { q: 'Kodda `bekle(50)` yerine `bekle(100)` yazarsan ve başka bir şeyi değiştirmezsen hız ne olur?', a: 'Yarıya iner. Kod her turda 0,055 m’lik adım atar, ama turlar iki kat uzun sürer.' }, { q: 'Yolun yatay olduğu yerde |sin θ| = 0. Kodda neden `max(dikey, 0.01)` var?', a: 'Sıfıra bölmeyi önlemek için. 1,2 / 0,01 = 120 çıkar, `min` bunu 2’ye indirir.' }, { q: 'Drone eğrinin üstünde sabit hızla gidiyor. İvmesi sıfır mıdır?', a: 'Hayır. Hızın büyüklüğü sabit, yönü değişiyor. Eğrinin keskin yerinde merkezcil ivme v²/R büyür.' }, { q: 'Uzun pozlamalı fotoğrafta çizginin bir bölümü daha parlak çıktı. Orada drone hızlı mıydı, yavaş mı?', a: 'Yavaştı. Aynı noktada daha uzun kalınca kamera oraya daha çok ışık toplar.' }] },
+    ],
+  'l21-gpssiz': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Deprem sonrası bir binanın içine, bir maden galerisine, bir köprünün altına ya da bir depo koridoruna drone gönderirsin. GPS uyduları buraları görmez. Telefonun da tünelde mavi noktayı kaybeder. Drone buna rağmen çarpmadan ilerlemek zorundadır: elinde yalnız kendi hızı ve çevresindeki duvarlar vardır.' },
+      { h: 'Konum komutu ve hız komutu' },
+      { p: 'GPS alıcısı yerini bulmak için en az **dört uydu** görmelidir. Dar bir kanyonda gökyüzünün ince bir şeridi açıktır; ayrıca sinyaller kayalardan yansıyarak yanlış uzaklık verir. Bu görevde `git()`, `konumX()` ve `eveDon()` bu yüzden kapalıdır.' },
+      { table: { head: ['Soru', '`git(x, y, h)`', '`hizVer(ileri, sağ, yukarı, dönüş)`'], rows: [['Ne ister?', '“şu noktaya var”', '“şu hızla şu yöne git”'], ['Neye ihtiyaç duyar?', 'konuma (GPS)', 'hıza (optik akış, ivmeölçer)'], ['Program bekler mi?', 'varana kadar bekler', 'beklemez, hemen sonraki satıra geçer'], ['Kod durursa?', 'drone hedefte asılı kalır', 'drone son hızla gitmeyi sürdürür']] } },
+      { p: '**Optik akış sensörü** yere bakan küçük bir kameradır: zemindeki desenin kaç piksel kaydığını sayar ve yükseklikle çarpıp hızı bulur. Bilgisayar faresi masada aynı işi yapar.' },
+      { h: 'Hız hatası birikir' },
+      { p: `Hız ölçümü hiçbir zaman kusursuz değildir. Kanyonda \`hizVer(0, 0, 0, 0)\` komutuyla bekleyen drone saniyede **${fmt(KN.kayma)} m** yana kaydı. Uçuş kartı “hızım sıfır” sanıyordu. Konum hatası, hız hatasının zamanla toplanmasıdır:` },
+      { formula: 'konum hatası = hız hatası × süre', where: `${fmt(KN.kayma)} m/s ile 15 saniyede ${fmt(KN.kayma * 15, 1)} m. Kanyonun yarı genişliği 2,5 m’dir.` },
+      { p: 'Çare, çevreye bakmaktır. Yan duvarlara olan uzaklık, drone’un ortadan ne kadar kaydığını her ölçümde **yeniden** söyler. Ortadan uzaklığa e diyelim ve ona orantılı bir geri dönüş hızı verelim: yan = K · e. Drone ortaya yaklaştıkça komut küçülür. Komut, kayma hızına eşit olunca drone durur:' },
+      { formula: 'K · e = hız hatası &nbsp;&nbsp; → &nbsp;&nbsp; e_kalan = hız hatası / K', where: 'K_YAN’ın birimi 1/s’dir: her metre kayma için saniyede K metre geri dön.' },
+      { fig: kaymaFig, caption: `Hız hatası ${fmt(KN.kayma)} m/s sabitken ortadan uzaklık. Düzeltme yoksa çizgi durmadan yükselir; düzeltme varsa bir değerde durur.` },
+      { table: { head: ['K_YAN (1/s)', `hesap: ${fmt(KN.kayma)} / K`, 'simülatörde 10 s sonra'], rows: Object.entries(KN.artik).sort((a, b) => a[0] - b[0]).map(([k, v]) => [fmt(Number(k), 1), `${fmt(KN.kayma / k)} m`, `${fmt(v)} m`]) } },
+      { p: 'Ölçülen değerler hesaptan küçüktür, çünkü simülatörde hız hatası sabit durmaz, zamanla azalıp artar. Eğilim aynıdır: K dört kat büyüyünce kalan uzaklık küçülür. K’yi sınırsız büyütemezsin; tepki gecikmesi yüzünden drone ortanın iki yanında sallanmaya başlar.' },
+      { h: 'Beş ışın, üç karar' },
+      { fig: kanyonFig.svg, caption: `Virajın başında drone (kırmızı) ve beş ölçüm. Sol çapraz ${fmt(kanyonFig.r[-40], 1)} m, sağ çapraz ${fmt(kanyonFig.r[40], 1)} m: kanyon sola kıvrılıyor.` },
+      { p: `Yan ışınlar **şu anki yeri**, 40° çapraz ışınlar **biraz ilerisini** gösterir. Düz bölümde ortadaysan iki çapraz eşittir: 2,5 / sin 40° = ${fmt(cap40(0).sag, 1)} m. Burnun kanyona göre dönükse biri uzar, öteki kısalır. Drone, uzun olan tarafa döner ve burnu kanyonla hizalanır.` },
+      { h: 'Hızı görüş belirler' },
+      { p: 'Sıfır hız komutu verildiğinde drone hemen durmaz. Önce komutu işler ve geriye yatar; bu sürede hızı neredeyse değişmez. Sonra sabit bir ivmeyle yavaşlar:' },
+      { formula: 'd = v · t_g + v² / (2 · a)', where: `t_g: tepki gecikmesi, simülatörde ${fmt(DUR21.gec)} s; a: yavaşlama ivmesi, ${fmt(DUR21.a, 1)} m/s²` },
+      { fig: frenFig, caption: 'Duruş yolu: çizgi formül, noktalar simülatör ölçümü. Hız iki katına çıkınca yol iki kattan fazla uzar.' },
+      { p: `Sensör 4 m görür. 4 m/s’de duruş yolu ${fmt(durus21(4), 1)} m’dir: duvarı gördüğün anda bile durman mümkün değildir. Simülatörde \`ILERI = 4\` gerçekten çarpar. Duruş yolunun görüşe eşit olduğu hız ${fmt(vGorus(4), 1)} m/s’dir ve bunda hiç pay yoktur.` },
+      { h: 'Kod: ana döngü' },
+      { code: `float sag = mesafeYon(90), sol = mesafeYon(-90);
+float capSag = mesafeYon(40), capSol = mesafeYon(-40);
+float on = onMesafe();
+float yan = K_YAN * (sag - sol) / 2;
+float don = K_DON * (capSag - capSol);
+float v = constrain(sqrt(2 * 1.5 * max(on - 2.0, 0.0)), 0.8, 2.6);
+hizVer(v, constrain(yan, -0.8, 0.8), 0, constrain(don, -70, 70));
+bekle(50);` },
+      { list: ['`(sag - sol) / 2`: ortadan uzaklık. Sağ uzaklık büyükse sola kaymışsındır; sonuç artıdır ve sağa komut verir.', '`K_DON * (capSag - capSol)`: K_DON’un birimi, metre fark başına saniyede derecedir. 0,5 m fark → 11 °/s.', '`max(on - 2.0, 0.0)`: önündeki boşluktan 2 m’yi pay olarak ayır. Kalan eksiyse 0 say, çünkü eksi sayının karekökü yoktur.', '`sqrt(2 * 1.5 * …)`: v² = 2·a·d bağıntısından hız. 1,5 m/s² ölçülen 2,4’ten bilerek küçüktür; hesapta olmayan gecikmeyi de karşılar.', '`constrain(…, 0.8, 2.6)`: alt sınır virajda durup kalmayı önler, üst sınır dönüşe yetişecek kadar yavaş tutar.', '`bekle(50)`: döngü saniyede 20 kez yeni komut verir. Bu döngü durursa drone son komutla uçar, o yüzden içinde uzun bekleme olmamalıdır.'] },
+      { p: `Örnek kod kanyonu ${fmt(KN.ornek.t, 1)} s’de geçti. Hızı görüşe bağlayınca süre ${fmt(KN.coz.t, 1)} s oldu, duvara en yakın uzaklık ${fmt(KN.ornek.yakin, 1)} m’den ${fmt(KN.coz.yakin, 1)} m’ye indi. Sabit 3 m/s daha da hızlıdır (${fmt(KN.hizli[3].t, 1)} s), ama duvara ${fmt(KN.hizli[3].yakin, 1)} m yaklaşır.` },
+      { box: 'mistake', text: '“Hız komutu sıfır, demek ki asılı kalır.” Sıfır hız yalnız ölçülen hızı sıfırlar; gerçek konum yavaşça kayar. Uzun beklemede de duvarı ölçüp düzeltmeyi sürdür.' },
+      { box: 'mistake', text: 'İşareti ters yazmak: `(sol - sag)`. Drone yakın duvara doğru itilir. Yeni bir kontrol kodunu denerken önce işareti sına: drone’u elle bir yana yakın koy, komutun öteki yanı gösterdiğini Serial’de gör.' },
+      { box: 'mistake', text: '4 m okumayı “duvar 4 m’de” sanmak. Sensör menzilinde hiçbir şey görmezse de 4 döndürür. 4, “en az 4 m boş” demektir. Örnek kod çıkışı bu yüzden altı ardışık okumayla doğrular.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: birikme', q: 'Bir drone maden galerisinde yalnız optik akışla 40 m ilerliyor. Hızı 2 m/s, hız ölçümünün hatası %3. Galerinin sonunda konum hatası kaç metredir? Yan duvarlar görülmüyor ve yana 0,05 m/s hata varsa yana kayma ne olur?', steps: ['Süre: 40 / 2 = 20 s.', 'İleri hata: 2 · 0,03 = 0,06 m/s; 0,06 · 20 = 1,2 m.', 'Yana: 0,05 · 20 = 1,0 m.'], result: 'İleride 1,2 m, yanda 1,0 m. Süre uzadıkça ikisi de büyür.', verify: [40 * 0.03, 1.2, 1e-9] } },
+      { example: { title: 'Örnek 2: burun 10° sola dönük', q: 'Düz bölümde drone ortada, ama burnu kanyona göre 10° sola dönük. Yarı genişlik 2,5 m, menzil 4 m, K_DON = 22. Çapraz ölçümler ve dönüş komutu nedir?', steps: [`Sağ çapraz duvarla 40 − 10 = 30° yapar: 2,5 / sin 30° = 5,0 m. Menzil 4 m olduğundan okunan 4,0 m.`, `Sol çapraz 50° yapar: 2,5 / sin 50° = ${fmt(C10.sol)} m.`, `Fark 4,0 − ${fmt(C10.sol)} = ${fmt(C10.sag - C10.sol)} m; dönüş = 22 · ${fmt(C10.sag - C10.sol)} = ${fmt(22 * (C10.sag - C10.sol), 0)} °/s sağa.`], result: `${fmt(22 * (C10.sag - C10.sol), 0)} °/s sağa döner: burun yarım saniye kadar içinde kanyonla hizalanır.`, verify: [22 * (C10.sag - C10.sol), 16.2, 0.1] } },
+      { example: { title: 'Örnek 3: menzil kısalınca', q: `Tozlu bir galeride sensör yalnız 2,5 m görüyor. Tepki gecikmesi 0,45 s, yavaşlama 2,4 m/s². Duruş yolunun görüşe eşit olduğu hız nedir?`, steps: ['v · 0,45 + v² / 4,8 = 2,5 → v² + 2,16·v − 12 = 0.', `v = (−2,16 + √(2,16² + 48)) / 2 = ${fmt(vGorus(2.5))} m/s.`], result: `${fmt(vGorus(2.5), 1)} m/s. Pay bırakmak için bunun epey altında, örneğin 1,5 m/s ile uçulur.`, verify: [vGorus(2.5), (-2.16 + Math.sqrt(2.16 ** 2 + 48)) / 2, 1e-6] } },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Buradaki ışınlar tek bir çizgidir ve her yöne aynı anda ölçer. Gerçekte bu iş için birkaç ToF sensörü ya da dönen bir **LIDAR** gerekir. Ucuz ToF sensörlerinin ışını bir koni gibi açılır; koninin içindeki en yakın yüzeyi verir.', 'Cam, siyah kumaş ve parlak yüzeyler ışığı geri göndermez. Toz ve duman menzili kısaltır. Kod “ölçüm yok” durumunu “yol açık” sanmamalıdır.', 'Optik akış desen ister. Karlı ya da karanlık zeminde hız ölçümü bozulur ve kayma büyür.', 'Duvara yakın uçarken pervanenin havası duvardan geri döner ve drone’u kendine çeker. Dar yerde pervane koruyucu takılır.', 'Gelişmiş drone’lar kamera ve LIDAR ile çevrenin haritasını çıkarırken aynı haritada kendi yerini de bulur. Buna **SLAM** denir.'] },
+      { recap: ['`hizVer` yeni komuta kadar sürer; döngü sık ve kesintisiz çalışmalıdır.', 'Hız hatası konumda birikir. Duvar ölçümü birikmeyi durdurur.', 'Orantılı düzeltmeden sonra kalan uzaklık: hız hatası / K.', 'Yanlar yeri, çaprazlar yönü, ön ışın hızı belirler.', 'Duruş yolu görüş mesafesinden kısa olmalı: v = √(2·a·(görüş − pay)).'] },
+      { check: [{ q: 'K_YAN 0,3 iken hız hatası 0,12 m/s. Drone ortadan ne kadar uzakta durur?', a: '0,12 / 0,3 = 0,4 m.' }, { q: 'Hız 1,5 m/s’den 3 m/s’ye çıkınca duruş yolu kaç kat artar?', a: `${fmt(durus21(1.5))} m’den ${fmt(durus21(3))} m’ye: ${fmt(durus21(3) / durus21(1.5), 1)} kat. Gecikme bölümü iki, fren bölümü dört katına çıkar.` }, { q: 'Kod neden iki yan da boş göründüğünde hemen “çıktım” demiyor?', a: 'Virajda ya da kayanın yarığında tek bir ışın bir an boşa bakabilir. Altı ardışık okuma (0,3 s) bu yanılmayı eler.' }, { q: 'Kanyonun çıkışında 4,5 m düz gitmek istiyorsun, konum yok. Nasıl yaparsın?', a: 'Hız · süre ile: 1,5 m/s’yi 3 saniye ver. Hız hatası ve hızlanma süresi yüzünden varış birkaç desimetre kayar.' }, { q: '`K_YAN` çok büyük seçilirse ne olur?', a: 'Tepki gecikmesi yüzünden komut geç kalır; drone ortayı geçer, geri döner ve salınır.' }] },
+    ],
+  'l21-kural': [
+      { box: 'warn', title: 'Kurallar değişir', text: 'Bu derste geçen kurallar 2026’nın ikinci yarısında yayımlanan haber ve rehberlerden özetlendi. Uçmadan önce **SHGM’nin güncel talimatını** ve **İHATTYS haritasını** kendin kontrol et. Bu ders hukuki bir belge yerine geçmez.' },
+      { h: 'Neden önemli?' },
+      { p: 'Drone, içinde dört dönen bıçak ve yanıcı bir pil taşıyan, birkaç yüz gramlık bir cisimdir. Yerdeyken zararsızdır; havadayken altındaki herkes için bir risktir. İyi pilot, “bir şey bozulursa ne olur?” sorusunun cevabını kalkıştan **önce** bilir. Bu soruların çoğu fizikle cevaplanır.' },
+      { h: 'Düşen drone: hız ve enerji' },
+      { p: 'Motorlar durursa drone düşer. Hava olmasaydı, h metre düştükten sonraki hızı enerji korunumundan bulurduk: m·g·h = ½·m·v².' },
+      { formula: 'v = √(2 · g · h) &nbsp;&nbsp; E = ½ · m · v²', where: `120 m için: √(2 · 9,81 · 120) = ${fmt(Math.sqrt(2 * G0 * 120), 1)} m/s, yani ${fmt(Math.sqrt(2 * G0 * 120) * 3.6, 0)} km/h` },
+      { p: 'Gerçekte hava direnci vardır ve hızın karesiyle büyür. Bir süre sonra direnç ağırlığa eşit olur, drone artık hızlanmaz. Bu hıza **son hız** denir:' },
+      { formula: 'v_son = √( 2·m·g / (ρ·C_d·A) ) &nbsp;&nbsp; v(h) = v_son · √(1 − e^(−2·g·h / v_son²))', where: `ρ: hava yoğunluğu, 1,225 kg/m³; C_d·A: sürükleme alanı. 5" drone: m = 0,56 kg, C_d·A = 0,032 m² → v_son = ${fmt(vSon21(F5), 1)} m/s` },
+      { fig: dususFig, caption: 'Çarpma hızı. Noktalar simülatörde motorlar kapatılarak ölçüldü. Geniş gövdeli F450 daha ağır olduğu hâlde daha yavaş düşer.' },
+      { table: { head: ['Drone', 'kütle', '10 m’den', '120 m’den', '120 m’de enerji'], rows: [['5" Freestyle', DUS21.fs5], ['F450', DUS21.f450], ['Yük altıgeni', DUS21.hex]].map(([ad, d]) => [ad, `${fmt(d.m)} kg`, `${fmt(vDus21(d, 10), 1)} m/s`, `${fmt(vDus21(d, 120), 1)} m/s`, `${fmt(ENERJI(d.m, vDus21(d, 120)), 0)} J`]) } },
+      { p: `Tablodan iki sonuç çıkar. Birincisi: 10 metre bile “alçak” değildir; hızın büyük bölümü ilk 20 metrede kazanılır. İkincisi: enerji kütleyle büyür. 2,3 kg’lık altıgen, yerde ${fmt(ENERJI(DUS21.hex.m, vDus21(DUS21.hex, 120)) / ENERJI(F5.m, vDus21(F5, 120)), 1)} kat fazla enerji bırakır.` },
+      { p: `Düşen drone tam altına da düşmez. 120 m’den düşüş ${fmt(tDus(F5, 120), 1)} saniye sürer; drone bu sürede ilk hızının bir bölümünü korur, rüzgâr da sürükler. Bu yüzden yalnız altta değil, **çevrede** de insan bulunmamalıdır.` },
+      { h: 'Gözünle ne kadar uzağı görürsün?' },
+      { p: 'Drone’u gözle izlemek (görüş hattı), çevredeki insanı, kuşu ve uçağı da görmek demektir; kamera ekranı bunu göstermez. Uzaklaşan cisim küçülür. Görünen açısı yaklaşık genişlik / uzaklıktır. Göz en iyi durumda **1 yay dakikalık** (1′, derecenin altmışta biri) ayrıntıyı seçer.' },
+      { formula: 'açı (′) = (genişlik / uzaklık) · 3438', where: '3438: bir radyandaki yay dakikası. Örnek: 0,35 m’lik drone 400 m’de 3′ görünür.' },
+      { fig: gorusFig, caption: 'Aynı 0,35 m’lik drone üç uzaklıkta. Alttaki sayı görünen açıdır. 400 m’de bir nokta görürsün, ama burnunun nereye baktığını seçemezsin.' },
+      { p: 'Drone’u görmek yetmez, **yönünü** seçmek de gerekir; yoksa kumandayı ters çevirirsin. Açık renkli gövde, renkli ön kollar ve ışık bu sınırı uzatır; sis, güneşe karşı uçmak ve alacakaranlık kısaltır.' },
+      { h: 'Yasak bölge ve pay' },
+      { p: `Uçuşa kapalı bir alanın sınırı çizgidir, ama drone’un yolu bir şerittir. GPS metre düzeyinde yanılabilir, köşede drone taşar. Görevde \`PAY = 0\` ile plan bölgenin dışında kaldı, uçuş ${fmt(YS.pay['0.0'].ihlal, 1)} saniye içeri girdi.` },
+      { table: { head: ['PAY', 'uçulan yol', 'bölgeye en yakın', 'Sonuç'], rows: Object.entries(YS.pay).sort((a, b) => a[0] - b[0]).map(([p, q]) => (q.ihlal ? [`${fmt(Number(p), 1)} m`, '—', '0 m', `Hastane bölgesine ${fmt(q.ihlal, 1)} s girildi`] : [`${fmt(Number(p), 1)} m`, `${fmt(q.yol, 1)} m`, `${fmt(q.yakin, 1)} m`, `${q.puan} puan`])) } },
+      { p: 'Payı 1,5 m’den 3 m’ye çıkarmak yolu uzatmadı. 4 m’de ise iki bölge arasındaki geçit kapandı ve drone bütün bölgelerin çevresinden dolaştı. Doğru pay, hataların toplamından büyük ve gereksiz dolaştırmayacak kadar küçüktür. Gerçek drone’larda bu sınıra **geofence** (sanal çit) denir: uçuş kartı sınıra yaklaşınca durur ya da geri döner.' },
+      { h: 'Dönüş payı' },
+      { p: 'Drone havaya göre belli bir hızla uçar. Rüzgâr arkadansa yere göre hızlanır, karşıdansa yavaşlar. Gidişi kolaylaştıran rüzgâr dönüşü zorlaştırır:' },
+      { formula: 't_dönüş = d / (v − w)', where: 'd: eve uzaklık, v: havaya göre hız, w: karşı rüzgâr. w, v’ye yaklaşırsa drone eve hiç dönemez.' },
+      { p: 'Pil hesabı bu süreyle yapılır ve üstüne pay konur. Bu derslerde pilin en çok %70–80’ini planlarız: soğukta kapasite düşer, iniş için ikinci bir deneme gerekebilir ve boş pilin gerilimi bir anda çöker.' },
+      { h: 'Uçuş öncesi denetim' },
+      { steps: ['**Yer:** İHATTYS haritasında bölge açık mı, bildirim ya da izin gerekiyor mu?', '**Hava:** rüzgâr, yağmur, görüş. Rüzgâr, drone’un en yüksek hızının üçte birini geçiyorsa uçma (bu derslerde kullandığımız sınır).', '**Gövde:** pervanelerde çatlak, gevşek vida, sallanan kol var mı? Pervaneler doğru yönde mi?', '**Pil:** dolu mu, şişmiş mi, kayışı sıkı mı? Şişmiş pil kullanılmaz.', '**Konum:** uydu sayısı yeterli mi, ev noktası doğru kaydedildi mi, eve dönüş yüksekliği ağaçların üstünde mi?', '**Çevre:** altta ve çevrede insan, hayvan, tel var mı? Biri yaklaşırsa ne yapacaksın?', '**Kalkıştan sonra:** 2 m’de on saniye asılı kal, dört yönü dene, sonra uzaklaş.'] },
+      { p: 'Listenin ölçülebilir bölümünü drone’un kendisi de denetleyebilir:' },
+      { code: `bool ucusaHazir() {
+  float rx = ruzgarX(), ry = ruzgarY();
+  if (pil() < EN_AZ_PIL) return false;
+  if (sqrt(rx * rx + ry * ry) > EN_COK_RUZGAR) return false;
+  return true;
+}
+
+if (!ucusaHazir()) { Serial.println("KALKMA"); return; }` },
+      { list: ['`bool`: işlev yalnız doğru ya da yanlış döndürür.', 'Her koşul tek başına ret verebilir. İlk ret bulununca `return false` ile çıkılır; `return true` satırına yalnız bütün koşullar geçince varılır.', '`sqrt(rx * rx + ry * ry)`: rüzgârın iki bileşeninden büyüklüğü. Yalnız `rx`’e bakmak kuzey rüzgârını kaçırırdı.', '`return;` setup’tan çıkar. Drone hiç kalkmaz; varsayılan davranış güvenli olandır.'] },
+      { h: 'Türkiye’de kurallar: 2026 sonunda bilinenler' },
+      { p: 'Türkiye’de sivil havacılığı **Sivil Havacılık Genel Müdürlüğü (SHGM)** düzenler. Aşağıdaki tablo, resmî metnin kendisinden değil, onu anlatan yayınlardan derlendi. Üçüncü sütun, bilginin ne kadar sağlam olduğunu gösterir.' },
+      { table: { head: ['Konu', 'Yayınlarda anlatılan', 'Kaynak durumu'], rows: [
+        ['Yeni talimat', 'SHT-İHA 30 Temmuz 2026’da yürürlüğe girdi; eski belgeler için geçiş 31 Temmuz 2027’ye kadar', 'birçok kaynak aynı'],
+        ['Yetki', 'drone’un ağırlığına değil pilotun belgesine bağlı: P0 amatör, P1 ticari, P2 ileri', 'birçok kaynak aynı'],
+        ['Kayıt ve bildirim', 'kayıt, bölge haritası (yeşil, turuncu, kırmızı) ve uçuş bildirimi İHATTYS üzerinden', 'birçok kaynak aynı'],
+        ['Basit İHA', 'tasarımı gereği yatayda 10 m’yi, düşeyde 20 m’yi aşamayan araçlar için muafiyet', 'iki kaynak'],
+        ['250 gramın altı', '“hafifse kural yok” bilgisi doğru değil; muafiyet ağırlığa göre değil', 'tek kaynak'],
+        ['P0 sınırları', 'gündüz, görüş hattında, en çok 120 m', 'tek kaynak: mutlaka doğrula'],
+      ] } },
+      { p: 'Havalimanına ve insanlara uzaklık ile cezalar için güvenilir bir sayı bulamadığımızdan buraya yazmadık. Bunları talimattan oku.' },
+      { box: 'mistake', text: '“Drone’um küçük, kural beni ilgilendirmez.” Muafiyetin ağırlığa değil tasarım sınırına bağlı olduğu yazılıyor. Oyuncak sandığın drone 10 metreden uzağa gidebiliyorsa büyük olasılıkla kapsam içindedir. Kontrol et.' },
+      { box: 'mistake', text: 'Denetimi alışkanlıkla “tamam” diye geçmek. Listenin değeri, bazen “bugün uçmuyoruz” demesindedir. Bu yüzden kodun ret yolunu da sınadın.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: çarpma enerjisi', q: `F450 (0,87 kg, C_d·A = 0,09 m²) 30 m’de motorunu kaybediyor. Çarpma hızı ve enerjisi nedir? Bu enerji, 5 kg’lık bir çuvalın kaç metreden düşmesine eşittir?`, steps: [`v_son = √(2 · 0,87 · 9,81 / (1,225 · 0,09)) = ${fmt(vSon21(DUS21.f450), 1)} m/s.`, `v = ${fmt(vSon21(DUS21.f450), 1)} · √(1 − e^(−2 · 9,81 · 30 / ${fmt(vSon21(DUS21.f450), 1)}²)) = ${fmt(vDus21(DUS21.f450, 30), 1)} m/s.`, `E = 0,5 · 0,87 · ${fmt(vDus21(DUS21.f450, 30), 1)}² = ${fmt(ENERJI(0.87, vDus21(DUS21.f450, 30)), 0)} J.`, `h = E / (m·g) = ${fmt(ENERJI(0.87, vDus21(DUS21.f450, 30)), 0)} / 49,05 = ${fmt(ENERJI(0.87, vDus21(DUS21.f450, 30)) / 49.05, 1)} m.`], result: `${fmt(vDus21(DUS21.f450, 30), 1)} m/s, ${fmt(ENERJI(0.87, vDus21(DUS21.f450, 30)), 0)} J: 5 kg’lık çuvalın ${fmt(ENERJI(0.87, vDus21(DUS21.f450, 30)) / 49.05, 1)} m’den düşmesi gibi.`, verify: [vDus21(DUS21.f450, 30), YS.dusus.f450[30], 0.1] } },
+      { example: { title: 'Örnek 2: ne kadar uzağa?', q: '0,35 m’lik drone’un yönünü seçebilmek için en az 6′ görünmesini istiyoruz (bizim seçimimiz). En çok kaç metre uzağa gönderebilirsin?', steps: ['açı = (0,35 / d) · 3438 = 6.', `d = 0,35 · 3438 / 6 = ${fmt((0.35 * 3438) / 6, 0)} m.`], result: `Yaklaşık 200 m. Yasal sınırdan bağımsız olarak gözünün koyduğu sınır budur.`, verify: [dakika(0.35, (0.35 * 3438) / 6), 6, 0.01] } },
+      { example: { title: 'Örnek 3: dönüş kararı', q: `Drone havaya göre ${DON.v} m/s uçuyor, dönüşte ${DON.w} m/s karşı rüzgâr var. Dakikada pilin %6’sını harcıyor. ${DON.d} m uzaktayken eve %20 ile inmek istiyorsan, pil yüzde kaça inince dönmelisin?`, steps: [`Yere göre hız ${DON.v} − ${DON.w} = ${DON.v - DON.w} m/s; süre ${DON.d} / ${DON.v - DON.w} = ${fmt(DON.d / (DON.v - DON.w), 0)} s = ${fmt(DON.d / (DON.v - DON.w) / 60)} dk.`, `Harcanan: ${fmt(DON.d / (DON.v - DON.w) / 60)} · 6 = %${fmt((DON.d / (DON.v - DON.w) / 60) * 6, 0)}.`, `20 + ${fmt((DON.d / (DON.v - DON.w) / 60) * 6, 0)} = ${fmt(20 + (DON.d / (DON.v - DON.w) / 60) * 6, 0)}.`], result: `Pil %${fmt(20 + (DON.d / (DON.v - DON.w) / 60) * 6, 0)} olunca dön. Rüzgârsız havada %${fmt(20 + (DON.d / DON.v / 60) * 6, 0)} yeterdi.`, verify: [(DON.d / (DON.v - DON.w) / 60) * 6, 12.857, 0.01] } },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Simülatörde drone düz düşer ve sürükleme alanı sabittir. Gerçekte takla atar; çarpma hızı hesaptan biraz büyük ya da küçük çıkabilir.', 'Görevdeki yasak bölgeler haritada hazır verilir. Gerçekte bölgeler ve geçici kısıtlamalar (tören, yangın söndürme, afet) değişir; haritaya uçuş gününde bakılır.', 'Simülatördeki `ruzgarX()` drone’un bulunduğu yeri ölçer. Gerçekte yerdeki rüzgâr, 50 m yukarıdakinden çok zayıf olabilir.', 'Kod gözle görülen kusurları bilmez: çatlak pervaneyi, yaklaşan çocuğu, telin üstünü yalnız sen görürsün.'] },
+      { recap: ['Hava olmasaydı v = √(2gh); gerçekte hız v_son’da durur.', 'Çarpma enerjisi ½·m·v²: kütleyle doğru orantılı.', 'Görünen açı (′) = genişlik / uzaklık · 3438. Yönünü seçemediğin drone’u kumanda edemezsin.', 'Pay = konum hatası + taşma + güvenlik.', 'Dönüş süresini karşı rüzgârla hesapla, pilden pay ayır.', 'Kuralları uçuş gününde SHGM ve İHATTYS’den doğrula.'] },
+      { check: [{ q: 'Kütlesi aynı, sürükleme alanı dört kat büyük bir drone’un son hızı nasıl değişir?', a: 'Yarıya iner: v_son, alanın kareköküyle ters orantılıdır. Paraşüt bu işi yapar.' }, { q: '20 m’den düşen 5" drone için simülatör 14,5 m/s ölçtü. √(2gh) kaç verir, fark neden?', a: `${fmt(Math.sqrt(2 * G0 * 20), 1)} m/s. Aradaki enerjiyi hava direnci aldı.` }, { q: 'GPS 1,5 m yanılabiliyor, köşede drone 0,5 m taşıyor. En az pay kaç metre?', a: '2 m; üstüne bir güvenlik payı koy, örneğin 3 m.' }, { q: 'Rüzgâr 12 m/s, drone’un en yüksek hızı 12 m/s. Rüzgâr yönünde uzaklaşırsan ne olur?', a: 'Dönüşte yere göre hız sıfırdır; drone yerinde sayar ve pil biter.' }, { q: 'Arkadaşın “250 gramın altı serbest” diyor. Ne dersin?', a: 'Yayınlar, muafiyetin ağırlığa değil tasarım sınırına bağlı olduğunu yazıyor. Birlikte SHGM’nin talimatına bakmayı öner.' }] },
+    ],
+  'l21-mikser': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Uçakta kanatçık, dümen ve kuyruk yüzeyi vardır; her biri ayrı bir işi yapar. Dört pervaneli drone’da hareket eden hiçbir yüzey yoktur. Yükselmek, yana yatmak, ileri eğilmek ve dönmek için elindeki tek şey **dört motorun hızıdır**. Pilotun dört isteğini dört motora çeviren küçük hesaba **mikser** denir. Uçuş kartı bu hesabı saniyede yüzlerce, yeni kartlarda binlerce kez yapar.' },
+      { h: 'Dört istek ve dört motor' },
+      { list: ['**Gaz:** dört motor birlikte. Drone yükselir ya da alçalır.', '**Yatış** (roll): sağa ya da sola eğilme.', '**Yunuslama** (pitch): burnu aşağı ya da yukarı eğme.', '**Sapma** (yaw): düz dururken olduğu yerde dönme.'] },
+      { fig: mikserFig, caption: 'Üstten bakış, kırmızı üçgen burun. Oklar pervanelerin dönüş yönü, sayılar motorların PWM değeridir. Mavi: saat yönünün tersi, turuncu: saat yönü.' },
+      { p: 'Bir motoru hızlandırınca drone’un o köşesi yukarı itilir. Sağa yatmak için sol köşeler (M3, M4) kalkmalı, sağ köşeler (M1, M2) inmelidir. İleri eğilmek için arka köşeler (M2, M3) kalkar. Bunlar **kaldıraç** etkisidir: itki × motorun eksene uzaklığı.' },
+      { p: 'Sapma başka türlü çalışır. Motor pervaneyi bir yöne çevirirken gövdeyi öteki yöne iter; döner sandalyede bisiklet tekerleği çevirirsen sandalyenin ters yöne dönmesi gibi. M1 ve M3 saat yönünün tersine döner. Onlar hızlanıp M2 ile M4 yavaşlarsa gövdeyi saat yönüne iten tork ağır basar: drone **sağa** döner.' },
+      { h: 'Karıştırma tablosu' },
+      { table: { head: ['Motor', 'Yer', 'Yatış (+ sağa)', 'Yunuslama (+ ileri)', 'Sapma (+ sağa)'], rows: ['ön sağ', 'arka sağ', 'arka sol', 'ön sol'].map((yer, i) => [`M${i + 1}`, yer, ...MXP.M[i].map((q) => (q > 0 ? '+1' : '−1'))]) } },
+      { formula: 'motorᵢ = gaz + M[i][0] · yatış + M[i][1] · yunuslama + M[i][2] · sapma', where: 'M: yukarıdaki tablo. İstekler PWM birimindedir; bu devrede çubuk sonuna itilince 64 olur.' },
+      { p: 'Tablonun iki güzel özelliği vardır. **Birincisi**, her sütunun toplamı sıfırdır: iki motor ne kadar hızlanırsa ikisi o kadar yavaşlar, toplam gaz değişmez. **İkincisi**, iki sütunu satır satır çarpıp toplarsan yine sıfır çıkar (yatış × yunuslama: +1, −1, +1, −1). Bu, isteklerin birbirine karışmadığını söyler: yatış istediğinde burun aşağı eğilmez.' },
+      { h: 'Motor sınıra dayanınca' },
+      { p: `Motor en çok 255 alabilir. En az da ${MXP.bosta} alsın istiyoruz: havada tamamen duran motorun yeniden hızlanması zaman alır. Gaz %100 iken sağa tam yatış istersen sol motorlar ${DOY.ist[3]}, sağ motorlar ${DOY.ist[0]} olmalıdır. ${DOY.ist[3]} verilemez.` },
+      { fig: doyFig, caption: `Gaz ve yatış %100. Tek tek kırpınca sol–sağ farkı ${DOY.ist[3] - DOY.ist[0]}’den ${DOY.kirp[3] - DOY.kirp[0]}’e düşer. Toplu gaz kaydırılınca fark korunur.` },
+      { p: `Tek tek kırpan kod yatış isteğinin yarısını siler. Doğru çözüm, dört motoru **birlikte** aşağı kaydırmaktır: toplu gaz ${DOY.gaz}’ten ${fmt(DOY.taban, 0)}’e iner, fark ${DOY.kay[3] - DOY.kay[0]} kalır. Drone bir an alçalır. Bu kabul edilir, çünkü alçalan drone toparlanır, açısını denetleyemeyen drone devrilir.` },
+      { p: 'Gaz çok düşükken aynı sorun alttan yaşanır: yavaşlaması istenen motor zaten dipte olduğundan daha fazla yavaşlayamaz. O zaman bütün motorlar birlikte **yukarı** kaydırılır. Yarış drone’larındaki **airmode** budur. Simülatörün uçuş kartında ölçtük; akro modda çubuk sonuna kadar sağa itildi, 90° dönme süresi:' },
+      { table: { head: ['Gaz çubuğu', 'airmode açık', 'airmode kapalı'], rows: [['dipte', 0], ['ortada', 0.5], ['sonda', 1]].map(([ad, g]) => [ad, `${fmt(OLC21.mikser.airmode[g].acik)} s`, `${fmt(OLC21.mikser.airmode[g].kapali)} s`]) } },
+      { p: `Gaz ortadayken fark yoktur, çünkü hiçbir motor sınıra dayanmaz. Gaz dipteyken airmode dönüşü neredeyse iki kat hızlandırır.` },
+      { h: 'Kod: pottan motora' },
+      { p: 'Potun orta noktası “istek yok” demektir. `cubuk()` işlevi 0–1023 arası okumadan 512 çıkarıp 512’ye böler: potun başı −1, ortası 0, sonu +1 olur. Ortadaki %2’lik **ölü bölge** sıfır sayılır; elin tam ortaya getiremediği pot drone’u yavaşça yatırmasın diye. Sonuç `ETKI` (64) ile çarpılınca istek PWM birimine geçer.' },
+      { code: `for (int i = 0; i < 4; i++) {
+  fark[i] = 0;
+  for (int e = 0; e < 3; e++) fark[i] += MIKS[i][e] * istek[e];
+  enCok = max(enCok, fark[i]);
+  enAz = min(enAz, fark[i]);
+}
+float olcek = 1, taban = gaz;
+if (enCok - enAz > TAM - BOSTA) olcek = (TAM - BOSTA) / (enCok - enAz);
+if (taban + enCok * olcek > TAM) taban = TAM - enCok * olcek;
+if (taban + enAz * olcek < BOSTA) taban = BOSTA - enAz * olcek;
+for (int i = 0; i < 4; i++) m[i] = gaz < 5 ? 0 : round(taban + fark[i] * olcek);` },
+      { list: ['`MIKS[i][e]`: i. motorun e. isteğe verdiği işaret. İki iç içe döngü 12 çarpma yapar.', '`fark[i]`: bu motorun toplu gazdan ne kadar ayrılacağı. Gaz henüz işe karışmadı.', '`enCok`, `enAz`: dört farkın en büyüğü ve en küçüğü. Sınır denetimi için yalnız bu ikisi yeter.', '`olcek`: üç istek birden sonuna itilirse farkların kendisi 13–255 aralığına sığmaz. O zaman bütün farklar aynı oranda küçültülür; yön korunur, şiddet azalır.', '`taban`: kaydırılmış toplu gaz. İlk satır tavanı, ikinci satır tabanı korur.', '`gaz < 5 ? 0 : …`: gaz kapalıyken motorlar durur. Bu satır olmasa airmode, yerde duran drone’un motorlarını döndürürdü.'] },
+      { box: 'mistake', text: 'Tabloda tek bir işareti ters yazmak. Drone o eksende hatayı düzelteceği yerde büyütür ve kalkar kalkmaz devrilir. Denetim: pervaneleri sök, her seferinde **tek** potu oynat ve hangi iki motorun hızlandığına bak.' },
+      { box: 'mistake', text: 'Bu devrede `Servo` kütüphanesini de eklemek. Uno’da Servo, 9 ve 10 numaralı uçların `analogWrite` çıkışını durdurur; M1 ve M4 susar.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: üç istek birden', q: 'Gaz 120, yatış −25 (sola), yunuslama +15 (ileri), sapma −10 (sola). Dört motor kaç alır? Toplamı denetle.', steps: ['M1 = 120 + 25 − 15 − 10 = 120', 'M2 = 120 + 25 + 15 + 10 = 170', 'M3 = 120 − 25 + 15 − 10 = 100', 'M4 = 120 − 25 − 15 + 10 = 90', 'Toplam 480 = 4 · 120. Doğru.'], result: 'M1 120, M2 170, M3 100, M4 90.', verify: [mikG(120, -25, 15, -10).reduce((s, v, i) => s + v * 10 ** i, 0), 120 + 1700 + 10000 + 90000, 1e-6] } },
+      { example: { title: 'Örnek 2: farkın gücü', q: `5" drone’da (kol ${fmt(QD.kol * 1000, 1)} mm, yatış atalet momenti ${fmt(QD.Ixx, 5)} kg·m²) sol motorlar 0,3 N fazla, sağ motorlar 0,3 N az itiyor. Yatış torku ve açısal ivme nedir? 0,05 saniyede dönüş hızı kaç °/s olur?`, steps: [`Motorun yatış eksenine uzaklığı: 112,5 · sin 45° = ${fmt(QD.kaldirac * 1000, 1)} mm.`, `Tork: 4 · 0,3 · ${fmt(QD.kaldirac, 4)} = ${fmt(QD.tork, 3)} N·m.`, `Açısal ivme: ${fmt(QD.tork, 3)} / ${fmt(QD.Ixx, 5)} = ${fmt(QD.a, 0)} rad/s².`, `0,05 s sonra ${fmt(QD.a * 0.05, 1)} rad/s = ${fmt(deg(QD.a * 0.05), 0)} °/s.`], result: `${fmt(QD.tork, 3)} N·m; 0,05 saniyede ${fmt(deg(QD.a * 0.05), 0)} °/s. Her motorda 30 gramlık bir fark yeter.`, verify: [deg(QD.a * 0.05), 256, 2] } },
+      { example: { title: 'Örnek 3: sapma neden zayıf?', q: `Aynı pervanede motorun gövdeye verdiği dönme torku, itkinin ${fmt(QD.qt * 1000, 1)} mm katıdır (N·m = m · N). Aynı 0,3 N’luk farkla sapma torku ne olur, yatış torkunun kaçta kaçıdır?`, steps: [`Sapma torku: 4 · 0,3 · ${fmt(QD.qt, 4)} = ${fmt(4 * QD.dT * QD.qt, 4)} N·m.`, `Oran: ${fmt(QD.tork, 3)} / ${fmt(4 * QD.dT * QD.qt, 4)} = ${fmt(QD.kaldirac / QD.qt, 1)}.`], result: `Yatış torku sapma torkunun ${fmt(QD.kaldirac / QD.qt, 1)} katıdır. Drone bu yüzden yerinde dönerken ağırkanlıdır.`, verify: [QD.kaldirac / QD.qt, 6.34, 0.02] } },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Bu devrede motor yerine LED var. Gerçek motorda itki, PWM ile değil devrin **karesiyle** artar. +30 ve −30 PWM’in itkileri tam eşit değildir; toplam itki istek sırasında biraz değişir. Uçuş kartı bunu irtifa döngüsüyle kapatır.', 'Fırçasız motora doğrudan PWM verilmez; her motorun bir **ESC**’si vardır ve ona 1000–2000 µs’lik darbe ya da sayısal komut gider.', `Atölyedeki uçuş kartı aynı hesabı yapar, bir farkla: sapma isteğini dar bir aralıkta sınırlar. Zayıf olan sapma, motorların bütün payını yiyip yatışı kısıtlamasın diye.`, 'Altı ya da sekiz motorlu gövdede yalnız tablo uzar, kod aynı kalır. Dört motorlu gövdede bir motor durursa tablo çözümsüz kalır: üç motorla dört istek karşılanamaz.', 'Gerçek motorlarla ilk denemede pervaneler sökülü olur. İşaret hatası, pervane takılıyken yaralar.'] },
+      { recap: ['Mikser: motor = gaz ± yatış ± yunuslama ± sapma.', 'Yatış ve yunuslama kaldıraçla, sapma pervanelerin tepki torkuyla çalışır.', 'Sütun toplamı sıfır: toplam gaz değişmez. Sütunlar birbirine dik: istekler karışmaz.', 'Sınırda dört motoru birlikte kaydır, farkı koru; aralığa sığmıyorsa farkları aynı oranda küçült.', 'Gaz tam kapalıyken motorlar durmalıdır.'] },
+      { check: [{ q: 'Yalnız Yunuslama potunu ileri ittin. Hangi LED’ler parlar?', a: 'Arkadakiler: M2 ve M3.' }, { q: 'M1 ile M3 parladı, M2 ile M4 söndü. Hangi istek verildi?', a: 'Sağa sapma. Saat yönünün tersine dönen iki pervane hızlandı.' }, { q: 'Gaz 230, yatış isteği +40. Taban kaç olur?', a: '230 + 40 = 270 > 255; taban 255 − 40 = 215. Sol motorlar 255, sağ motorlar 175.' }, { q: 'Üç istek de +64 iken en büyük ve en küçük fark nedir? Aralığa sığar mı?', a: 'M3: +192; M1, M2, M4: −64. Aralık 256, izin verilen 242. Sığmaz, farklar 242 / 256 = 0,95 ile çarpılır.' }, { q: 'Yatış sütununda iki işareti yanlışlıkla aynı yazdın: M1 = +1, M2 = −1, M3 = +1, M4 = −1. Yatış isteği ne yapar?', a: 'Bu, sapma sütununun aynısıdır. Drone yatacağı yerde kendi çevresinde döner.' }] },
+    ],
+  'l21-fuzyon': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Gözünü kapatıp yavaş bir trende otur. İç kulağın dönüşleri hisseder ama birkaç dakika sonra hangi yöne baktığını karıştırırsın. Gözünü açınca pencereden bakıp düzeltirsin. Drone da böyle yapar: **jiroskop** iç kulaktır, **ivmeölçer** penceredir. İkisini birleştirmeye **sensör füzyonu** denir. Drone, denge robotu, telefon ve sanal gerçeklik gözlüğü açısını böyle bulur.' },
+      { h: 'İki sensör, iki ayrı kusur' },
+      { table: { head: ['Özellik', 'Jiroskop', 'İvmeölçer'], rows: [['Ne ölçer?', 'dönüş hızı (°/s)', 'ivme; dururken yerçekimi (g)'], ['Açı nasıl bulunur?', 'hız · dt toplanır (integral)', 'atan2(ay, az)'], ['Kısa sürede', 'pürüzsüz, hızlı', 'titreşimle sıçrar'], ['Uzun sürede', 'kayar', 'ortalaması doğrudur'], ['Bu derste ölçülen hata (25–30. s)', `${fmt(OLC21.fuzyon.jiro, 1)}° ve büyüyor`, `${fmt(OLC21.fuzyon.ivme, 1)}°, sabit`]] } },
+      { p: '**Sapma** (bias), duran jiroskobun sıfır yerine gösterdiği küçük hızdır. Üretimden gelir ve sıcaklıkla değişir. Açı, hızın toplamı olduğu için sapma da toplanır: 1,5 °/s’lik sapma bir dakikada 90° eder.' },
+      { p: 'İvmeölçer yerçekiminin yönünü bilir, o yüzden kaymaz. Ama yalnız yerçekimini ölçmez: motorun titreşimi, frenleme ve hızlanma da ölçüme karışır. Otobüs fren yapınca sen de öne eğildiğini sanırsın; ivmeölçer de öyle sanır.' },
+      { fig: fuzFig, caption: `Projenin sallanma, titreşim ve sapma değerleriyle hesap. Turuncu çizgi gerçek açıdan saniyede ${fmt(CFP.sapma, 1)}° uzaklaşır, gri çizgi titrer. Mavi çizgi kırmızının üstünde kalır.` },
+      { p: `Yanılmanın büyüklüğü hesaplanır. Yatayda 0,3 g ile hızlanan bir araçta sensör, aşağı 1 g ile yana 0,3 g’nin birleşimini görür: atan2(0,3; 1) = ${fmt(deg(Math.atan(0.3)), 1)}°. Araç dümdüz dururken bile ivmeölçer bu kadar eğik olduğunu söyler. Hızlanma bir saniye sürüp biterse filtre bunun küçük bir bölümünü içeri alır; dakikalarca sürerse tamamına inanır.` },
+      { h: 'Ortalamak neden yetmez?' },
+      { p: `Titreşimi silmenin ilk akla gelen yolu ivmeölçeri ortalamaktır. Denedik: jiroskopsuz, aynı ALFA ile. Hata ${fmt(OLC21.fuzyon.ivme, 1)}°’den **${fmt(OLC21.fuzyon.ort, 1)}°’ye çıktı**. Ortalama hep geçmişe bakar; gövde 5 saniyede bir sallanırken ortalama açı geriden gelir. Uçan drone geç gelen açıyla dengede duramaz.` },
+      { h: 'Tümler filtre' },
+      { formula: 'açı = α · (açı + hız · dt) + (1 − α) · ivme_açısı', where: 'α (ALFA): jiroskoba güven, 0,95–0,99 arası. hız: jiroskop, °/s. dt: iki tur arasındaki süre, s.' },
+      { p: 'Parantezin içi tahmindir: “en son açım buydu, bu hızla döndüm, demek ki şimdi buradayım.” İkinci terim düzeltmedir: sonucu ivmeölçere doğru azıcık çeker. α = 0,98 ise her turda farkın %2’si kapanır. Hızlı değişim jiroskoptan, yavaş değişim ivmeölçerden gelir; ikisi birbirini **tamamlar**, adı da buradan gelir.' },
+      { formula: 'τ = α · dt / (1 − α)', where: `τ: zaman sabiti. α = 0,98 ve dt = 0,01 s ise τ = ${fmt(FZ.tau)} s. Bir hatanın yaklaşık üçte ikisi bu sürede silinir.` },
+      { p: 'Aynı satırı iki süzgeç gibi de okuyabilirsin. İvmeölçer bir **alçak geçiren** süzgeçten geçer: yavaş değişimler kalır, titreşim silinir. Jiroskobun açısı bir **yüksek geçiren** süzgeçten geçer: hızlı dönüşler kalır, saatler süren kayma silinir. İki süzgecin payı her frekansta toplanınca tam 1 eder; bu yüzden sallanma ne büyür ne küçülür. Terazide bir kefeden aldığını öteki kefeye koymak gibidir.' },
+      { h: 'Ne kadar hata kalır?' },
+      { p: 'Jiroskop her turda hatayı b · dt kadar büyütür, filtre α ile çarpar. Hata e sabitlenince bir tur sonra yine e olmalıdır:' },
+      { formula: 'e = α · (e + b · dt)   →   e = b · α · dt / (1 − α) = b · τ', where: 'b: jiroskop sapması, °/s. e: kalıcı hata, °.' },
+      { p: `Demek ki sapmanın yalnız τ saniyelik bölümü birikir: ${fmt(CFP.sapma, 1)} · ${fmt(FZ.tau)} = ${fmt(CFP.eFilt(), 3)}°. Titreşimden kalan bölüm ise √((1 − α)/(1 + α)) oranında küçülür: ${fmt(CFP.rmsAcc)}° · ${fmt(Math.sqrt(0.02 / 1.98), 3)} = ${fmt(CFP.nFilt)}°. İkisi bağımsız olduğundan karelerini toplayıp karekök alırız: ${fmt(CFP.rmsFilt)}°. Simülasyonda ${fmt(OLC21.fuzyon.alfa[0.98])}° ölçüldü.` },
+      { fig: alfaFig, caption: 'α büyüdükçe titreşimin payı azalır, kaymanın payı hızla büyür. Turuncu noktalar simülasyonda ölçülen hatalardır (25–30 s). Bu titreşim ve sapmada en iyi yer 0,96 dolayıdır.' },
+      { p: 'α tek başına bir şey söylemez; döngü süresiyle birlikte anlam kazanır. Aynı τ = 0,5 s için döngü hızlandıkça α 1’e yaklaşır. İnternetten kopyalanan “0,98” yalnız 10 ms dolayındaki döngüde bu işi görür:' },
+      { table: { head: ['Döngü süresi', 'Saniyedeki tur', 'τ = 0,5 s için α', 'α = 0,98 kalırsa τ'], rows: [2, 5, 10, 20].map((q) => [`${q} ms`, `${1000 / q}`, fmt(0.5 / (0.5 + q / 1000), 3), `${fmt(CFP.tau(q / 1000, 0.98), 2)} s`]) } },
+      { h: 'Sapmayı öğrenmek' },
+      { p: 'α’yı ne seçersen seç, titreşim ile kayma arasında pazarlık yaparsın. Bu pazarlıktan çıkmanın yolu kaymanın **nedenini** yok etmektir. Filtre çalışırken ivmeölçerin düzeltmesine bak: titreşimden gelen düzeltmeler bir artı, bir eksidir ve toplamda birbirini götürür. Jiroskop kaymasından gelen düzeltme ise hep aynı yöndedir ve birikir. Biriken değer jiroskobun sapmasıdır; hızdan düşülür. KI bu öğrenmenin hızıdır: büyük KI çabuk öğrenir ama titreşimi de öğrenmeye kalkar.' },
+      { h: 'Kod satır satır' },
+      { code: `float dt = (simdi - onceki) / 1000000.0;
+float ivmeAci = atan2(mpu.getAccY(), mpu.getAccZ()) * 180 / PI;
+float jiroHiz = mpu.getGyroX();
+sapma += KI * (ivmeAci - aci) * dt;
+aci = ALFA * (aci + (jiroHiz + sapma) * dt) + (1 - ALFA) * ivmeAci;` },
+      { list: ['`dt`: süre her turda `micros()` ile **ölçülür**. `delay(10)` yazmak turun 10 ms süreceği anlamına gelmez; sensörü okumak ve yazdırmak da zaman alır.', '`atan2(ay, az)`: yerçekiminin iki bileşeninden açı. `asin(ay)` da olurdu, ama titreşimde 1’i aşan değer hata verir.', '`jiroHiz`: °/s. Sensör ham bir sayı gönderir; kütüphane onu °/s’ye çevirmiş verir.', '`sapma`: ivmeölçer hep aynı yöne düzeltiyorsa fark toplanır ve jiroskobun sapması ortaya çıkar. Simülasyonda ilk 5 saniyede −1,1, sonra −1,3 ile −1,6 arasında kaldı; doğrusu −1,5.', `Son satır: tahmin ve düzeltme. Sapma kestirimiyle hata ${fmt(OLC21.fuzyon.alfa[0.98])}°’den ${fmt(OLC21.fuzyon.kest)}°’ye indi.`] },
+      { box: 'mistake', text: 'Jiroskop x ekseninde dönerken açıyı `ax` ile hesaplamak ya da birinin işareti ters olmak. İki sensör birbirine karşı çalışır; açı titrer ve hep yanlış yere çekilir. Denetim: sensörü sağa eğ, iki açının da **aynı yöne** arttığını gör.' },
+      { box: 'mistake', text: 'Radyan ile dereceyi karıştırmak. `atan2` radyan verir. Çevirmeyi unutursan ivmeölçer 30° yerine 0,52 söyler ve filtre açıyı sıfıra çeker.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: bir tur', q: 'Açı 8,0°. Jiroskop −40 °/s, ivmeölçer 10,5° diyor. α = 0,98 ve dt = 0,01 s. Yeni açı kaç?', steps: ['Tahmin: 8,0 + (−40) · 0,01 = 7,6°.', 'Düzeltme: 0,98 · 7,6 + 0,02 · 10,5 = 7,448 + 0,210.'], result: '7,66°. İvmeölçer 10,5° dese de açı yalnız 0,06° yukarı çekildi.', verify: [0.98 * (8 - 0.4) + 0.02 * 10.5, 7.658, 1e-6] } },
+      { example: { title: 'Örnek 2: ALFA seçmek', q: 'Döngü 4 ms sürüyor ve τ = 0,5 s istiyorsun. ALFA kaç olmalı? 10 ms’lik döngüden kopyaladığın 0,98’i bırakırsan τ kaç olur?', steps: ['τ = α·dt/(1 − α) → α = τ / (τ + dt) = 0,5 / 0,504 = 0,992.', '0,98 kalırsa: 0,98 · 0,004 / 0,02 = 0,196 s.'], result: 'α = 0,992. Döngü hızlanınca aynı α daha çok titreşim geçirir; α, döngü süresiyle birlikte seçilir.', verify: [0.5 / 0.504, 0.99206, 1e-4] } },
+      { example: { title: 'Örnek 3: ortalamanın gecikmesi', q: `Gövde ±${CFP.A}° ve ${fmt(CFP.F, 1)} Hz ile sallanıyor. Jiroskopsuz ortalamanın zaman sabiti ${fmt(FZ.tau)} s. Gecikmeden doğan hatanın genliği ve RMS değeri nedir?`, steps: [`ω = 2π · ${fmt(CFP.F, 1)} = ${fmt(FZ.w, 3)} rad/s; ω·τ = ${fmt(FZ.w * FZ.tau, 3)}.`, `Hata genliği: A · ωτ / √(1 + (ωτ)²) = ${CFP.A} · ${fmt((FZ.w * FZ.tau) / Math.hypot(1, FZ.w * FZ.tau), 3)} = ${fmt(FZ.gec, 1)}°.`, `RMS: ${fmt(FZ.gec, 1)} / √2 = ${fmt(FZ.gec / Math.SQRT2, 1)}°.`], result: `${fmt(FZ.gec, 1)}° genlik, ${fmt(FZ.gec / Math.SQRT2, 1)}° RMS. Simülasyonda ${fmt(OLC21.fuzyon.ort, 1)}° ölçüldü.`, verify: [FZ.gec / Math.SQRT2, OLC21.fuzyon.ort, 0.1] } },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Bu projede titreşim her okumada rastgele ve bağımsızdır. Gerçek pervane titreşimi belirli bir frekanstadır. Uçuş kartları önce sensörün kendi alçak geçiren süzgecini açar ve kartı yumuşak lastiklere bağlar.', 'Gerçekte **doğru açı bilinmez**; RMS hatasını ölçemezsin. Kod burada açıyı kendi ürettiği için ölçebiliyoruz. Gerçek kartta sensörü bilinen bir açıya (30°’lik gönye) koyup sına.', 'Uzun süre hızlanan ya da dönen araçta ivmeölçer uzun süre yanlış söyler ve filtre ona inanır. Uçuş yazılımları, ölçülen toplam ivme 1 g’den çok farklıysa düzeltmeyi o an kısar.', 'Sapma (yaw) açısını ivmeölçer düzeltemez; orada düzeltmeyi pusula ya da GPS yapar.', 'Sapma kestirimli bu filtrenin üç eksenli hâline Mahony filtresi denir. Daha büyük kartlarda **Kalman filtresi** kullanılır: α’yı sabit tutmaz, sensörlerin o anki güvenilirliğine göre her turda yeniden hesaplar.'] },
+      { recap: ['Jiroskop dönüş hızını ölçer; açısı pürüzsüzdür ama kayar.', 'İvmeölçer yerçekimini ölçer; açısı kaymaz ama titrer ve hızlanmada yanılır.', 'Tümler filtre jiroskopla tahmin eder, ivmeölçerle azar azar düzeltir.', 'τ = α · dt / (1 − α); kalıcı hata = sapma · τ.', 'İntegral terimi jiroskop sapmasını öğrenir ve kalıcı hatayı siler.'] },
+      { check: [{ q: 'ALFA = 1 yazarsan ne olur?', a: 'Düzeltme sıfır olur. Filtre yalnız jiroskobu toplar ve kayar.' }, { q: 'ALFA = 0 yazarsan ne olur?', a: 'Açı doğrudan ivmeölçerin açısı olur; kaymaz ama titrer.' }, { q: 'Döngü 5 ms, α = 0,99. τ kaç saniye?', a: '0,99 · 0,005 / 0,01 = 0,495 s.' }, { q: 'Sapma 0,4 °/s, τ = 0,5 s. Kalıcı hata ne kadar?', a: '0,4 · 0,5 = 0,2°.' }, { q: 'Drone havada kendi çevresinde yavaşça döndü ama kod bunu görmüyor. Hangi sensör eksik?', a: 'Pusula (manyetometre). Yerçekiminin yönü değişmediği için ivmeölçer bu dönüşü göremez.' }] },
     ],
 };

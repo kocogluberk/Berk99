@@ -78,7 +78,7 @@ export const trackOf = (lv) => lv.track || 'basic';
 export const LESSONS = [...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8, ...L9, ...L10, ...L11, ...L12, ...L13, ...L14, ...L15, ...L16, ...L17, ...L18, ...L19, ...L20, ...L21, ...L22, ...L23, ...L24, ...L25, ...L26, ...L27, ...L28, ...L29, ...L30, ...L31, ...L32];
 
 // ---- Konu anlatımı tembel yüklenir: her seviyenin anlatımı ayrı bir parçadadır (lN.theory.js) ve
-// ders ilk açıldığında alınır. Böylece uygulamanın açılışı 199 dersin anlatımını beklemez.
+// ders ilk açıldığında alınır. Böylece uygulamanın açılışı 213 dersin anlatımını beklemez.
 const THEORY_LOADERS = {
   1: () => import('./l1.theory.js'),
   2: () => import('./l2.theory.js'),

@@ -2,10 +2,11 @@
 // İtki ve pervane, motor KV ve pil, tasarım hesabı, PID ayarı, uçuş modları, otonom görev kodu, engel algılama ve keşif.
 // Devre dersleri itki standıyla; tasarım/uçuş dersleri Drone atölyesinde (Araçlar → 🛩 Drone atölyesi) yapılır.
 import { DRONE_PROJECTS } from '../presets-drone.js';
+import { PROJECTS as DRONE2_PROJECTS, CF_CODE, MX as MXP, MX_CODE } from '../presets-drone2.js';
 import { MOTORS, PROPS, BATTERIES, PRESETS as DESIGNS } from '../drone/catalog.js';
 import { motorPoint, propCoeffs, cellOCV, analyze } from '../drone/design.js';
 import { yuzde, yuzdede } from '../drone/ek.js';
-import { serialHas, lastNum, stateOf, sketch, sym, ARROW_DEF, plot } from './kit.js';
+import { byLabel, serialHas, lastNum, stateOf, sketch, sym, ARROW_DEF, plot } from './kit.js';
 
 /** Drone atölyesi açıldıysa son durum (ders adımları okur). */
 const drone = () => globalThis.__droneShop?.lessonStats?.() || null;
@@ -54,6 +55,27 @@ export const OLC21 = {
     yavasDu: { isik: 31.5, puan: 99 }, // u her turda 0,01 artar
     hiz: { 0.8: 0.129, 1.1: 0.15, 1.4: 0.155, 1.5: 0.183, 1.7: 0.256, '2.0': 0.373 }, // sabit HIZ → sapma (m)
   },
+  // yakin: duvara en yakın uzaklık (m), kayma: hizVer(0,0,0,0) iken yana sürüklenme (m/s), artik: K_YAN → ortadan kalan uzaklık (m)
+  // fren: hız (m/s) → sıfır hız komutundan duruşa kadar alınan yol (m)
+  kanyon: {
+    ornek: { t: 48.6, yakin: 1.59, puan: 98 },
+    donmez: { t: 19.0 }, // K_DON = 0: ilk virajda çarpar
+    hizli: { 2.2: { t: 39.3, yakin: 1.28, puan: 95 }, 3: { t: 33.0, yakin: 0.95, puan: 87 } },
+    carpan: { v: 4, t: 11.8 },
+    coz: { t: 37.6, yakin: 1.39, puan: 97 },
+    kayma: 0.13,
+    artik: { 0.3: 0.34, 0.6: 0.14, 1.2: 0.06 },
+    fren: { 1.6: 1.26, 2: 1.74, 3: 3.24, 4: 5.16 },
+  },
+  // pay: PAY (m) → uçulan yol (m), bölgelere en yakın uzaklık (m); dusus: yükseklik (m) → motorlar kapatılınca çarpma hızı (m/s)
+  yasak: {
+    pay: { '0.0': { ihlal: 0.1 }, 1.5: { yol: 57.5, yakin: 1.37, puan: 100 }, '3.0': { yol: 57.6, yakin: 2.91, puan: 100 }, '4.0': { yol: 97.1, yakin: 3.92, puan: 41 } },
+    dusus: { fs5: { 5: 9.0, 10: 11.8, 20: 14.5, 30: 15.7 }, f450: { 10: 10.5, 20: 11.9, 30: 12.3 }, hex: { 10: 11.8, 20: 14.6, 30: 15.8 } },
+  },
+  // airmode: simülatörün uçuş kartında akro modda tam yatış isteği, gaz (0–1) → 90° dönene kadar geçen süre (s)
+  mikser: { airmode: { 0: { acik: 0.146, kapali: 0.268 }, 0.5: { acik: 0.166, kapali: 0.166 }, 1: { acik: 0.166, kapali: 0.176 } } },
+  // tümler filtre projesi, 25–30 s penceresinin RMS hataları (°): α → hata; ort: jiroskopsuz ortalama; kest: sapma kestirimli (KI = 0,5)
+  fuzyon: { ivme: 3.62, jiro: 41.19, alfa: { 0.9: 0.84, 0.95: 0.6, 0.96: 0.57, 0.98: 0.79, 0.99: 1.51, 0.995: 3.01 }, ort: 7.42, kest: 0.28, sapma: -1.62 },
 };
 /** Kod görevlerinin çözümü: [örnek koddaki parça, yenisi]. Testler bunları örnek koda uygular. */
 export const COZ21 = {
@@ -64,6 +86,18 @@ export const COZ21 = {
     ['git(0, 0, 7);', 'git(0, 0, 6.2);'],
   ],
   gosteri: [['    u += HIZ * 0.05 / max(ds, 0.6);', '    float dikey = abs(dh) / 0.01 / ds;\n    float v = min(2.0, 1.2 / max(dikey, 0.01));\n    u += v * 0.05 / max(ds, 0.6);']],
+  kanyon: [['    float v = on < 3 ? ILERI * 0.5 : ILERI;', '    float v = constrain(sqrt(2 * 1.5 * max(on - 2.0, 0.0)), 0.8, 2.6);']],
+  yasak: [['void setup() {', `const int EN_AZ_PIL = 60;          // %
+const float EN_COK_RUZGAR = 8;     // m/s
+
+bool ucusaHazir() {
+  float rx = ruzgarX(), ry = ruzgarY();
+  if (pil() < EN_AZ_PIL) return false;
+  if (sqrt(rx * rx + ry * ry) > EN_COK_RUZGAR) return false;
+  return true;
+}
+
+void setup() {`], ['  hizAyarla(4);', '  if (!ucusaHazir()) { Serial.println("KALKMA"); return; }\n  Serial.println("HAZIR");\n  hizAyarla(4);']],
 };
 
 // --- 21.17: görevin kamerası (drone/missions2.js FOOT) ve ona uyan 1 inçlik algılayıcı
@@ -109,6 +143,58 @@ const misSeri = (id) => {
   const r = globalThis.__droneShop?.misRun;
   return r?.id === id ? r.serial.map((q) => q.text).join('\n') : '';
 };
+
+/** Duruş yolu (m): tepki gecikmesi boyunca sabit hız + a ivmesiyle fren. Simülatörden: 0,45 s ve 2,4 m/s². */
+export const DUR21 = { gec: 0.45, a: 2.4 };
+export const durus21 = (v) => v * DUR21.gec + (v * v) / (2 * DUR21.a);
+
+/** Düşen drone: kütle (kg) ve sürükleme alanı C_d·A (m²), simülatörün gövde modelinden (yasak görevi, sensörler takılı) */
+export const DUS21 = { fs5: { m: 0.56, cda: 0.032 }, f450: { m: 0.87, cda: 0.09 }, hex: { m: 2.341, cda: 0.13 } };
+/** Son hız (m/s) ve h metre düşüşten sonraki hız (m/s); hava yoğunluğu 1,225 kg/m³ */
+export const vSon21 = ({ m, cda }) => Math.sqrt((2 * m * 9.81) / (1.225 * cda));
+export const vDus21 = (d, h) => vSon21(d) * Math.sqrt(1 - Math.exp((-2 * 9.81 * h) / vSon21(d) ** 2));
+const denetimVar = () => { const k = misKod('yasak'); return /pil\s*\(\s*\)/.test(k) && /ruzgar[XY]\s*\(\s*\)/.test(k); };
+
+/** Hazır masa projesi (presets-drone2.js) ve onun, kodu değiştirilmiş hâli */
+const masa = (name) => DRONE2_PROJECTS.find((p) => p.name.startsWith(name)).build();
+const masaKod = (name, code) => {
+  const c = masa(name);
+  c.components.find((k) => k.type === 'uno').props.code = code;
+  return c;
+};
+const degis21 = (s, pairs) => pairs.reduce((t, [a, b]) => {
+  if (!t.includes(a)) throw new Error(`kodda yok: ${a}`);
+  return t.replace(a, () => b);
+}, s);
+
+// 21.15 motor mikseri: proje kodundan karıştırma tablosu ve doyma bölümü çıkarılır
+const MIKS_SATIR = MX_CODE.match(/const int MIKS\[4\]\[3\] = .*\n/)[0];
+const DOYMA = MX_CODE.slice(MX_CODE.indexOf('  // Doyma:'), MX_CODE.indexOf('  int m[4];'));
+/** Tablosu dolu, sınıra dayanan motoru tek tek kırpan kod (ilk kod görevinin çözümü) */
+export const MIKS_KIRP = degis21(MX_CODE, [
+  [DOYMA, '  // TODO 2: motoru tek tek kırpma. Farkı koru, toplu gazı (taban) kaydır.\n  float taban = gaz;\n\n'],
+  ['round(taban + fark[i] * olcek);              // gaz kapalıyken motorlar durur', 'constrain(round(taban + fark[i]), BOSTA, TAM);'],
+  ['digitalWrite(DOYMA_LED, doydu && gaz >= 5);', 'digitalWrite(DOYMA_LED, abs(taban - gaz) > 0.5 && gaz >= 5);'],
+]);
+const MIKS_STUB = degis21(MIKS_KIRP, [[MIKS_SATIR, '// TODO 1: her satırda motorun yatış, yunuslama ve sapma işaretini (+1 ya da -1) yaz\nconst int MIKS[4][3] = { {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0} };\n']]);
+/** Potlar ve seri ekrandaki son motor değerleri */
+const pot21 = (x, ad) => byLabel(x, ad)?.props.position ?? 50;
+const motor21 = (x) => [1, 2, 3, 4].map((i) => lastNum(x, new RegExp(`M${i}:(\\d+)`)));
+const potlar21 = (x) => ({ gaz: pot21(x, 'Gaz'), yatis: pot21(x, 'Yatış'), yunus: pot21(x, 'Yunuslama'), sapma: pot21(x, 'Sapma') });
+const fark21 = (x) => { const m = motor21(x); return m[3] == null ? 0 : m[3] - m[0]; };
+
+// 21.16 sensör füzyonu: filtre satırı çıkarılmış kod ve jiroskop sapmasını da kestiren kod
+const FUZ_SATIR = CF_CODE.match(/^ {2}aci = ALFA \* .*\n/m)[0];
+const FUZ_STUB = degis21(CF_CODE, [[FUZ_SATIR, '  // TODO: aci yalnız jiroskobu topluyor. İvmeölçerin açısına doğru yavaşça düzelt.\n  aci = aci + jiroHiz * dt;\n']]);
+export const FUZ_KEST = degis21(CF_CODE, [
+  ['float jiroAci = 0, aci = 0;', 'const float KI = 0.5;                       // sapmayı öğrenme hızı\nfloat sapma = 0;                            // jiroskop düzeltmesi (derece/s)\nfloat jiroAci = 0, aci = 0;'],
+  [FUZ_SATIR, '  sapma += KI * (ivmeAci - aci) * dt;                              // hata hep aynı yöndeyse düzeltme büyür\n  aci = ALFA * (aci + (jiroHiz + sapma) * dt) + (1 - ALFA) * ivmeAci;\n'],
+]);
+const kod21 = (x) => x.circuit.components.find((k) => k.type === 'uno')?.props.code ?? '';
+/** Hata özetindeki son değer: 'ivme' | 'jiro' | 'tumler' */
+const rms21 = (x, ad) => lastNum(x, new RegExp(`${ad}=([\\d.]+)`));
+/** Deney koşulları değişmemiş: sapma, titreşim ve sallanma projedeki gibi */
+const kosul21 = (x) => [/SAPMA = 1\.5;/, /TITRESIM = 6\.0;/, /GENLIK = 20\.0/, /SANAL = true/].every((r) => r.test(kod21(x)));
 
 export const L21 = [
   // ------------------------------------------------------------------ 21.1 itki
@@ -464,6 +550,63 @@ export const L21 = [
     summary: ['t ≈ h / iniş hızı; sürüklenme ≈ rüzgâr × t.', 'Bırakma noktası = hedef − rüzgâr · t (rüzgâra karşı).', 'Ölçümü ortala, bırakmadan önce dur.'],
     further: 'H’yi 12 ve 20 m yap: isabet nasıl değişiyor? Ortalama sayısını 40’tan 5’e indir: sonuçlar neden dağılıyor? Rüzgârı ölçmeyi bırakma noktasında tekrarlayıp ikinci bir düzeltme yap.',
   },
+  // ------------------------------------------------------------------ 21.15 motor mikseri
+  {
+    id: 'l21-mikser',
+    level: 21,
+    title: '21.15 Motor mikseri: dört istek, dört motor',
+    tagline: 'Gaz, yatış, yunuslama ve sapmayı motorlara dağıt; sınırda dengeyi koru',
+    duration: '50 dk',
+    parts: ['Arduino Uno', 'Dört potansiyometre', 'Dört LED ve direnç'],
+    goals: ['Her motorun yatış, yunuslama ve sapma işaretini motorun yerinden ve dönüş yönünden bulmak', 'Karıştırma tablosunu bir dizi olarak yazıp dört motorun gazını hesaplamak', 'Motor sınıra dayanınca toplu gazdan vazgeçip farkı korumak'],
+    setup: () => masaKod('Motor mikseri', MIKS_STUB),
+    setupText: 'Dört pot: **Gaz** (A0), **Yatış** (A1), **Yunuslama** (A2), **Sapma** (A3). Dört LED, drone’a üstten bakınca motorların durduğu yerdedir: M1 ön sağ, M2 arka sağ, M3 arka sol, M4 ön sol. LED’in parlaklığı motorun gazıdır. Kodun karıştırma tablosu **boş**.',
+    steps: [
+      { text: 'Simülasyonu başlat. **Yatış** potu %75’te, yani pilot sağa yatmak istiyor. Seri ekrana bak: **dört motor da aynı**, drone yatmaz.', check: (x) => { const m = motor21(x); return m[0] > 5 && m.every((v) => v === m[0]) && pot21(x, 'Yatış') >= 65; }, why: 'Tablodaki bütün işaretler 0: istek okunuyor ama hiçbir motora ulaşmıyor. Dört motor eşit itince gövde dönmez.' },
+      { kind: 'predict', text: 'Drone **sağa** yatacak. Hangi motorlar hızlanmalı?', options: ['Sağdakiler (M1 ve M2)', 'Soldakiler (M3 ve M4)', 'Öndekiler (M1 ve M4)', 'Çapraz duran M1 ve M3'], answer: 1, why: 'Sol taraf yukarı itilir, sağ taraf aşağı iner; gövde sağa yatar. Bir masanın sol ayaklarını kaldırınca masanın sağa eğilmesi gibi.' },
+      { text: '**Kod görevi 1:** `MIKS` tablosunu doldur. Sütunlar: yatış (+ sağa), yunuslama (+ ileri), sapma (+ sağa). Sonra **Yatış %70**, **Yunuslama %65**, **Sapma %40** yap; dört motor dört ayrı değer almalı.', hint: 'Satır satır: M1 ön sağ `{-1, -1, 1}`, M2 arka sağ `{-1, 1, -1}`, M3 arka sol `{1, 1, 1}`, M4 ön sol `{1, -1, -1}`. İleri eğilmek için arka motorlar hızlanır. Sağa dönmek için saat yönünün tersine dönen M1 ve M3 hızlanır.', code: true, solution: MIKS_KIRP, check: (x) => { const p = potlar21(x); const h = MXP.mix(p); const m = motor21(x); return [p.yatis, p.yunus, p.sapma].every((v) => Math.abs(v - 50) >= 7) && Math.abs(h.taban - h.gaz) < 0.5 && m.every((v, i) => v != null && Math.abs(v - h.m[i]) <= 3); }, why: 'Tablonun her sütununda iki artı, iki eksi var. Bu yüzden istekler toplam gazı değiştirmez ve birbirine karışmaz.' },
+      { kind: 'calc', text: 'Gaz **140**. İstekler PWM olarak: yatış **+30**, yunuslama **−20**, sapma **+10**. M3 (arka sol, işaretleri +, +, +) kaç PWM alır?', unit: '', answer: 160, tol: 0.01, why: '140 + 30 − 20 + 10 = 160. Yunuslama isteği eksi olduğu için (geri eğil) arka motorun gazı bu istekten azalır.' },
+      { text: '**Gaz %100** ve **Yatış %100** yap, öteki iki potu ortala. Sol motorlar 255’te takılır. Sol ile sağ arasındaki farkın **128 yerine 64** kaldığını gör.', check: (x) => { const m = motor21(x); return pot21(x, 'Gaz') >= 95 && pot21(x, 'Yatış') >= 95 && m[3] === 255 && fark21(x) > 40 && fark21(x) < 80; }, why: 'Sol motorlardan 319 istendi, 255 verildi. Sağ motorlar 191’e indi. Yatış isteğinin yarısı kayboldu: drone tam gazda istediğin kadar yatamaz.' },
+      { text: '**Kod görevi 2:** farkı koru. En çok isteyen motor 255’i aşıyorsa `taban` değerini düşür; en az isteyen 13’ün altına iniyorsa yükselt. Aynı pot konumunda fark **128** olmalı.', hint: '`float taban = gaz;` satırının altına: `if (taban + enCok > TAM) taban = TAM - enCok;` ve `if (taban + enAz < BOSTA) taban = BOSTA - enAz;`. `enCok` ile `enAz` yukarıda hesaplandı.', code: true, solution: MX_CODE, check: (x) => { const m = motor21(x); return pot21(x, 'Gaz') >= 95 && pot21(x, 'Yatış') >= 95 && m[3] >= 253 && fark21(x) >= 120; }, why: 'Toplu gaz 255’ten 191’e indi: drone biraz alçalır, ama yatış isteği tam uygulanır. Yükseklik sonra geri alınır; kaybedilen denge alınmaz.' },
+      { text: 'Şimdi **Gaz %8** yap, Yatış %100’de kalsın. Gaz 20 iken bile sağ motorlar durmamalı ve **fark korunmalı**.', check: (x) => { const g = lastNum(x, /gaz:(\d+)/); const m = motor21(x); return g != null && g >= 5 && g < 40 && m[0] >= 13 && fark21(x) >= 120; }, why: 'Kod bu kez toplu gazı yükseltti. Buna **airmode** denir: gaz dipteyken de drone dönebilir. Yalnız gaz tam kapalıyken motorlar durur; yoksa yerdeki drone kendi kendine hızlanırdı.' },
+    ],
+    quiz: [
+      { q: 'Drone ileri eğilecek. Hangi motorlar hızlanır?', options: ['Öndekiler', 'Arkadakiler', 'Sağdakiler', 'Hepsi'], answer: 1, explain: 'Arka taraf yükselir, burun aşağı iner ve itkinin bir bölümü ileri bakar.' },
+      { q: 'Sağa sapma (olduğu yerde sağa dönme) nasıl elde edilir?', options: ['Sağdaki motorları durdurarak', 'Saat yönünün tersine dönen iki pervaneyi hızlandırarak; gövde tepkiyle saat yönünde döner', 'Bütün motorları hızlandırarak', 'Kuyruktaki dümenle'], answer: 1, explain: 'Pervaneyi saat yönünün tersine çeviren motor, gövdeyi saat yönünde iter. Bu tepki torkudur.' },
+      { q: 'Motorlardan biri sınırı aşıyor. Neden toplu gazdan vazgeçilir, yatış isteğinden değil?', options: ['Pil tasarrufu için', 'Biraz alçalmak düzeltilir; yönünü denetleyemeyen drone devrilir', 'LED’ler yanmasın diye', 'Fark etmez'], answer: 1, explain: 'Denge kaybolursa itki yana döner ve drone düşer. Öncelik açıdadır.' },
+    ],
+    summary: ['Her motor: gaz ± yatış ± yunuslama ± sapma. İşaretler motorun yerinden ve dönüş yönünden gelir.', 'Tablonun her sütununun toplamı sıfırdır: istek toplam gazı değiştirmez.', 'Sınırda tek tek kırpmak isteği bozar. Toplu gazı kaydırmak farkı korur (airmode).'],
+    further: 'Sağ ön motoru bozulmuş say: M1’i hep 0 yaz. Yalnız kalan üç motorla hangi isteklerin karşılanamadığını tabloda incele. İleri: altı motorlu (hexa) bir gövde için altı satırlık tabloyu kâğıtta yaz.',
+  },
+  // ------------------------------------------------------------------ 21.16 sensör füzyonu
+  {
+    id: 'l21-fuzyon',
+    level: 21,
+    title: '21.16 Sensör füzyonu: tümler filtre',
+    tagline: 'Kayan jiroskop ile titreyen ivmeölçeri tek bir doğru açıda birleştir',
+    duration: '55 dk',
+    parts: ['Arduino Uno', 'MPU6050', 'Servo motor'],
+    goals: ['Jiroskobun ve ivmeölçerin hatasını ayrı ayrı ölçmek', 'Tümler filtreyi tek satırla yazmak ve ALFA’nın zaman sabitini hesaplamak', 'ALFA büyüyünce titreşimin azalıp kaymanın arttığını görmek', 'Jiroskop sapmasını çalışırken kestirip düzeltmek'],
+    setup: () => masaKod('Tümler filtre', FUZ_STUB),
+    setupText: '**MPU6050** Uno’nun I²C uçlarında, açıyı gösteren **servo** 9 numarada. Sensör masada durur; sallanmayı (±20°), pervane titreşimini (±6°) ve jiroskop sapmasını (1,5 °/s) kod ekler. Böylece **gerçek açı bilinir** ve hata ölçülür. `aci` şimdilik yalnız jiroskobu topluyor.',
+    steps: [
+      { text: 'Simülasyonu başlat, seri ekranda `gercek` ile `tumler` değerlerini karşılaştır. **Aradaki fark 10°’yi geçene kadar** bekle. Servo da yavaşça bir yana kayar.', check: (x) => { const [g, a] = ['gercek', 'tumler'].map((n) => lastNum(x, new RegExp(`${n}:(-?[\\d.]+)`))); return g != null && a != null && Math.abs(a - g) > 10; }, why: 'Jiroskop açıyı değil dönüş hızını ölçer. Hızdaki 1,5 °/s’lik küçük yanlış her saniye toplanır ve hiç geri alınmaz.' },
+      { kind: 'calc', text: 'Sapma **1,5 °/s**. Yalnız jiroskoba güvenen drone **40 saniye** sonra kaç derece yanlış açı okur?', unit: '°', answer: 60, tol: 0.02, why: '1,5 · 40 = 60°. Drone kendini düz sanırken devrilmiş olur.' },
+      { kind: 'measure', text: 'Seri ekranda 5 saniyede bir gelen `RMS hata` satırına bak. **ivme** hatasını derece olarak yaz.', unit: '°', answer: (x) => rms21(x, 'ivme'), tol: 0.05, why: 'İvmeölçerin hatası büyümez, 3,5° dolayında kalır. Ama her okuma bir öncekinden kopuktur; bu açıyla sürülen motorlar titrer.' },
+      { kind: 'predict', text: 'Jiroskobu hiç kullanmadan ivmeölçerin son yarım saniyesini ortalasak ne olur?', options: ['Hata sıfıra iner', 'Titreşim kaybolur ama açı geriden gelir; toplam hata büyür', 'Hiçbir şey değişmez', 'Açı kaymaya başlar'], answer: 1, why: 'Denedik: hata 3,6°’den 7,4°’ye çıkıyor. Ortalama titreşimi siler, ama sallanan gövdeyi geç izler. Hızlı değişimi bilen bir sensör gerekir: jiroskop.' },
+      { text: '**Kod görevi 1:** `aci` satırını tümler filtreye çevir. Önce jiroskopla ilerle, sonra sonucu %2 oranında ivmeölçere yaklaştır. **RMS tumler 1,2°’nin altına** inmeli.', hint: '`aci = ALFA * (aci + jiroHiz * dt) + (1 - ALFA) * ivmeAci;`', code: true, solution: CF_CODE, check: (x) => { const r = rms21(x, 'tumler'); return kosul21(x) && r != null && r < 1.2; }, why: 'Her turda kayan hatanın %2’si silinir. Titreşimin de yalnız %2’si içeri girer. İki kusurlu sensörden, ikisinden de iyi bir açı çıkar.' },
+      { kind: 'calc', text: 'ALFA = **0,98** ve döngü **0,01 s**. Filtrenin zaman sabiti τ = ALFA · dt / (1 − ALFA) kaç saniyedir?', unit: 's', answer: 0.49, tol: 0.02, why: '0,98 · 0,01 / 0,02 = 0,49 s. Bundan hızlı değişimde jiroskobun, yavaş değişimde ivmeölçerin sözü geçer.' },
+      { text: 'ALFA’yı **0.995** yap ve yeni `RMS hata` satırını bekle. Titreşim azalır, ama **hata 1,8°’nin üstüne** çıkar.', check: (x) => { const r = rms21(x, 'tumler'); return /ALFA = 0?\.995;/.test(kod21(x)) && r != null && r > 1.8; }, why: 'τ iki saniyeye uzadı. Jiroskobun sapması silinmeden önce iki saniye birikiyor: 1,5 °/s · 2 s = 3° kalıcı hata.' },
+      { text: '**Kod görevi 2:** ALFA’yı 0.98’e geri al. Filtre artık sapmanın kendisini de öğrensin: ivmeölçer hep aynı yönde düzeltme yapıyorsa jiroskop o kadar yanlıştır. 10 saniye sonra **RMS tumler 0,40°’nin altında** olmalı. SAPMA sabitini değiştirme.', hint: 'Yukarıya `const float KI = 0.5;` ve `float sapma = 0;` ekle. Filtre satırından önce `sapma += KI * (ivmeAci - aci) * dt;` yaz ve filtrede `jiroHiz` yerine `(jiroHiz + sapma)` kullan.', code: true, solution: FUZ_KEST, check: (x) => { const r = rms21(x, 'tumler'); return kosul21(x) && r != null && r < 0.4; }, why: '`sapma` yavaşça −1,5 °/s dolayına oturur ve jiroskobun kaymasını siler. Bu bir **integral** terimidir; 21.4’teki PID dersinin I terimiyle aynı fikir.' },
+    ],
+    quiz: [
+      { q: 'Jiroskop ne ölçer?', options: ['Açıyı', 'Dönüş hızını; açı bunun toplanmasıyla bulunur', 'Yerçekiminin yönünü', 'Kuzeyi'], answer: 1, explain: 'Hız okumasındaki küçük bir kayma toplandıkça büyür.' },
+      { q: 'ALFA 0,98’den 0,995’e çıkınca ne olur?', options: ['Titreşim azalır, jiroskop kaymasından kalan hata büyür', 'İkisi de azalır', 'Titreşim artar', 'Yalnız kod yavaşlar'], answer: 0, explain: 'ALFA büyüdükçe filtre jiroskoba daha uzun süre güvenir.' },
+      { q: 'İvmeölçer hangi açıyı hiç gösteremez?', options: ['Yatışı', 'Yunuslamayı', 'Sapmayı (yatay düzlemde dönmeyi)', 'Üçünü de gösterir'], answer: 2, explain: 'Drone düz dururken kendi çevresinde dönerse yerçekiminin yönü değişmez. Bunun için pusula gerekir.' },
+    ],
+    summary: ['Jiroskop: pürüzsüz ama kayar. İvmeölçer: titrer ama kaymaz.', 'Tümler filtre: açı = α · (açı + hız · dt) + (1 − α) · ivme açısı.', 'τ = α · dt / (1 − α). Büyük τ titreşimi, küçük τ kaymayı azaltır.', 'Sapmayı integralle öğrenen filtre ikisini birden azaltır.'],
+    further: 'KI değerini 0.2 ve 2.0 yap; sapmanın öğrenilme süresini ve hatayı karşılaştır. Gerçek kartta `SANAL = false` yapıp sensörü elinle salla ve masaya parmağınla vur: ivmeölçerin açısı sıçrar, filtrenin açısı sıçramaz.',
+  },
   // ------------------------------------------------------------------ 21.17 fotoğraf haritalama
   {
     id: 'l21-harita',
@@ -545,5 +688,60 @@ export const L21 = [
     ],
     summary: ['Parametrik eğri: x ve h, ortak bir u sayısının işlevidir. u zaman değildir.', 'Hız = |türev| · du/dt. Sabit hız için du/dt = v / |türev|.', 'Dik bölümde sınır düşey hızdır: v ≤ v_düşey / |sin θ|.', 'Uzun pozlamada yavaş gidilen yer parlak, hızlı gidilen yer soluk çıkar.'],
     further: 'Işığın çizgisi her yerde eşit parlak görünsün: LED parlaklığını hızla orantıla (`isik(255 * v / 2, …)`). İleri: `egriX` ve `egriH` işlevlerini sekiz rakamıyla değiştir (x = 5·sin(u), h = 10 + 3·sin(2u)) ve en yüksek düşey hızı önce hesapla, sonra ölç.',
+  },
+  // ------------------------------------------------------------------ 21.20 GPS'siz uçuş
+  {
+    id: 'l21-gpssiz',
+    level: 21,
+    title: '21.20 GPS’siz uçmak: duvara göre yön bulmak',
+    tagline: 'Konum yoksa hız komutu ver, duvarı ölç, düzelt',
+    duration: '55 dk',
+    parts: ['Drone atölyesi (Görev)', 'ToF mesafe sensörü', 'Optik akış sensörü'],
+    goals: ['Konum komutu ile hız komutunun farkını açıklamak', 'Hız ölçümündeki küçük hatanın konumda neden büyüdüğünü göstermek', 'Duvar uzaklığından yana kayma ve dönüş komutu üretmek', 'İleri hızı görüş mesafesine göre seçip kanyonu daha kısa sürede geçmek'],
+    world: { drone: { tab: 'mission', mission: 'kanyon' } },
+    setupText: 'Bu ders devre kurmaz: **Drone atölyesini aç** → **Görev** sekmesi → **GPS’siz kanyon geçişi**. Ölçümler 5" Freestyle (4S) tasarımıyla alındı. İlk koda dönmek için kod bölmesindeki **Örnek kod** düğmesine bas.',
+    steps: [
+      { text: '**GPS’siz kanyon geçişi** görevinde `K_DON = 22` değerini **0** yap ve çalıştır. Drone ortada kalmaya çalışır ama burnunu çevirmez; ilk virajda **duvara çarpar**.', check: () => { const m = gorev('kanyon'); return !!m && !m.ok && kodSayi('kanyon', 'K_DON') === 0; }, why: 'Yan ışınlar yalnız şu anki yeri söyler. Kanyonun nereye kıvrıldığını çapraz ışınlar önceden görür; onların ölçümünü kullanmayan drone viraja düz girer.' },
+      { kind: 'predict', text: 'Kanyonda `hizVer(0, 0, 0, 0)` deyip 10 saniye beklersen ne olur? (Rüzgâr yok.)', options: ['Drone tam olduğu yerde kalır', 'Yavaşça bir yana kayar', 'Hemen yere iner', 'Kalkış noktasına döner'], answer: 1, why: `Uçuş kartı hızı ölçer ve sıfırlamaya çalışır, ama ölçümde küçük bir hata vardır. Simülatörde drone saniyede ${virg(OLC21.kanyon.kayma, 2)} m kaydı: 10 saniyede 1 metreden fazla. Hız sıfırlamak, yerinde kalmak demek değildir.` },
+      { kind: 'calc', text: 'Sağ duvar **3,1 m**, sol duvar **1,9 m** uzakta. `K_YAN = 0.6`. Kod kaç **m/s** ile sağa kayma komutu verir?', unit: 'm/s', answer: 0.36, tol: 0.02, why: 'Ortadan kayma (3,1 − 1,9) / 2 = 0,6 m. Komut 0,6 · 0,6 = 0,36 m/s. Artı değer sağa demektir: geniş tarafa.' },
+      { kind: 'calc', text: 'Sıfır hız komutundan sonra drone **0,45 s** aynı hızla gider, sonra **2,4 m/s²** ile yavaşlar. **3 m/s** ile giderken duruş yolu kaç metredir?', unit: 'm', answer: 3.225, tol: 0.02, why: `3 · 0,45 = 1,35 m gecikme yolu; 3² / (2 · 2,4) = 1,88 m fren yolu. Toplam 3,23 m; simülatörde ölçülen ${virg(OLC21.kanyon.fren[3], 2)} m. Sensör 4 m görür, yani pay çok azdır.` },
+      { kind: 'calc', text: 'Önde **3,2 m** boşluk var. 2 m pay bırakıp **1,5 m/s²** ile yavaşlamayı hesaba katarsan hız en çok kaç **m/s** olmalı? `v = √(2 · a · (on − 2))`', unit: 'm/s', answer: 1.897, tol: 0.02, why: '√(2 · 1,5 · 1,2) = √3,6 = 1,90 m/s. Önü 4 m açıkken 2,45 m/s çıkar. Hız artık görüşe bağlıdır.' },
+      { text: '**Kod görevi:** örnek kod 48,6 saniye sürüyor. İleri hızı `on` ölçümünden **karekök** ile hesapla ve kanyonu **42 s’den kısa** sürede, duvara **1 m’den fazla** yaklaşmadan geç.', hint: '`float v = on < 3 ? …` satırını değiştir: `float v = constrain(sqrt(2 * 1.5 * max(on - 2.0, 0.0)), 0.8, 2.6);`. `max` eksi sayının karekökünü önler. Alt sınır 0,8 drone’un virajda durup kalmasını, üst sınır 2,6 fazla hızlanmasını engeller.', check: () => { const m = gorev('kanyon'); return !!m && m.ok && m.t < 42 && globalThis.__droneShop?.misRun?.near > 1 && /sqrt\s*\(/.test(misKod('kanyon')); }, why: `Süre ${virg(OLC21.kanyon.ornek.t)} s’den ${virg(OLC21.kanyon.coz.t)} s’ye indi. Drone düz bölümde hızlı, viraja girerken yavaş: önündeki boşluk kısaldıkça hız kendiliğinden düşüyor.` },
+    ],
+    quiz: [
+      { q: '`git(x, y, h)` ile `hizVer(ileri, sag, yukari, donus)` arasındaki temel fark nedir?', options: ['Biri hızlı, öteki yavaştır', '`git` bir yere varmayı ister ve konum bilgisi gerektirir; `hizVer` bir hızı tutmayı ister ve yeni komuta kadar sürer', '`hizVer` yalnız yukarı çalışır', 'Fark yoktur'], answer: 1, explain: 'Konum bilinmiyorsa “şuraya git” anlamsızdır. Hız komutu konum istemez, ama kod durursa drone o hızla gitmeyi sürdürür.' },
+      { q: 'Hız ölçümünde sabit 0,1 m/s hata var ve hiçbir duvar görünmüyor. 60 saniye sonra konum hatası ne olur?', options: ['0,1 m', '0,6 m', '6 m', '60 m'], answer: 2, explain: 'Hata her saniye birikir: 0,1 · 60 = 6 m. Duvar ölçümü bu birikmeyi durdurur, çünkü her ölçüm konumu yeniden verir.' },
+      { q: 'Sis yüzünden sensörün menzili 4 m’den 2,5 m’ye düştü. İleri hız ne olmalı?', options: ['Aynı kalmalı', 'Düşmeli, çünkü duruş yolu görüşten kısa olmalı', 'Artmalı', 'Hız ile menzilin ilgisi yok'], answer: 1, explain: 'Gördüğün yerin içinde durabilmelisin. Bu kural sürücüler için de aynıdır: siste yavaşla.' },
+    ],
+    summary: ['GPS yoksa konum komutu çalışmaz; hız komutu ve çevre ölçümü kullanılır.', 'Hız hatası birikerek konum hatası olur; duvar ölçümü bu birikmeyi durdurur.', 'Yan ışınlar yeri, çapraz ışınlar yönü, ön ışın hızı belirler.', 'Duruş yolu = v · gecikme + v² / (2a). Bu yol görüş mesafesinden kısa olmalıdır.'],
+    further: 'Yüksekliği de kendin tut: `float h = mesafe();` oku ve `hizVer`’in üçüncü değerini `constrain(2.5 - h, -0.5, 0.5)` yap. İleri: iki yan duvardan yalnız birini kullanan bir “duvar izleme” kodu yaz ve sağ duvara 1,5 m’den uç.',
+  },
+  // ------------------------------------------------------------------ 21.21 güvenlik ve kurallar
+  {
+    id: 'l21-kural',
+    level: 21,
+    title: '21.21 Güvenli uçuş ve İHA kuralları',
+    tagline: 'Düşen drone ne kadar tehlikeli? Uçmadan önce neyi denetlersin?',
+    duration: '50 dk',
+    parts: ['Drone atölyesi (Görev)', 'Uçuş öncesi kontrol listesi'],
+    goals: ['Düşen bir drone’un çarpma hızını ve enerjisini hesaplamak', 'Yasak bölgeye neden pay bırakılması gerektiğini göstermek', 'Dönüş için pil payı hesaplamak', 'Koşullar uygun değilse kalkmayan bir ön denetim kodu yazmak'],
+    world: { drone: { tab: 'mission', mission: 'yasak' } },
+    setupText: '**Kurallar değişir.** Gerçek uçuştan önce SHGM’nin güncel talimatını ve İHATTYS haritasını kontrol et. Bu ders devre kurmaz: **Drone atölyesini aç** → **Görev** sekmesi → **Yasak bölgeler**. Ölçümler 5" Freestyle (4S) tasarımıyla alındı. İlk koda dönmek için **Örnek kod** düğmesine bas.',
+    steps: [
+      { text: '**Yasak bölgeler** görevinde `PAY = 1.5` değerini **0** yap ve çalıştır. Plan bölgelerin dışından geçer, ama uçuş **yasak bölgeye girer** ve puan 0 olur.', check: () => { const m = gorev('yasak'); return !!m && !m.ok && /Yasak bölgeye girildi/.test(m.text ?? ''); }, why: 'Çizilen yol ile uçulan yol aynı değildir: GPS birkaç desimetre yanılır, drone köşede biraz taşar. Sınırın tam kenarından plan yaparsan bu küçük fark ihlal olur.' },
+      { text: 'Örnek koda dön. `kalkis(10);` satırının altına **`motorKapat(); bekle(4000);`** ekle ve çalıştır. Sonuç satırındaki **çarpma hızını** oku.', check: () => { const r = globalThis.__droneShop?.misRun; return r?.id === 'yasak' && /Sert çarpma/.test(r.result?.text ?? '') && /motorKapat\s*\(/.test(misKod('yasak')); }, why: `10 m’den düşen 0,56 kg’lık drone yere ${virg(OLC21.yasak.dusus.fs5[10])} m/s ile çarptı. Hava olmasaydı 14,0 m/s olurdu. Motorun durması için kod hatası, kopan bir kablo ya da boş bir pil yeter.` },
+      { kind: 'calc', text: 'Kütle **0,56 kg**, çarpma hızı **11,8 m/s**. Çarpma enerjisi kaç **J**’dür? `E = ½ · m · v²`', unit: 'J', answer: 39, tol: 0.02, why: '0,5 · 0,56 · 11,8² = 39 J. Karşılaştır: 2 kg’lık bir çekiç 2 metreden başına düşerse aynı enerjiyi taşır (2 · 9,81 · 2 = 39 J).' },
+      { kind: 'predict', text: 'Aynı drone 10 m yerine **120 m**’den düşerse çarpma hızı ne olur?', options: ['12 kat artar', 'Yaklaşık 3,5 kat artar', 'Yaklaşık 1,4 kat artar, sonra artmaz: hava direnci ağırlığa eşit olur', 'Azalır'], answer: 2, why: `Hız arttıkça hava direnci hızın karesiyle büyür. ${virg(vSon21(DUS21.fs5))} m/s’de direnç ağırlığa eşit olur ve drone artık hızlanmaz. Buna son hız denir. Enerji yine de iki katına çıkar: ${virg(0.5 * DUS21.fs5.m * vSon21(DUS21.fs5) ** 2, 0)} J.` },
+      { kind: 'calc', text: 'Drone havaya göre **12 m/s** uçuyor. **900 m** uzaktasın ve eve dönüş yolunda **5 m/s** karşı rüzgâr var. Dönüş kaç **saniye** sürer?', unit: 's', answer: 128.6, tol: 0.02, why: 'Yere göre hız 12 − 5 = 7 m/s. 900 / 7 = 129 s. Gidişte aynı rüzgâr arkadandı: 900 / 17 = 53 s. “Pilin yarısı bitince dönerim” diyen, dönüşe yetmeyen bir pille kalır.' },
+      { text: '**Kod görevi, 1. bölüm:** kalkıştan önce pili ve rüzgârı denetleyen `ucusaHazir()` işlevini yaz. Sınamak için sınırı bilerek imkânsız yap: `EN_AZ_PIL = 101`. Seri ekranda **KALKMA** yazmalı ve drone yerde kalmalı.', hint: '`void setup()` satırının üstüne: `const int EN_AZ_PIL = 101;`, `const float EN_COK_RUZGAR = 8;` ve `bool ucusaHazir() { float rx = ruzgarX(), ry = ruzgarY(); if (pil() < EN_AZ_PIL) return false; if (sqrt(rx * rx + ry * ry) > EN_COK_RUZGAR) return false; return true; }`. `hizAyarla(4);` satırının üstüne: `if (!ucusaHazir()) { Serial.println("KALKMA"); return; }` ve `Serial.println("HAZIR");`. Yazıyı görünce Durdur.', check: () => { const r = globalThis.__droneShop?.misRun; return misSeri('yasak').includes('KALKMA') && denetimVar() && !r.trail.some((p) => p.h > 1); }, why: 'Hiç “hayır” demeyen bir denetim işe yaramaz. Bu yüzden önce ret yolunu sınadın. Aynı alışkanlık gerçek uçakta da vardır: uyarı lambaları kalkıştan önce bilerek yakılıp denenir.' },
+      { text: '**2. bölüm:** `EN_AZ_PIL = 60` yap ve çalıştır. Seri ekranda **HAZIR** yazmalı, drone yasak bölgelere girmeden piste **inmeli**.', hint: 'Yalnız sınırı değiştir. `KALKMA` yazıyorsa koşulun yönünü denetle: pil sınırdan **küçükse** ret, rüzgâr sınırdan **büyükse** ret.', check: () => { const m = gorev('yasak'); const s = misSeri('yasak'); return !!m && m.ok && s.includes('HAZIR') && !s.includes('KALKMA') && denetimVar(); }, why: 'Denetim iki satırdır ve bir kaza önler. Gerçekte listeye pervane, gövde, konum alıcısı, çevredeki insanlar ve uçuş izni de girer; onları kod göremez, sen bakarsın.' },
+    ],
+    quiz: [
+      { q: 'Düşen drone neden sonsuza kadar hızlanmaz?', options: ['Yerçekimi azalır', 'Hava direnci hızla büyür ve sonunda ağırlığa eşit olur', 'Pil biter', 'Pervaneler onu durdurur'], answer: 1, explain: 'Direnç hızın karesiyle artar. Ağırlığa eşit olunca net kuvvet sıfırdır ve hız sabit kalır: son hız.' },
+      { q: 'Uçuş planında yasak bölgeye neden pay bırakılır?', options: ['Yol kısalsın diye', 'Konum hatası ve taşma uçulan yolu çizilenden kaydırdığı için', 'Pil daha hızlı dolsun diye', 'Pay gereksizdir'], answer: 1, explain: 'Pay, hataların toplamından büyük olmalıdır. Çok büyük pay ise geçitleri kapatır ve yolu uzatır.' },
+      { q: 'Bir drone kuralını internette bir videoda duydun. Uçmadan önce ne yaparsın?', options: ['Videoya güvenirim', 'SHGM’nin güncel talimatından ve İHATTYS haritasından doğrularım', 'Drone küçükse kural yoktur', 'Komşuma sorarım'], answer: 1, explain: 'Kurallar değişir ve videolar eskir. Resmî kaynağı uçuş gününde kontrol etmek pilotun işidir.' },
+    ],
+    summary: ['Düşen drone son hıza yaklaşır; enerjisi ½·m·v² olur ve kütleyle doğru orantılıdır.', 'Yasak bölgeye, konum hatası ile taşmanın toplamından büyük bir pay bırak.', 'Dönüş süresi yere göre hızla hesaplanır: rüzgârı çıkar, pilden pay ayır.', 'Uçuş öncesi denetim “hayır” diyebilmelidir. Kuralları uçuş gününde resmî kaynaktan kontrol et.'],
+    further: 'Denetime üçüncü bir koşul ekle: hedef yasak bölgedeyse kalkma (`yasakMi(HX, HY, PAY)`). Sonra `ucusaHazir()` işlevinin **neden** ret verdiğini Serial’e yazmasını sağla. İleri: uçuşta her ara noktada `pil()` oku ve sınırın altına inince `eveDon()` çağır.',
   },
 ];
