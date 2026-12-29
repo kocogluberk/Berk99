@@ -8,7 +8,7 @@ import { blocksHTML, bindCalcs, esc, md } from '../ui/blocks.js';
 
 export const GEN_VER = 1;
 /** PDF görünümü (ör. formül dizgisi) değişince artır (yalnız PDF'ler yeniden üretilir). */
-export const PDF_VER = 2;
+export const PDF_VER = 3;
 /** Video kurgusu değişince artır (yalnız videolar yeniden üretilir). */
 export const VIDEO_VER = 2;
 
@@ -53,13 +53,18 @@ export async function listJobs() {
   for (const d of allParts()) {
     if (['junction', 'note'].includes(d.type)) continue;
     const ds = datasheetOf(d.type);
-    pdfs.push({ kind: 'parts', key: d.type, title: d.name || d.type, hash: hash(`${GEN_VER}.${PDF_VER}|p|${d.type}|${d.name}|${JSON.stringify(ds, fnReplacer)}`) });
+    pdfs.push({ kind: 'parts', key: d.type, title: d.name || d.type, hash: hash(`${GEN_VER}.2|p|${d.type}|${d.name}|${JSON.stringify(ds, fnReplacer)}`) });
   }
   for (const l of LESSONS) {
     const lv = LEVELS.find((v) => v.n === l.level);
     pdfs.push({ kind: 'lessons', key: l.id, title: `${lv ? lv.n + '. ' : ''}${l.title}`, hash: hash(`${GEN_VER}.${PDF_VER}|l|${JSON.stringify(l.theory, fnReplacer)}|${l.title}|${JSON.stringify(await loadLessonExtra(l.id))}`) });
   }
-  for (const [c, d] of chapters) pdfs.push({ kind: 'handbook', key: c.id, title: c.title, hash: hash(`${GEN_VER}.${PDF_VER}|h|${JSON.stringify(d, fnReplacer)}`) });
+  const [{ SCENES }, { GALLERY }] = await Promise.all([import('../handbook/live/scenes.js'), import('../handbook/gallery.js')]);
+  for (const [c, d] of chapters) {
+    // bölümde gösterilen canlı şema ve galeri değişince de PDF yenilensin
+    const used = d.sections.flatMap((s) => s.blocks).map((b) => (b.live ? SCENES.find((x) => x.id === b.live) : b.gallery ? GALLERY[b.gallery] : 0)).filter(Boolean);
+    pdfs.push({ kind: 'handbook', key: c.id, title: c.title, hash: hash(`${GEN_VER}.${PDF_VER}|h2|${JSON.stringify([d, used], fnReplacer)}`) });
+  }
   for (const f of FAULTS) if (faults[f.id]) pdfs.push({ kind: 'repair', key: f.id, title: f.title, hash: hash(`${GEN_VER}.${PDF_VER}|r|${JSON.stringify(faults[f.id], fnReplacer)}`) });
   const { loadAllQ } = await import('../qbank/index.js');
   for (const [lv, d] of await loadAllQ()) if (d) pdfs.push({ kind: 'qbank', key: `q${lv.n}`, title: `Soru Bankası · Seviye ${lv.n}: ${lv.title}`, hash: hash(`${GEN_VER}.${PDF_VER}|q|${JSON.stringify(d, fnReplacer)}`) });
@@ -198,6 +203,10 @@ body.cg-print > *:not(#print-root) { display:none !important; }
 #print-root svg { max-width: 100%; height: auto; break-inside: avoid; }
 #print-root figure, #print-root .ls-fig, #print-root .ls-box, #print-root .ls-ex, #print-root pre { break-inside: avoid; }
 #print-root details > summary { display: none; }
+#print-root .ls-self details > summary { display: block; margin-top: 2mm; break-after: avoid; }
+#print-root .ls-self > .hint { display: none; }
+#print-root .ls-self details, #print-root .hl-static { break-inside: avoid; }
+#print-root .hl-static .hl-stage svg { max-height: 165mm; }
 #print-root .calc, #print-root .ls-calc { border: 0.3mm dashed #c9cbe0; padding: 2mm; }
 #print-root input { border: none; background: transparent; font: inherit; width: 5em; }
 #print-root button { display: none; }
@@ -244,12 +253,16 @@ export async function printPrepare(kind, key) {
     }
     bind = (r) => bindCalcs(r.querySelector('.ls-theory'), l.theory || []);
   } else if (kind === 'handbook') {
-    const { CHAPTERS, loadChapter } = await import('../handbook/index.js');
+    const [{ CHAPTERS, loadChapter }, { fillStatic }] = await Promise.all([import('../handbook/index.js'), import('../handbook/blocks-extra.js')]);
     const c = CHAPTERS.find((x) => x.id === key);
     const d = await loadChapter(key);
     title = c.title;
     html = head(c.title, 'Elektrikçinin El Kitabı · ' + esc(c.summary)) + `<div class="ls-theory hb-body">${d.sections.map((s, k) => `<section class="hb-sec" data-i="${k}"><h2>${k + 1}. ${md(s.title)}</h2>${blocksHTML(s.blocks)}</section>`).join('')}</div>`;
-    bind = (r) => d.sections.forEach((s, k) => bindCalcs(r.querySelector(`.hb-sec[data-i="${k}"]`), s.blocks));
+    if (d.quiz) html += `<h2>Bölüm sınavı</h2><ol class="hb-qp">${d.quiz.map((q) => `<li><b>${md(q.q)}</b><ul>${q.o.map((x, i) => `<li>${'ABCD'[i]}) ${md(x)}</li>`).join('')}</ul></li>`).join('')}</ol><h2>Cevap anahtarı</h2><ol class="hb-qa">${d.quiz.map((q) => `<li><b>${'ABCD'[q.a]}.</b> ${md(q.why)}</li>`).join('')}</ol>`;
+    bind = async (r) => {
+      d.sections.forEach((s, k) => bindCalcs(r.querySelector(`.hb-sec[data-i="${k}"]`), s.blocks));
+      await fillStatic(r);
+    };
   } else if (kind === 'qbank') {
     const { QB_LEVELS, loadQLevel } = await import('../qbank/index.js');
     const { levelHTML } = await import('../ui/qbank-panel.js');
@@ -295,12 +308,15 @@ export async function printPrepare(kind, key) {
   root.innerHTML = html;
   root.querySelectorAll('details').forEach((d) => (d.open = true));
   try {
-    bind?.(root);
+    await bind?.(root);
   } catch {
     /* hesap aracı bağlanamadı: girişler yine görünür */
   }
-  // görseller yüklensin
-  await Promise.all([...root.querySelectorAll('img')].map((im) => (im.complete ? 0 : new Promise((r) => ((im.onload = r), (im.onerror = r))))));
+  // görseller yüklensin (tembel yüklenen görsel ekrana girmeden hiç yüklenmez, beklemek sonsuza kadar sürer)
+  const imgs = [...root.querySelectorAll('img')];
+  imgs.forEach((im) => (im.loading = 'eager'));
+  const all = Promise.all(imgs.map((im) => (im.complete ? 0 : new Promise((r) => ((im.onload = r), (im.onerror = r))))));
+  await Promise.race([all, new Promise((r) => setTimeout(r, 20000))]);
   await document.fonts?.ready;
   return { title };
 }

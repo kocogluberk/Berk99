@@ -4,6 +4,8 @@ import { plot } from '../lessons/kit.js';
 
 const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
 const SQ3 = Math.sqrt(3);
+// test sorusu: doğru şık istenen sıraya yerleştirilir
+const soru = (a, q, dogru, yanlis, why) => ({ q, o: [...yanlis.slice(0, a), dogru, ...yanlis.slice(a)], a, why });
 
 // ---------------------------------------------------------------- hesaplanan değerler
 // Senkron devir: n = 60·f / p (p: kutup çifti)
@@ -43,12 +45,15 @@ const K_DU4 = dU3(K_I, K.L, K.cos, 4);
 const K_DUA25 = dU3(K_IA, K.L, K.cosA, 2.5);
 const K_DUA4 = dU3(K_IA, K.L, K.cosA, 4);
 
+// Yönetmelikte motor için toplam sınır (yapı bağlantı kutusundan motora)
+const DU_M = 3;
+
 // Yol verme akımları (In katı)
 const DOL_K = 7;
 const YD_K = DOL_K / 3;
 
-// Kompanzasyon: 50 kW, cos 0,75 → 0,95
-const C = { P: 50, c1: 0.75, c2: 0.95 };
+// Kompanzasyon: 50 kW, cos 0,75 → 0,99 (50 kVA üstünde endüktif oran %20'nin altında kalmalı)
+const C = { P: 50, c1: 0.75, c2: 0.99 };
 const tan = (c) => Math.tan(Math.acos(c));
 const C_T1 = tan(C.c1), C_T2 = tan(C.c2);
 const C_Q = C.P * (C_T1 - C_T2);
@@ -56,7 +61,23 @@ const C_QS = Math.ceil(C_Q / 5) * 5;
 const C_S1 = C.P / C.c1, C_S2 = C.P / C.c2;
 const C_I1 = (C_S1 * 1000) / (SQ3 * 400), C_I2 = (C_S2 * 1000) / (SQ3 * 400);
 const C_IC = (C_QS * 1000) / (SQ3 * 400);
+const C_R1 = C_T1 * 100; // reaktif / aktif oranı, %
+const C_R2 = ((C.P * C_T1 - C_QS) / C.P) * 100;
+const C_R95 = tan(0.95) * 100;
 const C_UF = (C_QS * 1000) / (3 * 2 * Math.PI * 50 * 400 * 400) * 1e6;
+
+// Yıldız-üçgen malzeme seçimi: K1, K3 ve termik sargı akımını, K2 (yıldız) hat akımının üçte birini taşır
+const AC3 = [9, 12, 18, 25, 32, 40, 50, 65, 80, 95, 115, 150];
+const acSec = (i) => AC3.find((s) => s >= i) ?? null;
+const ydSec = (In) => ({ faz: In / SQ3, y: In / 3, k13: acSec(In / SQ3), k2: acSec(In / 3) });
+const YD = ydSec(T_IN);
+
+// Üç fazlı motoru tek fazda çalıştırma: kondansatör başlangıç değeri (µF/kW, 230 V)
+const UF_KW = 70;
+
+// Test sorularının sayıları
+const q1 = 5500 / (SQ3 * 400 * 0.85 * 0.88);
+const q2 = dU3(15, 50, 0.85, 2.5);
 
 // ---------------------------------------------------------------- şekil yardımcıları
 /** Üç kutuplu ana kontak grubu (mekanik bağlantı kesik çizgi). */
@@ -94,7 +115,7 @@ const FIG_TORQUE = plot({
   x0: 0, x1: 100, y0: 0, y1: 8, ticksX: [0, 20, 40, 60, 80, 100], ticksY: [0, 1, 2, 4, 6, 8],
   marks: [{ x: 96.7, y: 1 }, { x: 82, y: 2.8, label: 'devrilme' }, { x: 0, y: 7, label: 'kalkış akımı ~7 In' }],
   xlabel: 'devir (senkron devrin %’si)', ylabel: 'In / Mn katı', w: 440, h: 220,
-});
+}).replace(/<text x="([\d.]+)" y="([\d.]+)" class="fig-mlbl">devrilme/, (_, x, y) => `<text x="${x - 14}" y="${y - 4}" text-anchor="end" class="fig-mlbl">devrilme`);
 
 // Şekil 3: klemens kutusu yıldız / üçgen
 function kbox(x0, title, star) {
@@ -236,10 +257,32 @@ const FIG_YD_CTL = svg(
   460, 418,
 );
 
+// Depo dolduran pompa: seçici şalter (el-0-otomatik), şamandıra, kuru çalışma koruması
+const FIG_HOA = svg(
+  wire('L1', [[30, 18], [90, 18]]) + small(26, 21, 'L1', 'end') +
+    wire('ctl', [[90, 18], [90, 26]]) + mcb(90, 26) + small(104, 56, 'F3', 'start') +
+    wire('ctl', [[90, 76], [90, 90]]) + dot(90, 82) + contactNC(90, 90) + small(104, 114, 'F2 95-96', 'start') +
+    wire('ctl', [[90, 130], [90, 138]]) + push(90, 138, '', true) + small(104, 162, 'S0 acil stop', 'start') +
+    wire('ctl', [[90, 178], [90, 194]]) + wire('ctl', [[90, 186], [230, 186], [230, 194]]) + dot(90, 186) +
+    contactNO(90, 194) + small(104, 218, 'SA: el', 'start') +
+    contactNO(230, 194) + small(244, 218, 'SA: otomatik', 'start') +
+    wire('ctl', [[230, 234], [230, 242]]) + contactNO(230, 242) + small(244, 266, 'B1 depo şamandırası', 'start') +
+    wire('ctl', [[90, 234], [90, 300]]) + wire('ctl', [[230, 282], [230, 290], [90, 290]]) + dot(90, 290) +
+    contactNO(90, 300) + small(104, 324, 'B2 kuyuda su var', 'start') +
+    wire('ctl', [[90, 340], [90, 356]]) + wire('ctl', [[90, 348], [190, 348], [190, 365]]) + dot(90, 348) +
+    coil(90, 356) + small(108, 380, 'K1 pompa', 'start') +
+    lamp(190, 376) + small(206, 379, 'H1 çalışıyor', 'start') +
+    wire('ctl', [[90, 82], [370, 82], [370, 90]]) + contactNO(370, 90) + small(384, 114, 'F2 97-98', 'start') +
+    wire('ctl', [[370, 130], [370, 365]]) + lamp(370, 376) + small(386, 379, 'H2 arıza', 'start') +
+    wire('ctl', [[90, 396], [90, 408]]) + wire('ctl', [[190, 387], [190, 408]]) + wire('ctl', [[370, 387], [370, 408]]) +
+    wire('N', [[30, 408], [370, 408]]) + dot(90, 408) + dot(190, 408) + small(26, 411, 'N', 'end'),
+  460, 420,
+);
+
 // Şekil 10: frekans konvertörü bağlantısı
 const FIG_VFD = svg(
   ['L1', 'L2', 'L3'].map((k, i) => wire(k, [[30, 60 + 12 * i], [90, 60 + 12 * i]]) + wire(k, [[130, 60 + 12 * i], [200, 60 + 12 * i]]) + small(26, 63 + 12 * i, k, 'end')).join('') +
-    wire('PE', [[30, 108], [440, 108], [440, 98]]) + small(26, 111, 'PE', 'end') +
+    wire('PE', [[30, 108], [440, 108], [440, 90]]) + small(26, 111, 'PE', 'end') +
     `<rect class="sk-s" x="90" y="50" width="40" height="44" rx="3"/>` + small(110, 44, 'sigorta') + small(110, 128, 'gerekirse B tipi RCD') +
     `<rect class="sk-s" x="200" y="40" width="90" height="60" rx="5"/>` + text(245, 66, 'VFD') + small(245, 84, 'L1-L3 → U-V-W') +
     ['U', 'V', 'W'].map((k, i) => wire('any', [[290, 60 + 12 * i], [422 + (i === 1 ? -2 : 0), 60 + 12 * i]])).join('') +
@@ -264,7 +307,7 @@ export default {
         { p: 'Fazların tepe değere hangi sırayla ulaştığına **faz sırası** (döner alan yönü) denir. L1→L2→L3 sırası “sağ döner alan” kabul edilir ve motor klemensinde U1-V1-W1’e L1-L2-L3 bağlanınca motor mil ucundan bakıldığında saat yönünde döner. Faz sırası ölçü aletiyle (faz sırası göstergesi ya da çoğu tesisat test cihazının faz sırası fonksiyonu) kontrol edilir. Pano yenilemesi, sayaç değişimi ya da dağıtım şirketinin şebeke çalışmasından sonra faz sırası değişebilir; bu yüzden pompa, fan, kompresör gibi yönü önemli motorları devreye almadan önce **her seferinde** kontrol et.' },
         { box: 'warn', title: 'Yanlış yön pahalıya patlar', text: 'Vidalı kompresör, bazı pompa tipleri, yürüyen merdiven, vinç ve konveyörler ters dönerse birkaç saniyede hasar görür ya da insanı yaralar. Böyle makinelerde çoğu zaman pano içinde **faz sırası rölesi** bulunur; ters sıra algılanırsa kumandayı açmaz. Bu röleyi “çalışmıyor” diye köprüleme, fazları doğru sıraya getir.' },
         { h: 'Dengeli ve dengesiz yük' },
-        { p: 'Üç fazın akımları eşit ve aralarındaki açılar 120° ise yük **dengelidir**; bu durumda nötrden akım geçmez. Üç fazlı motor, üç fazlı ısıtıcı ve fırın gibi yükler kendiliğinden dengelidir. Konut ve ofislerde ise yükler tek fazlıdır; linyeleri fazlara dağıtırken her fazın toplam yükünü birbirine yakın tutmaya çalışırsın (bkz. **Dağıtım panosu** bölümündeki faz dengeleme). Dengesiz yükte nötr, fazların vektörel farkını taşır. Doğrusal olmayan yüklerde (LED sürücüler, bilgisayar güç kaynakları, inverterler) üçüncü harmonik akımları nötrde toplanır; nötr akımı faz akımını bile aşabilir. Bu yüzden üç fazlı linyede nötr kesitini faz kesitinden küçük seçmek ancak yük doğrusal ve dengeliyse düşünülür.' },
+        { p: 'Üç fazın akımları eşit ve aralarındaki açılar 120° ise yük **dengelidir**; bu durumda nötrden akım geçmez. Üç fazlı motor, üç fazlı ısıtıcı ve fırın gibi yükler kendiliğinden dengelidir. Konut ve ofislerde ise yükler tek fazlıdır; linyeleri fazlara dağıtırken her fazın toplam yükünü birbirine yakın tutmaya çalışırsın (bkz. **Dağıtım panosu** bölümündeki faz dengeleme). Dengesiz yükte nötr, fazların vektörel farkını taşır. Doğrusal olmayan yüklerde (LED sürücüler, bilgisayar güç kaynakları, inverterler) üçüncü harmonik akımları nötrde toplanır; nötr akımı faz akımını bile aşabilir. Bu yüzden üç fazlı hatta nötr kesitini faz kesitinden küçük seçmek ancak yük doğrusal ve dengeliyse düşünülür.' },
         {
           table: {
             head: ['Büyüklük', 'Yıldız (Y) bağlı yük', 'Üçgen (Δ) bağlı yük'],
@@ -400,7 +443,7 @@ export default {
             },
           },
         },
-        { box: 'mistake', title: 'HP’yi kW sanmak', text: 'Eski ya da ithal motorlarda güç HP (beygir) yazabilir. 10 HP motoru 10 kW sanıp kabloyu küçük seçmek yerine 10 × 0,746 = 7,46 kW kullan. Tersine, 10 kW motoru 10 HP sanırsan kabloyu ve korumayı gereğinden küçük seçersin.' },
+        { box: 'mistake', title: 'HP’yi kW sanmak', text: 'Eski ya da ithal motorlarda güç HP (beygir) yazabilir. 10 HP = 10 × 0,746 = 7,46 kW’tır. 10 HP’yi 10 kW sanırsan termiği yüksek ayarlarsın ve motor korumasız kalır. Tersine, 10 kW’lık motoru 10 HP sanırsan kabloyu ve kontaktörü küçük seçersin.' },
         { box: 'tip', text: 'Motoru devreye aldıktan sonra pens ampermetreyle üç fazın akımını ölç. Anma yükünde akımlar etiket değerine yakın ve birbirine eşit (fark ≲ %5–10) olmalı. Bir faz belirgin düşükse gevşek bağlantı, sargı ya da şebeke dengesizliği aranır.' },
       ],
     },
@@ -443,6 +486,8 @@ export default {
       title: 'Kumanda elemanları: kontaktör, termik, motor koruma şalteri',
       blocks: [
         { p: 'Motoru bir şalterle doğrudan açıp kapatabilirsin, ama uzaktan kumanda, otomatik durdurma, kilitleme ve aşırı yük koruması istiyorsan **kumanda devresi** kurarsın. Kumanda devresi düşük akımlı bir yardımcı devredir (genelde 230 V AC, bazen 24 V AC/DC); ana devrede motorun akımını taşıyan elemanları uzaktan anahtarlar.' },
+        { p: 'Aşağıdaki resimlerde bu bölümde adı geçen parçaların gerçek hâlini gör; numaraları ve klemens yerlerini tanırsan şemayı panoya aktarmak kolaylaşır.' },
+        { gallery: 'kumanda' },
         { h: 'Kontaktör' },
         { p: 'Kontaktör, elektromıknatısla çalışan güç anahtarıdır. Bobini (**A1-A2**) enerjilenince çekirdek çekilir, ana kontaklar kapanır. Ana kontakların numaraları **1-2, 3-4, 5-6** (çoğu zaman 1/L1–2/T1, 3/L2–4/T2, 5/L3–6/T3) şeklindedir: tek sayı giriş (şebeke), çift sayı çıkış (yük). Yardımcı kontaklar iki haneli numaralanır: **ilk hane sıra numarası**, **ikinci hane işlev**. İkinci hane 3-4 ise normalde açık (NO, ör. 13-14, 43-44), 1-2 ise normalde kapalı (NC, ör. 21-22, 31-32) kontaktır.' },
         {
@@ -460,9 +505,9 @@ export default {
             ],
           },
         },
-        { p: 'Kontaktör seçerken **kullanım kategorisine** bak: motor yol verme ve durdurma için AC-3, sık kesik çalıştırma/ters akım frenleme için AC-4, omik yükler (ısıtıcı) için AC-1. Katalogda “AC-3, 400 V: 18 A / 7,5 kW” gibi yazar; motorun anma akımını karşılayan bir boy seçersin. Sık çalış-dur yapan makinede (ör. pres, vinç) bir üst boyu seç, kontaklar daha uzun ömürlü olur.' },
+        { p: 'Kontaktör seçerken **kullanım kategorisine** bak: motor yol verme ve durdurma için AC-3, sık kesik çalıştırma/ters akım frenleme için AC-4, omik yükler (ısıtıcı) için AC-1. Katalogda “AC-3, 400 V: 18 A / 7,5 kW” gibi yazar; motorun anma akımını karşılayan bir boy seçersin. Yüksek verimli (IE3, IE4) motorların kalkış akımı daha büyüktür; yeni kataloglarda bunlar için **AC-3e** sınıfı verilir. Sık çalış-dur yapan makinede (ör. pres, vinç) bir üst boyu seç, kontaklar daha uzun ömürlü olur.' },
         { h: 'Termik röle (aşırı akım rölesi)' },
-        { p: 'Termik röle kontaktörün altına takılır; motor akımı içinden geçer ve içindeki bimetaller akımla ısınır. Akım ayar değerini uzun süre aşarsa bimetal bükülür, **95-96 NC** kontağı açılır ve kumanda devresini keserek kontaktörü bırakır. Termik **kısa devreye karşı koruma yapmaz**; yalnız aşırı yükü (zorlanan pompa, sıkışan rulman, düşük gerilim, bir fazın kopması) korur. Kısa devre koruması önünde bir sigorta, MCB ya da motor koruma şalteri tarafından yapılır.' },
+        { p: 'Termik röle kontaktörün altına takılır; motor akımı içinden geçer ve içindeki bimetaller akımla ısınır. Akım ayar değerini uzun süre aşarsa bimetal bükülür, **95-96 NC** kontağı açılır ve kumanda devresini keserek kontaktörü bırakır. Termik **kısa devreye karşı koruma yapmaz**; yalnız aşırı yüke (zorlanan pompa, sıkışan rulman, düşük gerilim, bir fazın kopması) karşı korur. Kısa devre koruması önünde bir sigorta, MCB ya da motor koruma şalteri tarafından yapılır.' },
         { list: [
           '**Ayar akımı:** Motorun etiket akımına ayarlanır (ölçülen gerçek akıma değil). Ayar düğmesinin aralığı etiket akımını ortada kapsamalı: 14,6 A için 12–18 A aralıklı termik seçilir.',
           '**Faz kesilmesi duyarlılığı:** Modern termiklerin çoğu bir fazın kopmasını algılayıp daha hızlı açar; motor iki fazda kalırsa çok çabuk yanar.',
@@ -512,11 +557,15 @@ export default {
           'K1 çekince 13-14 yardımcı kontağı da kapanır. S1 bırakılsa bile akım bu paralel yoldan geçmeye devam eder: devre kendini **mühürlemiştir**.',
           'S0’a basınca zincir kopar, K1 bırakır, 13-14 de açılır; S0 bırakıldığında motor kendiliğinden kalkmaz. Aynı şekilde termik atarsa ya da elektrik kesilip gelirse motor durur ve yeniden start beklenir.',
         ] },
-        { box: 'note', title: 'Neden mühürleme güvenlidir?', text: 'Elektrik kesilip geri geldiğinde mühürlemeli devre kendiliğinden çalışmaz (düşük gerilim/sıfır gerilim koruması). Basit bir pako şalterle çalışan makine ise elektrik gelince aniden kalkar; birinin eli makinedeyse kazaya yol açar. Taşlama, testere, matkap tezgâhı gibi makinelerde bu yüzden kontaktör + mühürleme kullanılır.' },
+        { p: 'Aşağıdaki şemada **start**’a basıp bırak ve akımın 13-14 kontağına nasıl geçtiğini izle. Sonra **stop**’a bas; ardından bir arıza seçip hangi kontağın çalışmadığını bul. (Bu şemada ana sigortanın adı F1’dir; metindeki Q1 ile aynı iştir.)' },
+        { live: 'start-stop' },
+        { box: 'note', title: 'Neden mühürleme güvenlidir?', text: 'Elektrik kesilip geri geldiğinde mühürlemeli devre kendiliğinden çalışmaz (düşük gerilim/sıfır gerilim koruması). Basit bir pako şalterle çalışan makine ise elektrik gelince aniden kalkar; birinin eli makinedeyse kazaya yol açar. Taşlama, testere, matkap tezgâhı gibi makinelerde bu yüzden kontaktör + mühürleme kullanılır. Dikkat: kumanda ana sigortanın **önünden** besleniyorsa, ana sigorta inip kalktığında kontaktör çekili kalır ve motor kendiliğinden kalkar. Kumandayı ana sigortanın ardından al ya da ana sigortanın yardımcı kontağını kumandaya seri bağla.' },
         { p: 'Birden fazla yerden kumanda gerekiyorsa (ör. makinenin iki yanında buton) **stop butonları seri**, **start butonları paralel** bağlanır. Acil stoplar da stop zincirine seri girer.' },
         { h: 'İleri-geri (yön değiştirme) devresi' },
         { fig: FIG_FR_MAIN, caption: 'İleri-geri ana devresi: K1 fazları sırasıyla (L1-L2-L3), K2 ise L1 ile L3’ü yer değiştirerek motora verir. İki kontaktör aynı anda çekerse L1-L3 kısa devre olur.' },
         { fig: FIG_FR_CTL, caption: 'İleri-geri kumanda devresi: her yönün kendi start butonu ve mühürleme kontağı var. K1 basamağında K2’nin 21-22 NC kontağı, K2 basamağında K1’in 21-22 NC kontağı seri: biri çekmişken diğeri çekemez (elektriksel kilitleme).' },
+        { p: 'Aşağıdaki şemada önce **ileri**’ye, motor dönerken **geri**’ye bas: kilitleme K2’yi çektirmez. Sonra kilitlemeyi kaldırıp aynı şeyi dene ve iki kontaktör birden çekince ne olduğunu gör.' },
+        { live: 'ileri-geri' },
         { p: 'İki kontaktör aynı anda çekerse iki faz doğrudan kısa devre olur; sigorta atar, kontaklar kaynar, pano içinde ark oluşur. Bunu üç katmanla önlersin:' },
         { list: [
           '**Elektriksel kilitleme:** Her kontaktörün bobin yoluna diğerinin NC yardımcı kontağı seri bağlanır (şekildeki K2 21-22 ve K1 21-22).',
@@ -524,8 +573,93 @@ export default {
           '**Buton kilitlemesi (isteğe bağlı):** Start butonlarının NC kontakları karşı basamağa seri bağlanır; ileri çalışırken “geri”ye basmak önce K1’i bırakır. Bu, durmadan yön değiştirmeye izin verir — yük ataletliyse (büyük fan, ağır konveyör) motor ve kaplin zorlanır, bu yüzden çoğu uygulamada önce stop, sonra diğer yön istenir.',
         ] },
         { box: 'mistake', title: 'Kilitlemeyi yanlış kontağa bağlamak', text: 'Kilitleme için NO kontak (13-14) kullanmak ya da kendi kontaktörünün NC’sini kendi basamağına koymak sık görülür; ilki kilitlemez, ikincisi kontaktörü titretir (çek-bırak). Kural: **K1 basamağına K2’nin NC’si, K2 basamağına K1’in NC’si.**' },
-        { box: 'tip', text: 'Kumandayı ana devreye enerji vermeden dene: motor çıkışlarını sök ya da Q1’i kapalı tutup yalnız kumanda sigortasını aç. Butonlara basarak kontaktörlerin doğru sırayla çektiğini, kilitlemenin çalıştığını ve stop/termik testinin motoru durdurduğunu gör; sonra ana devreyi aç.' },
-        { box: 'warn', text: 'Kumanda devresinin bir ucu nötr, diğeri faz olmalı ve **kontaklar faz tarafında** bulunmalıdır. Bobin faz ile kontaklar arasında, kontaklar nötr tarafında olursa bir toprak kaçağında bobin kendiliğinden çekebilir ve stop butonu motoru durduramayabilir.' },
+        { box: 'tip', text: 'Kumandayı ana devreye enerji vermeden dene: Q1’i indir (ana devre kesik kalsın), yalnız kumanda sigortası F3’ü kaldır. Kumanda beslemesi Q1’in altından alınmışsa motor kablosunu K1’in çıkışından ayır. Butonlara basarak kontaktörlerin doğru sırayla çektiğini, kilitlemenin çalıştığını ve stop ile termik test butonunun kontaktörü bıraktırdığını gör; sonra ana devreye enerji ver.' },
+        { box: 'warn', text: 'Kumanda devresinin bir ucu nötr, diğeri faz olmalı ve **kontaklar faz tarafında** bulunmalıdır. Kontaklar nötr tarafına konursa bobinin bir ucu sürekli fazda kalır. O zaman buton hattındaki tek bir toprak hatası bobini kendiliğinden çektirebilir ve stop butonu motoru durduramaz.' },
+      ],
+    },
+    {
+      id: 'kumanda-uygulama',
+      title: 'Uygulama: kumanda panosu kurmak ve arızasını bulmak',
+      blocks: [
+        { p: 'Şemayı anlamak yarısıdır; öbür yarısı onu düzgün bir panoya çevirmek ve bozulunca hızla bulmaktır. Örnek iş: 4 kW’lık, etiketi 8,2 A olan bir su pompası; depo boşalınca kendisi çalışacak, istenirse elle de çalıştırılacak.' },
+        { fig: FIG_HOA, caption: 'Depo dolduran pompanın kumandası. Seçici şalter SA “el”de şamandırayı atlar, “otomatik”te K1’i depo şamandırası B1 çalıştırır, “0”da iki yol da açıktır. Kuyudaki seviye kontağı B2 iki yolun ortak kısmındadır: kuyu boşalınca pompa elde de otomatikte de durur. Termik atarsa 97-98 kapanır, H2 arıza lambası yanar.' },
+        { box: 'warn', title: 'Otomatik çalışan motor', text: 'Bu devrede elektrik gelince ya da depo boşalınca pompa **kendiliğinden** kalkar; bu istenen davranıştır. Bu yüzden bakımda SA’yı 0’a almak yetmez: ana şalteri indir, kilitle, etiketle, gerilim yokluğunu ölç. Pompanın yanına “otomatik çalışır” uyarısı koy.' },
+        {
+          table: {
+            head: ['Eleman', 'Seçim', 'Neden'],
+            rows: [
+              ['Q1 ana devre', '3 kutuplu 16 A, D eğrisi (ya da 6–10 A motor koruma şalteri)', 'Kalkış akımında (≈ 57 A) açmasın, kısa devrede açsın'],
+              ['K1 kontaktör', 'AC-3 12 A, bobin 230 V AC', '8,2 A’in bir üst boyu; sık çalış-dur'],
+              ['F2 termik', '7–10 A aralıklı, 8,2 A’e ayarlı', 'Motor koruma şalteri kullanırsan ayrıca termik gerekmez; onun yardımcı kontağını 95-96 yerine bağla'],
+              ['F3 kumanda sigortası', '6 A', 'İnce kumanda iletkenini korur'],
+              ['Ana devre iletkeni', '2,5 mm² çok telli, yüksüklü', '16 A korumaya uygun'],
+              ['Kumanda iletkeni', '1 mm² çok telli, yüksüklü', '6 A korumaya uygun, demette kolay döner'],
+              ['Şamandıra, SA, S0, H1, H2', 'Kumanda gerilimine uygun', 'Suya giren şamandırada 24 V kumanda daha güvenlidir; trafo ya da güç kaynağı gerekir'],
+            ],
+          },
+        },
+        { h: 'Panoyu kurma sırası' },
+        {
+          steps: [
+            'Ana ve kumanda şemasını çiz; her elemana ad (K1, F2, S0), her kumanda düğümüne **numara** ver. Aynı düğüme giden bütün uçlar aynı numarayı taşır.',
+            'Cihazları raya diz: üstte Q1 ve F3, ortada kontaktör ve termik, altta klemensler. Isınan kontaktörlerin arasında üreticinin istediği boşluğu bırak.',
+            'Önce ana devreyi bağla: Q1 → K1 → F2 → çıkış klemensi. Üç faz sırası soldan sağa L1-L2-L3 kalsın.',
+            'Sonra kumandayı şemadaki yukarıdan aşağı sırayla bağla: F3 → 95-96 → S0 → … → A1. A2’leri ve lamba nötrlerini nötr klemensinde topla.',
+            'Kapaktaki buton ve lambaları spiral kılıflı esnek demetle getir; kapak açılıp kapanınca iletken gerilmesin. Metal kapağı PE ile gövdeye bağla.',
+            'Her ucu numaralı yüksük ya da halka ile işaretle, vidaları torkla, çekerek dene.',
+            'Sahadan gelen kablolar (motor, şamandıra) yalnız klemense girsin; kontaktöre doğrudan bağlama.',
+          ],
+        },
+        { h: 'İletken renkleri (makine panosu)' },
+        {
+          table: {
+            head: ['Renk', 'Devre'],
+            rows: [
+              ['Siyah', 'Ana (güç) devresi, AC ve DC'],
+              ['Kırmızı', 'AC kumanda devresi'],
+              ['Mavi (koyu)', 'DC kumanda devresi'],
+              ['Açık mavi', 'Nötr'],
+              ['Turuncu', 'Ana şalter açıkken de enerjili kalan, dışarıdan beslenen devre'],
+              ['Yeşil-sarı', 'Yalnız koruma iletkeni (PE)'],
+            ],
+          },
+        },
+        { p: 'Bu renkler makine panoları standardı TS EN 60204-1’in önerisidir. Bina tesisatındaki kahverengi-siyah-gri faz renkleriyle karıştırma; panonun içinde hangisini seçtiysen şemaya yaz ve ona sadık kal.' },
+        { h: 'Enerji vermeden kumandayı sınamak' },
+        { p: 'Multimetreyi ohm kademesine al; Q1 ve F3 inik, gerilim yokluğu ölçülmüş olsun. Bir ucu F3’ün **çıkışına**, öbürünü **nötr klemensine** koy. Hiçbir şeye basmadan “sonsuz” okumalısın. Start’a (ya da SA’yı “el”e) alınca kontaktör bobininin direncini görürsün: küçük kontaktörlerde genelde yüzlerce ohm. Aynı anda stop’a basınca değer yine sonsuza gitmeli. Birkaç ohm okursan kumandada kısa devre vardır, F3’ü kaldırma. Lamba bobine paralelse okuma biraz düşer.' },
+        { h: 'Şunu görürsen → şunu yap' },
+        {
+          table: {
+            head: ['Belirti', 'Büyük olasılıkla', 'Şunu yap'],
+            rows: [
+              ['Start’a basınca hiç ses yok', 'F3 atmış, termik atmış, acil stop basılı kalmış, bobin kopuk', 'F3 → 95-96 → S0 → S1 → A1 sırasıyla izle; ilk kesilen yer arızadır'],
+              ['Start basılıyken çalışıyor, bırakınca duruyor', '13-14 mühürleme yolu', 'Kontağı ve iki telini kontrol et'],
+              ['Kontaktör çekiyor, motor uğulduyor', 'Bir faz yok: sigorta, yanmış ana kontak, gevşek klemens', '**Hemen durdur**; giriş ve çıkışta üç fazı karşılaştır'],
+              ['Kontaktör zırlıyor, titriyor', 'Bobin gerilimi düşük, gevşek nötr, çekirdek kirli ya da halkası kırık', 'A1-A2 gerilimini ölç; normalse kontaktörü değiştir'],
+              ['Stop’a basınca durmuyor', 'Ana kontak kaynamış ya da stop köprülenmiş', 'Ana şalterden kes; kontaktörü değiştir, kaynama sebebini (kısa devre, sık kalkış) bul'],
+              ['İleri çalışıyor, geri çekmiyor', 'K2 yolundaki K1 21-22 kontağı temas etmiyor', 'Kilit kontağını ölç; köprüleme'],
+              ['Yıldızda kalkıyor, üçgene geçince sigorta atıyor', 'K3’ün faz eşlemesi yanlış ya da geçiş ölü zamanı yok', 'U2-L2, V2-L3, W2-L1 sırasını ve K2-K3 kilidini kontrol et'],
+              ['Sabah termik atmış bulunuyor', 'Gece faz kopması, sıkışan pompa, kuru çalışma', 'Reset atıp bırakma; akımı ölç, B2’yi ve şebekeyi incele'],
+            ],
+          },
+        },
+        {
+          checklist: {
+            id: 'ucfaz-kumanda',
+            title: 'Kumanda panosu: enerji vermeden önce',
+            items: [
+              'Bobin gerilimi kumanda gerilimiyle aynı (230 V AC / 24 V DC).',
+              'Termik ayarı motorun etiket akımında; yıldız-üçgende yerine göre In/√3.',
+              'İleri-geri ve yıldız-üçgende karşılıklı NC kilitler bağlı, mekanik kilit takılı.',
+              'Stop ve acil stop kontakları NC ve kumandanın faz tarafında.',
+              'Bütün uçlar numaralı, vidalar torklu, çekme denemesi yapıldı.',
+              'Metal kapak ve montaj plakası PE’ye bağlı.',
+              'F3 çıkışı ile nötr arasında: boşta sonsuz, start’ta bobin direnci okundu.',
+              'Ana devre çıkışı ile PE arasında yalıtım direnci ölçüldü (sürücü ve elektronik ayrık).',
+              'Şema panonun kapağında.',
+            ],
+          },
+        },
       ],
     },
     {
@@ -538,11 +672,45 @@ export default {
         { fig: FIG_YD_MAIN, caption: 'Yıldız-üçgen ana devresi: K1 (ana) sargı başlarını (U1-V1-W1) besler; K2 (yıldız) U2-V2-W2’yi kısa devre ederek yıldız noktasını oluşturur; K3 (üçgen) U2-V2-W2’ye sırasıyla L2-L3-L1’i verir; böylece U1-W2 L1’e, V1-U2 L2’ye, W1-V2 L3’e bağlanmış olur. Kesik çizgili kutu motorun üç sargısıdır. Termik F2 sargı hattında: ayar In/√3.' },
         { fig: FIG_YD_CTL, caption: 'Yıldız-üçgen kumandası: S1’e basınca K1, KT ve (KT 15-16 kapalı olduğu için) K2 çeker → motor yıldızda kalkar. KT süresi dolunca 15-16 açılır (K2 bırakır), 15-18 kapanır; K2’nin 21-22’si kapanınca K3 çeker → üçgen. K2 ve K3 birbirini NC kontaklarıyla kilitler.' },
         { steps: [
-          'Start: K2 (yıldız) ve K1 (ana) çeker; bazı şemalarda K2’nin önce çekip ardından K1’i çektirdiği sıra tercih edilir, böylece kalkış akımını K1 değil K2’nin kapanması anahtarlamaz ve kontak aşınması azalır.',
+          'Start: K2 (yıldız) ve K1 (ana) çeker; bazı şemalarda önce K2 çeker, onun yardımcı kontağı da K1’i çektirir. Böylece K2 akımsız kapanır, kalkış akımını yalnız K1 devreye alır ve K2’nin kontakları daha az aşınır.',
           'Motor yıldızda hızlanır. Zaman rölesi (KT) motorun anma devrinin yaklaşık **%80–90’ına** ulaşacağı süreye ayarlanır; tipik değer hafif yüklerde **3–10 saniye**dir. Ayarı, motor akımı pens ampermetrede düşüp sabitlendiği ana göre yap.',
           'Süre dolunca K2 bırakır; kısa bir ölü zamandan sonra (özel yıldız-üçgen zaman rölelerinde ~40–80 ms) K3 çeker. Bu ara, K2 tam açılmadan K3’ün kapanıp kısa devre yapmasını önler; çok uzun olursa motor yavaşlar ve geçişte büyük bir akım darbesi oluşur.',
           'Motor üçgende anma devrinde çalışır. Stop ya da termik zinciri koparsa üç kontaktör de bırakır.',
         ] },
+        { p: 'Aşağıdaki şemada start’a bas; sargı gerilimini, motor akımını ve zaman rölesi dolunca üçgene geçişi izle. Sahada K2 ile K3’ün yeri değişmiş panolara rastlarsın; numaraya değil, kontaktörün altındaki kablolara ve etikete bak: üç çıkışı birbirine köprülü olan yıldız kontaktörüdür.' },
+        { live: 'yildiz-ucgen' },
+        { h: 'Yıldız-üçgen malzemesini seçmek' },
+        { p: 'Üçgende çalışırken hat akımı ikiye ayrılır: bir kısmı K1’den, bir kısmı K3’ten geçer. Her biri yalnız **sargı akımını** (In / √3) taşır. Yıldız kontaktörü K2 kısa süre ve hat akımının üçte biri kadar yüklenir. Bu yüzden üç kontaktör de direkt yol vermedekinden küçük seçilebilir.' },
+        {
+          table: {
+            head: ['Eleman', 'Taşıdığı akım', `${fmt(T_IN)} A’lik motorda (15 kW)`],
+            rows: [
+              ['K1 ana kontaktör', 'In / √3 ≈ 0,58 In', `${fmt(YD.faz)} A → AC-3 ${YD.k13} A`],
+              ['K3 üçgen kontaktörü', 'In / √3 ≈ 0,58 In', `${fmt(YD.faz)} A → AC-3 ${YD.k13} A`],
+              ['K2 yıldız kontaktörü', 'In / 3 ≈ 0,33 In', `${fmt(YD.y)} A → AC-3 ${YD.k2} A`],
+              ['Termik F2 (K1’in altında)', 'In / √3', `${fmt(YD.faz)} A’e ayarlı`],
+              ['Motora giden iki kablo', 'her biri In / √3', `${fmt(YD.faz)} A ve döşeme koşuluna göre kesit`],
+              ['Kısa devre koruması Q1', 'In ve kalkış akımı', 'Üreticinin koordinasyon tablosundan'],
+            ],
+          },
+        },
+        {
+          calc: {
+            title: 'Yıldız-üçgen: kontaktör ve termik',
+            inputs: [
+              { k: 'i', label: 'Etiket akımı (400 V Δ)', v: 28.5, unit: 'A' },
+              { k: 'k', label: 'Direkt kalkış akımı', v: 7, unit: '× In' },
+              { k: 't', label: 'Termiğin yeri', v: 1, options: [[1, 'K1 altında (sargı hattı)'], [2, 'Şebeke hattında']] },
+            ],
+            out: (v) => {
+              const i = Number(v.i);
+              const k = Number(v.k);
+              if (!(i > 0) || i > 200 || !(k >= 1)) return 'Etiket akımını 0 ile 200 A arasında, kalkış katını en az 1 gir.';
+              const y = ydSec(i);
+              return `Termik ayarı **${fmt(Number(v.t) === 2 ? i : y.faz)} A** · K1 ve K3 en az ${fmt(y.faz)} A → **${y.k13} A** (AC-3) · K2 en az ${fmt(y.y)} A → **${y.k2} A** · kalkış akımı ≈ ${fmt(i * k, 0)} A yerine **${fmt((i * k) / 3, 0)} A**. Boyları üreticinin yıldız-üçgen tablosuyla karşılaştır.`;
+            },
+          },
+        },
         { box: 'mistake', title: 'Yanlış motor ya da kısa süre', text: '230/400 V etiketli (400 V’ta yıldız çalışan) motora yıldız-üçgen yapılamaz: üçgende sargılar 400 V görür ve yanar. Süreyi çok kısa tutmak (motor hızlanmadan üçgene geçmek) ise neredeyse direkt yol verme kadar akım çeker; çok uzun tutmak motoru yıldızda düşük momentle zorlar ve ısıtır.' },
         { box: 'tip', text: 'Yıldız-üçgende motor ile pano arasında **iki ayrı üç damarlı kablo** (U1-V1-W1 ve U2-V2-W2) ya da tek bir altı damarlı kablo çekilir; ayrıca PE. Her kablo sargı akımını (In/√3) taşır, kesiti buna göre seçilir. Uçları karıştırmamak için kablo uçlarını numaralı yüksükle işaretle.' },
         { h: 'Yumuşak yol verici (soft starter)' },
@@ -576,8 +744,9 @@ export default {
       id: 'motor-hatti',
       title: 'Motor hattı: kablo, koruma ve tek fazlı motorlar',
       blocks: [
-        { p: 'Motor hattının kablosu ve koruması üç şeye göre seçilir: (1) motorun anma akımı ve döşeme koşulları (akım taşıma kapasitesi), (2) çalışmadaki ve özellikle **kalkıştaki** gerilim düşümü, (3) kalkış akımında açmayan ama kısa devrede kabloyu koruyan bir kısa devre koruması. Aşırı yük koruması termik ya da motor koruma şalteri tarafından yapıldığı için, kısa devre korumasının değeri kablo akım kapasitesinin üzerinde olabilir — yeter ki kısa devrede kabloyu (ve kontaktör-termik grubunu) koruyabilsin; bunun için üreticinin **koordinasyon tablolarına** bakılır.' },
+        { p: 'Motor hattının kablosu ve koruması üç şeye göre seçilir: (1) motorun anma akımı ve döşeme koşulları (akım taşıma kapasitesi), (2) çalışmadaki gerilim düşümü (yönetmelik sınırı) ve **kalkıştaki** gerilim düşümü, (3) kalkış akımında açmayan ama kısa devrede kabloyu koruyan bir kısa devre koruması. Aşırı yük koruması termik ya da motor koruma şalteri tarafından yapıldığı için, kısa devre korumasının değeri kablo akım kapasitesinin üzerinde olabilir — yeter ki kısa devrede kabloyu (ve kontaktör-termik grubunu) koruyabilsin; bunun için üreticinin **koordinasyon tablolarına** bakılır.' },
         { formula: 'ΔU% = √3 · I · L · cos φ / (γ · S · U) × 100', where: 'I: akım (A), L: tek yön kablo boyu (m), γ: bakır için 56 m/(Ω·mm²), S: kesit (mm²), U: 400 V. Kalkış anında I = kalkış akımı, cos φ ≈ 0,3–0,5.' },
+        { p: `Sınır neden önemli? Elektrik İç Tesisleri Yönetmeliği, yapı bağlantı kutusundan **motora** kadar toplam gerilim düşümünü **%${DU_M}** ile sınırlar (aydınlatma ve prizde %1,5). IEC tabanlı TS HD 60364-5-52’nin bilgi ekinde aydınlatma dışı yükler için %5, kendi trafosu olan tesiste %8 geçer. Türkiye’de projeyi bağlayan, yönetmeliğin %${DU_M} değeridir; projede yürürlükteki metni esas al. Kendi trafon varsa trafodan yapı bağlantı kutusuna kadar da en çok %5 düşebilir. %${DU_M} **bütün yolun** payıdır: ana panodan tali panoya giden hattın düşümünü motor hattınınkine ekle.` },
         {
           example: {
             title: 'Motor hattı kablo ve koruma seçimi',
@@ -586,11 +755,11 @@ export default {
             steps: [
               `Anma akımı: I = ${K.P * 1000} / (1,732 × 400 × ${fmt(K.cos, 2)} × ${fmt(K.eta, 2)}) = **${fmt(K_I)} A**; kalkış ≈ ${K.ka} × ${fmt(K_I)} = ${fmt(K_IA, 0)} A.`,
               `Akım kapasitesi (IEC 60364-5-52, PVC, 3 yüklü damar, C yöntemi): 2,5 mm² ≈ 24 A, 4 mm² ≈ 32 A. 2,5 mm² anma akımını taşır ama payı az.`,
-              `Çalışmada gerilim düşümü: 2,5 mm² → %${fmt(K_DU25, 2)}, 4 mm² → %${fmt(K_DU4, 2)}.`,
+              `Çalışmada gerilim düşümü: 2,5 mm² → %${fmt(K_DU25, 2)}, 4 mm² → %${fmt(K_DU4, 2)}. Sınır %${DU_M} olduğuna göre pano öncesi hatta 2,5 mm² ile %${fmt(DU_M - K_DU25, 2)}, 4 mm² ile %${fmt(DU_M - K_DU4, 2)} pay kalır.`,
               `Kalkışta: 2,5 mm² → %${fmt(K_DUA25, 1)}, 4 mm² → %${fmt(K_DUA4, 1)}. Panodaki diğer yüklerin de etkilenmemesi ve motorun rahat kalkması için kalkış düşümünü yaklaşık %5–8’in altında tutmak iyi uygulamadır.`,
               `Koruma: ayar aralığı ${fmt(K_I)} A’i kapsayan (ör. 17–23 A) **motor koruma şalteri**, ${fmt(K_I)} A’e ayarlı + AC-3 değeri yeterli kontaktör. MCB kullanılacaksa kalkış akımında açmaması için genelde D eğrisi ve ayrıca termik röle gerekir.`,
             ],
-            result: `4 × 4 mm² + PE (ör. 5 × 4 mm²) kablo, motor koruma şalteri ${fmt(K_I)} A ayarlı + kontaktör. Grup döşeme, yüksek ortam sıcaklığı ya da daha uzun hatta düzeltme katsayılarıyla yeniden kontrol et (bkz. **Kablolar ve kesit seçimi**).`,
+            result: `4 × 4 mm² kablo (üç faz + PE; motor nötr istemez), motor koruma şalteri ${fmt(K_I)} A ayarlı + kontaktör. Grup döşeme, yüksek ortam sıcaklığı ya da daha uzun hatta düzeltme katsayılarıyla yeniden kontrol et (bkz. **Kablolar ve kesit seçimi**).`,
           },
         },
         {
@@ -608,6 +777,26 @@ export default {
           },
         },
         { box: 'note', text: 'Tablodaki akımlar tipik IE2/IE3 motorlar için yuvarlak değerlerdir; gerçek ayar her zaman motor etiketinden yapılır. Kesitler yalnız kısa (≈ 20 m’ye kadar) ve tek döşenmiş hat içindir; uzun hatta gerilim düşümü, grup döşemede düzeltme katsayısı kesiti büyütür.' },
+        {
+          calc: {
+            title: 'Motor hattı: çalışmada ve kalkışta gerilim düşümü',
+            inputs: [
+              { k: 'i', label: 'Motor anma akımı', v: 21.2, unit: 'A' },
+              { k: 'c', label: 'cos φ (çalışma)', v: 0.84, unit: '' },
+              { k: 'l', label: 'Hat boyu (tek yön)', v: 35, unit: 'm' },
+              { k: 's', label: 'Kesit (Cu)', v: 4, options: [[1.5, '1,5 mm²'], [2.5, '2,5 mm²'], [4, '4 mm²'], [6, '6 mm²'], [10, '10 mm²'], [16, '16 mm²'], [25, '25 mm²'], [35, '35 mm²']] },
+              { k: 'k', label: 'Kalkış akımı', v: 7, unit: '× In' },
+              { k: 'o', label: 'Pano öncesi hattın düşümü', v: 1, unit: '%' },
+            ],
+            out: (v) => {
+              const [i, c, l, s, k, o] = ['i', 'c', 'l', 's', 'k', 'o'].map((x) => Number(v[x]));
+              if (!(i > 0) || !(l > 0) || !(k >= 1) || !(o >= 0) || !(c > 0 && c <= 1)) return 'Akım ve boy sıfırdan büyük, cos φ 0 ile 1 arasında, kalkış katı en az 1 olmalı.';
+              const d = dU3(i, l, c, s);
+              const kd = dU3(i * k, l, K.cosA, s);
+              return `Çalışmada motor hattı %${fmt(d, 2)}, pano öncesiyle toplam **%${fmt(d + o, 2)}** → ${d + o <= DU_M ? `%${DU_M} sınırının altında` : `%${DU_M} sınırını aşıyor, kesiti büyüt`}. Kalkışta motor hattında **%${fmt(kd, 1)}** (cos φ ${fmt(K.cosA, 1)} ile)${kd > 8 ? '; motor zor kalkabilir, ışıklar kararır: kesiti büyüt ya da yol verici kullan' : ''}. Kablonun akım kapasitesini ayrıca kontrol et.`;
+            },
+          },
+        },
         { h: 'Tek fazlı motorlar' },
         { p: 'Tek faz sargı döner alan değil, yalnız titreşen (yön değiştiren) bir alan üretir; motor kendiliğinden kalkmaz. Bu yüzden tek fazlı motorlarda ikinci bir **yardımcı sargı** ve onunla seri bir **kondansatör** bulunur; kondansatör yardımcı sargı akımını kaydırarak yapay bir döner alan oluşturur. Ev ve küçük atölyede gördüğün pompa, kompresör, fan, çamaşır makinesi motorları böyledir.' },
         { list: [
@@ -617,7 +806,35 @@ export default {
           '**Yön değiştirme:** Yardımcı sargının (ya da ana sargının) iki ucu yer değiştirir; şebeke L-N’sini değiştirmek yönü değiştirmez.',
           '**Kondansatör değişimi:** Aynı kapasite (µF) ve en az aynı gerilim (ör. 450 V AC) değerinde, motor kondansatörü sınıfında olmalı. Büyük kondansatör yardımcı sargıyı yakar, küçüğü motorun kalkmamasına yol açar.',
         ] },
+        { h: 'Üç fazlı motoru tek fazda çalıştırmak' },
+        { p: `Atölyede üç faz yoksa Δ/Y 230/400 V etiketli küçük bir motor **üçgen** bağlanıp 230 V’tan çalıştırılabilir. Üçüncü uca, L ya da N arasına bir motor kondansatörü konur; başlangıç değeri kW başına yaklaşık **${UF_KW} µF**’tır (1,1 kW için ≈ ${fmt(1.1 * UF_KW, 0)} µF, en az 400 V AC, sürekli çalışma sınıfı). Kondansatörü L yerine N’ye almak yönü değiştirir. Bedeli vardır: motor etiket gücünün ancak üçte ikisi kadarını verir, kalkış momenti çok düşer, yaklaşık 2 kW üstünde uygulanmaz. Etiketi Δ/Y 400/690 V olan motor bu yolla çalışmaz.` },
+        { table: {
+          head: ['Durum', 'Uygun çözüm'],
+          rows: [
+            ['Boşta kalkan küçük tezgâh (zımpara, küçük testere), ara sıra kullanım', 'Kondansatörlü bağlantı; akımı pensle ölç, hiçbir faz etiket akımını aşmasın'],
+            ['Yükle kalkan makine, kompresör, pompa', 'Tek faz girişli frekans konvertörü (genelde 2,2 kW’a kadar)'],
+            ['Sürekli çalışan ya da daha büyük motor', 'Dağıtım şirketine üç fazlı bağlantı başvurusu'],
+          ],
+        } },
         { box: 'warn', title: 'Kondansatör boşaltılır', text: 'Motor kondansatörü enerji kesildikten sonra da yüklü kalabilir. Sökmeden önce uçlarını uygun bir dirençle (ör. birkaç kΩ, birkaç W) boşalt; tornavidayla kısa devre ederek boşaltma — ark ve kıvılcım hem gözüne hem kondansatöre zarar verir.' },
+        {
+          checklist: {
+            id: 'ucfaz-devreye',
+            title: 'Motoru ilk kez çalıştırma',
+            items: [
+              'Etiketin fotoğrafı çekildi; gerilim ve bağlantı (Y ya da Δ) şebekeye uygun.',
+              'Köprüler doğru, pabuçlar torklu, PE bağlı, kapak ve rakor kapalı.',
+              'Sargı–gövde yalıtım direnci ölçüldü (en az 1 MΩ).',
+              'Mil elle dönüyor; kaplin ve kayış koruyucusu takılı, çevrede kimse yok.',
+              'Giriş gerilimleri: üç faz arası yaklaşık 400 V ve birbirine yakın.',
+              'Kısa bir “tık”la yön kontrol edildi (ters dönmesi yasak makinede kaplin ayrıkken).',
+              'Kalkış süresi ve sesi normal; koruma açmadı.',
+              'Yükte üç fazın akımı ölçüldü: etiket akımını aşmıyor, birbirine yakın.',
+              'Stop, acil stop ve termik test butonu motoru durdurdu.',
+              'Yarım saat sonra gövde ve klemens sıcaklığına bakıldı; değerler yazıldı.',
+            ],
+          },
+        },
         { box: 'mistake', title: '“Kalkmıyor, iterek çalıştırdım”', text: 'Uğuldayıp kalkmayan tek fazlı motoru elle döndürerek çalıştırmak, arızalı kondansatör ya da kalkış anahtarını gizler; motor her kalkışta zorlanır ve sargı yanar. Kondansatörü kapasite ölçen multimetreyle ölç, değer etiketin %10 kadar altına düşmüşse değiştir.' },
       ],
     },
@@ -649,21 +866,54 @@ export default {
           },
         },
         { h: 'Reaktif güç ve kompanzasyon' },
-        { p: 'Motorlar manyetik alan oluşturmak için şebekeden **reaktif güç** (kVAr) çeker. Reaktif güç iş yapmaz ama kablolarda, trafoda akım olarak dolaşır, kayıp ve gerilim düşümü yaratır; cos φ düşer. Sanayi ve ticari aboneliklerde endüktif ve kapasitif reaktif tüketimin aktif tüketime oranı belirli sınırları aşarsa reaktif bedel faturalanır; sınır oranları ve hangi abonelerin kapsamda olduğu için **yürürlükteki mevzuatın ve dağıtım şirketinin güncel uygulamasını kontrol et**.' },
+        { p: 'Motorlar manyetik alan oluşturmak için şebekeden **reaktif güç** (kVAr) çeker. Reaktif güç iş yapmaz ama kablolarda, trafoda akım olarak dolaşır, kayıp ve gerilim düşümü yaratır; cos φ düşer. Sanayi ve ticari aboneliklerde endüktif ve kapasitif reaktif tüketimin aktif tüketime oranı belirli sınırları aşarsa reaktif bedel faturalanır; sınır aşılınca yalnız aşan kısım değil, o tür reaktif tüketimin tamamı bedellendirilir.' },
+        {
+          table: {
+            head: ['Bağlantı', 'Endüktif sınır (kVArh / kWh)', 'Kapasitif sınır (kVArh / kWh)', 'Endüktif sınırın karşılığı'],
+            rows: [
+              ['50 kVA ve üstü', 'en çok %20', 'en çok %15', `cos φ ≈ ${fmt(Math.cos(Math.atan(0.2)), 2)} ve üstü`],
+              ['50 kVA altı', 'en çok %33', 'en çok %20', `cos φ ≈ ${fmt(Math.cos(Math.atan(0.33)), 2)} ve üstü`],
+              ['Tek fazlı ve 15 kW’a kadar aboneler', 'kapsam dışı', 'kapsam dışı', '—'],
+            ],
+          },
+        },
+        { p: `Oranlar bir faturalama dönemindeki toplam tüketime göre hesaplanır; güncel EPDK tarifesini ve dağıtım şirketinin uygulamasını kontrol et. Tablodan çıkan önemli sonuç: “cos φ 0,95 yeter” sözü 50 kVA üstünde **yanlıştır**. cos φ 0,95’te endüktif oran %${fmt(C_R95, 0)}’tür, %20 sınırını aşar.` },
         { p: 'Çözüm, yükün yanına kondansatör bağlayıp reaktif gücü yerinde üretmektir (**kompanzasyon**). Üç yol vardır: tek tek motorun klemensine sabit kondansatör (bireysel), bir grup yükün panosuna (grup) ya da ana panoya reaktif güç rölesiyle kademe kademe devreye giren kondansatör grupları (merkezi, otomatik). Konut abonelerinde genelde kompanzasyon gerekmez.' },
         { formula: 'Q<sub>c</sub> = P · (tan φ<sub>1</sub> − tan φ<sub>2</sub>)', where: 'P: aktif güç (kW), φ1: mevcut, φ2: hedef güç katsayısı açısı; Q c: gereken kondansatör gücü (kVAr).' },
         {
           example: {
             title: 'Kompanzasyon kondansatörü hesabı',
-            q: `Bir atölyenin ortalama aktif yükü ${C.P} kW, cos φ ${fmt(C.c1, 2)}. Güç katsayısını ${fmt(C.c2, 2)}’e çıkarmak için kaç kVAr kondansatör gerekir? Akım ne kadar azalır?`,
+            q: `Bir atölyenin ortalama aktif yükü ${C.P} kW, cos φ ${fmt(C.c1, 2)}. Kurulu gücü 50 kVA’nın üstünde, yani endüktif oran %20’yi aşmamalı. Payı da düşünüp güç katsayısını ${fmt(C.c2, 2)}’a çıkarmak için kaç kVAr kondansatör gerekir? Akım ne kadar azalır?`,
             given: [`P = ${C.P} kW`, `cos φ1 = ${fmt(C.c1, 2)}`, `cos φ2 = ${fmt(C.c2, 2)}`, 'U = 400 V'],
             steps: [
               `tan φ1 = tan(arccos ${fmt(C.c1, 2)}) = ${fmt(C_T1, 3)}; tan φ2 = tan(arccos ${fmt(C.c2, 2)}) = ${fmt(C_T2, 3)}.`,
-              `Q c = ${C.P} × (${fmt(C_T1, 3)} − ${fmt(C_T2, 3)}) = **${fmt(C_Q, 1)} kVAr** → bir üst standart kademe: **${C_QS} kVAr**.`,
+              `Şimdiki endüktif oran tan φ1 = %${fmt(C_R1, 0)}: sınırın çok üstünde.`,
+              `Q c = ${C.P} × (${fmt(C_T1, 3)} − ${fmt(C_T2, 3)}) = **${fmt(C_Q, 1)} kVAr** → bir üst kademe toplamı: **${C_QS} kVAr**. Bununla kalan endüktif oran ≈ %${fmt(C_R2, 0)}.`,
               `Görünür güç ${fmt(C_S1, 1)} kVA’dan ${fmt(C_S2, 1)} kVA’ya iner; hat akımı ${fmt(C_I1, 1)} A’den ${fmt(C_I2, 1)} A’e düşer.`,
               `${C_QS} kVAr’lık üç fazlı kondansatörün akımı I = ${C_QS * 1000} / (1,732 × 400) = ${fmt(C_IC, 1)} A; üçgen bağlı bankta faz başına kapasite ≈ ${fmt(C_UF, 0)} µF.`,
             ],
-            result: `≈ ${C_QS} kVAr; kademeli (ör. 5 + 10 + 15 kVAr) otomatik kompanzasyon panosuyla yük değiştikçe devreye girecek şekilde kurulur.`,
+            result: `≈ ${C_QS} kVAr; kademeli (ör. 5 + 10 + 10 + 15 kVAr) otomatik kompanzasyon panosuyla yük değiştikçe devreye girecek şekilde kurulur.`,
+          },
+        },
+        {
+          calc: {
+            title: 'Reaktif oran denetimi (faturadaki endekslerle)',
+            inputs: [
+              { k: 'a', label: 'Aktif tüketim', v: 12000, unit: 'kWh' },
+              { k: 'e', label: 'Endüktif', v: 3000, unit: 'kVArh' },
+              { k: 'c', label: 'Kapasitif', v: 600, unit: 'kVArh' },
+              { k: 's', label: 'Bağlantı', v: 1, options: [[1, '50 kVA ve üstü'], [2, '50 kVA altı']] },
+              { k: 'h', label: 'Aylık çalışma', v: 240, unit: 'saat' },
+            ],
+            out: (v) => {
+              const [a, e, c, h] = ['a', 'e', 'c', 'h'].map((x) => Number(v[x]));
+              if (!(a > 0) || !(e >= 0) || !(c >= 0) || !(h > 0)) return 'Aktif tüketim ve saat sıfırdan büyük, reaktif değerler sıfır ya da pozitif olmalı.';
+              const [le, lc] = Number(v.s) === 1 ? [20, 15] : [33, 20];
+              const re = (e / a) * 100;
+              const rc = (c / a) * 100;
+              const q = Math.max(0, e - (a * le) / 100) / h;
+              return `Endüktif **%${fmt(re, 1)}** (sınır %${le}) ${re > le ? `→ **aşıyor**; çalışma saatlerinde ortalama en az ${fmt(q, 1)} kVAr eksik` : '→ uygun'} · kapasitif **%${fmt(rc, 1)}** (sınır %${lc}) ${rc > lc ? '→ **aşıyor**; kademeler geç bırakıyor ya da uzun kablo, LED ve UPS yükü kapasitif' : '→ uygun'}. Güncel tarifeyi kontrol et.`;
+            },
           },
         },
         { list: [
@@ -689,7 +939,9 @@ export default {
           'Mühürleme: start’a paralel K1 13-14; stop’lar seri, start’lar paralel. Elektrik gelince motor kendiliğinden kalkmaz.',
           `Yıldız-üçgen kalkış akımını ve momentini 1/3’e düşürür (~${fmt(YD_K)} In); termik sargı hattındaysa ayar In/√3.`,
           'VFD: blendajlı kablo, 360° topraklama, gerekirse B tipi RCD; çıkışta kontaktörle anahtarlama yapılmaz.',
-          'Kompanzasyon: Q c = P·(tan φ1 − tan φ2); motor klemensindeki kondansatör boştaki reaktif gücü aşmamalı.',
+          'Kompanzasyon: Q c = P·(tan φ1 − tan φ2); motor klemensindeki kondansatör boştaki reaktif gücü aşmamalı. 50 kVA üstünde endüktif oran en çok %20, kapasitif en çok %15.',
+          `Motor hattında toplam gerilim düşümü yapı bağlantı kutusundan motora en çok %${DU_M}; kalkıştaki düşümü ayrıca hesapla.`,
+          'Otomatik çalışan pompa kendiliğinden kalkar: bakımda seçici şalter yetmez, ana şalter kilitlenir.',
         ] },
         { check: [
           { q: 'Etiketi “Δ/Y 230/400 V” olan bir motoru 400 V şebekede nasıl bağlarsın? Neden?', a: 'Yıldız. Sargı 230 V’luktur; yıldızda her sargı 400/√3 = 230 V görür. Üçgen bağlarsan sargı 400 V görür ve yanar.' },
@@ -701,9 +953,27 @@ export default {
           { q: 'Termik röle kısa devreye karşı korur mu?', a: 'Hayır. Yalnız aşırı yüke (ve faz kopmasına) karşı korur; kısa devre koruması sigorta, MCB ya da motor koruma şalterinin manyetik açmasıyla yapılır.' },
           { q: 'Frekans konvertörlü motorda 30 mA A tipi RCD sık açıyor ya da hiç açmıyor; ne düşünürsün?', a: 'Sürücünün yüksek frekanslı kaçak akımı anlamsız açmaya, DC kaçak akım ise A tipinin körleşmesine yol açabilir. Üreticinin önerisine göre B tipi (gerekirse uygun duyarlılıkta) RCD, EMC filtresi ve blendaj bağlantısı kontrol edilir.' },
           { q: 'Sargı dirençleri 2,10 Ω, 2,12 Ω ve 2,45 Ω ölçüldü. Yorumun?', a: 'Üçüncü sargı diğerlerinden ~%16 farklı; %5 sınırının çok üstünde. İç bağlantı ya da sipir arızası şüphesi; motor sargı atölyesine gönderilir.' },
-          { q: `${C.P} kW yükte cos φ’yi ${fmt(C.c1, 2)}’ten ${fmt(C.c2, 2)}’e çıkarmak için kaç kVAr gerekir?`, a: `Q c = ${C.P} × (${fmt(C_T1, 3)} − ${fmt(C_T2, 3)}) ≈ ${fmt(C_Q, 1)} kVAr; pratikte ${C_QS} kVAr kademeli.` },
+          { q: `${C.P} kW yükte cos φ’yi ${fmt(C.c1, 2)}’ten ${fmt(C.c2, 2)}’a çıkarmak için kaç kVAr gerekir?`, a: `Q c = ${C.P} × (${fmt(C_T1, 3)} − ${fmt(C_T2, 3)}) ≈ ${fmt(C_Q, 1)} kVAr; pratikte ${C_QS} kVAr kademeli.` },
         ] },
       ],
     },
+  ],
+  quiz: [
+    soru(2, 'Etiketi Δ/Y 400/690 V olan motor 400 V şebekeye nasıl bağlanır?', 'Üçgen; sargı 400 V’luktur', ['Yıldız; sargı 230 V’luktur', 'Yıldız; büyük gerilim yıldızındır', 'Bağlanamaz; 690 V şebeke gerekir'], 'Küçük değer üçgenin gerilimidir. 400 V şebekede üçgen bağlanınca her sargı kendi anma gerilimini görür.'),
+    soru(0, '5,5 kW, 400 V, cos φ 0,85, verim %88 motorun anma akımı yaklaşık kaç amperdir?', `${fmt(q1)} A`, [`${fmt(q1 * SQ3)} A`, `${fmt(q1 * 0.88)} A`, `${fmt(q1 * 0.85 * 0.88)} A`], `I = 5500 / (1,732 × 400 × 0,85 × 0,88) = ${fmt(q1)} A. √3’ü unutan ${fmt(q1 * SQ3)} A, verimi unutan ${fmt(q1 * 0.88)} A bulur.`),
+    soru(3, '6 kutuplu bir motor 50 Hz’de 960 d/d dönüyor. Kayması kaçtır?', '%4', ['%36', '%0,4', '%20'], '6 kutup 3 kutup çiftidir: n = 60 × 50 / 3 = 1000 d/d. s = (1000 − 960) / 1000 = %4.'),
+    soru(1, 'Start’a basınca motor çalışıyor, butonu bırakınca duruyor. İlk bakacağın yer neresi?', 'K1’in 13-14 yardımcı kontağı ve telleri', ['Termiğin 95-96 kontağı', 'Kumanda sigortası F3', 'Motorun yıldız köprüsü'], 'Start basılıyken çalıştığına göre F3, 95-96, stop ve bobin sağlamdır. Eksik olan, start’a paralel mühürleme yoludur.'),
+    soru(2, 'İleri-geri devresinde K1 bobininin yoluna hangi kontak seri bağlanır?', 'K2’nin NC kontağı (21-22)', ['K1’in NC kontağı (21-22)', 'K2’nin NO kontağı (13-14)', 'Termiğin NO kontağı (97-98)'], 'K2 çekiliyken kendi NC’si açılır ve K1’in yolunu keser. K1’in kendi NC’si konursa kontaktör titrer.'),
+    soru(0, 'Termik röle neye karşı koruma sağlamaz?', 'Kısa devreye', ['Uzun süren aşırı yüke', 'Bir fazın kopmasına', 'Sıkışan pompanın çektiği akıma'], 'Bimetal yavaş ısınır. Kısa devreyi önündeki sigorta, MCB ya da motor koruma şalterinin manyetik açması keser.'),
+    soru(3, 'Etiket akımı 22 A olan motora yıldız-üçgen yol veriliyor; termik K1’in altında. Ayar kaç amper olur?', `${fmt(22 / SQ3)} A`, ['22,0 A', `${fmt(22 * SQ3)} A`, `${fmt(22 / 3)} A`], `Termik sargı akımını görür: 22 / 1,732 = ${fmt(22 / SQ3)} A. 22 A’e ayarlanırsa motor aşırı yükte korunmaz.`),
+    soru(1, 'Yıldız-üçgen yol verme hangi yük için uygun değildir?', 'Dolu kalkan konveyör', ['Vanası kısık santrifüj pompa', 'Fan', 'Boşta kalkan testere'], 'Yıldızda kalkış momenti üçte bire düşer. Yükle kalkan makine hızlanamaz, üçgene geçişte akım darbesi büyür.'),
+    soru(2, '15 A çeken üç fazlı motor, 50 m uzakta, 2,5 mm² bakır, cos φ 0,85. Motor hattındaki gerilim düşümü yaklaşık yüzde kaçtır?', `%${fmt(q2, 1)}`, [`%${fmt(q2 / SQ3, 1)}`, `%${fmt(q2 * 2, 1)}`, `%${fmt(q2 / 2.5, 1)}`], `ΔU% = 1,732 × 15 × 50 × 0,85 / (56 × 2,5 × 400) × 100 = %${fmt(q2, 1)}. Üç fazda uzunluk tek yön alınır; 2 ile çarpan %${fmt(q2 * 2, 1)}, √3’ü unutan %${fmt(q2 / SQ3, 1)} bulur.`),
+    soru(0, 'Üç fazlı motorun dönüş yönünü değiştirmek için ne yaparsın?', 'İki fazın yerini değiştirirsin', ['Üç fazı birer sıra kaydırırsın', 'Nötr ile bir fazı değiştirirsin', 'Yıldız köprüsünü üçgene çevirirsin'], 'Üçünü birden kaydırmak faz sırasını değiştirmez, yön aynı kalır. Köprüyü değiştirmek sargı gerilimini değiştirir, motoru yakabilir.'),
+    soru(3, 'Kurulu gücü 80 kVA olan atölyenin aylık tüketimi 10 000 kWh aktif, 2400 kVArh endüktif, 900 kVArh kapasitif. Sonuç nedir?', 'Endüktif sınır aşılmış; kapasitif uygun', ['İkisi de sınırın altında', 'Kapasitif sınır aşılmış; endüktif uygun', 'İki sınır da aşılmış'], 'Endüktif oran %24, sınır %20. Kapasitif oran %9, sınır %15. 50 kVA altı olsaydı endüktif sınır %33 olurdu.'),
+    soru(1, 'Üç fazlı girişli frekans konvertörünün önüne kaçak akım rölesi gerekiyorsa hangi tip düşünülür?', 'B tipi', ['AC tipi', 'A tipi', 'F tipi'], 'Üç fazlı doğrultucuda toprak hatası düz akım bileşeni taşır; A ve F tipi körleşebilir. Üreticinin belgesine de bak.'),
+    soru(2, 'Sürücü ile motor arasındaki blendajlı kablonun blendajı nasıl bağlanır?', 'İki uçta, kelepçeyle çepeçevre PE’ye', ['Yalnız motor tarafında, burularak', 'Hiç bağlanmaz; yalıtılır', 'Yalnız pano tarafında, ince bir telle nötre'], 'Yüksek frekanslı akım için geniş yüzeyli, kısa bağlantı gerekir. Burulmuş “domuz kuyruğu” bu işi görmez.'),
+    soru(0, 'Pompa “otomatik” konumda ve duruyor. Klemens kutusunu açmadan önce ne yaparsın?', 'Ana şalteri indirir, kilitler, gerilim yokluğunu ölçersin', ['Seçici şalteri 0’a alman yeter', 'Stop butonuna basıp hemen açarsın', 'Şamandırayı elinle kaldırırsın'], 'Seçici şalter ve stop yalnız kumandayı keser; motor klemensine giden devre ayrılmış sayılmaz, biri şalteri geri çevirebilir.'),
+    soru(3, 'Kontaktör çekti ama motor uğulduyor ve dönmüyor. En olası sebep nedir?', 'Fazlardan biri motora gelmiyor', ['Mühürleme kontağı açık', 'Kumanda sigortası atmış', 'Sinyal lambası yanmış'], 'İki fazla kalan motor döner alan üretemez ve büyük akım çeker. Hemen durdur; sigorta, ana kontak ve klemensleri kontrol et.'),
+    soru(1, '4 kW, 1440 d/d motorun mil momenti yaklaşık kaç N·m’dir?', `${fmt((9550 * 4) / 1440)} N·m`, [`${fmt((9550 * 4) / 1500 / SQ3)} N·m`, `${fmt((955 * 4) / 1440)} N·m`, `${fmt((9550 * 4) / 2880)} N·m`], `M = 9550 × 4 / 1440 = ${fmt((9550 * 4) / 1440)} N·m. Devir kutup sayısına göre etiketten alınır; 2880 d/d iki kutuplu motorundur.`),
   ],
 };

@@ -1,7 +1,8 @@
 // Kapaklar: 32 ders/soru seviyesi, 17 El Kitabı bölümü, 8 araç. Anahtarlar LEVELS.n, CHAPTERS.id ve araç adlarıdır.
 import { THREE, P, C, G, at, rb, bx, cy, cz, cx, sp, tube, rod, scr, pr, txt, lit, puff, norm } from './kit.js';
-import { bulb, phone, solarPanel } from './devices.js';
+import { bulb, phone, solarPanel, DEVICES } from './devices.js';
 import * as Q from './props.js';
+import { MATERIALS } from './materials.js';
 import { buildRobot } from '../../src/ui/robot-world.js';
 import { buildDroneModel } from '../../src/ui/drone-scene.js';
 import { PRESETS } from '../../src/drone/catalog.js';
@@ -103,6 +104,10 @@ export const HANDBOOK = {
   topraklama: () => ({ o: Q.groundRod(), dir: [0.15, 0.3, 1], ground: false }),
   konut: () => ({ o: Q.house(), dir: [0.55, 0.42, 1], ground: false }),
   baglantilar: () => ({ o: row([[Q.switchPlate(), 9, { ry: 0.3 }], [Q.socketPlate(), 9, { ry: 0.05, z: 1 }], [bulb(), 11, { z: -1 }]], 1), dir: [0.1, 0.22, 1] }),
+  uygulama: () => ({ o: row([[MATERIALS['toprakli-priz']().o, 17, { ry: 0.12 }], [at(Q.screwdriver(C.red), 0, 0.8, 0, 0, 0.5), 13, { z: 6, gap: -7 }]], 0.4), dir: [0.08, 0.4, 1] }),
+  cihazlar: () => ({ o: G(at(norm(DEVICES.klima().o, 17), 4, 7.6, -4), at(norm(DEVICES['camasir-makinesi']().o, 12.5), -8.6, 0, 0, 0, 0.3), at(norm(DEVICES['induksiyon-ocak']().o, 14), 5, 0, 3.4, 0, -0.22)), dir: [0.1, 0.36, 1] }),
+  otomasyon: () => ({ o: row([[MATERIALS.plc().o, 18, { ry: 0.2 }], [MATERIALS['buton-kutusu']().o, 9.5, { z: 4, ry: -0.3 }]], 0.2), dir: [0.12, 0.3, 1] }),
+  sanayi: () => ({ o: row([[MATERIALS['asenkron-motor']().o, 15, { ry: 0.1 }], [MATERIALS.mccb().o, 9.5, { z: 3, ry: -0.2 }], [MATERIALS['frekans-konvertoru']().o, 11, { z: 1, ry: -0.3 }]], 0.3), dir: [0.12, 0.34, 1] }),
   pano: () => ({ o: Q.panel(), dir: [0.3, 0.16, 1] }),
   ucfaz: () => ({ o: row([[Q.motor(), 16, { ry: 0.3 }], [part('contactor'), 8.4, { z: 3.6, ry: -0.3 }]], 0.2), dir: [0.12, 0.4, 1] }),
   aydinlatma: () => ({ o: row([[Q.spotlights(), 17, { y: 0 }], [bulb(), 9, { z: 4 }]], 0.2), dir: [0.2, -0.06, 1], ground: false }),

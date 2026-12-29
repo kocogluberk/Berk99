@@ -3,15 +3,30 @@ import { THREE } from './kit.js';
 import { shoot, down, OUT_W, OUT_H } from './stage.js';
 import { DEVICES } from './devices.js';
 import { LEVELS, HANDBOOK, TOOLS } from './covers.js';
+import { MATERIALS } from './materials.js';
 import * as Q from './props.js';
 import { allParts } from '../../src/parts/index.js';
 import { RepairSim } from '../../src/ui/repair-sim.js';
 
 const jobs = {};
-for (const [pre, set] of [['dev', DEVICES], ['lvl', LEVELS], ['hb', HANDBOOK], ['tool', TOOLS]])
+/** El Kitabı malzeme görselleri en çok 24 KB: büyükse düşük nitelikle yeniden kodla */
+async function hafiflet(url, max = 24 * 1024) {
+  if (url.length * 0.75 <= max) return url;
+  const im = new Image();
+  im.src = url;
+  await im.decode();
+  const c = document.createElement('canvas');
+  c.width = im.width;
+  c.height = im.height;
+  c.getContext('2d').drawImage(im, 0, 0);
+  let out = url;
+  for (let q = 0.8; out.length * 0.75 > max && q > 0.4; q -= 0.05) out = c.toDataURL('image/webp', q);
+  return out;
+}
+for (const [pre, set] of [['dev', DEVICES], ['lvl', LEVELS], ['hb', HANDBOOK], ['tool', TOOLS], ['mz', MATERIALS]])
   for (const k of Object.keys(set)) jobs[`${pre}-${k}`] = async () => {
     const d = set[k]();
-    return shoot(d.o, d);
+    return pre === 'mz' ? hafiflet(shoot(d.o, d)) : shoot(d.o, d);
   };
 
 // Tamir: 3B tezgâhın kendisi, arızanın göründüğü adım (adım, kamera, alet ve ölçü aleti kalsın mı)

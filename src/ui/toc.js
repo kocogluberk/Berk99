@@ -12,8 +12,9 @@ export function currentSection(tops, line) {
 /**
  * @param nav içindekiler öğesi (düğmeleri sırayla bölümlere karşılık gelir)
  * @param targets bölüm öğeleri (düğmelerle aynı sırada)
+ * @param onChange okunan bölüm değişince (sıra)
  */
-export function spyToc(nav, targets) {
+export function spyToc(nav, targets, onChange) {
   const btns = [...nav.querySelectorAll('button')];
   const list = targets.filter(Boolean);
   if (!btns.length || btns.length !== list.length) return;
@@ -28,6 +29,7 @@ export function spyToc(nav, targets) {
     const k = currentSection(list.map((el) => el.getBoundingClientRect().top), 160);
     if (k === last) return;
     last = k;
+    onChange?.(k);
     btns.forEach((b, i) => {
       b.classList.toggle('on', i === k);
       if (i === k) b.setAttribute('aria-current', 'true');
@@ -35,7 +37,7 @@ export function spyToc(nav, targets) {
     });
     // şerit kendi içinde kayıyorsa işaretli başlık görünür kalsın (sayfayı kaydırmadan)
     const b = btns[k];
-    if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - nav.offsetLeft - 20;
+    if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = k ? b.offsetLeft - nav.offsetLeft - 20 : 0;
     if (nav.scrollHeight > nav.clientHeight + 4) nav.scrollTop = b.offsetTop - nav.offsetTop - nav.clientHeight / 2;
   };
   const onScroll = () => {

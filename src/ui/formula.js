@@ -340,9 +340,19 @@ function segment(seg) {
   return `<span class="fx-eq">${render(tokenize(s))}</span>`;
 }
 
+// Metinde etiketle yazılmış simgeler: I<sub>k</sub> → I_(k), <br> → yeni satır
+function untag(s) {
+  let t = String(s).replace(/<br\s*\/?>/g, '\n').replace(/<\/?(b|i|em|strong)>/g, '');
+  for (let p = ''; p !== t; ) {
+    p = t;
+    t = t.replace(/<(sub|sup)>([^<]*)<\/\1>/g, (_, k, x) => `${k === 'sub' ? '_' : '^'}(${x})`);
+  }
+  return t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+
 /** Formül bloğu → HTML */
 export function formulaHTML(src) {
-  return String(src)
+  return untag(src)
     .split('\n')
     .map((line) => {
       const segs = [];

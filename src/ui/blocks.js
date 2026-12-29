@@ -54,6 +54,8 @@ export const BOX = {
 
 /** Blok dizisini HTML'e çevirir. idp: başlık kimliği öneki (içindekiler bağlantıları için). */
 /** Şeklin köşesindeki yazdır düğmesi (tıklamayı main.js dinler; baskı ve PDF'te gizli) */
+/** Ek blok türleri: { ad: (blok, sıra) → HTML }. El Kitabı kontrol listesi, malzeme galerisi ve canlı şemayı burada kaydeder. */
+export const EXTRA_BLOCKS = {};
 export const FIG_PRINT = '<button type="button" class="fig-print" title="Grafiği yazdır" aria-label="Grafiği yazdır">' + ICON.print + '</button>';
 
 export function blocksHTML(blocks, seen = new Set(), idp = 'ls-h') {
@@ -86,6 +88,7 @@ export function blocksHTML(blocks, seen = new Set(), idp = 'ls-h') {
               : `<label>${esc(p.label)}<span><input type="number" step="any" data-k="${p.k}" value="${p.v}"/> ${esc(p.unit || '')}</span></label>`,
           )
           .join('')}</div><div class="ls-calc-out"></div></div>`;
+      for (const k in EXTRA_BLOCKS) if (b[k]) return EXTRA_BLOCKS[k](b, i);
       return '';
     })
     .join('');

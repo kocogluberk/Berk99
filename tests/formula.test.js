@@ -17,7 +17,15 @@ test('kesir, kök, alt/üst simge', () => {
   assert.equal(inline('V_T ve e^(−t/τ)'), 'V<sub>T</sub> ve e<sup>−t/τ</sup>');
 });
 
-test('bütün ders, soru bankası, el kitabı ve formül kartı formüllerinde karakter kaybı yok', async () => {
+test('etiketle yazılmış simgeler formülde düz yazı görünmez', () => {
+  const h = formulaHTML('I<sub>k</sub> = U<sub>0</sub> / Z<sub>s</sub>');
+  assert.doesNotMatch(h, /&lt;/);
+  assert.equal((h.match(/<sub>/g) || []).length, 3);
+  assert.doesNotMatch(formulaHTML('L = L<sub>0</sub> · 2<sup>(T<sub>r</sub> − T<sub>a</sub>) / 10</sup>'), /&lt;/, 'iç içe etiket');
+  assert.equal((formulaHTML('S ≤ 16 → S<sub>PE</sub> = S<br>16 &lt; S').match(/fx-row/g) || []).length, 2);
+});
+
+test('bütün ders, soru bankası, el kitabı, tamir ve formül kartı formüllerinde karakter kaybı yok', async () => {
   const all = [];
   const walk = (o) => {
     if (!o || typeof o !== 'object') return;
@@ -30,9 +38,12 @@ test('bütün ders, soru bankası, el kitabı ve formül kartı formüllerinde k
   }
   const { loadAll } = await import('../src/handbook/index.js');
   for (const [, d] of await loadAll()) walk(d);
+  const { FAULTS, loadFault } = await import('../src/repair/index.js');
+  for (const f of FAULTS) walk(await loadFault(f.id));
   const { FORMULAS } = await import('../src/lessons/glossary.js');
   for (const f of FORMULAS) all.push(f.f);
   assert.ok(all.length > 700, `formül sayısı ${all.length}`);
-  const bad = all.filter((f) => norm(formulaHTML(f).replace(/<[^>]+>/g, '')) !== norm(f));
+  const bad = all.filter((f) => norm(formulaHTML(f).replace(/<[^>]+>/g, '')) !== norm(f.replace(/<\/?(sub|sup|b|br|i|em)\b[^>]*>/g, '')));
   assert.deepEqual(bad, []);
+  assert.deepEqual(all.filter((f) => /&lt;\/?[a-z]/.test(formulaHTML(f))), [], 'formülde görünen HTML etiketi');
 });

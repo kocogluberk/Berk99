@@ -1,8 +1,18 @@
 // Elektrikçinin El Kitabı — Mevzuat, meslek ve iş yönetimi
-import { svg, text, small, arrow, box, jbox, socket, lamp } from './draw.js';
+import { svg, wire, text, small, arrow, box, jbox, socket, lamp } from './draw.js';
 
 const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
 const up = (v, step = 1) => Math.ceil(v / step - 1e-9) * step;
+const kW = (v) => Math.round(v).toString().replace(/\B(?=(\d{3})+$)/g, '.');
+
+// ---------------------------------------------------------------- Fen adamları: yetki sınırları (RG 20.01.2026 / 33143)
+const YETKI = {
+  teknisyen: { ad: 'teknisyen grubu', yapim: 1000, proje: 30 },
+  tekniker: { ad: 'tekniker', yapim: 2000, proje: 50 },
+};
+// Örnek apartman: kurulu güç
+const BINA = { n: 12, kw: 8, ortak: 20 };
+BINA.P = BINA.n * BINA.kw + BINA.ortak;
 
 // ---------------------------------------------------------------- Örnek 1: priz linyesi metrajı (tek oda)
 const M1 = (() => {
@@ -40,13 +50,14 @@ const M2 = (() => {
   const pp = 0.5; // pano ucu payı
   const pl = 0.3; // armatür ucu payı
   const pa = 0.15; // anahtar kutusu payı
-  const faz = linye + pp + pb + (rAn + pb + pa); // pano→buat→anahtar
+  const linyeTek = linye + pp + pb; // pano→buat, bir renk (2,5 mm²)
+  const faz = rAn + pb + pa; // buat→anahtar
   const donus = rAn + pa + pb + (rLm + pb + pl); // anahtar→buat→lamba
-  const mavi = linye + pp + pb + (rLm + pb + pl);
-  const sy = mavi;
+  const mavi = rLm + pb + pl; // buat→lamba (nötr; PE aynı)
   const fire = 0.1;
-  const kahve = (faz + donus) * (1 + fire);
-  return { H, buatH, anahtarH, linye, anYatay, lmYatay, rAn, rLm, faz, donus, mavi, sy, fire, kahve, maviF: mavi * (1 + fire), syF: sy * (1 + fire), toplam: kahve + 2 * mavi * (1 + fire) };
+  const k25 = 3 * linyeTek * (1 + fire);
+  const k15 = (faz + donus + 2 * mavi) * (1 + fire);
+  return { H, buatH, anahtarH, linye, anYatay, lmYatay, rAn, rLm, linyeTek, faz, donus, mavi, fire, k25, k15 };
 })();
 
 // ---------------------------------------------------------------- Örnek 3: 3+1 daire hızlı metraj (sorti ortalaması)
@@ -57,11 +68,12 @@ const M3 = (() => {
   const lAy = { n: 4, rota: 12 };
   const lPr = { n: 5, rota: 12 };
   const fire = 0.1;
-  const k15 = (ay.n * ay.rota + lAy.n * lAy.rota) * 3 * (1 + fire);
-  const k25 = (pr.n * pr.rota + lPr.n * lPr.rota + oz.n * oz.rota) * 3 * (1 + fire);
+  const k15 = ay.n * ay.rota * 3 * (1 + fire); // yalnız aydınlatma sortileri
+  const k25 = (lAy.n * lAy.rota + pr.n * pr.rota + lPr.n * lPr.rota + oz.n * oz.rota) * 3 * (1 + fire);
   const boru16 = (ay.n * ay.rota + pr.n * pr.rota) * 1.05;
   const boru20 = (lAy.n * lAy.rota + lPr.n * lPr.rota + oz.n * oz.rota) * 1.05;
-  return { ay, pr, oz, lAy, lPr, fire, k15, k25, boru16, boru20, renk15: up(k15 / 3, 5), renk25: up(k25 / 3, 5) };
+  const anahtar = 14;
+  return { ay, pr, oz, lAy, lPr, fire, k15, k25, boru16, boru20, anahtar, devre: lAy.n + lPr.n + oz.n, kutu: anahtar + pr.n + oz.n, renk15: up(k15 / 3, 5), renk25: up(k25 / 3, 5) };
 })();
 
 // ---------------------------------------------------------------- Örnek 4: işçilik (adam-saat) tahmini
@@ -137,8 +149,8 @@ const GANTT = (() => {
   const dy = 22;
   const rows = [
     ['Keşif, teklif, sipariş', 0, 0.6, 'biz'],
-    ['Kaba: boru, buat, kutu', 0.6, 1.4, 'biz'],
-    ['Sıva (sıvacı)', 1.8, 1.2, 'diger'],
+    ['Kaba: boru, buat, kutu', 0.6, 1.2, 'biz'],
+    ['Sıva (sıvacı)', 1.9, 0.9, 'diger'],
     ['Kablo çekme', 3.0, 0.8, 'biz'],
     ['Alçı, boya (boyacı)', 3.0, 1.6, 'diger'],
     ['Mutfak, banyo dolabı', 4.0, 0.8, 'diger'],
@@ -234,6 +246,24 @@ const KROKI = (() => {
   return svg(s, 520, 240);
 })();
 
+// ---------------------------------------------------------------- Şekil 4: kim nereye dokunur
+const SINIR = (() => {
+  let s = '';
+  const zone = (x, w, cls, t) => `<rect class="${cls}" x="${x}" y="30" width="${w}" height="126" rx="8"/>` + text(x + w / 2, 22, t);
+  s += zone(8, 176, 'hb-danger', 'dağıtım şirketi');
+  s += zone(192, 216, 'hb-fill', 'yetkili tesisatçı');
+  s += zone(416, 96, 'hb-zone', 'kullanıcı');
+  const b = (x, w, t, sub) => box(x, 62, w, 46) + text(x + w / 2, 82, t) + small(x + w / 2, 98, sub);
+  s += b(16, 68, 'Şebeke', 'kofra') + b(104, 72, 'Sayaç', 'mühürlü');
+  s += b(204, 88, 'Kolon', 'sayaç → daire') + b(312, 88, 'Pano', 'linye, sorti');
+  s += b(424, 80, 'Priz, lamba', 'fiş, ampul');
+  s += wire('L', [[84, 85], [104, 85]]) + wire('L', [[176, 85], [204, 85]]) + wire('L', [[292, 85], [312, 85]]) + wire('L', [[400, 85], [424, 85]]);
+  s += small(96, 130, 'mühür kırılmaz,') + small(96, 144, 'yazılı başvuru yapılır');
+  s += small(300, 130, 'yapım, onarım, ölçüm:') + small(300, 144, 'belge ve yetki sınırı içinde');
+  s += small(464, 130, 'RCD test') + small(464, 144, 'butonu');
+  return svg(s, 520, 168);
+})();
+
 const ASrows = AS.satir.map((r) => [r.ad, String(r.n), fmt(r.kaba, 2), fmt(r.kablo, 2), fmt(r.ince, 2), fmt(r.top, 1)]);
 
 export default {
@@ -264,6 +294,8 @@ export default {
               ['Elektrik Tesislerinde Topraklamalar Yönetmeliği', 'Topraklama sistemleri, eşpotansiyel, dokunma gerilimi', 'Temel topraklaması, pano PE barası, ölçüm'],
               ['Elektrik İç Tesisleri Proje Hazırlama Yönetmeliği', 'Projenin içeriği, çizim kuralları, hesaplar, kimin hazırlayacağı', 'Proje okuma, proje değişikliği, onay'],
               ['Elektrik Kuvvetli Akım Tesisleri Yönetmeliği', 'Kuvvetli akım tesislerinin genel güvenlik kuralları', 'Trafo, OG bağlantı, büyük tesisler'],
+              ['Elektrik ile İlgili Fen Adamlarının Yetki, Görev ve Sorumlulukları Hakkında Yönetmelik (2026)', 'Teknisyen, tekniker, teknik öğretmen ve usta hangi güce kadar iş yapar, proje çizer', 'Teklif vermeden önce: “bu bina benim sınırımda mı?”'],
+              ['Binaların Yangından Korunması Hakkında Yönetmelik (2007)', 'Yangın algılama, acil aydınlatma, kaçış yolu, kablo geçişleri', 'Ortak alan, işyeri, otopark. Yerine geçecek metin aşağıdaki kutuda'],
               ['İş sağlığı ve güvenliği mevzuatı', 'İşveren ve çalışanın yükümlülükleri, risk değerlendirmesi, eğitim', 'Şantiye, işyeri, ekip yönetimi'],
               ['Elektrik piyasası bağlantı ve tüketici mevzuatı (EPDK)', 'Şebekeye bağlantı, sayaç, abonelik, tüketici hakları', 'Sayaç başvurusu, güç artırımı, abonelik'],
               ['Yapı ve imar mevzuatı', 'Ruhsat, yapı denetimi, yapı kullanma izni (iskân)', 'Yeni bina, tadilat, kat ilavesi'],
@@ -282,6 +314,27 @@ export default {
           title: 'Güncel sürüm kuralı',
           text: 'Yönetmelikler ve standartlar zaman zaman değiştirilir, yerine yenisi çıkar ya da maddeleri düzeltilir. Bu kitap sana **hangi belgeye bakacağını** söyler; **kesin hükmü** her zaman yürürlükteki yönetmeliğin ve standardın **güncel sürümünden** kontrol et. Resmî Gazete, ilgili bakanlığın mevzuat sayfası, TSE ve meslek odaları güvenilir kaynaklardır. Forumda okunan “yönetmelik böyle diyor” sözünü kaynağını görmeden uygulama.',
         },
+        { h: 'Yönetmelik başka, standart başka söylüyorsa' },
+        {
+          p: 'Aynı konuda iki belge farklı sayı verebilir. Projede ve kabulde **yönetmelik bağlar**; standart daha gevşekse ona sığınamazsın, daha sıkıysa ona uymak seni yalnızca güçlendirir. En çok karıştırılanlar:',
+        },
+        {
+          table: {
+            head: ['Konu', 'Elektrik İç Tesisleri Yönetmeliği', 'TS HD 60364 / IEC 60364', 'Sahada'],
+            rows: [
+              ['Gerilim düşümü, aydınlatma', '%1,5', '%3', 'Hesabı %1,5 ile yap'],
+              ['Gerilim düşümü, priz', '%1,5', '%5', 'Hesabı %1,5 ile yap'],
+              ['Gerilim düşümü, motor', '%3', '%5', 'Hesabı %3 ile yap'],
+              ['Aydınlatma linyesi (bakır)', 'En az 2,5 mm²; sorti 1,5 mm²', 'Genel alt sınır 1,5 mm²', 'Linye 2,5 / sorti 1,5'],
+              ['30 mA RCD', 'Dairede 30 mA, ana girişte 300 mA', '32 A’e kadar prizler ve dış mekân devreleri', 'İkisini birlikte sağla: girişte seçici 300 mA, dairede 30 mA'],
+            ],
+          },
+        },
+        {
+          box: 'note',
+          title: 'Yangın yönetmeliği değişiyor: takvime yaz',
+          text: 'Yeni **Bina Yangın Yönetmeliği** 27.11.2026 tarihli ve 33443 sayılı Resmî Gazete’de yayımlandı; **1 Ocak 2028’de yürürlüğe girecek**. O güne kadar 2007 tarihli yönetmelik uygulanır. Elektrikçiyi en çok ilgilendiren yenilikler araç şarjı ve güneş enerjisinde: müstakil konut dışında ev tipi prizden araç şarjı yasak, araçların asansörle alındığı kapalı otoparkta şarj yok, kapalı otoparkta şarj ünitesi sayısı sınırlı. Bugün teklif verip 2028’de bitecek bir işte iki metni de aç. Ayrıntı **Özel yerler ve sistemler** bölümünde.',
+        },
         { h: 'Kim neyi düzenler, kim neyi kontrol eder?' },
         {
           table: {
@@ -295,7 +348,7 @@ export default {
               ['Yapı denetim kuruluşu', 'Ruhsatlı yapılarda uygulamanın projeye uygunluğunu denetler', 'Kaba ve ince işlerde kontrol, tutanak'],
               ['EMO (Elektrik Mühendisleri Odası)', 'Mühendislerin meslek odası; proje ve yetki belgeleri, meslek içi eğitim', 'Proje müellifi, yetki belgesi, eğitimler'],
               ['Milli Eğitim Bakanlığı', 'Mesleki eğitim: çıraklık, kalfalık, ustalık belgeleri', 'Usta olarak işyeri açma, çırak yetiştirme'],
-              ['MYK (Mesleki Yeterlilik Kurumu)', 'Ulusal yeterliliklere göre sınav ve mesleki yeterlilik belgesi', 'Bazı işlerde belge şartı'],
+              ['MYK (Mesleki Yeterlilik Kurumu)', 'Ulusal yeterliliklere göre sınav ve mesleki yeterlilik belgesi', 'Elektrik tesisatçılığında belge zorunlu (muafiyetler bir sonraki kısımda)'],
               ['Çalışma ve Sosyal Güvenlik Bakanlığı', 'İş sağlığı ve güvenliği mevzuatı ve denetimi', 'Ekip çalıştırıyorsan yükümlülüklerin'],
             ],
           },
@@ -327,30 +380,102 @@ export default {
           steps: [
             '**Çırak:** Bir ustanın yanında çalışarak ve mesleki eğitim merkezinde teorik ders alarak başlar. Bu dönemde iş “ustanın gözetiminde” yapılır; çırak tek başına gerilim altındaki bir tesise müdahale etmez.',
             '**Kalfa:** Çıraklık eğitimini ve sınavını başaran kalfalık belgesi alır. Kalfa işi bağımsız yürütmeye başlar ama işyeri açma ve çırak yetiştirme yetkisi ustalık belgesiyle gelir.',
-            '**Usta:** Ustalık sınavını geçen ustalık belgesi alır. Bu belge kendi adına işyeri açmanın ve çırak yetiştirmenin yolunu açar. Ustaöğreticilik için ayrıca eğitim gerekir.',
-            '**Mesleki yeterlilik belgesi (MYK):** Ulusal yeterliliklere göre yapılan teorik ve uygulamalı sınavla verilir. Bazı tehlikeli işlerde bu belge çalışmanın şartıdır; elektrik tesisatçılığının kapsamı ve geçerlilik koşulları için güncel listeyi kontrol et.',
+            '**Usta:** Ustalık sınavını geçen ustalık belgesi alır. Bu belge kendi adına işyeri açmanın yolunu açar. Çırak yetiştirmek için ayrıca **usta öğretici** belgesi gerekir.',
+            '**Mesleki yeterlilik belgesi (MYK):** Ulusal yeterliliklere göre yapılan teorik ve uygulamalı sınavla verilir. Elektrik tesisatçısı için bu belge artık isteğe bağlı değildir; ayrıntı aşağıda.',
           ],
+        },
+        { h: 'MYK belgesi: kimde olmak zorunda?' },
+        {
+          table: {
+            head: ['Durum', 'Ne gerekir'],
+            rows: [
+              ['Elektrik Tesisatçısı (Seviye 3, 4, 5) olarak çalışan', 'MYK belgesi **zorunlu**. Meslek 2021/1 sayılı tebliğle listeye girdi, geçiş süresi 2022’de doldu'],
+              ['3308 sayılı Kanun’a göre ustalık belgesi olan', 'MYK belgesinden muaf; ustalık belgesini yanında bulundur'],
+              ['İlgili alanda meslek lisesi ya da üniversite diploması olan', 'Muaf; diplomanın alanı işle örtüşmeli'],
+              ['İşletme Elektrik Bakımcısı (fabrika, tesis bakımı)', '2026/1 sayılı tebliğle listeye eklendi (RG 23.03.2026 / 33202); geçiş süresi **23.03.2027’de** bitiyor'],
+              ['Kalfa ya da belgesiz çalışan', 'Muafiyet listesinde değilse sınava girmeli; işveren belgesiz çalıştıramaz'],
+            ],
+          },
+        },
+        {
+          box: 'life',
+          title: 'Belge kimin derdi?',
+          text: 'Denetimde ilk soru “bu işi kim yapıyor, belgesi nerede?” olur ve cevap verecek olan **işverendir**. Yanına yevmiyeli bir usta alıyorsan işe başlamadan belgesinin fotoğrafını iste, geçerlilik tarihine bak. Belgenin süresi dolar ve yenilenir; tarihini kendi takvimine yaz.',
         },
         { h: 'Okul yolu: teknisyen, tekniker, mühendis' },
         {
           table: {
             head: ['Unvan', 'Eğitim', 'Tipik görev', 'Not'],
             rows: [
-              ['Elektrik teknisyeni', 'Mesleki ve teknik Anadolu lisesi', 'Uygulama, montaj, bakım, arıza', 'Yetkileri ilgili yönetmelikle sınırlıdır'],
-              ['Elektrik teknikeri', 'Meslek yüksekokulu (ön lisans)', 'Uygulama, işletme, belirli sınırlarda proje', 'Proje yetkisinin sınırı güç ve tesis türüne bağlıdır'],
+              ['Elektrik teknisyeni', 'Mesleki ve teknik Anadolu lisesi', 'Uygulama, montaj, bakım, arıza, küçük proje', 'Güç sınırı aşağıdaki tabloda'],
+              ['Elektrik teknikeri', 'Meslek yüksekokulu (ön lisans)', 'Uygulama, işletme, sınırlı proje', 'Güç sınırı aşağıdaki tabloda'],
               ['Elektrik mühendisi', 'Lisans (elektrik, elektrik-elektronik)', 'Proje, hesap, onay, kontrol, işletme sorumluluğu', 'EMO üyeliği ve ilgili yetki belgeleri gerekir'],
-              ['Usta (mesleki eğitim)', 'Çıraklık-kalfalık-ustalık', 'Tesisat uygulaması, işyeri açma', 'Proje müellifi değildir'],
+              ['Usta (mesleki eğitim)', 'Çıraklık-kalfalık-ustalık', 'Tesisat uygulaması, işyeri açma', 'Yetkide teknisyen grubuyla birlikte değerlendirilir; proje için ayrıca en az lise mezuniyeti aranır'],
+            ],
+          },
+        },
+        { h: 'Yetki sınırları: hangi binada iş yapabilirsin?' },
+        {
+          p: 'Mühendis dışındaki elektrikçilerin yetkisini **Elektrik ile İlgili Fen Adamlarının Yetki, Görev ve Sorumlulukları Hakkında Yönetmelik** belirler. 1989’dan kalan eski metin kalktı; yenisi 20.01.2026 tarihli ve 33143 sayılı Resmî Gazete’de yayımlandı, **1 Mart 2026’da** yürürlüğe girdi. Sınır, senin çektiğin hattın değil **binanın elektrik kurulu gücüne** göre okunur.',
+        },
+        {
+          table: {
+            head: ['Kim', 'Tesisatı yapma sınırı', 'Proje hazırlama sınırı', 'Not'],
+            rows: [
+              ['Teknisyen', `${kW(YETKI.teknisyen.yapim)} kW`, `${YETKI.teknisyen.proje} kW`, 'Meslek odasına kayıt aranır'],
+              ['Ustalık belgesi sahibi; şartları sağlayan MYK belgeli', `Teknisyenle aynı: ${kW(YETKI.teknisyen.yapim)} kW`, `${YETKI.teknisyen.proje} kW, yalnız en az lise mezunuysa`, 'Lise diploması yoksa proje çizemez'],
+              ['Tekniker', `${kW(YETKI.tekniker.yapim)} kW`, `${YETKI.tekniker.proje} kW`, 'Meslek odasına kayıt aranır'],
+              ['Teknik öğretmen', 'Yürürlükteki metne bak', '80 kW', '—'],
+              ['Bu sınırların üstü', 'Mühendis sorumluluğunda', 'Mühendis', 'Asansör tesisatı bu yönetmeliğin kapsamı dışındadır, ayrı mevzuatı vardır'],
             ],
           },
         },
         {
-          p: 'Mühendis, tekniker ve teknisyenlerin elektrik tesislerinde hangi güce kadar proje çizebileceği, hangi işleri imzalayabileceği **ayrı bir yönetmelikle** düzenlenir ve zaman içinde değişmiştir. Bu yüzden burada bir kW sınırı yazmıyorum. Kendi yetkini ya da çalıştığın kişinin yetkisini **EMO ve ilgili mevzuatın güncel hâlinden** öğren. Yetkin olmayan bir projenin altına imza atmak ya da başkasının imzasını “ödünç” almak meslekte en ağır hatalardan biridir.',
+          calc: {
+            title: 'Bu bina benim sınırımda mı?',
+            inputs: [
+              { k: 'n', label: 'Daire sayısı', v: BINA.n, unit: 'adet' },
+              { k: 'kw', label: 'Daire başına kurulu güç', v: BINA.kw, unit: 'kW' },
+              { k: 'ort', label: 'Ortak alan (asansör, hidrofor, ışık)', v: BINA.ortak, unit: 'kW' },
+              { k: 'kim', label: 'Belgen', v: 0, options: [[0, 'Teknisyen / ustalık belgesi'], [1, 'Tekniker']] },
+            ],
+            out: (v) => {
+              if (!(v.n >= 1) || !(v.kw > 0) || !(v.ort >= 0)) return 'Daire sayısını ve güçleri pozitif gir.';
+              const P = v.n * v.kw + v.ort;
+              const y = v.kim >= 1 ? YETKI.tekniker : YETKI.teknisyen;
+              const yaz = (lim) => (P <= lim ? `sınır içinde (${kW(lim)} kW)` : `**sınır dışında** (${kW(lim)} kW)`);
+              return `Binanın kurulu gücü ≈ **${fmt(P, 0)} kW**.\nTesisatı yapmak: ${yaz(y.yapim)}.\nProje çizmek: ${yaz(y.proje)}.${P > y.proje ? '\nProjeyi yetkili mühendise ya da sınırı yeten kişiye çizdir.' : ''}`;
+            },
+          },
+        },
+        {
+          box: 'mistake',
+          title: 'Talep gücüyle sınır okumak',
+          text: `Yetki sınırı **kurulu güçle** okunur, eşzamanlılıkla küçültülmüş talep gücüyle değil. ${BINA.n} daireli bir apartmanda daire başı ${BINA.kw} kW ve ${BINA.ortak} kW ortak alan ${BINA.n} × ${BINA.kw} + ${BINA.ortak} = ${BINA.P} kW eder: tesisatı teknisyen yapabilir, projesini ne teknisyen ne tekniker çizebilir. Yetkin olmayan bir projeye imza atmak ya da başkasının imzasını “ödünç” almak meslekte en ağır hatalardan biridir.`,
+        },
+        { h: 'Bu iş kimin?' },
+        { fig: SINIR, caption: 'Sınır çizgisi mühürlü sayaçtır. Bina girişi ile sayaç arasındaki hat binanın tesisatı olsa bile mühürlü bölümde çalışmak için önce dağıtım şirketine başvurulur.' },
+        {
+          table: {
+            head: ['Gelen iş', 'Kim yapar', 'Sen ne yaparsın'],
+            rows: [
+              ['Sayaç klemensi ısınıyor, mühürlü kapak kararmış', 'Dağıtım şirketi', 'Dokunma; ana kesiciyi indirt, arıza hattını arat, fotoğrafla'],
+              ['Dairede yeni klima linyesi', 'Belgeli tesisatçı', 'Kurulu gücü ve pano yerini kontrol et, linyeyi çek, ölç, şemaya işle'],
+              ['Bağlantı gücü artırımı', 'Müellif + dağıtım şirketi', 'Yük listesini çıkar, müşteriyi başvuruya yönlendir'],
+              ['Tek fazdan üç faza geçiş', 'Müellif + dağıtım şirketi, uygulama sende', 'Proje ve onay bitmeden kolon ve pano değiştirme'],
+              ['Apartman kolonunun yenilenmesi', 'Yönetim kararı + proje + yetkili tesisatçı', 'Mühür açılması gerekiyorsa başvuruyu bekle'],
+              ['Yıllık topraklama ölçümü ve raporu', 'Ölçüm yetkisi olan kişi', 'Ölçüm noktalarını hazırla; raporu yetkin yoksa imzalama'],
+              ['Asansör makine dairesi', 'Yetkili asansör firması', 'Yalnız besleme hattını, proje neyi istiyorsa ona göre çek'],
+              ['Trafo, orta gerilim hücresi', 'İşletme sorumlusu ve OG yetkilisi', 'İçeri girme'],
+            ],
+          },
         },
         { h: 'EMO yetki belgeleri ve “müellif” kavramı' },
         {
           list: [
             '**Proje müellifi:** projeyi hazırlayan ve imzalayan yetkili kişidir. Projeden doğan teknik sorumluluk onundur.',
             '**Uygulama sorumlusu / fenni mesul:** projenin sahada doğru uygulanmasından sorumlu yetkili kişidir. Yapının türüne göre adı ve kapsamı değişebilir.',
+            '**Meslek odası kaydı:** mühendis EMO’ya, teknisyen ve tekniker kendi meslek odasına kayıtlıdır. Projeyi alan kurum imzanın yanında bu kaydı da arar; süresi geçmiş kayıtla verilen proje geri döner.',
             '**Yetki belgesi:** EMO, mühendis üyelerine belirli işler (örneğin proje, yapı denetimi, test-ölçüm, belirli tesis türleri) için meslek içi eğitim ve belge sistemi uygular. Hangi belgenin hangi işe gerektiğini odanın güncel düzenlemelerinden öğren.',
             '**Usta ve tekniker olarak sen:** projeyi okur, uygular, ölçer, kayıt tutarsın. Projeyi değiştirmen gerekiyorsa müellife sorarsın; değişiklik yazılı olarak projeye işlenir.',
           ],
@@ -438,6 +563,22 @@ export default {
             'Basit bir keşif formu (aşağıdaki soru listesi) ve kat planı varsa kopyası.',
           ],
         },
+        { h: 'Keşifte gördüğün, teklifte yazacağın' },
+        {
+          table: {
+            head: ['Şunu görürsen', 'Anlamı', 'Teklife yaz'],
+            rows: [
+              ['Panoda tek RCD, onun da test butonu basınca atmıyor', 'Can koruması çalışmıyor', 'RCD değişimi, yalıtım ölçümü; “hemen” notuyla'],
+              ['Priz kutusunda yalnız iki iletken', 'PE hiç çekilmemiş', 'PE’li yeni linye; “priz değişimi” diye geçiştirme'],
+              ['Alüminyum ya da bez yalıtımlı kablo', 'Ömrünü doldurmuş tesisat', 'Kısmi ek değil, linyelerin yenilenmesi; iki seçenekli teklif'],
+              ['Panoda boş modül yok, 25 A ve üstü sigortadan çıkan 2,5 mm² var', 'Eski usta sigorta büyütmüş', 'Pano değişimi, sigortaların kesite göre seçimi'],
+              ['Mutfakta tek linye, üzerinde ikili-üçlü fişler', 'Hat aşırı yüklü', 'Fırın, bulaşık ve tezgâh üstü için ayrı linyeler'],
+              ['Duvar gazbeton ya da alçı levha', 'Kırım kolay, kutu tutturması farklı', 'Uygun kutu ve dübel; kırım süresini kısalt'],
+              ['Betonarme perde, asma tavan yok', 'Kanal açılamaz', 'Sıva üstü kanal ya da süpürgelik güzergâhı; görünümü müşteriye onaylat'],
+              ['Sayaç mührü kopuk', 'Senden önce biri dokunmuş', 'Fotoğrafla, müşteriye yazılı bildir, dağıtım şirketine haber verilmeden işe başlama'],
+            ],
+          },
+        },
         { h: 'Müşteriye sorulacak sorular' },
         {
           steps: [
@@ -453,6 +594,16 @@ export default {
             'Bütçe beklentisi ve öncelik: hepsi birden mi, aşamalı mı?',
           ],
         },
+        { checklist: { id: 'meslek-kesif', title: 'Keşiften çıkmadan önce', items: [
+          'Bağlantı gücü, faz sayısı ve sayaç yeri yazıldı; mühürler yerinde.',
+          'Pano dışı ve içi fotoğraflandı; ana kesici ve RCD değerleri okundu.',
+          'Bina kurulu gücü soruldu: iş yetki sınırımın içinde.',
+          'Her odanın eni, boyu, tavan yüksekliği ve panoya uzaklığı ölçüldü.',
+          'Özel cihazların gücü etiketinden okundu (ocak, klima, kombi, şarj).',
+          'Duvar türü ve taşıyıcı elemanlar işaretlendi; kanal açılamayacak yerler belli.',
+          'Topraklama var mı, nerede; gördüğüm tehlikeler müşteriye söylendi ve yazıldı.',
+          'Kırım-sıva, boya ve moloz kimde; çalışma saatleri ne: konuşuldu.',
+        ] } },
         { h: 'Ölçü ve fotoğraf' },
         {
           p: 'Her odanın en ve boyunu, tavan yüksekliğini, kapı ve pencere yerlerini ölç; panonun yerini ve odaların panoya uzaklığını not et. Ölçülerin hepsini aynı noktadan (örneğin oda köşesinden) al ki sonradan krokide birleştirebilesin. Fotoğrafı rastgele değil, **sistemli** çek: her odada dört duvar ve tavan, pano dışı ve içi (kapak açıkken, gerilimli parçalara dokunmadan), sayaç bölgesi, kolon güzergâhı, topraklama bağlantısı. Fotoğrafa oda adıyla not düş; üç gün sonra hangi duvarın hangi odaya ait olduğunu hatırlamazsın.',
@@ -493,7 +644,7 @@ export default {
         {
           example: {
             title: 'Örnek 2: Aydınlatma sortisi (adi anahtar)',
-            q: 'Aynı odaya tavandaki lamba için adi anahtarlı bir aydınlatma sortisi çekilecek (1,5 mm², tek damarlı). Linye panodan aynı güzergâhla buata gelir. Renklere göre metrajı çıkar.',
+            q: 'Aynı odaya tavandaki lamba için adi anahtarlı bir aydınlatma sortisi çekilecek. Linye panodan aynı güzergâhla buata **2,5 mm²** gelir, buattan sonrası (sorti) **1,5 mm²** olur. Kesitlere göre metrajı çıkar.',
             given: [
               `Pano → buat rotası ${fmt(M2.linye)} m (Örnek 1 ile aynı)`,
               `Anahtar yüksekliği ${fmt(M2.anahtarH, 2)} m, buattan yatay ${fmt(M2.anYatay)} m`,
@@ -502,11 +653,12 @@ export default {
             ],
             steps: [
               `Buat → anahtar rotası: ${fmt(M2.anYatay)} + (${fmt(M2.buatH, 2)} − ${fmt(M2.anahtarH, 2)}) = ${fmt(M2.rAn, 2)} m. Buat → lamba: ${fmt(M2.lmYatay)} + (${fmt(M2.H, 2)} − ${fmt(M2.buatH, 2)}) = ${fmt(M2.rLm, 2)} m.`,
-              `Faz (kahverengi): pano → buat → anahtar = ${fmt(M2.faz, 2)} m. Anahtar dönüşü (kahverengi ya da siyah): anahtar → buat → lamba = ${fmt(M2.donus, 2)} m.`,
-              `Nötr (mavi) ve koruma (yeşil-sarı): pano → buat → lamba = her biri ${fmt(M2.mavi, 2)} m. Anahtara nötr ve PE gitmez (adi anahtar, metal olmayan kutu).`,
-              `Fire %10: faz + dönüş = ${fmt(M2.kahve, 1)} m; mavi = ${fmt(M2.maviF, 1)} m; yeşil-sarı = ${fmt(M2.syF, 1)} m.`,
+              `Linye (2,5 mm²): her renk ${fmt(M2.linye)} + 0,5 + 0,15 = ${fmt(M2.linyeTek, 2)} m; üç renk, %10 fire ile ${fmt(M2.k25, 1)} m.`,
+              `Sorti fazı: buat → anahtar = ${fmt(M2.rAn, 2)} + 0,3 uç = ${fmt(M2.faz, 2)} m. Anahtar dönüşü: anahtar → buat → lamba = ${fmt(M2.donus, 2)} m.`,
+              `Sorti nötrü ve PE: buat → lamba = her biri ${fmt(M2.mavi, 2)} m. Adi anahtara nötr gitmez; akıllı anahtar düşünülüyorsa ${fmt(M2.faz, 2)} m mavi ekle.`,
+              `Sorti (1,5 mm²): ${fmt(M2.faz, 2)} + ${fmt(M2.donus, 2)} + 2 × ${fmt(M2.mavi, 2)} = ${fmt(M2.faz + M2.donus + 2 * M2.mavi, 2)} m; %10 fire ile ${fmt(M2.k15, 1)} m.`,
             ],
-            result: `Toplam yaklaşık ${fmt(M2.toplam, 0)} m 1,5 mm² iletken. Dönüşü siyahla çekersen kahverengi ve siyahı ayrı makaradan sayarsın; renk düzeni için bkz. **Kablolar ve kesit seçimi** bölümü.`,
+            result: `Yaklaşık ${up(M2.k25)} m 2,5 mm² ve ${up(M2.k15)} m 1,5 mm² iletken. Bu linyeye başka lambalar da bağlanacağı için linye metresini bir kez say, her lamba için yalnız sortiyi ekle. Renk düzeni için bkz. **Kablolar ve kesit seçimi** bölümü.`,
           },
         },
         {
@@ -520,13 +672,40 @@ export default {
               'Her hat 3 iletken; fire %10; boru payı %5',
             ],
             steps: [
-              `1,5 mm²: (${M3.ay.n}×${M3.ay.rota} + ${M3.lAy.n}×${M3.lAy.rota}) m rota × 3 iletken × 1,1 = ${fmt(M3.k15, 0)} m → renk başına yaklaşık ${M3.renk15} m.`,
-              `2,5 mm²: (${M3.pr.n}×${M3.pr.rota} + ${M3.lPr.n}×${M3.lPr.rota} + ${M3.oz.n}×${M3.oz.rota}) m × 3 × 1,1 = ${fmt(M3.k25, 0)} m → renk başına yaklaşık ${M3.renk25} m.`,
+              `1,5 mm² yalnız aydınlatma sortilerinde: ${M3.ay.n}×${M3.ay.rota} m rota × 3 iletken × 1,1 = ${fmt(M3.k15, 0)} m → renk başına yaklaşık ${M3.renk15} m.`,
+              `2,5 mm² (aydınlatma linyeleri + priz sorti ve linyeleri + özel hatlar): (${M3.lAy.n}×${M3.lAy.rota} + ${M3.pr.n}×${M3.pr.rota} + ${M3.lPr.n}×${M3.lPr.rota} + ${M3.oz.n}×${M3.oz.rota}) m × 3 × 1,1 = ${fmt(M3.k25, 0)} m → renk başına yaklaşık ${M3.renk25} m.`,
+              `Linye sayısı kontrolü: aydınlatmada linye başına en çok 9 sorti (${M3.ay.n} sorti / ${M3.lAy.n} linye), prizde en çok 7 (${M3.pr.n} / ${M3.lPr.n}); ikisi de uygun.`,
               `Boru 16 mm (sortiler): ${fmt(M3.boru16, 0)} m; boru 20 mm (linyeler ve özel hatlar): ${fmt(M3.boru20, 0)} m.`,
               'Fırın-ocak gibi yüksek güçlü bir hat 4 mm² ya da daha kalın çıkarsa o hattı 2,5 mm² toplamından düşüp ayrı yaz.',
             ],
             result: `Teklif için yaklaşık ${fmt(M3.k15, 0)} m 1,5 mm² ve ${fmt(M3.k25, 0)} m 2,5 mm² iletken, ${fmt(M3.boru16 + M3.boru20, 0)} m boru. Bu bir tahmindir; iş kesinleşince krokiyle (Örnek 1–2 gibi) kontrol et.`,
           },
+        },
+        {
+          calc: {
+            title: 'Hızlı metraj ve işçilik',
+            inputs: [
+              { k: 'ay', label: 'Aydınlatma sortisi', v: M3.ay.n, unit: 'adet' },
+              { k: 'pr', label: 'Priz sortisi', v: M3.pr.n, unit: 'adet' },
+              { k: 'oz', label: 'Özel hat', v: M3.oz.n, unit: 'adet' },
+              { k: 'ekip', label: 'Ekip', v: AS.ekip, unit: 'kişi' },
+              { k: 'pay', label: 'Beklenmeyen işler payı', v: 15, unit: '%' },
+            ],
+            out: (v) => {
+              if (!(v.ay >= 0) || !(v.pr >= 0) || !(v.oz >= 0) || !(v.ay + v.pr + v.oz > 0)) return 'Sorti sayılarını gir.';
+              if (!(v.ekip >= 1) || !(v.pay >= 0)) return 'Ekip en az 1 kişi, pay sıfır ya da pozitif olmalı.';
+              const la = v.ay > 0 ? Math.max(2, Math.ceil(v.ay / 9)) : 0;
+              const lp = Math.ceil(v.pr / 7);
+              const m15 = v.ay * M3.ay.rota * 3.3;
+              const m25 = (la * M3.lAy.rota + v.pr * M3.pr.rota + lp * M3.lPr.rota + v.oz * M3.oz.rota) * 3.3;
+              const b = AS.satir;
+              const ah = (v.ay * (b[0].kaba + b[0].kablo + b[0].ince) + v.pr * (b[1].kaba + b[1].kablo + b[1].ince) + v.oz * (b[2].kaba + b[2].kablo + b[2].ince) + AS.pano + AS.test) * (1 + v.pay / 100);
+              return `En az linye: **${la}** aydınlatma + **${lp}** priz + ${fmt(v.oz, 0)} özel hat = ${fmt(la + lp + v.oz, 0)} sigorta.\nİletken: 1,5 mm² ≈ **${fmt(m15, 0)} m**, 2,5 mm² ≈ **${fmt(m25, 0)} m** (üç renk toplamı, %10 fire).\nİşçilik ≈ **${fmt(ah, 0)} adam-saat**, ${fmt(v.ekip, 0)} kişiyle ≈ ${fmt(ah / (v.ekip * AS.gunSaat), 1)} iş günü.`;
+            },
+          },
+        },
+        {
+          p: 'Araç, Örnek 3’teki ortalama rotaları ve aşağıdaki işçilik tablosunun birim sürelerini kullanır; linye sayısını yönetmeliğin üst sınırına göre **en az** hesaplar. Ustalar çoğu zaman birkaç linye fazla açar: arızada ev yarı yarıya karanlıkta kalmaz.',
         },
         {
           box: 'tip',
@@ -551,20 +730,22 @@ export default {
           table: {
             head: ['No', 'Kalem', 'Özellik', 'Birim', 'Miktar', 'Not'],
             rows: [
-              ['1', 'Tek damarlı iletken', '1,5 mm² kahverengi', 'm', String(M3.renk15), 'Aydınlatma'],
+              ['1', 'Tek damarlı iletken', '1,5 mm² kahverengi', 'm', String(M3.renk15), 'Aydınlatma sortileri'],
               ['2', 'Tek damarlı iletken', '1,5 mm² mavi', 'm', String(M3.renk15), ''],
               ['3', 'Tek damarlı iletken', '1,5 mm² yeşil-sarı', 'm', String(M3.renk15), ''],
-              ['4', 'Tek damarlı iletken', '2,5 mm² kahverengi / mavi / yeşil-sarı', 'm', `3 × ${M3.renk25}`, 'Priz ve özel hatlar'],
+              ['4', 'Tek damarlı iletken', '2,5 mm² kahverengi / mavi / yeşil-sarı', 'm', `3 × ${M3.renk25}`, 'Aydınlatma linyeleri, priz, özel hatlar'],
               ['5', 'Spiral (koruge) boru', '16 mm', 'm', String(up(M3.boru16, 10)), 'Sortiler'],
               ['6', 'Spiral (koruge) boru', '20 mm', 'm', String(up(M3.boru20, 10)), 'Linye, özel hat'],
               ['7', 'Buat', 'Sıva altı, kapaklı', 'adet', '12', 'Oda başı + koridor'],
-              ['8', 'Ankastre kutu', 'Tekli / ikili', 'adet', String(M3.ay.n + M3.pr.n + M3.oz.n), 'Anahtar, priz, özel çıkış'],
+              ['8', 'Ankastre kutu', 'Tekli / ikili', 'adet', String(M3.kutu), `${M3.anahtar} anahtar + ${M3.pr.n} priz + ${M3.oz.n} özel çıkış`],
               ['9', 'Priz', 'Topraklı, sıva altı', 'adet', String(M3.pr.n), 'Renk-seri müşteriyle seçilir'],
-              ['10', 'Anahtar', 'Adi / komütatör / vavien', 'adet', '14', 'Projeye göre'],
-              ['11', 'Otomatik sigorta (MCB)', 'B10 / B16 / B20…', 'adet', '12', 'Pano şemasına göre'],
+              ['10', 'Anahtar', 'Adi / komütatör / vavien', 'adet', String(M3.anahtar), 'Projeye göre'],
+              ['11', 'Otomatik sigorta (MCB)', 'B10 / B16 / B20…', 'adet', String(M3.devre), `${M3.lAy.n} aydınlatma + ${M3.lPr.n} priz + ${M3.oz.n} özel hat`],
               ['12', 'Kaçak akım rölesi (RCD)', '30 mA, tip A', 'adet', '2', 'Bkz. Koruma bölümü'],
               ['13', 'Dağıtım panosu', 'Sıva altı, sıralı', 'adet', '1', 'Yedek modül payı ile'],
-              ['14', 'Klemens, pabuç, etiket, kelepçe', 'Uygun kesitte', 'takım', '1', 'Sarf'],
+              ['14', 'Ana kesici', 'Kolon ve bağlantı gücüne göre', 'adet', '1', 'Unutulan kalem'],
+              ['15', 'Kolon hattı (sayaç → daire panosu)', 'En az 4 mm² bakır; kesit projeden', 'm', 'ölç', 'Dairenin dışında kaldığı için unutulur'],
+              ['16', 'Klemens, pabuç, etiket, kelepçe', 'Uygun kesitte', 'takım', '1', 'Sarf'],
             ],
           },
         },
@@ -620,6 +801,16 @@ export default {
           box: 'tip',
           text: 'Teklifte tek bir “götürü” rakam yerine **iki parça** ver: malzeme listesi ve işçilik. Altına bir de **birim fiyat** listesi ekle (ek priz sortisi, ek aydınlatma sortisi, ek özel hat, saatlik servis). Müşteri değişiklik istediğinde pazarlık değil, hesap yaparsınız.',
         },
+        { checklist: { id: 'meslek-teklif', title: 'Teklifi göndermeden önce', items: [
+          'Sorti sayıları, linye sayısı ve sigorta adedi birbirini tutuyor.',
+          'Kolon hattı, ana kesici ve pano kutusu listede.',
+          'RCD, topraklama ve test ölçümü “isteğe bağlı” değil, işin parçası.',
+          'Kırım, sıva, boya, moloz ve proje harcı: kimde olduğu yazıyor.',
+          'Müşterinin seçeceği kalemler ayrı grupta.',
+          'Ek iş için birim fiyat listesi ve “yazılı onay” cümlesi var.',
+          'Ödeme aşamaları, süre ve teklifin geçerlilik tarihi yazıyor.',
+          'Belgelerimin kopyası (ustalık/MYK/diploma, oda kaydı) ekte.',
+        ] } },
         {
           box: 'mistake',
           text: 'Fiyatı düşük tutmak için RCD’yi, topraklamayı, test ölçümünü “isteğe bağlı” göstermek. Güvenlik kalemi pazarlık konusu değildir; teklifte zorunlu kalemlerin ayrı satırı bile olmamalı, işin doğal parçası olmalı. Müşteri “RCD istemem” derse yazılı olarak nedenini anlat; ısrar ederse o işi yapma.',
@@ -722,13 +913,22 @@ export default {
             'Teslim tutanağını imzalat: yapılan işler, açık kalan eksikler (varsa) ve tamamlanma tarihi.',
           ],
         },
+        { checklist: { id: 'meslek-teslim', title: 'Teslim günü', items: [
+          'Test raporu gerçek ölçümlerle dolu, tarihli ve imzalı.',
+          'Pano kapağının içinde şema var; etiketler şemayla birebir aynı.',
+          'As-built çizim ve sıva öncesi fotoğraflar dosyada.',
+          'Müşteri RCD test butonuna kendi eliyle bastı ve geri kaldırdı.',
+          'Bütün prizler, lambalar ve özel hatlar birlikte denendi.',
+          'Eksik kalan iş varsa tutanağa tarihiyle yazıldı.',
+          'Teslim tutanağı imzalandı; bir kopyası bende.',
+        ] } },
         { h: 'Garanti ve servis' },
         {
           p: 'Garanti iki parçadır: **malzeme garantisi** üreticinindir, sen yalnızca garanti belgesini müşteriye iletirsin ve arızada süreci yönetirsin. **İşçilik garantisi** senindir: yaptığın bağlantının gevşemesi, yanlış bağlanan bir hat, eksik sıkılmış bir klemens. Süresini ve kapsamını teklifte yaz; kapsam dışı durumları da yaz (müşterinin sonradan yaptırdığı müdahaleler, aşırı yükleme, doğal afet, şebeke kaynaklı aşırı gerilimler gibi). Garanti süresi içinde çağrıldığında hızlı dönmek, bir sonraki işin reklamıdır.',
         },
         {
           box: 'tip',
-          text: 'Teslimden birkaç hafta sonra kısa bir “her şey yolunda mı?” mesajı at. Bağlantılar ilk yük döngülerinde oturur; büyük yük çeken hatların (ocak, klima) klemenslerini ilk kontrol ziyaretinde tork tornavidayla yeniden kontrol etmek iyi bir alışkanlıktır. Bu ziyaret çoğu zaman yeni bir işe de dönüşür.',
+          text: 'Teslimden birkaç hafta sonra kısa bir “her şey yolunda mı?” mesajı at. Büyük yük çeken hatların (ocak, klima) klemenslerinde ısınma izi, koku ve renk değişimi aramak ilk kontrol ziyaretinin asıl işidir. Tork kontrolünü **ana kesici inik ve gerilim yokluğu ölçülmüşken**, üreticinin verdiği değerle yap. Bu ziyaret çoğu zaman yeni bir işe de dönüşür.',
         },
         {
           box: 'mistake',
@@ -775,7 +975,7 @@ export default {
           steps: [
             'Her işe başlamadan önce 5 dakikalık bir “ne yapacağız, tehlike ne, kim neyi keser” konuşması yap.',
             'Beş altın kuralı uygula: ayır, tekrar kapanmaya karşı kilitle, gerilim yokluğunu doğrula, topraklayıp kısa devre et (gerekiyorsa), yakındaki gerilimli parçaları kapat.',
-            'Çırağı gerilimli işe sokma; önce izleyip anlatmasını iste, sonra gözetiminde yapsın.',
+            'Çırağı enerjili panoya sokma. Yeni bir işi önce izletip anlattır, sonra **enerjisiz** devrede gözetiminde yaptır.',
             'Kaza ya da ramak kala olayı ekiple konuş; suçlu aramadan nedenini bul ve önlemi uygula.',
           ],
         },
@@ -811,6 +1011,65 @@ export default {
     },
     // ============================================================ 9
     {
+      id: 'zor-durumlar',
+      title: 'Zor durumlar: ne dersin, ne yaparsın?',
+      blocks: [
+        {
+          p: 'Kitaplar kuralı yazar, sahada ise karşında acelesi olan bir insan durur. Aşağıdaki cümleleri her elektrikçi duyar. Cevabını önceden bilirsen ne kavga edersin ne de sonradan pişman olacağın bir işe el atarsın.',
+        },
+        {
+          table: {
+            head: ['Duyacağın cümle', 'Tuzak', 'Söyle ve yap'],
+            rows: [
+              ['“Kaçak akım rölesi durmadan atıyor, çıkar gitsin.”', 'Röle arızayı haber veriyor; susturursan arıza kalır', '“Röle değil, hat arızalı.” Hatları böl, yalıtımı ölç, suçlu linyeyi bul'],
+              ['“Sigortayı büyüt de atmasın.”', 'Kablo ısınır, sigorta atmaz, yangın çıkar', '“Kabloyu büyütmeden sigorta büyümez.” Yükü ölç, gerekirse yeni linye çek'],
+              ['“Mührü sen kes, sonra taktırırız.”', 'Mühür kırmak suçtur, müşteri değil sen yaparsın', '“Başvuruyu birlikte yapalım.” Mühürlü kapağa dokunma'],
+              ['“Raporu eski değerlerle doldur, yarın teslim.”', 'Sahte belge; ilk kazada imzan aranır', '“Ölçüm bir saat sürer.” Ölç ya da “ölçülmedi” yaz'],
+              ['“Toprak yok ama priz topraklı görünsün.”', 'Sahte güven; nötr köprüsü gövdeye 230 V taşıyabilir', '“Bu prizi takarsam PE hattını da çekerim.” Çekilemiyorsa yazılı bildir'],
+              ['“Projede yok ama şuraya bir ocak hattı çek.”', 'Kolon ve ana kesici bu yüke göre seçilmedi', 'Yük listesini güncelle, müellife sor, değişikliği şemaya işle'],
+              ['“Öteki usta yarı fiyatına yapıyor.”', 'Kapsamlar farklı', 'İki teklifi satır satır karşılaştır: RCD, PE, test, garanti var mı?'],
+              ['“Elektriği kesme, bilgisayar açık.”', 'Seni enerjili çalışmaya iter', '“Kaydedin, 20 dakika kesiyorum.” Kesmeden başlama'],
+            ],
+          },
+        },
+        { h: 'Başkasının yarım bıraktığı işi devralmak' },
+        {
+          p: 'Usta gitmiş, duvarlar kapanmış, pano yarım. Bu işi “kaldığı yerden” alırsan onun bütün hataları da senin olur. Önce teslim al, sonra başla.',
+        },
+        {
+          steps: [
+            'Hiçbir şeye dokunmadan her odayı, panoyu ve açıkta kalan uçları fotoğrafla; tarih görünsün.',
+            'Enerjiyi kes, kilitle, gerilim yokluğunu doğrula. Yarım tesisatta “bu uç boştur” varsayımı yapma.',
+            'Her linyede süreklilik ve yalıtım direnci ölç. Sonuç kötü olan hattı listeye “yenilenecek” diye yaz.',
+            'Üç-beş kutu aç: ek türüne, renk düzenine, kesite bak. Örnekte bant sarılı ek çıkıyorsa hepsini kontrol etmen gerekir.',
+            'Kapalı duvarlar için eski ustanın fotoğrafını ya da şemasını iste. Yoksa iz sürme cihazıyla güzergâhı çıkar.',
+            'Müşteriye iki sütunlu yazı ver: “kabul ettiğim kısım” ve “sorumluluğunu almadığım / yenileyeceğim kısım”. İmzadan sonra başla.',
+          ],
+        },
+        { h: 'İşinde kaza ya da yangın olduysa' },
+        {
+          steps: [
+            'Önce can: enerjiyi kestir, 112’yi ara, ilk yardım bilen yardım etsin.',
+            'Olay yerini bozma. Yanan kabloyu, sigortayı “temizlemek” delili yok etmektir.',
+            'Test raporunu, şemayı ve fotoğrafları kopyala; asıllarını sakla, yetkililere kopya ver.',
+            'Çalışanın yaralandıysa iş kazası bildirimini süresinde yap; süre kısadır, güncel mevzuata aynı gün bak.',
+            'Tahmin yürütme, suçlama, “benden değildir” deme. Bildiğini ve ölçtüğünü anlat, hukuki destek al.',
+          ],
+        },
+        {
+          box: 'example',
+          title: 'Uyarı yazısı: üç cümle yeter',
+          text: '“… tarihinde … adresindeki işte, mutfak prizlerinde koruma iletkeni (PE) olmadığını ve panoda 30 mA kaçak akım rölesi bulunmadığını gördüm. Bu durum elektrik çarpması tehlikesi taşır; PE’li yeni linye ve RCD önerdim. Müşteri bu kalemleri şimdilik yaptırmak istemediğini bildirdi.” Tarih, iki imza. Bu yazı seni her sorumluluktan kurtarmaz ama tehlikeyi sakladığın söylenemez.',
+        },
+        {
+          box: 'tip',
+          title: 'Hayır demenin kolay yolu',
+          text: '“Yapmam” yerine “şöyle yaparım” de. Mühür için “bugün başvuralım”, RCD için “neden attığını yarım saatte bulayım”, topraklama için “iki prizi bugün, gerisini haftaya PE’li çekeyim”. İnsan kurala değil, çözümsüz kalmaya kızar.',
+        },
+      ],
+    },
+    // ============================================================ 10
+    {
       id: 'ozet',
       title: 'Özet ve kendini sına',
       blocks: [
@@ -818,7 +1077,8 @@ export default {
           recap: [
             'Yönetmelik bağlayıcıdır; standart “nasıl yapılır” der; proje bunların o binaya uygulanmış hâlidir. Kesin hükmü her zaman **güncel sürümden** kontrol et.',
             'Dağıtım şirketi şebeke, bağlantı, sayaç ve enerji vermeden; belediye ve yapı denetimi ruhsat ve uygulama denetiminden; EMO mühendislerin meslek ve yetki belgelerinden sorumludur.',
-            'Çırak → kalfa → usta yolu mesleki eğitim belgeleriyle; teknisyen → tekniker → mühendis yolu okulla ilerler. Yetki sınırlarını EMO ve güncel mevzuattan öğren.',
+            'Çırak → kalfa → usta yolu mesleki eğitim belgeleriyle; teknisyen → tekniker → mühendis yolu okulla ilerler. Elektrik tesisatçısında MYK belgesi zorunludur; ustalık belgesi ve ilgili diploma muafiyet sağlar.',
+            `Yetki binanın kurulu gücüyle okunur: teknisyen ve usta ${kW(YETKI.teknisyen.yapim)} kW’a, tekniker ${kW(YETKI.tekniker.yapim)} kW’a kadar tesisat yapar; proje sınırları ${YETKI.teknisyen.proje} ve ${YETKI.tekniker.proje} kW’tır.`,
             'Süreç: keşif → proje → onay → kaba → ince → test → başvuru → kontrol-kabul → enerji → teslim dosyası.',
             'Metraj: sorti say; rota = yatay + düşey; uç payı ve %5–10 fire ekle; tek damarlıda rota × iletken sayısı.',
             'İşçilik adam-saatle tahmin edilir; birim süreleri kendi işlerinden çıkar, beklenmeyenler için pay ekle.',
@@ -838,10 +1098,29 @@ export default {
             { q: 'Anahtar ve prizler neden son boya katından sonra takılır?', a: 'Boya lekesini, boyacının söküp yanlış takmasını ve sökme-takma işçiliğini önlemek için. Zorunluysa kapaklar bantla korunur.' },
             { q: 'As-built çizim nedir, neden verilir?', a: 'Tesisatın gerçekte yapıldığı hâlini (projeden sapmalar dahil) gösteren çizimdir. Sonradan duvar delen ya da ilave yapan kişinin boruyu vurmaması ve hatları bulabilmesi için verilir.' },
             { q: 'Müşteri maliyet düşsün diye banyo hattındaki RCD’nin konmamasını istiyor. Ne yaparsın?', a: 'Kabul etmezsin. RCD’nin hayat kurtaran bir koruma olduğunu ve kuralın bunu istediğini yazılı olarak açıklarsın; ısrar ederse o işi yapmazsın. Güvenlik kalemi pazarlık konusu değildir.' },
-            { q: 'Bir yetki belgesinin hangi güç sınırına kadar geçerli olduğunu nereden öğrenirsin?', a: 'EMO’dan ve ilgili yönetmeliğin güncel sürümünden. Sınırlar zaman içinde değişmiştir; ezbere ya da kulaktan dolma bilgiyle karar verilmez.' },
+            { q: 'Ustalık belgen ve lise diploman var. Kurulu gücü 24 kW olan bir villanın projesini çizebilir misin? 116 kW’lık apartmanınkini?', a: `Villanınkini evet: ustalık belgesi teknisyen grubuyla değerlendirilir, proje sınırı ${YETKI.teknisyen.proje} kW ve lise mezuniyeti var. Apartmanınkini hayır; ama ${kW(YETKI.teknisyen.yapim)} kW sınırı içinde olduğu için tesisatını yapabilirsin. Meslek odası kaydını ve yönetmeliğin güncel metnini yine kontrol et.` },
+            { q: 'Yönetmelik aydınlatmada %1,5, standart %3 gerilim düşümü diyor. Hangisiyle hesap yaparsın?', a: '%1,5 ile. Projede ve kabulde yönetmelik bağlar; daha sıkı değeri sağlayan tesisat standardı da kendiliğinden sağlar.' },
           ],
         },
       ],
     },
+  ],
+  quiz: [
+    { q: 'Aynı konuda yönetmelik %1,5, standart %3 diyor. Projede hangisi geçerlidir?', o: ['Standart; çünkü daha yenidir', 'Yönetmelik; bağlayıcı olan odur', 'İkisinin ortalaması alınır', 'Müşterinin seçtiği değer'], a: 1, why: 'Yönetmelik hukuken bağlar. Standart daha gevşekse ona dayanarak yönetmeliği aşamazsın; %1,5’i sağlayan hat %3’ü zaten sağlar.' },
+    { q: `Ustalık belgesi sahibi, kurulu gücü ${BINA.P} kW olan apartmanın tesisatını yapabilir mi?`, o: [`Hayır, sınırı ${YETKI.teknisyen.proje} kW’tır`, 'Hayır, apartmanda yalnız mühendis çalışır', `Evet, yapım sınırı ${kW(YETKI.teknisyen.yapim)} kW’tır`, 'Evet, ustalık belgesinde güç sınırı yoktur'], a: 2, why: `Ustalık belgesi teknisyen grubuyla değerlendirilir: yapım ${kW(YETKI.teknisyen.yapim)} kW, proje ${YETKI.teknisyen.proje} kW. ${YETKI.teknisyen.proje} kW yalnız proje çizme sınırıdır; bu binanın projesini çizemez.` },
+    { q: `10 daireli bina: daire başı 8 kW kurulu güç, ortak alan 15 kW. Yetki sınırına bakarken hangi değeri kullanırsın?`, o: [`${10 * 8 + 15} kW`, `${fmt(10 * 8 * 0.43 + 15, 1)} kW`, '8 kW', '15 kW'], a: 0, why: `Sınır binanın kurulu gücüyle okunur: 10 × 8 + 15 = ${10 * 8 + 15} kW. ${fmt(10 * 8 * 0.43 + 15, 1)} kW eşzamanlılıkla küçültülmüş talep gücüdür; kesit hesabında kullanılır, yetkide değil.` },
+    { q: 'Elektrik Tesisatçısı (Seviye 3) olarak çalışıyorsun; ustalık belgen ve ilgili diploman yok. Ne gerekir?', o: ['Hiçbir şey, on yıllık deneyim yeter', 'Müşterinin yazılı izni yeter', 'Yalnız ilk yardım belgesi', 'MYK mesleki yeterlilik belgesi'], a: 3, why: 'Meslek 2021/1 tebliğiyle zorunlu listeye girdi, geçiş süresi 2022’de doldu. Muafiyeti yalnız ustalık belgesi ve ilgili alan diploması sağlar.' },
+    { q: 'Yeni Bina Yangın Yönetmeliği ne zaman yürürlüğe giriyor?', o: ['Yayımlandığı gün, 27.11.2026', '1 Mart 2026', '1 Ocak 2028', '23 Mart 2027'], a: 2, why: '1 Ocak 2028’e kadar 2007 tarihli yönetmelik uygulanır. 1 Mart 2026 fen adamları yönetmeliğinin, 23 Mart 2027 işletme elektrik bakımcısı için belge geçişinin tarihidir.' },
+    { q: 'Sayaç klemensi ısınıyor, mühürlü kapak kararmış. İlk iş?', o: ['Mührü kesip klemensi sıkmak', 'Ana kesiciyi indirtip dağıtım şirketini aratmak', 'Daha büyük sigorta takmak', 'Sayacı köprüleyip beklemek'], a: 1, why: 'Mühürlü bölüm dağıtım şirketinindir. Yükü kesmek ısınmayı durdurur, gerisi yetkilinin işidir. Köprüleme hem kaçak kullanım hem yangın sebebidir.' },
+    { q: 'Tavan 2,8 m, buat 2,5 m, priz 0,4 m yüksekte. Buattan prize 3 m yatay mesafe var. Rota?', o: ['5,1 m', '3,0 m', '5,4 m', '5,8 m'], a: 0, why: '3 + (2,5 − 0,4) = 5,1 m. 3,0 iniş unutulursa, 5,4 iniş tavandan hesaplanırsa çıkar. Üzerine uç payı ve fire eklenir.' },
+    { q: 'Rota 20 m, tek damarlı üç iletken, %10 fire. Toplam kaç metre iletken gerekir?', o: ['22 m', '60 m', '63 m', '66 m'], a: 3, why: '20 × 3 × 1,1 = 66 m. 22 m bir rengin, 60 m firesiz toplamın karşılığıdır.' },
+    { q: '20 aydınlatma sortisi olan dairede en az kaç aydınlatma linyesi gerekir?', o: ['1', '2', '3', '5'], a: 2, why: 'Linye başına en çok 9 sorti: 20 / 9 = 2,2 → 3 linye. 2 linye 18 sortiye yeter. Prizde sınır 7’dir.' },
+    { q: 'Metraj listesinde aydınlatma için hangi kesitler yazılır?', o: ['Linye 1,5 mm², sorti 1,5 mm²', 'Linye 2,5 mm², sorti 1,5 mm²', 'Linye 1,5 mm², sorti 2,5 mm²', 'Linye 4 mm², sorti 0,75 mm²'], a: 1, why: 'Yönetmelik aydınlatma linyesinde en az 2,5 mm², sortisinde en az 1,5 mm² bakır ister. Hepsini 1,5 yazan liste hem kuralı hem siparişi yanlış yapar.' },
+    { q: 'İş 72 adam-saat tahmin edildi. Üç kişi günde 8 saat çalışırsa kaç gün sürer?', o: ['9 gün', '24 gün', '4,5 gün', '3 gün'], a: 3, why: '3 × 8 = 24 adam-saat/gün; 72 / 24 = 3 gün. 9 günü tek kişi, 4,5 günü iki kişi harcar.' },
+    { q: 'Müşteri iş sürerken “iki priz daha” dedi. Doğru davranış?', o: ['Ek işi ve bedelini yaz, onayını al, sonra yap', 'Hemen yap, teslimde bedelini söyle', 'Bedava yap, iyi niyet göstergesi olur', 'Reddet, teklif değişmez'], a: 0, why: 'Sözlü değişiklikler teslim günü tartışmaya döner. Kısa bir mesajla alınan onay bile kayıttır; birim fiyat listesi pazarlığı hesaba çevirir.' },
+    { q: 'Hangi sıra doğrudur?', o: ['Sıva → boru → kablo → boya → priz', 'Boru → kablo → priz → sıva → boya', 'Boru → sıva → kablo → boya → priz', 'Boru → sıva → priz → boya → kablo'], a: 2, why: 'Boru ve kutu sıvadan önce, kablo sıva kuruyunca, anahtar-priz son boya katından sonra. Kablo sıvadan önce çekilirse harç ve mala yalıtımı yaralar.' },
+    { q: 'Yalıtım ölçümünü yapmaya vaktin kalmadı. Rapora ne yazarsın?', o: ['Geçen işin değerini', '“> 200 MΩ”, genelde öyle çıkar', 'Satırı boş bırakıp imzalarım', '“Ölçülmedi” ve nedenini'], a: 3, why: 'Uydurulan değer sahte belgedir ve ilk incelemede ortaya çıkar. Boş satır da sonradan doldurulmaya açıktır. Doğrusu önce ölçmek, olmuyorsa açıkça yazmaktır.' },
+    { q: 'Başkasının yarım bıraktığı, duvarları kapanmış tesisatı devralıyorsun. İlk adım?', o: ['Fotoğraflayıp enerjiyi kesmek ve hatları ölçmek', 'Enerji verip nerenin çalıştığına bakmak', 'Panoyu tamamlayıp hemen teslim etmek', 'Bütün tesisatı ölçmeden sökmek'], a: 0, why: 'Ölçmeden enerji vermek gizli hatayı kazaya çevirir; ölçmeden sökmek müşteriye boşuna masraftır. Durum belgelenmeden başlanan işte eski hatalar da senin olur.' },
+    { q: 'Müşteri banyoya RCD istemiyor ve ısrar ediyor. Ne yaparsın?', o: ['İmza alıp RCD’siz yaparım', 'Nedenini yazılı anlatır, kabul etmezse işi yapmam', '300 mA koyup 30 mA derim', 'RCD’yi takıp devre dışı bırakırım'], a: 1, why: 'Müşterinin imzası can güvenliği kuralını kaldırmaz, sorumluluğunu da silmez. 300 mA insanı çarpılmaya karşı korumaz; yangın korumasıdır.' },
   ],
 };

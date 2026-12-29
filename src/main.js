@@ -11,7 +11,7 @@ import { LiveMeter } from './ui/live-meter.js';
 import { initPartsStrip, pushRecent } from './ui/parts-strip.js';
 import { partThumb } from './ui/part-thumbs.js';
 import { initDevicesPanel } from './ui/devices-panel.js';
-import { initHandbookPanel } from './ui/handbook-panel.js';
+import { initHandbookPanel, HB_PAGES } from './ui/handbook-panel.js';
 import { initQbankPanel } from './ui/qbank-panel.js';
 import { LESSONS } from './lessons/index.js';
 import { CHAPTERS } from './handbook/index.js';
@@ -770,7 +770,7 @@ wireContentButtons((m, k) => toast(m, k));
 fillContentInfo(document.getElementById('content-info'));
 
 // Elektrikçinin El Kitabı: sahada elektrik işleri (bölümler açılınca yüklenir)
-const handbook = initHandbookPanel($('#pane-handbook'), { t, toast: (m, k) => toast(m, k) });
+const handbook = initHandbookPanel($('#pane-handbook'), { t, toast: (m, k) => toast(m, k), print: (h, n) => printPaper(h, n), save: (f) => saveBlob(f) });
 const qbank = initQbankPanel($('#pane-qbank'), {
   t,
   toast: (m, k) => toast(m, k),
@@ -3724,6 +3724,7 @@ const palette = initPalette({
       }, `${t('Seviye')} ${l.level}`, l.tagline || '');
     }
     for (const c of CHAPTERS) find('El Kitabı', ICON.book, t(c.title), () => (openPanel('handbook'), handbook.openChapter(c.id)), '', c.summary);
+    for (const p of HB_PAGES) find('El Kitabı', ICON[p.icon], t(p.title), () => (openPanel('handbook'), handbook.openPage(p.id)), '', p.text);
     for (const f of FAULTS) find('Tamir', ICON.wrench, t(f.title), () => (openPanel('repair'), repair.openFault(f.id)), '', f.summary);
     for (const d of DEVICES) find('Cihazlar', ICON.device, t(d.name), () => (openPanel('devices'), devices.open(d.id)), '', d.summary);
     for (const lv of QB_LEVELS) find('Sorular', ICON.quiz, `${t('Seviye')} ${lv.n}: ${t(lv.title)}`, () => (openPanel('qbank'), qbank.openLevel(lv.n)));

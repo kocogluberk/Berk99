@@ -27,6 +27,14 @@ cam.totalTB = cam.perCamTB * cam.n;
 const poe = { n: 8, w: 7.5, budget: 90 };
 poe.total = poe.n * poe.w;
 poe.pct = (poe.total / poe.budget) * 100;
+poe.reserve = poe.n * 15.4; // sınıfa göre ayıran switch: 802.3af portuna 15,4 W
+
+// Çok düşük gerilimli hatlarda düşüm (kapı otomatiği, dedektör, kamera beslemesi)
+const RHO20 = 0.0178;
+const lvDrop = (L, I, sec) => (2 * L * I * RHO20) / sec;
+const lock = { U: 12, I: 1, L: 35, s1: 0.5, s2: 1.5 };
+lock.d1 = lvDrop(lock.L, lock.I, lock.s1);
+lock.d2 = lvDrop(lock.L, lock.I, lock.s2);
 
 // Alarm EOL (çift direnç)
 const R_EOL = 4.7;
@@ -65,10 +73,9 @@ function figStar() {
     [160, 'Çalışma RJ45 ×2'],
     [200, 'Erişim noktası, PoE'],
   ];
-  outs.forEach(([y, l]) => {
-    s += wire('any', [[304, 120], [340, 120], [340, y], [370, y]]) + `<rect class="sk-s" x="370" y="${y - 8}" width="16" height="16" rx="2"/>` + small(392, y + 3, l, 'start');
+  outs.forEach(([y, l], i) => {
+    s += wire('any', [[304, 98 + i * 11], [370, y]]) + `<rect class="sk-s" x="370" y="${y - 8}" width="16" height="16" rx="2"/>` + small(392, y + 3, l, 'start');
   });
-  s += dot(340, 120);
   s += small(257, 180, 'her prize ayrı kablo') + small(257, 192, '(yıldız topoloji)');
   return svg(s, 510, 232);
 }
@@ -120,11 +127,26 @@ function figSat() {
   s += `<rect class="hb-fill" x="220" y="66" width="100" height="80" rx="5"/>` + box(220, 66, 100, 80) + small(270, 100, 'multiswitch') + small(270, 114, '5 giriş / 8 çıkış');
   for (let i = 0; i < 8; i++) {
     const y = 30 + i * 22;
-    s += wire('any', [[320, 105], [345, 105], [345, y], [380, y]]) + `<rect class="sk-s" x="380" y="${y - 7}" width="14" height="14" rx="2"/>` + small(400, y + 3, `uydu prizi ${i + 1}`, 'start');
+    s += wire('any', [[320, 71 + i * 10], [380, y]]) + `<rect class="sk-s" x="380" y="${y - 7}" width="14" height="14" rx="2"/>` + small(400, y + 3, `uydu prizi ${i + 1}`, 'start');
   }
-  s += dot(345, 105);
   s += small(260, 214, 'Her alıcıya ayrı kablo; alıcı hangi bandı isterse multiswitch onu bağlar.');
   return svg(s, 500, 222);
+}
+
+// Medya kutusu iç yerleşimi
+function figMediaBox() {
+  let s = `<rect class="sk-s" x="96" y="34" width="308" height="206" rx="6"/>` + text(250, 24, 'Medya kutusu (kapaklar açık)');
+  const b = (x, y, w, h, t, sub, cls = 'hb-fill') => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/><rect class="sk-s" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>${small(x + w / 2, y + h / 2 + (sub ? -2 : 3), t)}${sub ? small(x + w / 2, y + h / 2 + 10, sub) : ''}`;
+  s += b(108, 48, 84, 34, 'fiber priz') + b(208, 48, 84, 34, 'ONT / modem') + b(308, 48, 84, 34, 'TV dağıtıcı', 'multiswitch');
+  s += b(108, 100, 184, 30, 'patch panel (oda numaraları)') + b(108, 140, 184, 30, 'switch (PoE)') + b(308, 100, 84, 70, 'havalandırma', 'ızgarası boş', 'hb-zone');
+  s += b(108, 190, 116, 36, '2–3 topraklı priz', 'ayrı linye') + b(240, 190, 84, 36, 'küçük UPS') + b(338, 190, 54, 36, 'PE bara');
+  s += wire('any', [[192, 65], [208, 65]]) + wire('any', [[250, 82], [250, 91], [200, 91], [200, 100]]) + wire('any', [[200, 130], [200, 140]]);
+  s += wire('any', [[20, 60], [108, 60]]) + small(20, 52, 'dış fiber', 'start');
+  s += wire('any', [[108, 115], [20, 115]]) + small(20, 107, 'odalara Cat6', 'start') + small(20, 128, 'boru ile', 'start');
+  s += wire('any', [[392, 60], [484, 60]]) + small(484, 52, 'koaksiyel', 'end');
+  s += wire('L', [[20, 204], [108, 204]]) + wire('N', [[20, 209], [108, 209]]) + wire('PE', [[20, 214], [108, 214]]) + small(20, 196, '230 V', 'start') + small(20, 230, 'ayrı boru', 'start');
+  s += wire('PE', [[392, 208], [484, 208]]) + small(484, 200, 'ana bara', 'end');
+  return svg(s, 504, 252);
 }
 
 // ---------------------------------------------------------------- bölüm
@@ -162,6 +184,16 @@ export default {
             ],
           },
         },
+        { checklist: { id: 'zayif-kaba', title: 'Sıva kapanmadan önce zayıf akım', items: [
+          'Güç ve zayıf akım boruları ayrı; paralel gittikleri yerde aralık bırakıldı.',
+          'Her odadan medya kutusuna en az bir zayıf akım borusu geliyor.',
+          'Her boruda kılavuz tel var ve elle çekilince oynuyor.',
+          'Boru dönüşleri geniş; iki kutu arasında en çok iki-üç dirsek var.',
+          'Kapı girişi (fiber noktası) ile medya kutusu arasında boş boru var.',
+          'Tavanda erişim noktası, dışarıda kamera ve zil için boru bırakıldı.',
+          'Medya kutusuna ayrı linyeden priz ve PE hattı getirildi.',
+          'Kutular ve borular numaralandı, fotoğrafı çekildi.',
+        ] } },
         { box: 'tip', title: 'Fazladan boru, boş boru', text: 'Zayıf akım teknolojisi elektrik tesisatından hızlı değişir. Her odaya bir boş boru (kılavuz teliyle) bırakmak, on yıl sonra fiber ya da yeni bir kablo çekmek gerektiğinde duvarı kırmaktan kurtarır.' },
       ],
     },
@@ -256,8 +288,9 @@ export default {
               `Toplam = ${poe.n} · ${fmt(poe.w, 1)} = ${fmt(poe.total, 0)} W.`,
               `Bütçenin %${fmt(poe.pct, 0)}\'i kullanılıyor. Kablo kayıpları ve sonradan eklenecek bir cihaz için genellikle %20–25 pay bırakılır.`,
               'Port başına sınır: her kamera 802.3af sınırı (≈12,95 W) altında; standart PoE portu yeterli.',
+              `Tuzak: bazı switch\'ler gerçek tüketime değil cihazın **sınıfına** göre güç ayırır. Sınıfı bildirilmeyen bir kameraya 15,4 W ayıran switch ${poe.n} port için ${fmt(poe.reserve, 0)} W ister ve ${poe.budget} W\'lık bütçede son kameraları açmaz. Kılavuzdaki "güç ayırma" ayarına bak.`,
             ],
-            result: `${fmt(poe.total, 0)} W / ${poe.budget} W: yeterli ama pay az (%${fmt(100 - poe.pct, 0)}). Kamera eklenecekse daha büyük bütçeli switch seç.`,
+            result: `${fmt(poe.total, 0)} W / ${poe.budget} W: yeterli, %${fmt(100 - poe.pct, 0)} pay var. Kamera eklenecekse ya da switch sınıfa göre ayırıyorsa daha büyük bütçeli switch seç.`,
           },
         },
         { box: 'warn', title: 'Ucuz kablo ve PoE', text: 'Bakır kaplı alüminyum (CCA) iletkenli "Cat6" kablolar ucuzdur ama direnci yüksektir; PoE akımıyla ısınır, gerilim düşer, kamera gece kızılötesi açılınca yeniden başlar. Data tesisatında **tam bakır** iletkenli kablo kullan.' },
@@ -301,6 +334,17 @@ export default {
         ] },
         { h: 'Modem/ONT yeri' },
         { p: 'Modem ya da ONT\'yi evin **ortasına yakın**, medya kutusunun içine ya da yanına koy; her odaya giden data kabloları ve TV hatları da buradan çıksın. Modem dış kapı yanındaki bir dolabın içinde kalırsa kablosuz kapsama kötü olur; bu yüzden ayrı kablolu erişim noktaları (tavanda, PoE ile) planla. Medya kutusunda topraklı ve sigortalı bir priz bulunsun; mümkünse küçük bir UPS ile elektrik kesintisinde internet ve interkom çalışmaya devam etsin.' },
+        { h: 'Medya kutusunu kurmak' },
+        { fig: figMediaBox(), caption: 'Medya kutusu yerleşimi: 230 V kendi borusundan, kutunun altındaki prize girer; bilgi kabloları üst bölgede ve ayrı borularda kalır. Isı üreten cihazların üstü boş kalır, metal gövdeler PE barasına bağlanır.' },
+        { steps: [
+          'Yerini seç: antre ya da koridor, dış duvar ve banyo duvarı değil, kapağı eşya arkasında kalmayacak yükseklikte.',
+          'Boyutu cihazlara göre belirle: modem + switch + patch panel + adaptörler. Sığ ve kapalı kutu modemi pişirir; havalandırmalı kapak seç, Wi-Fi yayacak modemi metal kutunun **içine** koyma.',
+          'Panodan ayrı bir priz linyesi getir (RCD\'li). Kutuya en az iki, tercihen üç topraklı priz koy; çoklayıcıya mecbur kalma.',
+          'Kabloları kutuya sokmadan önce iki ucuna aynı numarayı yapıştır; her kabloda 40–50 cm pay bırak.',
+          'Önce patch panel ya da keystone sonlandırması, sonra test, en son aktif cihazlar.',
+          'Oda numara listesini kapağın iç yüzüne yapıştır: "1 Salon TV, 2 Salon masa, 3 Yatak…".',
+          'Kutunun metal gövdesini, patch paneli ve koaksiyel topraklama bloğunu PE barasına bağla.',
+        ] },
         { box: 'tip', title: 'Fiber kutusu ile medya kutusu arasında boru', text: 'Operatör fiberi genellikle kapı girişine yakın bir noktaya getirir. Bu noktadan medya kutusuna en az bir boş boru (ör. 20–25 mm, kılavuz telli) bırak; fiber patch kablo ya da ikinci bir data hattı sonradan kolayca çekilir.' },
       ],
     },
@@ -400,10 +444,43 @@ export default {
           '**Kapı otomatiği:** genellikle 12 V AC ya da DC çalışır ve çekme anında yüksek akım ister. Uzun kabloda gerilim düşer ve kilit "tıkırdar ama açmaz". Kesiti ve besleme ünitesinin kapasitesini kontrol et.',
           '**Ayrı boru:** diyafon kablosu güç kablosuyla aynı boruda giderse uğultu yapar.',
         ] },
+        { h: 'Kapı açmıyor: hesapla' },
+        {
+          example: {
+            title: 'Tıkırdayan ama açmayan kapı otomatiği',
+            q: `Kapı otomatiği ${lock.U} V DC, çekerken ${lock.I} A istiyor. Besleme ünitesi kapıdan ${lock.L} m uzakta ve hat 2 × ${fmt(lock.s1, 1)} mm². Kilit tıkırdıyor, açmıyor. Neden? ${fmt(lock.s2, 1)} mm² ile ne olur?`,
+            given: [`U = ${lock.U} V`, `I = ${lock.I} A`, `ℓ = ${lock.L} m`, 'ρ(Cu) = 0,0178 Ω·mm²/m'],
+            steps: [
+              `ΔU = 2 · ℓ · I · ρ / S = 2 · ${lock.L} · ${lock.I} · 0,0178 / ${fmt(lock.s1, 1)} = ${fmt(lock.d1, 1)} V.`,
+              `Kilide kalan gerilim ${lock.U} − ${fmt(lock.d1, 1)} = ${fmt(lock.U - lock.d1, 1)} V: anmanın %${fmt((lock.d1 / lock.U) * 100, 0)} altında. 230 V\'luk hatta 2,5 V önemsizdir, 12 V\'ta mıknatısı çektirmez.`,
+              `${fmt(lock.s2, 1)} mm² ile ΔU = ${fmt(lock.d2, 1)} V, kilitte ${fmt(lock.U - lock.d2, 1)} V: %${fmt((lock.d2 / lock.U) * 100, 0)} düşüm, kabul edilebilir.`,
+            ],
+            result: 'Sorun kilitte değil, ince ve uzun kabloda. Kesiti büyüt, damarları paralelle ya da küçük bir besleme ünitesini kapıya yakın koy ve kilidi röleyle sür.',
+          },
+        },
+        {
+          calc: {
+            title: '12/24 V hatta gerilim düşümü',
+            inputs: [
+              { k: 'u', label: 'Besleme gerilimi', v: 12, unit: 'V' },
+              { k: 'i', label: 'Yük akımı', v: 1, unit: 'A' },
+              { k: 'l', label: 'Hat boyu (tek yön)', v: 35, unit: 'm' },
+              { k: 's', label: 'Damar kesiti', v: 0.5, options: [[0.22, '0,22 mm² (alarm)'], [0.5, '0,5 mm²'], [0.75, '0,75 mm²'], [1, '1 mm²'], [1.5, '1,5 mm²'], [2.5, '2,5 mm²']] },
+            ],
+            out: (v) => {
+              if (!(v.u > 0) || !(v.i > 0) || !(v.l > 0) || !(v.s > 0)) return 'Gerilim, akım ve hat boyunu pozitif gir.';
+              const d = lvDrop(v.l, v.i, v.s);
+              const p = (d / v.u) * 100;
+              const need = [0.22, 0.5, 0.75, 1, 1.5, 2.5, 4].find((x) => lvDrop(v.l, v.i, x) / v.u <= 0.1);
+              if (d >= v.u) return `Bu hatta ${fmt(v.i, 1)} A akamaz: hesaplanan düşüm (${fmt(d, 1)} V) beslemeden büyük. Kesiti büyüt ya da gerilimi yükselt.`;
+              return `Düşüm **${fmt(d, 1)} V** (%${fmt(p, 0)}), cihaza kalan **${fmt(v.u - d, 1)} V**.\n${p <= 10 ? 'Yaygın %10 hedefi içinde.' : need ? `%10 hedefi için en az **${String(need).replace('.', ',')} mm²** gerekir.` : '4 mm² bile yetmiyor: beslemeyi yüke yaklaştır ya da 24/48 V seç.'}`;
+            },
+          },
+        },
         { box: 'tip', title: 'Eski binada çok telli sistem arızası', text: 'Bir dairenin zili çalmıyorsa önce o daireye ait çağrı telini dış ünite ile iç ünite arasında süreklilik testiyle kontrol et; tüm daireler etkileniyorsa ortak hatta (besleme, ses) ya da besleme ünitesinde ara. Kolon buatlarındaki eklerin oksitlenmesi en sık nedendir.' },
         { h: 'Zil' },
         { p: 'Basit kapı zili iki türdür: doğrudan **230 V** ile çalışan zil (buton fazı keser; butonda 230 V vardır, dış mekânda IP uygun buton ve RCD gerekir) ya da **zil transformatörüyle** 8–12 V gibi çok düşük gerilimle çalışan zil. Yeni işte güvenlik transformatörüyle (SELV) beslenen düşük gerilimli zil tercih et; dış mekândaki butonda şebeke gerilimi bulunmaz. Kablosuz ziller de yaygındır; pil ömrüne ve menzile dikkat.' },
-        { box: 'warn', title: 'Zil trafosu pano içinde', text: 'Zil transformatörü panoya ray tipi olarak takılır; primer tarafı 230 V\'tur ve sigortalı bir hattan beslenir. Sekonder (çok düşük gerilim) kabloları güç kablolarıyla aynı kanalda ama ayrı ve işaretli gider; zayıf akım kablolarına yanlışlıkla 230 V bağlanmasını önlemek için klemensleri etiketle.' },
+        { box: 'warn', title: 'Zil trafosu pano içinde', text: 'Zil transformatörü panoya ray tipi olarak takılır; primer tarafı 230 V\'tur ve sigortalı bir hattan beslenir. Sekonder (çok düşük gerilim) kablolarını pano içinde güç kablolarından ayrı götür; yan yana gelmeleri kaçınılmazsa yalıtımı 230 V\'a dayanıklı iletken kullan. Klemensleri etiketle ki kimse zil hattına yanlışlıkla 230 V bağlamasın.' },
       ],
     },
     // ============================================================ 6
@@ -412,7 +489,7 @@ export default {
       title: 'Yangın algılama, hırsız alarmı ve kamera',
       blocks: [
         { h: 'Yangın algılama' },
-        { p: 'Yangın algılama sistemi dedektörler, yangın ihbar butonları, sirenler/flaşörler ve bunları izleyen yangın alarm panelinden oluşur. Bileşenler TS EN 54 serisine uygun olmalıdır. Hangi binada sistem zorunlu olduğu, dedektör yerleşimi ve kablo türü **Binaların Yangından Korunması Hakkında Yönetmelik** ve ilgili standartlarla belirlenir: projeyi bu konuda yetkili kişi hazırlar, sistemi yetkili firma kurar ve devreye alır. Elektrikçi olarak senden çoğunlukla boru ve kablo altyapısı istenir; bu kısmı doğru yapmak hayati önemdedir.' },
+        { p: 'Yangın algılama sistemi dedektörler, yangın ihbar butonları, sirenler/flaşörler ve bunları izleyen yangın alarm panelinden oluşur. Bileşenler TS EN 54 serisine uygun olmalıdır. Hangi binada sistem zorunlu olduğu, dedektör yerleşimi ve kablo türü **Binaların Yangından Korunması Hakkında Yönetmelik** (2007) ve ilgili standartlarla belirlenir. Bu metnin yerini alacak yeni **Bina Yangın Yönetmeliği** 27.11.2026\'da yayımlandı ve 1 Ocak 2028\'de yürürlüğe girecek; o tarihten sonra bitecek işlerde iki metni karşılaştır. Her durumda projeyi bu konuda yetkili kişi hazırlar, sistemi yetkili firma kurar ve devreye alır. Elektrikçi olarak senden çoğunlukla boru ve kablo altyapısı istenir; bu kısmı doğru yapmak hayati önemdedir.' },
         {
           table: {
             head: ['Dedektör türü', 'Algıladığı', 'Nerede', 'Nerede değil'],
@@ -510,7 +587,7 @@ export default {
         },
         { p: '**KNX** hakkında kısaca: cihazlar (anahtar butonları, aktüatörler, sensörler) iki damarlı bus kablosuyla birbirine bağlanır; bus hem besleme hem iletişim taşır. Güç devreleri panodaki aktüatörlerden çıkar. Bus kablosu çok düşük gerilimdir ve güç kablolarından ayrılmalıdır; aynı kutuda bulunacaksa uygun ayırıcı kullanılır. Sistemin yapılandırması özel bir yazılımla yapılır; bu iş için KNX eğitimi alınması önerilir.' },
         { box: 'tip', title: 'Akıllı olsa da elle çalışsın', text: 'Ağ, internet ya da merkez cihaz arızalandığında ışıklar yine anahtardan yanabilmeli. Kullanıcıya bunu teslimde göster; yaşlı kullanıcılar ve misafirler için temel işlevler her zaman fiziksel anahtarla erişilebilir kalsın.' },
-        { box: 'mistake', title: 'Modülün nötrünü başka devreden almak', text: 'Anahtar kutusunda nötr yok diye yakındaki prizin nötrünü modüle bağlamak, iki farklı devrenin (çoğu zaman iki farklı RCD\'nin) nötrünü karıştırır; RCD sebepsiz atar ve sigorta kapalıyken bile modülde gerilim kalabilir. Nötr, modülün fazıyla aynı devreden gelmeli.' },
+        { box: 'mistake', title: 'Modülün nötrünü başka devreden almak', text: 'Anahtar kutusunda nötr yok diye yakındaki prizin nötrünü modüle bağlamak, iki farklı devrenin (çoğu zaman iki farklı RCD\'nin) nötrünü karıştırır; RCD sebepsiz atar ve modülün sigortası inikken bile nötrde öteki devrenin akımı dolaşır. Nötr, modülün fazıyla aynı devreden gelmeli.' },
       ],
     },
     // ============================================================ 8
@@ -543,17 +620,53 @@ export default {
         { box: 'tip', title: 'Fırtınadan sonra yanan modemler', text: 'Bir binada fırtınadan sonra modemler, uydu alıcıları ve interkomlar topluca arızalanıyorsa darbe büyük olasılıkla zayıf akım hatlarından (çatı anteni, dış hattan gelen telefon/data) girmiştir. Enerji parafudrunun yanında anten ve data girişlerine de SPD ve düzgün eşpotansiyel bağlantı öner.' },
         { box: 'mistake', title: 'SPD\'yi topraklamadan takmak', text: 'Topraklama ucu bağlanmamış ya da birkaç metrelik kıvrımlı bir kabloyla bağlanmış SPD süs eşyasıdır. SPD darbeyi toprağa akıtarak korur; toprak yolu kısa ve düşük empedanslı olmalı.' },
         { h: 'Teslimden önce zayıf akım kontrol listesi' },
-        { list: [
+        { p: 'Zayıf akımda "kabloyu çektim" teslim değildir; her hattı ölçüp kullanıcıya göstererek bitir.' },
+        { checklist: { id: 'zayif-teslim', title: 'Zayıf akım: teslimden önce', items: [
           'Her data hattı test edildi (wiremap; mümkünse sertifikasyon) ve iki ucu aynı numarayla etiketlendi.',
           'TV/uydu prizlerinde seviye ve kalite ölçüldü, değerler kayda geçti.',
           'Diyafon/interkom: her daireden çağrı, ses, görüntü ve kapı açma denendi.',
-          'Alarm: her zon açılıp kapatıldı, sabotaj kontakları ve EOL değerleri doğrulandı; akü yedekleme süresi kontrol edildi.',
-          'Kamera: görüntü açıları kullanıcıyla onaylandı, kayıt ve uzaktan erişim çalışıyor, parolalar varsayılan değerden değiştirildi.',
-          'Medya kutusu ve kabinet: priz, havalandırma, topraklama ve etiketleme tamam; zayıf akım şeması kutunun içinde.',
-        ] },
+          'Alarm: her zon açılıp kapatıldı, sabotaj kontakları ve EOL değerleri doğrulandı.',
+          'Alarm paneli ve UPS şebeke kesikken denendi; akü süresi not edildi.',
+          'Kamera açıları kullanıcıyla onaylandı; kayıt ve uzaktan erişim çalışıyor.',
+          'Bütün fabrika parolaları değiştirildi, yeni parolalar kapalı zarfta kullanıcıya verildi.',
+          'Medya kutusu: priz, havalandırma, topraklama ve etiketler tamam; zayıf akım şeması kapağın içinde.',
+        ] } },
       ],
     },
     // ============================================================ 9
+    {
+      id: 'zayif-ariza',
+      title: 'Zayıf akım arızaları: gördüğünden nedene',
+      blocks: [
+        { p: 'Zayıf akım arızalarında cihaz suçlanır, çoğu zaman suçlu kablo ya da ektir. Kural: **önce değiştirerek değil, bölerek ara.** Cihazı kısa ve sağlam bir kabloyla doğrudan kaynağa bağla; orada çalışıyorsa cihaz sağlamdır, sıra duvardaki kablodadır.' },
+        {
+          table: {
+            head: ['Gördüğün', 'En olası neden', 'Şunu yap'],
+            rows: [
+              ['Bilgisayar 100 Mbit/s bağlanıyor, 1 Gbit/s olması gerek', '4–5 ya da 7–8 çiftinden biri kopuk; gigabit dört çift ister', 'Wiremap testi; keystone\'u yeniden bas'],
+              ['Kısa kabloda iyi, uzun hatta kopuyor', 'Bölünmüş çift, CCA kablo ya da 90 m\'yi aşan hat', 'Renk sırasını iki uçta kontrol et; boyu ölç'],
+              ['Kamera gece kararıp yeniden başlıyor', 'Kızılötesi açılınca akım artıyor; ince ya da uzun hatta gerilim düşüyor', 'PoE bütçesine ve kablo cinsine bak; 12 V besleniyorsa kesiti büyüt'],
+              ['Uydu yalnız yağmurda kesiliyor', 'Çanak ayarı kaymış, konnektöre su girmiş', 'Kaliteyi (MER) ölç, çanağı ince ayarla, F konnektörü yenile'],
+              ['Bazı uydu kanalları yok, ötekiler var', 'LNB\'den gelen dört kablodan biri kopuk ya da yanlış girişte', 'Multiswitch girişlerini etiketle karşılaştır; kabloyu yer değiştirip dene'],
+              ['İnterkomda uğultu', 'Hat 230 V ile aynı boruda ya da kablo ekransız', 'Kabloyu ayrı borudan geçir; bükümlü çift kullan'],
+              ['Alarm gece kendiliğinden çalıyor', 'Oynayan pencere kontağı, PIR\'in önünde ısı kaynağı, zayıf akü', 'Panel olay kaydına bak, zon numarasını bul, o zonun kontağını ölç'],
+              ['Alarmda zon hep "açık"', 'Kopuk kablo, yanlış EOL değeri', `Zonu panelden söküp ölç: ${fmt(R_EOL, 1)} kΩ civarı beklenir, ∞ ise kopuk`],
+              ['Bütün cihazlar fırtınadan sonra gitti', 'Darbe dış hattan girdi', 'Dış hatlara SPD, girişte eşpotansiyel; cihazları değiştirmeden önce bunu yap'],
+            ],
+          },
+        },
+        { h: 'Hangi oda hangi kablo? (etiketsiz kabinet)' },
+        { steps: [
+          'Kablo test cihazının uzak birimini odadaki prize tak, kabinette kablo uçlarını tek tek ana birimle dene. Bulduğunu **hemen** etiketle.',
+          'Uç sonlandırılmamışsa ton üreteci ve prob kullan: üreteci odadaki uca bağla, kabinette en güçlü sesi veren kabloyu seç, sonra süreklilikle doğrula.',
+          'Ton üretecini çalışan bir switch portuna ya da PoE verilen hatta bağlama; önce hattı aktif cihazdan ayır.',
+          'Liste bitince eski etiketleri sök. İki farklı numara taşıyan kablo, etiketsiz kablodan daha kötüdür.',
+        ] },
+        { box: 'mistake', title: 'Data kablosuna ek yapmak', text: 'Kısa kalan Cat6 kabloyu büküp bantlayarak uzatmak süreklilik testini geçer ama çiftin düzeni orada bozulur; hız düşer, bağlantı ara sıra kopar. Kabloyu yenile. Mecbursan ekleme kutusunda (aynı kategoride, IDC klemensli) ek yap ve bunu şemaya yaz.' },
+        { box: 'tip', title: 'Yedek çift hazinedir', text: 'Eski binada yeni boru açmadan önce boş çiftlere bak: interkom kolonunda ya da telefon kablosunda kullanılmayan çift çoğu zaman bir zili ya da kapı otomatiğini kurtarır. 230 V hattını asla bu çiftlerden geçirme.' },
+      ],
+    },
+    // ============================================================ 10
     {
       id: 'ozet',
       title: 'Özet ve kendini sına',
@@ -569,6 +682,7 @@ export default {
           'Alarm zonları NC mantığıyla ve son cihazda EOL direnciyle kurulur: açık → alarm, kısa → sabotaj.',
           'Yangın algılamada proje, kurulum ve bakım yetkili kişi/firmanın işidir; kablo yangına dayanıklı tipte olur.',
           'Akıllı ev için her anahtar kutusuna nötr getir ve derin buat kullan; dış hatlara uygun SPD ve kısa topraklama.',
+          `12 V hatta düşüm çabuk büyür: ${lock.L} m, ${lock.I} A, ${fmt(lock.s1, 1)} mm² → ${fmt(lock.d1, 1)} V. Uzun hatta kesiti büyüt.`,
         ] },
         { check: [
           { q: 'Data kablosunu güç kablosuyla aynı boruya koymanın sakıncaları nelerdir?', a: 'Parazit (hız düşmesi, bağlantı kopmaları, görüntü bozulması), arızada 230 V\'un zayıf akım tesisatına geçme riski ve bakım güçlüğü.' },
@@ -582,5 +696,23 @@ export default {
         ] },
       ],
     },
+  ],
+  quiz: [
+    { q: 'Patch panelden duvar prizine 94 m Cat6 çektin. Durum nedir?', o: ['Uygun, toplam sınır 100 m', 'Uygun, Cat6 sınırı 250 m', 'Uygun değil, sabit hat en çok 90 m', 'Uygun değil, sabit hat en çok 55 m'], a: 2, why: '100 m’lik kanalın 10 m’si patch kablolarına ayrılır, sabit hatta 90 m kalır. 250 sayısı MHz’dir; 55 m ise yalnız 10 Gbit/s çalışması için verilen mesafedir.' },
+    { q: 'T568B’de 1. ve 2. pinlerin renkleri?', o: ['Beyaz-turuncu, turuncu', 'Beyaz-yeşil, yeşil', 'Turuncu, beyaz-turuncu', 'Mavi, beyaz-mavi'], a: 0, why: 'T568B turuncu çiftle başlar, beyaz çizgili damar önce gelir. Yeşil çiftle başlayan T568A’dır. İki uçta aynı sıra kullanılmazsa çapraz kablo olur.' },
+    { q: 'Kablo test cihazı "1-2-3-4-5-6-7-8 doğru" diyor ama uzun hatta hız düşük, hata çok. Ne ararsın?', o: ['Açık devre', 'Kısa devre', 'Ters çift', 'Bölünmüş çift'], a: 3, why: 'Bölünmüş çiftte süreklilik tamdır ama 3 ve 6 ayrı bükümlü çiftlerden alınmıştır. Basit test cihazı bunu göremez; öteki üçü wiremap ekranında görünür.' },
+    { q: '802.3at (PoE+) portu kaynakta en çok kaç watt verir?', o: ['15,4 W', '30 W', '60 W', '90 W'], a: 1, why: '802.3af 15,4 W, 802.3at 30 W, 802.3bt Tip 3 60 W, Tip 4 90 W verir. Kablo kaybı düşünce PoE+ cihazına yaklaşık 25,5 W kalır.' },
+    { q: '65 W PoE bütçeli switch’e her biri 9 W çeken 8 kamera takıldı. Ne olur?', o: ['Sorun olmaz, port başına 15,4 W var', 'Bütçe 7 W aşılır, bazı kameralar açılmaz', 'Kablo kısaysa bütçe kendiliğinden artar', 'Switch hepsine eşit ama düşük gerilim verir'], a: 1, why: '8 · 9 = 72 W, bütçe 65 W. Port sınırı ile toplam bütçe ayrı şeylerdir. Switch düşük öncelikli portları kapatır, gerilimi paylaştırmaz.' },
+    { q: 'Yeşil gövdeli fiber konnektörü mavi adaptöre takmak neden sakıncalıdır?', o: ['Yeşil çok mod, mavi tek mod içindir', 'Yeşil dış mekân, mavi iç mekân içindir', 'Yeşil yalnız alıcı ucunda kullanılır', 'Yeşil uç açılı, mavi uç düz cilalıdır'], a: 3, why: 'APC (yeşil) uç 8° eğimli, UPC (mavi) uç düzdür. Yüzeyler oturmaz: kayıp artar, cam uçlar çizilir. Renk burada kablo türünü değil, uç cilasını anlatır.' },
+    { q: `Anten 62 dBµV, yükselteç +15 dB, 4'lü bölücü −8 dB, kablo 30 m × 0,2 dB/m, priz −2 dB. Prizde seviye?`, o: [`${fmt(62 + 15 - 8 - 6 - 2, 0)} dBµV`, `${fmt(62 + 15 - 8 - 2, 0)} dBµV`, `${fmt(62 - 15 - 8 - 6 - 2, 0)} dBµV`, `${fmt(62 + 15 + 8 + 6 + 2, 0)} dBµV`], a: 0, why: 'Kazançlar toplanır, kayıplar çıkarılır: 62 + 15 − 8 − 6 − 2 = 61. 67 bulan kablo kaybını (30 · 0,2 = 6 dB) unutmuştur.' },
+    { q: 'İki odadaki iki uydu alıcısını tek LNB çıkışından pasif bölücüyle beslemek neden çalışmaz?', o: ['Bölücü yalnız dijital yayını geçirir', 'Bölücünün kaybı uydu için sıfıra iner', 'Alıcılar LNB’ye farklı gerilim ve ton komutu yollar', 'İkinci alıcının topraklaması eksik kalır'], a: 2, why: 'Her alıcı polarizasyonu 13/18 V ile, bandı 22 kHz ile seçer. Tek çıkışta komutlar çakışır. Ayrı LNB çıkışı ya da multiswitch gerekir.' },
+    { q: `Kapı otomatiği 12 V, 1 A. Hat 40 m, 0,5 mm². Kilide yaklaşık kaç volt kalır? (ρ = 0,0178)`, o: [`${fmt(12 - lvDrop(40, 1, 0.5) / 2, 1)} V`, '12,0 V', `${fmt(12 - lvDrop(40, 1, 1.5), 1)} V`, `${fmt(12 - lvDrop(40, 1, 0.5), 1)} V`], a: 3, why: `ΔU = 2 · 40 · 1 · 0,0178 / 0,5 = ${fmt(lvDrop(40, 1, 0.5), 1)} V. Tek yön hesaplayan ${fmt(12 - lvDrop(40, 1, 0.5) / 2, 1)} V bulur. Kilit bu gerilimde tıkırdar ama açmaz.` },
+    { q: 'Hırsız alarmında EOL direnci nereye takılır?', o: ['Panelin zon klemensine', 'Döngünün en uzak cihazına', 'Sirenin besleme ucuna', 'Akünün artı kutbuna'], a: 1, why: 'Panel, direnci kablonun sonunda gördüğü sürece aradaki hattın tamamını izler. Panele takılan direnç, kablo hemen dışarıda köprülense de "normal" okutur.' },
+    { q: `Çift dirençli zonda (${fmt(R_AL, 1)} kΩ + ${fmt(R_EOL, 1)} kΩ) panel ${fmt(R_AL + R_EOL, 1)} kΩ okuyor. Durum?`, o: ['Hazır, her şey normal', 'Kablo kesilmiş', 'Kontak açık: alarm', 'Kablo köprülenmiş'], a: 2, why: `Kontak açılınca alarm direnci devreye girer ve iki direnç toplanır. Normalde ${fmt(R_EOL, 1)} kΩ, kesik kabloda ∞, köprüde 0 okunur.` },
+    { q: 'Yangın algılamada mutfağa hangi dedektör uygundur?', o: ['Isı dedektörü', 'Optik duman dedektörü', 'Işın (beam) dedektörü', 'Hareket (PIR) dedektörü'], a: 0, why: 'Duman dedektörü yemek dumanı ve buharda yanlış alarm verir. Işın tipi yüksek ve geniş hacimler içindir; PIR yangın değil, hareket algılar.' },
+    { q: 'Yeni evde akıllı anahtar isteyen müşteri için kaba tesisatta en önemli hazırlık?', o: ['Her anahtar kutusuna ikinci bir faz', 'Her anahtar kutusuna nötr ve derin kutu', 'Her lambaya ayrı RCD', 'Her odaya ayrı modem'], a: 1, why: 'Modüllerin çoğu sürekli beslenmek için nötr ister ve kutuda yer kaplar. Nötrsüz modül LED’de titreme yapabilir.' },
+    { q: 'İki bina arasına ağ bağlantısı çekilecek. En güvenli seçenek?', o: ['Ekranlı Cat6A, ekran iki uçta topraklı', 'Dış mekân Cat6, tek uçta SPD', 'Koaksiyel kablo, ortak ekran', 'Fiber optik kablo'], a: 3, why: 'İki binanın toprak potansiyeli farklı olabilir; bakır ekrandan akım dolaşır, yıldırım darbesi iki tarafa taşınır. Fiber elektrik iletmediği için bu yolu keser.' },
+    { q: '4 kamera, her biri 4 Mbit/s, 7/24, 15 gün kayıt. Yaklaşık disk gereksinimi?', o: [`${fmt((4 * 4e6 / 8) * 86400 * 15 / 1e12, 1)} TB`, `${fmt((4 * 4e6) * 86400 * 15 / 1e12, 1)} TB`, `${fmt((4e6 / 8) * 86400 * 15 / 1e12, 2)} TB`, `${fmt((4 * 4e6 / 8) * 3600 * 15 / 1e12, 2)} TB`], a: 0, why: `Bit 8’e bölünüp bayta çevrilir: 4 · 0,5 MB/s · 86 400 s · 15 gün ≈ ${fmt((4 * 4e6 / 8) * 86400 * 15 / 1e12, 1)} TB. Bölmeyi unutan 8 kat, kamera sayısını unutan 4 kat yanılır.` },
+    { q: 'Data ve güç kabloları kesişmek zorunda. Nasıl geçirirsin?', o: ['Yan yana, birlikte bağlayarak', 'Aynı boruya, kısa süreliğine', '90° açıyla, kısa mesafede', '45° açıyla, birbirine sararak'], a: 2, why: 'Dik kesişmede manyetik etkileşim en az, ortak yol en kısadır. Yan yana ya da sarılarak gitmek paraziti en çok aktaran düzendir.' },
   ],
 };

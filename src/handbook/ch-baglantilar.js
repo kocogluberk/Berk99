@@ -1,6 +1,8 @@
 // Elektrikçinin El Kitabı — Anahtar, priz ve aydınlatma bağlantıları
 import { svg, wire, dot, text, small, lamp, term, box, jbox, swContact, swChange, swInter, push, coil, contactNO, arrow } from './draw.js';
 const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
+// test sorusu: doğru şık istenen sıraya yerleştirilir
+const soru = (a, q, dogru, yanlis, why) => ({ q, o: [...yanlis.slice(0, a), dogru, ...yanlis.slice(a)], a, why });
 
 // ---------------------------------------------------------------- yardımcılar
 /** Özel renk açıklaması: [[tür, yazı], ...] */
@@ -32,6 +34,7 @@ const przI = przTot / U;
 // Çok noktadan kumanda
 const nPoints = 5;
 const nInter = nPoints - 2;
+const kumanda = (n) => ({ vav: 2, ara: n - 2, damar: 3 + (n - 2) * 4 + 3, impuls: n * 2 });
 
 // ---------------------------------------------------------------- şekiller
 const LEG3 = [['L1', 'faz (kahverengi)'], ['N', 'nötr (mavi)'], ['PE', 'koruma (yeşil-sarı)']];
@@ -83,7 +86,7 @@ const figKom = svg(
   ${wire('L1', [[225, 210], [225, 236], [290, 236], [290, 40], [339, 40]])}
   ${swContact(225, 170)}${swContact(245, 170)}
   ${lamp(215, 40)}${lamp(350, 40)}${small(215, 64, 'grup 1')}${small(350, 64, 'grup 2')}
-  ${small(214, 195, 'komütatör', 'end')}${small(272, 92, 'dönüş 1', 'start')}${small(297, 120, 'dönüş 2', 'start')}
+  ${small(214, 195, 'komütatör', 'end')}${small(260, 91, 'dönüş 1', 'end')}${small(296, 84, 'dönüş 2', 'start')}
   ${term(170, 110)}${term(200, 126)}${term(235, 142)}${term(265, 142)}${term(290, 142)}
   ${leg(330, 186, LEG3)}`,
   460,
@@ -219,6 +222,22 @@ const figIsik = svg(
   222,
 );
 
+// 10b) Banyo aspiratörü (gecikmeli): sürekli faz + lambadan anahtarlı faz
+const figAsp = svg(
+  `${small(40, 96, 'sigortadan', 'start')}${feedLbl([[110, 'N'], [126, 'PE'], [142, 'L']])}
+  <rect class="sk-s hb-dash" x="150" y="96" width="190" height="62" rx="5"/>${small(346, 154, 'buat', 'start')}
+  ${dev(296, 18, 112, 44, '')}${small(352, 34, 'aspiratör')}${small(320, 56, 'L')}${small(352, 56, 'LS')}${small(384, 56, 'N')}
+  ${wire('N', [[26, 110], [170, 110], [170, 46], [189, 46]])}${wire('N', [[170, 110], [384, 110], [384, 62]])}
+  ${wire('PE', [[26, 126], [200, 126], [200, 78]])}${term(200, 78)}${small(209, 88, 'gövde', 'start')}
+  ${wire('L1', [[26, 142], [230, 142], [230, 175]])}${wire('L1', [[230, 142], [230, 132], [320, 132], [320, 62]])}
+  ${wire('L2', [[230, 215], [230, 228], [262, 228], [262, 46], [211, 46]])}${wire('L2', [[262, 82], [352, 82], [352, 62]])}${dot(262, 82)}
+  ${lamp(200, 46)}${small(200, 26, 'banyo lambası')}${swContact(230, 175, 'S')}${small(212, 198, 'anahtar', 'end')}
+  ${term(170, 110)}${term(200, 126)}${term(230, 142)}${term(262, 142)}
+  ${leg(300, 184, [['L1', 'sürekli faz'], ['L2', 'anahtarlı faz (dönüş)'], ['N', 'nötr'], ['PE', 'koruma']])}`,
+  460,
+  240,
+);
+
 // 11) Paralel priz: (a) buattan dallanma, (b) prizden prize atlama
 const sk = (x, y, label) =>
   `${dev(x, y, 46, 58, '')}${small(x + 23, y + 72, label)}<path class="sk-s" d="M${x + 4} ${y + 12} H${x + 42} M${x + 4} ${y + 29} H${x + 42} M${x + 4} ${y + 46} H${x + 42}"/>${term(x, y + 12)}${term(x + 46, y + 12)}${term(x, y + 29)}${term(x + 46, y + 29)}${term(x, y + 46)}${term(x + 46, y + 46)}`;
@@ -249,11 +268,12 @@ export default {
       blocks: [
         { p: 'Bu bölüm, bir dairede ya da iş yerinde en sık bağladığın şeyleri anlatır: anahtarlar, prizler, lambalar ve onları kumanda eden küçük cihazlar. Her bağlantıyı **renkli iletkenli şemayla**, **adım adım** ve **neden öyle yapıldığıyla** birlikte göreceksin. Şemalarda kahverengi faz (L), mavi nötr (N), yeşil-sarı koruma iletkeni (PE), siyah ise vavien gezgin uçları ya da ikinci bir anahtarlı hat için kullanıldı. Bu renkler TS HD 308 renk kurallarına uyar; ayrıntısı için bkz. **Kablolar ve kesit seçimi** bölümü.' },
         { h: 'Değişmez kural: anahtar fazı keser' },
-        { p: 'Bir lambayı ister adi anahtarla, ister vavienle, ister sensörle kumanda et; kesilen iletken **her zaman faz** olmalı. Nötr lambaya doğrudan gider, anahtara hiç uğramaz. Nedeni basit: anahtar nötrü keserse lamba yine söner, ama duy, armatür içindeki klemens ve LED sürücüsü gerilim altında kalır. Ampul değiştiren biri, ışık kapalı diye duya dokunur ve çarpılır. Ayrıca nötrü kesilen LED armatürlerde, kablolar arasındaki kapasitif kuplaj yüzünden hafif ışıma ve kırpışma görülür.' },
+        { p: 'Bir lambayı ister adi anahtarla, ister vavienle, ister sensörle kumanda et; kesilen iletken **her zaman faz** olmalı. Nötr lambaya doğrudan gider; ışıklı, akıllı ya da sensörlü tiplerde anahtar **kutusuna** gelebilir ama **hiçbir zaman kontaktan geçmez**. Nedeni basit: anahtar nötrü keserse lamba yine söner, ama duy, armatür içindeki klemens ve LED sürücüsü gerilim altında kalır. Ampul değiştiren biri, ışık kapalı diye duya dokunur ve çarpılır. Ayrıca nötrü kesilen LED armatürlerde, kablolar arasındaki kapasitif kuplaj yüzünden hafif ışıma ve kırpışma görülür.' },
         { p: 'İkinci kural: **nötr her zaman kendi devresinin nötrüdür.** Bir lambanın fazını A linyesinden, nötrünü B linyesinden alırsan devre çalışır gibi görünür; ama kaçak akım rölesi (RCD) varsa iki devrenin akımları dengesizleşir ve röle sebepsiz atar, sigortayı indirdiğinde de bir iletken hâlâ başka devreden gerilim taşıyabilir. Buat içinde nötrleri "hepsi mavi, birleştireyim" diye tek klemense toplamak, sahada en çok baş ağrıtan hatalardan biridir.' },
         { box: 'warn', title: 'Bağlantıya başlamadan', text: 'Devrenin sigortasını indir, kolunu kilitle ya da üzerine "çalışma var, açma" etiketi as, sonra **gerilim yokluğunu ölç**: önce bildiğin canlı bir prizde test cihazını dene, sonra çalışacağın uçlarda L-N, L-PE ve N-PE arasında ölç, sonra cihazı yine canlı bir kaynakta dene. Kontrol kalemine (tornavida kalem) güvenme; nötr ya da toprak hatalarında yanıltır. Ayrıntılar için bkz. **İş güvenliği ve ilk yardım** bölümü.' },
         { h: 'Anahtar ve kumanda cihazlarının uçları' },
-        { p: 'Anahtarların arkasındaki uçlar üreticiye göre farklı işaretlenir ama mantık aynıdır. Adi anahtarda bir giriş (L) ve bir çıkış (↓ ya da L1) vardır; anahtar iki uç arasında köprü kurar, hangisine faz verdiğin elektriksel olarak fark etmez, ama düzen için girişi L ucuna bağla. Vavien anahtarda üç uç vardır: **ortak uç** (çoğu zaman L, P ya da COM yazar, bazen farklı renkli vidadır) ve iki **gezgin uç** (L1 ve L2 ya da oklarla gösterilir). Ara (kronik) anahtarda dört uç vardır: iki giriş, iki çıkış.' },
+        { p: 'Bir uyarı: günlük dilde "anahtar kapalı" ışığın sönük olması, elektrikte ise "kontak kapalı" akımın geçmesi demektir. Karışmasın diye bu bölümde **ışık yanıyor / ışık sönük** ya da **kontak kapalı / kontak açık** diyoruz. Sen de ekip arkadaşına "kapat" derken neyi kastettiğini söyle.' },
+        { p: 'Anahtarların arkasındaki uçlar üreticiye göre farklı işaretlenir ama mantık aynıdır. Adi anahtarda bir giriş (L) ve bir çıkış (↓ ya da L1) vardır; anahtar iki uç arasında köprü kurar, hangisine faz verdiğin elektriksel olarak fark etmez, ama düzen için girişi L ucuna bağla. Vavien anahtarda üç uç vardır: **ortak uç** (çoğu zaman L, P ya da COM yazar, bazen farklı renkli vidadır) ve iki **gezgin uç** (L1 ve L2 ya da oklarla gösterilir; bu uçlara giden iki damara sahada **korespondan** da denir). Ara (kronik) anahtarda dört uç vardır: iki giriş, iki çıkış.' },
         {
           table: {
             head: ['Cihaz', 'Uç sayısı', 'Anahtar kutusuna gelen iletken', 'Ne işe yarar'],
@@ -266,11 +286,14 @@ export default {
               ['Işıklı adi anahtar', '2 veya 3 (N ucu olan var)', '2 (nötrsüz) ya da 3 (nötrlü)', 'Karanlıkta yeri bulunur; kaçak akım yaratabilir'],
               ['Dimmer (2 telli)', '2 (L, ↓)', '2: faz + dönüş', 'Işık şiddetini ayarlar'],
               ['PIR sensör (3 telli)', '3 (L, N, ↓)', '3: faz + nötr + çıkış', 'Hareket varken lambayı yakar'],
+              ['Panjur anahtarı', '3 (L, ↑, ↓)', '3: faz + yukarı + aşağı', 'Mekanik ya da elektriksel kilitlidir: iki yön aynı anda verilemez. Yerine komütatör takılmaz'],
             ],
           },
         },
+        { p: 'Aşağıdaki resimlerde bu bölümde adı geçen anahtar, priz ve kumanda cihazlarını görebilirsin. Malzemeyi rafta tanımak, bağlantıyı bilmek kadar önemlidir: vavien isteyip komütatör almak en sık yapılan alışveriş hatasıdır.' },
+        { gallery: 'anahtar-priz' },
         { h: 'Hatlarda kaç damar gerekir?' },
-        { p: 'Kablo çekmeden önce her hat parçasında kaç iletken gideceğini bil, yoksa sıva kapandıktan sonra bir damar eksik kalır. Aşağıdaki tablo, en yaygın bağlantılar için **buat ile cihaz arasında** gereken iletken sayısını verir. Metal kasalı armatür ve metal kutulu cihazlar için PE her zaman eklenir; plastik anahtar için PE gerekmez gibi görünse de birçok usta, ileride metal kapaklı bir anahtar takılabileceği için PE’yi yine de kutuya kadar getirir.' },
+        { p: 'Kablo çekmeden önce her hat parçasında kaç iletken gideceğini bil, yoksa sıva kapandıktan sonra bir damar eksik kalır. **Kesit:** Elektrik İç Tesisleri Yönetmeliği’ne göre bakırda aydınlatma linyesi en az 2,5 mm², anahtar ve lamba sortileri en az 1,5 mm², priz hatlarının tamamı en az 2,5 mm²’dir. Buattan anahtara ve lambaya inen damarlar 1,5 mm² olduğu için aydınlatmanın sigortası 10 A seçilir. Aşağıdaki tablo, en yaygın bağlantılar için **buat ile cihaz arasında** gereken iletken sayısını verir. Metal kasalı armatür ve metal kutulu cihazlar için PE her zaman eklenir; plastik anahtar için PE gerekmez gibi görünse de birçok usta, ileride metal kapaklı bir anahtar takılabileceği için PE’yi yine de kutuya kadar getirir.' },
         {
           table: {
             head: ['Bağlantı', 'Hat parçası', 'Gereken iletken', 'Not'],
@@ -289,15 +312,18 @@ export default {
           },
         },
         { box: 'tip', title: 'Renk disiplini', text: 'Faz için kahverengi, nötr için mavi, toprak için yeşil-sarı kesin kuraldır. Anahtar dönüşü ve vavien gezginleri için ayrı bir renk (siyah ya da gri) seçmek zorunlu değildir ama sökülen bir anahtarın arkasında hangi damarın ne olduğunu bir bakışta görmeni sağlar. Tek renk kablo varsa uçlara numaralı halka ya da renkli makaron geçir. **Mavi damarı faz olarak, yeşil-sarıyı başka bir şey olarak asla kullanma.**' },
-        { box: 'mistake', title: 'Nötrü anahtardan geçirmek', text: 'Eski binalarda sık görülür: anahtara mavi ve kahverengi gelir, biri lambaya gider. Lamba "çalışır" ama kapalıyken duy fazlıdır. Ölçerek bul: anahtar kapalıyken lamba duyunda L-PE arasında 230 V varsa nötr kesiliyordur. Çözüm, buatta faz ile nötrün yerini değiştirmek ve anahtara fazın gitmesini sağlamaktır; mavi damar fazda kalıyorsa ucuna kahverengi makaron geçir ya da kabloyu yenile.' },
+        { box: 'tip', title: 'Akıllı anahtara hazırlık', text: 'Akıllı anahtar, sensörlü anahtar ve nötrlü ışıklı anahtar, kutuda **nötr** ister. Yeni tesisatta anahtar inişine bir de mavi damar çek ve ucunu klemensle kapatıp kutuda bırak; kasayı da derin seç. Bugün bir damar fazladan gider, yıllar sonra duvar kırılmaz.' },
+        { box: 'mistake', title: 'Nötrü anahtardan geçirmek', text: 'Eski binalarda sık görülür: anahtara mavi ve kahverengi gelir, biri lambaya gider. Lamba "çalışır" ama ışık sönükken duy fazlıdır. Ölçerek bul: ışık sönükken lambanın faz ucu ile PE arasında hâlâ 230 V varsa anahtar fazı değil nötrü kesiyordur. Çözüm, buatta faz ile nötrün yerini değiştirmek ve anahtara fazın gitmesini sağlamaktır; mavi damar fazda kalıyorsa ucuna kahverengi makaron geçir ya da kabloyu yenile.' },
       ],
     },
     {
       id: 'adi-anahtar',
       title: 'Adi anahtar: bir ve birden çok lamba',
       blocks: [
-        { p: 'Adi anahtar, tek kontaklı en basit anahtardır: kapalıyken fazı lambaya geçirir, açıkken keser. Bütün diğer bağlantılar bunun üzerine kurulduğu için önce bunu ezbere bilmelisin. Konutta tesisat **buat üzerinden** yapılır: linye buata gelir, buattan anahtara ve lambaya ayrı kablolar gider. Böylece anahtar kutusuna yalnız iki damar iner, ek yerleri buatta toplanır ve arıza ararken tek noktada ölçüm yaparsın.' },
+        { p: 'Adi anahtar, tek kontaklı en basit anahtardır: kontak kapanınca faz lambaya geçer, açılınca kesilir. Bütün diğer bağlantılar bunun üzerine kurulduğu için önce bunu ezbere bilmelisin. Konutta tesisat **buat üzerinden** yapılır: linye buata gelir, buattan anahtara ve lambaya ayrı kablolar gider. Böylece anahtar kutusuna yalnız iki damar iner, ek yerleri buatta toplanır ve arıza ararken tek noktada ölçüm yaparsın.' },
         { fig: figAdi, caption: 'Adi anahtar ile tek lamba. Faz (L) buatta klemense girer ve anahtara iner; anahtardan dönen faz (anahtar dönüşü) buattaki ikinci klemenste lambaya gider. Nötr ve PE anahtara uğramadan doğrudan armatüre gider. Kareler klemensleri, noktalar iletken birleşimlerini gösterir.' },
+        { p: 'Aşağıdaki canlı şemada anahtara bas, fazın lambaya nasıl ulaştığını izle; sonra multimetreyle ışık yanarken ve sönükken lambanın uçlarını ölç.' },
+        { live: 'adi-anahtar' },
         { h: 'Adım adım bağlantı' },
         {
           steps: [
@@ -313,7 +339,7 @@ export default {
             'Kapakları kapatmadan önce süreklilik ve yalıtım ölçümünü yap (bkz. son kısım), sonra enerji ver ve dene.',
           ],
         },
-        { box: 'tip', title: 'E27 duyda orta kontak', text: 'Duyun dişli kovanı, ampul takılırken parmağın değebileceği kısımdır. Faz orta kontağa bağlanırsa dişli kovan, lamba yanarken bile nötr potansiyelinde kalır; ampulü takarken ya da çıkarırken parmağın kovana değse de çarpılmazsın. Bu yüzden duyda "faz ortaya" kuralını alışkanlık hâline getir.' },
+        { box: 'tip', title: 'E27 duyda orta kontak', text: 'Duyun dişli kovanı, ampul takılırken parmağın değebileceği kısımdır. Faz orta kontağa bağlanırsa dişli kovan, nötr tarafında kalır ve parmağının değebileceği yer fazlı olmaz. Bu bir **ek** önlemdir: ampulü yine enerjiyi keserek değiştir, çünkü nötrün kopuk ya da fazla nötrün yer değiştirmiş olması kovanı gerilimli yapabilir. Duyda "faz ortaya" kuralını alışkanlık hâline getir.' },
         { h: 'Bir anahtarla iki ya da daha çok lambayı birlikte yakmak' },
         { p: 'Koridorda iki aplik, salonda birkaç spot gibi aynı anda yanacak lambalar için anahtar sayısı değişmez; yalnız **anahtar dönüşü ve nötr her lambaya paralel** dağıtılır. Lambalar seri bağlanmaz: seri bağlanırsa her birine gerilimin bir kısmı düşer, LED sürücüler hiç çalışmaz ya da kırpışır.' },
         { fig: figIki, caption: 'Tek anahtarla iki lamba. Dönüş ve nötr, buattan çıktıktan sonra iki lambaya paralel dallanır. Gerçek tesisatta dallanma bir buatta ya da birinci armatürün çift girişli klemensinde yapılır; ikinci lambanın PE’si de aynı yoldan gelir (şemada sade tutmak için yalnız birinci lambanın PE’si çizildi).' },
@@ -334,6 +360,8 @@ export default {
       blocks: [
         { p: 'Komütatör (seri anahtar), tek kasa içinde iki adi anahtar gibidir: bir ortak faz girişi ve iki ayrı çıkışı vardır. Çok kollu avizede bir grup ampulü ya da salonda avize ile gizli aydınlatmayı ayrı ayrı yakmak için kullanılır. Kasanın üzerinde iki tuş görürsün; her tuş kendi çıkışını açıp kapatır.' },
         { fig: figKom, caption: 'Komütatör ile iki lamba grubu. Faz, komütatörün ortak girişine iner ve iki kontağa birden dağılır. Her kontağın çıkışı ayrı bir dönüş iletkeniyle buata çıkar ve kendi lamba grubuna gider. Nötr iki gruba ortaktır. Nokta olmayan kesişmelerde iletkenler birbirine bağlı değildir.' },
+        { p: 'Canlı şemada iki tuşa ayrı ayrı ve birlikte bas; ortak fazın iki dönüşe nasıl bölündüğünü izle.' },
+        { live: 'komutator' },
         { h: 'Bağlantı sırası' },
         {
           steps: [
@@ -355,6 +383,8 @@ export default {
       blocks: [
         { p: 'Bir lambayı iki farklı yerden yakıp söndürmek için **iki vavien anahtar** kullanılır: merdivenin altı ve üstü, uzun koridorun iki ucu, yatak odasının kapısı ve yatak başı. Vavien bir değiştirici kontaktır: ortak uç, tuşun konumuna göre iki gezgin uçtan birine bağlanır. İki vavienin gezgin uçları birbirine iki iletkenle (gezginler) bağlanır. İki anahtar aynı gezgine bakıyorsa devre kapanır ve lamba yanar; farklı gezginlere bakıyorsa devre açıktır. Hangi anahtara basarsan bas, durum değişir.' },
         { fig: figVav, caption: 'Vavien ile iki yerden kumanda (ilke şeması, anahtarlar yatay çizildi). Faz S1’in ortak ucuna girer, iki gezgin iletken S1 ile S2’yi bağlar, S2’nin ortak ucu lambaya dönüş verir. Şekildeki konumda iki anahtar da alt gezgine baktığı için lamba yanar; hangisine basılsa söner.' },
+        { p: 'Canlı şemada S1 ve S2’ye sırayla bas: hangi korespondan telin fazı taşıdığı değişir, lamba her basışta durum değiştirir. Dört konumun hepsini dene.' },
+        { live: 'vavien' },
         { h: 'Vavien bağlantısı adım adım' },
         {
           steps: [
@@ -371,14 +401,45 @@ export default {
         { h: 'Üç ve daha çok yerden kumanda: ara (kronik) anahtar' },
         { p: 'İkiden fazla yerden kumanda gerekiyorsa uçlara yine iki vavien konur, aradaki her ek nokta için bir **ara anahtar** (kronik, çapraz anahtar) eklenir. Ara anahtar, iki gezgin iletkeni ya düz geçirir ya da çaprazlar. Tuşa her basışta gezginler yer değiştirdiği için lambanın durumu değişir. Dört yerden kumanda için 2 vavien + 2 ara, beş yerden kumanda için 2 vavien + 3 ara gerekir; genel kural: **n yer için 2 vavien ve n − 2 ara anahtar.**' },
         { fig: figAra, caption: 'Vavien + iki ara anahtar ile dört yerden kumanda. Ara 1 düz konumda, ara 2 çapraz konumda. Her ara anahtarın iki girişi önceki anahtarın gezginlerine, iki çıkışı sonrakinin gezginlerine bağlanır. Şekildeki konumda faz S1’in alt gezgininden girer, ara 1’den düz geçer, ara 2’de üst gezgine geçer; S2 de üst gezgine baktığı için lamba yanar. Herhangi bir anahtara basılırsa söner.' },
+        { p: 'Canlı şemada üç yerden kumandayı dene: ara anahtara basınca korespondan tellerin çaprazlandığını gör.' },
+        { live: 'vavien-ara' },
         {
           list: [
-            'Ara anahtarın dört ucunu karıştırma: **giriş çifti** önceki anahtardan gelen iki gezgini, **çıkış çifti** sonraki anahtara giden iki gezgini alır. Kasada çoğu zaman oklarla ya da 1-2 / 3-4 diye işaretlidir. Girişi ve çıkışı çapraz bağlarsan ara anahtar bir konumda kısa devre yapmaz ama işlevsizleşir: basınca lamba değişmez.',
+            'Ara anahtarın dört ucunu karıştırma: **giriş çifti** önceki anahtardan gelen iki gezgini, **çıkış çifti** sonraki anahtara giden iki gezgini alır. Kasada çoğu zaman oklarla ya da 1-2 / 3-4 diye işaretlidir. Bir giriş ile bir çıkışı karıştırırsan (ör. g1 ile g3 aynı çifte gelirse) ara anahtar bir konumda önceki anahtarın iki gezginini birbirine köprüler, sonrakine faz geçmez: o konumda lambayı **hiçbir anahtar yakamaz**, öbür konumda her şey normal görünür.',
             'Gezgin çiftleri karışmasın diye her çift için farklı renk ya da numara kullan: S1-ara arası g1/g2, ara-S2 arası g3/g4.',
             'Beş, altı yerden kumanda gerekiyorsa vavien-ara zinciri çok damar ve çok ek yeri ister; bu durumda **impuls röle** (sonraki kısım) çok daha sade ve güvenilirdir.',
           ],
         },
+        { box: 'mistake', title: 'Merdiven vavieninde ödünç nötr', text: 'Dubleks evde klasik tuzak: faz alt katın aydınlatma linyesinden, lambanın nötrü üst katın buatından alınır; "en yakın mavi" oradadır. Işık yanar, ama akım bir linyeden gidip öbüründen döner: iki linye ayrı RCD’deyse ikisi de atar, üst katın sigortası inikken nötr hâlâ akım taşır. Vavienin fazı, dönüşü ve lambanın nötrü **aynı linyeden** gelmelidir.' },
         { fig: figPlan, caption: 'Vavien + ara tesisatında kablo planı: buat ile her cihaz arasında kaç damar gider. g1-g2 birinci gezgin çifti (S1 ↔ ara), g3-g4 ikinci gezgin çifti (ara ↔ S2). Metal kasalı ya da sonradan metal kapak takılabilecek kutular için PE de eklenir.' },
+        { h: 'Hangi çözümü seçersin?' },
+        {
+          table: {
+            head: ['İstek', 'Çözüm', 'Neden'],
+            rows: [
+              ['Tek yerden bir lamba', 'Adi anahtar', 'En ucuz, arızası en az'],
+              ['Tek yerden iki grup', 'Komütatör', 'Tek kutu, üç damar'],
+              ['İki yerden bir lamba', 'İki vavien', 'Röle ve elektronik yok, onlarca yıl dayanır'],
+              ['Üç yerden bir lamba', 'Vavien + ara ya da impuls röle', 'Kısa hatta vavien-ara, dağınık kutularda impuls'],
+              ['Dört ve daha çok yer', 'İmpuls röle', 'Her noktaya iki damar yeter; ekler azalır'],
+              ['Basınca yansın, unutulunca sönsün', 'Merdiven otomatı', 'Süreyi sen ayarlarsın'],
+              ['Eller dolu, geçiş alanı', 'PIR sensör', 'Kiler, antre, garaj; oturulan odada rahatsız eder'],
+              ['Hazır tesisatta ikinci kumanda, duvar kırılmayacak', 'Kablosuz alıcı-verici ya da akıllı anahtar', 'Alıcı buata sığmalı, nötr istiyorsa orada nötr olmalı'],
+            ],
+          },
+        },
+        {
+          calc: {
+            title: 'Kaç anahtar, kaç damar?',
+            inputs: [{ k: 'n', label: 'Kumanda noktası', v: 4, options: [2, 3, 4, 5, 6, 7, 8, 10, 12].map((n) => [n, `${n} yer`]) }],
+            out: (v) => {
+              const n = Number(v.n);
+              if (!(n >= 2)) return 'En az iki nokta seç.';
+              const s = kumanda(n);
+              return `Vavien çözümü: 2 vavien${s.ara ? ` + ${s.ara} ara anahtar` : ''}, kutulara inen toplam **${s.damar} damar**. İmpuls röle: ${n} buton, toplam **${s.impuls} damar** + röle. ${n <= 2 ? 'İki yerde vavien daha basit.' : n === 3 ? 'İkisi de olur; kutular birbirine yakınsa vavien-ara, uzaksa impuls.' : 'Bu sayıda impuls röle daha sade.'}`;
+            },
+          },
+        },
         {
           example: {
             title: 'Örnek: beş noktadan kumanda edilen koridor',
@@ -402,6 +463,8 @@ export default {
         { h: 'İmpuls (darbe) röle' },
         { p: 'İmpuls röle, her darbede kontağının konumunu değiştiren bir röledir: butona bir kez bas, lamba yanar; bir daha bas, söner. Butonlar **paralel** bağlanır, sayısı sınırsıza yakındır ve her butona yalnız iki damar gider. Röle genellikle panoda DIN rayına takılan modüler tiptir; buat içine giren küçük tipleri de vardır. Bobin gerilimi çoğu zaman 230 V AC’dir; 12/24 V bobinli tiplerde butonlar düşük gerilimle çalışır, bu da ıslak hacim yakınındaki butonlar için avantajdır.' },
         { fig: figImp, caption: 'İmpuls röle ile çok noktadan kumanda. B1, B2, B3 butonları paralel bağlıdır; hangisine basılırsa basılsın röle bobinine (A1-A2) kısa bir darbe gider. Röle kontağı K1 her darbede açılır ya da kapanır ve lambaları besler. Sadelik için PE gösterilmedi; armatür gövdelerine PE yine bağlanır.' },
+        { p: 'Canlı şemada butonlara bas: her darbede bobin bir an çeker, kontak konum değiştirir ve öyle kalır.' },
+        { live: 'impuls-role' },
         {
           steps: [
             'Röleyi panoda aydınlatma sigortasının altına yerleştir. Sigortanın çıkışından röle kontağının girişine (çoğu zaman 1 ya da L) ve butonların ortak faz hattına faz ver.',
@@ -415,6 +478,8 @@ export default {
         { h: 'Merdiven otomatı (zaman rölesi)' },
         { p: 'Apartman merdiveninde ışık, herhangi bir kattaki butona basılınca yanar, ayarlanan süre (genellikle 1–7 dakika, tipe göre daha uzun) dolunca kendiliğinden söner. Bunu **merdiven otomatı** yapar: butondan gelen darbeyle kontağını kapatan ve zaman dolunca açan bir zaman rölesidir. Panoda DIN rayına takılır; üzerinde süre ayar düğmesi ve çoğu zaman "sürekli açık" konumu bulunur (temizlik ya da taşınma günleri için).' },
         { fig: figOto, caption: 'Merdiven otomatının 4 telli bağlantısı. Kolon (merdiven boşluğu) boyunca dört iletken + PE gider: buton beslemesi (L), buton hattı (otomatın 3 numaralı girişi), lamba hattı (otomatın ↓ çıkışı) ve nötr. Her kattaki buton L ile buton hattı arasına, her lamba lamba hattı ile nötr arasına bağlanır. Uç adları modele göre değişir.' },
+        { p: 'Canlı şemada bir katın butonuna bas, bütün lambaların yandığını ve süre dolunca söndüğünü izle.' },
+        { live: 'merdiven-otomati' },
         {
           steps: [
             'Otomatı ortak alan aydınlatma sigortasının altına yerleştir; L ve N uçlarına besleme ver.',
@@ -436,6 +501,8 @@ export default {
         { h: 'Hareket sensörü (PIR)' },
         { p: 'Pasif kızılötesi (PIR) sensör, görüş alanında ısı yayan bir cismin hareketini algılar ve çıkışını ayarlanan süre kadar açık tutar. Konutta antre, kiler, balkon, garaj ve apartman girişinde kullanılır. Çoğu sensör **üç uçludur**: L (faz girişi), N (nötr, sensörün kendi elektroniği için) ve ↓ ya da L-out (lambaya giden anahtarlı faz). Sensörün elektroniği sürekli besleme istediği için nötr şarttır; nötrsüz (2 telli) sensörler de vardır ama yük üzerinden küçük bir akım çekerek beslendikleri için LED lambalarla sorun çıkarabilir.' },
         { fig: figPir, caption: 'Tavan tipi PIR sensörün bağlantısı. Sensöre faz ve nötr gelir; sensörün çıkışı (↓) lambaya anahtarlı faz verir. Nötr klemensi hem sensörü hem lambayı besler. Sensör çıkışından lamba girişine giden iletken kahverengi (anahtarlı faz) olmalıdır.' },
+        { p: 'Canlı şemada hareketi başlat; L ve N’nin sensörü sürekli beslediğini, lambaya giden fazın (L’) yalnız algılama süresince geldiğini multimetreyle gör.' },
+        { live: 'pir-sensor' },
         {
           steps: [
             'Sensörü, algılama alanı insanların geçtiği yöne **dik** (yan yana geçecekleri biçimde) bakacak şekilde konumla; doğrudan sensöre doğru yürüyen birini PIR geç algılar.',
@@ -475,8 +542,18 @@ export default {
             result: `${ledTot} W ile dimmer uygundur. Yük ${dimMin} W’ın altına inerse ya dimmeri değiştir ya da üreticinin önerdiği yük tamamlayıcı (bypass) elemanı kullan.`,
           },
         },
+        { h: 'Banyo aspiratörü: sürekli faz ve anahtarlı faz' },
+        { p: 'Basit aspiratör lambayla birlikte çalışır: L ucuna anahtar dönüşü, N ucuna nötr gider. **Gecikmeli** (zamanlayıcılı) aspiratörün ise üç ucu vardır: L (sürekli faz, zamanlayıcıyı besler), LS ya da T (lambadan gelen anahtarlı faz, "çalış" emri) ve N. Işığı söndürünce LS kesilir, aspiratör ayarlı süre daha döner ve buharı atar. Sürekli fazı buattan almayı unutursan fan ışıkla birlikte durur; L ile LS’yi karıştırırsan zamanlama çalışmaz.' },
+        { fig: figAsp, caption: 'Gecikmeli aspiratör. Kahverengi sürekli faz hem anahtara hem aspiratörün L ucuna gider; anahtardan dönen siyah iletken lambayı ve aspiratörün LS ucunu birlikte besler. Nötr ikisine ortaktır. Uç adları modele göre değişir; cihazın kapağındaki şemaya uy.' },
+        {
+          list: [
+            'Anahtardan aspiratöre üç damar (L, LS, N) gerekir; kaba tesisatta buattan aspiratöre üç damarlı boru bırak. Aspiratör sınıf I (toprak işaretli) ise PE’yi de çek.',
+            'Aspiratör banyo bölgesinin içindeyse IP sınıfı ve gerilimi o bölgeye uygun olmalı; devre 30 mA RCD altındadır (bkz. **Özel yerler ve sistemler**).',
+            'Kombi, şofben gibi bacalı cihaz olan yerde güçlü aspiratör baca gazını geri çekebilir. Böyle bir evde aspiratör takmadan önce yetkili gaz tesisatçısına sorulur.',
+          ],
+        },
         { h: 'Işıklı anahtar ve LED’in sönük yanması' },
-        { p: 'Işıklı (sinyal lambalı) anahtarlarda, karanlıkta anahtarın yerini gösteren küçük bir LED ya da neon lamba vardır. Nötr ucu olmayan tiplerde bu LED, **anahtarın kontağına paralel**, yüksek değerli bir dirençle bağlanır. Kontak açıkken bile LED’in akımı lamba üzerinden nötre akar. Akkor lambada bu akım ihmal edilir; ama LED lambanın sürücüsündeki kondansatör bu küçük akımla yavaşça dolar, eşik gerilimine gelince kısa bir an çalışır ve boşalır. Sonuç: **anahtar kapalıyken LED lambanın sönük yanması ya da birkaç saniyede bir kırpışması.**' },
+        { p: 'Işıklı (sinyal lambalı) anahtarlarda, karanlıkta anahtarın yerini gösteren küçük bir LED ya da neon lamba vardır. Nötr ucu olmayan tiplerde bu LED, **anahtarın kontağına paralel**, yüksek değerli bir dirençle bağlanır. Kontak açıkken bile LED’in akımı lamba üzerinden nötre akar. Akkor lambada bu akım ihmal edilir; ama LED lambanın sürücüsündeki kondansatör bu küçük akımla yavaşça dolar, eşik gerilimine gelince kısa bir an çalışır ve boşalır. Sonuç: **ışık kapatıldığı hâlde LED lambanın sönük yanması ya da birkaç saniyede bir kırpışması.**' },
         { fig: figIsik, caption: `Nötrsüz ışıklı anahtarda kaçak akım yolu. Kontak açıkken R ≈ ${fmt(Rled / 1000, 0)} kΩ ve sinyal LED’i üzerinden yaklaşık ${fmt(Iled, 1)} mA akım lambaya akar. Bu akım akkor lambayı yakmaz ama LED sürücüsünün kondansatörünü doldurur.` },
         {
           list: [
@@ -487,7 +564,7 @@ export default {
             'Aynı belirti, nötrü kesen anahtarlarda ve uzun paralel giden kablolar arasındaki kapasitif kuplajda da görülür. Işıklı anahtar yoksa önce anahtarın fazı mı kestiğini kontrol et.',
           ],
         },
-        { box: 'mistake', title: 'Sönük yanmayı "lamba bozuk" sanmak', text: 'Müşteri "lambayı değiştirdim, yine kapalıyken hafif yanıyor" der. Lambayı değiştirmeden önce anahtara bak: ışıklı mı, nötrsüz mü, nötrü mü kesiyor? Bu üç sorunun cevabı arızanın çoğunu açıklar.' },
+        { box: 'mistake', title: 'Sönük yanmayı "lamba bozuk" sanmak', text: 'Müşteri "lambayı değiştirdim, kapatınca yine hafif yanıyor" der. Lambayı değiştirmeden önce anahtara bak: ışıklı mı, nötrsüz mü, nötrü mü kesiyor? Bu üç sorunun cevabı arızanın çoğunu açıklar.' },
       ],
     },
     {
@@ -530,7 +607,73 @@ export default {
         { h: 'USB’li priz' },
         { p: 'USB çıkışlı prizlerde, priz kasasının içinde küçük bir anahtarlamalı güç kaynağı vardır. Bu kaynak sürekli enerjilidir, bu yüzden kutu içinde ısınır; derin kutu kullan ve kutuyu kablo fazlalığıyla tıka basa doldurma. Bağlantısı normal priz gibidir (L, N, PE). İzolasyon testi yaparken USB’li priz ve elektronik içeren diğer cihazlar devreden ayrılmalı ya da L-N birlikte kısa devre edilerek PE’ye karşı ölçülmelidir; yoksa test gerilimi elektroniğe zarar verebilir. Ayrıntılar için bkz. **Ölçüm, test ve devreye alma** bölümü.' },
         { box: 'warn', title: 'Islak hacim', text: 'Banyoda priz ve anahtar yerleri, bölgelere göre sınırlanır ve bütün devreler 30 mA kaçak akım rölesiyle korunur. Banyo ve ıslak hacimdeki özel kurallar için bkz. **Özel yerler ve sistemler** bölümü.' },
-        { box: 'mistake', title: 'Toprak ucunu nötre köprülemek', text: 'Toprak hattı olmayan eski bir binada prizin toprak ucunu nötr ucuna köprülemek "toprak yerine geçer" sanılır. **Yapma.** Nötr koparsa ya da L ile N ters bağlıysa cihazın metal gövdesi doğrudan faza bağlanır; kaçak akım rölesi de bu durumu algılayamaz. Toprak hattı yoksa doğru çözüm, toprak hattı çekmek ve kaçak akım rölesi takmaktır; bkz. **Topraklama ve eşpotansiyel** bölümü.' },
+        { box: 'mistake', title: 'Toprak ucunu nötre köprülemek', text: 'Toprak hattı olmayan eski bir binada prizin toprak ucunu nötr ucuna köprülemek "toprak yerine geçer" sanılır. **Yapma.** Nötr koparsa ya da L ile N ters bağlıysa cihazın metal gövdesi doğrudan faza bağlanır. Üstelik gövdeye kaçan akım nötrden geri döndüğü için kaçak akım rölesi cihazdaki arızayı görmez. Toprak hattı yoksa doğru çözüm, toprak hattı çekmek ve kaçak akım rölesi takmaktır; bkz. **Topraklama ve eşpotansiyel** bölümü.' },
+      ],
+    },
+    {
+      id: 'degistirme',
+      title: 'Eski anahtarı ve prizi değiştirmek',
+      blocks: [
+        { p: 'Sahada en çok yapılan iş yeni bağlantı değil, eskisini **değiştirmektir**: kırılan priz, tutmayan tuş, eskiyen kapak. Zorluğu şudur: şema yoktur, renkler güvenilmezdir, damarlar kısadır. Kural basit: sökmeden önce **anla**, sökerken **işaretle**, takınca **ölç**.' },
+        { h: 'Kutuyu açtın: kaç damar var?' },
+        {
+          table: {
+            head: ['Gördüğün', 'Büyük ihtimalle', 'Nasıl emin olursun (enerjisiz)'],
+            rows: [
+              ['Tek tuş, 2 damar', 'Adi anahtar: faz + dönüş', 'Damarları ayır; biri panodaki sigorta çıkışıyla, öbürü lambayla süreklilik verir'],
+              ['Tek tuş, 3 damar', 'Vavien: ortak + 2 gezgin', 'Eski anahtarda ortak ucu süreklilikle bul, o damara **ORTAK** etiketi tak'],
+              ['Tek tuş, 4 damar', 'Ara (kronik) anahtar', 'Eski anahtarın iki konumunu ölç: hangi uç hangisiyle birleşiyor, çiz'],
+              ['İki tuş, 3 damar', 'Komütatör: faz + 2 dönüş', 'Faz ortak uçtadır; iki dönüş ayrı lambalara gider'],
+              ['İki tuş, 6 damar', 'Çift vavien', 'Her tuşun üç ucunu ayrı ayrı işaretle; iki ortağı karıştırma'],
+              ['Bir ucun altında iki damar', 'Kutu ek kutusu gibi kullanılmış; faz buradan başka yere atlıyor', 'Sökünce başka lamba ya da priz de ölür. İki damarı bir klemenste topla, anahtara tek damar indir'],
+              ['Mavi damar anahtarda', 'Nötrlü tip ya da mavinin dönüş diye kullanılması', 'Pano nötr barasıyla süreklilik varsa nötrdür; yoksa uca kahverengi/siyah makaron tak'],
+              ['Prizde 2 damar, toprak ucu boş', 'Topraksız eski hat', 'PE yoksa topraklı priz takıp "oldu" deme; müşteriye yaz, hattı yenilemeyi öner'],
+            ],
+          },
+        },
+        { h: 'Değiştirme adımları' },
+        {
+          steps: [
+            'Enerjiyi kesmeden önce **eski hâli dene**: hangi tuş neyi yakıyor, hangi priz çalışıyor? Sonradan "önceden çalışıyordu" tartışması olmaz.',
+            'Sigortayı indir, kilitle/etiketle. Ölçü aletini canlı yerde dene, kutuda bütün uçlar arasında ve PE’ye karşı ölç, aleti yeniden canlı yerde dene. Kutuda **ikinci bir devre** olabilir: her damarı ölç.',
+            'Kapağı ve mekanizmayı öne çek, sökmeden fotoğrafla. Damarlara uç adını yazan etiket tak.',
+            'Eski mekanizmayı sök. Damar ucu kararmış, sertleşmiş ya da çentikliyse kes, yeniden soy. Damar kısaldıysa kasaya sığan kollu yaylı klemensle kısa bir uç ekle; germe.',
+            'Yeni mekanizmayı **tek tek** bağla: önce PE, sonra ORTAK/L, sonra diğerleri. Yeni anahtarın uç yerleri eskisinden farklı olabilir; "soldaki soldaydı" deme, uç adına bak.',
+            'Her damarı çekerek kontrol et, mekanizmayı ezmeden yerine it. Kasa kulakları kırıksa tırnaklı tutturmaya güvenme: kasayı onar ya da değiştir.',
+            'Kapağı takmadan süreklilik ve yalıtımı ölç, sonra enerji ver; polariteyi ve işlevi dene. RCD test butonuna bas.',
+          ],
+        },
+        { h: 'Kutuda şunu görürsen' },
+        {
+          table: {
+            head: ['Bulgu', 'Anlamı', 'Ne yap'],
+            rows: [
+              ['Priz yuvası sarı-kahverengi, plastik gevrek', 'Uzun süre ısınmış: gevşek yuva ya da vida', 'Prizi at; damarı sağlam bakıra kadar kes. Hangi cihazın ısıttığını bul (çoğu zaman ısıtıcı)'],
+              ['Fiş kolay çıkıyor, ark sesi', 'Yuva yayı gevşemiş', 'Prizi hemen değiştir, "idare eder" deme'],
+              ['Kasanın içi ıslak ya da paslı', 'Duvarda su var', 'Devreyi kapalı bırak; önce su kesilir, kurutulur, yalıtım ölçülür'],
+              ['Yalıtım soyarken toz gibi dökülüyor', 'Hat ömrünü doldurmuş', 'Ucu makaronla kurtarmak geçicidir; hattı yenile (bkz. **Konut iç tesisatı**)'],
+              ['Sigorta inik ama bir damarda hâlâ gerilim var', 'Kutuda başka linye ya da karışık nötr', '**Dur.** O devreyi de bul ve kes; iki devreli kutuyu etiketle'],
+              ['Vida sıkılıyor ama damar oynuyor', 'Damar kafesin arkasına girmiş ya da diş sıyrılmış', 'Çıkarıp yeniden tak; diş sıyrıksa mekanizmayı değiştir'],
+            ],
+          },
+        },
+        { box: 'warn', title: 'Enerjili kutuda iz sürme', text: 'Hangi damarın faz olduğunu bulmak için damarları açıkta bırakıp enerji vermek zorunda kalırsan önce **her ucu ayrı klemensle kapat**, damarları birbirinden ayır, odada kimse olmasın, enerjiyi ver, iki kutuplu test cihazıyla ölç, enerjiyi kes ve yokluğunu yeniden doğrula. Bağlantıya ancak ondan sonra dokun. Çoğu durumda enerjisiz süreklilik ölçümü bu işi zaten görür.' },
+        { box: 'mistake', title: 'Kötü işçilik ve doğrusu', text: 'Prizi kasaya tek tırnakla asmak (priz fişle birlikte gelir) → iki vidayla kasaya bağla. Yaylı klemense yüksüksüz çok telli damar itmek (teller geri döner) → yüksük tak ya da kollu klemens kullan. Yalıtımı 2 cm soyup açıkta bakır bırakmak → klemensin üzerindeki ölçü kadar soy. PE’yi "nasılsa uzanmıyor" diye bağlamamak → klemensle uzat, asla boş bırakma.' },
+        {
+          checklist: {
+            id: 'baglanti-degistirme',
+            title: 'Değiştirme işinden sonra',
+            items: [
+              'Eskiden çalışan her lamba ve priz yine çalışıyor.',
+              'Vavien/ara: bütün konum kombinasyonları denendi.',
+              'Prizde L-N ve L-PE yaklaşık 230 V, N-PE sıfıra yakın.',
+              'PE sürekliliği ölçüldü; topraksız prizler yazılı bildirildi.',
+              'RCD test butonuyla attı ve yeniden kuruldu.',
+              'Kapak duvara oturuyor, oynamıyor; fiş sıkı giriyor.',
+              'Kararmış ya da ısınmış bulunan noktanın fotoğrafı müşteriye verildi.',
+            ],
+          },
+        },
       ],
     },
     {
@@ -540,16 +683,21 @@ export default {
         { p: 'Bağlantıyı bitirdin, kapakları takmak üzeresin. Şimdi durup kontrol et: sahada en pahalı hata, kapak kapandıktan ve boya yapıldıktan sonra ortaya çıkan hatadır. Aşağıdaki liste, her anahtar ve priz kutusunda bir dakikalık bir kontroldür.' },
         { h: 'Kapak kapatmadan önce kontrol listesi' },
         {
-          list: [
-            'Her kutuda yalnız bir devrenin iletkenleri var; iki farklı linye aynı kutudaysa kapağın içine yazıldı.',
-            'Anahtar **fazı** kesiyor; nötr anahtara girmiyor.',
-            'Vavienlerde ortak uçlar doğru; dört konum kombinasyonu denendi.',
-            'Klemenslerde çıplak bakır dışarıda değil; yalıtım klemensin içine girmiyor; damarlar hafif çekmeye dayanıyor.',
-            'Çok telli damarların ucunda yüksük var; kalaylanmış uç vidalı klemense sıkılmamış (kalay zamanla akar, bağlantı gevşer).',
-            'PE iletkenleri birbirine ve metal kutulara/armatür gövdelerine bağlı; hiçbir PE boşta değil.',
-            'Kablolar kutuya sıkıştırılırken ezilmedi; kutu kenarı kabloyu kesmiyor.',
-            'Etiket: buat kapağına hangi linyeden beslendiği yazıldı.',
-          ],
+          checklist: {
+            id: 'baglanti-kapak',
+            title: 'Kapağı kapatmadan önce',
+            items: [
+              'Her kutuda yalnız bir devrenin iletkenleri var; iki farklı linye aynı kutudaysa kapağın içine yazıldı.',
+              'Anahtar fazı kesiyor; kutuda nötr varsa kontaktan geçmiyor, klemensle kapalı.',
+              'Vavienlerde ortak uçlar doğru; dört konum kombinasyonu denendi.',
+              'Klemenslerde çıplak bakır dışarıda değil; yalıtım klemensin içine girmiyor; damarlar hafif çekmeye dayanıyor.',
+              'Çok telli damarların ucunda yüksük var; kalaylanmış uç vidalı klemense sıkılmamış (kalay zamanla akar, bağlantı gevşer).',
+              'PE iletkenleri birbirine ve metal kutulara/armatür gövdelerine bağlı; hiçbir PE boşta değil.',
+              'Kablolar kutuya sıkıştırılırken ezilmedi; kutu kenarı kabloyu kesmiyor.',
+              'Etiket: buat kapağına hangi linyeden beslendiği yazıldı.',
+              'Aydınlatma sortisi 1,5 mm², linyesi ve priz hattı 2,5 mm²; sigortası aydınlatmada 10 A, prizde 16 A.',
+            ],
+          },
         },
         { h: 'Sık hatalar ve belirtileri' },
         {
@@ -557,9 +705,10 @@ export default {
             head: ['Belirti', 'Olası neden', 'Ne yapmalı'],
             rows: [
               ['Vavien yalnız bir konumda çalışıyor', 'Ortak uç ile gezgin uç karışmış', 'Ortak ucu ölçerek bul, yeniden bağla'],
-              ['Lamba kapalıyken sönük yanıyor', 'Işıklı anahtar (nötrsüz), nötrün kesilmesi, uzun paralel kablo', 'Fazın kesildiğini doğrula; nötrlü ışıklı anahtar ya da ışıksız anahtar'],
+              ['Işık kapatılınca lamba sönük yanıyor', 'Işıklı anahtar (nötrsüz), nötrün kesilmesi, uzun paralel kablo', 'Fazın kesildiğini doğrula; nötrlü ışıklı anahtar ya da ışıksız anahtar'],
               ['Işık açılınca RCD atıyor', 'Lambanın nötrü başka devreden alınmış; armatürde N-PE teması', 'Nötrü kendi devresine bağla; armatürü yalıtım testiyle kontrol et'],
-              ['Ara anahtar basınca bir şey değişmiyor', 'Giriş ve çıkış çiftleri karışmış', 'Giriş çiftini önceki, çıkış çiftini sonraki anahtara bağla'],
+              ['Ara anahtarın bir konumunda lamba hiçbir yerden yanmıyor', 'Bir giriş ile bir çıkış ucu karışmış', 'Giriş çiftini önceki, çıkış çiftini sonraki anahtara bağla'],
+              ['Gecikmeli aspiratör ışıkla birlikte duruyor', 'Sürekli faz (L) bağlanmamış ya da L ile LS birlikte anahtarlı faza bağlanmış', 'Buattan sürekli faz getir, köprüyü kaldır'],
               ['Merdiven ışığı hiç sönmüyor', 'Lamba buton hattına bağlanmış; buton takılı kalmış; otomat "sürekli" konumda', 'Katları tek tek ayır, butonları kontrol et'],
               ['İmpuls röle bobini ısınıyor', 'Butonun yerine anahtar takılmış; buton takılı', 'Buton kullan; takılı butonu değiştir'],
               ['Prizde cihaz çalışıyor ama gövde çarpıyor', 'PE kopuk ya da hiç bağlanmamış', 'Sürekliliği ölç, PE’yi tamamla; bu arada prizi kullanıma kapat'],
@@ -572,12 +721,12 @@ export default {
         { p: 'Tesisat test cihazıyla yapılacak tam ölçümler **Ölçüm, test ve devreye alma** bölümünde anlatılıyor. Burada, bir anahtar ya da priz bağladıktan sonra her seferinde yapman gereken kısa testleri sıralıyoruz.' },
         {
           steps: [
-            '**Enerjisizken süreklilik:** PE’nin prizin toprak ucundan panodaki PE barasına kadar sürekli olduğunu ölç (düşük direnç). Anahtar kapalıyken lamba hattının sürekliliğini, açıkken kesildiğini kontrol et.',
+            '**Enerjisizken süreklilik:** PE’nin prizin toprak ucundan panodaki PE barasına kadar sürekli olduğunu ölç (düşük direnç). Anahtarın kontağı kapalıyken lamba hattının sürekliliğini, açıkken kesildiğini kontrol et.',
             '**Enerjisizken yalıtım:** elektronik cihazları (dimmer, sensör, USB’li priz, LED sürücü) ayır ya da L ile N’yi kısa devre ederek PE’ye karşı ölç. 230/400 V devrelerde 500 V DC test gerilimiyle en az 1 MΩ beklenir; yeni tesisatta değer çok daha yüksek çıkar.',
-            '**Enerji verdikten sonra polarite:** prizde L-N, L-PE yaklaşık 230 V; N-PE yaklaşık 0 V (birkaç volt olabilir) olmalı. Anahtar kapalıyken lamba duyunda faz olmamalı.',
+            '**Enerji verdikten sonra polarite:** prizde L-N, L-PE yaklaşık 230 V; N-PE yaklaşık 0 V (birkaç volt olabilir) olmalı. Işık sönükken lambanın iki ucunda da gerilim olmamalı.',
             '**İşlev:** her anahtarı, her vavien kombinasyonunu, her butonu dene. Sensörün süresini ve ışık eşiğini müşteriyle birlikte ayarla.',
             '**Kaçak akım rölesi:** devreyi besleyen RCD’nin test butonuna bas, attığını gör; test cihazın varsa açma süresini ve akımını ölç.',
-            '**Isınma kontrolü:** yüklü priz devrelerinde birkaç dakika çalıştırdıktan sonra prizlere elinin tersiyle dokun; ılık olması normal değildir.',
+            '**Isınma kontrolü:** yüklü priz devrelerinde birkaç dakika çalıştırdıktan sonra fişi çekip prizin yüzüne elinin tersiyle dokun; belirgin sıcaklık gevşek temasın işaretidir. Termal kameran varsa onunla bak.',
           ],
         },
         { box: 'tip', title: 'Etiketle ve fotoğrafla', text: 'Kapağı kapatmadan önce her buatın içini telefonla fotoğrafla ve fotoğrafı daire adına bir klasörde sakla. Yıllar sonra arıza ararken (ya da başka bir usta çağrıldığında) buat açmadan hangi damarın nereye gittiğini görürsün. Bu, teslim dosyasının değerli bir parçasıdır.' },
@@ -596,6 +745,9 @@ export default {
             'Çok noktadan kumandada impuls röle daha az kabloyla çalışır; butonlar paralel, bobin A1-A2, kontak lambayı besler.',
             'Merdiven otomatı 4 telli bağlantıda kolon boyunca L, buton hattı, lamba hattı ve N taşır; 3 telli bağlantıyı yalnız otomatın şemasına göre yap.',
             'PIR sensöre L, N ve çıkış (↓) gider; nötrsüz sensör ve nötrsüz ışıklı anahtar LED lambalarda sönük yanma yaratabilir.',
+            'Kesit: aydınlatma linyesi 2,5 mm², anahtar ve lamba sortisi 1,5 mm²; priz hatlarının tamamı 2,5 mm².',
+            'Gecikmeli aspiratöre üç uç gider: sürekli faz, anahtarlı faz ve nötr.',
+            'Eski mekanizmayı değiştirirken damar say, ortak ucu işaretle, uç adına göre bağla; kutuda ikinci devre olabilir.',
             'Dimmer seçiminde lamba kısılabilir olmalı, dimmer LED uyumlu olmalı; minimum ve maksimum yük kontrol edilir.',
             'Prizde PE ilk bağlanır, en uzun bırakılır; atlamalı prizde birinci klemens bütün arka devrenin akımını taşır.',
           ],
@@ -606,7 +758,7 @@ export default {
             { q: 'Bir vavienin ortak ucunu multimetreyle nasıl bulursun?', a: 'Süreklilik konumunda bir ucu sabit tutup tuşu iki konuma getirirsin. İki konumda da (farklı uçlarla) bağlantı gösteren uç ortak uçtur. Gezgin uçlar arasında hiçbir konumda süreklilik olmaz.' },
             { q: 'Altı yerden kumanda edilecek bir lamba için vavien-ara çözümünde kaç anahtar gerekir?', a: '2 vavien + (6 − 2) = 4 ara anahtar, toplam 6 anahtar. Bu kadar noktada impuls röle genellikle daha iyi bir çözümdür.' },
             { q: 'Merdiven otomatının 4 telli bağlantısında kolon boyunca hangi iletkenler gider?', a: 'Buton beslemesi (L), buton hattı (otomatın buton girişine), lamba hattı (otomatın çıkışından) ve nötr; ayrıca armatürler için PE.' },
-            { q: 'Nötrsüz ışıklı anahtar takılınca LED lamba kapalıyken neden sönük yanar?', a: 'Sinyal LED’i ve direnci kontağa paraleldir; kontak açıkken bile yaklaşık 1 mA akım lamba üzerinden nötre akar. Bu akım LED sürücüsünün kondansatörünü doldurur, sürücü kısa aralıklarla çalışır.' },
+            { q: 'Nötrsüz ışıklı anahtar takılınca LED lamba ışık kapatıldığı hâlde neden sönük yanar?', a: 'Sinyal LED’i ve direnci kontağa paraleldir; kontak açıkken bile yaklaşık 1 mA akım lamba üzerinden nötre akar. Bu akım LED sürücüsünün kondansatörünü doldurur, sürücü kısa aralıklarla çalışır.' },
             { q: 'Eski bir dimmer akkor lambada sorunsuzken tek LED spotla kırpışıyor. İlk bakacağın şey nedir?', a: 'Dimmerin minimum yükü ve LED uyumluluğu. Tek LED spotun gücü dimmerin minimum yükünün altında kalmış olabilir; ayrıca lambanın kısılabilir olduğunu kontrol et.' },
             { q: 'Atlamalı priz tesisatında PE’yi neden prizden prize atlatmak yerine buattan dallandırmak daha güvenlidir?', a: 'Birinci priz sökülünce ya da PE ucu gevşeyince arkadaki bütün prizlerin toprağı kopar. Buattan dallanmada her prizin PE’si bağımsızdır.' },
             { q: 'İmpuls rölede butonun yerine adi anahtar takılırsa ne olur?', a: 'Bobin sürekli enerjili kalır; röle bir kez konum değiştirir, sonra butona benzer işlev kalmaz ve bobin ısınıp yanabilir.' },
@@ -614,5 +766,23 @@ export default {
         },
       ],
     },
+  ],
+  quiz: [
+    soru(2, 'Işık sönükken lambanın faz ucu ile PE arasında 230 V ölçtün. Bu ne anlatır?', 'Anahtar faz yerine nötrü kesiyor', ['Lambanın sürücüsü bozuk', 'Kaçak akım rölesi bozuk', 'Anahtar doğru bağlanmış'], 'Faz anahtardan geçseydi ışık sönükken lambaya faz gelmezdi. Nötr kesildiğinde lamba söner ama uçları fazlı kalır; ampul değiştiren çarpılır.'),
+    soru(0, 'Tek tuşlu bir anahtarın arkasından üç damar çıktı. En olası tip ve ilk işin nedir?', 'Vavien; sökmeden ortak ucu bulup işaretlerim', ['Komütatör; iki dönüşü birleştiririm', 'Ara anahtar; dördüncü damarı ararım', 'Adi anahtar; fazla damarı keserim'], 'Tek tuş + üç uç vaviendir. Ortak uç karışırsa lamba yalnız bazı konumlarda çalışır. Komütatörün iki tuşu vardır, ara anahtarın dört ucu.'),
+    soru(3, `Bir koridorda lamba ${nPoints} ayrı yerden vavien-ara düzeniyle kumanda edilecek. Kaç vavien ve kaç ara anahtar gerekir?`, `2 vavien + ${nInter} ara`, [`${nPoints} vavien`, `1 vavien + ${nPoints - 1} ara`, `2 vavien + ${nPoints - 1} ara`], 'Uçlara iki vavien, aradaki her noktaya bir ara anahtar gelir: n − 2 ara. Vavienleri hesaba katmayı unutmak tipik hatadır.'),
+    soru(1, `Aynı ${nPoints} noktalı iş impuls röleyle yapılırsa butonlara toplam kaç damar iner?`, `${nPoints * 2}`, [`${kumanda(nPoints).damar}`, `${nPoints * 3}`, `${nPoints}`], `Her butona faz ve buton hattı olmak üzere iki damar gider: ${nPoints} × 2. Vavien-ara çözümünde ise ${kumanda(nPoints).damar} damar inerdi.`),
+    soru(2, 'Üç yerden kumandada ara anahtarın bir konumunda lamba hiçbir anahtarla yanmıyor, öbür konumunda her şey normal. Sebep nedir?', 'Ara anahtarda bir giriş ucu ile bir çıkış ucu karışmış', ['Ara anahtarın iki girişi yer değiştirmiş', 'S1 vavieninin iki gezgini yer değiştirmiş', 'Lambanın faz ve nötr ucu yer değiştirmiş'], 'Karışan uçlar bir konumda önceki gezginleri birbirine köprüler ve faz ileri geçmez. Aynı çift içindeki yer değişimi ise işleyişi bozmaz.'),
+    soru(0, 'Dubleks evin merdiven lambasında faz alt kat linyesinden, nötr üst kat buatından alınmış. Işık yanınca ne olur?', 'İki linye ayrı kaçak akım rölesindeyse ikisi de atabilir', ['Lamba yarım parlaklıkta yanar', 'Alt katın sigortası kısa devreden atar', 'Vavienlerden biri çalışmaz olur'], 'Akım bir röleden çıkıp öbüründen döner; iki röle de dengesizlik görür. Fazı ve nötrü aynı linyeden almak şarttır.'),
+    soru(3, 'Nötrsüz ışıklı anahtar takılan LED lamba, ışık kapatılınca birkaç saniyede bir kırpışıyor. En doğru çözüm hangisi?', 'Kutuya nötr getirip nötr uçlu ışıklı anahtar takmak', ['Sigortayı 16 A yapmak', 'Lambayı daha düşük watt’lı LED ile değiştirmek', 'Anahtarın fazı ile dönüşünü yer değiştirmek'], 'Sinyal LED’inin akımı lamba üzerinden akıp sürücü kondansatörünü doldurur. Nötr uçlu tipte bu akım lambadan geçmez. Daha küçük LED sorunu artırabilir.'),
+    soru(1, `Dimmerin LED için en az yükü ${dimMin} W, en çok ${dimMaxLed} W. Hangi yük uygundur?`, `${ledN} adet ${ledW} W kısılabilir LED`, [`1 adet ${ledW} W kısılabilir LED`, `${ledN} adet ${ledW} W kısılamaz LED`, `20 adet ${ledW} W kısılabilir LED`], `${ledN} × ${ledW} = ${ledTot} W aralıktadır. Tek lamba alt sınırın altında kalır, 20 lamba ${20 * ledW} W ile üst sınırı aşar, kısılamaz LED ise hiçbir dimmerde düzgün çalışmaz.`),
+    soru(2, 'Merdiven otomatının 4 telli bağlantısında butonlar hangi iki hat arasına bağlanır?', 'Faz (buton beslemesi) ile buton hattı', ['Buton hattı ile lamba hattı', 'Lamba hattı ile nötr', 'Nötr ile koruma iletkeni'], 'Buton, otomatın girişine kısa süre faz verir. Lambalar lamba hattı ile nötr arasındadır; PE hiçbir kumandada kullanılmaz.'),
+    soru(0, 'İmpuls röleli tesisatta usta yanlışlıkla bir noktaya buton yerine adi anahtar taktı. Ne beklersin?', 'Anahtar kapalı kontakta kalınca bobin sürekli çeker, ısınır ve yanabilir', ['Lamba her basışta normal yanıp söner', 'Röle süre dolunca kendini bırakır', 'Kaçak akım rölesi hemen atar'], 'Bobin kısa darbe için yapılmıştır. Süre sayma işi merdiven otomatınındır; impuls rölede zamanlayıcı yoktur.'),
+    soru(3, 'Gecikmeli banyo aspiratörü ışıkla birlikte hemen duruyor. İlk neye bakarsın?', 'L ucuna sürekli faz gelip gelmediğine', ['Lambanın gücüne', 'Panodaki sigortanın eğrisine', 'Aspiratörün kanat yönüne'], 'Zamanlayıcı sürekli fazla beslenir. L ve LS birlikte anahtar dönüşüne bağlanmışsa ışık sönünce fanın beslemesi de kesilir.'),
+    soru(1, `Atlamalı bağlı prizlerde birinci prizin arkasında ${przLoads.join(', ')} W yük çalışıyor. Birinci klemensten geçen akım yaklaşık kaç amperdir?`, `${fmt(przI, 1)} A`, [`${fmt(przLoads[0] / U, 1)} A`, `${fmt(przTot / (Math.sqrt(3) * 400), 1)} A`, `${fmt(przTot / U / przLoads.length, 1)} A`], `Birinci klemens arkadaki bütün yükleri taşır: ${przTot} / 230. Yalnız en büyük yükü almak ya da akımı priz sayısına bölmek yanıltır.`),
+    soru(2, 'Priz bağlarken koruma iletkenini neden en uzun bırakırsın?', 'Priz yerinden koparsa en son PE ayrılsın diye', ['PE’den daha çok akım geçtiği için', 'PE’nin direnci artsın diye', 'Prizi kasaya PE taşıdığı için'], 'Kopma anında faz hâlâ bağlıyken toprağın önce ayrılması en tehlikeli durumdur. Uzun PE bunu önler.'),
+    soru(3, 'Buattan adi anahtara ve lambaya inen bakır damarlar ile buattan buata giden aydınlatma hattı için en küçük kesitler hangisidir?', 'Anahtar ve lamba 1,5 mm², buattan buata 2,5 mm²', ['Anahtar ve lamba 2,5 mm², buattan buata 1,5 mm²', 'Hepsi 1 mm²', 'Anahtar 0,75 mm², lamba 1,5 mm²'], 'Buattan buata giden hat linyedir (en az 2,5 mm²); kullanma noktasına inen kısım sortidir (en az 1,5 mm²).'),
+    soru(1, 'Sigortasını indirdiğin anahtar kutusunda bir damarda hâlâ gerilim ölçtün. Ne yaparsın?', 'Durur, kutuya giren ikinci devreyi bulup onu da keserim', ['O damara dokunmadan ötekilerle işe devam ederim', 'Damarı bantlayıp anahtarı takarım', 'Kontrol kalemiyle bakar, yanmıyorsa devam ederim'], 'Aynı kutuda iki linye ya da karışık nötr olabilir. Bütün damarlar gerilimsiz olmadan çalışılmaz; kontrol kalemi tek başına güvenilir değildir.'),
+    soru(0, 'Toprak hattı olmayan bir odada müşteri topraklı priz istiyor. Doğru yol hangisi?', 'PE’li yeni hat çekmek ve devreyi 30 mA RCD altına almak', ['Toprak ucunu nötre köprülemek', 'Toprak ucunu kalorifer borusuna bağlamak', 'Topraklı prizi takıp ucunu boş bırakmak'], 'Köprü, nötr koptuğunda gövdeyi fazlı yapar; tesisat borusu güvenli toprak değildir; boş uç ise kullanıcıyı kandırır.'),
   ],
 };

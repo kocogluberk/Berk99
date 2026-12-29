@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CHAPTERS, loadChapter, sectionText } from '../src/handbook/index.js';
 import { blocksHTML, theoryWords } from '../src/ui/blocks.js';
+import { LIVE } from '../src/handbook/live-list.js';
 
-const KINDS = ['h', 'p', 'list', 'steps', 'code', 'formula', 'fig', 'box', 'table', 'example', 'recap', 'check', 'calc'];
+const KINDS = ['h', 'p', 'list', 'steps', 'code', 'formula', 'fig', 'box', 'table', 'example', 'recap', 'check', 'calc', 'checklist', 'gallery', 'live'];
 const BOXES = ['tip', 'warn', 'life', 'note', 'example', 'history', 'mistake'];
 
 // SVG etiket dengesi: açılan her etiket kapanmalı
@@ -55,6 +56,12 @@ for (const c of CHAPTERS) {
         if (k === 'box') assert.ok(BOXES.includes(b.box) && b.text, `${c.id}/${s.id}: kutu türü/metni`);
         if (k === 'example') assert.ok(b.example.q && b.example.steps?.length >= 2 && b.example.result, `${c.id}/${s.id}: çözümlü örnek eksik`);
         if (k === 'check') for (const q of b.check) assert.ok(q.q && q.a, `${c.id}/${s.id}: soru/cevap`);
+        if (k === 'checklist') {
+          const cl = b.checklist;
+          assert.match(cl.id || '', /^[a-z0-9-]+$/, `${c.id}/${s.id}: kontrol listesi kimliği`);
+          assert.ok(cl.title && cl.items?.length >= 3 && cl.items.every((x) => typeof x === 'string' && x), `${c.id}/${s.id}: kontrol listesi en az 3 madde`);
+        }
+        if (k === 'live') assert.ok(LIVE.some((x) => x.id === b.live), `${c.id}/${s.id}: canlı şema yok: ${b.live}`);
         if (k === 'calc') {
           const vals = Object.fromEntries(b.calc.inputs.map((p) => [p.k, p.options ? (isNaN(Number(p.v)) ? p.v : Number(p.v)) : Number(p.v)]));
           const out = b.calc.out(vals);
@@ -73,5 +80,19 @@ for (const c of CHAPTERS) {
     const last = d.sections.at(-1).blocks;
     assert.ok(last.some((b) => b.recap?.length >= 5), `${c.id}: bölüm sonu özeti (≥5 madde)`);
     assert.ok(last.some((b) => b.check?.length >= 5), `${c.id}: bölüm sonu kendini sına (≥5 soru)`);
+    if (d.quiz) {
+      assert.ok(d.quiz.length >= 12, `${c.id}: en az 12 test sorusu`);
+      assert.equal(new Set(d.quiz.map((q) => q.q)).size, d.quiz.length, `${c.id}: tekrarlanan test sorusu`);
+      for (const q of d.quiz) {
+        assert.ok(q.q && q.why, `${c.id}: soru/açıklama eksik: ${q.q}`);
+        assert.ok(q.o?.length === 4 && new Set(q.o).size === 4, `${c.id}: 4 farklı şık: ${q.q}`);
+        assert.ok(Number.isInteger(q.a) && q.a >= 0 && q.a < 4, `${c.id}: doğru şık: ${q.q}`);
+        for (const x of [q.q, q.why, ...q.o]) assert.ok(!/undefined|NaN/.test(x), `${c.id}: soruda undefined/NaN: ${q.q}`);
+      }
+      // doğru şık hep aynı harfte olmasın
+      const n = [0, 0, 0, 0];
+      for (const q of d.quiz) n[q.a]++;
+      assert.ok(Math.max(...n) <= Math.ceil(d.quiz.length * 0.5) && Math.min(...n) >= 1, `${c.id}: doğru şıklar dengesiz (${n})`);
+    }
   });
 }

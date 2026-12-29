@@ -27,6 +27,9 @@ const EVL = 25;
 const evDu = (S) => ((2 * EVL * EV1) / (56 * S * 230)) * 100;
 const EV_DU4 = evDu(4);
 const EV_DU6 = evDu(6);
+const EV_DU10 = evDu(10);
+// Bakır PVC, boruda çok damarlı kablo (B2, 30 °C): sürekli akım taşıma (A) — [2 yüklü damar, 3 yüklü damar]
+const IZ_B2 = { 2.5: [23, 20], 4: [30, 27], 6: [38, 34], 10: [52, 46], 16: [69, 62], 25: [90, 80] };
 const EV3_DU = ((SQ3 * EV3 * 40) / (56 * 4 * 400)) * 100;
 
 // UPS akü süresi
@@ -58,7 +61,7 @@ const FIG_BATH_SIDE = (() => {
   g += text((x0 + tubR) / 2, (zTop + rim) / 2 + 4, 'Bölge 1') + text((x0 + tubR) / 2, (rim + floor) / 2 + 4, '0') + text((tubR + z2) / 2, (zTop + floor) / 2 + 4, '2');
   g += text(340, (zTop + floor) / 2 - 10, 'bölge dışı');
   g += arrow(z2 + 22, floor - 2, z2 + 22, zTop + 2) + small(z2 + 28, (zTop + floor) / 2 + 30, '2,25 m', 'start');
-  g += arrow(tubR + 2, zTop - 12, z2 - 2, zTop - 12) + small((tubR + z2) / 2, zTop - 18, '0,6 m');
+  g += arrow(tubR + 2, zTop - 12, z2 - 2, zTop - 12) + small((tubR + z2) / 2, zTop - 21, '0,6 m');
   g += socket(400, 150) + small(400, 180, 'priz: bölgelerin dışında,') + small(400, 192, '30 mA RCD ile');
   g += `<path class="sk-s" d="M${x0} 92 H${x0 + 14} M${x0 + 14} 86 V98"/>` + small(x0 + 18, 84, 'duş başlığı', 'start');
   return svg(g, 480, 256);
@@ -136,6 +139,28 @@ const FIG_ATS = (() => {
   return svg(g, 440, 270);
 })();
 
+// Şekil: araç şarjı linyesi — üç bağlantı düzeni (tek hat)
+const FIG_EV = (() => {
+  let g = small(6, 14, 'pano', 'start') + small(250, 14, 'ayrı linye') + small(392, 14, 'şarj ünitesi') + small(476, 14, 'araç');
+  const row = (y, title, parts, unit, cls) => {
+    let s = text(6, y - 20, title, 'start');
+    s += wire('L1', [[6, y], [32, y]]);
+    let x = 32;
+    parts.forEach(([t, w]) => {
+      s += `<rect class="sk-s" x="${x}" y="${y - 13}" width="${w}" height="26" rx="3"/>` + small(x + w / 2, y + 3, t) + wire('L1', [[x + w, y], [x + w + 14, y]]);
+      x += w + 14;
+    });
+    s += wire('L1', [[x, y], [336, y]]);
+    s += `<rect class="${cls}" x="336" y="${y - 17}" width="112" height="34" rx="4"/><rect class="sk-s" x="336" y="${y - 17}" width="112" height="34" rx="4"/>` + small(392, y - 3, unit[0]) + small(392, y + 9, unit[1]);
+    s += wire('L1', [[448, y], [462, y]]) + `<rect class="sk-s" x="462" y="${y - 9}" width="28" height="18" rx="6"/>`;
+    return s;
+  };
+  g += row(62, '1. Doğru', [['C32', 40], ['RCD A 30 mA', 92]], ['6 mA DC algılama', 'ünitenin içinde'], 'hb-zone');
+  g += row(128, '2. Doğru', [['C32', 40], ['RCD B 30 mA', 92]], ['DC algılama yok', '(kılavuzda yazar)'], 'hb-zone');
+  g += row(194, '3. Yanlış: evin ana RCD’si altında', [['ana RCD AC', 84], ['C32', 40]], ['DC algılama yok', 'ana RCD körleşir'], 'hb-danger');
+  return svg(g, 500, 222);
+})();
+
 // Şekil 5: online (çift dönüşümlü) UPS
 const FIG_UPS = (() => {
   let g = '';
@@ -177,14 +202,39 @@ export default {
         { list: [
           '**30 mA RCD:** Banyoyu besleyen tüm devreler (aydınlatma, priz, ısıtıcı, fan, çamaşır makinesi) anma kaçak akımı **30 mA’i aşmayan** bir RCD ile korunur. SELV ve standarda uygun ayırma trafosuyla beslenen devreler istisna olabilir.',
           '**Priz yeri:** Prizler bölgelerin (0, 1, 2) dışında olur; yani küvet/duş kenarından yatayda en az 0,6 m ötede (2. bölge dışında). Bazı ülke kuralları daha büyük mesafe ister; Türkiye’deki uygulama için yönetmeliği kontrol et. Banyo prizi kapaklı (IP44) seçilir.',
-          '**Anahtar yeri:** Anahtarlar da bölgelerin dışına, ideal olarak banyo kapısının dışına konur. Çekme kordonlu tavan anahtarı 1. ve 2. bölgelerde kullanılabilen bir çözümdür.',
+          '**Anahtar yeri:** Anahtarlar da bölgelerin dışına, ideal olarak banyo kapısının dışına konur. Çekme ipli tavan anahtarında gövde bölgenin dışında kalır, yalıtkan ipi bölgeye sarkabilir.',
           '**Tamamlayıcı eşpotansiyel bağlantı:** Banyodaki metal su ve kalorifer boruları, metal küvet ve duş teknesi, metal gider, erişilebilir metal yapı parçaları ve elektrikli cihazların PE uçları birbirine bağlanır. Böylece bir arıza anında iki metal parça arasında tehlikeli gerilim farkı oluşmaz. Uygulamada genelde 4 mm² (mekanik korumalıysa 2,5 mm²) bakır iletken kullanılır (bkz. **Topraklama ve eşpotansiyel**). Standardın yeni sürümleri bazı koşullarda bu bağlantıyı zorunlu tutmasa da Türkiye’deki uygulama ve yönetmelik için güncel metni kontrol et.',
           '**SELV:** Küvet içi ve tavan ışıklandırma gibi işlerde 12 V SELV en güvenli çözümdür; güvenlik trafosu/sürücüsü bölgelerin dışına, kolay erişilen bir yere konur.',
           '**Kablolar:** Bölge 0, 1 ve 2’deki duvarlarda yalnız o bölgedeki cihazları besleyen kablolar bulunur; banyonun duvarından başka odaya giden kablo geçirmemeye çalış. Sıva altı kablolar düşey/yatay hatlarda ve mümkün olduğunca derinde.',
         ] },
         { box: 'warn', title: 'Banyoda “uzatma kablosu” olmaz', text: 'Banyoya koridordan uzatma kablosu çekip saç kurutma makinesi ya da ısıtıcı kullanmak, banyo kazalarının başlıca nedenidir. Müşteriye bunu açıkça söyle; ihtiyaç varsa bölge dışına RCD’li, kapaklı bir priz ekle.' },
         { box: 'mistake', title: 'Elektrikli su ısıtıcısını RCD’siz bırakmak', text: 'Termosifon ya da anlık su ısıtıcı “sabit bağlı” diye RCD’siz linyeye bağlanır; rezistansın yalıtımı bozulduğunda su ve boru gerilim altında kalır. Su ısıtıcı linyesi de 30 mA RCD’den geçer ve cihazın PE’si mutlaka bağlanır.' },
-        { box: 'tip', text: 'Banyo armatürü alırken etiketteki IP koduna bak: tavana takılan bir armatür 1. bölgede kalıyorsa IPX4 yeterli değilse IPX5 gerekir. Aynalı dolap ve ayna ışıkları genelde 2. bölgededir: IPX4 ve sınıf II tercih et.' },
+        { box: 'tip', text: 'Banyo armatürü alırken etiketteki IP koduna bak: 1. bölgede kalan armatür en az IPX4, duvarlar jetle yıkanıyorsa IPX5 olmalı. Tavan 2,25 m’den yüksekse tavandaki armatür bölge dışında kalır; yine de buhar için kapalı tip seç. Aynalı dolap ve ayna ışıkları genelde 2. bölgededir: IPX4 ve sınıf II tercih et.' },
+        { h: 'Küçük banyoda bölge nasıl ölçülür?' },
+        { p: 'Çizimde bölgeler kolaydır; sahada duşakabin, cam bölme ve kısa duvar işi karıştırır. Kural: 0,6 m, **ipin dolanarak gittiği** yoldur. Küvetin ya da teknenin kenarına bir ip bağla, sabit bölmenin etrafından dolaştırarak duvara doğru ger; ip 0,6 m’de nereye varıyorsa 2. bölge orada biter. Perde ve açılır kapanır cam kapı sabit bölme sayılmaz.' },
+        {
+          table: {
+            head: ['Durum', 'Yapılacak', 'Yapma'],
+            rows: [
+              ['Lavabo yanındaki priz duştan 45 cm uzakta', 'Prizi en az 0,6 m dışarı taşı ya da iptal edip kör kapak tak', '"Kapaklı priz taktık, olur" deme: IP44 kapak bölge kuralını değiştirmez'],
+              ['Banyo o kadar küçük ki her yer 2. bölgede', 'Prizi banyo dışına, kapının yanına al; içeride tıraş makinesi prizi (ayırma trafolu) düşün', 'Mesafeyi "aşağı yukarı" ölçme'],
+              ['Çamaşır makinesi duşun hemen yanında', 'Prizi bölge dışına, makinenin yanına ya da arkasına; 30 mA RCD’li ayrı linye', 'Uzatma kablosu ya da çoklayıcı'],
+              ['Duş yeri değişti, tesisat aynı kaldı', 'Bölgeleri yeni duşa göre yeniden çiz; içeride kalan priz, buat ve anahtarı kaldır', 'Eski buatı fayansın altında bırakma'],
+              ['Asma tavanda spot, tavan yüksekliği 2,10 m', 'Spot 1. ya da 2. bölgede: uygun IP’li, tercihen 12 V SELV; sürücü bölge dışında', 'Salon spotunu buraya takma'],
+              ['Duvarın öbür yüzünde buat var', 'Kablo ve kutu derinliğini kontrol et; delme sırasında enerjiyi kes', 'Buatı banyo tarafına açma'],
+            ],
+          },
+        },
+        { checklist: { id: 'ozel-banyo', title: 'Banyoyu kapatmadan önce', items: [
+          'Bölgeler küvet/duş kenarından ölçüldü, sabit bölmenin etrafından dolanarak bakıldı.',
+          '0, 1 ve 2. bölgede genel priz ve anahtar yok.',
+          'Banyodaki bütün devreler 30 mA RCD altında; RCD ölçülerek denendi.',
+          'Metal borular, küvet, radyatör eşpotansiyele bağlı; süreklilik ölçüldü.',
+          'Armatür ve fanların IP kodu bulunduğu bölgeye uygun.',
+          'SELV sürücüsü bölge dışında ve ulaşılabilir yerde.',
+          'Su ısıtıcısının PE’si bağlı, linyesi ayrı.',
+          'Fayansın altında kapalı kalmış buat yok.',
+        ] } },
       ],
     },
     {
@@ -271,7 +321,7 @@ export default {
           '**Ters kutup ve konnektör uyumsuzluğu:** Farklı üreticilerin “uyumlu görünen” FV konnektörlerini birbirine takmak temas direnci ve ark riskini artırır; aynı tip ve markanın erkek-dişi çifti kullanılır, özel pense ile sıkılır.',
           '**Yalnız DC sınıfı malzeme:** Sigorta, şalter ve ayırıcı **DC gerilimi ve akımı için** etiketlenmiş olmalı (ör. “1000 V DC”, gPV sigorta). AC sigortası DC arkını söndüremez.',
         ] },
-        { box: 'warn', title: 'Çatıda çalışmak', text: 'FV montajı yüksekte çalışmadır: emniyet kemeri ve yaşam hattı, çatı taşıma kapasitesinin kontrolü, rüzgârlı havada panel taşımamak temel kurallardır. Panelleri bağlarken önce tüm mekanik montajı bitir, stringi en son ve DC ayırıcı açıkken birleştir; panel yüzeyini opak bir örtüyle kapatmak gerilimi düşürür ama sıfırlamaz.' },
+        { box: 'warn', title: 'Çatıda çalışmak', text: 'FV montajı yüksekte çalışmadır: emniyet kemeri ve yaşam hattı, çatı taşıma kapasitesinin kontrolü, rüzgârlı havada panel taşımamak temel kurallardır. Panelleri bağlarken önce tüm mekanik montajı bitir, stringi en son ve DC ayırıcı kesik (OFF) konumdayken birleştir; panel yüzeyini opak bir örtüyle kapatmak gerilimi düşürür ama sıfırlamaz.' },
         { h: 'String gerilimi: soğukta artar' },
         { p: 'Panel geriliminin sıcaklık katsayısı negatiftir: hücre ısındıkça gerilim düşer, soğudukça artar. Panelin etiketindeki Voc (açık devre gerilimi) değeri 25 °C hücre sıcaklığı (STC) içindir. Kışın, sabahın ilk ışığında, hücre sıcaklığı hava sıcaklığına yakınken gerilim STC değerinin üstüne çıkar. String’i oluşturan panel sayısını **en soğuk gündeki** Voc ile inverterin en yüksek DC giriş gerilimini aşmayacak şekilde seçersin. Sıcak günde ise gerilim düşer; bu kez çalışma gerilimi (Vmp) inverterin MPPT aralığının altına inmemelidir.' },
         { formula: 'V<sub>oc</sub>(T) = V<sub>oc,STC</sub> · [1 + β · (T − 25 °C)]     N<sub>max</sub> = ⌊ V<sub>max,inv</sub> / V<sub>oc</sub>(T<sub>min</sub>) ⌋', where: 'β: Voc sıcaklık katsayısı (%/°C, negatif; ör. −0,27 %/°C), T: hücre sıcaklığı (°C), T min: yerin en düşük beklenen sıcaklığı, V max,inv: inverterin en yüksek DC giriş gerilimi.' },
@@ -324,6 +374,16 @@ export default {
             ],
           },
         },
+        { h: 'Bakım için sistemi kapatma sırası' },
+        { steps: [
+          'İnverteri kendi düğmesinden ya da menüsünden durdur; akım sıfıra insin.',
+          'AC tarafı: inverterin AC sigortasını indir, kilitle.',
+          'DC tarafı: DC ayırıcıyı kes (OFF), kilitle. Yük altında değil, akım sıfırken.',
+          'İnverterin kılavuzunda yazan süre kadar bekle; içindeki kondansatörler dolu kalır.',
+          'Hibrit sistemde akü ayırıcısını da kes. Yedek çıkış hâlâ enerjili olabilir: ölç.',
+          'DC gerilime uygun, CAT sınıfı yeterli aletle ölç. **Ayırıcının panel tarafı gündüz hep gerilimlidir**; oraya kimse çalışmaz.',
+          'Konnektör ayrılacaksa pensle string akımının 0 A olduğunu gördükten sonra ayır. Uçları kapakla.',
+        ] },
         { h: 'Şebekeye bağlı ve şebekeden bağımsız sistemler' },
         { list: [
           '**Şebekeye bağlı (on-grid):** Akü yoktur; üretilen enerji önce evde tüketilir, fazlası şebekeye verilir. Şebeke kesilince inverter **otomatik olarak durur** (ada çalışma koruması); yoksa şebekede çalışan hat işçisini çarpar. Kurulum, dağıtım şirketine başvuru, bağlantı anlaşması ve uygun sayaç gerektirir; güncel başvuru şartları ve kapasite sınırları için yürürlükteki mevzuatı ve dağıtım şirketini kontrol et.',
@@ -332,7 +392,7 @@ export default {
           '**Akü güvenliği:** Lityum akülerde üreticinin batarya yönetim sistemi (BMS) ve önerdiği DC sigorta; kurşun-asitte havalandırma (hidrojen). Akü uçlarında kısa devre akımı binlerce amper olabilir: yalıtımlı alet kullan.',
         ] },
         { box: 'mistake', title: 'Şebeke kesilince “inverter evi beslesin” diye ayar', text: 'Şebekeye bağlı inverterin ada koruma ayarını değiştirmek ya da şebeke kesikken jeneratörle inverteri “kandırıp” şebekeye bağlı tutmak, hat işçisinin ölümüne yol açabilir. Kesintide ev beslenecekse hibrit inverter ve uygun aktarma düzeni kullanılır.' },
-        { box: 'note', text: 'FV sistemlerinin projelendirilmesi, başvurusu ve kabulü yetkili mühendis ve firmalar tarafından yapılır. Elektrikçi olarak senin işin çoğu zaman montaj ve AC bağlantıdır; DC tasarım hesaplarını projeyle karşılaştırıp şüpheli bir şey görürsen sorman gerekir.' },
+        { box: 'note', text: 'FV sistemlerinin projelendirilmesi, başvurusu ve kabulü yetkili mühendis ve firmalar tarafından yapılır. Elektrikçi olarak senin işin çoğu zaman montaj ve AC bağlantıdır; DC tasarım hesaplarını projeyle karşılaştırıp şüpheli bir şey görürsen sorman gerekir. 1 Ocak 2028’de yürürlüğe girecek yeni Bina Yangın Yönetmeliği güneş enerjisi sistemleri için de kurallar getiriyor; çatı işi projelendirirken yeni metne bak.' },
       ],
     },
     {
@@ -351,6 +411,19 @@ export default {
             ],
           },
         },
+        { h: 'Hangi evde ne yapılır?' },
+        {
+          table: {
+            head: ['Durum', 'Uygun çözüm', 'Neden'],
+            rows: [
+              ['Müstakil ev, tek faz abonelik', '3,7–7,4 kW ünite, akımı ayarlanabilir, yük yönetimli', '32 A şarj, evin geri kalanına pay bırakmayabilir'],
+              ['Müstakil ev, üç faz abonelik', '11 kW ünite (faz başına 16 A)', 'Yük üç faza yayılır; gece rahat dolar'],
+              ['Apartman, kendi park yeri', 'Yönetimin ve projenin onayıyla ayrı linye, Mod 3 ünite; sayaç düzeni önceden kararlaştırılır', 'Hat ortak alandan geçer, yangın kuralları uygulanır'],
+              ['Site kapalı otoparkı', 'Merkezî yük yönetimli çoklu sistem, mühendis projesi', 'Tek tek çekilen linyeler ana hattı aşırı yükler'],
+              ['"Balkondan kablo sarkıtayım"', 'Yapılmaz', 'Uzatma, dış ortam, saatlerce tam yük: yangın riski'],
+            ],
+          },
+        },
         { formula: 'Tek faz: I = P / 230     Üç faz: I = P / (√3 · 400)', where: 'Şarj ünitesinde cos φ ≈ 1 kabul edilir. Sonuç doğrudan seçilecek akım ayarını verir.' },
         {
           example: {
@@ -360,17 +433,43 @@ export default {
             steps: [
               `7,4 kW tek faz: I = 7400 / 230 = **${fmt(EV1)} A** → 32 A ayar ve 32 A linye sigortası (C eğrisi, ünitenin kılavuzuna göre).`,
               `11 kW üç faz: I = 11000 / (1,732 × 400) = **${fmt(EV3)} A** → 16 A. (22 kW: ${fmt(EV22)} A → 32 A.)`,
-              `Tek fazda düşüm: ΔU% = 2·L·I / (56·S·230) × 100. 4 mm²: %${fmt(EV_DU4, 2)}; 6 mm²: %${fmt(EV_DU6, 2)}.`,
-              'Akım kapasitesi: 32 A sürekli yük için duvar içinde boruda (B1/B2 yöntemi, PVC) 4 mm² sınırda kalır, 6 mm² rahat taşır. Sürekli yük ve toplam gerilim düşümü (sayaçtan itibaren) düşünülerek 6 mm² seçilir.',
+              `Tek fazda düşüm: ΔU% = 2·L·I / (56·S·230) × 100. 4 mm²: %${fmt(EV_DU4, 2)}; 6 mm²: %${fmt(EV_DU6, 2)}; 10 mm²: %${fmt(EV_DU10, 2)}. (56: bakırın iletkenliği, proje hesaplarında kullanılan değer.)`,
+              `Akım kapasitesi: boruda çok damarlı kabloda (B2, PVC, 30 °C) 4 mm² ${IZ_B2[4][0]} A, 6 mm² ${IZ_B2[6][0]} A taşır. 32 A sürekli yük için 4 mm² yetmez, 6 mm² uygundur.`,
+              `Düşüm sınırı: Elektrik İç Tesisleri Yönetmeliği aydınlatma ve prizde %1,5, motorda %3 der; şarj linyesini ayrıca saymaz. TS HD 60364-5-52 aydınlatma dışı yüklerde toplam %5 önerir. 6 mm² %3’ün altındadır; projede %1,5 isteniyorsa 10 mm² gerekir. Hangisinin esas alınacağını projeciye sor.`,
               `11 kW üç fazlı ünite 40 m’de 5 × 4 mm² ile: ΔU ≈ %${fmt(EV3_DU, 2)}; 16 A için 4 mm² hem kapasite hem düşüm bakımından rahattır (2,5 mm² de taşıyabilir ama uzun hatta pay az kalır).`,
             ],
             result: `7,4 kW: ${fmt(EV1, 1)} A, 3 × 6 mm² ayrı linye; 11 kW: ${fmt(EV3, 1)} A, 5 × 4 mm². Grup döşeme ve ortam sıcaklığında düzeltme katsayısı uygula (bkz. **Kablolar ve kesit seçimi**).`,
           },
         },
+        {
+          calc: {
+            title: 'Şarj linyesi kesiti',
+            inputs: [
+              { k: 'p', label: 'Şarj gücü', v: 7.4, unit: 'kW' },
+              { k: 'sys', label: 'Bağlantı', v: 1, options: [[1, 'Tek faz 230 V'], [3, 'Üç faz 400 V']] },
+              { k: 'l', label: 'Panodan üniteye hat boyu', v: 25, unit: 'm' },
+              { k: 'lim', label: 'Düşüm sınırı', v: 3, options: [[1.5, '%1,5'], [3, '%3'], [5, '%5']] },
+            ],
+            out: (v) => {
+              if (!(v.p > 0) || !(v.l > 0) || !(v.lim > 0)) return 'Güç ve hat boyu 0’dan büyük olmalı.';
+              const three = v.sys === 3;
+              const I = three ? (v.p * 1000) / (SQ3 * 400) : (v.p * 1000) / 230;
+              const du = (S) => (three ? (SQ3 * v.l * I) / (56 * S * 400) : (2 * v.l * I) / (56 * S * 230)) * 100;
+              const sizes = Object.keys(IZ_B2).map(Number).sort((a, b) => a - b);
+              // koruma: akımın hemen üstündeki sigorta; kablo sigortadan zayıf olamaz (32 A ayarda 0,2 A’lik yuvarlama payı)
+              const In = [16, 20, 25, 32, 40, 50, 63].find((x) => x >= I - 0.5);
+              if (!In) return `Akım ≈ ${fmt(I, 0)} A: bu aracın kapsamı dışında, mühendislik projesi gerekir.`;
+              const S = sizes.find((s) => IZ_B2[s][three ? 1 : 0] >= In && du(s) <= v.lim);
+              if (!S) return `Akım ≈ ${fmt(I, 1)} A, sigorta ${In} A. 25 mm² ile bile sınır tutmuyor: hattı kısalt ya da tali pano planla.`;
+              return `Akım ≈ **${fmt(I, 1)} A**, sigorta ${In} A.\nEn küçük uygun kesit: **${String(S).replace('.', ',')} mm²** (boruda B2, 30 °C: ${IZ_B2[S][three ? 1 : 0]} A; düşüm %${fmt(du(S), 2)}).\nGrup döşeme ya da sıcak ortam varsa bir üst kesite bak.`;
+            },
+          },
+        },
         { h: 'Kaçak akım koruması' },
+        { fig: FIG_EV, caption: 'Üç düzen (tek hat): 6 mA DC algılama ünitenin içindeyse panoda A tipi yeter; yoksa B tipi gerekir. Şarj linyesi evin genel RCD’sinin altına bağlanmaz.' },
         { p: 'Aracın şarj elektroniği, bir yalıtım hatasında **düz (DC) kaçak akım** üretebilir. Normal AC tipi ya da yalnız A tipi RCD, yaklaşık 6 mA’i aşan düz kaçak akımda mıknatıslanıp körleşebilir ve gerçek bir hata anında açmayabilir. Bu yüzden her şarj noktası şu iki çözümden biriyle korunur:' },
         { list: [
-          '**A tipi 30 mA RCD + 6 mA DC kaçak akım algılama (RDC-DD):** Çoğu duvar tipi şarj ünitesinin içinde 6 mA DC algılama modülü bulunur. Bu durumda panoda A tipi 30 mA RCD yeterlidir. Ünitenin teknik föyünde “6 mA DC kaçak algılama dahili” ifadesini ara.',
+          '**A tipi 30 mA RCD + 6 mA DC kaçak akım algılama (RDC-DD, IEC 62955):** Çoğu duvar tipi şarj ünitesinin içinde 6 mA DC algılama modülü bulunur. Bu durumda panoda A tipi 30 mA RCD yeterlidir. Ünitenin teknik föyünde “6 mA DC kaçak algılama dahili” ifadesini ara.',
           '**B tipi 30 mA RCD:** Ünitede DC algılama yoksa panoya B tipi RCD konur. B tipi pahalıdır ama hem AC hem düz kaçak akımı algılar.',
           '**Her şarj noktası kendi RCD’si:** Bir RCD birden fazla şarj noktasını korumaz; her nokta ayrı linye ve ayrı RCD (ya da RCBO) ile beslenir.',
           '**A tipinin önüne/arkasına dikkat:** Şarj ünitesinin önündeki AC/A tipi RCD’ler, ünite DC kaçak üretirse körleşebilir. Şarj linyesini ana RCD’nin altına değil, doğrudan uygun tip RCD’den besle (bkz. **Sigortalar, kaçak akım ve aşırı gerilim**).',
@@ -385,7 +484,18 @@ export default {
           'Devreye almada RCD testini (gerekirse DC kaçak testini), polariteyi, PE sürekliliğini ve çevrim empedansını ölç (bkz. **Ölçüm, test ve devreye alma**).',
         ] },
         { box: 'warn', title: 'Mod 2’de priz ısınır', text: 'Mod 2 şarj kablosunu sıradan bir duvar prizine takıp saatlerce 10–13 A çekmek, eski ya da gevşek prizlerde temas noktasını ısıtıp eritebilir. Kalıcı çözüm Mod 3 ünite ve ayrı linyedir; Mod 2 kullanılacaksa kablonun akım ayarını düşür ve prizi düzenli kontrol et. Uzatma kablosuyla şarj yapılmaz.' },
-        { box: 'note', text: 'Otopark ve site gibi ortak alanlarda şarj ünitesi kurulumu, bina yönetimi kararı, ortak alan tesisatının kapasitesi ve yürürlükteki düzenlemeler gerektirir. Bu yerlerde yük yönetimli çoklu şarj sistemleri yaygındır.' },
+        { box: 'note', title: 'Yeni Bina Yangın Yönetmeliği ne getiriyor?', text: '27.11.2026 tarihli ve 33443 sayılı Resmî Gazete’de yayımlandı, **1 Ocak 2028’de yürürlüğe girecek**; o güne kadar 2007 tarihli Binaların Yangından Korunması Hakkında Yönetmelik uygulanır. Araç şarjı için öne çıkanlar: müstakil konut dışındaki yapılarda **ev tipi prizden şarj yasak** (kabloda kontrol kutusu olsa da); araçların asansörle alındığı kapalı otoparklarda şarj sistemi kurulamaz; kapalı otoparkta şarjlı yer sayısı, dışarıya doğrudan açılan katta araç kapasitesinin **%20’si**, öteki katlarda **%10’u** ile sınırlı. Bugün yapacağın otopark projesini bu kurallara göre çiz; iki yıl sonra sökmek zorunda kalma. Ayrıntı ve geçiş süreleri için resmî metne bak.' },
+        { box: 'note', text: 'Site ve apartmanda ünite takmadan önce üç kâğıt iste: yönetimin yazılı kararı, ana hattın kapasitesini gösteren proje, dağıtım şirketinin güç onayı. Biri yoksa işe başlama.' },
+        { checklist: { id: 'ozel-ev-sarj', title: 'Şarj ünitesini devreye almadan önce', items: [
+          'Sözleşme gücü ve ana sigorta şarj akımını kaldırıyor (ya da yük yönetimi kurulu).',
+          'Panodan üniteye ayrı linye; üstünde başka yük yok.',
+          'Kesit hem akıma hem gerilim düşümüne göre seçildi.',
+          'Üniteye özel RCD takılı; tipi (A + 6 mA DC ya da B) ünitenin kılavuzuyla uyuşuyor.',
+          'Şarj linyesi AC tipi ana RCD’nin altında değil.',
+          'Ünitenin akım ayarı sigortayla aynı ya da daha düşük.',
+          'Uçlar yüksüklü, vidalar torkla sıkılı; bir saat tam yükte ısınma kontrol edildi.',
+          'Zs, RCD açma süresi, gerilim ve faz sırası ölçülüp rapora yazıldı.',
+        ] } },
         {
           calc: {
             title: 'Şarj ünitesi akımı',
@@ -411,6 +521,8 @@ export default {
         { p: 'Elektrik kesintilerinde evi, dükkânı ya da çiftliği beslemek için jeneratör kullanılır. Jeneratörün tesisata bağlanması, kesinlikle bir **aktarma (transfer) şalteri** ile yapılır. Bu şalter yükleri ya şebekeye ya jeneratöre bağlar; **asla ikisine birden** bağlamaz.' },
         { box: 'warn', title: 'Geri besleme ölümcüldür', text: 'Jeneratörü bir prize “erkek-erkek” kabloyla bağlamak ya da ana şalteri kapatmadan tesisata vermek, jeneratör gerilimini sayaç üzerinden şebekeye geri gönderir. Dağıtım trafosu bu gerilimi yükselterek orta gerilime çıkarır: arızayı onaran **hat işçisi**, hattı kesik sandığı anda çarpılır. Ayrıca şebeke geri geldiğinde jeneratör ile şebeke faz uyumsuz birleşir; jeneratör ve tesisat hasar görür, yangın çıkabilir. Bu bağlantıyı asla yapma, yapılmışını gördüğünde müşteriyi uyar.' },
         { fig: FIG_ATS, caption: 'Tek hat şeması: şebeke (sayaç ve ana şalter üzerinden) 1 konumuna, jeneratör (kendi şalteri üzerinden) 2 konumuna gelir; ortak uç yük panosuna gider. 1-0-2 şalter mekanik olarak yalnız bir konumda kapanır; arada 0 (ikisi de açık) konumu vardır. Üç fazlı sistemde 4 kutuplu (L1-L2-L3-N) şalter kullanılır; PE kesilmez.' },
+        { p: 'Aşağıdaki canlı şemada şalteri 1, 0 ve 2 konumlarına al; her konumda evin hangi kaynaktan beslendiğini multimetreyle ölç ve jeneratör çalışırken şebeke ucunda gerilim kalmadığını gör.' },
+        { live: 'transfer' },
         { h: 'Elle ve otomatik aktarma' },
         { list: [
           '**Elle (manuel) 1-0-2 komütatör şalter:** Kesinti olduğunda kullanıcı jeneratörü çalıştırır, şalteri 1’den 0’a, gerilim oturunca 2’ye alır. Şebeke gelince tersini yapar. Basit, ucuz ve güvenilirdir; şalterin akım değeri ana sigortadan küçük olmamalıdır.',
@@ -446,6 +558,25 @@ export default {
             result: `Sürekli yükü (≈ ${fmt((G.load + G.motor) / 0.8)} kVA) %80 doluluğa denk getirecek şekilde kabaca ${fmt(Math.ceil(((G.load + G.motor) / 0.8 / 0.8) / 5) * 5, 0)} kVA civarı bir jeneratör düşünülür; kesin seçim üreticinin motor kalkış verisiyle yapılır.`,
           },
         },
+        { h: 'Taşınabilir jeneratörün nötrü: önce ölç, sonra bağla' },
+        { steps: [
+          'Jeneratör duruyorken prizinde L–gövde ve N–gövde direncini ölç (toprak ucu gövdedir).',
+          'İki okuma da sonsuzsa çıkış **yüzer** (nötr gövdeye bağlı değil): tek bir gövde kaçağında akım devresi tamamlanmaz, RCD de açmaz. Tek cihaz için üretici buna izin verir; eve bağlanacaksa nötr–toprak bağlantısının nerede yapılacağını üretici belgesi ve proje belirler.',
+          'Bir uç gövdeye yaklaşık 0 Ω ise o uç nötrdür ve bağlantı jeneratörün içindedir; tesisatta ikinci bir N–PE köprüsü kurma.',
+          'Evin topraklama barasını jeneratör gövdesine PE ile bağla; "nasılsa tekerlekli" deyip atlama.',
+          'Aktarma şalteri 2 konumundayken RCD test cihazıyla dene: RCD şebekede olduğu gibi jeneratörde de süresinde açmalı. Açmıyorsa nötr–toprak bağlantısı eksiktir, işi teslim etme.',
+        ] },
+        { box: 'warn', title: 'Egzoz sessiz öldürür', text: 'Karbonmonoksit kokusuzdur. Jeneratör bodrumda, garajda, balkonda, kapı ya da pencere önünde çalıştırılmaz; kapısı açık garaj da kapalı yer sayılır. Yakıtı motor soğuyunca doldur. Müşteriye bunu yazılı ver ve yatak odası katına CO dedektörü öner.' },
+        { checklist: { id: 'ozel-jenerator', title: 'Jeneratör bağlantısını teslim etmeden önce', items: [
+          'Bağlantı yalnız aktarma şalteri üzerinden; erkek-erkek kablo yok.',
+          'Şalter 0 konumundan geçiyor, iki kaynak aynı anda kapanamıyor (mekanik kilit denendi).',
+          'Jeneratör çalışırken şalterin şebeke ucunda gerilim yok (ölçüldü).',
+          'Nötr de anahtarlanıyor; PE kesilmiyor.',
+          'RCD jeneratör beslemesinde de test edildi.',
+          'Üç fazda jeneratör ve şebeke faz sırası aynı.',
+          'Konum etiketleri (1 Şebeke – 0 – 2 Jeneratör) ve kullanım sırası şalterin yanında.',
+          'Kullanıcı bütün sırayı senin yanında bir kez kendisi yaptı.',
+        ] } },
         { box: 'mistake', title: '“Ana şalteri indiririz, sorun olmaz”', text: 'Aktarma şalteri yerine “önce ana şalteri kapat, sonra jeneratörü prize tak” yöntemi bir gün mutlaka unutulur ya da başka biri bilmeden ana şalteri kaldırır. Güvenlik insan hafızasına bırakılmaz; mekanik olarak iki kaynağın birleşmesini imkânsız kılan şalter kullanılır.' },
       ],
     },
@@ -524,6 +655,37 @@ export default {
       ],
     },
     {
+      id: 'gecici-sauna',
+      title: 'Sauna, kamp yeri ve geçici etkinlik tesisatı',
+      blocks: [
+        { p: 'Her elektrikçinin yolu bir gün spor salonunun saunasına, bir kamp alanına ya da üç gün sürecek bir şenlik çadırına düşer. Bu yerlerin her biri için TS HD 60364 serisinde ayrı bir 7. kısım standardı vardır. Aşağıda sahada en çok işine yarayacak kurallar var; projede standardın yürürlükteki metnini esas al.' },
+        {
+          table: {
+            head: ['Yer', 'Özel tehlike', 'Temel kurallar'],
+            rows: [
+              ['Sauna (kısım 7-703)', '100 °C’ye yaklaşan sıcaklık, çıplak ve terli deri', 'Isıtıcı dışındaki devreler 30 mA RCD’li; malzeme en az IP24; priz sauna kabininin içinde olmaz; tavana yakın yerde yalnız yüksek sıcaklığa dayanıklı armatür ve silikon yalıtımlı kablo'],
+              ['Kamp ve karavan parkı (7-708)', 'Nem, sürekli fiş takıp çıkarma, metal gövdeli araç', 'Her priz çıkışı **kendi** 30 mA RCD’si ve kendi sigortasıyla; endüstriyel (CEE) priz, en az IP44; bir kutuda en çok 4 priz; PEN iletkeni araca götürülmez, PE ayrı gider'],
+              ['Fuar, sahne, şenlik, pazar (7-711, 7-740)', 'Kalabalık, takılma, yağmur, aceleyle kurulan hatlar', 'Geçici hattın başında gecikmeli RCD (en çok 300 mA), 32 A’e kadar prizlerde 30 mA RCD; kablolar geçiş yolunda köprü altında; kurulumdan sonra her seferinde yeniden test'],
+              ['Marina, iskele (7-709)', 'Su, korozyon, sudaki kaçak akım', 'Her priz kendi 30 mA RCD’si ile; en az IP44; bağlantı işi için uzman proje'],
+              ['Dar iletken hacimler: kazan, tank, kuyu (7-706)', 'Gövden her yandan metale değer', 'El aleti ve lamba SELV (≤ 50 V AC) ya da ayırma trafosuyla; trafo **dışarıda** kalır'],
+            ],
+          },
+        },
+        { h: 'Üç günlük etkinlik: sahada iş sırası' },
+        { steps: [
+          'Yük listesini organizatörden yazılı al: ses, ışık, mutfak, ısıtıcı. Mutfak ve ısıtıcı ayrı linyelere.',
+          'Kaynağı belirle: geçici abonelik, binanın uygun bir panosu ya da jeneratör. Sokak direğinden ya da komşu sayaçtan bağlantı yapılmaz.',
+          'Kapanabilir, kilitli, en az IP44 geçici pano kur; başa gecikmeli (S tipi) RCD, her priz grubuna 30 mA RCD.',
+          'H07RN-F kablo kullan. Geçiş yollarında kablo köprüsü, öteki yerlerde yukarıdan geçir; fiş-priz birleşimini yerden kaldır.',
+          'Çadırın, sahnenin ve truss’ın metal iskeletini PE’ye bağla.',
+          'Kapılar açılmadan önce süreklilik, yalıtım, RCD ve Zs ölç; sayıları yaz. Her gün açılıştan önce gözle bak, RCD test butonlarına bas.',
+          'Etkinlik süresince panonun anahtarı ve telefon numaran görevlide olsun.',
+        ] },
+        { box: 'mistake', title: 'Çoklayıcı zinciri', text: 'Çoklayıcıya çoklayıcı takıp çadırın öbür ucuna varmak şenliklerin klasiğidir. İlk prizden 16 A’in üstünde akım geçer, uçtaki kısa devrede Zs o kadar büyür ki sigorta geç açar. Doğrusu: geçici pano, oradan ayrı kablolar.' },
+        { box: 'tip', title: 'Saunada zamanlayıcı', text: 'Sauna ısıtıcısının üstüne havlu bırakılması bilinen bir yangın nedenidir. Isıtıcının kendi süre sınırlayıcısını devrede bırak, kumandasını kabinin dışına koy ve müşteriye "üstüne hiçbir şey konmaz" etiketi yapıştır.' },
+      ],
+    },
+    {
       id: 'ozet',
       title: 'Özet ve kendini sına',
       blocks: [
@@ -538,6 +700,8 @@ export default {
           'Jeneratör yalnız aktarma (1-0-2 ya da ATS) şalteriyle bağlanır; şebekeye geri besleme hat işçisini öldürür. Üç fazda 4 kutuplu şalter.',
           'UPS: offline ve line-interactive birkaç ms aktarır, online kesintisizdir. Süre ≈ U·Ah·k·η / P.',
           'Klima ve ısı pompası ayrı linye, üretici kılavuzundaki sigorta, kablo ve RCD tipiyle.',
+          'Kamp yerinde her priz kendi 30 mA RCD’siyle; geçici etkinlikte başta gecikmeli RCD, prizlerde 30 mA.',
+          'Yeni Bina Yangın Yönetmeliği 1 Ocak 2028’de yürürlüğe girecek: müstakil ev dışında prizden araç şarjı yasak, kapalı otoparkta şarj yeri sayısı sınırlı.',
         ] },
         { check: [
           { q: 'Küvetin hemen yanına, kenarından 40 cm uzağa priz konabilir mi?', a: 'Hayır. Bu nokta 2. bölgenin içindedir (0,6 m). Priz bölgelerin dışında olmalı ve 30 mA RCD ile korunmalı.' },
@@ -553,5 +717,23 @@ export default {
         ] },
       ],
     },
+  ],
+  quiz: [
+    { q: 'Duş teknesinin kenarından 50 cm uzakta, 1 m yükseklikte kapaklı (IP44) priz var. Ne dersin?', o: ['Uygun: kapaklı ve yeterince yüksekte', 'Uygun: 30 mA RCD altındaysa kalabilir', 'Uygun değil: 2. bölgede, taşınmalı', 'Uygun değil: kapağı IP65 olmalı'], a: 2, why: '2. bölge kenardan 0,6 m’ye kadar uzanır. IP sınıfı ve RCD ayrı koşullardır; ikisi de prizin bölge içinde kalmasını kurtarmaz.' },
+    { q: 'Küvetin içine (0. bölge) aydınlatma yapılacak. Hangisi uygundur?', o: ['12 V SELV, IPX7, kaynağı bölge dışında', '230 V, IPX7, 30 mA RCD’li', '24 V SELV, IPX4, kaynağı dolapta', '12 V SELV, IPX7, trafosu küvetin altında'], a: 0, why: '0. bölgede yalnız ≤ 12 V AC (≤ 30 V DC) SELV ve IPX7 olur, güvenlik kaynağı bölgelerin dışında durur. Küvet altı da 0/1. bölge sayılan hacimdir.' },
+    { q: `Panel Voc 50 V, katsayı −0,28 %/°C. −10 °C’de 18 panellik bir stringin Voc değeri yaklaşık kaçtır?`, o: [`${fmt(18 * 50 * (1 - 0.0028 * 35), 0)} V`, '900 V', `${fmt(18 * 50 * (1 + 0.0028 * 10), 0)} V`, `${fmt(18 * 50 * (1 + 0.0028 * 35), 0)} V`], a: 3, why: `Soğukta gerilim artar: 25 °C’den −10 °C’ye 35 °C fark, 50 · (1 + 0,0028 · 35) · 18 = ${fmt(18 * 50 * (1 + 0.0028 * 35), 0)} V. 900 V STC değeridir; farkı 10 °C almak ya da işareti ters çevirmek sık yapılan hatalardır.` },
+    { q: 'Çatıdaki güneş sisteminde evin ana şalterini kapattın. Panel ile DC ayırıcı arasındaki kablo ne durumdadır?', o: ['Gerilimsiz, çünkü inverter durdu', 'Gün ışığı varken hâlâ gerilimli', 'Yalnız topraklıysa gerilimli', 'Yalnız akü varsa gerilimli'], a: 1, why: 'Panel ışık gördükçe gerilim üretir; AC tarafını kesmek onu etkilemez. DC ayırıcı da yalnız kendisinden sonrasını gerilimsiz yapar.' },
+    { q: `11 kW üç fazlı şarj ünitesi faz başına yaklaşık kaç amper çeker?`, o: [`${fmt(11000 / 230, 0)} A`, `${fmt(EV3, 0)} A`, `${fmt(11000 / 400, 0)} A`, `${fmt(11000 / (3 * 400), 0)} A`], a: 1, why: `11000 / (√3 · 400) = ${fmt(EV3, 1)} A. 230’a bölmek tek faz hesabıdır, 400’e bölmek √3’ü unutmaktır, 3 · 400’e bölmek ise faz gerilimi yerine hat gerilimini kullanmaktır.` },
+    { q: 'Duvar tipi şarj ünitesinin kılavuzunda "6 mA DC kaçak algılama yoktur" yazıyor. Panoya ne koyarsın?', o: ['AC tipi 30 mA RCD', 'A tipi 30 mA RCD', 'S tipi 300 mA RCD', 'B tipi 30 mA RCD'], a: 3, why: 'DC algılama yoksa düz kaçak akımı da gören B tipi gerekir. A tipi yalnız ünitede 6 mA DC algılama varsa yeter. 300 mA insan koruması sağlamaz.' },
+    { q: 'Yan yana iki şarj ünitesi takılacak. Kaçak akım koruması nasıl olur?', o: ['Her ünitenin kendi RCD’si ve linyesi', 'İkisine ortak tek 30 mA RCD', 'Evin mevcut RCD’si ikisine de yeter', 'Birine RCD, ötekine otomatik sigorta'], a: 0, why: 'IEC 60364-7-722 her bağlantı noktasını ayrı RCD ile korumayı ister. Ortak RCD’de iki aracın olağan kaçakları toplanır, bir arıza ikisini birden durdurur.' },
+    { q: 'Yeni Bina Yangın Yönetmeliği’ne göre (1 Ocak 2028’den sonra) apartman otoparkında ev tipi prizden araç şarjı yapılabilir mi?', o: ['Evet, 16 A’lik topraklı prizse', 'Evet, kabloda kontrol kutusu varsa', 'Hayır, müstakil konut dışında yasak', 'Hayır, müstakil konutta da yasak'], a: 2, why: 'Yasak, müstakil konut dışındaki yapıları kapsar ve kablodaki kontrol kutusu istisna değildir. Müstakil evde de doğru çözüm yine ayrı linye ve Mod 3 ünitedir.' },
+    { q: 'Müşteri: "Kesintide ana şalteri kapatıp jeneratörü prizden bağlarız." Cevabın?', o: ['Kablo yeterince kalınsa olabilir', 'Aktarma şalteri olmadan bağlanmaz', 'Prizin linyesinde RCD varsa sorun çıkmaz', 'Yalnız kısa kesintilerde yapılabilir'], a: 1, why: 'Ana şalterin kapatılması insan hafızasına kalır; bir unutmada jeneratör şebekeyi ters besler, hattı onaran kişi çarpılır. Erkek-erkek kablonun açıktaki ucu da başlı başına gerilimlidir.' },
+    { q: 'Üç fazlı jeneratör aktarmasında şalter neden 4 kutupludur?', o: ['PE’yi de kesebilmek için', 'Yedek bir faz bulunsun diye', 'Akımı dört kontağa bölmek için', 'Nötrü de ayırabilmek için'], a: 3, why: 'Nötr ortak kalırsa jeneratör akımının bir kısmı şebeke nötrüne akar, RCD’ler yanlış açar. PE hiçbir zaman kesilmez.' },
+    { q: 'Taşınabilir jeneratörün prizinde L–gövde ve N–gövde dirençleri sonsuz çıktı. Bu ne demektir?', o: ['Jeneratörün sargısı kopuktur, kullanılmaz', 'Çıkış yüzer, RCD gövde kaçağında açmayabilir', 'Gövde topraklaması çok iyidir, ek bağlantı istemez', 'Faz sırası terstir'], a: 1, why: 'Nötr gövdeye bağlı değilse ilk gövde kaçağında akım geri dönecek yol bulamaz, RCD fark görmez. Tesisata bağlanırken nötr–toprak bağlantısı üretici belgesine göre kurulup RCD ile denenir.' },
+    { q: `500 W yük, 24 V 80 Ah akü, kullanılabilir oran 0,8, verim 0,9. UPS yaklaşık ne kadar dayanır?`, o: [`${fmt((24 * 80 * 0.8 * 0.9) / 500, 1)} saat`, `${fmt((24 * 80) / 500, 1)} saat`, `${fmt((80 * 0.8 * 0.9) / (500 / 230), 1)} saat`, `${fmt((12 * 80 * 0.8 * 0.9) / 500, 1)} saat`], a: 0, why: `24 · 80 · 0,8 · 0,9 / 500 = ${fmt((24 * 80 * 0.8 * 0.9) / 500, 1)} saat. Kayıpları unutan ${fmt((24 * 80) / 500, 1)} saat bulur; tek aküyü (12 V) sayan yarısını.` },
+    { q: 'Bahçeye kablo gömüyorsun. İkaz bandı nereye serilir?', o: ['Kablonun hemen altına, kum yatağa', 'Kabloya sarılarak', 'Kablonun 20–30 cm üstüne', 'Toprağın yüzeyine'], a: 2, why: 'Bant, kazan kişiyi kabloya varmadan uyarmalıdır. Kabloya değen bant ancak kürek kabloya değdiğinde görülür.' },
+    { q: 'Ahırda hayvanlar suluktan su içmiyor. Elektrikçi olarak ilk ne ölçersin?', o: ['Suluk ile zemin arasındaki gerilimi', 'Ana sigortanın anma akımını', 'Armatürlerin aydınlık düzeyini', 'Fan motorunun faz sırasını'], a: 0, why: 'Büyükbaş hayvan birkaç voltu hisseder. Suluk–zemin gerilimi eşpotansiyel eksiğini ya da PE’ye taşınan bir gerilimi gösterir.' },
+    { q: 'Kamp alanında 8 karavan prizi var. Koruma nasıl düzenlenir?', o: ['Hepsine tek 30 mA RCD', 'Hepsine tek 300 mA RCD', 'Dörderli iki gruba birer 30 mA RCD', 'Her prize ayrı RCD ve sigorta'], a: 3, why: 'TS HD 60364-7-708 her prizin ayrı RCD ve ayrı aşırı akım korumasıyla donatılmasını ister; bir karavandaki kaçak ötekileri karanlıkta bırakmaz.' },
+    { q: 'UPS’ten beslenen linyede çalışacaksın. Hangisi yeterlidir?', o: ['UPS’in giriş sigortasını indirip kilitlemek', 'Evin ana şalterini kapatmak', 'UPS’i kapatıp çıkışta gerilim yokluğunu ölçmek', 'Bilgisayarların fişini çekmek'], a: 2, why: 'Girişi kesince UPS aküye geçer ve çıkış enerjili kalır; ana şalter de aynı sonucu verir. Kaynağın kendisi kapatılır ve ölçümle doğrulanır.' },
   ],
 };

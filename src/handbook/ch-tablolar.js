@@ -16,7 +16,7 @@ const IZ = {
   C: { 2: [19.5, 27, 36, 46, 63, 85, 112, 138], 3: [17.5, 24, 32, 41, 57, 76, 96, 119] },
 };
 const MCB = [6, 10, 13, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125];
-const KONUT = ['10 A (aydınlatma)', '16 A (priz)', '20–25 A', '25–32 A', '40 A', '50–63 A', '63–80 A', '80 A'];
+const KONUT = ['10 A (yalnız aydınlatma sortisi)', '16 A (priz), 10 A (aydınlatma linyesi)', '20–25 A', '25–32 A', '40 A', '50 A; tek fazda 63 A', '63–80 A', '80 A'];
 const inBelow = (iz) => MCB.filter((x) => x <= iz).pop();
 const inAbove = (ib) => MCB.find((x) => x >= ib);
 const secStr = (a) => `${fmt(a, a % 1 ? 1 : 0)} mm²`;
@@ -66,12 +66,32 @@ const MOT = [
 ];
 const T_MOT = MOT.map(([kw, a]) => [String(kw).replace('.', ','), fmt(kw / 0.746, kw / 0.746 < 10 ? 1 : 0), fmt(a, a % 1 ? 1 : 0), `${fmt(a * 6, 0)}–${fmt(a * 8, 0)}`]);
 
-// ---------------------------------------------------------------- gerilim düşümü: azami uzunluk (tek faz, %3, cos φ = 1)
-const VD_SEC = [1.5, 2.5, 4, 6];
-const VD_I = [10, 16, 20, 25, 32];
-const VD_PCT = 3;
-const lmax1 = (a, i, pct = VD_PCT) => ((pct / 100) * U1 * KAPPA * a) / (2 * i);
-const T_VD = VD_SEC.map((a) => [secStr(a), ...VD_I.map((i) => (i <= IZ.B2[2][SEC.indexOf(a)] ? `${fmt(lmax1(a, i), 0)} m` : '—'))]);
+// ---------------------------------------------------------------- gerilim düşümü: azami uzunluk
+// Sınırlar: Elektrik İç Tesisleri Yönetmeliği %1,5 (aydınlatma, priz) ve %3 (motor); TS HD 60364-5-52'de priz ve öteki yükler %5
+const LIM = { ip: 1.5, motor: 3, std: 5 };
+const VD_ROW = [[1.5, 6], [1.5, 10], [2.5, 10], [2.5, 16], [2.5, 20], [4, 16], [4, 20], [4, 25], [6, 20], [6, 25], [6, 32], [10, 32], [10, 40]];
+const lmax1 = (a, i, pct = LIM.ip) => ((pct / 100) * U1 * KAPPA * a) / (2 * i);
+const dn = (v) => Math.floor(v + 1e-9); // azami uzunluk aşağı yuvarlanır
+const T_VD = VD_ROW.map(([a, i]) => [secStr(a), `${i} A`, `**${dn(lmax1(a, i))} m**`, `${dn(lmax1(a, i, LIM.motor))} m`, `${dn(lmax1(a, i, LIM.std))} m`]);
+// üç fazlı motor hattı, %3
+const VDM_SEC = [2.5, 4, 6, 10];
+const VDM_COS = 0.85;
+const lmax3 = (a, i, pct = LIM.motor, cos = VDM_COS) => ((pct / 100) * U3 * KAPPA * a) / (SQ3 * i * cos);
+const T_VDM = [2.2, 4, 5.5, 7.5, 11, 15].map((kw) => {
+  const i = MOT.find((m) => m[0] === kw)[1];
+  return [`${String(kw).replace('.', ',')} kW`, `${fmt(i, i % 1 ? 1 : 0)} A`, ...VDM_SEC.map((a) => (i <= IZ.B2[3][SEC.indexOf(a)] ? `${dn(lmax3(a, i))} m` : '—'))];
+});
+
+// ---------------------------------------------------------------- eşzamanlılık (Elektrik İç Tesisleri Yönetmeliği m.57)
+const EZ_DAIRE = (kw) => 0.6 * Math.min(kw, 8) + 0.4 * Math.max(kw - 8, 0);
+const EZ_BINA = [['3–5', 45], ['6–10', 43], ['11–15', 41], ['16–20', 39], ['21–25', 36], ['26–30', 34], ['31–35', 31], ['36–40', 29]];
+
+// ---------------------------------------------------------------- cep kuralları
+const RHO20 = 0.0178;
+const loopR = (L, a) => (2 * L * RHO20) / a;
+const pct10 = (a, i) => ((2 * 10 * i) / (KAPPA * a) / U1) * 100;
+const SU = { L: 50, dT: 45, kw: 2 };
+SU.kwh = (SU.L * SU.dT * 1.163) / 1000;
 
 // ---------------------------------------------------------------- boru doluluk (~%40)
 const BORU = [
@@ -96,10 +116,11 @@ const T_ZS = ZS_IN.map((i) => [`${i} A`, fmt(U1 / (5 * i), 2), fmt(U1 / (10 * i)
 
 // ---------------------------------------------------------------- kompanzasyon katsayısı k = tan φ1 − tan φ2
 const C1 = [0.6, 0.65, 0.7, 0.75, 0.8, 0.85];
-const C2 = [0.9, 0.95, 0.98, 1.0];
+const C2 = [0.9, 0.95, 0.98, 0.99, 1.0];
 const tanOf = (c) => Math.sqrt(1 - c * c) / c;
 const T_KOMP = C1.map((c1) => [fmt(c1, 2), ...C2.map((c2) => fmt(tanOf(c1) - tanOf(c2), 2))]);
-const EX_KOMP = { p: 40, c1: 0.75, c2: 0.95 };
+const REAK = { buyuk: { end: 20, kap: 15 }, kucuk: { end: 33, kap: 20 } }; // reaktif oran sınırları, %
+const EX_KOMP = { p: 40, c1: 0.75, c2: 0.99 };
 EX_KOMP.k = tanOf(EX_KOMP.c1) - tanOf(EX_KOMP.c2);
 EX_KOMP.q = EX_KOMP.p * EX_KOMP.k;
 EX_KOMP.s1 = EX_KOMP.p / EX_KOMP.c1;
@@ -115,8 +136,9 @@ const EX_K = (() => {
   let i = IZ.B2[2].findIndex((iz) => iz * k >= In);
   const first = i;
   const du = (a) => (2 * L * ib) / (KAPPA * a);
-  while (i < SEC.length - 1 && (du(SEC[i]) / U1) * 100 > 3) i++;
-  return { P, ib, In, L, k, first, a1: SEC[first], iz1: IZ.B2[2][first], izk1: IZ.B2[2][first] * k, du1: du(SEC[first]), a: SEC[i], du: du(SEC[i]) };
+  const tried = [];
+  while (i < SEC.length - 1 && (du(SEC[i]) / U1) * 100 > LIM.ip) tried.push(SEC[++i]);
+  return { P, ib, In, L, k, first, tried, duOf: du, a1: SEC[first], iz1: IZ.B2[2][first], izk1: IZ.B2[2][first] * k, du1: du(SEC[first]), a: SEC[i], du: du(SEC[i]) };
 })();
 
 // ---------------------------------------------------------------- çözümlü örnek: lümen
@@ -128,7 +150,8 @@ const EX_L = (() => {
   const uf = 0.6;
   const mf = 0.8;
   const n = (E * en * boy) / (phi * uf * mf);
-  return { en, boy, E, phi, uf, mf, n, N: Math.ceil(n) };
+  const Ng = 15; // 3 × 5 ızgara
+  return { en, boy, E, phi, uf, mf, n, N: Math.ceil(n), Ng, Eg: (Ng * phi * uf * mf) / (en * boy) };
 })();
 
 // ---------------------------------------------------------------- Şekil 1: formül üçgenleri
@@ -179,7 +202,7 @@ const FLOWK = (() => {
   s += arrow(cx, ys[3] + H, cx, dy - dh - 2);
   s += `<path class="sk-s" d="M${cx} ${dy - dh} L${cx + dw} ${dy} L${cx} ${dy + dh} L${cx - dw} ${dy} Z"/>`;
   s += text(cx, dy - 2, '5. ΔU ≤ sınır?');
-  s += small(cx, dy + 12, '(ör. %3)');
+  s += small(cx, dy + 12, '(%1,5 / %3)');
   // hayır → bir üst kesit (sağda), 4. adıma dön
   const rx = 340;
   s += arrow(cx + dw, dy, rx - 2, dy, '');
@@ -215,13 +238,13 @@ const PTRI = (() => {
   const r = 46;
   const a1 = Math.atan(Q1 / P);
   s += `<path class="sk-s" d="M${x0 + r} ${y0} A${r} ${r} 0 0 0 ${(x0 + r * Math.cos(a1)).toFixed(1)} ${(y0 - r * Math.sin(a1)).toFixed(1)}"/>`;
-  s += text(x0 + r + 12, y0 - 8, 'φ1', 'start');
+  s += text(x0 + r + 8, y0 - 20, 'φ1', 'start');
   s += text(x0 + P / 2, y0 + 18, `P = ${EX_KOMP.p} kW (aktif)`);
   s += text(xP + 8, y0 - Q2 / 2 + 4, `Q2 ≈ ${fmt(EX_KOMP.p * tanOf(EX_KOMP.c2), 1)} kVAr`, 'start');
   s += text(xP + 24, y0 - (Q1 + Q2) / 2 + 4, `Qc ≈ ${fmt(EX_KOMP.q, 1)} kVAr`, 'start');
   s += text(xP + 8, y0 - Q1 - 6, `Q1 ≈ ${fmt(EX_KOMP.p * tanOf(EX_KOMP.c1), 1)} kVAr`, 'start');
   s += text(x0 + P * 0.36, y0 - Q1 * 0.36 - 12, `S1 ≈ ${fmt(EX_KOMP.s1, 1)} kVA`, 'end');
-  s += small(x0 + P * 0.62, y0 - Q2 * 0.62 + 16, `S2 ≈ ${fmt(EX_KOMP.s2, 1)} kVA`);
+  s += small(x0 + P * 0.72, y0 - Q2 * 0.72 - 12, `S2 ≈ ${fmt(EX_KOMP.s2, 1)} kVA`);
   return svg(s, 420, 260);
 })();
 
@@ -234,7 +257,7 @@ const VDPLOT = plot({
   y1: 12,
   xlabel: 'Hat uzunluğu L (m), tek faz, 16 A, cos φ = 1',
   ylabel: 'ΔU (%)',
-  hlines: [{ y: 3, label: '%3' }],
+  hlines: [{ y: LIM.ip, label: '%1,5' }, { y: LIM.motor, label: '%3' }],
   w: 440,
   h: 220,
 });
@@ -266,7 +289,7 @@ function kesitOner(v) {
   s += `Gerilim düşümü (${secStr(SEC[i])}): ${fmt(du(SEC[i]), 2)} V = %${fmt(pct, 2)} (sınır %${fmt(lim, 1)}).`;
   if (i > i0) s += `\nGerilim düşümü yüzünden kesit ${secStr(SEC[i0])} yerine ${secStr(SEC[i])} seçildi.`;
   if (yuk) s += `\n⚠️ 35 mm²’de bile sınır aşılıyor; hattı kısalt, gerilim düşümünü projeyle yeniden değerlendir.`;
-  if (SEC[i] === 1.5 && In > 10) s += '\nNot: konut aydınlatma hatlarında 1,5 mm² genellikle 10 A sigortayla kullanılır; 16 A’e çıkıyorsan koşulları (gruplama, sıcaklık) iyi kontrol et.';
+  if (SEC[i] === 1.5) s += '\nNot: 1,5 mm² yalnız **aydınlatma sortisinde** kullanılır. Aydınlatma linyesi ve priz hatları yönetmelikte en az 2,5 mm²’dir.';
   s += '\nSon adım: çevrim empedansı (Zs) ve kısa devre koşulunu ölç/kontrol et.';
   return s;
 }
@@ -297,6 +320,24 @@ export default {
             '**Sigorta kuralı:** Ib ≤ In ≤ Iz·k. “En büyük In” sütunu bu kuralı yalnız akım kapasitesine göre verir; konut uygulamasında aydınlatmada 1,5 mm² → 10 A, prizde 2,5 mm² → 16 A gibi daha temkinli değerler yaygındır.',
           ],
         },
+        { h: 'Tablo 1-B — Hesap küçük çıksa da inilmeyecek kesitler' },
+        {
+          table: {
+            head: ['Hat', 'En küçük kesit (bakır)', 'Not'],
+            rows: [
+              ['Aydınlatma sortisi (buat → anahtar, lamba)', '1,5 mm²', 'Sigorta en çok 10 A'],
+              ['Aydınlatma linyesi (pano → buat)', '2,5 mm²', 'Sorti 1,5 olduğu için sigorta yine 10 A'],
+              ['Priz linyesi ve priz sortisi', '2,5 mm²', 'Konutta 16 A'],
+              ['Kolon hattı (sayaç → daire panosu)', '4 mm²', 'Talep gücü çoğu zaman daha büyüğünü ister'],
+              ['Yapı bağlantı hattı', 'Dağıtım şirketinin istediği değer', 'Yürürlükteki metni ve şirketin şartını kontrol et'],
+              ['Koruma iletkeni (PE), faz ≤ 16 mm²', 'Fazla aynı', '16–35 mm² arası 16 mm²; üstünde fazın yarısı'],
+              ['Ana eşpotansiyel iletkeni', '6 mm²', 'Ve en büyük PE’nin en az yarısı'],
+            ],
+          },
+        },
+        {
+          p: 'İlk dört satır Elektrik İç Tesisleri Yönetmeliği’nden gelir. Linye başına sorti sayısını da unutma: aydınlatmada en çok **9**, prizde en çok **7** sorti; bir dairede en az iki aydınlatma linyesi.',
+        },
         { h: 'Tablo 2 — Düzeltme katsayıları (PVC)' },
         { table: { head: ['Ortam sıcaklığı', 'Katsayı', 'Bir arada devre sayısı', 'Katsayı'], rows: T_DUZ } },
         {
@@ -304,23 +345,22 @@ export default {
         },
         {
           box: 'mistake',
-          text: 'Tablo 1’deki değeri koşul sütununa bakmadan almak. “2,5 mm² 27 A taşır” sözü yöntem C, 2 yüklü iletken, 30 °C ve tek devre içindir. Aynı kablo boru içinde, üç faz, sıcak bir tavanda ve beş devreyle yan yana çekilince bunun yarısına iner.',
+          text: 'Tablo 1’deki değeri koşul sütununa bakmadan almak. “2,5 mm² 27 A taşır” sözü yöntem C, 2 yüklü iletken, 30 °C ve tek devre içindir. Aynı kablo boru içinde, üç faz, sıcak bir tavanda ve beş devreyle yan yana çekilince bunun yarısının altına iner: 20 × 0,87 × 0,60 ≈ 10 A.',
         },
         { fig: FLOWK, caption: 'Kesit seçim akışı: önce akım ölçütü (sigorta ve Iz), sonra gerilim düşümü; en son çevrim empedansı ve kısa devre kontrolü. Gerilim düşümü tutmazsa bir üst kesite çıkıp yeniden bakılır.' },
         {
           example: {
             title: 'Çözümlü örnek: Bahçe deposuna hat',
-            q: `Tek fazlı ${fmt(EX_K.P / 1000, 1)} kW’lık bir yük, panodan ${EX_K.L} m uzakta. Kablo boru içinde duvarda (B2), aynı boruda başka bir devre daha var (k = ${fmt(EX_K.k, 2)}). Gerilim düşümü sınırı %3. Kesit ve sigortayı seç.`,
+            q: `Tek fazlı ${fmt(EX_K.P / 1000, 1)} kW’lık bir yük, panodan ${EX_K.L} m uzakta. Kablo boru içinde duvarda (B2), aynı boruda başka bir devre daha var (k = ${fmt(EX_K.k, 2)}). Yük prizden beslenecek; yönetmelik sınırı %1,5. Kesit ve sigortayı seç.`,
             given: [`P = ${EX_K.P} W, U = 230 V, cos φ ≈ 1`, `L = ${EX_K.L} m, yöntem B2, 2 yüklü iletken`, `k = ${fmt(EX_K.k, 2)}, κ = ${KAPPA} m/(Ω·mm²)`],
             steps: [
               `Yük akımı: Ib = ${EX_K.P} / 230 = ${fmt(EX_K.ib, 1)} A → standart sigorta In = ${EX_K.In} A.`,
               `Akım ölçütü: Iz·k ≥ ${EX_K.In} A olmalı. ${secStr(EX_K.a1)}: ${fmt(EX_K.iz1, 1)} × ${fmt(EX_K.k, 2)} = ${fmt(EX_K.izk1, 1)} A ≥ ${EX_K.In} A → akıma göre ${secStr(EX_K.a1)} yeter.`,
               `Gerilim düşümü (${secStr(EX_K.a1)}): ΔU = 2·L·I / (κ·A) = 2 × ${EX_K.L} × ${fmt(EX_K.ib, 1)} / (${KAPPA} × ${fmt(EX_K.a1, 1)}) = ${fmt(EX_K.du1, 2)} V → %${fmt((EX_K.du1 / U1) * 100, 2)}.`,
-              EX_K.a > EX_K.a1
-                ? `Sınır aşıldı; bir üst kesit ${secStr(EX_K.a)}: ΔU = ${fmt(EX_K.du, 2)} V → %${fmt((EX_K.du / U1) * 100, 2)} ≤ %3.`
-                : `Sınırın altında; kesit değişmez.`,
+              `Sınır (%1,5) aşıldı, kesit büyüt: ${EX_K.tried.map((a) => `${secStr(a)} → ${fmt(EX_K.duOf(a), 2)} V = %${fmt((EX_K.duOf(a) / U1) * 100, 2)}`).join('; ')}. İlk uygun kesit ${secStr(EX_K.a)}.`,
+              `Sigorta büyümez: yük aynı, In = ${EX_K.In} A kalır.`,
             ],
-            result: `${secStr(EX_K.a)} kablo, ${EX_K.In} A sigorta (dış mekân prizi varsa 30 mA RCD ile). Kesit seçiminde akım değil gerilim düşümü belirleyici oldu; uzun hatlarda çoğu zaman böyledir.`,
+            result: `${secStr(EX_K.a)} kablo, ${EX_K.In} A sigorta, 30 mA RCD. Akıma göre ${secStr(EX_K.a1)} yeterdi; kesiti gerilim düşümü belirledi. Priz klemensi ${secStr(EX_K.a)} almıyorsa hattı kutuya kadar kalın getir, kutudaki klemensten prize 2,5 mm² ile in.`,
           },
         },
         {
@@ -333,7 +373,7 @@ export default {
               { k: 'l', label: 'Hat uzunluğu (tek yön)', v: 25, unit: 'm' },
               { k: 'k', label: 'Düzeltme katsayısı (sıcaklık × gruplama)', v: 1, unit: '' },
               { k: 'cos', label: 'cos φ', v: 1, unit: '' },
-              { k: 'lim', label: 'Gerilim düşümü sınırı', v: 3, unit: '%' },
+              { k: 'lim', label: 'Gerilim düşümü sınırı', v: LIM.ip, options: [[LIM.ip, '%1,5 aydınlatma, priz'], [LIM.motor, '%3 motor'], [LIM.std, '%5 yalnız karşılaştırma']] },
             ],
             out: kesitOner,
           },
@@ -341,12 +381,50 @@ export default {
         {
           p: 'Bu araç sırasıyla şunu yapar: (1) yük akımının üstündeki ilk **standart sigorta** değerini seçer; (2) seçtiğin döşeme yöntemi ve faz sayısına göre Tablo 1’den, düzeltme katsayısıyla çarpılmış kapasitesi bu sigortayı karşılayan **en küçük kesiti** bulur; (3) bu kesitte gerilim düşümünü hesaplar, sınırı aşıyorsa kesiti bir kademe büyütür ve tekrar dener. Hesap bakır, PVC ve 35 mm²’ye kadardır; reaktans ihmal edilmiştir (küçük kesitlerde etkisi azdır). Sonuç bir **öneridir**: çevrim empedansı ölçümü, kısa devre koşulu, cihazın kalkış akımı ve projedeki özel şartlar ayrıca kontrol edilir.',
         },
-        { h: 'Tablo 3 — Gerilim düşümü: azami hat uzunluğu (tek faz, %3)' },
-        { table: { head: ['Kesit', ...VD_I.map((i) => `${i} A`)], rows: T_VD } },
+        { h: 'Tablo 3 — Gerilim düşümü: azami hat uzunluğu (tek faz)' },
+        { table: { head: ['Kesit', 'Hattın akımı', '%1,5: aydınlatma, priz', '%3: tek fazlı motor', '%5: standart (karşılaştırma)'], rows: T_VD } },
         {
-          p: `Koşul: tek faz 230 V, cos φ = 1, bakır (κ = ${KAPPA}), gidiş-dönüş iletken boyu hesaba katılmış, uzunluk **panodan yüke tek yön** mesafedir. Formül: L<sub>maks</sub> = (ΔU% / 100) · U · κ · A / (2 · I). “—” işareti, o akımın o kesitin B2 kapasitesini aştığı (zaten kullanılmaması gereken) durumlardır. Akım olarak hattın **gerçek yük akımını** kullanırsan daha uzun mesafe çıkar; tablo, sigorta değeri kadar akım çekildiğini varsayan temkinli bir bakıştır.`,
+          p: `Koşul: tek faz 230 V, cos φ = 1, bakır (κ = ${KAPPA}); uzunluk **panodan yüke tek yön**, gidiş-dönüş formülün içindedir: L<sub>maks</sub> = (ΔU% / 100) · U · κ · A / (2 · I). Akım olarak hattın **gerçek yük akımını** al: 10 A sigortalı bir aydınlatma linyesi çoğu evde 2–3 A çeker, uzunluk da o oranda artar. Sigorta değeriyle bakmak temkinli sınırdır.`,
         },
-        { fig: VDPLOT, caption: `Tek fazlı 16 A’lik bir hatta gerilim düşümünün uzunlukla değişimi. Kesik kırmızı çizgi %3 sınırı: 1,5 mm² yaklaşık ${fmt(lmax1(1.5, 16), 0)} m’de, 2,5 mm² yaklaşık ${fmt(lmax1(2.5, 16), 0)} m’de, 4 mm² yaklaşık ${fmt(lmax1(4, 16), 0)} m’de bu sınıra ulaşır.` },
+        {
+          box: 'warn',
+          title: 'Hangi sütun?',
+          text: 'Türkiye’de projeyi **Elektrik İç Tesisleri Yönetmeliği** bağlar: yapı bağlantı kutusundan tüketiciye kadar aydınlatma ve priz devrelerinde %1,5, motorlarda %3. TS HD 60364-5-52 aydınlatmada %3, öteki yüklerde %5 önerir; %5 sütunu yalnız karşılaştırma içindir, projede kullanma. Kolonun düşümü de bu bütçeden yer: kolonda %0,5 gittiyse linyeye %1 kalır, tablodaki uzunluk üçte ikiye iner.',
+        },
+        { fig: VDPLOT, caption: `Tek fazlı, 16 A çekilen bir hatta gerilim düşümü. Kesik çizgiler %1,5 ve %3 sınırlarıdır. %1,5’e 2,5 mm² yaklaşık ${fmt(lmax1(2.5, 16), 0)} m’de, 4 mm² ${fmt(lmax1(4, 16), 0)} m’de; %3’e ${fmt(lmax1(2.5, 16, 3), 0)} ve ${fmt(lmax1(4, 16, 3), 0)} m’de ulaşır. 1,5 mm² eğrisi yalnız karşılaştırmadır: 16 A’lik hatta kullanılmaz.` },
+        { h: 'Tablo 3-B — Üç fazlı motor hattı: azami uzunluk (%3)' },
+        { table: { head: ['Motor', 'In (Tablo 5)', ...VDM_SEC.map((a) => secStr(a))], rows: T_VDM } },
+        {
+          p: `Koşul: 400 V, cos φ = ${fmt(VDM_COS, 2)}, bakır, motor anma akımında çalışırken. “—”: akım o kesitin B2, 3 yüklü kapasitesini aşar. Doğrudan kalkışta akım 6–8 katına çıkar, düşüm de o oranda büyür; uzun hatta kontaktör bırakıyor ya da motor kalkamıyorsa kesiti tablodan büyük seç (bkz. **Üç faz, motorlar ve kumanda**).`,
+        },
+        {
+          calc: {
+            title: 'Bu hat en çok kaç metre? (ΔU ve Zs birlikte)',
+            inputs: [
+              { k: 'a', label: 'Kesit (L, N, PE aynı)', v: 2.5, options: [1.5, 2.5, 4, 6, 10, 16].map((a) => [a, secStr(a)]) },
+              { k: 'm', label: 'Sigorta eğrisi', v: 5, options: [[5, 'B'], [10, 'C'], [20, 'D']] },
+              { k: 'In', label: 'Sigorta anma akımı', v: 16, options: [6, 10, 16, 20, 25, 32, 40, 50, 63].map((i) => [i, `${i} A`]) },
+              { k: 'ib', label: 'Gerçek yük akımı', v: 12, unit: 'A' },
+              { k: 'ze', label: 'Panoda ölçülen çevrim empedansı', v: 0.5, unit: 'Ω' },
+              { k: 'lim', label: 'ΔU sınırı', v: LIM.ip, options: [[LIM.ip, '%1,5 aydınlatma, priz'], [LIM.motor, '%3 motor']] },
+            ],
+            out: ({ a, m, In, ib, ze, lim }) => {
+              if (!ok(ib)) return bad('Yük akımını (A) sıfırdan büyük gir.');
+              if (!Number.isFinite(ze) || ze < 0) return bad('Çevrim empedansını (Ω) sıfır ya da pozitif gir.');
+              if (!ok(a) || !ok(m) || !ok(In) || !ok(lim)) return bad('Kesit, eğri ve sigortayı seç.');
+              if (ib > In) return bad(`Yük akımı (${fmt(ib, 1)} A) sigortadan (${In} A) büyük; önce sigortayı ve kesiti düzelt.`);
+              const lu = lmax1(a, ib, lim);
+              const zmax = (0.8 * U1) / (m * In);
+              const lz = (zmax - ze) / loopR(1, a);
+              const iz = IZ.B2[2][SEC.indexOf(a)];
+              let s = `Gerilim düşümüne göre: **${dn(lu)} m**.\n`;
+              if (lz <= 0) return `${s}Açma koşuluna göre: hiç. Panodaki Zs (${fmt(ze, 2)} Ω) sahadaki sınırın (${fmt(zmax, 2)} Ω) üstünde; bu eğriyle hat kurulmaz. Eğriyi, topraklamayı ya da RCD korumasını projeyle yeniden ele al.`;
+              s += `Açma koşuluna göre (TN, Zs ≤ ${fmt(zmax, 2)} Ω): **${dn(lz)} m**.\nSınır: **${dn(Math.min(lu, lz))} m**, belirleyen ${lu <= lz ? 'gerilim düşümü' : 'sigortanın açması'}.`;
+              if (In > iz) s += `\n⚠️ ${In} A, ${secStr(a)} için B2 kapasitesinden (${fmt(iz, iz % 1 ? 1 : 0)} A) büyük: bu kesite bu sigorta takılmaz.`;
+              return s;
+            },
+          },
+        },
         {
           calc: {
             title: 'Gerilim düşümü (V, %) ve önerilen kesit',
@@ -356,7 +434,7 @@ export default {
               { k: 'l', label: 'Uzunluk (tek yön)', v: 30, unit: 'm' },
               { k: 'a', label: 'Kesit', v: 2.5, options: SEC.map((a) => [a, secStr(a)]) },
               { k: 'cos', label: 'cos φ', v: 1, unit: '' },
-              { k: 'lim', label: 'Sınır', v: 3, unit: '%' },
+              { k: 'lim', label: 'Sınır', v: LIM.ip, options: [[LIM.ip, '%1,5 aydınlatma, priz'], [LIM.motor, '%3 motor'], [LIM.std, '%5 yalnız karşılaştırma']] },
             ],
             out: ({ faz, i, l, a, cos, lim }) => {
               if (!ok(i)) return bad('Akımı (A) sıfırdan büyük gir.');
@@ -378,8 +456,17 @@ export default {
         },
         {
           box: 'tip',
-          text: 'Gerilim düşümünü kabaca akılda tutmanın yolu: tek fazda 1 A, 1 m, 1 mm² için yaklaşık 2/56 ≈ 0,036 V düşüm olur. 16 A, 25 m, 2,5 mm² → 0,036 × 16 × 25 / 2,5 ≈ 5,7 V ≈ %2,5. Kafadan hesapla, şüphede araca bak.',
+          text: 'Gerilim düşümünü kabaca akılda tutmanın yolu: tek fazda 1 A, 1 m, 1 mm² için yaklaşık 2/56 ≈ 0,036 V düşüm olur. 16 A, 25 m, 2,5 mm² → 0,036 × 16 × 25 / 2,5 ≈ 5,7 V ≈ %2,5; priz için sınır aşıldı. Kafadan hesapla, şüphede araca bak.',
         },
+        { checklist: { id: 'tablo-kesit', title: 'Kesiti siparişe yazmadan önce', items: [
+          'Yük akımını cihaz etiketinden ya da projeden aldım, tahmin etmedim.',
+          'Sigorta: Ib ≤ In ve In ≤ Iz × k.',
+          'Döşeme yöntemi, sıcaklık ve aynı borudaki devre sayısı hesaba girdi.',
+          'Gerilim düşümü: aydınlatma ve prizde %1,5, motorda %3; kolonun payı düşüldü.',
+          'Kesit, Tablo 1-B’deki en küçük değerin altında değil.',
+          'Sigortanın açması için Zs uygun; ölçülecek, rapora yazılacak.',
+          'PE kesiti faza uygun; klemens ve boru bu kesiti alıyor.',
+        ] } },
       ],
     },
     // ============================================================ 2
@@ -452,6 +539,19 @@ export default {
             },
           },
         },
+        { h: 'Tablo 5-B — Kurulu güçten talep gücüne' },
+        {
+          table: {
+            head: ['Daire sayısı', 'Bina katsayısı', 'Örnek: daire talebi 6 kW ise bina'],
+            rows: EZ_BINA.map(([n, y]) => {
+              const u = Number(n.split('–')[1]);
+              return [n, `%${y}`, `${u} daire × 6 kW × ${fmt(y / 100, 2)} = ${fmt((u * 6 * y) / 100, 1)} kW`];
+            }),
+          },
+        },
+        {
+          p: `Tek dairede kurulu gücün **ilk 8 kW’ının %60’ı, kalanının %40’ı** alınır: 11 kW kurulu güç → 0,6 × 8 + 0,4 × 3 = ${fmt(EZ_DAIRE(11), 1)} kW → ${fmt((EZ_DAIRE(11) * 1000) / U1, 1)} A. Yukarıdaki tablo bu daire taleplerinin toplamına uygulanır; asansör, hidrofor gibi ortak yükler ayrıca eklenir (Elektrik İç Tesisleri Yönetmeliği m.57). Daire başına en az alınacak güç için yürürlükteki metne bak. Bu güç kolon ve ana kesici içindir; tek bir linyenin kesitinde kullanılmaz.`,
+        },
         {
           box: 'warn',
           text: 'Motorun etiketi yoksa ya da okunmuyorsa akımı tahminle değil, çalışırken **pens ampermetreyle** ölç. Termik röleyi “atmasın diye” anma akımının çok üstüne ayarlamak, motoru aşırı yükte yakmanın en kısa yoludur.',
@@ -464,7 +564,45 @@ export default {
       title: 'Güç katsayısı ve kompanzasyon',
       blocks: [
         {
-          p: 'Motorlar, trafolar, eski tip balastlar gibi endüktif yükler şebekeden aktif gücün (P, kW) yanında **reaktif güç** (Q, kVAr) de çeker. Reaktif güç iş yapmaz ama kablolarda, trafoda akım olarak dolaşır; kayıpları ve gerilim düşümünü artırır. **Kompanzasyon**, bu reaktif gücü kondansatörlerle yerinde karşılayıp şebekeden çekilen akımı azaltmaktır. Belirli güç ve abone gruplarında reaktif tüketim sınırları ve cezası vardır; güncel sınırları dağıtım şirketinden ve EPDK düzenlemelerinden öğren.',
+          p: 'Motorlar, trafolar, eski tip balastlar gibi endüktif yükler şebekeden aktif gücün (P, kW) yanında **reaktif güç** (Q, kVAr) de çeker. Reaktif güç iş yapmaz ama kablolarda, trafoda akım olarak dolaşır; kayıpları ve gerilim düşümünü artırır. **Kompanzasyon**, bu reaktif gücü kondansatörlerle yerinde karşılayıp şebekeden çekilen akımı azaltmaktır. Belirli abone gruplarında reaktif tüketimin sınırı vardır.',
+        },
+        { h: 'Reaktif enerji sınırları: aşan öder' },
+        {
+          table: {
+            head: ['Abonenin kurulu gücü', 'Endüktif / aktif', 'Kapasitif / aktif', 'cos φ olarak'],
+            rows: [
+              ['50 kVA ve üstü', `en çok %${REAK.buyuk.end}`, `en çok %${REAK.buyuk.kap}`, `endüktif yanda ≈ ${fmt(Math.cos(Math.atan(REAK.buyuk.end / 100)), 3)} ve üstü`],
+              ['50 kVA altı', `en çok %${REAK.kucuk.end}`, `en çok %${REAK.kucuk.kap}`, `endüktif yanda ≈ ${fmt(Math.cos(Math.atan(REAK.kucuk.end / 100)), 2)} ve üstü`],
+              ['Tek fazlı ve küçük güçlü aboneler (15 kW’a kadar)', 'Uygulanmaz', 'Uygulanmaz', 'Tarifeden doğrula'],
+            ],
+          },
+        },
+        {
+          p: 'Oran, dönem boyunca sayaçtan geçen **enerjilerin** oranıdır: kVArh / kWh. Yaygın uygulamada sınır aşılınca yalnız fazlası değil reaktif enerjinin tamamı faturaya yazılır; kesin hüküm için güncel EPDK tarifesine bak. Hedef 0,95 birçok kitapta geçer ama 50 kVA ve üstünde yetmez: cos φ 0,95’te endüktif oran %33’tür.',
+        },
+        {
+          calc: {
+            title: 'Sayaç okumasından reaktif oran',
+            inputs: [
+              { k: 'p', label: 'Aktif tüketim (dönem)', v: 5000, unit: 'kWh' },
+              { k: 'e', label: 'Endüktif', v: 1900, unit: 'kVArh' },
+              { k: 'c', label: 'Kapasitif', v: 300, unit: 'kVArh' },
+              { k: 'g', label: 'Kurulu güç', v: 1, options: [[1, '50 kVA ve üstü'], [0, '50 kVA altı']] },
+              { k: 'h', label: 'Dönemde çalışma süresi', v: 220, unit: 'saat' },
+            ],
+            out: ({ p, e, c, g, h }) => {
+              if (!ok(p)) return bad('Aktif tüketimi (kWh) sıfırdan büyük gir.');
+              if (!Number.isFinite(e) || e < 0 || !Number.isFinite(c) || c < 0) return bad('Reaktif değerleri sıfır ya da pozitif gir.');
+              if (!ok(h)) return bad('Çalışma süresini (saat) sıfırdan büyük gir.');
+              const L = g >= 1 ? REAK.buyuk : REAK.kucuk;
+              const re = (e / p) * 100;
+              const rc = (c / p) * 100;
+              let s = `Endüktif **%${fmt(re, 1)}** (sınır %${L.end}): ${re <= L.end ? 'uygun' : '**aşıldı**'}.\nKapasitif **%${fmt(rc, 1)}** (sınır %${L.kap}): ${rc <= L.kap ? 'uygun' : '**aşıldı**'}.`;
+              if (re > L.end) s += `\nOranı %10’a indirmek için ortalama ≈ **${fmt((e - 0.1 * p) / h, 1)} kVAr** eksik. Kaba tahmindir; kademeleri yük ölçümü belirler.`;
+              if (rc > L.kap) s += '\nKondansatör yük yokken devrede kalıyor olabilir: röle ayarına, yapışan kontaktöre, gece yüküne bak.';
+              return s;
+            },
+          },
         },
         { fig: PTRI, caption: `Güç üçgeni: P = ${EX_KOMP.p} kW’lık bir yükte cos φ ${fmt(EX_KOMP.c1, 2)}’ten ${fmt(EX_KOMP.c2, 2)}’e çıkarılınca reaktif güç Q1’den Q2’ye iner; aradaki fark Qc kondansatörle karşılanır. Görünür güç S1’den S2’ye düşer.` },
         { formula: 'Q<sub>c</sub> = P · (tan φ<sub>1</sub> − tan φ<sub>2</sub>)', where: 'P: aktif güç (kW), φ<sub>1</sub>: mevcut açı, φ<sub>2</sub>: hedef açı. Q<sub>c</sub>: gereken kondansatör gücü (kVAr).' },
@@ -472,17 +610,18 @@ export default {
         { h: 'Tablo 6 — Kompanzasyon katsayısı k = tan φ1 − tan φ2' },
         { table: { head: ['Mevcut cos φ1', ...C2.map((c) => `Hedef ${fmt(c, 2)}`)], rows: T_KOMP } },
         {
-          p: 'Tabloyu şöyle kullan: mevcut güç katsayısını satırda, hedefi sütunda bul; kesişimdeki k sayısını aktif güçle (kW) çarp, gereken kVAr’ı bul. Örneğin 40 kW, cos φ 0,75 → 0,95 için k ≈ ' + fmt(EX_KOMP.k, 2) + ' → Q<sub>c</sub> ≈ ' + fmt(EX_KOMP.q, 1) + ' kVAr. Pratikte hedef 1,00 seçilmez: yük azaldığında aşırı kompanzasyona (kapasitif tüketim) düşülür; o da ayrıca sorun ve ceza konusudur.',
+          p: 'Tabloyu şöyle kullan: mevcut güç katsayısını satırda, hedefi sütunda bul; kesişimdeki k sayısını aktif güçle (kW) çarp, gereken kVAr’ı bul. Örneğin 40 kW, cos φ 0,75 → 0,99 için k ≈ ' + fmt(EX_KOMP.k, 2) + ' → Q<sub>c</sub> ≈ ' + fmt(EX_KOMP.q, 1) + ' kVAr. Pratikte hedef 1,00 seçilmez: yük azaldığında aşırı kompanzasyona (kapasitif tüketim) düşülür; o da ayrıca sorun ve ceza konusudur.',
         },
         {
           example: {
             title: 'Çözümlü örnek: Atölye kompanzasyonu',
-            q: `Bir atölyede ölçülen aktif güç ${EX_KOMP.p} kW, güç katsayısı ${fmt(EX_KOMP.c1, 2)}. Hedef ${fmt(EX_KOMP.c2, 2)}. Gereken kondansatör gücünü ve görünür gücün ne kadar azaldığını bul.`,
+            q: `Bir atölyede ölçülen aktif güç ${EX_KOMP.p} kW, güç katsayısı ${fmt(EX_KOMP.c1, 2)}. Kurulu güç 50 kVA’nın üstünde olduğu için endüktif oran %20’nin altında kalmalı; hedef ${fmt(EX_KOMP.c2, 2)}. Gereken kondansatör gücünü ve görünür gücün ne kadar azaldığını bul.`,
             given: [`P = ${EX_KOMP.p} kW`, `cos φ1 = ${fmt(EX_KOMP.c1, 2)}`, `cos φ2 = ${fmt(EX_KOMP.c2, 2)}`],
             steps: [
               `tan φ1 = √(1 − ${fmt(EX_KOMP.c1, 2)}²) / ${fmt(EX_KOMP.c1, 2)} = ${fmt(tanOf(EX_KOMP.c1), 3)}; tan φ2 = ${fmt(tanOf(EX_KOMP.c2), 3)}.`,
               `k = ${fmt(tanOf(EX_KOMP.c1), 3)} − ${fmt(tanOf(EX_KOMP.c2), 3)} = ${fmt(EX_KOMP.k, 3)} (Tablo 6 ile aynı).`,
               `Qc = ${EX_KOMP.p} × ${fmt(EX_KOMP.k, 3)} = ${fmt(EX_KOMP.q, 1)} kVAr.`,
+              `Kontrol: kalan endüktif oran = tan φ2 = %${fmt(tanOf(EX_KOMP.c2) * 100, 0)} < %20. Hedef 0,95 seçilseydi %${fmt(tanOf(0.95) * 100, 0)} kalır, sınır aşılırdı.`,
               `Görünür güç: S1 = ${EX_KOMP.p} / ${fmt(EX_KOMP.c1, 2)} = ${fmt(EX_KOMP.s1, 1)} kVA → S2 = ${EX_KOMP.p} / ${fmt(EX_KOMP.c2, 2)} = ${fmt(EX_KOMP.s2, 1)} kVA.`,
             ],
             result: `Yaklaşık ${fmt(EX_KOMP.q, 1)} kVAr kondansatör (kademeli, otomatik rölesiyle). Görünür güç ve dolayısıyla hat akımı yaklaşık %${fmt((1 - EX_KOMP.s2 / EX_KOMP.s1) * 100, 0)} azalır.`,
@@ -494,7 +633,7 @@ export default {
             inputs: [
               { k: 'p', label: 'Aktif güç P', v: 40, unit: 'kW' },
               { k: 'c1', label: 'Mevcut cos φ1', v: 0.75, unit: '' },
-              { k: 'c2', label: 'Hedef cos φ2', v: 0.95, unit: '' },
+              { k: 'c2', label: 'Hedef cos φ2', v: 0.99, unit: '' },
             ],
             out: ({ p, c1, c2 }) => {
               if (!ok(p)) return bad('Aktif gücü (kW) sıfırdan büyük gir.');
@@ -504,7 +643,7 @@ export default {
               const q = p * k;
               const i1 = (p * 1000) / (SQ3 * U3 * c1);
               const i2 = (p * 1000) / (SQ3 * U3 * c2);
-              return `k = ${fmt(k, 3)} → **Qc ≈ ${fmt(q, 1)} kVAr**.\nÜç faz 400 V’ta hat akımı ${fmt(i1, 1)} A’den ${fmt(i2, 1)} A’e iner (%${fmt((1 - i2 / i1) * 100, 0)} azalma). Pano kademelerini yük değişimine göre böl (ör. küçük + büyük kademeler).`;
+              return `k = ${fmt(k, 3)} → **Qc ≈ ${fmt(q, 1)} kVAr**.\nÜç faz 400 V’ta hat akımı ${fmt(i1, 1)} A’den ${fmt(i2, 1)} A’e iner (%${fmt((1 - i2 / i1) * 100, 0)} azalma).\nKalan endüktif oran ≈ %${fmt(tanOf(c2) * 100, 0)}: ${tanOf(c2) * 100 <= REAK.buyuk.end ? '50 kVA üstü sınıra (%20) da uygun.' : tanOf(c2) * 100 <= REAK.kucuk.end ? 'yalnız 50 kVA altı sınıra (%33) uygun; üstünde hedefi 0,99 seç.' : 'sınırların üstünde, hedefi yükselt.'} Pano kademelerini yük değişimine göre böl (ör. küçük + büyük kademeler).`;
             },
           },
         },
@@ -516,6 +655,15 @@ export default {
           box: 'tip',
           text: 'Kompanzasyonun en iyi yeri yüke en yakın yerdir: büyük ve sürekli çalışan bir motorun kendi kondansatörü hem motor hattının akımını hem pano yükünü azaltır. Merkezi otomatik kompanzasyon ise değişken yükleri toplu olarak karşılar. İkisini birlikte kullanırken aşırı kompanzasyona dikkat et.',
         },
+        { checklist: { id: 'tablo-reaktif', title: 'Faturada reaktif bedel çıktı: sırayla bak', items: [
+          'Faturadan endüktif ve kapasitif kVArh’yi ayrı oku; oranı araçla hesapla.',
+          'Endüktifse: kompanzasyon rölesinde bütün kademeler devrede mi?',
+          'Kademe sigortaları ve kontaktörler sağlam mı (yetkili kişi, enerji kesikken)?',
+          'Kondansatörlerde şişme, sızıntı, ısınma izi var mı?',
+          'Kapasitifse: gece ve hafta sonu devrede kalan kademe ya da UPS, LED sürücüsü yükü var mı?',
+          'Rölenin akım trafosu doğru fazda ve doğru yönde mi?',
+          'Yeni makine eklendi mi, eski makine kalktı mı? Kademe hesabını yenile.',
+        ] } },
       ],
     },
     // ============================================================ 4
@@ -566,7 +714,7 @@ export default {
         },
         {
           box: 'note',
-          text: 'Seçicilik için üst kademede gecikmeli (S tipi) ve daha yüksek duyarlılıklı RCD, alt kademede 30 mA RCD kullanılır. Aynı duyarlılıkta iki ani RCD’yi seri koymak seçicilik sağlamaz; hata olunca hangisinin atacağı belirsizdir.',
+          text: 'Seçicilik için üst kademede gecikmeli (S tipi) ve anma kaçak akımı en az üç kat büyük RCD (ör. 300 mA), alt kademede 30 mA RCD kullanılır. Aynı duyarlılıkta iki ani RCD’yi seri koymak seçicilik sağlamaz; hata olunca hangisinin atacağı belirsizdir.',
         },
         { h: 'Tablo 9 — Yalıtım direnci ve RCD test değerleri' },
         {
@@ -586,6 +734,7 @@ export default {
               ['½ × IΔn', 'Açmamalı'],
               ['1 × IΔn', '300 ms içinde açmalı'],
               ['5 × IΔn', '40 ms içinde açmalı'],
+              ['1 × IΔn, S tipi (gecikmeli)', '130 ms’den önce açmamalı, 500 ms içinde açmalı'],
               ['Test butonu', 'Mekanik olarak açmalı (ölçümün yerine geçmez)'],
             ],
           },
@@ -597,6 +746,19 @@ export default {
         { table: { head: ['In', 'B eğrisi Zs maks (Ω)', 'C eğrisi Zs maks (Ω)', 'B: sahada hedef (≈ %80) (Ω)'], rows: T_ZS } },
         {
           p: 'Hesap: Zs ≤ U<sub>0</sub> / I<sub>a</sub>; U<sub>0</sub> = 230 V, I<sub>a</sub> anlık açma akımı (B için 5 × In, C için 10 × In). Ölçüm soğuk iletkenle yapıldığından, işletme sıcaklığında direnç artışını karşılamak için sahada ölçülen değerin tablo değerinin yaklaşık %80’inin altında kalması yaygın bir pratiktir. Bu koşul tutmuyorsa hata anında sigorta yeterince hızlı açmaz; o hatta RCD koruması zorunlu hâle gelir ya da kesit büyütülür.',
+        },
+        { h: 'Tablo 10-B — Arızada en geç ne kadar sürede açmalı?' },
+        {
+          table: {
+            head: ['Devre (230 V faz-toprak)', 'TN', 'TT'],
+            rows: [
+              ['32 A’e kadar priz ve sabit cihaz son devreleri', '0,4 s', '0,2 s'],
+              ['Dağıtım devreleri (kolon, pano besleme) ve daha büyük devreler', '5 s', '1 s'],
+            ],
+          },
+        },
+        {
+          p: 'TN’de B, C, D sigortanın **manyetik** bölgesi bu süreyi rahat karşılar; Tablo 10 bu yüzden manyetik akıma göre verilir. TT’de toprak direnci akımı küçük tuttuğu için sigorta açmaz, işi RCD yapar.',
         },
         { h: 'TT sistemde topraklama direnci' },
         { formula: 'R<sub>A</sub> · I<sub>Δn</sub> ≤ 50 V', where: 'R<sub>A</sub>: topraklayıcı ve koruma iletkeni direncinin toplamı (Ω), I<sub>Δn</sub>: RCD anma kaçak akımı (A), 50 V: genel ortamlar için izin verilen dokunma gerilimi.' },
@@ -644,7 +806,7 @@ export default {
               ['Diyafon / interkom', '140–150 cm', 'Ekran göz hizasında'],
               ['Termostat', '140–150 cm', 'Güneş, radyatör ve kapı akımından uzak'],
               ['Buat', 'Tavandan 20–30 cm aşağı', 'Tüm buatlar aynı hizada: bulması kolay'],
-              ['Dağıtım panosu', 'Kumanda elemanları yaklaşık 140–180 cm arasında', 'Erişilebilir, önü boş; ıslak hacimde değil'],
+              ['Dağıtım panosu', 'Orta noktası 150–160 cm', 'Girişe yakın, kuru, önü boş; banyo, WC ve mutfak tezgâhı üstünde olmaz'],
             ],
           },
         },
@@ -698,7 +860,7 @@ export default {
               ['Faz L2', 'Siyah', 'Siyah, kırmızı, sarı', 'Üç fazda faz sırasını ölçerek belirle'],
               ['Faz L3', 'Gri', 'Siyah, kahverengi, mavi bile olabilir', 'Faz sırası cihazı kullan'],
               ['Nötr N', 'Mavi (açık mavi)', 'Gri, siyah; bazen faz olarak kullanılmış mavi', 'Nötrde gerilim olabilir (kopuk nötr)'],
-              ['Koruma PE', 'Yeşil-sarı', 'Çok eski tesislerde farklı renk ya da hiç yok', 'Yeşil-sarı başka amaçla asla kullanılmaz'],
+              ['Koruma PE', 'Yeşil-sarı', 'Çok eski tesislerde kırmızı bile olabilir; çoğu zaman hiç yok', 'Yeşil-sarı başka amaçla asla kullanılmaz'],
               ['PEN (TN-C)', 'Yeşil-sarı + uçlarda mavi işaret (ya da tersi)', 'Eski binalarda sık', 'PEN kesilmez, ayrıldıktan sonra birleştirilmez'],
               ['Anahtar dönüşü', 'Kahverengi ya da siyah (faz rengi)', 'Herhangi bir renk', 'Mavi ve yeşil-sarı dönüş olarak kullanılmaz'],
               ['DC + / − (FV vb.)', 'Genellikle kırmızı / siyah ya da işaretli', 'Değişken', 'Etiket ve polarite ölçümü şart'],
@@ -750,9 +912,9 @@ export default {
               `Gereken toplam ışık akısı (kayıplar hariç): E · A = ${EX_L.E} × ${EX_L.en * EX_L.boy} = ${EX_L.E * EX_L.en * EX_L.boy} lm.`,
               `Bir armatürün işe yarayan akısı: Φ · UF · MF = ${EX_L.phi} × ${fmt(EX_L.uf, 1)} × ${fmt(EX_L.mf, 1)} = ${fmt(EX_L.phi * EX_L.uf * EX_L.mf, 0)} lm.`,
               `N = ${EX_L.E * EX_L.en * EX_L.boy} / ${fmt(EX_L.phi * EX_L.uf * EX_L.mf, 0)} = ${fmt(EX_L.n, 2)} → yukarı yuvarla: ${EX_L.N}.`,
-              'Yerleşimi düzgün bir ızgaraya oturtmak için gerekirse bir üst düzgün sayıya (ör. 3 × 4) çık.',
+              `Düzgün ızgara için bir üst sayıya çık: 3 × 5 = ${EX_L.Ng} armatür → ${EX_L.Ng} × ${fmt(EX_L.phi * EX_L.uf * EX_L.mf, 0)} / ${EX_L.en * EX_L.boy} = ${fmt(EX_L.Eg, 0)} lx.`,
             ],
-            result: `${EX_L.N} armatür (yerleşime göre 12’ye çıkılabilir). Armatürlerin ışık akısını ambalajdaki “lümen” değerinden al; watt değeri ışık miktarını göstermez.`,
+            result: `En az ${EX_L.N} armatür; düzgün yerleşim için ${EX_L.Ng} (3 sıra × 5). Aşağı yuvarlarsan istenen aydınlığa ulaşamazsın. Armatürlerin ışık akısını ambalajdaki “lümen” değerinden al; watt değeri ışık miktarını göstermez.`,
           },
         },
         {
@@ -791,7 +953,7 @@ export default {
               ['Çamaşır / bulaşık makinesi', '2000–2500 W (ısıtma sırasında)', 'Program boyunca ortalama daha düşük'],
               ['Split klima (küçük konut tipi)', '700–1500 W (soğutmada)', 'Inverterli modelde değişken'],
               ['Termosifon', '1500–3000 W', 'Termostatlı'],
-              ['Elektrikli araç şarjı', '3,7 / 7,4 / 11 kW', 'Bağlantı gücüne ve faz sayısına göre'],
+              ['Elektrikli araç şarjı', '3,7 / 7,4 / 11 / 22 kW', 'Ayrı linye ve kendi RCD’si; faz sayısına göre'],
             ],
           },
         },
@@ -866,6 +1028,60 @@ export default {
     },
     // ============================================================ 8
     {
+      id: 'cep-kurallari',
+      title: 'Cep kuralları ve tablo tuzakları',
+      blocks: [
+        {
+          p: 'Merdivenin üstünde, elin doluyken telefon açılmaz. Aşağıdaki kurallar kabaca doğru sonucu birkaç saniyede verir. Karar için değil, **yanlışı yakalamak** için kullan: hesap makinesinin verdiği sonuç bu kurallardan çok uzaksa bir birim hatası vardır.',
+        },
+        { h: 'Tablo 17 — Akılda tutulacak on kural' },
+        {
+          table: {
+            head: ['Kural', 'Gerçek hesap', 'Ne işe yarar'],
+            rows: [
+              ['Tek fazda 1 kW ≈ 4,3 A', `1000 / 230 = ${fmt(1000 / U1, 2)} A`, 'Sigorta yeter mi?'],
+              ['Üç fazda 1 kW ≈ 1,45 A (ısıtıcı)', `1000 / (√3 · 400) = ${fmt(1000 / (SQ3 * U3), 2)} A`, 'Fırın, ısıtıcı, kolon'],
+              ['400 V motor: amper ≈ kW’ın iki katı', `5,5 kW → ${fmt(MOT.find((m) => m[0] === 5.5)[1], 1)} A; 15 kW → ${MOT.find((m) => m[0] === 15)[1]} A`, 'Pens ölçümünü yorumlama'],
+              ['Sigortası kadar yüklü hatta her 10 m ≈ %1 düşüm', `1,5 mm²/10 A: %${fmt(pct10(1.5, 10), 2)}; 2,5/16: %${fmt(pct10(2.5, 16), 2)}; 4/25: %${fmt(pct10(4, 25), 2)}`, '%1,5 sınırı ≈ 15 m tam yük'],
+              ['2,5 mm² hatta 10 m gidiş-dönüş ≈ 0,14 Ω', `2 · 10 · 0,0178 / 2,5 = ${fmt(loopR(10, 2.5), 3)} Ω`, 'Zs ve süreklilik okuması mantıklı mı?'],
+              ['1,5 mm² hatta 10 m gidiş-dönüş ≈ 0,24 Ω', `2 · 10 · 0,0178 / 1,5 = ${fmt(loopR(10, 1.5), 3)} Ω`, 'Aynı'],
+              ['1 HP ≈ 3/4 kW', '0,746 kW', 'Eski motor etiketi'],
+              ['Sürekli açık 1 W ≈ yılda 9 kWh', `8760 h → ${fmt(8.76, 2)} kWh`, 'Bekleme tüketimi: 10 W ≈ 88 kWh/yıl'],
+              [`${SU.L} L suyu ${SU.dT} °C ısıtmak ≈ 2,6 kWh`, `${SU.L} · ${SU.dT} · 1,163 / 1000 = ${fmt(SU.kwh, 2)} kWh`, `${SU.kw} kW termosifon ≈ ${fmt(SU.kwh / SU.kw, 1)} saat`],
+              ['B16’nın Zs sınırı ≈ 2,9 Ω, C16’nınki yarısı', `230/80 = ${fmt(U1 / 80, 2)}; 230/160 = ${fmt(U1 / 160, 2)} Ω`, 'Eğri değişince ölçümü yeniden yorumla'],
+            ],
+          },
+        },
+        { h: 'Tablo tuzakları: sık yapılan yanlış okumalar' },
+        {
+          table: {
+            head: ['Yanlış okuma', 'Ne olur', 'Doğrusu'],
+            rows: [
+              ['Borudaki kabloya C sütununu uygulamak', `2,5 mm² için 23 yerine 27 A yazar, 25 A sigorta takarsın; kablo ısınır`, 'Boru ve kanal B2; C yalnız yüzeye kelepçeli kablo'],
+              ['Uzunluğu gidiş-dönüş girmek', 'Düşüm iki kat çıkar, gereksiz kalın kablo alırsın', 'Tek yön mesafe; 2 çarpanı formülde'],
+              ['Zs’yi B sütunundan okuyup C sigorta takmak', 'C16’da 2,5 Ω “uygun” görünür; oysa sınır 1,44 Ω', 'Eğriyi sigortanın üstünden oku'],
+              ['kVA’yı kW sanmak', 'Jeneratör ve UPS küçük kalır', 'kW = kVA × cos φ'],
+              ['Klimanın BTU değerini elektrik gücü sanmak', '12 000 BTU/h = 3,5 kW soğutmadır; hattı üç kat büyük hesaplarsın', 'Etiketteki “çekilen güç / akım” satırı'],
+              ['Düz borunun iç çapını spirale uygulamak', 'Kablo sığmaz, çekerken yalıtım soyulur', 'Tablo 12 spiral içindir; elindeki borunun iç çapını ölç'],
+              ['%3 sütunuyla priz hattı çekmek', 'Proje kontrolünde döner, cihaz uçta zayıf çalışır', 'Priz ve aydınlatma %1,5'],
+              ['Üç fazlı motorda tek faz formülü', 'Akım √3 kat yanlış çıkar, termik yanlış ayarlanır', 'Etiketteki akım; hesapta √3 · 400'],
+            ],
+          },
+        },
+        {
+          box: 'example',
+          title: 'Kuralla yakalanan hata',
+          text: `Usta, 30 m uzaktaki 2 kW’lık ısıtıcı için “düşüm %${fmt((((2 * 30 * 2000) / U1) / (KAPPA * 2.5) / U1) * 100 * 10, 0)}” bulmuş. Kural ne diyor? 2 kW ≈ 8,7 A, 16 A’in yarısı; 2,5 mm²’de 16 A her 10 m’de %1 ise 8,7 A yaklaşık %0,5, 30 m’de ≈ %1,6. Sonuç on kat büyük: 2,5 yerine 0,25 yazılmış. Doğrusu %${fmt((((2 * 30 * 2000) / U1) / (KAPPA * 2.5) / U1) * 100, 1)}; %1,5’i az farkla aşar, 4 mm² gerekir.`,
+        },
+        {
+          box: 'life',
+          title: 'Panonun kapağına küçük bir kart',
+          text: 'Kendi panonun ya da atölyenin kapağına dört satır yaz: 1 kW = 4,3 A; priz 2,5 mm² / 16 A; tam yükte 15 m = %1,5; B16 → Zs 2,3 Ω altı (sahada). Çırağın en çok sorduğu dört soru bunlardır.',
+        },
+      ],
+    },
+    // ============================================================ 9
+    {
       id: 'ozet',
       title: 'Özet ve kendini sına',
       blocks: [
@@ -873,9 +1089,11 @@ export default {
           recap: [
             'Tablo değerini almadan önce **koşulunu** oku: döşeme yöntemi (B2, C), yüklü iletken sayısı, ortam sıcaklığı, gruplama.',
             'Kesit seçiminin sırası: Ib → In (standart) → Iz·k ≥ In → gerilim düşümü → Zs ve kısa devre kontrolü.',
+            'Gerilim düşümü sınırı: aydınlatma ve prizde %1,5, motorda %3 (yönetmelik). Tam yüklü bir hatta her 10 m yaklaşık %1 götürür.',
+            'En küçük kesit: aydınlatma sortisi 1,5; aydınlatma linyesi ve priz hattı 2,5; kolon 4 mm².',
             'Omik yükte tek faz 1 kW ≈ 4,3 A; üç faz 1 kW ≈ 1,45 A (cos φ = 0,85’te ≈ 1,7 A).',
             'Motor akımı için etiket esastır; doğrudan kalkışta akım 6–8 × In olur.',
-            'Kompanzasyon: Qc = P · (tan φ1 − tan φ2); hedefi 1,00 değil, 0,95 civarı seç.',
+            'Kompanzasyon: Qc = P · (tan φ1 − tan φ2); endüktif oran 50 kVA ve üstünde %20’yi, altında %33’ü aşmamalı.',
             'B eğrisi 3–5 × In, C eğrisi 5–10 × In, D eğrisi 10–20 × In’de anlık açar; Zs sınırı buna göre değişir.',
             'İnsan koruması için 30 mA RCD; konutta tip A standart, inverterli yüklerde F, düz DC kaçak olabilecek yerde B.',
             'Yalıtım: 230/400 V devrede 500 V DC ile en az 1 MΩ; RCD: 1 × IΔn’de 300 ms, 5 × IΔn’de 40 ms içinde açmalı.',
@@ -889,7 +1107,8 @@ export default {
             { q: 'Aynı boruda 3 devre ve 40 °C ortamda düzeltme katsayısı yaklaşık kaçtır?', a: `0,87 × 0,70 ≈ ${fmt(0.87 * 0.7, 2)}.` },
             { q: '3 kW’lık omik yük tek fazda kaç amper çeker?', a: `3000 / 230 ≈ ${fmt(3000 / 230, 1)} A.` },
             { q: '7,5 kW üç fazlı motorun 400 V’ta yaklaşık anma akımı ve doğrudan kalkış akımı nedir?', a: `Yaklaşık 15,5 A; kalkışta yaklaşık ${fmt(15.5 * 6, 0)}–${fmt(15.5 * 8, 0)} A. Kesin değer etikettedir.` },
-            { q: '1,5 mm² hatta 10 A ile tek fazda %3 gerilim düşümü için azami uzunluk kaç metredir?', a: `L = 0,03 × 230 × ${KAPPA} × 1,5 / (2 × 10) ≈ ${fmt(lmax1(1.5, 10), 0)} m.` },
+            { q: '2,5 mm² priz hattında 16 A için %1,5 gerilim düşümünde azami uzunluk kaç metredir?', a: `L = 0,015 × 230 × ${KAPPA} × 2,5 / (2 × 16) ≈ ${fmt(lmax1(2.5, 16), 1)} m (tek yön). Gerçek yük 8 A ise iki katı.` },
+            { q: 'Kurulu gücü 80 kVA olan atölyede cos φ 0,95 yeterli mi?', a: `Hayır. tan φ = ${fmt(tanOf(0.95), 2)}, yani endüktif oran %${fmt(tanOf(0.95) * 100, 0)}; 50 kVA ve üstünde sınır %20’dir. Hedef 0,98’in üstünde olmalı, pratikte 0,99 seçilir.` },
             { q: 'B16 sigortalı bir hatta TN sistemde azami çevrim empedansı nedir?', a: `Zs ≤ 230 / (5 × 16) = ${fmt(230 / 80, 2)} Ω; sahada ≈ ${fmt((0.8 * 230) / 80, 2)} Ω altı hedeflenir.` },
             { q: '20 mm spiral boruya yaklaşık kaç adet 2,5 mm² tek damarlı iletken sığar?', a: `Yaklaşık ${fit(14.1, 3.6)} adet (%40 doluluk); pratikte bir iki eksik planlanır.` },
             { q: 'IP44 ne anlama gelir?', a: '1 mm’den büyük katı cisimlere karşı koruma (4) ve her yönden sıçrayan suya karşı koruma (4).' },
@@ -898,5 +1117,23 @@ export default {
         },
       ],
     },
+  ],
+  quiz: [
+    { q: 'Priz hattında gerilim düşümü hesabını hangi sınırla yaparsın?', o: ['%5, standart öyle der', '%1,5, yönetmelik öyle der', '%3, bütün hatlar için geçerlidir', '%10, cihazlar buna dayanır'], a: 1, why: 'Elektrik İç Tesisleri Yönetmeliği aydınlatma ve prizde %1,5, motorda %3 ister. %5, TS HD 60364’ün önerisidir; projede yönetmelik bağlar.' },
+    { q: 'Aydınlatma linyesi (pano → buat) için en küçük bakır kesit?', o: ['1 mm²', '1,5 mm²', '4 mm²', '2,5 mm²'], a: 3, why: '1,5 mm² yalnız buattan sonraki sorti içindir. Sorti 1,5 olduğu için sigorta yine 10 A kalır.' },
+    { q: 'Boru içinde (B2), tek faz, 2,5 mm² kablo; aynı boruda 3 devre var (k = 0,70). Taşıma kapasitesi?', o: [`${fmt(IZ.B2[2][1] * 0.7, 1)} A`, `${IZ.B2[2][1]} A`, `${fmt(IZ.C[2][1] * 0.7, 1)} A`, `${fmt(IZ.B2[2][1] / 0.7, 1)} A`], a: 0, why: `${IZ.B2[2][1]} × 0,70 = ${fmt(IZ.B2[2][1] * 0.7, 1)} A: 16 A sigortayı ucu ucuna karşılar. ${fmt(IZ.C[2][1] * 0.7, 1)} A yüzey döşemesinin (C) değeridir.` },
+    { q: `2,5 mm² hatta 16 A, tek faz. %1,5 sınırında en çok kaç metre?`, o: [`${dn(lmax1(2.5, 16, 3))} m`, `${dn(lmax1(2.5, 16, 5))} m`, `${dn(lmax1(2.5, 16))} m`, `${dn(lmax1(2.5, 16) / 2)} m`], a: 2, why: `L = 0,015 · 230 · 56 · 2,5 / (2 · 16) = ${fmt(lmax1(2.5, 16), 1)} m. ${dn(lmax1(2.5, 16, 3))} m %3’ün, ${dn(lmax1(2.5, 16, 5))} m %5’in karşılığıdır.` },
+    { q: 'Kolonda %0,6 düşüm hesaplandı. Priz linyesine ne kadar kalır?', o: ['%1,5', '%2,4', '%0,9', '%4,4'], a: 2, why: 'Sınır yapı bağlantı kutusundan tüketiciye kadar toplamdır: 1,5 − 0,6 = 0,9. Kolonu saymadan linyeyi %1,5’e göre çekersen toplam aşılır.' },
+    { q: '400 V, 7,5 kW motorun akımı yaklaşık kaç amperdir?', o: [`${fmt(7500 / U1, 1)} A`, '15,5 A', `${fmt(7500 / (SQ3 * U3), 1)} A`, '7,5 A'], a: 1, why: `Kural: amper ≈ 2 × kW. ${fmt(7500 / (SQ3 * U3), 1)} A cos φ ve verimi, ${fmt(7500 / U1, 1)} A ise üç fazı hesaba katmaz.` },
+    { q: 'cos φ = 0,95 iken endüktif reaktif oran yaklaşık kaçtır?', o: ['%5', '%95', '%20', `%${fmt(tanOf(0.95) * 100, 0)}`], a: 3, why: `Oran tan φ’dir: √(1 − 0,95²) / 0,95 = ${fmt(tanOf(0.95), 2)}. 50 kVA ve üstü abone bununla %20 sınırını aşar; 0,98’in üstüne çıkmalı.` },
+    { q: 'B16 yerine C16 taktın. Sahada izin verilen Zs nasıl değişir?', o: [`Yarıya iner: ${fmt((0.8 * U1) / 160, 2)} Ω`, `Değişmez: ${fmt((0.8 * U1) / 80, 2)} Ω`, `İki katına çıkar: ${fmt((0.8 * U1) / 40, 2)} Ω`, 'C sigortada Zs aranmaz'], a: 0, why: `C eğrisi anlık açmak için 10 × In ister, B 5 × In. Sınır 0,8 · 230 / 160 = ${fmt((0.8 * U1) / 160, 2)} Ω olur; B16’da uygun olan hat C16’da kalabilir.` },
+    { q: 'TT sistemde 32 A’e kadar priz devresi arızada en geç ne kadar sürede açmalı?', o: ['5 s', '1 s', '0,4 s', '0,2 s'], a: 3, why: '0,4 s TN sistemin süresidir. TT’de temas gerilimi daha yüksek kalır, süre 0,2 s’dir ve bunu RCD sağlar. 5 s ve 1 s dağıtım devreleri içindir.' },
+    { q: 'IΔn = 300 mA RCD ile TT’de topraklama direnci en çok (50 V)?', o: [`${fmt(50 / 0.03, 0)} Ω`, `${fmt(50 / 0.3, 0)} Ω`, `${fmt(230 / 0.3, 0)} Ω`, '15 Ω'], a: 1, why: `50 / 0,3 = ${fmt(50 / 0.3, 0)} Ω. ${fmt(50 / 0.03, 0)} Ω 30 mA’in sınırıdır; 230 V ile bölmek dokunma gerilimi sınırını unutmaktır. Hedef yine bunun çok altıdır.` },
+    { q: 'Kurulu gücü 12 kW olan dairenin talep gücü?', o: ['12 kW', '7,2 kW', `${fmt(EZ_DAIRE(12), 1)} kW`, '4,8 kW'], a: 2, why: `İlk 8 kW’ın %60’ı 4,8, kalan 4 kW’ın %40’ı 1,6: toplam ${fmt(EZ_DAIRE(12), 1)} kW. 7,2 hepsine %60 uygulayanın bulduğu sayıdır.` },
+    { q: 'Oda hesabı N = 13,9 armatür verdi. Kaç tane takarsın?', o: ['12 (3 × 4), yakın sayılır', '13, aşağı yuvarla', '14’e bölünen ilk çift sayı 28', '15 (3 × 5), yukarı ve düzgün'], a: 3, why: '13,9’un altı istenen aydınlığı vermez. 14 yeter ama 3 × 5 ızgara düzgün dağılır. 12 armatürde aydınlık yaklaşık %14 eksik kalır.' },
+    { q: '40 m uzunluğunda 2,5 mm² hattın gidiş-dönüş direnci (soğuk) yaklaşık?', o: [`${fmt(loopR(40, 2.5), 2)} Ω`, `${fmt(loopR(40, 2.5) / 2, 2)} Ω`, `${fmt(loopR(40, 2.5) * 10, 1)} Ω`, `${fmt(loopR(40, 1.5), 2)} Ω`], a: 0, why: `2 · 40 · 0,0178 / 2,5 = ${fmt(loopR(40, 2.5), 2)} Ω. ${fmt(loopR(40, 2.5) / 2, 2)} tek iletkenin, ${fmt(loopR(40, 1.5), 2)} 1,5 mm²’nin direncidir.` },
+    { q: '12 000 BTU/h klimanın hattını hesaplayacaksın. Hangi değeri kullanırsın?', o: ['12 000 BTU/h = 12 kW', 'Etiketteki çekilen akım', 'Soğutma gücü olan 3,5 kW', 'BTU değerinin onda biri'], a: 1, why: 'BTU taşınan ısıdır; 12 000 BTU/h ≈ 3,5 kW soğutma. Kompresörün çektiği elektrik bunun yaklaşık üçte biridir. Kesin değer etiketteki akımdır.' },
+    { q: 'IP44 ile IP65 arasındaki fark nedir?', o: ['65 toz geçirmez ve su jetine dayanır', '65 yalnız daha sağlamdır, darbeye dayanır', '44 suya daldırılabilir, 65 daldırılamaz', 'Fark yok, üretici tercihidir'], a: 0, why: 'İlk rakam 6: toz geçirmez; ikinci 5: su jeti. IP44 1 mm cisim ve sıçrayan suya karşıdır. Darbe dayanımı IK koduyla verilir.' },
+    { q: 'Hesap, 2 kW ısıtıcının 87 A çektiğini söylüyor. Ne yaparsın?', o: ['100 A sigorta seçerim', 'Üç faz çekerim', 'Hesabı durdurur, birim hatası ararım', 'Kesiti 25 mm² yaparım'], a: 2, why: 'Cep kuralı: 2 kW ≈ 2 × 4,3 = 8,7 A. On katlık fark virgül ya da birim hatasıdır. Kural kararı vermez ama yanlışı saniyede yakalar.' },
   ],
 };

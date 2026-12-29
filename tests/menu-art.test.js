@@ -1,10 +1,11 @@
-// Menü görselleri: her cihaz, seviye, bölüm, arıza, araç ve parçanın üretilmiş bir resmi olmalı (`npm run menu-art`).
+// Menü görselleri: her cihaz, seviye, bölüm, arıza, araç, parça ve malzemenin üretilmiş bir resmi olmalı (`npm run menu-art`).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { DEVICES } from '../src/devices/catalog.js';
 import { LEVELS } from '../src/lessons/index.js';
 import { CHAPTERS } from '../src/handbook/index.js';
+import { GALLERY } from '../src/handbook/gallery.js';
 import { FAULTS } from '../src/repair/index.js';
 import { allParts } from '../src/parts/index.js';
 import { art, artUrl } from '../src/ui/menu-art.js';
@@ -12,6 +13,7 @@ import { art, artUrl } from '../src/ui/menu-art.js';
 const DIR = new URL('../src/assets/menu/', import.meta.url);
 const files = new Set(fs.readdirSync(DIR));
 const tools = [...fs.readFileSync(new URL('../src/ui/calculators.js', import.meta.url), 'utf8').matchAll(/\['open\w+', '(\w+)',/g)].map((m) => m[1]);
+const materials = Object.values(GALLERY).flatMap((g) => g.items);
 const want = [
   ...DEVICES.map((d) => `dev-${d.id}`),
   ...LEVELS.map((l) => `lvl-${l.n}`),
@@ -19,6 +21,7 @@ const want = [
   ...FAULTS.map((f) => `rp-${f.id}`),
   ...tools.map((t) => `tool-${t}`),
   ...allParts().filter((p) => !p.hidden).map((p) => `part-${p.type}`),
+  ...materials.map((m) => m.id),
 ];
 
 test('her menü öğesinin görseli var, fazlalık yok', () => {
@@ -37,6 +40,19 @@ test('görseller geçerli webp, boş değil ve küçük', () => {
     sum += b.length;
   }
   assert.ok(sum < 6 * 1024 * 1024, `toplam ${(sum / 1048576).toFixed(1)} MB`);
+});
+
+test('malzeme galerisi: kimlikler tek, metinler dolu ve kısa, görseller en çok 25 KB', () => {
+  const src = fs.readFileSync(new URL('../scripts/menu-art/materials.js', import.meta.url), 'utf8');
+  assert.equal(new Set(materials.map((m) => m.id)).size, materials.length, 'yinelenen kimlik');
+  for (const [k, g] of Object.entries(GALLERY)) assert.ok(g.title && g.items.length >= 5, k);
+  for (const { id, name, text } of materials) {
+    assert.match(id, /^mz-[a-z0-9-]+$/);
+    assert.ok(name && name.length < 60, id);
+    assert.ok(text.length > 40 && text.length < 260 && /[.!?]$/.test(text), `${id}: metin ${text.length}`);
+    assert.match(src, new RegExp(`^  '?${id.slice(3)}'?: \\(\\) =>`, 'm'), `${id}: materials.js'de modeli yok`);
+    assert.ok(fs.statSync(new URL(`${id}.webp`, DIR)).size <= 25 * 1024, `${id}: 25 KB'tan büyük`);
+  }
 });
 
 test('art(): ekran okuyucudan gizli, tembel yüklenen resim', () => {

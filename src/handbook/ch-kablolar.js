@@ -1,5 +1,5 @@
 // Elektrikçinin El Kitabı — Kablolar ve kesit seçimi
-import { svg, wire, text, small, legend } from './draw.js';
+import { svg, wire, dot, text, small, box, arrow, term } from './draw.js';
 import { plot } from '../lessons/kit.js';
 const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
 
@@ -8,6 +8,7 @@ const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
 const SEC = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50];
 const IZ = {
   A1: { 2: [14.5, 19.5, 26, 34, 46, 61, 80, 99, 119], 3: [13.5, 18, 24, 31, 42, 56, 73, 89, 108] },
+  B1: { 2: [17.5, 24, 32, 41, 57, 76, 101, 125, 151], 3: [15.5, 21, 28, 36, 50, 68, 89, 110, 134] },
   B2: { 2: [16.5, 23, 30, 38, 52, 69, 90, 111, 133], 3: [15, 20, 27, 34, 46, 62, 80, 99, 118] },
   C: { 2: [19.5, 27, 36, 46, 63, 85, 112, 138, 168], 3: [17.5, 24, 32, 41, 57, 76, 96, 119, 144] },
 };
@@ -16,6 +17,14 @@ const sNum = (a) => String(a).replace('.', ',');
 const KT = [[10, 1.22], [15, 1.17], [20, 1.12], [25, 1.06], [30, 1.0], [35, 0.94], [40, 0.87], [45, 0.79], [50, 0.71], [55, 0.61], [60, 0.5]];
 const KG = [[1, 1.0, 1.0], [2, 0.8, 0.85], [3, 0.7, 0.79], [4, 0.65, 0.75], [5, 0.6, 0.73], [6, 0.57, 0.72], [7, 0.54, 0.72], [8, 0.52, 0.71], [9, 0.5, 0.7], [12, 0.45, 0.7], [16, 0.41, 0.7], [20, 0.38, 0.7]];
 const KAPPA = 56;
+const ALPHA = 0.00393; // bakırın sıcaklık katsayısı (1/°C)
+const K70 = KAPPA / (1 + ALPHA * 50); // 70 °C'de bakırın iletkenliği
+// Gerilim düşümü sınırları (%): Elektrik İç Tesisleri Yönetmeliği (yapı bağlantı kutusundan tüketiciye)
+const LIM = 1.5; // aydınlatma ve priz
+const LIM_M = 3; // motor
+const STD_SEC = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120];
+const flo = (v) => String(Math.floor(v + 1e-9)); // en uzun hat gibi üst sınırlar aşağı yuvarlanır
+const nextSec = (a) => STD_SEC.find((x) => x >= a - 1e-9);
 const STD_MCB = [6, 10, 13, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125];
 
 // Gerilim düşümü (yüzde)
@@ -35,11 +44,44 @@ e1.iz4d = e1.iz4 * e1.kt * e1.kg;
 e1.need = e1.In / (e1.kt * e1.kg);
 
 // Örnek 2: gerilim düşümü tek faz
-const e2 = { L: 40, I: 16, A: 2.5 };
+const e2 = { L: 40, I: 16, A: 2.5, P: 2000 };
 e2.pct = du1(e2.L, e2.I, e2.A);
 e2.V = (e2.pct / 100) * 230;
-e2.pct4 = du1(e2.L, e2.I, 4);
-e2.Amin3 = (200 * e2.L * e2.I) / (KAPPA * 3 * 230);
+e2.Amin = (200 * e2.L * e2.I) / (KAPPA * LIM * 230);
+e2.As = nextSec(e2.Amin);
+e2.pctS = du1(e2.L, e2.I, e2.As);
+e2.Ip = e2.P / 230;
+e2.AminP = (200 * e2.L * e2.Ip) / (KAPPA * LIM * 230);
+e2.AsP = nextSec(e2.AminP);
+e2.pctP = du1(e2.L, e2.Ip, e2.AsP);
+e2.AminStd = (200 * e2.L * e2.I) / (KAPPA * 5 * 230);
+
+// Örnek: gerilim düşümü bütçesi (kolon + linye), güçle: ΔU% = 200·L·P / (κ·A·U²)
+const duP = (L, P, A, k = KAPPA) => (200 * L * P) / (k * A * 230 ** 2);
+const bt = { kL: 20, kA: 10, kP: 4800, lL: 15, lA: 2.5, lP: 2000 };
+bt.k = duP(bt.kL, bt.kP, bt.kA);
+bt.l = duP(bt.lL, bt.lP, bt.lA);
+bt.t = bt.k + bt.l;
+bt.l30 = duP(30, bt.lP, bt.lA);
+
+// Örnek: moment yöntemi (aynı linyede farklı uzaklıklarda sortiler)
+const mo = { A: 2.5, S: [[8, 100], [13, 150], [19, 100], [26, 200]] };
+mo.M = mo.S.reduce((a, [l, p]) => a + l * p, 0);
+mo.P = mo.S.reduce((a, [, p]) => a + p, 0);
+mo.pct = (200 * mo.M) / (KAPPA * mo.A * 230 ** 2);
+mo.end = duP(mo.S.at(-1)[0], mo.P, mo.A);
+
+// kW × m kuralı: sınıra kadar taşınabilecek güç × uzunluk (tek faz %1,5; üç faz motor %3)
+const kwm1 = (a) => (LIM * KAPPA * a * 230 ** 2) / 200 / 1000;
+const kwm3 = (a) => (LIM_M * KAPPA * a * 400 ** 2) / 100 / 1000;
+
+// Kablo gerçekten yazdığı kesitte mi? TS EN 60228: 20 °C'de en büyük iletken direnci (Ω/km), sınıf 1 ve 2 bakır
+const RMAX = { 1.5: 12.1, 2.5: 7.41, 4: 4.61, 6: 3.08, 10: 1.83, 16: 1.15 };
+const RULO = 100;
+const rmRows = [1.5, 2.5, 4, 6, 10].map((a) => [String(a).replace('.', ','), fmt(Math.sqrt((4 * a) / Math.PI), 2), fmt(RMAX[a], 2), fmt((RMAX[a] * RULO) / 1000, 3)]);
+const rtest = { R: 0.98, T: 10 };
+rtest.R20 = rtest.R / (1 + ALPHA * (rtest.T - 20));
+rtest.A = RULO / (KAPPA * rtest.R20);
 
 // Örnek 3: üç faz motor hattı
 const e3 = { P: 15000, cos: 0.85, eta: 1, L: 60 };
@@ -57,6 +99,7 @@ e4.t15 = ((e4.k * 1.5) / 3000) ** 2;
 
 // Şekil 4 eğimi: 16 A tek faz, cosφ = 1
 const slope25 = du1(1, 16, 2.5);
+const Llim25 = LIM / slope25;
 const L3pct25 = 3 / slope25;
 
 // ---------------------------------------------------------------- şekil yardımcıları
@@ -66,7 +109,7 @@ const strands = (x, y, r, n, rr) => {
   for (let i = 0; i < n; i++) s += `<circle class="sk-d" cx="${(x + r * Math.cos((2 * Math.PI * i) / n)).toFixed(1)}" cy="${(y + r * Math.sin((2 * Math.PI * i) / n)).toFixed(1)}" r="${rr}"/>`;
   return s;
 };
-const core = (kind, x, y, r = 9) => (kind === 'PE' ? `<circle class="w-PEy" cx="${x}" cy="${y}" r="${r}"/><circle class="w-PE" cx="${x}" cy="${y}" r="${r}"/>` : `<circle class="w-${kind}" cx="${x}" cy="${y}" r="${r}"/>`) + `<circle class="sk-d" cx="${x}" cy="${y}" r="${r - 4.5}"/>`;
+const core = (kind, x, y, r = 9) => (kind === 'PE' ? `<circle class="w-PEy" cx="${x}" cy="${y}" r="${r}"/><circle class="w-PE" cx="${x}" cy="${y}" r="${r}"/>` : `<circle class="w-${kind}" cx="${x}" cy="${y}" r="${r}"/>`) + `<circle class="sk-d" cx="${x}" cy="${y}" r="${Math.max(1.2, r - 4.5)}"/>`;
 
 // Şekil 1: iletken sınıfları ve kablo yapısı
 const fig1 = svg(
@@ -124,7 +167,7 @@ const fig2 = svg(
     small(70, 248, '3 damarlı: L, N, PE'),
     // 5 damarlı
     circ('sk-s', 210, 205, 32),
-    core('L1', 196, 190, 8), core('L2', 224, 190, 8), core('L3', 233, 214, 8), core('N', 210, 228, 8), core('PE', 187, 214, 8),
+    core('L1', 199, 190, 8), core('L2', 221, 190, 8), core('L3', 228, 211, 8), core('N', 210, 224, 8), core('PE', 192, 211, 8),
     small(210, 252, '5 damarlı: L1 L2 L3 N PE'),
     small(390, 190, 'Eski tesislerde fazda siyah,', 'middle'),
     small(390, 203, 'kırmızı, kahverengi; nötrde gri', 'middle'),
@@ -163,16 +206,58 @@ const fig4 = plot({
     { fn: (L) => du1(L, 16, 6), label: '6 mm²' },
   ],
   x0: 0,
-  x1: 60,
+  x1: 40,
   y0: 0,
   y1: 10,
   xlabel: 'Hat uzunluğu L (m) — tek faz, 16 A, cos φ = 1',
   ylabel: 'ΔU (%)',
-  hlines: [{ y: 3, label: '%3' }, { y: 5, label: '%5' }],
-  marks: [{ x: L3pct25, y: 3, label: `${fmt(L3pct25, 0)} m` }],
+  ticksY: [0, LIM, 3, 5, 7.5, 10],
+  hlines: [{ y: LIM }, { y: 3 }],
+  marks: [{ x: Llim25, y: LIM }, { x: L3pct25, y: 3 }],
   w: 480,
-  h: 230,
+  h: 250,
 });
+
+// Gerilim düşümü bütçesi: yapı bağlantı kutusundan son prize
+const figBudget = (() => {
+  const y = 46;
+  let s = '';
+  s += box(8, y - 22, 92, 44) + small(54, y - 4, 'yapı bağlantı') + small(54, y + 9, 'kutusu');
+  s += box(216, y - 22, 92, 44) + small(262, y - 4, 'sayaç ve') + small(262, y + 9, 'daire panosu');
+  s += box(420, y - 22, 92, 44) + small(466, y - 4, 'en uzak') + small(466, y + 9, 'priz / lamba');
+  s += wire('L1', [[100, y], [216, y]]) + wire('L1', [[308, y], [420, y]]);
+  s += small(158, y - 8, `kolon ${bt.kL} m`) + small(158, y + 16, `${bt.kA} mm²`);
+  s += small(364, y - 8, `linye ${bt.lL} m`) + small(364, y + 16, `${sNum(bt.lA)} mm²`);
+  // gerilim profili: 100 % üstte, %1,5 altta
+  const Y = (p) => 96 + p * 44;
+  s += `<path class="sk-s hb-dash" style="stroke-width:1" d="M54 ${Y(0)} H466 M54 ${Y(LIM)} H466"/>`;
+  s += `<path class="w-any" style="fill:none" d="M54 ${Y(0)} L262 ${Y(bt.k).toFixed(1)} L466 ${Y(bt.t).toFixed(1)}"/>`;
+  s += dot(54, Y(0)) + dot(262, Y(bt.k)) + dot(466, Y(bt.t));
+  s += small(48, Y(0) + 3, '%0', 'end') + small(48, Y(LIM) + 3, '%1,5', 'end');
+  s += text(150, Y(bt.k / 2) + 24, `kolon %${fmt(bt.k, 2)}`) + text(400, Y(0.62), `linye %${fmt(bt.l, 2)}`);
+  s += small(476, Y(bt.t) - 6, `%${fmt(bt.t, 2)}`, 'start');
+  s += small(260, Y(LIM) + 20, 'İkisinin toplamı sınırın altında kalmalı; kolonda harcadığın linyeden eksilir.');
+  return svg(s, 520, 196);
+})();
+
+// Linye ve sorti: aydınlatma linyesi 2,5 mm², lambaya inen son parça (sorti) 1,5 mm²
+const figLinyeSorti = (() => {
+  let s = '';
+  s += box(8, 38, 70, 74, 'pano') + small(43, 70, 'B10') + small(43, 84, 'aydınlatma');
+  s += `<path class="w-L1" style="stroke-width:4.5" d="M78 75 H400"/>`;
+  [160, 280, 400].forEach((x, i) => {
+    s += `<circle class="hb-term" cx="${x}" cy="75" r="11"/>`;
+    s += small(x, 54, `buat ${i + 1}`);
+    s += `<path class="w-L1" style="stroke-width:1.8" d="M${x} 86 V136"/>`;
+    s += `<circle class="sk-s" cx="${x}" cy="147" r="11"/><path class="sk-s" d="M${x - 7.8} 139.2 L${x + 7.8} 154.8 M${x - 7.8} 154.8 L${x + 7.8} 139.2"/>`;
+  });
+  s += text(119, 68, 'linye') + small(119, 92, '2,5 mm²');
+  s += small(220, 92, '2,5 mm²') + small(340, 92, '2,5 mm²');
+  s += text(168, 116, 'sorti', 'start') + small(168, 129, '1,5 mm²', 'start');
+  s += small(288, 118, '1,5 mm²', 'start') + small(408, 118, '1,5 mm²', 'start');
+  s += small(260, 182, 'Kalın çizgi linye (panodan buattan buata), ince çizgi sorti (buattan lambaya ve anahtara).');
+  return svg(s, 520, 194);
+})();
 
 // Şekil 5: toprak altı kablo kanalı kesiti
 const fig5 = svg(
@@ -231,17 +316,19 @@ const fig6 = svg(
 );
 
 // ---------------------------------------------------------------- tablolar
-const izRows = SEC.map((a, i) => [sNum(a), sNum(IZ.A1[2][i]), sNum(IZ.A1[3][i]), sNum(IZ.B2[2][i]), sNum(IZ.B2[3][i]), sNum(IZ.C[2][i]), sNum(IZ.C[3][i])]);
+const izRows = SEC.map((a, i) => [sNum(a), sNum(IZ.A1[2][i]), sNum(IZ.A1[3][i]), sNum(IZ.B1[2][i]), sNum(IZ.B1[3][i]), sNum(IZ.B2[2][i]), sNum(IZ.B2[3][i]), sNum(IZ.C[2][i]), sNum(IZ.C[3][i])]);
 const ktRows = KT.map(([t, k]) => [`${t} °C`, fmt(k, 2)]);
 const kgRows = KG.map(([n, a, b]) => [String(n), fmt(a, 2), fmt(b, 2)]);
 
 const duTable = [1.5, 2.5, 4, 6, 10].map((a) => [
   sNum(a),
-  fmt(3 / du1(1, 10, a), 0),
-  fmt(3 / du1(1, 16, a), 0),
-  fmt(5 / du1(1, 16, a), 0),
-  fmt(5 / du3(1, 16, a), 0),
+  flo(LIM / du1(1, 6, a)),
+  flo(LIM / du1(1, 10, a)),
+  flo(LIM / du1(1, 16, a)),
+  flo(3 / du1(1, 16, a)),
+  flo(LIM_M / du3(1, 16, a, 0.85)),
 ]);
+const kwmRows = [1.5, 2.5, 4, 6, 10, 16].map((a) => [sNum(a), flo(kwm1(a)), `${flo(kwm1(a) / 2)} m`, `${flo(kwm1(a) / 3.5)} m`, flo(kwm3(a))]);
 
 export default {
   sections: [
@@ -287,6 +374,8 @@ export default {
       title: 'Kablo tipleri ve kodların okunması',
       blocks: [
         { p: 'Sahada aynı kabloya üç farklı ad verildiğini duyarsın: eski Alman (VDE) kodu, uyumlaştırılmış Avrupa (HD 361) kodu ve Türkiye’de alışılmış ad. Örneğin "NYA", "H07V-U" ve sahadaki adıyla "tek damarlı som kablo" aynı şeydir. Malzeme listesi yazarken ve proje okurken bu kodları ayırt edebilmen gerekir.' },
+        { p: 'Önce gözün alışsın: resimlerde kılıfın rengine, damar sayısına ve tellerin inceliğine bak.' },
+        { gallery: 'kablolar' },
         { h: 'Uyumlaştırılmış (HD 361) kodu nasıl okunur?' },
         { p: 'Örnek: **H07V-K 1×2,5**. Soldan sağa: `H` uyumlaştırılmış tip; `07` anma gerilimi 450/750 V (`05` olsaydı 300/500 V); `V` PVC yalıtım; tire sonrası `K` sabit tesis için ince çok telli iletken; `1×2,5` bir damar, 2,5 mm². Kordonlarda damar sayısının yanında `G` (yeşil-sarı damar var) ya da `X` (yok) harfi görülür: **H05VV-F 3G1,5** = 300/500 V, PVC yalıtım, PVC kılıf, esnek, 3 damarlı ve biri yeşil-sarı, 1,5 mm².' },
         { table: { head: ['Harf / grup', 'Anlamı'], rows: [
@@ -314,6 +403,30 @@ export default {
           ['Yangına dayanıklı (ör. FE180, E30/E90)', 'yanarken belirli süre işlev gören', 'tipe göre', 'acil aydınlatma, yangın pompası, duman tahliyesi, alarm', 'sıradan devreler (gereksiz maliyet)'],
         ] } },
         { box: 'tip', title: 'Malzeme listesinde kod yaz', text: 'Müşteriye "3×2,5 kablo" demek yetmez. "NYM 3×2,5 mm²" ya da "H07V-U 2,5 mm² kahverengi" yaz. Böylece aynı fiyata daha ince kılıflı ya da kesiti eksik kablo gelmesini önlersin. Ruloyu teslim alırken kılıf üzerindeki baskıyı oku: tip, kesit, gerilim ve standart yazmalıdır.' },
+        { h: 'Eksik kesitli kabloyu yakala' },
+        { p: `Piyasada üstünde 2,5 mm² yazan ama bakırı daha ince kablo çıkabiliyor. Göz bunu kaçırır, ohmmetre kaçırmaz: TS EN 60228 her kesit için 20 °C'de aşılamayacak bir direnç verir. ${RULO} m'lik açılmamış ruloda damarın iki ucunu bul, düşük dirençli ölçerle ölç, prob direncini çıkar.` },
+        { table: { head: ['Kesit (mm²)', 'Som telin çapı (mm)', 'En büyük direnç (Ω/km, 20 °C)', `${RULO} m ruloda en çok (Ω)`], rows: rmRows } },
+        { example: { title: 'Rulo gerçekten 2,5 mm² mi?', q: `Soğuk depoda (${rtest.T} °C) ${RULO} m'lik "2,5 mm²" ruloda bir damarın direncini ${fmt(rtest.R, 2)} Ω ölçtün. Kablo kabul edilir mi?`, given: [`L = ${RULO} m`, `R = ${fmt(rtest.R, 2)} Ω (${rtest.T} °C)`, 'κ = 56, α = 0,00393'], steps: [`20 °C'ye çevir: R₂₀ = ${fmt(rtest.R, 2)} / (1 + 0,00393 · (${rtest.T} − 20)) = **${fmt(rtest.R20, 3)} Ω**.`, `Sınır: 2,5 mm² için ${fmt(RMAX[2.5], 2)} Ω/km → ${RULO} m'de ${fmt((RMAX[2.5] * RULO) / 1000, 3)} Ω.`, `${fmt(rtest.R20, 3)} Ω > ${fmt((RMAX[2.5] * RULO) / 1000, 3)} Ω: sınırı aşıyor.`, `Gerçek kesit ≈ L / (κ · R₂₀) = ${RULO} / (56 · ${fmt(rtest.R20, 3)}) = **${fmt(rtest.A, 2)} mm²**.`], result: `Kablo yaklaşık ${fmt(rtest.A, 1)} mm²'dir; iade et. Bu kabloyla 16 A'lik linye çekersen hem ısınma hem gerilim düşümü hesabın tutmaz.` } },
+        { calc: { title: 'Rulodan gerçek kesiti bul', inputs: [
+          { k: 'A', label: 'Kablonun üzerinde yazan kesit', v: 2.5, options: [[1.5, '1,5 mm²'], [2.5, '2,5 mm²'], [4, '4 mm²'], [6, '6 mm²'], [10, '10 mm²'], [16, '16 mm²']] },
+          { k: 'L', label: 'Rulo uzunluğu', v: 100, unit: 'm' },
+          { k: 'R', label: 'Ölçülen direnç (prob düşülmüş)', v: 0.72, unit: 'Ω' },
+          { k: 'T', label: 'Kablonun sıcaklığı', v: 20, unit: '°C' },
+        ], out: ({ A, L, R, T }) => {
+          if (!(L > 0) || !(R > 0) || !Number.isFinite(T) || T < -30 || T > 80) return 'Uzunluk ve direnç sıfırdan büyük, sıcaklık −30 ile 80 °C arasında olmalı.';
+          const R20 = R / (1 + ALPHA * (T - 20));
+          const lim = (RMAX[A] * L) / 1000;
+          return `20 °C'deki direnç **${fmt(R20, 3)} Ω**, sınır ${fmt(lim, 3)} Ω.\nGerçek kesit yaklaşık **${fmt(L / (KAPPA * R20), 2)} mm²**. ${R20 <= lim ? 'Sınırın altında: kablo yazdığı kesitte.' : 'Sınırın üstünde: kesit eksik ya da bakır saf değil. Ölçümü tekrarla, sonra iade et.'}`;
+        } } },
+        { checklist: { id: 'kablolar-teslim-alma', title: 'Kablo ruloyu teslim alırken', items: [
+          'Kılıf baskısında tip, damar sayısı, kesit, gerilim ve standart yazıyor',
+          'Rulo etiketindeki uzunluk siparişle aynı, ambalaj açılmamış',
+          'Her damar rengi doğru; yeşil-sarı damar var',
+          'Bir ucundan soyulan telin çapı kumpasla ölçüldü',
+          'Rastgele bir ruloda iletken direnci ölçüldü',
+          'Kılıfta ezik, kesik, su lekesi yok',
+          'Fatura ve sevk belgesinde kablonun tam kodu yazılı',
+        ] } },
         { h: 'Halojensiz ve yangına dayanıklı kablolar arasındaki fark' },
         { p: 'Bu ikisi sık karıştırılır. **Halojensiz** (kodda `H` ya da `Z1`) kablo yandığında az ve klor içermeyen duman çıkarır; insanların kaçışını kolaylaştırır, elektronik cihazları korozif gazdan korur. Ama yangında yalıtım yine yanar, devre kesilir. **Yangına dayanıklı** kablo ise yangın sırasında belirli bir süre (örneğin 90 ya da 180 dakika) devreyi çalışır durumda tutar; acil aydınlatma, yangın pompası, duman egzozu, yangın asansörü gibi yangın anında çalışması gereken sistemler için kullanılır. Yangına dayanıklılık yalnız kabloyla değil, **kelepçe ve taşıyıcı sistemle birlikte** sağlanır; plastik kelepçeyle tutturulmuş yangına dayanıklı kablo yangında düşer ve işe yaramaz.' },
         { box: 'note', text: 'Binalarda kullanılacak kabloların yangın tepki sınıfları (ör. Eca, Dca, Cca, B2ca ve duman, damlama, asitlik ekleri) yapı malzemeleri ve yangından korunma mevzuatıyla belirlenir. Hangi binada hangi sınıfın zorunlu olduğunu projeden ve yürürlükteki yönetmeliğin güncel sürümünden kontrol et.' },
@@ -369,7 +482,7 @@ export default {
           '**E/F:** Delikli kablo tavası ya da merdivende havada. En iyi soğuma; endüstriyel tesislerde.',
         ] },
         { h: 'Bakır, PVC kablolarda akım taşıma kapasitesi Iz (A)' },
-        { table: { head: ['Kesit (mm²)', 'A1 2 yüklü', 'A1 3 yüklü', 'B2 2 yüklü', 'B2 3 yüklü', 'C 2 yüklü', 'C 3 yüklü'], rows: izRows } },
+        { table: { head: ['Kesit (mm²)', 'A1 2 yüklü', 'A1 3 yüklü', 'B1 2 yüklü', 'B1 3 yüklü', 'B2 2 yüklü', 'B2 3 yüklü', 'C 2 yüklü', 'C 3 yüklü'], rows: izRows } },
         { p: '**"Yüklü iletken"** akım taşıyan damar demektir. Tek fazlı devrede faz ve nötr yüklüdür: **2 yüklü**. Dengeli üç fazlı devrede üç faz yüklü sayılır, nötrden (dengeliyse) akım geçmez: **3 yüklü**. Koruma iletkeni hiçbir zaman yüklü sayılmaz. Üç fazlı devrede ciddi harmonik akım varsa (çok sayıda LED sürücüsü, bilgisayar, inverter) nötr de yüklenir; bu durumda ek azaltma gerekir.' },
         { box: 'note', text: 'Bu tablo, akım taşıma kapasitesini anlamak ve hızlı kontrol yapmak içindir. Proje hesabında yöntemi, yalıtım türünü ve ortamı projede tanımlandığı gibi al ve standardın ilgili tablosunu kullan; XLPE kabloların değerleri daha yüksektir.' },
         { h: 'Düzeltme katsayıları' },
@@ -411,16 +524,27 @@ export default {
           ],
           result: `NYM 3×4 mm² kablo ve B${e1.In} otomatik sigorta. Ayrı boru kullanılabilseydi (gruplama yok) 2,5 mm² yeterli olurdu: ${sNum(e1.iz25)} · 0,94 = ${fmt(e1.iz25 * 0.94, 1)} A ≥ ${e1.In} A.`,
         } },
+        { h: 'Yönetmeliğin istediği en küçük kesitler' },
+        { p: 'Hesap daha ince bir kesiti yeterli gösterse bile, Elektrik İç Tesisleri Yönetmeliği’nin en küçük kesitlerinin altına inemezsin. En çok atlanan ayrım **linye** ile **sorti** arasındadır: linye, panodan çıkıp buattan buata giden ana hattır; sorti, son buattan lambaya, anahtara ya da prize inen parçadır.' },
+        { fig: figLinyeSorti, caption: 'Aydınlatma linyesi 2,5 mm², buattan lambaya inen sorti 1,5 mm² bakırdır. İkisi de aynı B10 sigortanın arkasındadır; sigorta en ince parçayı (1,5 mm²) da korur.' },
+        { table: { head: ['Hat parçası', 'En küçük bakır kesit', 'Açıklama'], rows: [
+          ['Aydınlatma sortisi', '1,5 mm²', 'buattan lambaya ve anahtara'],
+          ['Aydınlatma linyesi', '**2,5 mm²**', 'panodan buatlara; eski tesislerde 1,5 mm² çekilmiş olabilir'],
+          ['Priz sortisi ve linyesi', '2,5 mm²', 'güçlü cihazda hesaba göre 4–6 mm²'],
+          ['Kolon hattı', '4 mm²', 'sayaçtan ya da bina panosundan daireye; pratikte 6–16 mm²'],
+          ['Yapı bağlantı hattı', 'kaynaklar 6 ve 10 mm² diye ayrılıyor', 'dağıtım şirketinin ve yürürlükteki metnin istediği değere bak'],
+        ] } },
+        { p: 'Sorti sayısı da sınırlıdır: bir fazlı aydınlatma linyesine en çok **9**, priz linyesine en çok **7** sorti bağlanır. Konutta en az iki aydınlatma linyesi ayrılır; böylece biri atınca ev karanlıkta kalmaz.' },
         { h: 'Konut için yaygın başlangıç değerleri' },
         { p: 'Her devre için hesap yapmalısın; ama konutlarda sık karşılaşılan tipik eşleşmeleri bilmek işini hızlandırır. Aşağıdaki tablo B tipi otomatik sigorta, kısa hatlar (gerilim düşümü sorunu olmayan) ve az gruplama varsayımıyla yaygın uygulamayı gösterir. Uzun hat, sıcak ortam ya da çok sayıda devre aynı borudaysa yukarıdaki adımlarla yeniden kontrol et.' },
         { table: { head: ['Devre', 'Tipik kesit (Cu)', 'Tipik koruma', 'Not'], rows: [
-          ['Aydınlatma linyesi', '1,5 mm²', 'B10', '1,5 mm² ile 16 A, kısa ve gruplanmamış hatta tablo olarak mümkün olsa da 10 A yaygın ve güvenli tercihtir'],
-          ['Priz linyesi', '2,5 mm²', 'B16', 'çok uzun hatta gerilim düşümünü kontrol et'],
+          ['Aydınlatma linyesi', 'linye 2,5 mm², sorti 1,5 mm²', 'B10', 'linye kalın olsa da sigorta 1,5 mm² sortiye göre seçilir; B16’ya çıkarma'],
+          ['Priz linyesi', '2,5 mm²', 'B16', 'en çok 7 sorti; uzunsa gerilim düşümü 4 mm² ister'],
           ['Çamaşır / bulaşık makinesi, fırın', '2,5 mm² (gruplamada 4 mm²)', 'B16', 'her biri ayrı hat önerilir'],
           ['Klima (tek faz, küçük/orta)', '2,5 mm²', 'B16 ya da C16', 'üretici talimatı esastır'],
           ['Ankastre ocak (tek faz)', '4–6 mm²', 'B25–B32', 'ocağın gücüne ve bağlantı şekline bakılır'],
           ['Elektrikli ani su ısıtıcısı', '6–10 mm²', '32–40 A', 'çok yüksek güç; ana besleme yeterli mi kontrol et'],
-          ['Daire besleme (kolon) tek faz', '10 mm² ve üzeri', 'projeye göre', 'uzunluk ve ana sigortaya göre hesaplanır'],
+          ['Daire besleme (kolon) tek faz', 'en az 4 mm²; sıklıkla 6–16 mm²', 'projeye göre', 'daire gücü, uzunluk ve gerilim düşümü payı belirler'],
         ] } },
         { box: 'warn', text: 'Sigorta sürekli atıyor diye sigortayı büyütme. Sigorta kabloyu korur; 2,5 mm² hatta 25 A sigorta takarsan kablo yalıtımı erirken sigorta açmayabilir. Sorunun nedenini bul: aşırı yük mü, arıza mı?' },
         { h: 'Kısa devre dayanımı' },
@@ -447,22 +571,49 @@ export default {
         { h: 'Formüller' },
         { formula: 'Tek faz: ΔU% = 200 · L · I · cos φ / (κ · A · U)', where: 'L: tek yön hat uzunluğu (m), I: akım (A), κ: iletkenlik (Cu ≈ 56, Al ≈ 35 m/(Ω·mm²)), A: kesit (mm²), U: 230 V. 200 katsayısı gidiş-dönüş (2 · L) ve yüzdeye çevirmeden (100) gelir.' },
         { formula: 'Üç faz: ΔU% = 100 · √3 · L · I · cos φ / (κ · A · U)', where: 'U: fazlar arası 400 V. Güçle yazılırsa: tek faz ΔU% = 200 · L · P / (κ · A · U²); üç faz ΔU% = 100 · L · P / (κ · A · U²).' },
-        { p: 'Formüller kablonun yalnız direncini hesaba katar; 16 mm²’ye kadar olan kesitlerde reaktans ihmal edilebilecek kadar küçüktür. Kablo ısındıkça direnci artar (70 °C’de bakır için κ yaklaşık 48’e düşer); bu yüzden sınıra çok yakın sonuçlarda bir üst kesiti tercih etmek akıllıcadır.' },
-        { h: 'Sınır değerler' },
-        { p: 'Yaygın uygulamada, sayaçtan (bağlantı noktasından) en uzak tüketiciye kadar toplam gerilim düşümü **aydınlatma devrelerinde yaklaşık %3, diğer (priz, motor) devrelerde yaklaşık %5** ile sınırlanır. Bu toplamın içinde kolon hattının payı da vardır; kolon hattında %1 harcadıysan linyeye kalan daha azdır. **Yürürlükteki Elektrik İç Tesisleri Yönetmeliği’ndeki ve projedeki güncel sınır değeri kontrol et.**' },
-        { fig: fig4, caption: `16 A yükte tek fazlı hatta gerilim düşümünün uzunlukla değişimi (cos φ = 1, κ = 56). 2,5 mm² kesitte %3 sınırına yaklaşık ${fmt(L3pct25, 0)} m’de ulaşılır.` },
-        { table: { head: ['Kesit (mm²)', '%3 için azami L (tek faz, 10 A)', '%3 için azami L (tek faz, 16 A)', '%5 için azami L (tek faz, 16 A)', '%5 için azami L (üç faz, 16 A)'], rows: duTable.map((r) => [r[0], `${r[1]} m`, `${r[2]} m`, `${r[3]} m`, `${r[4]} m`]) } },
+        { p: 'Formüller kablonun yalnız direncini hesaba katar; 16 mm²’ye kadar olan kesitlerde reaktans ihmal edilebilecek kadar küçüktür. Kablo ısındıkça direnci artar (70 °C’de bakır için κ yaklaşık ' + fmt(K70, 0) + '’ye düşer); bu yüzden sınıra çok yakın sonuçlarda bir üst kesiti tercih etmek akıllıcadır.' },
+        { h: 'Sınır değerler: Türkiye’de hangisi bağlar?' },
+        { p: 'İki farklı sınır duyarsın ve ikisi de "doğru"dur, ama aynı işe yaramaz. **Elektrik İç Tesisleri Yönetmeliği**, yapı bağlantı kutusundan tüketim aracına kadar aydınlatma ve priz devrelerinde **%1,5**, motor devrelerinde **%3** ister. **TS HD 60364-5-52** standardının bilgi ekindeki değerler daha geniştir: aydınlatmada %3, diğerlerinde %5. Proje onayında ve denetimde bağlayıcı olan yönetmeliktir; hesabını %1,5 ve %3’e göre yap. (Projede yürürlükteki metni esas al.)' },
+        { table: { head: ['Kaynak', 'Aydınlatma', 'Priz', 'Motor', 'Nereden nereye'], rows: [
+          ['**Yönetmelik**, şebekeden beslenen yapı', '**%1,5**', '**%1,5**', '**%3**', 'yapı bağlantı kutusu → tüketim aracı'],
+          ['Yönetmelik, yapının kendi trafosu varsa', '%1,5', '%1,5', '%3', 'buna ek olarak trafo çıkışı → yapı bağlantı kutusu en çok %5'],
+          ['TS HD 60364-5-52 (bilgi eki), şebekeden', '%3', '%5', '%5', 'tesisatın başı → yük'],
+          ['TS HD 60364-5-52 (bilgi eki), özel trafodan', '%6', '%8', '%8', 'tesisatın başı → yük'],
+        ] } },
+        { p: 'Sınır **toplamdır**: kolon hattının payı da içindedir. Kolonda harcadığın yüzde, linyeye kalandan eksilir.' },
+        { fig: figBudget, caption: `Gerilim düşümü bütçesi. Kolon %${fmt(bt.k, 2)}, linye %${fmt(bt.l, 2)}; toplam %${fmt(bt.t, 2)} ve %1,5’in altında.` },
+        { example: { title: 'Kolon ve linye birlikte', q: `Dairenin eşzamanlı gücü ${bt.kP} W, kolon ${bt.kL} m ve ${bt.kA} mm². En uzak priz, panodan ${bt.lL} m uzakta, ${sNum(bt.lA)} mm² linyede; orada ${bt.lP} W’lık bir cihaz çalışacak (tek faz, cos φ = 1). Toplam gerilim düşümü yönetmeliğe uyar mı?`, given: [`Kolon: ${bt.kL} m, ${bt.kA} mm², ${bt.kP} W`, `Linye: ${bt.lL} m, ${sNum(bt.lA)} mm², ${bt.lP} W`, 'κ = 56, U = 230 V'], steps: [
+          `Kolon: 200 · ${bt.kL} · ${bt.kP} / (56 · ${bt.kA} · 230²) = **%${fmt(bt.k, 2)}**.`,
+          `Linye: 200 · ${bt.lL} · ${bt.lP} / (56 · ${sNum(bt.lA)} · 230²) = **%${fmt(bt.l, 2)}**.`,
+          `Toplam: %${fmt(bt.k, 2)} + %${fmt(bt.l, 2)} = **%${fmt(bt.t, 2)}** < %1,5: uygun.`,
+          `Aynı linye 30 m olsaydı tek başına %${fmt(bt.l30, 2)} eder, toplam %${fmt(bt.k + bt.l30, 2)} ile sınırı aşardı.`,
+        ], result: `Toplam %${fmt(bt.t, 2)}; uygun ama pay yok denecek kadar az. Böyle sınırda sonuçta kolonu 16 mm² yapmak (%${fmt(duP(bt.kL, bt.kP, 16), 2)}) bütün linyelere nefes aldırır.` } },
+        { fig: fig4, caption: `16 A yükte tek fazlı hatta gerilim düşümünün uzunlukla değişimi (cos φ = 1, κ = 56). 2,5 mm² kesit, aydınlatma/priz sınırı %1,5’e daha ${fmt(Llim25, 0)} m’de, %3’e ${fmt(L3pct25, 0)} m’de ulaşır (işaretli noktalar). Kesikli çizgiler yönetmelik sınırlarıdır.` },
+        { table: { head: ['Kesit (mm²)', '%1,5: tek faz, 6 A', '%1,5: tek faz, 10 A', '%1,5: tek faz, 16 A', '%3: tek faz motor, 16 A', '%3: üç faz motor, 16 A, cos φ 0,85'], rows: duTable.map((r) => [r[0], ...r.slice(1).map((x) => `${x} m`)]) } },
+        { p: 'Tablodaki uzunluklar, bütün yük hattın **sonundaymış** ve kolon payı yokmuş gibi hesaplanmıştır; kolonda düşüm varsa kısalır.' },
+        { h: 'Kafadan kontrol: kW × metre' },
+        { p: `Tek fazda sınıra kadar taşınabilecek **güç × uzunluk** çarpımı kesite göre sabittir. 2,5 mm² için %1,5’te bu sayı yaklaşık **${flo(kwm1(2.5))} kW·m**: 2 kW’lık yük ${flo(kwm1(2.5) / 2)} m, 3,5 kW’lık fırın ${flo(kwm1(2.5) / 3.5)} m gider. Keşifte metreyi çekerken hesap makinesi gerekmez.` },
+        { table: { head: ['Kesit (mm²)', 'Tek faz %1,5: kW·m', '2 kW yük en çok', '3,5 kW yük en çok', 'Üç faz motor %3: kW·m'], rows: kwmRows } },
+        { h: 'Yük hat boyunca dağılmışsa: moment yöntemi' },
+        { p: 'Aydınlatma linyesinde yük tek noktada değildir; her sorti farklı uzaklıkta küçük bir güç çeker. Toplam gücü en uzak noktaya koyarsan gereğinden kalın kablo çıkar. Doğrusu her gücü kendi uzaklığıyla çarpıp toplamaktır.' },
+        { formula: 'ΔU% = 200 · Σ(P · L) / (κ · A · U²)', where: 'P: her sortinin gücü (W), L: panodan o sortiye uzaklık (m). Aynı kesitli, tek fazlı linye için.' },
+        { example: { title: 'Dört sortili aydınlatma linyesi', q: `${sNum(mo.A)} mm² aydınlatma linyesinde sortiler: ${mo.S.map(([l, p]) => `${l} m’de ${p} W`).join(', ')}. Linyenin sonunda gerilim düşümü nedir?`, given: [`A = ${sNum(mo.A)} mm²`, 'κ = 56, U = 230 V'], steps: [
+          `Momentler: ${mo.S.map(([l, p]) => `${p}·${l}`).join(' + ')} = **${mo.M} W·m**.`,
+          `ΔU% = 200 · ${mo.M} / (56 · ${sNum(mo.A)} · 230²) = **%${fmt(mo.pct, 2)}**.`,
+          `Bütün gücü (${mo.P} W) ${mo.S.at(-1)[0]} m’ye koysaydın %${fmt(mo.end, 2)} bulurdun.`,
+        ], result: `%${fmt(mo.pct, 2)}: %1,5’in çok altında; kolona bol pay kalır. LED’li evlerde aydınlatma linyesinin kesitini gerilim düşümü değil, yönetmeliğin en küçük kesiti belirler.` } },
         { example: {
           title: 'Bahçedeki garaja priz hattı',
-          q: `Panodan ${e2.L} m uzaktaki garaja ${e2.I} A’lik priz hattı 2,5 mm² bakır kabloyla çekilecek (tek faz, cos φ = 1). Gerilim düşümü ne olur? %3 sınırına uymak için hangi kesit gerekir?`,
+          q: `Panodan ${e2.L} m uzaktaki garaja ${e2.I} A’lik priz hattı 2,5 mm² bakır kabloyla çekilecek (tek faz, cos φ = 1). Gerilim düşümü ne olur? Yönetmeliğin %1,5 sınırı için hangi kesit gerekir?`,
           given: [`L = ${e2.L} m`, `I = ${e2.I} A`, 'A = 2,5 mm²', 'κ = 56', 'U = 230 V'],
           steps: [
             `ΔU% = 200 · ${e2.L} · ${e2.I} · 1 / (56 · 2,5 · 230) = ${fmt(e2.pct, 2)} %.`,
             `Volt olarak: ${fmt(e2.pct, 2)} / 100 · 230 = ${fmt(e2.V, 1)} V. Yük ucunda yaklaşık ${fmt(230 - e2.V, 0)} V kalır.`,
-            `%3 için gereken kesit: A = 200 · L · I / (κ · 3 · U) = ${fmt(e2.Amin3, 2)} mm² → standart değer 4 mm².`,
-            `4 mm² ile: ΔU% = ${fmt(e2.pct4, 2)} %.`,
+            `%1,5 için gereken kesit: A = 200 · L · I / (κ · 1,5 · U) = ${fmt(e2.Amin, 2)} mm² → standart değer ${e2.As} mm² (%${fmt(e2.pctS, 2)}).`,
+            `Garajda gerçekte ${e2.P} W kullanılacaksa I = ${fmt(e2.Ip, 1)} A; gereken kesit ${fmt(e2.AminP, 2)} mm² → ${sNum(e2.AsP)} mm² (%${fmt(e2.pctP, 2)}). Projede hangi yükü aldığını yaz.`,
+            `Yalnız standarttaki %5’e baksaydın ${fmt(e2.AminStd, 2)} mm² yeter der, 2,5 mm² çekerdin; yönetmeliğe göre bu hat **uygun değildir**.`,
           ],
-          result: `2,5 mm² ile %${fmt(e2.pct, 1)} düşüm olur; priz devresi için %5 civarı sınırın altında kalır ama kolon payı da düşünülürse sınırda sayılır. 4 mm² seçersen %${fmt(e2.pct4, 1)} ile rahat edersin.`,
+          result: `2,5 mm² ile %${fmt(e2.pct, 1)}: olmaz. Hat 16 A’e kadar yüklenecekse ${e2.As} mm², yalnız ${e2.P / 1000} kW’lık kullanım için ${sNum(e2.AsP)} mm² gerekir. Garajda kaynak makinesi ya da araç şarjı düşünülüyorsa üç faz çekmek daha ucuza gelir.`,
         } },
         { example: {
           title: 'Üç fazlı motor hattı',
@@ -474,7 +625,7 @@ export default {
             `Gerilim düşümü 4 mm²: ΔU% = 100 · √3 · ${e3.L} · ${fmt(e3.I, 1)} · ${fmt(e3.cos, 2)} / (56 · 4 · 400) = ${fmt(e3.pct4, 2)} %.`,
             `6 mm² ile: ${fmt(e3.pct6, 2)} %.`,
           ],
-          result: `Akım bakımından 4 mm² yeterli ve gerilim düşümü %${fmt(e3.pct4, 1)} ile %5 sınırının altında. Motor kalkışında akım birkaç kat arttığından, uzun hatlarda ya da ağır kalkışta 6 mm² (%${fmt(e3.pct6, 1)}) daha güvenli tercihtir.`,
+          result: `Akım bakımından 4 mm² sınırda yeterli (In = Iz = ${e3.izC4} A) ve gerilim düşümü %${fmt(e3.pct4, 1)} ile motor sınırı %3’ün altında, ama kolona yalnız %${fmt(LIM_M - e3.pct4, 1)} pay kalır. Kalkışta akım birkaç kat arttığından da 6 mm² (%${fmt(e3.pct6, 1)}) doğru tercihtir.`,
         } },
         { calc: {
           title: 'Gerilim düşümü hesabı',
@@ -485,9 +636,11 @@ export default {
             { k: 'cos', label: 'Güç katsayısı cos φ', v: 1, unit: '' },
             { k: 'faz', label: 'Sistem', v: 1, options: [[1, 'Tek faz 230 V'], [3, 'Üç faz 400 V']] },
             { k: 'mat', label: 'İletken', v: 56, options: [[56, 'Bakır (κ = 56)'], [35, 'Alüminyum (κ = 35)']] },
+            { k: 'lim', label: 'Devre (yönetmelik sınırı)', v: 1.5, options: [[1.5, 'Aydınlatma ya da priz: %1,5'], [3, 'Motor: %3']] },
+            { k: 'kol', label: 'Kolonda harcanan pay', v: 0.5, unit: '%' },
           ],
           out: (v) => {
-            const { L, I, A, cos, faz, mat } = v;
+            const { L, I, A, cos, faz, mat, lim, kol } = v;
             if (![L, I, A, cos].every((x) => Number.isFinite(x)) || L <= 0 || I <= 0 || A <= 0) return 'Uzunluk, akım ve kesit sıfırdan büyük sayılar olmalı.';
             if (cos <= 0 || cos > 1) return 'cos φ 0 ile 1 arasında olmalı (rezistif yükte 1).';
             const k = mat === 35 ? 35 : 56;
@@ -500,8 +653,13 @@ export default {
               const s = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120].find((x) => x >= a);
               return s ? `${sNum(s)} mm²` : '120 mm² üstü (hesapla ve proje yap)';
             };
-            const yorum = pct <= 3 ? 'aydınlatma için de uygun (%3 altında)' : pct <= 5 ? 'priz/motor için uygun, aydınlatma için %3’ü aşıyor' : 'yaygın %5 sınırını aşıyor: kesiti büyüt ya da hattı kısalt';
-            return `**ΔU = %${fmt(pct, 2)}** (${fmt(volt, 1)} V); yük ucunda yaklaşık ${fmt(U - volt, 0)} V.\nDeğerlendirme: ${yorum}.\n%3 için en az: ${need(3)} · %5 için en az: ${need(5)}.\nAkım taşıma kapasitesini (Iz) ve sigorta uyumunu ayrıca kontrol et; sınır değerini yürürlükteki yönetmelikten doğrula.`;
+            if (!Number.isFinite(kol) || kol < 0) return 'Kolon payı sıfır ya da pozitif bir yüzde olmalı.';
+            const kalan = lim - kol;
+            if (kalan <= 0) return `Kolon tek başına %${fmt(kol, 2)} harcıyor: linyeye pay kalmıyor. Önce kolon kesitini büyüt.`;
+            const top = pct + kol;
+            const std = lim === 3 ? 5 : 3;
+            const yorum = top <= lim ? `**uygun** (toplam %${fmt(top, 2)} ≤ %${sNum(lim)})` : top <= std ? `**uygun değil**: toplam %${fmt(top, 2)}, yönetmeliğin %${sNum(lim)} sınırını aşıyor (standardın %${std} tavsiyesi içinde kalması yetmez)` : `**uygun değil**: toplam %${fmt(top, 2)}, bütün sınırları aşıyor`;
+            return `**ΔU = %${fmt(pct, 2)}** (${fmt(volt, 1)} V); kolon payıyla toplam %${fmt(top, 2)}.\nDeğerlendirme: ${yorum}.\nBu hatta en az kesit: **${need(kalan)}** · aynı kesitle en uzun hat: ${flo((L * kalan) / pct)} m.\nAkım taşıma kapasitesini (Iz), sigorta uyumunu ve yönetmeliğin en küçük kesitini ayrıca kontrol et.`;
           },
         } },
         { box: 'mistake', text: 'Tek fazlı hatta L yerine 2·L’yi formüle koyup sonra bir de 200 katsayısı kullanmak (çift sayma). Formüldeki 200, gidiş-dönüşü zaten içerir; L tek yön uzunluktur.' },
@@ -531,6 +689,16 @@ export default {
           'Her buatta yeterli pay bırak (tipik 15–20 cm); damarları etiketle.',
           'Çekimden sonra yalıtım direnci ölçümüyle hasar olmadığını doğrula (bkz. **Ölçüm, test** bölümü).',
         ] },
+        { checklist: { id: 'kablolar-cekim-sonrasi', title: 'Kablo çekimi bitince, sıva kapanmadan', items: [
+          'Her linyenin tipi ve kesiti projedekiyle aynı (aydınlatma linyesi 2,5 mm²)',
+          'Bütün buatlarda ve kasalarda 15–20 cm pay var',
+          'Yeşil-sarı damar her kutuya geldi, hiçbir yerde kesilmedi',
+          'Damar uçları linye adıyla etiketlendi',
+          'Güç ve zayıf akım kabloları ayrı boruda',
+          'Hiçbir ek boru ya da sıva içinde kalmadı',
+          'Yalıtım direnci ölçüldü ve yazıldı',
+          'Duvarların fotoğrafı, yanında metreyle çekildi',
+        ] } },
         { h: 'Kablo kanalı ve kablo tavası' },
         { p: 'Sıva üstü kanallarda kanal doluluk oranına dikkat et; kapağı zorla kapatılan kanalda kablo ezilir ve gruplama nedeniyle ısınır. Kablo tavalarında güç kabloları ile zayıf akım (data, alarm) kabloları ayrı tavada ya da araya bölme konarak taşınır. Tavaları **koruma iletkenine bağla** ve ek yerlerinde süreklilik köprüsü kullan. Tavada kablolar düzgün, tek sıra ya da düzenli demetler halinde ve kablo bağıyla belirli aralıklarla sabitlenir; düşey güzergâhlarda kablo kendi ağırlığıyla kaymamalıdır.' },
         { h: 'Bükme yarıçapı' },
@@ -538,7 +706,7 @@ export default {
         { h: 'Toprak altı kablo döşeme' },
         { fig: fig5, caption: 'Toprak altı kablo kanalının tipik kesiti: kum yatak, kablo, üst kum, koruma tuğlası/plakası, ikaz bandı ve dolgu. Derinlik ve ölçüler projeye ve yerel koşullara göre belirlenir.' },
         { steps: [
-          'Yalnız toprak altına uygun kablo (NYY, N2XH vb.) kullan; NYM ya da TTR toprağa gömülmez.',
+          'Yalnız toprak altına uygun kablo (NYY, N2XY gibi) kullan. NYM ve TTR toprağa gömülmez; halojensiz N2XH de genellikle doğrudan gömülmeye uygun değildir, üretici izin vermiyorsa koruma borusu ister.',
           'Kanalı projede belirtilen derinlikte kaz; konut bahçelerinde yaygın uygulama en az 70–80 cm civarıdır, araç geçen yerlerde daha derindir. Projeye ve dağıtım şirketinin koşuluna uy.',
           'Taş, cüruf ve keskin cisimleri temizle; tabana yaklaşık 10 cm elenmiş kum ser.',
           'Kabloyu dalgalı (hafif boşluklu) yatır ki toprak oturduğunda gerilmesin.',
@@ -546,6 +714,15 @@ export default {
           'Toprağı sıkıştırarak doldur; kablonun yaklaşık 30–40 cm üstüne **ikaz bandını** (uyarı şeridi) ser.',
           'Yol geçişleri, duvar ve bina girişleri **boru içinden** yapılır; boru ağızları su almasın diye tıkanır. Kablo güzergâhını rölöve çizimine işle.',
         ] },
+        { checklist: { id: 'kablolar-toprak-alti', title: 'Toprak altı kanalı kapatmadan önce', items: [
+          'Kablo tipi toprak altına uygun, kılıfta çizik yok',
+          'Tabanda ve üstte kum var, taş kalmadı',
+          'Kablo gergin değil, dönüşler geniş',
+          'Yol ve duvar geçişleri boru içinde, ağızlar tıkalı',
+          'Koruma plakası ve ikaz bandı serildi',
+          'Kapanmadan önce yalıtım direnci ölçüldü',
+          'Güzergâh köşelerden ölçülüp krokiye işlendi, fotoğraf çekildi',
+        ] } },
         { box: 'warn', text: 'Toprak altında kazı yapmadan önce mevcut altyapıyı (doğalgaz, su, elektrik, telekom) mutlaka araştır. Bir doğalgaz borusunu ya da orta gerilim kablosunu kazma ile delmek ölümcül sonuç doğurabilir.' },
         { box: 'mistake', text: 'Bahçe aydınlatmasına NYM kabloyu spiral boru içinde toprağa gömmek. Boru zamanla su alır, NYM kılıfı sürekli nemde bozulur. Toprak altında boru olsa bile toprak altına uygun kablo kullan.' },
       ],
@@ -586,6 +763,15 @@ export default {
           'Bağlantıyı belirtilen torkla sık; belirli bir süre sonra (ilk bakımda) sıkılığı kontrol et.',
           'Küçük kesitli eski alüminyum tesisatlarda priz ve anahtar bağlantıları özellikle risklidir; yenileme öner.',
         ] },
+        { p: 'Alüminyum kolon kablosunu bakır baraya bağlamanın iş sırası (enerji kesik, kilitli, gerilim yokluğu ölçülmüş):' },
+        { steps: [
+          'Kesite ve cıvataya uygun **bimetal pabuç** seç: borusu alüminyum, dili bakırdır. Bakır pabuca alüminyum kablo sokulmaz.',
+          'Damarı pabucun boru boyu kadar soy. Alüminyum yumuşaktır; bıçak izi kablonun kırılacağı yerdir.',
+          'Teli çelik fırçayla parlat ve **hemen** oksit önleyici gresi sür: oksit dakikalar içinde yeniden oluşur.',
+          'Pabucu sonuna kadar geçir, hidrolik presle alüminyum için verilen kalıpla ve sayıda sık. Taşan gresi sil.',
+          'Dili temiz baraya düz pul ve yaylı (çanak) pulla bağla, üretici torkuyla sık, cıvata başını çizgiyle işaretle.',
+          'Yük altında termal kamerayla bak; ilk bakımda enerji kesikken torku yeniden kontrol et.',
+        ] },
         { h: 'Kablo neden ısınır, neden yanar?' },
         { table: { head: ['Neden', 'Belirti', 'Çözüm'], rows: [
           ['Aşırı yük (kesit yetersiz ya da sigorta büyük)', 'kablo boyunca ılıklık, kılıfta renk değişimi', 'yükü azalt, kesiti büyüt, sigortayı kabloya uygun seç'],
@@ -607,11 +793,13 @@ export default {
         { recap: [
           'İç tesisatta bakır kullanılır; alüminyum 1,6 kat kesit ister ve bağlantısı özel önlem (bimetal pabuç, gres, tork) gerektirir.',
           'Sınıf 1 som (-U), sınıf 2 çok telli (-R), sınıf 5 ince çok telli (-K, -F); ince telli iletkene her zaman yüksük.',
-          'NYA/NYAF boruda, NYM (NVV) sıva altı/üstü, NYY ve N2XH toprak altı ve besleme, TTR (H05VV-F) seyyar, H07RN-F şantiye ve dış mekân seyyar.',
+          'NYA/NYAF boruda, NYM (NVV) sıva altı/üstü, NYY toprak altı ve besleme, N2XH halojensiz iç besleme, TTR (H05VV-F) seyyar, H07RN-F şantiye ve dış mekân seyyar.',
           'Renkler: L1 kahverengi, L2 siyah, L3 gri, N mavi, PE yeşil-sarı. Eski tesiste renge değil ölçüme güven.',
           'Akım taşıma kapasitesi döşeme yöntemine, yüklü iletken sayısına, ortam sıcaklığına ve gruplamaya bağlıdır: Iz = Iz,tablo · kt · kg.',
           'Seçim koşulu: Ib ≤ In ≤ Iz ve I2 ≤ 1,45 · Iz; gG sigortada In ≤ 0,9 · Iz.',
-          'Gerilim düşümü: tek faz 200·L·I·cos φ/(κ·A·U), üç faz 100·√3·L·I·cos φ/(κ·A·U); yaygın sınırlar aydınlatmada %3, diğerlerinde %5 civarı (güncel yönetmeliği kontrol et).',
+          'En küçük kesitler: aydınlatma sortisi 1,5 mm², **aydınlatma linyesi 2,5 mm²**, priz 2,5 mm², kolon 4 mm².',
+          'Gerilim düşümü: tek faz 200·L·I·cos φ/(κ·A·U), üç faz 100·√3·L·I·cos φ/(κ·A·U). Türkiye’de bağlayan sınır yönetmeliktedir: aydınlatma ve priz %1,5, motor %3; kolon payı bu toplamın içindedir.',
+          `2,5 mm² tek faz hatta %1,5 için güç × uzunluk ≤ ${flo(kwm1(2.5))} kW·m.`,
           'Kısa devre dayanımı: t = (k·S/I)²; Cu-PVC için k = 115.',
           'Toprak altı: uygun kablo, kum yatak, koruma, ikaz bandı, yeterli derinlik ve geçişlerde boru.',
           'Arızaların çoğu uçlarda olur: doğru soyma boyu, doğru pense, doğru tork, buat içinde klemensle ek.',
@@ -621,7 +809,8 @@ export default {
           { q: 'Tek fazlı bir devrede kaç yüklü iletken vardır, neden?', a: 'İki: faz ve nötr aynı akımı taşır. Koruma iletkeni normal çalışmada akım taşımadığı için sayılmaz.' },
           { q: 'B2 yönteminde 2,5 mm² kablonun tablo değeri 23 A. Aynı boruda 4 devre varsa ve ortam 30 °C ise Iz kaç olur?', a: `23 · 0,65 = ${fmt(23 * 0.65, 1)} A. 16 A sigortayla korunabilir ama 20 A ile korunamaz.` },
           { q: 'Bir kablonun üzerinde "NYY" yazıyor. Bu kabloyu nerede kullanabilirsin?', a: 'PVC yalıtımlı, PVC kılıflı 0,6/1 kV kablodur; toprak altı, dış mekân, besleme hatları ve kablo tavası için uygundur.' },
-          { q: `30 m uzunluğunda, 16 A taşıyan 2,5 mm² tek fazlı hatta gerilim düşümü yüzde kaç olur?`, a: `ΔU% = 200·30·16/(56·2,5·230) = ${fmt(du1(30, 16, 2.5), 2)} %.` },
+          { q: 'Aydınlatma linyesinde panodan buatlara ve buattan lambaya hangi kesit gider?', a: 'Linye (pano–buat, buat–buat) en az 2,5 mm², sorti (buat–lamba, buat–anahtar) en az 1,5 mm² bakır. Sigorta ince parçaya göre B10 seçilir.' },
+          { q: `30 m uzunluğunda, 16 A taşıyan 2,5 mm² tek fazlı hatta gerilim düşümü yüzde kaç olur?`, a: `ΔU% = 200·30·16/(56·2,5·230) = ${fmt(du1(30, 16, 2.5), 2)} %. Aydınlatma ya da priz devresiyse yönetmeliğin %1,5 sınırının iki katıdır; kesit en az ${nextSec((200 * 30 * 16) / (56 * LIM * 230))} mm² olmalı.` },
           { q: 'Mavi damarı faz olarak kullanabilir misin?', a: 'Nötr gerektirmeyen bir devrede (ör. üç fazlı motor) kullanılabilir; ama uçları faz rengiyle kalıcı olarak işaretlenmelidir. Yeşil-sarı damar ise hiçbir koşulda faz ya da nötr olamaz.' },
           { q: 'Halojensiz kablo ile yangına dayanıklı kablo arasındaki fark nedir?', a: 'Halojensiz kablo yanınca az ve korozif olmayan duman çıkarır ama devre kesilir. Yangına dayanıklı kablo belirli süre (ör. 90–180 dk) devreyi çalışır tutar; taşıyıcı sistemiyle birlikte kullanılmalıdır.' },
           { q: 'Bakır ve alüminyum iletkeni neden doğrudan birleştirmemelisin?', a: 'Nemde galvanik korozyon oluşur, alüminyum oksitlenir ve soğuk akar; temas direnci artar, bağlantı ısınır. Bimetal pabuç ya da Al/Cu onaylı klemens kullanılır.' },
@@ -629,5 +818,23 @@ export default {
         ] },
       ],
     },
+  ],
+  quiz: [
+    { q: 'Konutta aydınlatma linyesinin (panodan buatlara giden hat) en küçük bakır kesiti kaç mm²’dir?', o: ['1 mm²', '1,5 mm²', '2,5 mm²', '4 mm²'], a: 2, why: 'Yönetmelik aydınlatma linyesinde 2,5 mm², buattan lambaya inen sortide 1,5 mm² ister. İkisini karıştırıp linyeyi de 1,5 çekmek en sık hatadır.' },
+    { q: 'Elektrik İç Tesisleri Yönetmeliği’ne göre priz devresinde yapı bağlantı kutusundan prize kadar izin verilen gerilim düşümü nedir?', o: ['%1,5', '%3', '%5', '%8'], a: 0, why: 'Aydınlatma ve priz %1,5, motor %3. %3 ve %5, TS HD 60364-5-52’nin bilgi ekindeki daha geniş değerlerdir; projede bağlayan yönetmeliktir.' },
+    { q: `Tek fazlı, ${bt.lL} m uzunluğunda ${sNum(bt.lA)} mm² bakır hatta ${bt.lP} W dirençli yük var (κ = 56). Gerilim düşümü yüzde kaçtır?`, o: [`%${fmt(bt.l / 2, 2)}`, `%${fmt(bt.l * Math.sqrt(3), 2)}`, `%${fmt(bt.l * 2, 2)}`, `%${fmt(bt.l, 2)}`], a: 3, why: `200 · ${bt.lL} · ${bt.lP} / (56 · ${sNum(bt.lA)} · 230²) = %${fmt(bt.l, 2)}. Dönüş telini unutmak yarısını, 2·L ile 200’ü birlikte kullanmak iki katını verir.` },
+    { q: 'B2 yönteminde 2,5 mm² kablonun tablo değeri 23 A. Boruda 3 devre var (0,70), ortam 40 °C (0,87). Kablonun taşıyabileceği akım?', o: [`${fmt(23 * 0.7, 1)} A`, `${fmt(23 * 0.7 * 0.87, 1)} A`, `${fmt(23 * 0.87, 1)} A`, `${fmt(23 * (1 - 0.3 - 0.13), 1)} A`], a: 1, why: `Katsayılar çarpılır: 23 · 0,70 · 0,87 = ${fmt(23 * 0.7 * 0.87, 1)} A. Bu hat B16 ile korunamaz (In ≤ Iz sağlanmaz): 4 mm² gerekir.` },
+    { q: 'Kablo etiketi "H05VV-F 3G1,5". Bu kablo için hangisi doğrudur?', o: ['Yeraltına doğrudan gömülür', 'Sıva altında sabit tesisat kablosudur', 'Yeşil-sarı damarı yoktur', 'Cihaz ve uzatma kordonudur'], a: 3, why: 'H05: 300/500 V, VV: PVC yalıtım ve kılıf, F: kordon esnekliği, 3G: biri yeşil-sarı üç damar. Sabit tesisatta kullanılmaz.' },
+    { q: 'Priz linyesinde yük akımı 14 A, sigorta 16 A. Düzeltilmiş Iz hangi değer olursa kablo doğru seçilmiştir?', o: ['14,5 A', '15,8 A', '17,5 A', '13,9 A'], a: 2, why: 'Koşul Ib ≤ In ≤ Iz: 14 ≤ 16 ≤ Iz. Yalnız yük akımını (14 A) geçmek yetmez; kablo sigortanın akımını da taşımalıdır.' },
+    { q: 'Üç fazlı motor devresinde hat 60 m. Akım kapasitesi 4 mm² için yeterli, ama kolonla birlikte düşüm %3,4 çıktı. Ne yaparsın?', o: ['Kesiti büyütürüm', 'Sigortayı büyütürüm', 'Olduğu gibi bırakırım, %5’in altında', 'Nötr hattını kalınlaştırırım'], a: 0, why: 'Motor devresinde yönetmelik sınırı %3’tür. %5 standardın tavsiyesidir. Sigorta büyütmek düşümü değiştirmez, dengeli motorda nötrden akım geçmez.' },
+    { q: `${RULO} m ruloda "2,5 mm²" yazan som bakır damarın direnci 20 °C’de 0,95 Ω çıktı. Ne düşünürsün?`, o: ['Normaldir, 1 Ω’un altında', 'Kesit eksik, yaklaşık 1,9 mm²', 'Damar bir yerde kopuktur', 'Kablo 4 mm² olarak kullanılabilir'], a: 1, why: `Sınır ${fmt((RMAX[2.5] * RULO) / 1000, 3)} Ω. Gerçek kesit ≈ 100 / (56 · 0,95) = ${fmt(100 / (56 * 0.95), 2)} mm². Kopuk damar sonsuz gösterirdi.` },
+    { q: 'Mantolamalı dış duvarda, ısı yalıtımının içindeki boruda NYA çekiliyor. Akım tablosunda hangi yönteme bakılır?', o: ['C', 'E', 'D', 'A1'], a: 3, why: 'A1, ısı yalıtımlı duvardaki boru içindir ve en düşük değerleri verir. C yöntemi duvara doğrudan tutturulmuş kablodur; aynı kesitte %40’a yakın fazla akım gösterir.' },
+    { q: 'Alüminyum kolon kablosu bakır baraya nasıl bağlanır?', o: ['Bakır pabuç, sıkıca vidalanır', 'Bimetal pabuç, oksit önleyici gresle', 'Yüksük takılıp vidalı klemense girer', 'Tel kalaylanıp doğrudan cıvatalanır'], a: 1, why: 'Bimetal pabuç alüminyum-bakır temasını fabrikada çözer; gres oksitlenmeyi keser. Bakır pabuca giren alüminyum korozyona uğrar ve akar.' },
+    { q: 'Bahçe lambası için hat toprağa gömülecek. Hangi kablo doğrudan gömülmeye uygundur?', o: ['NYM 3×2,5', 'H05VV-F 3G2,5', 'NYY 3×2,5', 'H07V-U 3 tel'], a: 2, why: 'NYY 0,6/1 kV sağlam kılıflı yeraltı kablosudur. NYM nemde bozulur, kordon ve tek damar gömülemez. Kum yatağı ve ikaz bandı yine şarttır.' },
+    { q: 'Eski binada kahverengi, siyah ve gri üç tel gördün, etiket yok. Hangisi nötr?', o: ['Gri, eski standart böyledir', 'Siyah, kalan iki tel fazdır', 'Kahverengi, en koyu tel nötrdür', 'Renkten anlaşılmaz, ölçülür'], a: 3, why: 'Eski tesiste gri nötr olabilir, yeni renk düzeninde L3’tür; ezber burada çarpar. Karar ölçümle verilir; sonra uçlar doğru renkle işaretlenir.' },
+    { q: 'Bir fazlı aydınlatma linyesine en çok kaç sorti bağlanabilir?', o: ['9', '7', '12', '15'], a: 0, why: 'Yönetmelik bir fazlı aydınlatma linyesinde 9, priz linyesinde 7 sorti sınırı koyar. Fazlası için yeni linye açılır.' },
+    { q: `2,5 mm² linyede %1,5 için güç × uzunluk sınırı ${flo(kwm1(2.5))} kW·m. 3 kW’lık termosifon panodan 25 m uzakta. Karar?`, o: ['2,5 mm² yeter, 25 m kısa bir hattır', '4 mm² gerekir', '1,5 mm² yeter, dirençli yük', 'Üç faz çekmek zorunludur'], a: 1, why: `3 · 25 = 75 kW·m > ${flo(kwm1(2.5))}. 4 mm² için sınır ${flo(kwm1(4))} kW·m: uygun (kolon payı %0,2’yi geçmiyorsa). Akım taşıma tek başına bunu göstermezdi.` },
+    { q: 'Buatta iki kabloyu eklemenin doğru yolu hangisi?', o: ['Telleri büküp izole bantla sarmak', 'Ucu lehimleyip sıva içine gömmek', 'Uygun klemensle, kapağı açılabilir buatta', 'Büküp makaron geçirip boruda bırakmak'], a: 2, why: 'Ek her zaman klemensle ve erişilebilir kutuda yapılır. Bant kurur, sıva ya da boru içindeki ek bulunamaz ve bakımı yapılamaz.' },
+    { q: 'Isıtıcıyı makaraya sarılı uzatma kablosuyla çalıştırmak neden tehlikelidir?', o: ['Sarılı kablo soğuyamaz, yalıtımı erir', 'Makara bobin gibi gerilimi yükseltir', 'Kablo uzadıkça sigorta değeri büyür', 'Kaçak akım rölesi sarılı kabloyu görmez'], a: 0, why: 'Üst üste sarılı kablo en ağır gruplama durumudur; taşıyabileceği akım yarıdan aza iner. Makara tamamen açılır ya da daha kalın kablo kullanılır.' },
   ],
 };

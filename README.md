@@ -45,7 +45,7 @@ Listelerdeki her satır ve kartın görseli, uygulamanın kendi 3B modellerinden
 | Cihazlar | 32 cihazın her biri için ayrı 3B model |
 | Tamir | 3B tamir tezgâhından, arızayı gösteren kare |
 | Dersler ve Sorular | 32 seviyenin kapağı |
-| El Kitabı | 17 bölümün kapağı |
+| El Kitabı | 21 bölümün kapağı, Malzeme tanıma sayfasında 89 alet ve malzeme |
 | Araçlar | 8 aracın kapağı |
 
 - **Dosyalar:** `src/assets/menu/*.webp` (≈ 4 MB). Saydam zeminlidir, koyu ve açık temada aynı dosya kullanılır; yalnız ekranda görününce yüklenir.
@@ -175,11 +175,24 @@ Sol menüdeki **Soru Bankası** sekmesi, derslerle aynı sırada ilerleyen çöz
 
 Sol menüdeki **El Kitabı** sekmesi, sahada elektrik işlerini anlatan bir başvuru kitabıdır: uygulamada ne yapılır, nasıl yapılır, nelere dikkat edilir.
 
-- **17 bölüm, 153 kısım, yaklaşık 93 bin kelime:** iş güvenliği ve ilk yardım; el aletleri ve ölçü aletleri; sahada temel elektrik; kablolar ve kesit seçimi; sigortalar, kaçak akım ve aşırı gerilim koruması; topraklama ve eşpotansiyel; konut iç tesisatı (projeden teslime); anahtar, priz ve aydınlatma bağlantıları; dağıtım panosu; üç faz, motorlar ve kumanda; aydınlatma; ölçüm, test ve devreye alma; arıza bulma; özel yerler (banyo, dış mekân, güneş enerjisi, elektrikli araç şarjı, jeneratör/UPS); zayıf akım; mevzuat ve iş yönetimi; hızlı başvuru tabloları.
-- **94 şekil:** renkli iletkenli bağlantı şemaları (faz kahverengi, nötr mavi, toprak yeşil-sarı), kumanda devreleri, akış şemaları ve grafikler.
-- **149 tablo, 86 çözümlü örnek, 19 canlı hesap aracı:** kesit, gerilim düşümü, güç-akım, motor akımı, kompanzasyon, topraklama direnci, lümen yöntemi, nötr kopması.
-- Her bölümün sonunda özet ve cevaplı "kendini sına" soruları var.
+- **21 bölüm, 215 kısım, yaklaşık 130 bin kelime:** iş güvenliği ve ilk yardım; el aletleri ve ölçü aletleri; sahada temel elektrik; kablolar ve kesit seçimi; sigortalar, kaçak akım ve aşırı gerilim koruması; topraklama ve eşpotansiyel; konut iç tesisatı (projeden teslime); anahtar, priz ve aydınlatma bağlantıları; adım adım uygulamalar; cihaz bağlantıları (ocak, klima, kombi, hidrofor, panjur…); dağıtım panosu; üç faz, motorlar ve kumanda; otomasyon ve PLC'ye giriş; sanayi tesisatı; aydınlatma; ölçüm, test ve devreye alma; arıza bulma; özel yerler (banyo, dış mekân, güneş enerjisi, elektrikli araç şarjı, jeneratör/UPS); zayıf akım; mevzuat ve iş yönetimi; hızlı başvuru tabloları.
+- **Şekil, tablo ve örnek:** 173 şekil (faz kahverengi, nötr mavi, toprak yeşil-sarı), 290 tablo, 132 çözümlü örnek, 56 işaretlenebilir kontrol listesi.
+- Her bölümün sonunda özet, cevaplı "kendini sına" soruları ve açıklamalı bir bölüm sınavı var (toplam 340 soru).
+- **İlerleme:** okunan kısımlar, sınav puanı, yıldızla konan yer imi, kısım notları ve kontrol listelerindeki işaretler bu cihazda saklanır (`devre3b.handbook`). Kitabın girişinde "Kaldığın yer" düğmesi çıkar.
 - Tüm kitapta arama yapılabilir (Türkçe karakterlerle ya da onlarsız). Bölümler açılınca yüklenir; açılış süresini etkilemez.
+
+Kitabın girişindeki altı araç:
+
+| Araç | Ne yapar |
+|---|---|
+| **Canlı şemalar** | 17 çalışan tesisat şeması: adi anahtar, komütatör, vavien, impuls röle, merdiven otomatı, PIR, panjur, gövde kaçağı ve RCD, nötr kopması, start-stop, ileri-geri, yıldız-üçgen, jeneratör transferi, kompanzasyon… Anahtara basılır, gerilim altındaki iletken parlar, multimetreyle iki uç ölçülür. **Arıza avı** devreye gizli bir arıza koyar; ölçerek bulunur. |
+| **Malzeme tanıma** | 89 alet ve malzemenin 3B resmi, nerede kullanıldığı ve resimden tanıma sınavı |
+| **Hesap araçları** | Bölümlerdeki 55 hesap aracı tek sayfada, aranabilir: kesit, gerilim düşümü, motor akımı, kompanzasyon, topraklama direnci, lümen yöntemi… |
+| **Ölçüm raporu** | Tesisat teslim ölçümleri (yalıtım, süreklilik, çevrim empedansı, kaçak akım rölesi, topraklama) girilir; her değer sınırıyla karşılaştırılır, sonuç PDF ya da Word olarak alınır |
+| **Usta sınavı** | Seçilen bölümlerden 20, 40 ya da 60 karışık soru, süreli ya da süresiz |
+| **Yer imleri ve notlar** | İşaretlenen kısımlar ve yazılan notlar |
+
+Canlı şemalar `src/handbook/live/` klasöründedir: 50 Hz'de karmaşık sayılarla düğüm analizi yapan küçük bir çözücü (`engine.js`), parça davranışları (`parts.js`) ve sahneler (`scenes.js`). Ölçüm raporunun sınır hesapları `src/handbook/measure.js` dosyasındadır.
 
 Kitap bilgi ve eğitim içindir. Yasal ayrıntılarda madde numarası verilmez; uygulamada yürürlükteki yönetmelik ve standartlar esas alınır, şebekeye bağlı işleri yetkili kişiler yapar.
 
@@ -875,7 +888,7 @@ npm run dist:win:nowine  # Wine olmadan Linux'ta derleme (exe dosya ikonu varsay
 | `src/safety.js` | Güvenlik modu: tehlike analizi |
 | `src/sensors/map.js`, `src/ui/phone-sensors.js` | Telefon sensörü dönüşümleri (eğim, dB, lüks, NMEA) ve sensör yöneticisi |
 | `src/render-quality.js` | Görüntü kalitesi seviyeleri |
-| `src/handbook/` | Elektrikçinin El Kitabı: bölüm listesi, bölüm içerikleri (`ch-*.js`), tesisat şeması çizim yardımcıları |
+| `src/handbook/` | Elektrikçinin El Kitabı: bölüm listesi, bölüm içerikleri (`ch-*.js`), canlı şemalar (`live/`), malzeme listesi (`gallery.js`), ölçüm raporu (`measure.js`), tesisat şeması çizim yardımcıları |
 | `src/repair/` | Tamir Atölyesi: arıza listesi, anlatımlar (`f-*.js`), 3B tezgâh kartları (`boards.js`) ve adım senaryoları (`scenes.js`); tezgâh `src/ui/repair-sim.js`, panel `src/ui/repair-panel.js` |
 | `src/schematic/` | Mühendislik şeması: semboller (IEC/ANSI), yerleşim ve yönlendirme, SVG çizimi, çerçeve ve antet |
 | `src/ui/` | Malzeme kütüphanesi, kod düzenleyici, komut paleti, ses, 2B şema, osiloskop/seri çizici, dersler, geri al, Bode, arıza oyunu |

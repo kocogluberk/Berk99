@@ -1,5 +1,5 @@
 // Elektrikçinin El Kitabı — Topraklama ve eşpotansiyel
-import { svg, wire, text, small, earth, trafo, legend } from './draw.js';
+import { svg, wire, dot, text, small, box, earth, trafo, legend } from './draw.js';
 import { plot } from '../lessons/kit.js';
 const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
 
@@ -31,6 +31,19 @@ t2.rs = stripApprox(t2.rho, t2.strip);
 const t4 = { In: 16 };
 t4.zsB = 230 / (5 * t4.In);
 t4.zsC = 230 / (10 * t4.In);
+
+// TT'de gövde kaçağı: gövde gerilimi = U0 · RA / (RA + RB)
+const RB = 2;
+const vTT = (ra, rb = RB) => (230 * ra) / (ra + rb);
+const t5 = { ra: 85 };
+t5.I = 230 / (t5.ra + RB);
+t5.V = vTT(t5.ra);
+t5.ra50 = (UL * RB) / (230 - UL); // gövdeyi RCD'siz 50 V'ta tutacak RA
+
+// Wenner (4 kazık) özdirenç ölçümü: ρ = 2π · a · R
+const wen = (a, R) => 2 * Math.PI * a * R;
+const w1 = { a: 2, R: 11.9 };
+w1.rho = wen(w1.a, w1.R);
 
 // Temel topraklaması örneği
 const tf = { rho: 100, A: 120 };
@@ -72,12 +85,11 @@ const fig1 = svg(
     `<rect class="sk-s" x="360" y="80" width="80" height="50" rx="4"/>`,
     small(400, 108, 'metal gövde'),
     `<path class="sk-a" d="M400 70 L420 84"/>`,
-    wire('PE', [[440, 110], [470, 110]]),
-    small(474, 104, 'PE', 'start'),
+    wire('PE', [[440, 110], [470, 110], [470, 34], [270, 34]]),
+    small(300, 44, 'PE, kaynağa döner', 'start'),
     small(400, 150, 'büyük arıza akımı PE’den döner'),
     small(400, 162, 'sigorta ya da RCD hızla açar'),
     small(400, 174, 'gövde gerilimi kısa sürer'),
-    earth(470, 110),
   ].join(''),
   500,
   226,
@@ -129,7 +141,7 @@ const sys = (y, title, kind) => {
   }
   if (kind === 'IT') {
     s += wire('L2', [[SRC + 20, yN], [470, yN]]);
-    s += `<path class="sk-s hb-dash" d="M${SRC} ${yN + 3} V${yN + 10}"/><rect class="sk-s" x="${SRC - 6}" y="${yN + 10}" width="12" height="18"/><path class="sk-s" d="M${SRC} ${yN + 28} V${yP + 2}"/>` + earth(SRC, yP + 2);
+    s += `<path class="sk-s hb-dash" d="M${SRC} ${yN + 3} V${yN + 7}"/><rect class="sk-s" x="${SRC - 6}" y="${yN + 7}" width="12" height="11"/><path class="sk-s" d="M${SRC} ${yN + 18} V${yP + 2}"/>` + earth(SRC, yP + 2);
     s += small(SRC + 16, yP + 4, 'yalıtılmış ya da yüksek Z', 'start');
     s += wire('PE', [[400, yN + 30], [370, yN + 30], [370, yP + 6]]);
     s += earth(370, yP + 6);
@@ -237,6 +249,58 @@ const fig7 = svg(
   246,
 );
 
+// TT'de RCD yoksa gövde gerilimi
+const figTT = plot({
+  series: [{ fn: (r) => vTT(r), color: '#f59e0b' }],
+  x0: 0, x1: 30, y0: 0, y1: 240,
+  ticksX: [0, 5, 10, 15, 20, 25, 30], ticksY: [0, 50, 100, 150, 200, 230],
+  hlines: [{ y: UL }],
+  marks: [2, 10, 20].map((r) => ({ x: r, y: vTT(r), label: `${fmt(vTT(r), 0)} V` })),
+  xlabel: 'Evin toprak direnci RA (Ω), işletme topraklaması RB = 2 Ω', ylabel: 'Gövde gerilimi (V)', w: 470, h: 220,
+});
+
+// PE dağıtımı: zincir (yanlış) ve ortak klemens (doğru)
+const figChain = (() => {
+  const half = (x0, bad) => {
+    let s = text(x0 + 120, 18, bad ? 'YANLIŞ: zincir' : 'DOĞRU: buatta ortak klemens');
+    const xs = [40, 120, 200];
+    if (bad) {
+      s += wire('PE', [[x0 + 1, 108], [x0 + 15, 108]]);
+      xs.forEach((dx, i) => {
+        const x = x0 + dx;
+        s += `<rect class="${i === 1 ? 'sk-s hb-dash' : 'sk-s'}" x="${x - 25}" y="76" width="50" height="44" rx="4"/>` + small(x, 70, `cihaz ${i + 1}`);
+        if (i < 2) s += i === 0 ? wire('PE', [[x + 25, 108], [x + 55, 108]]) : `<path class="sk-s hb-dash" d="M${x + 25} 108 H${x + 55}"/>`;
+      });
+      s += small(x0 + 120, 100, 'söküldü') + `<path class="sk-a" d="M${x0 + 154} 101 l12 14 M${x0 + 166} 101 l-12 14"/>`;
+      s += small(x0 + 120, 142, 'Cihaz 2 sökülünce') + small(x0 + 120, 154, 'cihaz 3 topraksız kalır.');
+    } else {
+      s += wire('PE', [[x0 + 4, 46], [x0 + 200, 46]]);
+      xs.forEach((dx, i) => {
+        const x = x0 + dx;
+        s += dot(x, 46) + `<circle class="sk-s" style="stroke-width:1" cx="${x}" cy="46" r="9"/>`;
+        s += `<rect class="${i === 1 ? 'sk-s hb-dash' : 'sk-s'}" x="${x - 26}" y="86" width="52" height="34" rx="4"/>`;
+        s += i === 1 ? small(x, 106, 'söküldü') : wire('PE', [[x, 55], [x, 86]]) + small(x, 106, `cihaz ${i + 1}`);
+      });
+      s += small(x0 + 120, 142, 'Her cihaz ucunu buattan alır;') + small(x0 + 120, 154, 'biri sökülse de ötekiler toprakta kalır.');
+    }
+    return s;
+  };
+  return svg(half(4, false) + half(254, true), 498, 164);
+})();
+
+// Wenner yöntemi: eşit aralıklı dört kazık
+const figWenner = (() => {
+  let s = `<path class="sk-s" d="M10 92 H490"/>`;
+  s += box(190, 14, 120, 36) + text(250, 30, 'Ölçer') + small(250, 43, 'C1  P1  P2  C2');
+  const xs = [70, 190, 310, 430];
+  xs.forEach((x, i) => { s += `<path class="w-L3" d="M${x} 92 V124"/>` + small(x, 138, ['C1 (akım)', 'P1 (gerilim)', 'P2 (gerilim)', 'C2 (akım)'][i]); });
+  s += `<path class="sk-s" d="M206 50 V62 H70 V92 M232 50 V74 H190 V92 M268 50 V74 H310 V92 M294 50 V62 H430 V92"/>`;
+  s += `<path class="sk-s hb-dash" d="M70 156 H430 M70 150 V162 M190 150 V162 M310 150 V162 M430 150 V162"/>`;
+  s += [130, 250, 370].map((x) => text(x, 174, 'a')).join('');
+  s += small(250, 192, 'Kazıklar aynı çizgide, aralar eşit; çakma derinliği a’nın yirmide birini geçmesin.');
+  return svg(s, 500, 200);
+})();
+
 // ---------------------------------------------------------------- tablolar
 const rhoRows = [
   ['Bataklık, turbalık', '≈ 30', 'çok iyi'],
@@ -264,9 +328,14 @@ export default {
       title: 'Neden topraklama?',
       blocks: [
         { p: 'Topraklama, elektrik tesisatının görünmeyen ama en hayati parçasıdır. Lambalar yanar, prizler çalışır; topraklama hattı yıllarca hiçbir iş yapmıyor gibi durur. Ta ki bir çamaşır makinesinin rezistansı gövdeye kaçana, bir su ısıtıcısının kablosu ezilene kadar. O anda topraklama, arıza akımına güvenli bir dönüş yolu sağlar ve koruma elemanının açmasını mümkün kılar. Topraklama yoksa o yolu insan vücudu oluşturur.' },
+        { p: 'Önce malzemeyi tanı: kazık, şerit, klemens ve ana topraklama barası sahada böyle görünür.' },
+        { gallery: 'topraklama' },
         { h: 'Dokunma gerilimi ve arıza akımının yolu' },
-        { p: 'Bir cihazın metal gövdesine faz iletkeni değdiğinde gövde gerilim kazanır. Bu gövdeye dokunan ve ayakları yerde olan bir insanın el ile ayak arasındaki gerilime **dokunma gerilimi** denir. Normal kuru ortamda sürekli olarak katlanılabilecek dokunma gerilimi sınırı yaygın olarak **50 V AC** kabul edilir (ıslak ve özel ortamlarda daha düşük). Koruma iletkeni gövdeyi kaynağa ya da toprağa düşük dirençle bağladığında iki şey olur: arıza akımı büyük olur ve koruma elemanı hızla açar; açana kadar geçen kısa sürede de gövde gerilimi sınırlı kalır.' },
-        { fig: fig1, caption: 'Solda koruma iletkeni yok: arıza akımı insan vücudu üzerinden toprağa geçer, sigorta açacak kadar büyük değildir. Sağda gövde PE ile bağlı: büyük arıza akımı PE üzerinden döner, koruma elemanı hızla açar.' },
+        { p: 'Bir cihazın metal gövdesine faz iletkeni değdiğinde gövde gerilim kazanır. Bu gövdeye dokunan ve ayakları yerde olan bir insanın el ile ayak arasındaki gerilime **dokunma gerilimi** denir. Normal kuru ortamda sürekli olarak katlanılabilecek dokunma gerilimi sınırı yaygın olarak **50 V AC** kabul edilir (ıslak ve özel ortamlarda daha düşük; örneğin 25 V). Koruma iletkeni gövdeyi kaynağa ya da toprağa düşük dirençle bağladığında iki şey olur: arıza akımı büyük olur ve koruma elemanı hızla açar; açana kadar geçen kısa sürede de gövde gerilimi sınırlı kalır.' },
+        { fig: fig1, caption: 'Solda koruma iletkeni yok: arıza akımı insan vücudu üzerinden toprağa geçer, sigorta açacak kadar büyük değildir. Sağda gövde PE ile bağlı: büyük arıza akımı PE üzerinden kaynağa döner, koruma elemanı hızla açar.' },
+        { p: 'Aynı devreyi şimdi kendin dene: gövdeye faz değdir, sonra sırayla toprak hattını ve kaçak akım rölesini çıkar; gövdenin gerilimine ve hangi elemanın açtığına bak.' },
+        { live: 'govde-kacagi' },
+        { box: 'note', text: 'Sık bir yanlış: "Topraklama kaçağı toprağa akıtır, biter." TN sistemde arıza akımının hemen hemen tamamı topraktan değil, **PE iletkeninden trafoya** döner. Bu yüzden prizin toprak ucu, bahçeye çakılmış bir kazığa değil, panonun PE barasına kesintisiz bağlı olmalıdır.' },
         { list: [
           '**Koruma topraklaması:** cihaz gövdelerinin koruma iletkeni (PE) ile topraklanmış noktaya bağlanması. Amaç insanı korumaktır.',
           '**İşletme topraklaması:** trafonun yıldız noktasının (nötrünün) topraklanması. Dağıtım şirketinin sorumluluğundadır; şebekenin toprağa göre kararlı kalmasını sağlar.',
@@ -279,7 +348,7 @@ export default {
           ['Dağıtım devreleri ve > 32 A son devreler', '5 s', '1 s'],
         ] } },
         { box: 'note', text: 'Tablodaki süreler TS HD 60364-4-41 tabanlı yaygın değerlerdir. Tesisatına uygulanacak kesin koşulları Elektrik Tesislerinde Topraklamalar Yönetmeliği’nin ve Elektrik İç Tesisleri Yönetmeliği’nin güncel sürümünden kontrol et.' },
-        { box: 'warn', text: 'Topraklama iletkenine, ana topraklama barasına ya da topraklama elektrotuna yapılan işler, tesis enerjiliyken tehlikeli olabilir: arıza sırasında bu iletkenlerde de gerilim oluşur. Ana toprak bağlantısını sökmeden önce tesisin enerjisini kes ya da ölçüm için geçici paralel bağlantı yap. Sayaç öncesi ve bina girişi bağlantıları yetkili kişi işidir.' },
+        { box: 'warn', text: 'Topraklama iletkenine, ana topraklama barasına ya da topraklama elektrotuna yapılan işler, tesis enerjiliyken tehlikeli olabilir: arıza sırasında bu iletkenlerde de gerilim oluşur. Ana toprak bağlantısını sökmeden önce **bütün tesisin** enerjisini kes; bağlantı geri takılıp sıkılmadan enerji verme. Fırtınada bu bağlantılara dokunma. Sayaç öncesi ve bina girişi bağlantıları yetkili kişi işidir.' },
       ],
     },
     {
@@ -326,6 +395,15 @@ export default {
       blocks: [
         { p: 'Toprak elektrotu, tesisi fiziksel olarak toprağa bağlayan metal parçadır. İyi bir elektrot geniş yüzeyle toprağa temas eder, korozyona dayanır, mekanik olarak sağlamdır ve ölçülebilir, bakımı yapılabilir bir bağlantı noktasıyla panoya bağlanır.' },
         { fig: fig4, caption: 'Başlıca elektrot türleri: beton temele gömülü temel topraklaması (filizle dışarı alınır), düşey çubuk (kazık) elektrot ve yatay şerit/halka elektrot.' },
+        { h: 'Kaç ohm olmalı?' },
+        { p: 'Müşteri de denetçi de hep aynı soruyu sorar. Tek bir "doğru ohm" yoktur; istenen değer, topraklamanın **ne iş yaptığına** bağlıdır.' },
+        { table: { head: ['Yer', 'Aranan koşul', 'Pratikte'], rows: [
+          ['TN sistemde ev, iş yeri', 'elektrot direnci değil, çevrim empedansı: Zs · Ia ≤ 230 V', 'temel topraklaması zaten birkaç ohm çıkar; asıl prizdeki Zs’ye bak'],
+          ['TT sistemde ev', 'RA · IΔn ≤ 50 V', '30 mA için 1667 Ω yeterli görünür, ama kuraklıkta büyür; hedef onlarca ohm ya da altı'],
+          ['Yıldırımlık', 'standart 10 Ω’un altını tavsiye eder', 'kısa ve düz iniş, halka elektrot dirençten daha önemlidir'],
+          ['Trafonun işletme topraklaması', 'dağıtım şirketinin değeri; yaygın istek 2 Ω’un altı', 'senin işin değil, ölçme ve sökme'],
+          ['Jeneratör, haberleşme, asansör', 'proje ve üretici ne yazıyorsa', 'ayrı kazık çakıp bırakma; ana baraya bağla'],
+        ] } },
         { h: 'Temel topraklaması' },
         { p: 'Yeni binalarda en iyi ve en ekonomik çözümdür. Bina temelinin betonuna, temel boyunca kapalı bir halka oluşturacak şekilde **galvanizli çelik şerit** (yaygın olarak 30×3,5 mm) ya da yuvarlak çelik iletken yerleştirilir. Beton nemi tuttuğu ve çok geniş bir yüzeyle toprağa değdiği için direnci düşüktür, korozyona karşı da korunur.' },
         { steps: [
@@ -335,6 +413,16 @@ export default {
           'Beton dökülmeden önce sürekliliği ölç ve fotoğrafla belgele; döküldükten sonra hata düzeltilemez.',
           'Bodrumda su yalıtımı (bohçalama) varsa temel topraklaması yalıtımın içinde kalır ve toprakla temasını kaybeder; bu durumda yalıtımın dışında, temel altında ayrı bir halka elektrot projeye göre eklenir.',
         ] },
+        { checklist: { id: 'topraklama-beton-oncesi', title: 'Beton dökülmeden önce', items: [
+          'Şerit temel boyunca kapalı halka yapıyor',
+          'Şerit dik duruyor, altında ve yanında beton için boşluk var',
+          'Yaklaşık her 2 m’de donatıya bağlandı',
+          'Ekler klemens ya da kaynak; bağ teliyle bırakılmış ek yok',
+          'Filizler ana bara, asansör, kazan dairesi ve yıldırımlık inişlerine denk geliyor',
+          'Bohçalama varsa dışarıda ayrı halka elektrot döşendi',
+          'Filizler arasında süreklilik ölçüldü ve yazıldı',
+          'Metreyle birlikte fotoğraf çekildi, yapı denetimine haber verildi',
+        ] } },
         { h: 'Çubuk (kazık) elektrot' },
         { p: 'Mevcut binalarda ya da ek elektrot gerektiğinde kullanılır. Bakır kaplı çelik ya da galvanizli çelik çubuklar, genellikle 1,5–3 m boyunda, gerekirse eklenerek daha derine çakılır. Toprak direnci derinlikle çoğunlukla azalır (nemli katmanlara ulaşılır), bu yüzden tek uzun kazık çoğu zaman iki kısa kazıktan iyidir. Kazık başına ölçüm yapılabilen bir **muayene kutusu** konur.' },
         { h: 'Şerit ve levha elektrot' },
@@ -342,6 +430,15 @@ export default {
         { h: 'Toprak özdirenci' },
         { p: 'Elektrot direncini belirleyen en önemli etken **toprak özdirencidir** (ρ, Ω·m). Nem, tuzluluk, sıcaklık ve toprak türüne göre büyük ölçüde değişir; aynı arsada mevsime göre iki-üç kat fark görülebilir. Donmuş ve kurumuş toprakta özdirenç keskin biçimde artar; bu yüzden elektrotlar don derinliğinin altına inmelidir.' },
         { table: { head: ['Toprak türü', 'Tipik özdirenç ρ (Ω·m)', 'Topraklama için'], rows: rhoRows } },
+        { h: 'Özdirenci sahada ölç: dört kazık (Wenner)' },
+        { p: 'Tablo yalnız fikir verir; aynı mahallede iki arsa üç kat farklı çıkabilir. Kazık siparişi vermeden önce özdirenci dört uçlu toprak ölçerle ölç. Kazıkları eşit aralıkla (a) çak; ölçüm, yaklaşık a derinliğine kadar olan toprağı temsil eder. 2 m’lik kazık çakacaksan a = 2 m al, sonra a = 4 m ile tekrarla: değer düşüyorsa derine inmek kazandırır.' },
+        { fig: figWenner, caption: 'Wenner yöntemi: dıştaki iki kazıktan akım verilir, içteki ikisi arasında gerilim ölçülür. Ölçer R’yi gösterir, özdirenci sen hesaplarsın.' },
+        { formula: 'ρ = 2 · π · a · R', where: 'a: kazıklar arası uzaklık (m), R: ölçerin gösterdiği direnç (Ω), ρ: ortalama özdirenç (Ω·m).' },
+        { example: { title: 'Ölçümden kazık sayısına', q: `Arsada a = ${w1.a} m ile R = ${fmt(w1.R, 1)} Ω okudun. ${t2.L} m’lik tek kazık kaç ohm verir?`, given: [`a = ${w1.a} m`, `R = ${fmt(w1.R, 1)} Ω`, `L = ${t2.L} m`], steps: [
+          `ρ = 2 · π · ${w1.a} · ${fmt(w1.R, 1)} = **${fmt(w1.rho, 0)} Ω·m**: tabloda kumlu killi toprağa denk gelir.`,
+          `Tek kazık: R1 ≈ ρ / L = ${fmt(w1.rho, 0)} / ${t2.L} = **${fmt(w1.rho / t2.L, 0)} Ω**.`,
+          `TT’de 30 mA röleyle bu değer koşulu sağlar (≤ ${fmt(t1.ra30, 0)} Ω). Projede ${t2.Rh} Ω isteniyorsa tek kazık yetmez; aşağıdaki örneğe bak.`,
+        ], result: `Özdirenç ${fmt(w1.rho, 0)} Ω·m, tek kazık yaklaşık ${fmt(w1.rho / t2.L, 0)} Ω.` } },
         { h: 'Yaklaşık direnç formülleri' },
         { p: 'Aşağıdaki formüller **kaba tahmin** içindir: tek düze toprak, tek elektrot ve ideal koşullar varsayılır. Ön boyutlandırmada, kaç kazık gerekeceğini kestirmede işe yarar; gerçek değer **mutlaka ölçülür**.' },
         { table: { head: ['Elektrot', 'Yaklaşık formül', 'Örnek'], rows: elRows } },
@@ -358,6 +455,19 @@ export default {
           ],
           result: `Yaklaşık ${t2.n} kazık gerekir (aralıklı, şeritle birbirine bağlı); ${t2.strip} m’lik şerit tek başına yaklaşık ${fmt(t2.rs, 1)} Ω verir. Bu kadar çok kazık gerekiyorsa şerit/halka elektrot ya da daha derin kazık daha ekonomiktir. Sonuç her durumda ölçümle doğrulanır.`,
         } },
+        { calc: { title: 'Kaç kazık çakacağım?', inputs: [
+          { k: 'a', label: 'Wenner kazık aralığı a', v: 2, unit: 'm' },
+          { k: 'R', label: 'Ölçerin gösterdiği R', v: 11.9, unit: 'Ω' },
+          { k: 'L', label: 'Çakılacak kazığın boyu', v: 2, unit: 'm' },
+          { k: 'h', label: 'Projede istenen direnç', v: 20, unit: 'Ω' },
+        ], out: ({ a, R, L, h }) => {
+          if (!(a > 0) || !(R > 0) || !(L > 0) || !(h > 0)) return 'Bütün değerler sıfırdan büyük olmalı.';
+          const rho = wen(a, R);
+          const r1 = rodExact(rho, L, 0.02);
+          const n = r1 <= h ? 1 : Math.ceil(r1 / (0.8 * h));
+          const s = (2 * rho) / h;
+          return `Özdirenç ≈ **${fmt(rho, 0)} Ω·m**; tek kazık (20 mm çap) ≈ ${fmt(r1, 0)} Ω.\nGereken: **${n} kazık**${n > 1 ? `, aralarında en az ${fmt(2 * L, 1)} m (kullanım katsayısı 0,8 alındı)` : ''}. Aynı işi yaklaşık ${fmt(s, 0)} m yatay şerit de görür.\n${n > 6 ? 'Bu kadar kazık yerine daha derin kazık ya da halka şerit düşün. ' : ''}Ön hesaptır; bitince ölç.`;
+        } } },
         { box: 'mistake', text: 'Toprak direncini düşürmek için kazığın çevresine tuz ya da kimyasal dökmek. Etki geçicidir, yağmurla yıkanır ve elektrotu hızla aşındırır. Direnç yüksekse elektrotu derinleştir, kazık sayısını artır ya da şerit ekle; gerekirse üreticisinin önerdiği kalıcı iletken dolgu malzemeleri kullanılır.' },
         { box: 'tip', text: 'Kazıkları muayene kutusu içinde bitir ve bağlantıyı ölçüm klemensiyle yap. Yıllar sonra gelen elektrikçi, bağlantıyı söküp kazığı tek başına ölçebilmelidir.' },
       ],
@@ -382,6 +492,14 @@ export default {
           ],
           result: `30 mA için azami ${fmt(t1.ra30, 0)} Ω, 300 mA için azami ${fmt(t1.ra300, 0)} Ω. 85 Ω koşulu sağlar; yine de projede istenen hedef değer ve kuru mevsim koşulu dikkate alınmalıdır.`,
         } },
+        { h: 'TT’de röle olmazsa ne olur?' },
+        { p: `"Topraklamam iyi, röleye gerek yok" sözünün hesabı: ev direnci RA ile trafonun işletme topraklaması RB seri bağlıdır, 230 V ikisi arasında dirençleri oranında paylaşılır. RB çok küçük olduğundan gerilimin neredeyse tamamı **evin gövdelerinde** kalır. Gövdeyi yalnız topraklamayla 50 V’un altında tutmak için RA’nın ${fmt(t5.ra50, 2)} Ω’dan küçük olması gerekirdi; bir evde bu mümkün değildir.` },
+        { fig: figTT, caption: 'Kesikli çizgi 50 V sınırı. Toprak direnci 2 Ω gibi çok iyi bir değerde bile gövde 115 V’ta kalır; TT’de insanı koruyan toprağın kendisi değil, onunla birlikte çalışan kaçak akım rölesidir.' },
+        { example: { title: 'Rölesiz TT evde gövde kaçağı', q: `RA = ${t5.ra} Ω, RB = ${RB} Ω, priz hattı B16, kaçak akım rölesi yok. Çamaşır makinesinin gövdesine faz değdi. Ne olur? 30 mA röle olsaydı?`, given: [`RA = ${t5.ra} Ω`, `RB = ${RB} Ω`, 'U₀ = 230 V'], steps: [
+          `Arıza akımı: 230 / (${t5.ra} + ${RB}) = **${fmt(t5.I, 1)} A**. B16 bunu sıradan yük sanır, hiç açmaz.`,
+          `Gövde gerilimi: ${fmt(t5.I, 2)} · ${t5.ra} = **${fmt(t5.V, 0)} V**, saatlerce.`,
+          `30 mA röle varsa: ${fmt(t5.I * 1000, 0)} mA, 5 · IΔn = 150 mA’in çok üstünde; röle 40 ms içinde açar.`,
+        ], result: `Rölesiz TT evde topraklı gövde ${fmt(t5.V, 0)} V’ta kalır ve sigorta susar. Röleyle aynı arıza 40 ms sürer.` } },
         { box: 'warn', text: 'TT sistemde koruma tamamen kaçak akım rölesine dayanır. RCD arızalanırsa ya da iptal edilirse, gövdesine faz kaçan bir cihaz saatlerce 100 V’un üstünde gerilimde kalabilir ve sigorta bunu görmez. TT tesiste RCD testi her zamankinden daha önemlidir.' },
         { h: 'TN sistemde koşul: çevrim empedansı' },
         { p: 'TN sistemde arıza akımı faz iletkeni, arıza noktası, koruma iletkeni ve kaynak üzerinden döner. Bu yolun toplam empedansına **arıza çevrim empedansı (Zs)** denir. Koruma elemanının gereken sürede açması için:' },
@@ -398,6 +516,25 @@ export default {
           ],
           result: `B${t4.In} uygun, C${t4.In} uygun değil. Devre C eğrisi gerektiriyorsa kesit büyütülerek ya da hat kısaltılarak Zs düşürülmeli.`,
         } },
+        { calc: { title: 'Gövdeye faz değerse ne açar?', inputs: [
+          { k: 'sis', label: 'Sistem', v: 1, options: [[1, 'TN (Zs gir)'], [2, 'TT (RA gir)']] },
+          { k: 'z', label: 'TN’de Zs, TT’de RA', v: 1.2, unit: 'Ω' },
+          { k: 'k', label: 'Sigorta eğrisi', v: 5, options: [[5, 'B'], [10, 'C'], [20, 'D']] },
+          { k: 'In', label: 'Sigorta In', v: 16, unit: 'A' },
+          { k: 'rcd', label: 'Kaçak akım rölesi', v: 30, options: [[0, 'yok'], [30, '30 mA'], [300, '300 mA']] },
+        ], out: (v) => {
+          if (!(v.z > 0) || !(v.In > 0)) return 'Direnç ve sigorta değeri sıfırdan büyük olmalı.';
+          const tt = Number(v.sis) === 2;
+          const i = 230 / (tt ? v.z + RB : v.z);
+          const u = tt ? i * v.z : 115;
+          const mcbOk = i >= v.k * v.In;
+          const id = Number(v.rcd) / 1000;
+          const rcdOk = id > 0 && i >= id;
+          const n = id > 0 ? i / id : 0;
+          const sig = mcbOk ? '**anında açar**' : i > 1.45 * v.In ? 'ancak termikle, geç açar' : '**açmaz**, akımı sıradan yük sanır';
+          const rol = id > 0 ? (rcdOk ? `**açar** (en geç ${n >= 5 ? 40 : n >= 2 ? 150 : 300} ms)` : 'açmaz') : 'yok';
+          return `Arıza akımı ≈ **${fmt(i, 1)} A**; açılana kadar gövdede ≈ ${fmt(u, 0)} V${tt ? '' : ' (faz ve PE eşit kesitliyse gerilimin yarısı)'}.\nSigorta: ${sig}. Röle: ${rol}.\n${mcbOk || rcdOk ? (mcbOk ? 'Koşul sağlanıyor.' : 'Koruma yalnız röleye kalmış; test butonunu aksatma.') : 'TEHLİKE: gövde gerilimde kalır. Bu tesis böyle kullanılmaz.'}`;
+        } } },
         { p: 'Çevrim empedansı tesisat test cihazıyla prizde ya da dağıtım noktasında ölçülür (bkz. **Ölçüm, test ve devreye alma** bölümü). TT sistemde aynı ölçüm, RA + RB toplamının üst sınırı hakkında da fikir verir.' },
       ],
     },
@@ -429,7 +566,18 @@ export default {
           ['Ana eşpotansiyel bağlantı iletkeni', 'tesisteki en büyük PE kesitinin yarısı; en az 6 mm²', '25 mm² bakırdan büyüğü genellikle gerekmez'],
           ['Tamamlayıcı eşpotansiyel (gövde–gövde)', 'küçük olan PE kesitinden az değil', 'mekanik korumasızsa en az 4 mm²'],
           ['Tamamlayıcı eşpotansiyel (gövde–yabancı kısım)', 'PE kesitinin yarısı', 'korumalı 2,5 mm², korumasız 4 mm² altına inilmez'],
-          ['Topraklama iletkeni (elektrot–ATB)', 'toprak içinde korozyona karşı korumasızsa 25 mm² Cu / 50 mm² çelik', 'koruma ve döşeme koşuluna göre değişir; projeye bak'],
+          ['Topraklama iletkeni (elektrot–ATB)', 'toprak içinde korozyona karşı korumasızsa 25 mm² Cu / 50 mm² çelik; korozyona karşı korumalı, mekanik korumasızsa 16 mm²', 'koruma ve döşeme koşuluna göre değişir; projeye bak'],
+        ] } },
+        { checklist: { id: 'topraklama-atb-kontrol', title: 'Ana topraklama barası kontrolü', items: [
+          'Bara bulundu, önü açık, kapağı ya da kutusu sağlam',
+          'Elektrottan gelen iletken var ve ölçüm klemensi alet olmadan açılmıyor',
+          'Her iletken kendi vidasında; bir vidada iki uç yok',
+          'Su, gaz (bina tarafı) ve kalorifer boruları bağlı',
+          'Boru kelepçelerinde boya kazınmış, pas yok',
+          'Yıldırımlık topraklaması aynı baraya bağlı',
+          'Kesitler uygun: ana eşpotansiyel en az 6 mm²',
+          'Her ucun etiketi okunuyor',
+          'Panonun PE barasına süreklilik ölçüldü',
         ] } },
         { example: {
           title: 'PE kesiti seçimi',
@@ -443,6 +591,7 @@ export default {
           ],
           result: `PE: 4 mm² hat için 4 mm², 25 mm² hat için 16 mm², 70 mm² hat için 35 mm². Ana eşpotansiyel iletkeni 25 mm² bakır. Çok damarlı kablo kullanılıyorsa (ör. 4×70+35) kablo yapısının bu kesiti sağladığını kontrol et.`,
         } },
+        { fig: figChain, caption: 'Koruma iletkeni cihazların içinden geçerek dağıtılmaz. Ortadaki cihaz ya da priz sökülünce arkasındakiler topraksız kalır ve bunu kimse fark etmez.' },
         { box: 'mistake', text: 'PE iletkenini cihazdan cihaza "zincir" gibi geçirip bir cihazın klemensine iki uç bağlamak. O cihaz söküldüğünde arkasındaki tüm cihazların toprağı kopar. PE bağlantıları buat içinde klemensle birleştirilir; her cihaz kendi ucunu bu ortak noktadan alır.' },
         { box: 'warn', text: 'Koruma iletkeni üzerine **asla** anahtar, sigorta ya da açılabilir bir eleman konmaz. PE iletkeni hiçbir koşulda kesilmemelidir. (Ölçüm klemensi yalnız ölçüm amaçlıdır ve alet ile açılır.)' },
       ],
@@ -458,7 +607,7 @@ export default {
         { fig: fig6, caption: `P kazığının konumuna göre ölçülen direnç (yarı küre modeli, ρ = ${m3.rho} Ω·m, D = ${m3.D} m). Ölçülen değer %62 civarında gerçek dirence (${fmt(m3.Rt, 1)} Ω) eşit olur; %52 ve %72’de ölçülen değerler ${fmt(rMeas(52), 1)} Ω ve ${fmt(rMeas(72), 1)} Ω.` },
         { h: 'İş adımları' },
         { steps: [
-          'Ölçülecek elektrotu tesisattan ayır: ana topraklama barasındaki ölçüm klemensini aç. Bu sırada tesisin koruması kalmayacağı için ya tesisin enerjisini kes ya da ölçüm süresince güvenli bir geçici düzen kur.',
+          'Ölçülecek elektrotu tesisattan ayır: ana topraklama barasındaki ölçüm klemensini aç. Bu sırada tesisin koruması kalmaz; **önce bütün tesisin enerjisini kes, kilitle ve etiketle**. Klemens geri sıkılmadan enerji verilmez.',
           'C kazığını E’den uzağa çak: elektrot boyunun en az 5 katı; tek kazık için tipik 20–40 m. Büyük elektrot sistemlerinde (temel topraklaması) mesafe daha fazla olmalıdır.',
           'P kazığını E ile C arasında, düz çizgi üzerinde E’den %62 mesafeye çak.',
           'Kabloları ölçere bağla (E, P, C), kabloların birbirine dolanmamasına dikkat et; ölç.',
@@ -467,6 +616,26 @@ export default {
         ] },
         { box: 'tip', text: 'Toprak direnci en kötü değerini kuru yaz aylarında ya da donlu kışta alır. Yağmurdan hemen sonra yapılan ölçüm iyimser sonuç verir; raporda hava koşulunu mutlaka belirt. Kritik tesislerde ölçümü farklı mevsimlerde tekrarla.' },
         { box: 'note', text: 'Şehir içinde kazık çakacak yer yoksa, birbirine paralel çok sayıda topraklama bulunan sistemlerde **kıskaçlı (pens tipi) toprak ölçer** ile elektrot ayrılmadan ölçüm yapılabilir; TT sistemde ise çevrim empedansı ölçümü RA için üst sınır verir. Her yöntemin varsayımları farklıdır; ölçerin kılavuzunu oku.' },
+        { checklist: { id: 'topraklama-direnc-olcum', title: 'Toprak direnci ölçümü', items: [
+          'Tesisin enerjisi kesildi, kilitlendi; fırtına beklenmiyor',
+          'Ölçüm klemensi açıldı, elektrot tek başına kaldı',
+          'C kazığı en az 20 m uzakta, P %62’de, üçü bir çizgide',
+          'Kazık çevresinde gömülü boru ya da kablo yok (P ve C’yi yanıltır)',
+          '%52, %62 ve %72’de üç değer yazıldı; farkları küçük',
+          'Klemens geri takıldı, sıkıldı, **sonra** enerji verildi',
+          'Tarih, hava, toprağın nemi, cihazın kalibrasyon tarihi rapora yazıldı',
+        ] } },
+        { h: 'Ne sıklıkla ölçülür?' },
+        { p: 'Elektrik Tesislerinde Topraklamalar Yönetmeliği, işletme sırasında yapılacak denetimler için en uzun aralıkları verir. İş yerlerinde iş ekipmanları yönetmeliği nedeniyle genel uygulama **yılda birdir**.' },
+        { table: { head: ['Tesis', 'En uzun ölçüm aralığı'], rows: [
+          ['Elektrik üretim, iletim ve dağıtım tesisleri (hatlar hariç)', '2 yıl'],
+          ['Enerji nakil ve dağıtım hatları', '5 yıl'],
+          ['Sanayi tesisleri ve ticaret merkezleri', 'topraklama tesisatı 1 yıl, diğer muayeneler 2 yıl'],
+          ['Sabit işletme elemanları', '1 yıl'],
+          ['Yeri değişebilen işletme elemanları', '6 ay'],
+          ['Parlayıcı, patlayıcı ve ıslak yerler', 'en çok 1 yıl'],
+        ] } },
+        { box: 'note', text: 'Konut için bu tabloda ayrı satır yok; uygulamada ilk devreye almada ve her büyük tadilattan sonra ölçülür. Raporu, ilgili yetkiye sahip kişi imzalar; süreleri ve yetkiyi yürürlükteki metinden kontrol et.' },
         { h: 'Koruma iletkeninin sürekliliği' },
         { p: 'Mükemmel bir elektrot, prizdeki toprak ucuna kesintisiz bir PE hattıyla bağlı değilse işe yaramaz. Her prizin, her armatürün ve her metal gövdenin PE ucunun ana topraklama barasına kadar sürekliliği, **en az 200 mA test akımı veren** düşük direnç ölçerle (tesisat test cihazının süreklilik fonksiyonu) ölçülür. Ölçülen değer, hattın uzunluğu ve kesitiyle uyumlu küçük bir değer olmalıdır (örneğin 20 m, 2,5 mm² bakır PE için yaklaşık 0,14 Ω). Ayrıntılı test sırası **Ölçüm, test ve devreye alma** bölümündedir.' },
         { box: 'mistake', text: 'Prizin toprak ucunu kontrol kalemiyle ya da "multimetreyi faz ile toprak arasına koyup 230 V görmek" yöntemiyle test edip yeterli saymak. 230 V görmek yalnız bir yol olduğunu gösterir; o yol yüksek dirençli olabilir ve arızada koruma elemanını açtıracak akımı geçiremeyebilir. Süreklilik ve çevrim empedansı mutlaka ölçülür.' },
@@ -485,6 +654,13 @@ export default {
           '**Kaçak akım rölesi çalışamaz ya da sürekli atar:** nötr akımının bir kısmı köprü ve gövde üzerinden başka yollarla döndüğünde giden ve dönen akım dengesi bozulur.',
         ] },
         { p: 'Doğru çözüm: binada koruma iletkeni yoksa panodan prize ayrı bir PE iletkeni çek ve ana topraklama barasına bağla; bu mümkün değilse en azından devreleri 30 mA RCD ile koruyarak projeye uygun bir topraklama düzeni kurulana kadar riski azalt.' },
+        { h: 'Topraksız eve toprak getirmek: seçenekler' },
+        { table: { head: ['Seçenek', 'Ne zaman', 'Dikkat'], rows: [
+          ['Kolonla birlikte PE çekip bütün linyeleri yenilemek', 'tadilatta; en doğrusu', 'binanın ana barası ve topraklaması da ölçülür'],
+          ['Yalnız mutfak, banyo ve çamaşır makinesine yeni PE’li hat', 'bütçe dar, metal gövdeli cihazlar belli', 'öteki prizlerde topraklı priz takılı bırakılmaz, etiketlenir'],
+          ['Eve ayrı kazık çakmak', 'müstakil evde, projeyle', 'sistem TT olur: 30 mA röle şarttır, elektrot ölçülür'],
+          ['Yalnız 30 mA röle takmak', 'geçici önlem', 'çarpılmayı kısaltır, gövdeyi topraklamaz; müşteriye yazılı bildir'],
+        ] } },
         { h: 'Toprak yerine su borusu' },
         { p: 'Eskiden su borularına bağlanan topraklama bugün **elektrot olarak kabul edilmez**. Borular plastiğe dönüşmüştür; metal olsa bile sayaç, conta, onarım parçası sürekliliği keser. Daha kötüsü, bir arızada borunun tamamı – komşunun banyosundaki musluk dahil – gerilim kazanabilir. Metal borular **eşpotansiyel bağlantı** ile ATB’ye bağlanır ama topraklama elektrotu yerine kullanılmaz.' },
         { h: 'Diğer sık hatalar' },
@@ -514,8 +690,10 @@ export default {
           'TT’de RCD zorunlu ve RA · IΔn ≤ 50 V: 30 mA için RA ≤ yaklaşık 1667 Ω, 300 mA için ≤ yaklaşık 167 Ω; uygulamada çok daha düşük hedeflenir.',
           'TN’de Zs · Ia ≤ 230 V; B16 için Zs ≤ yaklaşık 2,9 Ω, C16 için ≤ yaklaşık 1,4 Ω.',
           'Elektrotlar: temel topraklaması (en iyisi), kazık (R ≈ ρ/L), şerit (R ≈ 2ρ/L); formüller kaba tahmindir, sonuç ölçülür.',
+          'TT’de iyi toprak bile gövdeyi 50 V’un altında tutmaz; insanı röle kurtarır. TN’de arıza akımı topraktan değil PE’den döner.',
+          'Özdirenç Wenner ile ölçülür: ρ = 2πaR. "Kaç ohm?" sorusunun cevabı sistemine ve projeye bağlıdır.',
           'PE kesiti: S ≤ 16 → S; 16–35 → 16; > 35 → S/2. Ana eşpotansiyel en az 6 mm², en büyük PE’nin yarısı.',
-          'Ölçüm: 3 kazık yöntemi, P kazığı E–C mesafesinin %62’sinde, ±%10 kaydırarak doğrula.',
+          'Ölçüm: 3 kazık yöntemi, P kazığı E–C mesafesinin %62’sinde, ±%10 kaydırarak doğrula. Klemensi açmadan önce tesisin enerjisini kes. İş yerlerinde yılda bir ölç.',
           'Nötrü toprağa köprüleme, su borusunu elektrot sayma, PE üzerine anahtar/sigorta koyma.',
           'Yıldırımlık toprağı ile bina toprağı birleştirilir; iç koruma eşpotansiyel bağlantı ve parafudrla sağlanır.',
         ] },
@@ -528,9 +706,28 @@ export default {
           { q: '3 kazık yönteminde P kazığı nereye çakılır, ölçüm nasıl doğrulanır?', a: 'E–C mesafesinin yaklaşık %62’sine. P kazığı yaklaşık %10 ileri-geri alınıp tekrar ölçülür; değerler birbirine yakınsa ölçüm geçerlidir.' },
           { q: 'Prizde nötr ile toprağı köprülemek neden tehlikelidir?', a: 'Nötr koparsa ya da faz-nötr ters bağlıysa cihaz gövdesi faz gerilimine çıkar; normalde de nötr akımı gövde üzerinden akabilir ve RCD doğru çalışmaz.' },
           { q: 'Ana eşpotansiyel bağlantıya neler bağlanır?', a: 'Temel topraklaması/elektrot, pano PE barası, metal su, gaz (bina tarafı), kalorifer boruları, çelik yapı/donatı, yıldırımlık iniş iletkenleri, haberleşme ekranları.' },
-          { q: 'Ölçülen çevrim empedansı 2,1 Ω olan bir devrede C16 kullanılabilir mi?', a: `Hayır. C16 için Zs,maks = 230/160 ≈ ${fmt(230 / 160, 2)} Ω; 2,1 Ω bundan büyük. B16 (≈ ${fmt(230 / 80, 2)} Ω) uygundur.` },
+          { q: 'Ölçülen çevrim empedansı 2,1 Ω olan bir devrede C16 kullanılabilir mi?', a: `Hayır. C16 için Zs,maks = 230/160 ≈ ${fmt(230 / 160, 2)} Ω; 2,1 Ω bundan büyük. B16 (≈ ${fmt(230 / 80, 2)} Ω; soğuk ölçüm hedefi ${fmt(0.8 * 230 / 80, 2)} Ω) uygundur.` },
+          { q: 'Bahçeye çakılmış yeni bir kazığı yalnız çamaşır makinesinin gövdesine bağlamak neden doğru değildir?', a: `O makine TT olur, evin geri kalanı TN kalır. Kaçakta kazıktan yalnız birkaç amper geçer, sigorta açmaz ve gövde yüksek gerilimde kalır. Kazık ana topraklama barasına bağlanır; makineye panodan PE çekilir.` },
         ] },
       ],
     },
+  ],
+  quiz: [
+    { q: 'TT sistemde girişteki tek koruma 300 mA röle. Koruma koşuluna göre toprak direnci en çok kaç ohm olabilir?', o: [`${fmt(raMax(30), 0)} Ω`, `${fmt(raMax(300), 0)} Ω`, `${fmt(230 / 0.3, 0)} Ω`, `${fmt(raMax(300) / 10, 1)} Ω`], a: 1, why: `RA ≤ 50 V / 0,3 A = ${fmt(raMax(300), 0)} Ω. ${fmt(raMax(30), 0)} Ω 30 mA röle içindir; 230 V’u bölmek dokunma gerilimi sınırını unutmaktır.` },
+    { q: 'TN-C-S binada usta, daire panosunda N ile PE baralarını köprüledi. İlk sonuç ne olur?', o: ['Nötr akımının bir kısmı PE’den ve borulardan akar', 'Topraklama direnci düşer, koruma iyileşir', 'Daire TT sisteme geçer', 'Sigortalar daha geç açar'], a: 0, why: 'Ayrım noktasından sonra N ve PE bir daha birleşmez. Köprü, nötr akımını koruma yoluna böler; röle atar, gövdelerde küçük gerilimler oluşur.' },
+    { q: 'ρ = 100 Ω·m olan killi toprağa 2 m’lik kazık çakıldı. Yaklaşık direnci nedir?', o: ['200 Ω', '100 Ω', '50 Ω', '25 Ω'], a: 2, why: 'R ≈ ρ / L = 100 / 2 = 50 Ω. Çarpmak (200) sık yapılan hatadır: kazık uzadıkça direnç düşer.' },
+    { q: 'Üç kazık yönteminde gerilim kazığı P nereye çakılır?', o: ['E ile C’nin tam ortasına', 'C kazığının hemen yanına', 'E elektrotunun hemen yanına', 'E’den, E–C mesafesinin %62’sine'], a: 3, why: 'Tek düze toprakta ölçülen değer %62 civarında gerçek dirence eşittir. E’ye yakınsa küçük, C’ye yakınsa büyük okursun.' },
+    { q: 'Faz kesiti 25 mm² bakır olan beslemede PE en az kaç mm² olur?', o: ['25', '16', '12,5', '10'], a: 1, why: '16 ile 35 mm² arasındaki fazda PE 16 mm²’dir. Yarısını alma kuralı (12,5) yalnız 35 mm²’nin üstünde geçerlidir.' },
+    { q: `TT evde RA = 20 Ω, RB = 2 Ω, priz sigortası B16, röle yok. Buzdolabının gövdesine faz değdi. Ne olur?`, o: ['Sigorta anında açar, gövde güvenlidir', 'Topraklama iyi olduğundan gövde 50 V’un altında kalır', 'Akım geçmez, gövde boşta kalır', `Yaklaşık ${fmt(230 / 22, 0)} A akar, gövde ${fmt(vTT(20), 0)} V’ta kalır`], a: 3, why: `230 / 22 = ${fmt(230 / 22, 1)} A; B16 bunu yük sanır. Gövde ${fmt(230 / 22, 1)} · 20 = ${fmt(vTT(20), 0)} V olur. TT’de röle bu yüzden zorunludur.` },
+    { q: 'Topraksız eski evde müşteri "prizde nötrden toprağa kısa tel at, hallolur" diyor. Doğrusu?', o: ['Panodan PE’li yeni hat çekmek', 'Teli atıp 30 mA röle takmak', 'Teli kalın kesitli yapmak', 'Köprüyü prizde değil buatta yapmak'], a: 0, why: 'Nötr koparsa ya da faz-nötr ters çevrilirse köprü fazı gövdeye taşır; telin kalınlığı ya da yeri bunu değiştirmez.' },
+    { q: 'Toprak direncini ölçmek için ana baradaki ölçüm klemensini açacaksın. İlk iş?', o: ['Yağmur yağmasını beklemek', 'RCD’nin test butonuna basmak', 'Bütün tesisin enerjisini kesip kilitlemek', 'Yalnız çamaşır makinesinin fişini çekmek'], a: 2, why: 'Klemens açıkken bütün gövdeler topraksızdır. Enerji, klemens geri sıkıldıktan sonra verilir.' },
+    { q: 'TN sistemde gövdeye faz değince arıza akımının büyük kısmı hangi yoldan döner?', o: ['Toprağın içinden trafoya', 'PE ve PEN iletkeninden trafoya', 'Nötr iletkeninden panoya', 'Su borularından komşuya'], a: 1, why: 'İletkenin direnci toprağınkinden çok küçüktür. Prizin toprak ucu bu yüzden bahçedeki kazığa değil panonun PE barasına bağlanmalıdır.' },
+    { q: 'Tek kazık 50 Ω. Aynısından bir tane daha 4 m öteye çakıldı (η = 0,8). Beklenen direnç?', o: ['25 Ω', '100 Ω', '50 Ω', `${fmt(50 / (2 * 0.8), 0)} Ω`], a: 3, why: `50 / (2 · 0,8) = ${fmt(50 / 1.6, 1)} Ω. Kazıklar birbirinin alanına girdiği için direnç tam yarıya inmez.` },
+    { q: 'P kazığı %52, %62 ve %72’deyken 18, 26 ve 39 Ω okudun. Ne yaparsın?', o: ['Ortalamayı (28 Ω) yazarım', 'En küçük değeri (18 Ω) yazarım', 'C kazığını uzaklaştırıp yeniden ölçerim', '%62’deki 26 Ω’u kesin sonuç sayarım'], a: 2, why: 'Üç değer birbirinden çok farklı: elektrotların etki alanları üst üste binmiş, düz bölge yok. C uzaklaşınca değerler birbirine yaklaşmalıdır.' },
+    { q: 'Bodrumu bohçalama yalıtımıyla kaplanan binada temel topraklaması nasıl olur?', o: ['Yalıtımın dışına, temelin altına halka döşenir', 'Her zamanki gibi betonun içi yeterlidir', 'Gerek kalmaz, yalıtım korur', 'Su borusu elektrot olarak kullanılır'], a: 0, why: 'Yalıtım, betondaki şeridin toprakla temasını keser. Halka dışarıda kalır; beton içindeki şerit yine eşpotansiyel için bağlanır.' },
+    { q: 'Metal su borusu topraklama sisteminde nasıl kullanılır?', o: ['Elektrot olarak, kazık yerine', 'Ana baraya eşpotansiyel bağlanır', 'Prizin toprak ucuna doğrudan bağlanır', 'Hiçbir yere bağlanmaz, yalıtılır'], a: 1, why: 'Boru sayaçta ya da plastik ek parçada kesilir; elektrot sayılmaz. Ama insan ona ve buzdolabına aynı anda dokunabilir: aynı potansiyelde olmalıdır.' },
+    { q: 'Bir atölyenin topraklama ölçümü en geç ne sıklıkta yinelenir?', o: ['1 yılda bir', '2 yılda bir', '5 yılda bir', 'Yalnız ilk kurulumda'], a: 0, why: 'Sanayi ve ticaret yerlerinde topraklama tesisatı yılda bir denetlenir. 2 yıl üretim-dağıtım tesisleri, 5 yıl hatlar içindir.' },
+    { q: 'Üç prizin PE’si birinden ötekine zincir gibi geçiyor. Ortadaki priz sökülüp uçları açık bırakıldı. Sonuç?', o: ['Hiçbir şey değişmez', 'Birinci priz topraksız kalır', 'Son priz topraksız kalır', 'Röle hemen açar'], a: 2, why: 'Zincirde arkadaki priz toprağını öndekinden alır. Fiş çalışmaya devam ettiği için kimse fark etmez; PE buatta klemensle dağıtılır.' },
+    { q: 'Dört kazıkla (Wenner) a = 2 m aralıkta R = 12 Ω okudun. Özdirenç kaçtır?', o: ['24 Ω·m', '75 Ω·m', '48 Ω·m', `${fmt(wen(2, 12), 0)} Ω·m`], a: 3, why: `ρ = 2 · π · 2 · 12 = ${fmt(wen(2, 12), 0)} Ω·m. 2π’yi unutursan 24 bulursun ve kazık sayısını altı kat eksik hesaplarsın.` },
   ],
 };

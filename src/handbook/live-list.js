@@ -1,0 +1,20 @@
+// Canlı bağlantı şemalarının listesi (yalnız ad ve açıklama; motor ve çizim src/handbook/live/ altında, açılınca yüklenir).
+export const LIVE = [
+  { id: 'adi-anahtar', title: 'Adi anahtar', text: 'Tek yerden bir lamba: faz anahtardan geçer, nötr doğrudan lambaya gider.' },
+  { id: 'komutator', title: 'Komütatör', text: 'Tek kutudan iki ayrı lamba grubu; avizeye iki anahtarlı faz iner.' },
+  { id: 'vavien', title: 'Vavien', text: 'Bir lambayı iki yerden aç-kapa. İki korespondan telin görevini izle.' },
+  { id: 'vavien-ara', title: 'Vavien ve ara anahtar', text: 'Üç yerden kumanda: ara anahtar korespondan telleri çaprazlar.' },
+  { id: 'impuls-role', title: 'İmpuls röle', text: 'İstediğin kadar butonla tek lamba: her basışta röle konum değiştirir.' },
+  { id: 'merdiven-otomati', title: 'Merdiven otomatı', text: 'Butona basınca yanar, süre dolunca kendiliğinden söner.' },
+  { id: 'pir-sensor', title: 'Hareket sensörü (PIR)', text: 'Sensörün L, N ve anahtarlı faz (L’) uçları; hareket olunca lamba yanar.' },
+  { id: 'panjur', title: 'Panjur motoru', text: 'Yukarı ve aşağı sargısı olan boru motor; iki yönün aynı anda enerjilenmesi engellenir.' },
+  { id: 'govde-kacagi', title: 'Gövde kaçağı, toprak hattı ve RCD', text: 'Metal gövdeli bir cihazda yalıtım bozulursa ne olur? Toprak hattını ve kaçak akım rölesini çıkarıp dene.' },
+  { id: 'anahtar-notrde', title: 'Anahtar yanlışlıkla nötrde', text: 'Lamba söner ama duyda gerilim kalır. Multimetreyle kendin gör.' },
+  { id: 'notr-kopmasi', title: 'Nötr kopması (üç fazlı bina)', text: 'Üç daire, tek ortak nötr. Nötr kopunca daire gerilimlerini yük belirler.' },
+  { id: 'start-stop', title: 'Start-stop ve mühürleme', text: 'Kontaktörün yardımcı kontağı start butonunun yerini alır; termik ve stop devreyi açar.' },
+  { id: 'hidrofor', title: 'Hidrofor / şamandıra kumandası', text: 'Depo seviyesi ya da basınç anahtarı kontaktörü, kontaktör pompayı çalıştırır.' },
+  { id: 'ileri-geri', title: 'İleri-geri yolverme', text: 'İki faz yer değiştirince motor ters döner; elektriksel kilitleme kısa devreyi önler.' },
+  { id: 'yildiz-ucgen', title: 'Yıldız-üçgen yolverme', text: 'Motor yıldızda kalkar, zaman rölesi üçgene geçirir. Sargı gerilimini ve akımı izle.' },
+  { id: 'transfer', title: 'Jeneratör transfer şalteri', text: 'Şebeke ile jeneratör aynı anda bağlanamaz: 1-0-2 konumlu şalter.' },
+  { id: 'kompanzasyon', title: 'Kompanzasyon kademeleri', text: 'Motorun yanına kondansatör kademesi ekle; cos φ, akım ve reaktif oran nasıl değişiyor?' },
+];

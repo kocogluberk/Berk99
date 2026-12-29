@@ -1,5 +1,5 @@
 // Elektrikçinin El Kitabı — İş güvenliği ve ilk yardım
-import { svg, text, small, arrow, box, mcb, wire } from './draw.js';
+import { svg, text, small, arrow, box, dot, mcb, term, wire } from './draw.js';
 const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
 
 // ---------------------------------------------------------------- hesaplanan değerler
@@ -31,6 +31,38 @@ const I_EX50 = (50 / R_EX) * 1000;
 const D1 = 30;
 const D2 = 60;
 const RATIO = (D2 / D1) ** 2;
+const RCD_KAT = ITT / 0.03; // arıza akımı, 30 mA RCD anma akımının kaç katı
+// Kalp akım katsayısı F (IEC 60479-1): el-ayak yolu F = 1 kabul edilir; etkin akım = F · I
+const I_REF = 50;
+const PATHS = [
+  ['Göğüs – sol el', 1.5],
+  ['Göğüs – sağ el', 1.3],
+  ['Sol el – ayak(lar); iki el – iki ayak', 1.0],
+  ['Sağ el – ayak(lar)', 0.8],
+  ['Kalça (oturma yeri) – el', 0.7],
+  ['Sol el – sağ el', 0.4],
+];
+const pathRows = PATHS.map(([d, f]) => [d, fmt(f), `${fmt(I_REF / f, 0)} mA`]);
+// Süre-akım eğrileri (mA, ms) — şekil ve hesap aracı aynı eğrileri kullanır (şematik)
+const CURVE_B = [[5, 10000], [7, 3000], [10, 1000], [20, 500], [50, 200], [100, 80], [200, 10]];
+const CURVE_C1 = [[40, 10000], [50, 1000], [200, 400], [500, 100], [600, 10]];
+function onCurve(c, ms) {
+  const t = Math.min(Math.max(ms, c.at(-1)[1]), c[0][1]);
+  for (let i = 0; i < c.length - 1; i++) {
+    const [a1, t1] = c[i];
+    const [a2, t2] = c[i + 1];
+    if (t <= t1 && t >= t2) return 10 ** (Math.log10(a1) + ((Math.log10(t1) - Math.log10(t)) / (Math.log10(t1) - Math.log10(t2))) * (Math.log10(a2) - Math.log10(a1)));
+  }
+  return c.at(-1)[0];
+}
+const acZone = (mA, ms) => (mA < 0.5 ? 1 : mA < onCurve(CURVE_B, ms) ? 2 : mA < onCurve(CURVE_C1, ms) ? 3 : 4);
+const ZONE_TXT = ['', 'AC-1: genellikle hissedilmez', 'AC-2: hissedilir, kas seğirmesi; genellikle kalıcı zarar yok', 'AC-3: güçlü kasılma, bırakamama, solunum güçlüğü', 'AC-4: **kalp fibrilasyonu tehlikesi**'];
+// 30 mA genel tip RCD'nin en uzun açma süresi (TS EN 61008-1): IΔn'de 300, 2·IΔn'de 150, 5·IΔn'de 40 ms
+const rcdMs = (mA) => (mA >= 150 ? 40 : mA >= 60 ? 150 : mA >= 30 ? 300 : null);
+// Merdiven açısı: yükseklik/taban 4:1
+const LAD_H = 4;
+const LAD_B = LAD_H / 4;
+const LAD_DEG = (Math.atan(4) * 180) / Math.PI;
 
 // ---------------------------------------------------------------- şekiller
 // IEC 60479-1 mantığıyla süre-akım bölgeleri (log-log, şematik)
@@ -42,9 +74,9 @@ function figZones() {
   for (const a of [0.1, 1, 10, 100, 1000, 10000]) s += `<path class="sk-s hb-dash" d="M${X(a)} ${Y(10)} V${Y(10000)}" style="stroke-width:.6"/>` + small(X(a), Y(10) + 13, String(a).replace('.', ','));
   for (const t of [10, 100, 1000, 10000]) s += `<path class="sk-s hb-dash" d="M${X(0.1)} ${Y(t)} H${X(10000)}" style="stroke-width:.6"/>` + small(X(0.1) - 4, Y(t) + 3, String(t), 'end');
   // AC-4 bölgesi dolgusu
-  const c1 = [[40, 10000], [50, 1000], [200, 400], [500, 100], [600, 10]];
+  const c1 = CURVE_C1;
   s += `<path class="hb-danger" d="${P(c1)} L${X(10000)} ${Y(10)} L${X(10000)} ${Y(10000)} Z"/>`;
-  const b = [[5, 10000], [7, 3000], [10, 1000], [20, 500], [50, 200], [100, 80], [200, 10]];
+  const b = CURVE_B;
   s += `<path class="hb-zone" d="${P(b)} L${P(c1.slice().reverse()).slice(1)} Z"/>`;
   s += `<path class="sk-s" d="${P([[0.5, 10], [0.5, 10000]])}"/>`;
   s += `<path class="sk-s" d="${P(b)}"/><path class="sk-s" d="${P(c1)}"/>`;
@@ -52,7 +84,7 @@ function figZones() {
   s += text(X(0.2), Y(150), 'AC-1') + text(X(1.8), Y(150), 'AC-2') + text(X(40), Y(60), 'AC-3') + text(X(2500), Y(300), 'AC-4');
   // RCD noktaları
   s += `<circle class="sk-d" cx="${X(30)}" cy="${Y(300)}" r="3.2"/><circle class="sk-d" cx="${X(150)}" cy="${Y(40)}" r="3.2"/>`;
-  s += small(X(30) - 5, Y(300) + 3, '30 mA/300 ms', 'end') + small(X(150) - 5, Y(40) + 12, '150 mA/40 ms', 'end');
+  s += small(X(30) - 5, Y(300) + 3, '30 mA/300 ms', 'end') + small(X(95), Y(40) + 3, '150 mA/40 ms', 'end');
   s += text((X(0.1) + X(10000)) / 2, 288, 'Vücut akımı (mA, logaritmik)');
   s += `<text x="14" y="${(Y(10) + Y(10000)) / 2}" text-anchor="middle" transform="rotate(-90 14 ${(Y(10) + Y(10000)) / 2})" class="sk-t">Süre (ms)</text>`;
   return svg(s, 480, 296);
@@ -203,6 +235,39 @@ function figLoto() {
   return svg(s, 460, 206);
 }
 
+// Yalnız bir linye sigortası indirildiğinde panoda gerilimli kalan noktalar
+function figStillLive() {
+  const kesici = (x, y, on) =>
+    `<path class="sk-s" d="M${x} ${y} V${y + 14} M${x} ${y + 34} V${y + 48} M${x} ${y + 34} L${on ? x : x - 10} ${y + 15}"/>${dot(x, y + 14)}${dot(x, y + 34)}`;
+  const live = (x, y, r = 8) => `<circle class="hb-danger" cx="${x}" cy="${y}" r="${r}"/><circle class="sk-s hb-dash" cx="${x}" cy="${y}" r="${r}"/>`;
+  let s = '';
+  // gerilimli noktaların vurgusu (iletkenlerin altında)
+  s += live(100, 30) + live(100, 98) + live(180, 118) + live(270, 118) + live(360, 118) + live(180, 200) + live(360, 200);
+  // besleme ve ana şalter: N solda (70), L sağda (100)
+  s += wire('N', [[70, 14], [70, 34]]) + wire('L1', [[100, 14], [100, 34]]);
+  s += kesici(70, 34, true) + kesici(100, 34, true) + `<path class="sk-s hb-dash" d="M70 60 H100"/>`;
+  s += small(70, 9, 'N') + small(100, 9, 'L');
+  s += text(112, 56, 'ana şalter', 'start') + small(112, 69, 'indirilmedi', 'start');
+  // L barası ve sigortalar
+  s += wire('L1', [[100, 82], [100, 104], [360, 104]]);
+  s += dot(180, 104) + dot(270, 104);
+  [[180, 'Q1', true], [270, 'Q2', false], [360, 'Q3', true]].forEach(([x, q, on]) => {
+    s += wire('L1', [[x, 104], [x, 122]]) + kesici(x, 122, on) + text(x + 12, 150, q, 'start');
+    s += wire('L1', [[x, 170], [x, 206]]) + term(x, 210) + small(x + 10, 213, 'L', 'start');
+  });
+  // N barası ve linyelere giden nötrler
+  s += wire('N', [[70, 82], [70, 256], [336, 256]]);
+  [180, 270, 360].forEach((x) => {
+    s += (x < 360 ? dot(x - 24, 256) : '') + wire('N', [[x - 24, 256], [x - 24, 214]]) + term(x - 24, 210) + small(x - 34, 213, 'N', 'end');
+  });
+  s += small(74, 268, 'N barası: sökülmez, ayrılmaz; canlı kabul et', 'start');
+  s += small(184, 234, 'aydınlatma', 'start') + small(272, 234, 'priz (iş)', 'start') + small(364, 234, 'mutfak', 'start');
+  // açıklama
+  s += live(404, 24) + small(418, 27, 'hâlâ 230 V', 'start');
+  s += small(396, 52, 'Yalnız Q2 indirildi:', 'start') + small(396, 66, 'Q2 çıkışı ölü,', 'start') + small(396, 80, 'Q2 girişi CANLI.', 'start');
+  return svg(s, 520, 278);
+}
+
 export default {
   sections: [
     // ---------------------------------------------------------------- 1
@@ -236,7 +301,33 @@ export default {
         { h: 'Süre neden bu kadar önemli?' },
         { p: 'Kalbin her atımında, kasın yeniden kasılmaya hazırlandığı kısa ve hassas bir an vardır. Akım bu ana denk gelirse kalp ritmi bozulur ve fibrilasyon başlar. Temas süresi uzadıkça bu ana denk gelme olasılığı artar. Bu yüzden eşikler hem akıma hem süreye bağlıdır: 50 mA bir saniyede tehlikeliyken, birkaç on milisaniyede kesilen daha büyük bir akım çoğu zaman fibrilasyon yapmaz. Kaçak akım rölesinin (RCD) mantığı tam olarak budur: akımı tamamen engellemez, ama **çok kısa sürede keser.**' },
         { fig: figZones(), caption: 'Süre-akım bölgeleri (IEC 60479-1 mantığıyla, **şematik**; eğriler yaklaşık çizilmiştir). AC-1: genellikle algılanmaz. AC-2: algılanır, kasılma olabilir, genellikle zararsız. AC-3: kas kasılması, solunum güçlüğü, geri dönebilen ritim bozuklukları. AC-4: fibrilasyon riski. Noktalar 30 mA RCD\'nin tipik açma sınırları (anma akımında ≤300 ms, 5 katında ≤40 ms): RCD akımı AC-4\'e girmeden keser.' },
-        { box: 'note', title: 'Akımın yolu', text: 'El-el ve sol el-ayak yolları kalbin içinden geçtiği için en tehlikelileridir. Tek elle çalışma alışkanlığı (diğer el cepte ya da arkada) eski ustaların öğrettiği basit ama etkili bir önlemdir: iki elin arasında devre oluşmaz.' },
+        { h: 'Akımın yolu: aynı akım her yolda aynı tehlikede değil' },
+        { p: 'Akımın kalbe düşen payı izlediği yola bağlıdır. IEC 60479-1 bunu **kalp akım katsayısı** (F) ile verir: sol el-ayak yolu 1 sayılır, diğer yollar buna göre ölçeklenir. En kötüsü göğüsten ele giden yoldur; dar bir yerde panoya göğsünü dayayıp çalışmak bu yüzden çok tehlikelidir.' },
+        { table: { head: ['Akım yolu', 'F (yaklaşık)', `Sol el-ayak yolundaki ${I_REF} mA kadar tehlikeli olan akım`], rows: pathRows } },
+        { box: 'note', title: 'Tek elle çalış', text: 'El-el yolunun katsayısı küçüktür ama kendisi güvenli değildir: iki elle iki ayrı kutbu tuttuğunda ayakkabının ve halının koruması devreden çıkar, bırakamazsan süre uzar. Diğer eli cepte ya da arkada tutma alışkanlığı bu yolu baştan kapatır.' },
+        {
+          calc: {
+            title: 'Vücut akımı, akım yolu ve RCD',
+            inputs: [
+              { k: 'u', label: 'Dokunma gerilimi', unit: 'V', v: 230 },
+              { k: 'r', label: 'Toplam direnç (vücut + ayakkabı + zemin)', unit: 'Ω', v: 1000 },
+              { k: 'f', label: 'Akım yolu', v: 1, options: [[1, 'Sol el – ayak'], [0.8, 'Sağ el – ayak'], [0.4, 'El – el'], [1.5, 'Göğüs – sol el']] },
+              { k: 'k', label: 'Koruma', v: 'rcd', options: [['rcd', '30 mA RCD var'], ['yok', 'RCD yok']] },
+            ],
+            out: ({ u, r, f, k }) => {
+              if (!(u > 0) || !(r > 0)) return 'Gerilim ve direnç sıfırdan büyük olmalı.';
+              const i = (u / r) * 1000;
+              const ie = i * f;
+              const tR = k === 'rcd' ? rcdMs(i) : null;
+              const z = acZone(ie, tR ?? 10000);
+              const sure =
+                k !== 'rcd' ? 'RCD yok: akım, temas bitene kadar sürer (hesapta 10 s alındı).'
+                : tR ? `30 mA RCD en geç **${tR} ms** içinde açar.`
+                : 'Bu akım 30 mA\'in altında: RCD açmak zorunda değil, akım sürer (hesapta 10 s alındı).';
+              return `Vücut akımı **${fmt(i, i < 10 ? 1 : 0)} mA**, yola göre etkin değeri **${fmt(ie, ie < 10 ? 1 : 0)} mA**. ${sure}\nBölge (yaklaşık): ${ZONE_TXT[z]}.${z === 4 && tR ? ' RCD bile kesin güvence değildir: asıl koruma gerilimsiz çalışmaktır.' : ''}\nEğitim amaçlı yaklaşık hesaptır; deneme için kullanılmaz.`;
+            },
+          },
+        },
         { example: { title: 'Vücuttan geçen akım', q: `Terli elle faza dokunan, nemli beton zeminde duran bir kişinin toplam direncini ${R_EX} Ω kabul et. 230 V\'ta ve 50 V\'ta vücut akımı ne olur?`, given: [`U = 230 V ve 50 V`, `R = ${R_EX} Ω`], steps: [`I = U / R = 230 / ${R_EX} = ${fmt(I_EX / 1000, 3)} A = **${fmt(I_EX, 0)} mA**.`, `Bu değer bırakamama eşiğinin (~10 mA) çok üstünde, fibrilasyon bölgesinde. Kesilmezse ölümcül olabilir.`, `50 V\'ta: I = 50 / ${R_EX} = ${fmt(I_EX50, 0)} mA. Hâlâ bırakamama eşiğinin üstünde ama kısa sürede kesilirse genellikle hayatta kalınır. Bu yüzden normal koşullarda 50 V AC "sürekli dayanılabilir dokunma gerilimi sınırı" olarak kabul edilir; ıslak yerlerde daha düşük sınırlar uygulanır.`], result: `230 V\'ta yaklaşık ${fmt(I_EX, 0)} mA; koruma cihazı devreyi milisaniyeler içinde açmazsa hayati tehlike vardır.` } },
         { h: 'Doğru akım ve diğer etkiler' },
         { p: 'Doğru akım (DC) aynı değerdeki alternatif akımdan biraz daha az "kasıcı" etkiye sahiptir; bırakamama eşiği belirgin değildir ama yüksek DC gerilimler (güneş paneli dizileri, akü bankaları, elektrikli araç bataryaları) ark açısından çok daha tehlikelidir: DC arkı kendiliğinden sönmez. Ayrıca elektrik çarpmasının **ikincil etkileri** sık görülür: irkilip merdivenden düşme, elini çekerken kesici alete çarpma, kas kasılmasıyla kemik kırılması. Bu yüzden düşük akımlı "hafif çarpma" bile yüksekte tehlikelidir.' },
@@ -255,11 +346,12 @@ export default {
         { fig: figTouchStep(), caption: 'Solda: gövdesine kaçak olan cihaza dokunan kişinin eli ile ayakları arasındaki **dokunma gerilimi** (Ud). Sağda: toprağa akım akıtan bir noktanın çevresinde yüzey potansiyeli uzaklıkla azalır; iki ayak arasındaki fark **adım gerilimi**dir (Ua). Adımlar ne kadar açıksa fark o kadar büyüktür.' },
         { h: 'Dokunma gerilimi nasıl oluşur?' },
         { p: 'Bir cihazın içinde faz iletkeni gövdeye değdiğinde, akım gövdeden PE iletkenine, oradan topraklamaya ya da (TN sistemde) trafonun yıldız noktasına döner. Bu akım PE iletkeninde ve topraklama direncinde bir gerilim düşümü yaratır; gövde artık sıfır volt değildir. Topraklama iyi ve koruma cihazı doğru seçilmişse, arıza akımı büyük olur ve sigorta ya da RCD devreyi hemen açar: gövdedeki gerilim kısa sürer. PE kopuksa ya da topraklama kötüyse, gövde faz gerilimine yakın bir değerde **kalıcı olarak** gerilimli kalır ve ilk dokunan çarpılır.' },
-        { example: { title: 'TT sistemde dokunma gerilimi', q: `TT sistemli bir bahçe evinde topraklama direnci R<sub>A</sub> = ${RA} Ω, trafonun işletme topraklaması R<sub>B</sub> = ${RB} Ω. Bir pompanın gövdesine faz kaçıyor. Hat B16 sigortalı, RCD yok. Arıza akımı, gövdedeki dokunma gerilimi nedir? Sigorta açar mı?`, given: [`U₀ = ${U0} V`, `R<sub>A</sub> = ${RA} Ω, R<sub>B</sub> = ${RB} Ω`, 'B16 anlık açma: 5 × 16 A'], steps: [`Arıza akımı yaklaşık I<sub>f</sub> = U₀ / (R<sub>A</sub> + R<sub>B</sub>) = ${U0} / ${RA + RB} = **${fmt(ITT, 2)} A** (iletken dirençleri ihmal).`, `Gövde gerilimi: U<sub>d</sub> = I<sub>f</sub> · R<sub>A</sub> = ${fmt(ITT, 2)} · ${RA} = **${fmt(UTT, 1)} V**.`, `B16 sigortanın anlık açması için yaklaşık ${IA_B16} A gerekir. ${fmt(ITT, 2)} A ile sigorta ya hiç açmaz ya da çok uzun sürede açar (bu akım anma akımının altında bile).`, `Sonuç: pompa gövdesi saatlerce ~${fmt(UTT, 0)} V\'ta kalır. Çözüm 30 mA RCD: ${fmt(ITT, 2)} A kaçak, RCD\'nin anma akımının yüzlerce katı; RCD milisaniyeler içinde açar. TT\'de RCD için yaygın koşul R<sub>A</sub> · I<sub>Δn</sub> ≤ 50 V, yani 30 mA için R<sub>A</sub> ≤ ${fmt(RA_MAX, 0)} Ω.`], result: `Dokunma gerilimi ~${fmt(UTT, 0)} V; sigorta korumaz, RCD şarttır.` } },
+        { example: { title: 'TT sistemde dokunma gerilimi', q: `TT sistemli bir bahçe evinde topraklama direnci R<sub>A</sub> = ${RA} Ω, trafonun işletme topraklaması R<sub>B</sub> = ${RB} Ω. Bir pompanın gövdesine faz kaçıyor. Hat B16 sigortalı, RCD yok. Arıza akımı, gövdedeki dokunma gerilimi nedir? Sigorta açar mı?`, given: [`U₀ = ${U0} V`, `R<sub>A</sub> = ${RA} Ω, R<sub>B</sub> = ${RB} Ω`, 'B16 anlık açma: 5 × 16 A'], steps: [`Arıza akımı yaklaşık I<sub>f</sub> = U₀ / (R<sub>A</sub> + R<sub>B</sub>) = ${U0} / ${RA + RB} = **${fmt(ITT, 2)} A** (iletken dirençleri ihmal).`, `Gövde gerilimi: U<sub>d</sub> = I<sub>f</sub> · R<sub>A</sub> = ${fmt(ITT, 2)} · ${RA} = **${fmt(UTT, 1)} V**.`, `B16 sigortanın anlık açması için yaklaşık ${IA_B16} A gerekir. ${fmt(ITT, 2)} A ile sigorta ya hiç açmaz ya da çok uzun sürede açar (bu akım anma akımının altında bile).`, `Sonuç: pompa gövdesi saatlerce ~${fmt(UTT, 0)} V\'ta kalır. Çözüm 30 mA RCD: ${fmt(ITT, 2)} A kaçak, RCD\'nin anma akımının yaklaşık ${fmt(RCD_KAT, 0)} katı; RCD en geç 40 ms içinde açar (TT\'de 230 V son devrede istenen süre 0,2 s). TT\'de RCD koşulu R<sub>A</sub> · I<sub>Δn</sub> ≤ 50 V, yani 30 mA için kâğıt üstünde R<sub>A</sub> ≤ ${fmt(RA_MAX, 0)} Ω. Pratikte bu kadar yüksek direnç mevsimle oynar; çok daha düşüğü hedeflenir (bkz. **Topraklama ve eşpotansiyel**).`], result: `Dokunma gerilimi ~${fmt(UTT, 0)} V; sigorta korumaz, RCD şarttır.` } },
         { box: 'mistake', title: 'Toprağı nötre köprülemek', text: 'Prizde toprak yok diye priz içinde nötr ile toprak klemensini birleştirmek ("sıfırlama") **yapma**. Nötr koparsa ya da birisi priz kutbunu ters bağlarsa, cihaz gövdesi doğrudan faz gerilimine çıkar. Toprak yoksa doğru çözüm koruma iletkeni çekmek ve RCD takmaktır (bkz. **Topraklama ve eşpotansiyel** bölümü).' },
         { h: 'Adım gerilimi' },
         { p: 'Toprağa büyük akım aktığında (yere düşen bir hat iletkeni, yıldırım, arızalı bir topraklama elektrodu), akımın girdiği noktanın çevresinde toprak yüzeyinin potansiyeli merkezden uzaklaştıkça düşer. Bu bölgede yürüyen birinin iki ayağı farklı potansiyellerde durur ve akım bir ayaktan girip diğerinden çıkar. Akım kalpten geçmese de bacak kaslarındaki kasılma kişiyi yere düşürür; düşen kişi artık el ve ayakla çok daha büyük bir gerilim farkını kapsar.' },
-        { steps: ['Yere düşmüş bir iletken görürsen **yaklaşma**; en az birkaç on metre uzakta kal ve çevreyi kordona al.', 'Enerji dağıtım şirketinin arıza hattını ve 112\'yi ara.', 'Zaten bölgenin içindeysen koşma; **ayaklarını birleştirip küçük adımlarla** (topukla parmak ucu neredeyse değerek) ya da iki ayak birlikte zıplayarak uzaklaş.', 'Hayvanların (özellikle büyükbaş) adım genişliği fazla olduğu için adım gerilimiyle sık ölürler: tarla ve ahır elektrik tesislerinde topraklama ve eşpotansiyele bu yüzden özen gösterilir.'] },
+        { steps: ['Yere düşmüş bir iletken görürsen **yaklaşma**; en az birkaç on metre uzakta kal, çevredekileri uzaklaştır. Telin sessiz ve kıvılcımsız olması enerjisiz olduğunu göstermez.', 'Elektrik arıza hattını (**186**) ve can tehlikesi varsa **112**\'yi ara.', 'Zaten bölgenin içindeysen koşma; **ayaklarını birleştirip küçük adımlarla** (topukla parmak ucu neredeyse değerek) ya da iki ayak birlikte zıplayarak uzaklaş.', 'Aracın üstüne tel düştüyse yangın yoksa araçta kal. Çıkman gerekiyorsa aynı anda hem araca hem yere dokunmadan, iki ayağın bitişik atla ve küçük adımlarla uzaklaş.'] },
+        { box: 'life', text: 'Büyükbaş hayvanların ön ve arka ayakları arası uzundur; aynı arızada insandan çok daha büyük adım gerilimine girerler. Ahır, sağımhane ve tarla tesislerinde topraklama ve eşpotansiyele bu yüzden özen gösterilir.' },
         { h: 'Eşpotansiyel: aynı potansiyelde durmak' },
         { p: 'Dokunma geriliminin panzehiri, dokunulabilecek tüm metal kısımları birbirine bağlayıp **aynı potansiyele** getirmektir. Banyoda su borusu, kalorifer tesisatı ve metal küvetin birbirine bağlanmasının nedeni budur: bir arıza olsa bile hepsi birlikte yükselir, aralarında fark (dolayısıyla akım) oluşmaz. Ana eşpotansiyel barası bina girişindeki tüm metal boruları, temel topraklamasını ve PE barasını birleştirir. Ayrıntılar **Topraklama ve eşpotansiyel** bölümünde.' },
         { table: { head: ['Koruma önlemi', 'Neye karşı', 'Sahada nasıl kontrol edersin'], rows: [
@@ -314,9 +406,35 @@ export default {
         { p: 'Alçak gerilim konut ve ticari tesislerde bu adım çoğu zaman uygulanmaz; ancak uzun kablolar, büyük kondansatörler (kompanzasyon panosu), paralel beslemeler ya da indüksiyon riski varsa alçak gerilimde de topraklama-kısa devre takımı kullanılır. Kompanzasyon kondansatörlerinin deşarj olması için üreticinin belirttiği süreyi bekle ve deşarjı ölçerek doğrula.' },
         { h: '5. Yakındaki gerilimli kısımlara karşı örtü ya da çit' },
         { p: 'Çalıştığın devre gerilimsiz olsa bile yanında canlı kalan baralar, klemensler ve kablolar vardır (örneğin aynı panodaki diğer sigortalar). Bunlara yanlışlıkla dokunmayı önlemek için yalıtkan örtü, yalıtkan levha, bariyer ya da uyarı şeridi kullan.' },
-        { steps: ['Panoda yalnız çalıştığın sigortayı kapattıysan, diğer sigortaların giriş baralarını yalıtkan örtüyle kapat.', 'Sayaç çıkış klemensleri ve ana şalter giriş uçları canlıdır; kapakları yerinde kalsın.', 'Çalışma alanını şeritle çevir, yabancıların (özellikle çocukların) yaklaşmasını engelle.', 'İşin sonunda örtüleri **en son** kaldır.'] },
+        { steps: ['Panoda yalnız çalıştığın sigortayı kapattıysan, diğer sigortaların giriş baralarını yalıtkan örtüyle kapat.', 'Sayaç çıkış klemensleri ve ana şalter giriş uçları canlıdır; kapakları yerinde kalsın.', 'Çalışma alanını şeritle çevir, yabancıların (özellikle çocukların) yaklaşmasını engelle.', 'Örtüler iş boyunca yerinde kalır; iş bitip pano toparlanınca, **enerji verilmeden önce** ve ters sıranın ilk adımı olarak kaldırılır.'] },
+        { h: 'Kapatsan da canlı kalan yerler' },
+        { p: 'Panodaki kazaların önemli bölümü "sigortayı indirdim" dedikten sonra, sigortanın **öbür ucuna** ya da komşu kısma dokunmakla olur. Bir sigortayı indirmek yalnız onun çıkışındaki fazı ayırır. Aşağıdaki şekilde daireler içindeki noktaların hepsi hâlâ 230 V\'tadır.' },
+        { fig: figStillLive(), caption: 'Tek kutuplu Q2 indirildi. Ölü olan yalnız Q2\'nin çıkışındaki faz iletkenidir. Q2\'nin giriş ucu, L barası, Q1 ve Q3 devreleri gerilimlidir; nötr hiçbir yerde ayrılmamıştır. Pano içine elini sokacaksan ana şalteri indir; o zaman da ana şalterin **giriş** uçları canlı kalır.' },
+        { table: { head: ['Ne yaptın', 'Neresi hâlâ gerilimli', 'Ne yaparsın'], rows: [
+          ['Yalnız bir linye sigortasını indirdin', 'Sigortanın giriş ucu, tarak bara, komşu sigortalar, ortak nötr', 'Pano içinde çalışacaksan ana şalteri indir; değilse kapağı kapat, iş yerinde ölç'],
+          ['Ana şalteri indirdin', 'Ana şalterin giriş uçları ve sayaçtan gelen kablo', 'Giriş klemens kapağını sökme; oraya dokunman gerekiyorsa sayaç tarafının kesilmesi yetkili işidir'],
+          ['Lambayı duvardaki anahtardan kapattın', 'Anahtarın faz ucu; anahtar nötrdeyse duyun kendisi', 'Duvar anahtarı ayırma cihazı değildir: linye sigortasını indir'],
+          ['UPS\'i olan panoda şebekeyi kestin', 'UPS çıkışı ve oradan beslenen bütün prizler', 'UPS\'i kapat, çıkışını ayır, prizde ölç'],
+          ['Güneş paneli tesisatında inverteri kapattın', 'Gündüz panel dizisinin DC uçları (paneller ışıkta hep gerilim üretir)', 'FV eğitimi olmadan açma; bkz. **Özel yerler ve sistemler**'],
+          ['Jeneratörlü binada şebeke kesildi', 'Jeneratör devreye girince bütün hatlar', 'Transfer şalterini kilitle ya da jeneratörün otomatiğini devre dışı bırak'],
+          ['Kompanzasyon panosunu kestin', 'Kondansatör uçları (boşalma direnciyle dakikalar sürer)', 'Etiketteki süreyi bekle, uçlar arasında ölç'],
+          ['Frekans çeviricinin beslemesini kestin', 'DC ara devre', 'Cihazın üstündeki bekleme süresine uy, DC uçlarını ölç'],
+          ['Motoru "stop" ile durdurdun', 'Kontaktörün giriş uçları, kumanda devresi', 'Güç şalterini aç ve kilitle; ayrı beslenen kumandayı da kes'],
+        ] } },
+        { box: 'warn', title: 'Eski tesisatta renge güvenme', text: 'Eski evlerde nötr siyah, toprak kırmızı ya da bütün teller aynı renk olabilir; biri "tel bitmiş" diye maviyle faz çekmiş olabilir. Renk yalnız bir ipucudur, kararı ölçüm verir. Şüpheli iletkeni ölçene kadar faz kabul et.' },
         { h: 'İşin sonunda: ters sıra' },
         { steps: ['Aletleri ve malzemeyi topla; pano içinde unutulan alet, vida, kablo parçası kalmadığını kontrol et.', 'Herkesin çalışma alanından çıktığını ve hazır olduğunu teyit et.', 'Örtüleri kaldır, topraklama-kısa devre takımını sök (varsa).', 'Kilidini ve etiketini **yalnız sen** sök. Başkasının kilidini asla sökme.', 'Enerjiyi ver; devreyi ve RCD\'yi test et, müşteriye bilgi ver.'] },
+        { checklist: { id: 'guvenlik-enerji-verme', title: 'Enerjiyi geri vermeden önce', items: [
+          'Alet, vida, kablo parçası sayıldı; pano içinde unutulan bir şey yok',
+          'Bütün klemensler sıkıldı, tek tek çekilerek denendi',
+          'Açıkta iletken yok; buat, priz ve pano kapakları yerinde',
+          'PE sürekliliği ve yalıtım direnci ölçüldü',
+          'Kısa devre takımı ve örtüler kaldırıldı',
+          'Çalışan herkes uzakta ve enerjinin verileceğini biliyor',
+          'Kilit ve etiketi, takan kişi kendisi söktü',
+          'Fişli ısıtıcılar ve makineler kapalı konumda',
+          'Enerji verildi; gerilim, kutup yönü ve RCD test butonu denendi',
+        ] } },
         { box: 'mistake', title: 'Kuralları atlamak', text: 'En sık görülen kaza senaryosu: usta sigortayı kapatır (1), kilitlemez (2 yok), ölçmez (3 yok) çünkü "o sigortaydı". Sigorta etiketleri yanlıştır ya da müşteri "ışık gitti" diye sigortayı kaldırır. Beş kuraldan birini atlamak, diğer dördünü de anlamsız kılabilir.' },
       ],
     },
@@ -379,9 +497,40 @@ export default {
         { h: 'Yalıtkan aletler' },
         { p: 'Pano içinde ve klemens başında kullandığın tornavida, pense, yan keski ve kargaburun **1000 V yalıtımlı** olmalı. Bu aletlerde yalıtım, sapın üzerine sıkıca kalıplanmış iki renkli (genellikle dış kırmızı, iç sarı) katmandır; dış katman aşınıp iç renk göründüğünde alet değiştirilir. "Yalıtımlı görünen" sıradan saplı alet ile 1000 V test edilmiş alet aynı şey değildir: test edilmiş alette **çift üçgen** sembolü ve 1000 V yazısı bulunur.' },
         { box: 'mistake', text: 'Yalıtımı bozuk tornavidanın sapına izole bant sarıp kullanmaya devam etmek. Bant yalıtım dayanımı sağlamaz, ısıyla kayar ve sahte bir güven verir. Yalıtımı hasarlı alet hemen atılır.' },
+        { checklist: { id: 'guvenlik-kkd-canta', title: 'Çantada olması gereken güvenlik takımı', items: [
+          'İki kutuplu gerilim test cihazı, pili ve yedeği',
+          'Kilitleme aparatı, asma kilit, etiket ve silinmez kalem',
+          'Yalıtkan eldiven (sınıf 00 ya da 0), hava testi yapılmış, test tarihi geçmemiş',
+          'Yan korumalı gözlük',
+          'Kafa lambası',
+          'Yalıtkan örtü ve sabitleme mandalı',
+          'FFP2/FFP3 toz maskesi, kulak koruyucu',
+          'RCD\'li seyyar uzatma ya da ara priz',
+          'Küçük ilk yardım seti',
+        ] } },
         { h: 'Çalışma ortamı: zemin, merdiven, nem' },
         { list: ['**Yalıtkan halı (paspas):** Pano önünde lastik esaslı, gerilim sınıfı belirtilmiş yalıtkan halı, ayak-toprak yolunun direncini büyütür. Islak, delik ya da tozlu halı korumaz.', '**Merdiven:** Elektrik işinde **metal merdiven kullanma**. Ahşap ya da cam elyafı (fiberglas) merdiven seç. Merdivenin ayakları kaymaz, açılma emniyeti takılı olmalı; en üst iki basamağa çıkma.', '**Islak ortam:** Islak zeminde, banyoda, bodrumda, bahçede çalışırken vücut direnci düşer. Zemini kurula, yalıtkan halı ser, uzatma kablosu ve el aletini RCD\'li prizden besle; şantiye ve dış mekânda taşınabilir RCD kullan.', '**Aydınlatma:** Sigortayı kapattığında ışık da gider; kafa lambası ya da şarjlı projektör bulundur. Karanlıkta yanlış klemense dokunma riski büyüktür.', '**Dar ve sıcak yerler:** Asma tavan, çatı arası, tesisat şaftı; havasızlık ve sıcak dikkat dağıtır. Mola ver, su iç, yalnız çalışma.', '**Takı ve kişisel eşya:** Yüzük, saat, metal kordon, zincir; hem iletkendir hem de ark anında kısa devre köprüsü olur. İşe başlamadan çıkar.'] },
         { box: 'tip', text: 'Takım çantanda her zaman: iki kutuplu test cihazı (ve pilleri), kafa lambası, kilitleme aparatı + asma kilit + etiket, yalıtkan eldiven, koruyucu gözlük, birkaç parça yalıtkan örtü. Bu küçük set işlerin %90\'ında yeter ve sana karar verme anında "nasılsa yok" bahanesini bırakmaz.' },
+        { h: 'Merdiven kurma ve yüksekte çalışma' },
+        { p: 'Elektrikçilerin ağır yaralanmalarının büyük bir bölümü akımdan değil, düşmekten olur: küçük bir çarpılma merdivenin üstünde bütün dengeyi bozar. Lamba montajı "iki dakikalık iş" diye sandalyeyle yapılmaz.' },
+        { steps: [
+          `Dayama merdiveni yaklaşık ${fmt(LAD_DEG, 0)}° kur: dayandığı nokta ${LAD_H} m yüksekteyse ayağı duvardan ${fmt(LAD_B, 0)} m açık olur (dörtte bir kuralı).`,
+          'Dayama merdivenin üst ucu çıkacağın yerden yaklaşık 1 m yukarı taşsın ve bağlansın; ayakları düz ve kuru zemine bassın.',
+          'A tipi merdiveni **tam aç**, emniyet kilidini tak. Kapalıyken duvara dayayıp çıkma.',
+          'Üç nokta kuralı: çıkıp inerken iki ayak bir el ya da iki el bir ayak hep temasta. Aleti elinde değil, kemer çantasında taşı.',
+          'Gövden iki yan dikmenin arasında kalsın; uzanmak yerine in, merdiveni taşı.',
+          'Kapı önünde çalışıyorsan kapıyı kilitle ya da biri beklesin.',
+          'Uzun süreli ya da iki elle yapılacak iş için merdiven değil, korkuluklu platform ya da iskele kullan.',
+        ] },
+        { h: 'Duvarı delmeden önce' },
+        { p: 'Canlı kabloyu matkapla delmek hem çarpılma hem ark hem de sonradan çıkan yangın demektir. Kablonun nereden geçtiğini tahmin etmek için eski ustaların kuralını kullan: hatlar buatlardan **dik** iner, buatlar arasında **yatay** gider. Prizin, anahtarın ve buatın tam altı-üstü ile aynı hizasındaki yatay şerit yasak bölgedir. Ama eski evlerde çapraz döşenmiş hat da çıkar; kurala değil dedektöre güven.' },
+        { steps: [
+          'Duvardaki bütün priz, anahtar ve buatları bul; aralarındaki dik ve yatay hatları kurşun kalemle işaretle.',
+          'Kablo/metal dedektörüyle hem yatay hem dikey tara. Gerilim modu yalnız **enerjili** kabloyu bulur; bu yüzden önce enerji varken gerilim, sonra metal modunda tara. Islak duvar ve alüminyum folyo yanıltır.',
+          'Delinecek bölgeden geçebilecek linyeleri kapat ve kilitle.',
+          'Matkabı çift yalıtımlı seç, RCD\'li prizden besle, derinlik durdurucusunu ayarla: dübel boyu artı 5–10 mm yeter.',
+          'Matkap metalde kayarsa, kıvılcım çıkarsa ya da sigorta atarsa **dur**. Deliği kapatıp geçme: sıyrılmış kablo aylar sonra yanar. Duvarı aç, kabloyu gör, gerekiyorsa buat koyarak onar.',
+        ] },
         { box: 'warn', text: 'Uzatma kablosu makarasını tam açmadan yüksek akımla (ısıtıcı, kırıcı) kullanma: sarılı kablo bobin gibi ısınır, yalıtımı erir. Makaranın üzerindeki "sarılıyken" ve "açıkken" güç değerlerine uy.' },
       ],
     },
@@ -402,23 +551,34 @@ export default {
         { box: 'warn', title: 'Sayaç öncesi ve dağıtım şirketi tesisleri', text: 'Sayaç öncesi bağlantılar, mühürlü kutular, kolon hattı başlangıcı ve dağıtım şirketine ait tesisler yetkisiz kişilerce açılmaz. Bu bölümlere müdahale gerektiğinde dağıtım şirketine başvurulur; iş, yetkili kişilerce yapılır.' },
         { h: 'Mevzuatın genel çerçevesi' },
         { p: 'Türkiye\'de iş sağlığı ve güvenliğinin temel yasası **6331 sayılı İş Sağlığı ve Güvenliği Kanunu**dur. Kanun, işverene risk değerlendirmesi yapma, çalışanı eğitme, uygun KKD sağlama ve iş kazalarını bildirme gibi yükümlülükler getirir; çalışana da eğitimlere katılma, KKD\'yi doğru kullanma ve ciddi tehlikeyi bildirme sorumluluğu verir. Kanuna bağlı yönetmelikler (risk değerlendirmesi, KKD kullanımı, iş ekipmanları, yapı işleri vb.) ve elektrik tesislerine özgü yönetmelikler (Elektrik İç Tesisleri Yönetmeliği, Elektrik Tesislerinde Topraklamalar Yönetmeliği, Elektrik Kuvvetli Akım Tesisleri Yönetmeliği) ayrıntıları belirler.' },
-        { list: ['Belirli madde numaraları, süreler ve sınırlar zaman içinde değişir; uygulamada **yürürlükteki yönetmeliğin güncel sürümünü** kontrol et.', 'Elektrik işinde mesleki yeterlilik ve yetki belgesi gereklidir; hangi işi hangi belgeyle yapabileceğin **Mevzuat, meslek ve iş yönetimi** bölümünde anlatılır.', 'Bir iş kazası olduğunda ilk yardım ve acil çağrıdan sonra olay yasal süre içinde bildirilmelidir; bu işverenin sorumluluğundadır.'] },
-        { h: 'İşe başlamadan önce kontrol listesi' },
-        { table: { head: ['#', 'Kontrol', 'Evet/Hayır'], rows: [
-          ['1', 'İşi ve etkilenecek devreleri biliyorum; proje/pano etiketi kontrol edildi', '☐'],
-          ['2', 'Müşteri/işletme bilgilendirildi; kritik cihazlar soruldu', '☐'],
-          ['3', 'Tüm enerji kaynakları (jeneratör, UPS, FV, ikinci besleme) belirlendi', '☐'],
-          ['4', 'Ayırma yapıldı; kilit ve etiket takıldı', '☐'],
-          ['5', 'Test cihazı bilinen kaynakta denendi (dene)', '☐'],
-          ['6', 'Çalışma noktasında tüm iletken çiftleri ölçüldü (ölç)', '☐'],
-          ['7', 'Test cihazı yeniden denendi (dene)', '☐'],
-          ['8', 'Yakındaki canlı kısımlar örtüldü', '☐'],
-          ['9', 'KKD giyildi: gözlük, uygun ayakkabı, gerekiyorsa eldiven ve yüz siperi', '☐'],
-          ['10', 'Takılar çıkarıldı; yalıtımlı aletler kontrol edildi', '☐'],
-          ['11', 'Merdiven ahşap/fiberglas, zemin kuru; yeterli aydınlatma var', '☐'],
-          ['12', 'Acil durum: telefon şarjlı, 112 ve adres bilgisi hazır, yakında OED var mı biliniyor', '☐'],
+        { list: ['Belirli madde numaraları, süreler ve sınırlar zaman içinde değişir; uygulamada **yürürlükteki yönetmeliğin güncel sürümünü** kontrol et.', 'Elektrik işinde mesleki yeterlilik ve yetki belgesi gereklidir; hangi işi hangi belgeyle yapabileceğin **Mevzuat, meslek ve iş yönetimi** bölümünde anlatılır.', 'Bir iş kazası olduğunda ilk yardım ve acil çağrıdan sonra işveren olayı kolluğa hemen, SGK\'ya kazadan sonraki **3 iş günü** içinde bildirir (süreyi yürürlükteki metinden doğrula). "Hafif" diye saklanan çarpılma, sonradan çıkan rahatsızlıkta hakkını kaybettirir.'] },
+        { h: 'Kazadan ders: hangi kural kırıldı?' },
+        { p: 'Aşağıdaki olaylar sahada tekrar tekrar anlatılan tipik kazalardır. Her satırda önce sen düşün: hangi adım atlandı?' },
+        { table: { head: ['Olay', 'Atlanan adım', 'Doğrusu'], rows: [
+          ['Avizeyi duvar anahtarından kapatıp duyu söktü; anahtar nötrdeydi, duydan çarpıldı', 'Ayırma ve ölçme', 'Linye sigortasını indir, duyda L-N, L-PE, N-PE ölç'],
+          ['Panoda "mutfak" yazan sigortayı indirdi; ada tezgâhının prizi başka linyedenmiş', 'Çalışma noktasında ölçme', 'Etikete değil ölçüme güven; ölçüm panoda değil prizde yapılır'],
+          ['Usta tavandayken ev sahibi "elektrik gitti" diye sigortayı kaldırdı', 'Kilitleme', 'Kilit ve etiket tak, ev sahibine işe başlamadan söyle'],
+          ['Buatta nötr klemensini açtı, uzaktaki prizde çalışan ısıtıcı yüzünden çarpıldı', 'Nötrü canlı saymama', 'Önce bütün linyeyi ayır; nötrü yük altında asla açma'],
+          ['Kompanzasyon panosunu kesti, hemen kondansatör ucuna dokundu', 'Depolanmış enerjiyi boşaltma', 'Etiketteki süreyi bekle, uçlar arasında ölç'],
+          ['Alüminyum merdiveni taşırken havai hatta değdirdi', 'Yakındaki gerilimli kısım', 'Metal merdiven kullanma; uzun malzemeyi yatay ve iki kişi taşı, hatta yaklaşma mesafesini koru'],
+          ['Çarpılan arkadaşını kolundan tutup çekmek istedi, ikisi de yaralandı', 'Kurtarmada enerji kesme', 'Önce enerjiyi kes; kesemiyorsan kuru yalıtkan cisimle ayır'],
         ] } },
-        { box: 'tip', text: 'Bu listeyi telefonuna ya da çantanın kapağının içine yapıştır. Pilotlar her uçuştan önce kontrol listesi okur; bunu acemi oldukları için değil, deneyimin dikkatsizliği beslediğini bildikleri için yaparlar.' },
+        { h: 'İşe başlamadan önce kontrol listesi' },
+        { checklist: { id: 'guvenlik-is-oncesi', title: 'İşe başlamadan önce', items: [
+          'İşi ve etkilenecek devreleri biliyorum; proje ve pano etiketine bakıldı',
+          'Müşteri bilgilendirildi; tıbbi cihaz, buzdolabı, bilgisayar soruldu',
+          'Tüm kaynaklar belirlendi: jeneratör, UPS, FV, ikinci besleme',
+          'Ayırma yapıldı; kilit ve etiket takıldı',
+          'DENE: test cihazı bilinen kaynakta denendi',
+          'ÖLÇ: çalışma noktasında bütün iletken çiftleri ölçüldü',
+          'DENE: test cihazı yeniden denendi',
+          'Yakındaki canlı kısımlar örtüldü',
+          'Gözlük, ayakkabı, gerekiyorsa eldiven ve yüz siperi giyildi',
+          'Takılar çıkarıldı; yalıtımlı aletlere bakıldı',
+          'Merdiven ahşap/fiberglas, zemin kuru, ışık yeterli',
+          'Telefon şarjlı, açık adres biliniyor, en yakın OED\'nin yeri soruldu',
+        ] } },
+        { box: 'tip', text: 'Bu listeyi her işte baştan işaretle; ezberden "yaptım" deme. Pilotlar her uçuştan önce kontrol listesi okur; bunu acemi oldukları için değil, deneyimin dikkatsizliği beslediğini bildikleri için yaparlar.' },
       ],
     },
     // ---------------------------------------------------------------- 8
@@ -428,10 +588,11 @@ export default {
       blocks: [
         { p: 'Elektrik kazasında ilk dakikalar belirleyicidir. Ama en sık yapılan hata da ilk saniyede olur: kurtarıcı panikle kazazedeye dokunur ve **ikinci kazazede** olur. Sıralama her zaman aynıdır: **önce kendi güvenliğin, sonra enerji, sonra kazazede.**' },
         { h: 'Olay yerinde ilk adımlar' },
-        { steps: ['**Dur ve bak.** Kazazede hâlâ iletkenle temas ediyor mu? Zemin ıslak mı? Yerde kopmuş kablo var mı? Kendini tehlikeye atma.', '**Enerjiyi kes.** Sigortayı, ana şalteri ya da fişi çek. Panonun yerini biliyorsan oraya koş; bilmiyorsan çevredekilere yüksek sesle "sigortayı kapatın" de.', '**Enerji kesilemiyorsa kurtarma:** Kuru, yalıtkan bir zeminde dur (kuru tahta, lastik paspas, kalın karton). Kuru tahta sopa, plastik boru, kuru ip ya da kalın kuru bez gibi yalıtkan bir cisimle kazazedeyi iletkenden ayır ya da iletkeni ondan uzaklaştır. Çıplak elle, metal ya da ıslak cisimle **asla** dokunma.', '**Yüksek gerilim (havai hat, trafo, orta gerilim) kazası:** Yaklaşma. Enerjinin kesildiği dağıtım şirketi tarafından teyit edilene kadar alana girilmez; yalıtkan sopa yüksek gerilimde koruma sağlamaz.', '**112\'yi ara.** Adresi, olayın elektrik çarpması olduğunu, kazazedenin bilinç ve solunum durumunu söyle. Telefonu hoparlöre al; görevli seni yönlendirecek.', '**Otomatik eksternal defibrilatör (OED)** isteyin: AVM, havaalanı, okul, spor salonu, fabrikalarda bulunur. Birini OED almaya gönder.'] },
+        { steps: ['**Dur ve bak.** Kazazede hâlâ iletkenle temas ediyor mu? Zemin ıslak mı? Yerde kopmuş kablo var mı? Kendini tehlikeye atma.', '**Enerjiyi kes.** Sigortayı, ana şalteri ya da fişi çek. Panonun yerini biliyorsan oraya koş; bilmiyorsan çevredekilere yüksek sesle "sigortayı kapatın" de.', '**Enerji kesilemiyorsa kurtarma:** Kuru, yalıtkan bir zeminde dur (kuru tahta, lastik paspas, kalın karton). Kuru tahta sopa, plastik boru, kuru ip ya da kalın kuru bez gibi yalıtkan bir cisimle kazazedeyi iletkenden ayır ya da iletkeni ondan uzaklaştır. Çıplak elle, metal ya da ıslak cisimle **asla** dokunma.', '**Yüksek gerilim (havai hat, trafo, orta gerilim) kazası:** Yaklaşma. Enerjinin kesildiği dağıtım şirketi tarafından teyit edilene kadar alana girilmez; yalıtkan sopa yüksek gerilimde koruma sağlamaz.', '**112\'yi ara.** Adresi, olayın elektrik çarpması olduğunu, kazazedenin bilinç ve solunum durumunu söyle. Telefonu hoparlöre al; görevli seni yönlendirecek.', '**Otomatik eksternal defibrilatör (OED)** iste: AVM, havaalanı, okul, spor salonu, fabrikalarda bulunur. Birini OED almaya gönder.'] },
+        { box: 'example', title: '112\'ye ne söylersin?', text: '"Elektrik çarpması var. Adres: … mahallesi, … sokak, numara …, bodrum kat, giriş arka kapıdan. Bir kişi, kırk yaşlarında, **bilinci kapalı, normal nefes almıyor**. Elektriği kestik. Kalp masajına başlıyoruz. Beni arayabileceğiniz numara …" Telefonu **görevli kapat demeden kapatma**. Birini de ambulansı karşılamaya gönder.' },
         { h: 'Temel yaşam desteği (yetişkin)' },
         { p: 'Aşağıdaki adımlar Avrupa ve Türkiye\'de öğretilen yaygın temel yaşam desteği sırasıdır. Bu bir el kitabıdır, eğitimin yerini tutmaz: **sertifikalı ilk yardım eğitimi al** ve belgeni güncel tut. Kılavuzlar zaman zaman güncellenir; eğitiminde öğrendiğin güncel sıraya uy.' },
-        { steps: ['**Bilinç kontrolü:** Omuzlarından hafifçe sarsarak yüksek sesle "İyi misiniz?" diye sor.', '**Hava yolunu aç:** Cevap yoksa sırtüstü yatır; bir elini alnına koyup başı geriye it, diğer elin iki parmağıyla çeneyi kaldır.', '**Solunum kontrolü (en fazla 10 saniye):** Bak-dinle-hisset: göğüs hareketi, nefes sesi, yanağında nefes. Arada bir "hırıltılı, düzensiz soluk" (agonal solunum) **normal solunum değildir**.', '**Normal solunum yoksa:** 112 aranmadıysa hemen aratın, OED istetin ve kalp masajına başla.', '**Kalp masajı:** Elinin topuğunu göğüs kemiğinin alt yarısına (göğsün ortasına) koy, diğer elini üstüne kenetle, kollar dik. Göğsü yaklaşık **5–6 cm** bastır, dakikada **100–120** hızla, her basıdan sonra göğsün tamamen geri gelmesine izin ver.', '**30:2:** 30 bası, ardından eğitimliysen ve istekliysen 2 kurtarma soluğu (baş geri-çene yukarı, burnu kapat, yaklaşık 1 saniyelik normal bir soluk). Kurtarma soluğu veremiyorsan **kesintisiz kalp masajı** yap.', '**OED gelince:** Cihazı aç ve sesli komutlara uy. Pedleri çıplak, kuru göğse resimdeki gibi yapıştır (sağ köprücük kemiğinin altı ve sol koltuk altının altı). Cihaz analiz yaparken ve şok verirken kimse kazazedeye dokunmasın. Şoktan hemen sonra kalp masajına devam et.', '**Bırakma:** Sağlık ekibi devralana, kazazede normal nefes almaya başlayana ya da sen tamamen tükenene kadar sürdür. Yanında biri varsa her 2 dakikada bir değişin; yorgun kurtarıcının basısı yetersizleşir.'] },
+        { steps: ['**Bilinç kontrolü:** Omuzlarından hafifçe sarsarak yüksek sesle "İyi misiniz?" diye sor.', '**Hava yolunu aç:** Cevap yoksa sırtüstü yatır; bir elini alnına koyup başı geriye it, diğer elin iki parmağıyla çeneyi kaldır.', '**Solunum kontrolü (en fazla 10 saniye):** Bak-dinle-hisset: göğüs hareketi, nefes sesi, yanağında nefes. Arada bir "hırıltılı, düzensiz soluk" (agonal solunum) **normal solunum değildir**.', '**Normal solunum yoksa:** 112 aranmadıysa hemen arat, OED istet ve kalp masajına başla.', '**Kalp masajı:** Elinin topuğunu göğüs kemiğinin alt yarısına (göğsün ortasına) koy, diğer elini üstüne kenetle, kollar dik. Göğsü yaklaşık **5–6 cm** bastır, dakikada **100–120** hızla, her basıdan sonra göğsün tamamen geri gelmesine izin ver.', '**30:2:** 30 bası, ardından eğitimliysen ve istekliysen 2 kurtarma soluğu (baş geri-çene yukarı, burnu kapat, yaklaşık 1 saniyelik normal bir soluk). Kurtarma soluğu veremiyorsan **kesintisiz kalp masajı** yap.', '**OED gelince:** Cihazı aç ve sesli komutlara uy. Pedleri çıplak, kuru göğse resimdeki gibi yapıştır (sağ köprücük kemiğinin altı ve sol koltuk altının altı). Cihaz analiz yaparken ve şok verirken kimse kazazedeye dokunmasın. Şoktan hemen sonra kalp masajına devam et.', '**Bırakma:** Sağlık ekibi devralana, kazazede normal nefes almaya başlayana ya da sen tamamen tükenene kadar sürdür. Yanında biri varsa her 2 dakikada bir değişin; yorgun kurtarıcının basısı yetersizleşir.'] },
         { table: { head: ['Durum', 'Yap', 'Yapma'], rows: [
           ['Bilinç açık, nefes alıyor', 'Yanında kal, sakinleştir, hekime götür; yanıkları soğut', '"Bir şeyim yok" demesine kanıp işe devam ettirme'],
           ['Bilinç kapalı, normal nefes alıyor', 'Derlenme (yan) pozisyonu, nefesi sürekli izle, 112', 'Su içirme, yüzüne su çarpma'],
@@ -474,5 +635,23 @@ export default {
         ] },
       ],
     },
+  ],
+  quiz: [
+    { q: 'Mutfaktaki prizi değiştireceksin. Panoda "mutfak" yazan sigortayı indirdin, kilitledin. Sıradaki doğru adım hangisi?', o: ['Prizi sök, uçları faz kalemiyle yokla', 'Prize lamba takıp yanmadığını gör, sonra sök', 'Test cihazını dene, prizde ölç, tekrar dene', 'Panoda sigortanın çıkışını ölçüp prizi sök'], a: 2, why: 'Gerilim yokluğu çalışma noktasında, iki kutuplu cihazla ve dene-ölç-dene ile doğrulanır. Panoda ölçmek etiket hatasını yakalamaz; lamba bozuk, faz kalemi yanıltıcı olabilir.' },
+    { q: 'Panoda yalnız Q2 (tek kutuplu) sigortasını indirdin. Hangi nokta gerilimsizdir?', o: ['Q2\'nin çıkışındaki faz iletkeni', 'Q2\'nin giriş ucu', 'Komşu Q3 sigortasının çıkışı', 'Sigortaları besleyen tarak bara'], a: 0, why: 'Sigorta yalnız kendi çıkışını ayırır. Girişi ve tarak bara ana şalterden beslenmeye devam eder; kazaların çoğu bu uçlara dokunmakla olur.' },
+    { q: `Terli elle faza dokunan kişinin toplam direnci ${R_EX} Ω. 230 V'ta vücudundan geçen akım kaç mA'dir?`, o: [`${fmt(R_EX / U0, 1)} mA`, `${fmt(I_EX / 10, 0)} mA`, `${fmt(I_EX * Math.sqrt(3), 0)} mA`, `${fmt(I_EX, 0)} mA`], a: 3, why: `I = U / R = 230 / ${R_EX} = ${fmt(I_EX / 1000, 2)} A = ${fmt(I_EX, 0)} mA. Oranı ters kurmak ya da tek fazda √3 kullanmak tipik hatadır. Bu akım fibrilasyon bölgesindedir.` },
+    { q: 'B16 sigortalı, RCD\'siz bir hatta faza dokunan birini sigorta neden kurtarmaz?', o: ['Sigortanın kontakları alternatif akımda geç açılır', 'Vücut akımı sigortanın açma akımının çok altındadır', 'Sigorta yalnız nötr iletkenindeki akımı ölçer', 'Vücut akımı sigortanın kesme kapasitesini aşar'], a: 1, why: 'Öldürmeye onlarca miliamper yeter; B16 için bu yok sayılacak kadar küçük bir akımdır. Kaçak akımı algılayıp kesen RCD\'dir.' },
+    { q: 'Yük çalışırken buattaki nötr bağlantısını açarsan, yük tarafında kalan nötr ucunda ne olur?', o: ['Gerilim yoktur, nötr toprağa bağlıdır', 'Gerilim birkaç volttur, tehlikesizdir', 'Yük üzerinden faz gerilimi görünür', 'Yalnız kapasitif gerilim görünür, akım akmaz'], a: 2, why: 'Kopan nötrün yük tarafı, çalışan cihazın içinden faza bağlıdır; dokunursan akım cihaz ve sen üzerinden akar. Nötr bu yüzden canlı kabul edilir.' },
+    { q: 'Sokakta yere düşmüş bir enerji hattı var, 5 m yakınında olduğunu fark ettin. Ne yaparsın?', o: ['Büyük adımlarla koşarak uzaklaşırım', 'Olduğum yere oturup yardım beklerim', 'Kuru tahtayla teli yol kenarına iterim', 'Ayaklarım bitişik, küçük adımlarla çıkarım'], a: 3, why: 'Yüzey potansiyeli telden uzaklaştıkça düşer; adım açıldıkça iki ayak arasındaki gerilim büyür. Yüksek gerilimde tahta yalıtkan sayılmaz; oturmak vücudu daha geniş alana yayar.' },
+    { q: 'İki kutuplu test cihazıyla ölçtün: 0 V. Sonra bilinen canlı prizde denedin, cihaz orada da 0 V gösterdi. Ne anlama gelir?', o: ['Ölçüm geçersizdir, devre canlı olabilir', 'Devre kesin olarak gerilimsizdir', 'Bilinen prizin sigortası atmıştır, işe başlanır', 'Cihaz yalnız üç fazda çalışır'], a: 0, why: 'Son deneme cihazın bozulduğunu gösteriyor; aradaki "0 V" hiçbir şey kanıtlamaz. Cihazı değiştir, sırayı baştan uygula.' },
+    { q: 'Ekipte üç kişi aynı makinede çalışıyor. Kilitleme nasıl yapılır?', o: ['Ekip başı tek kilit takar, anahtarı panoya asar', 'Çoklu askıya üç ayrı kişisel kilit takılır', 'Her kişi sırayla aynı kilidi kullanır', 'Kilit gerekmez, üç kişi birbirini görür'], a: 1, why: 'Herkes kendi kilidini takar ve yalnız kendi kilidini söker. Son kilit çıkmadan enerji verilemez; böylece kimse içerideyken şalter kapatılamaz.' },
+    { q: 'Alçak gerilim pano işi için uygun yalıtkan eldiven hangisidir?', o: ['Sınıf 0, hava testi yapılmış', 'Kalın deri iş eldiveni', 'Lateks muayene eldiveni, iki kat', 'Sınıf 4, test tarihi geçmiş'], a: 0, why: 'Sınıf 00 (500 V) ve sınıf 0 (1000 V) alçak gerilim içindir. Deri eldiven yalnız mekanik koruyucudur; test tarihi geçmiş eldivenin sınıfı bir şey ifade etmez.' },
+    { q: 'Bir ark noktasına uzaklığını 30 cm\'den 90 cm\'ye çıkarırsan, açık alanda gelen ışınım enerjisi yaklaşık kaçta kaça iner?', o: ['1/3', '1/6', '1/9', '1/27'], a: 2, why: `Ters kare: (90/30)² = ${fmt((90 / 30) ** 2, 0)}. Uzaklığı doğrusal sanıp 1/3 demek tipik hatadır. Bu yüzden manevrada panonun önünde değil yanında durulur.` },
+    { q: 'Frekans çeviriciyle sürülen motorun klemensini açacaksın, şalteri indirdin ve kilitledin. Eksik olan ne?', o: ['Motorun faz sırasını ölçmek', 'Etiketteki süreyi bekleyip DC uçlarını ölçmek', 'Motor gövdesini nötre bağlamak', 'Çeviriciyi tuş takımından durdurmak'], a: 1, why: 'Çeviricinin ara devre kondansatörleri kesintiden sonra dakikalarca ölümcül DC gerilim tutar. Bekleme süresi cihazın üstünde yazar; bitince ölçülür.' },
+    { q: 'Çırağın elektriğe kapıldı, elindeki kabloyu bırakamıyor. İlk hareketin ne olmalı?', o: ['Omuzlarından tutup hızla çekmek', 'Hemen kalp masajına başlamak', 'Üzerine su döküp ayırmak', 'Sigortayı ya da fişi kesmek'], a: 3, why: 'Ona dokunursan akım senden de geçer. Önce enerji kesilir; kesilemiyorsa kuru yalıtkan cisimle ayrılır. Kalp masajı, güvenlik sağlandıktan sonra ve normal solunum yoksa başlar.' },
+    { q: 'Yetişkinde kalp masajının doğru ölçüsü hangisidir?', o: ['5–6 cm derinlik, dakikada 100–120 bası', '2–3 cm derinlik, dakikada 100–120 bası', '5–6 cm derinlik, dakikada 50–60 bası', '8–10 cm derinlik, dakikada 100–120 bası'], a: 0, why: 'Göğsün ortasına 5–6 cm, dakikada 100–120. Sığ ya da yavaş bası beyne yeterli kan göndermez; aşırı derin bası iç yaralanma yapar.' },
+    { q: 'Dayama merdivenin üst ucu 3 m yükseğe dayanıyor. Ayağı duvardan yaklaşık kaç cm açık olmalı?', o: ['25 cm', `${fmt((3 / 4) * 100, 0)} cm`, '150 cm', '200 cm'], a: 1, why: `Dörtte bir kuralı: 3 m / 4 = ${fmt(3 / 4, 2)} m. Çok dik kurulan merdiven arkaya devrilir, çok yatık kurulan kayar.` },
+    { q: 'Prizin 40 cm tam üstüne raf için delik açacaksın. En doğru yaklaşım hangisi?', o: ['Delik 40 cm yukarıda, sorun olmaz', 'Küçük uçla yavaş delip kıvılcım çıkıyor mu bakmak', 'Linyeyi kesip duvarı taramak, gerekirse yeri kaydırmak', 'Prizin tam üstü güvenlidir, kablolar yalnız altından gelir'], a: 2, why: 'Hatlar buattan prize dik iner; prizin tam üstü ve altı yasak bölgedir. Önce linye kesilir, duvar taranır, delik yeri kaydırılır.' },
+    { q: 'Çarpılan arkadaşın birkaç dakika sonra "iyiyim" diyor. Ne yapılır?', o: ['Su içirilip işe döndürülür', 'O gün hafif iş verilir', 'Ertesi gün ağrısı olursa doktora gider', 'Hekime götürülür, işverene bildirilir'], a: 3, why: 'Ritim bozukluğu saatler sonra çıkabilir, iç yanık dışarıdan görünmez. Her elektrik çarpması hekime gösterilir ve iş kazası olarak kayda geçer.' },
   ],
 };

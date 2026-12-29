@@ -43,6 +43,35 @@ const L_R = (RHO * 2 * L_LEN) / L_A;
 const L_DU = L_R * L_I;
 const L_PCT = (L_DU / U1) * 100;
 const L_LOSS = L_I ** 2 * L_R;
+// Yönetmelik sınırı: aydınlatma ve priz devrelerinde %1,5 (Elektrik İç Tesisleri Yönetmeliği)
+const DU_YON = 1.5;
+const DU_V = (U1 * DU_YON) / 100;
+const L_AMIN = (RHO * 2 * L_LEN * L_I) / DU_V;
+const STD = [1.5, 2.5, 4, 6, 10, 16, 25];
+const L_ASTD = STD.find((a) => a >= L_AMIN);
+// Aynı linyede iki ısıtıcı
+const TWO_I = (K_P + 2200) / U1;
+// Gerilim değişince dirençli yükün gücü: P = Pn · (U/Un)²
+const PV = (u) => (u / U1) ** 2;
+const VOLT = [
+  [180, 'Işıklar belirgin kısık, kompresör kalkamayabilir', 'Gevşek bağlantı ya da çok uzun hat ara; şebekedeyse 186'],
+  [U1 * 0.9, 'Alt sınır (−%10): cihazlar çalışır', 'Sınırdaysa yük altında tekrar ölç'],
+  [U1, 'Anma gerilimi', 'Sorun yok'],
+  [U1 * 1.1, 'Üst sınır (+%10): lamba ömrü kısalır', 'Sınırdaysa kaydediciyle gün boyu izle'],
+  [330, 'Nötr kopması belirtisi', '**Ana şalteri hemen indir**, cihaz fişlerini çek, nötrü ara'],
+];
+const voltRows = VOLT.map(([u, a, b]) => [`${fmt(u, 0)} V`, `%${fmt(PV(u) * 100, 0)}`, `${fmt(2000 * PV(u), 0)} W`, a, b]);
+// Seri bağlı iki akkor lamba (dirençleri sabit kabul)
+const S_P = [60, 100];
+const S_R = S_P.map((p) => U1 ** 2 / p);
+const S_I = U1 / (S_R[0] + S_R[1]);
+const S_U = S_R.map((r) => r * S_I);
+const S_PW = S_R.map((r) => r * S_I ** 2);
+// Sayaç LED'inden anlık güç: P = 3600 · n / (K · t)
+const LED_K = 1000;
+const LED_N = 10;
+const LED_T = 18;
+const ledP = (n, k, t) => (3600 * n) / (k * t); // kW
 // Sıcaklıkla direnç
 const T1 = 20;
 const T2 = 70;
@@ -105,6 +134,17 @@ const figThree = plot({
   xlabel: 'zaman (ms) — bir periyot', ylabel: 'faz-nötr gerilimi (V)',
   ticksX: [0, 3.33, 6.67, 10, 13.33, 16.67, 20], ticksY: [-325, 0, 325],
   w: 480, h: 220,
+});
+
+// Gerilim değişince dirençli yükün gücü
+const figPU = plot({
+  series: [{ fn: (u) => PV(u) * 100 }],
+  x0: 160, x1: 280, y0: 40, y1: 180,
+  xlabel: 'uç gerilimi (V)', ylabel: 'ısıtıcının gücü (%)',
+  ticksX: [160, 180, 207, 230, 253, 280], ticksY: [40, 60, 80, 100, 120, 140, 160],
+  vlines: [0.9, 1, 1.1].map((k) => ({ x: U1 * k, label: `%${fmt(PV(U1 * k) * 100, 0)} güç` })),
+  marks: [0.9, 1, 1.1].map((k) => ({ x: U1 * k, y: PV(U1 * k) * 100 })),
+  w: 480, h: 210,
 });
 
 function figGrid() {
@@ -199,7 +239,8 @@ export default {
         { p: 'Ohm yasası bir direnç üzerindeki gerilim ile içinden geçen akımın orantılı olduğunu söyler. Isıtıcılar, ütüler, kettle gibi **saf dirençli** yüklerde doğrudan kullanılır. Motor, LED sürücüsü, bilgisayar adaptörü gibi yüklerde ise ilişki daha karmaşıktır; orada güç ve güç katsayısı üzerinden hesap yaparız (ileride).' },
         { example: { title: 'Kettle: akım ve direnç', q: `Etiketinde ${K_P} W / ${U1} V yazan bir su ısıtıcısı ne kadar akım çeker, rezistansının direnci nedir?`, given: [`P = ${K_P} W`, `U = ${U1} V`, 'Saf dirençli yük (cos φ = 1)'], steps: [`Akım: I = P / U = ${K_P} / ${U1} ≈ **${fmt(K_I, 2)} A**.`, `Direnç: R = U / I = U² / P = ${U1}² / ${K_P} ≈ **${fmt(K_R, 1)} Ω**.`, `Kontrol: U = I · R = ${fmt(K_I, 2)} · ${fmt(K_R, 1)} ≈ ${fmt(K_I * K_R, 0)} V. ✔`], result: `≈ ${fmt(K_I, 1)} A ve ≈ ${fmt(K_R, 1)} Ω. Multimetreyle soğuk rezistansı ölçtüğünde bu değere yakın (soğukta biraz daha düşük) bir değer görmelisin; sonsuz görüyorsan rezistans kopuktur.` } },
         { h: 'Seri ve paralel' },
-        { list: ['**Seri bağlantıda** akım her elemandan aynıdır, gerilimler toplanır: R = R1 + R2 + … Bir anahtar lambaya seridir; kablonun direnci de yüke seridir (gerilim düşümü buradan gelir).', '**Paralel bağlantıda** her elemana aynı gerilim gelir, akımlar toplanır: 1/R = 1/R1 + 1/R2 + … Evdeki tüm prizler ve lambalar şebekeye paraleldir; bu yüzden cihaz ekledikçe linye akımı artar.', 'Sigortanın gördüğü akım, o linyedeki **tüm paralel yüklerin akımlarının toplamıdır**. Kettle (8,7 A) + ütü (9,6 A) aynı 16 A linyede birlikte çalışırsa sigorta zorlanır.'] },
+        { list: ['**Seri bağlantıda** akım her elemandan aynıdır, gerilimler toplanır: R = R1 + R2 + … Bir anahtar lambaya seridir; kablonun direnci de yüke seridir (gerilim düşümü buradan gelir).', '**Paralel bağlantıda** her elemana aynı gerilim gelir, akımlar toplanır: 1/R = 1/R1 + 1/R2 + … Evdeki tüm prizler ve lambalar şebekeye paraleldir; bu yüzden cihaz ekledikçe linye akımı artar.', `Sigortanın gördüğü akım, o linyedeki **tüm paralel yüklerin akımlarının toplamıdır**. Kettle (${fmt(K_I, 1)} A) ile ütü (${fmt(2200 / U1, 1)} A) aynı linyede birlikte ${fmt(TWO_I, 1)} A eder. 16 A\'lık sigorta bu kadar küçük bir aşımda **hemen atmaz**, bir saatten uzun süre dayanabilir; o sürede kablo ve priz ısınır.`] },
+        { example: { title: 'Yanlışlıkla seri bağlanan iki lamba', q: `Çırak, ${S_P[0]} W ve ${S_P[1]} W\'lık iki akkor lambayı buatta paralel yerine **seri** bağlamış. Lambaların dirençlerini sabit kabul edersek hangisi daha parlak yanar?`, given: [`U = ${U1} V`, `P₁ = ${S_P[0]} W, P₂ = ${S_P[1]} W (230 V\'ta)`], steps: [`Dirençler: R = U² / P → R₁ = ${fmt(S_R[0], 0)} Ω, R₂ = ${fmt(S_R[1], 0)} Ω.`, `Seri akım: I = 230 / (${fmt(S_R[0], 0)} + ${fmt(S_R[1], 0)}) = **${fmt(S_I, 3)} A**.`, `Gerilim paylaşımı: U₁ = ${fmt(S_U[0], 0)} V, U₂ = ${fmt(S_U[1], 0)} V. İkisi de 230 V görmez.`, `Güçler: P = I² · R → ${fmt(S_PW[0], 1)} W ve ${fmt(S_PW[1], 1)} W.`], result: `İkisi de sönük yanar; **düşük güçlü** ${S_P[0]} W lamba daha parlaktır, çünkü direnci büyüktür. Sahada "iki lamba da kısık" görürsen aklına seri bağlantı gelsin.` } },
         { box: 'tip', title: 'Kafadan hesap', text: '230 V\'ta her 1 kW yaklaşık 4,3 A eder (saf dirençli yükte). 2 kW ≈ 8,7 A, 3,5 kW ≈ 15 A. Üç fazda 400 V\'ta her 1 kW yaklaşık 1,44 A (cos φ = 1) eder. Bu iki sayıyı ezberle; sahada hesap makinesine gerek kalmadan sigorta ve kablo kararlarını kontrol edersin.' },
         { box: 'mistake', text: 'Akım ile gerilimi karıştırmak: "Bu kablo 230 volt taşır" demek. Kablo gerilime göre (yalıtım sınıfı, ör. 450/750 V) ve akıma göre (kesit) ayrı ayrı seçilir. Gerilim yalıtımı, akım kesiti belirler.' },
       ],
@@ -216,6 +257,25 @@ export default {
         { p: 'Bu örnek, müşterilerin sık sorduğu bir soruya cevap verir: "Kettle 2000 W, buzdolabı 150 W; faturayı kettle mi şişiriyor?" Kettle güçlüdür ama kısa çalışır; buzdolabı düşük güçlüdür ama günün önemli bir kısmında çalışır. Buzdolabının kompresörü günde toplam 8 saat çalışsa 0,15 × 8 = 1,2 kWh harcar: kettle\'ın iki katından fazla. Enerji tasarrufunu konuşurken her zaman **güç × süre** düşün.' },
         { h: 'Etiket okuma' },
         { list: ['**W ya da kW:** Elektriksel giriş gücü (ısıtıcı, kettle). Motorlarda ise etiketteki kW genellikle **mil gücüdür** (mekanik çıkış); elektriksel giriş gücü verim kadar daha büyüktür.', '**VA:** Görünür güç; UPS, trafo, adaptör etiketlerinde görülür. W ile aynı şey değildir (güç katsayısı bölümüne bak).', '**A:** Bazı cihazlar doğrudan akımını yazar (klima, motor). Bu değer sigorta ve kablo seçimi için en doğrudan bilgidir.', '**BTU/h:** Klimalarda soğutma kapasitesidir, elektriksel güç değildir. 12 000 BTU/h yaklaşık 3,5 kW soğutma eder; elektrik tüketimi bunun yaklaşık üçte biri ile dörtte biri kadardır (verimliliğe göre).', '**Enerji etiketi:** Yıllık kWh tüketim tahmini verir; standart kullanım varsayımına göredir.'] },
+        { h: 'Etiketten karara: bu cihaz nereye bağlanır?' },
+        { p: 'Etikette W yazıyorsa 230\'a böl, akımı bul; A yazıyorsa hesap yapma, onu kullan. Sonra şu tabloya bak. "Sürekli yük" bir saatten uzun, tam güçte çalışan yüktür (termosifon, ısıtıcı, araç şarjı).' },
+        { table: { head: ['Tek fazda akım', 'Örnek', 'Nasıl bağlanır'], rows: [
+          ['6 A\'e kadar (~1,4 kW)', 'TV, bilgisayar, buzdolabı', 'Genel priz linyesi'],
+          ['6–10 A (~1,4–2,3 kW)', 'Kettle, ütü, çamaşır ve bulaşık makinesi', 'Priz; sürekli çalışan ve suyu ısıtan cihaza kendi linyesi'],
+          ['10–16 A (~2,3–3,7 kW)', 'Termosifon, ankastre fırın, büyük klima', 'Kendi linyesi, en az 2,5 mm²; kesiti uzunluğa ve döşemeye göre hesapla. Çoklu prizle **asla**'],
+          ['16–32 A (~3,7–7,4 kW)', 'Tek fazlı ocak, 7,4 kW araç şarjı', 'Fişsiz sabit bağlantı, kendi linyesi ve kendi RCD\'si; abone gücünü sor'],
+          ['32 A üstü', '11 kW ve üstü şarj, büyük ısı pompası', 'Üç fazlı besleme ve proje; önce dağıtım şirketine güç artırımı sorulur'],
+        ] } },
+        { checklist: { id: 'temel-yeni-cihaz', title: 'Yeni ve güçlü bir cihaz bağlamadan önce', items: [
+          'Etiketteki W ya da A değeri okundu, akım hesaplandı',
+          'Tek faz mı üç faz mı, klemens şemasına bakıldı',
+          'O linyede aynı anda çalışabilecek diğer yükler toplandı',
+          'Sigorta değeri kablo kesitine uygun (sigorta büyütülmeyecek)',
+          'Kablo kesiti ve uzunluğu ölçüldü, gerilim düşümü hesaplandı',
+          'Prizde PE bağlı ve sürekliliği ölçüldü',
+          'Devrede 30 mA RCD var; cihazın istediği tip (A, F, B) uygun',
+          'Dairenin toplam gücü abone gücünü aşmıyor',
+        ] } },
         { box: 'note', title: 'Kalkış (ilk çalışma) akımı', text: 'Motorlar, kompresörler ve bazı LED sürücüleri çalışmaya başlarken anma akımının birkaç katı akım çeker (motorlarda doğrudan yol vermede 5–8 kat). Bu kısa süreli akım sigorta eğrisi seçiminde önemlidir; sürekli akım hesabını değiştirmez (bkz. **Sigortalar, kaçak akım ve aşırı gerilim**).' },
         { box: 'mistake', text: 'Bir linyedeki cihazların etiket güçlerini toplayıp "toplam 9 kW, linye yetmez" demek. Tüm cihazlar aynı anda tam güçte çalışmaz; tesisat hesabında **eş zamanlılık katsayısı** kullanılır. Ama tek bir linyede aynı anda çalışabilecek yükleri (ör. mutfakta fırın + bulaşık makinesi + kettle) gerçekçi biçimde düşün.' },
       ],
@@ -231,6 +291,10 @@ export default {
         { p: 'Bir dirençte, aynı ısıyı üreten doğru gerilime **etkin değer** denir. 230 V AC bir ısıtıcıyı, 230 V DC ile aynı sıcaklıkta tutar. Ölçü aletleri ve cihaz etiketleri her zaman etkin değeri yazar. Ama yalıtım ve elemanlar **tepe değerine** dayanmak zorundadır: 230 V\'luk bir hatta kondansatör, diyot ya da kablo yalıtımı her periyotta iki kez ≈ 325 V görür.' },
         { formula: `U<sub>tepe</sub> = √2 · U<sub>etkin</sub> = 1,414 · ${U1} ≈ ${fmt(UP, 1)} V`, where: 'Bu ilişki yalnız saf sinüs için geçerlidir. Bozuk dalga biçimlerinde tepe ile etkin değer arasındaki oran farklıdır (True RMS ölçerin önemi buradan gelir).' },
         { example: { title: 'Tepe değer ve elemanların gerilim dayanımı', q: `Bir köprü doğrultucunun çıkışındaki filtre kondansatörü ${U1} V şebekede hangi gerilime şarj olur? 250 V\'luk bir kondansatör uygun mudur?`, given: [`U<sub>etkin</sub> = ${U1} V`, 'Saf sinüs kabulü'], steps: [`Doğrultulmuş ve filtrelenmiş gerilim tepe değere yakın olur: U ≈ √2 · ${U1} ≈ ${fmt(UP, 0)} V.`, `Şebekede ±%10 değişim olabileceği için üst sınır ≈ ${fmt(UP * 1.1, 0)} V.`, `250 V\'luk kondansatör yetersizdir; 400 V ya da 450 V\'luk seçilir.`], result: `≈ ${fmt(UP, 0)} V (üst sınır ≈ ${fmt(UP * 1.1, 0)} V); 400 V ya da 450 V\'luk kondansatör gerekir.` } },
+        { h: 'Gerilim değişirse güç ne olur?' },
+        { p: `Dirençli bir ısıtıcının gücü gerilimin **karesiyle** değişir: P = P<sub>n</sub> · (U / U<sub>n</sub>)². Gerilim %10 düşünce güç %10 değil, yaklaşık %${fmt((1 - PV(U1 * 0.9)) * 100, 0)} düşer: "termosifon suyu geç ısıtıyor" şikâyetinin sebebi bazen gerilimdir. Motor ve elektronik yükler ise gerilim düşünce tersine **daha çok akım** çeker; klima kompresörünün düşük gerilimde ısınması bundandır.` },
+        { fig: figPU, caption: `Dirençli yükün gücü, uç geriliminin karesiyle değişir. ±%10 sınırlarında güç %${fmt(PV(U1 * 0.9) * 100, 0)} ile %${fmt(PV(U1 * 1.1) * 100, 0)} arasında oynar.` },
+        { table: { head: ['Prizde ölçtüğün', 'Isıtıcının gücü', '2000 W cihazda', 'Ne anlama gelir', 'Ne yaparsın'], rows: voltRows } },
         { h: 'Frekansın sahadaki anlamı' },
         { list: ['**Motor devri:** Asenkron motorların devri frekansa bağlıdır (50 Hz\'de 2 kutuplu motor ≈ 3000 dev/dk senkron hız, yük altında biraz daha az).', '**Jeneratör:** Jeneratörün frekansı devrine bağlıdır; düşük devirde frekans düşer, bazı cihazlar arızalanabilir. Jeneratör çıkışını multimetrenin Hz kademesiyle kontrol et.', '**Trafolar ve bobinler:** 60 Hz için tasarlanmış cihaz 50 Hz\'de aşırı ısınabilir; ithal cihazlarda etiketi kontrol et.', '**Deri etkisi:** 50 Hz\'de alçak gerilim kablolarında önemsizdir; çok büyük kesitlerde ve yüksek frekanslı harmoniklerde etkisi artar.'] },
         { box: 'warn', text: 'Kondansatörler enerji kesildikten sonra da tepe gerilime yakın şarjlı kalabilir: frekans çeviriciler, kompanzasyon panoları, inverterler, büyük adaptörler. Üreticinin verdiği bekleme süresine uy ve ölçerek deşarjı doğrula.' },
@@ -251,6 +315,8 @@ export default {
         { h: 'Nötr neden tehlikelidir?' },
         { p: 'Çıraklara bazen "nötr boştur, çarpmaz" diye öğretilir. Bu yanlıştır ve tehlikelidir. Nötr, yük akımının **dönüş yolu**dur: faz ne kadar akım götürüyorsa (tek fazlı devrede) nötr de o kadar geri getirir. Sağlam bir tesisatta nötrün toprağa göre gerilimi birkaç volttur, çünkü yıldız noktasında topraklanmıştır. Ama:' },
         { list: ['**Yük altında nötrü sökersen:** Açılan nötr ucu, yük üzerinden faza bağlıdır; ucun toprağa göre gerilimi faz gerilimine çıkar. Çalışan bir devrenin nötrünü ayırırken çarpılan ustalar bu yüzden çarpılır.', '**Ortak nötr:** Bir nötr birden fazla linyeye hizmet ediyorsa, bir linyenin sigortasını kapatmak nötrdeki akımı kesmez.', '**Nötr kopması (üç fazlı beslemede):** Ana nötr koparsa tek fazlı yükler fazlar arasında seri kalır; az yüklü fazdaki cihazlar 230 V yerine 300–400 V görebilir ve yanar. Bu, toplu cihaz arızasının klasik nedenidir (bkz. **Arıza bulma ve onarım**).', '**Ters bağlantı:** Faz ile nötr yer değiştirmişse anahtar nötrü keser; lamba sönük olsa da duy fazda kalır.'] },
+        { p: 'Son maddeyi kendin gör. Aşağıdaki şemada anahtara bas, lamba sönsün; sonra multimetreyle önce L-N, sonra duy ile PE arasını ölç. Ardından doğru bağlantıya geçip aynı ölçümü tekrarla.' },
+        { live: 'anahtar-notrde' },
         { box: 'warn', text: 'Nötrü her zaman faz gibi canlı kabul et. Gerilim yokluğunu N-PE arasında da ölç. Tek kutuplu sigortalarda nötr açılmaz; gerekiyorsa iki kutuplu ayırıcı kullan.' },
         { h: 'Koruma iletkeni (PE)' },
         { p: 'PE, normal çalışmada akım taşımaz. Görevi, bir cihazın metal gövdesine faz kaçarsa bu arıza akımına **düşük dirençli bir yol** sağlamaktır. Böylece arıza akımı büyük olur, sigorta ya da RCD hemen açar ve gövde uzun süre gerilimli kalmaz. PE iletkeni hiçbir zaman sigortadan, anahtardan ya da RCD kontağından geçmez; hiçbir koşulda kesilmez.' },
@@ -307,7 +373,7 @@ export default {
         { p: 'Aşağıdaki tablo, tipik güç ve güç katsayısı değerleriyle **hesaplanmış** akımları verir. Gerçek değerler modelden modele değişir; kesin değer için cihaz etiketine bak. Tablo, "bu cihaz bu linyeye takılır mı?" sorusuna hızlı bir cevap içindir.' },
         { table: { head: ['Cihaz', 'Güç (tipik)', 'cos φ (tipik)', 'Besleme', 'Akım (hesap)'], rows: devRows } },
         { h: 'Düşük güç katsayısı neden sorun?' },
-        { list: ['Aynı aktif güç için daha fazla akım çekilir: kablolar ve trafo daha çok ısınır, gerilim düşümü artar.', 'Ticari ve sanayi abonelerinde belirli sınırları aşan reaktif tüketim ayrıca faturalanabilir; bu nedenle **kompanzasyon** (kondansatör grupları) kurulur. Sınır değerler için yürürlükteki mevzuatın güncel hükmünü kontrol et.', 'Konut abonelerinde reaktif enerji genellikle ayrı faturalanmaz; ama çok sayıda LED ve elektronik yük harmonik ve güç katsayısı sorunlarını büyütür.'] },
+        { list: ['Aynı aktif güç için daha fazla akım çekilir: kablolar ve trafo daha çok ısınır, gerilim düşümü artar.', 'Ticari ve sanayi abonelerinde belirli sınırları aşan reaktif tüketim ayrıca faturalanabilir; bu nedenle **kompanzasyon** (kondansatör grupları) kurulur. Yaygın sınırlar: kurulu gücü 50 kVA ve üstünde endüktif %20, kapasitif %15; 50 kVA altında endüktif %33, kapasitif %20 (aktif enerjiye oranla). Tek fazlı ve küçük güçlü aboneler kapsam dışıdır; kesin sınır için güncel tarifeye bak.', 'Konut abonelerinde reaktif enerji genellikle ayrı faturalanmaz; ama çok sayıda LED ve elektronik yük harmonik ve güç katsayısı sorunlarını büyütür.'] },
         { box: 'mistake', text: 'Motor etiketindeki kW\'ı doğrudan formüle koymak. Etiket gücü mil gücüdür; elektriksel giriş gücü P = P<sub>mil</sub> / η (verim). 4 kW, %87 verimli bir motorun girişi ≈ 4,6 kW\'tır. Ayrıca motor etiketinde akım zaten yazar: hesap yerine etiket akımını kullan, hesabı kontrol için yap.' },
       ],
     },
@@ -335,7 +401,7 @@ export default {
         { p: 'Kablolar ideal iletken değildir; her metrenin küçük bir direnci vardır. Bu direnç iki sonuç doğurur: **gerilim düşümü** (yükün gördüğü gerilim azalır) ve **ısı kaybı** (I²R; kablo ısınır). Kesit seçimi bu iki etkiyi sınırlamak içindir.' },
         { formula: `R = ρ · L / A        ρ<sub>bakır</sub> ≈ ${fmt(RHO, 4)} Ω·mm²/m (20 °C)`, where: 'R: iletken direnci (Ω), L: iletken uzunluğu (m), A: kesit (mm²). Tek fazlı bir devrede akım gidip döndüğü için L = 2 × hat uzunluğu alınır. Alüminyum için ρ ≈ 0,0286 Ω·mm²/m.' },
         { table: { head: ['Kesit', 'Direnç / km (20 °C)', 'Direnç / km (70 °C)', 'Gerilim düşümü: 20 m tek faz hat, 16 A'], rows: secRows } },
-        { example: { title: 'Linyede gerilim düşümü ve kayıp', q: `${L_LEN} m uzunluğunda, ${fmt(L_A, 1)} mm² bakır bir priz linyesinin sonunda ${L_I} A yük çalışıyor. Hattın direnci, gerilim düşümü ve kablodaki ısı kaybı nedir?`, given: [`L = ${L_LEN} m (tek yön)`, `A = ${fmt(L_A, 1)} mm²`, `I = ${L_I} A`, `ρ = ${fmt(RHO, 4)} Ω·mm²/m`], steps: [`Gidiş + dönüş uzunluğu: 2 × ${L_LEN} = ${2 * L_LEN} m.`, `R = ρ · L / A = ${fmt(RHO, 4)} · ${2 * L_LEN} / ${fmt(L_A, 1)} ≈ **${fmt(L_R, 3)} Ω**.`, `Gerilim düşümü: ΔU = I · R = ${L_I} · ${fmt(L_R, 3)} ≈ **${fmt(L_DU, 2)} V** (%${fmt(L_PCT, 2)}).`, `Kablodaki ısı: P = I² · R = ${L_I}² · ${fmt(L_R, 3)} ≈ **${fmt(L_LOSS, 0)} W**: kablo boyunca dağılmış küçük bir ısıtıcı gibi.`], result: `R ≈ ${fmt(L_R, 2)} Ω, ΔU ≈ ${fmt(L_DU, 1)} V (%${fmt(L_PCT, 1)}), kayıp ≈ ${fmt(L_LOSS, 0)} W. Sınır değerler ve ayrıntılı hesap **Kablolar ve kesit seçimi** bölümünde.` } },
+        { example: { title: 'Linyede gerilim düşümü ve kayıp', q: `${L_LEN} m uzunluğunda, ${fmt(L_A, 1)} mm² bakır bir priz linyesinin sonunda ${L_I} A yük çalışıyor. Hattın direnci, gerilim düşümü ve kablodaki ısı kaybı nedir?`, given: [`L = ${L_LEN} m (tek yön)`, `A = ${fmt(L_A, 1)} mm²`, `I = ${L_I} A`, `ρ = ${fmt(RHO, 4)} Ω·mm²/m`], steps: [`Gidiş + dönüş uzunluğu: 2 × ${L_LEN} = ${2 * L_LEN} m.`, `R = ρ · L / A = ${fmt(RHO, 4)} · ${2 * L_LEN} / ${fmt(L_A, 1)} ≈ **${fmt(L_R, 3)} Ω**.`, `Gerilim düşümü: ΔU = I · R = ${L_I} · ${fmt(L_R, 3)} ≈ **${fmt(L_DU, 2)} V** (%${fmt(L_PCT, 2)}).`, `Kablodaki ısı: P = I² · R = ${L_I}² · ${fmt(L_R, 3)} ≈ **${fmt(L_LOSS, 0)} W**: kablo boyunca dağılmış küçük bir ısıtıcı gibi.`, `Sınırla karşılaştır: Elektrik İç Tesisleri Yönetmeliği priz ve aydınlatma devrelerinde yapı bağlantı kutusundan tüketiciye en çok **%${fmt(DU_YON, 1)}** (${fmt(DU_V, 2)} V) ister. ${fmt(L_DU, 2)} V bunu **aşar**. Bu yükü hattın sonunda sürekli çalıştıracaksan gereken kesit ≥ ${fmt(L_AMIN, 2)} mm², yani ${fmt(L_ASTD, 0)} mm²\'dir.`], result: `R ≈ ${fmt(L_R, 2)} Ω, ΔU ≈ ${fmt(L_DU, 1)} V (%${fmt(L_PCT, 1)}), kayıp ≈ ${fmt(L_LOSS, 0)} W. Sigorta açısından doğru olan kablo, gerilim düşümünden kalabilir: ikisi ayrı ayrı kontrol edilir (bkz. **Kablolar ve kesit seçimi**).` } },
         { h: 'Direnç sıcaklıkla artar' },
         { p: 'Metallerin direnci sıcaklıkla artar. Bakır için sıcaklık katsayısı yaklaşık α ≈ 0,00393 1/°C\'dir: her 10 °C artışta direnç yaklaşık %4 büyür. PVC yalıtımlı bir kablo tam yükte 70 °C\'ye kadar ısınabilir; o sıcaklıkta direnci 20 °C\'dekinden yaklaşık %20 fazladır. Çevrim empedansı ve gerilim düşümü hesaplarında bu fark dikkate alınır.' },
         { formula: `R<sub>T</sub> = R<sub>20</sub> · (1 + α · (T − 20))      ${T2} °C için katsayı ≈ ${fmt(T_FACT, 3)}`, where: 'α: bakır için ≈ 0,00393 1/°C. Rezistansların (ısıtıcı teli) ise sıcakken direnci soğuktakinden farklıdır; malzemesine göre değişir.' },
@@ -363,9 +429,31 @@ export default {
         { h: 'Sayaç okuma' },
         { steps: ['Elektronik sayacın ekranı genellikle sırayla farklı değerleri gösterir: toplam endeks (T), tarife dilimleri (T1, T2, T3), tarih-saat, bazen anlık güç. Ekranın yanındaki kodu (ör. 1.8.0 toplam aktif enerji) okuma kılavuzuyla karşılaştır.', 'Endeks kümülatiftir: tüketim, iki okuma arasındaki **farktır**.', 'Çok zamanlı tarifede günün belirli saatleri (gündüz, puant, gece) farklı fiyatlanır; dilimlerin saatleri ve fiyatları için dağıtım/görevli tedarik şirketinin güncel tarifesine bak.', 'Akım trafolu sayaçlarda okunan değeri trafo çarpanıyla çarp.'] },
         { example: { title: 'Aylık tüketim ve maliyet', q: `Ay başında sayaç toplam endeksi ${fmt(M0, 1)} kWh, ay sonunda ${fmt(M1, 1)} kWh. Faturadaki vergiler dahil birim fiyat F TL/kWh ise aylık enerji bedeli ne olur?`, given: [`İlk endeks: ${fmt(M0, 1)} kWh`, `Son endeks: ${fmt(M1, 1)} kWh`, 'F: güncel birim fiyat (faturadan)'], steps: [`Tüketim: ${fmt(M1, 1)} − ${fmt(M0, 1)} = **${fmt(M_KWH, 1)} kWh**.`, `Bedel ≈ ${fmt(M_KWH, 1)} × F TL. Faturada sabit bedeller ya da kademe uygulaması olabilir; kesin hesap için faturadaki kalemlere bak.`, `Günlük ortalama: ${fmt(M_KWH, 1)} / 30 ≈ ${fmt(M_KWH / 30, 1)} kWh/gün; ortalama güç ≈ ${fmt(M_KWH / 30 / 24 * 1000, 0)} W (günün 24 saatine yayılmış).`], result: `${fmt(M_KWH, 1)} kWh; bedel ≈ ${fmt(M_KWH, 1)} × F TL.` } },
+        { h: 'Sayacın ışığından anlık güç' },
+        { p: `Elektronik sayaçların ön yüzünde her enerji parçasında bir kez yanıp sönen kırmızı bir LED vardır. Üstünde kaç darbenin 1 kWh ettiği yazar (ör. ${LED_K} imp/kWh). Kronometreyle darbeleri sayarak hiçbir kapak açmadan evin o anki gücünü bulursun. "Hangi cihaz çok yakıyor?" sorusunun en güvenli ölçümü budur.` },
+        { formula: 'P = 3600 · n / (K · t)', where: 'P: anlık güç (kW), n: saydığın darbe sayısı, K: sayaç sabiti (imp/kWh), t: süre (saniye).' },
+        { example: { title: 'LED sayarak güç bulmak', q: `Sayaçta ${LED_K} imp/kWh yazıyor. ${LED_N} darbe ${LED_T} saniyede geçti. Evin o anki gücü nedir?`, given: [`K = ${LED_K} imp/kWh`, `n = ${LED_N}, t = ${LED_T} s`], steps: [`P = 3600 · ${LED_N} / (${LED_K} · ${LED_T}) = **${fmt(ledP(LED_N, LED_K, LED_T), 2)} kW**.`, `Şimdi bir cihazı kapat ve yeniden say: aradaki fark o cihazın gücüdür.`], result: `≈ ${fmt(ledP(LED_N, LED_K, LED_T), 1)} kW. İlk darbede kronometreyi başlat ve o darbeyi **sıfır** say; bir say diye başlarsan sonucu yanlış bulursun.` } },
+        { calc: { title: 'Sayaç LED\'inden anlık güç', inputs: [
+          { k: 'k', label: 'Sayaç sabiti', v: 1000, unit: 'imp/kWh' },
+          { k: 'n', label: 'Sayılan darbe', v: 10, unit: 'adet' },
+          { k: 't', label: 'Süre', v: 18, unit: 's' },
+          { k: 'ct', label: 'Akım trafosu çarpanı (yoksa 1)', v: 1, unit: '×' },
+        ], out: ({ k, n, t, ct }) => {
+          if (!(k > 0) || !(n > 0) || !(t > 0) || !(ct > 0)) return 'Bütün değerler sıfırdan büyük olmalı.';
+          const p = ledP(n, k, t) * ct;
+          return `Anlık güç **${fmt(p, 2)} kW**; tek fazda yaklaşık ${fmt((p * 1000) / U1, 1)} A, dengeli üç fazda faz başına ${fmt((p * 1000) / (SQ3 * U3), 1)} A (cos φ = 1).\nBu güçte 1 saat çalışırsa ${fmt(p, 2)} kWh, bir gün boyunca ${fmt(p * 24, 1)} kWh tüketir.`;
+        } } },
         { h: '"Faturam çok yüksek" şikâyetine yaklaşım' },
-        { steps: ['**Önce ölç, sonra konuş:** Tüm cihazlar kapalıyken (buzdolabı dahil) sayacın dönüp dönmediğine ya da anlık güç göstergesine bak. Her şey kapalıyken tüketim varsa, bir yerde kaçak ya da unutulmuş bir yük vardır.', '**Linyeleri tek tek kapat:** Hangi linye kapatıldığında tüketimin düştüğünü bul; pens ampermetreyle linye akımlarını ölç.', '**Büyük tüketicileri belirle:** Termosifon, elektrikli ısıtıcı, klima (özellikle ısıtmada), kurutma makinesi, eski buzdolabı, sürekli çalışan su pompası.', '**Toprak kaçağını kontrol et:** Toprağa kaçan akım da sayaçtan geçer ve faturalanır; kaçak akım pensiyle PE iletkeninden akan akımı ölç. RCD\'li tesisatta büyük kaçak RCD\'yi attırır; RCD\'siz eski tesisatta kaçak fark edilmeden sürebilir.', '**Sayaçtan şüpheleniliyorsa:** Sayaç dağıtım şirketinin malıdır; test için şirkete başvurulur. Sayacı açma, mührüne dokunma.'] },
+        { steps: ['**Önce ölç, sonra konuş:** Tüm cihazlar kapalıyken (buzdolabı dahil) sayacın LED\'inin yanıp yanmadığına ya da anlık güç göstergesine bak. Her şey kapalıyken tüketim varsa, bir yerde kaçak ya da unutulmuş bir yük vardır.', '**Linyeleri tek tek kapat:** Hangi linye kapatıldığında tüketimin düştüğünü bul; pens ampermetreyle linye akımlarını ölç.', '**Büyük tüketicileri belirle:** Termosifon, elektrikli ısıtıcı, klima (özellikle ısıtmada), kurutma makinesi, eski buzdolabı, sürekli çalışan su pompası.', '**Toprak kaçağını kontrol et:** Toprağa kaçan akım da sayaçtan geçer ve faturalanır; kaçak akım pensiyle PE iletkeninden akan akımı ölç. RCD\'li tesisatta büyük kaçak RCD\'yi attırır; RCD\'siz eski tesisatta kaçak fark edilmeden sürebilir.', '**Sayaçtan şüpheleniliyorsa:** Sayaç dağıtım şirketinin malıdır; test için şirkete başvurulur. Sayacı açma, mührüne dokunma.'] },
         { box: 'tip', text: 'Müşteriye tüketimi açıklarken "güç × saat" mantığını bir örnekle göster: 2 kW\'lık elektrikli ısıtıcı günde 6 saat çalışırsa günde 12 kWh, ayda 360 kWh eder. Çoğu zaman faturanın sırrı tek bir cihazdadır.' },
+        { h: 'Müşterinin sık sorduğu sorular' },
+        { table: { head: ['Müşteri der ki', 'Kısa ve doğru cevap'], rows: [
+          ['"Sigortayı 16\'dan 25\'e çıkarsan atmaz, değil mi?"', 'Atmaz ama kablo korumasız kalır ve yanar. Sigorta kabloya göre seçilir; çözüm yükü bölmek ya da yeni hat çekmektir.'],
+          ['"Stand-by cihazlar çok yakıyor mu?"', `Tek tek azdır; toplamı 50 W olsa ayda ${fmt((50 * 24 * 30) / 1000, 0)} kWh eder. LED sayarak birlikte bakalım.`],
+          ['"Üç faza geçersem faturam düşer mi?"', 'Hayır. Aynı işi yapan cihaz aynı kWh\'yi yakar; üç faz yalnız akımı böler, daha büyük güç takmana izin verir.'],
+          ['"Priz sıcak ama çalışıyor, sorun var mı?"', 'Var. Sıcak priz gevşek temas demektir; kullanmayı bırak, bugün değiştirelim.'],
+          ['"Gerilim regülatörü faturayı düşürür mü?"', 'Genellikle hayır; kendi de güç harcar. Gerilim gerçekten sınır dışındaysa önce nedenini buluruz.'],
+        ] } },
         { box: 'warn', text: 'Sayaç öncesinde (mühürlü kutu, kolon hattı başlangıcı) çalışmak yalnız dağıtım şirketinin ya da yetkilendirdiği kişilerin işidir. Kaçak elektrik kullanımı hem suçtur hem de bu bağlantılar genellikle korumasız ve çok tehlikelidir.' },
       ],
     },
@@ -388,14 +476,31 @@ export default {
         { check: [
           { q: '3500 W\'lık bir termosifon (dirençli yük) 230 V\'ta kaç amper çeker? 16 A linyeye uygun mu?', a: `I = 3500 / 230 ≈ ${fmt(3500 / 230, 1)} A. 16 A sigortanın sınırına çok yakın; sürekli yükte linyenin kendi başına ayrılması ve kablo kesitinin döşeme koşullarına göre kontrol edilmesi gerekir. Başka yüklerle aynı linyede olmamalı.` },
           { q: 'Prizdeki 230 V\'un tepe değeri nedir ve neden önemlidir?', a: `≈ ${fmt(UP, 0)} V. Kondansatör, diyot ve yalıtım gibi elemanlar her periyotta bu tepe değeri gördüğü için gerilim dayanımları tepe değere göre seçilir.` },
-          { q: 'Bir linyenin sigortasını kapattın ama nötrü sökerken çarpıldın. Olası nedenler neler?', a: 'Nötr başka bir linyeyle ortak olabilir ve diğer linyenin akımı geçiyordur; ya da faz-nötr ters bağlıdır ve kapattığın sigorta aslında nötrü kesmiyordur; ya da devre başka bir kaynaktan besleniyordur. Bu yüzden nötr de canlı kabul edilip ölçülür.' },
+          { q: 'Bir linyenin sigortasını kapattın ama nötrü sökerken çarpıldın. Olası nedenler neler?', a: 'Nötr başka bir linyeyle ortak olabilir ve diğer linyenin akımı geçiyordur; ya da pano tarafında faz ile nötr yer değiştirmiştir: kapattığın sigorta nötrü kesmiş, "nötr" sandığın mavi tel fazda kalmıştır; ya da devre başka bir kaynaktan besleniyordur. Bu yüzden nötr de canlı kabul edilip ölçülür.' },
           { q: 'Neden iki faz arası 460 V değil de 400 V\'tur?', a: 'Fazlar zamanda 120° kayık olduğu için aynı anda tepe yapmazlar. İki fazın farkı √3 × 230 ≈ 400 V olur.' },
           { q: '5,5 kW, cos φ = 0,85 elektriksel giriş gücündeki üç fazlı bir motor her fazdan ne kadar akım çeker?', a: `I = 5500 / (1,732 · 400 · 0,85) ≈ ${fmt(5500 / (SQ3 * 400 * 0.85), 1)} A.` },
           { q: 'Fazlar eşit yüklü olduğu hâlde bir ofiste nötr barası ısınıyor. Neden olabilir?', a: 'LED sürücüleri, bilgisayar adaptörleri gibi doğrusal olmayan yüklerin 3. harmonik akımları nötrde birbirini götürmez, toplanır. Nötr akımı faz akımını aşabilir. True RMS pensle ölçülmeli, gerekirse nötr kesiti büyütülmeli.' },
-          { q: '40 m uzunluğunda 2,5 mm² bakır tek fazlı bir hattın (gidiş-dönüş) direnci nedir? 10 A\'de gerilim düşümü ne olur?', a: `R = 0,0178 · 80 / 2,5 ≈ ${fmt(RHO * 80 / 2.5, 3)} Ω; ΔU = 10 · ${fmt(RHO * 80 / 2.5, 3)} ≈ ${fmt(10 * RHO * 80 / 2.5, 1)} V (≈ %${fmt(10 * RHO * 80 / 2.5 / 2.3, 1)}).` },
+          { q: '40 m uzunluğunda 2,5 mm² bakır tek fazlı bir hattın (gidiş-dönüş) direnci nedir? 10 A\'de gerilim düşümü ne olur?', a: `R = 0,0178 · 80 / 2,5 ≈ ${fmt(RHO * 80 / 2.5, 3)} Ω; ΔU = 10 · ${fmt(RHO * 80 / 2.5, 3)} ≈ ${fmt(10 * RHO * 80 / 2.5, 1)} V (≈ %${fmt(10 * RHO * 80 / 2.5 / 2.3, 1)}). Yönetmeliğin priz devresi için verdiği %${fmt(DU_YON, 1)} sınırını aşar; 4 mm² ile %${fmt(10 * RHO * 80 / 4 / 2.3, 1)}, 6 mm² ile %${fmt(10 * RHO * 80 / 6 / 2.3, 1)} olur, yani 6 mm² gerekir.` },
           { q: 'Gevşek bir klemens 16 A\'de neden tehlikelidir, sigorta neden atmaz?', a: `Temas direnci örneğin 50 mΩ olursa P = 16² · 0,05 ≈ ${fmt(C_PB, 1)} W ısı küçük bir hacimde yoğunlaşır. Devrenin akımı normal olduğu için sigorta (aşırı akım koruması) devreye girmez.` },
         ] },
       ],
     },
+  ],
+  quiz: [
+    { q: 'Etiketinde 2300 W yazan dirençli bir ısıtıcı 230 V\'ta kaç amper çeker?', o: ['5,8 A', '10 A', '13,2 A', '17,3 A'], a: 1, why: 'I = P / U = 2300 / 230 = 10 A. 400 V\'a bölmek 5,8 A, √3 ile çarpmak 17,3 A verir; tek fazlı yükte ikisi de yanlıştır.' },
+    { q: `11 kW'lık üç fazlı şarj ünitesi (cos φ = 1) her fazdan yaklaşık kaç amper çeker?`, o: [`${fmt(EV_P / U1, 0)} A`, `${fmt(EV_P / U3, 1)} A`, `${fmt(EV_P / U1 / SQ3, 1)} A`, `${fmt(EV_I, 1)} A`], a: 3, why: `I = P / (√3 · 400) = ${fmt(EV_I, 1)} A. √3 unutulursa ${fmt(EV_P / U3, 1)} A, tek faz sanılırsa ${fmt(EV_P / U1, 0)} A bulunur.` },
+    { q: `Ortak nötrlü üç fazlı panoda faz akımları ${IA}, ${IB} ve ${IC} A (dirençli yük). Nötr akımı yaklaşık kaç amper?`, o: [`${fmt(IN, 1)} A`, `${IA + IB + IC} A`, '0 A', `${fmt(Math.sqrt(IA ** 2 + IB ** 2 + IC ** 2), 1)} A`], a: 0, why: `Nötr akımı vektörel toplamdır: √(I₁² + I₂² + I₃² − I₁I₂ − I₂I₃ − I₃I₁) ≈ ${fmt(IN, 1)} A. Düz toplama (${IA + IB + IC} A) yapılmaz; sıfır yalnız eşit yükte olur.` },
+    { q: 'Şebeke gerilimi 230 V\'tan 207 V\'a düşerse 2000 W\'lık bir termosifonun gücü yaklaşık ne olur?', o: ['2000 W', '1900 W', `${fmt(2000 * PV(207), 0)} W`, `${fmt(2000 * (207 / 230), 0)} W`], a: 2, why: `Güç gerilimin karesiyle değişir: 2000 · (207/230)² = ${fmt(2000 * PV(207), 0)} W. Doğrusal hesap (1800 W) tipik hatadır.` },
+    { q: 'Duvar anahtarı kapalı, lamba sönük; ama duyda faz ile PE arasında 230 V ölçüyorsun. En olası sebep ne?', o: ['Lambanın flamanı kopmuştur', 'Anahtar nötr iletkenini kesiyordur', 'Linye sigortası tek kutupludur', 'Nötr, panodaki barada gevşektir'], a: 1, why: 'Anahtar yanlışlıkla nötre konmuşsa lamba söner ama duy fazda kalır. Doğrusu fazın anahtardan geçmesidir. Bu yüzden lamba değiştirirken sigorta indirilir.' },
+    { q: `Üzerinde ${LED_K} imp/kWh yazan sayacın LED'i 36 saniyede 5 kez yandı. Evin anlık gücü ne kadar?`, o: [`${fmt(ledP(5, LED_K, 36) * 2, 1)} kW`, `${fmt(ledP(5, LED_K, 36) * 10, 0)} kW`, `${fmt(ledP(5, LED_K, 36) / 5, 1)} kW`, `${fmt(ledP(5, LED_K, 36), 1)} kW`], a: 3, why: `P = 3600 · n / (K · t) = 3600 · 5 / (${LED_K} · 36) = ${fmt(ledP(5, LED_K, 36), 1)} kW.` },
+    { q: '4 kW etiketli, verimi %87 olan bir motorun şebekeden çektiği aktif güç yaklaşık ne kadardır?', o: [`${fmt(4 / 0.87, 1)} kW`, `${fmt(4 * 0.87, 1)} kW`, '4,0 kW', '6,9 kW'], a: 0, why: `Etiketteki kW mil gücüdür. Giriş = 4 / 0,87 ≈ ${fmt(4 / 0.87, 1)} kW. Verimle çarpmak (${fmt(4 * 0.87, 1)} kW) tersine bir hesaptır.` },
+    { q: 'Kompresör 1100 W aktif güç çekiyor, akımı 6 A, gerilim 230 V. Güç katsayısı yaklaşık kaçtır?', o: ['0,46', '0,72', `${fmt(1100 / (230 * 6), 2)}`, '1,25'], a: 2, why: `S = 230 · 6 = 1380 VA; cos φ = P / S = 1100 / 1380 = ${fmt(1100 / 1380, 2)}. Güç katsayısı 1'den büyük olamaz; 1,25 oranı ters kurmaktır.` },
+    { q: 'Bir klemensin direnci oksitlenme yüzünden 2 mΩ\'dan 40 mΩ\'a çıktı. 16 A\'de klemensteki ısı ne olur?', o: ['Değişmez, akım aynıdır', `${fmt(16 ** 2 * 0.04, 1)} W olur, sigorta bunu görmez`, `${fmt(16 * 0.04, 2)} W olur, tehlikesizdir`, 'Sigorta ısınmayı algılayıp açar'], a: 1, why: `P = I² · R = 256 · 0,040 = ${fmt(16 ** 2 * 0.04, 1)} W, küçücük bir hacimde. Akım normal olduğu için sigorta açmaz. I · R'yi güç sanmak ikinci tuzaktır.` },
+    { q: 'Tek fazlı hatta gerilim düşümünü hesaplarken 25 m\'lik bir linye için iletken uzunluğu kaç metre alınır?', o: ['25 m', '37,5 m', '43,3 m', '50 m'], a: 3, why: 'Akım fazdan gider, nötrden döner: 2 × 25 = 50 m. Tek yön almak düşümü yarıya indirir ve hatayı gizler. √3 yalnız üç fazda kullanılır.' },
+    { q: '230 V şebekede doğrultucu çıkışındaki filtre kondansatörü boşta yaklaşık kaç volta şarj olur?', o: [`${fmt(UP, 0)} V`, '230 V', '207 V', '400 V'], a: 0, why: `Tepe değer √2 · 230 ≈ ${fmt(UP, 0)} V. Bu yüzden 400 ya da 450 V'luk kondansatör seçilir ve enerji kesilince boşalması beklenir.` },
+    { q: 'Bir ofiste üç fazın akımları eşit, ama nötr barası fazlardan sıcak. Ne düşünürsün?', o: ['Fazlardan birinin sigortası atmıştır', 'Toprak hattı bir yerde nötre değiyordur', 'Üçüncü harmonikler nötrde toplanıyordur', 'Nötr akımı eşit yükte her zaman büyüktür'], a: 2, why: 'LED ve bilgisayar yüklerinin 3. harmonikleri aynı fazdadır, nötrde birbirini götürmez. True RMS pensle ölçülür; gerekirse nötr kesiti büyütülür.' },
+    { q: 'Müşteri "2000 W kettle mı, 150 W buzdolabı mı çok yakar?" diyor. Kettle günde 15 dakika, buzdolabı 8 saat çalışıyor. Doğru cevap?', o: ['Kettle, gücü 13 kat büyük', 'Buzdolabı: 1,2 kWh, kettle 0,5 kWh', 'İkisi eşit: 1,2 kWh', 'Kettle: 2 kWh, buzdolabı 1,2 kWh'], a: 1, why: 'Enerji = güç × süre. Kettle 2 · 0,25 = 0,5 kWh, buzdolabı 0,15 · 8 = 1,2 kWh. Yalnız güce bakmak yanıltır.' },
+    { q: 'Panoda ölçüyorsun: L-N 322 V. Yandaki dairede ışıklar kısık. İlk hareketin ne olur?', o: ['Gerilim regülatörü bağlarım', 'Sigortaları tek tek denerim', 'Fazlar arası gerilimi ölçmeye devam ederim', 'Ana şalteri indirip fişleri çektiririm'], a: 3, why: 'Bir dairede yüksek, diğerinde düşük gerilim ortak nötrün koptuğunu gösterir. Önce cihazlar ve insanlar korunur; sonra kopuk nötr aranır, kolon tarafı için yetkiliye ve 186\'ya haber verilir.' },
+    { q: 'PE iletkeni için hangisi doğrudur?', o: ['Sigortadan ve anahtardan asla geçirilmez', 'Nötr koparsa onun yerine kullanılır', 'Normal çalışmada yük akımının yarısını taşır', 'Yalnız metal gövdeli prizlerde gerekir'], a: 0, why: 'PE yalnız arızada akım taşır ve hiçbir yerde kesilmez. Nötr yerine kullanmak bütün gövdeleri gerilimli yapar ve RCD\'yi açtırır.' },
   ],
 };

@@ -1,5 +1,5 @@
 // Elektrikçinin El Kitabı — Ölçüm, test ve devreye alma
-import { svg, wire, dot, text, small, arrow, mcb, legend } from './draw.js';
+import { svg, wire, dot, text, small, arrow, mcb, legend, term } from './draw.js';
 
 const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
 
@@ -16,9 +16,9 @@ const ex1 = { len: 24, s: 2.5, pe: 2.5 };
 ex1.r1 = (ex1.len * RHO[ex1.s]) / 1000;
 ex1.r2 = (ex1.len * RHO[ex1.pe]) / 1000;
 ex1.r12 = ex1.r1 + ex1.r2;
-// Örnek 2: aydınlatma linyesi 1,5/1,5 mm², 18 m
-const ex2 = { len: 18, s: 1.5 };
-ex2.r12 = (2 * ex2.len * RHO[ex2.s]) / 1000;
+// Örnek 2: aydınlatma devresi — 14 m linye 2,5 mm² + 4 m sorti 1,5 mm²
+const ex2 = { linye: 14, sorti: 4 };
+ex2.r12 = (2 * (ex2.linye * RHO[2.5] + ex2.sorti * RHO[1.5])) / 1000;
 
 // Zs örneği: Ze ölçülen 0,35 Ω + R1+R2 (ex1), sıcaklık düzeltmesi 1,2
 const ZE = 0.35;
@@ -28,10 +28,17 @@ const ikEx = U0 / zsCalc;
 const b16 = zsMax('B', 16);
 const c16 = zsMax('C', 16);
 
-// Örnek 3: uzun bahçe hattı Zs ölçümü 3,2 Ω, B16
-const zsGarden = 3.2;
-const ikGarden = U0 / zsGarden;
-const b10 = zsMax('B', 10);
+// Örnek 3: uzun bahçe hattı, 2,5 mm², C16 ile korunuyor; ölçülen Zs klemensler yüzünden hesaptan biraz büyük
+const garden = { len: 85, s: 2.5, zs: 1.65, load: 8 };
+garden.r12 = (2 * garden.len * RHO[garden.s]) / 1000;
+garden.calc = ZE + garden.r12;
+garden.ik = U0 / garden.zs;
+// gerilim düşümü çalışma sıcaklığında (ρ = 0,0225 Ω·mm²/m), tek faz
+const RHO_HOT = 0.0225;
+const duPct = (L, I, S) => ((2 * L * I * RHO_HOT) / S / U0) * 100;
+const nextSize = (L, I, lim) => [1.5, 2.5, 4, 6, 10, 16, 25].find((S) => duPct(L, I, S) <= lim);
+garden.du = duPct(garden.len, garden.load, garden.s);
+garden.s15 = nextSize(garden.len, garden.load, 1.5);
 
 // Yalıtım: paralel devreler
 const isoCircuits = [50, 20, 8, 200, 4.5];
@@ -41,12 +48,15 @@ const isoTotal = 1 / isoCircuits.reduce((a, r) => a + 1 / r, 0);
 const raMax30 = 50 / 0.03;
 const raMax300 = 50 / 0.3;
 
-// Gerilim düşümü ölçümü örneği
-const vdNoLoad = 229;
-const vdLoad = 221.5;
-const vdI = 13;
-const vdPct = ((vdNoLoad - vdLoad) / vdNoLoad) * 100;
-const vdR = (vdNoLoad - vdLoad) / vdI;
+// Gerilim düşümü ölçümü örneği: aynı anda panoda ve hat sonunda ölçülür
+const vd = { empty: 229, panel: 226.8, end: 221.5, I: 13 };
+vd.line = vd.panel - vd.end;
+vd.grid = vd.empty - vd.panel;
+vd.pct = (vd.line / U0) * 100;
+vd.R = vd.line / vd.I;
+vd.at16 = vd.R * 16;
+vd.pct16 = (vd.at16 / U0) * 100;
+vd.len = (vd.R / (2 * RHO[2.5])) * 1000;
 
 // ---------------------------------------------------------------- şekiller
 const fbox = (x, y, w, h, s, cls = 'sk-s') => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>${text(x + w / 2, y + h / 2 + 4, s)}`;
@@ -65,9 +75,9 @@ function figFlow() {
     s += fbox(294, y, 190, 24, t);
     if (i < R.length - 1) s += arrow(389, y + 24, 389, y + 35);
   });
-  s += arrow(206, 194, 292, 52) + small(250, 132, 'uygunsa') + small(250, 142, 'enerji ver');
+  s += arrow(206, 194, 292, 52) + small(238, 176, 'uygunsa', 'start') + small(238, 187, 'enerji ver', 'start');
   s += `<rect class="hb-fill" x="16" y="226" width="468" height="26" rx="4"/>` + fbox(16, 226, 468, 26, '11 Test raporu, etiketleme, kullanıcıya teslim');
-  s += arrow(389, 206, 389, 225) + arrow(111, 206, 111, 225);
+  s += arrow(389, 206, 389, 225);
   s += small(250, 270, 'Bir test başarısızsa: dur, nedeni bul, düzelt ve o testten itibaren tekrarla.');
   return svg(s, 500, 280);
 }
@@ -137,14 +147,48 @@ function figLoop() {
   return svg(s, 500, 230);
 }
 
+// Gerilim düşümü ölçümü: panoda ve hat sonunda aynı anda, yük bağlıyken
+function figDrop() {
+  let s = `<rect class="sk-s hb-dash" x="16" y="26" width="140" height="160" rx="6"/>` + text(86, 20, 'Pano');
+  s += wire('L', [[24, 60], [96, 60]]) + `<rect class="sk-s" x="96" y="51" width="40" height="18" rx="3"/>` + small(116, 63, 'B16') + wire('L', [[136, 60], [440, 60], [440, 88]]);
+  s += wire('N', [[24, 152], [440, 152], [440, 124]]);
+  const meter = (x, name) => wire('any', [[x, 60], [x, 93]]) + wire('any', [[x, 119], [x, 152]]) + dot(x, 60) + dot(x, 152) + `<circle class="sk-s" cx="${x}" cy="106" r="13"/>` + text(x, 110, name);
+  s += meter(60, 'V1') + meter(360, 'V2');
+  s += `<rect class="hb-fill" x="412" y="88" width="56" height="36" rx="3"/><rect class="sk-s" x="412" y="88" width="56" height="36" rx="3"/>` + small(440, 103, 'ısıtıcı') + small(440, 114, '2–3 kW');
+  s += `<ellipse class="sk-s" cx="250" cy="60" rx="8" ry="15"/>` + small(250, 38, 'pens ampermetre: I');
+  s += small(250, 88, 'hat boyu ℓ') + small(250, 144, 'nötr de aynı akımı taşır') + small(360, 48, 'hat sonu prizi');
+  s += text(250, 208, 'Hat düşümü = V1 − V2   (ikisi de yük bağlıyken okunur)');
+  return svg(s, 484, 220);
+}
+
+// Eski tesisatta gizli nötr–toprak köprüsünü bulma: linye nötrü panoda ayrılır, prizde N–PE ölçülür
+function figOldBridge() {
+  let s = '';
+  [['Ayrı PE çekilmiş priz', false, 'N – PE: yüzlerce MΩ', 'doğru'], ['Priz içinde köprü ("sıfırlama")', true, 'N – PE: yaklaşık 0 Ω', 'köprüyü bul ve kaldır']].forEach(([title, bridge, read, note], i) => {
+    const x = i * 250;
+    s += text(x + 122, 16, title);
+    s += `<rect class="sk-s hb-dash" x="${x + 6}" y="28" width="78" height="112" rx="5"/>` + small(x + 45, 152, 'pano');
+    s += `<rect class="sk-s" x="${x + 14}" y="54" width="20" height="12"/>` + small(x + 30, 46, 'N bara') + `<rect class="sk-s" x="${x + 14}" y="104" width="20" height="12"/>` + small(x + 32, 98, 'PE bara');
+    s += dot(x + 54, 60) + small(x + 60, 78, 'ayrık') + wire('N', [[x + 54, 60], [x + 150, 60]]);
+    s += bridge ? `<path class="sk-s hb-dash" d="M${x + 34} 110 H${x + 150}"/>` + small(x + 110, 124, 'PE yok') : wire('PE', [[x + 34, 110], [x + 150, 110]]);
+    s += `<rect class="sk-s" x="${x + 136}" y="36" width="44" height="98" rx="4"/>` + small(x + 158, 152, 'priz') + term(x + 154, 60, 'N') + term(x + 154, 110) + small(x + 158, 126, 'PE');
+    if (bridge) s += `<rect class="hb-danger" x="${x + 146}" y="66" width="16" height="38"/>` + wire('any', [[x + 154, 64], [x + 154, 106]]);
+    s += wire('any', [[x + 158, 60], [x + 212, 60], [x + 212, 72]]) + wire('any', [[x + 158, 110], [x + 212, 110], [x + 212, 98]]) + `<circle class="sk-s" cx="${x + 212}" cy="85" r="13"/>` + text(x + 212, 89, bridge ? 'Ω' : 'MΩ');
+    s += text(x + 122, 174, read) + small(x + 122, 188, note);
+  });
+  s += `<path class="sk-s hb-dash" d="M247 6 V192"/>`;
+  return svg(s, 496, 198);
+}
+
 // ---------------------------------------------------------------- tablolar
 const zsRows = IN_LIST.map((In) => [`${In} A`, `${5 * In} A → ${fmt(zsMax('B', In), 2)} Ω`, `${10 * In} A → ${fmt(zsMax('C', In), 2)} Ω`, `${fmt(zsMax('B', In) * 0.8, 2)} Ω`, `${fmt(zsMax('C', In) * 0.8, 2)} Ω`]);
 const r12Rows = [
   ['1,5 / 1,5', fmt(2 * RHO[1.5], 1), fmt((2 * RHO[1.5] * 10) / 1000, 2), fmt((2 * RHO[1.5] * 20) / 1000, 2), fmt((2 * RHO[1.5] * 30) / 1000, 2)],
   ['2,5 / 2,5', fmt(2 * RHO[2.5], 1), fmt((2 * RHO[2.5] * 10) / 1000, 2), fmt((2 * RHO[2.5] * 20) / 1000, 2), fmt((2 * RHO[2.5] * 30) / 1000, 2)],
-  ['2,5 / 1,5', fmt(RHO[2.5] + RHO[1.5], 1), fmt(((RHO[2.5] + RHO[1.5]) * 10) / 1000, 2), fmt(((RHO[2.5] + RHO[1.5]) * 20) / 1000, 2), fmt(((RHO[2.5] + RHO[1.5]) * 30) / 1000, 2)],
+  ['2,5 / 1,5 (yalnız eski hatlarda)', fmt(RHO[2.5] + RHO[1.5], 1), fmt(((RHO[2.5] + RHO[1.5]) * 10) / 1000, 2), fmt(((RHO[2.5] + RHO[1.5]) * 20) / 1000, 2), fmt(((RHO[2.5] + RHO[1.5]) * 30) / 1000, 2)],
   ['4 / 4', fmt(2 * RHO[4], 1), fmt((2 * RHO[4] * 10) / 1000, 2), fmt((2 * RHO[4] * 20) / 1000, 2), fmt((2 * RHO[4] * 30) / 1000, 2)],
   ['6 / 6', fmt(2 * RHO[6], 1), fmt((2 * RHO[6] * 10) / 1000, 2), fmt((2 * RHO[6] * 20) / 1000, 2), fmt((2 * RHO[6] * 30) / 1000, 2)],
+  ['10 / 10', fmt(2 * RHO[10], 1), fmt((2 * RHO[10] * 10) / 1000, 2), fmt((2 * RHO[10] * 20) / 1000, 2), fmt((2 * RHO[10] * 30) / 1000, 2)],
 ];
 
 export default {
@@ -154,7 +198,7 @@ export default {
       id: 'neden-sira',
       title: 'Neden test ederiz, hangi sırayla?',
       blocks: [
-        { p: 'Bir tesisatı bitirdin, sıva kapandı, anahtarlar takıldı. Lamba yanıyor diye iş bitmiş sayılmaz. Lambanın yanması yalnız **fonksiyonun** çalıştığını gösterir; koruma iletkeninin gerçekten bağlı olduğunu, yalıtımın sağlam olduğunu, bir arızada sigortanın yeterince hızlı açacağını ya da kaçak akım rölesinin (RCD) gerçekten 30 mA\'de attığını göstermez. Elektrik çarpmalarının ve yangınların büyük kısmı "çalışan" ama **test edilmemiş** tesisatlarda olur. Bu bölüm, tesisatı enerjiye vermeden önce ve verdikten sonra yapılacak ölçümleri, sırasını, beklenen değerleri ve sonuçların nasıl yorumlanacağını anlatır.' },
+        { p: 'Bir tesisatı bitirdin, sıva kapandı, anahtarlar takıldı. Lamba yanıyor diye iş bitmiş sayılmaz. Lambanın yanması yalnız **fonksiyonun** çalıştığını gösterir; koruma iletkeninin gerçekten bağlı olduğunu, yalıtımın sağlam olduğunu, bir arızada sigortanın yeterince hızlı açacağını ya da kaçak akım rölesinin (RCD) gerçekten 30 mA\'de attığını göstermez. Kopuk bir toprak ucu, ters bağlanmış bir anahtar ya da gevşek bir klemens, lamba yandığı sürece kimseye görünmez; kendini ilk arızada gösterir. Bu bölüm, tesisatı enerjiye vermeden önce ve verdikten sonra yapılacak ölçümleri, sırasını, beklenen değerleri ve sonuçların nasıl yorumlanacağını anlatır.' },
         { p: 'Mantık TS HD 60364-6 (ilk doğrulama ve periyodik doğrulama) standardından gelir: **önce gerilimsiz testler, sonra gerilimli testler.** Gerilimsiz testler (gözle muayene, süreklilik, yalıtım, polarite) tesisatta tehlikeli bir kusur varsa onu enerji vermeden yakalar. Koruma iletkeni kopuk bir devreye enerji verirsen, ilk gövde kaçağında o cihazın metal kasası 230 V\'a çıkar ve hiçbir koruma açmaz. Yalıtımı delinmiş bir devreye enerji verirsen kısa devre, ark ve yangın riskini enerjiyle beraber açarsın. Bu yüzden sıra bir alışkanlık değil, güvenlik gerekliliğidir.' },
         { fig: figFlow(), caption: 'İlk doğrulama akışı: gerilimsiz testler (1–5) bitip uygun çıkmadan enerji verilmez; gerilimli testler (6–10) koruma düzeninin gerçekten çalıştığını kanıtlar.' },
         { h: 'Testlerin sırası ve her birinin sorusu' },
@@ -177,7 +221,7 @@ export default {
         },
         { box: 'warn', title: 'Ölçüm yapan kişi', text: 'Gerilimli testler (çevrim empedansı, RCD testi) canlı devrede yapılır. Bunları yalnız eğitimli, yetkili kişi; uygun CAT sınıfında (en az CAT III 300 V) ölçü aletiyle, yalıtkan eldiven ve koruyucu gözlükle yapar. Test uçlarının koruma kapağı takılı olmalı, açıkta metal uç 4 mm\'yi geçmemeli. Bkz. **İş güvenliği** ve **El aletleri ve ölçü aletleri** bölümleri.' },
         { h: 'İlk doğrulama ile periyodik kontrol farkı' },
-        { p: '**İlk doğrulama**, yeni tesisat ya da büyük bir değişiklik bittiğinde, kullanıma verilmeden önce yapılır; testlerin hepsi eksiksiz yapılır ve sonuçlar rapora geçer. **Periyodik kontrol** ise kullanımdaki tesisatın zamanla bozulup bozulmadığını görmek içindir: gevşeyen bağlantılar, nemlenen kablolar, yaşlanan kaçak akım röleleri, sonradan "ek yapılmış" devreler. Periyodik kontrolde enerjiyi uzun süre kesmek zor olabilir; bu yüzden bazı ölçümler (yalıtım gibi) örnekleme yapılarak, bazıları (Zs, RCD) her devrede yapılır. Hangi yapıda ne sıklıkla kontrol gerektiği yönetmelikle belirlenir: **yürürlükteki Elektrik İç Tesisleri Yönetmeliği ve Topraklamalar Yönetmeliği\'nin güncel sürümündeki süreleri kontrol et.**' },
+        { p: '**İlk doğrulama**, yeni tesisat ya da büyük bir değişiklik bittiğinde, kullanıma verilmeden önce yapılır; testlerin hepsi eksiksiz yapılır ve sonuçlar rapora geçer. **Periyodik kontrol** ise kullanımdaki tesisatın zamanla bozulup bozulmadığını görmek içindir: gevşeyen bağlantılar, nemlenen kablolar, yaşlanan kaçak akım röleleri, sonradan "ek yapılmış" devreler. Periyodik kontrolde enerjiyi uzun süre kesmek zor olabilir; bu yüzden bazı ölçümler (yalıtım gibi) örnekleme yapılarak, bazıları (Zs, RCD) her devrede yapılır. Hangi tesiste ne sıklıkla ölçüm gerektiği yönetmelikle belirlenir; süre tablosu bu bölümün "Test raporu, periyodik kontrol" kısmında.' },
         { box: 'mistake', title: 'Önce enerji, sonra test', text: '"Bir yakalım bakalım, sonra ölçeriz" diye pano bağlanır bağlanmaz şalteri kaldırmak en sık görülen hatadır. Bir buatta PE ile fazı karıştırmışsan, ilk enerjide tüm priz topraklarına ve dolayısıyla buzdolabının, çamaşır makinesinin gövdesine faz gelir. Gerilimsiz testler 20–30 dakikada biter; bu süre kazadan ucuzdur.' },
         { box: 'tip', title: 'Test planını baştan yaz', text: 'İşe başlarken pano şemasından bir devre listesi çıkar (devre no, ad, kesit, sigorta, RCD). Testleri bu listenin üzerine doldurursun; hem hiçbir devreyi atlamazsın hem de rapor kendiliğinden oluşur. Rapor şablonu bu bölümün sonunda.' },
       ],
@@ -214,7 +258,7 @@ export default {
         {
           steps: [
             'Ana şalteri kapat, kilitle ve etiketle; gerilim yokluğunu iki kutuplu dedektörle doğrula (bkz. **İş güvenliği**).',
-            'Ölçeceğin linyenin sigortasını kapalı (OFF) konuma al ya da faz iletkenini sigorta çıkışından sök.',
+            'Ölçeceğin linyenin sigortasını aç (OFF) ya da faz iletkenini sigorta çıkışından sök.',
             'Linyenin faz iletkenini kısa bir köprü kablosuyla (timsah uçlu) PE barasına bağla. Köprüye görünür bir etiket as: "TEST KÖPRÜSÜ — SÖK".',
             'Ohmmetreyi RLO konumuna al, uçları birbirine değdir ve sıfırla.',
             'Hattın ilk prizinden başlayarak her noktada L ile PE arasını ölç; değerleri devre listesine yaz. Okuma panodan uzaklaştıkça artmalı.',
@@ -246,7 +290,7 @@ export default {
             result: `Değer makul: süreklilik var. Ama ölçüm ${fmt(ex1.r12 * 2, 2)} Ω ya da üstünde çıksaydı, yolda gevşek bir klemens ya da yanlış hat aranmalıydı.`,
           },
         },
-        { box: 'mistake', title: 'Halka gibi okuyan değerler', text: 'Bir prizde 0,3 Ω, sonrakinde 1,8 Ω, bir sonrakinde yeniden 0,4 Ω okuyorsan ortadaki prizin klemensi gevşek ya da toprak ucu bir kıl telle tutunuyordur. "Süreklilik var" deyip geçme: yüksek direnç arıza anında ısınır ve sigortanın açma süresini uzatır.' },
+        { box: 'mistake', title: 'Zikzak çizen değerler', text: 'Bir prizde 0,3 Ω, sonrakinde 1,8 Ω, bir sonrakinde yeniden 0,4 Ω okuyorsan ortadaki prizin klemensi gevşek ya da toprak ucu bir kıl telle tutunuyordur. "Süreklilik var" deyip geçme: yüksek direnç arıza anında ısınır ve sigortanın açma süresini uzatır.' },
         { box: 'note', title: 'Eşpotansiyel bağlantıların sürekliliği', text: 'Ana ve tamamlayıcı eşpotansiyel bağlantılar (su borusu, kalorifer, metal küvet) da aynı aletle ölçülür: bağlantı kelepçesi ile ana topraklama barası arasında genellikle birkaç on mΩ ile birkaç yüz mΩ arası beklenir. 1 Ω\'un üstündeki bir değer, kelepçenin boyalı yüzeye takıldığını ya da iletkenin bir yerde koptuğunu düşündürür. Bkz. **Topraklama ve eşpotansiyel** bölümü.' },
       ],
     },
@@ -277,18 +321,18 @@ export default {
             'Sabit bağlı cihazları ayır: kombi, termosifon, ocak, aspiratör. Ayıramıyorsan o devreyi yalnız L+N – PE olarak ölç (L ile N\'yi köprüle) ve rapora not düş.',
             'Aydınlatma devrelerinde lambaları sök ya da armatür sürücülerinin bağlantısını ayır. Dimmer, hareket sensörü, ışıklı anahtar, akıllı anahtar modülü gibi elektronik elemanları ya devreden çıkar ya da köprüle.',
             'Parafudr (aşırı gerilim koruma cihazı, SPD) varsa devreden ayır: test gerilimi onun çalışma geriliminin üstünde olabilir ve yanlış düşük okuma verir ya da onu zorlar.',
-            'Elektronik kaçak akım rölelerinin ve dijital sayaçların, zaman rölelerinin besleme uçları test gerilimi gören taraftaysa ayır.',
+            'Panodaki elektronik elemanları (gerilim rölesi, zaman rölesi, enerji analizörü, süzme sayaç) test gerilimi görecek taraftaysa ayır. Dağıtım şirketinin **mühürlü sayacına dokunma**: ana şalter açıkken (OFF) sayaç zaten ölçümün dışında kalır.',
             'Linye sigortalarını ve RCD\'leri **kapalı (ON)** konuma getir ki test gerilimi hattın tamamına ulaşsın. Anahtarları da kapat (ON); açık bir anahtarın arkasındaki kablo test edilmemiş olur.',
             'Ölçerin uçlarını birbirine değdirip sıfır, ayırıp sonsuz okuduğunu kontrol et (alet testi).',
           ],
         },
-        { fig: figIso(), caption: 'Yalıtım ölçümü bağlantıları: L–N, L–PE, N–PE ayrı ayrı ölçülür. Hızlı tarama için L ve N köprülenip toplu olarak PE\'ye karşı ölçülebilir (L+N – PE); yükleri ayıramadığın devrede bu yöntem cihazlara zarar vermez.' },
+        { fig: figIso(), caption: 'Yalıtım ölçümü bağlantıları: L–N, L–PE, N–PE ayrı ayrı ölçülür. Hızlı tarama için L ve N köprülenip toplu olarak PE\'ye karşı ölçülebilir (L+N – PE); yükleri ayıramadığın devrede L ile N arasına gerilim uygulamadığı için cihazlar açısından en güvenli yöntemdir.' },
         { h: 'Ölçüm bağlantıları' },
         { list: [
           '**L – N:** Faz ile nötr arası. Yalnız bütün yükler ayrıkken anlamlıdır; bağlı bir lamba sıfıra yakın okutur.',
           '**L – PE:** Faz ile koruma iletkeni arası. Duvara çakılmış bir vida faz iletkenini metal kutuya değdiriyorsa burada yakalanır.',
           '**N – PE:** Nötr ile koruma iletkeni arası. Gözden kaçan en önemli ölçümdür: buatta nötrün PE\'ye değmesi ya da komşu devrenin nötrüyle karışması RCD\'yi attırır ama sigortayı attırmaz. Bu ölçüm için ana panoda N bağlantısını ayırman gerekebilir (TN-C-S sistemde N ve PE binaya girişte birleşiktir; birleşim noktasından sonraki N barası ayrılmadan N–PE ölçülemez).',
-          '**(L+N) – PE:** Faz ve nötr köprülenip birlikte PE\'ye karşı ölçülür. Hızlı ve cihaz dostu; ama L–N arası kusurları göremez.',
+          '**(L+N) – PE:** Faz ve nötr köprülenip birlikte PE\'ye karşı ölçülür. Hızlı ve cihaz dostu; ama L–N arası kusurları göremez. Devrede PE\'ye bağlı bir parafudr ya da filtre kalmışsa değer yanlış düşük çıkar. Bunları sökmek mümkün değilse standart (TS HD 60364-6) test gerilimini 250 V\'a düşürmene izin verir; sınır yine 1 MΩ\'dur.',
           'Üç fazlı devrede: L1–L2, L2–L3, L3–L1, her faz – N ve her faz – PE, ayrıca N – PE.',
         ] },
         {
@@ -305,6 +349,16 @@ export default {
             result: `Toplu okuma ≈ ${fmt(isoTotal, 2)} MΩ. Toplu ölçüm tek tek devreleri gizler; toplu değer düşükse devreleri ayırarak hangi linyenin değeri düşürdüğünü bul.`,
           },
         },
+        { checklist: { id: 'test-yalitim-hazirlik', title: 'Yalıtım ölçümüne basmadan önce', items: [
+          'Ana şalter açık (OFF), kilitli ve etiketli; gerilim yokluğu doğrulandı.',
+          'İkinci kaynaklar (jeneratör, UPS, güneş eviricisi) ayrıldı.',
+          'Bütün fişler çekildi; kombi, ocak, termosifon gibi sabit cihazlar ayrıldı ya da "L+N – PE" ölçülecek diye not alındı.',
+          'Lambalar söküldü, LED sürücü, dimmer ve sensörler devreden çıkarıldı.',
+          'Parafudr devreden ayrıldı.',
+          'Linye sigortaları, RCD\'ler ve duvar anahtarları kapalı (ON) konumda.',
+          'Test gerilimi doğru seçildi (230/400 V devrede 500 V DC).',
+          'Binadaki herkese "kimse dokunmasın" denildi.',
+        ] } },
         { box: 'warn', title: 'Ölçümden sonra deşarj', text: 'Uzun bir kablo, 500 V DC ile ölçüldükten sonra bir kondansatör gibi yük tutar. İyi yalıtım ölçerler ölçüm bitince devreyi kendisi boşaltır; uçları hemen sökme, aletin deşarj göstergesi sönene kadar bekle. Ölçüm sırasında devreye kimsenin dokunmadığından emin ol: 500 V DC canlı ölçüm sırasında çarpar.' },
         { box: 'mistake', title: 'Bağlı yükle "düşük yalıtım" alarmı', text: 'Ölçerin 0,02 MΩ gösterdiği bir aydınlatma devresinde saatlerce arıza aranır, sonunda bir koridorda sökülmemiş LED panelin sürücüsünün L–N ölçümüne girdiği anlaşılır. Önce hazırlık listesini kontrol et, sonra arıza ara.' },
         { box: 'tip', title: 'Nem şüphesi', text: 'Yeni sıvanmış bir binada ilk ölçümler duvarlar kurumadan düşük çıkabilir. Değer sınırın altındaysa nedenini bulmadan enerji verme; sınırın biraz üstünde ama beklenenden düşükse birkaç gün sonra ölçümü tekrarla ve iki değeri rapora yaz.' },
@@ -361,7 +415,7 @@ export default {
         { box: 'note', title: '0,8 katsayısı neden?', text: 'Ölçümü soğuk kabloda yaparsın; arıza anında kablo çalışma sıcaklığındadır (PVC için 70 °C) ve direnci yaklaşık %20 artar. Ayrıca şebeke gerilimi ölçüm anındakinden düşük olabilir. Bu yüzden sahada ölçülen Zs\'nin tablo sınırının **0,8 katını** geçmemesi yaygın bir pratik kuraldır. Tablodaki son iki sütun bu hedefleri verir.' },
         { h: 'Ölçüm nasıl yapılır' },
         { steps: [
-          'Önce panoda **Ze** (dış çevrim empedansı) ölç: ana şalterin giriş tarafında faz ile ana topraklama barası arası. Bu ölçüm canlıdır ve yetkili kişi yapar; ölçüm için ana topraklama iletkeninin geçici ayrılması gerekebilir — paralel yolları dışarıda bırakmak için — ve bu sırada binada kimse çalışmamalıdır. Ayırmak istemiyorsan ölçümü bağlantı yerindeyken yap ve not düş.',
+          'Önce panoda **Ze** (dış çevrim empedansı) ölç: ana şalterin giriş tarafında faz ile ana topraklama barası arası. Bu ölçüm canlıdır, yetkili kişi yapar. Normalde topraklama bağlantıları yerindeyken ölç ve rapora "bağlantılar yerinde" diye yaz. Paralel yolları (su borusu, bina demiri) dışarıda bırakmak için ana topraklama iletkenini ayırman gerekiyorsa **önce ana şalteri kapatıp bütün tesisatı enerjisiz bırak**; topraksız kalan binaya enerji verilmez. Bağlantıyı geri takıp sıkmadan ana şalteri açma.',
           'Sonra her linyenin en uzak noktasında **Zs** ölç: priz test cihazının fişini prize tak ya da üç uçlu ucu (L, N, PE) bağla.',
           'RCD\'li devrede cihazın "RCD\'yi attırmayan" (no-trip, düşük akımlı) çevrim modunu seç. Normal modda test akımı RCD\'yi attırır.',
           'Okunan Zs\'yi tablodaki hedefle karşılaştır. Ölçülen Zs ile hesaplanan Ze + (R1+R2) arasındaki fark büyükse (ör. 0,2 Ω\'dan fazla) bir yerde gevşek bağlantı aranmalıdır.',
@@ -386,15 +440,16 @@ export default {
         {
           example: {
             title: 'Uzun bahçe hattında yüksek Zs',
-            q: `Bahçe aydınlatma ve priz hattı 2,5 mm², yaklaşık 85 m. Hat sonunda Zs = ${fmt(zsGarden, 1)} Ω ölçtün; hat B16 ile korunuyor ve 30 mA RCD\'den geçiyor. Ne yaparsın?`,
-            given: [`Zs = ${fmt(zsGarden, 1)} Ω`, `B16 sınırı ${fmt(b16, 2)} Ω`, 'RCD 30 mA var'],
+            q: `Bahçe aydınlatma ve priz hattı ${fmt(garden.s, 1)} mm², ${garden.len} m; yük ${garden.load} A. Hat **C16** ile korunuyor ve 30 mA RCD\'den geçiyor. Panoda Ze = ${fmt(ZE, 2)} Ω, hat sonunda Zs = ${fmt(garden.zs, 2)} Ω ölçtün. Ne yaparsın?`,
+            given: [`ℓ = ${garden.len} m, ${fmt(garden.s, 1)} mm²`, `Ölçülen Zs = ${fmt(garden.zs, 2)} Ω`, `C16 sınırı ${fmt(c16, 2)} Ω`, `Yük ${garden.load} A`, 'RCD 30 mA var'],
             steps: [
-              `${fmt(zsGarden, 1)} Ω > ${fmt(b16, 2)} Ω: sigorta tek başına 0,4 s içinde açmayı garanti etmiyor. Beklenen arıza akımı yalnız ${fmt(ikGarden, 0)} A, 80 A eşiğinin altında; sigorta termik bölgede saniyeler hatta dakikalarca bekleyebilir.`,
-              'Gövde kaçağında koruma RCD sayesinde yine sağlanır: 30 mA RCD için Zs · 0,03 A ≤ 50 V koşulu binlerce ohm\'a izin verir. Ama yalnız RCD\'ye güvenmek, RCD arızalanırsa korumasız kalmak demektir; ayrıca L–N kısa devresinde RCD açmaz ve kablo düşük akımla ısınır.',
-              `Seçenekler: (a) sigortayı B10\'a düşür (sınır ${fmt(b10, 2)} Ω, hedef ${fmt(b10 * 0.8, 2)} Ω) — yük buna izin veriyorsa en kolayı; (b) kesiti 4 ya da 6 mm²\'ye büyüt; (c) bahçeye ayrı bir tali pano çekip kısa linyeler yap.`,
-              'Gerilim düşümünü de kontrol et: bu boyda 2,5 mm² kablo 16 A\'de %5\'i aşabilir (bkz. **Kablolar ve kesit seçimi**).',
+              `Önce ölçüm mantıklı mı? R1+R2 = 2 · ${garden.len} · ${fmt(RHO[2.5], 2)} mΩ = ${fmt(garden.r12, 2)} Ω; hesap Zs = ${fmt(ZE, 2)} + ${fmt(garden.r12, 2)} = ${fmt(garden.calc, 2)} Ω. Ölçülen ${fmt(garden.zs, 2)} Ω bununla uyumlu: gevşek bağlantı yok, hat gerçekten uzun.`,
+              `${fmt(garden.zs, 2)} Ω > ${fmt(c16, 2)} Ω: arıza akımı ${fmt(garden.ik, 0)} A, C16\'nın kesin ani açma değeri olan 160 A\'in altında. Sigorta 0,4 s içinde açmayı garanti etmiyor.`,
+              'Gövde kaçağında 30 mA RCD yine açar. Ama yalnız RCD\'ye güvenmek, RCD arızalanırsa korumasız kalmak demektir; L–N kısa devresinde de RCD hiçbir şey görmez, işi sigorta yapmak zorundadır.',
+              `Yükün kalkış akımı düşükse sigortayı **B16** yap: sınır ${fmt(b16, 2)} Ω, ölçüm hedefi ${fmt(b16 * 0.8, 2)} Ω; ${fmt(garden.zs, 2)} Ω rahatça geçer.`,
+              `Gerilim düşümü ayrı bir sorun: ${garden.load} A\'de %${fmt(garden.du, 1)}. Yönetmeliğin aydınlatma ve priz sınırı %1,5; bunu tutturmak için ${garden.s15} mm² gerekir (%${fmt(duPct(garden.len, garden.load, garden.s15), 1)}). Bkz. **Kablolar ve kesit seçimi**.`,
             ],
-            result: 'Mevcut hâliyle sigorta koşulu sağlanmıyor. Yük küçükse B10 yeterli; değilse kesit büyütülür. RCD varlığı rapora yazılır ama sigorta koşulunun yerine geçmez.',
+            result: `C16 ile koşul sağlanmıyor, B16 ile sağlanıyor. Ama hat ${garden.load} A için ince: kalıcı çözüm kesiti ${garden.s15} mm²\'ye büyütmek ya da bahçeye kalın kesitli tek hatla tali pano çekip kısa linyeler yapmaktır.`,
           },
         },
         {
@@ -418,7 +473,7 @@ export default {
         },
         { h: 'Beklenen kısa devre akımı ve kesme kapasitesi' },
         { p: 'Panonun girişinde ölçülen beklenen kısa devre akımı (PSC, L–N) ve beklenen arıza akımı (PFC, L–PE), panodaki koruma cihazlarının **kesme kapasitesinden** küçük olmalıdır. Konut tipi otomatik sigortalar genellikle 4,5 kA, 6 kA ya da 10 kA kesme kapasitelidir. Trafoya yakın binalarda giriş kısa devre akımı birkaç kA\'yı bulabilir; 6 kA\'lik sigortanın önünde 8 kA ölçüyorsan sigorta, ilk ağır kısa devrede açamadan patlayabilir. Bu durumda daha yüksek kesme kapasiteli cihaz ya da öne yerleştirilmiş, eşgüdümlü (back-up) bir koruma gerekir; bkz. **Sigortalar, kaçak akım ve aşırı gerilim**.' },
-        { box: 'mistake', title: 'Ölçüm uçlarını prizde sallamak', text: 'Zs ölçümü birkaç miliohm hassasiyet ister. Gevşek oturan bir fiş, oksitli bir priz kontağı ölçüme 0,1–0,5 Ω ekler. Aynı noktada iki ölçüm yap; arasında büyük fark varsa önce temas sorununu gider. Bu, aynı zamanda prizin kontak yayının yorulduğunu da gösterebilir.' },
+        { box: 'mistake', title: 'Ölçüm uçlarını prizde sallamak', text: 'Zs ölçümünde ondalıkların önemi büyüktür. Gevşek oturan bir fiş, oksitli bir priz kontağı ölçüme 0,1–0,5 Ω ekler. Aynı noktada iki ölçüm yap; arasında büyük fark varsa önce temas sorununu gider. Bu, aynı zamanda prizin kontak yayının yorulduğunu da gösterebilir.' },
       ],
     },
     // ============================================================ 6
@@ -426,6 +481,15 @@ export default {
       id: 'rcd-faz-fonksiyon',
       title: 'Kaçak akım rölesi testi, faz sırası ve fonksiyon testleri',
       blocks: [
+        { checklist: { id: 'test-gerilimli-oncesi', title: 'Enerji verip gerilimli teste geçmeden önce', items: [
+          'Gözle muayene, PE sürekliliği, yalıtım ve polarite testleri bitti, sonuçlar yazıldı.',
+          'R1+R2 ölçümünün geçici köprüsü söküldü (köprünün etiketi elinde).',
+          'Sökülen iletkenler geri takıldı, vidalar torkla sıkıldı.',
+          'Bütün kutu kapakları ve pano körlükleri takılı; açıkta gerilimli uç yok.',
+          'Bütün linye sigortaları açık (OFF); enerji tek tek verilecek.',
+          'Ölçü aleti en az CAT III 300 V, uçları ve kabloları sağlam.',
+          'Eldiven ve gözlük takılı, tesisatta başka çalışan yok.',
+        ] } },
         { h: 'Kaçak akım rölesi (RCD) testi' },
         { p: 'Kaçak akım rölesi, fazdan giden ve nötrden dönen akım arasındaki farkı izler; fark anma kaçak akımına (IΔn) ulaşınca açar. 30 mA\'lik RCD insanı doğrudan temasa karşı **ek koruma** olarak, 300 mA\'lik RCD yangına karşı korur. RCD\'nin üzerindeki test butonu yalnız mekanizmanın çalıştığını gösterir; **hangi akımda ve ne kadar sürede** açtığını göstermez. Bunu RCD test cihazı ölçer: cihaz faz ile PE arasından kontrollü bir kaçak akım akıtır ve açma süresini milisaniye olarak verir.' },
         {
@@ -450,21 +514,22 @@ export default {
         { box: 'warn', title: 'Test sırasında gövdeler', text: 'RCD testi sırasında test akımı PE üzerinden akar; Zs yüksekse aynı devredeki metal gövdeler kısa süre için dokunma gerilimine çıkabilir. İyi test cihazları önce dokunma gerilimini (UL) ölçer ve 50 V\'u aşacaksa testi başlatmaz. Test sırasında kimsenin devredeki cihazlara dokunmadığından emin ol.' },
         { box: 'mistake', title: 'RCD tipini yanlış okumak', text: 'AC tipi RCD yalnız sinüs kaçak akımlarını algılar. Çamaşır makinesi, evirici klima, şarj cihazı gibi elektronik yükler darbeli DC kaçak üretebilir; bunlar için en az A tipi, elektrikli araç şarjı ve bazı eviriciler için uygun tip (B ya da üreticinin istediği) gerekir. Test cihazında da test akımı biçimini (AC / darbeli DC) RCD tipine göre seç.' },
         { h: 'Faz sırası' },
-        { p: 'Üç fazlı tesisatta faz sırası (L1–L2–L3 saat yönü dönen alan) motorların dönüş yönünü belirler. Pompa, fan, asansör, kompresör ters dönerse hem işini yapmaz hem de zarar görebilir. Faz sırası göstergesi üç uca bağlanır ve sırayı ışık ya da dönen disk ile gösterir. Panonun girişinde ve her üç fazlı prizde (ör. 5 kutuplu sanayi prizi) ölç; tüm prizlerde sıra aynı olmalı. Ters ise **panodan** iki fazın yerini değiştir, motor klemensinden değil; yoksa bir sonraki bağlanan motor yine ters döner. Bkz. **Üç faz, motorlar ve kumanda**.' },
+        { p: 'Üç fazlı tesisatta faz sırası (L1–L2–L3 saat yönü dönen alan) motorların dönüş yönünü belirler. Pompa, fan, asansör, kompresör ters dönerse hem işini yapmaz hem de zarar görebilir. Faz sırası göstergesi üç uca bağlanır ve sırayı ışık ya da dönen disk ile gösterir. Panonun girişinde ve her üç fazlı prizde (ör. 5 kutuplu sanayi prizi) ölç; tüm prizlerde sıra aynı olmalı. Yeni tesisatta sıra **bütün** noktalarda tersse iki fazın yerini panonun girişinde değiştir; yoksa sonradan bağlanan her motor ters döner. Yalnız bir priz ya da bir motor tersse yalnız onu düzelt. Çalışan bir tesiste girişteki fazları değiştirme: o ana kadar doğru dönen bütün motorlar ters döner. Bkz. **Üç faz, motorlar ve kumanda**.' },
         { h: 'Gerilim düşümü ölçümü' },
-        { p: 'Gerilim düşümü, kablonun direnci yüzünden uçta kaybolan gerilimdir. Ölçmek için hat sonundaki prizde önce boştaki gerilimi, sonra bilinen bir yük (ör. 2–3 kW ısıtıcı) bağlıyken gerilimi ölçersin; yük akımını pensle okursun. Fark, o akımda o hattaki düşümü verir. Bu yöntem şebeke dalgalanmasından etkilenir; ölçümü birkaç kez tekrarla ya da çevrim empedansı ölçerin verdiği hat empedansından hesapla.' },
+        { p: 'Gerilim düşümü, kablonun direnci yüzünden uçta kaybolan gerilimdir. Hat sonuna bilinen bir yük (ör. 2–3 kW ısıtıcı) bağlarsın, akımı pensle okursun ve gerilimi **aynı anda panoda ve hat sonunda** ölçersin. İki okumanın farkı o linyenin düşümüdür. Yalnız hat sonunda "boşta–yüklü" farkına bakarsan içine kolon hattının ve şebekenin düşümü de girer, suçu yanlış kabloya atarsın.' },
+        { fig: figDrop(), caption: 'Gerilim düşümü ölçümü: yük bağlıyken V1 panoda, V2 hat sonunda okunur. Tek voltmetren varsa iki noktayı arka arkaya ölç ve birkaç kez tekrarla; şebeke o arada oynayabilir.' },
         {
           example: {
             title: 'Ölçerek gerilim düşümü bulmak',
-            q: `Atölye priz hattının sonunda boşta ${vdNoLoad} V, ${vdI} A\'lik bir ısıtıcı bağlıyken ${fmt(vdLoad, 1)} V ölçtün. Hattın düşümü yüzde kaç, hat direnci (gidiş-dönüş) ne kadar?`,
-            given: [`U(boş) = ${vdNoLoad} V`, `U(yüklü) = ${fmt(vdLoad, 1)} V`, `I = ${vdI} A`],
+            q: `2,5 mm² atölye priz hattının sonuna ${vd.I} A\'lik bir ısıtıcı bağladın. Boşta her yerde ${vd.empty} V okunuyordu; ısıtıcı çalışırken panoda ${fmt(vd.panel, 1)} V, hat sonunda ${fmt(vd.end, 1)} V okuyorsun. Linyenin düşümü yüzde kaç, hat direnci (gidiş-dönüş) ne kadar?`,
+            given: [`U(boş) = ${vd.empty} V`, `V1 (pano, yüklü) = ${fmt(vd.panel, 1)} V`, `V2 (hat sonu, yüklü) = ${fmt(vd.end, 1)} V`, `I = ${vd.I} A`],
             steps: [
-              `ΔU = ${vdNoLoad} − ${fmt(vdLoad, 1)} = ${fmt(vdNoLoad - vdLoad, 1)} V.`,
-              `Yüzde düşüm = ${fmt(vdNoLoad - vdLoad, 1)} / ${vdNoLoad} · 100 ≈ %${fmt(vdPct, 1)}.`,
-              `Hat direnci (L+N) ≈ ΔU / I = ${fmt(vdNoLoad - vdLoad, 1)} / ${vdI} ≈ ${fmt(vdR, 2)} Ω.`,
-              `16 A\'de beklenen düşüm ≈ ${fmt(vdR * 16, 1)} V (≈ %${fmt(((vdR * 16) / 230) * 100, 1)}).`,
+              `Linyenin düşümü: ΔU = ${fmt(vd.panel, 1)} − ${fmt(vd.end, 1)} = ${fmt(vd.line, 1)} V. Panodan önceki düşüm ${fmt(vd.grid, 1)} V; o kısım kolon hattı ve şebekeye ait.`,
+              `Yüzde düşüm = ${fmt(vd.line, 1)} / 230 · 100 ≈ %${fmt(vd.pct, 1)}.`,
+              `Hat direnci (L+N) = ΔU / I = ${fmt(vd.line, 1)} / ${vd.I} ≈ ${fmt(vd.R, 2)} Ω. 2,5 mm² kabloda bu yaklaşık ${fmt(vd.len, 0)} m hatta karşılık gelir; gerçek boy bundan çok kısaysa yolda gevşek bir ek var demektir.`,
+              `Hat 16 A ile yüklenirse düşüm ≈ ${fmt(vd.at16, 1)} V (≈ %${fmt(vd.pct16, 1)}).`,
             ],
-            result: `Ölçülen düşüm ≈ %${fmt(vdPct, 1)}. Priz devreleri için yaygın hedef olan %3 civarını (sayaçtan itibaren toplamda proje sınırını) aşıyor; kesit ve hat boyu gözden geçirilmeli, gevşek bağlantı da düşümü artırır.`,
+            result: `Linyenin düşümü ${vd.I} A\'de ≈ %${fmt(vd.pct, 1)}. Yönetmeliğin priz devreleri için verdiği %1,5 sınırını aşıyor; TS HD 60364-5-52\'nin %5\'lik önerisinin içinde kalıyor. Türkiye\'de projeyi bağlayan yönetmeliktir: önce ekleri kontrol et, sorun ek değilse kesiti büyüt.`,
           },
         },
         { h: 'Fonksiyon testleri' },
@@ -481,6 +546,107 @@ export default {
     },
     // ============================================================ 7
     {
+      id: 'daire-testi',
+      title: 'Baştan sona: bir daireyi test etmek',
+      blocks: [
+        { p: 'Testleri tek tek bilmek yetmez; sahada mesele onları **boşa söküp takmadan** sıraya koymaktır. Aşağıdaki akış, 8–10 linyeli bir dairede iki kişinin yarım günde bitirebileceği bir düzendir. Aynı köprüyle üç işi birden görürsün: PE sürekliliği, R1+R2 ve polarite.' },
+        {
+          table: {
+            head: ['Adım', 'Nerede', 'Ne yaparsın', 'Geçer işareti'],
+            rows: [
+              ['1', 'Bütün daire', 'Kapaklar açıkken gözle muayene, fotoğraf, devre listesi', 'Her linyenin kesiti ve sigortası listede'],
+              ['2', 'Pano', 'Birinci linyenin fazını PE barasına köprüle, etiketi as', 'Köprü tek linyede; ötekiler ayrık'],
+              ['3', 'Odalar', 'O linyenin her noktasında L–PE ölç, anahtarı açıp kapat', 'Değer uzaklaştıkça artar; anahtar açıkken sonsuz'],
+              ['4', 'Pano', 'Köprüyü sıradaki linyeye taşı; bütün linyeler bitince köprüyü sök', 'Köprü çantada'],
+              ['5', 'Pano', 'Yük ayırma listesini uygula, linye linye yalıtım ölç', 'L–N, L–PE, N–PE ≥ 1 MΩ; yeni işte yüzlerce MΩ'],
+              ['6', 'Pano', 'Sigortalar OFF iken enerji ver; Ze, PSC, PFC ölç', 'Kısa devre akımı kesme kapasitesinin altında'],
+              ['7', 'Pano → odalar', 'Linyeleri tek tek aç; en uzak noktada Zs, gerilim ve kutup', 'Zs hedefin altında, hesapla uyumlu'],
+              ['8', 'Pano', 'Her RCD için ½×, 1×, 5×, rampa ve test butonu', '1× ≤ 300 ms, 5× ≤ 40 ms'],
+              ['9', 'Bütün daire', 'Fonksiyon turu, etiket turu', 'Her sigorta yazdığı odayı kesiyor'],
+              ['10', 'Masada', 'Raporu tamamla, imzala, bir nüshayı panoya bırak', 'Her satırda sayı var'],
+            ],
+          },
+        },
+        { box: 'tip', title: 'Uzun kablolu uç', text: 'Bir makaraya sarılı 30–50 m\'lik tek damarlı kabloyla PE barasını odalara taşıyabilirsin. Köprü kurmadan yalnız PE sürekliliğini (R2) ölçmek için pratiktir. Önce makaranın kendi direncini sıfırlamayı unutma: 50 m 1,5 mm² iletken tek başına ' + fmt((50 * RHO[1.5]) / 1000, 2) + ' Ω okur.' },
+        { h: 'Şunu ölçersen → şunu yap' },
+        {
+          table: {
+            head: ['Okuduğun', 'En olası neden', 'İlk yapacağın'],
+            rows: [
+              ['R1+R2 bir noktada birden yükseliyor', 'O noktanın klemensi gevşek ya da iletken kıl telle tutuyor', 'O priz/buatı aç, ucu yeniden hazırla, sık, tekrar ölç'],
+              ['R1+R2 bir noktada sonsuz', 'PE ya da faz o noktaya gelmiyor; buatta bağlanmamış', 'Bir önceki noktanın buatına dön'],
+              ['Anahtar açıkken de düşük direnç', 'Anahtar nötrü kesiyor ya da köprülenmiş', 'Buatta anahtar dönüşünü izle, fazı anahtardan geçir'],
+              ['L–N yalıtımı kΩ düzeyinde, ötekiler iyi', 'Hatta takılı kalmış yük', 'Yük listesine dön; fiş, LED sürücü, zil trafosu ara'],
+              ['N–PE yaklaşık 0 Ω', 'Buatta N ile PE karışmış ya da prizde köprü var', 'Linye nötrünü ayır, yarılayarak ara'],
+              ['Yalıtım yağmurdan sonra düşüyor', 'Dış buat ya da bahçe armatürü su alıyor', 'Dış mekân linyesini ayırıp tekrar ölç'],
+              ['Zs hesaptan 0,2 Ω\'dan fazla büyük', 'Gevşek bağlantı, yorgun priz kontağı', 'Başka prizde ölç; sonra panodaki vidaları kontrol et'],
+              ['RCD 1×IΔn\'de açmıyor', 'Yanlış dalga biçimi seçili ya da RCD bozuk', 'Yükleri ayırıp tekrarla; yine açmıyorsa değiştir'],
+              ['RCD ½×IΔn\'de açıyor', 'Devrede zaten sürekli kaçak var ya da röle aşırı duyarlı', 'Yükleri ayırıp tekrarla; kaçak pensiyle bak'],
+            ],
+          },
+        },
+        {
+          calc: {
+            title: 'Beklenen R1+R2 ve Zs',
+            inputs: [
+              { k: 'l', label: 'Panodan ölçüm noktasına kablo boyu', v: 24, unit: 'm' },
+              { k: 's', label: 'Faz ve PE kesiti', v: 2.5, options: [[1.5, '1,5 mm²'], [2.5, '2,5 mm²'], [4, '4 mm²'], [6, '6 mm²'], [10, '10 mm²']] },
+              { k: 'ze', label: 'Panoda ölçülen Ze', v: 0.35, unit: 'Ω' },
+              { k: 'm', label: 'Sahada okuduğun Zs (0: henüz ölçmedim)', v: 0, unit: 'Ω' },
+            ],
+            out: (v) => {
+              if (!(v.l > 0) || !(v.ze >= 0) || !RHO[v.s]) return 'Kablo boyunu ve Ze değerini gir.';
+              const r12 = (2 * v.l * RHO[v.s]) / 1000;
+              const zs = v.ze + r12;
+              const base = `Beklenen R1+R2 ≈ **${fmt(r12, 2)} Ω**, beklenen Zs ≈ **${fmt(zs, 2)} Ω** (soğuk kablo).\nB16 hedefi ${fmt(b16 * 0.8, 2)} Ω, C16 hedefi ${fmt(c16 * 0.8, 2)} Ω.`;
+              if (!(v.m > 0)) return base;
+              const d = v.m - zs;
+              const msg = d > 0.2 ? `Ölçüm hesaptan ${fmt(d, 2)} Ω büyük: **gevşek bağlantı ara**.` : d < -0.1 ? `Ölçüm hesaptan ${fmt(-d, 2)} Ω küçük: PE\'ye paralel bir yol (su borusu, bina demiri) var ya da kablo boyunu fazla yazdın.` : 'Ölçüm hesapla uyumlu.';
+              return `${base}\n${msg}`;
+            },
+          },
+        },
+      ],
+    },
+    // ============================================================ 8
+    {
+      id: 'eski-tesisat-testi',
+      title: 'Eski tesisatta test: sürprizleri bulmak',
+      blocks: [
+        { p: 'Yeni tesisatta test, yaptığın işin doğruluğunu kanıtlar. Eski tesisatta ise **başkasının yaptığını keşfedersin**. Proje yoktur, renkler tutmaz, prizin toprak ucu süs olabilir. Kural: hiçbir renge, hiçbir etikete ve hiçbir "burada toprak var" sözüne güvenme; ölç.' },
+        { fig: figOldBridge(), caption: 'Gizli köprüyü bulmak: enerji kesikken linyenin nötrü panoda baradan ayrılır, prizde N–PE ölçülür. Ayrı PE hattı varsa değer çok yüksektir; sıfıra yakınsa ya prizde köprü vardır ya da buatta N ile PE karışmıştır.' },
+        { h: 'Prizde gerçekten toprak var mı?' },
+        { steps: [
+          'Ana şalteri kapat, kilitle; gerilim yokluğunu doğrula. Bütün fişleri çek.',
+          'Bakacağın linyenin nötrünü N barasından ayır ve ucunu yalıt.',
+          'Prizde N–PE arasını ölç. Yaklaşık 0 Ω: köprü ya da karışma var. Prizi aç, N ile toprak ucu arasındaki kısa tel ara.',
+          'PE barasından çektiğin uzun uçla prizin toprak ucunu ölç. Sonsuzsa priz topraklı görünüyor ama toprağı yok; 1 Ω\'un altındaysa PE hattı sağlam.',
+          'Köprü bulduysan sök. O prizi topraksız hâlde "çalışıyor" diye bırakma: yeni PE\'li hat çekilene kadar metal gövdeli cihaz kullanılmayacağını müşteriye yaz.',
+          'Nötrü yerine tak, vidayı torkla sık, sonraki linyeye geç.',
+        ] },
+        { box: 'warn', title: 'Gerilim ölçmek köprüyü göstermez', text: 'Köprülü prizde voltmetre L–PE arasında 230 V okur; "toprak var" sanırsın. Basit priz test cihazlarının ışıkları da çoğu zaman "doğru" yanar. Köprüyü ya yukarıdaki gerilimsiz ölçüm ya da RCD testi ele verir: köprülü prizde RCD testi yapıldığında test akımı nötrden döner, RCD farkı görmez ve açmaz. Köprünün neden öldürücü olduğu **Topraklama ve eşpotansiyel** bölümünde.' },
+        { h: 'Eski evde sık çıkanlar' },
+        {
+          table: {
+            head: ['Gördüğün', 'Anlamı', 'Doğru yol'],
+            rows: [
+              ['Topraklı priz var, L–PE arasında 0 V ya da oynak bir gerilim (30–120 V)', 'PE ucu boşta; okunan, kapasitif (hayalet) gerilim', 'PE\'li yeni hat; o zamana kadar metal gövdeli cihaz bağlanmaz'],
+              ['Buşonlu sigortada tel sarılmış', 'Koruma fiilen yok', 'Doğru değerde otomatik sigorta; önce kablo kesitini gör'],
+              ['Bütün iletkenler aynı renk', 'Faz, nötr, dönüş ayırt edilemez', 'Enerji kesikken uçları tek tek çınlat (süreklilik) ve etiketle'],
+              ['Bükülüp bezle ya da bantla sarılmış ek', 'Isınan, gevşeyen bağlantı', 'Ucu taze bakıra kadar kes, klemensle ekle'],
+              ['Gri, yumuşak, gümüş renkli iletken', 'Alüminyum', 'Bakırla doğrudan bükme; uygun Al–Cu klemens kullan (bkz. **Kablolar ve kesit seçimi**)'],
+              ['Yalıtım dokununca dökülüyor', 'Lastik ya da kumaş yalıtım ömrünü doldurmuş', 'Kabloyu oynatma, kapsamlı yenileme öner'],
+              ['RCD takınca hemen atıyor', 'N–PE köprüsü ya da iki linyenin ortak nötrü', 'Önce gerilimsiz N–PE ölç, sonra nötrleri ayır (bkz. **Arıza bulma ve onarım**)'],
+              ['Metal borunun kendisi "toprak" sayılmış', 'Boru eklerinde süreklilik garanti değil', 'Ayrı yeşil-sarı iletken çek'],
+            ],
+          },
+        },
+        { box: 'tip', title: 'Yaşlı yalıtıma nazik davran', text: 'Çok eski kabloda doğrudan 500 V ile başlamak yerine önce 250 V DC ile ölç. Orada zaten düşükse 500 V\'a çıkmanın anlamı yok; hat yenilenecek demektir. 250 V\'ta iyiyse 500 V ile gerçek ölçümü yap ve onu rapora yaz.' },
+        { box: 'mistake', title: 'Eski tesisata RCD takıp gitmek', text: 'RCD, PE\'si olmayan evde de hayat kurtarır: biri faza dokunursa kaçağı görür. Ama PE\'nin yerini tutmaz; topraksız gövde, sen dokunana kadar gerilim altında bekler. RCD\'yi tak, yanına "tesisatta koruma iletkeni yok, yenilenmesi gerekir" notunu yaz ve müşteriye imzalat.' },
+      ],
+    },
+    // ============================================================ 9
+    {
       id: 'rapor-periyodik',
       title: 'Test raporu, periyodik kontrol ve sonuçların yorumu',
       blocks: [
@@ -490,26 +656,41 @@ export default {
           table: {
             head: ['Devre', 'Kesit (mm²)', 'Koruma', 'R1+R2 (Ω)', 'Riso (MΩ)', 'Zs (Ω)', 'RCD (ms)', 'Sonuç'],
             rows: [
-              ['1 Salon aydınlatma', '1,5', 'B10 + RCD1', fmt(ex2.r12, 2), '>500', fmt(ZE + ex2.r12, 2), '22 / 11', 'Uygun'],
+              ['1 Salon aydınlatma', '2,5 linye / 1,5 sorti', 'B10 + RCD1', fmt(ex2.r12, 2), '>500', fmt(ZE + ex2.r12, 2), '22 / 11', 'Uygun'],
               ['2 Salon priz', '2,5', 'B16 + RCD1', '0,29', '>500', '0,66', '22 / 11', 'Uygun'],
               ['3 Mutfak priz', '2,5', 'B16 + RCD1', '0,41', '320', '0,78', '22 / 11', 'Uygun'],
               ['4 Çamaşır makinesi', '2,5', 'B16 + RCD2 (A)', '0,22', '>500', '0,58', '26 / 13', 'Uygun'],
-              ['5 Bahçe hattı', '2,5', 'B16 + RCD2 (A)', '2,90', '45', fmt(zsGarden, 2), '26 / 13', 'Uygun değil: Zs'],
+              ['5 Bahçe hattı', '2,5', 'C16 + RCD2 (A)', fmt(garden.r12 + 0.02, 2), '45', fmt(garden.zs, 2), '26 / 13', `Uygun değil: Zs > ${fmt(c16, 2)}`],
             ],
           },
         },
         { p: 'RCD sütununda "1×IΔn / 5×IΔn" açma süreleri yazılır. Raporun başına: tesisatın adresi, topraklama sistemi (TN-S, TN-C-S, TT), Ze, giriş PSC/PFC, ana şalter ve ana RCD değerleri, toprak elektrodu direnci, kullanılan ölçü aletlerinin seri numarası ve kalibrasyon tarihi, test tarihi, testi yapanın adı ve imzası. Sonuna: tespit edilen kusurlar, alınan önlemler, bir sonraki kontrol için önerilen tarih.' },
         { box: 'tip', title: 'Raporu dijital ve kâğıt sakla', text: 'Raporun bir kopyası pano kapağının iç yüzüne cebe konursa, yıllar sonra gelen elektrikçi ilk ölçümle karşılaştırma yapabilir. Yetki belgesi ve teslim süreçleri için bkz. **Mevzuat, meslek ve iş yönetimi**.' },
         { h: 'Periyodik kontroller' },
-        { p: 'Tesisat zamanla bozulur: vidalar ısıl genleşmeyle gevşer, kablo yalıtımı yaşlanır, kullanıcı ek priz ve uzatma kabloları ekler, RCD mekanizması uzun süre çalışmazsa takılabilir. Periyodik kontrolde gözle muayene ve ölçümler tekrarlanır, sonuçlar ilk raporla karşılaştırılır. Kontrol sıklığı yapının türüne (konut, işyeri, sanayi, kamuya açık bina), ortam koşullarına (nem, toz, titreşim) ve ilgili yönetmeliklere göre değişir. **Kesin süreler için yürürlükteki Elektrik İç Tesisleri Yönetmeliği\'nin, Topraklamalar Yönetmeliği\'nin ve iş sağlığı ve güvenliği mevzuatının güncel sürümüne bak**; burada süre uydurmuyoruz.' },
+        { p: 'Tesisat zamanla bozulur: vidalar ısıl genleşmeyle gevşer, kablo yalıtımı yaşlanır, kullanıcı ek priz ve uzatma kabloları ekler, RCD mekanizması uzun süre çalışmazsa takılabilir. Periyodik kontrolde gözle muayene ve ölçümler tekrarlanır, sonuçlar ilk raporla karşılaştırılır. Topraklama ölçümlerinin azami aralığını **Elektrik Tesislerinde Topraklamalar Yönetmeliği** (Ek-P) verir; işyerlerinde ayrıca İş Ekipmanlarının Kullanımında Sağlık ve Güvenlik Şartları Yönetmeliği elektrik tesisatı ve topraklama için genel olarak **yılda bir** kontrol ister. Aşağıdaki tablo bu süreleri özetler.' },
+        {
+          table: {
+            head: ['Tesis / eleman', 'Topraklama ölçümü en geç', 'Sahada karşılığı'],
+            rows: [
+              ['Üretim, iletim ve dağıtım tesisleri (enerji nakil hatları hariç)', '2 yıl', 'Trafo merkezi, dağıtım merkezi'],
+              ['Enerji nakil ve dağıtım hatları', '5 yıl', 'Direk topraklamaları'],
+              ['Sanayi tesisleri ve ticaret merkezleri: topraklama tesisi', '1 yıl (tesisin öteki muayeneleri 2 yıl)', 'Fabrika, atölye, AVM, mağaza'],
+              ['Sabit işletme elemanları', '1 yıl', 'Tezgâh, sabit pano, sabit motor'],
+              ['Yeri değişen işletme elemanları', '6 ay', 'Seyyar pano, uzatma makarası, el aleti, kaynak makinesi'],
+              ['Parlayıcı-patlayıcı ortamlar ve ıslak yerler', 'En çok 1 yıl', 'Akaryakıt istasyonu, boyahane, hamam, yıkama yeri'],
+            ],
+          },
+        },
+        { p: 'Süreler azami değerdir; ortam ağırsa (nem, titreşim, kimyasal) daha sık ölç. Yönetmelik metni değişebilir: projede ve raporda yürürlükteki metni esas al.' },
+        { p: 'Konutta genel bir zorunlu periyot çoğu ev sahibinin gündeminde değildir; ama büyük tadilatta, ev el değiştirirken, su basmasından sonra ve tesisat 10–15 yaşını geçtiğinde kontrol öner. Bu bir yönetmelik süresi değil, usta tavsiyesidir; müşteriye de böyle söyle.' },
         {
           table: {
             head: ['Ne', 'Kim', 'Ne sıklıkla (yol gösterici)'],
             rows: [
               ['RCD test butonu', 'Kullanıcı', 'Üretici önerisine göre (genellikle ayda bir ile üç ayda bir arası)'],
               ['Pano gözle kontrol, ısınma izi, koku', 'Kullanıcı / bakım personeli', 'Düzenli; termal kamera varsa yük altındayken'],
-              ['Tam periyodik kontrol (ölçümlerle)', 'Yetkili elektrikçi / mühendis', 'Yönetmelikteki güncel sürelere göre; işyerlerinde genellikle konuttan sık'],
-              ['Topraklama ölçümü', 'Yetkili kişi', 'Topraklamalar Yönetmeliği\'ndeki güncel sürelere göre'],
+              ['İşyerinde elektrik tesisatının periyodik kontrolü', 'İlgili daldan mühendis, teknik öğretmen, tekniker ya da yüksek tekniker (yetkili unvanlar için yönetmeliğin güncel ekine bak)', 'Genel kural yılda bir'],
+              ['Topraklama ölçümü ve raporu', 'Yetkili kişi', 'Yukarıdaki tablo'],
               ['Ek, değişiklik ya da hasardan sonra', 'İşi yapan', 'Her seferinde, etkilenen devrelerde ilk doğrulama gibi'],
             ],
           },
@@ -558,14 +739,24 @@ export default {
             result: 'N–PE ölçümü atlanırsa bu tür arıza "RCD bozuk" diye yanlış teşhis edilir. Yalıtım testinde N–PE\'yi asla atlama.',
           },
         },
+        { checklist: { id: 'test-teslim', title: 'Raporu imzalamadan önce', items: [
+          'Her devrenin satırında R1+R2, yalıtım ve Zs sayıları var.',
+          'Her RCD için 1× ve 5× açma süreleri yazılı.',
+          'Ze, PSC/PFC, topraklama sistemi ve elektrot direnci raporun başında.',
+          'Ölçü aletinin seri numarası ve kalibrasyon tarihi yazılı.',
+          'Uygun çıkmayan devre enerjisiz ve etiketli bırakıldı ya da düzeltilip yeniden ölçüldü.',
+          'Pano etiketleri ve tek hat şeması gerçekle aynı.',
+          'Kullanıcıya RCD test butonu ve ana şalter gösterildi.',
+        ] } },
         { box: 'mistake', title: '"Geçti" yazıp sayı yazmamak', text: 'Rapor "tüm devreler uygun" cümlesinden ibaretse bir sonraki kontrolde karşılaştırma yapılamaz. 300 MΩ\'dan 2 MΩ\'a düşen bir devre hâlâ "uygun"dur ama bir şeyler oluyordur. Sayıyı yaz.' },
       ],
     },
-    // ============================================================ 8
+    // ============================================================ 10
     {
       id: 'ozet',
       title: 'Özet ve kendini sına',
       blocks: [
+        { p: 'Rapor doldu, etiketler takıldı. Aşağıdaki kısa özet bir sonraki işte cebinde dursun; sorularla da kendini yokla.' },
         { recap: [
           'Önce gerilimsiz testler (gözle muayene, PE sürekliliği, yalıtım, polarite, toprak elektrodu), sonra gerilimli testler (Zs, kısa devre akımı, RCD, faz sırası, fonksiyon). Bir test başarısızsa dur ve düzelt.',
           `PE sürekliliği düşük dirençli ohmmetreyle (≥200 mA), R1+R2 yöntemiyle ölçülür; beklenen değer ℓ · (r faz + r PE): 2,5/2,5 mm² için yaklaşık ${fmt(2 * RHO[2.5], 1)} mΩ/m.`,
@@ -575,7 +766,8 @@ export default {
           `Otomatik açma koşulu Zs · Ia ≤ U0. B16 için Zs ≤ ${fmt(b16, 2)} Ω, C16 için ≤ ${fmt(c16, 2)} Ω; sahada ölçülen değer bu sınırların 0,8 katını geçmemeli.`,
           'RCD: ½ IΔn\'de açmaz, 1 IΔn\'de ≤ 300 ms, 5 IΔn\'de ≤ 40 ms (genel tip). Test butonu ölçümün yerine geçmez.',
           'Beklenen kısa devre akımı koruma cihazının kesme kapasitesinden küçük olmalı.',
-          'Raporda her devre için sayılar yazılır; periyodik kontrol süreleri için yürürlükteki yönetmeliğin güncel sürümüne bakılır.',
+          'Gerilim düşümü yük bağlıyken panoda ve hat sonunda birlikte ölçülür; yönetmelik sınırı aydınlatma ve prizde %1,5, motorda %3.',
+          'Raporda her devre için sayı yazılır. Topraklama ölçümü sanayi ve ticaret tesislerinde en geç yılda bir, yeri değişen elemanlarda 6 ayda bir tekrarlanır.',
         ] },
         { check: [
           { q: 'Neden yalıtım ve süreklilik testleri enerji verilmeden önce yapılır?', a: 'Kopuk PE ya da delinmiş yalıtım varsa enerji verildiği anda gövdeler gerilim altında kalabilir ya da kısa devre/ark oluşur. Gerilimsiz testler bu kusurları tehlike doğmadan yakalar.' },
@@ -584,10 +776,28 @@ export default {
           { q: 'C20 sigortalı bir devrede ölçülen Zs en çok kaç olabilir? Sahada hangi değeri hedeflersin?', a: `Ia = 10 · 20 = 200 A; Zs ≤ 230 / 200 = ${fmt(zsMax('C', 20), 2)} Ω. Hedef 0,8 · ${fmt(zsMax('C', 20), 2)} ≈ ${fmt(zsMax('C', 20) * 0.8, 2)} Ω.` },
           { q: '30 mA genel tip bir RCD 5 × IΔn testinde 62 ms\'de açıyor. Uygun mu?', a: 'Hayır. Genel tip RCD için 5 × IΔn\'de (150 mA) sınır 40 ms\'dir. RCD değiştirilmeli (önce ölçüm koşullarını ve dalga biçimi seçimini kontrol et).' },
           { q: 'Bir devrede R1+R2 ile Ze toplamı 0,6 Ω, ölçülen Zs 1,7 Ω. İlk nereye bakarsın?', a: 'Hesap ile ölçüm arasındaki 1,1 Ω\'luk fark gevşek ya da oksitli bir bağlantıyı gösterir: sigorta vidaları, priz kontakları, buat klemensleri. Özellikle test için söküp geri bağladığın iletkenleri kontrol et.' },
-          { q: 'Üç fazlı bir pompa ters dönüyor. Düzeltmeyi nerede yaparsın?', a: 'Tüm prizlerde sıra tutarsızsa panoda iki fazın yerini değiştirirsin ki sonraki bağlanan motorlar da doğru dönsün. Yalnız bu motor tersse (prizler doğru) motor bağlantısında iki faz değiştirilir. Önce faz sırası göstergesiyle kaynağı kontrol et.' },
-          { q: 'Periyodik kontrol sıklığını nereden öğrenirsin?', a: 'Yürürlükteki Elektrik İç Tesisleri Yönetmeliği, Topraklamalar Yönetmeliği ve iş sağlığı ve güvenliği mevzuatının güncel sürümünden; yapının türü ve ortam koşulları belirleyicidir. Ezberden süre verme.' },
+          { q: 'Üç fazlı bir pompa ters dönüyor. Düzeltmeyi nerede yaparsın?', a: 'Önce faz sırası göstergesiyle panoya ve prizlere bak. Yeni tesisatta sıra her yerde tersse iki fazı pano girişinde değiştirirsin. Prizler doğru, yalnız bu pompa tersse pompanın kendi bağlantısında iki fazı değiştirirsin; çalışan bir tesiste pano girişine dokunmak öteki motorları ters döndürür.' },
+          { q: 'Bir fabrikada sabit tezgâhların ve seyyar panoların topraklaması en geç ne sıklıkla ölçülür?', a: 'Sabit işletme elemanları yılda bir, yeri değişen işletme elemanları 6 ayda bir (Elektrik Tesislerinde Topraklamalar Yönetmeliği, Ek-P). Raporu yazarken yürürlükteki metni kontrol et.' },
         ] },
       ],
     },
+  ],
+  quiz: [
+    { q: 'Yeni bir dairede kablolar çekildi, pano bağlandı. İlk hangi işi yaparsın?', o: ['Ana şalteri açıp lambaları denerim', 'Çevrim empedansını ölçerim', 'Gözle muayene ve PE sürekliliği', 'RCD\'nin test butonuna basarım'], a: 2, why: 'Gerilimsiz testler enerji vermeden önce biter. Zs ve RCD testi canlı devre ister; önce enerji verirsen kopuk PE\'yi ancak biri çarpılınca öğrenirsin.' },
+    { q: `Linye 2,5 mm² faz ve 2,5 mm² PE, boyu 30 m. En uzak prizde beklenen R1+R2 kaçtır? (2,5 mm²: 7,41 mΩ/m)`, o: [`${fmt((30 * RHO[2.5]) / 1000, 2)} Ω`, `${fmt((2 * 30 * RHO[2.5]) / 1000, 2)} Ω`, `${fmt((4 * 30 * RHO[2.5]) / 1000, 2)} Ω`, `${fmt((2 * 30 * RHO[1.5]) / 1000, 2)} Ω`], a: 1, why: `Akım fazdan gider, PE'den döner: 2 · 30 · 7,41 mΩ = ${fmt((60 * RHO[2.5]) / 1000, 2)} Ω. ${fmt((30 * RHO[2.5]) / 1000, 2)} Ω yalnız tek yönü sayanın, ${fmt((60 * RHO[1.5]) / 1000, 2)} Ω ise 1,5 mm² değerini kullananın sonucudur.` },
+    { q: '230 V\'luk bir priz linyesinde yalıtım direnci hangi gerilimle ölçülür, en az kaç olmalıdır?', o: ['500 V DC, 1 MΩ', '230 V AC, 1 MΩ', '500 V DC, 1 kΩ', '1000 V DC, 0,5 MΩ'], a: 0, why: '500 V\'a kadar olan devrelerde 500 V DC uygulanır, sınır 1 MΩ\'dur. 0,5 MΩ yalnız SELV/PELV devrelerinindir ve orada 250 V DC kullanılır.' },
+    { q: 'Yalıtım ölçerken linye sigortaları ve duvar anahtarları hangi konumda olmalı?', o: ['Sigortalar OFF, anahtarlar OFF', 'Sigortalar OFF, anahtarlar ON', 'Sigortalar ON, anahtarlar OFF', 'Sigortalar ON, anahtarlar ON'], a: 3, why: 'Test gerilimi hattın tamamına ulaşmalı. Açık kalan bir anahtarın arkasındaki kablo hiç ölçülmemiş olur; rapor "uygun" der ama arıza orada bekler.' },
+    { q: `Bir linye B16 ile korunuyor. TN sistemde çevrim empedansı Zs en çok kaç Ω olabilir?`, o: [`${fmt(U0 / 16, 2)} Ω`, `${fmt(c16, 2)} Ω`, `${fmt(b16, 2)} Ω`, `${fmt(400 / 80, 2)} Ω`], a: 2, why: `B eğrisi 5·In'de kesin açar: Ia = 80 A, Zs = 230/80 = ${fmt(b16, 2)} Ω. ${fmt(c16, 2)} Ω C16'nın sınırıdır; ${fmt(U0 / 16, 2)} Ω anma akımıyla, ${fmt(5, 2)} Ω faz-faz gerilimiyle hesaplayanın hatasıdır.` },
+    { q: `Panoda Ze = 0,40 Ω, linyenin R1+R2 değeri 0,35 Ω. Prizde Zs = 1,60 Ω okudun. Ne düşünürsün?`, o: ['B16 sınırının altında, geçer yazarım', 'Yolda gevşek bir bağlantı vardır, ararım', 'RCD bozuktur, değiştiririm', 'Alet yanlış okumuştur, hesabı yazarım'], a: 1, why: 'Beklenen 0,75 Ω; ölçülen iki katından fazla. Aradaki 0,85 Ω bir klemenste ya da sigorta vidasındadır ve yük altında ısınır. "Sınırın altında" diye geçmek yangına davetiyedir.' },
+    { q: '30 mA\'lik genel tip RCD\'nin test sonuçları: ½×IΔn açmadı, 1×IΔn 28 ms, 5×IΔn 55 ms. Karar?', o: ['Uygun: 1×IΔn çok hızlı', 'Uygun: ikisi de 300 ms altında', 'Uygun değil: ½×IΔn\'de de açmalıydı', 'Uygun değil: 5×IΔn\'de 40 ms aşılmış'], a: 3, why: '5×IΔn (150 mA) testinde genel tip RCD en çok 40 ms\'de açmalı. 300 ms sınırı yalnız 1×IΔn içindir; ½×IΔn\'de açmaması ise doğru davranıştır.' },
+    { q: 'RCD\'nin üstündeki test butonuna bastın, RCD attı. Bu neyi kanıtlar?', o: ['Mekanizmanın serbest olduğunu', 'Dairenin toprağının sağlam olduğunu', '30 mA\'de 300 ms içinde açtığını', 'Linyelerde kaçak olmadığını'], a: 0, why: 'Buton, röle içindeki direnç üzerinden bir fark akımı yaratır; PE hattını kullanmaz ve süre ölçmez. Topraksız evde de buton çalışır.' },
+    { q: `Bir hattın sonuna 13 A'lik ısıtıcı bağladın. Isıtıcı çalışırken panoda 226 V, prizde 220 V okuyorsun. Linyenin gerilim düşümü yaklaşık yüzde kaçtır (230 V'a göre)?`, o: [`%${fmt((10 / 230) * 100, 1)}`, `%${fmt((6 / 230) * 100, 1)}`, `%${fmt((4 / 230) * 100, 1)}`, `%${fmt((6 / 400) * 100, 1)}`], a: 1, why: `Linyenin payı 226 − 220 = 6 V: %${fmt((6 / 230) * 100, 1)}. 230 − 220 = 10 V almak kolon hattı ve şebekenin düşümünü de linyeye yükler. Yönetmelik priz devresinde %1,5 ister; bu hat sınırı aşıyor.` },
+    { q: 'Eski bir dairede enerji kesik, linyenin nötrü panoda ayrılmış. Prizde N–PE arası 0,2 Ω ölçtün. En olası durum nedir?', o: ['PE hattı çok sağlam', 'Linye sigortası kapalı kalmış', 'Ölçü aletinin pili zayıf', 'Prizde ya da buatta N–PE köprüsü var'], a: 3, why: 'Ayrı çekilmiş N ve PE arasında yüzlerce MΩ beklenir. Sıfıra yakın değer "sıfırlama" köprüsünü ya da buatta karışmayı gösterir. PE\'nin sağlamlığı PE barası ile priz toprağı arasında ölçülür.' },
+    { q: 'Fabrikada seyyar panoların ve uzatma makaralarının (yeri değişen işletme elemanları) topraklama ölçümü en geç ne sıklıkla yapılır?', o: ['6 ayda bir', 'Yılda bir', '2 yılda bir', '5 yılda bir'], a: 0, why: 'Elektrik Tesislerinde Topraklamalar Yönetmeliği\'nin ekinde yeri değişen elemanlar için 6 ay, sabit elemanlar için 1 yıl verilir. 2 yıl dağıtım tesislerinin, 5 yıl enerji nakil hatlarının süresidir.' },
+    { q: 'RCD\'li bir priz devresinde çevrim empedansı ölçeceksin. Aletin hangi ayarını seçersin?', o: ['Yüksek akımlı normal ölçüm', 'RCD\'yi attırmayan (no-trip) mod', '500 V DC yalıtım modu', 'Düşük dirençli süreklilik modu'], a: 1, why: 'Normal modda test akımı PE üzerinden aktığı için RCD atar ve ölçüm yarım kalır. RCD\'yi köprülemek ise hiçbir zaman çözüm değildir. Süreklilik ve yalıtım modları canlı devreye bağlanmaz.' },
+    { q: 'Trafoya yakın bir binada pano girişinde beklenen kısa devre akımı 7,2 kA ölçüldü. Panodaki otomatik sigortalar 4,5 kA. Ne gerekir?', o: ['Sigortaların akım değerini büyütmek', 'C eğrisi yerine B eğrisi kullanmak', 'Kesme kapasitesi yeterli koruma', 'RCD\'yi 300 mA yapmak'], a: 2, why: 'Kesme kapasitesi, o noktadaki en büyük kısa devre akımından küçük olamaz: 10 kA\'lik sigorta ya da öne eşgüdümlü koruma gerekir. Anma akımı, eğri ve RCD duyarlığı kesme kapasitesini değiştirmez.' },
+    { q: 'Yıllardır düzgün çalışan bir atölyede yeni takılan pompa ters dönüyor; öteki motorlar doğru. Nerede düzeltirsin?', o: ['Pano girişinde iki fazı değiştirerek', 'Pompanın kendi bağlantısında iki fazı değiştirerek', 'Pompanın nötrünü ve bir fazı değiştirerek', 'Üç fazı birden birer sıra kaydırarak'], a: 1, why: 'Yalnız pompa tersse yalnız onun iki fazı değişir. Pano girişinde değiştirirsen bütün öteki motorlar ters döner. Üç fazı birden kaydırmak ise dönüş yönünü hiç değiştirmez.' },
+    { q: '(L+N) – PE toplu ölçümünde 0,8 MΩ okudun; beş linye birlikte ölçülüyor. Doğru sonraki adım hangisidir?', o: ['Linyeleri tek tek ayırıp ölçmek', '0,8 MΩ\'u 5 ile çarpıp 4 MΩ yazmak', 'Test gerilimini 1000 V\'a çıkarmak', 'Enerji verip RCD atıyor mu bakmak'], a: 0, why: 'Paralel ölçümde toplam değer en kötü linyeden bile küçüktür; tek bir bozuk linye toplamı düşürür. Çarpmak ancak bütün linyeler eşitse doğru olurdu, bunu bilmiyorsun.' },
+    { q: 'Yalıtım ölçümünden hemen sonra uzun bir kablonun ucuna neden dokunmazsın?', o: ['Kablo ölçüm sırasında ısınır', 'RCD o sırada devre dışıdır', 'Test gerilimi yalıtımı yumuşatır', 'Kablo kondansatör gibi yüklü kalır'], a: 3, why: 'İletkenler arası sığa 500 V DC ile dolar. Aletin deşarj göstergesi sönene kadar uçlara dokunulmaz ve uç sökülmez. Test akımı ısıtacak kadar büyük değildir.' },
   ],
 };
