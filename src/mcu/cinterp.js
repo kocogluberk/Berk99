@@ -567,17 +567,23 @@ const C_STR_FUNCS = {
   tolower: (a) => String.fromCharCode(a[0]).toLowerCase().charCodeAt(0),
 };
 
+/** İşaretsiz tamsayı işleminin sonucu 32 (ya da Uno'da unsigned int için 16) bitte sarar. */
+function wrapU(v, e) {
+  if (typeof v !== 'number') return v;
+  return e?.ty === 'u32' ? Math.trunc(v) >>> 0 : e?.ty === 'u16' ? Math.trunc(v) & 0xffff : v;
+}
+
 function binop(op, a, b, e) {
   switch (op) {
     case '+':
       if (e?.chrL && typeof a === 'number') a = String.fromCharCode(a);
       if (e?.chrR && typeof b === 'number') b = String.fromCharCode(b);
-      return typeof a === 'string' || typeof b === 'string' ? String(a) + String(b) : a + b;
+      return typeof a === 'string' || typeof b === 'string' ? String(a) + String(b) : wrapU(a + b, e);
     case '-':
       // unsigned long farkı sarar: 5 − 10 = 4294967291 (millis() taşmasında süre hesabı bu yüzden doğru kalır)
-      return e?.ty === 'u32' ? (a - b) >>> 0 : a - b;
+      return wrapU(a - b, e);
     case '*':
-      return a * b;
+      return e?.ty === 'u32' && Math.abs(a * b) > Number.MAX_SAFE_INTEGER ? Number(BigInt.asUintN(32, BigInt(Math.trunc(a)) * BigInt(Math.trunc(b)))) : wrapU(a * b, e);
     case '/':
       if (e.intDiv) {
         if (b === 0) throw new CodeError('Sıfıra bölme hatası.', e.line);

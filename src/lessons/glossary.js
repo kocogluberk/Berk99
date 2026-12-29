@@ -370,9 +370,12 @@ export function autoLink(html, seen = new Set()) {
   return parts
     .map((seg) => {
       if (!seg || seg.startsWith('<')) return seg;
-      return seg.replace(re, (m, pre, word, suffix) => {
+      return seg.replace(re, (m, pre, word, suffix, at) => {
         const t = AUTO_MAP.get(word.toLocaleLowerCase('tr'));
         if (!t || seen.has(t.id)) return m;
+        // “zaman aşımı” (timeout) aşım değildir; “kesmek” gibi mastarlar da terim değildir
+        if (t.id === 'asim' && /zaman\s?$/iu.test(seg.slice(0, at + pre.length))) return m;
+        if (/m[ea]$/iu.test(word) && /^k/iu.test(suffix)) return m;
         seen.add(t.id);
         return `${pre}<a class="gl-term" data-term="${t.id}" tabindex="0">${word}${suffix}</a>`;
       });

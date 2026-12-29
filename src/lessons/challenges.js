@@ -1547,7 +1547,7 @@ export const CHALLENGES = [
         ...robotBase(r),
         { text: `A, B, C köşelerinden sırayla geçti (${st.checkpoints}/3)`, ok: st.checkpoints >= 3, req: true },
         { text: `Başlangıca döndü ve durdu (${fmt(e)} cm)`, ok: st.goal && st.homeStill > 0.5 && st.collisions === 0, req: true },
-        { text: `Başlangıca 3 cm’den yakın (${fmt(e)} cm)`, ok: st.goal && e != null && e < 3 },
+        { text: `Başlangıca 5 cm’den yakın (${fmt(e)} cm)`, ok: st.goal && e != null && e < 5 },
         { text: `18 s’den kısa (${st.goal ? sec(st.time) : '—'})`, ok: st.goal && st.time < 18 },
       ]);
     },

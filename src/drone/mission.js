@@ -1016,6 +1016,14 @@ export const MISSION_API = [
   ...MISSION_API2,
 ];
 
+/** Komutların İngilizce adları. */
+const API_ALIAS = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', lineSeen: 'hatGor', lineX: 'hatX', lineY: 'hatY', lineHeading: 'hatYon', lineEnd: 'hatSonu', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi', lookAt: 'bak', windX: 'ruzgarX', windY: 'ruzgarY', setVelocity: 'hizVer' };
+
+// Ondalık değer döndüren komutlar: irtifa() / 2 tamsayı bölmesi olmasın
+const FLOAT_API = new Set('irtifa konumX konumY yon hiz pilGerilim mesafe onMesafe mesafeYon hedefX hedefY isaretX isaretY isiX isiY ruzgarX ruzgarY salinim salinimX salinimY hatX hatY hatYon bolgeX1 bolgeY1 bolgeX2 bolgeY2 tank rotorAci durakX durakY'.split(' '));
+for (const [en, tr] of Object.entries(API_ALIAS)) if (FLOAT_API.has(tr)) FLOAT_API.add(en);
+for (const [sig, en] of MISSION_API2) if (en && FLOAT_API.has(sig.match(/^\w+/)[0])) FLOAT_API.add(en);
+
 /**
  * Görev çalıştırıcı. sel: drone tasarımı; mission: MISSIONS anahtarı; code: C kaynak.
  */
@@ -1094,7 +1102,7 @@ export class MissionRun {
     this.timeLimit = opts.limit ?? m.limit ?? 120;
     m.init?.(this);
     try {
-      const prog = parseC(code, { intBits: 32 });
+      const prog = parseC(code, { intBits: 32, floatFuncs: FLOAT_API });
       this.interp = new CInterp(prog, this._hw());
       this.gen = this.interp.main();
     } catch (e) {
@@ -1354,8 +1362,7 @@ export class MissionRun {
         return lo + Math.floor(run.body.R.u() * Math.max(0, hi - lo));
       },
     };
-    // İngilizce adlar
-    const alias = { takeoff: 'kalkis', goTo: 'git', forward: 'ileri', turn: 'don', land: 'in', returnHome: 'eveDon', wait: 'bekle', setSpeed: 'hizAyarla', altitude: 'irtifa', posX: 'konumX', posY: 'konumY', heading: 'yon', speed: 'hiz', battery: 'pil', batteryVoltage: 'pilGerilim', distance: 'mesafe', frontDistance: 'onMesafe', targetX: 'hedefX', targetY: 'hedefY', steerTo: 'yonel', distanceAt: 'mesafeYon', markerSeen: 'isaretGor', markerX: 'isaretX', markerY: 'isaretY', disarm: 'motorKapat', heatSeen: 'isiVar', heatX: 'isiX', heatY: 'isiY', mark: 'isaretle', dropPayload: 'yukBirak', takePhoto: 'fotografCek', swingAngle: 'salinim', swingX: 'salinimX', swingY: 'salinimY', loadOnGround: 'yukYerde', lineSeen: 'hatGor', lineX: 'hatX', lineY: 'hatY', lineHeading: 'hatYon', lineEnd: 'hatSonu', zoneCount: 'bolgeSayisi', zoneX1: 'bolgeX1', zoneY1: 'bolgeY1', zoneX2: 'bolgeX2', zoneY2: 'bolgeY2', isForbidden: 'yasakMi', lookAt: 'bak', windX: 'ruzgarX', windY: 'ruzgarY', setVelocity: 'hizVer' };
+    const alias = { ...API_ALIAS };
     Object.assign(api, this.mission.api?.(run, num));
     for (const [, en, ] of MISSION_API2) if (en) alias[en] = MISSION_API2.find((q) => q[1] === en)[0].match(/^\w+/)[0];
     for (const [en, tr] of Object.entries(alias)) if (api[tr]) api[en] = api[tr];

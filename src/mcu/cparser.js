@@ -29,6 +29,7 @@ const CLASS_SET = new Set(C_CLASSES);
 export const FLOAT_FUNCS = new Set(['sqrt', 'pow', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'log', 'log10', 'fabs', 'floor', 'ceil', 'round', 'fmod', 'radians', 'degrees', 'float']);
 // float döndüren kütüphane metotları (Serial.print 2 basamakla yazar, tamsayı bölmesi yapılmaz)
 const FLOAT_METHODS = new Set(['toFloat', 'parseFloat', 'readTemperature', 'readHumidity', 'computeHeatIndex', 'readPressure', 'readAltitude', 'seaLevelForAltitude', 'readLightLevel', 'getTemperature', 'getAngleX', 'getAngleY', 'getAngleZ', 'getAccX', 'getAccY', 'getAccZ', 'getGyroX', 'getGyroY', 'getGyroZ', 'getTemp', 'get_units', 'get_value', 'get_scale', 'lat', 'lng', 'kmph', 'mps', 'knots', 'meters', 'hdop', 'getTempCByIndex', 'getTempFByIndex', 'getTempC', 'getTempF', 'readCelsius', 'readFahrenheit', 'getBusVoltage_V', 'getShuntVoltage_mV', 'getCurrent_mA', 'getPower_mW', 'computeVolts', 'readObjectTempC', 'readAmbientTempC', 'readObjectTempF', 'readAmbientTempF', ...[N_R5A, N_R5B, N_R5C, N_R5D, N_R5E, N_R5F].flatMap((n) => n.FLOAT_METHODS)]);
+const SAME_TYPE_FUNCS = new Set(['min', 'max', 'abs', 'constrain', 'sq']);
 const STRING_FUNCS = new Set(['String']);
 // metin döndüren metotlar (+ birleştirme ve Serial.print doğru çalışsın)
 const STRING_METHODS = new Set(['readString', 'readStringUntil', 'substring', 'toUpperCase', 'toLowerCase', 'toString', 'localIP', 'softAPIP', 'gatewayIP', 'subnetMask', 'macAddress', 'SSID', 'getHostname', 'arg', 'argName', 'uri', 'scanSSID', ...[N_R5A, N_R5B, N_R5C, N_R5D, N_R5E, N_R5F].flatMap((n) => n.STRING_METHODS)]);
@@ -524,12 +525,20 @@ export function parseC(src, opts = {}) {
     return left;
   }
 
+  /** İki tamsayının işlem türü. 16 bit kartta (Uno) küçük sabit int'tir; `unsigned int` işlemi 16 bitte sarar. */
+  function intTy(l, r) {
+    if (intBits !== 16) return wider(l.ty, r.ty) === 'u16' ? 'i32' : wider(l.ty, r.ty);
+    const ty = (x) => (x.k === 'Num' && x.ty === 'i32' && Math.abs(x.v) <= 32767 ? 'i16' : x.ty);
+    const w = wider(ty(l), ty(r));
+    return w === 'u16' ? 'u16' : wider(l.ty, r.ty);
+  }
+
   function mkBinary(op, l, r, line) {
     let ty;
     if (['==', '!=', '<', '>', '<=', '>=', '&&', '||'].includes(op)) ty = 'b';
     else if (op === '+' && (l.ty === 's' || r.ty === 's')) ty = 's';
     else if (l.ty === 'f' || r.ty === 'f') ty = 'f';
-    else ty = wider(l.ty, r.ty);
+    else ty = intTy(l, r);
     // String + char: karakter kodu değil karakterin kendisi eklenir
     const chrL = op === '+' && r.ty === 's' && l.ty === 'i8';
     const chrR = op === '+' && l.ty === 's' && r.ty === 'i8';
@@ -594,6 +603,9 @@ export function parseC(src, opts = {}) {
           else if (FLOAT_FUNCS.has(e.name)) ty = e.name === 'round' ? 'i32' : 'f';
           else if (STRING_FUNCS.has(e.name)) ty = 's';
           else if (e.name === 'millis' || e.name === 'micros') ty = 'u32';
+          else if (opts.floatFuncs?.has(e.name)) ty = 'f';
+          // Arduino'da bunlar makro: sonuç, verilenlerin türündedir (min(1.5, x) / 2 tamsayı bölmesi olmaz)
+          else if (SAME_TYPE_FUNCS.has(e.name) && args.some((a) => a.ty === 'f')) ty = 'f';
         } else if (e.k === 'Member' && STRING_METHODS.has(e.prop)) ty = 's';
         else if (e.k === 'Member' && FLOAT_METHODS.has(e.prop)) ty = 'f';
         else if (e.k === 'Member' && e.prop === 'charAt') ty = 'i8';

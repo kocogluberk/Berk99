@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formulaHTML, inline } from '../src/ui/formula.js';
 
-const norm = (s) => [...s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/[\s_^()[\]{}/​:·]/g, '')].sort().join('');
+const norm = (s) => [...s.replace(/[⁰¹²³⁴-⁹⁺⁻ⁿ]/g, (c) => c.normalize('NFKC')).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/[\s_^()[\]{}/​:·]/g, '')].sort().join('');
 
 test('kesir, kök, alt/üst simge', () => {
   const h = formulaHTML('f_c = 1 / (2π · R · C)');
@@ -15,6 +15,25 @@ test('kesir, kök, alt/üst simge', () => {
   assert.doesNotMatch(formulaHTML('Okunan = V / 5 V × 1023'), /fx-fr/, 'belirsiz "V / 5 V" kesre çevrilmez');
   assert.match(formulaHTML('Göz 1:  (R1 + R3)·I₁ = 10'), /fx-lab">Göz 1</);
   assert.equal(inline('V_T ve e^(−t/τ)'), 'V<sub>T</sub> ve e<sup>−t/τ</sup>');
+});
+
+test('alt simgeden sonraki hazır üs değişkenin üssüdür', () => {
+  assert.match(formulaHTML('P = V_rms² / R'), /<sup>.*2.*<\/sup><sub>.*rms.*<\/sub>/);
+  assert.doesNotMatch(formulaHTML('P = V_rms² / R'), /rms²/);
+  assert.match(formulaHTML('e^(−2·g·h / v_son²)'), /<sub>[^²]*son[^²]*<\/sub>/);
+  assert.equal(inline('V_rms² ve x^2'), 'V<sub>rms</sub>² ve x<sup>2</sup>');
+});
+
+test('ondalıklı üs ve ayrı eşitlikler', () => {
+  assert.equal(inline('P ∝ m^1,5'), 'P ∝ m<sup>1,5</sup>');
+  assert.equal((formulaHTML('ω = √(v · c) &nbsp;&nbsp; T = 2π / ω').match(/fx-eq/g) || []).length, 2, '&nbsp;&nbsp; eşitlikleri ayırır');
+});
+
+test('sözlük bağlantısı yanlış anlamlı kelimeyi bağlamaz', async () => {
+  const { autoLink } = await import('../src/lessons/glossary.js');
+  assert.doesNotMatch(autoLink('Zaman aşımı dolunca dur.'), /data-term="asim"/);
+  assert.match(autoLink('Adım cevabında aşım %12 oldu.'), /data-term="asim"/);
+  assert.doesNotMatch(autoLink('Yolu kesmek gerekir.'), /gl-term/);
 });
 
 test('etiketle yazılmış simgeler formülde düz yazı görünmez', () => {

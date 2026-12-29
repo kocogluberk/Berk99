@@ -585,9 +585,9 @@ sub, sup { line-height: 0; }
 .ls-recap { margin: 16px 0 10px; padding: 9px 11px; border: 1px solid var(--line); border-left: 2px solid var(--ok); border-radius: 0 var(--radius) var(--radius) 0; background: var(--panel-2); font-size: 13px; }
 .ls-recap ul { margin: 0; padding-left: 18px; }
 .ls-self { margin: 10px 0; padding: 9px 11px; border: 1px solid var(--line); border-left: 2px solid var(--accent); border-radius: 0 var(--radius) var(--radius) 0; background: var(--panel-2); font-size: 13px; }
-.ls-self summary { color: var(--text-strong); font-weight: 500; list-style-position: outside; }
+.ls-self summary { margin-left: 13px; color: var(--text-strong); font-weight: 500; list-style-position: outside; }
 .ls-self summary .n { display: inline-block; min-width: 18px; color: var(--muted); font: 11px var(--ui); font-variant-numeric: tabular-nums; }
-.ls-self .a { margin: 4px 0 2px 18px; padding: 5px 8px; border-radius: var(--radius); background: var(--input-bg); border: 1px solid var(--line); }
+.ls-self .a { margin: 4px 0 2px 31px; padding: 5px 8px; border-radius: var(--radius); background: var(--input-bg); border: 1px solid var(--line); }
 .ls-tablewrap { overflow-x: auto; }
 .ls-table { margin: 8px 0; font-size: 12px; }
 .ls-table td, .ls-table th { white-space: normal; padding: 4px 6px; text-align: left; font-family: var(--ui); }

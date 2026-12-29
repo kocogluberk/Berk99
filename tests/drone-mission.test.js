@@ -222,7 +222,7 @@ test('drone görevi: yasak bölgeler — BFS örnek kodu bölgelere girmeden hed
   assert.ok(r.serial.some((l) => /Ara nokta/.test(l.text)), 'ara noktalar yazılmalı');
   const api = new MissionRun({ ...PRESETS.fs5 }, 'yasak', 'void setup(){ Serial.begin(9600); Serial.println(bolgeSayisi()); Serial.println(yasakMi(8, 4, 0)); Serial.println(yasakMi(0, 0, 1.5)); Serial.println(bolgeX2(1)); } void loop(){}');
   for (let k = 0; k < 20; k++) api.step(0.1);
-  assert.deepEqual(api.serial.map((l) => l.text.trim()), ['3', '1', '0', '30']);
+  assert.deepEqual(api.serial.map((l) => l.text.trim()), ['3', '1', '0', '30.00']); // bolgeX2 ondalıklı: Arduino gibi iki basamak
   const straight = finish(new MissionRun({ ...PRESETS.fs5 }, 'yasak', 'void setup(){ kalkis(10); git(26, 24, 10); in(); } void loop(){}'));
   assert.ok(!straight.ok && /Yasak bölgeye girildi: Hastane/.test(straight.text), straight.text);
 });

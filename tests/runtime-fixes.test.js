@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Circuit } from '../src/circuit.js';
 import { Simulation, blend } from '../src/sim/simulation.js';
+import { MissionRun } from '../src/drone/mission.js';
+import { PRESETS } from '../src/drone/catalog.js';
 
 const T = (c, k, n) => {
   const t = c.terminalsOf(k).findIndex((q) => q.name === n);
@@ -126,4 +128,45 @@ void setup() {
 }
 void loop() {}`);
   assert.deepEqual(o, ['4294967291', '-5', '-5', '1', '-5']);
+});
+
+test('işaretsiz toplam ve çarpım da sarar; Uno’da unsigned int 16 bittir', () => {
+  const o = run1(`unsigned long a = 4294966296UL; unsigned int u = 5, w = 65535;
+void setup() {
+  Serial.begin(9600);
+  Serial.println(a + 2000);
+  Serial.println(a * 2);
+  Serial.println(u - 10);
+  Serial.println(w + 1);
+  Serial.println(u * 2);
+  Serial.println(u + 0.5);
+  long t = (long)u - 10; Serial.println(t);
+}
+void loop() {}`);
+  assert.deepEqual(o, ['1000', '4294965296', '65531', '0', '10', '5.50', '-5']);
+});
+
+test('min, max, abs, constrain ondalık değerle ondalık kalır; tamsayıyla tamsayı', () => {
+  const o = run1(`float x = 2.5; int n = 7;
+void setup() {
+  Serial.begin(9600);
+  Serial.println(max(x, 1.0) / 2);
+  Serial.println(abs(-x));
+  Serial.println(constrain(x * 3, 0, 5) / 2);
+  Serial.println(min(n, 9) / 2);
+  Serial.println(abs(-n));
+}
+void loop() {}`);
+  assert.deepEqual(o, ['1.25', '2.50', '2.50', '3', '7']);
+});
+
+test('uçuş görevi kodunda irtifa() / 2 küsuratı atmaz (İngilizce adla da)', () => {
+  for (const f of ['irtifa', 'altitude']) {
+    const m = new MissionRun(PRESETS.fs5, 'halka', `void setup() { kalkis(3); float a = ${f}(); Serial.println(${f}() / 2 - a / 2, 3); Serial.println(pil() / 200); }\nvoid loop() {}`);
+    for (let i = 0; i < 1500 && m.serial.length < 2 && !m.result; i++) m.step(0.02);
+    const say = m.serial.map((q) => q.text).filter((q) => /^-?\d/.test(q));
+    assert.equal(say.length, 2, say.join('|'));
+    assert.ok(Math.abs(+say[0]) < 0.05, say[0]);
+    assert.equal(say[1], '0');
+  }
 });

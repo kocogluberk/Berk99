@@ -11,6 +11,7 @@ const MUL = new Set(['·', '×', '⋅']);
 const OPEN = { '(': ')', '[': ']', '{': '}' };
 const LETTER = /[\p{L}′″‴'̅̂̃̇̈⃗]/u;
 const WORDCH = /[\p{L}\p{N}′″‴⁗'̅̂̃̇̈⃗₀-₉ₐ-ₜ⁰-⁹⁺⁻ⁿ⁽⁾°∞∂∇∫∮∑Σ∏ℏ%‰]/u;
+const SUPCH = /[⁰¹²³⁴-⁹⁺⁻ⁿ]/; // alt simgenin ardındaki hazır üs: V_rms² → V'nin karesi
 const NUM = /^[0-9][0-9.,]*$/;
 // Kısa (≤ 3 harf) ama değişken çarpımı olmayan kelimeler ve birimler: dik yazılır
 const UPRIGHT = new Set(['ve', 'ile', 'ya', 'da', 'de', 'ise', 'veya', 'için', 'bit', 'baz', 'yük', 'boş', 'tam', 'dB', 'dBm', 'dBV', 'Hz', 'kHz', 'MHz', 'GHz', 'mV', 'µV', 'kV', 'mA', 'µA', 'nA', 'kA', 'mW', 'kW', 'MW', 'kΩ', 'MΩ', 'mΩ', 'µF', 'nF', 'pF', 'mF', 'mH', 'µH', 'nH', 'ms', 'µs', 'ns', 'ps', 'rad', 'rpm', 'Wh', 'kWh', 'mAh', 'VA', 'kVA', 'var', 'VAr', 'kvar', 'lx', 'lm', 'cd', 'mm', 'cm', 'km', 'kg', 'mg', 'Nm', 'bps', 'sn', 'dk', 'sa', 'kOhm', 'adc', 'pwm', 'max', 'min', 'ort', 'top', 'son', 'ilk']);
@@ -81,6 +82,7 @@ function tokenize(s) {
         const greek = (c) => /[\u0370-\u03ff]/.test(c);
         while (k < s.length && (WORDCH.test(s[k]) || (s[k] === ',' && WORDCH.test(s[k + 1] || '') && !/[0-9]/.test(s[k + 1] || '')) || (s[k] === '.' && /[0-9]/.test(s[k + 1] || '')))) {
           // "R_aR_b", "ε_rμ_r": küçük harften büyüğe ya da Latin ↔ Yunan geçişinde alt simge biter
+          if (ch === '_' && k > j && SUPCH.test(s[k])) break;
           if (k > j && /\p{Ll}/u.test(s[k - 1]) && /\p{Lu}/u.test(s[k])) break;
           if (k > j && /\p{L}/u.test(s[k - 1]) && /\p{L}/u.test(s[k]) && greek(s[k - 1]) !== greek(s[k])) break;
           k++;
@@ -91,6 +93,12 @@ function tokenize(s) {
       const prev = out[out.length - 1];
       if (body && prev && prev.t !== 'sp' && prev.t !== 'op') {
         (ch === '_' ? (prev.sub ??= []) : (prev.sup ??= [])).push(body);
+        if (ch === '_' && SUPCH.test(s[j] || '')) {
+          let k = j;
+          while (k < s.length && SUPCH.test(s[k])) k++;
+          (prev.sup ??= []).push(s.slice(j, k).normalize('NFKC'));
+          j = k;
+        }
         i = j;
         continue;
       }
@@ -340,9 +348,12 @@ function segment(seg) {
   return `<span class="fx-eq">${render(tokenize(s))}</span>`;
 }
 
+// Ondalıklı üs: m^1,5 → m^(1,5)
+const decPow = (s) => s.replace(/\^([−+-]?\d+),(\d+)/g, '^($1,$2)');
+
 // Metinde etiketle yazılmış simgeler: I<sub>k</sub> → I_(k), <br> → yeni satır
 function untag(s) {
-  let t = String(s).replace(/<br\s*\/?>/g, '\n').replace(/<\/?(b|i|em|strong)>/g, '');
+  let t = decPow(String(s)).replace(/\s*(?:&nbsp;){2,}\s*/g, '    ').replace(/<br\s*\/?>/g, '\n').replace(/<\/?(b|i|em|strong)>/g, '');
   for (let p = ''; p !== t; ) {
     p = t;
     t = t.replace(/<(sub|sup)>([^<]*)<\/\1>/g, (_, k, x) => `${k === 'sub' ? '_' : '^'}(${x})`);
@@ -370,8 +381,11 @@ export function formulaHTML(src) {
 
 /** Düz metin içindeki X_ab ve x^2 yazımlarını alt/üst simgeye çevirir (etiket ve kod dışı) */
 export function inline(s) {
-  return String(s).replace(/([\p{L}\p{N}′)|])([_^])(\([^()]{1,40}\)|[\p{L}\p{N}′]+(?:,\p{L}+|\.\p{N}+)*|[−+-][\p{N}\p{L}]+)/gu, (m, base, op, body) => {
+  return decPow(String(s)).replace(/([\p{L}\p{N}′)|])([_^])(\([^()]{1,40}\)|[\p{L}\p{N}′]+(?:,\p{L}+|\.\p{N}+)*|[−+-][\p{N}\p{L}]+)/gu, (m, base, op, body) => {
     if (body.startsWith('(')) body = inline(body.slice(1, -1));
+    // V_rms² → kare alt simgenin değil, V'nin üssüdür
+    const us = op === '_' && /^(.*?[^⁰¹²³⁴-⁹⁺⁻ⁿ])([⁰¹²³⁴-⁹⁺⁻ⁿ]+)$/u.exec(body);
+    if (us) return `${base}<sub>${us[1]}</sub>${us[2]}`;
     const tag = op === '_' ? 'sub' : 'sup';
     return `${base}<${tag}>${body}</${tag}>`;
   });

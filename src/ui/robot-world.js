@@ -1116,7 +1116,7 @@ export class RobotWindow {
         ${this.map.encoders.map((id, i) => `<li>${ICON.gear} ${lab(id)} → ${i === 0 ? 'sol' : 'sağ'} tekerlek enkoderi</li>`).join('')}
         ${this.map.irs.map((id) => `<li>${lab(id)} → Sharp IR (ön)</li>`).join('')}
         ${this.map.colors.map((id) => `<li>${ICON.palette} ${lab(id)} → renk sensörü (alt)</li>`).join('')}
-        ${(this.map.flames || []).map((id, i, a) => `<li>${ICON.flame || ''} ${lab(id)} → ${t('alev sensörü')} (${t(a.length === 1 ? 'ön' : i === 0 ? 'sol' : i === a.length - 1 ? 'sağ' : 'orta')})</li>`).join('')}
+        ${(this.map.flames || []).map((id, i, a) => `<li>${ICON.flame} ${lab(id)} → ${t('alev sensörü')} (${t(a.length === 1 ? 'ön' : i === 0 ? 'sol' : i === a.length - 1 ? 'sağ' : 'orta')})</li>`).join('')}
         ${this.map.fan ? `<li>${lab(this.map.fan)} → ${t('söndürme fanı (ön)')}</li>` : ''}
         ${this.map.pen ? `<li>${lab(this.map.pen)} → ${t('kalem servosu (45° ve altı: kalem kâğıtta)')}</li>` : ''}
         ${this.map.bumpers.map((id, i, a) => `<li>${ICON.shield} ${lab(id)} → tampon (${a.length === 1 ? 'ön' : i === 0 ? 'sol' : 'sağ'})</li>`).join('')}
