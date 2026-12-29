@@ -126,7 +126,7 @@
 .cp-foot { flex: none; padding: 10px 12px; border-top: 1px solid var(--line); }
 .cp-foot button { width: 100%; margin: 0; }
 .cp-serial { flex: none; border-top: 1px solid var(--line); background: #0d1117; }
-.cp-serial-h { padding: 5px 12px; font-size: 12px; color: #9aa4b2; }
+.cp-serial-h { display: flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 12px; color: #9aa4b2; }
 .cp-serial pre { margin: 0; padding: 0 12px 8px; height: 92px; overflow: auto; font: 12px/1.5 var(--mono); color: #c9d1d9; white-space: pre-wrap; }
 .bk-b.err { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--bad); }
 @media (max-width: 760px) {

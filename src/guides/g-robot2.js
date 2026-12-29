@@ -255,10 +255,10 @@ export default {
       { at: 'float yay = derece / 360.0 * PI * ACIKLIK;', n: 4, t: 'Jiroskopsuz yol', d: 'Her tekerin çizmesi gereken yay hesaplanır ve sol teker o kadar dönünce durulur. Teker durduktan sonra gövdenin kaymayla kaç derece daha döndüğünü bu kod göremez.' },
     ],
     dene: [
-      { t: 'Yönü yalnız enkoderle ölç', find: 'JIRO = true', to: 'JIRO = false', d: 'Her köşede gövde 90° yerine 100° kadar döner. Kod bunu fark etmez, bir sonraki kenarı yanlış yöne çizer.', olc: 'Köşelerde jiroskop −100,3, −201,1 ve −302,9 yazar. Robot yalnız A köşesinden geçer ve başlangıçtan 49 cm uzakta durur. İlk kodda 0,3 cm.' },
-      { t: 'Düz giderken düzeltme', find: 'constrain(e * 8, -60, 60)', to: '0', d: 'Köşedeki 2–3°’lik artık hata kenar boyunca düzelmez. 100 cm’de 3°, yana 5 cm demektir.', olc: 'Kare yine kapanır ama başlangıçtan uzaklık 0,3 cm’den 6,0 cm’ye çıkar.' },
-      { t: 'Köşede tek deneme yap', find: 'deneme < 3', to: 'deneme < 1', d: 'Robot köşede 110°’ye kaçar ve düzeltmeden yola çıkar. Yine de kare bozulmaz: `ileri()` aynı hedef açıya baktığı için fazlalığı yolda kapatır.', olc: 'Köşe 1’de −109,6° yazar, başlangıçtan uzaklık yine 0,3 cm. Süre 13,6 s’den 11,3 s’ye iner.' },
-      { t: 'Hep en hızlı git', find: '? 120 : 170', to: '? 255 : 255', d: 'Köşeye yavaşlamadan gelen robot kaygan zeminde hedefi geçer. Enkoder tekerin durduğunu görür, gövdenin kaydığını görmez.', olc: 'Süre 12,0 s’ye iner, başlangıçtan uzaklık 3,4 cm’ye çıkar.' },
+      { t: 'Yönü yalnız enkoderle ölç', find: 'JIRO = true', to: 'JIRO = false', d: 'Her köşede gövde 90° yerine 100° kadar döner. Kod bunu fark etmez, bir sonraki kenarı yanlış yöne çizer.', olc: 'Köşelerde jiroskop −101,9, −203,8 ve −305,5 yazar. Robot yalnız A köşesinden geçer ve kare tamamlanmaz. İlk kod başlangıca 4,0 cm yakında durur.' },
+      { t: 'Düz giderken düzeltme', find: 'constrain(e * 8, -60, 60)', to: '0', d: 'Köşedeki 2–3°’lik artık hata kenar boyunca düzelmez. 100 cm’de 3°, yana 5 cm demektir.', olc: 'Kare yine kapanır ama başlangıçtan uzaklık 4,0 cm’den 6,6 cm’ye çıkar.' },
+      { t: 'Köşede tek deneme yap', find: 'deneme < 3', to: 'deneme < 1', d: 'Robot köşede 110°’ye kaçar ve düzeltmeden yola çıkar. Yine de kare bozulmaz: `ileri()` aynı hedef açıya baktığı için fazlalığı yolda kapatır.', olc: 'Köşe 1’de −110,4° yazar, başlangıçtan uzaklık yine 4,0 cm. Süre 13,6 s’den 11,3 s’ye iner.' },
+      { t: 'Hep en hızlı git', find: '? 120 : 170', to: '? 255 : 255', d: 'Köşeye yavaşlamadan gelen robot kaygan zeminde hedefi geçer. Enkoder tekerin durduğunu görür, gövdenin kaydığını görmez. Bitişteki hatanın küçük olması karenin doğru çizildiğini göstermez; köşelere de bak.', olc: 'Süre 12,0 s’ye iner, köşeler 3–4 cm dışarı taşar. Karşılıklı kenarlardaki taşmalar birbirini götürdüğü için robot yine de başlangıca 0,7 cm yakında durur.' },
     ],
     ileri: [
       'Kare yerine eşkenar üçgen çizdir: kaç derece dönmen gerekir? (İpucu: 60 değil.)',

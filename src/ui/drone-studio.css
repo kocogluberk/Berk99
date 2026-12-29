@@ -23,14 +23,14 @@
 .dw-ft > button { flex: 1; margin: 0; white-space: nowrap; }
 .dw-ft .dw-modes { flex-basis: 100%; }
 
-.dw-mb { padding: 12px 14px 20px; display: grid; gap: 16px; }
+.dw-mb { padding: 12px 14px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .dw-charts > .dw-mb { grid-template-columns: minmax(0, 1fr) minmax(250px, 36%); height: 100%; padding-bottom: 0; }
 .dw-charts > .dw-mb > div { overflow: auto; padding-bottom: 16px; min-height: 0; }
 .dw-charts > .dw-mb > .dw-mb-side { border-left: 1px solid var(--line); padding-left: 16px; }
 .dw-learn > .dw-mb { padding: 0; }
 .dw-learn > .dw-mb > .dw-mb-side { grid-row: 1; }
 .dw-learn > .dw-mb > .dw-mb-side:not(:has(.dw-result:not([hidden]))) { grid-row: auto; }
-.dw-mb-main, .dw-mb-side { display: flex; flex-direction: column; gap: 10px; }
+.dw-mb-main, .dw-mb-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .dw-mb-main > *, .dw-mb-side > * { flex-shrink: 0; }
 .dw-mb .dw-goal { font-size: 14px; line-height: 1.55; max-width: 68ch; }
 .dw-guide { margin-top: 8px; }

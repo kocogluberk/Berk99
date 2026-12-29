@@ -203,6 +203,15 @@ function fractions(nodes, depth) {
       k++;
       continue;
     }
+    // "x / ln(y)", "a / toplam(b)": bitişik parantez paydaya aittir; "1 / 2(a + b)" belirsiz → dokunma
+    let call = null;
+    if (right.t === 'w' && nodes[r + 1]?.t === 'grp') {
+      if (NUM.test(right.v)) {
+        k++;
+        continue;
+      }
+      call = nodes[++r];
+    }
     // sağ terimden sonra başka bir terim yan yana geliyorsa (ör. "V / 5 V") belirsiz → dokunma
     let a = r + 1;
     let sawSp = false;
@@ -245,7 +254,7 @@ function fractions(nodes, depth) {
     }
     // sol zincirde birim gibi "5 V" varsa sorun değil; fonksiyon adı (sin, ln…) zincirin başındaysa al
     const num = trimSp(nodes.slice(s0, l + 1));
-    const den = [right];
+    const den = call ? [right, call] : [right];
     const frac = { t: 'frac', num, den };
     nodes.splice(s0, r - s0 + 1, frac);
     k = s0 + 1;
@@ -391,14 +400,19 @@ export function inline(s) {
   });
 }
 
-/** "I: akım (A) · Q: yük (C)" biçimindeki açıklamayı sembol tablosuna çevirir; uymuyorsa null */
+/** "I: akım (A) · Q: yük (C)" biçimindeki açıklamayı (ya da satır dizisini) sembol tablosuna çevirir; uymuyorsa null */
 export function whereList(w, mdFn) {
-  const parts = String(w).split(/\s+·\s+/);
-  if (parts.length < 2) return null;
+  const list = Array.isArray(w); // dizi verilirse her öğe ayrı satır; sembol kalıbına uymayan satır tam genişlikte
+  const parts = list ? w : String(w).split(/\s+·\s+/);
+  if (parts.length < 2 && !list) return null;
   const rows = [];
   for (const p of parts) {
     const m = /^([^:]{1,28}?):\s+(.+)$/s.exec(p.trim());
-    if (!m || /\s{2,}/.test(m[1]) || m[1].split(/\s+/).length > 4) return null;
+    if (!m || /\s{2,}|`/.test(m[1]) || m[1].split(/\s+/).length > 4) {
+      if (!list) return null;
+      rows.push(`<span class="fx-line">${mdFn(p)}</span>`);
+      continue;
+    }
     rows.push(`<span class="fx-sym">${render(tokenize(m[1]))}</span><span class="fx-def">${mdFn(m[2])}</span>`);
   }
   return `<div class="fx-where">${rows.join('')}</div>`;

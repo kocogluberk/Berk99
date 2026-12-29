@@ -13,7 +13,7 @@ import { PRESETS } from '../drone/catalog.js';
 import { loadGuide } from '../guides/index.js';
 import { ICON } from './icons.js';
 import { esc } from './blocks.js';
-import { t } from '../i18n.js';
+import { t, lang } from '../i18n.js';
 import './robot-window.css';
 import './drone-studio.css';
 
@@ -129,7 +129,7 @@ export function showMission(shop) {
     brief: (host, lay) => {
       const best = shop.best(id);
       host.innerHTML = `<div class="dw-mb"><div class="dw-mb-main">
-          <label class="rw-field">${t('Görev')} <select class="dw-mis">${Object.entries(MISSIONS).map(([k, m]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${esc(t(m.name))}</option>`).join('')}</select></label>
+          <label class="rw-field"><span class="no-i18n">${lang() === 'en' ? 'Mission' : 'Görev'}</span> <select class="dw-mis">${Object.entries(MISSIONS).map(([k, m]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${esc(t(m.name))}</option>`).join('')}</select></label>
           <p class="dw-goal">${esc(t(M.desc))}</p>
           ${lay.split ? '' : `<button type="button" class="primary dw-tocode">${ICON.code} ${t('Kodlamaya geç')}</button>`}
           <div class="dw-guide"></div>

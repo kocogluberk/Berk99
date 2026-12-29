@@ -15,7 +15,7 @@ import { buildDroneModel, buildFlyWorld, buildFieldTable, addSky, buildRover, bu
 import { buildMissionProps, makeNight, dronePin } from './drone-props3d.js';
 import { highlight } from './editor.js';
 import { showMission, showSchool, clearLayout, schoolScene } from './drone-studio.js';
-import { t } from '../i18n.js';
+import { t, lang } from '../i18n.js';
 import { smoothDampAngle } from './follow-cam.js';
 import { ICON } from './icons.js';
 
@@ -348,9 +348,9 @@ export class DroneWorkshop {
           <div class="dw-tabs" role="tablist">
             <button type="button" role="tab" data-tab="learn">${ICON.lessons} Öğren</button>
             <button type="button" role="tab" data-tab="design">${ICON.parts} Tasarla</button>
-            <button type="button" role="tab" data-tab="fly">${ICON.sliders} Uç</button>
+            <button type="button" role="tab" data-tab="fly">${ICON.sliders} <span class="no-i18n">Uç</span></button>
             <button type="button" role="tab" data-tab="pid">${ICON.chart} PID ayarı</button>
-            <button type="button" role="tab" data-tab="mission">${ICON.code} Görev</button>
+            <button type="button" role="tab" data-tab="mission">${ICON.code} <span class="no-i18n">Görev</span></button>
           </div>
           <button type="button" class="ds-close" title="Kapat (Esc)">${ICON.close}</button>
         </div>
@@ -463,6 +463,10 @@ export class DroneWorkshop {
   open({ tab, mission, preset, state } = {}) {
     globalThis.__droneShop = this;
     this.m.hidden = false;
+    // "Uç" (havya ucu) ve "Görev" (pin görevi) sözlükte başka anlamda; bu iki sekmenin adı burada verilir
+    const en = lang() === 'en';
+    this.m.querySelector('[data-tab="fly"] span').textContent = en ? 'Fly' : 'Uç';
+    this.m.querySelector('[data-tab="mission"] span').textContent = en ? 'Mission' : 'Görev';
     this.o.occlude?.(true);
     if (state) this.applyState(state);
     if (preset && PRESETS[preset]) this.applyPreset(preset, false);

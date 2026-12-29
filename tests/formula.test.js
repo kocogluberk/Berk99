@@ -29,6 +29,17 @@ test('ondalıklı üs ve ayrı eşitlikler', () => {
   assert.equal((formulaHTML('ω = √(v · c) &nbsp;&nbsp; T = 2π / ω').match(/fx-eq/g) || []).length, 2, '&nbsp;&nbsp; eşitlikleri ayırır');
 });
 
+test('işlev çağrısı paydada bölünmez; açıklama dizisi satır satır yazılır', async () => {
+  const den = (f) => formulaHTML(f).match(/fx-de">(.*?)<\/span><\/span>(?:<\/span>|$)/)?.[0].replace(/<[^>]+>/g, '');
+  assert.match(formulaHTML('C = 2πε / ln(b/a)').replace(/<[^>]+>/g, '|'), /ln.*b.*a/);
+  assert.ok(den('konum = toplam(a · b) / toplam(b)')?.includes('b'), 'toplam(b) bütünüyle paydada');
+  assert.doesNotMatch(formulaHTML('y = 1 / 2(a + b)'), /fx-fr/, 'belirsiz yazım kesre çevrilmez');
+  const { whereList } = await import('../src/ui/formula.js');
+  const h = whereList(['v: hız (cm/s)', 'Robot `dur()` ile durur'], (x) => x);
+  assert.match(h, /fx-sym/);
+  assert.match(h, /fx-line/);
+});
+
 test('sözlük bağlantısı yanlış anlamlı kelimeyi bağlamaz', async () => {
   const { autoLink } = await import('../src/lessons/glossary.js');
   assert.doesNotMatch(autoLink('Zaman aşımı dolunca dur.'), /data-term="asim"/);
@@ -59,6 +70,8 @@ test('bütün ders, soru bankası, el kitabı, tamir ve formül kartı formülle
   for (const [, d] of await loadAll()) walk(d);
   const { FAULTS, loadFault } = await import('../src/repair/index.js');
   for (const f of FAULTS) walk(await loadFault(f.id));
+  const { readdirSync } = await import('node:fs');
+  for (const f of readdirSync(new URL('../src/guides/', import.meta.url))) walk((await import(`../src/guides/${f}`)).default);
   const { FORMULAS } = await import('../src/lessons/glossary.js');
   for (const f of FORMULAS) all.push(f.f);
   assert.ok(all.length > 700, `formül sayısı ${all.length}`);
