@@ -440,15 +440,17 @@ export class Runtime {
       if (base === 10) return String(Math.trunc(v));
       return Number(v).toFixed(base); // ondalık basamak sayısı
     };
+    // Arduino çekirdeğindeki Print::printFloat: sonsuz "inf", 32 bite sığmayan ondalık "ovf" yazılır
+    const fmtFloat = (v, d) => (Number.isNaN(v) ? 'nan' : !Number.isFinite(v) ? 'inf' : Math.abs(v) > 4294967040 ? 'ovf' : v.toFixed(d));
     const printArg = (args, node) => {
       const [v, base] = args;
       const a0 = node.args[0];
       if (typeof v === 'number' && base === undefined && a0) {
-        if (a0.ty === 'f') return Number.isNaN(v) ? 'nan' : v.toFixed(2);
+        if (a0.ty === 'f') return fmtFloat(v, 2);
         if (a0.ty === 'i8') return String.fromCharCode(v);
       }
       // gerçek Arduino: ondalıklı değerde ikinci argüman taban değil, basamak sayısıdır (print(1.5, 2) → "1.50")
-      if (typeof v === 'number' && base !== undefined && !Number.isNaN(v) && (a0?.ty === 'f' || !Number.isInteger(v))) return v.toFixed(Math.max(0, Math.min(20, Math.trunc(base))));
+      if (typeof v === 'number' && base !== undefined && !Number.isNaN(v) && (a0?.ty === 'f' || !Number.isInteger(v))) return fmtFloat(v, Math.max(0, Math.min(20, Math.trunc(base))));
       return fmtNum(v, base);
     };
     const Serial = {

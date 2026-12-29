@@ -17,6 +17,10 @@ function run(board, code, frames = 20) {
 }
 const ino = (pre, body) => `${pre}\nvoid setup(){Serial.begin(9600);${body}}\nvoid loop(){}`;
 
+test('Serial.print: sonsuz "inf", 32 bite sığmayan ondalık sayı "ovf" yazar', () => {
+  assert.deepEqual(run('uno', ino('float a = 1000000.0; float z = 0.0;', 'Serial.println(a * a); Serial.println(-a * a, 1); Serial.println(a / z); Serial.println(a, 1); Serial.println(4000000000UL);')), ['ovf', 'ovf', 'inf', '1000000.0', '4000000000']);
+});
+
 // ------------------------------------------------------------------ çözücü yakınsaması
 
 function convergenceFailures(circuit, frames = 90) {
