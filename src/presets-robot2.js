@@ -622,7 +622,7 @@ ROBOT2_CODE.ada = `// Duvar izleme (PD): sağdaki sonar duvarı 20 cm'de tutar. 
 ${MOTORS}${SONAR}
 const int T_ON = 11, E_ON = 12, T_SAG = 3, E_SAG = 4;
 const float HEDEF = 20;                 // cm
-const float KP = 5, KD = 90;
+const float KP = 5, KD = 600;           // KD küçükse robot duvar boyunca dalgalanır (90 ile 14–28 cm arası)
 const int HIZ = 140;
 float onceki = 0;
 
@@ -704,7 +704,7 @@ void loop() {
   float L2 = dx * dx + dy * dy;
   float egrilik = 2 * yana / L2;                  // 1/R
   int v = 130;
-  int fark = constrain(v * egrilik * ACIKLIK / 2 * 1.5, -90, 90);
+  int fark = constrain(v * egrilik * ACIKLIK / 2, -90, 90);
   motorlar(v - fark, v + fark);
 
   static unsigned long son = 0;
@@ -714,12 +714,12 @@ void loop() {
 `;
 
 ROBOT2_CODE.cetvel = `// Yamuk (trapez) hız profili: yavaşça hızlan, sabit git, yavaşça dur.
-// Cilalı zeminde ani kalkış ve fren tekerleği kaydırır; enkoder yanlış sayar, robot hedefi ıskalar.
+// PWM'i kısmak frene basmak değildir: robot hemen durmaz, sürtünmeyle yavaşlar. Plan bu yolu önceden ayırır.
 ${MOTORS}${ENC}
 const float YOL = 200;                  // cm
 const float VMAX = 42;                  // cm/s
-const float IVME = 45;                  // cm/s² (büyüt: 200 yap ve sonucu karşılaştır)
-const float KS = 45, KV = 2.75;         // PWM ≈ KS + KV·hız (motorun kalkış payı ve eğimi)
+const float IVME = 45;                  // cm/s² (200 yap: motor plana yetişemez, robot hedefi 3–4 cm aşar)
+const float KS = 56, KV = 1.6;          // PWM ≈ KS + KV·hız: 42 cm/s için 123, bu motorun istediği değer
 const float KP = 9;                     // konum hatası kazancı
 
 float planYol = 0, planHiz = 0;
@@ -784,19 +784,19 @@ void loop() {
 }
 `;
 
-ROBOT2_CODE.ayar = `// Kendi kendine PID ayarı (twiddle): robot her deneme turunda ortalama hatayı ölçer,
-// kazancı biraz değiştirir; hata azaldıysa değişikliği tutar, azalmadıysa geri alır.
+ROBOT2_CODE.ayar = `// Kendi kendine PID ayarı (twiddle): robot her turda ortalama hatayı ölçer, bir kazancı biraz
+// değiştirir; hata azaldıysa değişikliği tutar, azalmadıysa eski değere döner.
 ${MOTORS}${ARRAY}
 const int HIZ = 130;
 float K[] = {18, 0};                    // KP, KD: bilerek kötü başlangıç
-float dK[] = {20, 200};                  // ilk adımlar
+float dK[] = {20, 200};                 // ilk adımlar
 float onceki = 0;
 float enIyi = 1000000;
-int hangi = 0;                          // şu an denenen kazanç
-int asama = 0;                          // 0 artır, 1 azalt
+int hangi = 1;                          // şu an denenen kazanç (0 KP, 1 KD)
+float eski = 0;                         // o kazancın denemeden önceki değeri
+int asama = -1;                         // −1 ilk tur (yalnız ölç), 0 artır, 1 azalt
 
-const unsigned long SURE = 7000;        // bir deneme (ms)
-unsigned long basla;
+unsigned long basla;                    // turun başladığı an
 float kare = 0;
 long adet = 0;
 
@@ -806,22 +806,28 @@ void setup() {
   basla = millis();
 }
 
+void siradaki() {                       // öbür kazanca geç: değerini sakla, bir adım artır
+  hangi = 1 - hangi; asama = 0;
+  eski = K[hangi];
+  K[hangi] = eski + dK[hangi];
+}
+
 void degerlendir(float hata) {
   Serial.print("KP="); Serial.print(K[0], 1); Serial.print(" KD="); Serial.print(K[1], 0);
   Serial.print(" hata="); Serial.println(hata, 3);
-  if (hata < enIyi) {                   // işe yaradı: tut, adımı büyüt, öbür kazanca geç
-    enIyi = hata;
+  bool iyi = hata < enIyi;
+  if (iyi) enIyi = hata;
+  if (asama < 0) siradaki();            // ilk tur: karşılaştırılacak hata belli oldu
+  else if (iyi) {                       // işe yaradı: tut, adımı büyüt
     dK[hangi] *= 1.3;
-    hangi = 1 - hangi; asama = 0;
-    K[hangi] += dK[hangi];
-  } else if (asama == 0) {              // artırmak yaramadı: azaltmayı dene
-    K[hangi] = max(K[hangi] - 2 * dK[hangi], 0.0);
+    siradaki();
+  } else if (asama == 0 && eski > 0) {  // artırmak yaramadı: azaltmayı dene
+    K[hangi] = max(eski - dK[hangi], 0.0);
     asama = 1;
   } else {                              // ikisi de yaramadı: eski değere dön, adımı küçült
-    K[hangi] += dK[hangi];
+    K[hangi] = eski;
     dK[hangi] *= 0.5;
-    hangi = 1 - hangi; asama = 0;
-    K[hangi] += dK[hangi];
+    siradaki();
   }
 }
 
@@ -833,12 +839,14 @@ void loop() {
   onceki = konum;
   int duz = constrain(K[0] * konum + K[1] * d, -170, 170);
   motorlar(HIZ + duz, HIZ - duz);
-  if (millis() - basla >= SURE) {
+  // başlangıç şeridi: bir tur bitti. Her deneme aynı virajları görür, hatalar karşılaştırılabilir
+  unsigned long sure = millis() - basla;
+  if ((siyah >= 4 && sure > 3000) || sure > 25000) {
     degerlendir(kare / adet);
     kare = 0; adet = 0;
     basla = millis();
   }
-  delay(4);
+  delay(10);                            // D için ölçümler eşit aralıklı olsun
 }
 `;
 
@@ -1035,13 +1043,13 @@ export const ROBOT2_PROJECTS = [
 const M = (lvl, desc, lesson) => ({ lvl, desc, lesson });
 export const ROBOT2_META = {
   'Düz gitme: iki motoru enkoderle eşitle': M(2, 'Sağ motorun sargı direnci %60 yüksek olduğu için araba sağa çeker. İki FC-03 enkoderin sayım farkı PWM düzeltmesine çevrilir ve robot 36 cm’lik koridorda duvara değmeden 3 m gider.', 'l20-odometri'),
-  'Yamuk hız profili: 200 cm’de tam dur': M(3, 'Hız önce artar, sabit kalır, sonra kalan yola göre v = √(2·a·x) ile azalır. Cilalı zeminde ani kalkış tekerleği kaydırıp enkoder ölçümünü bozar; yamuk profil 200 cm’de 2,5 cm’den az hatayla durur.', 'l20-hiz'),
+  'Yamuk hız profili: 200 cm’de tam dur': M(3, 'Hız önce artar, sabit kalır, sonra kalan yola göre v = √(2·a·x) ile azalır. PWM kısılınca robot hemen durmaz, sürtünmeyle yavaşlar; yamuk profil bu yolu önceden ayırır ve 200 cm’de 2,5 cm’den az hatayla durur.', 'l20-profil'),
   'Kalemli robot: komut listesiyle ev çiz': M(2, 'İleri, dön ve kalem komutlarından oluşan bir liste evi çizer. Enkoder yolu, MPU6050 açıyı ölçer; servo kalemi iki tekerleğin tam ortasında indirip kaldırır.', 'l20-odometri'),
   'Masa kenarı robotu: düşmeden temizle': M(1, 'Ön köşelerdeki iki TCRT5000 aşağı bakar. Altında masa kalmayınca yansıma kesilir: robot geri çekilir, boşluğun tersine döner ve masayı düşmeden süpürür.', 'l20-engel'),
   'Trafik ışığına uyan robot': M(2, 'Çizgiyi iki TCRT5000 ile izler, zemindeki ışıklı panelin rengini TCS34725 ile okur. Ham değer yerine kırmızı ve yeşilin toplam içindeki payına bakar; kırmızıda bekler, yeşilde sürer.', 'l12-robot'),
-  'Duvar izleyen robot: PD ile 20 cm': M(2, 'Sağdaki ultrasonik sensörle duvara 20 cm uzaklığı PD ile korur. Duvar bitince dış köşeyi kavisle döner, önü kapanınca içe döner; L biçimli adanın çevresini dolaşır.', 'l20-pid'),
+  'Duvar izleyen robot: PD ile 20 cm': M(2, 'Sağdaki ultrasonik sensörle duvara 20 cm uzaklığı PD ile korur. Duvar bitince dış köşeyi kavisle döner, önü kapanınca içe döner; L biçimli adanın çevresini dolaşır.', 'l20-duvar'),
   'Depo robotu: istasyon say ve sipariş taşı': M(2, "5'li dizi hem çizgiyi hem de enine şeritleri görür. Robot şeritleri sayarak hangi istasyonda olduğunu bilir ve sipariş listesine göre 3, 1 ve 4 numaralı istasyonlarda durup korna çalar.", 'l20-labirent'),
-  'Izgarada koordinata giden robot': M(3, 'Çizgiler yol, kavşaklar koordinattır. Robot kavşak sayarak (x, y) konumunu ve yönünü tutar; üç hedefi sırayla gezip (0,0) noktasına döner.', 'l20-labirent'),
+  'Izgarada koordinata giden robot': M(3, 'Çizgiler yol, kavşaklar koordinattır. Robot kavşak sayarak (x, y) konumunu ve yönünü tutar; üç hedefi sırayla gezip (0,0) noktasına döner.', 'l20-izgara'),
   'Ringi boşaltan robot: kutuları it': M(2, 'Robot yerinde döner; ultrasonik koninin kutuyu gördüğü sürenin yarısı kadar geri dönerek kutuyu ortalar, çizgiye kadar iter ve merkeze geri gelir. Altı kutuyu da ringden çıkarır.', 'l20-engel'),
   'İtfaiye robotu: mumu bul ve söndür': M(3, 'İki alev sensörünün farkı yönü, büyüğü yakınlığı söyler. Robot odayı gezer, alevi görünce ona döner, yaklaşıp durur ve röleyle açılan 12 V fanla mumu söndürür.', 'l20-isik'),
   'Saf takip: çizgisiz rotayı izle': M(3, 'Yerde sensörün göreceği bir çizgi yoktur. Robot konumunu enkoder ve jiroskopla hesaplar, rotada 22 cm ilerideki noktayı seçip oraya giden yayı sürer (pure pursuit).', 'l20-odometri'),

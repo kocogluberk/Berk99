@@ -282,7 +282,8 @@ export function buildLab(tr, { tier = 'high', floorY = -0.3, home = false, desk 
     const panelMat = mk(new THREE.MeshStandardMaterial({ color: 0xf4f6f8, emissive: 0xffffff, emissiveIntensity: 2.2, roughness: 0.4 }));
     const nx = Math.max(2, Math.round((R.x * 2) / 240));
     const nz = Math.max(2, Math.round((R.z * 2) / 240));
-    panels = new THREE.InstancedMesh(new THREE.BoxGeometry(60, 1.2, 60), panelMat, nx * nz);
+    // yalnız aşağı bakan yüz: kamera tavandan yüksekteyken (üstten görünüm) sahneyi örtmesin
+    panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(60, 60).rotateX(Math.PI / 2), panelMat, nx * nz);
     let k = 0;
     for (let i = 0; i < nx; i++) {
       for (let j = 0; j < nz; j++) {

@@ -1,6 +1,7 @@
 // Drone görevleri: Arduino-benzeri C koduyla otonom uçuş (mevcut CInterp yorumlayıcısı, sanal uçuş kartı).
 // Kullanıcı koordinatları: X doğu, Y kuzey (m), yükseklik h (m, kalkış noktasına göre).
 // Engelleyici çağrılar (kalkis, git, ileri, don, in, bekle) drone işi bitirene kadar programı bekletir.
+import { yuzde } from './ek.js';
 import { parseC } from '../mcu/cparser.js';
 import { CInterp, cFormat } from '../mcu/cinterp.js';
 import { CodeError } from '../mcu/lexer.js';
@@ -221,7 +222,8 @@ void loop() {}
       const cover = [[10, 0], [10, 10], [0, 10]].every(([x, y]) => pts.some((p) => Math.hypot(p.X - x, p.Y - y) < 1.5));
       // GPS ±1 m: konum tutmanın gürültü tabanı ~0,3 m; bu payın üstündeki sapma puan kaybettirir
       const score = cover ? Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, avg - 0.3) * 70))) : 0;
-      return { ok: cover && avg < 0.6, score, text: `Ortalama sapma ${avg.toFixed(2)} m${cover ? '' : ', köşelere varılmadı'}` };
+      const home = !run.fc.armed && run.body.onGround && Math.hypot(run.body.pos[0], run.body.pos[2]) < 3;
+      return { ok: cover && avg < 0.6 && home, score: home ? score : Math.min(score, 40), text: `Ortalama sapma ${avg.toFixed(2)} m${cover ? '' : ', köşelere varılmadı'}${home ? '' : '; başladığın yere inilmedi'}` };
     },
   },
   ruzgar: {
@@ -748,11 +750,11 @@ void loop() {}
       const home = Math.hypot(run.body.pos[0], run.body.pos[2]);
       const total = nearestOnPath(this.path, 0, 0).total;
       const cov = H ? H.cells.size / Math.ceil(total) : 0;
-      if (cov < 0.9) return { ok: false, score: 0, text: `Hattın %${Math.round(cov * 100)}’i izlendi (en az %90).` };
+      if (cov < 0.9) return { ok: false, score: 0, text: `Hattın ${yuzde(cov * 100)} izlendi (en az %90).` };
       const rms = Math.sqrt(H.sq / Math.max(1, H.n));
       const ok = landed && home < 3;
       const score = Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, rms - 0.6) * 30 - (1 - cov) * 100 - (ok ? 0 : 30))));
-      return { ok, score, text: `Hattın %${Math.round(cov * 100)}’i izlendi, sapma ${rms.toFixed(2)} m${ok ? '' : '; eve inilmedi'}` };
+      return { ok, score, text: `Hattın ${yuzde(cov * 100)} izlendi, sapma ${rms.toFixed(2)} m${ok ? '' : '; eve inilmedi'}` };
     },
   },
   kule: {
@@ -881,7 +883,7 @@ void loop() {}
       const rms = Math.sqrt(cells.reduce((s, a) => s + (a - 3) * (a - 3), 0) / cells.length);
       const ok = landed && d < 2 && frac >= 0.75;
       const score = Math.round(Math.max(0, Math.min(100, 100 - Math.max(0, 0.9 - frac) * 150 - Math.max(0, rms - 1) * 10 - (landed && d < 2 ? 0 : 40))));
-      return { ok, score, text: `Yolun %${Math.round(frac * 100)}’i 1,5–4,5 m bandında, AGL sapması ${rms.toFixed(2)} m${landed && d < 2 ? '' : '; pistin üstüne inilmedi'}` };
+      return { ok, score, text: `Yolun ${yuzde(frac * 100)} 1,5–4,5 m bandında, AGL sapması ${rms.toFixed(2)} m${landed && d < 2 ? '' : '; pistin üstüne inilmedi'}` };
     },
   },
   orman: {

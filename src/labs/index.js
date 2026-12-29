@@ -18,6 +18,7 @@
 import { META, PROJECTS } from '../projects.js';
 import { LESSONS } from '../lessons/index.js';
 import { PROJECTS as SMPS } from '../presets-smps.js';
+import { PROJECTS as DRONE2 } from '../presets-drone2.js';
 
 const G = {
   a: ['Temel', 'Breadboard', 'Arduino', 'Raspberry Pi'],
@@ -36,6 +37,7 @@ const FILES = {
   'prj-e': () => import('./prj-e.js'),
   'prj-u': () => import('./prj-u.js'),
   'prj-s': () => import('./prj-s.js'),
+  'prj-g': () => import('./prj-g.js'),
   'les-a': () => import('./les-a.js'),
   'les-b': () => import('./les-b.js'),
   'les-c': () => import('./les-c.js'),
@@ -46,7 +48,8 @@ const FILES = {
 };
 /** Projenin / dersin föy dosyası */
 const IN_S = new Set(SMPS.map((p) => p.name)); // anahtarlamalı kaynak entegreleri: iki gruba dağılır, föyleri bir dosyada
-export const projectBatch = (p) => IN_S.has(p.name) ? 'prj-s' : `prj-${Object.keys(G).find((k) => G[k].includes(p.group)) || 'u'}`;
+const IN_G = new Set(DRONE2.map((p) => p.name)); // drone masa projeleri (presets-drone2.js)
+export const projectBatch = (p) => IN_S.has(p.name) ? 'prj-s' : IN_G.has(p.name) ? 'prj-g' : `prj-${Object.keys(G).find((k) => G[k].includes(p.group)) || 'u'}`;
 /** Seviye 20 ve 21'e sonradan eklenen dersler ayrı dosyada */
 const LATE = {
   'les-f': ['l20-duvar', 'l20-profil', 'l20-izgara', 'l20-durum', 'l20-rota', 'l20-fare', 'l20-twiddle'],

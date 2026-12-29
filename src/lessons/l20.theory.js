@@ -4,7 +4,7 @@ import { BODY, G, motorCurve } from '../robot/physics.js';
 import { BAL } from '../robot/balance.js';
 import { SUMO } from '../robot/sumo.js';
 import { sketch, sym, ARROW_DEF, plot } from './kit.js';
-import { toRad, TT, VBAT, L298_RSW, R_LOOP, KE_OUT, KT_OUT, WHEEL_R, TRACK, I_CRUISE, PWM_START, speedAt, pwmFor, S6_SONAR, L7_D, P12_HALF, P12_TAN, P12_D, P12_CUT, ldrOhm, adcOf, H16_TARGET } from './l20.js';
+import { toRad, TT, VBAT, L298_RSW, R_LOOP, KE_OUT, KT_OUT, WHEEL_R, TRACK, I_CRUISE, PWM_START, speedAt, pwmFor, S6_SONAR, L7_D, P12_HALF, P12_TAN, P12_D, P12_CUT, ldrOhm, adcOf, H16_TARGET, OLC, D17, D17_VC, D17_T, wn17, zeta17, D18, brake18, time18, lead18, grip18, D19, manh19 } from './l20.js';
 
 const ttCurve = plot({
   series: [
@@ -592,6 +592,99 @@ const P12_GAP2 = 50;
 
 const P12_TURN13 = (90 * P12_B_REAL) / P12_B_EFF;
 
+// ------------------------------------------------------------------ 20.17–20.23: ortak
+
+/** Simülasyonda kaydedilmiş robot izleri (cm; [x, z], z aşağı). Üç cm'den büyük sapma tests/lessons-l20b.test.js'te hata verir. */
+export const IZ = {
+  ada600: [[-25, 77], [-50, 74], [-71, 75], [-80, 73], [-90, 68], [-97, 59], [-98, 53], [-97, 44], [-94, 39], [-87, 33], [-84, 25], [-84, 16], [-88, -19], [-85, -50], [-83, -60], [-79, -66], [-75, -71], [-69, -74], [-63, -76], [-52, -74], [-43, -65], [-37, -64], [5, -68], [36, -65], [84, -66], [95, -62], [103, -55], [106, -46], [106, -38], [102, -30], [96, -24], [94, -16], [94, -5], [98, 16], [96, 30], [93, 36], [88, 41], [82, 45], [76, 46], [66, 44], [53, 33], [47, 31], [39, 33], [35, 38], [31, 46], [30, 66], [28, 75], [23, 82], [15, 87], [7, 88], [1, 86], [-3, 83], [-7, 76], [-11, 74]],
+};
+
+/** Pistin üstten görünüşü: duvarlar, çizgiler ve kaydedilmiş izler. Koordinatlar cm. */
+function pistFig({ size, walls = [], lines = [], path, trails = [], marks = [], labels = [], w = 380 }) {
+  const k = (w - 8) / size.w;
+  const X = (x) => +(4 + (x + size.w / 2) * k).toFixed(1);
+  const Z = (z) => +(4 + (z + size.h / 2) * k).toFixed(1);
+  const poly = (pts) => pts.map(([x, z], i) => `${i ? 'L' : 'M'}${X(x)} ${Z(z)}`).join(' ');
+  let s = '';
+  if (walls.length) s += `<path class="sk-s" d="${walls.map((q) => `M${X(q[0])} ${Z(q[1])} L${X(q[2])} ${Z(q[3])}`).join(' ')}"/>`;
+  for (const l of lines) s += `<path class="sk-s" style="opacity:.45" d="${poly(l.pts)}${l.closed ? ' Z' : ''}"/>`;
+  if (path) s += `<path class="sk-s" stroke-dasharray="5 4" style="opacity:.7" d="${poly(path)}"/>`;
+  trails.forEach((t, i) => {
+    const col = t.color || ['#38bdf8', '#f59e0b', '#22c55e'][i % 3];
+    s += `<path class="fig-line" data-s="${i}" style="stroke:${col}" d="${poly(t.pts)}"/>`;
+  });
+  for (const [x, z, r = 3] of marks) s += `<circle class="sk-d" cx="${X(x)}" cy="${Z(z)}" r="${r}"/>`;
+  for (const [x, z, txt, anchor = 'middle'] of labels) s += T(X(x), Z(z), txt, 'sk-t', anchor);
+  return sketch(s, w, Math.round(size.h * k + 8));
+}
+
+// --- 20.17 duvar izleme
+const n1 = (v) => fmt(v, 1);
+const D17_K = (speedAt(160) - speedAt(120)) / 40; // PWM başına hız (cm/s)
+const D17_C = (2 * D17_K) / TRACK;
+const D17_W = wn17(D17.KP);
+const D17_PER = (2 * Math.PI) / D17_W;
+const D17_KDS = (0.5 * 2 * D17_W * 10) / (D17_VC * D17_T); // ζ = 0,5 için KD
+// üst duvar boyunca sağ sonar (x, okunan cm): KD = 0, 90, 600 ile kaydedildi
+export const D17_IZ = {
+  0: [[0, 15.6], [2, 14.6], [4, 13.6], [6, 12.9], [8, 12.4], [10, 12.2], [12, 12.3], [14, 12.6], [16, 13.2], [18, 13.9], [20, 14.8], [22, 15.9], [24, 17.2], [26, 18.6], [28, 20.1], [30, 21.6], [31, 23.2], [33, 24.7], [35, 26.1], [37, 27.5], [39, 28.7], [41, 29.7], [43, 30.5], [45, 31.1], [47, 31.5], [50, 31.6], [52, 31.5], [54, 31.1], [56, 30.5], [58, 29.7], [60, 28.6]],
+  90: [[2, 16.6], [4, 17.4], [6, 18.3], [8, 19.3], [10, 20.3], [12, 21.4], [15, 22.4], [17, 23.5], [19, 24.5], [21, 25.4], [23, 26.3], [25, 27], [28, 27.6], [30, 28], [32, 28.3], [35, 28.3], [37, 28.2], [39, 28], [41, 27.5], [44, 26.8], [46, 26], [48, 24.9], [50, 23.8], [51, 22.4], [53, 21], [55, 19.4], [56, 17.7], [58, 16], [59, 14.5]],
+  600: [[0, 21.4], [3, 21.5], [5, 21.6], [7, 21.7], [10, 21.6], [12, 21.5], [14, 21.4], [17, 21.2], [19, 21], [22, 20.8], [24, 20.5], [26, 20.2], [29, 20], [31, 19.7], [34, 19.5], [36, 19.3], [38, 19.1], [41, 18.9], [43, 18.8], [46, 18.8], [48, 18.7], [50, 18.7], [53, 18.7], [55, 18.8], [58, 18.9]],
+};
+const D17_MEASP = 2 * (OLC.duvar.tepe - OLC.duvar.dip); // KD = 0 izinde dipten tepeye yarım dalga
+const D17_PERV = D17_PER * Math.sqrt(speedAt(D17.HIZ) / OLC.duvar.vDalga); // gerçek ortalama hızla hesaplanan periyot
+const D17_S = 27; // örnek 1: okunan uzaklık
+const D17_SP = 26; // önceki okuma
+const d17u = (kd) => D17.KP * (D17_S - D17.HEDEF) + (kd * (D17_S - D17_SP)) / 10;
+
+// --- 20.18 yamuk profil
+const D18_X = brake18(D18.VMAX, D18.IVME);
+const D18_TA = D18.VMAX / D18.IVME;
+const D18_TT = time18(D18.YOL, D18.VMAX, D18.IVME);
+const D18_G = grip18(D18.MU);
+const D18_GF = (D18.MU * BODY.driveShare + BODY.Crr) * G * 100; // kilitli tekerlekle yavaşlama (cm/s²)
+const D18_FF = D18.KS + D18.KV * D18.VMAX;
+const D18_NEED = pwmFor(D18.VMAX);
+const D18_VK = Math.sqrt(2 * 60 * 5); // örnek: 5 cm kala, a = 60 cm/s²
+// [t (s), hız (cm/s)] kayıtları: ilk çözümle (İVME 45, KS 45) gövde hızı ve profilsiz kalkışta tekerlek/gövde hızı
+export const D18_IZ = {
+  v45: [[0, 0], [0.16, 0], [0.32, 6.7], [0.48, 24.8], [0.64, 37.5], [0.8, 44.5], [0.96, 48.9], [1.12, 49.4], [1.28, 47.1], [1.44, 44.4], [1.6, 42.3], [1.76, 41.3], [1.92, 41.1], [2.24, 41.7], [2.56, 41.9], [3.2, 41.8], [3.84, 41.8], [4.48, 41.9], [4.8, 41.7], [4.96, 36.6], [5.12, 26], [5.28, 11.7], [5.44, 0], [5.76, 0]],
+  teker: [[0, 0], [0.04, 21.8], [0.08, 33.2], [0.12, 38.3], [0.16, 40.9], [0.2, 43.8], [0.24, 48.2], [0.28, 51.2], [0.32, 53.2]],
+  govde: [[0, 0], [0.04, 8.7], [0.08, 17.6], [0.12, 26.4], [0.16, 35.3], [0.2, 43], [0.24, 47.6], [0.28, 50.8], [0.32, 52.9]],
+};
+const D18_SLIP = D18_IZ.teker.reduce((s, [, v], i) => s + (v - D18_IZ.govde[i][1]) * 0.04, 0); // kalkışta kayma yolu (cm)
+const trapFig = (() => {
+  const [x0, x1, x2, x3, y0, y1] = [46, 106, 296, 356, 112, 34];
+  return sketch(
+    ARROW_DEF +
+      `<path class="sk-s" style="opacity:.35" d="M${x1} ${y0} V${y1} M${x2} ${y0} V${y1}"/>` +
+      ln([[x0, y0], [x1, y1], [x2, y1], [x3, y0]]) + sym.arrow(x0, y0, 374, y0) + sym.arrow(x0, y0, x0, 14) +
+      T(24, 22, 'hız') + T(366, 126, 't') + T(26, y1 + 4, 'v') +
+      T((x0 + x1) / 2 + 12, 100, 'v²/2a') + T((x1 + x2) / 2, 78, 'sabit hızla gidilen yol') + T((x2 + x3) / 2 - 12, 100, 'v²/2a') +
+      T((x0 + x1) / 2, 128, 'v/a') + T((x1 + x2) / 2, 128, 'D/v − v/a') + T((x2 + x3) / 2, 128, 'v/a'),
+    380, 136,
+  );
+})();
+
+// --- 20.19 ızgara
+IZ.izgara = [[-102, 60], [42, 59], [40, 48], [40, 18], [28, 20], [-6, 21], [-23, 20], [-41, 21], [-42, 19], [-40, 12], [-39, -25], [-40, -44], [-39, -61], [-9, -60], [6, -59], [24, -61], [45, -59], [62, -61], [81, -58], [82, -57], [80, -48], [80, -18], [69, -20], [17, -20], [-5, -21], [-22, -19], [-44, -21], [-63, -19], [-82, -22], [-80, -13], [-79, 24], [-80, 43], [-79, 61]];
+const D19_V = speedAt(D19.HIZ);
+const D19_EDGES = D19.HEDEF.reduce((s, h, i, a) => s + manh19(h, i ? a[i - 1] : [0, 0]), 0);
+const D19_TURN = 7; // görevdeki 90° dönüş sayısı
+const D19_SUM = 0.8 + D19_EDGES * OLC.izgara.blok + D19_TURN * OLC.izgara.donus + 3 * 0.6;
+const D19_CEV = 0.8 + 14 * OLC.izgara.blok + 3 * OLC.izgara.donus + 3 * 0.6;
+const gridLines = [...[0, 1, 2, 3].map((r) => ({ pts: [[r ? -80 : -104, 60 - 40 * r], [80, 60 - 40 * r]] })), ...[0, 1, 2, 3, 4].map((c) => ({ pts: [[-80 + 40 * c, 60], [-80 + 40 * c, -60]] }))];
+const compassFig = (() => {
+  const [cx, cy, r] = [190, 74, 40];
+  return sketch(
+    ARROW_DEF +
+      sym.arrow(cx, cy - 8, cx, cy - r) + sym.arrow(cx + 8, cy, cx + r, cy) + sym.arrow(cx, cy + 8, cx, cy + r) + sym.arrow(cx - 8, cy, cx - r, cy) +
+      T(cx, cy - r - 8, '0 kuzey: y++') + TL(cx + r + 8, cy + 4, '1 doğu: x++') + T(cx, cy + r + 15, '2 güney: y−−') + sym.text(cx - r - 8, cy + 4, '3 batı: x−−', 'sk-t', 'end') +
+      TL(280, 26, 'sağa: +1') + TL(280, 126, 'sola: +3'),
+    380, 136,
+  );
+})();
+
 export const THEORY = {
   'l20-motor': [
       { h: 'Neden önemli?' },
@@ -1121,5 +1214,147 @@ motorlar(pi(vSol, iSol), pi(vSag, iSag));` },
       { list: [`Rampanın eğimi (≈ ${fmt(toDeg(H16_ANGLE), 1)}°), yerçekimi bileşeni, motorun geri EMF’si ve tekerlek kayması modellenir; Örnek 2’deki hesap simülatörün motor modelinden gelir.`, 'Pil gerilimi sabittir. Gerçekte pil boşaldıkça açık çevrim hız düşer; kapalı çevrim bunu da kendiliğinden karşılar.', 'Enkoder kenarları temizdir ve iki motor özdeştir; gerçekte iki tekerin aynı PWM’de farklı hız vermesi, ayrı PI kullanmanın asıl nedenidir.', 'Simülatörün C yorumlayıcısı `int` değişkene atanan değeri Uno’daki gibi 16 bite kırpar (32 767’den sonra eksiye döner), ama ifadenin ara sonuçlarını (ör. `a * b` çarpımını) taşırmadan hesaplar. Gerçek Uno’da ara sonuç da taşar. Sayaçların ve büyük çarpımların `long` olması bu yüzden önemlidir.'] },
       { recap: ['Açık çevrim komutu verir ama sonucu ölçmez: yük, eğim ve pil değişince hız kayar.', 'Hız = kenar × adım / süre. Kısa pencerede ölçüm basamaklıdır; süzgeç yumuşatır, pencereyi uzatmak geciktirir.', 'İleri besleme tahmini verir, P anında tepki verir, I kalıcı hatayı siler.', 'İntegral sınırlanmazsa tepeden sonra fazla birikim robotu hızlandırır (sarma).', 'Her tekere ayrı döngü: hızlar eşit kalır, robot düz gider.'] },
       { check: [{ q: 'Pencereyi 100 ms’den 200 ms’ye çıkarırsan hız çözünürlüğü ve tepki nasıl değişir?', a: `Kenar başına basamak yarıya iner (≈ ${fmt(H16_RES / 2, 1)} cm/s), ölçüm pürüzsüzleşir. Ama denetleyici saniyede 5 kez karar verir; yokuşa girişte tepkisi gecikir.` }, { q: 'İnişte robot hedeften hızlı gidiyor. PI çıkışı ne yapar?', a: 'Hata eksi olur; P hemen PWM’i düşürür, I azalmaya başlar. Yetmezse çıkış eksiye geçer ve motor ters yönde sürülerek frenler.' }, { q: 'İleri beslemeyi (taban PWM) 0 yaparsan robot yine hedefe ulaşır mı?', a: 'Evet, ama geç. Gereken PWM’in tamamını I teriminin biriktirmesi gerekir; kalkış yavaşlar ve integral sınıra daha çok yaklaşır.' }, { q: 'Ölçülen hız tam hedefte ve integral 3. P ve I terimleri kaç PWM verir?', a: `P = ${H16_KP} · 0 = 0, I = ${H16_KI} · 3 = ${H16_KI * 3}. Hata sıfırken çıkışı ayakta tutan I terimidir.` }] },
+    ],
+  'l20-duvar': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Karanlık bir koridorda elini duvara sürterek yürürsün: duvar uzaklaşınca yaklaşır, elin sıkışınca uzaklaşırsın. Robot süpürge duvar diplerini, depo robotu raf aralarını, tünel denetim aracı borunun kenarını böyle izler. Haritaya, çizgiye ve GPS’e gerek yoktur; tek bir yan mesafe sensörü yeter.' },
+      { h: 'Hata ve motor farkı' },
+      { p: `Sağa bakan sonar duvara uzaklığı ölçer. İstediğimiz **${D17.HEDEF} cm**. Aradaki farka **hata** deriz: hata = ölçülen − ${D17.HEDEF}. Hata artıysa robot duvardan uzaktır, sağa dönmelidir. Hata eksiyse çok yakındır, sola dönmelidir. İki tekerin PWM’ini zıt yönde değiştirerek döneriz: \`motorlar(HIZ + duz, HIZ − duz)\`. duz artıysa sol teker hızlanır, robot sağa kıvrılır.` },
+      { p: `Sonar merkezde değil, robotun **${D17.YAN} cm** sağındadır. Bu yüzden okuma ${D17.HEDEF} iken robotun merkezi duvardan ${D17.HEDEF + D17.YAN} cm uzaktadır. Hedefi seçerken gövdenin yarıçapını (9 cm) hesaba kat: 20 cm’lik okumada gövde ile duvar arasında ${D17.HEDEF + D17.YAN - 9} cm kalır.` },
+      { h: 'Üç durum' },
+      { fig: pistFig({ size: { w: 230, h: 190 }, walls: [[-60, -40, 70, -40], [70, -40, 70, 10], [70, 10, 10, 10], [10, 10, 10, 50], [10, 50, -60, 50], [-60, 50, -60, -40]], trails: [{ pts: IZ.ada600 }], marks: [[-25, 77]], labels: [[-25, 91, 'başlangıç'], [12, -78, 'düz duvar: PD'], [92, -72, 'dış köşe'], [84, 62, 'iç köşe'], [0, -10, 'ada']] }), caption: 'Robotun KD = 600 ile çizdiği gerçek iz (simülasyon kaydı). Ada hep sağdadır, tur saat yönündedir. Beş dış köşe ve bir iç köşe vardır.' },
+      { p: 'Tek bir PD formülü adayı dolaşmaya yetmez. Yan sensör öndeki duvarı görmez, duvar bitince de “80 cm uzaktasın” gibi yanıltıcı bir hata verir. Bu yüzden önce **hangi durumda olduğuna** karar veririz, sonra o durumun kuralını uygularız.' },
+      { table: { head: ['Durum', 'Koşul', 'Hareket', 'Neden'], rows: [['İç köşe', `\`on < ${D17.ON}\``, 'yerinde sola dön', 'önü kapalı; ilerlersen çarparsın'], ['Dış köşe', `\`sag > ${D17.SAG}\``, 'sağa kavis: (165, 72)', 'duvar bitti; köşenin çevresinden dolan'], ['Düz duvar', 'ikisi de değil', 'PD ile izle', 'duvar yanda, hata küçük']] } },
+      { p: `Sıra önemlidir. \`if / else if\` zincirinde yalnız ilk doğru dal çalışır. Robot hem köşeye yaklaşıyor hem duvarı kaybetmişse önce çarpmayı önlemelisin; bu yüzden ön sonar en üsttedir. Eşik neden ${D17.ON}? Ön sonar merkezin 7 cm önündedir: robot, merkezi duvara ${D17.ON + 7} cm kala fren yapar. Dönüşe başlayana dek birkaç cm daha kayar ve yeni duvar, sağında hedefe yakın bir uzaklıkta kalır.` },
+      { p: `Dış köşe kavisinde sağ tekere 72 verilir. Bu değer motorun kalkış eşiğinin (≈ ${fmt(PWM_START, 0)}) altındadır: teker hemen durmaz, dönerken yavaşlar. Kavis bu yüzden sabit yarıçaplı değildir; köşenin başında geniştir, sonuna doğru daralır.` },
+      { h: 'Kod' },
+      { code: `if (on < 26) {                      // 1) iç köşe
+  motorlar(-120, 120);
+  onceki = 0;
+} else if (sag > 45) {              // 2) dış köşe
+  motorlar(165, 72);
+  onceki = 0;
+} else {                            // 3) düz duvar
+  float hata = sag - HEDEF;
+  float turev = hata - onceki;
+  onceki = hata;
+  int duz = constrain(KP * hata + KD * turev / 10, -55, 55);
+  motorlar(HIZ + duz, HIZ - duz);
+}` },
+      { list: ['`onceki = 0`: `onceki` yalnız üçüncü dalda güncellenir. Köşe dönülürken eski değerde kalırdı ve çıkışta alınan fark artık “bir döngüdeki değişim” olmazdı. Sıfırlamak bu bayat değeri atar.', '`turev = hata - onceki`: bir döngüdeki değişim (cm/döngü). Eksi ise robot duvara yaklaşıyordur; D terimi dönüşü gevşetir.', `\`constrain(…, -55, 55)\`: çıkış sınırı. ${D17.HIZ} + 55 = ${D17.HIZ + 55} ve ${D17.HIZ} − 55 = ${D17.HIZ - 55}. Sınır olmasa büyük hata bir tekeri geri döndürür, robot yerinde savrulur.`] },
+      { h: 'P neden tek başına salınır?' },
+      { p: 'Robotun duvarla yaptığı küçük açıya ψ (psi) diyelim. Robot duvara doğru bakıyorsa hata v·ψ hızıyla azalır: hatanın değişim hızı −v·ψ olur. Tekerlerin hız farkı da ψ’yi değiştirir: dönüş hızı c · duz’dur. Burada c, 1 PWM’lik düzeltmenin kaç rad/s dönüş ürettiğini söyler.' },
+      { formula: 'e″ = −v · c · duz &nbsp;&nbsp; c = 2k / b', where: `e: hata (cm), v: ilerleme hızı (cm/s), k: PWM başına hız ≈ ${fmt(D17_K, 2)} cm/s, b: tekerlek açıklığı ${TRACK} cm; c ≈ ${fmt(D17_C, 3)} rad/s / PWM` },
+      { p: 'duz = KP · e koyarsan e″ = −(v·c·KP) · e çıkar. Bu, yaya asılı kütlenin denklemidir: ivme hep hatanın tersine ve onunla orantılı. Yay gibi, robot da hedefi geçer, geri döner, yine geçer. Denklemde salınımı söndüren hiçbir terim yoktur. Açısal hız ve periyot:' },
+      { formula: 'ω = √(v · c · KP) &nbsp;&nbsp; T = 2π / ω', where: `KP = ${D17.KP} için ω ≈ ${fmt(D17_W, 2)} rad/s, T ≈ ${fmt(D17_PER, 2)} s` },
+      { h: 'D sönümü nereden getirir?' },
+      { p: `duz’a hatanın değişim hızıyla orantılı bir terim eklersen denklem e″ = −v·c·(KP·e + KD’·e′) olur. e′ terimi amortisör gibi çalışır. Koddaki KD “döngü başına değişim” ile çarpıldığı için saniyeye çevirmek gerekir: KD’ = (KD / 10) · T_d. T_d döngü süresidir: \`delay(15)\` ile iki sonarın yankı beklemesi, toplam ≈ ${fmt(D17_T * 1000, 0)} ms. **Sönüm oranı** ζ (zeta) şudur:` },
+      { formula: 'ζ = KD’ · v · c / (2 · ω)', where: 'ζ = 0: hiç sönmez; ζ ≈ 0,5–0,7: bir iki dalgada oturur; ζ > 1: salınmadan, yavaşça oturur' },
+      { fig: plot({ series: [{ pts: D17_IZ[0], label: 'KD = 0', color: '#f472b6' }, { pts: D17_IZ[90], label: 'KD = 90', color: '#f59e0b' }, { pts: D17_IZ[600], label: 'KD = 600', color: '#22c55e' }], x0: 0, x1: 60, y0: 8, y1: 40, xlabel: 'üst duvar boyunca yol (cm)', ylabel: 'sağ sonar (cm)', hlines: [{ y: 20, label: 'hedef 20' }] }), caption: 'Üst duvarın düz bölümünde kaydedilen uzaklık. KD = 0 ve 90’da dalga bir uçtan öbürüne gider; KD = 600’de 20 cm’nin çevresinde kalır.' },
+      { table: { head: ['KD (KP = 5)', 'ζ (hesap)', 'ölçülen sapma, RMS'], rows: Object.entries(OLC.duvar.rms).map(([kd, r]) => [kd, fmt(zeta17(5, +kd), 2), `${n1(r)} cm`]) } },
+      { p: `Tabloda iki şeye bak. KD = 90’ın sönümü yalnız ${fmt(zeta17(5, 90), 2)}’dir; görev biter ama robot yalpalar. KD = 850’de hesaplanan sönüm daha yüksektir, oysa ölçülen sapma büyümüştür. Hesap burada bir şeyi unutuyor: sonar **tam sayı** cm okur. 1 cm’lik basamak KD = 850 ile 85 PWM’lik bir darbe demektir ve çıkış her basamakta ±${D17.SINIR} sınırına çarpar.` },
+      { box: 'mistake', text: 'Salınımı görünce KP’yi büyütmek. KP’yi büyütmek yayı sertleştirir: dalga hızlanır ama sönmez, üstelik ζ küçülür (ω paydadadır). Önce KD’yi artır, sonra gerekirse KP’ye dön.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: ölçümden PWM’e', q: `Sağ sonar önceki turda ${D17_SP} cm, bu turda ${D17_S} cm okudu. Köşe yok. KD = 90 ve KD = 600 için iki motora giden PWM’leri bul.`, given: [`HEDEF = ${D17.HEDEF}`, `KP = ${D17.KP}`, `HIZ = ${D17.HIZ}`, `sınır ±${D17.SINIR}`], steps: [`hata = ${D17_S} − ${D17.HEDEF} = ${D17_S - D17.HEDEF} cm, türev = ${D17_S} − ${D17_SP} = ${D17_S - D17_SP} cm.`, `KD = 90: duz = ${D17.KP} · ${D17_S - D17.HEDEF} + 90 · ${D17_S - D17_SP} / 10 = ${d17u(90)}. Sınırın içinde.`, `Motorlar: sol ${D17.HIZ} + ${d17u(90)} = ${D17.HIZ + d17u(90)}, sağ ${D17.HIZ} − ${d17u(90)} = ${D17.HIZ - d17u(90)}.`, `KD = 600: duz = ${D17.KP * (D17_S - D17.HEDEF)} + 60 = ${d17u(600)}, sınır ${D17.SINIR}’e kırpar: sol ${D17.HIZ + D17.SINIR}, sağ ${D17.HIZ - D17.SINIR}.`], result: `KD = 90 ile (${D17.HIZ + d17u(90)}, ${D17.HIZ - d17u(90)}); KD = 600 ile (${D17.HIZ + D17.SINIR}, ${D17.HIZ - D17.SINIR}). Büyük KD, uzaklaşmayı görür görmez tam düzeltme ister.`, verify: [d17u(90), 44, 0.001] } },
+      { example: { title: 'Örnek 2: dalganın periyodu', q: `KP = ${D17.KP}, KD = 0. Dalganın periyodunu hesapla. Simülasyon kaydında uzaklık ${fmt(OLC.duvar.dip, 2)}. saniyede en küçük, ${fmt(OLC.duvar.tepe, 2)}. saniyede en büyük değerine varıyor. Ölçülen periyotla karşılaştır.`, given: [`v = ${n1(speedAt(D17.HIZ))} cm/s (PWM ${D17.HIZ} için hesaplanan hız)`, `c = ${fmt(D17_C, 4)} rad/s / PWM`], steps: [`ω² = ${n1(speedAt(D17.HIZ))} · ${fmt(D17_C, 4)} · ${D17.KP} ≈ ${n1(D17_W ** 2)}; ω ≈ ${fmt(D17_W, 2)} rad/s.`, `T = 2π / ${fmt(D17_W, 2)} ≈ ${fmt(D17_PER, 2)} s.`, `Dipten tepeye yarım dalgadır: ${fmt(OLC.duvar.tepe, 2)} − ${fmt(OLC.duvar.dip, 2)} = ${fmt(D17_MEASP / 2, 2)} s; tam dalga ≈ ${n1(D17_MEASP)} s.`, `Robot yalpalarken yavaşlar; bu bölümdeki ortalama hızı ${n1(OLC.duvar.vDalga)} cm/s’dir. Bu hızla hesap ${fmt(D17_PERV, 2)} s verir.`], result: `Düz gidiş hızıyla ${fmt(D17_PER, 2)} s, gerçek hızla ${fmt(D17_PERV, 2)} s, ölçüm ${n1(D17_MEASP)} s. Kalan farkı modele koymadığımız motor gecikmesi ve ±${D17.SINIR} sınırı açıklar.`, verify: [D17_PER, (2 * Math.PI) / Math.sqrt(48.344 * 0.058334 * 5), 0.002] } },
+      { example: { title: 'Örnek 3: KD’yi hesapla seç', q: 'Sönüm oranı 0,5 olsun istiyoruz. KD kaç olmalı? Sonarın 1 cm’lik basamağı bu KD ile çıkışa kaç PWM ekler?', given: [`ω = ${fmt(D17_W, 2)} rad/s`, `v · c = ${fmt(D17_VC, 2)}`, `T_d = ${fmt(D17_T * 1000, 1)} ms`], steps: [`KD’ = 2 · ζ · ω / (v · c) = 2 · 0,5 · ${fmt(D17_W, 2)} / ${fmt(D17_VC, 2)} ≈ ${fmt(D17_W / D17_VC, 2)} PWM·s/cm.`, `KD = 10 · KD’ / T_d = 10 · ${fmt(D17_W / D17_VC, 2)} / ${fmt(D17_T, 4)} ≈ ${fmt(D17_KDS, 0)}.`, `1 cm’lik basamak: ${fmt(D17_KDS, 0)} / 10 ≈ ${fmt(D17_KDS / 10, 0)} PWM. Sınır ${D17.SINIR} olduğu için çıkış bir döngü boyunca doyar.`], result: `KD ≈ ${fmt(D17_KDS, 0)}. Yuvarlayıp 600 denersin; ölçülen sapma ${n1(OLC.duvar.rms[90])} cm’den ${n1(OLC.duvar.rms[600])} cm’ye iner.`, verify: [D17_KDS, 639.2, 0.005] } },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Simülatörde sonar ±15°’lik koninin içindeki en yakın noktayı ölçer ve hiç yankı kaçırmaz. Gerçekte ses düz duvardan ayna gibi yansır: sensör duvara dik bakmıyorsa yankı yana kaçar ve okuma birden büyür.', 'Kumaş, sünger ve perde sesi yutar; duvar “yok” gibi görünür. Art arda üç büyük okuma görmeden dış köşe kararı verme.', 'Gerçek sonarın ölçümü 1–2 cm oynar. KD’yi bu kadar büyütmeden önce ölçümü süz (son üç okumanın ortancası iyi iş görür).', 'Model motor gecikmesini saymaz. Gecikme sönümden yer; bu yüzden hesapla bulduğun KD bir başlangıç noktasıdır, son sözü ölçüm söyler.'] },
+      { recap: ['hata = ölçüm − hedef; motorlar zıt yönde değişir, robot hatayı küçülten yöne kıvrılır.', 'Önce durumu seç (önü kapalı mı, duvar bitti mi), sonra o durumun kuralını uygula. En acil durum en üstte.', 'Yalnız P, yay gibi salınır: ω = √(v·c·KP).', 'D sönüm ekler: ζ = KD’·v·c / (2ω). Döngü süresi değişirse aynı KD farklı sönüm verir.', 'KD’nin üst sınırı ölçümün kabalığıdır; büyük KD basamakları darbeye çevirir.'] },
+      { check: [{ q: 'HIZ’ı 140’tan 200’e çıkarırsan dalganın periyodu nasıl değişir?', a: 'ω² hız ile çarpılıdır. Robot hızlanınca ω büyür, periyot kısalır. Aynı süredeki yalpalama daha sık olur ve köşeler daha çabuk gelir.' }, { q: '`delay(15)` yerine `delay(40)` yazarsan sönüm ne olur?', a: 'Koddaki türev döngü başınadır; KD’ = KD/10 · T_d olduğundan aynı KD kâğıt üzerinde daha büyük sönüm verir. Ama robot daha seyrek karar verir ve gecikme artar; gerçek sönüm beklediğin kadar artmaz.' }, { q: 'İç köşede robot önce ne okur: ön sonar mı küçülür, sağ sonar mı büyür?', a: 'Ön sonar küçülür. Sağdaki duvar iç köşeye dek sürer, sağ okuma 20 cm civarında kalır. Bu yüzden yalnız sağ sonarla iç köşe fark edilemez.' }, { q: 'Sağ sonar 12 cm, önceki okuma 14 cm. KP = 5, KD = 90 ile duz kaçtır, robot hangi yöne döner?', a: `hata = −8, türev = −2; duz = −40 − 18 = ${fmt(5 * -8 + (90 * -2) / 10, 0)} → sınır −55. Eksi olduğu için sağ teker hızlanır, robot sola (duvardan uzağa) döner.` }, { q: 'Robotu adanın içinde değil, odanın dış duvarı boyunca yürütseydin köşe türleri nasıl değişirdi?', a: 'Oda içeriden bakınca bütün köşeleri iç köşedir. Robot hep önü kapanınca dönerdi, dış köşe dalı hiç çalışmazdı.' }] },
+    ],
+  'l20-profil': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Asansör kata yaklaşırken yavaşlar; ayağın sarsılmaz, kabin de eşikle hizalanır. Metro, 3B yazıcının kafası, CNC tezgâhının tablası, fabrikadaki robot kol aynı hız eğrisini kullanır: hızlan, sabit git, yavaşla. Üç bölüm yan yana çizilince ortaya bir **yamuk** çıkar.' },
+      { h: 'Fren yolu' },
+      { p: `Robot v hızıyla gidiyor ve sabit bir a ivmesiyle yavaşlıyor. Durması v/a saniye sürer. Bu sürede hız v’den 0’a düzgün indiği için ortalama hız v/2’dir. Yol = ortalama hız · süre:` },
+      { formula: 'x = (v / 2) · (v / a) = v² / (2a) &nbsp;&nbsp; v = √(2·a·x)', where: `v = ${D18.VMAX} cm/s, a = ${D18.IVME} cm/s² için x = ${fmt(D18_X, 1)} cm` },
+      { p: 'İkinci yazım aynı denklemi tersten okur: durmak için x cm yolun kaldıysa hızın en çok √(2ax) olabilir. Hız–zaman grafiğinde yol, eğrinin altında kalan alandır; fren üçgeninin alanı da tam olarak v²/(2a)’dır.' },
+      { fig: trapFig, caption: 'Yamuk hız profili. Kenardaki üçgenlerin alanı hızlanma ve fren yolu, ortadaki dikdörtgen sabit hızla gidilen yoldur.' },
+      { p: `Toplam süreyi bu şekilden okursun. Sabit hızla gidilen yol D − v²/a, süresi D/v − v/a’dır. İki kenarın süresi 2·v/a. Toplam:` },
+      { formula: 'T = D / v + v / a', where: `D = ${D18.YOL} cm için T = ${fmt(D18.YOL / D18.VMAX, 2)} + ${fmt(D18_TA, 2)} = ${fmt(D18_TT, 2)} s` },
+      { p: `Yol kısaysa robot v’ye hiç ulaşamaz. İki üçgenin toplam yolu v²/a’dır; D bundan küçükse yamuk **üçgene** döner ve tepe hızı √(a·D) olur. Bu robotta sınır ${fmt((D18.VMAX ** 2) / D18.IVME, 0)} cm’dir.` },
+      { h: 'Kod: planı döngüde güncelle' },
+      { p: 'Grafiği önceden bir tabloya yazmak gerekmez. Her döngüde iki sayıyı güncellersin: plana göre nerede olmalıyım (`planYol`) ve ne hızda olmalıyım (`planHiz`).' },
+      { code: `float kalan = YOL - planYol;
+if (kalan <= planHiz * planHiz / (2 * IVME)) planHiz -= IVME * dt;
+else if (planHiz < VMAX) planHiz += IVME * dt;
+planHiz = constrain(planHiz, 0, VMAX);
+planYol += planHiz * dt;` },
+      { list: ['`dt`: önceki döngüden bu yana geçen süre (s). `micros()` farkından hesaplanır; döngü uzasa da plan zamanı kaçırmaz.', 'İlk koşul: kalan yol fren yoluna indi mi? İndiyse hız bu döngüde a · dt kadar azalır.', 'İkinci koşul: fren gerekmiyor ve hız sınırın altındaysa a · dt kadar artar. İkisi de doğru değilse hız sabit kalır.', 'Son satır hızı yola çevirir: küçük adımların toplamı eğrinin altındaki alandır.'] },
+      { p: 'Plan hazır; şimdi robotu plana uydurmak gerek. Kod iki parçayı toplar:' },
+      { code: `float ff = KS + KV * planHiz;                         // ileri besleme
+int sol = constrain(ff + KP * (planYol - solYol), 0, 255);` },
+      { list: ['**İleri besleme** (`ff`): “bu hız için yaklaşık şu PWM gerekir” tahmini. Hatayı beklemez.', '**Konum hatası** (`planYol - solYol`): tahminin yanlışını düzeltir. Robot gerideyse artı, öndeyse eksi olur.', '`constrain(…, 0, 255)`: alt sınır 0’dır. Robot geri sürülmez; planın önüne geçtiyse yalnız yavaşlayarak bekler.'] },
+      { h: 'Zemin ne kadar ivmeye izin verir?' },
+      { p: `Robotu iten kuvvet lastikle zemin arasındaki sürtünmeden gelir ve μ · N’yi geçemez. Ağırlığın %${fmt(BODY.driveShare * 100, 0)}’i tahrik tekerleklerine düşer, gerisini sarhoş teker taşır. Yuvarlanma direnci de ağırlığın %${fmt(BODY.Crr * 100, 0)}’ünü geri ister. Kütle iki tarafta sadeleşir:` },
+      { formula: 'a_max = (μ · 0,8 − 0,03) · g', where: `cilalı zeminde μ = ${fmt(D18.MU)}: a_max ≈ ${fmt(D18_G, 0)} cm/s²; kâğıtta μ = ${fmt(BODY.mu, 1)}: ≈ ${fmt(grip18(BODY.mu), 0)} cm/s²` },
+      { fig: plot({ series: [{ pts: D18_IZ.teker, label: 'tekerlek', color: '#f59e0b' }, { pts: D18_IZ.govde, label: 'gövde', color: '#38bdf8' }], x0: 0, x1: 0.32, y0: 0, y1: 70, xlabel: 'süre (s)', ylabel: 'hız (cm/s)' }), caption: `Profilsiz kalkış (kayıt). Tekerlek 0,04 saniyede ${fmt(D18_IZ.teker[1][1], 0)} cm/s’e fırlar, gövde sürtünmenin izin verdiği kadar hızlanır.` },
+      { p: `Grafikte gövdenin hızı düz bir doğru boyunca artar: 0,04 saniyede ≈ ${fmt(D18_IZ.govde[1][1], 1)} cm/s, yani ≈ ${fmt(D18_IZ.govde[4][1] / 0.16, 0)} cm/s². Bu, hesapladığımız sınırın ta kendisidir. İki eğrinin arasında kalan alan ≈ ${fmt(D18_SLIP, 1)} cm’dir: enkoder bu yolu sayar, robot gitmez.` },
+      { h: 'Asıl hata nereden geliyor?' },
+      { fig: plot({ series: [{ pts: [[0, 0], [D18_TA, D18.VMAX], [D18_TT - D18_TA, D18.VMAX], [D18_TT, 0], [6, 0]], label: 'plan', color: '#f59e0b', dash: true }, { pts: D18_IZ.v45, label: 'robot', color: '#38bdf8' }], x0: 0, x1: 6, y0: 0, y1: 60, xlabel: 'süre (s)', ylabel: 'hız (cm/s)' }), caption: 'Plan ve robotun ölçülen hızı (KS = 45, İVME = 45). Robot geç kalkar, sonra planı aşar, frende plandan önce durur.' },
+      { p: `Robot kalkışta 0,25 saniye kadar bekler, çünkü PWM ≈ ${fmt(PWM_START, 0)}’in altında motor sürtünmeyi yenemez. Sonra arayı kapatırken ${fmt(Math.max(...D18_IZ.v45.map((q) => q[1])), 0)} cm/s’e çıkar ve planın **önüne** geçer. Neden önde kalır? İleri besleme 42 cm/s için ${fmt(D18_FF, 1)} PWM verir, oysa bu hız için ≈ ${fmt(D18_NEED, 0)} PWM yeter. Fazlayı ancak eksi bir konum hatası geri alır:` },
+      { formula: 'KP · fark = ff − gereken PWM', where: `fark = (${fmt(D18_FF, 1)} − ${fmt(D18_NEED, 1)}) / ${D18.KP} ≈ ${fmt(lead18(D18.KS), 1)} cm` },
+      { p: 'Yavaş frende (45 cm/s²) robot plandan daha erken yavaşlar ve bu fark durana dek erir. Sert frende erimeye zaman yoktur; robot çizgiyi neredeyse bütün farkla aşar. Tablo bunu gösteriyor:' },
+      { table: { head: ['Deney', 'durma hatası', 'durma süresi'], rows: [['profil yok', OLC.profil.ani], ['İVME 45, KS 45 (ilk çözüm)', OLC.profil.i45], ['İVME 100, KS 45', OLC.profil.i100], ['İVME 200, KS 45', OLC.profil.i200], ['İVME 45, KS 10', OLC.profil.k10], ['İVME 100, KS 10', OLC.profil.k10i100], ['İVME 45, KS 56, KV 1,6 (proje)', OLC.profil.proje]].map(([n, o]) => [n, `${o.err > 0 ? '+' : ''}${n1(o.err)} cm`, `${n1(o.t)} s`]) } },
+      { p: `KS = 10 yapınca fark ≈ ${fmt(lead18(10), 1)} cm’ye iner ve İVME 100 tutar. Ama İVME 45 ile robot bu kez ${n1(-OLC.profil.k10.err)} cm **erken** durur: fren uzun sürer, PWM motoru döndürmeye yetmeyecek kadar küçülür ve robot plan bitmeden kalır. Son PWM 10 + 9 · ${n1(-OLC.profil.k10.err)} ≈ ${fmt(10 + 9 * -OLC.profil.k10.err, 0)}’dir; kalkış için ≈ ${fmt(PWM_START, 0)} gerekirdi. Projeler sayfasındaki kod bunu başka bir çiftle çözer: KS = 56, KV = 1,6. Bu çift 42 cm/s’te yine ≈ ${fmt(56 + 1.6 * 42, 0)} PWM verir, ama yavaş hızlarda PWM’i daha yüksek tutar. Bir ayar tek bir ivme için iyidir; ivmeyi değiştirince yeniden ölç.` },
+      { box: 'mistake', text: '“Robot çizgiyi aştı, demek ki tekerlek kaydı.” Önce ölç: enkoderin gösterdiği yol ile cetveldeki yol birbirine yakınsa tekerlek kaymamıştır, robot plana uymamıştır. Bu derste farkın büyük bölümü ikinci türdendir.' },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: frene ne zaman?', q: `Robot 60 cm/s² ile yavaşlayabiliyor. Hedefe 5 cm kala en çok hangi hızda olmalı? 42 cm/s’ten duruyorsa frene kaç cm kala başlar?`, given: ['a = 60 cm/s²', 'x = 5 cm', 'v = 42 cm/s'], steps: [`v = √(2 · 60 · 5) = √600 ≈ ${fmt(D18_VK, 1)} cm/s.`, `Fren yolu: 42² / (2 · 60) = 1764 / 120 = ${fmt(brake18(42, 60), 1)} cm.`, `Süre: 42 / 60 = ${fmt(42 / 60, 1)} s.`], result: `5 cm kala en çok ${fmt(D18_VK, 1)} cm/s; frene ${fmt(brake18(42, 60), 1)} cm kala basılır.`, verify: [brake18(42, 60), 14.7, 0.001] } },
+      { example: { title: 'Örnek 2: kilitlenen tekerlekle duruş', q: `Profil yoksa plan bir anda sıfırlanır, tekerlekler kilitlenir ve gövde kayar. 42 cm/s’ten robot kaç cm kayar?`, given: [`μ = ${fmt(D18.MU)}`, 'tahrik payı 0,8', 'yuvarlanma direnci 0,03 (bu kez durmaya yardım eder)'], steps: [`a = (0,32 · 0,8 + 0,03) · 981 = ${fmt(D18_GF, 0)} cm/s².`, `x = 42² / (2 · ${fmt(D18_GF, 0)}) ≈ ${fmt(brake18(42, D18_GF), 1)} cm.`, `Kayıtta gövde 0,08 saniyede 32,4’ten 9,9 cm/s’e iniyor: 22,5 / 0,08 ≈ ${fmt(22.5 / 0.08, 0)} cm/s². Hesapla aynı.`], result: `≈ ${fmt(brake18(42, D18_GF), 1)} cm. Ölçülen ${n1(OLC.profil.ani.err)} cm’lik aşma bunun üstüne planın önünde gidilen yolu da içerir; kalkışta kayan ${fmt(D18_SLIP, 1)} cm ise ters yönde çalışıp hatayı biraz azaltır.`, verify: [D18_GF, 280.6, 0.002] } },
+      { example: { title: 'Örnek 3: daha hızlı, yine doğru', q: 'İVME = 100, VMAX = 42 ile görev kaç saniye sürer? KS kaç olmalı ki robot planın önünde gitmesin?', given: [`KV = ${fmt(D18.KV)}`, `42 cm/s için gereken PWM ≈ ${fmt(D18_NEED, 0)}`], steps: [`T = 200 / 42 + 42 / 100 = 4,76 + 0,42 ≈ ${fmt(time18(200, 42, 100), 2)} s.`, `KS = ${fmt(D18_NEED, 0)} − ${fmt(D18.KV)} · 42 = ${fmt(D18_NEED, 0)} − 115,5 ≈ ${fmt(D18_NEED - 115.5, 0)}. Yuvarlayıp 10 deneriz.`, `Simülasyonda KS = 10: hata ${n1(OLC.profil.k10i100.err)} cm, süre ${n1(OLC.profil.k10i100.t)} s.`], result: `≈ ${fmt(time18(200, 42, 100), 1)} s ve KS ≈ 10. İlk çözüme göre ≈ ${fmt(time18(200, 42, 45) - time18(200, 42, 100), 1)} s kazanç.`, verify: [time18(200, 42, 100), 5.182, 0.002] } },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Simülatörde sürtünme katsayısı bütün zeminde aynıdır. Gerçekte toz, cila ve lastiğin yaşı μ’yü değiştirir; hesapladığın sınırın yarısıyla başla.', 'Pil boşaldıkça aynı PWM daha az hız verir. İleri besleme sabitleri dolu pilde ölçülür; pil gerilimini okuyup ff’yi oranlayabilirsin.', 'Enkoder yalnız tekerleği görür. Kayma önemliyse serbest dönen (sürülmeyen) bir ölçü tekerleği ya da optik sensör kullanılır.', 'Yamukta ivme bir anda değişir ve mekanik sarsılır. Hassas makineler ivmeyi de yumuşatan **S eğrisi** kullanır.'] },
+      { recap: ['Fren yolu v²/(2a). Kalan yol buna eşitlenince frene başla.', 'Plan her döngüde iki sayıyla ilerler: planHiz ve planYol.', 'T = D/v + v/a; kısa yolda yamuk üçgene döner, tepe hızı √(a·D).', 'a_max = (μ · 0,8 − 0,03) · g. Üstüne çıkarsan tekerlek döner, robot gitmez.', 'Robot planın (ff − gereken) / KP kadar önünde gider. Kalıcı farkı ileri beslemeyi düzelterek sil.'] },
+      { check: [{ q: 'VMAX’ı 84 cm/s yaparsan 200 cm’lik yolda hâlâ yamuk çıkar mı? (a = 45)', a: `v²/a = 84² / 45 ≈ ${fmt(84 ** 2 / 45, 0)} cm. 200 cm’den kısa olduğu için evet, yamuk çıkar ama sabit hız bölümü yalnız ≈ ${fmt(200 - 84 ** 2 / 45, 0)} cm kalır.` }, { q: 'KP’yi 9’dan 18’e çıkarırsan planın önünde gidilen fark ne olur?', a: 'Yarıya iner (≈ 2 cm). P terimi farkı küçültür ama sıfırlamaz; sıfırlamak için ileri besleme doğru olmalı ya da I terimi eklenmelidir.' }, { q: 'Robotun kütlesi iki katına çıkarsa cilalı zeminde kaymadan verebileceği ivme değişir mi?', a: 'Hayır. Sürtünme kuvveti de kütleyle artar, ikisi sadeleşir. Ama motorların aynı ivme için iki kat kuvvet üretmesi gerekir.' }, { q: 'Hedefe 9 cm kala robot en çok hangi hızda olabilir? (a = 50 cm/s²)', a: `v = √(2 · 50 · 9) = √900 = 30 cm/s.` }, { q: 'Enkoder 201 cm, cetvel 200,8 cm gösteriyor; plan 200 cm’de bitti. Hatanın kaynağı kayma mı?', a: 'Hayır. İki ölçüm yalnız 0,2 cm farklı; bu bir enkoder kenarından küçüktür. Hata, robotun planın önünde durmasından gelir.' }] },
+    ],
+  'l20-izgara': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Büyük depolarda binlerce robot, zemindeki kare kare işaretlerin üstünde gider. Robotun haritası yalnız iki sayıdır: kaçıncı sütun, kaçıncı sıra. Satranç tahtasında atın yerini “f3” diye söylemen gibi. GPS çalışmayan bir binada bu basit yöntem santimetre doğrulukta konum verir.' },
+      { h: 'Konum: iki sayaç' },
+      { p: `Zeminde ${D19.ARA} cm aralıklı çizgiler var. Çizgilerin kesiştiği yere **kavşak** diyelim. Robot bir kavşaktan ötekine çizgiyi izleyerek gider ve her varışta sayaçlardan birini değiştirir. Konum böylece bir çift tam sayıdır: (x, y).` },
+      { fig: pistFig({ size: { w: 230, h: 170 }, lines: gridLines, trails: [{ pts: IZ.izgara }], marks: [[-80, 60, 4], [40, 20, 4], [-40, -60, 4], [80, -20, 4]], labels: [[-66, 73, '(0,0)', 'start'], [46, 14, '(3,1)', 'start'], [-36, -68, '(1,3)', 'start'], [86, -26, '(4,2)', 'start']] }), caption: 'Proje kodunun kaydedilmiş izi. Robot (3,1), (1,3), (4,2) ve (0,0) kavşaklarına sırayla uğrar.' },
+      { p: 'Enkoderle yol ölçerken her tekerlek kayması toplama eklenir ve hata büyür. Kavşakta ise robot nerede olduğunu yeniden **kesin** bilir. Karşılığında tek bir koşul vardır: hiçbir kavşağı kaçırmamak ve hiçbirini iki kez saymamak.' },
+      { h: 'Kavşağı tanımak' },
+      { p: `Dizide 1,6 cm aralıklı beş sensör var; çizgi 2,5 cm geniş. Robot çizgiyi ortalarken en çok iki sensör siyah görür. Enine bir çizginin üstünde beşi birden kararır. Kural: \`siyah >= 3\` ise kavşak.` },
+      { p: `Dizi tekerlek ekseninin **${D19.DIZI} cm önündedir**. Kavşağı gördüğü anda dönersen robot çizginin yanına düşer. Bu yüzden kod ${fmt(D19.GECIKME * 1000, 0)} ms daha ilerler: ${fmt(D19_V, 1)} cm/s · ${fmt(D19.GECIKME)} s ≈ ${fmt(D19_V * D19.GECIKME, 1)} cm. Şimdi eksen kavşağın üstündedir ve robot kendi çevresinde dönünce yeni çizgiye oturur.` },
+      { h: 'Yön: 0, 1, 2, 3' },
+      { fig: compassFig, caption: 'Dört yön saat yönünde numaralanır. Sağa dönmek bir ileri, sola dönmek üç ileri saymaktır.' },
+      { p: 'Yönü sayı yapmanın kazancı, dönüşün toplama olmasıdır. Sağa dönünce sayı bir artar. Batıdayken (3) sağa dönersen kuzeye (0) bakarsın; 4 diye bir yön yoktur. Bunu **kalan** işlemi çözer: `%` bölmenin kalanını verir. Saat 23’ten bir saat sonra 24 değil 0 olması gibi.' },
+      { formula: 'sağa: yon = (yon + 1) % 4 &nbsp;&nbsp; sola: yon = (yon + 3) % 4', where: 'sola dönmek üç kez sağa dönmekle aynıdır: −1 yerine +3 yazılır, sonuç hiç eksi olmaz' },
+      { box: 'warn', text: 'Neden `(yon - 1) % 4` yazmıyoruz? C’de eksi bir sayının kalanı da eksidir: (0 − 1) % 4 = −1. Dizin ya da koşul −1’i tanımaz. Toplanan 3 (ya da + 4) sayıyı artı tarafta tutar.' },
+      { h: 'Kaç kez döneyim?' },
+      { p: 'Robot `yon` yönüne bakıyor, `h` yönüne gitmek istiyor. Aradaki fark, sağa dönüş sayısıdır:' },
+      { formula: 'f = (h − yon + 4) % 4', where: 'f = 0: düz git · 1: bir kez sağa · 2: iki kez sağa (geri dön) · 3: bir kez sola' },
+      { table: { head: ['Yol', 'yon', 'h', 'f', 'hareket'], rows: [['(0,0) → (3,1): önce doğu, sonra kuzey', 1, 0], ['(3,1) → (1,3): batı', 0, 3], ['… sonra kuzey', 3, 0], ['(1,3) → (4,2): doğu', 0, 1], ['… sonra güney', 1, 2], ['(4,2) → (0,0): batı', 2, 3], ['… sonra güney', 3, 2]].map(([n, y, h]) => { const q = (h - y + 4) % 4; return [n, String(y), String(h), String(q), q === 3 ? 'sola' : q === 1 ? 'sağa' : 'geri dön']; }) } },
+      { h: 'Kod' },
+      { code: `void birKavsak() {
+  cizgiOku();
+  while (kavsak()) { motorlar(HIZ, HIZ); delay(3); cizgiOku(); }  // çık
+  while (!kavsak()) { izle(); delay(3); cizgiOku(); }             // git
+  motorlar(HIZ, HIZ); delay(210);                                  // ekseni taşı
+  motorlar(0, 0); delay(120);
+  if (yon == 0) y++; else if (yon == 1) x++; else if (yon == 2) y--; else x--;
+}
+void git(int hx, int hy) {
+  if (x != hx) yoneDon(hx > x ? 1 : 3);
+  while (x != hx) birKavsak();
+  if (y != hy) yoneDon(hy > y ? 0 : 2);
+  while (y != hy) birKavsak();
+}` },
+      { list: ['İlk `while`: robot kalkarken dizi hâlâ eski kavşağın üstünde olabilir. Önce oradan çıkmazsa aynı kavşağı ikinci kez sayar.', 'İkinci `while`: iki kavşak arasında çizgiyi izler.', 'Son satırdaki `else x--`: 0, 1 ve 2 dışındaki **her** değeri batı sayar. `yon` 4 olursa hata vermez, sessizce yanlış sayar. Başlangıç kodundaki sorun budur.', '`git`: önce x’i, sonra y’yi tamamlar. `hx > x ? 1 : 3` “hedef sağdaysa doğu, değilse batı” demektir.'] },
+      { h: 'Yol ve süre hesabı' },
+      { p: 'Robot çapraz gidemediği için iki kavşak arası en kısa yol |Δx| + |Δy| aralıktır. Buna **Manhattan uzaklığı** denir. Önce x, önce y ya da merdiven gibi gitmek aynı yolu verir; fark dönüş sayısındadır.' },
+      { p: `Bu görevde ${D19_EDGES} aralık ve ${D19_TURN} dönüş var. Simülasyonda bir aralık ${fmt(OLC.izgara.blok)} s, bir dönüş fazladan ${fmt(OLC.izgara.donus)} s sürer. Her hedefte 0,6 s beklenir, ilk kavşağa 0,8 s’de varılır:` },
+      { formula: `T ≈ 0,8 + ${fmt(OLC.izgara.blok)} · N + ${fmt(OLC.izgara.donus)} · dönüş + 0,6 · bekleme`, where: `N = ${D19_EDGES}, dönüş = ${D19_TURN}, bekleme = 3: T ≈ ${fmt(D19_SUM, 1)} s; ölçülen ${fmt(OLC.izgara.sure, 1)} s` },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: yön ve koordinat takibi', q: 'Robot (2,1)’de, yönü güney (2). Sırayla: sola dön, iki kavşak git, sağa dön, bir kavşak git. Son yönü ve koordinatı bul.', given: ['sola: +3, sağa: +1, hepsi % 4', '1 doğu: x++ · 2 güney: y−−'], steps: ['Sola: (2 + 3) % 4 = 1 → doğu.', 'İki kavşak doğuya: x = 2 + 2 = 4 → (4,1).', 'Sağa: (1 + 1) % 4 = 2 → güney.', 'Bir kavşak güneye: y = 1 − 1 = 0 → (4,0).'], result: '(4,0), yönü güney (2).', verify: [((2 + 3) % 4 + 1) % 4, 2, 0.001] } },
+      { example: { title: 'Örnek 2: çevre turu kaç saniye?', q: 'Robot (0,0) → (4,0) → (4,3) → (0,3) → (0,0) çevresini dönecek. Aralık, dönüş ve süreyi bul.', given: [`bir aralık ${fmt(OLC.izgara.blok)} s, bir dönüş ${fmt(OLC.izgara.donus)} s`, 'üç köşede 0,6 s bekleme, ilk kavşağa 0,8 s'], steps: ['Aralık: 4 + 3 + 4 + 3 = 14, yol 14 · 40 = 560 cm.', 'Dönüş: üç köşede birer tane, 3.', `T = 0,8 + 14 · ${fmt(OLC.izgara.blok)} + 3 · ${fmt(OLC.izgara.donus)} + 3 · 0,6 ≈ ${fmt(D19_CEV, 1)} s.`], result: `≈ ${fmt(D19_CEV, 1)} s. Simülasyonda ${fmt(OLC.izgara.cevre, 1)} s ölçüldü.`, verify: [D19_CEV, OLC.izgara.cevre, 0.02] } },
+      { example: { title: 'Örnek 3: kaç farklı en kısa yol var?', q: '(0,0)’dan (3,1)’e giden en kısa yolların sayısı kaçtır? Bunların kaçı yalnız bir dönüş ister? (Robot doğuya bakıyor.)', given: ['3 adım doğu (D), 1 adım kuzey (K)'], steps: ['Her en kısa yol DDDK harflerinin bir sıralanışıdır. K dört yerden birine gelir: 4 yol.', 'DDDK: bir dönüş (doğudan kuzeye). KDDD: başta kuzeye, sonra doğuya, iki dönüş.', 'DKDD ve DDKD: ikişer dönüş (kuzeye, sonra yine doğuya).'], result: `4 yol; yalnız DDDK tek dönüşlüdür. Dönüş ${fmt(OLC.izgara.donus)} s tuttuğu için onu seçmek gerekir.`, verify: [(4 * 3 * 2 * 1) / (3 * 2 * 1), 4, 0.001] } },
+      { box: 'mistake', text: 'Kavşakta yalnız `delay` ile dönmek: “şu kadar ms dön, 90° olur.” Pil boşalınca aynı süre daha küçük bir açı verir. Kod 260 ms’yi yalnız eski çizgiden ayrılmak için kullanır, sonra ortadaki sensör yeni çizgiyi görene dek döner. Dönüşü zaman değil çizgi bitirir.' },
+      { h: 'Simülatörde ve gerçekte' },
+      { list: ['Simülatörde çizgi her yerde aynı siyahlıktadır. Gerçekte bant aşınır; eşiği (400) her ortamda yeniden ölç.', 'Bir kavşak kaçarsa sonraki bütün koordinatlar yanlıştır ve robot bunu bilmez. Depo robotları bu yüzden zemindeki karekodlardan konumu yeniden okur.', 'Enkoderi güvenlik için ekle: 40 cm gittiğin hâlde kavşak görmediysen bir şey ters gitmiştir, dur.', `HIZ’ı artırınca ${fmt(D19.GECIKME * 1000, 0)} ms’lik ek ilerleme de uzar. Süre yerine enkoder sayımı kullanırsan hızdan bağımsız olur.`] },
+      { recap: ['Konum iki sayaçtır; her kavşakta yöne göre biri değişir.', 'Kavşak: beş sensörden en az üçü siyah.', 'Yön aritmetiği % 4 ile yapılır; eksiye düşmemek için −1 yerine +3 yaz.', 'f = (h − yon + 4) % 4 sağa dönüş sayısıdır; 3 ise sola bir kez dön.', 'Yol |Δx| + |Δy| aralık. Süreyi aralık ve dönüş sayısı belirler.'] },
+      { check: [{ q: 'Robot kuzeye (0) bakıyor, batıya (3) gitmek istiyor. f kaçtır?', a: '(3 − 0 + 4) % 4 = 3: bir kez sola döner.' }, { q: '`yoneDon` içinde f = 2 iken robot ne yapar?', a: '`f == 3` değildir; `while (yon != h) saga();` iki kez çalışır. Robot iki kez sağa dönerek geriye bakar.' }, { q: 'İlk `while (kavsak())` satırını silersen ne olur?', a: 'Robot kalkarken dizi hâlâ kavşağın üstündeyse ikinci döngü hemen biter ve gerçekte varılmamış bir kavşak daha sayılır.' }, { q: '(1,3)’ten (4,2)’ye en kısa yol kaç cm’dir? Kaç farklı en kısa yol vardır?', a: '|4 − 1| + |2 − 3| = 4 aralık, 160 cm. Üç D ve bir G’nin sıralanışı: 4 yol.' }, { q: 'Izgara 8 yönlü olsaydı (çaprazlar dahil) yön aritmetiği nasıl değişirdi?', a: 'Yönler 0–7 olur, kalan % 8 ile alınır. Bir adım 45° demektir; sağa 90° dönmek +2, sola 90° dönmek +6 olur.' }] },
     ],
 };

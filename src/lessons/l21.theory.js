@@ -2,6 +2,8 @@
 // Ders iskeleti (adımlar, sınav, kurulum) l21.js içindedir.
 import { MOTORS, PROPS, BATTERIES, PRESETS as DESIGNS } from '../drone/catalog.js';
 import { motorPoint, propCoeffs, cellOCV, analyze } from '../drone/design.js';
+import { yuzde, yuzdede } from '../drone/ek.js';
+import { OLC21, D21H, gsd21, adim21, aralik21 } from './l21.js';
 import { sketch, sym, ARROW_DEF, plot } from './kit.js';
 
 // ------------------------------------------------------------------ konu anlatımı: sayılar ve şekiller
@@ -736,6 +738,76 @@ const D3 = { err: 0.8, n: 40 };
 
 const IV = { v: 5, tau: 0.6 };
 
+// ---- 21.17 fotoğraf haritalama (missions2.js 'harita': alan 28 × 20 m, kare 0,8·h × 1,2·h)
+const HR = { h: 10, onde: 0.7, yanda: 0.55, v: 4, loop: 0.05 };
+
+const HR_A = adim21(HR.h, HR.onde);
+
+const HR_R = aralik21(HR.h, HR.yanda);
+
+const HR_N = Math.floor(D21H.D / HR_R) + 1;
+
+const HR_P = D21H.D / HR_N;
+
+/** Şerit başına kare: baştaki kare + her adımda bir */
+const kare21 = (a) => Math.floor((D21H.W + 0.1) / a) + 1;
+
+/** Yandan: algılayıcı, mercek ve yerdeki iz (benzer üçgenler). */
+const izFig = sketch(
+  `${ARROW_DEF}<path class="sk-s" d="M20 178 H360"/>` +
+    `<path class="sk-s" style="stroke-width:3" d="M166 26 H214"/>${sym.text(224, 24, 'algılayıcı: s = 13,2 mm', 'sk-t', 'start')}` +
+    `<circle class="sk-d" cx="190" cy="50" r="4"/>${sym.text(202, 54, 'mercek', 'sk-t', 'start')}` +
+    '<path class="sk-s" style="stroke-dasharray:5 4" d="M166 26 L190 50 L318 178 M214 26 L190 50 L62 178"/>' +
+    `<path class="sk-a" d="M150 28 V48" marker-end="url(#ar)" marker-start="url(#ar)"/>${sym.text(144, 42, 'f = 11 mm', 'sk-al', 'end')}` +
+    `<path class="sk-a" d="M190 58 V174" marker-end="url(#ar)" marker-start="url(#ar)"/>${sym.text(198, 122, 'h', 'sk-al', 'start')}` +
+    `<path class="sk-a" d="M64 190 H316" marker-end="url(#ar)" marker-start="url(#ar)"/>${sym.text(190, 206, 'yerdeki iz: W = h · s / f', 'sk-al')}`,
+  380,
+  214,
+);
+
+/** Üstten: örnek kodun şeritleri ve üç kare. */
+const seritFig = (() => {
+  const px = (x) => 60 + (x + 4) * 7.6;
+  const py = (y) => 206 - (y + 4) * 7;
+  const kare = (cx, cy, c) => `<rect x="${px(cx - 4)}" y="${py(cy + 6)}" width="${8 * 7.6}" height="${12 * 7}" style="fill:${c};fill-opacity:.14;stroke:${c};stroke-width:1.5"/>`;
+  const yy = (i) => HR_P * (i + 0.5);
+  let s = `<rect class="sk-s" x="${px(0)}" y="${py(20)}" width="${28 * 7.6}" height="${20 * 7}" style="stroke-width:2"/>`;
+  s += kare(5, yy(0), '#38bdf8') + kare(5 + HR_A, yy(0), '#f59e0b') + kare(5 + 2 * HR_A, yy(1), '#22c55e');
+  s += `<path class="sk-a" style="stroke-dasharray:4 3" d="M${px(0)} ${py(yy(0))} H${px(28)} V${py(yy(1))} H${px(0)} V${py(yy(2))} H${px(28)} V${py(yy(3))} H${px(0)}" marker-end="url(#ar)"/>`;
+  s += sym.text(px(14), py(20) - 6, '28 m') + sym.text(px(28) + 6, py(10), '20 m', 'sk-t', 'start');
+  return sketch(ARROW_DEF + s, 380, 232);
+})();
+
+const ondeFig = plot({
+  series: [{ pts: Object.entries(OLC21.harita.onde).map(([p, o]) => [Number(p) * 100, o.c3]).sort((a, b) => a[0] - b[0]), label: 'en az 3 karede görülen alan', color: '#38bdf8' }],
+  hlines: [{ y: 70, label: 'görevin alt sınırı %70' }],
+  x0: 0,
+  x1: 85,
+  y0: 0,
+  y1: 130,
+  xlabel: 'önde bindirme (%)',
+  ylabel: 'alanın payı (%)',
+  ticksX: [0, 15, 30, 45, 60, 70, 80],
+  ticksY: [0, 25, 50, 75, 100],
+});
+
+/** Yükseklik ölçümü: B taban, h yükseklik; 1 pikselin yükseklikteki karşılığı (mm) */
+const zmm21 = (h, B) => (h / B) * gsd21(h);
+
+const HX1 = { gsd: 1.5 };
+
+const HX1_H = (HX1.gsd / 1000) * D21H.px * (D21H.f / D21H.sw);
+
+const HX2 = { h: 8, onde: 0.75, yanda: 0.6, v: 4 };
+
+const HX2_A = adim21(HX2.h, HX2.onde);
+
+const HX2_R = aralik21(HX2.h, HX2.yanda);
+
+const HX2_N = Math.floor(D21H.D / HX2_R) + 1;
+
+const HX3 = { v: 4, h: 10, poz: 1 / 500 };
+
 export const THEORY = {
   'l21-itki': [
       { h: 'Neden önemli?' },
@@ -1201,5 +1273,52 @@ float by = TY - wy * t;` },
       { box: 'warn', text: 'Havadan bırakılan her nesne altındakiler için tehlikedir: paraşütlü bir kilogram bile 4 m/s ile insana çarparsa yaralar. Gerçek atışlar boşaltılmış, işaretlenmiş bir alana ve izinle yapılır; hedefin çevresinde kimse bulunmamalıdır.' },
       { recap: ['Paraşütlü paket sabit hızla iner: t ≈ h / iniş hızı.', 'Yatayda havayla birlikte taşınır: sürüklenme ≈ rüzgâr × t.', 'Bırakma noktası = hedef − rüzgâr vektörü × t; işaretleri formülde bırak.', 'Rüzgârı birkaç saniye ortala; n bağımsız ölçüm rastgele hatayı √n kat küçültür.', 'Bırakmadan önce dur: paketin ilk hızı drone’un hızıdır.'] },
       { check: [{ q: 'Paket 12 m’den bırakılırsa düşüş süresi ve etkin sürüklenme süresi (düzeltmeli) kaç saniyedir?', a: 'Düşüş 12 / 4 = 3 s; etkin süre 3 − 0,3 = 2,7 s.' }, { q: 'Rüzgâr batıya 3 m/s esiyor (ruzgarX = −3). t = 3 s ise bırakma noktası hedefin neresindedir?', a: 'bx = hedefX − (−3) × 3 = hedefX + 9: hedefin 9 m doğusunda.' }, { q: 'Aynı rüzgârda bırakma yüksekliğini iki katına çıkarırsan sürüklenme nasıl değişir?', a: 'Yaklaşık iki katına çıkar (t ≈ h/4). Rüzgâr ölçümündeki hatanın etkisi de iki katına çıkar.' }, { q: 'Ölçüm sayısını 40’tan 10’a indirirsen rastgele hata kaç kat büyür?', a: '√(40/10) = 2 kat.' }, { q: 'Daha ağır bir paket aynı paraşütle daha mı az sürüklenir?', a: 'Evet: daha hızlı iner, havada daha az kalır. Ama yere çarpma hızı da artar.' }] },
+    ],
+  'l21-harita': [
+      { h: 'Neden önemli?' },
+      { box: 'life', text: 'Kazı alanını, tarlayı ya da şantiyeyi elle ölçmek günler sürer. Drone aynı alanın üstünden bir kez geçer, yüzlerce fotoğraf çeker. Bir yazılım bu fotoğraflardan hem düz bir harita (**ortofoto**) hem de her noktanın yüksekliğini veren bir 3B model çıkarır. Ama yazılım, uçuşta alınmayan fotoğrafı üretemez. Yükseklik, hız ve çekim aralığı kalkmadan önce hesaplanır.' },
+      { h: 'Kamera yerde ne kadar yer görür?' },
+      { p: `Aşağı bakan kamera yerde bir dikdörtgen görür. Buna **iz** (İngilizcesi footprint) diyelim. Işık merceğin merkezinden düz geçer, bu yüzden merceğin üstünde ve altında birbirine benzeyen iki üçgen oluşur:` },
+      { fig: izFig, caption: 'Kamera yandan. Üstteki küçük üçgenin tabanı algılayıcı, alttaki büyük üçgenin tabanı yerdeki izdir. İki üçgenin açıları aynıdır.' },
+      { formula: 'W = h · s / f', where: `W: yerdeki genişlik, h: yükseklik, s: algılayıcının genişliği, f: odak uzaklığı (mercekle algılayıcı arası)` },
+      { p: `Görevdeki iz yana **1,2 · h**, gidiş yönünde **0,8 · h**’dir. Bu oranlar 13,2 × 8,8 mm’lik bir algılayıcı ile 11 mm’lik bir merceğe uyar: 13,2 / 11 = 1,2 ve 8,8 / 11 = 0,8. ${HR.h} m’den bakan kamera yerde ${fmt(D21H.ky * HR.h, 0)} × ${fmt(D21H.kg * HR.h, 0)} m görür.` },
+      { h: 'Bir piksel kaç milimetre?' },
+      { p: `Fotoğrafın ayrıntısını piksel sayısı tek başına belirlemez. Asıl soru şudur: bir piksel yerde ne kadar yer kaplıyor? Bu boya **yer örnekleme aralığı** denir (İngilizce kısaltması GSD). İzin genişliğini piksel sayısına bölersin:` },
+      { formula: 'GSD = h · s / (f · N)', where: `N: genişlikteki piksel sayısı (burada ${bin(D21H.px)}). h = ${HR.h} m için ${fmt(D21H.ky * HR.h * 1000, 0)} mm / ${bin(D21H.px)} = ${fmt(gsd21(HR.h))} mm` },
+      { p: `Yarım yükseklikten çekersen piksel yarım boya iner, ayrıntı artar. Bedeli ağırdır: iz hem ende hem boyda yarılanır, aynı alan için dört kat fotoğraf gerekir. Görevdeki 11 m sınırı bu yüzden vardır: daha yüksekten çekilen karede ayrıntı yetmez, kare sayılmaz.` },
+      { h: 'Neden fotoğraflar üst üste binmeli?' },
+      { p: 'Bir gözünü kapat ve parmağının uzaklığını kestirmeye çalış: zorlanırsın. İki göz aynı parmağı farklı yerden görür; yakın cisim iki görüntü arasında çok, uzak cisim az kayar. 3B model de böyle kurulur. Drone iki fotoğraf arasında **B** kadar ilerler. Yüksekteki bir taş, kareler arasında yerdekinden daha çok kayar ve yüksekliği bu farktan bulunur. Tek karede görülen bir noktanın yüksekliği hesaplanamaz.' },
+      { p: 'Teoride iki kare yeter. Üçüncü kare sağlama yapar: iki kare bir noktayı yanlış eşleştirirse üçüncü kare hatayı ortaya çıkarır. Görevin istediği “her nokta en az üç karede” kuralı buradan gelir.' },
+      { p: 'Art arda iki karenin ortak bölümünün kare boyuna oranına **bindirme** denir. Bindirme p ise yeni görülen bölüm (1 − p) kadardır. İki yön için iki formül çıkar:' },
+      { formula: 'adım = 0,8 · h · (1 − p_önde) &nbsp;&nbsp; aralık = 1,2 · h · (1 − p_yanda)', where: `adım: iki kare arası yol, aralık: iki şerit arası uzaklık. Örnek kodda ${HR.h} m, 0,70 ve 0,55: adım = ${fmt(HR_A, 1)} m, aralık = ${fmt(HR_R, 1)} m` },
+      { p: `Şeridin ortasındaki bir nokta, kare boyu kadar yolda görünür kalır. O sırada kaç fotoğraf çekilir? Kare boyu / adım = **1 / (1 − p)**. %70 bindirmede ${fmt(1 / (1 - 0.7), 1)}, %50’de 2, hiç bindirme yoksa 1. Demek ki tek şeritle üç görüş için p en az 2/3 olmalıdır.` },
+      { fig: seritFig, caption: `Örnek kodun planı üstten. Dört şerit yılan gibi izlenir. Mavi ve turuncu kareler art arda, yeşil kare komşu şerittedir. Üçünün ortak bölümündeki noktalar üç kez görülür.` },
+      { p: `Komşu şeritler de yardım eder. Örnek kod alanı ${HR_N} eşit şeride böler, şeritler arası ${fmt(HR_P, 0)} m olur ve gerçek yan bindirme istenenden biraz büyük çıkar: 1 − ${fmt(HR_P, 0)} / 12 = %${fmt((1 - HR_P / 12) * 100, 0)}. Böylece birçok nokta iki, hatta üç şeritte görünür. Ölçüm bunu gösteriyor:` },
+      { fig: ondeFig, caption: 'Önde bindirme değiştirilerek yedi uçuş yapıldı (yükseklik 10 m, yan bindirme 0,55). Alanın tamamı hepsinde fotoğraflandı; üç görüş ise ancak %45 bindirmeden sonra alanın çoğunda sağlandı.' },
+      { h: 'Yan bindirmeyi ne belirler?' },
+      { p: 'Yan bindirme şerit sayısını, şerit sayısı da uçuş süresini belirler. Aynı görevi dört değerle uçurduk:' },
+      { table: { head: ['YANDA', 'şerit', 'kare', '3 karede görülen alan', 'süre'], rows: Object.entries(OLC21.harita.yanda).sort((a, b) => a[0] - b[0]).map(([p, o]) => [fmt(Number(p)), String(o.serit), String(o.n), `%${fmt(o.c3, 0)}`, `${fmt(o.t, 0)} s`]) } },
+      { p: `İlk satır şaşırtabilir: 0,10 ile iki şerit yetti ve görev geçti. **Görev bunu zorunlu kılmıyor, çünkü yalnız görüş sayısını sayıyor.** Gerçek haritalamada yan bindirme başka bir iş yapar. Yazılım fotoğrafları, ortak noktalarından birbirine diker. Bir şeridin kareleri kendi aralarında sıkı bağlıdır, ama iki şeridi yalnız aralarındaki ortak bant bağlar. Bant dar olursa iki şerit birbirine göre kayabilir ya da menteşe gibi bükülebilir. Rüzgâr drone’u yarım metre yana ittiğinde de arada boşluk kalmamalıdır. Haritalama yazılımlarının kılavuzları bu yüzden çoğunlukla önde %75, yanda %60 dolayında bindirme önerir.` },
+      { h: 'Kod: yola bakarak çek' },
+      { code: `git(xa, y, H);                     // şeridin başına gel
+yonel(xb, y, H);                   // sonuna doğru yola çık, bekleme
+float sonraki = 0;
+float L = abs(xb - xa);
+while (sonraki <= L + 0.1) {
+  float yol = abs(konumX() - xa);
+  if (yol >= sonraki - 0.3) { fotografCek(); sonraki += adim; }
+  bekle(50);
+}` },
+      { list: ['`git` hedefe varana kadar bekler. `yonel` yalnız hedefi verir ve hemen döner; böylece drone uçarken döngü çalışabilir.', '`yol`: şeridin başından bu yana gidilen uzaklık. `abs` sayesinde aynı işlev gidişte de dönüşte de çalışır.', `Koşul **süreye değil yola** bakar. Rüzgâr drone’u yavaşlatırsa kareler arası süre uzar, ama kareler arası yol ${fmt(HR_A, 1)} m olarak kalır.`, `\`- 0.3\`: döngü 50 ms’de bir döner; ${HR.v} m/s ile bir turda ${fmt(HR.v * HR.loop, 1)} m gidilir. Küçük bir erken pay, karenin geç kalmasını önler.`, '`sonraki <= L + 0.1`: son karenin tam şeridin ucuna denk geldiği durumda yuvarlama hatası yüzünden atlanmasını engeller.'] },
+      { box: 'mistake', text: '“Saniyede bir çek” demek. Kalkışta, dönüşte ve rüzgâra karşı giderken hız değişir; aynı saniye farklı yol demektir. Kareler bir yerde sıkışır, bir yerde seyrekleşir. Tetik yola bağlanmalıdır.' },
+      { box: 'mistake', text: `Yüksekliği tam sınıra koymak. H = 11 m yazınca kural çiğnenmemiş gibi durur, ama drone irtifasını birkaç santimetre oynayarak tutar. Çekilen ${OLC21.harita.tavan.cek} karenin yalnız ${OLC21.harita.tavan.n}’si 11 m’nin altındaydı ve görev kaldı. Sınırla arana ölçüm hatası kadar pay bırak.` },
+      { h: 'Çözümlü örnekler' },
+      { example: { title: 'Örnek 1: ayrıntıdan yüksekliğe', q: `Çömlek parçalarının kenarını görmek için piksel en çok ${fmt(HX1.gsd, 1)} mm olsun istiyorsun. En çok kaç metreden uçabilirsin? O yükseklikte iz kaç metredir?`, given: [`s = 13,2 mm, f = 11 mm, N = ${bin(D21H.px)}`], steps: ['GSD formülünden h’yi çek: h = GSD · f · N / s.', `h = ${fmt(HX1.gsd, 1)} mm · 11 · ${bin(D21H.px)} / 13,2 = ${bin(HX1_H * 1000)} mm ≈ ${fmt(HX1_H, 1)} m.`, `İz: 1,2 · ${fmt(HX1_H, 1)} = ${fmt(1.2 * HX1_H, 1)} m ve 0,8 · ${fmt(HX1_H, 1)} = ${fmt(0.8 * HX1_H, 1)} m.`], result: `En çok ≈ ${fmt(HX1_H, 1)} m; iz ${fmt(1.2 * HX1_H, 1)} × ${fmt(0.8 * HX1_H, 1)} m.`, verify: [HX1_H, 6.84, 0.001] } },
+      { example: { title: 'Örnek 2: uçuş planı', q: `28 × 20 m’lik alan ${HX2.h} m’den, önde %75 ve yanda %60 bindirmeyle taranacak. Adım, şerit sayısı, toplam kare ve şerit yolu kaçtır? ${HX2.v} m/s’de iki kare arasında kaç saniye geçer?`, steps: [`Adım: 0,8 · ${HX2.h} · 0,25 = ${fmt(HX2_A, 1)} m. Aralık: 1,2 · ${HX2.h} · 0,40 = ${fmt(HX2_R)} m.`, `Şerit: 20 / ${fmt(HX2_R)} = ${fmt(D21H.D / HX2_R)} → 5 tam, artı 1 = ${HX2_N}.`, `Şerit başına kare: 28 / ${fmt(HX2_A, 1)} = ${fmt(28 / HX2_A, 1)} → 17 tam, artı baştaki kare = ${kare21(HX2_A)}. Toplam ${HX2_N} · ${kare21(HX2_A)} = ${HX2_N * kare21(HX2_A)}.`, `Şerit yolu: ${HX2_N} · 28 = ${HX2_N * 28} m (dönüşler hariç). Kare aralığı: ${fmt(HX2_A, 1)} / ${HX2.v} = ${fmt(HX2_A / HX2.v, 1)} s.`], result: `${HX2_N} şerit, ${HX2_N * kare21(HX2_A)} kare, ${fmt(HX2_A / HX2.v, 1)} saniyede bir. Kamera bu hızda kaydedemiyorsa drone yavaşlamalıdır.`, verify: [HX2_N * kare21(HX2_A), 108, 0] } },
+      { example: { title: 'Örnek 3: hareket bulanıklığı', q: `Drone ${HX3.h} m’de ${HX3.v} m/s ile uçuyor, poz süresi 1/500 s. Kamera bu sürede kaç piksel kayar? Bulanıklık bir pikseli geçmesin diye poz süresi en çok ne olmalı?`, steps: [`Kayma: ${HX3.v} m/s · 1/500 s = ${fmt(HX3.v * HX3.poz * 1000, 0)} mm.`, `Piksel ${fmt(gsd21(HX3.h))} mm: ${fmt(HX3.v * HX3.poz * 1000, 0)} / ${fmt(gsd21(HX3.h))} = ${fmt((HX3.v * HX3.poz * 1000) / gsd21(HX3.h), 1)} piksel.`, `Bir piksel için: t = ${fmt(gsd21(HX3.h))} mm / ${HX3.v} m/s = ${fmt(gsd21(HX3.h) / HX3.v)} ms ≈ 1/${bin((HX3.v / gsd21(HX3.h)) * 1000)} s.`], result: `1/500 s’de ${fmt((HX3.v * HX3.poz * 1000) / gsd21(HX3.h), 1)} piksel kayar; 1/2000 s’lik poz yeter.`, verify: [(HX3.v * HX3.poz * 1000) / gsd21(HX3.h), 3.648, 0.001] } },
+      { h: 'Görevde ve gerçekte' },
+      { list: ['Görev düz bir alanda görüş sayar. Gerçekte bina ve ağaç tepeleri kameraya daha yakındır; orada iz küçülür ve bindirme düşer. Engebeli yerde pay artırılır ya da araziye göre alçalıp yükselinir (21.13).', `Yüksekliğin doğruluğu tabana da bağlıdır: bir piksellik eşleştirme hatası yükseklikte (h / B) · GSD eder. Örnek planda art arda iki kare için ${fmt(HR.h / HR_A, 1)} · ${fmt(gsd21(HR.h))} ≈ ${fmt(zmm21(HR.h, HR_A), 0)} mm. Yani bindirmeyi artırmak kare sayısını artırır, ama tek bir çiftin doğruluğunu düşürür; yazılım bu yüzden aralıklı kareleri de eşleştirir.`, 'Drone’un GPS’i metrelerce yanılabilir. Harita gerçek koordinatlara, yere konan ve yeri önceden ölçülmüş işaretlerle (**yer kontrol noktası**) oturtulur.', 'Gölge ve su yüzeyi zor eşleşir. Uçuş, gölgelerin kısa olduğu öğle saatlerine ve rüzgârı az günlere konur.'] },
+      { recap: ['İz h ile orantılıdır: 1,2·h × 0,8·h. Piksel boyu GSD = h·s/(f·N).', 'adım = 0,8·h·(1 − p_önde), aralık = 1,2·h·(1 − p_yanda).', 'Bir nokta aynı şeritte 1/(1 − p) karede görünür; üç görüş için p ≥ 2/3 ya da komşu şeridin yardımı gerekir.', 'Yan bindirme şeritleri birbirine bağlar. Görev bunu ölçmez, gerçek model ister.', 'Kamerayı zamana değil yola göre tetikle; sınır değerlerine pay bırak.'] },
+      { check: [{ q: 'Yüksekliği 10 m’den 5 m’ye indirdin, bindirmeler aynı. Fotoğraf sayısı yaklaşık kaç katına çıkar?', a: 'İz her iki yönde yarılanır: adım ve aralık yarıya iner, yaklaşık 4 kat fotoğraf gerekir.' }, { q: 'Öndeki bindirme %50, tek şerit. Bir nokta kaç karede görünür? Üç görüş nasıl sağlanır?', a: '1/(1 − 0,5) = 2 karede. Ya bindirme %67’nin üstüne çıkarılır ya da ikinci bir şerit aynı noktayı görür.' }, { q: 'Rüzgâra karşı giderken drone yavaşladı. Yola bağlı tetikte bindirme değişir mi, zamana bağlı tetikte?', a: 'Yola bağlı tetikte değişmez. Zamana bağlıysa kareler sıklaşır, bindirme artar; rüzgâr arkadan esince de seyrekleşip düşer.' }, { q: `Örnek planda alanın her noktası ortalama ${fmt(OLC21.harita.ort, 1)} karede görüldü. Hesap (iz alanı) / (adım · şerit arası) = 96 / 12 = 8 der. Aradaki fark nereden gelir?`, a: 'Kenarlardan. Alanın sınırındaki noktaların dışında şerit ve kare yoktur; orada görüş sayısı ortadakinin yaklaşık yarısıdır.' }, { q: 'Üstünden hızlı geçmek için hızı 6 m/s’nin üstüne çıkarırsan görevde ne olur, gerçekte neden kötüdür?', a: 'Görev kareyi saymaz. Gerçekte poz süresi boyunca kamera birkaç piksel kayar ve görüntü bulanıklaşır.' }] },
     ],
 };

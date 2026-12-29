@@ -991,6 +991,7 @@ export class RobotWindow {
   }
 
   setCam(mode) {
+    this._camMoved = false;
     this.cam = mode;
     this.rig?.reset();
     this.m.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === mode));
@@ -1016,7 +1017,12 @@ export class RobotWindow {
         const tan = Math.tan((this.camera.fov * Math.PI) / 360);
         const y = Math.max((h * 0.56) / tan, (w * 0.54) / (tan * this.camera.aspect)) + 14;
         this.camera.position.set(0, y, y * 0.1);
-      } else this.camera.position.set(0, span * 0.6, span * 0.65);
+      } else {
+        // pistin eni kadraja sığsın (dar pencerede kamera geriler)
+        const fit = (w * 0.5) / (Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect);
+        const k = Math.max(1, fit / (span * 0.885));
+        this.camera.position.set(0, span * 0.6 * k, span * 0.65 * k);
+      }
       this.controls.target.set(0, 0, 0);
       this.camera.lookAt(0, 0, 0);
       this.controls.update();
@@ -1221,6 +1227,7 @@ export class RobotWindow {
     this.renderer = r;
     this.camera = new THREE.PerspectiveCamera(45, 1, 1, 5000);
     this.controls = new OrbitControls(this.camera, r.domElement);
+    this.controls.addEventListener('start', () => (this._camMoved = true));
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.48;
     this.controls.addEventListener('change', () => (this._dirty = Math.max(this._dirty, 2)));
@@ -1236,7 +1243,7 @@ export class RobotWindow {
       r.domElement.style.height = '100%';
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
-      if (this.cam === 'top') this.setCam('top');
+      if (this.cam === 'top' || (this.cam === 'free' && !this._camMoved)) this.setCam(this.cam);
       this._dirty = 2;
     };
     this.ro = new ResizeObserver(size);

@@ -4,7 +4,6 @@ import { blocksHTML, bindCalcs, md, esc } from './blocks.js';
 import { highlight } from './editor.js';
 import { ICON } from './icons.js';
 import { t } from '../i18n.js';
-import './school.css';
 
 const W = 340;
 const wrap = (s, n) => {

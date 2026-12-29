@@ -14,6 +14,7 @@ import { EN as P7D_EN } from './presets-p7d.js';
 import { EN as P7E_EN } from './presets-p7e.js';
 import { EN as P7F_EN } from './presets-p7f.js';
 import { EN as SMPS_EN } from './presets-smps.js';
+import { EN as DRONE2_EN } from './presets-drone2.js';
 import { EN as ENG_EN, TPL as ENG_TPL } from './ui/eng-en.js';
 import { ROBOTICS_EN, ROBOTICS_RULES } from './i18n-robotics.js';
 export { ROBOTICS_RULES };
@@ -114,7 +115,7 @@ export const EXTRA_EN = {
   "Schottky diyot": "Schottky diode",
 ...ENG_EN,
 ...ROBOTICS_EN,
-...P6A_EN, ...P6B_EN, ...P6C_EN, ...P6D_EN, ...P6E_EN, ...P6F_EN, ...P7A_EN, ...P7B_EN, ...P7C_EN, ...P7D_EN, ...P7E_EN, ...P7F_EN, ...SMPS_EN,
+...P6A_EN, ...P6B_EN, ...P6C_EN, ...P6D_EN, ...P6E_EN, ...P6F_EN, ...P7A_EN, ...P7B_EN, ...P7C_EN, ...P7D_EN, ...P7E_EN, ...P7F_EN, ...SMPS_EN, ...DRONE2_EN,
 // Güvenlik modu: 3,3 V'luk kart pininde aşırı gerilim
 'Bu kartın giriş çıkış pinleri 3,3 V’tur. Fazla gerilim pinin koruma diyotlarından akım geçirir; pin, çoğu zaman da işlemci kalıcı olarak bozulur.': 'The I/O pins of this board are 3.3 V. A higher voltage drives current through the pin’s protection diodes and permanently damages the pin, often the processor too.',
 'Araya gerilim bölücü koy: sinyal → 1 kΩ → pin, pin → 2 kΩ → GND (5 V, 3,3 V’a iner). I2C gibi çift yönlü hatlarda lojik seviye dönüştürücü kullan ya da modülü 3,3 V’tan besle.': 'Add a voltage divider: signal → 1 kΩ → pin, pin → 2 kΩ → GND (5 V drops to 3.3 V). For two-way lines such as I2C, use a logic level converter or power the module from 3.3 V.',

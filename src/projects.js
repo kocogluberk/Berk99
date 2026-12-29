@@ -25,6 +25,7 @@ import * as P7D from './presets-p7d.js';
 import * as P7E from './presets-p7e.js';
 import * as P7F from './presets-p7f.js';
 import * as SMPS from './presets-smps.js';
+import * as DRONE2 from './presets-drone2.js';
 
 /** Bir dersin başlangıç devresi; kodlu adımın çözümüyle (varsa) */
 function fromLesson(id, solvedStep) {
@@ -56,7 +57,7 @@ export const EXTRA_PROJECTS = [
   { group: 'Lehim atölyesi', name: 'Arızalı kart: tamir et', build: () => brokenBoard().c },
 ];
 
-export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_PROJECTS, ...IC_PROJECTS, ...ROBOT_PROJECTS, ...ROBOT2_PROJECTS, ...DRONE_PROJECTS, ...UNI_A_PROJECTS, ...UNI_B_PROJECTS, ...[P6A, P6B, P6C, P6D, P6E, P6F, P7A, P7B, P7C, P7D, P7E, P7F, SMPS].flatMap((m) => m.PROJECTS)];
+export const PROJECTS = [...PRESETS, ...EXTRA_PROJECTS, ...MORE_PROJECTS, ...R3_PROJECTS, ...IC_PROJECTS, ...ROBOT_PROJECTS, ...ROBOT2_PROJECTS, ...DRONE_PROJECTS, ...UNI_A_PROJECTS, ...UNI_B_PROJECTS, ...[P6A, P6B, P6C, P6D, P6E, P6F, P7A, P7B, P7C, P7D, P7E, P7F, SMPS, DRONE2].flatMap((m) => m.PROJECTS)];
 
 // zorluk: 1 kolay, 2 orta, 3 ileri · desc: kısa açıklama · lesson: ilgili ders
 const M = (lvl, desc, lesson) => ({ lvl, desc, lesson });
@@ -89,6 +90,7 @@ export const META = {
   ...uni(P7F.UNI_META),
   ...SMPS.META,
   ...uni(SMPS.UNI_META),
+  ...DRONE2.META,
   'Çizgi izleyen robot': M(2, 'İki TCRT5000 sensörüyle siyah bandı izleyen robot araba. Robot dünyasında oval pistte tur atar.', 'l12-robot'),
   'Engelden kaçan robot': M(2, 'HC-SR04 önündeki engeli ölçer; yaklaşınca geri çekilip döner. Robot dünyasındaki engel parkurunda dene.', 'l12-robot'),
   'Labirent çözen robot': M(3, 'Ön ve sağ ultrason sensörüyle sağ duvarı takip ederek (sağ el kuralı) labirentten çıkar.', 'l12-robot'),

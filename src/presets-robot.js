@@ -779,7 +779,8 @@ void loop() {
   long sag = bak(20), sol = bak(160);
   bas.write(90);
   Serial.print("sag "); Serial.print(sag); Serial.print(" sol "); Serial.println(sol);
-  if (sag < 30 && sol < 30) { motorlar(-150, -150); delay(300); motorlar(170, -170); delay(520); }
+  // bir yan bile darsa geri çekil ve arkana dön: açık yana dönmek köşede iki yön arasında takılmaya yol açar
+  if (sag < 30 || sol < 30) { motorlar(-150, -150); delay(300); motorlar(170, -170); delay(520); }
   else if (sag >= sol) { motorlar(170, -170); delay(280); }
   else { motorlar(-170, 170); delay(280); }
 }

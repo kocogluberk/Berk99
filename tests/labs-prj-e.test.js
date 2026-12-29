@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROJECTS } from '../src/projects.js';
+import { ROBOT2_PROJECTS } from '../src/presets-robot2.js';
 import { projectBatch } from '../src/labs/index.js';
 import { labNumber } from '../src/labs/num.js';
 import LABS from '../src/labs/prj-e.js';
@@ -552,10 +553,11 @@ const PAY = {
 };
 
 // ---- denetim
-const batch = PROJECTS.filter((p) => projectBatch(p) === 'prj-e').map((p) => p.name);
+const E2 = new Set(ROBOT2_PROJECTS.map((p) => p.name)); // görev pistleri: labs-prj-e2.test.js denetler
+const batch = PROJECTS.filter((p) => projectBatch(p) === 'prj-e' && !E2.has(p.name)).map((p) => p.name);
 
 test('prj-e: föy ve ölçüm tablosu aynı projeleri kapsar', () => {
-  assert.deepEqual(Object.keys(LABS).sort(), [...batch].sort());
+  assert.deepEqual(Object.keys(LABS).filter((n) => !E2.has(n)).sort(), [...batch].sort());
   assert.deepEqual(Object.keys(M).sort(), [...batch].sort());
 });
 

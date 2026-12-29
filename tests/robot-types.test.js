@@ -101,8 +101,8 @@ test('PID çizgi izleyen S-virajı bitirir, enkoderli robot 1 m + 90° yapar', (
   assert.ok(Math.abs(deg - 90) < 12, `dönüş ${deg}°`);
 });
 
-test('tarayan radarlı robot 30 s çarpmadan dolaşır', () => {
-  const { w } = run('Tarayan radarlı', 30, { stop: false });
+test('tarayan radarlı robot 60 s çarpmadan dolaşır', () => {
+  const { w } = run('Tarayan radarlı', 60, { stop: false });
   assert.equal(w.stats.collisions, 0, JSON.stringify(w.stats));
   assert.ok(w.stats.distance > 300);
   assert.ok(w instanceof RobotWorld);

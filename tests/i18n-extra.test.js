@@ -65,7 +65,7 @@ test('bütün proje, uçuş görevi ve robot pistlerinin adı ve açıklaması �
 });
 
 test('yeni uçuş görevlerinin sonuç satırları çevrilir', () => {
-  assert.equal(i18n.t('48 kare: alanın %100’i görüldü, %97’i en az üç karede; eve inilmedi'), '48 photos: 100% of the area seen, 97% in at least three photos; did not land at home');
+  assert.equal(i18n.t('48 kare: alanın %100’ü görüldü, %97’si en az üç karede; eve inilmedi'), '48 photos: 100% of the area seen, 97% in at least three photos; did not land at home');
   assert.equal(i18n.t('7/7 teslimat, yol 126 m (en kısa tur 109 m)'), '7/7 deliveries, 126 m flown (shortest tour 109 m)');
   assert.equal(i18n.t('Kanyon geçildi: duvara en yakın 1,2 m, piste 0,3 m'), 'Canyon passed: closest to the wall 1,2 m, 0,3 m from the pad');
 });

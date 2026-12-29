@@ -4,6 +4,7 @@
 import { DRONE_PROJECTS } from '../presets-drone.js';
 import { MOTORS, PROPS, BATTERIES, PRESETS as DESIGNS } from '../drone/catalog.js';
 import { motorPoint, propCoeffs, cellOCV, analyze } from '../drone/design.js';
+import { yuzde, yuzdede } from '../drone/ek.js';
 import { serialHas, lastNum, stateOf, sketch, sym, ARROW_DEF, plot } from './kit.js';
 
 /** Drone atölyesi açıldıysa son durum (ders adımları okur). */
@@ -11,6 +12,44 @@ const drone = () => globalThis.__droneShop?.lessonStats?.() || null;
 const project = (name) => DRONE_PROJECTS.find((p) => p.name.startsWith(name)).build();
 const bldc = (x) => stateOf(x, 'bldc');
 const escSt = (x) => stateOf(x, 'esc');
+
+// ------------------------------------------------------------------ 21.15–21.21: ortak yardımcılar
+/** Son biten görev bu görevse sonucu, değilse null */
+const gorev = (id) => {
+  const m = drone()?.mission;
+  return m?.id === id ? m : null;
+};
+/** Görev sekmesinde kayıtlı kod ve içindeki bir sabitin değeri (“… = 0.55” → 0,55) */
+const misKod = (id) => globalThis.__droneShop?.challengeState?.().codes?.[id] ?? '';
+const kodSayi = (id, ad) => Number(misKod(id).match(new RegExp(`\\b${ad}\\s*=\\s*([\\d.]+)`))?.[1]);
+const virg = (v, d = 1) => v.toFixed(d).replace('.', ',').replace('-', '−'); // Türkçe ondalık virgül
+
+/**
+ * Simülasyonda ölçülmüş değerler (5" Freestyle, görevin kendi rüzgârı ve ölçüm hatası). Anlatım, sorular ve föyler
+ * buradan okur; tests/lessons-l21b.test.js hepsini yeniden ölçer.
+ */
+export const OLC21 = {
+  // n: sayılan kare, c3: en az üç karede görülen alan (%), t: süre (s), serit: şerit sayısı
+  harita: {
+    onde: { '0.0': { n: 16, c3: 23.4 }, 0.15: { n: 20, c3: 40.5 }, '0.30': { n: 24, c3: 58.4 }, 0.45: { n: 28, c3: 89.5 }, '0.60': { n: 36, c3: 93.2 }, '0.70': { n: 48, c3: 98.6 }, '0.80': { n: 72, c3: 99.8 } },
+    yanda: { '0.10': { serit: 2, n: 24, c3: 87.3, t: 51.2 }, '0.30': { serit: 3, n: 36, c3: 93.4, t: 69.9 }, 0.55: { serit: 4, n: 48, c3: 98.6, t: 83.2 }, '0.70': { serit: 6, n: 72, c3: 100, t: 106.1 } },
+    coz: { n: 36, c3: 97.3, t: 67.9 }, // H 10,5 · YANDA 0,45 · 5 m/s
+    tavan: { cek: 33, n: 17, c3: 40.4 }, // aynısı H = 11 ile: karelerin yarısı 11 m sınırının üstünde
+    ort: 6.44, // örnek kod: bir noktanın görüldüğü kare sayısının alan ortalaması
+  },
+};
+/** Kod görevlerinin çözümü: [örnek koddaki parça, yenisi]. Testler bunları örnek koda uygular. */
+export const COZ21 = {
+  harita: [['H = 10;', 'H = 10.5;'], ['YANDA = 0.55;', 'YANDA = 0.45;'], ['hizAyarla(4);', 'hizAyarla(5);']],
+};
+
+// --- 21.17: görevin kamerası (drone/missions2.js FOOT) ve ona uyan 1 inçlik algılayıcı
+export const D21H = { kg: 0.8, ky: 1.2, sw: 13.2, sh: 8.8, f: 11, px: 5472, py: 3648, W: 28, D: 20, tavan: 11 };
+/** Bir pikselin yerdeki boyu (mm), h metre yükseklikten */
+export const gsd21 = (h) => (D21H.sw / D21H.px / D21H.f) * h * 1000;
+/** Art arda iki kare arasındaki yol ve komşu iki şerit arasındaki uzaklık (m) */
+export const adim21 = (h, p) => D21H.kg * h * (1 - p);
+export const aralik21 = (h, p) => D21H.ky * h * (1 - p);
 
 export const L21 = [
   // ------------------------------------------------------------------ 21.1 itki
@@ -365,5 +404,32 @@ export const L21 = [
     ],
     summary: ['t ≈ h / iniş hızı; sürüklenme ≈ rüzgâr × t.', 'Bırakma noktası = hedef − rüzgâr · t (rüzgâra karşı).', 'Ölçümü ortala, bırakmadan önce dur.'],
     further: 'H’yi 12 ve 20 m yap: isabet nasıl değişiyor? Ortalama sayısını 40’tan 5’e indir: sonuçlar neden dağılıyor? Rüzgârı ölçmeyi bırakma noktasında tekrarlayıp ikinci bir düzeltme yap.',
+  },
+  // ------------------------------------------------------------------ 21.17 fotoğraf haritalama
+  {
+    id: 'l21-harita',
+    level: 21,
+    title: '21.17 Fotoğraf haritalama: iz, bindirme ve hız',
+    tagline: 'Kameranın yerdeki izinden şerit sayısına, çekim aralığına ve hıza',
+    duration: '45 dk',
+    parts: ['Drone atölyesi (Görev)', 'Aşağı bakan kamera', 'GPS'],
+    goals: ['Karenin yerde kapladığı alanı ve pikselin boyunu yükseklikten hesaplamak', 'Bindirme payından çekim aralığını ve şerit aralığını bulmak', 'Bir noktanın kaç karede görüneceğini kestirmek', 'Bindirme, süre ve ayrıntı arasında seçim yapıp sonucu ölçmek'],
+    world: { drone: { tab: 'mission', mission: 'harita' } },
+    setupText: 'Bu ders devre kurmaz: **Drone atölyesini aç** → **Görev** sekmesi → **Arazi haritalama**. Derste yazan ölçümler 5" Freestyle (4S) tasarımıyla alındı. İlk koda dönmek için kod bölmesindeki **Örnek kod** düğmesine bas.',
+    steps: [
+      { text: '**Arazi haritalama** görevinin örnek kodunda `ONDE = 0.70` yerine **`ONDE = 0.30`** yaz ve çalıştır. Alanın her yeri fotoğraflanır ama görev **başarısız** olur.', check: () => { const m = gorev('harita'); return !!m && !m.ok && m.score > 50; }, why: `Art arda kareler yalnız %30 bindi. Alanın hepsi görüldü, ama 3B model için gereken üç görüş alanın ancak ${yuzdede(OLC21.harita.onde['0.30'].c3)} var. “Fotoğrafı var” ile “ölçülebilir” aynı şey değildir.` },
+      { kind: 'calc', text: 'Kameranın algılayıcısı **13,2 mm** geniş ve bu genişlikte **5472 piksel** var. Odak uzaklığı **11 mm**. **8 m** yükseklikten bir piksel yerde kaç **mm** kaplar?', unit: 'mm', answer: 1.75, tol: 0.03, why: 'Yerdeki genişlik 8 · 13,2 / 11 = 9,6 m. Bunu 5472 piksele böl: 9600 mm / 5472 ≈ 1,75 mm. Bundan küçük bir taş fotoğrafta tek bir noktadır.' },
+      { kind: 'calc', text: 'Kare gidiş yönünde yerde **0,8 · H** yer kaplıyor. **H = 8 m** ve öndeki bindirme **%75** ise drone kaç metrede bir fotoğraf çekmeli?', unit: 'm', answer: 1.6, tol: 0.03, why: 'Kare boyu 0,8 · 8 = 6,4 m. %75’i önceki kareyle ortak olacağına göre yeni görülen bölüm %25’tir: 6,4 · 0,25 = 1,6 m.' },
+      { kind: 'predict', text: 'Görev, yan bindirme (`YANDA`) **0,10** iken de geçiyor. Gerçek bir haritalama uçuşunda bu neden yine de kötü bir seçimdir?', options: ['Kamera daha çok ısınır', 'İki şeridi birbirine bağlayan ortak nokta çok az kalır; şeritler modelde birbirine göre kayabilir ya da eğilebilir', 'Drone daha uzun uçar', 'Kötü değildir; görev geçiyorsa yeterlidir'], answer: 1, why: 'Görev yalnız “her nokta kaç karede görüldü?” diye sayar. Gerçek yazılım kareleri ortak noktalardan birbirine diker. Şeritler arasındaki dar kenarda ortak nokta azsa dikiş gevşek olur; rüzgârda biraz kayan bir şerit de arada boşluk bırakır.' },
+      { kind: 'calc', text: 'Alan **20 m** derin. **H = 10,5 m** ve **YANDA = 0,45** seçtin; kare yana **1,2 · H** genişliğinde. Örnek koddaki formülle, `(int)(20 / aralik) + 1`, kaç şerit çıkar?', unit: 'şerit', answer: 3, tol: 0.01, why: 'aralık = 1,2 · 10,5 · 0,55 = 6,93 m. 20 / 6,93 = 2,89; tam sayı bölümü 2, bir fazlası 3. H = 10 ve 0,55 ile aralık 5,4 m’ydi ve 4 şerit gerekiyordu.' },
+      { text: '**Kod görevi:** örnek kod 83 saniye sürüyor. Yan bindirmeyi **en az 0,45** tutarak görevi **75 s’den kısa** sürede ve **en az 98 puanla** bitir.', hint: 'Bir şerit eksilt: `H` 10,5 ve `YANDA` 0,45. H’yi 11 yapma: 11 m’nin üstünde çekilen kare sayılmaz ve drone irtifada birkaç santimetre oynar. `hizAyarla(5)` da birkaç saniye kazandırır.', check: () => { const m = gorev('harita'); return !!m && m.ok && m.score >= 98 && m.t < 75 && kodSayi('harita', 'YANDA') >= 0.45; }, why: `Dört şerit üçe indi: ölçülen süre ${virg(OLC21.harita.coz.t, 0)} s, alanın ${yuzde(OLC21.harita.coz.c3)} en az üç karede. H = 11 ile çekilen ${OLC21.harita.tavan.cek} karenin yalnız ${OLC21.harita.tavan.n}’si sayıldı: sınırda çalışan bir plan, ölçüm hatası kadar pay ister.` },
+    ],
+    quiz: [
+      { q: 'Uçuş yüksekliğini iki katına çıkarırsan bir pikselin yerdeki boyu ne olur?', options: ['Yarıya iner', 'Değişmez', 'İki katına çıkar', 'Dört katına çıkar'], answer: 2, explain: 'Yerdeki boy yükseklikle doğru orantılıdır. Dört katına çıkan şey, karenin kapladığı alandır.' },
+      { q: 'Öndeki bindirme %80. Şeridin ortasındaki bir nokta aynı şeritte yaklaşık kaç karede görünür?', options: ['2', '3', '5', '8'], answer: 2, explain: 'Drone her karede kare boyunun %20’si kadar ilerler. Nokta karenin içinde 1 / 0,20 = 5 kare boyunca kalır.' },
+      { q: '3B model için neden aynı noktayı farklı yerlerden görmek gerekir?', options: ['Renkler daha doğru çıksın diye', 'Yükseklik, noktanın iki karedeki kaymasından hesaplanır; tek kare yalnız yönü verir', 'Fotoğraflar daha az yer kaplar', 'Pil daha az harcanır'], answer: 1, explain: 'Tek fotoğrafta uzaktaki büyük taş ile yakındaki küçük taş aynı görünür. İki farklı yerden bakınca yakın olan daha çok kayar.' },
+    ],
+    summary: ['Kare yerde h ile orantılı yer kaplar: 0,8·h boyunda, 1,2·h eninde. Piksel boyu da h ile büyür.', 'Çekim aralığı = 0,8·h·(1 − ön bindirme); şerit aralığı = 1,2·h·(1 − yan bindirme).', 'Bir nokta aynı şeritte 1/(1 − ön bindirme) karede görünür.', 'Şerit sayısı süreyi belirler; yan bindirme ise şeritleri birbirine bağlar.'],
+    further: 'Şeritleri doğu–batı yerine güney–kuzey yönünde uçan kodu yaz. Önce kâğıtta kaç şerit ve kaç dönüş gerektiğini hesapla, sonra süreyi ölç. İleri: aynı alanı iki kez, birbirine dik şeritlerle tara; en az üç karede görülen alan nasıl değişiyor?',
   },
 ];

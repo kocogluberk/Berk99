@@ -1,6 +1,8 @@
 // Föy partisi prj-e: Robotlar ve Drone projeleri (biçim: index.js).
-// Kuram sütunu formülden hesaplanır; Simülasyon sütunu ölçülmüştür, tests/labs-prj-e.test.js yeniden ölçer.
-import { VBAT, TT, L298_RSW, R_LOOP, speedAt, pwmFor, ldrOhm, adcOf as ldrAdc } from '../lessons/l20.js';
+// Kuram sütunu formülden hesaplanır; Simülasyon sütunu ölçülmüştür, tests/labs-prj-e.test.js ve (görev pistleri) labs-prj-e2.test.js yeniden ölçer.
+import { VBAT, TT, L298_RSW, R_LOOP, I_CRUISE, KE_OUT, KT_OUT, WHEEL_R, TRACK, speedAt, pwmFor, ldrOhm, adcOf as ldrAdc } from '../lessons/l20.js';
+import { BODY, G } from '../robot/physics.js';
+import { floodDist } from '../robot/maze-cells.js';
 import { armIK, ARM } from '../robot/arm.js';
 import { motorPoint } from '../drone/design.js';
 import { MOTORS as BLDC, PROPS } from '../drone/catalog.js';
@@ -20,6 +22,28 @@ const vM = (pwm) => (VBAT * (pwm / 255) * TT.R) / R_LOOP; // PWM ortalaması (V)
 const iM = (pwm) => (vM(pwm) / TT.R) * 1000; // mA
 const V = (pwm) => `${f(vM(pwm))} V`;
 const hiz = (pwm) => `${f(speedAt(pwm), 1)} cm/s`;
+
+// Pistte: tekerlek döner, motor geriliminin bir bölümü sürtünmeyi yenen akıma, kalanı ters gerilime gider.
+const vYol = (v, R = TT.R) => I_CRUISE * R + (KE_OUT * v) / WHEEL_R; // v cm/s hızla giderken motor uçları (V)
+/** PWM 0 olunca robotu yavaşlatan ivme (cm/s²): dişli kutusu ve yuvarlanma sürtünmesi, dönen parçaların eylemsizliğiyle */
+const FREN = (100 * ((2 * TT.gear * TT.tauF) / BODY.wheelR + BODY.Crr * BODY.mass * G)) / (BODY.mass + (2 * (TT.Jrot * TT.gear ** 2 + BODY.Jwheel)) / BODY.wheelR ** 2);
+const durma = (v) => (v * v) / (2 * FREN); // cm
+/** Tekerlekler ±pwm ile ters dönerken robotun yerleşmiş dönüş hızı (°/s) */
+const donus = (pwm) => {
+  let [lo, hi] = [0, 20];
+  for (let i = 0; i < 50; i++) {
+    const w = (lo + hi) / 2;
+    const F = (BODY.Iz * 2.5 * w) / BODY.track; // yerin dönüşe direnci: tekerlek başına kuvvet
+    const teker = ((w * BODY.track) / 2 + F / BODY.Ct) / BODY.wheelR;
+    if (((VBAT - teker * KE_OUT) * pwm) / 255 / R_LOOP > (F * BODY.wheelR + TT.gear * TT.tauF) / KT_OUT) lo = w;
+    else hi = w;
+  }
+  return lo * DEG;
+};
+// Düz gitme projesi: sağ motorun sargısı %60 fazla dirençli; iki teker aynı hızdaysa PWM’ler devre dirençleriyle orantılıdır
+const SAG_R = TT.R * 1.6;
+const KOSU_SOL = (320 * R_LOOP) / (2 * R_LOOP + SAG_R - TT.R);
+const KOSU_V = speedAt(KOSU_SOL);
 const map = (x, a, b, c, d) => Math.trunc(((x - a) * (d - c)) / (b - a) + c); // Arduino map()
 
 // Uno çıkışı ≈ 25 Ω iç dirençli; LED 220 Ω ile
@@ -245,7 +269,7 @@ export default {
     ],
     errors: [
       'Çizgi izleyen robottan kopyalama: beyaz yerine siyah (HIGH) kenar sayılmış → robot ringin ortasında durmadan geri kaçar → kenar koşulu digitalRead(...) == LOW olmalı.',
-      'Kenar dalının sonundaki return silinmiş → robot kenardan kaçar kaçmaz yeniden saldırır ve ringden çıkar → return’ü geri koy.',
+      'Kenar dalının sonundaki return silinmiş → robot kaçıştan sonra kenara yeniden bakmadan saldırı ya da arama komutu verir; ilk kaçış yettiği sürece fark görünmez (uygulamada maç aynı sürede biter), yetmezse robot kenara doğru sürer → return’ü geri koy.',
       'Tek taraflı kaçış: hep aynı yöne dönülüyor → sağ kenarda yanlış yöne dönüp çizgiye paralel kalır → hangi sensörün gördüğüne göre dönüş yönünü seç.',
     ],
     questions: [
@@ -286,7 +310,7 @@ export default {
       'Pencereyi kapat. Kodda geçici olarak Ki, Kd ve Kv’yi 0 yap; IMU1’e tıklayıp X eğimi’ni 1° ver ve M1 gerilimini ölç.',
       'X eğimi’ni −1° yap: M1’in işareti değişmeli. Robot hangi yana eğilirse tekerler o yana koşuyor.',
       'Özgün kazançlara dön, X eğimi’ni 2° ve sonra 50° yap; doyumu ve güvenlik durmasını kaydet.',
-      'Robot dünyasında yalnız Kd’yi 0 yap ve gövdenin salınımını Telemetri’de özgün haliyle karşılaştır.',
+      'Robot dünyasında yalnız Kd’yi 0 yap. Robot uygulamada yine ayakta kalır; 10. saniyede Telemetri’deki “sensör salınımı” satırını karşılaştır: genlik hemen hemen aynıdır, sıklık 0,6 Hz’ten 1,4 Hz’e çıkar. Gerçek robotta dişli boşluğu ve gecikme yüzünden aynı değişiklik çoğu zaman titremeye yol açar.',
     ],
     expected: [
       EXP,
@@ -350,7 +374,7 @@ export default {
     ],
     errors: [
       'TXD → D3, RXD → D2 bağlanmış → hiçbir komut ulaşmaz, seri monitör boş kalır → verici ile alıcı çapraz olmalı: TXD D2’ye, RXD D3’e.',
-      'bt.begin hızı modülünkinden farklı (ör. 38400) → seri monitörde anlamsız işaretler görünür, araba tepki vermez → iki tarafı da 9600 yap.',
+      'bt.begin hızı modülünkinden farklı (ör. 38400) → gerçek kartta seri monitörde anlamsız işaretler görünür, araba tepki vermez (uygulama hız uyuşmazlığını canlandırmaz, araba yine çalışır) → iki tarafı da 9600 yap.',
       'Rakam gönderip hızın hemen değişmesi beklenmiş → araba aynı hızla gider → hız değişkeni yeni hareket komutuyla uygulanır; ardından F gönder.',
     ],
     questions: [
@@ -546,7 +570,7 @@ export default {
       'Pencereyi kapat, git() sonuna Serial.println(hT) ekleyip programı baştan başlat. Kuleye her gidişte aynı taban açısının yazıldığını gör ve bu açıyı kaydet.',
       'Kule noktası (6, 12) için taban açısını atan2 ile hesapla.',
       'Seri monitörde “Kule tamam!” yazana kadar geçen süreyi ölç; adım sayılarını toplayarak doğrula.',
-      'Kodda y + 0,4 değerini y − 0,6 yap ve Robot dünyasında kuleye ne olduğunu izle.',
+      'Kodda y + 0,4 değerini y − 0,6 yap. Uygulamada kule yine kurulur, çünkü kıskaçtaki küp ötekilere çarpmaz. Gerçek kolda küpün altı alttaki küpün üstünden kaç mm aşağı inmek isterdi, hesapla.',
       'Küpün geliş sırasını değiştirip (kx, kz dizileri) yanlış katta duran küp sayısını oku.',
     ],
     expected: [
@@ -556,7 +580,7 @@ export default {
       ['Kule yüksekliği', `${f(3 * ARM.cube, 0)} cm`, '9 cm'],
     ],
     errors: [
-      'Bırakma yüksekliği bütün katlarda 2,1 cm → ikinci küp birincinin içine bastırılır, kule devrilir → k · KUP terimini ekle.',
+      'Bırakma yüksekliği bütün katlarda 2,1 cm → gerçek kolda ikinci küp birinciye bastırılır, kule devrilir (uygulamada küpler iç içe geçer ve kule yine kurulur) → k · KUP terimini ekle.',
       'Taşıma yüksekliği sabit 8 cm → üçüncü küp taşınırken alttaki iki katın tepesine çarpar → yüksekliği kata göre artır (y + 4).',
       'Kıskaç açılır açılmaz kol yana çekiliyor → çene küpü sürükler ve kule kayar → önce dik yüksel, sonra yana git.',
     ],
@@ -686,7 +710,7 @@ export default {
       'Tek bir sabit sonar yalnız önü görür. Servo sensörü 20° (sağ) ve 160° (sol) açılarına çevirince aynı sensör üç yön ölçer; 90° tam karşıdır.',
       'Servo dönerken ölçüm yapılırsa yanlış yöne bakılır; bu yüzden bak() açıyı yazdıktan sonra 260 ms bekler. Servo saniyede yaklaşık 600° döner: 90°’den 20°’ye 117 ms’de varır.',
       'En uzun geçiş sağdan sola 140°’dir ve 233 ms ister; bekleme bu yüzden 260 ms seçilmiştir. Daha kısa bekleme (ör. 140 ms) “sol” ölçümünü servo daha 104° dolayındayken, yani neredeyse öne bakarken aldırır.',
-      'Karar kuralı: iki yan da 30 cm’den yakınsa geri çekilip uzun dön; değilse daha uzak ölçülen yana 280 ms dön.',
+      'Karar kuralı: yanlardan biri bile 30 cm’den yakınsa geri çekilip uzun dön; değilse daha uzak ölçülen yana 280 ms dön.',
       'Eşitlikte sağa dönülür (sag >= sol). Karar kuralında eşitliğin nereye gittiği yazılmazsa davranış rastlantıya kalır.',
     ],
     design: [
@@ -701,7 +725,7 @@ export default {
       'Simülasyon hızını 0,1× yap ve mesafeyi 40 cm’ye indir. SV1’in kolunu yakından izle: önce 20°’ye, sonra 160°’ye varıp her birinde kısa süre duruyor.',
       'Tezgâhta iki yan da 40 cm okunur. Robotun hangi yana döndüğünü M1 ve M2 işaretlerinden bul.',
       'Mesafeyi 25 cm yap ve geri çekilmeyi gör; M1’in en küçük gerilimini kaydet.',
-      'bak() içindeki beklemeyi 260 yerine 140 ms yap. Servonun 160°’ye varamadan geri döndüğünü gör; pistte robotun artık neredeyse hep sağa döndüğünü karşılaştır.',
+      'bak() içindeki beklemeyi 260 yerine 140 ms yap. Servonun 160°’ye varamadan geri döndüğünü gör; pistte robotun yarım dakika dolmadan bir yerde kalıp bir sağa bir sola döndüğünü özgün kodla karşılaştır.',
     ],
     expected: [
       EXP,
@@ -723,7 +747,7 @@ export default {
       'Üçten fazla açıda ölçmenin yararı ve bedeli nedir?',
     ],
     answers: [
-      `140/600 = ${f((140 / 600) * 1000, 0)} ms. 140 ms sonunda servo 20 + 84 = 104°’de olurdu: “sol” diye önü ölçer, ön kapalı olduğundan sol hep yakın görünür ve robot çoğunlukla sağa dönerdi.`,
+      `140/600 = ${f((140 / 600) * 1000, 0)} ms. 140 ms sonunda servo 20 + 84 = 104°’de olurdu: “sol” diye neredeyse önü ölçer ve yanlış karar verirdi. Pistte robot ilk 30 saniyeden sonra hiç ilerlemez, bir sağa bir sola döner.`,
       'Dönmek için yer yoktur: gövdenin köşesi duvara çarpar. Geri çekilmek dönüş yarıçapını açar.',
       'sag >= sol doğru olduğu için sağa döner.',
       'Dar aralıkları da görür ve en açık yönü daha doğru seçer; ama her açı 260 ms’ye varan bekleme ekler, robot daha uzun durur.',
@@ -1312,6 +1336,762 @@ export default {
     extend: [
       'MPU6050 ile eğimi ölçüp ILERI değerini yokuşta önceden artır; sapmayı yalnız PI ile karşılaştır.',
       'Hızı kenar saymak yerine iki kenar arası süreden bul ve titremeyi seri çizicide göster.',
+    ],
+  },
+
+  'Düz gitme: iki motoru enkoderle eşitle': {
+    aim: 'Biri güçsüz iki motorla düz gitmek; iki enkoderin sayım farkını PI denetimiyle sıfırda tutup düzeltmenin kaç PWM’e yerleştiğini hesapla karşılaştırmak.',
+    theory: [
+      `Bu arabada sağ motorun sargısı ${f(SAG_R, 0)} Ω, sol motorunki ${f(TT.R, 1)} Ω’dur. Aynı PWM’de sağ motor daha az akım çeker ve daha yavaş döner; robot sağa kıvrılır.`,
+      `Enkoder diski bir turda 40 kenar üretir. Teker çevresi 20,73 cm olduğundan bir kenar ${f(20.73 / 40, 3)} cm yol demektir. Robot düz gidiyorsa iki tekerin kenar sayısı eşittir.`,
+      'Kod iki sayımın farkını hata sayar. P terimi (KP = 9) farkın kendisiyle, I terimi (KI = 1,2) farkın birikimiyle çalışır. Düzeltme sol PWM’den çıkarılır, sağ PWM’e eklenir.',
+      `İki teker aynı hızda dönerken PWM’ler devrelerin toplam dirençleriyle orantılıdır: sol ${f(R_LOOP, 1)} Ω, sağ ${f(R_LOOP + SAG_R - TT.R, 1)} Ω. Toplamları 320 olduğundan sol ${f(KOSU_SOL, 1)}, sağ ${f(320 - KOSU_SOL, 1)} bulunur. Düzeltme ${f(160 - KOSU_SOL, 1)}’dir.`,
+    ],
+    design: [
+      HDR,
+      ['Temel PWM (HIZ)', '160', 'Düzeltmenin iki yöne de yeri kalsın diye 255’in epey altında'],
+      ['KP', '9', 'Bir kenarlık fark hemen 9 PWM düzeltme verir; robot koridorda yana kaymadan toparlanır'],
+      ['Düzeltme sınırı', '±90', 'Bir teker hiç durmaz, öbürü 255’i aşmaz: 160 + 90 = 250'],
+    ],
+    procedure: [
+      'Projeyi aç, Robot dünyasında ▶ Başlat’a bas. Robotun koridorda 3 m gidişini Üstten kamerayla izle.',
+      'Pist sekmesinde Telemetri’yi aç, ↺ Baştan deyip koşuyu yinele. Sol ve sağ motor gerilimini oku: hangisi yüksek, neden?',
+      'Kodla sekmesinde Seri ekran’ı aç. Her satırda sayım farkı ve düzeltme yazar. Düzeltmenin yerleştiği değeri kaydet.',
+      'Kodda ESITLE’yi false yap, “Yükle ve çalıştır”a bas. Robotun kaç cm sonra ve hangi duvara değdiğini yaz.',
+      'ESITLE’yi true’ya çevir, KI’yi 0 yap. Seri ekranda farkın artık sıfıra inmediğini gör; kalan farkı ve robotun duvara değip değmediğini not et.',
+      'KI = 0 iken KP’yi 18 yap. Kalıcı farkın nasıl değiştiğini önce hesapla, sonra ölç.',
+    ],
+    expected: [
+      EXP,
+      ['Yerleşmiş hız', `${f(KOSU_V, 1)} cm/s`, '45,1 cm/s'],
+      ['Düzeltme (seri ekrandaki ikinci sayı)', f(160 - KOSU_SOL, 1), '28'],
+      ['Sol motor gerilimi', `${f(vYol(KOSU_V))} V`, '4,81 V'],
+      ['Sağ motor gerilimi', `${f(vYol(KOSU_V, SAG_R))} V`, '5,70 V'],
+      ['Kalıcı sayım farkı (KI = 0)', `${f((160 - KOSU_SOL) / 9, 1)} kenar`, '3 kenar'],
+      ['ESITLE = false', 'yaklaşık 22 cm ileride sağ duvar', 'sağ duvara değer ve takılır'],
+    ],
+    errors: [
+      'Enkoder kabloları yer değiştirmiş (sol D3’te) → düzeltme ters yöne çalışır, robot duvara daha hızlı döner → sol D2’ye, sağ D3’e gitmeli.',
+      'Sayım kesme yerine loop içinde yapılmış → delay ve Serial sırasında kenar kaçar, robot yavaşça sapar → attachInterrupt ve CHANGE kullan.',
+      'long değişken noInterrupts olmadan okunmuş → arada bir anlamsız büyük fark gelir ve robot aniden kıvrılır → oku() işlevini kullan.',
+    ],
+    questions: [
+      'Akımlar aynıyken sağ motorun gerilimi neden daha yüksektir?',
+      'KI = 0 iken fark neden tam sıfır olamaz?',
+      'Pil 7,4 V’tan 6,8 V’a düşerse robot yine düz gider mi?',
+      'Yerleşmiş durumda I teriminin biriktirdiği toplam kaçtır?',
+    ],
+    answers: [
+      `İki teker aynı hızda döndüğü için ters gerilimleri eşittir. Fark sargı direncindedir: ${f(I_CRUISE * 1000, 0)} mA akım 12 Ω’da daha çok gerilim ister.`,
+      `Düzeltmeyi yalnız P üretir: 9 · fark = ${f(160 - KOSU_SOL, 1)} olmalıdır. Fark sıfır olsa düzeltme de sıfır olurdu ve robot yeniden saparsa fark geri gelirdi.`,
+      'Gider. Denetim gerilime değil, iki tekerin sayım farkına bakar. Yalnız hız düşer.',
+      `KI · toplam · 10 = ${f(160 - KOSU_SOL, 1)} olduğundan toplam yaklaşık ${f((160 - KOSU_SOL) / 12, 1)}’tür. Koddaki 40 sınırından çok uzaktır.`,
+    ],
+    extend: [
+      'Hedef farkı sıfır yerine yavaşça artan bir sayı yap ve robota geniş bir yay çizdir.',
+      'Bulduğun düzeltmeyi EEPROM’a yaz; robot sonraki açılışta o değerden başlasın.',
+    ],
+  },
+
+  'Yamuk hız profili: 200 cm’de tam dur': {
+    aim: 'Hızlanma, sabit hız ve yavaşlamadan oluşan bir hareket planı kurup robotu 200 cm’de durdurmak; plan ile gerçek yol arasındaki farkın nereden geldiğini bulmak.',
+    theory: [
+      'Yamuk profilde hız önce doğrusal artar, bir süre sabit kalır, sonra doğrusal azalır. Hız-zaman grafiğinin altındaki alan gidilen yoldur.',
+      `v hızından a ivmesiyle durmak için v²/(2a) yol gerekir. 42 cm/s ve 45 cm/s² için bu ${f(42 ** 2 / 90, 1)} cm’dir; plan ${f(200 - 42 ** 2 / 90, 1)} cm’de frene başlar.`,
+      `Planın toplam süresi YOL/VMAX + VMAX/IVME = 200/42 + 42/45 = ${f(200 / 42 + 42 / 45)} s’dir.`,
+      `Kod PWM’i iki parçadan kurar: hızdan hesaplanan ileri besleme (KS + KV · hız) ve konum hatası çarpı KP. İleri besleme motora tam uymazsa robot, farkı konum hatasıyla kapatana dek plandan ayrı gider.`,
+    ],
+    design: [
+      HDR,
+      ['Tepe hızı (VMAX)', '42 cm/s', `Motorun yetişebileceği bir hız: gereken PWM yaklaşık ${f(pwmFor(42), 0)}`],
+      ['İvme (IVME)', '45 cm/s²', 'Cilalı zeminin tutabileceği ivmenin (yaklaşık 250 cm/s²) çok altında'],
+      ['Konum kazancı (KP)', '9 PWM/cm', '1 cm geride kalmak PWM’i 9 artırır; yol hatası birkaç cm’de kalır'],
+    ],
+    procedure: [
+      'Robot dünyasında ▶ Başlat’a bas. Robot durunca bilgi satırlarından Mesafe’yi ve hedefe kalan farkı yaz.',
+      'Pist sekmesinde Telemetri’yi aç ve koşuyu yinele. Hız eğrisinde yamuğun üç bölümünü göster; durma anını Süre satırından oku.',
+      'Kodla sekmesinde Seri ekran’ı aç. İlk sayı planın yolu, ikincisi enkoderin yoludur. Sabit hızlı bölümde farklarını al.',
+      `KS = 67, KV = 1,38 yap (kodda 1.38 yazılır) ve farkı yeniden ölç. Bu iki sayının ${f(pwmFor(10), 0)} PWM ile 10 cm/s, ${f(pwmFor(42), 0)} PWM ile 42 cm/s çiftinden çıktığını doğrula.`,
+      '“Projenin kodu” ile ilk koda dön. IVME’yi 200 yap, robotun nerede durduğunu ölç.',
+      'KP’yi 0 yap. Yalnız ileri beslemeyle robot 200 cm’yi ne kadar aşıyor?',
+    ],
+    expected: [
+      EXP,
+      ['Sabit bölümde hız', `${f(42, 1)} cm/s`, '41,9 cm/s'],
+      ['Plan − ölçülen yol (sabit bölüm)', `${f((pwmFor(42) - 45 - 2.75 * 42) / 9)} cm`, '−3,92 cm'],
+      ['Durma anı', `${f(200 / 42 + 42 / 45)} s`, '5,40 s'],
+      ['Durduğu yer (bilgi satırında Mesafe)', '200 cm', '200,9 cm'],
+      ['Sol enkoder sayısı', `${f((200 / 20.73) * 20, 0)} delik`, '194 delik'],
+      ['IVME = 200', 'fren için 4,4 cm yeter', 'hedefi aşar, görev tamamlanmaz'],
+    ],
+    errors: [
+      'Yavaşlama koşulunda kalan yol yerine gidilen yol karşılaştırılmış → plan hiç frene geçmez, robot duvara gider → YOL − planYol kullan.',
+      'planHiz sınırlanmamış → sonda eksiye iner ve plan geri gelir → constrain ile 0 ile VMAX arasında tut.',
+      'dt sabit 5 ms sayılmış → Serial yazılan turlarda plan gerçek zamandan geri kalır → micros() farkını kullan.',
+    ],
+    questions: [
+      'Plan − ölçülen farkı neden eksi çıkar?',
+      'Robot neden planın bitişinden önce durur?',
+      'IVME = 200 iken hedefi aşmasının iki nedeni nedir?',
+      'VMAX’a hiç ulaşılamayan kısa yollarda profil hangi biçimi alır?',
+    ],
+    answers: [
+      `İleri besleme 42 cm/s için 45 + 2,75 · 42 = ${f(45 + 2.75 * 42, 1)} PWM verir, oysa ${f(pwmFor(42), 1)} yeter. Fazla PWM robotu planın önüne geçirir; konum hatası fazlalığı geri alınca fark sabitlenir.`,
+      'Robot planın yaklaşık 4 cm önünde gider. Sona yaklaşırken bu öndelik onu hedefe erken ulaştırır.',
+      `Plan ${f(200 - 42 ** 2 / 400, 1)} cm’de frene başlar, robot ise 4 cm öndedir: motor o an kesilse bile ${f(durma(42), 1)} cm kayar ve hedefi aşar. Ayrıca ileri besleme yalnız hıza bakar; hızlı yavaşlamanın istediği ek PWM eksiltmesini hesaba katmaz.`,
+      'Üçgen. Hız sabit bölüme varmadan yavaşlama başlar.',
+    ],
+    extend: [
+      'Aynı planı geriye doğru çalıştırıp robotu başladığı yere getir; iki duruşun hatasını karşılaştır.',
+      'İvmeyi de yumuşatan S eğrisi profili yaz ve Telemetri’de iki hız eğrisini üst üste karşılaştır.',
+    ],
+  },
+
+  'Kalemli robot: komut listesiyle ev çiz': {
+    aim: 'Dön, git ve kalem komutlarından oluşan bir listeyi yürüterek ev resmi çizmek; enkoderle ölçülen yolun ve jiroskopla ölçülen açının resme ne kadar hata bıraktığını ölçmek.',
+    theory: [
+      'Kalem iki tekerin tam ortasındadır. Robot kendi çevresinde dönünce kalemin ucu yer değiştirmez, köşeler keskin çıkar.',
+      `Yol enkoderden bulunur: iki tekerin kenar sayılarının ortalaması çarpı ${f(20.73 / 40, 3)} cm. Açı MPU6050’den gelir; sola dönüş artıdır.`,
+      'Robot listeyi ezbere yürütür, resmi görmez. Bu yüzden her komutun küçük hatası bir sonrakine taşınır.',
+      'ileri() son 12 cm’de PWM’i 95’e düşürür ve hedefe 0,6 cm kala motoru keser. Kalan yolu robot kendi hızıyla kayarak tamamlar.',
+    ],
+    design: [
+      HDR,
+      ['Düz gidiş PWM’i', '150', `Yaklaşık ${hiz(150)}; son 12 cm’de 95’e iner ki kayma küçülsün`],
+      ['Frenleme payı', '0,6 cm', 'Yavaş bölümden sonra robotun kayacağı yola yakın'],
+      ['Açı toleransı', '1°', '80 cm’lik bir çizginin ucunda 1° yaklaşık 1,4 cm kayma demektir'],
+      ['Kalem bekleme süresi', '250 ms', 'Servo 70° döner; varmadan yola çıkarsa çizginin başı eksik kalır'],
+    ],
+    procedure: [
+      'Kâğıda KOMUT listesini adım adım çiz. Robot hangi köşede başlıyor, hangi parçada kalem havada?',
+      'Robot dünyasında ▶ Başlat’a bas ve Üstten kamerayla izle. Bilgi satırlarındaki Çizim yüzdesini ve kalem işaretini takip et.',
+      '↺ Baştan deyip yinele. Seri ekranda “Çizgi 1/11” görünür görünmez Duraklat’a bas. Enkoder sayısını (delik) 1,04 cm ile çarp: ilk çizgi kaç cm oldu?',
+      'Resim bitince Yol satırını yaz ve listedeki uzunlukların toplamıyla karşılaştır.',
+      'ileri() içindeki 0.6 payını 3.0 yap. Hangi çizgiler kısalıyor, ev hâlâ kapanıyor mu?',
+      'Listenin son iki satırını silip yerine bir pencere ekle: önce kalem havada git, sonra dört kenarı çiz. Satır sayısı değişirse ADET’i de düzelt.',
+    ],
+    expected: [
+      EXP,
+      ['Çizgi boyunca en yüksek hız', hiz(150), '51,6 cm/s'],
+      ['Birinci çizginin boyu', '80 cm', '81,3 cm'],
+      ['Alınan toplam yol', `${f((80 * 4 + 56.6 * 2 + 30 * 2 + 40 * 2 + 20) / 100)} m`, '6,03 m'],
+      ['Çizilen oran', '%100', '%99'],
+      ['Kalem havadayken geçilen parça', '80 cm, iz yok', 'iz yok'],
+    ],
+    errors: [
+      'ADIM tamsayı bölmesiyle yazılmış (22 / 40) → sonuç 0 olur, robot hiç durmayıp duvara gider → 22.0 / 40 yaz.',
+      'Kalem tekerlek ekseninin önüne takılmış → her dönüşte köşeye bir yay çizilir → kalemi iki tekerin ortasına al.',
+      'mpu.update() bekleme döngüsünde çağrılmamış → dönüş sırasında açı eksik toplanır, evin köşeleri açık kalır → dur() işlevindeki gibi sürekli çağır.',
+    ],
+    questions: [
+      'İlk çizgi neden 80 cm’den biraz uzun çıkıyor?',
+      'Listedeki toplam dönüş kaç derecedir ve hangi yöne doğrudur?',
+      'Teker çapı gerçekte %2 büyük olsaydı resim nasıl değişirdi?',
+      'Robot son çizgide 2° yanlış baksaydı 80 cm sonra kaç cm kayardı?',
+    ],
+    answers: [
+      'Robot son 12 cm’de yavaş PWM’in hızına tam inemez. Motor 0,6 cm kala kesilince kalan hızıyla bu paydan daha uzağa kayar.',
+      'Sağa 450°. Kapının iki sol dönüşü (180°) sağ dönüşlerin bir bölümünü geri alır.',
+      'Bütün kenarlar aynı oranda, %2 uzardı. Açılar jiroskoptan geldiği için evin biçimi bozulmazdı.',
+      `80 · sin 2° = ${f(80 * Math.sin(2 / DEG), 1)} cm.`,
+    ],
+    extend: [
+      'Komut listesini seri porttan okut: “i80”, “d-90”, “k1” gibi satırlar yazıp robotu bilgisayardan yönet.',
+      'Adının baş harfini kareli kâğıda çizip komut listesine çevir ve robota yazdır.',
+    ],
+  },
+
+  'Masa kenarı robotu: düşmeden temizle': {
+    aim: 'Aşağı bakan iki kızılötesi sensörle masanın bittiği yeri fark edip düşmeden dönmek; rastgele gezinmenin masayı ne kadar verimli süpürdüğünü ölçmek.',
+    safety: [
+      'Gerçek robotta ilk denemeleri yerde, siyah bant ya da kitap kenarıyla yap. Masaya geçince robotun altına yastık koy ve elini yakın tut.',
+    ],
+    theory: [
+      'TCRT5000’in ışığı tabladan geri yansırsa çıkış LOW olur. Tabla bitince ışık boşluğa gider, geri gelmez ve çıkış HIGH olur. Boşluk, sensör için siyah bant gibidir.',
+      `Sensörler tekerlek ekseninin 8 cm önündedir. Robot kenarı görünce bu 8 cm içinde durmalıdır. PWM 120’de hız ${hiz(120)}’dir; motorlar yalnız kesilse bile robot ${f(durma(speedAt(120)), 1)} cm kayar.`,
+      `kacin() motorları geri çalıştırdığı için duruş daha da kısadır. Sonra robot −150 ve 150 ile döner; bu PWM’lerde dönüş hızı yaklaşık ${f(donus(150), 0)}°/s’ye çıkar.`,
+      `Süpürme şeridi 18 cm genişliktedir. 170 × 120 cm masanın %60’ı için hiç üst üste gezmeden bile ${f((0.6 * 170 * 120) / (18 * speedAt(120)), 0)} s gerekir. Rastgele gezinme aynı yerden tekrar geçtiği için daha uzun sürer.`,
+    ],
+    design: [
+      HDR,
+      ['Düz gidiş PWM’i (HIZ)', '120', `${hiz(120)}: durma yolu sensörün 8 cm’lik payının çok altında`],
+      ['Geri çekilme süresi', '330 ms', 'Dönerken arkadaki teker kenardan taşmayacak kadar yer açar'],
+      ['Dönüş süresi', '260–560 ms', 'Rastgele seçilir; robot hep aynı iki kenar arasında gidip gelmez'],
+    ],
+    procedure: [
+      'Robot dünyasında ▶ Başlat’a bas. Seri ekranda ilk “kenar” yazısı gelince Duraklat’a bas ve Süre’yi yaz.',
+      'Devam et. Temizlik %60 olduğunda süreyi, bilgi satırlarında Masa’nın hâlâ “üstünde” yazdığını kaydet.',
+      'Koşuyu Telemetri açıkken yinele; düz giderken ve geri çekilirken motor gerilimlerinin işaretini oku.',
+      'delay(330)’u 60 yap. Robotun ne zaman ve hangi hareket sırasında düştüğünü Takip kamerasıyla bul.',
+      'Rastgele dönüşü sabit 350 ms yap ve süpürme süresini karşılaştır. Tek denemeyle karar verme: randomSeed sayısını değiştirip üç kez ölç.',
+      'HIZ’i 200 yap. Süpürme süresi kısalıyor mu, robot düşüyor mu?',
+    ],
+    expected: [
+      EXP,
+      ['Düz gidişte hız', hiz(120), '39,5 cm/s'],
+      ['Düz gidişte motor gerilimi', `${f(vYol(speedAt(120)))} V`, '4,40 V'],
+      ['İlk kenarın görüldüğü an', `${f(((60 - 10 - 7.5 * Math.cos(0.5)) / Math.sin(0.5) - 8) / speedAt(120))} s (kalkış hariç)`, '2,32 s'],
+      ['Kaçış dönüşünün açısı', `${f(donus(150) * 0.26, 0)}° ile ${f(donus(150) * 0.56, 0)}° arası`, '96° ile 195° arası'],
+      ['%60 süpürme süresi', `en az ${f((0.6 * 170 * 120) / (18 * speedAt(120)), 0)} s`, '38 s ile 48 s arası (beş koşu)'],
+    ],
+    errors: [
+      'Koşul ters yazılmış (LOW kenar sayılmış) → robot masanın ortasında sürekli geri kaçar → boşluk HIGH’tır.',
+      'Geri çekilmeden dönülmüş → arkadaki sarhoş teker kenardan taşar, robot devrilir → önce geri, sonra dön.',
+      'Sensör yere çok yüksek takılmış → tabladan da yansıma gelmez, her yer boşluk sanılır → sensörü tablaya birkaç mm yaklaştır, modülün potunu ayarla.',
+    ],
+    questions: [
+      'İlk kenarın görüldüğü an neden hesaptan 0,2 s kadar geçtir?',
+      'Yalnız ortada tek sensör olsaydı hangi durumda düşerdi?',
+      'Siyah bir masa örtüsünde robot ne yapar?',
+      'Süpürme süresi neden alt sınırın iki katından uzundur?',
+    ],
+    answers: [
+      'Hesap robotu ilk andan tam hızda sayar. Gerçekte motorun hızlanması birkaç yüz milisaniye sürer.',
+      'Kenara eğik yaklaşırken: ortadaki sensör tablanın üstündeyken bir teker boşluğa çıkabilir.',
+      'Siyah kumaş ışığı yutar ve sensör HIGH verir. Robot her yeri uçurum sanıp yerinde geri kaçar.',
+      'Robot nereyi süpürdüğünü bilmez. Masanın temiz yerlerinden yeniden geçer, kenarda geri çekilip dönerken de zaman harcar.',
+    ],
+    extend: [
+      'Enkoder ekleyip masayı bir uçtan öbürüne düzenli şeritlerle tara; süreyi rastgele gezinmeyle karşılaştır.',
+      'Öne bir HC-SR04 ekle: masadaki bardağı görünce ona çarpmadan çevresinden dolaş.',
+    ],
+  },
+
+  'Trafik ışığına uyan robot': {
+    aim: 'Zemindeki ışıklı panelin rengini TCS34725 ile okuyup kırmızıda durmak, yeşilde geçmek; ham renk değerleri yerine oranların neden kullanıldığını ölçerek göstermek.',
+    theory: [
+      'Renk sensörü kırmızı, yeşil ve mavi için ayrı sayılar verir. Lamba uzaklaşınca ya da ortam kararınca üç sayı birlikte küçülür. Payları (R/toplam, G/toplam) ise aynı kalır.',
+      `Panelin renkleri kırmızıda (225, 40, 40), yeşilde (40, 200, 90), sarıda (235, 190, 40)’tır. Kırmızıda R payı 225/305 = %${Math.floor(22500 / 305)}, yeşilde G payı 200/330 = %${Math.floor(20000 / 330)}, sarıda R payı %${Math.floor(23500 / 465)} ve G payı %${Math.floor(19000 / 465)} olur (kod küsuratı atar). Beyaz zeminde üçü de %33’tür.`,
+      'Program iki durumludur: SUR ve BEKLE. Karar panele girildiği anda bir kez verilir; panelin ortasında ışık değişse bile robot durmaz, yolu boşaltır.',
+      `İlk ışık 6 s yeşil, 2 s sarı, 6 s kırmızı yanar. İkincisi aynı düzenin 5 s ilerisindedir: 9., 23. ve 37. saniyelerde yeşile döner. Çizginin çevresi ${f(653.8, 1)} cm’dir.`,
+    ],
+    design: [
+      HDR,
+      ['Kırmızı eşiği', 'R > %55', 'Kırmızının %73’ü ile sarının %50’si arasında'],
+      ['Yeşil eşiği', 'G > %50', 'Yeşilin %60’ı ile sarının %40’ı arasında'],
+      ['Renk okuma aralığı', '40 ms', `Robot bu sürede ${f(speedAt(140) * 0.04, 1)} cm gider; 18 cm’lik panel kaçmaz`],
+    ],
+    procedure: [
+      'Robot dünyasında ▶ Başlat’a bas ve iki turu izle. Bilgi satırlarından geçiş ve ihlal sayısını yaz.',
+      'Robot bir panelde beklerken Duraklat’a bas. Renk satırındaki üç sayıdan R ve G payını hesapla, koddaki eşiklerle karşılaştır.',
+      'Seri ekranda GEC yazdığı anda Duraklat’a basıp Süre’yi oku. O ışığın yeşile döneceği anı süreleri toplayarak hesapla. Robot hiç kırmızıya denk gelmediyse ↺ Baştan ile yinele.',
+      'renkOku() içine geçici olarak Serial.println(R) ekle. Beyaz zeminde ve panelde yazan sayıları tabloya geçir.',
+      'HIZ’i 110, sonra 200 yap. Bitiş süresini ve kaç kez DUR yazdığını karşılaştır.',
+      'Sarı için kuralını değiştir: sarıda durma, geç. İhlal oluyor mu, hangi durumda olabilir?',
+    ],
+    expected: [
+      EXP,
+      ['Düz yolda hız', hiz(140), '48,2 cm/s'],
+      ['İki turda alınan yol', `${f((2 * 653.836) / 100)} m`, '13,05 m'],
+      ['R payı (kırmızı panel)', `%${Math.floor(22500 / 305)}`, '%73'],
+      ['Yeşil yanınca yola çıkma anı', `${f(37, 1)} s`, '37,0 s'],
+      ['Kırmızıda geçiş', 'yok', 'yok'],
+    ],
+    errors: [
+      'Eşikler ham sayılarla yazılmış (r > 200) → gündüz çalışan kod akşam ışığı göremez → payları kullan.',
+      'Yüzde hesabı int ile yapılmış → r · 100 çarpımı 32767’yi aşınca eksiye döner, renkler karışır → long kullan.',
+      'Panelde her okumada yeniden karar verilmiş → robot panelin çıkışında ışık sarıya dönünce yolun ortasında durur → kararı yalnız panele girerken ver.',
+    ],
+    questions: [
+      'R ve G paylarını bildiğine göre B payını ölçmeye gerek var mı?',
+      'Sarıda R > %42 koşulu yanında neden G > %33 de aranır?',
+      'BEKLE durumunda çizgi izleme neden çalıştırılmaz?',
+      'Robot panele yeşilin son anında girerse ihlal sayılır mı?',
+    ],
+    answers: [
+      'Yoktur. Üç payın toplamı %100’dür; B payı ikisinden bulunur.',
+      'Kırmızının R payı da yüksektir. G payı sarıyı kırmızıdan ve kırmızımsı bir zeminden ayırır.',
+      'cizgiIzle() motorlara PWM yazar. Çalışsaydı motorlar(0, 0) komutunu hemen bozardı.',
+      'Robot 18 cm’lik panelden yarım saniyeden kısa sürede çıkar. Yeşilden sonra 2 s sarı yandığı için kırmızıdan önce geçmiş olur.',
+    ],
+    extend: [
+      'Robot kırmızıya yaklaşırken yavaşlasın: ışığın kalan süresini önceki turdan öğrenip hızını ayarla.',
+      'Mavi bir panel ekleyip “okul bölgesi” say: mavi görünce HIZ’i 5 saniyeliğine 100’e düşür.',
+    ],
+  },
+
+  'Duvar izleyen robot: PD ile 20 cm': {
+    aim: 'Yandaki ultrasonik sensörün ölçtüğü uzaklığı PD denetimiyle 20 cm’de tutmaya çalışmak; L biçimli adanın çevresinde robotun duvardan ne kadar saptığını kaydetmek.',
+    theory: [
+      'Hata = ölçülen uzaklık − 20 cm. Artı hata duvardan uzak demektir: sol teker hızlanır, sağ teker yavaşlar ve robot sağa, duvara doğru döner.',
+      'mesafe() tam santimetre döndürür. Bu yüzden türev çoğu turda 0, arada bir ±1 olur. D terimi sürekli bir fren değil, uzaklık her 1 cm değiştiğinde gelen 9 PWM’lik kısa bir dürtüdür.',
+      'Dış köşede duvar biter ve sonar 45 cm’den fazlasını okur. Robot o zaman 165 ve 72 PWM ile sağa geniş bir kavis çizer. İç köşede ön sonar 26 cm’nin altına iner ve robot yerinde sola döner.',
+      `Sağ sonar robotun ortasından 6 cm yandadır. Ölçüm 20 cm iken robotun ortası duvara 26 cm uzaktadır. Adanın çevresini bu uzaklıktan dolaşan ideal yol ${f(440 + 2 * Math.PI * 26 * 1.25 - 52, 0)} cm’dir.`,
+    ],
+    design: [
+      HDR,
+      ['KP', '5 PWM/cm', '10 cm sapmada 50 PWM düzeltme verir; ±55 sınırına ancak büyük hatada dayanır'],
+      ['Duvar bitti eşiği', '45 cm', 'Düz duvarda okunan en büyük uzaklığın (yaklaşık 28 cm) üstünde; duvar bitince okuma bunu hemen aşar'],
+      ['Kavis PWM’leri', '165 ve 72', 'Robot köşenin çevresini yaklaşık 24 cm yarıçapla döner ve duvarı yeniden sağına alır'],
+    ],
+    procedure: [
+      'Robot dünyasında ▶ Başlat’a basmadan Sonar satırındaki sağ uzaklığı oku. Seri ekrandaki ilk sayıyla aynı mı?',
+      'Koşuyu başlat, Üstten kamerada iz açıkken izle. Bitince Süre, Yol ve Çarpma satırlarını yaz.',
+      'Seri ekrandaki uzaklıkları kopyala ve grafiğini çiz. Düz bir duvar boyunca en küçük ve en büyük değeri bul.',
+      'Koşuyu üç kez yinele. Köşelerde duvara sürttüğü oluyor mu? Sonuç koşudan koşuya değişiyorsa ayar sınırda demektir.',
+      'KD’yi 0 yap, çarpma sayısını ve süreyi karşılaştır. Sonra 600 yap: düz duvardaki en küçük ve en büyük uzaklık birbirine ne kadar yaklaştı, köşelerdeki sürtme bitti mi?',
+      'HEDEF’i 28 yap. Yol uzar ama köşeler rahatlar: hangi ölçüm bunu gösteriyor?',
+    ],
+    expected: [
+      EXP,
+      ['İlk sağ sonar okuması', `${77 - 50 - 6} cm`, '21 cm'],
+      ['En yüksek hız', hiz(140), '47,9 cm/s'],
+      ['Alınan yol', `${f((440 + 2 * Math.PI * 26 * 1.25 - 52) / 100)} m (hep 20 cm’den)`, '6,42 m'],
+      ['Turu bitirme süresi', `${f((440 + 2 * Math.PI * 26 * 1.25 - 52) / speedAt(140), 1)} s (hiç yavaşlamadan)`, '15,6 s'],
+      ['Düz duvarda uzaklık', 'hep 20 cm', 'yaklaşık 14 cm ile 28 cm arasında salınır'],
+    ],
+    errors: [
+      'Düzeltmenin işareti ters → robot duvara yaklaştıkça duvara döner → hata artıyken sol teker hızlanmalı.',
+      'Köşeden sonra ilk türev hesaba katılmış → onceki 0 iken hata birden 20 olur, robot savrulur → düzeltmeyi constrain ile sınırla ya da ilk ölçümü onceki’ye yaz.',
+      'İki sonar aynı anda tetiklenmiş → biri öbürünün yankısını duyar, uzaklık zıplar → sırayla ölç.',
+    ],
+    questions: [
+      'Uzaklık 20 cm’ye geldiği anda robot neden orada kalmaz?',
+      'Dış köşe kavisinde iki tekerin PWM’i neden sabittir, PD kullanılmaz?',
+      'Alınan yol neden ideal yoldan uzundur?',
+      'HEDEF 28 cm olsaydı ideal yol kaç cm uzardı?',
+    ],
+    answers: [
+      'O anda hata sıfırdır ama robotun burnu hâlâ duvara (ya da dışarıya) dönüktür. Kendi yönünde gitmeye devam eder ve öbür tarafa geçer.',
+      'Köşede ölçülecek duvar yoktur. Sonar odanın karşı duvarını okur; PD bu büyük sayıya uysa düzeltme sınıra dayanır, robot köşeye doğru çok keskin dönerdi.',
+      'Robot dalgalanarak gider ve dış köşeleri 20 cm’den daha açık döner.',
+      `8 cm fark dış köşelerin yaylarını uzatır, iç köşeyi kısaltır: 2π · 8 · 1,25 − 16 = ${f(2 * Math.PI * 8 * 1.25 - 16, 0)} cm.`,
+    ],
+    extend: [
+      'Sağ yana ikinci bir sonar ekle. İki uzaklığın farkından robotun duvara açısını bul ve D terimi yerine onu kullan.',
+      'Uzaklığı mikrosaniyeden küsuratlı hesapla (58’e bölmeden önce float yap) ve salınımın küçülüp küçülmediğini ölç.',
+    ],
+  },
+
+  'Depo robotu: istasyon say ve sipariş taşı': {
+    aim: 'Beşli çizgi dizisiyle hem yolu izlemek hem enine şeritleri saymak; sipariş listesindeki istasyonlarda durup listeyi en kısa sürede bitirmek.',
+    theory: [
+      'Beş sensörün her biri 0 ile 1023 arasında bir karalık değeri verir. Ağırlıklı ortalama, çizginin robotun ortasından ne kadar yana kaydığını −2 ile +2 arasında bir sayıyla söyler.',
+      'Yol çizgisi 2,5 cm geniştir ve en çok iki sensörü karartır. Beş sensör birden siyahsa robot bir istasyon şeridinin üstündedir.',
+      `Şeridin üstünden geçmek ${f((2.5 / speedAt(140)) * 1000, 0)} ms sürer, loop ise birkaç milisaniyede bir döner. Süre kilidi olmasa aynı şerit birkaç kez sayılırdı. Kod 700 ms boyunca yeni şerit kabul etmez.`,
+      `Hattın bir turu ${f(611.07 / 100)} m’dir. İstasyon 1 ile 2 arası 90 cm: robot bunu ${f(90 / speedAt(140))} s’de geçer. Kilit süresi bundan kısa olmalıdır.`,
+    ],
+    design: [
+      HDR,
+      ['Süre kilidi', '700 ms', 'Şeridin geçiş süresinden çok uzun, iki istasyon arasındaki 1,9 s’den kısa'],
+      ['KP', '55', 'Çizgi bir sensör kayınca 55 PWM düzeltme: iki teker 195 ve 85 alır'],
+      ['Siyah eşiği', '400', 'Beyaz sıfıra çekildikten sonra siyah yaklaşık 800 verir; tam ortası'],
+    ],
+    procedure: [
+      'Robot dünyasında ▶ Başlat’a bas. Seri ekranda istasyon numaralarını, bilgi satırlarında Sipariş sayacını izle.',
+      'İstasyon 1 ve İstasyon 2 yazılarında Duraklat’a basıp Süre’yi oku. Farkı 90 cm’ye bölünmüş hızla karşılaştır.',
+      'Robot dururken Çizgi dizisi satırındaki beş rakamı yaz. Şerit robotun neresinde kalmış?',
+      'Kilidi 700 yerine 20 yap. Robot hangi istasyonda durduğunu sanıyor, gerçekte nerede duruyor?',
+      'SIPARIS listesini {2, 5, 1} yap. Çalıştırmadan önce son teslimin kaçıncı saniyede olacağını hesapla, sonra seri ekrandan ölç. (Pistin görevi 3, 1, 4 beklediği için “görev tamamlandı” yazmaz.)',
+      'KP’yi 15 yap ve robotun hattı nerede kaybettiğini İzi göster açıkken bul.',
+    ],
+    expected: [
+      EXP,
+      ['Düz yolda hız', hiz(140), '48,2 cm/s'],
+      ['İstasyon 1 ile 2 arası süre', `${f(90 / speedAt(140))} s`, '1,88 s'],
+      ['Birinci tur süresi', `${f(611.07 / speedAt(140) + 2, 1)} s (2 s’lik bir teslimle)`, '15,1 s'],
+      ['Görev süresi', `${f((611.07 + 354.7) / speedAt(140) + 5.5, 1)} s`, '26,2 s'],
+      ['Teslim sırası', '3, 1, 4', '3, 1, 4'],
+    ],
+    errors: [
+      'Süre kilidi yok → tek şerit iki üç kez sayılır, robot yanlış istasyonda durur → son şeridin zamanını sakla.',
+      'Teslimden sonra sonSerit yenilenmemiş → robot kalkarken aynı şeridi yeniden sayabilir → delay bitince millis() değerini tekrar yaz.',
+      'Şerit üstünde PD çalışmaya devam etmiş → beş siyah sensör konumu karıştırır, robot şeritte yalpalar → dört ve üstü siyahta düz git.',
+    ],
+    questions: [
+      'Robot şeridi görünce neden şeridin üstünde değil, birkaç cm gerisinde durur?',
+      'Sipariş {1, 3, 4} sırasıyla verilseydi görev neden kısalırdı?',
+      'Sayaç bir şeridi kaçırırsa robot bunu fark edebilir mi?',
+      'Hız iki katına çıksa 700 ms’lik kilit yine güvenli olur muydu?',
+    ],
+    answers: [
+      `Sensör dizisi tekerlek ekseninin 9 cm önündedir. Motor kesilince robot yalnız ${f(durma(speedAt(140)), 1)} cm kayar; eksen şeridin yaklaşık 6 cm gerisinde kalır.`,
+      'Üçü de birinci turun içinde, aynı yönde sırayla gelir. {3, 1, 4} sırasında robot 1’e ulaşmak için turu tamamlamak zorundadır.',
+      'Hayır. Bundan sonraki bütün numaralar bir eksik olur. Hatta özel bir işaret (örneğin çift şerit) koyup sayacı sıfırlamak gerekir.',
+      `Olurdu. En yakın iki istasyon arası yine ${f(90 / speedAt(140) / 2, 1)} s’den fazla sürer. Kilit ancak bu süreye yaklaşınca bir istasyon atlanır.`,
+    ],
+    extend: [
+      'Siparişleri seri porttan al ve robot önce hepsini en az yol yapacak sıraya dizsin.',
+      '1 numaralı istasyona çift şerit koy; robot her turda sayacını burada düzeltsin.',
+    ],
+  },
+
+  'Izgarada koordinata giden robot': {
+    aim: 'Çizgileri yol, kesişimleri koordinat sayarak robotu istenen (x, y) noktasına götürmek; konumun yalnız sayarak tutulmasının ne zaman yanıltacağını denemek.',
+    theory: [
+      'Robot konumunu ölçmez, sayar. Her kavşakta baktığı yöne göre x ya da y bir artar ya da azalır. Yön de her dönüşte güncellenir.',
+      'İki nokta arasındaki yol |Δx| + |Δy| kavşaktır (Manhattan uzaklığı). (0,0) → (3,1) → (1,3) → (4,2) → (0,0) için 4 + 4 + 4 + 6 = 18 kavşak eder.',
+      `Kavşaklar 40 cm aralıklıdır. Dizi kavşağı 9 cm önceden görür; robot ${f(speedAt(130) * 0.21, 1)} cm daha gidip (210 ms) ekseni kesişime getirir, ancak sonra döner.`,
+      'Dönüşte robot önce 260 ms kör döner: altındaki çizgiyi yeni çizgi sanmasın diye. Sonra ortadaki sensör siyah görene dek döner. Böylece açıyı çizginin kendisi belirler.',
+    ],
+    design: [
+      HDR,
+      ['Düz gidiş PWM’i (HIZ)', '130', `${hiz(130)}: 210 ms’de alınan yol dizinin 9 cm’lik öndeliğine denk`],
+      ['Kavşak koşulu', 'en az 3 siyah', 'Yol çizgisi en çok iki sensörü karartır; üçüncüsü ancak enine çizgiyle siyah olur'],
+      ['Kör dönüş süresi', '260 ms', 'Bulunduğu çizgiden ayrılmaya yeter, 90° ötedeki çizgiye varmaz'],
+    ],
+    procedure: [
+      'Kareli kâğıda 5 × 4 kavşaklık ızgarayı çiz. Kodun önce x, sonra y gittiğini bilerek dört yolculuğu işaretle ve kavşakları say.',
+      'Robot dünyasında ▶ Başlat’a bas. Seri ekrandaki koordinatları kâğıttaki yolla karşılaştır.',
+      'Koşu bitince Yol’u yaz. 18 kavşak ile baştaki 22 cm’nin toplamından ne kadar fazla?',
+      'delay(210)’u 20 yap. Seri ekran ne diyor, Nokta satırı ne diyor? Robot gerçekten hedeflere gitti mi?',
+      'HEDEF listesini {0, 3}, {4, 3}, {4, 0}, {0, 0} yap. Kavşak sayısını ve son HEDEF satırının geleceği anı önce hesapla, sonra ölç.',
+      'HIZ’i 180 yap, delay(210)’u değiştirme. Robotun kavşakları neden şaşırdığını izden açıkla.',
+    ],
+    expected: [
+      EXP,
+      ['Düz yolda hız', hiz(130), '44,0 cm/s'],
+      ['Geçilen kavşak ((0,0)’dan sonra)', '18 kavşak', '18 kavşak'],
+      ['Alınan yol', `${f((22 + 18 * 40) / 100)} m`, '7,63 m'],
+      ['İki kavşak arası süre', `${f(40 / speedAt(130) + 0.12)} s`, '1,11 s'],
+      ['Bitişte konum', '(0,0)', '(0,0), Varış: ulaşıldı'],
+    ],
+    errors: [
+      'Kavşaktan çıkmadan yeni kavşak aranmış → aynı kesişim iki kez sayılır → önce siyah sayısı düşene dek ilerle.',
+      'Yön değişkeni dönüşte güncellenmemiş → robot doğru gider ama koordinatı yanlış artırır → saga ve sola içinde yon değerini değiştir.',
+      'Dizi kavşağa gelir gelmez dönülmüş → eksen 9 cm geride kalır, robot yanlış çizgiye oturur → delay(210) ile ekseni kavşağa getir.',
+    ],
+    questions: [
+      'delay(20) denemesinde seri ekran neden “başardım” der?',
+      'Önce y sonra x gitseydi kavşak sayısı değişir miydi?',
+      'İki kavşak arası süre neden 40 cm bölü hızdan uzundur?',
+      'Robot dönüşleri de saysaydı ve az dönüşlü yolu seçseydi ne kazanırdı?',
+    ],
+    answers: [
+      'Program yalnız kendi sayacına bakar. Robot yanlış çizgide gitse de her kesişimde sayaç artar; gerçek konumu denetleyen bir şey yoktur.',
+      'Değişmezdi. Manhattan yolunun boyu sıradan bağımsızdır; yalnız dönüşlerin yeri değişir.',
+      'Her kavşakta 120 ms durur, sonra yeniden hızlanır. Hızlanma ve yavaşlama da zaman ister.',
+      'Yol aynı kalırdı ama her dönüşteki kör dönüş, arama ve bekleme süresi azalırdı.',
+    ],
+    extend: [
+      'Bir kavşağa engel koy, HC-SR04 ekle: önü kapalıysa o hücreyi işaretleyip başka yoldan git.',
+      'Kenar kavşaklarda çizginin bittiğini gör ve sayacı buradan düzelt: x = 0 ya da x = 4 olmalıdır.',
+    ],
+  },
+
+  'Ringi boşaltan robot: kutuları it': {
+    aim: 'Yerinde dönerek en yakın kutuyu ultrasonikle bulmak, ortasını tutturup çizginin dışına itmek ve merkeze geri dönmek; altı kutu için geçen süreyi hesapla karşılaştırmak.',
+    theory: [
+      'Ultrasonik sensör dar bir ışın değil, bir koni gönderir. Dönen robot kutuyu koninin bir kenarından girip öbür kenarından çıkana dek görür. Kutunun ortası bu sürenin yarısındadır.',
+      `Arama sırasında tekerlekler 95 ve −95 PWM alır; robot saniyede yaklaşık ${f(donus(95), 0)}° döner. 12 ms’de bir ölçüm yaparsa iki ölçüm arasında 2° döner.`,
+      `İlk kutunun merkezi robota ${f(Math.hypot(38, 8), 1)} cm uzaktır. Sensör 7 cm öndedir, kutunun yarıçapı 3,4 cm’dir. Okunması gereken uzaklık ${f(Math.hypot(38, 8) - 10.4, 1)} cm olur.`,
+      'Çizgi görülünce robot 150 ms daha iter, sonra gittiği süre kadar geri gelir. Aynı süre ve aynı PWM aynı yolu verir; bu yüzden enkodersiz merkeze dönebilir.',
+    ],
+    design: [
+      HDR,
+      ['Menzil (MENZIL)', '62 cm', 'Ringin yarıçapı 70 cm: merkezden bakınca içerideki kutular görünür, 90 cm ve ötedeki duvarlar görünmez'],
+      ['Arama PWM’i', '±95', 'Kalkış eşiğinin (yaklaşık 85) biraz üstü: yavaş dönerse koni kutuyu birçok kez ölçer'],
+      ['İtme PWM’i', '170', `Boşta ${hiz(170)}; kutunun sürtünmesine karşı pay bırakır`],
+    ],
+    procedure: [
+      'Robot dünyasında ▶ Başlat’a bas. Seri ekrandaki ilk “Kutu … cm” değerini hesapladığın uzaklıkla karşılaştır.',
+      'Telemetri’yi aç, koşuyu yinele. Hız eğrisinde robotun kutuya değdiği anı bul. Değmeden önceki, iterkenki ve geri gelirkenki hızı yaz.',
+      'Üstten kamerada izi aç. Robot her itişten sonra gerçekten merkeze dönüyor mu, yoksa merkez kayıyor mu?',
+      'Altı kutu dışarı çıkınca Süre’yi yaz ve kutu başına süreyi bul.',
+      'MENZIL’i 90 yap. Seri ekranda 60 cm’den büyük uzaklıklar çıkınca robotun neyi ittiğini izle.',
+      'delay(sure / 2) satırındaki 2’yi 8 yap. Kutu kepçenin neresine geliyor, görev yine bitiyor mu?',
+    ],
+    expected: [
+      EXP,
+      ['İlk kutunun ölçülen uzaklığı', `${f(Math.hypot(38, 8) - 10.4, 1)} cm`, '28 cm'],
+      ['Arama dönüş hızı', `${f(donus(95), 0)} °/s`, '165 °/s'],
+      ['Geri çekilirken hız', hiz(170), '57,4 cm/s'],
+      ['Kutuyu iterken hız', 'serbest hızdan biraz az', '54,4 cm/s'],
+      ['Altı kutuyu çıkarma süresi', 'yalnız gidiş ve dönüşler: kutu başına yaklaşık 2,5 s', '23,3 s'],
+    ],
+    errors: [
+      'Kutu görülür görülmez üstüne sürülmüş → robot koninin kenarına gider, kutu yandan sıyrılır → koninin iki kenarını bulup ortala.',
+      'Menzil ringden büyük seçilmiş → robot duvarı kutu sanıp ona gider → MENZIL’i ring yarıçapının altında tut.',
+      'Geri dönüş süresi sabit yazılmış → yakın kutudan sonra merkezin öbür yanına geçer → gidiş süresini ölç, aynısını kullan.',
+    ],
+    questions: [
+      'İterken hız neden biraz düşer?',
+      'Pil koşu sırasında yavaşça boşalsa merkeze dönüş bozulur mu?',
+      'Kod en yakın kutuyu değil, ilk gördüğünü iter. Bu görev için sorun mudur?',
+      `Dönüş ${f(donus(95), 0)}°/s iken koni kutuyu 0,3 s görürse kutu kaç derecelik açı kaplamıştır?`,
+    ],
+    answers: [
+      'Kutunun zeminle sürtünmesi motorlara ek yük bindirir. Akım artar, ters gerilime kalan pay ve hız azalır.',
+      'Bir itişin gidişi ve dönüşü birkaç saniye içinde olur; gerilim ikisinde de hemen hemen aynıdır. Bozulma çok küçük kalır.',
+      'Değildir. Hepsi dışarı çıkacağı için sıra önemsizdir; ilk görüleni itmek aramayı kısaltır.',
+      `${f(donus(95), 0)} · 0,3 = ${f(donus(95) * 0.3, 0)}°. Koninin kendi genişliği de bunun içindedir.`,
+    ],
+    extend: [
+      'Robotu her dönüşten sonra merkezde yeniden hizala: dört yöndeki duvar uzaklıklarını ölçüp farkları sıfırla.',
+      'Kutuları renge göre ayır: TCS34725 ile kırmızıları bir yana, mavileri öbür yana it.',
+    ],
+  },
+
+  'İtfaiye robotu: mumu bul ve söndür': {
+    aim: 'İki alev sensörüyle mumun yönünü ve yakınlığını bulmak, güvenli uzaklıkta durup fanla söndürmek; ara, yaklaş ve söndür durumları arasındaki geçiş koşullarını ölçmek.',
+    safety: [
+      'Gerçek mumla yalnız bir yetişkinin yanında çalış. Yanıcı eşyayı kaldır, yanında su ya da yangın battaniyesi bulundur.',
+      'Mumu ağır, geniş bir tabağa koy. Robot çarparsa devrilmesin. İlk denemeleri mum yerine bir el feneriyle yap.',
+    ],
+    theory: [
+      'Alev sensörü alevin kızılötesi ışığını ölçer. Işık arttıkça AO gerilimi düşer. Kod okumayı 1023’ten çıkarır; böylece büyük sayı yakın alev demektir.',
+      'Sensörler sola ve sağa açılı bakar. Alev ortadaysa ikisi eşittir. Fark tek başına yetmez: uzakta küçük, yakında büyüktür. Kod farkı güce bölerek uzaklıktan bağımsız bir yön bulur.',
+      `Yaklaşırken temel PWM 115’tir (${hiz(115)}). Ön sonar 27 cm’nin altını görünce motorlar durur. Ölçüm aralığında ve frende robot biraz daha gider: yaklaşık ${f(27 - 0.55 - durma(speedAt(115)), 1)} cm’de kalır.`,
+      'Fan mumu 38 cm içinden ve karşıdan üflerse alev 1 s’de söner. Kod alevin kaybolduğunu görünce 300 ms daha üfler, sonra fanı kapatır.',
+    ],
+    design: [
+      HDR,
+      ['Alev var eşiği (SEZ)', '110', 'Karanlık odadaki okumanın üstünde; YAKLAS’tan çıkış 85’tir, durum sınırda gidip gelmez'],
+      ['Üfleme uzaklığı (YAKIN)', '27 cm', 'Fanın 38 cm’lik etki alanının içinde, muma çarpmayacak kadar uzak'],
+      ['Fan sürücüsü', 'röle modülü', 'Fan pilden beslenir; Uno pini yalnız rölenin girişini sürer'],
+    ],
+    procedure: [
+      'Robot dünyasında ▶ Başlat’a bas. Seri ekranda ALEV GORULDU, SONDUR ve Sönen mum yazılarının sırasını izle.',
+      'SONDUR yazınca Duraklat’a bas ve ön sonar değerini oku. Devam et; Sönen mum yazınca süreyi yeniden oku ve farkı al.',
+      'Pencereyi kapat: tezgâhtasın. AL1 ve AL2’nin alev şiddetini %80, US1’in engel mesafesini 20 cm yap. Fan dönmeye başlar; ona tıklayıp Canlı Ölçümler’den gerilimini yaz. Fan 12 V’luktur: neden daha az görüyorsun?',
+      'Üç mum sönünce Süre ve Çarpma’yı kaydet. Koşuyu üç kez yinele. Hangi mum en uzun aramayı istedi? Çarpma sıfır değilse robot neye değiyor?',
+      'randomSeed(3) sayısını değiştir ve toplam süreyi yeniden ölç. Süre neden bu kadar oynuyor?',
+      'YAKIN’i 14 yap. Çarpma sayısını ilk koşuyla karşılaştır.',
+    ],
+    expected: [
+      EXP,
+      ['Ararken düz gidiş hızı', hiz(140), '48,2 cm/s'],
+      ['Aleve yaklaşırken hız', hiz(115), '36,9 cm/s'],
+      ['Dururken ön sonar (ilk mum)', `${f(27 - 0.55 - durma(speedAt(115)), 1)} cm`, '24,1 cm'],
+      ['SONDUR ile “Sönen mum” arası', `${f(1.3)} s`, '1,32 s'],
+      ['Fan gerilimi', `${f(VBAT)} V`, '7,40 V'],
+      ['Üç mumun toplam süresi', 'rastgele aramaya bağlı', 'dört koşuda 33 s ile 64 s arası; beşinci koşuda 100 s yetmedi'],
+    ],
+    errors: [
+      'AO okuması ters çevrilmemiş → robot alevden kaçar, karanlığa gider → 1023’ten çıkar.',
+      'Fan doğrudan Uno pinine bağlanmış → pin 40 mA’den fazlasını veremez, fan dönmez ve pin yanabilir → röle ya da MOSFET kullan.',
+      'Giriş ve çıkış eşiği aynı → alev sınırdayken robot ARA ile YAKLAS arasında titrer → çıkış eşiğini daha düşük seç.',
+    ],
+    questions: [
+      'Fark neden güce bölünür? 20’lik bir farkı uzakta ve yakında karşılaştır.',
+      'Söndürdükten sonra robot neden geri çekilip döner?',
+      'Pencereden güneş girse robot ne yapardı?',
+      'Kod neden hem sonara hem alev gücüne bakarak durmaya karar verir?',
+    ],
+    answers: [
+      'Uzakta güç 120 iken 20 fark büyük bir açıdır, yakında güç 700 iken aynı fark neredeyse düz karşıdır. Bölünce iki durum ayrılır.',
+      'Sönmüş mum hâlâ öndeki bir engeldir. Geri çekilip dönmeden ilerlese ona çarpardı.',
+      'Güneşte de kızılötesi vardır. Robot pencereyi büyük bir alev sanıp ona yönelirdi. Gerçek robotta sensörü gölgele ve eşiği yerinde ayarla.',
+      'Yalnız sonar olsa duvarın önünde de üflerdi. Yalnız alev gücü olsa uzaklığı bilemezdi; büyük bir alev uzaktan da güçlü görünür.',
+    ],
+    extend: [
+      'Rastgele aramayı düzenli taramaya çevir: her odanın ortasında tam tur dönüp en güçlü yönü kaydet.',
+      'Söndürdüğün mumların yerini enkoder ve jiroskopla hesapla, aynı yeri ikinci kez arama.',
+    ],
+  },
+
+  'Saf takip: çizgisiz rotayı izle': {
+    aim: 'Yerde çizgi olmadan, robotun kendi hesapladığı konumla bir rotayı izlemek; ileri bakış uzaklığının sapmayı ve yolun düzgünlüğünü nasıl değiştirdiğini ölçmek.',
+    theory: [
+      'Robot konumunu ölü hesapla bulur: enkoder kaç cm gittiğini, jiroskop hangi yöne baktığını söyler. Her adımda x’e ds · cos θ, y’ye ds · sin θ eklenir.',
+      'Saf takipte robot rotada kendinden 22 cm ilerideki noktayı seçer ve oraya giden çemberi çizer. Bu çemberin eğriliği 2 · yana / L²’dir: yana, noktanın robotun ekseninden sapması; L, noktaya uzaklıktır.',
+      'Eğrilik iki teker arasındaki hız farkına çevrilir. Viraj ne kadar keskinse fark o kadar büyür.',
+      'İleri bakış kısaysa robot rotaya sıkı yapışır ama küçük hatalara sert tepki verir. Uzunsa yumuşak gider, virajları içeriden keser.',
+    ],
+    design: [
+      HDR,
+      ['İleri bakış (ILERI)', '22 cm', 'Rota noktalarının ortalama aralığı kadar; 10 ve 45 ile karşılaştıracaksın'],
+      ['Temel PWM', '130', `${hiz(130)}; fark sınırı 90 iken iç teker 40 PWM’e kadar iner`],
+      ['Bitiş koşulu', '4 cm', 'Son noktaya tam basmak beklenmez; robot çevresinde dönüp durmasın'],
+    ],
+    procedure: [
+      'Robot dünyasında ▶ Başlat’a bas. Bilgi satırlarında Rota’nın ortalama ve en büyük sapmasını yaz.',
+      'Üstten kamerada izi aç, koşuyu yinele. İz ile mavi rotayı karşılaştır: sapma en çok hangi virajda, içeride mi dışarıda mı?',
+      'Seri ekrandaki son x, y değerini rotanın son noktasıyla, (240, 120) ile karşılaştır.',
+      'ILERI’yi 10, sonra 45 yap. Üç ortalama sapmayı bir tabloya yaz; hangisinde görev tamamlanmıyor?',
+      '“Projenin kodu” ile geri dön. Fark satırındaki 1.5 çarpanını sil ve sapmayı ölç. Çarpan işe yarıyor mu?',
+      'th satırındaki mpu.getAngleZ() yerine 0 yaz. Robot nerede olduğunu sanıyor, gerçekte nerede? Seri ekranla izi karşılaştır.',
+    ],
+    expected: [
+      EXP,
+      ['En yüksek hız', hiz(130), '44,2 cm/s'],
+      ['Alınan yol', `${f((459.7 - 4) / 100)} m (rotanın üstünden)`, '4,40 m'],
+      ['Varış süresi', `${f((459.7 - 8) / speedAt(130), 1)} s`, '10,2 s'],
+      ['Ortalama sapma', 'sınır: 6 cm’nin altı', '2,4 cm'],
+      ['En büyük sapma', 'ileri bakış uzaklığından küçük', '6,8 cm'],
+    ],
+    errors: [
+      'getAngleZ() derece döndürür, radians() unutulmuş → cos ve sin anlamsız çıkar, robot rastgele döner → açıyı radyana çevir.',
+      'yana’nın işareti ters → robot rotadan uzaklaşan yaya girer ve kendi çevresinde döner → sola sapma artı ise sağ teker hızlanmalı.',
+      'Hedef noktası geriye doğru da aranmış → robot geçtiği noktaya dönmeye çalışır → i yalnız artsın.',
+    ],
+    questions: [
+      'Alınan yol neden rotanın kendisinden kısadır?',
+      'Jiroskop 1° sabit hata yapsa 4,5 m sonra robot kaç cm yana kaymış olur?',
+      'ILERI = 45 iken sapma neden büyür?',
+      'Bu yöntem robotun tekeri kayarsa neden çalışmaz?',
+    ],
+    answers: [
+      'Robot 22 cm ilerideki noktaya kestirme bir yayla gider ve virajları içeriden keser.',
+      `450 · sin 1° = ${f(450 * Math.sin(1 / DEG), 1)} cm. Açı hatası yol uzadıkça büyüyen bir konum hatasına dönüşür.`,
+      'Robot virajın çok ilerisine bakar ve virajı atlayıp doğrudan oraya yönelir. S biçimli bölümde iki virajı birden düzleştirir.',
+      'Konum yalnız enkoderden ve jiroskoptan hesaplanır. Teker boşa dönerse robot gitmediği yolu gitmiş sayar ve bunu düzeltecek bir dış ölçüm yoktur.',
+    ],
+    extend: [
+      'İleri bakışı hıza bağla: düzlükte uzun, virajda kısa olsun. Ortalama sapmayı sabit 22 cm ile karşılaştır.',
+      'Rota noktalarını telefondan ya da seri porttan gönder; robot kendi çizdiğin yolu izlesin.',
+    ],
+  },
+
+  'Kendi kendine PID ayarı (twiddle)': {
+    aim: 'Robota kendi PD kazançlarını denetip iyileştirmek; kazanç değişikliğinin hatayı gerçekten düşürüp düşürmediğini adil bir karşılaştırmayla sınamak.',
+    theory: [
+      'Twiddle bir arama yöntemidir. Bir kazancı biraz artırır ve dener. Hata azaldıysa değişikliği tutar, adımı 1,3 ile büyütür. Azalmadıysa ters yönü dener; o da olmazsa adımı yarıya indirir.',
+      'Denemenin puanı, çizgi konumunun karesinin ortalamasıdır. Kare almak iki işe yarar: sağa ve sola sapmalar birbirini götürmez, büyük sapmalar daha ağır cezalandırılır.',
+      `Pistin çevresi 599,5 cm’dir; ${hiz(130)} hızla bir tur ${f(599.5 / speedAt(130), 1)} s sürer. 7 saniyelik deneme yarım turdur. Ardışık iki deneme pistin farklı yarılarında koşulur.`,
+      'KP başlangıçta 18’dir, ilk adımı 20’dir. İlk denemeden sonra adım 26 olur; KP’ye yeniden sıra gelince 18 + 26 = 44 denenir.',
+    ],
+    design: [
+      HDR,
+      ['Başlangıç kazançları', 'KP 18, KD 0', 'Bilerek zayıf: robot çizgiyi kaybetmez ama virajda geniş gezer, gelişme görünür'],
+      ['Deneme süresi (SURE)', '7000 ms', 'Kısa sürede çok deneme; karşılığında iki deneme aynı yolu görmez'],
+      ['Adım büyütme ve küçültme', '1,3 ve 0,5', 'İşe yarayan yönde hızlan, yaramayanda dikkatlice daral'],
+    ],
+    procedure: [
+      'Robot dünyasında ▶ Başlat’a bas. Seri ekrandaki her deneme satırını (KP, KD, hata) tabloya geçir.',
+      'Her satırın yanına robotun kararını yaz: tuttu, ters yönü denedi, geri aldı.',
+      'Tur hatası satırındaki ilk iki turu karşılaştır. İkinci turun hatası birincinin yüzde kaçı? Sayıların tablodakinden farklı çıkabilir; oran önemlidir.',
+      'Kazançları aynı olan iki denemeyi bul (KP 18, KD 0). Hataları neden eşit değil?',
+      'SURE’yi 14000 yap. Şimdi bir deneme yaklaşık bir turdur. Aynı iki denemenin hataları birbirine yaklaştı mı?',
+      'SURE’yi 3000 yap ve robotun kötü bir kazançla çizgiyi kaybedip kaybetmediğini izle.',
+    ],
+    expected: [
+      EXP,
+      ['Birinci denemenin hatası (KP 18, KD 0)', 'büyük: KP küçük', '1,26'],
+      ['Dördüncü denemedeki KP', f(18 + 1.3 * 20, 0), '44'],
+      ['İkinci turun süresi', `${f(599.5 / speedAt(130), 1)} s`, '14,0 s'],
+      ['İlk turun hatası', 'büyük', '2,7 cm'],
+      ['İkinci turun hatası', 'ilk turun %70’inden az', '1,7 cm'],
+    ],
+    errors: [
+      'kare ve adet her denemede sıfırlanmamış → eski hatalar yeni kazancın puanına karışır, hiçbir deneme iyi görünmez → değerlendirmeden sonra ikisini de 0 yap.',
+      'enIyi 0 ile başlatılmış → hiçbir hata 0’dan küçük olmaz, robot hep geri alır → çok büyük bir sayıyla başlat.',
+      'Hata kare yerine doğrudan toplanmış → sağa ve sola sapmalar birbirini götürür, kötü kazanç sıfır hata alır → karesini ya da mutlak değerini topla.',
+    ],
+    questions: [
+      'KD 0’dan başladığı için “azaltmayı dene” adımı neden bir işe yaramaz?',
+      'Robot en iyi kazancı bulduktan sonra da neden denemeye devam eder?',
+      'Bu yöntem neden en iyi çözümü garanti etmez?',
+      'Adil bir karşılaştırma için deneme süresi ne olmalıdır?',
+    ],
+    answers: [
+      'KD eksi olamaz, kod onu 0’da tutar. Robot aynı kazançları yeniden dener; aradaki fark yalnız pistin öbür yarısından gelir.',
+      'Bulduğunun en iyi olduğunu bilemez. Adımı küçülterek çevresini yoklar; pil ya da zemin değişirse yeni duruma da uyum sağlar.',
+      'Yalnız bulunduğu noktanın yakınına bakar. Uzakta daha iyi bir çift varsa ve arada hata yükseliyorsa oraya geçemez.',
+      `Tam tur sayısı: ${f(599.5 / speedAt(130), 1)} s ya da katları. Böylece her deneme aynı virajları görür.`,
+    ],
+    extend: [
+      'Denemeyi süreyle değil turla bitir: başlangıç çizgisine enine bir şerit koy ve her geçişte değerlendir.',
+      'En iyi kazançları EEPROM’a yaz; robot açılışta oradan başlasın.',
+    ],
+  },
+
+  'Mikro fare: taşma algoritmasıyla labirent': {
+    aim: 'Üç ultrasonik sensörle labirentin duvarlarını haritaya yazmak, taşma algoritmasıyla hedefe giden en kısa yolu bulmak ve keşif turu ile hızlı turu karşılaştırmak.',
+    theory: [
+      'Taşma algoritması hedeften başlar. Hedef hücrelere 0, komşularına 1, onların komşularına 2 yazar. Su gibi yayılır, duvardan geçemez. Her hücredeki sayı hedefe kalan adımdır.',
+      'Robot hep sayısı en küçük açık komşuya gider. Bilmediği kenarı açık sayar; yeni duvar görünce sayıları baştan hesaplar. Bu yüzden keşifte çıkmaza girip geri dönebilir.',
+      `Labirentin tam haritasıyla hesaplanan en kısa yol ${floodDist()[0][0]} hücredir. Hızlı turda robot, keşifte gördükleri yettiyse tam bu kadar hücre gider.`,
+      'Hızlı turda aynı yöndeki hücreler tek seferde geçilir ve PWM 150 yerine 200 olur. Kazanç hem hızdan hem de her hücrede durmamaktan gelir.',
+    ],
+    design: [
+      HDR,
+      ['Hücre boyu', '40 cm', 'Robot 18 cm geniştir; ortadayken iki yanında 11 cm pay kalır'],
+      ['Yan duvar eşiği', '24 cm', 'Yanda duvar varken okunan yaklaşık 13 cm ile yokken okunan 50 cm’den fazlası arasında'],
+      ['Tur PWM’leri', '150 ve 200', `Keşif ${hiz(150)}, hızlı tur ${hiz(200)}`],
+    ],
+    procedure: [
+      'Kâğıda 6 × 6 kareli bir labirent çiz. Ortadaki dört hücreye 0 yaz ve duvarsız labirentte öbür hücreleri taşma yöntemiyle doldur.',
+      'Robot dünyasında ▶ Başlat’a bas, Üstten kamerayla keşfi izle. Seri ekrandaki “uzaklik” sayısının arttığı anları işaretle: orada ne oldu?',
+      'Turlar satırından iki turun süresini yaz. Robot durunca seri ekrandaki “Kesif” ve “Hizli tur” satırlarını oku.',
+      'Telemetri’yi açıp iki turdaki en yüksek hızları karşılaştır. Süreler hızla aynı oranda mı kısaldı?',
+      'tur(false, 200) yerine tur(false, 150) yaz. Yalnız duraksamaların kalkması kaç saniye kazandırıyor?',
+      'enIyiYon() içindeki sira dizisini {0, 3, 1, 2} yap: eşitlikte robot önce sola baksın. Keşif yolu ve hızlı turun yolu değişiyor mu?',
+    ],
+    expected: [
+      EXP,
+      ['Keşif yolu', `en az ${floodDist()[0][0]} hücre`, '22 hücre'],
+      ['Hızlı turun yolu', `${floodDist()[0][0]} hücre`, '10 hücre'],
+      ['Keşifte en yüksek hız', hiz(150), '50,9 cm/s'],
+      ['Hızlı turda en yüksek hız', hiz(200), '63,8 cm/s'],
+      ['Keşif süresi', `${f((22 * 40) / speedAt(150), 0)} s + dönüş ve duraklamalar`, '35,3 s'],
+      ['Hızlı tur süresi', `${f((floodDist()[0][0] * 40) / speedAt(200), 1)} s + dönüş ve yavaşlamalar`, '14,5 s'],
+    ],
+    errors: [
+      'Duvar yalnız bulunulan hücreye yazılmış → komşudan bakınca kenar açık görünür, robot duvara gitmeye çalışır → duvarKoy() komşunun bitini de yazmalı.',
+      'Dönüş sonunda yon güncellenmemiş → sağ sonarın gördüğü duvar yanlış yöne yazılır, harita bozulur → yoneDon() sonunda yon = d olmalı.',
+      'Sonar okuması hücrenin ortası yerine kenarında alınmış → köşe direği duvar sanılır → robot durduktan sonra ölç.',
+    ],
+    questions: [
+      'Bilinmeyen kenarı açık saymak neden kapalı saymaktan iyidir?',
+      'Keşifte görülmemiş bir kısa yol varsa hızlı tur en kısa olur mu?',
+      'Robot sağ el kuralıyla gitseydi neyi garanti edemezdi?',
+      'Harita kaç bayt yer tutar?',
+    ],
+    answers: [
+      'Kapalı saysa hiçbir yolu göremez ve yerinden kalkmazdı. Açık sayınca hesaplanan uzaklık gerçek uzaklıktan büyük çıkmaz; robot iyi bir yolu boş yere elemez.',
+      'O hücrelerin kenarları açık sayılır. Hesap oradan kısa bir yol gösterirse robot o yöne gider ama önceden görmediği bir duvarla karşılaşabilir. Emin olmak için birkaç keşif turu gerekir.',
+      'En kısa yolu. Ayrıca hedef ortadaki bir adada olsaydı ona hiç varamayabilirdi.',
+      'duvar dizisi 6 · 6 = 36 bayt, uzak dizisi de 36 bayttır. Uno’nun 2048 baytlık belleğinde çok küçük bir yer.',
+    ],
+    extend: [
+      'Dönüşleri de hesaba kat: her dönüşe 2 hücrelik ceza ver ve az dönüşlü yolun daha hızlı olup olmadığını ölç.',
+      'Keşiften sonra robot başlangıca kendi dönsün; dönüşte gördüğü yeni duvarları da haritaya yazsın.',
+    ],
+  },
+
+  'Final: teslimat robotu (durum makinesi)': {
+    aim: 'Çizgi izleme, istasyon, trafik ışığı ve yaya geçidini tek bir durum makinesinde birleştirmek; her durumun giriş ve çıkış koşulunu seri ekrandan doğrulamak.',
+    theory: [
+      'Durum makinesinde robot her an tek bir durumdadır: SUR, ISTASYON, ISIK ya da YAYA. Her durum ne yapacağını ve hangi koşulda başka duruma geçeceğini bilir.',
+      'Bekleyen durumlar delay kullanmaz. Giriş anı saklanır ve millis() ile karşılaştırılır. Böylece robot istasyonda beklerken de sensörleri okumayı sürdürür.',
+      'Işık 6 s yeşil, 2 s sarı, 7 s kırmızı yanar: bir döngü 15 s’dir, 15’in her katında yeşile döner. Yaya da saate bağlıdır: 6. saniyede yola çıkar, 16. saniyede çekilir.',
+      `Sonar 60 ms’de bir ölçer. Yaya 25 cm’den yakınsa robot durur. Bu sürede ${f(speedAt(135) * 0.06, 1)} cm gider, sonra ${f(durma(speedAt(135)), 1)} cm kayar. En kötü durumda ${f(25 - speedAt(135) * 0.06 - durma(speedAt(135)), 1)} cm kala durur.`,
+    ],
+    design: [
+      HDR,
+      ['Yaya eşikleri', '25 ve 35 cm', 'Dur ile git eşiği ayrı: sınırda titreme olmaz'],
+      ['İstasyon beklemesi', '2000 ms', 'Görev en az 1,5 s ister; yarım saniye pay var'],
+      ['Şerit kilidi', '900 ms', 'Aynı şeridin iki kez istasyon sayılmasını önler'],
+      ['Renk okuma aralığı', '40 ms', `Robot bu sürede ${f(speedAt(135) * 0.04, 1)} cm gider; 18 cm’lik panel kaçmaz`],
+    ],
+    procedure: [
+      'Koddan dört durumu bul ve kâğıda çiz. Oklara geçiş koşullarını yaz.',
+      'Robot dünyasında ▶ Başlat’a bas. Seri ekrandaki her “→” satırını çizdiğin okla eşleştir. Çizimde olmayan bir geçiş var mı?',
+      'ISTASYON ve ardından gelen SUR yazılarında Duraklat’a basıp Süre’yi oku; bekleme süresini bul.',
+      'Robot kırmızıda beklerken yeşilin geleceği saniyeyi 15’in katlarından hesapla. “→ SUR” yazdığı anı Süre satırıyla karşılaştır.',
+      'Robot ışıkta beklerse yaya çoktan geçmiş olur ve YAYA durumunu göremezsin. SUR içindeki ışık koşulundan panel == \'S\' bölümünü çıkar: robot sarıda geçer ve yayaya rastlar. Ön sonar değerini ve yeniden yola çıkma anını oku.',
+      'onUzak < 25 yerine 12 yaz. Robot yayaya ne kadar yaklaşıyor? Hangi hızda bu eşik yetersiz kalırdı?',
+    ],
+    expected: [
+      EXP,
+      ['Düz yolda hız', hiz(135), '46,2 cm/s'],
+      ['Durakta bekleme', `${f(2, 1)} s`, '2,0 s'],
+      ['Yaya önünde ön sonar', `en az ${f(25 - speedAt(135) * 0.06 - durma(speedAt(135)), 1)} cm`, '19,3 cm'],
+      ['Yaya çekilince yola çıkma anı', `${f(16, 1)} s`, '16,1 s'],
+      ['Işıkta yola çıkma anı (ikinci tur)', `${f(45, 1)} s`, '45,0 s'],
+      ['Kırmızıda geçiş ve çarpma', 'yok', 'yok'],
+    ],
+    errors: [
+      'İstasyonda delay(2000) kullanılmış → bekleme boyunca sonar ve renk okunmaz, robot çevresine kör kalır → giriş anını millis() ile karşılaştır.',
+      'YAYA’dan çıkış eşiği girişle aynı (25 cm) → sınırdaki yayada robot durup kalkar, yavaş yavaş yaklaşır → çıkış eşiğini büyüt.',
+      'ISIK durumunda çıkış “kırmızı değilse” yazılmış → sarı yanınca robot yola çıkar → yalnız yeşilde çık.',
+    ],
+    questions: [
+      'Robot ISIK durumundayken önüne yaya çıkarsa kod ne yapar?',
+      'SUR içindeki üç koşulun sırası neden önemlidir?',
+      'YAYA durumunda t − giris > 500 koşulu ne işe yarar?',
+      'Yeni bir görev (örneğin şarj) eklemek için kodun nerelerine dokunursun?',
+    ],
+    answers: [
+      'Zaten durduğu için bir şey yapmaz. Yeşil yanınca SUR’a geçer; yaya hâlâ öndeyse loop’un sonraki turunda YAYA’ya geçip yeniden durur.',
+      'Aynı turda iki koşul doğru olabilir. İlk yazılan kazanır; güvenlikle ilgili olan (yaya) bu yüzden en üsttedir.',
+      'Tek bir hatalı sonar okuması robotu hemen yola çıkarmasın diye en az yarım saniye bekletir.',
+      'enum’a ve AD dizisine yeni durumu ekler, SUR’dan ona geçiş koşulunu yazar, switch içinde davranışını ve çıkışını tanımlarsın. Öbür durumlar değişmez.',
+    ],
+    extend: [
+      'Pil gerilimini gerilim bölücüyle ölç; düşükse robot bir sonraki istasyonda SARJ durumuna girsin.',
+      'Her geçişi zamanıyla kaydet ve görev sonunda hangi durumda kaç saniye geçirdiğini yazdır.',
     ],
   },
 

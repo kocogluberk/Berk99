@@ -479,7 +479,7 @@ export const TASK_TRACKS = {
   },
   ayar: {
     name: 'Ayar pisti: tur başına hata', kind: LINE, size: { w: 330, h: 220 },
-    lines: [{ pts: TUNE, closed: true }], walls: border(330, 220), lapRms: true,
+    lines: [{ pts: TUNE, closed: true }, ...bars([{ x: TUNE[24][0], z: TUNE[24][1], dx: 1, dz: 0 }])], walls: border(330, 220), lapRms: true, // enine şerit: başlangıç
     start: { x: TUNE[24][0], z: TUNE[24][1], th: Math.atan2(TUNE[23][1] - TUNE[25][1], TUNE[23][0] - TUNE[25][0]) },
     goalText: 'Robot kendi PID kazançlarını denesin: en iyi turun hatası ilk turun %70’ine insin',
     done: (s) => s.lapRms.length >= 2 && Math.min(...s.lapRms.slice(1)) <= 0.7 * s.lapRms[0],

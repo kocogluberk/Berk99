@@ -78,7 +78,7 @@ const schoolBar = (g) => (SCHOOLS[g] ? `<div class="pj-school"><p>${SCHOOLS[g].t
 
 /** Kod rehberini ilk açılışta doldur. */
 async function fillGuide(el, p) {
-  const [{ loadGuide }, { renderGuide }] = await Promise.all([import('../guides/index.js'), import('./guide-view.js')]);
+  const [{ loadGuide }, { renderGuide }] = await Promise.all([import('../guides/index.js'), import('./guide-view.js'), import('./school.css')]);
   const g = await loadGuide(p.name);
   if (!g) return void (el.closest('.pj-gd').hidden = true);
   const code = p.build().components.find((c) => c.props.code)?.props.code || '';

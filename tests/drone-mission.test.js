@@ -1,3 +1,4 @@
+import { yuzde, yuzdede } from '../src/drone/ek.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MissionRun, MISSIONS, MISSION_API } from '../src/drone/mission.js';
@@ -290,4 +291,20 @@ void loop() {}`);
   const res = finish(r, 300);
   const best = finish(new MissionRun(PRESETS.fs5, 'dagitim', M.code), 300);
   assert.ok(res.score < best.score - 10, `${res.score} / ${best.score}`);
+});
+
+test('kare: başladığın yere inmeyen kod geçmez; örnek kod geçer', () => {
+  const kod = MISSIONS.kare.code;
+  const tam = new MissionRun(PRESETS.fs5, 'kare', kod);
+  while (!tam.result && tam.t < 120) tam.step(0.1);
+  assert.ok(tam.result.ok, tam.result.text);
+  const eksik = new MissionRun(PRESETS.fs5, 'kare', kod.replace('i < 4', 'i < 3'));
+  while (!eksik.result && eksik.t < 120) eksik.step(0.1);
+  assert.equal(eksik.result.ok, false);
+  assert.match(eksik.result.text, /başladığın yere inilmedi/);
+});
+
+test('sonuç metninde yüzde eki okunuşa uyar', () => {
+  assert.deepEqual([86, 3, 100, 10, 30, 97, 51, 0, 20, 40].map(yuzde), ['%86’sı', '%3’ü', '%100’ü', '%10’u', '%30’u', '%97’si', '%51’i', '%0’ı', '%20’si', '%40’ı']);
+  assert.deepEqual([64, 85, 100, 40, 9].map(yuzdede), ['%64’ünde', '%85’inde', '%100’ünde', '%40’ında', '%9’unda']);
 });

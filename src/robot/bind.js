@@ -271,16 +271,17 @@ export function writeSensors(world, circuit, map, sim = null) {
 
 /**
  * Simülasyonu simDt kadar ilerletirken dünyayı küçük dilimlerle eşzamanlar
- * (program sensörü her ~10 ms'de yeni değerle görür; enkoder varsa 5 ms). Olayları birleştirir.
+ * (program sensörü her 10 ms'de yeni değerle görür; enkoder varsa 5 ms). Olayları birleştirir.
  */
 export function advanceWithRobot(sim, simDt, world, circuit, map, { chunk = 0.01, budgetMs = 14 } = {}) {
   const t0 = performance.now();
   const events = [];
-  let rem = simDt;
   const oldBudget = sim.timeBudget;
   if (map.encoders?.length || map.imus?.length) chunk = Math.min(chunk, 0.005);
-  while (rem > 1e-7) {
-    const h = Math.min(chunk, rem);
+  // Dilim hep aynı boyda; artan süre bir sonraki kareye kalır. Böylece robotun davranışı kare hızına bağlı olmaz.
+  let rem = simDt + (world.carry || 0);
+  while (rem > chunk - 1e-7) {
+    const h = chunk;
     const tb = sim.time;
     sim.timeBudget = Math.max(1, budgetMs - (performance.now() - t0));
     const res = sim.advance(h);
@@ -294,8 +295,12 @@ export function advanceWithRobot(sim, simDt, world, circuit, map, { chunk = 0.01
     writeEmf(world, circuit, map);
     if (writeSensors(world, circuit, map, sim)) sim.needSolve = true;
     rem -= h;
-    if (performance.now() - t0 > budgetMs) break;
+    if (performance.now() - t0 > budgetMs) {
+      rem = 0; // yetişemiyor: geciken süre atılır, ağır çekimde sürer
+      break;
+    }
   }
+  world.carry = Math.max(0, rem);
   sim.timeBudget = oldBudget;
   if (sim.result) sim.result.events = events;
   return sim.result;

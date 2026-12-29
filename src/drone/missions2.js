@@ -2,6 +2,7 @@
 // Görev kancaları: init(run) · tick(run, dt) her 50 ms · photo(run, foto) · api(run, num) ek komutlar.
 import { CodeError } from '../mcu/lexer.js';
 import { box, tree, wall, capsule, SCENERY } from './field.js';
+import { yuzde, yuzdede } from './ek.js';
 
 const D2R = Math.PI / 180;
 const HOME = { X: 0, Y: 0, r: 1, kind: 'home' };
@@ -102,7 +103,7 @@ void loop() {}
     const c3 = share(run.map, (v) => v >= 3);
     const home = landedHome(run);
     const score = Math.round(40 * Math.min(1, c1 / 0.99) + 45 * Math.min(1, c3 / 0.95) + (home ? 15 : 0));
-    return { ok: c1 >= 0.95 && c3 >= 0.7 && home, score: run.shots.length ? score : 0, text: `${run.shots.length} kare: alanın %${Math.round(c1 * 100)}’i görüldü, %${Math.round(c3 * 100)}’i en az üç karede${home ? '' : '; eve inilmedi'}` };
+    return { ok: c1 >= 0.95 && c3 >= 0.7 && home, score: run.shots.length ? score : 0, text: `${run.shots.length} kare: alanın ${yuzde(c1 * 100)} görüldü, ${yuzde(c3 * 100)} en az üç karede${home ? '' : '; eve inilmedi'}` };
   },
 };
 
@@ -225,7 +226,7 @@ void loop() {}
     const waste = S.used ? S.out / S.used : 0;
     const home = landedHome(run);
     const score = Math.round(75 * Math.min(1, good / 0.95) + 15 * clamp(1 - waste / 0.2, 0, 1) + (home ? 10 : 0));
-    return { ok: good >= 0.75 && home, score: S.used ? score : 0, text: S.used ? `Tarlanın %${Math.round(good * 100)}’inde doz doğru, ilacın %${Math.round(waste * 100)}’i dışarı düştü${home ? '' : '; eve inilmedi'}` : 'İlaç püskürtülmedi.' };
+    return { ok: good >= 0.75 && home, score: S.used ? score : 0, text: S.used ? `Tarlanın ${yuzdede(good * 100)} doz doğru, ilacın ${yuzde(waste * 100)} dışarı düştü${home ? '' : '; eve inilmedi'}` : 'İlaç püskürtülmedi.' };
   },
 };
 
@@ -401,7 +402,7 @@ void loop() {}
     run.shapeErr = e;
     const cov = seen.size / 160;
     const score = Math.round(50 * Math.min(1, cov / 0.97) + 40 * clamp(1 - (e - 0.25) / 0.6, 0, 1) + (home ? 10 : 0));
-    return { ok: cov > 0.85 && e < 0.6 && home, score, text: `Kalbin %${Math.round(cov * 100)}’i çizildi, ortalama sapma ${e.toFixed(2).replace('.', ',')} m${home ? '' : '; eve inilmedi'}` };
+    return { ok: cov > 0.85 && e < 0.6 && home, score, text: `Kalbin ${yuzde(cov * 100)} çizildi, ortalama sapma ${e.toFixed(2).replace('.', ',')} m${home ? '' : '; eve inilmedi'}` };
   },
 };
 

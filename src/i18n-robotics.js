@@ -80,7 +80,7 @@ export const ROBOTICS_EN = {
   'Düz gitme: iki motoru enkoderle eşitle': 'Driving straight: match two motors with encoders',
   'Sağ motorun sargı direnci %60 yüksek olduğu için araba sağa çeker. İki FC-03 enkoderin sayım farkı PWM düzeltmesine çevrilir ve robot 36 cm’lik koridorda duvara değmeden 3 m gider.': 'The right motor has 60% more winding resistance, so the car pulls to the right. The count difference of two FC-03 encoders becomes a PWM correction and the robot drives 3 m along a 36 cm corridor without touching the walls.',
   'Yamuk hız profili: 200 cm’de tam dur': 'Trapezoidal speed profile: stop at exactly 200 cm',
-  'Hız önce artar, sabit kalır, sonra kalan yola göre v = √(2·a·x) ile azalır. Cilalı zeminde ani kalkış tekerleği kaydırıp enkoder ölçümünü bozar; yamuk profil 200 cm’de 2,5 cm’den az hatayla durur.': 'Speed rises, holds, then falls with the remaining distance as v = √(2·a·x). On a polished floor a sudden start slips the wheels and spoils the encoder count; the trapezoidal profile stops within 2.5 cm of 200 cm.',
+  'Hız önce artar, sabit kalır, sonra kalan yola göre v = √(2·a·x) ile azalır. PWM kısılınca robot hemen durmaz, sürtünmeyle yavaşlar; yamuk profil bu yolu önceden ayırır ve 200 cm’de 2,5 cm’den az hatayla durur.': 'Speed rises, holds, then falls with the remaining distance as v = √(2·a·x). Cutting the PWM does not stop the robot at once, it slows down by friction; the trapezoidal profile plans for that distance and stops within 2.5 cm of 200 cm.',
   'Kalemli robot: komut listesiyle ev çiz': 'Pen robot: draw a house from a command list',
   'İleri, dön ve kalem komutlarından oluşan bir liste evi çizer. Enkoder yolu, MPU6050 açıyı ölçer; servo kalemi iki tekerleğin tam ortasında indirip kaldırır.': 'A list of forward, turn and pen commands draws the house. The encoder measures distance and the MPU6050 the angle; a servo lowers and lifts the pen exactly between the two wheels.',
   'Masa kenarı robotu: düşmeden temizle': 'Table edge robot: clean without falling',
@@ -179,15 +179,25 @@ export const ROBOTICS_EN = {
   'TL431 hassas 5 V referans': 'TL431 precision 5 V reference',
   'NAND ile SR mandal (74HC00)': 'SR latch with NAND gates (74HC00)',
   'Elektronik zar (555 + CD4017)': 'Electronic dice (555 + CD4017)',
+  // dersler 20.17–20.23
+  '20.17 Duvar izleme: PD ve üç durum': '20.17 Wall following: PD and three states',
+  'Bir yan sensör, iki köşe türü ve sönümün hesabı': 'One side sensor, two kinds of corner and the damping calculation',
+  '2 × HC-SR04 (ön ve sağ)': '2 × HC-SR04 (front and right)',
+  '20.18 Yamuk hız profili: 200 cm’de tam dur': '20.18 Trapezoidal speed profile: stop at exactly 200 cm',
+  'Yavaşça hızlan, sabit git, v = √(2ax) ile yavaşla': 'Speed up gently, cruise, slow down with v = √(2ax)',
+  '20.19 Izgarada konum ve yön': '20.19 Position and heading on a grid',
+  'Kavşak say, yönü 0–3 arasında tut, koordinata git': 'Count junctions, keep the heading between 0 and 3, drive to a coordinate',
+  '5’li çizgi dizisi (TCRT5000)': '5-sensor line array (TCRT5000)',
 };
 
 const home = (g) => (g ? '; did not land at home' : '');
 /** Sayılı görev sonuçları: [kalıp, çeviri işlevi]. */
 export const ROBOTICS_RULES = [
-  [/^(\d+) kare: alanın %(\d+)’i görüldü, %(\d+)’i en az üç karede(; eve inilmedi)?$/, (m) => `${m[1]} photos: ${m[2]}% of the area seen, ${m[3]}% in at least three photos${home(m[4])}`],
-  [/^Tarlanın %(\d+)’inde doz doğru, ilacın %(\d+)’i dışarı düştü(; eve inilmedi)?$/, (m) => `Correct dose on ${m[1]}% of the field, ${m[2]}% of the liquid fell outside${home(m[3])}`],
+  [/^(\d+) kare: alanın %(\d+)’\S+ görüldü, %(\d+)’\S+ en az üç karede(; eve inilmedi)?$/, (m) => `${m[1]} photos: ${m[2]}% of the area seen, ${m[3]}% in at least three photos${home(m[4])}`],
+  [/^Tarlanın %(\d+)’\S+ doz doğru, ilacın %(\d+)’\S+ dışarı düştü(; eve inilmedi)?$/, (m) => `Correct dose on ${m[1]}% of the field, ${m[2]}% of the liquid fell outside${home(m[3])}`],
   [/^6 denetim noktasının (\d+) tanesi çekildi, kanatlara en yakın ([\d,–]+) m(; eve inilmedi)?$/, (m) => `${m[1]} of 6 inspection points photographed, closest to the blades ${m[2]} m${home(m[3])}`],
-  [/^Kalbin %(\d+)’i çizildi, ortalama sapma ([\d,]+) m(; eve inilmedi)?$/, (m) => `${m[1]}% of the heart drawn, average deviation ${m[2]} m${home(m[3])}`],
+  [/^Ortalama sapma ([\d.]+) m(, köşelere varılmadı)?(; başladığın yere inilmedi)?$/, (m) => `Average deviation ${m[1]} m${m[2] ? ', corners not reached' : ''}${m[3] ? '; did not land where you started' : ''}`],
+  [/^Kalbin %(\d+)’\S+ çizildi, ortalama sapma ([\d,]+) m(; eve inilmedi)?$/, (m) => `${m[1]}% of the heart drawn, average deviation ${m[2]} m${home(m[3])}`],
   [/^(\d+)\/(\d+) teslimat, yol (\d+) m \(en kısa tur (\d+) m\)(; eve inilmedi)?$/, (m) => `${m[1]}/${m[2]} deliveries, ${m[3]} m flown (shortest tour ${m[4]} m)${home(m[5])}`],
   [/^Kanyonun üstüne çıkıldı \(([\d,]+) m, en çok 6 m\)\.$/, (m) => `You climbed above the canyon (${m[1]} m, 6 m at most).`],
   [/^Kanyon geçildi: duvara en yakın ([\d,]+) m, piste ([\d,]+) m$/, (m) => `Canyon passed: closest to the wall ${m[1]} m, ${m[2]} m from the pad`],
